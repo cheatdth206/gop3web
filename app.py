@@ -211,6 +211,7 @@ app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
 import models
 models.init_db()
 models.migrate_legacy_json_to_db()
+from services.partners import get_autonanh_service_status
 
 from routes.orders import orders_bp
 from routes.payments import payments_bp
@@ -2447,10 +2448,33 @@ if os.environ.get("VERCEL") != "1":
 # ==========================================
 # PUBLIC FRONTEND & API ROUTES
 # ==========================================
-def build_hotlike_public_services(cfg):
+def _get_public_hotlike_service_status(force_refresh=False):
+    try:
+        status = get_autonanh_service_status("FOLLOWHOT", force_refresh=force_refresh)
+        if status.get("is_maintenance"):
+            reason = str(status.get("reason") or "").strip()
+            status["reason"] = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
+            if reason:
+                status["reason"] = f"{status['reason']} {reason}"
+        return status
+    except Exception as exc:
+        logger.warning("Could not check AutoNhanh FOLLOWHOT status: %s", exc)
+        return {
+            "service_code": "FOLLOWHOT",
+            "is_maintenance": False,
+            "reason": "",
+            "status_error": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
+        }
+
+
+def build_hotlike_public_services(cfg, upstream_status=None):
     settings = cfg.get("hotlike_services", {})
     if not isinstance(settings, dict):
         settings = {}
+    upstream_status = upstream_status if isinstance(upstream_status, dict) else {}
+    is_maintenance = bool(upstream_status.get("is_maintenance"))
+    maintenance_reason = str(upstream_status.get("reason") or "").strip()
+    status_error = str(upstream_status.get("status_error") or "").strip()
     service_labels = {
         "fire": {
             "name": "Hot lửa (không phải like khoảnh khắc)",
@@ -2502,7 +2526,12 @@ def build_hotlike_public_services(cfg):
             "sale_total_price": sale_total,
             "sale_price_per_thousand": sale_price
         }] if mother_price > 0 else []
-        available = service.get("enabled") is True and mother_price > 0
+        available = (
+            service.get("enabled") is True
+            and mother_price > 0
+            and not is_maintenance
+            and not status_error
+        )
         public_services.append({
             "id": service_id,
             **label,
@@ -2511,7 +2540,10 @@ def build_hotlike_public_services(cfg):
             "sale_tiers": sale_tiers,
             "sale_price_per_thousand": sale_price,
             "sale_price_formatted": format_currency_vnd(sale_price) if sale_price else "",
-            "available": available
+            "available": available,
+            "is_maintenance": is_maintenance,
+            "maintenance_reason": maintenance_reason,
+            "status_error": status_error
         })
 
     default_service = next(
@@ -2527,7 +2559,8 @@ def index():
     is_sale, sale_pct = is_sale_active()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     popup_announcement = config_manager.get_popup_announcement()
-    hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg)
+    hotlike_service_status = _get_public_hotlike_service_status()
+    hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
     return render_template(
         "index.html",
         cfg=cfg,
@@ -2536,6 +2569,7 @@ def index():
         services_enabled=services_enabled,
         hotlike_services=hotlike_services,
         hotlike_default_service=hotlike_default_service,
+        hotlike_service_status=hotlike_service_status,
         popup_announcement=popup_announcement
     )
 
@@ -2691,12 +2725,14 @@ def public_recent_history():
 def get_chungsuc_packages():
     cfg = load_config()
     pkgs = cfg.get("chungsuc_packages", {})
-    hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg)
+    hotlike_service_status = _get_public_hotlike_service_status()
+    hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
     return jsonify({
         "success": True,
         "packages": pkgs,
         "hotlike_services": hotlike_services,
-        "default_hotlike_service": hotlike_default_service
+        "default_hotlike_service": hotlike_default_service,
+        "hotlike_service_status": hotlike_service_status
     })
 
 def _generate_payment_qr_url(cfg, order_code, amount, bank_id, acc_no, acc_name):
@@ -2733,10 +2769,28 @@ def create_hotlike_order():
         return jsonify({"success": False, "msg": "Vui lòng nhập đúng UID cần tăng hot."}), 400
 
     cfg = load_config()
-    hl_services, _ = build_hotlike_public_services(cfg)
+    try:
+        hotlike_service_status = get_autonanh_service_status("FOLLOWHOT", force_refresh=True)
+    except Exception as exc:
+        logger.warning("Cannot create hotlike order; AutoNhanh status check failed: %s", exc)
+        return jsonify({
+            "success": False,
+            "msg": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
+        }), 503
+
+    if hotlike_service_status.get("is_maintenance"):
+        reason = str(hotlike_service_status.get("reason") or "").strip()
+        message = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
+        if reason:
+            message = f"{message} {reason}"
+        return jsonify({"success": False, "is_maintenance": True, "msg": message}), 400
+
+    hl_services, _ = build_hotlike_public_services(cfg, hotlike_service_status)
     svc = next((s for s in hl_services if s.get("id") == service_key), None)
     if not svc:
         return jsonify({"success": False, "msg": "Dịch vụ Tăng Hot không khả dụng."}), 400
+    if not svc.get("available"):
+        return jsonify({"success": False, "msg": "Dịch vụ Tăng Hot hiện đang tạm đóng."}), 400
 
     min_qty = int(svc.get("min_quantity") or 2000)
     if quantity < min_qty:

@@ -64,7 +64,58 @@ def test_legacy_hotlike_dispatch_uses_exported_autonhanh_submitter(monkeypatch):
     assert saved_orders[order["order_id"]] is order
 
 
-def test_hotlike_batch_surfaces_invalid_shop_mode_without_overrides(monkeypatch):
+def test_hotlike_batch_uses_live_contract_and_surfaces_shop_mode_error(monkeypatch):
+    import services.partners as partners
+
+    class ErrorResponse:
+        status_code = 400
+        text = '{"error":"INVALID_SHOP_MODE"}'
+
+        def json(self):
+            return {"error": "INVALID_SHOP_MODE"}
+
+    class EmptySession:
+        def query(self, model):
+            return self
+
+        def filter_by(self, **kwargs):
+            return self
+
+        def first(self):
+            return None
+
+        def close(self):
+            pass
+
+    posted = []
+    monkeypatch.setattr(partners, "_autonanh_headers", lambda cfg: ({"x-api-token": "test"}, "api_token", None))
+    monkeypatch.setattr(partners.requests, "post", lambda url, **kwargs: posted.append(kwargs) or ErrorResponse())
+    monkeypatch.setattr(partners.models, "SessionLocal", EmptySession)
+    monkeypatch.setattr(partners, "send_telegram_msg", lambda message: None)
+
+    order = {
+        "order_id": "HLTEST1234",
+        "uid": "4300808049198193",
+        "quantity": 2000
+    }
+    ok, result = partners.autonhanh_submit_hotlike_order(order, {})
+
+    assert ok is False
+    assert "INVALID_SHOP_MODE" in result
+    assert "Verify the shop/API credentials" in result
+    assert posted[0]["json"] == {
+        "serviceCode": "FOLLOWHOT",
+        "quantity": 2000,
+        "shopManaged": True,
+        "targetUid": "4300808049198193"
+    }
+    retry_ok, _ = partners.autonhanh_submit_hotlike_order(order, {})
+    assert retry_ok is False
+    assert posted[0]["headers"]["Idempotency-Key"]
+    assert posted[1]["headers"]["Idempotency-Key"] == posted[0]["headers"]["Idempotency-Key"]
+
+
+def test_hotlike_batch_supports_configured_service_code_and_target_alias(monkeypatch):
     import services.partners as partners
 
     class ErrorResponse:
@@ -89,24 +140,169 @@ def test_hotlike_batch_surfaces_invalid_shop_mode_without_overrides(monkeypatch)
 
     posted = {}
     monkeypatch.setattr(partners, "_autonanh_headers", lambda cfg: ({"x-api-token": "test"}, "api_token", None))
-    monkeypatch.setattr(partners, "_autonanh_resolve_hotlike_service", lambda headers, kind, cfg: ("fire-service", None))
     monkeypatch.setattr(partners.requests, "post", lambda url, **kwargs: posted.update(kwargs) or ErrorResponse())
     monkeypatch.setattr(partners.models, "SessionLocal", EmptySession)
     monkeypatch.setattr(partners, "send_telegram_msg", lambda message: None)
 
-    ok, result = partners.autonhanh_submit_hotlike_order({
-        "order_id": "HLTEST1234",
+    partners.autonhanh_submit_hotlike_order({
+        "order_id": "HLTEST5678",
+        "target": "target-uid",
+        "pack_count": "1000"
+    }, {"fire_service_code": "CUSTOM_FOLLOWHOT"})
+
+    assert posted["json"] == {
+        "serviceCode": "CUSTOM_FOLLOWHOT",
+        "quantity": 1000,
+        "shopManaged": True,
+        "targetUid": "target-uid"
+    }
+
+
+def test_autonanh_service_status_uses_cache_and_detects_package_maintenance(monkeypatch):
+    import services.partners as partners
+
+    class ServiceResponse:
+        status_code = 200
+
+        def __init__(self, payload):
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+    responses = [
+        ServiceResponse({
+            "services": [{
+                "code": "FOLLOWHOT",
+                "isActive": True,
+                "packages": [{"code": "MOMENT", "isActive": False}]
+            }]
+        }),
+        ServiceResponse({
+            "services": [{"code": "FOLLOWHOT", "isActive": True}]
+        })
+    ]
+    requests_made = []
+    partners._autonanh_service_status_cache.clear()
+    monkeypatch.setattr(partners.config_manager, "load_config", lambda: {"autonhanh": {}})
+    monkeypatch.setattr(
+        partners,
+        "_autonanh_headers",
+        lambda cfg, force_login=False: ({"Authorization": "Bearer test"}, "bearer", None)
+    )
+    monkeypatch.setattr(
+        partners.requests,
+        "get",
+        lambda url, **kwargs: requests_made.append((url, kwargs)) or responses.pop(0)
+    )
+
+    cached_status = partners.get_autonanh_service_status()
+    assert cached_status["is_maintenance"] is True
+    assert "MOMENT" in cached_status["reason"]
+    assert partners.get_autonanh_service_status()["is_maintenance"] is True
+    refreshed_status = partners.get_autonanh_service_status(force_refresh=True)
+
+    assert refreshed_status["is_maintenance"] is False
+    assert len(requests_made) == 2
+    assert requests_made[0][0] == "https://autonhanh.com/api/services"
+    partners._autonanh_service_status_cache.clear()
+
+
+def test_hotlike_submitter_marks_inactive_service_as_maintenance(monkeypatch):
+    import services.partners as partners
+
+    class ErrorResponse:
+        status_code = 400
+        text = '{"error":"SERVICE_INACTIVE","message":"Service is inactive"}'
+        headers = {}
+
+        def json(self):
+            return {"error": "SERVICE_INACTIVE", "message": "Service is inactive"}
+
+    class EmptySession:
+        def query(self, model):
+            return self
+
+        def filter_by(self, **kwargs):
+            return self
+
+        def first(self):
+            return None
+
+        def close(self):
+            pass
+
+    partners._autonanh_service_status_cache.clear()
+    monkeypatch.setattr(partners, "_autonanh_headers", lambda cfg: ({"x-api-token": "test"}, "api_token", None))
+    monkeypatch.setattr(partners.requests, "post", lambda url, **kwargs: ErrorResponse())
+    monkeypatch.setattr(partners.models, "SessionLocal", EmptySession)
+    monkeypatch.setattr(partners, "send_telegram_msg", lambda message: None)
+
+    ok, _ = partners.autonhanh_submit_hotlike_order({
+        "order_id": "HLMAINT123",
         "uid": "4300808049198193",
         "quantity": 2000
     }, {})
 
     assert ok is False
-    assert "INVALID_SHOP_MODE" in result
-    assert "Verify the shop/API credentials" in result
+    assert partners.get_autonanh_service_status()["is_maintenance"] is True
+    partners._autonanh_service_status_cache.clear()
+
+
+def test_hotlike_batch_accepts_201_created_response(monkeypatch):
+    import services.partners as partners
+
+    class CreatedResponse:
+        status_code = 201
+
+        def json(self):
+            return {"id": 9858, "serviceCode": "FOLLOWHOT", "status": "QUEUED"}
+
+    class PersistedOrder:
+        partner_order_id = None
+
+        def set_extra(self, key, value):
+            setattr(self, key, value)
+
+    persisted_order = PersistedOrder()
+
+    class FakeSession:
+        def query(self, model):
+            return self
+
+        def filter_by(self, **kwargs):
+            return self
+
+        def first(self):
+            return persisted_order
+
+        def commit(self):
+            pass
+
+        def close(self):
+            pass
+
+    posted = {}
+    monkeypatch.setattr(partners, "_autonanh_headers", lambda cfg: ({"x-api-token": "test"}, "api_token", None))
+    monkeypatch.setattr(partners.requests, "post", lambda url, **kwargs: posted.update(kwargs) or CreatedResponse())
+    monkeypatch.setattr(partners.models, "SessionLocal", FakeSession)
+
+    order = {
+        "order_id": "HLTEST9012",
+        "uid": "4300808049198193",
+        "quantity": 1000
+    }
+    ok, result = partners.autonhanh_submit_hotlike_order(order, {})
+
+    assert ok is True
+    assert result["id"] == 9858
+    assert order["partner_order_id"] == "9858"
+    assert persisted_order.partner_order_id == "9858"
     assert posted["json"] == {
-        "serviceCode": "fire-service",
-        "quantity": 2000,
-        "lines": ["4300808049198193"]
+        "serviceCode": "FOLLOWHOT",
+        "quantity": 1000,
+        "shopManaged": True,
+        "targetUid": "4300808049198193"
     }
 
 
@@ -233,6 +429,36 @@ def test_public_hotlike_prices_apply_markup_without_exposing_provider_fields():
     assert all("price_tiers" not in service for service in services)
 
 
+def test_upstream_maintenance_disables_locally_enabled_hotlike_services():
+    services, default_service = app_module.build_hotlike_public_services(
+        {
+            "hotlike_services": {
+                "fire": {
+                    "enabled": True,
+                    "min_quantity": 2000,
+                    "mother_price_per_thousand": 1000,
+                    "markup_percent": 200
+                },
+                "moment": {
+                    "enabled": True,
+                    "min_quantity": 2000,
+                    "mother_price_per_thousand": 1000,
+                    "markup_percent": 200
+                }
+            }
+        },
+        {
+            "service_code": "FOLLOWHOT",
+            "is_maintenance": True,
+            "reason": "Bảo trì theo lịch."
+        }
+    )
+
+    assert default_service is None
+    assert all(service["is_maintenance"] for service in services)
+    assert all(service["available"] is False for service in services)
+
+
 def test_hotlike_checkout_uses_bank_defaults_and_returns_complete_vietqr(monkeypatch):
     cfg = {
         "payment": {
@@ -256,6 +482,15 @@ def test_hotlike_checkout_uses_bank_defaults_and_returns_complete_vietqr(monkeyp
     }
     monkeypatch.setattr(app_module, "load_config", lambda: deepcopy(cfg))
     monkeypatch.setattr(app_module, "save_orders", lambda orders: True)
+    monkeypatch.setattr(
+        app_module,
+        "get_autonanh_service_status",
+        lambda service_code, force_refresh=False: {
+            "service_code": service_code,
+            "is_maintenance": False,
+            "reason": ""
+        }
+    )
 
     response = app.test_client().post(
         "/api/hotlike/create-order",
@@ -278,6 +513,38 @@ def test_hotlike_checkout_uses_bank_defaults_and_returns_complete_vietqr(monkeyp
     assert order["bank_name"] == "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
     assert order["account_no"] == "99ZP24261M43061759"
     assert order["account_name"] == "ZALOPAY_DINH TUAN HUNG"
+
+
+def test_hotlike_order_rejects_maintenance_before_creating_payment(monkeypatch):
+    qr_calls = []
+    save_calls = []
+    monkeypatch.setattr(app_module, "load_config", lambda: {})
+    monkeypatch.setattr(
+        app_module,
+        "get_autonanh_service_status",
+        lambda service_code, force_refresh=False: {
+            "service_code": service_code,
+            "is_maintenance": True,
+            "reason": "Gói đang bảo trì."
+        }
+    )
+    monkeypatch.setattr(
+        app_module,
+        "_generate_payment_qr_url",
+        lambda *args: qr_calls.append(args) or "qr"
+    )
+    monkeypatch.setattr(app_module, "save_orders", lambda orders: save_calls.append(orders))
+
+    response = app.test_client().post(
+        "/api/hotlike/create-order",
+        json={"uid": "4300808049198193", "service_key": "fire", "quantity": 2000}
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["is_maintenance"] is True
+    assert "đang bảo trì" in response.get_json()["msg"].lower()
+    assert qr_calls == []
+    assert save_calls == []
 
 
 def test_hotlike_admin_config_saves_both_services_and_threshold(monkeypatch):
@@ -322,7 +589,16 @@ def test_hotlike_admin_config_rejects_minimum_below_2000(monkeypatch):
     assert saved_config == {}
 
 
-def test_hotlike_customer_page_shows_both_modes_but_keeps_checkout_disabled():
+def test_hotlike_customer_page_shows_both_modes_but_keeps_checkout_disabled(monkeypatch):
+    monkeypatch.setattr(
+        app_module,
+        "_get_public_hotlike_service_status",
+        lambda force_refresh=False: {
+            "service_code": "FOLLOWHOT",
+            "is_maintenance": False,
+            "reason": ""
+        }
+    )
     response = app.test_client().get("/")
 
     assert response.status_code == 200
@@ -334,6 +610,48 @@ def test_hotlike_customer_page_shows_both_modes_but_keeps_checkout_disabled():
     assert "Đặt hàng tạm thời chưa mở" in html
     assert "provider_service_id" not in html
     assert "autonhanh.com" not in html.lower()
+
+
+def test_hotlike_maintenance_is_rendered_in_selector(monkeypatch):
+    monkeypatch.setattr(
+        app_module,
+        "_get_public_hotlike_service_status",
+        lambda force_refresh=False: {
+            "service_code": "FOLLOWHOT",
+            "is_maintenance": True,
+            "reason": "Dịch vụ Tăng Hot đang bảo trì."
+        }
+    )
+
+    response = app.test_client().get("/")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert 'id="hotLikeMaintenanceNotice"' in html
+    assert 'class="badge-maintenance hotlike-maintenance-badge">Bảo trì</span>' in html
+    assert 'data-maintenance="true"' in html
+    assert 'onclick="createHotlikeOrder()" disabled' in html
+    assert "Dịch vụ Tăng Hot đang bảo trì." in html
+
+
+def test_hotlike_package_api_exposes_upstream_maintenance(monkeypatch):
+    monkeypatch.setattr(
+        app_module,
+        "_get_public_hotlike_service_status",
+        lambda force_refresh=False: {
+            "service_code": "FOLLOWHOT",
+            "is_maintenance": True,
+            "reason": "Dịch vụ Tăng Hot đang bảo trì."
+        }
+    )
+
+    response = app.test_client().get("/api/chungsuc/packages")
+
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["hotlike_service_status"]["is_maintenance"] is True
+    assert all(service["is_maintenance"] for service in data["hotlike_services"])
+    assert all(not service["available"] for service in data["hotlike_services"])
 
 
 def test_admin_page_exposes_hotlike_settings():

@@ -3996,6 +3996,24 @@ canvas {
   line-height: 1.45;
 }
 
+.hotlike-service-option-content > .hotlike-maintenance-badge {
+  width: fit-content;
+  color: #f87171;
+  font-size: 0.65rem;
+  line-height: 1.4;
+}
+
+.hotlike-maintenance-notice {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: var(--radius-md);
+  background: rgba(239, 68, 68, 0.1);
+  color: #f87171;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
 .hotlike-step-heading {
   display: flex;
   align-items: flex-start;

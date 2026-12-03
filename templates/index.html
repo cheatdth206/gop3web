@@ -164,13 +164,15 @@
                 <p id="hotLikeQuantityPolicy">Tối thiểu {{ hotlike_default_service.min_quantity if hotlike_default_service else 2000 }} like.</p>
               </div>
             </div>
+            <p id="hotLikeMaintenanceNotice" class="hotlike-maintenance-notice" role="status" aria-live="polite" {% if not hotlike_service_status.is_maintenance and not hotlike_service_status.status_error %}hidden{% endif %}>{{ hotlike_service_status.reason or hotlike_service_status.status_error }}</p>
             <div class="hotlike-service-options" role="radiogroup" aria-label="Loại hot Liên Quân">
               {% for service in hotlike_services %}
               <label class="hotlike-service-option{% if not service.available %} is-disabled{% endif %}{% if hotlike_default_service and service.id == hotlike_default_service.id %} is-selected{% endif %}">
-                <input type="radio" name="hotLikeService" value="{{ service.id }}" data-name="{{ service.name }}" data-minimum="{{ service.min_quantity }}" data-price-tiers='{{ service.sale_tiers|tojson }}' {% if hotlike_default_service and service.id == hotlike_default_service.id %}checked{% endif %} {% if not service.available %}disabled{% endif %}>
+                <input type="radio" name="hotLikeService" value="{{ service.id }}" data-name="{{ service.name }}" data-minimum="{{ service.min_quantity }}" data-price-tiers='{{ service.sale_tiers|tojson }}' data-maintenance="{{ 'true' if service.is_maintenance else 'false' }}" data-maintenance-reason="{{ service.maintenance_reason }}" data-status-error="{{ 'true' if service.status_error else 'false' }}" {% if hotlike_default_service and service.id == hotlike_default_service.id %}checked{% endif %} {% if not service.available %}disabled{% endif %}>
                 <span class="hotlike-service-option-content">
                   <strong>{{ service.name }}</strong>
-                  <small>{% if service.available %}Giá thay đổi theo số lượng{% else %}Tạm thời chưa mở{% endif %}</small>
+                  <small class="hotlike-service-availability">{% if service.is_maintenance %}Bảo trì{% elif service.status_error %}Không thể kiểm tra trạng thái{% elif service.available %}Giá thay đổi theo số lượng{% else %}Tạm thời chưa mở{% endif %}</small>
+                  {% if service.is_maintenance %}<span class="badge-maintenance hotlike-maintenance-badge">Bảo trì</span>{% endif %}
                   <span>{{ service.description }}</span>
                 </span>
               </label>
@@ -197,7 +199,7 @@
               <strong id="hotLikeSummaryPrice" class="text-gold">—</strong>
             </div>
           </div>
-          <button type="button" id="btnBuyHotlike" class="btn-primary-gradient hotlike-buy-button" onclick="createHotlikeOrder()">
+          <button type="button" id="btnBuyHotlike" class="btn-primary-gradient hotlike-buy-button" onclick="createHotlikeOrder()" {% if not hotlike_default_service %}disabled{% endif %}>
             <i class="fa-solid fa-fire"></i> <span>Thanh Toán & Tăng Hot Ngay</span>
           </button>
         </div>

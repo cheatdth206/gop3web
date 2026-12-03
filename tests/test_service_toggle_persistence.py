@@ -67,6 +67,15 @@ def test_manually_disabling_service_clears_reopen_schedule_and_hides_it(monkeypa
     database = FakeServiceDatabase()
     monkeypatch.setattr(admin_module.models, "SessionLocal", lambda: database)
     monkeypatch.setattr(admin_module.config_manager, "get_data", lambda: {"services_enabled": {}})
+    monkeypatch.setattr(
+        app_module,
+        "_get_public_hotlike_service_status",
+        lambda force_refresh=False: {
+            "service_code": "FOLLOWHOT",
+            "is_maintenance": False,
+            "reason": ""
+        }
+    )
     client = app.test_client()
     with client.session_transaction() as admin_session:
         admin_session["is_admin"] = True
@@ -93,6 +102,15 @@ def test_service_visibility_reads_persisted_status_not_stale_config(monkeypatch)
     database = FakeServiceDatabase()
     database.services["chungsuc"].is_active = False
     monkeypatch.setattr(admin_module.models, "SessionLocal", lambda: database)
+    monkeypatch.setattr(
+        app_module,
+        "_get_public_hotlike_service_status",
+        lambda force_refresh=False: {
+            "service_code": "FOLLOWHOT",
+            "is_maintenance": False,
+            "reason": ""
+        }
+    )
     original_load_config = app_module.load_config
     monkeypatch.setattr(
         app_module,

@@ -5,7 +5,6 @@ import uuid
 import queue
 import secrets
 import threading
-import unicodedata
 import requests
 import logging
 from html import escape
@@ -22,11 +21,9 @@ LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/ma
 
 AUTONHANH_API_BASE = "https://autonhanh.com/api"
 DEFAULT_AUTONHANH_API_TOKEN = os.environ.get("AUTONHANH_API_TOKEN", "")
-
-
-def _strip_accents(text):
-    text = unicodedata.normalize("NFD", str(text or ""))
-    return "".join(ch for ch in text if unicodedata.category(ch) != "Mn").lower()
+AUTONANH_SERVICE_STATUS_TTL = 45
+_autonanh_service_status_cache = {}
+_autonanh_service_status_lock = threading.Lock()
 
 
 def _autonanh_http_error(endpoint, response):
@@ -122,6 +119,146 @@ def _autonanh_headers(an_cfg, force_login=False):
     }, "bearer", None
 
 
+def _autonanh_service_package_maintenance(service):
+    packages = service.get("packages")
+    if isinstance(packages, dict):
+        packages = list(packages.values())
+    if not isinstance(packages, list):
+        return []
+
+    maintenance_packages = []
+    for package in packages:
+        if not isinstance(package, dict):
+            continue
+        is_maintenance = any(
+            package.get(key) is True
+            for key in ("is_maintenance", "isMaintenance", "maintenance")
+        )
+        if "isActive" in package and package.get("isActive") is False:
+            is_maintenance = True
+        if is_maintenance:
+            maintenance_packages.append(package)
+    return maintenance_packages
+
+
+def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
+    service_code = str(service_code or "").strip()
+    if not service_code:
+        raise ValueError("AutoNhanh service_code is required.")
+
+    now = time.monotonic()
+    with _autonanh_service_status_lock:
+        cached = _autonanh_service_status_cache.get(service_code)
+        if cached and not force_refresh and now - cached["cached_at"] < AUTONANH_SERVICE_STATUS_TTL:
+            return dict(cached["status"])
+
+    cfg = config_manager.load_config()
+    an_cfg = cfg.get("autonhanh", {})
+    headers, auth_mode, auth_err = _autonanh_headers(an_cfg)
+    if not headers:
+        raise RuntimeError(f"Không thể kiểm tra trạng thái AutoNhanh: {auth_err}")
+
+    url = f"{AUTONHANH_API_BASE}/services"
+    response = requests.get(url, headers=headers, timeout=12)
+    if response.status_code == 401 and auth_mode == "api_token":
+        headers, _, auth_err = _autonanh_headers(an_cfg, force_login=True)
+        if not headers:
+            raise RuntimeError(f"Không thể xác thực AutoNhanh: {auth_err}")
+        response = requests.get(url, headers=headers, timeout=12)
+    if response.status_code >= 400:
+        raise RuntimeError(_autonanh_http_error(url, response))
+
+    try:
+        response_data = response.json()
+    except ValueError as exc:
+        raise RuntimeError(f"AutoNhanh trả về JSON không hợp lệ khi đọc {url}.") from exc
+
+    if isinstance(response_data, list):
+        services = response_data
+    elif isinstance(response_data, dict):
+        services = response_data.get("services") or response_data.get("data")
+        if isinstance(services, dict):
+            services = list(services.values())
+        elif not isinstance(services, list):
+            service_item = response_data.get(service_code)
+            services = [service_item] if isinstance(service_item, dict) else []
+    else:
+        services = []
+
+    service = next(
+        (
+            item for item in services
+            if isinstance(item, dict)
+            and str(item.get("code") or "").strip().upper() == service_code.upper()
+        ),
+        None
+    )
+    if not service:
+        raise RuntimeError(f"AutoNhanh không trả về dịch vụ {service_code} trong /api/services.")
+
+    maintenance_packages = _autonanh_service_package_maintenance(service)
+    service_maintenance_flag = any(
+        service.get(key) is True
+        for key in ("is_maintenance", "isMaintenance", "maintenance")
+    )
+    is_maintenance = (
+        not service.get("isActive", False)
+        or service_maintenance_flag
+        or bool(maintenance_packages)
+    )
+    reason = ""
+    if is_maintenance:
+        reason = str(
+            service.get("maintenanceReason")
+            or service.get("maintenance_reason")
+            or service.get("maintenanceMessage")
+            or service.get("message")
+            or ""
+        ).strip()
+        if not reason and maintenance_packages:
+            package_names = [
+                str(package.get("name") or package.get("code") or "").strip()
+                for package in maintenance_packages
+            ]
+            package_names = [name for name in package_names if name]
+            reason = (
+                f"Gói {', '.join(package_names)} của {service_code} đang bảo trì trên AutoNhanh."
+                if package_names
+                else f"Một hoặc nhiều gói {service_code} đang bảo trì trên AutoNhanh."
+            )
+        elif not reason:
+            reason = f"Dịch vụ {service_code} đang bảo trì trên AutoNhanh."
+
+    status = {
+        "service_code": service_code,
+        "is_maintenance": bool(is_maintenance),
+        "reason": reason
+    }
+    with _autonanh_service_status_lock:
+        _autonanh_service_status_cache[service_code] = {
+            "cached_at": time.monotonic(),
+            "status": status
+        }
+    return dict(status)
+
+
+def mark_autonanh_service_maintenance(service_code="FOLLOWHOT", reason=None):
+    service_code = str(service_code or "").strip()
+    if not service_code:
+        raise ValueError("AutoNhanh service_code is required.")
+    status = {
+        "service_code": service_code,
+        "is_maintenance": True,
+        "reason": str(reason or f"Dịch vụ {service_code} đang bảo trì trên AutoNhanh.")
+    }
+    with _autonanh_service_status_lock:
+        _autonanh_service_status_cache[service_code] = {
+            "cached_at": time.monotonic(),
+            "status": status
+        }
+    return dict(status)
+
+
 def autonhanh_fetch_balance(token=None):
     cfg = config_manager.load_config()
     an_cfg = cfg.get("autonhanh", {})
@@ -165,40 +302,35 @@ def autonhanh_calculate_packs(order):
     return 9
 
 
-def _autonanh_resolve_hotlike_service(headers, hotlike_type, an_cfg):
-    override = (
-        an_cfg.get("moment_service_code")
-        if hotlike_type == "moment"
-        else an_cfg.get("fire_service_code")
-    )
-    if override:
-        return str(override).strip(), None
+def _autonanh_response_indicates_maintenance(response_data):
+    if not isinstance(response_data, dict):
+        return False
 
-    url = f"{AUTONHANH_API_BASE}/services"
-    r = requests.get(url, headers=headers, timeout=12)
-    if r.status_code >= 400:
-        return None, _autonanh_http_error(url, r)
+    error_code = str(response_data.get("error") or response_data.get("code") or "").upper()
+    if any(token in error_code for token in ("MAINTENANCE", "INACTIVE", "NOT_ACTIVE", "DISABLED")):
+        return True
 
-    data = r.json()
-    services = data if isinstance(data, list) else (data.get("services") or data.get("data") or [])
-    for svc in services:
-        if not isinstance(svc, dict):
-            continue
-        code = str(svc.get("code") or "").strip()
-        norm = _strip_accents(f"{code} {svc.get('name', '')}")
-        if hotlike_type == "moment":
-            if any(k in norm for k in ("khoanh", "moment", "postlike")):
-                return code, None
-        else:
-            if any(k in norm for k in ("hot", "fire", "followhot")) and not any(
-                k in norm for k in ("khoanh", "moment", "postlike")
-            ):
-                return code, None
-
-    available = [str(s.get("code")) for s in services if isinstance(s, dict) and s.get("code")]
-    return None, (
-        f"URL: {url} | HTTP 200 | Response: Không tìm thấy mã dịch vụ Tăng Hot trong /api/services "
-        f"(codes={available})"
+    details = response_data.get("details")
+    detail_message = ""
+    if isinstance(details, dict):
+        detail_message = str(details.get("message") or details.get("reason") or "")
+    elif details:
+        detail_message = str(details)
+    message = " ".join(
+        str(value or "")
+        for value in (response_data.get("message"), detail_message)
+    ).lower()
+    return any(
+        token in message
+        for token in (
+            "maintenance",
+            "inactive",
+            "not active",
+            "disabled",
+            "tạm bảo trì",
+            "đang bảo trì",
+            "ngừng hoạt động"
+        )
     )
 
 
@@ -212,13 +344,28 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
     if hotlike_type not in ("fire", "moment"):
         hotlike_type = "fire"
 
-    uid = str(order.get("uid") or order.get("code") or "").strip()
+    uid = str(
+        order.get("uid")
+        or order.get("target")
+        or order.get("invite_code")
+        or order.get("code")
+        or ""
+    ).strip()
     try:
-        quantity = int(order.get("quantity") or 0)
+        quantity = int(order.get("quantity") or order.get("pack_count") or 0)
     except (TypeError, ValueError):
         quantity = 0
 
     order_id = str(order.get("order_id") or "").strip()
+    configured_service_code = (
+        an_cfg.get(f"{hotlike_type}_service_code")
+        or an_cfg.get("hotlike_service_code")
+    )
+    environment_service_code = (
+        os.environ.get(f"AUTONHANH_{hotlike_type.upper()}_SERVICE_CODE")
+        or os.environ.get("AUTONHANH_HOTLIKE_SERVICE_CODE")
+    )
+    service_code = str(configured_service_code or environment_service_code or "FOLLOWHOT").strip()
     if not uid or quantity <= 0:
         ok, result = False, f"URL: {AUTONHANH_API_BASE}/batches | HTTP N/A | Response: Thiếu UID hoặc số lượng hợp lệ."
     else:
@@ -227,64 +374,62 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
             ok, result = False, auth_err
         else:
             try:
-                service_code, svc_err = _autonanh_resolve_hotlike_service(headers, hotlike_type, an_cfg)
-                if not service_code and auth_mode == "api_token":
-                    headers, auth_mode, _ = _autonanh_headers(an_cfg, force_login=True)
+                post_url = f"{AUTONHANH_API_BASE}/batches"
+                idem_key = str(uuid.uuid5(uuid.NAMESPACE_URL, f"dth206-hotlike-{order_id or uid}"))
+                req_headers = {**headers, "Idempotency-Key": idem_key}
+                payload = {
+                    "serviceCode": service_code,
+                    "quantity": quantity,
+                    "shopManaged": True,
+                    "targetUid": uid
+                }
+                r = requests.post(post_url, json=payload, headers=req_headers, timeout=15)
+                if r.status_code == 401 and auth_mode == "bearer":
+                    headers, _, _ = _autonanh_headers(an_cfg, force_login=True)
                     if headers:
-                        service_code, svc_err = _autonanh_resolve_hotlike_service(headers, hotlike_type, an_cfg)
+                        req_headers = {**headers, "Idempotency-Key": idem_key}
+                        r = requests.post(post_url, json=payload, headers=req_headers, timeout=15)
 
-                if not service_code:
-                    ok, result = False, svc_err
-                else:
-                    post_url = f"{AUTONHANH_API_BASE}/batches"
-                    idem_key = str(uuid.uuid5(uuid.NAMESPACE_URL, f"dth206-hotlike-{order_id or uid}"))
-                    req_headers = {**headers, "Idempotency-Key": idem_key}
-                    payload = {
-                        "serviceCode": service_code,
-                        "quantity": quantity,
-                        "lines": [uid]
-                    }
-                    r = requests.post(post_url, json=payload, headers=req_headers, timeout=15)
-                    if r.status_code == 401 and auth_mode == "bearer":
-                        headers, _, _ = _autonanh_headers(an_cfg, force_login=True)
-                        if headers:
-                            req_headers = {**headers, "Idempotency-Key": idem_key}
-                            r = requests.post(post_url, json=payload, headers=req_headers, timeout=15)
+                try:
+                    response_data = r.json()
+                except ValueError:
+                    response_data = {"raw": (r.text or "")[:200]}
 
+                if _autonanh_response_indicates_maintenance(response_data):
+                    mark_autonanh_service_maintenance(
+                        service_code,
+                        str(response_data.get("message") or "AutoNhanh báo dịch vụ đang bảo trì hoặc không hoạt động.")
+                    )
+
+                if r.status_code in (200, 201) and isinstance(response_data, dict) and (
+                    response_data.get("id") or response_data.get("order_id")
+                ):
+                    partner_order_id = str(response_data.get("id") or response_data.get("order_id") or "")
+                    order["partner_order_id"] = partner_order_id
+                    order["partner_status"] = "PROCESSING"
+                    order["status"] = "PROCESSING"
+                    order["autonanh_status"] = "PROCESSING"
+                    order["autonanh_error"] = None
+                    order["autonanh_response"] = response_data
+
+                    db = models.SessionLocal()
                     try:
-                        response_data = r.json()
-                    except ValueError:
-                        response_data = {"raw": (r.text or "")[:200]}
-
-                    if r.status_code in (200, 201) and isinstance(response_data, dict) and (
-                        response_data.get("id") or response_data.get("order_id")
-                    ):
-                        partner_order_id = str(response_data.get("id") or response_data.get("order_id") or "")
-                        order["partner_order_id"] = partner_order_id
-                        order["partner_status"] = "PROCESSING"
-                        order["status"] = "PROCESSING"
-                        order["autonanh_status"] = "PROCESSING"
-                        order["autonanh_error"] = None
-                        order["autonanh_response"] = response_data
-
-                        db = models.SessionLocal()
-                        try:
-                            db_order = db.query(models.Order).filter_by(order_id=order_id).first()
-                            if db_order:
-                                db_order.partner_order_id = partner_order_id or db_order.partner_order_id
-                                db_order.partner_status = "PROCESSING"
-                                db_order.status = "PROCESSING"
-                                db_order.set_extra("autonanh_response", response_data)
-                                db_order.set_extra("autonhanh_error", None)
-                                db.commit()
-                        except Exception as e:
-                            db.rollback()
-                            logger.exception("Could not persist AutoNhanh result for %s: %s", order_id, e)
-                        finally:
-                            db.close()
-                        ok, result = True, response_data
-                    else:
-                        ok, result = False, _autonanh_http_error(post_url, r)
+                        db_order = db.query(models.Order).filter_by(order_id=order_id).first()
+                        if db_order:
+                            db_order.partner_order_id = partner_order_id or db_order.partner_order_id
+                            db_order.partner_status = "PROCESSING"
+                            db_order.status = "PROCESSING"
+                            db_order.set_extra("autonanh_response", response_data)
+                            db_order.set_extra("autonhanh_error", None)
+                            db.commit()
+                    except Exception as e:
+                        db.rollback()
+                        logger.exception("Could not persist AutoNhanh result for %s: %s", order_id, e)
+                    finally:
+                        db.close()
+                    ok, result = True, response_data
+                else:
+                    ok, result = False, _autonanh_http_error(post_url, r)
             except Exception as e:
                 ok, result = False, f"URL: {AUTONHANH_API_BASE}/batches | HTTP N/A | Response: {str(e)[:200]}"
 

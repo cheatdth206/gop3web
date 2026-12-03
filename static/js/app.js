@@ -475,6 +475,8 @@ function initHotLikeUi() {
   const summaryService = document.getElementById("hotLikeSummaryService");
   const quantityPolicy = document.getElementById("hotLikeQuantityPolicy");
   const quantityHint = document.getElementById("hotLikeQuantityHint");
+  const maintenanceNotice = document.getElementById("hotLikeMaintenanceNotice");
+  const buyButton = document.getElementById("btnBuyHotlike");
   const serviceOptions = Array.from(
     document.querySelectorAll('input[name="hotLikeService"]')
   );
@@ -534,6 +536,30 @@ function initHotLikeUi() {
         option === service
       );
     });
+
+    const maintenanceOption = serviceOptions.find(
+      (option) => option.dataset.maintenance === "true"
+    );
+    const statusErrorOption = serviceOptions.find(
+      (option) => option.dataset.statusError === "true"
+    );
+    if (maintenanceNotice) {
+      maintenanceNotice.hidden = !maintenanceOption && !statusErrorOption;
+      maintenanceNotice.textContent = maintenanceOption
+        ? maintenanceOption.dataset.maintenanceReason ||
+          "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
+        : statusErrorOption
+          ? "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
+          : "";
+    }
+    if (buyButton) {
+      buyButton.disabled =
+        !service ||
+        service.disabled ||
+        service.dataset.maintenance === "true" ||
+        service.dataset.statusError === "true";
+      if (maintenanceOption) buyButton.dataset.maintenance = "true";
+    }
 
     quantityInput.min = String(minimum || 2000);
     if (service) {
@@ -4149,6 +4175,38 @@ function closePopupAnnouncement() {
 window.checkAndShowAnnouncement = checkAndShowAnnouncement;
 window.closePopupAnnouncement = closePopupAnnouncement;
 
+function showHotlikeMaintenanceNotice(message) {
+  const notice = document.getElementById("hotLikeMaintenanceNotice");
+  const options = document.querySelectorAll('input[name="hotLikeService"]');
+  const button = document.getElementById("btnBuyHotlike");
+  if (notice) {
+    notice.textContent =
+      message || "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp.";
+    notice.hidden = false;
+  }
+  options.forEach((option) => {
+    option.dataset.maintenance = "true";
+    option.dataset.maintenanceReason = message || "";
+    option.disabled = true;
+    const label = option.closest(".hotlike-service-option");
+    if (label) {
+      label.classList.add("is-disabled");
+      const availability = label.querySelector(".hotlike-service-availability");
+      if (availability) availability.textContent = "Bảo trì";
+      if (!label.querySelector(".hotlike-maintenance-badge")) {
+        const badge = document.createElement("span");
+        badge.className = "badge-maintenance hotlike-maintenance-badge";
+        badge.textContent = "Bảo trì";
+        label.querySelector(".hotlike-service-option-content")?.append(badge);
+      }
+    }
+  });
+  if (button) {
+    button.dataset.maintenance = "true";
+    button.disabled = true;
+  }
+}
+
 async function createHotlikeOrder() {
   const uidInput = document.getElementById("hotLikeUid");
   const quantityInput = document.getElementById("hotLikeQuantity");
@@ -4189,6 +4247,9 @@ async function createHotlikeOrder() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid, service_key: serviceKey, quantity })
     });
+    if (data.is_maintenance) {
+      showHotlikeMaintenanceNotice(data.msg);
+    }
     if (!res.ok || !data.success) {
       throw new Error(data.msg || "Không thể tạo đơn Tăng Hot.");
     }
@@ -4215,7 +4276,7 @@ async function createHotlikeOrder() {
     }
   } finally {
     if (btn) {
-      btn.disabled = false;
+      btn.disabled = btn.dataset.maintenance === "true";
       btn.innerHTML = origHtml;
     }
   }

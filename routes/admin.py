@@ -1,0 +1,1243 @@
+import os
+
+import hmac
+import io
+import csv
+import time
+from datetime import datetime, timedelta
+
+from functools import wraps
+
+from flask import Blueprint, request, jsonify, session, Response
+
+from config_manager import config_manager
+
+import models
+
+from utils import now_gmt7, format_currency_vnd
+
+
+
+admin_bp = Blueprint("admin_bp", __name__)
+
+
+ADMIN_SESSION_TTL = 8 * 60 * 60
+
+def is_admin_authenticated():
+    expires_at = session.get("admin_expires_at")
+    if not session.get("is_admin") or not isinstance(expires_at, (int, float)) or time.time() >= expires_at:
+        session.clear()
+        return False
+    return True
+
+def get_admin_password():
+    env_password = os.environ.get("ADMIN_PASSWORD")
+    if env_password:
+        return env_password
+    password = config_manager.get_data().get("admin_password")
+    return password if isinstance(password, str) and password else None
+
+def admin_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not is_admin_authenticated():
+            return jsonify({"success": False, "msg": "Yêu cầu đăng nhập quản trị viên."}), 401
+        return f(*args, **kwargs)
+    return decorated
+
+
+
+@admin_bp.route("/api/admin/login", methods=["POST"])
+
+def admin_login():
+
+    data = request.get_json(silent=True) or {}
+
+    password = data.get("password")
+    pwd = password.strip() if isinstance(password, str) else ""
+    correct_pwd = get_admin_password()
+    if correct_pwd is None:
+        return jsonify({"success": False, "msg": "Chưa cấu hình ADMIN_PASSWORD."}), 503
+
+    if hmac.compare_digest(pwd.encode("utf-8"), correct_pwd.encode("utf-8")):
+        session.clear()
+        session.permanent = True
+        session["is_admin"] = True
+        session["admin_expires_at"] = time.time() + ADMIN_SESSION_TTL
+        return jsonify({"success": True, "msg": "Đăng nhập thành công!"})
+    return jsonify({"success": False, "msg": "Mật khẩu quản trị viên không chính xác."}), 401
+
+@admin_bp.route("/api/admin/logout", methods=["POST"])
+def admin_logout():
+    session.clear()
+    return jsonify({"success": True, "msg": "Đã đăng xuất."})
+
+
+@admin_bp.route("/api/system/health", methods=["GET"])
+
+def system_health_status():
+
+    """
+
+    Huy hiệu Trạng thái Hệ thống Real-time (System Health Badge):
+
+    🟢 Server Chung Sức: Ổn định | 🟢 Locket API: Hoạt động | 🟢 Tự động duyệt đơn: 2s
+
+    """
+
+    db = models.SessionLocal()
+
+    try:
+
+        services = db.query(models.ServiceConfig).all()
+
+        s_map = {}
+
+        for s in services:
+
+            s_map[s.service_key] = {
+
+                "active": s.is_active,
+
+                "state": s.status_state,
+
+                "msg": s.maintenance_msg,
+
+                "reopen_at": s.reopen_at.strftime("%Y-%m-%d %H:%M:%S") if s.reopen_at else None
+
+            }
+
+        
+
+        # Ensure default keys
+
+        for key in ["chungsuc", "locket", "mxh", "premium"]:
+
+            if key not in s_map:
+
+                s_map[key] = {"active": True, "state": "OPERATIONAL", "msg": "Hoạt động bình thường", "reopen_at": None}
+
+
+
+        return jsonify({
+
+            "success": True,
+
+            "services": s_map,
+
+            "bank_gateway": "OPERATIONAL",
+
+            "avg_processing_time": "2s"
+
+        })
+
+    finally:
+
+        db.close()
+
+
+
+# ========================================================
+
+# FEATURE FLAGS & MAINTENANCE WITH AUTO REOPEN SCHEDULE
+
+# ========================================================
+
+@admin_bp.route("/api/admin/announcement", methods=["GET", "POST"])
+@admin_required
+def admin_popup_announcement_bp():
+    if request.method == "GET":
+        ann = config_manager.get_popup_announcement()
+        return jsonify({"success": True, "data": ann, "announcement": ann})
+    data = request.get_json(silent=True) or {}
+    action = data.get("action", "save")
+    enabled = data.get("enabled")
+    title = data.get("title")
+    content = data.get("content")
+    updated = config_manager.update_popup_announcement(
+        enabled=enabled,
+        title=title,
+        content=content,
+        action=action
+    )
+    return jsonify({
+        "success": True,
+        "msg": "Cập nhật popup thông báo thành công!",
+        "data": updated,
+        "announcement": updated
+    })
+
+
+@admin_bp.route("/api/public/feature-flags", methods=["GET"])
+
+@admin_bp.route("/api/admin/feature-flags", methods=["GET"])
+
+def get_feature_flags():
+
+    """
+
+    Trả về cờ tính năng và trạng thái bảo trì/hẹn giờ mở lại của từng dịch vụ:
+
+    chungsuc, locket, mxh, premium.
+
+    """
+
+    db = models.SessionLocal()
+
+    try:
+
+        now = models.now_gmt7()
+
+        services = db.query(models.ServiceConfig).all()
+
+        flags = {}
+
+        for s in services:
+
+            # Check auto-reopen if reopen_at has passed
+
+            if not s.is_active and s.reopen_at and now >= s.reopen_at:
+
+                s.is_active = True
+
+                s.status_state = "OPERATIONAL"
+
+                s.reopen_at = None
+
+                s.maintenance_msg = "Dịch vụ đã tự động mở lại theo lịch hẹn."
+
+                db.commit()
+
+
+
+            flags[s.service_key] = s.to_dict()
+
+
+
+        for key in ["chungsuc", "locket", "mxh", "premium"]:
+
+            if key not in flags:
+
+                flags[key] = {
+
+                    "service_key": key,
+
+                    "is_active": True,
+
+                    "status_state": "OPERATIONAL",
+
+                    "maintenance_msg": "Hoạt động bình thường",
+
+                    "reopen_at": None,
+
+                    "reopen_at_ts": None
+
+                }
+
+
+
+        return jsonify({
+
+            "success": True,
+
+            "flags": flags
+
+        })
+
+    finally:
+
+        db.close()
+
+
+
+def normalize_service_key(key_raw: str) -> str:
+
+    k = str(key_raw or "").strip().lower()
+
+    mapping = {
+
+        "chungsuc": "chungsuc",
+
+        "chung_suc": "chungsuc",
+
+        "cs": "chungsuc",
+
+        "lienquan": "chungsuc",
+
+        "locket": "locket",
+
+        "locket_gold": "locket",
+
+        "lk": "locket",
+
+        "gold": "locket",
+
+        "mxh": "mxh",
+
+        "smm": "mxh",
+
+        "tangtim": "mxh",
+
+        "tt": "mxh",
+
+        "mangxahoi": "mxh",
+
+        "premium": "premium",
+
+        "market": "premium",
+
+        "cho_premium": "premium",
+
+        "prem": "premium",
+
+    }
+
+    return mapping.get(k, k)
+
+
+
+def get_services_enabled(config_fallback=None):
+    fallback = config_fallback if isinstance(config_fallback, dict) else {}
+    enabled = {
+        key: bool(fallback.get(key, True))
+        for key in ("chungsuc", "locket", "mxh", "premium")
+    }
+
+    db = models.SessionLocal()
+    try:
+        for service in db.query(models.ServiceConfig).all():
+            if service.service_key in enabled:
+                enabled[service.service_key] = bool(service.is_active)
+        return enabled
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/feature-flags", methods=["POST"])
+@admin_required
+def update_feature_flags():
+    """
+
+    Cập nhật cờ tính năng bảo trì và hẹn giờ reopen_at.
+
+    """
+
+    data = request.get_json(silent=True) or {}
+
+
+
+    # Nếu payload gửi dạng batch/services_enabled thì delegate sang admin_services_toggle_bp
+
+    if "services" in data or "services_enabled" in data:
+
+        return admin_services_toggle_bp()
+
+
+
+    has_direct_keys = any(normalize_service_key(k) in ("chungsuc", "locket", "mxh", "premium") for k in data.keys() if k not in ("service", "key", "service_key", "id"))
+
+    if has_direct_keys and not (data.get("reopen_at") or data.get("maintenance_msg") or data.get("status_state")):
+
+        return admin_services_toggle_bp()
+
+
+
+    key = normalize_service_key(data.get("service") or data.get("key") or data.get("service_key") or data.get("id") or "")
+
+    if key not in ("chungsuc", "locket", "mxh", "premium"):
+
+        return jsonify({"success": False, "msg": "Dịch vụ không hợp lệ."}), 400
+
+
+
+    db = models.SessionLocal()
+
+    try:
+
+        cfg = db.query(models.ServiceConfig).filter_by(service_key=key).first()
+
+        if not cfg:
+
+            cfg = models.ServiceConfig(service_key=key)
+
+            db.add(cfg)
+
+
+
+        has_manual_status = any(field in data for field in ("is_active", "active", "enabled"))
+        if has_manual_status:
+            val = data.get("is_active") if "is_active" in data else (data.get("active") if "active" in data else data.get("enabled"))
+            cfg.is_active = bool(val)
+            if "reopen_at" not in data:
+                cfg.reopen_at = None
+        if "status_state" in data or "state" in data:
+
+            cfg.status_state = str(data.get("status_state") or data.get("state") or "OPERATIONAL")
+
+        if "maintenance_msg" in data or "message" in data:
+
+            msg = data.get("maintenance_msg") if "maintenance_msg" in data else data.get("message")
+
+            cfg.maintenance_msg = str(msg).strip() if msg is not None else ""
+
+        if "reopen_at" in data:
+
+            r_val = data.get("reopen_at")
+
+            if r_val:
+
+                try:
+
+                    if isinstance(r_val, (int, float)):
+
+                        cfg.reopen_at = datetime.fromtimestamp(float(r_val), tz=models.VN_TZ)
+
+                    else:
+
+                        cfg.reopen_at = datetime.fromisoformat(str(r_val).replace("Z", "+00:00")).astimezone(models.VN_TZ)
+
+                except Exception as ex:
+
+                    print(f"[parse reopen_at error] {ex}")
+
+            else:
+
+                cfg.reopen_at = None
+
+
+
+        db.commit()
+
+
+
+        return jsonify({
+            "success": True,
+            "msg": f"Đã cập nhật trạng thái {key.upper()}.",
+            "service": cfg.to_dict(),
+            "services_enabled": get_services_enabled()
+        })
+    finally:
+
+        db.close()
+
+
+
+@admin_bp.route("/api/admin/services-toggle", methods=["GET", "POST"])
+
+@admin_bp.route("/api/admin/service/toggle", methods=["POST"])
+
+@admin_bp.route("/api/admin/services/save", methods=["POST"])
+
+@admin_required
+
+def admin_services_toggle_bp():
+
+    full_cfg = config_manager.load_config()
+
+    se = get_services_enabled(full_cfg.get("services_enabled"))
+
+
+    if request.method == "POST":
+
+        data = request.get_json(silent=True) or {}
+
+        updated = {}
+
+
+
+        # 1. Hỗ trợ dạng nested { "services": { ... } } hoặc { "services_enabled": { ... } }
+
+        nested = data.get("services") or data.get("services_enabled")
+        if isinstance(nested, dict):
+            for rk, rv in nested.items():
+                nk = normalize_service_key(rk)
+                if nk in ("chungsuc", "locket", "mxh", "premium"):
+                    updated[nk] = bool(rv)
+
+
+        # 2. Hỗ trợ dạng phẳng direct keys { "chungsuc": false, "locket": true, ... }
+
+        for k_candidate, v_candidate in data.items():
+
+            if k_candidate in ("services", "services_enabled", "service", "key", "service_key", "id", "enabled", "active", "is_active", "status"):
+
+                continue
+
+            nk = normalize_service_key(k_candidate)
+            if nk in ("chungsuc", "locket", "mxh", "premium"):
+                updated[nk] = bool(v_candidate)
+
+
+        # 3. Hỗ trợ dạng single service { "service": "chungsuc", "enabled": false }
+
+        single_key_raw = data.get("service") or data.get("key") or data.get("service_key") or data.get("id")
+
+        if single_key_raw:
+
+            nk = normalize_service_key(single_key_raw)
+
+            if nk in ("chungsuc", "locket", "mxh", "premium"):
+
+                val = True
+
+                for val_field in ("enabled", "active", "is_active", "status"):
+                    if val_field in data:
+                        val = bool(data[val_field])
+                        break
+                updated[nk] = val
+            elif not updated:
+
+                return jsonify({"success": False, "msg": "Dịch vụ không hợp lệ."}), 400
+
+
+
+        if not updated and not isinstance(nested, dict) and not any(k in data for k in ("chungsuc", "locket", "mxh", "premium")):
+
+            return jsonify({"success": False, "msg": "Dữ liệu dịch vụ không hợp lệ hoặc thiếu tên dịch vụ."}), 400
+
+
+
+        db = models.SessionLocal()
+        try:
+            for sk, s_active in updated.items():
+                cfg_row = db.query(models.ServiceConfig).filter_by(service_key=sk).first()
+                if not cfg_row:
+                    cfg_row = models.ServiceConfig(service_key=sk)
+                    db.add(cfg_row)
+                cfg_row.is_active = bool(s_active)
+                cfg_row.status_state = "OPERATIONAL" if s_active else "MAINTENANCE"
+                cfg_row.reopen_at = None
+            db.commit()
+            se.update(updated)
+            se = get_services_enabled(se)
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+        return jsonify({
+            "success": True,
+
+            "services_enabled": se,
+
+            "msg": "✅ Đã lưu trạng thái hiển thị dịch vụ thành công!"
+
+        })
+
+
+
+    return jsonify({
+
+        "success": True,
+
+        "services_enabled": se
+
+    })
+
+
+
+def admin_toggle_service():
+
+    return admin_services_toggle_bp()
+
+
+
+@admin_bp.route("/api/admin/stats", methods=["GET"])
+
+@admin_required
+
+def admin_get_stats():
+
+    db = models.SessionLocal()
+
+    try:
+
+        total_orders = db.query(models.Order).count()
+
+        paid_orders = db.query(models.Order).filter(models.Order.status.in_(["PAID", "PROCESSING", "COMPLETED"])).all()
+
+
+        total_revenue = sum(o.amount for o in paid_orders)
+
+        service_keys = ("chungsuc", "locket", "mxh", "premium")
+        counts = {
+            "all": total_orders,
+            **{
+                service: db.query(models.Order).filter_by(service_type=service).count()
+                for service in service_keys
+            },
+        }
+        rev_by_type = {
+            service: sum(o.amount for o in paid_orders if o.service_type == service)
+            for service in service_keys
+        }
+        status_keys = ("PENDING", "PAID", "PROCESSING", "COMPLETED", "FAILED")
+        status_counts = {
+            status: db.query(models.Order).filter_by(status=status).count()
+            for status in status_keys
+        }
+        today = now_gmt7().date()
+        today_revenue = sum(
+            o.amount for o in paid_orders
+            if o.created_at and o.created_at.date() == today
+        )
+        by_service = {
+            "chungsuc": sum(1 for o in paid_orders if o.service_type == "chungsuc"),
+            "locket": sum(1 for o in paid_orders if o.service_type == "locket"),
+            "mxh": sum(1 for o in paid_orders if o.service_type == "mxh"),
+
+            "premium": sum(1 for o in paid_orders if o.service_type == "premium"),
+
+        }
+
+
+
+        return jsonify({
+
+            "success": True,
+
+            "total_orders": total_orders,
+
+            "paid_orders_count": len(paid_orders),
+
+            "total_revenue": total_revenue,
+
+            "total_revenue_formatted": format_currency_vnd(total_revenue),
+
+            "today_revenue": today_revenue,
+            "today_revenue_formatted": format_currency_vnd(today_revenue),
+            "counts": counts,
+            "status_counts": status_counts,
+            "rev_by_type": rev_by_type,
+            "by_service": by_service,
+        })
+    finally:
+
+        db.close()
+
+
+
+@admin_bp.route("/api/admin/export-csv", methods=["GET"])
+
+@admin_required
+
+def export_orders_csv():
+
+    db = models.SessionLocal()
+
+    try:
+
+        orders = db.query(models.Order).order_by(models.Order.created_at.desc()).all()
+
+        
+
+        output = io.StringIO()
+
+        writer = csv.writer(output, delimiter=",", quoting=csv.QUOTE_MINIMAL)
+
+        writer.writerow(["Mã Đơn", "Dịch Vụ", "Tên Gói", "Số Tiền", "Trạng Thái", "Zalo", "Username/Code", "Mã GD Bank", "Thời Gian"])
+
+
+
+        for o in orders:
+
+            writer.writerow([
+
+                o.order_id,
+
+                o.service_type,
+
+                o.package_name,
+
+                o.amount,
+
+                o.status,
+
+                o.zalo or "",
+
+                o.username or o.code or o.link or "",
+
+                o.bank_trans_id or "",
+
+                o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
+
+            ])
+
+
+
+        response = Response(output.getvalue(), mimetype="text/csv")
+
+        response.headers["Content-Disposition"] = f"attachment; filename=dth_orders_{now_gmt7().strftime('%Y%m%d_%H%M%S')}.csv"
+
+        return response
+
+    finally:
+
+        db.close()
+
+
+
+@admin_bp.route("/api/admin/unmatched-transactions", methods=["GET"])
+
+@admin_required
+
+def get_unmatched_transactions():
+
+    """Lấy danh sách các giao dịch ngân hàng/ZaloPay chưa khớp lệnh."""
+
+    db = models.SessionLocal()
+
+    try:
+
+        items = db.query(models.UnmatchedTransaction).order_by(models.UnmatchedTransaction.trans_time.desc()).limit(50).all()
+
+        return jsonify({
+
+            "success": True,
+
+            "transactions": [i.to_dict() for i in items]
+
+        })
+
+    finally:
+
+        db.close()
+
+
+
+@admin_bp.route("/api/admin/match-transaction", methods=["POST"])
+
+@admin_required
+
+def admin_manual_match_transaction():
+
+    """Gán giao dịch chưa khớp vào đơn hàng cụ thể và kích hoạt trả hàng tự động 1-click."""
+
+    import re
+
+    from services.telegram_bot import notify_payment_success
+
+    from services.partners import autonhanh_process_order, tangtim_process_order, queue_manager
+
+
+
+    data = request.get_json(silent=True) or {}
+
+    trans_id = str(data.get("trans_id") or "").strip()
+
+    order_id = str(data.get("order_id") or "").strip().upper()
+
+
+
+    if not trans_id or not order_id:
+
+        return jsonify({"success": False, "msg": "Thiếu trans_id hoặc order_id."}), 400
+
+
+
+    db = models.SessionLocal()
+
+    try:
+
+        unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=trans_id).first()
+
+        order = db.query(models.Order).filter_by(order_id=order_id).first()
+
+
+
+        if not order:
+
+            return jsonify({"success": False, "msg": f"Không tìm thấy đơn hàng {order_id}."}), 404
+
+
+
+        order.status = "PAID"
+
+        order.is_notified = True
+
+        order.bank_trans_id = trans_id
+
+        order.paid_at = models.now_gmt7()
+
+
+
+        if unmatched:
+
+            unmatched.status = "MATCHED"
+
+            unmatched.matched_order_id = order_id
+
+
+
+        p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=trans_id).first()
+
+        if not p_tx:
+
+            db.add(models.ProcessedTransaction(
+
+                transaction_id=trans_id,
+
+                amount=unmatched.amount if unmatched else order.amount,
+
+                description=unmatched.description if unmatched else f"Manual match to {order_id}",
+
+                bank_name="BVBank - ZaloPay",
+
+                matched_order_id=order_id
+
+            ))
+
+
+
+        db.commit()
+
+
+
+        order_dict = order.to_dict()
+
+        notify_payment_success(order_dict, trans_id)
+
+
+
+        # Trigger partner fulfillment
+
+        stype = order.service_type
+
+        if stype == "chungsuc" or order_id.startswith("CS"):
+
+            autonhanh_process_order(order_dict)
+
+        elif stype == "locket" or order_id.startswith("LK"):
+
+            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
+
+            order.status = "COMPLETED"
+
+            order.partner_status = "SUCCESS"
+
+            order.dns_link = f"/download-config?u={clean_u}"
+
+            order.module_link = "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule"
+
+            db.commit()
+
+            queue_manager.add_to_queue(order.username, order.package_type or "with_dns", order_id=order_id)
+
+        elif stype == "mxh" or order_id.startswith("TT"):
+
+            tangtim_process_order(order_dict)
+
+
+
+        return jsonify({
+
+            "success": True,
+
+            "msg": f"Đã gán thành công giao dịch {trans_id} vào đơn {order_id} và kích hoạt trả hàng tự động!",
+
+            "order": order.to_dict()
+
+        })
+
+    finally:
+
+        db.close()
+
+
+
+@admin_bp.route("/api/admin/orders", methods=["GET"])
+
+@admin_required
+def admin_get_orders():
+    service_filter = (request.args.get("service") or "all").strip().lower()
+
+    status_filter = (request.args.get("status") or "all").strip().upper()
+
+    q = (request.args.get("query") or request.args.get("q") or "").strip().lower()
+
+
+
+    db = models.SessionLocal()
+
+    try:
+
+        # Single source of truth: Đọc trực tiếp từ Database
+
+        query = db.query(models.Order)
+
+
+
+        if service_filter != "all":
+
+            query = query.filter(models.Order.service_type == service_filter)
+
+
+
+        if status_filter != "ALL":
+
+            query = query.filter(models.Order.status == status_filter)
+
+
+
+        if q:
+
+            like_q = f"%{q}%"
+
+            query = query.filter(
+
+                (models.Order.order_id.ilike(like_q)) |
+
+                (models.Order.zalo.ilike(like_q)) |
+
+                (models.Order.username.ilike(like_q)) |
+
+                (models.Order.code.ilike(like_q)) |
+
+                (models.Order.link.ilike(like_q)) |
+
+                (models.Order.package_name.ilike(like_q))
+
+            )
+
+
+
+        # Bắt buộc sắp xếp đơn mới nhất lên đầu
+
+        orders = query.order_by(models.Order.created_at.desc()).limit(500).all()
+
+        out = [o.to_dict() for o in orders]
+
+
+
+        res = jsonify({"success": True, "orders": out, "count": len(out)})
+
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+
+        res.headers["Pragma"] = "no-cache"
+
+        return res
+
+    finally:
+
+        db.close()
+
+
+
+
+
+@admin_bp.route("/api/admin/orders/sync-all", methods=["GET", "POST"])
+
+@admin_required
+def admin_sync_all_orders():
+    """Đồng bộ tất cả đơn hàng từ Web Mẹ và orders.json vào Database."""
+
+    models.migrate_legacy_json_to_db()
+
+    db = models.SessionLocal()
+
+    synced = []
+
+    try:
+
+        from services.partners import sync_smm_order_live
+
+        active_mxh = db.query(models.Order).filter(
+
+            models.Order.service_type == "mxh",
+
+            models.Order.status.in_(["PROCESSING", "PAID"])
+
+        ).all()
+
+        for o in active_mxh:
+
+            try:
+
+                if sync_smm_order_live(o, db=db, force=True):
+
+                    synced.append(o.order_id)
+
+            except Exception:
+
+                pass
+
+        db.commit()
+
+        res = jsonify({"success": True, "msg": f"Đã đồng bộ thành công {len(synced)} đơn MXH!", "synced": synced})
+
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+
+        return res
+
+    finally:
+
+        db.close()
+
+
+
+
+
+@admin_bp.route("/api/admin/order/delete", methods=["POST"])
+
+@admin_required
+
+def admin_delete_order_bp():
+
+    from utils import clean_locket_username
+
+    from app import get_deleted_order_ids, add_deleted_order_id, load_orders, save_orders, sync_file_to_github_async, clean_locket_account_cache
+
+    data = request.get_json(silent=True) or {}
+
+    oid = (data.get("order_id") or "").strip().upper()
+
+    if not oid:
+
+        return jsonify({"success": False, "msg": "Thiếu mã đơn cần xóa"}), 400
+
+
+
+    add_deleted_order_id(oid)
+
+
+
+    # 1. Xóa trong Database (Single Source of Truth)
+
+    db = models.SessionLocal()
+
+    deleted_username = None
+
+    deleted_uid = None
+
+    deleted_service = None
+
+    try:
+
+        db_order = db.query(models.Order).filter(models.Order.order_id == oid).first()
+
+        if db_order:
+
+            deleted_username = db_order.username
+
+            deleted_uid = db_order.uid
+
+            deleted_service = db_order.service_type
+
+            db.delete(db_order)
+
+            db.commit()
+
+
+
+        # 2. Dọn dẹp cache Locket nếu không còn đơn COMPLETED nào khác
+
+        if deleted_service == "locket" or oid.startswith("LK") or oid.startswith("DIRECT"):
+
+            clean_u = clean_locket_username(deleted_username).lower() if deleted_username else ""
+
+            has_other_completed = False
+
+            if clean_u or deleted_uid:
+
+                from sqlalchemy import or_, func
+
+                q = db.query(models.Order).filter(
+
+                    (models.Order.service_type == "locket") | 
+
+                    (models.Order.order_id.like("LK%")) | 
+
+                    (models.Order.order_id.like("DIRECT%")),
+
+                    models.Order.status == "COMPLETED"
+
+                )
+
+                conds = []
+
+                if clean_u:
+
+                    conds.append(func.lower(models.Order.username) == clean_u)
+
+                if deleted_uid:
+
+                    conds.append(models.Order.uid == deleted_uid)
+
+                q = q.filter(or_(*conds))
+
+                deleted_ids = get_deleted_order_ids()
+
+                for rem_o in q.all():
+
+                    if str(rem_o.order_id).strip().upper() not in deleted_ids:
+
+                        has_other_completed = True
+
+                        break
+
+            if not has_other_completed:
+
+                clean_locket_account_cache(deleted_username, deleted_uid)
+
+    finally:
+
+        db.close()
+
+
+
+    # 3. Xóa trong orders.json
+
+    orders = load_orders()
+
+    if oid in orders:
+
+        del orders[oid]
+
+    save_orders(orders, sync_github=True)
+
+    sync_file_to_github_async("deleted_orders.json")
+
+    return jsonify({"success": True, "msg": f"Đã xóa vĩnh viễn đơn #{oid}"})
+
+
+
+
+
+@admin_bp.route("/api/admin/orders/bulk-delete", methods=["POST"])
+
+@admin_required
+
+def admin_bulk_delete_orders_bp():
+
+    from app import get_deleted_order_ids, add_deleted_order_id, load_orders, save_orders, sync_file_to_github_now, sync_file_to_github_async, clean_locket_account_cache
+
+    data = request.get_json(silent=True) or {}
+
+    oids = data.get("order_ids") or []
+
+    db = models.SessionLocal()
+
+    try:
+
+        for oid in oids:
+
+            oid_up = str(oid).strip().upper()
+
+            add_deleted_order_id(oid_up)
+
+            db_order = db.query(models.Order).filter(models.Order.order_id == oid_up).first()
+
+            if db_order:
+
+                u = db_order.username
+
+                uid = db_order.uid
+
+                svc = db_order.service_type
+
+                db.delete(db_order)
+
+                if svc == "locket" or oid_up.startswith("LK"):
+
+                    clean_locket_account_cache(u, uid)
+
+        db.commit()
+
+    finally:
+
+        db.close()
+
+
+
+    orders = load_orders()
+
+    deleted = 0
+
+    for oid in oids:
+
+        oid_up = str(oid).strip().upper()
+
+        if oid_up in orders:
+
+            del orders[oid_up]
+
+            deleted += 1
+
+    if deleted:
+
+        save_orders(orders)
+
+        sync_file_to_github_now("orders.json")
+
+    sync_file_to_github_async("deleted_orders.json")
+
+    return jsonify({"success": True, "deleted_count": deleted})
+
+
+
+@admin_bp.route("/api/admin/github-sync", methods=["POST"])
+@admin_bp.route("/api/admin/config/github", methods=["POST"])
+@admin_required
+def admin_github_sync_route():
+    import requests
+    from app import load_config, save_config, sync_file_to_github_now
+    data = request.get_json(silent=True) or {}
+    repo = (data.get("repo") or "").strip() or "cheatdth206/chungsuclienquan"
+    token = (data.get("token") or "").strip()
+    branch = (data.get("branch") or "main").strip()
+    sync_enabled = True
+
+    cfg = load_config()
+    cfg["github_repo"] = repo
+    gh = cfg.setdefault("github", {})
+    gh["repo"] = repo
+    if token:
+        gh["token"] = token
+    gh["branch"] = branch
+    gh["sync_enabled"] = sync_enabled
+    save_config(cfg, sync_github=False)
+
+    active_token = token or gh.get("token") or os.environ.get("GITHUB_TOKEN", "")
+
+    headers = {
+        "Accept": "application/vnd.github.v3+json",
+        "User-Agent": "DTH-Admin-Sync"
+    }
+    if active_token:
+        headers["Authorization"] = f"Bearer {active_token}"
+
+    try:
+        test_res = requests.get(f"https://api.github.com/repos/{repo}", headers=headers, timeout=5)
+        if test_res.status_code == 200:
+            try:
+                sync_file_to_github_now("config.json")
+            except Exception:
+                pass
+            return jsonify({
+                "success": True,
+                "msg": f"Đã lưu cấu hình và kết nối GitHub {repo} thành công!",
+                "repo": repo
+            })
+        elif test_res.status_code == 404:
+            return jsonify({
+                "success": False,
+                "msg": f"Không tìm thấy repository {repo} trên GitHub hoặc token chưa có quyền truy cập repo riêng tư."
+            }), 400
+        elif test_res.status_code == 401:
+            return jsonify({
+                "success": False,
+                "msg": "GitHub Personal Access Token không hợp lệ hoặc đã hết hạn."
+            }), 400
+        else:
+            return jsonify({
+                "success": True,
+                "msg": f"Đã lưu cấu hình GitHub {repo} (Mã phản hồi GitHub: {test_res.status_code}).",
+                "repo": repo
+            })
+    except Exception as e:
+        return jsonify({
+            "success": True,
+            "msg": f"Đã lưu cấu hình GitHub {repo} thành công! (Kết nối kiểm tra: {str(e)})",
+            "repo": repo
+        })

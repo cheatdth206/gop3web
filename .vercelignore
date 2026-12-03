@@ -1,0 +1,49 @@
+# Tests and test cache
+tests/
+.pytest_cache/
+
+# Python cache and compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Version control & local agent files
+.git/
+.github/
+.claude/
+AGENTS.md
+GEMINI.md
+
+# Documentation and markdown
+*.md
+HUONG_DAN_*.md
+docs/
+
+# Local logs and temporary files
+*.log
+scratch/
+*.tmp
+*.bak
+*.swp
+
+# Virtual environments & secrets
+.env
+.env.*
+.venv/
+env/
+venv/
+
+# Local databases and runtime caches (ephemeral in Vercel /tmp)
+dth_services.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+bank_cache.json
+profile_cache.json
+tangtim_status_cache.json
+services_tangtim.json
+orders.json
+deleted_orders.json
+
+# Windows batch files & local tools
+*.bat

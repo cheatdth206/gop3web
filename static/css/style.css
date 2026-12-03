@@ -1208,7 +1208,7 @@ label {
 
 .qr-code-wrapper {
   text-align: center;
-  background: #f8fafc;
+  background: var(--bg-surface, #f8fafc);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 18px;
@@ -1222,10 +1222,10 @@ label {
   max-width: 100% !important;
   aspect-ratio: 1 / 1 !important;
   object-fit: contain !important;
-  border-radius: 8px;
+  border-radius: 12px;
   margin-bottom: 8px;
-  background: #ffffff;
-  padding: 6px;
+  background: #ffffff !important;
+  padding: 12px;
   box-shadow: var(--shadow-sm);
   display: block;
   margin-left: auto;
@@ -4117,11 +4117,15 @@ body.hotlike-tab-active #liveTickerToast {
 }
 
 @media (max-width: 768px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
   .hotlike-layout {
     grid-template-columns: 1fr;
     gap: 16px;
     margin-bottom: 32px;
   }
-
-
 }

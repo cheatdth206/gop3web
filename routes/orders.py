@@ -662,6 +662,14 @@ def enrich_order_with_signed_links(order_obj, client_ip):
         d["video_token"] = v_token
         d["video_guide_shadowrocket_url"] = f"/api/video/guide?type=shadowrocket&order_id={order_obj.order_id}&token={v_token}"
         d["video_guide_module_url"] = f"/api/video/guide?type=module&order_id={order_obj.order_id}&token={v_token}"
+    if hasattr(order_obj, "get_extra"):
+        hp = order_obj.get_extra("hotlike_progress")
+        if isinstance(hp, dict) and hp:
+            from services.partners import _MOTHER_FORBIDDEN_FIELDS
+            d["hotlike_progress"] = {
+                k: v for k, v in hp.items()
+                if str(k).lower() not in _MOTHER_FORBIDDEN_FIELDS and k != "payment_status"
+            }
     return d
 
 
@@ -815,9 +823,16 @@ def lookup_orders():
                 "msg": "Không tìm thấy đơn hàng nào khớp chính xác. Hãy kiểm tra lại mã đơn hoặc số điện thoại (10 số)."
             })
 
-        # Realtime sync SMM orders from partner web mẹ
+        # Realtime sync SMM & AutoNhanh (FOLLOWHOT/CHUNGSUC) orders from partner web mẹ
         for o in matched:
-            if o.service_type == "mxh" or o.order_id.startswith("TT") or o.status in ("PROCESSING", "PAID"):
+            if o.service_type in ("hotlike", "chungsuc") or o.order_id.startswith(("HL", "CS")):
+                if o.partner_order_id and o.status in ("PAID", "PROCESSING"):
+                    try:
+                        from services.partners import sync_autonhanh_order_live
+                        sync_autonhanh_order_live(o, db=db, force=False)
+                    except Exception as ex_sync:
+                        print(f"[lookup hotlike sync error] {ex_sync}")
+            elif o.service_type == "mxh" or o.order_id.startswith("TT") or o.status in ("PROCESSING", "PAID"):
                 try:
                     from services.partners import sync_smm_order_live
                     sync_smm_order_live(o, db=db, force=True)
@@ -876,8 +891,12 @@ def sync_order_progress(order_id):
         if not order:
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
-        from services.partners import sync_smm_order_live
-        sync_smm_order_live(order, db=db, force=True)
+        if order.service_type in ("hotlike", "chungsuc") or order.order_id.startswith(("HL", "CS")):
+            from services.partners import sync_autonhanh_order_live
+            sync_autonhanh_order_live(order, db=db, force=True)
+        else:
+            from services.partners import sync_smm_order_live
+            sync_smm_order_live(order, db=db, force=True)
         db.commit()
         db.refresh(order)
 
@@ -1506,7 +1525,16 @@ def public_track_order(order_id):
         if not order:
             return render_template("track.html", error=f"Không tìm thấy thông tin đơn hàng #{oid}.", order=None), 404
 
+        if (order.service_type in ("hotlike", "chungsuc") or order.order_id.startswith(("HL", "CS"))) and order.partner_order_id and order.status in ("PAID", "PROCESSING"):
+            try:
+                from services.partners import sync_autonhanh_order_live
+                sync_autonhanh_order_live(order, db=db, force=False)
+                db.refresh(order)
+            except Exception as ex_sync:
+                print(f"[track hotlike sync error] {ex_sync}")
+
         svc_display_map = {
+            "hotlike": "Tăng Hot / Like Liên Quân",
             "chungsuc": "Sự Kiện Chung Sức Liên Quân",
             "locket": "Kích Hoạt Locket Gold VIP",
             "mxh": "Dịch Vụ Tăng Tương Tác Mạng Xã Hội",
@@ -1524,6 +1552,15 @@ def public_track_order(order_id):
         elif order.status in ("COMPLETED", "SUCCESS"):
             pct = 100
 
+        raw_hp = order.get_extra("hotlike_progress") if hasattr(order, "get_extra") else None
+        safe_hp = None
+        if isinstance(raw_hp, dict) and raw_hp:
+            from services.partners import _MOTHER_FORBIDDEN_FIELDS
+            safe_hp = {
+                k: v for k, v in raw_hp.items()
+                if str(k).lower() not in _MOTHER_FORBIDDEN_FIELDS and k != "payment_status"
+            }
+
         safe_data = {
             "order_id": order.order_id,
             "service_name": svc_display_map.get(order.service_type, "Dịch Vụ Số"),
@@ -1535,7 +1572,8 @@ def public_track_order(order_id):
             "quantity": order.quantity,
             "delivered": order.delivered,
             "remains": order.remains,
-            "progress_percent": pct
+            "progress_percent": pct,
+            "hotlike_progress": safe_hp,
         }
         return render_template("track.html", order=safe_data, error=None)
     finally:

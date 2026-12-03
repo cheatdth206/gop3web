@@ -2496,6 +2496,8 @@ def _get_local_hotlike_maintenance_status(cfg=None):
         return {
             "service_code": "FOLLOWHOT",
             "is_maintenance": True,
+            "status": "maintenance",
+            "status_label": "Bảo trì",
             "reason": reason,
             "source": "admin"
         }
@@ -2520,11 +2522,13 @@ def _get_public_hotlike_service_status(force_refresh=False):
                 merged["reason"] = reason or base_reason
             merged["source"] = "upstream"
             merged.setdefault("status", "maintenance")
+            merged["status_label"] = "Bảo trì"
         else:
             merged["is_maintenance"] = False
             merged["reason"] = str(merged.get("reason") or "").strip()
             merged.setdefault("source", "upstream")
             merged.setdefault("status", "active")
+            merged["status_label"] = "Không xác định" if merged.get("status") == "unknown" else "Đang hoạt động"
         return merged
     except Exception as exc:
         logger.warning("Could not check AutoNhanh FOLLOWHOT status: %s", exc)

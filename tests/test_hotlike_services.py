@@ -712,7 +712,7 @@ def test_hotlike_html_status_cache_unknown_preserves_state_and_no_leak(monkeypat
             200,
             '<select id="hot-packages" data-service-packages><option value="100" disabled>100 hot(like) = (80 Xu) · Bảo trì</option></select>'
         ),
-        HtmlResp(200, "<html><body>Session expired</body></html>"),
+        HtmlResp(302, ""),
         HtmlResp(
             200,
             '<select id="hot-packages" data-service-packages><option value="1000">1000 hot(like) = (800 Xu)</option></select>'
@@ -721,22 +721,29 @@ def test_hotlike_html_status_cache_unknown_preserves_state_and_no_leak(monkeypat
     calls = []
     partners._autonanh_service_status_cache.clear()
     assert partners.AUTONANH_SERVICE_STATUS_TTL == 60
+    monkeypatch.setenv("MOTHER_SITE_COOKIE", "sid=mother_env_cookie")
+    monkeypatch.setenv("MOTHER_SITE_UA", "DTH-Test-UA/1.0")
     monkeypatch.setattr(
         partners.config_manager,
         "load_config",
-        lambda: {"autonhanh": {"hotlike_page_url": mother_url, "web_cookie": "sid=secret"}}
+        lambda: {"autonhanh": {"hotlike_page_url": mother_url}}
     )
     monkeypatch.setattr(
         partners.requests,
         "get",
-        lambda url, **kwargs: calls.append(url) or pages.pop(0)
+        lambda url, **kwargs: calls.append((url, kwargs)) or pages.pop(0)
     )
 
     first = partners.get_autonhanh_service_status("FOLLOWHOT")
     assert first["status"] == "maintenance"
+    assert first["status_label"] == "Bảo trì"
     assert first["is_maintenance"] is True
     assert mother_url not in first["reason"]
     assert "80 Xu" not in first["reason"]
+    assert calls[0][1]["timeout"] == 8
+    assert calls[0][1]["allow_redirects"] is False
+    assert calls[0][1]["headers"]["Cookie"] == "sid=mother_env_cookie"
+    assert calls[0][1]["headers"]["User-Agent"] == "DTH-Test-UA/1.0"
 
     # Cached within 60s TTL (no extra HTTP call)
     cached = partners.get_autonhanh_service_status("FOLLOWHOT")
@@ -762,3 +769,259 @@ def test_hotlike_html_status_cache_unknown_preserves_state_and_no_leak(monkeypat
     assert admin_resp.get_json()["hotlike_service_status"]["is_maintenance"] is False
     assert len(calls) == 3
     partners._autonanh_service_status_cache.clear()
+
+
+def test_mother_order_progress_sync_paused_and_no_financial_leak(monkeypatch):
+    import models
+    import services.partners as partners
+
+    sample_mother_order = {
+        "id": "batch-paused-999",
+        "orderId": "MOTHER-SECRET-ORDER-999",
+        "groupOrderIds": ["GRP-1", "GRP-2"],
+        "status": "PROCESSING",
+        "paymentStatus": "PAID",
+        "unitPrice": 80,
+        "amount": 1600,
+        "reservedAmount": 1600,
+        "chargedAmount": 1600,
+        "refundedAmount": 0,
+        "pricingRole": "RESELLER_VIP",
+        "paymentMethod": "WALLET_XU",
+        "shopManaged": True,
+        "followHotPlayerName": "DTH_ProPlayer",
+        "followHotStartHot": 12000,
+        "followHotCurrentHot": 13250,
+        "followHotTargetHot": 14000,
+        "followHotDeliveredPoints": 1250,
+        "followHotLastMinuteLikes": 45,
+        "hotTargetIsOnline": True,
+        "hotTargetPaused": True,
+        "hotTargetPauseReason": "UID đang online, vui lòng thoát game để hệ thống chạy tiếp.",
+        "postLikeAwaitingPosts": True,
+        "postLikeCapacityWaiting": True,
+        "postLikeCapacityMessage": "Đang chờ bài viết mới để thả tim.",
+        "processingLog": [
+            {"code": "STARTED", "message": "Bắt đầu chạy", "unitPrice": 80},
+            {"code": "HOT_TARGET_RESUMED", "message": "Tiếp tục chạy"},
+            {"code": "HOT_TARGET_PAUSED", "message": "Tạm dừng do UID online", "orderId": "SECRET-LOG-ID"},
+        ],
+    }
+
+    class FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {"orders": [sample_mother_order]}
+
+    partners._autonanh_order_progress_cache.clear()
+    fetch_calls = []
+    monkeypatch.setenv("AUTONHANH_WEB_COOKIE", "sid=super_secret_cookie")
+    monkeypatch.setenv("AUTONHANH_ORDER_HISTORY_URL", "https://mother.invalid/api/orders/history")
+    monkeypatch.setattr(partners.config_manager, "load_config", lambda: {"autonhanh": {}})
+    monkeypatch.setattr(
+        partners,
+        "_autonanh_headers",
+        lambda cfg, force_login=False: ({"Accept": "application/json"}, "api_token", None),
+    )
+    monkeypatch.setattr(
+        partners.requests,
+        "get",
+        lambda url, **kwargs: fetch_calls.append((url, kwargs)) or FakeResp(),
+    )
+
+    oid = "HLTESTSYNC01"
+    db = models.SessionLocal()
+    try:
+        existing = db.get(models.Order, oid)
+        if existing:
+            db.delete(existing)
+            db.commit()
+        o = models.Order(
+            order_id=oid,
+            service_type="hotlike",
+            package_id="fire",
+            package_name="Hot lửa",
+            amount=50000,
+            amount_formatted="50,000đ",
+            status="PROCESSING",
+            partner_status="PROCESSING",
+            partner_order_id="batch-paused-999",
+            quantity=2000,
+            uid="4300808049198193",
+            token="tok-sync-01",
+        )
+        db.add(o)
+        db.commit()
+    finally:
+        db.close()
+
+    try:
+        # 1. API sync-progress (force=True)
+        resp = app.test_client().get(f"/api/order/sync-progress/{oid}")
+        assert resp.status_code == 200
+        body_text = resp.get_data(as_text=True)
+        data = resp.get_json()["order"]
+        hp = data["hotlike_progress"]
+        assert hp["player_name"] == "DTH_ProPlayer"
+        assert hp["start_hot"] == 12000
+        assert hp["current_hot"] == 13250
+        assert hp["target_hot"] == 14000
+        assert hp["delivered_points"] == 1250
+        assert hp["speed_per_min"] == 45
+        assert hp["is_online"] is True
+        assert hp["is_paused"] is True
+        assert hp["post_like_waiting"] is True
+        assert len(hp["recent_logs"]) == 3
+
+        # Ensure zero leak of mother-site financial/ID fields
+        for forbidden in (
+            "unitPrice", "reservedAmount", "chargedAmount", "refundedAmount", "pricingRole",
+            "paymentMethod", "orderId", "groupOrderIds", "shopManaged",
+            "MOTHER-SECRET-ORDER-999", "RESELLER_VIP", "WALLET_XU",
+            "SECRET-LOG-ID", "super_secret_cookie",
+        ):
+            assert forbidden not in body_text
+
+        # 2. Public track page uses 20s cache (still 1 HTTP call) and shows warnings/stats
+        track_resp = app.test_client().get(f"/track/{oid}")
+        assert track_resp.status_code == 200
+        track_html = track_resp.get_data(as_text=True)
+        assert "DTH_ProPlayer" in track_html
+        assert "13,250" in track_html
+        assert "45 like/phút" in track_html
+        assert "UID đang online, vui lòng thoát game để hệ thống chạy tiếp" in track_html
+        assert "Đang chờ bài viết mới để thả tim" in track_html
+        assert "MOTHER-SECRET-ORDER-999" not in track_html
+        assert "unitPrice" not in track_html
+        assert len(fetch_calls) == 1
+        assert fetch_calls[0][1]["headers"]["Cookie"] == "sid=super_secret_cookie"
+    finally:
+        db = models.SessionLocal()
+        try:
+            existing = db.get(models.Order, oid)
+            if existing:
+                db.delete(existing)
+                db.commit()
+        finally:
+            db.close()
+        partners._autonanh_order_progress_cache.clear()
+
+
+def test_mother_order_progress_sync_failed_refunded_and_done(monkeypatch):
+    import models
+    import services.partners as partners
+
+    class FakeResp:
+        def __init__(self, payload):
+            self.status_code = 200
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    partners._autonanh_order_progress_cache.clear()
+    monkeypatch.setattr(partners.config_manager, "load_config", lambda: {"autonhanh": {}})
+    monkeypatch.setattr(
+        partners,
+        "_autonanh_headers",
+        lambda cfg, force_login=False: ({"Accept": "application/json"}, "api_token", None),
+    )
+
+    oid_fail = "HLTESTFAIL02"
+    oid_done = "HLTESTDONE03"
+    db = models.SessionLocal()
+    try:
+        for oid in (oid_fail, oid_done):
+            ex = db.get(models.Order, oid)
+            if ex:
+                db.delete(ex)
+        db.commit()
+        db.add(models.Order(
+            order_id=oid_fail,
+            service_type="hotlike",
+            package_id="fire",
+            package_name="Hot lửa",
+            amount=50000,
+            amount_formatted="50,000đ",
+            status="PROCESSING",
+            partner_status="PROCESSING",
+            partner_order_id="batch-fail-2",
+            quantity=2000,
+            token="tok-fail-02",
+        ))
+        db.add(models.Order(
+            order_id=oid_done,
+            service_type="chungsuc",
+            package_id="cs1",
+            package_name="Chung sức",
+            amount=30000,
+            amount_formatted="30,000đ",
+            status="PROCESSING",
+            partner_status="PROCESSING",
+            partner_order_id="batch-done-3",
+            quantity=2000,
+            token="tok-done-03",
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    try:
+        # Case A: FAILED + REFUNDED
+        monkeypatch.setattr(
+            partners.requests,
+            "get",
+            lambda url, **kwargs: FakeResp({
+                "id": "batch-fail-2",
+                "orderId": "MOTHER-FAIL-2",
+                "status": "FAILED",
+                "paymentStatus": "REFUNDED",
+                "refundedAmount": 77777,
+                "chargedAmount": 77777,
+                "unitPrice": 80,
+                "followHotPlayerName": "FailPlayer",
+            }),
+        )
+        r_fail = app.test_client().get(f"/api/order/sync-progress/{oid_fail}")
+        assert r_fail.status_code == 200
+        assert r_fail.get_json()["order"]["status"] == "FAILED"
+        assert r_fail.get_json()["order"]["partner_status"] == "FAILED"
+        assert "77777" not in r_fail.get_data(as_text=True)
+        assert "REFUNDED" not in r_fail.get_data(as_text=True)
+
+        track_fail = app.test_client().get(f"/track/{oid_fail}")
+        assert track_fail.status_code == 200
+        assert "CHỜ ADMIN XỬ LÝ HOÀN TIỀN" in track_fail.get_data(as_text=True)
+        assert "77777" not in track_fail.get_data(as_text=True)
+
+        # Case B: DONE
+        monkeypatch.setattr(
+            partners.requests,
+            "get",
+            lambda url, **kwargs: FakeResp({
+                "id": "batch-done-3",
+                "status": "DONE",
+                "startHot": 1000,
+                "currentHot": 3000,
+                "targetHot": 3000,
+                "deliveredPoints": 2000,
+            }),
+        )
+        r_done = app.test_client().get(f"/api/order/sync-progress/{oid_done}")
+        assert r_done.status_code == 200
+        done_order = r_done.get_json()["order"]
+        assert done_order["status"] == "COMPLETED"
+        assert done_order["partner_status"] == "SUCCESS"
+        assert done_order["remains"] == 0
+    finally:
+        db = models.SessionLocal()
+        try:
+            for oid in (oid_fail, oid_done):
+                ex = db.get(models.Order, oid)
+                if ex:
+                    db.delete(ex)
+            db.commit()
+        finally:
+            db.close()
+        partners._autonanh_order_progress_cache.clear()

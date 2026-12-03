@@ -694,13 +694,19 @@ def _writable_data_dir():
     return data_dir
 
 
+def _use_local_json_mirror():
+    """Use local data/*.json mirror only in local SQLite dev, never /tmp on Vercel/Postgres."""
+    if os.environ.get("VERCEL") == "1":
+        return False
+    return str(DATABASE_URL or "").startswith("sqlite")
+
+
 def log_activation(uid, action_type, ip_address=None, user_agent=None, order_id=None, extra_info=None):
-    """Ghi nhận log kích hoạt vào Database và file JSON data/activation_logs.json."""
+    """Ghi nhận log kích hoạt vào Database (Postgres/SQLite); mirror JSON chỉ khi chạy local."""
     if not uid:
         return
-    json_path = os.path.join(_writable_data_dir(), "activation_logs.json")
 
-    # 1. DB Log
+    # 1. DB Log (Primary source of truth - persistent across Vercel cold starts)
     db = SessionLocal()
     try:
         log_entry = ActivationLog(
@@ -720,7 +726,11 @@ def log_activation(uid, action_type, ip_address=None, user_agent=None, order_id=
     finally:
         db.close()
 
-    # 2. File JSON Log backup
+    if not _use_local_json_mirror():
+        return
+
+    # 2. Local File JSON Log backup (dev only)
+    json_path = os.path.join(_writable_data_dir(), "activation_logs.json")
     try:
         logs = []
         if os.path.exists(json_path):
@@ -789,25 +799,8 @@ def check_uid_activation_limit(uid):
 
 
 def is_blacklisted(ip=None, phone=None):
-    """Kiểm tra IP hoặc Phone có nằm trong Blacklist hay không."""
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    json_path = os.path.join(base_dir, "data", "blacklist.json")
-    if os.environ.get("VERCEL") == "1" and os.path.exists("/tmp/data/blacklist.json"):
-        json_path = "/tmp/data/blacklist.json"
-
-    # Fast file check
-    if os.path.exists(json_path):
-        try:
-            with open(json_path, "r", encoding="utf-8") as f:
-                bl_data = json.load(f)
-                if ip and ip in bl_data.get("ips", []):
-                    return True, "Địa chỉ IP nằm trong danh sách hạn chế do vi phạm quy định chống spam."
-                if phone and phone in bl_data.get("phones", []):
-                    return True, "Số điện thoại nằm trong danh sách hạn chế do vi phạm quy định chống spam."
-        except Exception:
-            pass
-
-    # DB check
+    """Kiểm tra IP hoặc Phone có nằm trong Blacklist (ưu tiên DB ngoài trên Serverless)."""
+    # 1. DB check (primary source of truth)
     db = SessionLocal()
     try:
         if ip:
@@ -818,19 +811,33 @@ def is_blacklisted(ip=None, phone=None):
             entry = db.query(Blacklist).filter_by(type="phone", value=str(phone).strip()).first()
             if entry:
                 return True, entry.reason or "Số điện thoại bị khóa do vi phạm quy định chống spam."
-        return False, ""
     finally:
         db.close()
 
+    # 2. Local JSON fallback (local dev only)
+    if _use_local_json_mirror():
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        json_path = os.path.join(base_dir, "data", "blacklist.json")
+        if os.path.exists(json_path):
+            try:
+                with open(json_path, "r", encoding="utf-8") as f:
+                    bl_data = json.load(f)
+                    if ip and ip in bl_data.get("ips", []):
+                        return True, "Địa chỉ IP nằm trong danh sách hạn chế do vi phạm quy định chống spam."
+                    if phone and phone in bl_data.get("phones", []):
+                        return True, "Số điện thoại nằm trong danh sách hạn chế do vi phạm quy định chống spam."
+            except Exception:
+                pass
+
+    return False, ""
+
 
 def add_to_blacklist(b_type, value, reason="Spam đơn hàng"):
-    """Thêm IP hoặc Phone vào Blacklist (cả DB và JSON)."""
+    """Thêm IP hoặc Phone vào Blacklist (DB là chính; JSON chỉ mirror ở local)."""
     if not value:
         return
     clean_val = str(value).strip()
     clean_type = str(b_type).strip().lower()
-
-    json_path = os.path.join(_writable_data_dir(), "blacklist.json")
 
     db = SessionLocal()
     try:
@@ -843,6 +850,11 @@ def add_to_blacklist(b_type, value, reason="Spam đơn hàng"):
         print(f"[add_to_blacklist DB Error] {e}")
     finally:
         db.close()
+
+    if not _use_local_json_mirror():
+        return
+
+    json_path = os.path.join(_writable_data_dir(), "blacklist.json")
 
     try:
         bl_data = {"ips": [], "phones": []}

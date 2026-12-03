@@ -272,19 +272,34 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
     ).strip()
 
     if hotlike_page_url and service_code.upper() == "FOLLOWHOT":
+        ua = str(
+            os.environ.get("MOTHER_SITE_UA")
+            or an_cfg.get("web_ua")
+            or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        ).strip()
         page_headers = {
             "Accept": "text/html,application/xhtml+xml",
-            "User-Agent": "Mozilla/5.0",
+            "User-Agent": ua,
         }
-        cookie = str(an_cfg.get("web_cookie") or os.environ.get("AUTONHANH_WEB_COOKIE") or "").strip()
+        cookie = str(
+            os.environ.get("MOTHER_SITE_COOKIE")
+            or os.environ.get("AUTONHANH_WEB_COOKIE")
+            or an_cfg.get("web_cookie")
+            or ""
+        ).strip()
         if cookie:
             page_headers["Cookie"] = cookie
         try:
-            page_resp = requests.get(hotlike_page_url, headers=page_headers, timeout=12)
+            page_resp = requests.get(
+                hotlike_page_url,
+                headers=page_headers,
+                timeout=8,
+                allow_redirects=False,
+            )
         except requests.RequestException:
             return _resolve_unknown_hotlike_status(service_code, cached)
 
-        if page_resp.status_code >= 400:
+        if page_resp.status_code in (301, 302, 303, 307, 308, 401, 403) or page_resp.status_code >= 400:
             return _resolve_unknown_hotlike_status(service_code, cached)
 
         parsed = parse_hotlike_packages_html(page_resp.text)
@@ -294,6 +309,7 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
         status = {
             "service_code": service_code,
             "status": parsed["status"],
+            "status_label": "Bảo trì" if parsed["is_maintenance"] else "Đang hoạt động",
             "is_maintenance": bool(parsed["is_maintenance"]),
             "reason": parsed["reason"],
         }
@@ -382,6 +398,7 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
     status = {
         "service_code": service_code,
         "status": "maintenance" if is_maintenance else "active",
+        "status_label": "Bảo trì" if is_maintenance else "Đang hoạt động",
         "is_maintenance": bool(is_maintenance),
         "reason": reason
     }
@@ -853,6 +870,281 @@ def sync_smm_order_live(order_obj, db=None, force=False):
             db.commit()
         except Exception as ex_c:
             print(f"[sync_smm_order_live commit warning] {ex_c}")
+
+    return True
+
+
+AUTONHANH_ORDER_PROGRESS_TTL = 20
+_autonanh_order_progress_cache = {}
+_autonanh_order_progress_lock = threading.Lock()
+
+_MOTHER_FORBIDDEN_FIELDS = frozenset({
+    "unitprice", "amount", "reservedamount", "chargedamount", "refundedamount",
+    "pricingrole", "paymentmethod", "orderid", "grouporderids",
+    "shopmanaged", "cookie", "token", "password", "secret",
+})
+
+
+def _sanitize_mother_log_entry(entry):
+    if isinstance(entry, dict):
+        cleaned = {}
+        for k, v in entry.items():
+            if str(k).strip().lower() in _MOTHER_FORBIDDEN_FIELDS:
+                continue
+            if isinstance(v, dict):
+                cleaned[k] = _sanitize_mother_log_entry(v)
+            elif k in ("code", "event", "type", "status", "message", "msg", "createdAt", "timestamp", "time", "at"):
+                cleaned[k] = v
+        return cleaned
+    if isinstance(entry, str):
+        return entry.strip()[:240]
+    return None
+
+
+def _to_int_or_none(val):
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        return int(float(val))
+    except (TypeError, ValueError):
+        return None
+
+
+def normalize_autonhanh_order_payload(raw_order):
+    """Normalize a single mother-site FOLLOWHOT/CHUNGSUC order and strip all pricing/IDs."""
+    if not isinstance(raw_order, dict):
+        return None
+
+    status = str(raw_order.get("status") or "").strip().upper()
+    payment_status = str(
+        raw_order.get("paymentStatus") or raw_order.get("payment_status") or ""
+    ).strip().upper()
+
+    start_hot = _to_int_or_none(
+        next(
+            (raw_order.get(k) for k in ("followHotStartHot", "startHot", "followHotStart") if raw_order.get(k) is not None),
+            None,
+        )
+    )
+    current_hot = _to_int_or_none(
+        next(
+            (raw_order.get(k) for k in ("followHotCurrentHot", "currentHot", "followHotCurrent") if raw_order.get(k) is not None),
+            None,
+        )
+    )
+    target_hot = _to_int_or_none(
+        next(
+            (raw_order.get(k) for k in ("followHotTargetHot", "targetHot", "followHotTarget") if raw_order.get(k) is not None),
+            None,
+        )
+    )
+    delivered_points = _to_int_or_none(
+        next(
+            (raw_order.get(k) for k in ("followHotDeliveredPoints", "deliveredPoints", "delivered") if raw_order.get(k) is not None),
+            None,
+        )
+    )
+    if delivered_points is None and start_hot is not None and current_hot is not None:
+        delivered_points = max(0, current_hot - start_hot)
+
+    speed_per_min = _to_int_or_none(raw_order.get("followHotLastMinuteLikes"))
+    is_online = bool(raw_order.get("hotTargetIsOnline"))
+    is_paused = bool(raw_order.get("hotTargetPaused"))
+    pause_reason = str(raw_order.get("hotTargetPauseReason") or "").strip()
+    if is_paused and not pause_reason:
+        pause_reason = "UID đang online, vui lòng thoát game để hệ thống chạy tiếp."
+
+    post_like_waiting = bool(
+        raw_order.get("postLikeAwaitingPosts")
+        or raw_order.get("postLikeCapacityWaiting")
+    )
+    post_like_message = str(raw_order.get("postLikeCapacityMessage") or "").strip()
+
+    raw_logs = raw_order.get("processingLog")
+    recent_logs = []
+    if isinstance(raw_logs, list):
+        for item in raw_logs[-5:]:
+            sanitized = _sanitize_mother_log_entry(item)
+            if sanitized:
+                recent_logs.append(sanitized)
+
+    player_name = raw_order.get("followHotPlayerName")
+    if player_name is not None:
+        player_name = str(player_name).strip() or None
+
+    return {
+        "status": status,
+        "payment_status": payment_status,
+        "player_name": player_name,
+        "start_hot": start_hot,
+        "current_hot": current_hot,
+        "target_hot": target_hot,
+        "delivered_points": delivered_points,
+        "speed_per_min": speed_per_min,
+        "is_online": is_online,
+        "is_paused": is_paused,
+        "pause_reason": pause_reason,
+        "post_like_waiting": post_like_waiting,
+        "post_like_message": post_like_message,
+        "recent_logs": recent_logs,
+    }
+
+
+def _match_mother_order_record(payload, partner_order_id):
+    pid = str(partner_order_id or "").strip()
+    if not pid:
+        return None
+    candidates = []
+    if isinstance(payload, list):
+        candidates = payload
+    elif isinstance(payload, dict):
+        for key in ("orders", "data", "batches", "items", "records"):
+            val = payload.get(key)
+            if isinstance(val, list):
+                candidates = val
+                break
+        if not candidates and any(k in payload for k in ("status", "id", "orderId", "followHotPlayerName")):
+            candidates = [payload]
+
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        item_ids = [
+            str(item.get("id") or "").strip(),
+            str(item.get("orderId") or "").strip(),
+            str(item.get("batchId") or "").strip(),
+        ]
+        group_ids = item.get("groupOrderIds")
+        if isinstance(group_ids, list):
+            item_ids.extend(str(gid).strip() for gid in group_ids if gid is not None)
+        if pid in item_ids:
+            return item
+    if len(candidates) == 1 and isinstance(candidates[0], dict):
+        return candidates[0]
+    return None
+
+
+def fetch_autonhanh_order_progress(partner_order_id, force_refresh=False):
+    """Fetch & normalize mother-site order progress with 20s per-order cache."""
+    pid = str(partner_order_id or "").strip()
+    if not pid:
+        return None
+
+    now = time.monotonic()
+    with _autonanh_order_progress_lock:
+        cached = _autonanh_order_progress_cache.get(pid)
+        if cached and not force_refresh and (now - cached["cached_at"]) < AUTONHANH_ORDER_PROGRESS_TTL:
+            return dict(cached["data"])
+
+    cfg = config_manager.load_config()
+    an_cfg = cfg.get("autonhanh", {}) if isinstance(cfg, dict) else {}
+    history_url = str(
+        os.environ.get("AUTONHANH_ORDER_HISTORY_URL")
+        or an_cfg.get("order_history_url")
+        or f"{AUTONHANH_API_BASE}/batches/{pid}"
+    ).strip()
+
+    req_headers, _, _ = _autonanh_headers(an_cfg)
+    headers = dict(req_headers or {"Accept": "application/json"})
+    ua = str(os.environ.get("MOTHER_SITE_UA") or an_cfg.get("web_ua") or "").strip()
+    if ua:
+        headers["User-Agent"] = ua
+    cookie = str(
+        os.environ.get("MOTHER_SITE_COOKIE")
+        or os.environ.get("AUTONHANH_WEB_COOKIE")
+        or an_cfg.get("web_cookie")
+        or ""
+    ).strip()
+    if cookie:
+        headers["Cookie"] = cookie
+
+    try:
+        resp = requests.get(history_url, headers=headers, timeout=8, allow_redirects=False)
+    except requests.RequestException as exc:
+        logger.warning("AutoNhanh order progress fetch error (%s)", type(exc).__name__)
+        return dict(cached["data"]) if cached else None
+
+    if resp.status_code in (301, 302, 303, 307, 308, 401, 403) or resp.status_code >= 400:
+        logger.warning("AutoNhanh order progress HTTP %s", resp.status_code)
+        return dict(cached["data"]) if cached else None
+
+    try:
+        payload = resp.json()
+    except ValueError:
+        logger.warning("AutoNhanh order progress invalid JSON response")
+        return dict(cached["data"]) if cached else None
+
+    matched = _match_mother_order_record(payload, pid)
+    normalized = normalize_autonhanh_order_payload(matched)
+    if not normalized:
+        return dict(cached["data"]) if cached else None
+
+    with _autonanh_order_progress_lock:
+        _autonanh_order_progress_cache[pid] = {
+            "cached_at": time.monotonic(),
+            "data": normalized,
+        }
+    return dict(normalized)
+
+
+def sync_autonhanh_order_live(order_obj, db=None, force=False):
+    """Sync FOLLOWHOT/CHUNGSUC order progress from mother-site history API."""
+    if not order_obj:
+        return False
+
+    pid = getattr(order_obj, "partner_order_id", None)
+    if not pid and hasattr(order_obj, "get_extra"):
+        pid = order_obj.get_extra("partner_order_id")
+    if not pid:
+        return False
+
+    progress = fetch_autonhanh_order_progress(pid, force_refresh=force)
+    if not progress:
+        return False
+
+    if progress.get("start_hot") is not None and hasattr(order_obj, "start_count"):
+        order_obj.start_count = progress["start_hot"]
+    if progress.get("delivered_points") is not None:
+        order_obj.delivered = max(0, progress["delivered_points"])
+
+    qty = int(getattr(order_obj, "quantity", 0) or 0)
+    if progress.get("target_hot") is not None and progress.get("current_hot") is not None:
+        order_obj.remains = max(0, progress["target_hot"] - progress["current_hot"])
+    elif qty and getattr(order_obj, "delivered", None) is not None:
+        order_obj.remains = max(0, qty - order_obj.delivered)
+
+    mother_status = progress.get("status", "")
+    payment_status = progress.get("payment_status", "")
+
+    if mother_status in ("DONE", "COMPLETED", "SUCCESS"):
+        order_obj.status = "COMPLETED"
+        order_obj.partner_status = "SUCCESS"
+        order_obj.remains = 0
+        if qty and not order_obj.delivered:
+            order_obj.delivered = qty
+        if not getattr(order_obj, "completed_at", None):
+            order_obj.completed_at = now_gmt7()
+    elif mother_status == "FAILED" or payment_status == "REFUNDED":
+        order_obj.status = "FAILED"
+        order_obj.partner_status = "FAILED"
+    elif mother_status in ("PROCESSING", "RUNNING", "IN_PROGRESS", "PAUSED", "PENDING", "QUEUED"):
+        if order_obj.status not in ("COMPLETED", "FAILED", "CANCELLED"):
+            order_obj.status = "PROCESSING"
+            order_obj.partner_status = "PAUSED" if progress.get("is_paused") else "PROCESSING"
+
+    if hasattr(order_obj, "set_extra"):
+        # Never persist payment_status / financial fields in public progress cache
+        safe_progress = {
+            k: v for k, v in progress.items()
+            if str(k).lower() not in _MOTHER_FORBIDDEN_FIELDS and k != "payment_status"
+        }
+        order_obj.set_extra("hotlike_progress", safe_progress)
+
+    if db:
+        try:
+            db.commit()
+        except Exception as ex_c:
+            logger.warning("sync_autonhanh_order_live commit warning: %s", ex_c)
 
     return True
 

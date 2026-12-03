@@ -30,10 +30,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
   
+  <!-- Inline anti-FOUC theme init before stylesheets -->
+  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#0f172a':'#2563eb');}catch(e){}})();</script>
+
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/theme.js') }}" defer></script>
   
   <!-- Main Stylesheet (Blue - White - Black Theme) -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=static_asset_version) }}">
@@ -57,7 +60,7 @@
             <i class="fa-solid fa-bolt-lightning"></i>
           </div>
           <div class="brand-text">
-            <div class="brand-title">DTH SERVICES</div>
+            <div class="brand-title">{{ cfg.site_name or 'DTH Services' }}</div>
             <div class="brand-badge"><span class="pulse-dot"></span> HỆ THỐNG TỰ ĐỘNG 24/7</div>
           </div>
         </a>
@@ -1211,7 +1214,7 @@
       <div class="video-player-container" style="background: #000; border-radius: 12px; overflow: hidden; margin-bottom: 14px; position: relative; min-height: 240px; display: flex; align-items: center; justify-content: center;">
         
         <!-- Video Player (Chỉ hiển thị cho khách VIP đã thanh toán) -->
-        <video id="guideVideoPlayer" controls playsinline preload="metadata" style="width: 100%; max-height: 480px; display: none; object-fit: contain; background: #000;">
+        <video id="guideVideoPlayer" controls playsinline preload="none" style="width: 100%; max-height: 480px; display: none; object-fit: contain; background: #000;">
           Trình duyệt của bạn không hỗ trợ thẻ video HTML5.
         </video>
 
@@ -1345,7 +1348,7 @@
     window.dthPopupAnnouncement = {{ popup_announcement | tojson }};
   </script>
   <!-- Frontend Logic -->
-  <script src="{{ url_for('static', filename='js/app.js', v=static_asset_version) }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v=static_asset_version) }}" defer></script>
 
   <!-- Receipt Card Modal (Biên lai điện tử) -->
   <div class="modal-backdrop" id="receiptModal" style="display: none;">

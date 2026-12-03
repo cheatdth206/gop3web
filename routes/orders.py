@@ -4,6 +4,7 @@ import time
 import json
 import secrets
 import urllib.parse
+import threading
 from datetime import timedelta
 import requests
 from flask import Blueprint, request, jsonify, make_response, send_file, current_app
@@ -16,16 +17,43 @@ from utils import (
     generate_hmac_video_token, verify_hmac_video_token, HMAC_SECRET_KEY
 )
 from services.telegram_bot import notify_new_order
-from services.bank import fetch_and_sync_zalopay_bank
+from services.bank import create_zalopay_qr, fetch_and_sync_zalopay_bank
 
 orders_bp = Blueprint("orders_bp", __name__)
 
 # In-memory IP rate limiter for order creation: max 5 orders / 60 seconds / IP
 _order_ip_tracker = {}
 
-# Global throttle: at most one bank sync every 20s across ALL payment-check polls
-_BANK_SYNC_MIN_INTERVAL = 20
+# Global throttle: at most one bank sync every 3s across ALL payment-check polls
+_BANK_SYNC_MIN_INTERVAL = 3
 _last_payment_check_sync_ts = 0
+_payment_check_sync_lock = threading.Lock()
+
+
+def _create_payment_qr_details(amount, order_id, bank_id, bank_name, account_number, account_name):
+    try:
+        details = create_zalopay_qr(amount, order_id)
+    except Exception as exc:
+        current_app.logger.warning("ThueAPIBank ZaloPay QR generation failed for %s: %s", order_id, exc)
+        params = urllib.parse.urlencode({
+            "amount": amount,
+            "addInfo": order_id,
+            "accountName": account_name
+        })
+        details = {
+            "qr_url": f"https://img.vietqr.io/image/{bank_id}-{account_number}-compact2.png?{params}",
+            "bank_name": "",
+            "bank_number": "",
+            "bank_holder_name": ""
+        }
+
+    return {
+        **details,
+        "bank_name": details.get("bank_name") or bank_name,
+        "bank_number": details.get("bank_number") or account_number,
+        "bank_holder_name": details.get("bank_holder_name") or account_name
+    }
+
 
 def get_client_ip():
     """Lấy IP chuẩn từ Header Cloudflare / Reverse Proxy hoặc Remote Addr."""
@@ -151,6 +179,7 @@ def create_order():
     cfg = config_manager.load_config()
     pay_cfg = cfg.get("payment", {})
     bank_id = pay_cfg.get("bank_id", "970454")
+    bank_name = pay_cfg.get("bank_name", "Ngân Hàng Bản Việt (BVBank - ZaloPay)")
     acc_no = pay_cfg.get("account_number", "99ZP24261M43061759")
     acc_name = pay_cfg.get("account_name", "ZALOPAY_DINH TUAN HUNG")
 
@@ -231,7 +260,11 @@ def create_order():
 
         order_id = generate_order_id("CS")
         token = secrets.token_hex(16)
-        qr_url = f"https://img.vietqr.io/image/{bank_id}-{acc_no}-compact2.png?amount={amount}&addInfo={order_id}&accountName={acc_name}"
+        payment_details = _create_payment_qr_details(amount, order_id, bank_id, bank_name, acc_no, acc_name)
+        qr_url = payment_details["qr_url"]
+        bank_name = payment_details["bank_name"]
+        acc_no = payment_details["bank_number"]
+        acc_name = payment_details["bank_holder_name"]
 
         db_order = models.Order(
             order_id=order_id,
@@ -321,7 +354,11 @@ def create_order():
 
         order_id = generate_order_id("LK")
         token = secrets.token_hex(16)
-        qr_url = f"https://img.vietqr.io/image/{bank_id}-{acc_no}-compact2.png?amount={amount}&addInfo={order_id}&accountName={acc_name}"
+        payment_details = _create_payment_qr_details(amount, order_id, bank_id, bank_name, acc_no, acc_name)
+        qr_url = payment_details["qr_url"]
+        bank_name = payment_details["bank_name"]
+        acc_no = payment_details["bank_number"]
+        acc_name = payment_details["bank_holder_name"]
 
         db_order = models.Order(
             order_id=order_id,
@@ -441,7 +478,11 @@ def create_order():
 
         order_id = generate_order_id("TT")
         token = secrets.token_hex(16)
-        qr_url = f"https://img.vietqr.io/image/{bank_id}-{acc_no}-compact2.png?amount={amount}&addInfo={order_id}&accountName={acc_name}"
+        payment_details = _create_payment_qr_details(amount, order_id, bank_id, bank_name, acc_no, acc_name)
+        qr_url = payment_details["qr_url"]
+        bank_name = payment_details["bank_name"]
+        acc_no = payment_details["bank_number"]
+        acc_name = payment_details["bank_holder_name"]
 
         db_order = models.Order(
             order_id=order_id,
@@ -517,7 +558,11 @@ def create_order():
 
         order_id = generate_order_id("PR")
         token = secrets.token_hex(16)
-        qr_url = f"https://img.vietqr.io/image/{bank_id}-{acc_no}-compact2.png?amount={amount}&addInfo={order_id}&accountName={acc_name}"
+        payment_details = _create_payment_qr_details(amount, order_id, bank_id, bank_name, acc_no, acc_name)
+        qr_url = payment_details["qr_url"]
+        bank_name = payment_details["bank_name"]
+        acc_no = payment_details["bank_number"]
+        acc_name = payment_details["bank_holder_name"]
 
         db_order = models.Order(
             order_id=order_id,
@@ -553,6 +598,11 @@ def create_order():
     client_res = db_order.sanitize_for_client(exact_match=True, token_match=True)
     client_res["vip_tier"] = vip_info.get("tier")
     client_res["vip_discount_percent"] = vip_pct
+    client_res["bank_name"] = bank_name
+    client_res["bank_number"] = acc_no
+    client_res["account_number"] = acc_no
+    client_res["bank_holder_name"] = acc_name
+    client_res["account_name"] = acc_name
 
     res = jsonify({
         "success": True,
@@ -603,36 +653,79 @@ def check_order_status(order_id=None):
     client_ip = get_client_ip()
     db = models.SessionLocal()
     try:
-        order = db.query(models.Order).filter_by(order_id=oid).first()
+        order = db.get(models.Order, oid)
         if not order:
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
+        if order.status in ("PAID", "PROCESSING", "COMPLETED"):
+            client_order = enrich_order_with_signed_links(order, client_ip)
+            res = jsonify({
+                "success": True,
+                "status": order.status,
+                "partner_status": order.partner_status,
+                "is_paid": True,
+                "paid_at": order.paid_at.strftime("%Y-%m-%d %H:%M:%S") if order.paid_at else None,
+                "order": client_order
+            })
+            res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            return res
+
         # Khi khách đang mở trang chờ thanh toán: tự động kích hoạt kiểm tra ngân hàng ngầm
-        # Global throttle: tối đa 1 lần sync / 20s trên toàn app để bảo vệ Fluid CPU Vercel
+        # Chỉ một poller được phép gọi dịch vụ bank sync cùng lúc.
         if order.status in ("PENDING", "PARTIAL_PAID"):
             global _last_payment_check_sync_ts
-            now_ts = time.time()
-            if now_ts - _last_payment_check_sync_ts >= _BANK_SYNC_MIN_INTERVAL:
-                _last_payment_check_sync_ts = now_ts
+            if _payment_check_sync_lock.acquire(blocking=False):
                 try:
-                    fetch_and_sync_zalopay_bank(force=False)
-                except Exception as ex_sync:
-                    print(f"[check_order_status sync error] {ex_sync}")
-                order = (
-                    db.query(models.Order)
-                    .filter_by(order_id=oid)
-                    .populate_existing()
-                    .first()
-                )
-                if not order:
-                    return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+                    now_ts = time.monotonic()
+                    if now_ts - _last_payment_check_sync_ts >= _BANK_SYNC_MIN_INTERVAL:
+                        _last_payment_check_sync_ts = now_ts
+                        db.close()
+                        models.SessionLocal.remove()
+                        try:
+                            fetch_and_sync_zalopay_bank(force=False)
+                        except Exception as ex_sync:
+                            print(f"[check_order_status sync error] {ex_sync}")
+                        finally:
+                            models.SessionLocal.remove()
+                            db = models.SessionLocal()
+                        order = db.get(models.Order, oid)
+                        if not order:
+                            return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+                finally:
+                    _payment_check_sync_lock.release()
 
         # Lazy expire check
         if order.status == "PENDING" and order.expires_at and now_gmt7() > order.expires_at:
+            order = db.get(models.Order, oid)
+            if not order:
+                return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
             order.status = "EXPIRED"
             db.commit()
+            order = db.get(models.Order, oid)
+            if not order:
+                return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         is_paid = order.status in ("PAID", "PROCESSING", "COMPLETED")
+        partner_status = str(order.partner_status or "").upper()
+        if is_paid and (
+            order.service_type in ("chungsuc", "hotlike")
+            or oid.startswith(("CS", "HL"))
+        ) and not order.partner_order_id and partner_status not in (
+            "PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR"
+        ):
+            # Use a fresh, session-bound instance before handing its data to the partner submitter.
+            order = db.get(models.Order, oid)
+            if order:
+                order_data = order.to_dict()
+                try:
+                    from services.partners import autonhanh_process_order
+                    autonhanh_process_order(order_data)
+                except Exception as ex_auto:
+                    print(f"[check_order_status AutoNhanh warning] {ex_auto}")
+                order = db.get(models.Order, oid)
+                if not order:
+                    return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+
         client_order = enrich_order_with_signed_links(order, client_ip)
 
         res = jsonify({

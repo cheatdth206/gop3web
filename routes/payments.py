@@ -1,4 +1,5 @@
 import os
+import hmac
 from flask import Blueprint, request, jsonify
 from config_manager import config_manager
 import models
@@ -6,22 +7,48 @@ from services.bank import match_and_process_transactions, fetch_and_sync_zalopay
 
 payments_bp = Blueprint("payments_bp", __name__)
 
-@payments_bp.route("/api/webhook/bank", methods=["GET", "POST"])
-@payments_bp.route("/api/webhook/thueapibank", methods=["GET", "POST"])
+@payments_bp.route("/api/webhook/bank", methods=["POST"])
+@payments_bp.route("/api/webhook/zalopay", methods=["POST"])
+@payments_bp.route("/api/webhook/thueapibank", methods=["POST"])
 def webhook_bank_receiver():
     """
     Webhook thời gian thực nhận biến động số dư từ ThueApiBank / SePay / Casso / Ngân hàng.
     Đọc ghi thống nhất qua models.SessionLocal() (Database Single Source of Truth).
     """
-    payload = request.get_json(silent=True) or request.form.to_dict() or request.args.to_dict() or {}
+    expected_secret = str(os.environ.get("BANK_WEBHOOK_SECRET") or "").strip()
+    if not expected_secret:
+        return jsonify({"success": False, "msg": "Bank webhook authentication is not configured."}), 503
+
+    provided_secret = (
+        request.headers.get("X-Bank-Webhook-Secret")
+        or request.headers.get("X-Webhook-Secret")
+        or ""
+    ).strip()
+    authorization = request.headers.get("Authorization", "")
+    if not provided_secret and authorization.lower().startswith("bearer "):
+        provided_secret = authorization[7:].strip()
+    if not provided_secret or not hmac.compare_digest(
+        provided_secret.encode("utf-8"),
+        expected_secret.encode("utf-8")
+    ):
+        return jsonify({"success": False, "msg": "Unauthorized bank webhook."}), 403
+
+    payload = request.get_json(silent=True)
+    if payload is None:
+        payload = request.form.to_dict()
     trans_list = []
     if isinstance(payload, list):
         trans_list = payload
     elif isinstance(payload, dict):
-        if "data" in payload and isinstance(payload["data"], list):
-            trans_list = payload["data"]
+        transactions = payload.get("data") or payload.get("transactions") or payload.get("records")
+        if isinstance(transactions, list):
+            trans_list = transactions
+        elif isinstance(transactions, dict):
+            trans_list = [transactions]
         elif payload:
             trans_list = [payload]
+    if not trans_list:
+        return jsonify({"success": False, "msg": "Webhook payload must include bank transactions."}), 400
 
     # Kiểm tra Idempotency tuyệt đối: Lọc bỏ ngay toàn bộ transaction_id đã xử lý
     from services.bank import extract_transaction_details
@@ -32,22 +59,18 @@ def webhook_bank_receiver():
             continue
         valid_trans.append(t)
 
-    if trans_list and not valid_trans:
+    if not valid_trans:
         return jsonify({"status": "already_processed", "success": True, "count": 0}), 200
 
     matched_ids = match_and_process_transactions(valid_trans)
-    if not matched_ids and not trans_list:
-        # Nếu payload rỗng hoặc là ping webhook, kích hoạt quét bank có cooldown an toàn (force=False)
-        sync_res = fetch_and_sync_zalopay_bank(force=False)
-        if isinstance(sync_res, dict):
-            matched_ids = sync_res.get("matched", [])
 
     return jsonify({
         "success": True,
         "status": "ok",
         "matched": matched_ids,
         "matched_orders": matched_ids,
-        "count": len(matched_ids)
+        "count": len(matched_ids),
+        "received": len(valid_trans)
     })
 
 

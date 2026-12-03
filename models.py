@@ -382,7 +382,7 @@ def is_transaction_processed(trans_id: str) -> bool:
         return True
 
     # 1. Kiểm tra Database
-    db = SessionLocal()
+    db = SessionLocal.session_factory()
     try:
         exists = db.query(ProcessedTransaction.transaction_id).filter_by(transaction_id=t_clean).first()
         if exists:
@@ -424,7 +424,7 @@ def record_processed_transaction(trans_id: str, amount: int = 0, description: st
     KNOWN_PROCESSED_TRANSACTIONS.add(t_clean)
 
     # 1. Ghi và commit ngay vào Database
-    db = SessionLocal()
+    db = SessionLocal.session_factory()
     try:
         pt = ProcessedTransaction(
             transaction_id=t_clean,

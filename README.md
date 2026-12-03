@@ -48,7 +48,8 @@ Khi triển khai trên **Vercel** (`Project Settings -> Environment Variables`) 
 | `SECRET_KEY` | Khóa ngẫu nhiên mạnh để ký Session Cookie Admin; bắt buộc trên production | Sinh bằng `python -c "import secrets; print(secrets.token_hex(32))"` |
 | `ADMIN_PASSWORD` | Mật khẩu Admin Dashboard (`/admin`); được ưu tiên hơn mật khẩu trong config | Đặt một mật khẩu mạnh, duy nhất trong Vercel/VPS Secrets |
 | `CRON_SECRET` | Header `X-Cron-Secret` xác thực Endpoint Cron | `dth_cron_sync_secret_token_99` |
-| `BANK_WEBHOOK_SECRET` | Chữ ký / Token xác thực Webhook Ngân hàng | `DTH_SECURE_WEBHOOK_KEY_2026` |
+| `BANK_WEBHOOK_SECRET` | Bí mật xác thực header `X-Bank-Webhook-Secret` cho webhook `/api/webhook/zalopay` | Đặt trong deployment secrets |
+| `THUEAPIBANK_ZALOPAY_TOKEN` | Token API tạo mã QR ZaloPay và truyền lịch sử giao dịch | Đặt trong deployment secrets |
 | `TELEGRAM_BOT_TOKEN` | Token Bot Telegram nhận thông báo | `7714154848:AAE...` |
 | `TELEGRAM_CHAT_ID` | ID Chat Telegram của Admin | `7114174347` |
 
@@ -65,7 +66,7 @@ Khi triển khai trên **Vercel** (`Project Settings -> Environment Variables`) 
    WHERE order_id = :oid AND status IN ('PENDING', 'EXPIRED', 'PARTIAL_PAID') AND is_notified = FALSE;
    ```
    Chỉ một worker thực thi thành công duy nhất mới được kích hoạt lệnh gửi thông báo Telegram, triệt tiêu 100% tình trạng spam tin nhắn.
-3. **Polling 5s Tách Biệt:** Khách hàng kiểm tra trạng thái chỉ đọc từ Database nội bộ (< 15ms), tuyệt đối không gọi API ngân hàng ngoài luồng polling để không bị dính Cooldown hay 429 Rate Limit.
+3. **Polling & Webhook:** Trình duyệt kiểm tra DB ngay khi QR hiển thị, sau đó mỗi 2.5 giây trong 2 phút đầu và mỗi 5 giây tiếp theo. Lịch sử ngân hàng được giới hạn tối đa 15 giao dịch mới nhất và chỉ đồng bộ tối đa mỗi 3 giây; ZaloPay webhook đã xác thực có thể đối soát ngay tại `/api/webhook/zalopay`.
 
 ---
 

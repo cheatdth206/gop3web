@@ -1,6 +1,7 @@
 import os
 import re
 import time
+import threading
 import requests
 import logging
 from datetime import datetime, timedelta
@@ -17,6 +18,8 @@ LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/ma
 
 _last_bank_fetch = 0
 _rate_limit_until = 0
+_bank_fetch_lock = threading.Lock()
+_BANK_FETCH_MIN_INTERVAL = 3
 
 # ==============================================================================
 # TẦNG 1 (4-TIER IDEMPOTENCY LOCK): TẬP HỢP GIAO DỊCH ĐÃ XỬ LÝ VĨNH CỬU
@@ -103,16 +106,46 @@ def extract_transaction_details(item):
         elif "transaction" in item and isinstance(item["transaction"], dict):
             tx = item["transaction"]
 
-    trans_id = str(tx.get("trans_id") or tx.get("app_trans_id") or tx.get("transaction_id") or tx.get("id") or "").strip()
-    raw_amt = tx.get("transferAmount") or tx.get("trans_amount") or tx.get("amount") or tx.get("charge_amount") or tx.get("subtotal_amount") or tx.get("price") or 0
+    trans_id = str(
+        tx.get("trans_id")
+        or tx.get("transId")
+        or tx.get("app_trans_id")
+        or tx.get("transaction_id")
+        or tx.get("transactionId")
+        or tx.get("id")
+        or ""
+    ).strip()
+    raw_amt = (
+        tx.get("transferAmount")
+        or tx.get("transfer_amount")
+        or tx.get("trans_amount")
+        or tx.get("transaction_amount")
+        or tx.get("amount")
+        or tx.get("charge_amount")
+        or tx.get("subtotal_amount")
+        or tx.get("price")
+        or 0
+    )
     try:
-        amount = int(abs(float(str(raw_amt).replace(",", "").replace(".", "").replace("đ", "") or 0)))
+        if isinstance(raw_amt, (int, float)):
+            amount = int(abs(round(raw_amt)))
+        else:
+            amount_text = str(raw_amt).strip().replace("đ", "").replace("Đ", "").replace(" ", "")
+            if re.fullmatch(r"-?\d+[.,]\d{1,2}", amount_text):
+                amount = int(abs(float(amount_text.replace(",", "."))))
+            else:
+                digits = re.sub(r"\D", "", amount_text)
+                amount = int(digits or 0)
     except Exception:
         amount = 0
 
     desc_parts = [
         str(tx.get("description") or ""),
+        str(tx.get("transfer_description") or ""),
+        str(tx.get("transfer_content") or ""),
+        str(tx.get("transaction_content") or ""),
         str(tx.get("trans_note") or ""),
+        str(tx.get("transaction_note") or ""),
         str(tx.get("title") or ""),
         str(tx.get("remark") or ""),
         str(tx.get("message") or ""),
@@ -133,6 +166,55 @@ def extract_transaction_details(item):
 
     raw_desc = " ".join(desc_parts)
     return trans_id, amount, raw_desc
+
+
+def create_zalopay_qr(amount, order_code):
+    api_token = os.environ.get("THUEAPIBANK_ZALOPAY_TOKEN", "").strip()
+    if not api_token:
+        raise RuntimeError("THUEAPIBANK_ZALOPAY_TOKEN is not configured.")
+
+    response = requests.post(
+        "https://thueapibank.vn/zalopay/qrcode",
+        data={
+            "token": api_token,
+            "amount": int(amount),
+            "message": str(order_code)
+        },
+        timeout=8
+    )
+    if response.status_code < 200 or response.status_code >= 300:
+        raise RuntimeError(f"ZaloPay QR API returned HTTP {response.status_code}.")
+
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise RuntimeError("ZaloPay QR API returned invalid JSON.") from exc
+
+    if not isinstance(payload, dict):
+        raise RuntimeError("ZaloPay QR API returned an invalid response.")
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    qr_image = str(data.get("qrcode") or data.get("qr_code") or "").strip()
+    if not qr_image:
+        raise RuntimeError("ZaloPay QR API response did not contain a QR image.")
+
+    return {
+        "qr_url": qr_image if qr_image.startswith("data:") else f"data:image/png;base64,{qr_image}",
+        "bank_name": str(data.get("bank_name") or data.get("bankName") or "").strip(),
+        "bank_number": str(
+            data.get("bank_number")
+            or data.get("bankNumber")
+            or data.get("account_number")
+            or data.get("accountNumber")
+            or ""
+        ).strip(),
+        "bank_holder_name": str(
+            data.get("bank_holder_name")
+            or data.get("bankHolderName")
+            or data.get("account_name")
+            or data.get("accountName")
+            or ""
+        ).strip()
+    }
 
 
 def match_and_process_transactions(trans_list):
@@ -181,7 +263,10 @@ def match_and_process_transactions(trans_list):
                 continue
 
             matched_this_item = False
-            for order in active_orders:
+            for candidate_order in active_orders:
+                order = db.get(models.Order, candidate_order.order_id)
+                if not order:
+                    continue
                 oid = order.order_id.upper()
                 clean_oid = re.sub(r'[^A-Z0-9]', '', oid)
 
@@ -225,18 +310,13 @@ def match_and_process_transactions(trans_list):
 
                         if affected == 1:
                             matched_order_ids.append(oid)
+                            order = db.get(models.Order, oid)
+                            if not order:
+                                continue
 
                             # TẦNG 3: Gửi Telegram đúng 1 lần duy nhất
                             order_dict = order.to_dict()
-                            order_dict["status"] = "PAID"
-                            order_dict["is_notified"] = True
-
                             notify_payment_success(order_dict, s_trans_id)
-
-                            # Cập nhật cờ và trạng thái chắc chắn
-                            order.is_notified = True
-                            order.status = "PAID"
-                            db.commit()
 
                             # Trigger respective automated partner fulfillment
                             stype = order.service_type
@@ -247,6 +327,8 @@ def match_and_process_transactions(trans_list):
                                     logger.error(f"[AutoNhanh fulfillment error] #{oid}: {an_err}")
                             elif stype == "locket" or oid.startswith("LK"):
                                 clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
+                                username = order.username
+                                package_type = order.package_type or "with_dns"
                                 # Update Locket specific links
                                 db.query(models.Order).filter_by(order_id=oid).update({
                                     "status": "COMPLETED",
@@ -255,7 +337,7 @@ def match_and_process_transactions(trans_list):
                                     "module_link": LOCKET_SHADOW_MODULE_URL
                                 })
                                 db.commit()
-                                queue_manager.add_to_queue(order.username, order.package_type or "with_dns", order_id=oid)
+                                queue_manager.add_to_queue(username, package_type, order_id=oid)
                             elif stype == "mxh" or oid.startswith("TT"):
                                 tangtim_process_order(order_dict)
                     
@@ -267,6 +349,9 @@ def match_and_process_transactions(trans_list):
                             "paid_at": now_gmt7()
                         }, synchronize_session=False)
                         db.commit()
+                        order = db.get(models.Order, oid)
+                        if not order:
+                            continue
                         from services.telegram_bot import send_telegram_msg
                         send_telegram_msg(
                             f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN]</b>\n"
@@ -318,54 +403,81 @@ def fetch_and_sync_zalopay_bank(force=False):
     Tự động khớp đơn hàng PENDING trong cơ sở dữ liệu ACID.
     """
     global _last_bank_fetch, _rate_limit_until
-    now = time.time()
-
-    if now < _rate_limit_until and not force:
-        return {"status": "rate_limited", "wait_seconds": int(_rate_limit_until - now)}
-
-    if (now - _last_bank_fetch < 10) and not force:
-        return {"status": "skipped", "msg": "Cooldown 10s active"}
-
-    cfg = config_manager.load_config()
-    pay_cfg = cfg.get("payment", {})
-    tapi = pay_cfg.get("thueapibank", {})
-    if not tapi.get("enabled", True):
-        return {"status": "disabled", "msg": "Quét ngân hàng tự động đang tắt"}
-
-    api_token = (tapi.get("token") or pay_cfg.get("thueapibank_token") or os.environ.get("THUEAPIBANK_TOKEN") or "").strip()
-    if not api_token:
-        return {"status": "unconfigured", "msg": "Chưa cấu hình THUEAPIBANK_TOKEN"}
-    api_url = f"https://thueapibank.vn/historyapizalopay/{api_token}"
+    if not _bank_fetch_lock.acquire(blocking=False):
+        return {"status": "skipped", "msg": "Bank sync already in progress"}
 
     try:
-        r = requests.get(
-            api_url,
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DTH-BankSync/2.0"},
-            timeout=10
-        )
-        _last_bank_fetch = now
+        now = time.time()
+        if now < _rate_limit_until:
+            return {"status": "rate_limited", "wait_seconds": int(_rate_limit_until - now)}
 
-        if r.status_code == 429:
-            _rate_limit_until = now + 60
-            return {"status": "rate_limited", "msg": "429 backoff 60s"}
+        if now - _last_bank_fetch < _BANK_FETCH_MIN_INTERVAL:
+            return {"status": "skipped", "msg": "Cooldown 3s active"}
 
-        if r.status_code == 200:
-            data = r.json()
-            trans_list = []
-            if isinstance(data, dict):
-                trans_list = data.get("data") or data.get("transactions") or data.get("records") or []
-                if isinstance(trans_list, dict):
-                    trans_list = list(trans_list.values())
-            elif isinstance(data, list):
-                trans_list = data
+        cfg = config_manager.load_config()
+        pay_cfg = cfg.get("payment", {})
+        tapi = pay_cfg.get("thueapibank", {})
+        if not tapi.get("enabled", True):
+            return {"status": "disabled", "msg": "Quét ngân hàng tự động đang tắt"}
 
-            matched = match_and_process_transactions(trans_list)
-            return {"status": "success", "matched": matched, "count": len(trans_list)}
+        api_token = (
+            os.environ.get("THUEAPIBANK_ZALOPAY_TOKEN")
+            or tapi.get("token")
+            or pay_cfg.get("thueapibank_token")
+            or os.environ.get("THUEAPIBANK_TOKEN")
+            or ""
+        ).strip()
+        if not api_token:
+            return {"status": "unconfigured", "msg": "Chưa cấu hình THUEAPIBANK_TOKEN"}
+        api_url = f"https://thueapibank.vn/historyapizalopay/{api_token}"
 
-        return {"status": "error", "http_code": r.status_code}
+        try:
+            _last_bank_fetch = now
+            r = requests.get(
+                api_url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DTH-BankSync/2.0"},
+                timeout=10
+            )
 
-    except Exception as e:
-        return {"status": "error", "error": str(e)}
+            if r.status_code == 429:
+                _rate_limit_until = now + 60
+                return {"status": "rate_limited", "msg": "429 backoff 60s"}
+
+            if r.status_code == 200:
+                data = r.json()
+                trans_list = []
+                if isinstance(data, dict):
+                    trans_list = data.get("data") or data.get("transactions") or data.get("records") or []
+                    if isinstance(trans_list, dict):
+                        trans_list = list(trans_list.values())
+                elif isinstance(data, list):
+                    trans_list = data
+
+                if len(trans_list) > 15:
+                    timed_transactions = [
+                        (parse_trans_time(item), index, item)
+                        for index, item in enumerate(trans_list)
+                    ]
+                    if all(trans_time is not None for trans_time, _, _ in timed_transactions):
+                        trans_list = [
+                            item for _, _, item in sorted(
+                                timed_transactions,
+                                key=lambda entry: entry[0],
+                                reverse=True
+                            )[:15]
+                        ]
+                    else:
+                        trans_list = trans_list[:15]
+
+                matched = match_and_process_transactions(trans_list)
+                return {"status": "success", "matched": matched, "count": len(trans_list)}
+
+            return {"status": "error", "http_code": r.status_code}
+
+        except Exception as e:
+            return {"status": "error", "error": str(e)}
+    finally:
+        _bank_fetch_lock.release()
 
 
 def check_bank_transactions(force=False):

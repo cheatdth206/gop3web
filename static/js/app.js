@@ -194,23 +194,6 @@ document.addEventListener("visibilitychange", () => {
       clearPaymentPolling();
     }
   } else if (document.visibilityState === "visible") {
-    if (typeof recheckPaymentOnForeground === "function") {
-      recheckPaymentOnForeground();
-    } else {
-      const modal = document.getElementById("paymentModal");
-      const isModalOpen = modal && modal.style.display !== "none";
-      if (isModalOpen && gCurrentOrderId) {
-        fetch(`/api/payment/check/${gCurrentOrderId}`)
-          .then(r => r.json())
-          .then(data => {
-            if (data.success && data.status && data.status !== "PENDING") {
-              handlePaymentSuccess(data.order || { order_id: gCurrentOrderId, status: data.status });
-            }
-          })
-          .catch(() => {});
-      }
-    }
-
     if (gPaymentEndTime > 0) {
       const leftSec = Math.max(0, Math.floor((gPaymentEndTime - Date.now()) / 1000));
       const min = Math.floor(leftSec / 60);
@@ -2167,10 +2150,15 @@ function closeModal(modalId) {
 function initPaymentModal() {
   const closeBtn = document.getElementById("btnCloseModal");
   const confirmBtn = document.getElementById("btnConfirmPaidNow");
+  let lastManualCheckAt = 0;
 
   closeBtn.addEventListener("click", closePaymentModal);
   confirmBtn.addEventListener("click", () => {
     if (!gCurrentOrder) return;
+    const now = Date.now();
+    if (now - lastManualCheckAt < 3000) return;
+    lastManualCheckAt = now;
+    const requestStartedAt = now;
     confirmBtn.disabled = true;
     confirmBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang quét ngân hàng...`;
 
@@ -2189,8 +2177,11 @@ function initPaymentModal() {
       })
       .catch(e => showToast("Lỗi kiểm tra: " + e.message, "error"))
       .finally(() => {
-        confirmBtn.disabled = false;
-        confirmBtn.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>Tôi Đã Chuyển Khoản Thành Công</span>`;
+        const cooldownRemaining = Math.max(0, 3000 - (Date.now() - requestStartedAt));
+        window.setTimeout(() => {
+          confirmBtn.disabled = false;
+          confirmBtn.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>Tôi Đã Chuyển Khoản Thành Công</span>`;
+        }, cooldownRemaining);
       });
   });
 }
@@ -2291,6 +2282,8 @@ function startPaymentTimer(duration) {
 
 let gActivePollingOrderId = null;
 let gActivePollAttempts = 0;
+let gPaymentPollingStartedAt = 0;
+let gPaymentCheckInFlight = false;
 
 function clearPaymentPolling() {
   if (gPayPollTimer) {
@@ -2306,78 +2299,83 @@ function scheduleNextPaymentPoll(orderId) {
     return;
   }
 
-  gActivePollAttempts++;
-  if (gActivePollAttempts > 180) { // ~15 phút tối đa
+  if (gPaymentEndTime && Date.now() >= gPaymentEndTime) {
     clearPaymentPolling();
     gActivePollingOrderId = null;
     return;
   }
 
-  // Adaptive Payment Polling: 4.5s (8 lượt đầu) → 10s (đến phút thứ 3) → 20s
-  const attempts = gActivePollAttempts;
-  let interval;
-  if (attempts <= 8) {
-    interval = 4500;
-  } else if (attempts <= 24) {
-    interval = 10000;
-  } else {
-    interval = 20000;
-  }
-  const elapsedMin = attempts > 8 ? Math.round((attempts - 8) * 7.5 / 60) : 0;
-  if (attempts === 9 || attempts === 25) {
+  const interval = Date.now() - gPaymentPollingStartedAt < 120000 ? 2500 : 5000;
+  const intervalSeconds = interval / 1000;
+  if (
+    (interval === 2500 && gActivePollAttempts === 1) ||
+    (interval === 5000 && gActivePollAttempts > 1)
+  ) {
     const el = document.getElementById("payPollHint");
-    if (el) el.textContent = `Đang tự động kiểm tra đơn hàng mỗi ${interval / 1000}s để tiết kiệm tài nguyên. Bạn có thể bấm "Kiểm tra ngay" bất cứ lúc nào.`;
+    if (el) el.textContent = `Đang tự động kiểm tra thanh toán mỗi ${intervalSeconds}s.`;
   }
 
   gPayPollTimer = setTimeout(async () => {
     if (document.hidden || gActivePollingOrderId !== orderId) return;
-
-    try {
-      const res = await fetch(`/api/payment/check/${orderId}`);
-      if (res.status === 404) {
-        clearPaymentPolling();
-        gActivePollingOrderId = null;
-        clearPendingOrder();
-        try {
-          localStorage.removeItem("dthPaidOrder");
-          localStorage.removeItem("dthTrackedOrder");
-          let recent = JSON.parse(localStorage.getItem("dth_recent_orders") || "[]").filter(o => o.order_id !== orderId);
-          localStorage.setItem("dth_recent_orders", JSON.stringify(recent));
-          let userOrders = JSON.parse(localStorage.getItem("dth_user_orders") || "[]").filter(o => o.order_id !== orderId);
-          localStorage.setItem("dth_user_orders", JSON.stringify(userOrders));
-        } catch (e) {}
-        return;
-      }
-      const data = await res.json();
-      if (!data.success && (data.msg?.includes("không tìm thấy") || data.msg?.includes("not found"))) {
-        clearPaymentPolling();
-        gActivePollingOrderId = null;
-        clearPendingOrder();
-        return;
-      }
-      if (data.success && data.status) {
-        const s = String(data.status).toUpperCase();
-        if (s === "PAID" || s === "COMPLETED") {
-          clearPaymentPolling();
-          gActivePollingOrderId = null;
-          handlePaymentSuccess(data.order || { order_id: orderId, status: data.status });
-          return;
-        } else if (s === "EXPIRED" || s === "CANCELLED") {
-          clearPaymentPolling();
-          gActivePollingOrderId = null;
-          clearPendingOrder();
-          showToast(`Đơn hàng #${orderId} đã ${s === "EXPIRED" ? "hết hạn" : "bị hủy"}.`, "warning");
-          return;
-        }
-      }
-    } catch (e) {
-      // quiet poll error
-    }
-
-    if (gActivePollingOrderId === orderId && !document.hidden) {
+    gActivePollAttempts++;
+    const finished = await checkPaymentStatus(orderId);
+    if (!finished && gActivePollingOrderId === orderId && !document.hidden) {
       scheduleNextPaymentPoll(orderId);
     }
   }, interval);
+}
+
+async function checkPaymentStatus(orderId) {
+  if (document.hidden || gPaymentCheckInFlight) return false;
+  gPaymentCheckInFlight = true;
+  try {
+    const res = await fetch(`/api/payment/check/${orderId}`);
+    if (res.status === 404) {
+      clearPaymentPolling();
+      gActivePollingOrderId = null;
+      clearPendingOrder();
+      try {
+        localStorage.removeItem("dthPaidOrder");
+        localStorage.removeItem("dthTrackedOrder");
+        const recent = JSON.parse(localStorage.getItem("dth_recent_orders") || "[]")
+          .filter(order => order.order_id !== orderId);
+        localStorage.setItem("dth_recent_orders", JSON.stringify(recent));
+        const userOrders = JSON.parse(localStorage.getItem("dth_user_orders") || "[]")
+          .filter(order => order.order_id !== orderId);
+        localStorage.setItem("dth_user_orders", JSON.stringify(userOrders));
+      } catch (e) {}
+      return true;
+    }
+
+    const data = await res.json();
+    if (!data.success && (data.msg?.includes("không tìm thấy") || data.msg?.includes("not found"))) {
+      clearPaymentPolling();
+      gActivePollingOrderId = null;
+      clearPendingOrder();
+      return true;
+    }
+    if (data.success && data.status) {
+      const status = String(data.status).toUpperCase();
+      if (status === "PAID" || status === "COMPLETED") {
+        clearPaymentPolling();
+        gActivePollingOrderId = null;
+        handlePaymentSuccess(data.order || { order_id: orderId, status: data.status });
+        return true;
+      }
+      if (status === "EXPIRED" || status === "CANCELLED") {
+        clearPaymentPolling();
+        gActivePollingOrderId = null;
+        clearPendingOrder();
+        showToast(`Đơn hàng #${orderId} đã ${status === "EXPIRED" ? "hết hạn" : "bị hủy"}.`, "warning");
+        return true;
+      }
+    }
+  } catch (e) {
+    // Keep polling after transient network failures.
+  } finally {
+    gPaymentCheckInFlight = false;
+  }
+  return false;
 }
 
 const hasShownSuccessModal = {};
@@ -2385,7 +2383,12 @@ function startPaymentPolling(orderId) {
   clearPaymentPolling();
   gActivePollingOrderId = orderId;
   gActivePollAttempts = 0;
-  scheduleNextPaymentPoll(orderId);
+  gPaymentPollingStartedAt = Date.now();
+  checkPaymentStatus(orderId).then(finished => {
+    if (!finished && gActivePollingOrderId === orderId && !document.hidden) {
+      scheduleNextPaymentPoll(orderId);
+    }
+  });
 }
 
 function handlePaymentSuccess(order) {
@@ -4065,25 +4068,20 @@ function recheckPaymentOnForeground() {
     ? gCurrentOrder
     : (typeof getSavedPendingOrder === "function" ? getSavedPendingOrder() : null);
   if (pending && pending.order_id) {
-    fetch(`/api/payment/check/${pending.order_id}`)
-      .then(r => r.json())
-      .then(data => {
-        if (data && data.success && data.status) {
-          const s = String(data.status).toUpperCase();
-          if (s === "PAID" || s === "COMPLETED") {
-            clearPaymentPolling();
-            gActivePollingOrderId = null;
-            handlePaymentSuccess(data.order || { order_id: pending.order_id, status: data.status });
-          } else if (s === "EXPIRED" || s === "CANCELLED") {
-            clearPaymentPolling();
-            gActivePollingOrderId = null;
-            clearPendingOrder();
-          } else if (isModalOpen && (!gActivePollingOrderId || !gPayPollTimer)) {
-            startPaymentPolling(pending.order_id);
+    if (isModalOpen) {
+      if (gActivePollingOrderId !== pending.order_id) {
+        startPaymentPolling(pending.order_id);
+      } else {
+        clearPaymentPolling();
+        checkPaymentStatus(pending.order_id).then(finished => {
+          if (!finished && gActivePollingOrderId === pending.order_id && !document.hidden) {
+            scheduleNextPaymentPoll(pending.order_id);
           }
-        }
-      })
-      .catch(() => {});
+        });
+      }
+    } else {
+      checkPaymentStatus(pending.order_id);
+    }
   }
 }
 

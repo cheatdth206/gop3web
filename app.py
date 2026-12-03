@@ -216,6 +216,7 @@ from services.partners import get_autonanh_service_status
 from routes.orders import orders_bp
 from routes.payments import payments_bp
 from routes.admin import admin_bp, get_services_enabled, is_admin_authenticated
+from services.bank import create_zalopay_qr
 
 app.register_blueprint(orders_bp)
 app.register_blueprint(payments_bp)
@@ -2737,22 +2738,24 @@ def get_chungsuc_packages():
 
 def _generate_payment_qr_url(cfg, order_code, amount, bank_id, acc_no, acc_name):
     pay = (cfg or {}).get("payment") or {}
-    token = str(pay.get("thueapibank_token") or os.environ.get("THUEAPIBANK_TOKEN") or "").strip()
+    bank_name = pay.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
     try:
-        resp = requests.post(
-            "https://thueapibank.vn/zalopay/qrcode",
-            data={"token": token, "amount": int(amount), "message": str(order_code)},
-            timeout=6,
-        )
-        if resp.ok:
-            payload = resp.json() if resp.content else {}
-            qr_b64 = str(payload.get("qrcode") or "").strip()
-            if qr_b64:
-                return qr_b64 if qr_b64.startswith("data:") else f"data:image/png;base64,{qr_b64}"
-    except Exception:
-        pass
-    qr_params = urlencode({"amount": amount, "addInfo": order_code, "accountName": acc_name})
-    return f"https://img.vietqr.io/image/{bank_id}-{acc_no}-compact2.png?{qr_params}"
+        details = create_zalopay_qr(amount, order_code)
+    except Exception as exc:
+        logger.warning("ThueAPIBank ZaloPay QR generation failed for %s: %s", order_code, exc)
+        qr_params = urlencode({"amount": amount, "addInfo": order_code, "accountName": acc_name})
+        details = {
+            "qr_url": f"https://img.vietqr.io/image/{bank_id}-{acc_no}-compact2.png?{qr_params}",
+            "bank_name": "",
+            "bank_number": "",
+            "bank_holder_name": ""
+        }
+    return {
+        **details,
+        "bank_name": details.get("bank_name") or bank_name,
+        "bank_number": details.get("bank_number") or acc_no,
+        "bank_holder_name": details.get("bank_holder_name") or acc_name
+    }
 
 @app.route("/api/hotlike/create-order", methods=["POST"])
 def create_hotlike_order():
@@ -2810,7 +2813,14 @@ def create_hotlike_order():
     bank_name = payment_value("bank_name", "Ngân Hàng Bản Việt (BVBank - ZaloPay)")
     acc_no = payment_value("account_number", "99ZP24261M43061759")
     acc_name = payment_value("account_name", "ZALOPAY_DINH TUAN HUNG")
-    qr_url = _generate_payment_qr_url(cfg, order_id, amount, bank_id, acc_no, acc_name)
+    payment_details = _generate_payment_qr_url(cfg, order_id, amount, bank_id, acc_no, acc_name)
+    if isinstance(payment_details, dict):
+        qr_url = payment_details.get("qr_url")
+        bank_name = payment_details.get("bank_name") or bank_name
+        acc_no = payment_details.get("bank_number") or acc_no
+        acc_name = payment_details.get("bank_holder_name") or acc_name
+    else:
+        qr_url = payment_details
 
     order = {
         "order_id": order_id,
@@ -2943,7 +2953,14 @@ def create_chungsuc_order():
     acc_no = pay.get("account_number") or "99ZP24261M43061759"
     acc_name = pay.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
 
-    qr_url = _generate_payment_qr_url(cfg, order_id, amount, bank_id, acc_no, acc_name)
+    payment_details = _generate_payment_qr_url(cfg, order_id, amount, bank_id, acc_no, acc_name)
+    if isinstance(payment_details, dict):
+        qr_url = payment_details.get("qr_url")
+        bank_name = payment_details.get("bank_name") or bank_name
+        acc_no = payment_details.get("bank_number") or acc_no
+        acc_name = payment_details.get("bank_holder_name") or acc_name
+    else:
+        qr_url = payment_details
 
     order = {
         "order_id": order_id,

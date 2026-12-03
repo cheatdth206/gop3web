@@ -122,13 +122,14 @@ def _build_reused_qr_response(existing_order, vip_info=None, vip_pct=0):
         if existing_order.created_at
         else now_gmt7() + timedelta(minutes=15)
     )
-    exp_ms = models.dt_to_unix_ms(exp_dt)
-    server_ms = int(time.time() * 1000)
+    exp_ms = models.to_unix_ms(exp_dt, assume_vn_if_naive=True)
+    server_ms = models.now_utc_ms()
     client_res = existing_order.sanitize_for_client(exact_match=True, token_match=True)
     client_res["vip_tier"] = (vip_info or {}).get("tier")
     client_res["vip_discount_percent"] = vip_pct
     client_res["expires_at_ms"] = exp_ms
     client_res["server_time"] = server_ms
+    client_res["server_time_ms"] = server_ms
     client_res["reused"] = True
     res = jsonify({
         "success": True,
@@ -141,7 +142,9 @@ def _build_reused_qr_response(existing_order, vip_info=None, vip_pct=0):
         "amount_formatted": existing_order.amount_formatted,
         "content": existing_order.order_id,
         "expires_at": exp_ms,
+        "expires_at_ms": exp_ms,
         "server_time": server_ms,
+        "server_time_ms": server_ms,
         "token": existing_order.token,
         "vip": vip_info,
         "order": client_res,
@@ -623,8 +626,8 @@ def create_order():
     client_res["account_name"] = acc_name
 
     exp_dt = db_order.expires_at or (db_order.created_at + timedelta(minutes=15) if db_order.created_at else now_gmt7() + timedelta(minutes=15))
-    exp_ms = models.dt_to_unix_ms(exp_dt)
-    server_ms = int(time.time() * 1000)
+    server_ms = models.now_utc_ms()
+    exp_ms = min(models.to_unix_ms(exp_dt, assume_vn_if_naive=True), server_ms + 900_000)
 
     res = jsonify({
         "success": True,
@@ -632,7 +635,9 @@ def create_order():
         "order_code": db_order.order_id,
         "status": db_order.status,
         "expires_at": exp_ms,
+        "expires_at_ms": exp_ms,
         "server_time": server_ms,
+        "server_time_ms": server_ms,
         "qr_url": db_order.qr_url,
         "amount": db_order.amount,
         "amount_formatted": db_order.amount_formatted,
@@ -695,7 +700,7 @@ def check_order_status(order_id=None):
 
         now_dt = now_gmt7()
         exp_dt = order.expires_at or (order.created_at + timedelta(minutes=15) if order.created_at else now_dt + timedelta(minutes=15))
-        exp_ms = models.dt_to_unix_ms(exp_dt)
+        exp_ms = models.to_unix_ms(exp_dt, assume_vn_if_naive=True)
         server_ms = int(time.time() * 1000)
 
         if order.status in ("PAID", "PROCESSING", "COMPLETED"):
@@ -707,7 +712,9 @@ def check_order_status(order_id=None):
                 "partner_status": order.partner_status,
                 "is_paid": True,
                 "expires_at": exp_ms,
+                "expires_at_ms": exp_ms,
                 "server_time": server_ms,
+                "server_time_ms": server_ms,
                 "qr_url": order.qr_url,
                 "amount": order.amount,
                 "content": order.order_id,
@@ -718,7 +725,7 @@ def check_order_status(order_id=None):
             return res
 
         # Lazy expire check BEFORE bank sync so expired orders are never processed
-        if order.status == "PENDING" and exp_ms and server_ms > exp_ms:
+        if order.status == "PENDING" and exp_ms and server_ms >= exp_ms:
             order.status = "EXPIRED"
             db.commit()
             order = db.get(models.Order, oid)
@@ -750,7 +757,7 @@ def check_order_status(order_id=None):
                     _payment_check_sync_lock.release()
 
         # Re-check lazy expire after sync
-        if order.status == "PENDING" and exp_ms and int(time.time() * 1000) > exp_ms:
+        if order.status == "PENDING" and exp_ms and int(time.time() * 1000) >= exp_ms:
             order.status = "EXPIRED"
             db.commit()
             order = db.get(models.Order, oid)
@@ -780,6 +787,7 @@ def check_order_status(order_id=None):
 
         client_order = enrich_order_with_signed_links(order, client_ip)
 
+        final_srv_ms = int(time.time() * 1000)
         res = jsonify({
             "success": True,
             "order_code": order.order_id,
@@ -787,7 +795,9 @@ def check_order_status(order_id=None):
             "partner_status": order.partner_status,
             "is_paid": is_paid,
             "expires_at": exp_ms,
-            "server_time": int(time.time() * 1000),
+            "expires_at_ms": exp_ms,
+            "server_time": final_srv_ms,
+            "server_time_ms": final_srv_ms,
             "qr_url": order.qr_url,
             "amount": order.amount,
             "content": order.order_id,

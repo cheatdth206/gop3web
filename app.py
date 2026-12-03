@@ -2627,6 +2627,21 @@ def build_hotlike_public_services(cfg, upstream_status=None):
     return public_services, default_service
 
 
+@app.context_processor
+def inject_asset_version():
+    """Dynamic content-hash asset version so browser/CDN never keeps stale app.js/style.css."""
+    import hashlib
+    h = hashlib.sha256()
+    for rel in ("static/css/style.css", "static/js/app.js"):
+        fpath = os.path.join(BASE_DIR, rel)
+        try:
+            with open(fpath, "rb") as f:
+                h.update(f.read())
+        except OSError:
+            pass
+    return {"asset_version": h.hexdigest()[:12]}
+
+
 @app.route("/")
 def index():
     cfg = load_config()
@@ -3048,8 +3063,8 @@ def create_hotlike_order():
 
     created_dt = models.now_gmt7()
     expires_dt = created_dt + timedelta(minutes=15)
-    expires_ms = models.dt_to_unix_ms(expires_dt)
-    server_ms = int(time.time() * 1000)
+    server_ms = models.now_utc_ms()
+    expires_ms = min(models.to_unix_ms(expires_dt, assume_vn_if_naive=True), server_ms + 900_000)
 
     order = {
         "order_id": order_id,
@@ -3170,7 +3185,9 @@ def create_hotlike_order():
         "order_code": order_id,
         "status": "PENDING",
         "expires_at": expires_ms,
+        "expires_at_ms": expires_ms,
         "server_time": server_ms,
+        "server_time_ms": server_ms,
         "amount": amount,
         "amount_formatted": order["amount_formatted"],
         "content": order_id,
@@ -3300,19 +3317,30 @@ def create_chungsuc_order():
             token=secrets.token_hex(16),
             qr_url=qr_url,
             quantity=turns,
-            created_at=models.now_gmt7(),
-            expires_at=models.now_gmt7() + timedelta(minutes=15)
+            created_at=(cs_created := models.now_gmt7()),
+            expires_at=(cs_expires := cs_created + timedelta(minutes=15))
         )
         db.merge(db_order)
         db.commit()
     finally:
         db.close()
 
+    cs_exp_ms = models.dt_to_unix_ms(cs_expires)
+    cs_srv_ms = int(time.time() * 1000)
+    order["expires_at"] = cs_exp_ms
+    order["expires_at_ms"] = cs_exp_ms
+    order["server_time"] = cs_srv_ms
     notify_new_order(order)
     return jsonify({
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
+        "status": "PENDING",
+        "expires_at": cs_exp_ms,
+        "expires_at_ms": cs_exp_ms,
+        "server_time": cs_srv_ms,
+        "server_time_ms": cs_srv_ms,
+        "content": order_id,
         "amount": order.get("amount"),
         "amount_formatted": order.get("amount_formatted"),
         "qr_url": order.get("qr_url"),
@@ -3498,19 +3526,30 @@ def create_locket_order():
             zalo=zalo,
             token=secrets.token_hex(16),
             qr_url=qr_url,
-            created_at=models.now_gmt7(),
-            expires_at=models.now_gmt7() + timedelta(minutes=15)
+            created_at=(lk_created := models.now_gmt7()),
+            expires_at=(lk_expires := lk_created + timedelta(minutes=15))
         )
         db.merge(db_order)
         db.commit()
     finally:
         db.close()
 
+    lk_exp_ms = models.dt_to_unix_ms(lk_expires)
+    lk_srv_ms = int(time.time() * 1000)
+    order["expires_at"] = lk_exp_ms
+    order["expires_at_ms"] = lk_exp_ms
+    order["server_time"] = lk_srv_ms
     notify_new_order(order)
     return jsonify({
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
+        "status": "PENDING",
+        "expires_at": lk_exp_ms,
+        "expires_at_ms": lk_exp_ms,
+        "server_time": lk_srv_ms,
+        "server_time_ms": lk_srv_ms,
+        "content": order_id,
         "amount": order.get("amount"),
         "amount_formatted": order.get("amount_formatted"),
         "qr_url": order.get("qr_url"),
@@ -3825,19 +3864,30 @@ def create_mxh_order():
             zalo=zalo,
             token=secrets.token_hex(16),
             qr_url=qr_url,
-            created_at=models.now_gmt7(),
-            expires_at=models.now_gmt7() + timedelta(minutes=15)
+            created_at=(mxh_created := models.now_gmt7()),
+            expires_at=(mxh_expires := mxh_created + timedelta(minutes=15))
         )
         db.merge(db_order)
         db.commit()
     finally:
         db.close()
 
+    mxh_exp_ms = models.dt_to_unix_ms(mxh_expires)
+    mxh_srv_ms = int(time.time() * 1000)
+    order["expires_at"] = mxh_exp_ms
+    order["expires_at_ms"] = mxh_exp_ms
+    order["server_time"] = mxh_srv_ms
     notify_new_order(order)
     return jsonify({
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
+        "status": "PENDING",
+        "expires_at": mxh_exp_ms,
+        "expires_at_ms": mxh_exp_ms,
+        "server_time": mxh_srv_ms,
+        "server_time_ms": mxh_srv_ms,
+        "content": order_id,
         "amount": order.get("amount"),
         "amount_formatted": order.get("amount_formatted"),
         "qr_url": order.get("qr_url"),
@@ -3972,6 +4022,14 @@ def create_premium_order():
         "delivery_info": None
     }
 
+    pr_created = models.now_gmt7()
+    pr_expires = pr_created + timedelta(minutes=15)
+    pr_exp_ms = models.dt_to_unix_ms(pr_expires)
+    pr_srv_ms = int(time.time() * 1000)
+    order["expires_at"] = pr_exp_ms
+    order["expires_at_ms"] = pr_exp_ms
+    order["server_time"] = pr_srv_ms
+
     orders = load_orders()
     orders[order_id] = order
     save_orders(orders)
@@ -3981,6 +4039,12 @@ def create_premium_order():
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
+        "status": "PENDING",
+        "expires_at": pr_exp_ms,
+        "expires_at_ms": pr_exp_ms,
+        "server_time": pr_srv_ms,
+        "server_time_ms": pr_srv_ms,
+        "content": order_id,
         "amount": order.get("amount"),
         "amount_formatted": order.get("amount_formatted"),
         "qr_url": order.get("qr_url"),

@@ -11,7 +11,7 @@ from sqlalchemy import (
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session
 from sqlalchemy.pool import NullPool
-from utils import format_currency_vnd
+from utils import format_currency_vnd, to_unix_ms, now_utc_ms
 
 # GMT+7 Timezone (Asia/Ho_Chi_Minh)
 VN_TZ = timezone(timedelta(hours=7))
@@ -106,8 +106,8 @@ class Order(Base):
         prog = 100 if self.status in ("COMPLETED", "SUCCESS") else (min(100, max(0, int(round(deliv * 100 / qty)))) if qty else 0)
 
         exp_dt = self.expires_at or (self.created_at + timedelta(minutes=15) if self.created_at else None)
-        exp_ms = dt_to_unix_ms(exp_dt) if exp_dt else None
-        srv_ms = int(time.time() * 1000)
+        exp_ms = to_unix_ms(exp_dt, assume_vn_if_naive=True) if exp_dt else None
+        srv_ms = now_utc_ms()
 
         return {
             "order_id": self.order_id,
@@ -148,6 +148,7 @@ class Order(Base):
             "expires_at": exp_dt.strftime("%Y-%m-%d %H:%M:%S") if exp_dt else None,
             "expires_at_ms": exp_ms,
             "server_time": srv_ms,
+            "server_time_ms": srv_ms,
             "paid_at": self.paid_at.strftime("%Y-%m-%d %H:%M:%S") if self.paid_at else None,
             "completed_at": self.completed_at.strftime("%Y-%m-%d %H:%M:%S") if self.completed_at else None,
         }
@@ -707,12 +708,8 @@ def migrate_legacy_json_to_db():
 
 
 def dt_to_unix_ms(dt):
-    """Convert GMT+7 naive or tz-aware datetime to UTC Unix milliseconds."""
-    if not dt:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone(timedelta(hours=7)))
-    return int(dt.timestamp() * 1000)
+    """Convert GMT+7 naive or tz-aware datetime/ISO/number to UTC Unix milliseconds."""
+    return to_unix_ms(dt, assume_vn_if_naive=True)
 
 
 def expire_stale_qr_orders():

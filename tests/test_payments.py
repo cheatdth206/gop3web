@@ -525,3 +525,39 @@ def test_late_payment_on_expired_order_does_not_activate_and_alerts_telegram(mon
         assert o.partner_status == "LATE_PAYMENT_REVIEW"
     finally:
         db.close()
+
+
+def test_to_unix_ms_naive_vn_and_offset_utc_never_shift_7_hours():
+    from datetime import datetime, timedelta, timezone
+    from utils import to_unix_ms, now_utc_ms, VN_TZ
+
+    now_utc = datetime.now(timezone.utc)
+    exp_utc = now_utc + timedelta(minutes=15)
+    exp_vn = exp_utc.astimezone(VN_TZ)
+    exp_naive_vn = exp_vn.replace(tzinfo=None)
+
+    srv_ms = now_utc_ms()
+
+    # 1. Naive datetime (SQLite) & naive ISO string (VN local time)
+    ms_naive_dt = to_unix_ms(exp_naive_vn, assume_vn_if_naive=True)
+    ms_naive_str = to_unix_ms(exp_naive_vn.strftime("%Y-%m-%d %H:%M:%S"), assume_vn_if_naive=True)
+
+    # 2. Explicit +07:00 datetime & ISO string
+    ms_vn_dt = to_unix_ms(exp_vn)
+    ms_vn_str = to_unix_ms(exp_vn.isoformat())
+
+    # 3. Explicit +00:00 (UTC) datetime & Z ISO string
+    ms_utc_dt = to_unix_ms(exp_utc)
+    ms_utc_str = to_unix_ms(exp_utc.strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+    for label, exp_ms in (
+        ("naive_dt", ms_naive_dt),
+        ("naive_str", ms_naive_str),
+        ("vn_dt", ms_vn_dt),
+        ("vn_str", ms_vn_str),
+        ("utc_dt", ms_utc_dt),
+        ("utc_str", ms_utc_str),
+    ):
+        diff = exp_ms - srv_ms
+        # Must be ~900,000 ms (15 min), NEVER +7 hours (26,100,000 ms) or -7 hours
+        assert 895_000 <= diff <= 905_000, f"{label} drifted: diff={diff}"

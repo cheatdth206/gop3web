@@ -233,10 +233,25 @@ def client_confirm_paid():
             )
             if not order:
                 return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+        from datetime import timedelta
+        exp_dt = order.expires_at or (
+            order.created_at + timedelta(minutes=15) if order.created_at else None
+        )
+        exp_ms = models.to_unix_ms(exp_dt, assume_vn_if_naive=True) if exp_dt else None
+        server_ms = models.now_utc_ms()
+        if order.status == "PENDING" and exp_ms and server_ms >= exp_ms:
+            order.status = "EXPIRED"
+            db.commit()
+
         return jsonify({
             "success": True,
             "is_paid": is_paid,
+            "order_code": order.order_id,
             "status": order.status,
+            "expires_at": exp_ms,
+            "expires_at_ms": exp_ms,
+            "server_time": server_ms,
+            "server_time_ms": server_ms,
             "order": order.sanitize_for_client(exact_match=True)
         })
     except Exception as e:

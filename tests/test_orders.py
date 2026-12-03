@@ -234,3 +234,77 @@ def test_idempotency_key_prevents_duplicate_orders_and_allows_distinct_keys(monk
             db.commit()
         finally:
             db.close()
+
+
+def test_qr_countdown_remaining_decreases_by_10s_without_resetting_expires_at(monkeypatch):
+    import time as time_mod
+    import secrets
+    from copy import deepcopy
+    import app as app_module
+    import routes.orders as orders_routes
+    from app import app
+
+    models.init_db()
+    uid = f"6655{secrets.randbelow(900000) + 100000}"
+    cfg = {
+        "payment": {
+            "bank_id": "970454",
+            "bank_name": "Ngân Hàng Bản Việt (BVBank - ZaloPay)",
+            "account_number": "99ZP24261M43061759",
+            "account_name": "ZALOPAY_DINH TUAN HUNG",
+        },
+        "hotlike_services": {
+            "fire": {
+                "enabled": True,
+                "min_quantity": 2000,
+                "mother_price_per_thousand": 1000,
+                "markup_percent": 200,
+            }
+        },
+    }
+    monkeypatch.setattr(app_module, "load_config", lambda: deepcopy(cfg))
+    monkeypatch.setattr(app_module, "save_orders", lambda orders: True)
+    monkeypatch.setattr(
+        app_module,
+        "get_autonanh_service_status",
+        lambda service_code, force_refresh=False: {
+            "service_code": service_code,
+            "is_maintenance": False,
+            "reason": "",
+        },
+    )
+    monkeypatch.setattr(orders_routes, "fetch_and_sync_zalopay_bank", lambda force=False: {"status": "ok"})
+
+    client = app.test_client()
+    r_create = client.post(
+        "/api/hotlike/create-order",
+        json={"uid": uid, "service_key": "fire", "quantity": 2000},
+    )
+    assert r_create.status_code == 200
+    d_create = r_create.get_json()
+    oid = d_create["order_code"]
+
+    try:
+        r_t0 = client.get(f"/api/orders/{oid}/status").get_json()
+        exp_t0 = r_t0["expires_at"]
+        rem_t0 = (exp_t0 - r_t0["server_time"]) / 1000.0
+
+        # Simulate 10 seconds elapsed on server clock
+        real_time = time_mod.time
+        monkeypatch.setattr(orders_routes.time, "time", lambda: real_time() + 10.0)
+
+        r_t10 = client.get(f"/api/orders/{oid}/status").get_json()
+        assert r_t10["expires_at"] == exp_t0
+        rem_t10 = (r_t10["expires_at"] - r_t10["server_time"]) / 1000.0
+        elapsed = rem_t0 - rem_t10
+        assert 9.0 <= elapsed <= 11.5
+        assert rem_t10 < 892.0
+    finally:
+        db = models.SessionLocal()
+        try:
+            o = db.get(models.Order, oid)
+            if o:
+                db.delete(o)
+                db.commit()
+        finally:
+            db.close()

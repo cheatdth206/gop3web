@@ -14,6 +14,53 @@ HMAC_SECRET_KEY = os.environ.get("HMAC_SECRET_KEY") or "DTH_HMAC_SECRET_KEY_VIP_
 def now_gmt7():
     return datetime.now(VN_TZ)
 
+
+def now_utc_ms() -> int:
+    return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
+def to_unix_ms(value, assume_vn_if_naive=True):
+    """
+    Convert numeric timestamp (s/ms), datetime, or ISO string to UTC Unix milliseconds.
+    If naive datetime/string, attach VN_TZ (UTC+7) when assume_vn_if_naive=True (matching now_gmt7()),
+    else UTC, then convert to UTC epoch ms.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        if value <= 0:
+            return None
+        return int(value * 1000) if value < 1e12 else int(value)
+    dt = None
+    if isinstance(value, datetime):
+        dt = value
+    elif isinstance(value, str):
+        s = value.strip()
+        if not s:
+            return None
+        try:
+            num = float(s)
+            if num <= 0:
+                return None
+            return int(num * 1000) if num < 1e12 else int(num)
+        except ValueError:
+            pass
+        iso = s[:-1] + "+00:00" if s.endswith("Z") else s
+        try:
+            dt = datetime.fromisoformat(iso)
+        except ValueError:
+            for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S.%f"):
+                try:
+                    dt = datetime.strptime(s, fmt)
+                    break
+                except ValueError:
+                    continue
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=VN_TZ if assume_vn_if_naive else timezone.utc)
+    return int(dt.astimezone(timezone.utc).timestamp() * 1000)
+
 def format_currency_vnd(amount):
     try:
         val = int(round(float(amount)))

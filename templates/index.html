@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  {% set static_asset_version = "hotlike-sync-4" %}
+  {% set static_asset_version = asset_version or "hotlike-sync-5" %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>{{ cfg.site_title or 'DTH Services - Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' }}</title>
@@ -1099,7 +1099,7 @@
             <i class="fa-solid fa-camera"></i> Quét mã bằng App Ngân hàng hoặc ZaloPay
           </div>
           <div class="qr-timer">
-            <i class="fa-regular fa-clock"></i> Thời gian còn lại: <span id="payModalCountdown">15:00</span>
+            <i class="fa-regular fa-clock"></i> Thời gian còn lại: <span id="payModalCountdown">--:--</span>
           </div>
         </div>
 

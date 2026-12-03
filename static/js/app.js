@@ -114,16 +114,14 @@ let gPaymentClockOffset = 0;
 let gCurrentOrderId = null;
 
 function parseExpiresAtMs(rawVal) {
-  if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
-    return rawVal < 1e12 ? rawVal * 1000 : rawVal;
+  if (typeof rawVal === "number" && Number.isFinite(rawVal) && rawVal > 0) {
+    return rawVal < 1e12 ? Math.trunc(rawVal * 1000) : Math.trunc(rawVal);
   }
-  if (typeof rawVal === "string" && rawVal.trim()) {
+  if (typeof rawVal === "string" && /^\s*\d+(\.\d+)?\s*$/.test(rawVal)) {
     const num = Number(rawVal);
     if (Number.isFinite(num) && num > 0) {
-      return num < 1e12 ? num * 1000 : num;
+      return num < 1e12 ? Math.trunc(num * 1000) : Math.trunc(num);
     }
-    const parsed = Date.parse(rawVal.includes("T") ? rawVal : rawVal.replace(" ", "T") + "+07:00");
-    if (Number.isFinite(parsed)) return parsed;
   }
   return 0;
 }
@@ -131,15 +129,16 @@ function parseExpiresAtMs(rawVal) {
 function savePendingOrder(order) {
   try {
     const orderCode = order.order_code || order.order_id;
-    const serverTime = Number(order.server_time);
+    const serverTimeMs = Number(order.server_time_ms ?? order.server_time);
     const clockOffset = Number.isFinite(order.clock_offset)
-      ? order.clock_offset
-      : (Number.isFinite(serverTime) && serverTime > 0 ? serverTime - Date.now() : gPaymentClockOffset || 0);
-    const expiresAt = parseExpiresAtMs(order.expires_at_ms || order.expires_at) || (Date.now() + clockOffset + 15 * 60 * 1000);
+      ? Number(order.clock_offset)
+      : (Number.isFinite(serverTimeMs) && serverTimeMs > 0 ? serverTimeMs - Date.now() : Number(gPaymentClockOffset || 0));
+    const expiresAtMs = parseExpiresAtMs(order.expires_at_ms ?? order.expires_at) || gPaymentEndTime || 0;
     const payload = {
       order_code: orderCode,
       order_id: orderCode,
-      expires_at: expiresAt,
+      expires_at_ms: expiresAtMs,
+      expires_at: expiresAtMs,
       clock_offset: clockOffset,
       qr_url: order.qr_url,
       amount: order.amount,
@@ -179,20 +178,23 @@ function checkAndRestorePendingOrder() {
   if (!pending || !orderCode || !pending.qr_url) {
     return;
   }
-  const clockOffset = Number.isFinite(pending.clock_offset) ? pending.clock_offset : 0;
-  const expiresAt = parseExpiresAtMs(pending.expires_at_ms || pending.expires_at)
-    || (pending.savedAt ? pending.savedAt + 15 * 60 * 1000 : 0);
-  const remainingMs = expiresAt - (Date.now() + clockOffset);
-  if (remainingMs > 0) {
+  const clockOffset = Number(pending.clock_offset || 0);
+  const expiresAtMs = parseExpiresAtMs(pending.expires_at_ms ?? pending.expires_at);
+  const remaining = Math.max(0, Math.floor((Number(expiresAtMs) - (Date.now() + clockOffset)) / 1000));
+  if (remaining > 0) {
     openPaymentModal({
       ...pending,
       order_code: orderCode,
       order_id: orderCode,
-      expires_at: expiresAt,
+      expires_at_ms: expiresAtMs,
+      expires_at: expiresAtMs,
       clock_offset: clockOffset
     });
   } else {
     clearPendingOrder();
+    if (typeof showToast === "function") {
+      showToast(`Đơn hàng #${orderCode} đã hết hạn thanh toán.`, "warning");
+    }
   }
 }
 
@@ -249,14 +251,8 @@ document.addEventListener("visibilitychange", () => {
       clearPaymentPolling();
     }
   } else if (document.visibilityState === "visible") {
-    if (gPaymentEndTime > 0) {
-      const leftSec = Math.max(0, Math.floor((gPaymentEndTime - Date.now()) / 1000));
-      const min = Math.floor(leftSec / 60);
-      const sec = leftSec % 60;
-      const display = document.getElementById("payModalCountdown");
-      if (display) {
-        display.textContent = `${min < 10 ? "0" : ""}${min}:${sec < 10 ? "0" : ""}${sec}`;
-      }
+    if (typeof renderPaymentCountdown === "function" && gPaymentEndTime > 0) {
+      renderPaymentCountdown();
     }
   }
 });
@@ -2390,17 +2386,17 @@ function openPaymentModal(order) {
   if (!orderId || !order.qr_url) {
     throw new Error("Thiếu mã đơn hoặc mã QR thanh toán.");
   }
-  const serverTime = Number(order.server_time);
+  const serverTime = Number(order.server_time_ms ?? order.server_time);
   const clockOffset = Number.isFinite(order.clock_offset)
-    ? order.clock_offset
+    ? Number(order.clock_offset)
     : (Number.isFinite(serverTime) && serverTime > 0 ? serverTime - Date.now() : 0);
-  const expiresAtMs = parseExpiresAtMs(order.expires_at_ms || order.expires_at)
-    || (Date.now() + clockOffset + 15 * 60 * 1000);
+  const expiresAtMs = parseExpiresAtMs(order.expires_at_ms ?? order.expires_at) || 0;
 
   order = {
     ...order,
     order_id: orderId,
     order_code: orderId,
+    expires_at_ms: expiresAtMs,
     expires_at: expiresAtMs,
     clock_offset: clockOffset,
     content: order.content || orderId,
@@ -2465,19 +2461,42 @@ function closePaymentModal() {
   closeModal("paymentModal");
 }
 
+function renderPaymentCountdown() {
+  const display = document.getElementById("payModalCountdown");
+  if (!gPaymentEndTime || gPaymentEndTime <= 0) {
+    if (display) display.textContent = "--:--";
+    return 1;
+  }
+  const remainingSeconds = Math.max(
+    0,
+    Math.floor((gPaymentEndTime - (Date.now() + gPaymentClockOffset)) / 1000)
+  );
+  if (remainingSeconds <= 0) {
+    if (window.paymentCountdown) clearInterval(window.paymentCountdown);
+    if (gCountdownTimer) clearInterval(gCountdownTimer);
+    window.paymentCountdown = null;
+    gCountdownTimer = null;
+    clearPaymentPolling();
+    clearPendingOrder();
+    if (display) display.textContent = "HẾT HẠN";
+    return 0;
+  }
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = remainingSeconds % 60;
+  if (display) {
+    display.textContent = `${minutes < 10 ? "0" : ""}${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
+  }
+  return remainingSeconds;
+}
+
 function startPaymentTimer(expiresAtMs, clockOffsetMs) {
   if (Number.isFinite(expiresAtMs) && expiresAtMs > 1e12) {
     gPaymentEndTime = expiresAtMs;
-  } else if (Number.isFinite(expiresAtMs) && expiresAtMs > 0) {
-    gPaymentEndTime = Date.now() + expiresAtMs * 1000;
-  } else if (!gPaymentEndTime) {
-    gPaymentEndTime = Date.now() + 15 * 60 * 1000;
   }
   if (Number.isFinite(clockOffsetMs)) {
     gPaymentClockOffset = clockOffsetMs;
   }
 
-  const display = document.getElementById("payModalCountdown");
   if (window.paymentCountdown) {
     clearInterval(window.paymentCountdown);
     window.paymentCountdown = null;
@@ -2487,32 +2506,10 @@ function startPaymentTimer(expiresAtMs, clockOffsetMs) {
     gCountdownTimer = null;
   }
 
-  const updateDisplay = () => {
-    const remainingSeconds = Math.max(
-      0,
-      Math.floor((gPaymentEndTime - (Date.now() + gPaymentClockOffset)) / 1000)
-    );
-    let minutes = parseInt(remainingSeconds / 60, 10);
-    let seconds = parseInt(remainingSeconds % 60, 10);
-
-    minutes = minutes < 10 ? "0" + minutes : minutes;
-    seconds = seconds < 10 ? "0" + seconds : seconds;
-
-    if (display) display.textContent = minutes + ":" + seconds;
-
-    if (remainingSeconds <= 0) {
-      if (window.paymentCountdown) clearInterval(window.paymentCountdown);
-      if (gCountdownTimer) clearInterval(gCountdownTimer);
-      window.paymentCountdown = null;
-      gCountdownTimer = null;
-      clearPaymentPolling();
-      clearPendingOrder();
-      if (display) display.textContent = "HẾT HẠN";
-    }
-  };
-
-  updateDisplay();
-  window.paymentCountdown = gCountdownTimer = setInterval(updateDisplay, 1000);
+  const remaining = renderPaymentCountdown();
+  if (remaining > 0) {
+    window.paymentCountdown = gCountdownTimer = setInterval(renderPaymentCountdown, 1000);
+  }
 }
 
 let gActivePollingOrderId = null;
@@ -2590,12 +2587,24 @@ async function checkPaymentStatus(orderId) {
       return true;
     }
     if (data.success && data.status) {
-      if (data.expires_at && data.server_time) {
-        const srvMs = Number(data.server_time);
-        const expMs = parseExpiresAtMs(data.expires_at);
+      const rawExp = data.expires_at_ms ?? data.expires_at;
+      const rawSrv = data.server_time_ms ?? data.server_time;
+      if (rawExp && rawSrv) {
+        const srvMs = Number(rawSrv);
+        const expMs = parseExpiresAtMs(rawExp);
         if (Number.isFinite(srvMs) && srvMs > 0 && expMs > 0) {
           gPaymentClockOffset = srvMs - Date.now();
           gPaymentEndTime = expMs;
+          if (gCurrentOrder && (gCurrentOrder.order_id === orderId || gCurrentOrder.order_code === orderId)) {
+            gCurrentOrder.expires_at_ms = expMs;
+            gCurrentOrder.expires_at = expMs;
+            gCurrentOrder.clock_offset = gPaymentClockOffset;
+            savePendingOrder(gCurrentOrder);
+          }
+          renderPaymentCountdown();
+          if (!window.paymentCountdown && expMs > Date.now() + gPaymentClockOffset) {
+            window.paymentCountdown = gCountdownTimer = setInterval(renderPaymentCountdown, 1000);
+          }
         }
       }
       const status = String(data.status).toUpperCase();
@@ -4315,14 +4324,8 @@ if (document.readyState === "loading") {
 
 // Tự động kiểm tra và cập nhật thời gian đếm ngược khi quay lại Safari từ App Ngân Hàng
 function recheckPaymentOnForeground() {
-  if (gPaymentEndTime) {
-    const display = document.getElementById("payModalCountdown");
-    const diff = Math.max(0, Math.floor((gPaymentEndTime - Date.now()) / 1000));
-    let minutes = parseInt(diff / 60, 10);
-    let seconds = parseInt(diff % 60, 10);
-    minutes = minutes < 10 ? "0" + minutes : minutes;
-    seconds = seconds < 10 ? "0" + seconds : seconds;
-    if (display) display.textContent = diff > 0 ? (minutes + ":" + seconds) : "HẾT HẠN";
+  if (gPaymentEndTime > 0 && typeof renderPaymentCountdown === "function") {
+    renderPaymentCountdown();
   }
   const modal = document.getElementById("paymentModal");
   const isModalOpen = modal && modal.style.display !== "none";

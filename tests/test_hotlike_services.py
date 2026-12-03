@@ -64,6 +64,129 @@ def test_legacy_hotlike_dispatch_uses_exported_autonhanh_submitter(monkeypatch):
     assert saved_orders[order["order_id"]] is order
 
 
+def test_hotlike_batch_surfaces_invalid_shop_mode_without_overrides(monkeypatch):
+    import services.partners as partners
+
+    class ErrorResponse:
+        status_code = 400
+        text = '{"error":"INVALID_SHOP_MODE"}'
+
+        def json(self):
+            return {"error": "INVALID_SHOP_MODE"}
+
+    class EmptySession:
+        def query(self, model):
+            return self
+
+        def filter_by(self, **kwargs):
+            return self
+
+        def first(self):
+            return None
+
+        def close(self):
+            pass
+
+    posted = {}
+    monkeypatch.setattr(partners, "_autonanh_headers", lambda cfg: ({"x-api-token": "test"}, "api_token", None))
+    monkeypatch.setattr(partners, "_autonanh_resolve_hotlike_service", lambda headers, kind, cfg: ("fire-service", None))
+    monkeypatch.setattr(partners.requests, "post", lambda url, **kwargs: posted.update(kwargs) or ErrorResponse())
+    monkeypatch.setattr(partners.models, "SessionLocal", EmptySession)
+    monkeypatch.setattr(partners, "send_telegram_msg", lambda message: None)
+
+    ok, result = partners.autonhanh_submit_hotlike_order({
+        "order_id": "HLTEST1234",
+        "uid": "4300808049198193",
+        "quantity": 2000
+    }, {})
+
+    assert ok is False
+    assert "INVALID_SHOP_MODE" in result
+    assert "Verify the shop/API credentials" in result
+    assert posted["json"] == {
+        "serviceCode": "fire-service",
+        "quantity": 2000,
+        "lines": ["4300808049198193"]
+    }
+
+
+def test_chungsuc_batch_surfaces_invalid_shop_mode_without_overrides(monkeypatch):
+    import services.partners as partners
+
+    class ErrorResponse:
+        status_code = 400
+        text = '{"error":"INVALID_SHOP_MODE"}'
+
+        def json(self):
+            return {"error": "INVALID_SHOP_MODE"}
+
+    posted = {}
+    monkeypatch.setattr(partners.config_manager, "load_config", lambda: {"autonhanh": {"enabled": True}})
+    monkeypatch.setattr(partners, "_autonanh_headers", lambda cfg: ({"x-api-token": "test"}, "api_token", None))
+    monkeypatch.setattr(partners, "autonhanh_fetch_balance", lambda: (None, None))
+    monkeypatch.setattr(partners.requests, "post", lambda url, **kwargs: posted.update(kwargs) or ErrorResponse())
+
+    ok, result = partners.autonhanh_process_order({
+        "order_id": "CS123456",
+        "code": "INVITECODE",
+        "package_id": "full_3_ruong"
+    }, force=True)
+
+    assert ok is False
+    assert "INVALID_SHOP_MODE" in result
+    assert "endpoint supports the submitted service and payload" in result
+    assert posted["json"] == {
+        "invite_code": "INVITECODE",
+        "pack_count": 9,
+        "note": "DTH Portal #CS123456"
+    }
+    assert posted["headers"]["Idempotency-Key"]
+
+
+def test_autonanh_error_reports_conflict_and_rate_limit_details():
+    import services.partners as partners
+
+    class ErrorResponse:
+        def __init__(self, status_code, body, payload, headers=None):
+            self.status_code = status_code
+            self.text = str(body)
+            self.payload = payload
+            self.headers = headers or {}
+
+        def json(self):
+            return self.payload
+
+    conflict = ErrorResponse(
+        409,
+        '{"error":"IDEMPOTENCY_CONFLICT","message":"Key already used"}',
+        {"error": "IDEMPOTENCY_CONFLICT", "message": "Key already used"}
+    )
+    rate_limited = ErrorResponse(
+        429,
+        '{"error":"RATE_LIMITED","message":"Try again later"}',
+        {"error": "RATE_LIMITED", "message": "Try again later"},
+        {"Retry-After": "8"}
+    )
+    rate_limited_by_body = ErrorResponse(
+        429,
+        '{"error":"RATE_LIMITED","details":{"retryAfterSeconds":5}}',
+        {"error": "RATE_LIMITED", "details": {"retryAfterSeconds": 5}}
+    )
+
+    conflict_message = partners._autonanh_http_error("https://autonhanh.com/api/batches", conflict)
+    rate_limit_message = partners._autonanh_http_error("https://autonhanh.com/api/batches", rate_limited)
+    body_rate_limit_message = partners._autonanh_http_error(
+        "https://autonhanh.com/api/batches",
+        rate_limited_by_body
+    )
+
+    assert "HTTP 409" in conflict_message
+    assert "IDEMPOTENCY_CONFLICT" in conflict_message
+    assert "HTTP 429" in rate_limit_message
+    assert "Retry-After: 8s" in rate_limit_message
+    assert "Retry-After: 5s" in body_rate_limit_message
+
+
 def test_public_hotlike_prices_apply_markup_without_exposing_provider_fields():
     services, default_service = app_module.build_hotlike_public_services({
         "hotlike_services": {

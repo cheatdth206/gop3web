@@ -30,8 +30,38 @@ def _strip_accents(text):
 
 
 def _autonanh_http_error(endpoint, response):
+    try:
+        response_data = response.json()
+    except ValueError:
+        response_data = {}
+
+    retry_after = None
+    if response.status_code == 429:
+        retry_after = response.headers.get("Retry-After")
+        if not retry_after and isinstance(response_data, dict):
+            details = response_data.get("details")
+            if isinstance(details, dict):
+                retry_after = details.get("retryAfterSeconds")
+
+    if isinstance(response_data, dict):
+        error_code = response_data.get("error")
+        error_message = response_data.get("message")
+        if error_code == "INVALID_SHOP_MODE":
+            error_message = (
+                "Verify the shop/API credentials and that this endpoint supports the submitted service and payload."
+            )
+        if error_code or error_message:
+            detail = f" ({error_code})" if error_code else ""
+            message = f": {error_message}" if error_message else ""
+            retry_detail = f" | Retry-After: {retry_after}s" if retry_after else ""
+            return (
+                f"URL: {endpoint} | HTTP {response.status_code} | AutoNhanh error{detail}"
+                f"{message}{retry_detail}"
+            )
+
     excerpt = " ".join((response.text or "").split())[:200]
-    return f"URL: {endpoint} | HTTP {response.status_code} | Response: {excerpt}"
+    retry_detail = f" | Retry-After: {retry_after}s" if retry_after else ""
+    return f"URL: {endpoint} | HTTP {response.status_code} | Response: {excerpt}{retry_detail}"
 
 
 # ==========================================
@@ -326,15 +356,18 @@ def autonhanh_process_order(order, force=False):
     code = order.get("code") or extract_invite_code(order.get("raw_code") or "")
     idem_key = str(uuid.uuid5(uuid.NAMESPACE_URL, f"dth206-cs-{order.get('order_id') or code}"))
     payload = {
-        "code": code,
-        "quantity": packs,
-        "auto_start": True
+        "invite_code": code,
+        "pack_count": packs,
+        "note": f"DTH Portal #{order.get('order_id')}"
     }
 
     try:
         r = requests.post(url, headers={**headers, "Idempotency-Key": idem_key}, json=payload, timeout=15)
-        data = r.json()
-        if r.status_code in (200, 201) and data.get("id"):
+        try:
+            data = r.json()
+        except ValueError:
+            data = {}
+        if r.status_code in (200, 201) and isinstance(data, dict) and data.get("id"):
             batch_id = data["id"]
             db = models.SessionLocal()
             try:
@@ -346,7 +379,7 @@ def autonhanh_process_order(order, force=False):
             finally:
                 db.close()
             return True, batch_id
-        return False, data.get("message") or _autonanh_http_error(url, r)
+        return False, _autonanh_http_error(url, r)
     except Exception as e:
         return False, str(e)
 

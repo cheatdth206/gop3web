@@ -1,0 +1,15 @@
+name: Expire Stale VietQR Orders
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  expire-orders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger expire-orders cron endpoint
+        run: |
+          curl -fsS -X POST "https://dth206.vercel.app/api/cron/expire-orders" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

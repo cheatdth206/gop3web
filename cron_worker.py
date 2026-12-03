@@ -18,14 +18,23 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from app import check_and_process_zalopay_history, load_orders
+import models
 
 def main():
     print("=" * 60)
-    print(" 🚀 DTH PORTAL CRON WORKER - QUÉT TIỀN TỰ ĐỘNG")
+    print(" 🚀 DTH PORTAL CRON WORKER - QUÉT TIỀN & HỦY ĐƠN QUÁ HẠN")
     print("=" * 60)
     interval = 30
+    last_expire_ts = 0.0
     while True:
         try:
+            now_mono = time.monotonic()
+            if now_mono - last_expire_ts >= 60:
+                expired_count = models.expire_stale_qr_orders()
+                last_expire_ts = now_mono
+                if expired_count:
+                    print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] ⏱️ Đã hủy {expired_count} đơn VietQR quá 15 phút.")
+
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             orders = load_orders()
             pending_count = len([o for o in orders.values() if o.get("status") == "PENDING"])

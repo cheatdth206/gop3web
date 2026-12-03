@@ -2874,6 +2874,8 @@ def create_hotlike_order():
     data = request.get_json(silent=True) or {}
     uid = str(data.get("uid") or "").strip()
     service_key = str(data.get("service_key") or "fire").strip()
+    raw_idem = request.headers.get("X-Idempotency-Key") or data.get("idempotency_key")
+    idem_key = str(raw_idem or "").strip()[:64] or None
     try:
         quantity = int(data.get("quantity") or 0)
     except (TypeError, ValueError):
@@ -2883,6 +2885,60 @@ def create_hotlike_order():
         return jsonify({"success": False, "msg": "Vui lòng nhập đúng UID cần tăng hot."}), 400
 
     cfg = load_config()
+    if idem_key:
+        try:
+            models.init_db()
+            db_idem = models.SessionLocal()
+            try:
+                existing_by_key = db_idem.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
+                if existing_by_key:
+                    exp_dt = existing_by_key.expires_at or (
+                        existing_by_key.created_at + timedelta(minutes=15)
+                        if existing_by_key.created_at
+                        else models.now_gmt7() + timedelta(minutes=15)
+                    )
+                    exp_ms = models.dt_to_unix_ms(exp_dt)
+                    server_ms = int(time.time() * 1000)
+                    pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
+                    b_name = pay_cfg.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
+                    b_no = pay_cfg.get("account_number") or "99ZP24261M43061759"
+                    b_holder = pay_cfg.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
+                    reused_dict = existing_by_key.sanitize_for_client(exact_match=True, token_match=True)
+                    reused_dict.update({
+                        "order_code": existing_by_key.order_id,
+                        "content": existing_by_key.order_id,
+                        "expires_at": exp_ms,
+                        "expires_at_ms": exp_ms,
+                        "server_time": server_ms,
+                        "reused": True,
+                        "bank_name": b_name,
+                        "account_no": b_no,
+                        "account_number": b_no,
+                        "account_name": b_holder,
+                    })
+                    return jsonify({
+                        "success": True,
+                        "reused": True,
+                        "order_id": existing_by_key.order_id,
+                        "order_code": existing_by_key.order_id,
+                        "status": existing_by_key.status,
+                        "expires_at": exp_ms,
+                        "server_time": server_ms,
+                        "amount": existing_by_key.amount,
+                        "amount_formatted": existing_by_key.amount_formatted,
+                        "content": existing_by_key.order_id,
+                        "qr_url": existing_by_key.qr_url,
+                        "bank_name": b_name,
+                        "bank_number": b_no,
+                        "bank_holder_name": b_holder,
+                        "account_no": b_no,
+                        "account_name": b_holder,
+                        "order": reused_dict,
+                    })
+            finally:
+                db_idem.close()
+        except Exception as exc:
+            logger.warning("Hotlike idempotency lookup warning: %s", exc)
     local_hotlike_status = _get_local_hotlike_maintenance_status(cfg)
     if local_hotlike_status:
         return jsonify({
@@ -2926,12 +2982,74 @@ def create_hotlike_order():
 
     sale_price_per_thousand = int(svc.get("sale_price_per_thousand") or 0)
     amount = max(1000, math.ceil(quantity * sale_price_per_thousand / 1000))
+
+    # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + UID + số lượng đang PENDING và còn >= 45s
+    try:
+        db_reuse = models.SessionLocal()
+        try:
+            existing_hl = models.find_reusable_pending_qr_order(
+                db_reuse, "hotlike", uid, quantity, min_remaining_sec=45
+            )
+            if existing_hl and existing_hl.package_id == service_key and existing_hl.amount == amount and existing_hl.qr_url:
+                exp_dt = existing_hl.expires_at or (
+                    existing_hl.created_at + timedelta(minutes=15)
+                    if existing_hl.created_at
+                    else models.now_gmt7() + timedelta(minutes=15)
+                )
+                exp_ms = models.dt_to_unix_ms(exp_dt)
+                server_ms = int(time.time() * 1000)
+                pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
+                reused_bank_name = pay_cfg.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
+                reused_acc_no = pay_cfg.get("account_number") or "99ZP24261M43061759"
+                reused_acc_name = pay_cfg.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
+                reused_order = existing_hl.sanitize_for_client(exact_match=True, token_match=True)
+                reused_order.update({
+                    "order_code": existing_hl.order_id,
+                    "content": existing_hl.order_id,
+                    "expires_at": exp_ms,
+                    "expires_at_ms": exp_ms,
+                    "server_time": server_ms,
+                    "reused": True,
+                    "bank_name": reused_bank_name,
+                    "account_no": reused_acc_no,
+                    "account_number": reused_acc_no,
+                    "account_name": reused_acc_name,
+                })
+                return jsonify({
+                    "success": True,
+                    "reused": True,
+                    "order_id": existing_hl.order_id,
+                    "order_code": existing_hl.order_id,
+                    "status": existing_hl.status,
+                    "expires_at": exp_ms,
+                    "server_time": server_ms,
+                    "amount": existing_hl.amount,
+                    "amount_formatted": existing_hl.amount_formatted,
+                    "content": existing_hl.order_id,
+                    "qr_url": existing_hl.qr_url,
+                    "bank_name": reused_bank_name,
+                    "bank_number": reused_acc_no,
+                    "bank_holder_name": reused_acc_name,
+                    "account_no": reused_acc_no,
+                    "account_name": reused_acc_name,
+                    "order": reused_order,
+                })
+        finally:
+            db_reuse.close()
+    except Exception as exc:
+        logger.warning("Hotlike pending QR reuse lookup error: %s", exc)
+
     order_id = generate_order_id("HL")
     payment_info = _build_order_payment_details(cfg, order_id, amount)
     qr_url = payment_info["qr_url"]
     bank_name = payment_info["bank_name"]
     acc_no = payment_info["account_number"]
     acc_name = payment_info["account_name"]
+
+    created_dt = models.now_gmt7()
+    expires_dt = created_dt + timedelta(minutes=15)
+    expires_ms = models.dt_to_unix_ms(expires_dt)
+    server_ms = int(time.time() * 1000)
 
     order = {
         "order_id": order_id,
@@ -2956,6 +3074,9 @@ def create_hotlike_order():
         "account_name": acc_name,
         "created_at": int(time.time()),
         "created_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "expires_at": expires_ms,
+        "expires_at_ms": expires_ms,
+        "server_time": server_ms,
         "paid_at": None,
         "autonhanh_status": None,
         "autonhanh_batch_id": None
@@ -2966,7 +3087,8 @@ def create_hotlike_order():
     save_orders(orders)
 
     try:
-        models.Base.metadata.create_all(bind=models.engine)
+        from sqlalchemy.exc import IntegrityError
+        models.init_db()
         db = models.SessionLocal()
         try:
             db_order = models.Order(
@@ -2983,11 +3105,55 @@ def create_hotlike_order():
                 token=secrets.token_hex(16),
                 qr_url=qr_url,
                 quantity=quantity,
-                created_at=models.now_gmt7(),
-                expires_at=models.now_gmt7() + timedelta(minutes=15)
+                idempotency_key=idem_key,
+                created_at=created_dt,
+                expires_at=expires_dt
             )
-            db.merge(db_order)
+            db.add(db_order)
             db.commit()
+        except IntegrityError:
+            db.rollback()
+            existing_race = (
+                db.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
+                if idem_key
+                else None
+            ) or models.find_reusable_pending_qr_order(db, "hotlike", uid, quantity, min_remaining_sec=45)
+            if existing_race:
+                exp_dt = existing_race.expires_at or (
+                    existing_race.created_at + timedelta(minutes=15)
+                    if existing_race.created_at
+                    else models.now_gmt7() + timedelta(minutes=15)
+                )
+                r_exp_ms = models.dt_to_unix_ms(exp_dt)
+                r_srv_ms = int(time.time() * 1000)
+                r_dict = existing_race.sanitize_for_client(exact_match=True, token_match=True)
+                r_dict.update({
+                    "order_code": existing_race.order_id,
+                    "content": existing_race.order_id,
+                    "expires_at": r_exp_ms,
+                    "expires_at_ms": r_exp_ms,
+                    "server_time": r_srv_ms,
+                    "reused": True,
+                })
+                return jsonify({
+                    "success": True,
+                    "reused": True,
+                    "order_id": existing_race.order_id,
+                    "order_code": existing_race.order_id,
+                    "status": existing_race.status,
+                    "expires_at": r_exp_ms,
+                    "server_time": r_srv_ms,
+                    "amount": existing_race.amount,
+                    "amount_formatted": existing_race.amount_formatted,
+                    "content": existing_race.order_id,
+                    "qr_url": existing_race.qr_url,
+                    "bank_name": bank_name,
+                    "bank_number": payment_info["bank_number"],
+                    "bank_holder_name": payment_info["bank_holder_name"],
+                    "account_no": acc_no,
+                    "account_name": acc_name,
+                    "order": r_dict,
+                })
         finally:
             db.close()
     except Exception as e:
@@ -3002,8 +3168,12 @@ def create_hotlike_order():
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
+        "status": "PENDING",
+        "expires_at": expires_ms,
+        "server_time": server_ms,
         "amount": amount,
         "amount_formatted": order["amount_formatted"],
+        "content": order_id,
         "qr_url": qr_url,
         "bank_name": bank_name,
         "bank_number": payment_info["bank_number"],

@@ -282,12 +282,69 @@ def match_and_process_transactions(trans_list):
                 if is_matched:
                     matched_this_item = True
                     expected_amount = order.amount
-                    
-                    if amount >= expected_amount:
-                        # Full payment - Atomic update (Chỉ update khi PENDING/EXPIRED/PARTIAL_PAID và chưa notified)
-                        affected = db.query(models.Order).filter(
+
+                    now_dt = now_gmt7()
+                    exp_dt = order.expires_at or (order.created_at + timedelta(minutes=15) if order.created_at else None)
+                    exp_ms = models.dt_to_unix_ms(exp_dt) if exp_dt else None
+                    is_order_expired = (
+                        order.status == "EXPIRED"
+                        or (exp_ms is not None and int(time.time() * 1000) > exp_ms)
+                    )
+
+                    if is_order_expired:
+                        # Late payment after 15m expiry: DO NOT auto-activate; flag for admin review/refund
+                        db.query(models.Order).filter(
                             models.Order.order_id == oid,
                             models.Order.status.in_(["PENDING", "EXPIRED", "PARTIAL_PAID"]),
+                        ).update({
+                            "status": "EXPIRED",
+                            "partner_status": "LATE_PAYMENT_REVIEW",
+                            "bank_trans_id": s_trans_id,
+                        }, synchronize_session=False)
+                        db.commit()
+
+                        models.record_processed_transaction(
+                            trans_id=s_trans_id,
+                            amount=amount,
+                            description=raw_desc[:500],
+                            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+                            matched_order_id=oid
+                        )
+                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                        processed_db_ids.add(s_trans_id)
+
+                        unmatched_existing = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
+                        if not unmatched_existing:
+                            db.add(models.UnmatchedTransaction(
+                                trans_id=s_trans_id,
+                                amount=amount,
+                                description=f"[LATE_EXPIRED #{oid}] {raw_desc[:450]}",
+                                bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+                                trans_time=now_dt,
+                                status="PENDING",
+                                matched_order_id=oid,
+                            ))
+                            db.commit()
+
+                        from services.telegram_bot import send_telegram_msg
+                        send_telegram_msg(
+                            f"⚠️ <b>[THANH TOÁN QUÁ HẠN 15 PHÚT - CẦN ADMIN KIỂM TRA/HOÀN TIỀN]</b>\n"
+                            f"━━━━━━━━━━━━━━━━━━\n"
+                            f"• Mã đơn: <b>#{oid}</b> (Đã EXPIRED)\n"
+                            f"• Dịch vụ: <b>{order.package_name}</b>\n"
+                            f"• Số tiền nhận: <b>{amount:,}đ</b> (Đơn: {expected_amount:,}đ)\n"
+                            f"• Số Zalo khách: <code>{order.zalo or 'Không có'}</code>\n"
+                            f"• Mã giao dịch: <code>{s_trans_id}</code>\n"
+                            f"━━━━━━━━━━━━━━━━━━\n"
+                            f"🛑 Hệ thống KHÔNG tự kích hoạt đơn quá hạn. Vui lòng kiểm tra & hoàn tiền/xử lý thủ công!"
+                        )
+                        continue
+
+                    if amount >= expected_amount:
+                        # Full payment - Atomic update (Chỉ update khi PENDING/PARTIAL_PAID và chưa notified)
+                        affected = db.query(models.Order).filter(
+                            models.Order.order_id == oid,
+                            models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
                             or_(models.Order.is_notified == False, models.Order.is_notified.is_(None))
                         ).update({
                             "status": "PAID",
@@ -381,12 +438,7 @@ def match_and_process_transactions(trans_list):
                     db.commit()
 
         # Check for expired pending orders (> 15 minutes)
-        expire_cutoff = now_gmt7() - timedelta(minutes=15)
-        db.query(models.Order).filter(
-            models.Order.status == "PENDING",
-            models.Order.created_at < expire_cutoff
-        ).update({"status": "EXPIRED"}, synchronize_session=False)
-        db.commit()
+        models.expire_stale_qr_orders()
 
     except Exception as e:
         db.rollback()

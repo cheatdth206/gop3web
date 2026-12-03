@@ -116,10 +116,61 @@ def check_service_active(service_key):
     finally:
         db.close()
 
+def _build_reused_qr_response(existing_order, vip_info=None, vip_pct=0):
+    exp_dt = existing_order.expires_at or (
+        existing_order.created_at + timedelta(minutes=15)
+        if existing_order.created_at
+        else now_gmt7() + timedelta(minutes=15)
+    )
+    exp_ms = models.dt_to_unix_ms(exp_dt)
+    server_ms = int(time.time() * 1000)
+    client_res = existing_order.sanitize_for_client(exact_match=True, token_match=True)
+    client_res["vip_tier"] = (vip_info or {}).get("tier")
+    client_res["vip_discount_percent"] = vip_pct
+    client_res["expires_at_ms"] = exp_ms
+    client_res["server_time"] = server_ms
+    client_res["reused"] = True
+    res = jsonify({
+        "success": True,
+        "reused": True,
+        "order_id": existing_order.order_id,
+        "order_code": existing_order.order_id,
+        "status": existing_order.status,
+        "qr_url": existing_order.qr_url,
+        "amount": existing_order.amount,
+        "amount_formatted": existing_order.amount_formatted,
+        "content": existing_order.order_id,
+        "expires_at": exp_ms,
+        "server_time": server_ms,
+        "token": existing_order.token,
+        "vip": vip_info,
+        "order": client_res,
+    })
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res
+
+
+def _extract_idempotency_key(data):
+    raw = request.headers.get("X-Idempotency-Key") or (data.get("idempotency_key") if isinstance(data, dict) else None)
+    cleaned = str(raw or "").strip()[:64]
+    return cleaned or None
+
+
 @orders_bp.route("/api/order/create", methods=["POST"])
 def create_order():
     data = request.get_json(silent=True) or {}
     client_ip = get_client_ip()
+    idem_key = _extract_idempotency_key(data)
+
+    # 0. Idempotency Key short-circuit (chống bấm đúp / retry cùng key)
+    if idem_key:
+        db_idem = models.SessionLocal()
+        try:
+            existing_by_key = db_idem.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
+            if existing_by_key:
+                return _build_reused_qr_response(existing_by_key)
+        finally:
+            db_idem.close()
 
     # 1. Rate Limiting (5 đơn / phút / IP)
     if not check_order_rate_limit(client_ip):
@@ -251,35 +302,14 @@ def create_order():
             discount_amount = int(amount * vip_pct / 100)
             amount = round_price_vnd(amount - discount_amount, 1000)
 
-        # Idempotency Window 15 phút: cùng code / zalo và cùng số tiền
+        # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + mục tiêu + số lượng đang PENDING và còn >= 45s
         db_idemp = models.SessionLocal()
-        fifteen_mins_ago = now_gmt7() - timedelta(minutes=15)
         try:
-            cs_conds = [
-                models.Order.service_type == "chungsuc",
-                models.Order.status == "PENDING",
-                models.Order.created_at >= fifteen_mins_ago,
-                models.Order.amount == amount
-            ]
-            if clean_code:
-                cs_conds.append(models.Order.code == clean_code)
-            elif zalo:
-                cs_conds.append(models.Order.zalo == zalo)
-            existing_cs = db_idemp.query(models.Order).filter(*cs_conds).order_by(models.Order.created_at.desc()).first()
-            if existing_cs:
-                client_res = existing_cs.sanitize_for_client(exact_match=True, token_match=True)
-                client_res["vip_tier"] = vip_info.get("tier")
-                client_res["vip_discount_percent"] = vip_pct
-                return jsonify({
-                    "success": True,
-                    "order_id": existing_cs.order_id,
-                    "amount": existing_cs.amount,
-                    "amount_formatted": existing_cs.amount_formatted,
-                    "token": existing_cs.token,
-                    "vip": vip_info,
-                    "order": client_res,
-                    "reused": True
-                })
+            existing_cs = models.find_reusable_pending_qr_order(
+                db_idemp, "chungsuc", clean_code or zalo, turns, min_remaining_sec=45
+            )
+            if existing_cs and existing_cs.amount == amount:
+                return _build_reused_qr_response(existing_cs, vip_info, vip_pct)
         finally:
             db_idemp.close()
 
@@ -347,33 +377,12 @@ def create_order():
 
         # Idempotency Window 15 phút: cùng username / uid và cùng số tiền
         db_idemp = models.SessionLocal()
-        fifteen_mins_ago = now_gmt7() - timedelta(minutes=15)
         try:
-            lk_conds = [
-                models.Order.service_type == "locket",
-                models.Order.status == "PENDING",
-                models.Order.created_at >= fifteen_mins_ago,
-                models.Order.amount == amount
-            ]
-            if uid:
-                lk_conds.append(models.Order.uid == uid)
-            else:
-                lk_conds.append(models.Order.username.ilike(username))
-            existing_lk = db_idemp.query(models.Order).filter(*lk_conds).order_by(models.Order.created_at.desc()).first()
-            if existing_lk:
-                client_res = existing_lk.sanitize_for_client(exact_match=True, token_match=True)
-                client_res["vip_tier"] = vip_info.get("tier")
-                client_res["vip_discount_percent"] = vip_pct
-                return jsonify({
-                    "success": True,
-                    "order_id": existing_lk.order_id,
-                    "amount": existing_lk.amount,
-                    "amount_formatted": existing_lk.amount_formatted,
-                    "token": existing_lk.token,
-                    "vip": vip_info,
-                    "order": client_res,
-                    "reused": True
-                })
+            existing_lk = models.find_reusable_pending_qr_order(
+                db_idemp, "locket", uid or username, 0, min_remaining_sec=45
+            )
+            if existing_lk and existing_lk.amount == amount:
+                return _build_reused_qr_response(existing_lk, vip_info, vip_pct)
         finally:
             db_idemp.close()
 
@@ -473,31 +482,14 @@ def create_order():
             discount_amount = int(amount * vip_pct / 100)
             amount = round_price_vnd(amount - discount_amount, 1000)
 
-        # Idempotency Window 15 phút: cùng link và cùng số tiền
+        # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + link + số lượng đang PENDING và còn >= 45s
         db_idemp = models.SessionLocal()
-        fifteen_mins_ago = now_gmt7() - timedelta(minutes=15)
         try:
-            existing_mxh = db_idemp.query(models.Order).filter(
-                models.Order.service_type == "mxh",
-                models.Order.link == link,
-                models.Order.status == "PENDING",
-                models.Order.created_at >= fifteen_mins_ago,
-                models.Order.amount == amount
-            ).order_by(models.Order.created_at.desc()).first()
-            if existing_mxh:
-                client_res = existing_mxh.sanitize_for_client(exact_match=True, token_match=True)
-                client_res["vip_tier"] = vip_info.get("tier")
-                client_res["vip_discount_percent"] = vip_pct
-                return jsonify({
-                    "success": True,
-                    "order_id": existing_mxh.order_id,
-                    "amount": existing_mxh.amount,
-                    "amount_formatted": existing_mxh.amount_formatted,
-                    "token": existing_mxh.token,
-                    "vip": vip_info,
-                    "order": client_res,
-                    "reused": True
-                })
+            existing_mxh = models.find_reusable_pending_qr_order(
+                db_idemp, "mxh", link, qty, min_remaining_sec=45
+            )
+            if existing_mxh and existing_mxh.amount == amount and str(existing_mxh.package_id or "") == str(service_id):
+                return _build_reused_qr_response(existing_mxh, vip_info, vip_pct)
         finally:
             db_idemp.close()
 
@@ -553,31 +545,14 @@ def create_order():
             discount_amount = int(amount * vip_pct / 100)
             amount = round_price_vnd(amount - discount_amount, 1000)
 
-        # Idempotency Window 15 phút: cùng target / platform và cùng số tiền
+        # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + target đang PENDING và còn >= 45s
         db_idemp = models.SessionLocal()
-        fifteen_mins_ago = now_gmt7() - timedelta(minutes=15)
         try:
-            existing_pr = db_idemp.query(models.Order).filter(
-                models.Order.service_type == "premium",
-                models.Order.target == target,
-                models.Order.status == "PENDING",
-                models.Order.created_at >= fifteen_mins_ago,
-                models.Order.amount == amount
-            ).order_by(models.Order.created_at.desc()).first()
-            if existing_pr:
-                client_res = existing_pr.sanitize_for_client(exact_match=True, token_match=True)
-                client_res["vip_tier"] = vip_info.get("tier")
-                client_res["vip_discount_percent"] = vip_pct
-                return jsonify({
-                    "success": True,
-                    "order_id": existing_pr.order_id,
-                    "amount": existing_pr.amount,
-                    "amount_formatted": existing_pr.amount_formatted,
-                    "token": existing_pr.token,
-                    "vip": vip_info,
-                    "order": client_res,
-                    "reused": True
-                })
+            existing_pr = models.find_reusable_pending_qr_order(
+                db_idemp, "premium", target, 0, min_remaining_sec=45
+            )
+            if existing_pr and existing_pr.amount == amount:
+                return _build_reused_qr_response(existing_pr, vip_info, vip_pct)
         finally:
             db_idemp.close()
 
@@ -607,13 +582,31 @@ def create_order():
             expires_at=now_gmt7() + timedelta(minutes=15)
         )
 
-    # 9. Save to Database
+    # 9. Save to Database (with UNIQUE idempotency_key race-condition guard)
+    from sqlalchemy.exc import IntegrityError
+    db_order.idempotency_key = idem_key
     db = models.SessionLocal()
     try:
         db.add(db_order)
         db.commit()
         db.refresh(db_order)
         order_dict = db_order.to_dict()
+    except IntegrityError:
+        db.rollback()
+        existing_race = None
+        if idem_key:
+            existing_race = db.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
+        if not existing_race:
+            existing_race = models.find_reusable_pending_qr_order(
+                db,
+                db_order.service_type,
+                db_order.uid or db_order.code or db_order.link or db_order.target or db_order.username,
+                db_order.quantity,
+                min_remaining_sec=45,
+            )
+        if existing_race:
+            return _build_reused_qr_response(existing_race, vip_info, vip_pct)
+        raise
     finally:
         db.close()
 
@@ -629,11 +622,21 @@ def create_order():
     client_res["bank_holder_name"] = acc_name
     client_res["account_name"] = acc_name
 
+    exp_dt = db_order.expires_at or (db_order.created_at + timedelta(minutes=15) if db_order.created_at else now_gmt7() + timedelta(minutes=15))
+    exp_ms = models.dt_to_unix_ms(exp_dt)
+    server_ms = int(time.time() * 1000)
+
     res = jsonify({
         "success": True,
         "order_id": db_order.order_id,
+        "order_code": db_order.order_id,
+        "status": db_order.status,
+        "expires_at": exp_ms,
+        "server_time": server_ms,
+        "qr_url": db_order.qr_url,
         "amount": db_order.amount,
         "amount_formatted": db_order.amount_formatted,
+        "content": db_order.order_id,
         "token": db_order.token,
         "vip": vip_info,
         "order": client_res
@@ -690,18 +693,37 @@ def check_order_status(order_id=None):
         if not order:
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
+        now_dt = now_gmt7()
+        exp_dt = order.expires_at or (order.created_at + timedelta(minutes=15) if order.created_at else now_dt + timedelta(minutes=15))
+        exp_ms = models.dt_to_unix_ms(exp_dt)
+        server_ms = int(time.time() * 1000)
+
         if order.status in ("PAID", "PROCESSING", "COMPLETED"):
             client_order = enrich_order_with_signed_links(order, client_ip)
             res = jsonify({
                 "success": True,
+                "order_code": order.order_id,
                 "status": order.status,
                 "partner_status": order.partner_status,
                 "is_paid": True,
+                "expires_at": exp_ms,
+                "server_time": server_ms,
+                "qr_url": order.qr_url,
+                "amount": order.amount,
+                "content": order.order_id,
                 "paid_at": order.paid_at.strftime("%Y-%m-%d %H:%M:%S") if order.paid_at else None,
                 "order": client_order
             })
             res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
             return res
+
+        # Lazy expire check BEFORE bank sync so expired orders are never processed
+        if order.status == "PENDING" and exp_ms and server_ms > exp_ms:
+            order.status = "EXPIRED"
+            db.commit()
+            order = db.get(models.Order, oid)
+            if not order:
+                return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         # Khi khách đang mở trang chờ thanh toán: tự động kích hoạt kiểm tra ngân hàng ngầm
         # Chỉ một poller được phép gọi dịch vụ bank sync cùng lúc.
@@ -727,11 +749,8 @@ def check_order_status(order_id=None):
                 finally:
                     _payment_check_sync_lock.release()
 
-        # Lazy expire check
-        if order.status == "PENDING" and order.expires_at and now_gmt7() > order.expires_at:
-            order = db.get(models.Order, oid)
-            if not order:
-                return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+        # Re-check lazy expire after sync
+        if order.status == "PENDING" and exp_ms and int(time.time() * 1000) > exp_ms:
             order.status = "EXPIRED"
             db.commit()
             order = db.get(models.Order, oid)
@@ -763,9 +782,15 @@ def check_order_status(order_id=None):
 
         res = jsonify({
             "success": True,
+            "order_code": order.order_id,
             "status": order.status,
             "partner_status": order.partner_status,
             "is_paid": is_paid,
+            "expires_at": exp_ms,
+            "server_time": int(time.time() * 1000),
+            "qr_url": order.qr_url,
+            "amount": order.amount,
+            "content": order.order_id,
             "paid_at": order.paid_at.strftime("%Y-%m-%d %H:%M:%S") if order.paid_at else None,
             "order": client_order
         })
@@ -773,6 +798,36 @@ def check_order_status(order_id=None):
         return res
     finally:
         db.close()
+
+
+@orders_bp.route("/api/cron/expire-orders", methods=["GET", "POST"])
+def cron_expire_orders():
+    """Cron endpoint to atomically expire stale (>15m) PENDING VietQR orders."""
+    import hmac
+    expected_secret = str(
+        os.environ.get("CRON_SECRET")
+        or os.environ.get("CRON_SECRET_KEY")
+        or ""
+    ).strip()
+    auth_header = str(request.headers.get("Authorization") or "").strip()
+    bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+    provided_secret = str(
+        request.headers.get("X-Cron-Secret")
+        or bearer_secret
+        or request.args.get("key")
+        or request.args.get("secret")
+        or ""
+    ).strip()
+
+    if not expected_secret or not provided_secret or not hmac.compare_digest(provided_secret, expected_secret):
+        return jsonify({"success": False, "msg": "Unauthorized"}), 401
+
+    expired_count = models.expire_stale_qr_orders()
+    return jsonify({
+        "success": True,
+        "expired_count": expired_count,
+        "server_time": int(time.time() * 1000),
+    })
 
 
 @orders_bp.route("/api/order/lookup", methods=["GET", "POST"])

@@ -72,5 +72,11 @@
       "source": "/(.*)",
       "destination": "/api/index.py"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/expire-orders",
+      "schedule": "*/5 * * * *"
+    }
   ]
 }

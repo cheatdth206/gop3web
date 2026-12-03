@@ -1,5 +1,6 @@
 import os
 import re
+import time
 import json
 import secrets
 import ssl
@@ -64,6 +65,7 @@ class Order(Base):
     remains = Column(Integer, default=0)
     start_count = Column(Integer, default=0, nullable=True)
     partner_order_id = Column(String(64), nullable=True)
+    idempotency_key = Column(String(64), nullable=True)
     
     rating = Column(Integer, nullable=True)
     review_comment = Column(Text, nullable=True)
@@ -103,8 +105,14 @@ class Order(Base):
         curr = (sc + deliv) if sc is not None else None
         prog = 100 if self.status in ("COMPLETED", "SUCCESS") else (min(100, max(0, int(round(deliv * 100 / qty)))) if qty else 0)
 
+        exp_dt = self.expires_at or (self.created_at + timedelta(minutes=15) if self.created_at else None)
+        exp_ms = dt_to_unix_ms(exp_dt) if exp_dt else None
+        srv_ms = int(time.time() * 1000)
+
         return {
             "order_id": self.order_id,
+            "order_code": self.order_id,
+            "content": self.order_id,
             "service_type": self.service_type,
             "package_id": self.package_id,
             "package_type": self.package_type,
@@ -137,7 +145,9 @@ class Order(Base):
             "rating": self.rating,
             "review_comment": self.review_comment,
             "created_at": self.created_at.strftime("%Y-%m-%d %H:%M:%S") if self.created_at else None,
-            "expires_at": self.expires_at.strftime("%Y-%m-%d %H:%M:%S") if self.expires_at else None,
+            "expires_at": exp_dt.strftime("%Y-%m-%d %H:%M:%S") if exp_dt else None,
+            "expires_at_ms": exp_ms,
+            "server_time": srv_ms,
             "paid_at": self.paid_at.strftime("%Y-%m-%d %H:%M:%S") if self.paid_at else None,
             "completed_at": self.completed_at.strftime("%Y-%m-%d %H:%M:%S") if self.completed_at else None,
         }
@@ -482,6 +492,19 @@ def init_db():
             conn.commit()
         except Exception:
             pass
+        try:
+            conn.execute(text("ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(64)"))
+            conn.commit()
+        except Exception:
+            pass
+        try:
+            conn.execute(text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key "
+                "ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL"
+            ))
+            conn.commit()
+        except Exception:
+            pass
 
     # Initialize default services if not present
     db = SessionLocal()
@@ -681,6 +704,110 @@ def migrate_legacy_json_to_db():
         print(f"[migrate_legacy_json_to_db Warning] {e}")
     finally:
         db.close()
+
+
+def dt_to_unix_ms(dt):
+    """Convert GMT+7 naive or tz-aware datetime to UTC Unix milliseconds."""
+    if not dt:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone(timedelta(hours=7)))
+    return int(dt.timestamp() * 1000)
+
+
+def expire_stale_qr_orders():
+    """Atomically expire PENDING orders past expires_at (or created_at + 15m) on SQLite & Postgres."""
+    db = SessionLocal()
+    try:
+        now = now_gmt7()
+        cutoff = now - timedelta(minutes=15)
+        from sqlalchemy import or_, and_
+        affected = db.query(Order).filter(
+            Order.status == "PENDING",
+            or_(
+                and_(Order.expires_at.isnot(None), Order.expires_at < now),
+                and_(Order.expires_at.is_(None), Order.created_at < cutoff),
+            ),
+        ).update({"status": "EXPIRED"}, synchronize_session=False)
+        db.commit()
+        return int(affected or 0)
+    except Exception as e:
+        db.rollback()
+        print(f"[expire_stale_qr_orders Error] {e}")
+        return 0
+    finally:
+        db.close()
+
+
+def get_order_by_idempotency_key(conn, idempotency_key):
+    """Return serialized order dict if an order with `idempotency_key` already exists."""
+    key = str(idempotency_key or "").strip()[:64]
+    if not key:
+        return None
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        order = db.query(Order).filter(Order.idempotency_key == key).first()
+        return order.to_dict() if order else None
+    finally:
+        if own_session:
+            db.close()
+
+
+def find_reusable_pending_qr_order(conn, service_code, target, quantity, min_remaining_sec=45):
+    """
+    Find the latest PENDING order matching (service_code, target, quantity)
+    with at least `min_remaining_sec` seconds left before expiry.
+    Works across SQLite (naive datetimes) and Postgres/Supabase (tz-aware).
+    """
+    from sqlalchemy import or_
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        sc = str(service_code or "").strip()
+        tgt = str(target or "").strip()
+        q_filters = [Order.status == "PENDING"]
+        if sc:
+            q_filters.append(or_(Order.service_type == sc, Order.package_id == sc))
+        if tgt:
+            q_filters.append(
+                or_(
+                    Order.uid == tgt,
+                    Order.code == tgt,
+                    Order.target == tgt,
+                    Order.link == tgt,
+                    Order.username == tgt,
+                )
+            )
+        if quantity is not None:
+            try:
+                qty_int = int(quantity)
+                q_filters.append(Order.quantity == qty_int)
+            except (TypeError, ValueError):
+                pass
+
+        candidates = (
+            db.query(Order)
+            .filter(*q_filters)
+            .order_by(Order.created_at.desc())
+            .limit(10)
+            .all()
+        )
+        now_ms = int(time.time() * 1000)
+        min_ms = max(0, int(min_remaining_sec)) * 1000
+
+        for order in candidates:
+            exp_dt = order.expires_at or (
+                order.created_at + timedelta(minutes=15) if order.created_at else None
+            )
+            exp_ms = dt_to_unix_ms(exp_dt) if exp_dt else None
+            if exp_ms is not None and (exp_ms - now_ms) >= min_ms:
+                return order
+        return None
+    finally:
+        if own_session:
+            db.close()
 
 
 def _writable_data_dir():

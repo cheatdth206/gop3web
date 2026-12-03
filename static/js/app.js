@@ -100,28 +100,72 @@ async function refreshOrderProgress(orderId) {
 // ==========================================
 // PENDING ORDER & VIETQR DOWNLOAD HELPERS
 // ==========================================
+const ACTIVE_QR_STORAGE_KEY = "dth_active_qr_order";
+let isSubmittingOrder = false;
 let gPaymentEndTime = 0;
+
+function generateOrderIdempotencyKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+let gPaymentClockOffset = 0;
 let gCurrentOrderId = null;
+
+function parseExpiresAtMs(rawVal) {
+  if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
+    return rawVal < 1e12 ? rawVal * 1000 : rawVal;
+  }
+  if (typeof rawVal === "string" && rawVal.trim()) {
+    const num = Number(rawVal);
+    if (Number.isFinite(num) && num > 0) {
+      return num < 1e12 ? num * 1000 : num;
+    }
+    const parsed = Date.parse(rawVal.includes("T") ? rawVal : rawVal.replace(" ", "T") + "+07:00");
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0;
+}
 
 function savePendingOrder(order) {
   try {
+    const orderCode = order.order_code || order.order_id;
+    const serverTime = Number(order.server_time);
+    const clockOffset = Number.isFinite(order.clock_offset)
+      ? order.clock_offset
+      : (Number.isFinite(serverTime) && serverTime > 0 ? serverTime - Date.now() : gPaymentClockOffset || 0);
+    const expiresAt = parseExpiresAtMs(order.expires_at_ms || order.expires_at) || (Date.now() + clockOffset + 15 * 60 * 1000);
     const payload = {
-      ...order,
+      order_code: orderCode,
+      order_id: orderCode,
+      expires_at: expiresAt,
+      clock_offset: clockOffset,
+      qr_url: order.qr_url,
+      amount: order.amount,
+      amount_formatted: order.amount_formatted,
+      content: order.content || orderCode,
+      service_name: order.service_name || order.package_name || "Thanh Toán Đơn Hàng",
+      package_name: order.package_name || order.service_name || "Thanh Toán Đơn Hàng",
+      bank_name: order.bank_name,
+      account_number: order.account_number || order.account_no,
+      account_name: order.account_name,
       savedAt: Date.now()
     };
-    localStorage.setItem("dth_pending_order", JSON.stringify(payload));
+    localStorage.setItem(ACTIVE_QR_STORAGE_KEY, JSON.stringify(payload));
   } catch (e) {}
 }
 
 function clearPendingOrder() {
   try {
+    localStorage.removeItem(ACTIVE_QR_STORAGE_KEY);
     localStorage.removeItem("dth_pending_order");
   } catch (e) {}
 }
 
 function getSavedPendingOrder() {
   try {
-    const raw = localStorage.getItem("dth_pending_order");
+    const raw = localStorage.getItem(ACTIVE_QR_STORAGE_KEY) || localStorage.getItem("dth_pending_order");
     if (!raw) return null;
     return JSON.parse(raw);
   } catch (e) {
@@ -131,13 +175,24 @@ function getSavedPendingOrder() {
 
 function checkAndRestorePendingOrder() {
   const pending = getSavedPendingOrder();
-  if (pending && pending.order_id) {
-    const age = Date.now() - (pending.savedAt || 0);
-    if (age < 15 * 60 * 1000) {
-      openPaymentModal(pending);
-    } else {
-      clearPendingOrder();
-    }
+  const orderCode = pending && (pending.order_code || pending.order_id);
+  if (!pending || !orderCode || !pending.qr_url) {
+    return;
+  }
+  const clockOffset = Number.isFinite(pending.clock_offset) ? pending.clock_offset : 0;
+  const expiresAt = parseExpiresAtMs(pending.expires_at_ms || pending.expires_at)
+    || (pending.savedAt ? pending.savedAt + 15 * 60 * 1000 : 0);
+  const remainingMs = expiresAt - (Date.now() + clockOffset);
+  if (remainingMs > 0) {
+    openPaymentModal({
+      ...pending,
+      order_code: orderCode,
+      order_id: orderCode,
+      expires_at: expiresAt,
+      clock_offset: clockOffset
+    });
+  } else {
+    clearPendingOrder();
   }
 }
 
@@ -839,24 +894,35 @@ async function handleCsSubmit() {
     custom_packs: gSelectedCsPkg === "goi_tuy_chon" ? (parseInt(document.getElementById("csCustomQty").value) || 4) : 0
   };
 
+  if (isSubmittingOrder) return;
+  isSubmittingOrder = true;
   isCsSubmitting = true;
   btn.disabled = true;
   btn.dataset.originalText = btn.innerHTML;
   btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang khởi tạo đơn hàng...</span>`;
 
-  const client_request_id = 'REQ_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
-  payload.client_request_id = client_request_id;
+  const idempotencyKey = generateOrderIdempotencyKey();
+  payload.client_request_id = idempotencyKey;
+  payload.idempotency_key = idempotencyKey;
 
   try {
     const { data } = await safeFetchJson("/api/chungsuc/order", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": idempotencyKey
+      },
       body: JSON.stringify(payload)
     });
     if (data.success && data.order) {
-      showToast("Khởi tạo đơn hàng thành công!", "success");
+      showToast(data.reused ? "Đơn đang chờ thanh toán — mở lại mã VietQR cũ." : "Khởi tạo đơn hàng thành công!", data.reused ? "info" : "success");
       saveRecentOrder(data.order);
-      openPaymentModal(data.order);
+      openPaymentModal({
+        ...data.order,
+        expires_at: data.expires_at ?? data.order?.expires_at_ms ?? data.order?.expires_at,
+        server_time: data.server_time ?? data.order?.server_time,
+        reused: Boolean(data.reused)
+      });
     } else {
       showToast(data.msg || "Không thể tạo đơn hàng.", "error");
     }
@@ -866,6 +932,7 @@ async function handleCsSubmit() {
     btn.disabled = false;
     btn.innerHTML = btn.dataset.originalText || `<i class="fa-solid fa-bolt"></i> <span>Tạo Đơn & Thanh Toán Ngay</span>`;
     isCsSubmitting = false;
+    isSubmittingOrder = false;
   }
 }
 
@@ -1087,18 +1154,24 @@ async function handleLocketSubmit(forceNew = false) {
     force_new: forceNew
   };
 
+  if (isSubmittingOrder) return;
+  isSubmittingOrder = true;
   isLocketSubmitting = true;
   btn.disabled = true;
   btn.dataset.originalText = btn.innerHTML;
   btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang khởi tạo đơn hàng...</span>`;
 
-  const client_request_id = 'REQ_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
-  payload.client_request_id = client_request_id;
+  const idempotencyKey = generateOrderIdempotencyKey();
+  payload.client_request_id = idempotencyKey;
+  payload.idempotency_key = idempotencyKey;
 
   try {
     const { data } = await safeFetchJson("/api/locket/order", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": idempotencyKey
+      },
       body: JSON.stringify(payload)
     });
     const isPurchased = Boolean(data.alreadyPurchased || data.is_existing_customer);
@@ -1108,9 +1181,14 @@ async function handleLocketSubmit(forceNew = false) {
       return;
     }
     if (data.success && data.order) {
-      showToast("Khởi tạo đơn hàng Locket Gold thành công!", "success");
+      showToast(data.reused ? "Đơn đang chờ thanh toán — mở lại mã VietQR cũ." : "Khởi tạo đơn hàng Locket Gold thành công!", data.reused ? "info" : "success");
       saveRecentOrder(data.order);
-      openPaymentModal(data.order);
+      openPaymentModal({
+        ...data.order,
+        expires_at: data.expires_at ?? data.order?.expires_at_ms ?? data.order?.expires_at,
+        server_time: data.server_time ?? data.order?.server_time,
+        reused: Boolean(data.reused)
+      });
     } else {
       showToast(data.msg || "Không thể tạo đơn hàng.", "error");
     }
@@ -1120,6 +1198,7 @@ async function handleLocketSubmit(forceNew = false) {
     btn.disabled = false;
     btn.innerHTML = btn.dataset.originalText || `<i class="fa-solid fa-crown"></i> <span>Kích Hoạt Locket Gold Ngay</span>`;
     isLocketSubmitting = false;
+    isSubmittingOrder = false;
   }
 }
 
@@ -1638,24 +1717,35 @@ async function handleMxhSubmit() {
     comments: commentsStr
   };
 
+  if (isSubmittingOrder) return;
+  isSubmittingOrder = true;
   isMxhSubmitting = true;
   btn.disabled = true;
   btn.dataset.originalText = btn.innerHTML;
   btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang khởi tạo đơn hàng...</span>`;
 
-  const client_request_id = 'REQ_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
-  payload.client_request_id = client_request_id;
+  const idempotencyKey = generateOrderIdempotencyKey();
+  payload.client_request_id = idempotencyKey;
+  payload.idempotency_key = idempotencyKey;
 
   try {
     const { data } = await safeFetchJson("/api/mxh/order", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": idempotencyKey
+      },
       body: JSON.stringify(payload)
     });
     if (data.success && data.order) {
-      showToast("Khởi tạo đơn hàng MXH thành công!", "success");
+      showToast(data.reused ? "Đơn đang chờ thanh toán — mở lại mã VietQR cũ." : "Khởi tạo đơn hàng MXH thành công!", data.reused ? "info" : "success");
       saveRecentOrder(data.order);
-      openPaymentModal(data.order);
+      openPaymentModal({
+        ...data.order,
+        expires_at: data.expires_at ?? data.order?.expires_at_ms ?? data.order?.expires_at,
+        server_time: data.server_time ?? data.order?.server_time,
+        reused: Boolean(data.reused)
+      });
     } else {
       showToast(data.msg || "Không thể tạo đơn hàng.", "error");
     }
@@ -1665,6 +1755,7 @@ async function handleMxhSubmit() {
     btn.disabled = false;
     btn.innerHTML = btn.dataset.originalText || `<i class="fa-solid fa-cart-shopping"></i> <span>Tạo Đơn Tương Tác Ngay</span>`;
     isMxhSubmitting = false;
+    isSubmittingOrder = false;
   }
 }
 
@@ -2295,14 +2386,30 @@ function initPaymentModal() {
 }
 
 function openPaymentModal(order) {
-  const orderId = order.order_id || order.order_code;
+  const orderId = order.order_code || order.order_id;
   if (!orderId || !order.qr_url) {
     throw new Error("Thiếu mã đơn hoặc mã QR thanh toán.");
   }
-  order = { ...order, order_id: orderId };
+  const serverTime = Number(order.server_time);
+  const clockOffset = Number.isFinite(order.clock_offset)
+    ? order.clock_offset
+    : (Number.isFinite(serverTime) && serverTime > 0 ? serverTime - Date.now() : 0);
+  const expiresAtMs = parseExpiresAtMs(order.expires_at_ms || order.expires_at)
+    || (Date.now() + clockOffset + 15 * 60 * 1000);
+
+  order = {
+    ...order,
+    order_id: orderId,
+    order_code: orderId,
+    expires_at: expiresAtMs,
+    clock_offset: clockOffset,
+    content: order.content || orderId,
+    service_name: order.service_name || order.package_name || "Thanh Toán Đơn Hàng"
+  };
   gCurrentOrder = order;
   gCurrentOrderId = orderId;
-  gPaymentEndTime = Date.now() + (15 * 60 * 1000);
+  gPaymentClockOffset = clockOffset;
+  gPaymentEndTime = expiresAtMs;
   savePendingOrder(order);
 
   // Reset modal display elements
@@ -2316,7 +2423,7 @@ function openPaymentModal(order) {
   if (succBox) { succBox.style.display = "none"; succBox.innerHTML = ""; }
 
   document.getElementById("payModalOrderId").textContent = orderId;
-  document.getElementById("payModalServiceTitle").textContent = order.package_name || "Thanh Toán Đơn Hàng";
+  document.getElementById("payModalServiceTitle").textContent = order.service_name || order.package_name || "Thanh Toán Đơn Hàng";
   const qrImg = document.getElementById("qrImage") || document.getElementById("payModalQrImg");
   if (!qrImg) throw new Error("Không tìm thấy vùng hiển thị mã QR.");
   qrImg.src = order.qr_url;
@@ -2335,8 +2442,11 @@ function openPaymentModal(order) {
   paymentModal.style.visibility = "visible";
   paymentModal.style.setProperty("z-index", "99999", "important");
   document.body.style.overflow = "hidden";
-  startPaymentTimer(15 * 60);
+  startPaymentTimer(expiresAtMs, clockOffset);
   startPaymentPolling(orderId);
+  if (order.reused) {
+    showToast("Đã mở lại mã VietQR của đơn đang chờ thanh toán.", "info");
+  }
 }
 
 function closePaymentModal() {
@@ -2349,12 +2459,24 @@ function closePaymentModal() {
     gCountdownTimer = null;
   }
   clearPaymentPolling();
+  clearPendingOrder();
   gActivePollingOrderId = null;
+  gPaymentEndTime = 0;
   closeModal("paymentModal");
 }
 
-function startPaymentTimer(duration) {
-  gPaymentEndTime = Date.now() + ((duration || 15 * 60) * 1000);
+function startPaymentTimer(expiresAtMs, clockOffsetMs) {
+  if (Number.isFinite(expiresAtMs) && expiresAtMs > 1e12) {
+    gPaymentEndTime = expiresAtMs;
+  } else if (Number.isFinite(expiresAtMs) && expiresAtMs > 0) {
+    gPaymentEndTime = Date.now() + expiresAtMs * 1000;
+  } else if (!gPaymentEndTime) {
+    gPaymentEndTime = Date.now() + 15 * 60 * 1000;
+  }
+  if (Number.isFinite(clockOffsetMs)) {
+    gPaymentClockOffset = clockOffsetMs;
+  }
+
   const display = document.getElementById("payModalCountdown");
   if (window.paymentCountdown) {
     clearInterval(window.paymentCountdown);
@@ -2366,20 +2488,25 @@ function startPaymentTimer(duration) {
   }
 
   const updateDisplay = () => {
-    const diff = Math.max(0, Math.floor((gPaymentEndTime - Date.now()) / 1000));
-    let minutes = parseInt(diff / 60, 10);
-    let seconds = parseInt(diff % 60, 10);
+    const remainingSeconds = Math.max(
+      0,
+      Math.floor((gPaymentEndTime - (Date.now() + gPaymentClockOffset)) / 1000)
+    );
+    let minutes = parseInt(remainingSeconds / 60, 10);
+    let seconds = parseInt(remainingSeconds % 60, 10);
 
     minutes = minutes < 10 ? "0" + minutes : minutes;
     seconds = seconds < 10 ? "0" + seconds : seconds;
 
     if (display) display.textContent = minutes + ":" + seconds;
 
-    if (diff <= 0) {
+    if (remainingSeconds <= 0) {
       if (window.paymentCountdown) clearInterval(window.paymentCountdown);
       if (gCountdownTimer) clearInterval(gCountdownTimer);
       window.paymentCountdown = null;
       gCountdownTimer = null;
+      clearPaymentPolling();
+      clearPendingOrder();
       if (display) display.textContent = "HẾT HẠN";
     }
   };
@@ -2463,9 +2590,18 @@ async function checkPaymentStatus(orderId) {
       return true;
     }
     if (data.success && data.status) {
+      if (data.expires_at && data.server_time) {
+        const srvMs = Number(data.server_time);
+        const expMs = parseExpiresAtMs(data.expires_at);
+        if (Number.isFinite(srvMs) && srvMs > 0 && expMs > 0) {
+          gPaymentClockOffset = srvMs - Date.now();
+          gPaymentEndTime = expMs;
+        }
+      }
       const status = String(data.status).toUpperCase();
       if (status === "PAID" || status === "COMPLETED") {
         clearPaymentPolling();
+        clearPendingOrder();
         gActivePollingOrderId = null;
         handlePaymentSuccess(data.order || { order_id: orderId, status: data.status });
         return true;
@@ -2474,6 +2610,10 @@ async function checkPaymentStatus(orderId) {
         clearPaymentPolling();
         gActivePollingOrderId = null;
         clearPendingOrder();
+        if (window.paymentCountdown) { clearInterval(window.paymentCountdown); window.paymentCountdown = null; }
+        if (gCountdownTimer) { clearInterval(gCountdownTimer); gCountdownTimer = null; }
+        const display = document.getElementById("payModalCountdown");
+        if (display) display.textContent = "HẾT HẠN";
         showToast(`Đơn hàng #${orderId} đã ${status === "EXPIRED" ? "hết hạn" : "bị hủy"}.`, "warning");
         return true;
       }
@@ -2501,6 +2641,7 @@ function startPaymentPolling(orderId) {
 
 function handlePaymentSuccess(order) {
   if (!order || !order.order_id) return;
+  clearPendingOrder();
   if (gPayPollTimer) { clearInterval(gPayPollTimer); gPayPollTimer = null; }
   if (window.paymentCountdown) { clearInterval(window.paymentCountdown); window.paymentCountdown = null; }
   if (gCountdownTimer) { clearInterval(gCountdownTimer); gCountdownTimer = null; }
@@ -3309,6 +3450,8 @@ async function submitPremiumOrder() {
     return;
   }
 
+  if (isSubmittingOrder) return;
+  isSubmittingOrder = true;
   isPremSubmitting = true;
   if (btn) {
     btn.disabled = true;
@@ -3316,22 +3459,32 @@ async function submitPremiumOrder() {
     btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang khởi tạo đơn hàng...</span>`;
   }
 
+  const idempotencyKey = generateOrderIdempotencyKey();
   try {
     const { data } = await safeFetchJson("/api/premium/order", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": idempotencyKey
+      },
       body: JSON.stringify({
         platform: gSelectedPremPlatform,
         package_id: gSelectedPremPkg,
         target: target,
         zalo: zalo,
-        note: note
+        note: note,
+        idempotency_key: idempotencyKey
       })
     });
     if (data.success && data.order) {
-      showToast("Khởi tạo đơn hàng Premium thành công!", "success");
+      showToast(data.reused ? "Đơn đang chờ thanh toán — mở lại mã VietQR cũ." : "Khởi tạo đơn hàng Premium thành công!", data.reused ? "info" : "success");
       saveRecentOrder(data.order);
-      openPaymentModal(data.order);
+      openPaymentModal({
+        ...data.order,
+        expires_at: data.expires_at ?? data.order?.expires_at_ms ?? data.order?.expires_at,
+        server_time: data.server_time ?? data.order?.server_time,
+        reused: Boolean(data.reused)
+      });
     } else {
       showToast(data.msg || "Không thể tạo đơn hàng.", "error");
     }
@@ -3343,6 +3496,7 @@ async function submitPremiumOrder() {
       btn.innerHTML = btn.dataset.originalText || `<i class="fa-solid fa-crown"></i> <span>Thanh Toán & Đăng Ký Ngay</span>`;
     }
     isPremSubmitting = false;
+    isSubmittingOrder = false;
   }
 }
 
@@ -4314,6 +4468,7 @@ function showHotlikeMaintenanceNotice(message) {
 }
 
 async function createHotlikeOrder() {
+  if (isSubmittingOrder) return;
   const uidInput = document.getElementById("hotLikeUid");
   const quantityInput = document.getElementById("hotLikeQuantity");
   const selected = document.querySelector('input[name="hotLikeService"]:checked');
@@ -4349,17 +4504,27 @@ async function createHotlikeOrder() {
     return;
   }
 
+  isSubmittingOrder = true;
   const origHtml = btn ? btn.innerHTML : "";
   if (btn) {
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang tạo đơn...</span>';
   }
 
+  const idempotencyKey = generateOrderIdempotencyKey();
   try {
     const { res, data } = await safeFetchJson("/api/hotlike/create-order", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid, service_key: serviceKey, quantity })
+      headers: {
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": idempotencyKey
+      },
+      body: JSON.stringify({
+        uid,
+        service_key: serviceKey,
+        quantity,
+        idempotency_key: idempotencyKey
+      })
     });
     if (data.is_maintenance) {
       showHotlikeMaintenanceNotice(data.msg);
@@ -4376,8 +4541,14 @@ async function createHotlikeOrder() {
     openPaymentModal({
       ...responseOrder,
       order_id: orderId,
+      order_code: orderId,
       qr_url: qrUrl,
       amount: responseOrder.amount ?? data.amount,
+      content: responseOrder.content || data.content || orderId,
+      expires_at: data.expires_at ?? responseOrder.expires_at,
+      server_time: data.server_time ?? responseOrder.server_time,
+      service_name: responseOrder.package_name || "Tăng Hot Liên Quân",
+      reused: Boolean(data.reused),
       bank_name: responseOrder.bank_name || data.bank_name,
       account_number: responseOrder.account_number || responseOrder.account_no || data.account_no,
       account_name: responseOrder.account_name || data.account_name
@@ -4389,6 +4560,7 @@ async function createHotlikeOrder() {
       alert(err.message || "Không thể tạo đơn.");
     }
   } finally {
+    isSubmittingOrder = false;
     if (btn) {
       btn.disabled = btn.dataset.maintenance === "true";
       btn.innerHTML = origHtml;

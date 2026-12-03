@@ -355,3 +355,173 @@ def test_confirm_paid_reloads_order_after_partner_submit_closes_scoped_session(m
     assert result["status"] == "PAID"
     assert result["order"]["partner_status"] == "PROCESSING"
     assert "confirm-paid AutoNhanh warning" not in capsys.readouterr().out
+
+
+def test_qr_order_returns_fixed_expires_at_and_transitions_to_expired(monkeypatch):
+    from datetime import timedelta
+
+    models.init_db()
+    order_id = generate_order_id("HL")
+    created_dt = now_gmt7()
+    expires_dt = created_dt + timedelta(minutes=15)
+
+    db = models.SessionLocal()
+    try:
+        db.add(models.Order(
+            order_id=order_id,
+            service_type="hotlike",
+            amount=30000,
+            status="PENDING",
+            token=f"token_{secrets.token_hex(8)}",
+            qr_url="https://img.vietqr.io/image/test.png",
+            created_at=created_dt,
+            expires_at=expires_dt,
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    import routes.orders as orders_routes
+    monkeypatch.setattr(orders_routes, "fetch_and_sync_zalopay_bank", lambda force=False: {"status": "ok"})
+
+    client = app.test_client()
+    r1 = client.get(f"/api/orders/{order_id}/status").get_json()
+    r2 = client.get(f"/api/orders/{order_id}/status").get_json()
+
+    assert r1["success"] is True
+    assert r1["order_code"] == order_id
+    assert r1["status"] == "PENDING"
+    assert r1["qr_url"] == "https://img.vietqr.io/image/test.png"
+    assert r1["amount"] == 30000
+    assert r1["content"] == order_id
+    assert isinstance(r1["expires_at"], int) and isinstance(r1["server_time"], int)
+    assert r1["expires_at"] == r2["expires_at"]
+
+    # Simulate past 15 minutes
+    db = models.SessionLocal()
+    try:
+        o = db.get(models.Order, order_id)
+        o.created_at = now_gmt7() - timedelta(minutes=20)
+        o.expires_at = now_gmt7() - timedelta(minutes=5)
+        db.commit()
+    finally:
+        db.close()
+
+    r3 = client.get(f"/api/orders/{order_id}/status").get_json()
+    assert r3["status"] == "EXPIRED"
+    assert r3["server_time"] > r3["expires_at"]
+
+
+def test_cron_expire_orders_secret_and_stale_vs_fresh_and_paid(monkeypatch):
+    from datetime import timedelta
+
+    models.init_db()
+    oid_stale = generate_order_id("HL")
+    oid_fresh = generate_order_id("HL")
+    oid_paid = generate_order_id("HL")
+
+    now = now_gmt7()
+    db = models.SessionLocal()
+    try:
+        db.add(models.Order(
+            order_id=oid_stale,
+            service_type="hotlike",
+            amount=30000,
+            status="PENDING",
+            token=f"tok_{secrets.token_hex(6)}",
+            created_at=now - timedelta(minutes=20),
+            expires_at=now - timedelta(minutes=5),
+        ))
+        db.add(models.Order(
+            order_id=oid_fresh,
+            service_type="hotlike",
+            amount=30000,
+            status="PENDING",
+            token=f"tok_{secrets.token_hex(6)}",
+            created_at=now - timedelta(minutes=2),
+            expires_at=now + timedelta(minutes=13),
+        ))
+        db.add(models.Order(
+            order_id=oid_paid,
+            service_type="hotlike",
+            amount=30000,
+            status="PAID",
+            token=f"tok_{secrets.token_hex(6)}",
+            created_at=now - timedelta(minutes=25),
+            expires_at=now - timedelta(minutes=10),
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    monkeypatch.setenv("CRON_SECRET", "super-cron-secret")
+    client = app.test_client()
+
+    # 1. Reject missing or wrong secret
+    assert client.post("/api/cron/expire-orders").status_code == 401
+    assert client.post("/api/cron/expire-orders", headers={"X-Cron-Secret": "wrong"}).status_code == 401
+
+    # 2. Valid secret expires only stale PENDING order
+    resp = client.post("/api/cron/expire-orders", headers={"X-Cron-Secret": "super-cron-secret"})
+    assert resp.status_code == 200
+    assert resp.get_json()["success"] is True
+    assert resp.get_json()["expired_count"] >= 1
+
+    db = models.SessionLocal()
+    try:
+        assert db.get(models.Order, oid_stale).status == "EXPIRED"
+        assert db.get(models.Order, oid_fresh).status == "PENDING"
+        assert db.get(models.Order, oid_paid).status == "PAID"
+    finally:
+        db.close()
+
+
+def test_late_payment_on_expired_order_does_not_activate_and_alerts_telegram(monkeypatch):
+    from datetime import timedelta
+    import services.telegram_bot as tg_bot
+
+    models.init_db()
+    order_id = generate_order_id("HL")
+    tx_id = f"late-tx-{secrets.token_hex(6)}"
+    now = now_gmt7()
+
+    db = models.SessionLocal()
+    try:
+        db.add(models.Order(
+            order_id=order_id,
+            service_type="hotlike",
+            package_name="Hot lửa",
+            amount=30000,
+            status="EXPIRED",
+            partner_status="WAITING",
+            token=f"tok_{secrets.token_hex(6)}",
+            created_at=now - timedelta(minutes=25),
+            expires_at=now - timedelta(minutes=10),
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    activated = []
+    alerts = []
+    monkeypatch.setattr(bank_service, "autonhanh_process_order", lambda o: activated.append(o))
+    monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda msg: alerts.append(msg))
+
+    matched = bank_service.match_and_process_transactions([{
+        "transaction_id": tx_id,
+        "transferAmount": 30000,
+        "description": f"Thanh toan {order_id}",
+    }])
+
+    assert matched == []
+    assert activated == []
+    assert len(alerts) == 1
+    assert "QUÁ HẠN 15 PHÚT" in alerts[0]
+
+    db = models.SessionLocal()
+    try:
+        o = db.get(models.Order, order_id)
+        assert o.status == "EXPIRED"
+        assert o.partner_status == "LATE_PAYMENT_REVIEW"
+    finally:
+        db.close()

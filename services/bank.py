@@ -173,7 +173,7 @@ def match_and_process_transactions(trans_list):
             if tx_time:
                 diff_sec = (now_gmt7() - tx_time).total_seconds()
                 if diff_sec > 3600:
-                    logger.info(f"[Tier 4 Time Window] Bỏ qua giao dịch cũ {s_trans_id} phát sinh {int(diff_sec/60)} phút trước (> 60 phút).")
+                    logger.debug(f"[Tier 4 Time Window] Bỏ qua giao dịch cũ {s_trans_id} phát sinh {int(diff_sec/60)} phút trước (> 60 phút).")
                     continue
 
             clean_desc = clean_transaction_description(raw_desc)

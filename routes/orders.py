@@ -616,9 +616,16 @@ def check_order_status(order_id=None):
                 _last_payment_check_sync_ts = now_ts
                 try:
                     fetch_and_sync_zalopay_bank(force=False)
-                    db.refresh(order)
                 except Exception as ex_sync:
                     print(f"[check_order_status sync error] {ex_sync}")
+                order = (
+                    db.query(models.Order)
+                    .filter_by(order_id=oid)
+                    .populate_existing()
+                    .first()
+                )
+                if not order:
+                    return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         # Lazy expire check
         if order.status == "PENDING" and order.expires_at and now_gmt7() > order.expires_at:

@@ -973,8 +973,8 @@ def autonhanh_process_order(order, force=False):
         or order.get("package_id") in ("fire", "moment")
         or str(order.get("order_id") or "").startswith("HL")
     ):
-        from services.partners import autonanh_submit_hotlike_order
-        result = autonanh_submit_hotlike_order(order, an_cfg)
+        from services.partners import autonhanh_submit_hotlike_order
+        result = autonhanh_submit_hotlike_order(order, an_cfg)
         orders = load_orders()
         orders[order.get("order_id")] = order
         save_orders(orders)

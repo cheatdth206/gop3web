@@ -181,10 +181,14 @@ def client_confirm_paid():
             fetch_and_sync_zalopay_bank(force=True)
         except Exception as sync_err:
             print(f"[confirm-paid sync warning] {sync_err}")
-        try:
-            db.refresh(order)
-        except Exception:
-            pass
+        order = (
+            db.query(models.Order)
+            .filter_by(order_id=order_id)
+            .populate_existing()
+            .first()
+        )
+        if not order:
+            return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         is_paid = order.status in ("PAID", "PROCESSING", "COMPLETED")
         if (
@@ -196,9 +200,16 @@ def client_confirm_paid():
             try:
                 from services.partners import autonhanh_process_order
                 autonhanh_process_order(order.to_dict())
-                db.refresh(order)
             except Exception as auto_err:
                 print(f"[confirm-paid AutoNhanh warning] {auto_err}")
+            order = (
+                db.query(models.Order)
+                .filter_by(order_id=order_id)
+                .populate_existing()
+                .first()
+            )
+            if not order:
+                return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
         return jsonify({
             "success": True,
             "is_paid": is_paid,

@@ -44,6 +44,26 @@ def hotlike_payload():
     }
 
 
+def test_legacy_hotlike_dispatch_uses_exported_autonhanh_submitter(monkeypatch):
+    import services.partners as partners
+
+    order = {
+        "order_id": "HLTEST1234",
+        "service_type": "hotlike",
+        "uid": "4300808049198193",
+        "quantity": 2000
+    }
+    expected = (True, {"id": "partner-order-1"})
+    saved_orders = {}
+    monkeypatch.setattr(app_module, "load_config", lambda: {"autonhanh": {"enabled": True}})
+    monkeypatch.setattr(app_module, "load_orders", lambda: {})
+    monkeypatch.setattr(app_module, "save_orders", lambda orders: saved_orders.update(orders))
+    monkeypatch.setattr(partners, "autonhanh_submit_hotlike_order", lambda submitted, cfg: expected)
+
+    assert app_module.autonhanh_process_order(order, force=True) == expected
+    assert saved_orders[order["order_id"]] is order
+
+
 def test_public_hotlike_prices_apply_markup_without_exposing_provider_fields():
     services, default_service = app_module.build_hotlike_public_services({
         "hotlike_services": {

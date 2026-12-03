@@ -1,9 +1,9 @@
 {
   "payment": {
-    "bank_id": "970454",
-    "bank_name": "Ngân Hàng Bản Việt (BVBank - ZaloPay)",
-    "account_number": "99ZP24261M43061759",
-    "account_name": "ZALOPAY_DINH TUAN HUNG",
+    "bank_id": "YOUR_VALUE_HERE",
+    "bank_name": "YOUR_VALUE_HERE",
+    "account_number": "YOUR_VALUE_HERE",
+    "account_name": "YOUR_VALUE_HERE",
     "packages": {
       "no_dns": {
         "id": "no_dns",
@@ -57,7 +57,7 @@
       }
     },
     "thueapibank_token": "",
-    "zalopay_phone": "0559344899"
+    "zalopay_phone": "YOUR_VALUE_HERE"
   },
   "api_tokens": {
     "revenuecat_bearer": "",
@@ -93,7 +93,7 @@
   "site_title": "DTH Portal - Tăng Hot Liên Quân, Nâng Cấp Locket Gold & Dịch Vụ MXH Uy Tín",
   "shop_info": {
     "support_zalo": "https://zalo.me/0899195660",
-    "support_phone": "0899195660",
+    "support_phone": "YOUR_VALUE_HERE",
     "support_telegram": "https://t.me/dth260106",
     "processing_time": "1 - 3 Phút",
     "announcement": "🔥 Hệ thống nạp tự động 24/7: Tăng Hot Liên Quân, Nâng Cấp Locket Gold & Tăng Tương Tác Mạng Xã Hội!",
@@ -248,8 +248,8 @@
     "last_balance": 0.28884900392156865,
     "last_check_time": "2026-11-05 00:27:21",
     "last_balance_vnd": 7366,
-    "deposit_bank": "MBBank",
-    "deposit_account": "06667778880",
+    "deposit_bank": "YOUR_VALUE_HERE",
+    "deposit_account": "YOUR_VALUE_HERE",
     "deposit_name": "NGO VAN TUAN HUNG",
     "deposit_memo": "gopquynha491",
     "deposit_bin": "970422"

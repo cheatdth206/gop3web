@@ -31,3 +31,4 @@ AGENTS.md
 GEMINI.md
 *.bat
 data/*.json
+data/activation_logs.json

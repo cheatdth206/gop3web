@@ -47,3 +47,9 @@ deleted_orders.json
 
 # Windows batch files & local tools
 *.bat
+
+# Sensitive local config & data
+*.pyc
+config.json
+*.db
+data/activation_logs.json

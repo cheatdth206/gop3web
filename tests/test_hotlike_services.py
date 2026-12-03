@@ -20,22 +20,14 @@ def hotlike_payload():
             "fire": {
                 "enabled": True,
                 "min_quantity": 2000,
-                "price_tiers": [
-                    {"quantity": 1000, "provider_cost": 1000},
-                    {"quantity": 2000, "provider_cost": 2000},
-                    {"quantity": 5000, "provider_cost": 5000},
-                    {"quantity": 10000, "provider_cost": 9000}
-                ],
+                "mother_price_per_thousand": 1000,
                 "markup_percent": 200,
                 "provider_service_id": "fire-id"
             },
             "moment": {
                 "enabled": False,
                 "min_quantity": 5000,
-                "price_tiers": [
-                    {"quantity": 1000, "provider_cost": 800},
-                    {"quantity": 10000, "provider_cost": 8000}
-                ],
+                "mother_price_per_thousand": 800,
                 "markup_percent": 200,
                 "provider_service_id": "moment-id"
             }
@@ -418,13 +410,14 @@ def test_public_hotlike_prices_apply_markup_without_exposing_provider_fields():
         }
     })
 
+    # Legacy price_tiers fall back to the smallest tier as the mother price per 1.000 like.
     assert default_service["id"] == "fire"
+    assert services[0]["mother_price_per_thousand"] == 1000
     assert services[0]["sale_price_per_thousand"] == 2000
-    assert services[0]["sale_tiers"][2]["sale_total_price"] == 27000
-    assert services[0]["sale_tiers"][-1]["sale_price_per_thousand"] == 2070
-    assert services[0]["sale_tiers"][-1]["sale_total_price"] == 207000
+    assert services[0]["sale_tiers"] == [{"quantity": 2000, "sale_total_price": 4000, "sale_price_per_thousand": 2000}]
     assert services[1]["available"] is True
-    assert services[1]["sale_tiers"][-1]["sale_total_price"] == 1050000
+    assert services[1]["mother_price_per_thousand"] == 800
+    assert services[1]["sale_tiers"][-1]["sale_total_price"] == 3200
     assert all("provider_service_id" not in service for service in services)
     assert all("price_tiers" not in service for service in services)
 
@@ -570,7 +563,8 @@ def test_hotlike_admin_config_saves_both_services_and_threshold(monkeypatch):
     assert response.get_json()["success"] is True
     assert saved_config["unrelated_setting"] == "preserve"
     assert saved_config["hotlike_services"]["fire"]["markup_percent"] == 200
-    assert saved_config["hotlike_services"]["fire"]["price_tiers"][-1]["quantity"] == 10000
+    assert saved_config["hotlike_services"]["fire"]["mother_price_per_thousand"] == 1000
+    assert "price_tiers" not in saved_config["hotlike_services"]["fire"]
     assert saved_config["hotlike_services"]["moment"]["min_quantity"] == 5000
     assert saved_config["hotlike_services"]["balance_alert_threshold"] == 2000
 
@@ -607,7 +601,8 @@ def test_hotlike_customer_page_shows_both_modes_but_keeps_checkout_disabled(monk
     assert 'id="hotLikeQuantity"' in html
     assert "Hot lửa (không phải like khoảnh khắc)" in html
     assert "Hot like khoảnh khắc" in html
-    assert "Đặt hàng tạm thời chưa mở" in html
+    assert 'id="btnBuyHotlike"' in html
+    assert 'data-maintenance="true"' not in html
     assert "provider_service_id" not in html
     assert "autonhanh.com" not in html.lower()
 
@@ -659,7 +654,7 @@ def test_admin_page_exposes_hotlike_settings():
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert 'id="panel-hotlike"' in html
-    assert 'id="hotLikeFirePriceTiers"' in html
-    assert 'id="hotLikeMomentPriceTiers"' in html
+    assert 'id="hotlikeConfigForm"' in html
+    assert 'id="hotLikeFireMotherPrice"' in html
+    assert 'id="hotLikeMomentMotherPrice"' in html
     assert 'id="hotLikeBalanceThreshold"' in html

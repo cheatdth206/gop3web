@@ -83,7 +83,7 @@ def get_deleted_order_ids():
 def clean_locket_account_cache(username=None, uid=None):
     """Dọn dẹp cache profile / whitelist khi tài khoản không còn đơn COMPLETED nào."""
     try:
-        cache_path = os.path.join(BASE_DIR, "profile_cache.json")
+        cache_path = "/tmp/profile_cache.json" if os.environ.get("VERCEL") == "1" else os.path.join(BASE_DIR, "profile_cache.json")
         if os.path.exists(cache_path):
             with open(cache_path, "r", encoding="utf-8") as f:
                 p_cache = json.load(f)
@@ -3399,9 +3399,10 @@ def check_locket_queue_status():
 @app.route("/locket.mobileconfig")
 def serve_mobileconfig(user_target=None):
     filename = "LocketGold.mobileconfig"
-    path = os.path.join(BASE_DIR, "static", filename)
+    # Canonical template (byte-identical to the removed static/LocketGold.mobileconfig)
+    path = os.path.join(BASE_DIR, "static", "LocketGold_DNS.mobileconfig")
     if not os.path.exists(path):
-        path = os.path.join(BASE_DIR, filename)
+        path = os.path.join(BASE_DIR, "LocketGold_DNS.mobileconfig")
 
     if os.path.exists(path):
         resp = make_response(send_file(path, mimetype="application/x-apple-aspen-config"))
@@ -3419,6 +3420,26 @@ def serve_sgmodule():
     if os.path.exists(path):
         return send_file(path, mimetype="text/plain")
     return redirect(LOCKET_SHADOW_MODULE_URL)
+
+# Legacy static URLs of de-duplicated files -> canonical copies (Vercel rewrites mirror these)
+STATIC_ALIASES = {
+    "LocketGold.mobileconfig": "LocketGold_DNS.mobileconfig",
+    "DNS_HuyHieu_user.dth.mobileconfig": "locket.mobileconfig",
+    "LocketGold_dth206.mobileconfig": "locket.mobileconfig",
+    "modules/Locket_15s.sgmodule": "Locket_15s.sgmodule",
+}
+
+
+@app.route("/static/LocketGold.mobileconfig", defaults={"alias": "LocketGold.mobileconfig"})
+@app.route("/static/DNS_HuyHieu_user.dth.mobileconfig", defaults={"alias": "DNS_HuyHieu_user.dth.mobileconfig"})
+@app.route("/static/LocketGold_dth206.mobileconfig", defaults={"alias": "LocketGold_dth206.mobileconfig"})
+@app.route("/static/modules/Locket_15s.sgmodule", defaults={"alias": "modules/Locket_15s.sgmodule"})
+@app.route("/modules/Locket_15s.sgmodule", defaults={"alias": "modules/Locket_15s.sgmodule"})
+def serve_static_alias(alias):
+    target = STATIC_ALIASES[alias]
+    mimetype = "text/plain" if target.endswith(".sgmodule") else "application/x-apple-aspen-config"
+    return send_from_directory(os.path.join(BASE_DIR, "static"), target, mimetype=mimetype)
+
 
 @app.route("/modules/<path:filename>")
 def serve_modules(filename):

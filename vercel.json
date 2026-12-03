@@ -49,6 +49,18 @@
   ],
   "rewrites": [
     {
+      "source": "/static/LocketGold.mobileconfig",
+      "destination": "/static/LocketGold_DNS.mobileconfig"
+    },
+    {
+      "source": "/static/(DNS_HuyHieu_user.dth|LocketGold_dth206).mobileconfig",
+      "destination": "/static/locket.mobileconfig"
+    },
+    {
+      "source": "/static/modules/Locket_15s.sgmodule",
+      "destination": "/static/Locket_15s.sgmodule"
+    },
+    {
       "source": "/static/(.*)",
       "destination": "/static/$1"
     },

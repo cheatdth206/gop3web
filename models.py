@@ -683,14 +683,22 @@ def migrate_legacy_json_to_db():
         db.close()
 
 
+def _writable_data_dir():
+    """data/ locally; /tmp/data on Vercel (read-only bundle). Never raises."""
+    base = "/tmp" if os.environ.get("VERCEL") == "1" else os.path.dirname(os.path.abspath(__file__))
+    data_dir = os.path.join(base, "data")
+    try:
+        os.makedirs(data_dir, exist_ok=True)
+    except OSError as e:
+        print(f"[data dir not writable] {e}")
+    return data_dir
+
+
 def log_activation(uid, action_type, ip_address=None, user_agent=None, order_id=None, extra_info=None):
     """Ghi nhận log kích hoạt vào Database và file JSON data/activation_logs.json."""
     if not uid:
         return
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    data_dir = os.path.join(base_dir, "data")
-    os.makedirs(data_dir, exist_ok=True)
-    json_path = os.path.join(data_dir, "activation_logs.json")
+    json_path = os.path.join(_writable_data_dir(), "activation_logs.json")
 
     # 1. DB Log
     db = SessionLocal()
@@ -784,6 +792,8 @@ def is_blacklisted(ip=None, phone=None):
     """Kiểm tra IP hoặc Phone có nằm trong Blacklist hay không."""
     base_dir = os.path.dirname(os.path.abspath(__file__))
     json_path = os.path.join(base_dir, "data", "blacklist.json")
+    if os.environ.get("VERCEL") == "1" and os.path.exists("/tmp/data/blacklist.json"):
+        json_path = "/tmp/data/blacklist.json"
 
     # Fast file check
     if os.path.exists(json_path):
@@ -820,10 +830,7 @@ def add_to_blacklist(b_type, value, reason="Spam đơn hàng"):
     clean_val = str(value).strip()
     clean_type = str(b_type).strip().lower()
 
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    data_dir = os.path.join(base_dir, "data")
-    os.makedirs(data_dir, exist_ok=True)
-    json_path = os.path.join(data_dir, "blacklist.json")
+    json_path = os.path.join(_writable_data_dir(), "blacklist.json")
 
     db = SessionLocal()
     try:

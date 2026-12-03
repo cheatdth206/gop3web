@@ -4319,6 +4319,14 @@ async function createHotlikeOrder() {
   const selected = document.querySelector('input[name="hotLikeService"]:checked');
   const btn = document.getElementById("btnBuyHotlike");
 
+  if ((btn && btn.dataset.maintenance === "true") || (selected && selected.dataset.maintenance === "true")) {
+    showHotlikeMaintenanceNotice(
+      (selected && selected.dataset.maintenanceReason) ||
+        "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì, vui lòng thử lại sau."
+    );
+    return;
+  }
+
   const uid = (uidInput ? uidInput.value : "").trim();
   const serviceKey = selected ? selected.value : "fire";
   const quantity = Number(quantityInput ? quantityInput.value : 0);

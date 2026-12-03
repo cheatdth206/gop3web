@@ -8,6 +8,7 @@ import threading
 import requests
 import logging
 from html import escape
+from html.parser import HTMLParser
 from datetime import datetime
 from config_manager import config_manager
 from locket_api import LocketAPI
@@ -21,7 +22,7 @@ LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/ma
 
 AUTONHANH_API_BASE = "https://autonhanh.com/api"
 DEFAULT_AUTONHANH_API_TOKEN = os.environ.get("AUTONHANH_API_TOKEN", "")
-AUTONANH_SERVICE_STATUS_TTL = 45
+AUTONANH_SERVICE_STATUS_TTL = 60
 _autonanh_service_status_cache = {}
 _autonanh_service_status_lock = threading.Lock()
 
@@ -141,6 +142,116 @@ def _autonanh_service_package_maintenance(service):
     return maintenance_packages
 
 
+class _HotPackagesHTMLParser(HTMLParser):
+    """Parse select#hot-packages and its option tags from mother-site HTML."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.found_select = False
+        self.select_disabled = False
+        self.options = []
+        self._in_target_select = False
+        self._select_depth = 0
+        self._in_option = False
+        self._current_option_disabled = False
+        self._current_option_value = ""
+        self._current_option_text = []
+
+    def handle_starttag(self, tag, attrs):
+        tag_lower = tag.lower()
+        attr_map = {str(k).lower(): v for k, v in attrs}
+        if tag_lower == "select":
+            if not self.found_select and str(attr_map.get("id") or "").strip() == "hot-packages":
+                self.found_select = True
+                self.select_disabled = "disabled" in attr_map
+                self._in_target_select = True
+                self._select_depth = 1
+            elif self._in_target_select:
+                self._select_depth += 1
+        elif self._in_target_select and tag_lower == "option":
+            self._in_option = True
+            self._current_option_disabled = "disabled" in attr_map
+            self._current_option_value = str(attr_map.get("value") or "").strip()
+            self._current_option_text = []
+
+    def handle_endtag(self, tag):
+        tag_lower = tag.lower()
+        if self._in_target_select and tag_lower == "option" and self._in_option:
+            text = " ".join("".join(self._current_option_text).split())
+            self.options.append({
+                "value": self._current_option_value,
+                "disabled": self._current_option_disabled,
+                "text": text,
+            })
+            self._in_option = False
+            self._current_option_text = []
+        elif self._in_target_select and tag_lower == "select":
+            self._select_depth -= 1
+            if self._select_depth <= 0:
+                self._in_target_select = False
+                self._in_option = False
+
+    def handle_data(self, data):
+        if self._in_option and data:
+            self._current_option_text.append(data)
+
+
+def parse_hotlike_packages_html(html_text):
+    """Determine maintenance/active/unknown status from select#hot-packages HTML."""
+    if not html_text or not isinstance(html_text, str):
+        return {
+            "status": "unknown",
+            "is_maintenance": None,
+            "reason": "",
+        }
+    parser = _HotPackagesHTMLParser()
+    try:
+        parser.feed(html_text)
+        parser.close()
+    except Exception:
+        return {
+            "status": "unknown",
+            "is_maintenance": None,
+            "reason": "",
+        }
+
+    if not parser.found_select or not parser.options:
+        return {
+            "status": "unknown",
+            "is_maintenance": None,
+            "reason": "",
+        }
+
+    def _opt_is_maintenance(opt):
+        return bool(opt.get("disabled")) or ("bảo trì" in str(opt.get("text") or "").lower())
+
+    if parser.select_disabled or all(_opt_is_maintenance(opt) for opt in parser.options):
+        return {
+            "status": "maintenance",
+            "is_maintenance": True,
+            "reason": "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì trên hệ thống.",
+        }
+
+    return {
+        "status": "active",
+        "is_maintenance": False,
+        "reason": "",
+    }
+
+
+def _resolve_unknown_hotlike_status(service_code, cached):
+    if cached and isinstance(cached.get("status"), dict):
+        preserved = dict(cached["status"])
+        preserved["status"] = "unknown"
+        return preserved
+    return {
+        "service_code": service_code,
+        "status": "unknown",
+        "is_maintenance": False,
+        "reason": "",
+    }
+
+
 def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
     service_code = str(service_code or "").strip()
     if not service_code:
@@ -153,7 +264,46 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
             return dict(cached["status"])
 
     cfg = config_manager.load_config()
-    an_cfg = cfg.get("autonhanh", {})
+    an_cfg = cfg.get("autonhanh", {}) if isinstance(cfg, dict) else {}
+    hotlike_page_url = str(
+        an_cfg.get("hotlike_page_url")
+        or os.environ.get("AUTONHANH_HOTLIKE_PAGE_URL")
+        or ""
+    ).strip()
+
+    if hotlike_page_url and service_code.upper() == "FOLLOWHOT":
+        page_headers = {
+            "Accept": "text/html,application/xhtml+xml",
+            "User-Agent": "Mozilla/5.0",
+        }
+        cookie = str(an_cfg.get("web_cookie") or os.environ.get("AUTONHANH_WEB_COOKIE") or "").strip()
+        if cookie:
+            page_headers["Cookie"] = cookie
+        try:
+            page_resp = requests.get(hotlike_page_url, headers=page_headers, timeout=12)
+        except requests.RequestException:
+            return _resolve_unknown_hotlike_status(service_code, cached)
+
+        if page_resp.status_code >= 400:
+            return _resolve_unknown_hotlike_status(service_code, cached)
+
+        parsed = parse_hotlike_packages_html(page_resp.text)
+        if parsed["status"] == "unknown":
+            return _resolve_unknown_hotlike_status(service_code, cached)
+
+        status = {
+            "service_code": service_code,
+            "status": parsed["status"],
+            "is_maintenance": bool(parsed["is_maintenance"]),
+            "reason": parsed["reason"],
+        }
+        with _autonanh_service_status_lock:
+            _autonanh_service_status_cache[service_code] = {
+                "cached_at": time.monotonic(),
+                "status": status,
+            }
+        return dict(status)
+
     headers, auth_mode, auth_err = _autonanh_headers(an_cfg)
     if not headers:
         raise RuntimeError(f"Không thể kiểm tra trạng thái AutoNhanh: {auth_err}")
@@ -231,6 +381,7 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
 
     status = {
         "service_code": service_code,
+        "status": "maintenance" if is_maintenance else "active",
         "is_maintenance": bool(is_maintenance),
         "reason": reason
     }

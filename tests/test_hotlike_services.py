@@ -658,3 +658,107 @@ def test_admin_page_exposes_hotlike_settings():
     assert 'id="hotLikeFireMotherPrice"' in html
     assert 'id="hotLikeMomentMotherPrice"' in html
     assert 'id="hotLikeBalanceThreshold"' in html
+
+
+def test_parse_hotlike_packages_html_states():
+    import services.partners as partners
+
+    html_select_disabled = """
+    <select id="hot-packages" data-service-packages='[]' disabled>
+      <option value="100">100 hot(like) = (80 Xu)</option>
+    </select>
+    """
+    res_disabled = partners.parse_hotlike_packages_html(html_select_disabled)
+    assert res_disabled["status"] == "maintenance"
+    assert res_disabled["is_maintenance"] is True
+    assert "80 Xu" not in res_disabled["reason"]
+
+    html_all_opts_maint = """
+    <select id="hot-packages" data-service-packages='[]'>
+      <option value="100" disabled>100 hot(like) = (80 Xu) · Bảo trì</option>
+      <option value="200">200 hot(like) = (160 Xu) · Bảo trì</option>
+    </select>
+    """
+    res_opts_maint = partners.parse_hotlike_packages_html(html_all_opts_maint)
+    assert res_opts_maint["status"] == "maintenance"
+    assert res_opts_maint["is_maintenance"] is True
+    assert "80 Xu" not in res_opts_maint["reason"]
+
+    html_active = """
+    <select id="hot-packages" data-service-packages='[]'>
+      <option value="100" disabled>100 hot(like) = (80 Xu) · Bảo trì</option>
+      <option value="1000">1000 hot(like) = (800 Xu)</option>
+    </select>
+    """
+    res_active = partners.parse_hotlike_packages_html(html_active)
+    assert res_active["status"] == "active"
+    assert res_active["is_maintenance"] is False
+
+    assert partners.parse_hotlike_packages_html("<html><body>Login required</body></html>")["status"] == "unknown"
+    assert partners.parse_hotlike_packages_html('<select id="hot-packages" data-service-packages></select>')["status"] == "unknown"
+
+
+def test_hotlike_html_status_cache_unknown_preserves_state_and_no_leak(monkeypatch):
+    import services.partners as partners
+
+    class HtmlResp:
+        def __init__(self, status_code, text):
+            self.status_code = status_code
+            self.text = text
+
+    mother_url = "https://mother-secret.invalid/hot-service"
+    pages = [
+        HtmlResp(
+            200,
+            '<select id="hot-packages" data-service-packages><option value="100" disabled>100 hot(like) = (80 Xu) · Bảo trì</option></select>'
+        ),
+        HtmlResp(200, "<html><body>Session expired</body></html>"),
+        HtmlResp(
+            200,
+            '<select id="hot-packages" data-service-packages><option value="1000">1000 hot(like) = (800 Xu)</option></select>'
+        ),
+    ]
+    calls = []
+    partners._autonanh_service_status_cache.clear()
+    assert partners.AUTONANH_SERVICE_STATUS_TTL == 60
+    monkeypatch.setattr(
+        partners.config_manager,
+        "load_config",
+        lambda: {"autonhanh": {"hotlike_page_url": mother_url, "web_cookie": "sid=secret"}}
+    )
+    monkeypatch.setattr(
+        partners.requests,
+        "get",
+        lambda url, **kwargs: calls.append(url) or pages.pop(0)
+    )
+
+    first = partners.get_autonhanh_service_status("FOLLOWHOT")
+    assert first["status"] == "maintenance"
+    assert first["is_maintenance"] is True
+    assert mother_url not in first["reason"]
+    assert "80 Xu" not in first["reason"]
+
+    # Cached within 60s TTL (no extra HTTP call)
+    cached = partners.get_autonhanh_service_status("FOLLOWHOT")
+    assert cached["is_maintenance"] is True
+    assert len(calls) == 1
+
+    # force_refresh hits unknown HTML -> keeps cached is_maintenance=True
+    unknown_res = partners.get_autonhanh_service_status("FOLLOWHOT", force_refresh=True)
+    assert unknown_res["status"] == "unknown"
+    assert unknown_res["is_maintenance"] is True
+    assert len(calls) == 2
+
+    # Public API does not leak mother URL or Xu price
+    pub_resp = app.test_client().get("/api/chungsuc/packages")
+    assert pub_resp.status_code == 200
+    pub_text = pub_resp.get_data(as_text=True)
+    assert mother_url not in pub_text
+    assert "80 Xu" not in pub_text
+
+    # Admin force-refresh transitions to active once mother HTML recovers
+    admin_resp = admin_client().post("/api/admin/hotlike/refresh-status")
+    assert admin_resp.status_code == 200
+    assert admin_resp.get_json()["hotlike_service_status"]["is_maintenance"] is False
+    assert len(calls) == 3
+    partners._autonanh_service_status_cache.clear()

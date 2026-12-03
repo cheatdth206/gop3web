@@ -2519,10 +2519,12 @@ def _get_public_hotlike_service_status(force_refresh=False):
             else:
                 merged["reason"] = reason or base_reason
             merged["source"] = "upstream"
+            merged.setdefault("status", "maintenance")
         else:
             merged["is_maintenance"] = False
             merged["reason"] = str(merged.get("reason") or "").strip()
             merged.setdefault("source", "upstream")
+            merged.setdefault("status", "active")
         return merged
     except Exception as exc:
         logger.warning("Could not check AutoNhanh FOLLOWHOT status: %s", exc)
@@ -5668,13 +5670,30 @@ def admin_autonhanh_status():
         return jsonify({"success": True, "balance_xu": balance, "msg": f"Số dư AutoNhanh: {balance:,} Xu"})
     return jsonify({"success": False, "msg": err or "Không thể kiểm tra số dư AutoNhanh"}), 400
 
+@app.route("/api/admin/hotlike/refresh-status", methods=["POST"])
+@admin_required
+def admin_refresh_hotlike_status():
+    status = _get_public_hotlike_service_status(force_refresh=True)
+    return jsonify({"success": True, "hotlike_service_status": status})
+
+
 @app.route("/api/admin/autonhanh/sync", methods=["POST"])
 @admin_required
 def admin_autonhanh_sync():
+    hotlike_status = _get_public_hotlike_service_status(force_refresh=True)
     balance, err = autonhanh_fetch_balance()
     if balance is not None:
-        return jsonify({"success": True, "msg": f"Đồng bộ AutoNhanh thành công! Số dư: {balance:,} Xu", "balance_xu": balance})
-    return jsonify({"success": False, "msg": f"Đồng bộ AutoNhanh thất bại: {err}"}), 400
+        return jsonify({
+            "success": True,
+            "msg": f"Đồng bộ AutoNhanh thành công! Số dư: {balance:,} Xu",
+            "balance_xu": balance,
+            "hotlike_service_status": hotlike_status,
+        })
+    return jsonify({
+        "success": False,
+        "msg": f"Đồng bộ AutoNhanh thất bại: {err}",
+        "hotlike_service_status": hotlike_status,
+    }), 400
 
 @app.route("/api/admin/autonhanh/push-order/<order_id>", methods=["POST"])
 @admin_required

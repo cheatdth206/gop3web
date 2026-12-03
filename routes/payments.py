@@ -218,7 +218,7 @@ def client_confirm_paid():
             is_paid
             and (order.service_type in ("chungsuc", "hotlike") or str(order.order_id or "").startswith(("CS", "HL")))
             and not order.partner_order_id
-            and str(order.partner_status or "").upper() not in ("PROCESSING", "RUNNING")
+            and str(order.partner_status or "").upper() not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR")
         ):
             try:
                 from services.partners import autonhanh_process_order
@@ -241,6 +241,6 @@ def client_confirm_paid():
         })
     except Exception as e:
         print(f"[confirm-paid error] {e}")
-        return jsonify({"success": False, "is_paid": False, "msg": "Không thể kiểm tra thanh toán lúc này, vui lòng thử lại."}), 200
+        return jsonify({"success": False, "is_paid": False, "msg": "Không thể kiểm tra thanh toán lúc này, vui lòng thử lại."}), 500
     finally:
         db.close()

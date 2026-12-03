@@ -18,6 +18,7 @@ from utils import (
 )
 from services.telegram_bot import notify_new_order
 from services.bank import create_zalopay_qr, fetch_and_sync_zalopay_bank
+from services.partners import get_autonanh_service_status
 
 orders_bp = Blueprint("orders_bp", __name__)
 
@@ -172,6 +173,30 @@ def create_order():
         db.close()
 
     # 6. Check service enabled status in Database
+    req_service_type = str(data.get("service_type") or "").strip().lower()
+    req_service_code = str(data.get("service_code") or "").strip().upper()
+    req_package_id = str(data.get("package_id") or "").strip().lower()
+    if (
+        service_type == "hotlike"
+        or req_service_type == "hotlike"
+        or req_service_code == "FOLLOWHOT"
+        or req_package_id in ("fire", "moment")
+    ):
+        try:
+            status = get_autonanh_service_status("FOLLOWHOT", force_refresh=True)
+        except Exception as exc:
+            current_app.logger.warning("Cannot create hotlike order; AutoNhanh status check failed: %s", exc)
+            return jsonify({
+                "ok": False,
+                "msg": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
+            }), 503
+        if status.get("is_maintenance") is True:
+            return jsonify({
+                "ok": False,
+                "is_maintenance": True,
+                "msg": status.get("reason") or "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì, vui lòng thử lại sau."
+            }), 400
+
     is_active, msg = check_service_active(service_type)
     if not is_active:
         return jsonify({"success": False, "msg": msg}), 403

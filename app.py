@@ -770,6 +770,13 @@ def notify_new_order(order):
             f"• Username: <b>@{order.get('username')}</b>\n"
             f"• Gói: <b>{order.get('package_name')}</b>\n"
         )
+    elif stype == "hotlike":
+        title = "🔥 <b>[ĐƠN TĂNG HOT MỚI]</b>"
+        detail = (
+            f"• Dịch vụ: <b>{order.get('package_name')}</b>\n"
+            f"• UID: <code>{order.get('uid') or order.get('code')}</code>\n"
+            f"• Số lượng: <b>{order.get('quantity', 0):,}</b>\n"
+        )
     elif stype == "premium" or (oid and str(oid).startswith("PR")):
         plat = order.get("platform_name") or "Chợ Premium"
         title = f"💎 <b>[ĐƠN CHỢ PREMIUM MỚI - {plat.upper()}]</b>"
@@ -826,6 +833,13 @@ def notify_payment_success(order, trans_id=None, force=False):
         svc_name = f"Chung Sức - {order.get('package_name')}"
     elif stype == "locket":
         svc_name = f"Locket Gold - {order.get('package_name')} (@{order.get('username')})"
+    elif stype == "hotlike":
+        title = "🔥 <b>[ĐƠN TĂNG HOT MỚI]</b>"
+        detail = (
+            f"• Dịch vụ: <b>{order.get('package_name')}</b>\n"
+            f"• UID: <code>{order.get('uid') or order.get('code')}</code>\n"
+            f"• Số lượng: <b>{order.get('quantity', 0):,}</b>\n"
+        )
     elif stype == "premium" or (oid and str(oid).startswith("PR")):
         plat = order.get("platform_name") or "Chợ Premium"
         svc_name = f"Chợ Premium - {plat} ({order.get('package_name')})"
@@ -2449,21 +2463,74 @@ if os.environ.get("VERCEL") != "1":
 # ==========================================
 # PUBLIC FRONTEND & API ROUTES
 # ==========================================
+def _is_followhot_service_item(item):
+    if not isinstance(item, dict):
+        return False
+    if str(item.get("service_code") or "").strip().upper() == "FOLLOWHOT":
+        return True
+    for key in ("id", "service_id", "service", "provider_service_id", "name"):
+        if "FOLLOWHOT" in str(item.get(key) or "").upper():
+            return True
+    return False
+
+
+def _get_local_hotlike_maintenance_status(cfg=None):
+    cfg = cfg if isinstance(cfg, dict) else load_config()
+    services_enabled = get_services_enabled(cfg.get("services_enabled"))
+    local_disabled = services_enabled.get("chungsuc", True) is False
+    status_state = ""
+    maintenance_msg = ""
+    db = models.SessionLocal()
+    try:
+        sc = db.query(models.ServiceConfig).filter_by(service_key="chungsuc").first()
+        if sc is not None:
+            status_state = str(getattr(sc, "status_state", "") or "").strip().upper()
+            maintenance_msg = str(getattr(sc, "maintenance_msg", "") or "").strip()
+    except Exception as exc:
+        logger.warning("Could not query local ServiceConfig for chungsuc: %s", exc)
+    finally:
+        db.close()
+
+    if local_disabled or status_state == "MAINTENANCE":
+        reason = maintenance_msg or "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang tạm ngưng bảo trì bởi quản trị viên."
+        return {
+            "service_code": "FOLLOWHOT",
+            "is_maintenance": True,
+            "reason": reason,
+            "source": "admin"
+        }
+    return None
+
+
 def _get_public_hotlike_service_status(force_refresh=False):
+    local_status = _get_local_hotlike_maintenance_status()
+    if local_status:
+        return local_status
+
     try:
         status = get_autonanh_service_status("FOLLOWHOT", force_refresh=force_refresh)
-        if status.get("is_maintenance"):
-            reason = str(status.get("reason") or "").strip()
-            status["reason"] = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
-            if reason:
-                status["reason"] = f"{status['reason']} {reason}"
-        return status
+        merged = dict(status) if isinstance(status, dict) else {}
+        merged.setdefault("service_code", "FOLLOWHOT")
+        if merged.get("is_maintenance"):
+            reason = str(merged.get("reason") or "").strip()
+            base_reason = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
+            if reason and base_reason not in reason:
+                merged["reason"] = f"{base_reason} {reason}"
+            else:
+                merged["reason"] = reason or base_reason
+            merged["source"] = "upstream"
+        else:
+            merged["is_maintenance"] = False
+            merged["reason"] = str(merged.get("reason") or "").strip()
+            merged.setdefault("source", "upstream")
+        return merged
     except Exception as exc:
         logger.warning("Could not check AutoNhanh FOLLOWHOT status: %s", exc)
         return {
             "service_code": "FOLLOWHOT",
             "is_maintenance": False,
             "reason": "",
+            "source": "upstream",
             "status_error": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
         }
 
@@ -2649,7 +2716,8 @@ def public_config():
         "is_sale": is_sale,
         "sale_discount": sale_pct,
         "sale_campaign": cfg.get("sale_campaign", {}),
-        "services_enabled": get_services_enabled(cfg.get("services_enabled"))
+        "services_enabled": get_services_enabled(cfg.get("services_enabled")),
+        "hotlike_service_status": _get_public_hotlike_service_status()
     })
 
 @app.route("/api/announcement", methods=["GET"])
@@ -2738,7 +2806,12 @@ def get_chungsuc_packages():
 
 def _generate_payment_qr_url(cfg, order_code, amount, bank_id, acc_no, acc_name):
     pay = (cfg or {}).get("payment") or {}
-    bank_name = pay.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
+    if not isinstance(pay, dict):
+        pay = {}
+    bank_id = str(bank_id or pay.get("bank_id") or "970454").strip() or "970454"
+    bank_name = str(pay.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
+    acc_no = str(acc_no or pay.get("account_number") or "99ZP24261M43061759").strip() or "99ZP24261M43061759"
+    acc_name = str(acc_name or pay.get("account_name") or "ZALOPAY_DINH TUAN HUNG").strip() or "ZALOPAY_DINH TUAN HUNG"
     try:
         details = create_zalopay_qr(amount, order_code)
     except Exception as exc:
@@ -2757,6 +2830,38 @@ def _generate_payment_qr_url(cfg, order_code, amount, bank_id, acc_no, acc_name)
         "bank_holder_name": details.get("bank_holder_name") or acc_name
     }
 
+
+def _build_order_payment_details(cfg, order_code, amount):
+    pay = (cfg or {}).get("payment") or {}
+    if not isinstance(pay, dict):
+        pay = {}
+    bank_id = str(pay.get("bank_id") or "").strip() or "970454"
+    bank_name = str(pay.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
+    acc_no = str(pay.get("account_number") or "").strip() or "99ZP24261M43061759"
+    acc_name = str(pay.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
+
+    payment_details = _generate_payment_qr_url(cfg, order_code, amount, bank_id, acc_no, acc_name)
+    if isinstance(payment_details, dict):
+        qr_url = payment_details.get("qr_url")
+        resolved_bank_name = str(payment_details.get("bank_name") or "").strip() or bank_name
+        resolved_acc_no = str(payment_details.get("bank_number") or "").strip() or acc_no
+        resolved_acc_name = str(payment_details.get("bank_holder_name") or "").strip() or acc_name
+    else:
+        qr_url = payment_details
+        resolved_bank_name = bank_name
+        resolved_acc_no = acc_no
+        resolved_acc_name = acc_name
+
+    return {
+        "qr_url": qr_url,
+        "bank_name": resolved_bank_name,
+        "bank_number": resolved_acc_no,
+        "bank_holder_name": resolved_acc_name,
+        "account_no": resolved_acc_no,
+        "account_number": resolved_acc_no,
+        "account_name": resolved_acc_name,
+    }
+
 @app.route("/api/hotlike/create-order", methods=["POST"])
 def create_hotlike_order():
     import math
@@ -2772,6 +2877,15 @@ def create_hotlike_order():
         return jsonify({"success": False, "msg": "Vui lòng nhập đúng UID cần tăng hot."}), 400
 
     cfg = load_config()
+    local_hotlike_status = _get_local_hotlike_maintenance_status(cfg)
+    if local_hotlike_status:
+        return jsonify({
+            "success": False,
+            "is_maintenance": True,
+            "source": "admin",
+            "msg": local_hotlike_status["reason"]
+        }), 400
+
     try:
         hotlike_service_status = get_autonanh_service_status("FOLLOWHOT", force_refresh=True)
     except Exception as exc:
@@ -2784,9 +2898,14 @@ def create_hotlike_order():
     if hotlike_service_status.get("is_maintenance"):
         reason = str(hotlike_service_status.get("reason") or "").strip()
         message = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
-        if reason:
+        if reason and message not in reason:
             message = f"{message} {reason}"
-        return jsonify({"success": False, "is_maintenance": True, "msg": message}), 400
+        return jsonify({
+            "success": False,
+            "is_maintenance": True,
+            "source": "upstream",
+            "msg": message
+        }), 400
 
     hl_services, _ = build_hotlike_public_services(cfg, hotlike_service_status)
     svc = next((s for s in hl_services if s.get("id") == service_key), None)
@@ -2802,25 +2921,11 @@ def create_hotlike_order():
     sale_price_per_thousand = int(svc.get("sale_price_per_thousand") or 0)
     amount = max(1000, math.ceil(quantity * sale_price_per_thousand / 1000))
     order_id = generate_order_id("HL")
-    pay = cfg.get("payment", {})
-    if not isinstance(pay, dict):
-        pay = {}
-    def payment_value(key, default):
-        value = str(pay.get(key) or "").strip()
-        return value or default
-
-    bank_id = payment_value("bank_id", "970454")
-    bank_name = payment_value("bank_name", "Ngân Hàng Bản Việt (BVBank - ZaloPay)")
-    acc_no = payment_value("account_number", "99ZP24261M43061759")
-    acc_name = payment_value("account_name", "ZALOPAY_DINH TUAN HUNG")
-    payment_details = _generate_payment_qr_url(cfg, order_id, amount, bank_id, acc_no, acc_name)
-    if isinstance(payment_details, dict):
-        qr_url = payment_details.get("qr_url")
-        bank_name = payment_details.get("bank_name") or bank_name
-        acc_no = payment_details.get("bank_number") or acc_no
-        acc_name = payment_details.get("bank_holder_name") or acc_name
-    else:
-        qr_url = payment_details
+    payment_info = _build_order_payment_details(cfg, order_id, amount)
+    qr_url = payment_info["qr_url"]
+    bank_name = payment_info["bank_name"]
+    acc_no = payment_info["account_number"]
+    acc_name = payment_info["account_name"]
 
     order = {
         "order_id": order_id,
@@ -2838,6 +2943,8 @@ def create_hotlike_order():
         "content": order_id,
         "qr_url": qr_url,
         "bank_name": bank_name,
+        "bank_number": payment_info["bank_number"],
+        "bank_holder_name": payment_info["bank_holder_name"],
         "account_no": acc_no,
         "account_number": acc_no,
         "account_name": acc_name,
@@ -2880,6 +2987,11 @@ def create_hotlike_order():
     except Exception as e:
         print(f"[hotlike DB sync error] {e}")
 
+    try:
+        notify_new_order(order)
+    except Exception as exc:
+        logger.warning("Could not send Telegram notification for hotlike order %s: %s", order_id, exc)
+
     return jsonify({
         "success": True,
         "order_id": order_id,
@@ -2888,6 +3000,8 @@ def create_hotlike_order():
         "amount_formatted": order["amount_formatted"],
         "qr_url": qr_url,
         "bank_name": bank_name,
+        "bank_number": payment_info["bank_number"],
+        "bank_holder_name": payment_info["bank_holder_name"],
         "account_no": acc_no,
         "account_name": acc_name,
         "order": order
@@ -3153,11 +3267,11 @@ def create_locket_order():
             })
 
     order_id = generate_order_id("LK")
-    bank_id = pay.get("bank_id", "970454")
-    acc_no = pay.get("account_number", "99ZP24261M43061759")
-    acc_name = pay.get("account_name", "ZALOPAY_DINH TUAN HUNG")
-
-    qr_url = f"https://img.vietqr.io/image/{bank_id}-{acc_no}-compact2.png?amount={amount}&addInfo={order_id}&accountName={acc_name}"
+    payment_info = _build_order_payment_details(cfg, order_id, amount)
+    qr_url = payment_info["qr_url"]
+    bank_name = payment_info["bank_name"]
+    acc_no = payment_info["account_number"]
+    acc_name = payment_info["account_name"]
 
     order = {
         "order_id": order_id,
@@ -3173,7 +3287,10 @@ def create_locket_order():
         "zalo": zalo,
         "content": order_id,
         "qr_url": qr_url,
-        "bank_name": pay.get("bank_name", "Ngân Hàng Bản Việt (BVBank - ZaloPay)"),
+        "bank_name": bank_name,
+        "bank_number": payment_info["bank_number"],
+        "bank_holder_name": payment_info["bank_holder_name"],
+        "account_no": acc_no,
         "account_number": acc_no,
         "account_name": acc_name,
         "created_at": int(time.time()),
@@ -3222,6 +3339,8 @@ def create_locket_order():
         "amount_formatted": order.get("amount_formatted"),
         "qr_url": order.get("qr_url"),
         "bank_name": order.get("bank_name"),
+        "bank_number": order.get("bank_number"),
+        "bank_holder_name": order.get("bank_holder_name"),
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
         "order": order
@@ -3315,6 +3434,9 @@ def get_mxh_services():
     featured = cfg.get("featured_packages", [])
     services = cfg.get("services", [])
     is_sale, sale_pct = is_sale_active()
+    hotlike_service_status = _get_public_hotlike_service_status()
+    hotlike_maint = bool(hotlike_service_status.get("is_maintenance"))
+    hotlike_reason = str(hotlike_service_status.get("reason") or "").strip()
 
     # Áp dụng giá sale campaign
     def _apply_sale(s):
@@ -3327,9 +3449,16 @@ def get_mxh_services():
             s_copy["has_sale"] = True
         if s_copy.get("description"):
             s_copy["description"] = re.sub(r'color\s*:\s*(#ffffff|#fff|white)', 'color: #1e293b', s_copy["description"], flags=re.IGNORECASE)
+        if _is_followhot_service_item(s_copy) and hotlike_maint:
+            s_copy["is_maintenance"] = True
+            s_copy["maintenance_reason"] = hotlike_reason
         return s_copy
 
-    clean_services = [s for s in services if s.get("active", True) is not False and not s.get("is_maintenance", False)]
+    clean_services = [
+        s for s in services
+        if s.get("active", True) is not False
+        and (not s.get("is_maintenance", False) or _is_followhot_service_item(s))
+    ]
     featured_out = [_apply_sale(f) for f in featured]
     services_out = [_apply_sale(s) for s in clean_services]
 
@@ -3339,7 +3468,8 @@ def get_mxh_services():
         "services": services_out,
         "is_sale": is_sale,
         "sale_discount": sale_pct,
-        "margin_percent": cfg.get("tangtim", {}).get("margin_percent", 50)
+        "margin_percent": cfg.get("tangtim", {}).get("margin_percent", 50),
+        "hotlike_service_status": hotlike_service_status
     })
 
 @app.route("/api/mxh/order", methods=["POST"])
@@ -3364,6 +3494,35 @@ def create_mxh_order():
     s_target = all_s.get(str(service_id))
     if not s_target:
         return jsonify({"success": False, "msg": "Dịch vụ mạng xã hội không tồn tại."}), 400
+
+    if _is_followhot_service_item(s_target) or "FOLLOWHOT" in str(service_id or "").upper():
+        local_hotlike_status = _get_local_hotlike_maintenance_status(cfg)
+        if local_hotlike_status:
+            return jsonify({
+                "success": False,
+                "is_maintenance": True,
+                "source": "admin",
+                "msg": local_hotlike_status["reason"]
+            }), 400
+        try:
+            followhot_status = get_autonanh_service_status("FOLLOWHOT", force_refresh=True)
+        except Exception as exc:
+            logger.warning("Cannot create MXH FOLLOWHOT order; AutoNhanh status check failed: %s", exc)
+            return jsonify({
+                "success": False,
+                "msg": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
+            }), 503
+        if followhot_status.get("is_maintenance"):
+            reason = str(followhot_status.get("reason") or "").strip()
+            message = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
+            if reason and message not in reason:
+                message = f"{message} {reason}"
+            return jsonify({
+                "success": False,
+                "is_maintenance": True,
+                "source": "upstream",
+                "msg": message
+            }), 400
 
     min_q = int(s_target.get("min") or s_target.get("min_qty") or 10)
     max_q = int(s_target.get("max") or s_target.get("max_qty") or 1000000)
@@ -3411,13 +3570,11 @@ def create_mxh_order():
             })
 
     order_id = generate_order_id("TT")
-
-    pay = cfg.get("payment", {})
-    bank_id = pay.get("bank_id", "970454")
-    acc_no = pay.get("account_number", "99ZP24261M43061759")
-    acc_name = pay.get("account_name", "ZALOPAY_DINH TUAN HUNG")
-
-    qr_url = f"https://img.vietqr.io/image/{bank_id}-{acc_no}-compact2.png?amount={total_amount}&addInfo={order_id}&accountName={acc_name}"
+    payment_info = _build_order_payment_details(cfg, order_id, total_amount)
+    qr_url = payment_info["qr_url"]
+    bank_name = payment_info["bank_name"]
+    acc_no = payment_info["account_number"]
+    acc_name = payment_info["account_name"]
 
     order = {
         "order_id": order_id,
@@ -3435,7 +3592,10 @@ def create_mxh_order():
         "status": "PENDING",
         "content": order_id,
         "qr_url": qr_url,
-        "bank_name": pay.get("bank_name", "Ngân Hàng Bản Việt (BVBank - ZaloPay)"),
+        "bank_name": bank_name,
+        "bank_number": payment_info["bank_number"],
+        "bank_holder_name": payment_info["bank_holder_name"],
+        "account_no": acc_no,
         "account_number": acc_no,
         "account_name": acc_name,
         "created_at": int(time.time()),
@@ -3485,6 +3645,8 @@ def create_mxh_order():
         "amount_formatted": order.get("amount_formatted"),
         "qr_url": order.get("qr_url"),
         "bank_name": order.get("bank_name"),
+        "bank_number": order.get("bank_number"),
+        "bank_holder_name": order.get("bank_holder_name"),
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
         "order": order
@@ -3578,12 +3740,11 @@ def create_premium_order():
             })
 
     order_id = f"PR{uuid.uuid4().hex[:8].upper()}"
-    pay = cfg.get("payment", {})
-    bank_id = pay.get("bank_id", "970454")
-    acc_no = pay.get("account_number", "99ZP24261M43061759")
-    acc_name = pay.get("account_name", "ZALOPAY_DINH TUAN HUNG")
-
-    qr_url = f"https://img.vietqr.io/image/{bank_id}-{acc_no}-compact2.png?amount={amount}&addInfo={order_id}&accountName={acc_name}"
+    payment_info = _build_order_payment_details(cfg, order_id, amount)
+    qr_url = payment_info["qr_url"]
+    bank_name = payment_info["bank_name"]
+    acc_no = payment_info["account_number"]
+    acc_name = payment_info["account_name"]
 
     order = {
         "order_id": order_id,
@@ -3602,7 +3763,10 @@ def create_premium_order():
         "status": "PENDING",
         "content": order_id,
         "qr_url": qr_url,
-        "bank_name": pay.get("bank_name", "Ngân Hàng Bản Việt (BVBank - ZaloPay)"),
+        "bank_name": bank_name,
+        "bank_number": payment_info["bank_number"],
+        "bank_holder_name": payment_info["bank_holder_name"],
+        "account_no": acc_no,
         "account_number": acc_no,
         "account_name": acc_name,
         "created_at": int(time.time()),
@@ -3619,7 +3783,15 @@ def create_premium_order():
     return jsonify({
         "success": True,
         "order_id": order_id,
+        "order_code": order_id,
+        "amount": order.get("amount"),
         "amount_formatted": order.get("amount_formatted"),
+        "qr_url": order.get("qr_url"),
+        "bank_name": order.get("bank_name"),
+        "bank_number": order.get("bank_number"),
+        "bank_holder_name": order.get("bank_holder_name"),
+        "account_no": order.get("account_number"),
+        "account_name": order.get("account_name"),
         "order": order
     })
 
@@ -4798,8 +4970,15 @@ def admin_manual_check_bank():
 @admin_required
 def admin_get_config():
     cfg = load_config()
+    cfg_copy = dict(cfg) if isinstance(cfg, dict) else {}
+    hotlike_status = _get_public_hotlike_service_status()
+    cfg_copy["hotlike_service_status"] = hotlike_status
     # Mask passwords & tokens slightly for safety
-    return jsonify({"success": True, "config": cfg})
+    return jsonify({
+        "success": True,
+        "config": cfg_copy,
+        "hotlike_service_status": hotlike_status
+    })
 
 @app.route("/api/admin/chungsuc/config", methods=["POST"])
 @admin_required

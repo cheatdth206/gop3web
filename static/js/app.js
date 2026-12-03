@@ -225,6 +225,7 @@ let gMxhPlatform = "tiktok";
 let gMxhAction = "all";
 let gMxhOrigin = "all";
 let gCurrentOrder = null;
+let gHotlikeMaintenanceState = { is_maintenance: false, reason: "" };
 let gPayPollTimer = null;
 let gCountdownTimer = null;
 let gOrderTrackingTimer = null;
@@ -598,56 +599,76 @@ function initChungSuc() {
   const codeInput = document.getElementById("csCodeInput");
   const btnPaste = document.getElementById("btnPasteCS");
   const btnSubmit = document.getElementById("btnSubmitCS");
-  if (!codeInput || !btnSubmit) return;
+  const hasHotlikePanel = Boolean(
+    document.getElementById("panel-chungsuc") ||
+      document.getElementById("hotLikeMaintenanceNotice")
+  );
+  if ((!codeInput || !btnSubmit) && !hasHotlikePanel) return;
 
-  // Load packages from API (với sessionStorage cache tiết kiệm Vercel quota)
+  const applyChungSucPackagesData = (data) => {
+    if (!data || typeof data !== "object") return;
+    if (data.hotlike_service_status && data.hotlike_service_status.is_maintenance) {
+      const reason =
+        data.hotlike_service_status.reason ||
+        "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì, vui lòng thử lại sau.";
+      gHotlikeMaintenanceState = { is_maintenance: true, reason };
+      showHotlikeMaintenanceNotice(reason);
+      if (gMxhServices.length > 0) {
+        populateMxhCatalogSelect("");
+      }
+    }
+    if (data.success && data.packages) {
+      gChungSucPackages = data.packages;
+      renderCsPackages();
+    }
+  };
+
+  const fetchChungSucPackages = (saveCache) => {
+    fetch("/api/chungsuc/packages")
+      .then(r => r.json())
+      .then(data => {
+        if (saveCache && data && data.success && data.packages) {
+          try {
+            sessionStorage.setItem("dth_cs_packages", JSON.stringify(data.packages));
+            sessionStorage.setItem("dth_cs_packages_ts", String(Date.now()));
+          } catch (e) {}
+        }
+        applyChungSucPackagesData(data);
+      })
+      .catch(err => console.error("Error loading CS packages:", err));
+  };
+
+  // Load packages & hotlike maintenance status from API
   try {
-    const cached = sessionStorage.getItem("dth_cs_packages");
-    const cachedTs = sessionStorage.getItem("dth_cs_packages_ts");
+    const hasLegacyCsForm = Boolean(codeInput && btnSubmit);
+    const cached = hasLegacyCsForm ? sessionStorage.getItem("dth_cs_packages") : null;
+    const cachedTs = hasLegacyCsForm ? sessionStorage.getItem("dth_cs_packages_ts") : null;
     if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 600000)) {
       gChungSucPackages = JSON.parse(cached);
       renderCsPackages();
     } else {
-      fetch("/api/chungsuc/packages")
-        .then(r => r.json())
-        .then(data => {
-          if (data.success && data.packages) {
-            gChungSucPackages = data.packages;
-            try {
-              sessionStorage.setItem("dth_cs_packages", JSON.stringify(data.packages));
-              sessionStorage.setItem("dth_cs_packages_ts", String(Date.now()));
-            } catch (e) {}
-            renderCsPackages();
-          }
-        })
-        .catch(err => console.error("Error loading CS packages:", err));
+      fetchChungSucPackages(true);
     }
   } catch (e) {
-    fetch("/api/chungsuc/packages")
-      .then(r => r.json())
-      .then(data => {
-        if (data.success && data.packages) {
-          gChungSucPackages = data.packages;
-          renderCsPackages();
-        }
-      })
-      .catch(err => console.error("Error loading CS packages:", err));
+    fetchChungSucPackages(false);
   }
 
   // Auto clean code on input
-  codeInput.addEventListener("input", () => {
-    const raw = codeInput.value;
-    const clean = extractInviteCode(raw);
-    const badge = document.getElementById("csDetectedBadge");
-    const badgeText = document.getElementById("csCleanCodeText");
+  if (codeInput) {
+    codeInput.addEventListener("input", () => {
+      const raw = codeInput.value;
+      const clean = extractInviteCode(raw);
+      const badge = document.getElementById("csDetectedBadge");
+      const badgeText = document.getElementById("csCleanCodeText");
 
-    if (clean && clean.length >= 4) {
-      badgeText.textContent = clean;
-      badge.style.display = "block";
-    } else {
-      badge.style.display = "none";
-    }
-  });
+      if (clean && clean.length >= 4) {
+        badgeText.textContent = clean;
+        badge.style.display = "block";
+      } else {
+        badge.style.display = "none";
+      }
+    });
+  }
 
   // Paste from clipboard button
   if (btnPaste) {
@@ -688,7 +709,9 @@ function initChungSuc() {
   }
 
   // Submit Chung Sức Order
-  btnSubmit.addEventListener("click", handleCsSubmit);
+  if (btnSubmit) {
+    btnSubmit.addEventListener("click", handleCsSubmit);
+  }
 }
 
 function extractInviteCode(text) {
@@ -1103,6 +1126,27 @@ async function handleLocketSubmit(forceNew = false) {
 // ==========================================
 // 3. MẠNG XÃ HỘI (DỊCH VỤ MXH)
 // ==========================================
+function applyMxhMaintenanceStatus(status) {
+  if (!status || typeof status !== "object") return;
+  if (status.is_maintenance) {
+    gHotlikeMaintenanceState = {
+      is_maintenance: true,
+      reason:
+        status.reason ||
+        "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì, vui lòng thử lại sau."
+    };
+  }
+}
+
+function isMxhServiceMaintenance(service) {
+  if (!service || typeof service !== "object") return false;
+  if (service.is_maintenance === true) return true;
+  const serviceCode = String(
+    service.service_code || service.code || service.provider_code || service.service_id || ""
+  ).toUpperCase();
+  return serviceCode === "FOLLOWHOT" && Boolean(gHotlikeMaintenanceState.is_maintenance);
+}
+
 function initMxh() {
   const platformBtns = document.querySelectorAll("#mxhPlatformFilter .platform-pill");
   const actionBtns = document.querySelectorAll("#mxhActionFilter .action-pill");
@@ -1111,27 +1155,30 @@ function initMxh() {
   const btnPaste = document.getElementById("btnPasteMXH");
   const btnSubmit = document.getElementById("btnSubmitMXH");
 
+  const applyMxhServicesData = (data) => {
+    if (!data || !data.success) return;
+    applyMxhMaintenanceStatus(data.hotlike_service_status);
+    gMxhFeatured = data.featured || [];
+    gMxhServices = data.services || [];
+    populateMxhCatalogSelect();
+  };
+
   // Load MXH services (với sessionStorage cache tiết kiệm Vercel quota)
   try {
     const cached = sessionStorage.getItem("dth_mxh_services");
     const cachedTs = sessionStorage.getItem("dth_mxh_services_ts");
     if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 600000)) {
-      const parsed = JSON.parse(cached);
-      gMxhFeatured = parsed.featured || [];
-      gMxhServices = parsed.services || [];
-      populateMxhCatalogSelect();
+      applyMxhServicesData(JSON.parse(cached));
     } else {
       fetch("/api/mxh/services")
         .then(r => r.json())
         .then(data => {
           if (data.success) {
-            gMxhFeatured = data.featured || [];
-            gMxhServices = data.services || [];
             try {
               sessionStorage.setItem("dth_mxh_services", JSON.stringify(data));
               sessionStorage.setItem("dth_mxh_services_ts", String(Date.now()));
             } catch (e) {}
-            populateMxhCatalogSelect();
+            applyMxhServicesData(data);
           }
         })
         .catch(err => console.error("Error loading MXH services:", err));
@@ -1139,13 +1186,7 @@ function initMxh() {
   } catch (e) {
     fetch("/api/mxh/services")
       .then(r => r.json())
-      .then(data => {
-        if (data.success) {
-          gMxhFeatured = data.featured || [];
-          gMxhServices = data.services || [];
-          populateMxhCatalogSelect();
-        }
-      })
+      .then(applyMxhServicesData)
       .catch(err => console.error("Error loading MXH services:", err));
   }
 
@@ -1355,6 +1396,18 @@ function populateMxhCatalogSelect(searchTerm = "") {
     select.appendChild(opt);
     select.value = "";
     gMxhSelectedService = null;
+    const notice = document.getElementById("mxhMaintenanceNotice");
+    if (notice) {
+      notice.textContent = "";
+      notice.hidden = true;
+    }
+    const badgeWrap = document.getElementById("mxhMaintenanceBadgeWrap");
+    if (badgeWrap) badgeWrap.hidden = true;
+    const submitBtn = document.getElementById("btnSubmitMXH");
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      delete submitBtn.dataset.maintenance;
+    }
     return;
   }
 
@@ -1362,16 +1415,21 @@ function populateMxhCatalogSelect(searchTerm = "") {
     const opt = document.createElement("option");
     opt.value = s.service_id;
     const unitP = (s.sale_price !== undefined ? s.sale_price : s.price_per_unit) || 0.05;
-    const per1k = Math.round(unitP * 1000);
-    const badgeText = idx === 0 ? "🔥 RẺ NHẤT: " : "";
-    opt.textContent = `${badgeText}[${unitP}đ/lượt] ${s.name}`;
+    const isMaint = isMxhServiceMaintenance(s);
+    const maintTag = isMaint ? "[Bảo trì] " : "";
+    const badgeText = !isMaint && idx === 0 ? "🔥 RẺ NHẤT: " : "";
+    opt.textContent = `${maintTag}${badgeText}[${unitP}đ/lượt] ${s.name}`;
+    if (isMaint) {
+      opt.dataset.maintenance = "true";
+    }
     select.appendChild(opt);
   });
 
-  // Auto select cheapest match
+  // Auto select cheapest active match (fallback to first if all in maintenance)
   if (filtered.length > 0) {
-    select.value = filtered[0].service_id;
-    selectMxhService(filtered[0]);
+    const defaultService = filtered.find(s => !isMxhServiceMaintenance(s)) || filtered[0];
+    select.value = defaultService.service_id;
+    selectMxhService(defaultService);
   }
 }
 
@@ -1422,6 +1480,46 @@ function selectMxhService(service) {
     qtyHint.textContent = `Tối thiểu: ${minQ.toLocaleString("vi-VN")}, Tối đa: ${maxQ.toLocaleString("vi-VN")}`;
   }
 
+  const isMaint = isMxhServiceMaintenance(service);
+  let notice = document.getElementById("mxhMaintenanceNotice");
+  if (!notice && detailBox && detailBox.parentNode) {
+    notice = document.createElement("p");
+    notice.id = "mxhMaintenanceNotice";
+    notice.className = "hotlike-maintenance-notice";
+    notice.setAttribute("role", "status");
+    notice.setAttribute("aria-live", "polite");
+    detailBox.parentNode.insertBefore(notice, detailBox);
+  }
+  const badgeWrap = document.getElementById("mxhMaintenanceBadgeWrap");
+  const submitBtn = document.getElementById("btnSubmitMXH");
+
+  if (isMaint) {
+    const reason =
+      service.maintenance_reason ||
+      service.reason ||
+      gHotlikeMaintenanceState.reason ||
+      "Dịch vụ này hiện đang bảo trì, vui lòng chọn dịch vụ khác hoặc thử lại sau.";
+    if (notice) {
+      notice.textContent = reason;
+      notice.hidden = false;
+    }
+    if (badgeWrap) badgeWrap.hidden = false;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.dataset.maintenance = "true";
+    }
+  } else {
+    if (notice) {
+      notice.textContent = "";
+      notice.hidden = true;
+    }
+    if (badgeWrap) badgeWrap.hidden = true;
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      delete submitBtn.dataset.maintenance;
+    }
+  }
+
   if (service.description) {
     let cleanDesc = (service.description || "")
       .replace(/color\s*:\s*(#ffffff|#fff|white|#f8fafc|#f1f5f9|#e2e8f0|#cbd5e1)/gi, "color: #1e293b")
@@ -1429,7 +1527,8 @@ function selectMxhService(service) {
     descElem.innerHTML = cleanDesc;
     detailBox.style.display = "block";
   } else {
-    detailBox.style.display = "none";
+    descElem.textContent = isMaint ? "Dịch vụ đang tạm bảo trì." : "";
+    detailBox.style.display = isMaint ? "block" : "none";
   }
 
   updateMxhSummary();
@@ -1479,6 +1578,15 @@ async function handleMxhSubmit() {
   if (isMxhSubmitting) return;
   if (!gMxhSelectedService) {
     showToast("Vui lòng chọn dịch vụ mạng xã hội!", "error");
+    return;
+  }
+  if (isMxhServiceMaintenance(gMxhSelectedService)) {
+    showToast(
+      gMxhSelectedService.maintenance_reason ||
+        gHotlikeMaintenanceState.reason ||
+        "Dịch vụ này hiện đang bảo trì, vui lòng thử lại sau.",
+      "error"
+    );
     return;
   }
 

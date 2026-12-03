@@ -259,6 +259,10 @@ def mark_autonanh_service_maintenance(service_code="FOLLOWHOT", reason=None):
     return dict(status)
 
 
+get_autonhanh_service_status = get_autonanh_service_status
+mark_autonhanh_service_maintenance = mark_autonanh_service_maintenance
+
+
 def autonhanh_fetch_balance(token=None):
     cfg = config_manager.load_config()
     an_cfg = cfg.get("autonhanh", {})
@@ -518,6 +522,7 @@ def autonhanh_process_order(order, force=False):
             try:
                 db_o = db.query(models.Order).filter_by(order_id=order.get("order_id")).first()
                 if db_o:
+                    db_o.partner_order_id = str(batch_id)
                     db_o.partner_status = "PROCESSING"
                     db_o.status = "PROCESSING"
                     db.commit()

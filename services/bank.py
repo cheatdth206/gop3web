@@ -411,7 +411,7 @@ def fetch_and_sync_zalopay_bank(force=False):
         if now < _rate_limit_until:
             return {"status": "rate_limited", "wait_seconds": int(_rate_limit_until - now)}
 
-        if now - _last_bank_fetch < _BANK_FETCH_MIN_INTERVAL:
+        if not force and now - _last_bank_fetch < _BANK_FETCH_MIN_INTERVAL:
             return {"status": "skipped", "msg": "Cooldown 3s active"}
 
         cfg = config_manager.load_config()

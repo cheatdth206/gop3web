@@ -1075,7 +1075,14 @@ def admin_refresh_mother_balance():
         from services.partners import fetch_mother_balance_and_alert
         res = fetch_mother_balance_and_alert(force=True)
     status_code = 200 if res.get("ok") else 502
-    return jsonify({"ok": res.get("ok", False), "success": res.get("ok", False), **res}), status_code
+    return jsonify({
+        "ok": res.get("ok", False),
+        "success": res.get("ok", False),
+        "min_mother_balance": int(cfg.get("min_mother_balance") or 50000),
+        "min_tangtim_balance": int(cfg.get("min_tangtim_balance") or (cfg.get("tangtim") or {}).get("balance_alert_threshold") or 50000),
+        "low_balance_alert_enabled": cfg.get("low_balance_alert_enabled", True) is not False,
+        **res,
+    }), status_code
 
 
 def _load_admin_cfg():
@@ -2463,10 +2470,15 @@ def admin_bulk_delete_orders_bp():
     return jsonify(res_body), status_code
 
 
+@admin_bp.route("/api/admin/orders/batch-action", methods=["POST"])
 @admin_bp.route("/api/admin/orders/bulk", methods=["POST"])
 @admin_bp.route("/api/admin/orders/bulk-action", methods=["POST"])
 @admin_required
 def admin_bulk_orders_bp():
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from flask import current_app
+    from sqlalchemy import or_
+
     data = request.get_json(silent=True) or {}
     action = str(data.get("action") or "").strip().lower()
     if action not in ("approve", "complete", "push", "delete"):
@@ -2477,9 +2489,9 @@ def admin_bulk_orders_bp():
             "msg": "Hành động không hợp lệ (chỉ hỗ trợ approve, complete, push hoặc delete).",
         }), 400
 
-    raw_codes = data.get("order_codes")
+    raw_codes = data.get("order_ids")
     if raw_codes is None:
-        raw_codes = data.get("order_ids")
+        raw_codes = data.get("order_codes")
     if not isinstance(raw_codes, (list, tuple)):
         raw_codes = []
 
@@ -2488,12 +2500,39 @@ def admin_bulk_orders_bp():
         for c in raw_codes
         if c is not None and str(c).strip()
     ))
+
+    batch_code = str(data.get("batch_code") or data.get("cart_id") or "").strip().upper()
+    if batch_code and not order_codes:
+        db_batch = models.SessionLocal()
+        try:
+            q = db_batch.query(models.Order)
+            if hasattr(models.Order, "batch_code"):
+                q = q.filter(or_(
+                    models.Order.batch_code == batch_code,
+                    models.Order.order_id.like(f"{batch_code}-%"),
+                ))
+            else:
+                q = q.filter(models.Order.order_id.like(f"{batch_code}-%"))
+            batch_rows = q.order_by(models.Order.order_id.asc()).all()
+            if action in ("approve", "push"):
+                pending_rows = [
+                    r for r in batch_rows
+                    if str(r.status or "").strip().upper() not in ("COMPLETED", "DONE", "CANCELLED")
+                ]
+                target_rows = pending_rows if pending_rows else batch_rows
+            else:
+                target_rows = batch_rows
+            order_codes = [str(r.order_id).strip().upper() for r in target_rows if r.order_id]
+        finally:
+            db_batch.close()
+
     if not order_codes:
+        err_empty = f"Không tìm thấy đơn hàng nào trong giỏ #{batch_code}." if batch_code else "Danh sách mã đơn không được để trống."
         return jsonify({
             "ok": False,
             "success": False,
-            "error": "Danh sách mã đơn không được để trống.",
-            "msg": "Danh sách mã đơn không được để trống.",
+            "error": err_empty,
+            "msg": err_empty,
         }), 400
     if len(order_codes) > 50:
         return jsonify({
@@ -2511,13 +2550,19 @@ def admin_bulk_orders_bp():
         succeeded = []
         failed = []
         touched_batches = set()
+        if batch_code:
+            touched_batches.add(batch_code)
         db = models.SessionLocal()
         try:
             now_dt = models.now_gmt7()
+            rows_map = {
+                str(r.order_id).upper(): r
+                for r in db.query(models.Order).filter(models.Order.order_id.in_(order_codes)).all()
+            }
             for code in order_codes:
-                db_order = db.query(models.Order).filter(models.Order.order_id == code).first()
+                db_order = rows_map.get(code)
                 if not db_order:
-                    failed.append({"order_code": code, "error": "Không tìm thấy đơn hàng"})
+                    failed.append({"order_id": code, "order_code": code, "error": "Không tìm thấy đơn hàng"})
                     continue
                 db_order.status = "COMPLETED"
                 db_order.partner_status = "SUCCESS"
@@ -2541,47 +2586,90 @@ def admin_bulk_orders_bp():
         for bcode in touched_batches:
             try:
                 from services.fulfillment import sync_cart_batch_status
-                sync_cart_batch_status(bcode)
+                sync_cart_batch_status(None, bcode)
             except Exception:
                 pass
-        try:
-            import app as _app_mod
-            if hasattr(_app_mod, "invalidate_runtime_caches"):
-                _app_mod.invalidate_runtime_caches()
-        except Exception:
-            pass
+        _invalidate_runtime_caches_safe()
 
         return jsonify({
             "ok": True,
             "success": True,
             "action": "complete",
+            "batch_code": batch_code or None,
+            "total_count": len(order_codes),
+            "success_count": len(succeeded),
+            "failed_count": len(failed),
             "succeeded": succeeded,
             "failed": failed,
+            "msg": f"Đã hoàn tất {len(succeeded)}/{len(order_codes)} đơn hàng!",
         }), 200
+
+    # Concurrent approve / push inside 1 HTTP request using ThreadPoolExecutor(max_workers=4)
+    app_obj = current_app._get_current_object()
+
+    def _process_one_order(code: str):
+        with app_obj.app_context():
+            try:
+                res, sc = approve_admin_order_in_db(code)
+                return code, res, int(sc or 500), None
+            except Exception as exc:
+                return code, None, 500, str(exc) or "Không thể xử lý đơn"
+            finally:
+                try:
+                    models.SessionLocal.remove()
+                except Exception:
+                    pass
+
+    raw_results = {}
+    if len(order_codes) == 1:
+        c0, r0, sc0, err0 = _process_one_order(order_codes[0])
+        raw_results[c0] = (r0, sc0, err0)
+    else:
+        workers = min(4, len(order_codes))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [pool.submit(_process_one_order, code) for code in order_codes]
+            for fut in as_completed(futs):
+                code, res, sc, err = fut.result()
+                raw_results[code] = (res, sc, err)
 
     succeeded = []
     failed = []
     for code in order_codes:
-        try:
-            res, status_code = approve_admin_order_in_db(code)
-            if isinstance(res, dict) and res.get("ok") and int(status_code) < 400:
-                succeeded.append(code)
-            else:
-                err_msg = (
-                    (res.get("error") or res.get("msg"))
-                    if isinstance(res, dict)
-                    else None
-                ) or ("Không thể duyệt đơn" if action == "approve" else "Không thể đẩy đơn")
-                failed.append({"order_code": code, "error": err_msg})
-        except Exception as exc:
-            failed.append({"order_code": code, "error": str(exc) or "Không thể xử lý đơn"})
+        res, status_code, err = raw_results.get(code, (None, 500, "Không nhận được kết quả xử lý"))
+        if err is None and isinstance(res, dict) and res.get("ok") and status_code < 400:
+            succeeded.append(code)
+        else:
+            err_msg = (
+                err
+                or ((res.get("error") or res.get("msg")) if isinstance(res, dict) else None)
+                or ("Không thể duyệt đơn" if action == "approve" else "Không thể đẩy đơn")
+            )
+            failed.append({"order_id": code, "order_code": code, "error": err_msg})
 
+    if batch_code:
+        try:
+            from services.fulfillment import sync_cart_batch_status
+            sync_cart_batch_status(None, batch_code)
+        except Exception:
+            pass
+    _invalidate_runtime_caches_safe()
+
+    act_label = "duyệt" if action == "approve" else "đẩy"
     return jsonify({
         "ok": True,
         "success": True,
         "action": action,
+        "batch_code": batch_code or None,
+        "total_count": len(order_codes),
+        "success_count": len(succeeded),
+        "failed_count": len(failed),
         "succeeded": succeeded,
         "failed": failed,
+        "msg": (
+            f"Đã {act_label} thành công {len(succeeded)}/{len(order_codes)} đơn hàng"
+            + (f" (giỏ #{batch_code})" if batch_code else "")
+            + (f", lỗi {len(failed)} đơn." if failed else "!")
+        ),
     }), 200
 
 
@@ -2787,7 +2875,7 @@ def admin_settings_page():
 
 def _ensure_crm_table_ready():
     try:
-        models.CustomerNoteVip.__table__.create(bind=models.engine, checkfirst=True)
+        models.init_db()
     except Exception:
         pass
 
@@ -2868,18 +2956,34 @@ def _collect_customer_target(targets_map: dict, order_obj, extra: dict):
             if not existing or (pname and not existing.get("label")):
                 targets_map["lq"][uid_val] = {"type": "lq", "value": uid_val, "label": pname}
     elif stype == "locket":
-        u_val = str(getattr(order_obj, "username", "") or getattr(order_obj, "target", "") or "").strip().lstrip("@")
+        u_val = str(
+            getattr(order_obj, "username", "")
+            or getattr(order_obj, "target", "")
+            or extra.get("locket_username")
+            or getattr(order_obj, "uid", "")
+            or ""
+        ).strip().lstrip("@")
         if u_val and u_val.upper() != "GIFT_PENDING":
             dname = str(extra.get("display_name") or "").strip()
             existing = targets_map["locket"].get(u_val.lower())
             if not existing or (dname and not existing.get("label")):
                 targets_map["locket"][u_val.lower()] = {"type": "locket", "value": u_val, "label": dname}
     elif stype == "mxh":
-        l_val = str(getattr(order_obj, "link", "") or getattr(order_obj, "target", "") or "").strip()
+        l_val = str(
+            getattr(order_obj, "link", "")
+            or getattr(order_obj, "target", "")
+            or getattr(order_obj, "uid", "")
+            or ""
+        ).strip()
         if l_val and l_val.upper() != "GIFT_PENDING":
             targets_map["mxh"].setdefault(l_val.lower(), {"type": "mxh", "value": l_val, "label": str(extra.get("platform") or "")})
     elif stype == "premium":
-        t_val = str(getattr(order_obj, "target", "") or "").strip()
+        t_val = str(
+            getattr(order_obj, "target", "")
+            or extra.get("target")
+            or getattr(order_obj, "uid", "")
+            or ""
+        ).strip()
         if t_val and t_val.upper() != "GIFT_PENDING":
             targets_map["premium"].setdefault(t_val.lower(), {"type": "premium", "value": t_val, "label": str(extra.get("platform") or "")})
 

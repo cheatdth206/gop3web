@@ -171,6 +171,7 @@ def test_payment_status_reloads_order_after_bank_sync_closes_scoped_session(monk
 
     monkeypatch.setattr(orders_routes, "fetch_and_sync_zalopay_bank", sync_and_close_session)
     monkeypatch.setattr(orders_routes, "_last_payment_check_sync_ts", 0)
+    models.reset_global_bank_scan_cooldown(clear_db=True)
 
     response = app.test_client().get(f"/api/payment/check/{order_id}")
 
@@ -220,6 +221,7 @@ def test_payment_status_reloads_paid_hotlike_order_before_autonanh_push(monkeypa
     db.commit()
     db.close()
     monkeypatch.setattr(orders_routes, "_last_payment_check_sync_ts", 0)
+    models.reset_global_bank_scan_cooldown(clear_db=True)
 
     def mark_paid_and_close(force=False):
         sync_db = models.SessionLocal()

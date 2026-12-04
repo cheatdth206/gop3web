@@ -5,14 +5,27 @@ import time
 import json
 import secrets
 import ssl
+import threading
+import logging
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import (
     create_engine, Column, String, Integer, Boolean, Text, DateTime, ForeignKey, Index, desc, text, func, or_, inspect as sa_inspect
 )
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
 from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session
 from sqlalchemy.pool import NullPool
 from utils import format_currency_vnd, format_datetime_vn, to_unix_ms, now_utc_ms
+
+_db_logger = logging.getLogger("models")
+_DB_INITIALIZED = False
+_DB_INIT_LOCK = threading.Lock()
+_PG_INIT_ADVISORY_LOCK_KEY = 882062026
+
+GLOBAL_BANK_SCAN_COOLDOWN_SECONDS = 12.0
+_GLOBAL_BANK_SCAN_KEY = "global_last_bank_scan_ts"
+_global_bank_scan_lock = threading.Lock()
+_last_global_bank_scan_mono = 0.0
 
 # GMT+7 Timezone (Asia/Ho_Chi_Minh)
 VN_TZ = timezone(timedelta(hours=7))
@@ -599,8 +612,13 @@ if DATABASE_URL:
         elif sslmode != "disable":
             raise ValueError(f"Unsupported PostgreSQL sslmode for pg8000: {sslmode}")
 
-    # Serverless: use NullPool to prevent exhausting client connections on Postgres
-    engine = create_engine(db_url, poolclass=NullPool, connect_args=connect_args)
+    # Serverless: use NullPool + pool_pre_ping to prevent exhausting or dropping connections on Postgres/pg8000
+    engine = create_engine(
+        db_url,
+        poolclass=NullPool,
+        pool_pre_ping=True,
+        connect_args=connect_args,
+    )
 else:
     # SQLite local & Vercel fallback
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -857,10 +875,43 @@ def record_processed_transaction(trans_id: str, amount: int = 0, description: st
     return True
 
 
-def _safe_migrate_sql(conn, sql):
+def _is_concurrent_ddl_error(exc: Exception) -> bool:
+    """Detect benign PostgreSQL/SQLite concurrent cold-start DDL race errors (42P07 / 23505)."""
+    msg = str(exc or "").lower()
+    return any(
+        token in msg
+        for token in (
+            "already exists",
+            "42p07",
+            "pg_type_typname_nsp_index",
+            "23505",
+            "duplicate key",
+            "duplicate column",
+            "duplicate table",
+            "duplicate object",
+        )
+    )
+
+
+def _format_migration_sql(sql: str, is_postgres: bool) -> str:
+    """Make ALTER TABLE migrations idempotent with ADD COLUMN IF NOT EXISTS on PostgreSQL."""
+    if not is_postgres:
+        return sql
+    out = re.sub(
+        r"(?i)^(ALTER\s+TABLE\s+\S+\s+ADD\s+COLUMN)\s+(?!IF\s+NOT\s+EXISTS\b)",
+        r"\1 IF NOT EXISTS ",
+        sql.strip(),
+    )
+    out = re.sub(r"(?i)\bBOOLEAN\s+DEFAULT\s+0\b", "BOOLEAN DEFAULT FALSE", out)
+    out = re.sub(r"(?i)\bBOOLEAN\s+DEFAULT\s+1\b", "BOOLEAN DEFAULT TRUE", out)
+    return out
+
+
+def _safe_migrate_sql(conn, sql, is_postgres: bool = False):
     """Run DDL safely across SQLite and Postgres, rolling back on error to keep conn healthy."""
+    stmt = _format_migration_sql(sql, is_postgres=is_postgres)
     try:
-        conn.execute(text(sql))
+        conn.execute(text(stmt))
         conn.commit()
     except Exception:
         try:
@@ -869,83 +920,244 @@ def _safe_migrate_sql(conn, sql):
             pass
 
 
-def init_db():
-    Base.metadata.create_all(bind=engine)
-    
-    # Safe column/index migrations for SQLite and Postgres/Supabase
-    migrations = [
-        "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
-        "ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0",
-        "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",
-        "ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(64)",
-        "ALTER TABLE orders ADD COLUMN expires_at TIMESTAMP",
-        "ALTER TABLE orders ADD COLUMN cancel_reason TEXT",
-        "ALTER TABLE orders ADD COLUMN updated_at TIMESTAMP",
-        "ALTER TABLE orders ADD COLUMN cost_amount INTEGER DEFAULT 0",
-        "ALTER TABLE orders ADD COLUMN discount_pct INTEGER DEFAULT 0",
-        "ALTER TABLE orders ADD COLUMN vip_tier VARCHAR(32)",
-        "ALTER TABLE orders ADD COLUMN telegram_chat_id VARCHAR(64)",
-        "ALTER TABLE orders ADD COLUMN batch_code VARCHAR(64)",
-        "ALTER TABLE orders ADD COLUMN ip_address VARCHAR(64)",
-        "CREATE INDEX IF NOT EXISTS ix_orders_batch_code ON orders (batch_code)",
-        (
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key "
-            "ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL"
-        ),
-        "ALTER TABLE refund_vouchers ADD COLUMN order_code VARCHAR(32)",
-        "ALTER TABLE refund_vouchers ADD COLUMN bound_target VARCHAR(128)",
-        "ALTER TABLE refund_vouchers ADD COLUMN used_order_code VARCHAR(32)",
-        "ALTER TABLE refund_vouchers ADD COLUMN note TEXT",
-        "ALTER TABLE refund_vouchers ADD COLUMN initial_amount INTEGER",
-        "ALTER TABLE refund_vouchers ADD COLUMN remaining_amount INTEGER",
-        "ALTER TABLE refund_vouchers ADD COLUMN used_amount INTEGER DEFAULT 0",
-        "ALTER TABLE refund_vouchers ADD COLUMN usage_history TEXT",
-        "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_maintenance BOOLEAN DEFAULT 0",
-        "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_status VARCHAR(32) DEFAULT 'UNKNOWN'",
-        "CREATE INDEX IF NOT EXISTS ix_refund_vouchers_order_code ON refund_vouchers (order_code)",
-    ]
-    with engine.connect() as conn:
-        for sql in migrations:
-            _safe_migrate_sql(conn, sql)
+def init_db(force: bool = False):
+    """
+    Cold-start-safe DB initialization.
+    - Guarded by process-level _DB_INITIALIZED + threading.Lock().
+    - On PostgreSQL, acquires non-blocking pg_try_advisory_lock(882062026) on a dedicated
+      connection so concurrent Vercel Serverless cold starts NEVER race on create_all().
+    - Gracefully catches 42P07 / 23505 (already exists / pg_type_typname_nsp_index).
+    """
+    global _DB_INITIALIZED
+    if _DB_INITIALIZED and not force:
+        return
 
-    # Initialize default services if not present
-    db = SessionLocal()
-    try:
-        defaults = [
-            ("chungsuc", True, "OPERATIONAL", "Sự kiện Chung Sức hoạt động 24/7"),
-            ("hotlike", True, "OPERATIONAL", "Hệ thống Tăng Hot Liên Quân hoạt động 24/7"),
-            ("locket", True, "OPERATIONAL", "Kích hoạt Locket Gold giữ vĩnh viễn"),
-            ("mxh", True, "OPERATIONAL", "Hệ thống tăng tương tác MXH tự động"),
-            ("premium", False, "MAINTENANCE", "Chợ Premium tạm đóng để cập nhật bảng giá mới"),
+    with _DB_INIT_LOCK:
+        if _DB_INITIALIZED and not force:
+            return
+
+        is_postgres = engine.dialect.name in ("postgresql", "postgres")
+        migrations = [
+            "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
+            "ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0",
+            "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",
+            "ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(64)",
+            "ALTER TABLE orders ADD COLUMN expires_at TIMESTAMP",
+            "ALTER TABLE orders ADD COLUMN cancel_reason TEXT",
+            "ALTER TABLE orders ADD COLUMN updated_at TIMESTAMP",
+            "ALTER TABLE orders ADD COLUMN cost_amount INTEGER DEFAULT 0",
+            "ALTER TABLE orders ADD COLUMN discount_pct INTEGER DEFAULT 0",
+            "ALTER TABLE orders ADD COLUMN vip_tier VARCHAR(32)",
+            "ALTER TABLE orders ADD COLUMN telegram_chat_id VARCHAR(64)",
+            "ALTER TABLE orders ADD COLUMN batch_code VARCHAR(64)",
+            "ALTER TABLE orders ADD COLUMN ip_address VARCHAR(64)",
+            "CREATE INDEX IF NOT EXISTS ix_orders_batch_code ON orders (batch_code)",
+            (
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key "
+                "ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL"
+            ),
+            "ALTER TABLE refund_vouchers ADD COLUMN order_code VARCHAR(32)",
+            "ALTER TABLE refund_vouchers ADD COLUMN bound_target VARCHAR(128)",
+            "ALTER TABLE refund_vouchers ADD COLUMN used_order_code VARCHAR(32)",
+            "ALTER TABLE refund_vouchers ADD COLUMN note TEXT",
+            "ALTER TABLE refund_vouchers ADD COLUMN initial_amount INTEGER",
+            "ALTER TABLE refund_vouchers ADD COLUMN remaining_amount INTEGER",
+            "ALTER TABLE refund_vouchers ADD COLUMN used_amount INTEGER DEFAULT 0",
+            "ALTER TABLE refund_vouchers ADD COLUMN usage_history TEXT",
+            "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_maintenance BOOLEAN DEFAULT 0",
+            "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_status VARCHAR(32) DEFAULT 'UNKNOWN'",
+            "CREATE INDEX IF NOT EXISTS ix_refund_vouchers_order_code ON refund_vouchers (order_code)",
         ]
-        for key, active, state, msg in defaults:
-            cfg = db.query(ServiceConfig).filter_by(service_key=key).first()
-            if not cfg:
-                db.add(ServiceConfig(
-                    service_key=key,
-                    is_active=active,
-                    status_state=state,
-                    maintenance_msg=msg
-                ))
-        
-        # Seed danh sách giao dịch đã xử lý vào database
-        for tid in KNOWN_PROCESSED_TRANSACTIONS:
-            existing_pt = db.query(ProcessedTransaction.transaction_id).filter_by(transaction_id=tid).first()
-            if not existing_pt:
-                db.add(ProcessedTransaction(
-                    transaction_id=tid,
-                    amount=30000,
-                    description="Seed giao dịch đã xử lý",
-                    bank_name="BVBank - ZaloPay"
-                ))
-        db.commit()
 
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        print(f"[init_db Error] {e}")
-    finally:
-        db.close()
+        should_run_seed = True
+        conn = None
+        got_pg_lock = False
+        try:
+            conn = engine.connect()
+            if is_postgres:
+                try:
+                    got_pg_lock = bool(
+                        conn.execute(
+                            text(f"SELECT pg_try_advisory_lock({_PG_INIT_ADVISORY_LOCK_KEY})")
+                        ).scalar()
+                    )
+                    conn.commit()
+                except Exception as lock_exc:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+                    _db_logger.debug("[init_db] pg_try_advisory_lock fallback: %s", lock_exc)
+                    got_pg_lock = False
+
+                if not got_pg_lock:
+                    # Another serverless container currently holds the init lock and is running DDL.
+                    _DB_INITIALIZED = True
+                    return
+
+            try:
+                Base.metadata.create_all(bind=conn, checkfirst=True)
+                conn.commit()
+            except (ProgrammingError, IntegrityError, OperationalError) as ddl_exc:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                if _is_concurrent_ddl_error(ddl_exc):
+                    _db_logger.debug("[init_db] Benign concurrent DDL race ignored: %s", ddl_exc)
+                else:
+                    raise
+
+            for sql in migrations:
+                _safe_migrate_sql(conn, sql, is_postgres=is_postgres)
+        except (ProgrammingError, IntegrityError, OperationalError) as exc:
+            if conn is not None:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            if _is_concurrent_ddl_error(exc):
+                _db_logger.debug("[init_db] Concurrent cold-start schema error handled gracefully: %s", exc)
+                _DB_INITIALIZED = True
+                return
+            raise
+        finally:
+            if conn is not None:
+                if is_postgres and got_pg_lock:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+                    try:
+                        conn.execute(
+                            text(f"SELECT pg_advisory_unlock({_PG_INIT_ADVISORY_LOCK_KEY})")
+                        )
+                        conn.commit()
+                    except Exception:
+                        pass
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+        if should_run_seed:
+            db = SessionLocal()
+            try:
+                defaults = [
+                    ("chungsuc", True, "OPERATIONAL", "Sự kiện Chung Sức hoạt động 24/7"),
+                    ("hotlike", True, "OPERATIONAL", "Hệ thống Tăng Hot Liên Quân hoạt động 24/7"),
+                    ("locket", True, "OPERATIONAL", "Kích hoạt Locket Gold giữ vĩnh viễn"),
+                    ("mxh", True, "OPERATIONAL", "Hệ thống tăng tương tác MXH tự động"),
+                    ("premium", False, "MAINTENANCE", "Chợ Premium tạm đóng để cập nhật bảng giá mới"),
+                ]
+                for key, active, state, msg in defaults:
+                    cfg = db.query(ServiceConfig).filter_by(service_key=key).first()
+                    if not cfg:
+                        db.add(ServiceConfig(
+                            service_key=key,
+                            is_active=active,
+                            status_state=state,
+                            maintenance_msg=msg
+                        ))
+
+                # Seed danh sách giao dịch đã xử lý vào database
+                for tid in KNOWN_PROCESSED_TRANSACTIONS:
+                    existing_pt = db.query(ProcessedTransaction.transaction_id).filter_by(transaction_id=tid).first()
+                    if not existing_pt:
+                        db.add(ProcessedTransaction(
+                            transaction_id=tid,
+                            amount=30000,
+                            description="Seed giao dịch đã xử lý",
+                            bank_name="BVBank - ZaloPay"
+                        ))
+                db.commit()
+            except (IntegrityError, ProgrammingError, OperationalError) as e:
+                db.rollback()
+                if not _is_concurrent_ddl_error(e):
+                    print(f"[init_db Seed Warning] {e}")
+            except Exception as e:
+                db.rollback()
+                print(f"[init_db Error] {e}")
+            finally:
+                db.close()
+
+        _DB_INITIALIZED = True
+
+
+def try_acquire_global_bank_scan_slot(
+    cooldown_seconds: float = GLOBAL_BANK_SCAN_COOLDOWN_SECONDS,
+    force: bool = False,
+) -> bool:
+    """
+    Global cross-container Bank Scan Cooldown gate (default 12s).
+    - Layer 1: O(1) in-process monotonic timestamp check (< 0.1ms).
+    - Layer 2: Shared `app_config` timestamp (`global_last_bank_scan_ts`) so concurrent
+      Vercel Serverless containers never hammer upstream bank API on every poll.
+    """
+    global _last_global_bank_scan_mono
+    cd = max(1.0, float(cooldown_seconds or GLOBAL_BANK_SCAN_COOLDOWN_SECONDS))
+    now_mono = time.monotonic()
+    now_unix = time.time()
+
+    with _global_bank_scan_lock:
+        if not force and _last_global_bank_scan_mono > 0.0 and (now_mono - _last_global_bank_scan_mono) < cd:
+            return False
+
+        db = SessionLocal()
+        try:
+            row = db.get(AppConfig, _GLOBAL_BANK_SCAN_KEY)
+            last_unix = 0.0
+            if row and row.value:
+                try:
+                    last_unix = float(str(row.value).strip())
+                except (TypeError, ValueError):
+                    last_unix = 0.0
+
+            if not force and last_unix > 0.0 and (now_unix - last_unix) < cd:
+                remaining = cd - (now_unix - last_unix)
+                _last_global_bank_scan_mono = max(_last_global_bank_scan_mono, now_mono - (cd - remaining))
+                return False
+
+            if row is None:
+                db.add(AppConfig(key=_GLOBAL_BANK_SCAN_KEY, value=f"{now_unix:.3f}", updated_at=now_gmt7()))
+            else:
+                row.value = f"{now_unix:.3f}"
+                row.updated_at = now_gmt7()
+            db.commit()
+            _last_global_bank_scan_mono = now_mono
+            return True
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            if not force and _last_global_bank_scan_mono > 0.0 and (now_mono - _last_global_bank_scan_mono) < cd:
+                return False
+            _last_global_bank_scan_mono = now_mono
+            return True
+        finally:
+            db.close()
+
+
+def reset_global_bank_scan_cooldown(clear_db: bool = False):
+    """Reset in-process (and optionally persisted DB) bank scan cooldown timestamp."""
+    global _last_global_bank_scan_mono
+    with _global_bank_scan_lock:
+        _last_global_bank_scan_mono = 0.0
+        if clear_db:
+            db = SessionLocal()
+            try:
+                row = db.get(AppConfig, _GLOBAL_BANK_SCAN_KEY)
+                if row is not None:
+                    db.delete(row)
+                    db.commit()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+            finally:
+                db.close()
 
 # Migration helper: Synchronize orders from orders.json into DB
 def migrate_legacy_json_to_db():
@@ -2261,6 +2473,7 @@ def _finalize_profit_bucket(bucket: dict) -> dict:
         "gross_revenue_formatted": format_currency_vnd(gross_rev),
         "cost_formatted": format_currency_vnd(cost),
         "profit_formatted": format_currency_vnd(net_profit),
+        "top_service_key": top_svc,
         "by_service": svc_out,
     }
 

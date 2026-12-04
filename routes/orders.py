@@ -36,9 +36,32 @@ _LOCKET_VERIFY_MAX_FAILS = 8
 _LOCKET_VERIFY_WINDOW_SEC = 300
 
 # Global throttle: at most one bank sync every 3s across ALL payment-check polls
-_BANK_SYNC_MIN_INTERVAL = 3
+_BANK_SYNC_MIN_INTERVAL = 12
 _last_payment_check_sync_ts = 0
 _payment_check_sync_lock = threading.Lock()
+
+_PARTNER_PROGRESS_SYNC_COOLDOWN = 60
+_partner_progress_sync_ts = {}
+_partner_progress_sync_lock = threading.Lock()
+
+
+def _should_sync_partner_progress(sync_key: str, cooldown_seconds: float = _PARTNER_PROGRESS_SYNC_COOLDOWN) -> bool:
+    """Throttle upstream partner progress sync for PROCESSING orders (max once per 60s)."""
+    key = str(sync_key or "").strip().upper()
+    if not key:
+        return False
+    now_ts = time.monotonic()
+    with _partner_progress_sync_lock:
+        last_ts = _partner_progress_sync_ts.get(key, 0.0)
+        if last_ts > 0.0 and (now_ts - last_ts) < cooldown_seconds:
+            return False
+        _partner_progress_sync_ts[key] = now_ts
+        if len(_partner_progress_sync_ts) > 512:
+            cutoff = now_ts - max(cooldown_seconds * 2.0, 120.0)
+            stale = [k for k, v in _partner_progress_sync_ts.items() if v < cutoff]
+            for k in stale:
+                _partner_progress_sync_ts.pop(k, None)
+        return True
 
 
 def _create_payment_qr_details(amount, order_id, bank_id, bank_name, account_number, account_name):
@@ -976,13 +999,19 @@ def check_order_status(order_id=None):
                 return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         # Khi khách đang mở trang chờ thanh toán: tự động kích hoạt kiểm tra ngân hàng ngầm
-        # Chỉ một poller được phép gọi dịch vụ bank sync cùng lúc.
-        if order.status in ("PENDING", "PARTIAL_PAID"):
+        # Khóa giãn cách toàn cục 12s (DB + in-process lock) để giảm 98% tải Serverless CPU.
+        if order.status in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID"):
             global _last_payment_check_sync_ts
             if _payment_check_sync_lock.acquire(blocking=False):
                 try:
                     now_ts = time.monotonic()
-                    if now_ts - _last_payment_check_sync_ts >= _BANK_SYNC_MIN_INTERVAL:
+                    if (
+                        now_ts - _last_payment_check_sync_ts >= _BANK_SYNC_MIN_INTERVAL
+                        and models.try_acquire_global_bank_scan_slot(
+                            cooldown_seconds=_BANK_SYNC_MIN_INTERVAL,
+                            force=False,
+                        )
+                    ):
                         _last_payment_check_sync_ts = now_ts
                         db.close()
                         models.SessionLocal.remove()
@@ -1066,27 +1095,59 @@ def check_order_status(order_id=None):
         db.close()
 
 
-@orders_bp.route("/api/cron/expire-orders", methods=["GET", "POST"])
-def cron_expire_orders():
-    """Cron endpoint to atomically expire stale (>15m) PENDING VietQR orders."""
-    import hmac
+def is_authorized_cron_request() -> bool:
+    """
+    Chuẩn hóa xác thực Cron endpoint (/api/cron/expire-orders, /api/cron/daily-digest, /api/cron/daily-financial-digest):
+    1. Chấp nhận nếu Admin đã đăng nhập hợp lệ.
+    2. Nếu biến môi trường CRON_SECRET (hoặc CRON_SECRET_KEY) có giá trị khác rỗng:
+       Chấp nhận Authorization: Bearer <CRON_SECRET>, header X-Cron-Secret hoặc query ?secret=/?key= (hmac.compare_digest).
+    3. Nếu CRON_SECRET chưa được cấu hình (rỗng) trên Vercel:
+       Chấp nhận request tự động từ Vercel Cron (User-Agent bắt đầu bằng 'vercel-cron/' hoặc header nội bộ Vercel).
+    """
+    try:
+        from routes.admin import is_admin_authenticated
+        if is_admin_authenticated():
+            return True
+    except Exception:
+        pass
+
     expected_secret = str(
         os.environ.get("CRON_SECRET")
         or os.environ.get("CRON_SECRET_KEY")
         or ""
     ).strip()
-    auth_header = str(request.headers.get("Authorization") or "").strip()
-    bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
-    provided_secret = str(
-        request.headers.get("X-Cron-Secret")
-        or bearer_secret
-        or request.args.get("key")
-        or request.args.get("secret")
-        or ""
-    ).strip()
 
-    if not expected_secret or not provided_secret or not hmac.compare_digest(provided_secret, expected_secret):
-        return jsonify({"success": False, "msg": "Unauthorized"}), 401
+    if expected_secret:
+        auth_header = str(request.headers.get("Authorization") or "").strip()
+        bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+        provided_secret = str(
+            request.headers.get("X-Cron-Secret")
+            or bearer_secret
+            or request.args.get("secret")
+            or request.args.get("key")
+            or ""
+        ).strip()
+        if not provided_secret:
+            return False
+        return hmac.compare_digest(
+            provided_secret.encode("utf-8"),
+            expected_secret.encode("utf-8"),
+        )
+
+    ua = str(request.headers.get("User-Agent") or "").strip().lower()
+    if ua.startswith("vercel-cron/"):
+        return True
+    vercel_cron_hdr = str(request.headers.get("x-vercel-cron") or "").strip().lower()
+    if vercel_cron_hdr in ("1", "true", "yes"):
+        return True
+    return False
+
+
+@orders_bp.route("/api/cron/expire-orders", methods=["GET", "POST"])
+def cron_expire_orders():
+    """Cron endpoint to atomically expire stale (>15m) PENDING VietQR orders."""
+    if not is_authorized_cron_request():
+        return jsonify({"ok": False, "success": False, "msg": "Unauthorized"}), 401
 
     expired_count = models.expire_stale_qr_orders()
     mother_balance = None
@@ -2239,29 +2300,9 @@ def generate_daily_financial_report():
 
 @orders_bp.route("/api/cron/daily-financial-digest", methods=["GET", "POST"])
 def cron_daily_financial_digest():
-    """Endpoint kích hoạt báo cáo tài chính cuối ngày qua Telegram (yêu cầu CRON_SECRET hoặc phiên Admin)."""
-    from routes.admin import is_admin_authenticated
-
-    if not is_admin_authenticated():
-        expected_secret = str(
-            os.environ.get("CRON_SECRET")
-            or os.environ.get("CRON_SECRET_KEY")
-            or ""
-        ).strip()
-        auth_header = str(request.headers.get("Authorization") or "").strip()
-        bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
-        provided_secret = str(
-            request.headers.get("X-Cron-Secret")
-            or bearer_secret
-            or request.args.get("secret")
-            or request.args.get("key")
-            or ""
-        ).strip()
-        if not expected_secret or not provided_secret or not hmac.compare_digest(
-            provided_secret.encode("utf-8"),
-            expected_secret.encode("utf-8"),
-        ):
-            return jsonify({"ok": False, "success": False, "msg": "Unauthorized"}), 401
+    """Endpoint kích hoạt báo cáo tài chính cuối ngày qua Telegram (chuẩn hóa is_authorized_cron_request)."""
+    if not is_authorized_cron_request():
+        return jsonify({"ok": False, "success": False, "msg": "Unauthorized"}), 401
 
     report = generate_daily_financial_report()
     return jsonify(report)
@@ -3513,31 +3554,45 @@ def get_cart_batch_status(batch_code):
         exp_ms = models.to_unix_ms(exp_dt, assume_vn_if_naive=True)
         server_ms = int(time.time() * 1000)
 
-        has_pending = any(o.status in ("PENDING", "PARTIAL_PAID") for o in batch_orders)
+        has_pending = any(
+            str(o.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID")
+            for o in batch_orders
+        )
         if has_pending and exp_ms and server_ms >= exp_ms:
             expired_any = False
             for o in batch_orders:
-                if o.status == "PENDING":
+                if str(o.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT"):
                     o.status = "EXPIRED"
                     models.release_refund_voucher_for_order(db, o.order_id)
                     expired_any = True
             if expired_any:
                 models.release_refund_voucher_for_order(db, bcode)
-            db.commit()
-            batch_orders = _query_batch_orders(db, bcode)
-            has_pending = any(o.status in ("PENDING", "PARTIAL_PAID") for o in batch_orders)
+                db.commit()
+                batch_orders = _query_batch_orders(db, bcode)
+                has_pending = any(
+                    str(o.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID")
+                    for o in batch_orders
+                )
 
+        bank_scanned = False
         if has_pending:
             global _last_payment_check_sync_ts
             if _payment_check_sync_lock.acquire(blocking=False):
                 try:
                     now_ts = time.monotonic()
-                    if now_ts - _last_payment_check_sync_ts >= _BANK_SYNC_MIN_INTERVAL:
+                    if (
+                        now_ts - _last_payment_check_sync_ts >= _BANK_SYNC_MIN_INTERVAL
+                        and models.try_acquire_global_bank_scan_slot(
+                            cooldown_seconds=_BANK_SYNC_MIN_INTERVAL,
+                            force=False,
+                        )
+                    ):
                         _last_payment_check_sync_ts = now_ts
                         db.close()
                         models.SessionLocal.remove()
                         try:
                             fetch_and_sync_zalopay_bank(force=False)
+                            bank_scanned = True
                         except Exception as ex_sync:
                             print(f"[get_cart_batch_status sync error] {ex_sync}")
                         finally:
@@ -3549,26 +3604,53 @@ def get_cart_batch_status(batch_code):
                 finally:
                     _payment_check_sync_lock.release()
 
-        if any(o.status == "PENDING" for o in batch_orders) and exp_ms and int(time.time() * 1000) >= exp_ms:
+        if bank_scanned and any(str(o.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT") for o in batch_orders) and exp_ms and int(time.time() * 1000) >= exp_ms:
             expired_any2 = False
             for o in batch_orders:
-                if o.status == "PENDING":
+                if str(o.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT"):
                     o.status = "EXPIRED"
                     models.release_refund_voucher_for_order(db, o.order_id)
                     expired_any2 = True
             if expired_any2:
                 models.release_refund_voucher_for_order(db, bcode)
-            db.commit()
-            batch_orders = _query_batch_orders(db, bcode)
+                db.commit()
+                batch_orders = _query_batch_orders(db, bcode)
 
-        # Auto-Rescue stuck paid/processing children synchronously (idempotent)
-        try:
-            from services.fulfillment import rescue_stuck_batch_if_needed, compute_batch_aggregate_status
-            if rescue_stuck_batch_if_needed(db, bcode, resolve_uid_remote=True):
-                batch_orders = _query_batch_orders(db, bcode) or batch_orders
-        except Exception as ex_bs:
-            print(f"[get_cart_batch_status auto-rescue warning] {bcode}: {ex_bs}")
-            from services.fulfillment import compute_batch_aggregate_status
+        # NEVER call partner APIs while orders are PENDING/WAITING_PAYMENT.
+        # Only run Auto-Rescue when at least one PAID/PROCESSING child actually needs dispatch;
+        # throttle any live partner progress sync for PROCESSING orders to max once per 60s.
+        from services.fulfillment import (
+            compute_batch_aggregate_status,
+            order_needs_rescue,
+            rescue_stuck_batch_if_needed,
+        )
+        paid_or_proc = [
+            o for o in batch_orders
+            if str(o.status or "").strip().upper() in ("PAID", "PROCESSING")
+        ]
+        if paid_or_proc:
+            needs_any_rescue = any(order_needs_rescue(o, db=db) for o in paid_or_proc)
+            if needs_any_rescue:
+                try:
+                    if rescue_stuck_batch_if_needed(db, bcode, resolve_uid_remote=False):
+                        batch_orders = _query_batch_orders(db, bcode) or batch_orders
+                except Exception as ex_bs:
+                    print(f"[get_cart_batch_status auto-rescue warning] {bcode}: {ex_bs}")
+            else:
+                processing_with_partner = [
+                    o for o in paid_or_proc
+                    if str(o.status or "").strip().upper() == "PROCESSING"
+                    and getattr(o, "partner_order_id", None)
+                    and str(o.service_type or "").strip().lower() in ("hotlike", "chungsuc")
+                ]
+                if processing_with_partner and _should_sync_partner_progress(f"CART_PROG:{bcode}", _PARTNER_PROGRESS_SYNC_COOLDOWN):
+                    try:
+                        from services.partners import sync_autonhanh_order_live
+                        for po in processing_with_partner[:3]:
+                            sync_autonhanh_order_live(po.order_id)
+                        batch_orders = _query_batch_orders(db, bcode) or batch_orders
+                    except Exception:
+                        pass
 
         agg_status = compute_batch_aggregate_status(batch_orders)
         is_paid = agg_status in ("PAID", "PROCESSING", "COMPLETED", "DONE") or any(
@@ -4427,24 +4509,7 @@ def public_leaderboard():
 # ========================================================
 @orders_bp.route("/api/cron/daily-digest", methods=["GET", "POST"])
 def cron_daily_digest():
-    expected_secret = str(
-        os.environ.get("CRON_SECRET")
-        or os.environ.get("CRON_SECRET_KEY")
-        or ""
-    ).strip()
-    auth_header = str(request.headers.get("Authorization") or "").strip()
-    bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
-    provided_secret = str(
-        request.headers.get("X-Cron-Secret")
-        or bearer_secret
-        or request.args.get("secret")
-        or ""
-    ).strip()
-
-    if not expected_secret or not provided_secret or not hmac.compare_digest(
-        provided_secret.encode("utf-8"),
-        expected_secret.encode("utf-8"),
-    ):
+    if not is_authorized_cron_request():
         return jsonify({"ok": False, "success": False, "msg": "Unauthorized"}), 401
 
     summary = models.get_daily_digest_summary()

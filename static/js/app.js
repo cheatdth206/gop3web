@@ -3491,7 +3491,7 @@ function scheduleNextPaymentPoll(orderId) {
   }
 
   const elapsed = Date.now() - gPaymentPollingStartedAt;
-  const interval = elapsed < 30000 ? 4000 : (elapsed < 120000 ? 8000 : 12000);
+  const interval = elapsed < 30000 ? 5000 : 10000;
   if (interval !== gLastPayPollInterval) {
     gLastPayPollInterval = interval;
     const el = document.getElementById("payPollHint");

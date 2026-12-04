@@ -55,7 +55,11 @@ def get_telegram_config():
     return str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip(), tg.get("chat_id")
 
 
-def get_telegram_bot_username():
+def get_telegram_bot_username(allow_remote: bool = True):
+    env_username = str(os.getenv("TELEGRAM_BOT_USERNAME") or "").strip().lstrip("@")
+    if env_username:
+        return env_username
+
     token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     if not token:
         return ""
@@ -64,6 +68,8 @@ def get_telegram_bot_username():
     with _bot_username_lock:
         if _bot_username_cache["token"] == token and now < _bot_username_cache["expires_at"]:
             return _bot_username_cache["username"]
+        if not allow_remote:
+            return _bot_username_cache["username"] if _bot_username_cache["token"] == token else ""
 
         username = ""
         try:

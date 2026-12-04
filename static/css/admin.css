@@ -4497,3 +4497,44 @@ textarea.admin-input {
   20%, 60% { transform: translateX(-6px); }
   40%, 80% { transform: translateX(6px); }
 }
+
+
+/* ==========================================================================
+   1-CLICK APPROVE CART BATCH CHIP
+   ========================================================================== */
+.cart-batch-chip-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.btn-approve-cart-chip {
+  cursor: pointer;
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--admin-emerald, #059669);
+  font-weight: 700;
+  font-size: 0.72rem;
+  padding: 3px 8px;
+  border-radius: 999px;
+  transition: transform 0.14s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.btn-approve-cart-chip:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.24);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.22);
+}
+
+.btn-approve-cart-chip:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+[data-theme="dark"] .btn-approve-cart-chip {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.45);
+}

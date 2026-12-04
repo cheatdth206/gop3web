@@ -681,7 +681,7 @@ def _action_retry_pending_partner_orders(partner: str = "autonhanh") -> tuple[bo
     lines = [
         f"🚀 <b>KẾT QUẢ ĐẨY BÙ ĐƠN CHỜ VỐN ({_esc(partner_title)})</b>",
         f"• Tổng đơn quét: <b>{len(candidates)}</b>",
-        f"• Thành công: <b>{len(succeeded)}</b>" + (f" ({', '.join(succeeded[:8])})" if succeeded else ""),
+        f"• Thành công: <b>{len(succeeded)}</b>" + (f" ({', '.join(succeeded[:8])}" + (f" +{len(succeeded) - 8} đơn khác" if len(succeeded) > 8 else "") + ")" if succeeded else ""),
         f"• Còn lỗi: <b>{len(failed)}</b>",
     ]
     for fid, ferr in failed[:5]:

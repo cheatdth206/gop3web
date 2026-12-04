@@ -20,7 +20,7 @@ LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/ma
 _last_bank_fetch = 0
 _rate_limit_until = 0
 _bank_fetch_lock = threading.Lock()
-_BANK_FETCH_MIN_INTERVAL = 3
+_BANK_FETCH_MIN_INTERVAL = 12
 
 # ==============================================================================
 # TẦNG 1 (4-TIER IDEMPOTENCY LOCK): TẬP HỢP GIAO DỊCH ĐÃ XỬ LÝ VĨNH CỬU
@@ -658,7 +658,7 @@ def fetch_and_sync_zalopay_bank(force=False):
             return {"status": "rate_limited", "wait_seconds": int(_rate_limit_until - now)}
 
         if not force and now - _last_bank_fetch < _BANK_FETCH_MIN_INTERVAL:
-            return {"status": "skipped", "msg": "Cooldown 3s active"}
+            return {"status": "skipped", "msg": f"Cooldown {int(_BANK_FETCH_MIN_INTERVAL)}s active"}
 
         cfg = config_manager.load_config()
         pay_cfg = cfg.get("payment", {})

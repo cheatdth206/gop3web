@@ -16,7 +16,7 @@ from datetime import datetime
 from urllib.parse import urlparse
 from config_manager import config_manager
 from services.telegram_bot import send_telegram_msg
-from utils import clean_locket_username, extract_invite_code, now_gmt7
+from utils import clean_locket_username, extract_invite_code, format_currency_vnd, now_gmt7
 import models
 
 logger = logging.getLogger(__name__)
@@ -25,10 +25,34 @@ LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/ma
 
 AUTONHANH_API_BASE = "https://autonhanh.com/api"
 AUTONHANH_BATCH_TIMEOUT = (5, 25)
+AUTONHANH_STATUS_TIMEOUT = (2.5, 4.0)
 DEFAULT_AUTONHANH_API_TOKEN = os.environ.get("AUTONHANH_API_TOKEN", "")
-AUTONANH_SERVICE_STATUS_TTL = 60
+AUTONANH_SERVICE_STATUS_TTL = 180
 _autonanh_service_status_cache = {}
 _autonanh_service_status_lock = threading.Lock()
+
+
+def get_cached_autonanh_service_status(service_code="FOLLOWHOT"):
+    """Zero-network read of the latest in-memory cached AutoNhanh service status."""
+    code = str(service_code or "").strip()
+    if not code:
+        return None
+    with _autonanh_service_status_lock:
+        cached = _autonanh_service_status_cache.get(code)
+        if cached and isinstance(cached.get("status"), dict):
+            return dict(cached["status"])
+    return None
+
+
+def _ensure_standard_status_headers(headers: dict) -> dict:
+    merged = dict(headers or {})
+    merged.setdefault(
+        "User-Agent",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    )
+    merged.setdefault("Accept", "application/json, text/html;q=0.9, */*;q=0.8")
+    merged.setdefault("Accept-Language", "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7")
+    return merged
 
 
 def _autonanh_http_error(endpoint, response):
@@ -579,12 +603,13 @@ def _fetch_hotlike_page_status(url, page_headers):
     try:
         page_resp = pooled_get(
             url,
-            headers=page_headers,
+            headers=_ensure_standard_status_headers(page_headers),
             requests_mod=requests,
-            timeout=8,
+            timeout=AUTONHANH_STATUS_TIMEOUT,
             allow_redirects=False,
         )
-    except requests.RequestException:
+    except requests.RequestException as exc:
+        logger.debug("Transient AutoNhanh page status fetch error (%s): %s", url, exc)
         return {"status": "unknown", "is_maintenance": None, "reason": ""}
 
     if page_resp.status_code in (301, 302, 303, 307, 308, 401, 403) or page_resp.status_code >= 400:
@@ -732,12 +757,20 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
         raise RuntimeError(f"Không thể kiểm tra trạng thái AutoNhanh: {auth_err}")
 
     url = f"{AUTONHANH_API_BASE}/services"
-    response = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-    if response.status_code == 401 and auth_mode in ("api_token", "bearer", "cookie"):
-        headers, _, auth_err = _autonanh_headers(an_cfg, force_login=True)
-        if not headers:
-            raise RuntimeError(f"Không thể xác thực AutoNhanh: {auth_err}")
-        response = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
+    req_headers = _ensure_standard_status_headers(headers)
+    try:
+        response = pooled_get(url, headers=req_headers, requests_mod=requests, timeout=AUTONHANH_STATUS_TIMEOUT)
+        if response.status_code == 401 and auth_mode in ("api_token", "bearer", "cookie"):
+            headers, _, auth_err = _autonanh_headers(an_cfg, force_login=True)
+            if not headers:
+                raise RuntimeError(f"Không thể xác thực AutoNhanh: {auth_err}")
+            req_headers = _ensure_standard_status_headers(headers)
+            response = pooled_get(url, headers=req_headers, requests_mod=requests, timeout=AUTONHANH_STATUS_TIMEOUT)
+    except requests.RequestException as net_exc:
+        logger.debug("AutoNhanh %s status network fallback (RemoteDisconnected/Timeout): %s", service_code, net_exc)
+        if cached and isinstance(cached.get("status"), dict):
+            return dict(cached["status"])
+        return _resolve_unknown_hotlike_status(service_code, cached)
     if response.status_code >= 400:
         raise RuntimeError(_autonanh_http_error(url, response))
 

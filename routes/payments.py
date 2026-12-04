@@ -197,7 +197,7 @@ def client_confirm_paid():
     client_ip = get_client_ip()
 
     try:
-        models.Base.metadata.create_all(bind=models.engine)
+        models.init_db()
     except Exception:
         pass
 

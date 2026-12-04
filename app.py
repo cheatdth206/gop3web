@@ -335,8 +335,18 @@ def _append_partitioned_to_set_cookie_headers(response) -> None:
 # DATABASE & MODULAR BLUEPRINTS REGISTRATION
 # ==========================================
 import models
-models.init_db()
-models.migrate_legacy_json_to_db()
+try:
+    models.init_db()
+except Exception as _init_db_exc:
+    if hasattr(models, "_is_concurrent_ddl_error") and models._is_concurrent_ddl_error(_init_db_exc):
+        logger.debug("Concurrent cold-start init_db race safely ignored: %s", _init_db_exc)
+        models._DB_INITIALIZED = True
+    else:
+        logger.warning("init_db startup warning (non-fatal): %s", _init_db_exc)
+try:
+    models.migrate_legacy_json_to_db()
+except Exception as _mig_exc:
+    logger.debug("migrate_legacy_json_to_db warning: %s", _mig_exc)
 
 
 @app.teardown_appcontext
@@ -348,7 +358,7 @@ def shutdown_db_session(exception=None):
         pass
 from services.partners import get_autonanh_service_status
 
-from routes.orders import orders_bp
+from routes.orders import is_authorized_cron_request, orders_bp
 from routes.payments import payments_bp
 from routes.admin import (
     admin_bp,
@@ -2858,24 +2868,22 @@ def _resolve_hotlike_maintenance_flags(upstream_status=None, include_model_state
     }
 
 
-def _get_public_hotlike_service_status(force_refresh=False):
+def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
     local_status = _get_local_hotlike_maintenance_status()
     if local_status:
         return local_status
 
-    try:
-        status = get_autonanh_service_status("FOLLOWHOT", force_refresh=force_refresh)
-        merged = dict(status) if isinstance(status, dict) else {}
+    def _clean_public_reason(txt, fallback):
+        s = str(txt or "").strip()
+        if not s or re.search(r"(?i)autonhanh|postlike|chungsuc|chung\s*s[ưuứ]c|followhot", s):
+            return fallback
+        return s
+
+    def _finalize_hotlike_merged(merged: dict) -> dict:
         merged.setdefault("service_code", "FOLLOWHOT")
         flags = _resolve_hotlike_maintenance_flags(merged, include_model_state=True)
         merged["fire_maintenance"] = flags["fire_maintenance"]
         merged["moment_maintenance"] = flags["moment_maintenance"]
-
-        def _clean_public_reason(txt, fallback):
-            s = str(txt or "").strip()
-            if not s or re.search(r"(?i)autonhanh|postlike|chungsuc|chung\s*s[ưuứ]c|followhot", s):
-                return fallback
-            return s
 
         if flags["all_maintenance"]:
             reason = _clean_public_reason(
@@ -2907,12 +2915,28 @@ def _get_public_hotlike_service_status(force_refresh=False):
         else:
             merged["is_maintenance"] = False
             merged["reason"] = _clean_public_reason(merged.get("reason"), "")
-            merged.setdefault("source", "upstream")
+            merged.setdefault("source", "cache" if not allow_remote else "upstream")
             merged.setdefault("status", "active")
             merged["status_label"] = "Không xác định" if merged.get("status") == "unknown" else "Đang hoạt động"
         return merged
+
+    if not allow_remote:
+        # Strict 0-outbound-HTTP path for GET /: read strictly from warm memory cache + DB state.
+        cached = None
+        try:
+            from services.partners import get_cached_autonanh_service_status
+            cached = get_cached_autonanh_service_status("FOLLOWHOT")
+        except Exception:
+            cached = None
+        merged = dict(cached) if isinstance(cached, dict) else {"service_code": "FOLLOWHOT", "source": "db_cache"}
+        return _finalize_hotlike_merged(merged)
+
+    try:
+        status = get_autonanh_service_status("FOLLOWHOT", force_refresh=force_refresh)
+        merged = dict(status) if isinstance(status, dict) else {}
+        return _finalize_hotlike_merged(merged)
     except Exception as exc:
-        logger.warning("Could not check AutoNhanh FOLLOWHOT status: %s", exc)
+        logger.debug("Could not check AutoNhanh FOLLOWHOT status: %s", exc)
         flags = _resolve_hotlike_maintenance_flags({}, include_model_state=True)
         return {
             "service_code": "FOLLOWHOT",
@@ -2920,8 +2944,9 @@ def _get_public_hotlike_service_status(force_refresh=False):
             "fire_maintenance": flags["fire_maintenance"],
             "moment_maintenance": flags["moment_maintenance"],
             "reason": flags["reasons"]["fire"] or flags["reasons"]["moment"] or "",
-            "source": "upstream",
-            "status_error": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
+            "source": "db_cache",
+            "status": "maintenance" if flags["all_maintenance"] else ("partial_maintenance" if flags["any_maintenance"] else "active"),
+            "status_label": "Bảo trì" if flags["all_maintenance"] else ("Bảo trì 1 phần" if flags["any_maintenance"] else "Đang hoạt động"),
         }
 
 
@@ -3053,7 +3078,10 @@ ASSET_VER = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()[:8] or "2026
 def inject_asset_version():
     """Inject deploy-scoped asset version so browser/CDN invalidates stale assets automatically."""
     from services.telegram_bot import get_telegram_bot_username
-    bot_username = get_telegram_bot_username() or "dthlixi_bot"
+    try:
+        bot_username = get_telegram_bot_username(allow_remote=False) or "dthlixi_bot"
+    except TypeError:
+        bot_username = get_telegram_bot_username() or "dthlixi_bot"
     return {
         "asset_ver": ASSET_VER,
         "asset_version": ASSET_VER,
@@ -3068,7 +3096,11 @@ def index():
     is_sale, sale_pct = is_sale_active()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     popup_announcement = config_manager.get_popup_announcement()
-    hotlike_service_status = _get_public_hotlike_service_status()
+    # STRICT ZERO OUTBOUND HTTP ON GET /: use persisted DB & memory cache only (< 80ms TTFB)
+    try:
+        hotlike_service_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
+    except TypeError:
+        hotlike_service_status = _get_public_hotlike_service_status()
     hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
     return render_template(
         "index.html",

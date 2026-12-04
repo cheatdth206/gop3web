@@ -499,8 +499,13 @@
       Math.round(Number(order.amount || 0)) + Math.round(Number(order.voucher_discount || 0)),
       Math.round(Number(order.amount || 0))
     );
+    const cartCanApprove = Boolean(cartId && !["COMPLETED", "DONE", "CANCELLED"].includes(st));
     const cartChipHtml = cartId
-      ? `<button type="button" class="admin-badge badge-purple cart-batch-chip" data-filter-cart="${escapeHtml(cartId)}" data-close-modal="adminOrderDetailModal" title="Lọc toàn bộ đơn trong giỏ #${escapeHtml(cartId)}"><i class="fa-solid fa-cart-shopping"></i> Giỏ #${escapeHtml(cartId)}</button>`
+      ? `<button type="button" class="admin-badge badge-purple cart-batch-chip" data-filter-cart="${escapeHtml(cartId)}" data-close-modal="adminOrderDetailModal" title="Lọc toàn bộ đơn trong giỏ #${escapeHtml(cartId)}"><i class="fa-solid fa-cart-shopping"></i> Giỏ #${escapeHtml(cartId)}</button>${
+          cartCanApprove
+            ? `<button type="button" class="admin-badge btn-approve-cart-chip" data-approve-cart="${escapeHtml(cartId)}" data-close-modal="adminOrderDetailModal" title="Duyệt &amp; đẩy toàn bộ món trong giỏ #${escapeHtml(cartId)} trong 1 request">⚡ Duyệt Cả Giỏ #${escapeHtml(cartId)}</button>`
+            : ""
+        }`
       : "";
     const lookupHref = `/?tab=lookup&q=${encodeURIComponent(cartId || oid)}`;
 
@@ -630,8 +635,17 @@
     if (!oid) return '<span class="text-dim">—</span>';
     const cartId = extractCartBatchId(oid, orderObj);
     const trackHref = `/?tab=lookup&q=${encodeURIComponent(cartId || oid)}`;
+    const ordSt = String((orderObj && orderObj.status) || "").trim().toUpperCase();
+    const canQuickApproveCart = Boolean(cartId && !["COMPLETED", "DONE", "CANCELLED"].includes(ordSt));
     const cartBadgeHtml = cartId
-      ? `<div><button type="button" class="admin-badge badge-purple cart-batch-chip" data-filter-cart="${escapeHtml(cartId)}" title="Bấm để lọc toàn bộ các món thuộc giỏ #${escapeHtml(cartId)}"><i class="fa-solid fa-cart-shopping"></i> Giỏ #${escapeHtml(cartId)}</button></div>`
+      ? `<div class="cart-batch-chip-row">
+           <button type="button" class="admin-badge badge-purple cart-batch-chip" data-filter-cart="${escapeHtml(cartId)}" title="Bấm để lọc toàn bộ các món thuộc giỏ #${escapeHtml(cartId)}"><i class="fa-solid fa-cart-shopping"></i> Giỏ #${escapeHtml(cartId)}</button>
+           ${
+             canQuickApproveCart
+               ? `<button type="button" class="admin-badge btn-approve-cart-chip" data-approve-cart="${escapeHtml(cartId)}" title="Duyệt &amp; đẩy toàn bộ các món thuộc giỏ #${escapeHtml(cartId)} chỉ bằng 1 cú nhấp">⚡ Duyệt Cả Giỏ #${escapeHtml(cartId)}</button>`
+               : ""
+           }
+         </div>`
       : "";
     return `
       <div class="order-code-chip">
@@ -1068,60 +1082,14 @@
     });
 
     try {
-      if (act === "approve" || act === "complete") {
-        let okCount = 0;
-        const failedItems = [];
-        setBulkProgress(0, `0/${orderIds.length}`);
-        for (let i = 0; i < orderIds.length; i++) {
-          const oid = orderIds[i];
-          try {
-            if (act === "approve") {
-              await adminFetch("/api/admin/order/approve", {
-                method: "POST",
-                body: JSON.stringify({ order_id: oid, order_code: oid }),
-              });
-            } else {
-              await adminFetch("/api/admin/order/update-status", {
-                method: "POST",
-                body: JSON.stringify({ order_id: oid, status: "COMPLETED" }),
-              });
-            }
-            okCount += 1;
-          } catch (itemErr) {
-            if (itemErr && itemErr.isAuthRedirect) throw itemErr;
-            failedItems.push(`${oid} (${itemErr?.message || "Lỗi"})`);
-          }
-          const pct = Math.round(((i + 1) * 100) / orderIds.length);
-          setBulkProgress(pct, `${pct}% (${i + 1}/${orderIds.length})`);
-        }
-        const label = act === "approve" ? "duyệt" : "hoàn tất";
-        const preview = failedItems.length > 5
-          ? `${failedItems.slice(0, 5).join(", ")} (+${failedItems.length - 5} đơn khác)`
-          : failedItems.join(", ");
-        const toastMsg = failedItems.length > 0
-          ? `Đã ${label} thành công ${okCount}/${orderIds.length} đơn, lỗi ${failedItems.length} đơn: ${preview}`
-          : `Đã ${label} thành công toàn bộ ${okCount} đơn hàng!`;
-        showToast(toastMsg, failedItems.length > 0 ? "warning" : "success");
-
-        clearBulkSelection();
-        refreshSidebarCounts({ force: true });
-        if (typeof ordersReloadCallback === "function") {
-          await ordersReloadCallback();
-        } else {
-          emitRefresh(`bulk-${act}`, { orderIds });
-        }
-        return true;
-      }
-
-      setBulkProgress(35, "Đang xử lý...");
-      const endpoint = act === "delete" ? "/api/admin/orders/bulk-delete" : "/api/admin/orders/bulk";
-      const bodyPayload =
-        act === "delete"
-          ? { order_codes: orderIds, order_ids: orderIds }
-          : { action: act, order_codes: orderIds };
-      const data = await adminFetch(endpoint, {
+      setBulkProgress(35, `Đang xử lý ${orderIds.length} đơn (1 request)...`);
+      const data = await adminFetch("/api/admin/orders/batch-action", {
         method: "POST",
-        body: JSON.stringify(bodyPayload),
+        body: JSON.stringify({
+          action: act,
+          order_ids: orderIds,
+          order_codes: orderIds,
+        }),
       });
       setBulkProgress(100, "100%");
 
@@ -1145,7 +1113,7 @@
         .map((item) => {
           if (typeof item === "string") return item;
           if (item && typeof item === "object") {
-            const id = item.order_id || item.id || item.code || "";
+            const id = item.order_id || item.order_code || item.id || item.code || "";
             const reason = item.error || item.msg || item.reason || "";
             return id ? (reason ? `${id} (${reason})` : id) : reason;
           }
@@ -1153,7 +1121,7 @@
         })
         .filter(Boolean);
 
-      const actionLabel = act === "delete" ? "xóa" : "đẩy";
+      const actionLabel = ({ delete: "xóa", approve: "duyệt", complete: "hoàn tất", push: "đẩy" }[act] || "xử lý");
       const totalFailed = failCount || failedItems.length;
       let toastMsg = `Đã ${actionLabel} thành công ${okCount} đơn, lỗi ${totalFailed} đơn.`;
       if (failedItems.length > 0) {
@@ -1721,6 +1689,48 @@
         e.preventDefault();
         const code = completeBtn.getAttribute("data-order-code");
         if (code && !completeBtn.disabled) markOrderComplete(code, completeBtn);
+        return;
+      }
+
+      const approveCartBtn = e.target.closest("[data-approve-cart]");
+      if (approveCartBtn) {
+        e.preventDefault();
+        const cartCode = String(approveCartBtn.getAttribute("data-approve-cart") || "").trim().toUpperCase();
+        const modalToClose = approveCartBtn.getAttribute("data-close-modal");
+        if (!cartCode || approveCartBtn.disabled) return;
+        if (!confirm(`Xác nhận DUYỆT & ĐẨY toàn bộ các món trong giỏ #${cartCode} chỉ bằng 1 yêu cầu?`)) {
+          return;
+        }
+        const origHtml = approveCartBtn.innerHTML;
+        approveCartBtn.disabled = true;
+        approveCartBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang duyệt cả giỏ...';
+        adminFetch("/api/admin/orders/batch-action", {
+          method: "POST",
+          body: JSON.stringify({ action: "approve", batch_code: cartCode }),
+        })
+          .then(async (data) => {
+            const okCnt = typeof data.success_count === "number" ? data.success_count : (Array.isArray(data.succeeded) ? data.succeeded.length : 0);
+            const failCnt = typeof data.failed_count === "number" ? data.failed_count : (Array.isArray(data.failed) ? data.failed.length : 0);
+            showToast(
+              data.msg || `Đã duyệt ${okCnt} đơn trong giỏ #${cartCode}${failCnt ? `, lỗi ${failCnt} đơn` : "!"}`,
+              failCnt > 0 ? "warning" : "success"
+            );
+            if (modalToClose) closeModal(modalToClose);
+            refreshSidebarCounts({ force: true });
+            if (typeof ordersReloadCallback === "function") {
+              await ordersReloadCallback();
+            } else {
+              emitRefresh("bulk-approve-cart", { batch_code: cartCode });
+            }
+          })
+          .catch((err) => {
+            if (err && err.isAuthRedirect) return;
+            showToast(err?.message || `Không thể duyệt giỏ #${cartCode}`, "error");
+          })
+          .finally(() => {
+            approveCartBtn.disabled = false;
+            approveCartBtn.innerHTML = origHtml;
+          });
         return;
       }
 

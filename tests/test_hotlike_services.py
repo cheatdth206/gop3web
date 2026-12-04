@@ -720,7 +720,7 @@ def test_hotlike_html_status_cache_unknown_preserves_state_and_no_leak(monkeypat
     ]
     calls = []
     partners._autonanh_service_status_cache.clear()
-    assert partners.AUTONANH_SERVICE_STATUS_TTL == 60
+    assert partners.AUTONANH_SERVICE_STATUS_TTL == 180
     monkeypatch.setenv("MOTHER_SITE_COOKIE", "sid=mother_env_cookie")
     monkeypatch.setenv("MOTHER_SITE_UA", "DTH-Test-UA/1.0")
     monkeypatch.setattr(
@@ -740,7 +740,7 @@ def test_hotlike_html_status_cache_unknown_preserves_state_and_no_leak(monkeypat
     assert first["is_maintenance"] is True
     assert mother_url not in first["reason"]
     assert "80 Xu" not in first["reason"]
-    assert calls[0][1]["timeout"] == 8
+    assert calls[0][1]["timeout"] == (2.5, 4.0)
     assert calls[0][1]["allow_redirects"] is False
     assert calls[0][1]["headers"]["Cookie"] == "sid=mother_env_cookie"
     assert calls[0][1]["headers"]["User-Agent"] == "DTH-Test-UA/1.0"

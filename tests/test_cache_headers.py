@@ -58,28 +58,65 @@ def test_static_assets_are_cached_and_apis_are_no_store():
         "/api/public/recent-history",
         "/api/public/config",
         "/api/announcement",
+        "/api/chungsuc/packages",
+        "/api/mxh/services",
+        "/api/premium/services",
     ):
         response = client.get(path)
         cc = response.headers["Cache-Control"]
-        assert "public" in cc and "s-maxage=60" in cc, path
+        assert "public" in cc and "s-maxage=30" in cc and "stale-while-revalidate=60" in cc, path
 
 
 def test_vercel_edge_caching_headers():
     vercel_config = json.loads((Path(__file__).resolve().parents[1] / "vercel.json").read_text(encoding="utf-8"))
-    
+
+    # Functions configuration
+    assert "functions" in vercel_config
+    assert "api/index.py" in vercel_config["functions"]
+    max_duration = vercel_config["functions"]["api/index.py"]["maxDuration"]
+    assert isinstance(max_duration, int) and not isinstance(max_duration, bool)
+    assert 1 <= max_duration <= 30
+
+    headers_list = vercel_config["headers"]
+    header_sources = [rule["source"] for rule in headers_list]
     headers_map = {
         rule["source"]: {h["key"].lower(): h["value"] for h in rule["headers"]}
-        for rule in vercel_config["headers"]
+        for rule in headers_list
     }
 
     assert "/static/(.*)" in headers_map
     assert headers_map["/static/(.*)"]["cache-control"] == STATIC_IMMUTABLE
 
-    assert "/api/(public/recent-history|public/config|announcement|packages|chungsuc/packages)" in headers_map
-    assert "s-maxage=60" in headers_map["/api/(public/recent-history|public/config|announcement|packages|chungsuc/packages)"]["cache-control"]
+    public_source = "/api/(public/recent-history|public/config|announcement|packages|chungsuc/packages|mxh/services|premium/services)"
+    assert public_source in headers_map
+    public_cc = headers_map[public_source]["cache-control"]
+    assert "s-maxage=30" in public_cc
+    assert "stale-while-revalidate=60" in public_cc
 
     assert "/api/(.*)" in headers_map
     assert "no-store" in headers_map["/api/(.*)"]["cache-control"]
+
+    assert "/api/admin/(.*)" in headers_map
+    assert "no-store" in headers_map["/api/admin/(.*)"]["cache-control"]
+
+    # Ordering: /api/(.*) before public override, /api/admin/(.*) after public override
+    assert header_sources.index("/api/(.*)") < header_sources.index(public_source)
+    assert header_sources.index(public_source) < header_sources.index("/api/admin/(.*)")
+
+    # Rewrites: /static/videos/* protected by Lambda, other /static/* excluded from catch-all
+    rewrites = vercel_config["rewrites"]
+    assert any(r["source"] == "/static/videos/(.*)" and r["destination"] == "/api/index.py" for r in rewrites)
+
+    catch_all = rewrites[-1]
+    assert catch_all["destination"] == "/api/index.py"
+    catch_all_pattern = re.compile(rf"^{catch_all['source']}$")
+    assert catch_all_pattern.match("/") is not None
+    assert catch_all_pattern.match("/api/packages") is not None
+    assert catch_all_pattern.match("/static/videos/sample.mp4") is not None
+    assert catch_all_pattern.match("/static/css/style.css") is None
+    assert catch_all_pattern.match("/static/js/app.js") is None
+    assert catch_all_pattern.match("/favicon.ico") is None
+    assert catch_all_pattern.match("/robots.txt") is None
 
 
 def test_admin_pages_version_static_ui_assets(monkeypatch):

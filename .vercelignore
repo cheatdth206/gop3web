@@ -1,30 +1,44 @@
 # Tests and test cache
 tests/
 .pytest_cache/
+screenshots/
+test_screenshots/
 
 # Python cache and compiled files
 __pycache__/
 *.py[cod]
 *$py.class
 
-# Version control & local agent files
+# Version control, IDE & local agent files
 .git/
 .github/
 .claude/
+.agents/
+.vscode/
+.idea/
 AGENTS.md
 GEMINI.md
+
+# Dependencies & dev requirements
+node_modules/
+requirements-dev.txt
 
 # Documentation and markdown
 *.md
 HUONG_DAN_*.md
 docs/
 
-# Local logs and temporary files
+# Local logs, backups and temporary files
+logs/
 *.log
 scratch/
+tmp/
 *.tmp
 *.bak
 *.swp
+backup/
+backups/
+*backup*/
 
 # Virtual environments & secrets
 .env
@@ -32,12 +46,12 @@ scratch/
 .venv/
 env/
 venv/
+tokens.txt
 
 # Local databases and runtime caches (ephemeral in Vercel /tmp)
 dth_services.db
-*.sqlite
-*.sqlite3
-*.sqlite3-journal
+*.db
+*.sqlite*
 bank_cache.json
 profile_cache.json
 tangtim_status_cache.json
@@ -49,7 +63,5 @@ deleted_orders.json
 *.bat
 
 # Sensitive local config & data
-*.pyc
 config.json
-*.db
 data/activation_logs.json

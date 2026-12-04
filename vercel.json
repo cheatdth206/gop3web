@@ -1,5 +1,10 @@
 {
   "version": 2,
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 25
+    }
+  },
   "headers": [
     {
       "source": "/static/(.*)",
@@ -29,16 +34,25 @@
       ]
     },
     {
-      "source": "/api/(public/recent-history|public/config|announcement|packages|chungsuc/packages)",
+      "source": "/api/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, s-maxage=60, stale-while-revalidate=300"
+          "value": "no-cache, no-store, must-revalidate"
         }
       ]
     },
     {
-      "source": "/api/(.*)",
+      "source": "/api/(public/recent-history|public/config|announcement|packages|chungsuc/packages|mxh/services|premium/services)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, s-maxage=30, stale-while-revalidate=60"
+        }
+      ]
+    },
+    {
+      "source": "/api/admin/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -61,6 +75,10 @@
       "destination": "/static/Locket_15s.sgmodule"
     },
     {
+      "source": "/static/videos/(.*)",
+      "destination": "/api/index.py"
+    },
+    {
       "source": "/static/(.*)",
       "destination": "/static/$1"
     },
@@ -69,7 +87,7 @@
       "destination": "/static/$1"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!static/(?!videos/)|favicon\\.ico|favicon\\.png|apple-touch-icon\\.png|manifest\\.json|robots\\.txt).*)",
       "destination": "/api/index.py"
     }
   ],

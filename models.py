@@ -405,6 +405,70 @@ class GiftLink(Base):
     claim_status = Column(String(32), default="WAITING_PAYMENT", nullable=False)
     claimed_target = Column(String(255), nullable=True)
     claimed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class CartBatch(Base):
+    __tablename__ = "cart_batches"
+
+    batch_code = Column(String(64), primary_key=True, index=True)
+    zalo = Column(String(64), nullable=True, index=True)
+    total_amount = Column(Integer, default=0, nullable=False)
+    amount_formatted = Column(String(64), nullable=True)
+    status = Column(String(32), default="PENDING", nullable=False, index=True)
+    qr_url = Column(Text, nullable=True)
+    bank_name = Column(String(128), nullable=True)
+    account_number = Column(String(64), nullable=True)
+    account_name = Column(String(128), nullable=True)
+    voucher_code = Column(String(32), nullable=True)
+    voucher_discount = Column(Integer, default=0, nullable=False)
+    voucher_initial_amount = Column(Integer, default=0, nullable=False)
+    voucher_remaining_after = Column(Integer, nullable=True)
+    item_count = Column(Integer, default=0, nullable=False)
+    items_json = Column(Text, nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+
+    def to_dict(self):
+        try:
+            items = json.loads(self.items_json) if self.items_json else []
+            if not isinstance(items, list):
+                items = []
+        except Exception:
+            items = []
+        exp_dt = self.expires_at or (self.created_at + timedelta(minutes=15) if self.created_at else None)
+        exp_ms = to_unix_ms(exp_dt, assume_vn_if_naive=True) if exp_dt else None
+        srv_ms = now_utc_ms()
+        return {
+            "batch_code": self.batch_code,
+            "order_id": self.batch_code,
+            "order_code": self.batch_code,
+            "content": self.batch_code,
+            "is_cart_batch": True,
+            "zalo": self.zalo or "",
+            "amount": int(self.total_amount or 0),
+            "total_amount": int(self.total_amount or 0),
+            "amount_formatted": self.amount_formatted or f"{int(self.total_amount or 0):,}đ",
+            "status": self.status or "PENDING",
+            "qr_url": self.qr_url or "",
+            "bank_name": self.bank_name or "",
+            "bank_number": self.account_number or "",
+            "account_number": self.account_number or "",
+            "bank_holder_name": self.account_name or "",
+            "account_name": self.account_name or "",
+            "voucher_code": self.voucher_code,
+            "voucher_discount": int(self.voucher_discount or 0),
+            "voucher_initial_amount": int(self.voucher_initial_amount or 0),
+            "voucher_remaining_after": self.voucher_remaining_after,
+            "item_count": int(self.item_count or len(items)),
+            "items": items,
+            "created_at": format_datetime_vn(self.created_at),
+            "paid_at": format_datetime_vn(self.paid_at),
+            "expires_at": format_datetime_vn(exp_dt),
+            "expires_at_ms": exp_ms,
+            "server_time": srv_ms,
+            "server_time_ms": srv_ms,
+        }
     created_at = Column(DateTime(timezone=True), default=now_gmt7)
 
 
@@ -744,6 +808,7 @@ def init_db():
     try:
         defaults = [
             ("chungsuc", True, "OPERATIONAL", "Sự kiện Chung Sức hoạt động 24/7"),
+            ("hotlike", True, "OPERATIONAL", "Hệ thống Tăng Hot Liên Quân hoạt động 24/7"),
             ("locket", True, "OPERATIONAL", "Kích hoạt Locket Gold giữ vĩnh viễn"),
             ("mxh", True, "OPERATIONAL", "Hệ thống tăng tương tác MXH tự động"),
             ("premium", False, "MAINTENANCE", "Chợ Premium tạm đóng để cập nhật bảng giá mới"),

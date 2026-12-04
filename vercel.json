@@ -43,11 +43,11 @@
       ]
     },
     {
-      "source": "/api/(public/recent-history|public/config|announcement|packages|chungsuc/packages|mxh/services|premium/services)",
+      "source": "/api/(public/recent-history|public/config|public/leaderboard|announcement|packages|chungsuc/packages|mxh/services|premium/services)",
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, s-maxage=30, stale-while-revalidate=60"
+          "value": "public, max-age=30, s-maxage=60, stale-while-revalidate=180"
         }
       ]
     },

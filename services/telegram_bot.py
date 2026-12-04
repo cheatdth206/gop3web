@@ -85,8 +85,8 @@ def get_telegram_bot_username():
         })
         return username
 
-def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=3):
-    """Gửi tin nhắn Telegram an toàn với timeout 3s, không bao giờ làm nghẽn luồng xử lý chính."""
+def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
+    """Gửi tin nhắn Telegram an toàn với timeout (2, 3) qua Connection Pool để tạo đơn < 1s."""
     bot_token, default_chat_id = get_telegram_config()
     target_chat = chat_id or default_chat_id
     if not bot_token or not target_chat:

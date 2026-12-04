@@ -335,20 +335,23 @@ def block_direct_video_access():
 _PUBLIC_CACHEABLE_PATHS = (
     "/api/public/recent-history",
     "/api/public/config",
+    "/api/public/leaderboard",
     "/api/announcement",
     "/api/packages",
     "/api/chungsuc/packages",
     "/api/mxh/services",
     "/api/premium/services",
 )
-_PUBLIC_EDGE_CACHE = "public, s-maxage=30, stale-while-revalidate=60"
+_PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=60, stale-while-revalidate=180"
 
 _RAM_CACHE = {}
 _RAM_CACHE_LOCK = threading.Lock()
+_last_tg_webhook_heal_ts = 0.0
+_tg_webhook_heal_lock = threading.Lock()
 
 
 def _has_nocache_query():
-    if "t" in request.args:
+    if "t" in request.args or "phone" in request.args or "zalo" in request.args:
         return True
     for key in ("fresh", "nocache"):
         val = str(request.args.get(key) or "").strip().lower()
@@ -422,7 +425,13 @@ def add_cache_headers(response):
         and not _has_nocache_query()
         and "no-store" not in response.headers.get("Cache-Control", "")
     ):
-        # Cho phép Vercel Edge CDN đệm các GET công khai để giảm Fluid CPU
+        # Cho phép Vercel Edge CDN đệm triệt để các GET công khai (xóa Vary & Set-Cookie, không chạm session)
+        try:
+            session.modified = False
+        except Exception:
+            pass
+        response.headers.pop("Vary", None)
+        response.headers.pop("Set-Cookie", None)
         response.headers["Cache-Control"] = _PUBLIC_EDGE_CACHE
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
@@ -5249,20 +5258,40 @@ def telegram_webhook():
         logger.warning("[Telegram Webhook] TELEGRAM_BOT_TOKEN is not configured; skipping update.")
         return jsonify({"ok": True})
 
+    proto = str(request.headers.get("X-Forwarded-Proto") or request.scheme or "https").split(",")[0].strip() or "https"
+    host = str(request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+    base_url = f"{proto}://{host}" if host else ""
+
     from services.telegram_admin_bot import (
         CONSOLE_CALLBACK_PREFIXES,
         verify_telegram_webhook_secret,
         process_telegram_callback,
         process_telegram_message,
         parse_force_reply_action,
+        setup_telegram_webhook_and_commands,
     )
     if not verify_telegram_webhook_secret(request.headers, bot_token, cfg):
-        logger.warning("[Telegram Webhook] Rejected invalid X-Telegram-Bot-Api-Secret-Token.")
-        return jsonify({"ok": False, "error": "Unauthorized webhook secret"}), 403
-
-    proto = str(request.headers.get("X-Forwarded-Proto") or request.scheme or "https").split(",")[0].strip() or "https"
-    host = str(request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
-    base_url = f"{proto}://{host}" if host else ""
+        logger.warning("[Telegram Webhook] Rejected invalid X-Telegram-Bot-Api-Secret-Token (returning 200 ignored to stop retry loop).")
+        # Auto-Heal tối đa 1 lần / 60s nếu payload khớp Admin chat.id / from.id nhưng lệch secret header
+        try:
+            global _last_tg_webhook_heal_ts
+            cb_obj = update.get("callback_query") or {}
+            msg_obj = update.get("message") or cb_obj.get("message") or {}
+            cand_from = str((cb_obj.get("from") or msg_obj.get("from") or {}).get("id") or "").strip()
+            cand_chat = str((msg_obj.get("chat") or {}).get("id") or "").strip()
+            is_admin_payload = is_telegram_admin_user(cand_from, cfg) or is_telegram_admin_user(cand_chat, cfg)
+            if is_admin_payload and base_url:
+                now_mono = time.monotonic()
+                should_heal = False
+                with _tg_webhook_heal_lock:
+                    if (now_mono - _last_tg_webhook_heal_ts) >= 60.0:
+                        _last_tg_webhook_heal_ts = now_mono
+                        should_heal = True
+                if should_heal:
+                    setup_telegram_webhook_and_commands(base_url, cfg=cfg)
+        except Exception as heal_err:
+            logger.warning("[Telegram Webhook] Auto-heal skipped: %s", heal_err)
+        return jsonify({"ok": True, "ignored": True}), 200
 
     # 1. Xử lý Callback Query (Nút bấm Inline)
     if "callback_query" in update:
@@ -5313,8 +5342,9 @@ def telegram_webhook():
                         pass
                 return jsonify({"ok": True, "text": res_text})
 
-            status_code = 403 if res_text == "Không có quyền thao tác." else 200
-            return jsonify({"ok": False, "text": res_text}), status_code
+            if res_text == "Không có quyền thao tác.":
+                return jsonify({"ok": True, "ignored": True, "text": res_text}), 200
+            return jsonify({"ok": True, "ignored": True, "text": res_text}), 200
 
         if not is_telegram_admin_user(from_id, cfg):
             try:
@@ -6608,7 +6638,25 @@ def admin_update_telegram_config():
     if "enabled" in data:
         tg["enabled"] = bool(data["enabled"])
     save_config(cfg)
-    return jsonify({"success": True, "msg": "Cập nhật Telegram; Bot Token lấy từ TELEGRAM_BOT_TOKEN."})
+
+    webhook_res = None
+    bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+    if bot_token and data.get("auto_setup_webhook", True) is not False:
+        try:
+            proto = str(request.headers.get("X-Forwarded-Proto") or request.scheme or "https").split(",")[0].strip() or "https"
+            host = str(request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+            host_low = host.split(":")[0].lower()
+            if host and host_low not in ("localhost", "127.0.0.1", "0.0.0.0"):
+                from services.telegram_admin_bot import setup_telegram_webhook_and_commands
+                webhook_res = setup_telegram_webhook_and_commands(f"{proto}://{host}", cfg=cfg)
+        except Exception:
+            webhook_res = None
+
+    return jsonify({
+        "success": True,
+        "msg": "Cập nhật Telegram; Bot Token lấy từ TELEGRAM_BOT_TOKEN.",
+        "webhook": webhook_res,
+    })
 
 @app.route("/api/admin/config/telegram/test", methods=["POST"])
 @admin_required

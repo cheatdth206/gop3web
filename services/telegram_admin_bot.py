@@ -90,12 +90,19 @@ _DELIVERY_TEMPLATES = {
 # SECURITY & WEBHOOK CONFIGURATION
 # ==============================================================================
 
-def compute_telegram_webhook_secret(bot_token: str) -> str:
+def get_telegram_webhook_secret(bot_token: str = None) -> str:
+    """Deterministic webhook secret token derived solely from TELEGRAM_BOT_TOKEN (consistent across all Vercel containers)."""
     env_secret = str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip()
     if env_secret:
         return env_secret
-    token = str(bot_token or "").strip()
-    return hashlib.sha256(f"dth-tg-webhook:{token}".encode("utf-8")).hexdigest()[:48]
+    token = str(bot_token if bot_token is not None else (os.getenv("TELEGRAM_BOT_TOKEN") or "")).strip()
+    if not token:
+        return ""
+    return hashlib.sha256(f"dth_tg_webhook_v1:{token}".encode("utf-8")).hexdigest()[:48]
+
+
+def compute_telegram_webhook_secret(bot_token: str = None) -> str:
+    return get_telegram_webhook_secret(bot_token)
 
 
 def _extract_header_case_insensitive(headers, name: str) -> str:
@@ -415,7 +422,7 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
         }
 
     webhook_url = f"{base}/api/telegram/webhook"
-    secret_token = compute_telegram_webhook_secret(bot_token)
+    secret_token = get_telegram_webhook_secret(bot_token)
 
     wh_res = tg_api_call(
         "setWebhook",
@@ -423,7 +430,7 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
             "url": webhook_url,
             "secret_token": secret_token,
             "allowed_updates": ["message", "callback_query"],
-            "drop_pending_updates": False,
+            "drop_pending_updates": True,
         },
         timeout=10,
     )

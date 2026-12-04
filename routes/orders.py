@@ -1117,6 +1117,7 @@ def lookup_orders():
     try:
         matched = []
         is_exact_order_id = False
+        matched_batch_payload = None
         if is_exact_phone:
             phone_candidates = (
                 db.query(models.Order)
@@ -1127,28 +1128,115 @@ def lookup_orders():
             matched = [
                 o for o in phone_candidates
                 if normalize_phone_vn(o.zalo) == norm_phone
-            ][:10]
+            ][:15]
         else:
             order = db.query(models.Order).filter(models.Order.order_id == q_clean).first()
             if order:
                 matched = [order]
                 is_exact_order_id = True
-            elif len(q) >= 3:
-                from sqlalchemy import or_
-                clean_u = clean_locket_username(q)
-                like_q = f"%{q}%"
-                matched = db.query(models.Order).filter(
-                    or_(models.Order.service_type.is_(None), models.Order.service_type != "locket"),
-                    ~models.Order.order_id.like("LK%"),
-                    ~models.Order.order_id.like("DIRECT%"),
-                    or_(
-                        models.Order.uid == q,
-                        models.Order.code.ilike(q),
-                        models.Order.username.ilike(clean_u),
-                        models.Order.link.ilike(like_q),
-                        models.Order.target.ilike(like_q),
-                    )
-                ).order_by(models.Order.created_at.desc()).limit(10).all()
+            else:
+                # 1. Check cart batch by batch_code (Order.batch_code or CartBatch table)
+                batch_children = _query_batch_orders(db, q_clean)
+                cart_batch_row = (
+                    db.query(models.CartBatch).filter(models.CartBatch.batch_code == q_clean).first()
+                    if hasattr(models, "CartBatch")
+                    else None
+                )
+                if batch_children or cart_batch_row:
+                    now_dt = now_gmt7()
+                    # Lazy expire pending batch orders past 15m
+                    dirty_batch = False
+                    for ch in batch_children:
+                        ch_exp = ch.expires_at or (ch.created_at + timedelta(minutes=15) if ch.created_at else None)
+                        if ch.status == "PENDING" and ch_exp:
+                            exp_cmp = ch_exp if ch_exp.tzinfo is not None else ch_exp.replace(tzinfo=VN_TZ)
+                            if now_dt > exp_cmp:
+                                ch.status = "EXPIRED"
+                                dirty_batch = True
+                                try:
+                                    models.release_refund_voucher_for_order(db, ch.order_id)
+                                    models.release_refund_voucher_for_order(db, q_clean)
+                                except Exception:
+                                    pass
+                    if dirty_batch:
+                        if cart_batch_row and all(c.status == "EXPIRED" for c in batch_children):
+                            cart_batch_row.status = "EXPIRED"
+                        db.commit()
+
+                    cfg_lu = config_manager.load_config() or {}
+                    pay_lu = cfg_lu.get("payment") if isinstance(cfg_lu.get("payment"), dict) else {}
+                    b_name = (cart_batch_row.bank_name if cart_batch_row and cart_batch_row.bank_name else pay_lu.get("bank_name") or "BVBank (ZaloPay)")
+                    b_acc = (cart_batch_row.account_number if cart_batch_row and cart_batch_row.account_number else pay_lu.get("account_number") or "")
+                    b_holder = (cart_batch_row.account_name if cart_batch_row and cart_batch_row.account_name else pay_lu.get("account_name") or "")
+
+                    if batch_children:
+                        formatted_b = _format_batch_response(
+                            batch_children, q_clean, b_name, b_acc, b_holder, reused=False, db=db
+                        )
+                        statuses = [str(c.status or "PENDING").upper() for c in batch_children]
+                        if all(s == "COMPLETED" for s in statuses):
+                            agg_st = "COMPLETED"
+                        elif any(s in ("PAID", "PROCESSING", "COMPLETED") for s in statuses):
+                            agg_st = "PROCESSING" if any(s == "PROCESSING" for s in statuses) else "PAID"
+                        elif all(s == "EXPIRED" for s in statuses):
+                            agg_st = "EXPIRED"
+                        elif any(s == "FAILED" for s in statuses):
+                            agg_st = "FAILED"
+                        else:
+                            agg_st = "PENDING"
+                        v_code = batch_children[0].get_extra("voucher_code") or (cart_batch_row.voucher_code if cart_batch_row else None)
+                        v_disc = int(batch_children[0].get_extra("batch_voucher_discount") or (cart_batch_row.voucher_discount if cart_batch_row else 0) or 0)
+                        v_init = int(batch_children[0].get_extra("voucher_initial_amount") or (cart_batch_row.voucher_initial_amount if cart_batch_row else 0) or 0)
+                        v_rem = batch_children[0].get_extra("voucher_remaining_after")
+                        if v_rem is None and cart_batch_row is not None:
+                            v_rem = cart_batch_row.voucher_remaining_after
+                        matched_batch_payload = {
+                            **formatted_b,
+                            "order_id": q_clean,
+                            "order_code": q_clean,
+                            "batch_code": q_clean,
+                            "is_cart_batch": True,
+                            "service_type": "cart",
+                            "package_name": f"Giỏ Hàng Gộp ({len(batch_children)} món)",
+                            "status": agg_st,
+                            "zalo": batch_children[0].zalo or (cart_batch_row.zalo if cart_batch_row else ""),
+                            "items": formatted_b.get("orders") or [],
+                            "voucher_code": v_code,
+                            "voucher_discount": v_disc,
+                            "voucher_initial_amount": v_init,
+                            "voucher_remaining_after": v_rem,
+                        }
+                    elif cart_batch_row:
+                        matched_batch_payload = cart_batch_row.to_dict()
+                        matched_batch_payload["service_type"] = "cart"
+                        matched_batch_payload["package_name"] = f"Giỏ Hàng Gộp ({matched_batch_payload.get('item_count') or 0} món)"
+                elif len(q) >= 3:
+                    from sqlalchemy import or_
+                    clean_u = clean_locket_username(q)
+                    like_q = f"%{q}%"
+                    matched = db.query(models.Order).filter(
+                        or_(models.Order.service_type.is_(None), models.Order.service_type != "locket"),
+                        ~models.Order.order_id.like("LK%"),
+                        ~models.Order.order_id.like("DIRECT%"),
+                        or_(
+                            models.Order.uid == q,
+                            models.Order.code.ilike(q),
+                            models.Order.username.ilike(clean_u),
+                            models.Order.link.ilike(like_q),
+                            models.Order.target.ilike(like_q),
+                        )
+                    ).order_by(models.Order.created_at.desc()).limit(10).all()
+
+        if matched_batch_payload is not None:
+            res = jsonify({
+                "ok": True,
+                "success": True,
+                "orders": [matched_batch_payload],
+                "results": [matched_batch_payload],
+                "is_cart_batch": True,
+            })
+            res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            return res
 
         # Filter out deleted orders
         try:
@@ -2871,9 +2959,51 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                     created_at=created_dt,
                 ))
 
+        if hasattr(models, "CartBatch"):
+            batch_items_summary = [
+                {
+                    "order_id": o.order_id,
+                    "service_type": o.service_type,
+                    "package_name": o.package_name,
+                    "amount": int(o.amount or 0),
+                    "amount_formatted": o.amount_formatted or format_currency_vnd(int(o.amount or 0)),
+                    "status": o.status,
+                    "target": o.uid or o.username or o.code or o.link or o.target or "",
+                }
+                for o in created_orders
+            ]
+            db.add(models.CartBatch(
+                batch_code=batch_code,
+                zalo=cleaned_zalo,
+                total_amount=int(total_amount),
+                amount_formatted=format_currency_vnd(int(total_amount)),
+                status="PAID" if paid_by_voucher else "PENDING",
+                qr_url=qr_url,
+                bank_name=resolved_bank_name,
+                account_number=resolved_acc_no,
+                account_name=resolved_acc_name,
+                voucher_code=vres["code"] if vres else None,
+                voucher_discount=int(vres["discount_amount"]) if vres else 0,
+                voucher_initial_amount=int(vres.get("initial_amount") or 0) if vres else 0,
+                voucher_remaining_after=(
+                    int(vres.get("remaining_after", vres.get("remaining_amount", 0))) if vres else None
+                ),
+                item_count=len(created_orders),
+                items_json=json.dumps(batch_items_summary, ensure_ascii=False),
+                expires_at=expires_dt,
+                created_at=created_dt,
+                paid_at=created_dt if paid_by_voucher else None,
+            ))
+
         from sqlalchemy.exc import IntegrityError
         try:
             db.commit()
+            try:
+                import app as _app_mod
+                if hasattr(_app_mod, "invalidate_runtime_caches"):
+                    _app_mod.invalidate_runtime_caches()
+            except Exception:
+                pass
         except IntegrityError:
             db.rollback()
             if cleaned_idem:
@@ -3552,16 +3682,12 @@ def build_system_status_payload(conn=None) -> dict:
         else:
             total, failed, err_rate, avg_sec = _compute_service_stats(svc_key)
             sc_row = svc_configs.get(svc_key)
-            if svc_key == "hotlike" and sc_row is None:
-                sc_row = svc_configs.get("chungsuc")
 
             enabled_flag = services_enabled.get(svc_key, True)
             if svc_key == "hotlike":
                 fire_enabled = (hl_cfg.get("fire") or {}).get("enabled", True) if isinstance(hl_cfg.get("fire"), dict) else True
                 moment_enabled = (hl_cfg.get("moment") or {}).get("enabled", True) if isinstance(hl_cfg.get("moment"), dict) else True
                 if not fire_enabled and not moment_enabled:
-                    enabled_flag = False
-                if services_enabled.get("chungsuc") is False:
                     enabled_flag = False
 
             db_maint = bool(sc_row and (not sc_row.is_active or str(sc_row.status_state or "").upper() == "MAINTENANCE"))
@@ -3633,6 +3759,214 @@ def api_system_status():
 @orders_bp.route("/status", methods=["GET"])
 def system_status_page():
     return render_template("status.html")
+
+
+def _mask_leaderboard_phone(raw_phone: str) -> str:
+    """Strictly mask phone number at backend: keep first 3 digits + *** + last 3 digits (never expose raw)."""
+    digits = re.sub(r"\D+", "", str(raw_phone or ""))
+    if len(digits) >= 7:
+        return f"{digits[:3]}***{digits[-3:]}"
+    if len(digits) >= 4:
+        return f"{digits[:2]}***{digits[-2:]}"
+    return "***"
+
+
+def _resolve_vip_for_spend(total_spent: int, tiers: list) -> dict:
+    sorted_tiers = sorted(
+        tiers or models.DEFAULT_VIP_TIERS,
+        key=lambda t: int(t.get("min_spent", 0) or 0),
+    )
+    current = {
+        "name": "Thành Viên",
+        "tier": "member",
+        "discount_pct": 0,
+        "badge_color": "#64748b",
+        "min_spent": 0,
+    }
+    next_tier = None
+    for t in sorted_tiers:
+        ms = int(t.get("min_spent", 0) or 0)
+        if total_spent >= ms:
+            current = {
+                "name": str(t.get("name") or t.get("tier") or "VIP"),
+                "tier": str(t.get("tier") or "vip"),
+                "discount_pct": int(t.get("discount_pct", 0) or 0),
+                "badge_color": str(t.get("badge_color") or "#f59e0b"),
+                "min_spent": ms,
+            }
+        elif next_tier is None:
+            next_tier = {
+                "name": str(t.get("name") or t.get("tier") or "VIP"),
+                "min_spent": ms,
+                "discount_pct": int(t.get("discount_pct", 0) or 0),
+            }
+    needed = max(0, int(next_tier["min_spent"]) - total_spent) if next_tier else 0
+    if next_tier and next_tier["min_spent"] > current["min_spent"]:
+        span = next_tier["min_spent"] - current["min_spent"]
+        progress_pct = min(100, max(0, int(round(((total_spent - current["min_spent"]) * 100) / span))))
+    else:
+        progress_pct = 100 if next_tier is None else 0
+    return {
+        "vip_tier": current["name"],
+        "vip_tier_key": current["tier"],
+        "vip_discount_pct": current["discount_pct"],
+        "badge_color": current["badge_color"],
+        "next_tier_name": next_tier["name"] if next_tier else None,
+        "next_tier_needed": needed,
+        "next_tier_needed_formatted": format_currency_vnd(needed) if needed > 0 else "0đ",
+        "progress_pct": progress_pct,
+    }
+
+
+@orders_bp.route("/api/public/leaderboard", methods=["GET"])
+def public_leaderboard():
+    """Public Top Đại Gia leaderboard (month + all_time) with strict backend phone masking & optional personal lookup."""
+    period = str(request.args.get("period") or "month").strip().lower()
+    if period not in ("month", "all_time"):
+        period = "month"
+    raw_lookup_phone = str(request.args.get("phone") or request.args.get("zalo") or "").strip()
+    norm_lookup = normalize_phone_vn(raw_lookup_phone) if raw_lookup_phone else ""
+
+    now_vn = now_gmt7()
+    cur_year, cur_month = now_vn.year, now_vn.month
+    vip_tiers = models._load_vip_tiers()
+
+    cache_key = "public_leaderboard_base_v1"
+    base_data = None
+    if not norm_lookup:
+        try:
+            import app as _app_mod
+            base_data = _app_mod.ram_cache_get(cache_key)
+        except Exception:
+            base_data = None
+
+    if base_data is None:
+        paid_statuses = ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")
+        db = models.SessionLocal()
+        try:
+            rows = (
+                db.query(
+                    models.Order.zalo,
+                    models.Order.amount,
+                    models.Order.paid_at,
+                    models.Order.created_at,
+                    models.Order.extra_data,
+                )
+                .filter(
+                    models.Order.status.in_(paid_statuses),
+                    models.Order.zalo.isnot(None),
+                    models.Order.zalo != "",
+                )
+                .all()
+            )
+        finally:
+            db.close()
+
+        agg_month = {}
+        agg_all = {}
+        for zalo_val, amt_val, paid_at, created_at, extra_raw in rows:
+            norm_p = normalize_phone_vn(zalo_val)
+            digits = re.sub(r"\D+", "", norm_p or "")
+            if len(digits) < 9:
+                continue
+            spend = max(0, int(amt_val or 0))
+            if spend == 0 and extra_raw:
+                try:
+                    ex = json.loads(extra_raw)
+                    spend = max(0, int(ex.get("voucher_discount") or 0))
+                except Exception:
+                    spend = 0
+            if spend <= 0:
+                continue
+
+            entry_all = agg_all.setdefault(digits, {"spent": 0, "count": 0})
+            entry_all["spent"] += spend
+            entry_all["count"] += 1
+
+            ts = paid_at or created_at
+            if ts is not None:
+                ts_vn = ts.astimezone(VN_TZ) if ts.tzinfo is not None else ts.replace(tzinfo=VN_TZ)
+                if ts_vn.year == cur_year and ts_vn.month == cur_month:
+                    entry_m = agg_month.setdefault(digits, {"spent": 0, "count": 0})
+                    entry_m["spent"] += spend
+                    entry_m["count"] += 1
+
+        def _build_ranked(agg_map: dict):
+            ordered = sorted(agg_map.items(), key=lambda kv: (-kv[1]["spent"], -kv[1]["count"], kv[0]))
+            ranked_list = []
+            rank_index = {}
+            for idx, (phone_digits, stats) in enumerate(ordered, start=1):
+                spent_val = int(stats["spent"])
+                cnt_val = int(stats["count"])
+                # Always determine VIP tier from all-time spend so tier badge is accurate
+                all_spend = int(agg_all.get(phone_digits, {}).get("spent", spent_val))
+                vip_meta = _resolve_vip_for_spend(all_spend, vip_tiers)
+                rank_index[phone_digits] = {
+                    "rank": idx,
+                    "total_spent": spent_val,
+                    "total_spent_formatted": format_currency_vnd(spent_val),
+                    "order_count": cnt_val,
+                }
+                if idx <= 10:
+                    ranked_list.append({
+                        "rank": idx,
+                        "masked_phone": _mask_leaderboard_phone(phone_digits),
+                        "total_spent": spent_val,
+                        "total_spent_formatted": format_currency_vnd(spent_val),
+                        "order_count": cnt_val,
+                        "vip_tier": vip_meta["vip_tier"],
+                        "vip_discount_pct": vip_meta["vip_discount_pct"],
+                        "badge_color": vip_meta["badge_color"],
+                    })
+            return ranked_list, rank_index
+
+        month_top, month_index = _build_ranked(agg_month)
+        all_top, all_index = _build_ranked(agg_all)
+        base_data = {
+            "month": month_top,
+            "all_time": all_top,
+            "month_index": month_index,
+            "all_index": all_index,
+            "vip_tiers": vip_tiers,
+            "month_label": f"Tháng {cur_month:02d}/{cur_year}",
+            "updated_at": now_vn.isoformat(),
+        }
+        try:
+            import app as _app_mod
+            _app_mod.ram_cache_set(cache_key, base_data, ttl=45.0)
+        except Exception:
+            pass
+
+    payload = {
+        "ok": True,
+        "success": True,
+        "period": period,
+        "month_label": base_data["month_label"],
+        "items": base_data["month"] if period == "month" else base_data["all_time"],
+        "month": base_data["month"],
+        "all_time": base_data["all_time"],
+        "vip_tiers": base_data["vip_tiers"],
+        "updated_at": base_data["updated_at"],
+    }
+
+    if norm_lookup:
+        lookup_digits = re.sub(r"\D+", "", norm_lookup)
+        m_info = (base_data.get("month_index") or {}).get(lookup_digits)
+        a_info = (base_data.get("all_index") or {}).get(lookup_digits)
+        all_spent = int(a_info["total_spent"]) if a_info else 0
+        vip_meta = _resolve_vip_for_spend(all_spent, base_data["vip_tiers"])
+        payload["me"] = {
+            "found": bool(a_info or m_info),
+            "masked_phone": _mask_leaderboard_phone(lookup_digits),
+            "month": m_info or {"rank": None, "total_spent": 0, "total_spent_formatted": "0đ", "order_count": 0},
+            "all_time": a_info or {"rank": None, "total_spent": 0, "total_spent_formatted": "0đ", "order_count": 0},
+            **vip_meta,
+        }
+        res = jsonify(payload)
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res
+
+    return jsonify(payload)
 
 
 # ========================================================

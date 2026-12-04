@@ -209,7 +209,7 @@ def _build_feature_flags_dict() -> dict:
         if dirty:
             db.commit()
 
-        for key in ["chungsuc", "locket", "mxh", "premium"]:
+        for key in ["chungsuc", "hotlike", "locket", "mxh", "premium"]:
             if key not in flags:
                 flags[key] = {
                     "service_key": key,
@@ -262,6 +262,18 @@ def normalize_service_key(key_raw: str) -> str:
 
         "lienquan": "chungsuc",
 
+        "hotlike": "hotlike",
+
+        "hot_like": "hotlike",
+
+        "hl": "hotlike",
+
+        "tanghot": "hotlike",
+
+        "tang_hot": "hotlike",
+
+        "followhot": "hotlike",
+
         "locket": "locket",
 
         "locket_gold": "locket",
@@ -298,7 +310,7 @@ def get_services_enabled(config_fallback=None):
     fallback = config_fallback if isinstance(config_fallback, dict) else {}
     enabled = {
         key: bool(fallback.get(key, True))
-        for key in ("chungsuc", "locket", "mxh", "premium")
+        for key in ("chungsuc", "hotlike", "locket", "mxh", "premium")
     }
 
     db = models.SessionLocal()
@@ -314,7 +326,7 @@ def get_services_enabled(config_fallback=None):
 def toggle_service_flag_core(service_key: str, enabled: bool) -> dict:
     """Shared DRY helper to toggle a service flag in DB, config, and status cache."""
     key = normalize_service_key(service_key)
-    if key not in ("chungsuc", "locket", "mxh", "premium"):
+    if key not in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
         return {"ok": False, "error": f"Dịch vụ không hợp lệ: {service_key}"}
 
     flag = bool(enabled)
@@ -390,7 +402,7 @@ def update_feature_flags():
 
 
 
-    has_direct_keys = any(normalize_service_key(k) in ("chungsuc", "locket", "mxh", "premium") for k in data.keys() if k not in ("service", "key", "service_key", "id"))
+    has_direct_keys = any(normalize_service_key(k) in ("chungsuc", "hotlike", "locket", "mxh", "premium") for k in data.keys() if k not in ("service", "key", "service_key", "id"))
 
     if has_direct_keys and not (data.get("reopen_at") or data.get("maintenance_msg") or data.get("status_state")):
 
@@ -400,7 +412,7 @@ def update_feature_flags():
 
     key = normalize_service_key(data.get("service") or data.get("key") or data.get("service_key") or data.get("id") or "")
 
-    if key not in ("chungsuc", "locket", "mxh", "premium"):
+    if key not in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
 
         return jsonify({"success": False, "msg": "Dịch vụ không hợp lệ."}), 400
 
@@ -507,11 +519,11 @@ def admin_services_toggle_bp():
         if isinstance(nested, dict):
             for rk, rv in nested.items():
                 nk = normalize_service_key(rk)
-                if nk in ("chungsuc", "locket", "mxh", "premium"):
+                if nk in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
                     updated[nk] = bool(rv)
 
 
-        # 2. Hỗ trợ dạng phẳng direct keys { "chungsuc": false, "locket": true, ... }
+        # 2. Hỗ trợ dạng phẳng direct keys { "chungsuc": false, "hotlike": true, "locket": true, ... }
 
         for k_candidate, v_candidate in data.items():
 
@@ -520,7 +532,7 @@ def admin_services_toggle_bp():
                 continue
 
             nk = normalize_service_key(k_candidate)
-            if nk in ("chungsuc", "locket", "mxh", "premium"):
+            if nk in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
                 updated[nk] = bool(v_candidate)
 
 
@@ -532,7 +544,7 @@ def admin_services_toggle_bp():
 
             nk = normalize_service_key(single_key_raw)
 
-            if nk in ("chungsuc", "locket", "mxh", "premium"):
+            if nk in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
 
                 val = True
 
@@ -547,7 +559,7 @@ def admin_services_toggle_bp():
 
 
 
-        if not updated and not isinstance(nested, dict) and not any(k in data for k in ("chungsuc", "locket", "mxh", "premium")):
+        if not updated and not isinstance(nested, dict) and not any(k in data for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")):
 
             return jsonify({"success": False, "msg": "Dữ liệu dịch vụ không hợp lệ hoặc thiếu tên dịch vụ."}), 400
 
@@ -1122,7 +1134,92 @@ def manual_match_transaction_core(trans_id: str, order_id: str) -> tuple[dict, i
         unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
         order = db.query(models.Order).filter_by(order_id=s_order_id).first()
 
+        # Support matching CARTxxxxxx / batch_code directly across all child orders
         if not order:
+            batch_children = (
+                db.query(models.Order)
+                .filter(models.Order.batch_code == s_order_id)
+                .order_by(models.Order.created_at.asc(), models.Order.order_id.asc())
+                .all()
+            )
+            if not batch_children:
+                batch_children = (
+                    db.query(models.Order)
+                    .filter(models.Order.order_id.like(f"{s_order_id}-%"))
+                    .order_by(models.Order.created_at.asc(), models.Order.order_id.asc())
+                    .all()
+                )
+            if batch_children:
+                now_paid = models.now_gmt7()
+                total_batch_amt = sum(int(ch.amount or 0) for ch in batch_children)
+                for ch in batch_children:
+                    ch.status = "PAID"
+                    ch.is_notified = True
+                    ch.bank_trans_id = s_trans_id
+                    ch.paid_at = now_paid
+                cb_row = db.query(models.CartBatch).filter_by(batch_code=s_order_id).first() if hasattr(models, "CartBatch") else None
+                if cb_row:
+                    cb_row.status = "PAID"
+                    cb_row.paid_at = now_paid
+                if unmatched:
+                    unmatched.status = "MATCHED"
+                    unmatched.matched_order_id = s_order_id
+                p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
+                if not p_tx:
+                    db.add(models.ProcessedTransaction(
+                        transaction_id=s_trans_id,
+                        amount=unmatched.amount if unmatched else total_batch_amt,
+                        description=unmatched.description if unmatched else f"Manual match to batch {s_order_id}",
+                        bank_name="BVBank - ZaloPay",
+                        matched_order_id=s_order_id
+                    ))
+                db.commit()
+
+                fulfilled_ids = []
+                for ch in batch_children:
+                    models.mark_gift_ready_by_order(db, ch.order_id)
+                    ch_dict = ch.to_dict()
+                    if models.is_gift_order(db, ch):
+                        ch.partner_status = "GIFT_READY"
+                        db.commit()
+                    else:
+                        ch_stype = str(ch.service_type or "").strip().lower()
+                        if ch_stype in ("chungsuc", "hotlike") or str(ch.order_id).startswith(("CS", "HL")):
+                            autonhanh_process_order(ch_dict, force=True)
+                        elif ch_stype == "locket" or str(ch.order_id).startswith("LK"):
+                            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(ch.username or "").lstrip("@")) or "VIP"
+                            pkg_type = str(ch.package_type or ch.package_id or "").strip().lower()
+                            ch.status = "COMPLETED"
+                            ch.partner_status = "SUCCESS"
+                            if pkg_type != "no_dns":
+                                ch.dns_link = f"/download-config?u={clean_u}&order_id={ch.order_id}"
+                                ch.module_link = LOCKET_SHADOW_MODULE_URL
+                            ch.completed_at = models.now_gmt7()
+                            db.commit()
+                        elif ch_stype == "mxh" or str(ch.order_id).startswith("TT"):
+                            tangtim_process_order(ch_dict)
+                    fulfilled_ids.append(ch.order_id)
+
+                try:
+                    notify_payment_success({
+                        "order_id": s_order_id,
+                        "service_type": "cart",
+                        "package_name": f"Giỏ hàng gộp ({len(batch_children)} món)",
+                        "amount": total_batch_amt,
+                        "zalo": batch_children[0].zalo or "",
+                    }, s_trans_id)
+                except Exception:
+                    pass
+
+                return {
+                    "ok": True,
+                    "success": True,
+                    "is_cart_batch": True,
+                    "batch_code": s_order_id,
+                    "matched_orders": fulfilled_ids,
+                    "msg": f"Đã gán thành công giao dịch {s_trans_id} vào giỏ hàng gộp {s_order_id} ({len(fulfilled_ids)} đơn con) và kích hoạt trả hàng tự động!",
+                }, 200
+
             return {"ok": False, "success": False, "msg": f"Không tìm thấy đơn hàng {s_order_id}."}, 404
 
         order.status = "PAID"
@@ -1227,6 +1324,7 @@ def admin_get_orders():
             like_q = f"%{q}%"
             query = query.filter(
                 (models.Order.order_id.ilike(like_q)) |
+                (models.Order.batch_code.ilike(like_q)) |
                 (models.Order.zalo.ilike(like_q)) |
                 (models.Order.username.ilike(like_q)) |
                 (models.Order.code.ilike(like_q)) |
@@ -2422,6 +2520,7 @@ def admin_telegram_webhook_status():
 
 
 @admin_bp.route("/api/admin/bootstrap", methods=["GET"])
+@admin_bp.route("/api/admin/settings-bundle", methods=["GET"])
 @admin_required
 def admin_bootstrap():
     """API batching trả toàn bộ cấu hình Admin Settings trong 1 request duy nhất (<20ms, không gọi mạng ngoài)."""

@@ -1331,16 +1331,20 @@ def download_vip_sgmodule():
     db = models.SessionLocal()
     try:
         order = None
+        authorized = False
         if oid:
             order = db.query(models.Order).filter_by(order_id=oid).first()
+            authorized = bool(order and is_locket_vip_order(order, db))
         elif token:
             order = db.query(models.Order).filter_by(token=token).first()
+            authorized = bool(order and is_locket_vip_order(order, db))
         elif gift_token:
             gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
-            if gift and str(gift.claim_status or "").upper() == "CLAIMED" and gift.order_code:
-                order = db.query(models.Order).filter_by(order_id=gift.order_code).first()
+            if gift and str(gift.claim_status or "").upper() == "CLAIMED":
+                order = db.query(models.Order).filter_by(order_id=gift.order_code).first() if gift.order_code else None
+                authorized = models.is_claimed_locket_vip_gift(gift, order)
 
-        if not order or not is_locket_vip_order(order, db):
+        if not authorized:
             return jsonify({"success": False, "msg": "Truy cập bị từ chối. Module VIP chỉ dành cho đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán!"}), 403
 
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1377,22 +1381,23 @@ def stream_vip_guide_video():
         verified_via_gift = False
         if gift_token:
             gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
-            if gift and str(gift.claim_status or "").upper() == "CLAIMED" and gift.order_code:
-                order = db.query(models.Order).filter(models.Order.order_id == gift.order_code).first()
-                if order and is_locket_vip_order(order, db):
+            if gift and str(gift.claim_status or "").upper() == "CLAIMED":
+                order = db.query(models.Order).filter(models.Order.order_id == gift.order_code).first() if gift.order_code else None
+                if models.is_claimed_locket_vip_gift(gift, order):
                     verified_via_gift = True
-        if order is None and order_id:
-            order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
-        if not order or not is_locket_vip_order(order, db):
-            return jsonify({"error": "Chỉ khách hàng mua gói Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới có quyền xem video này!"}), 403
+        if not verified_via_gift:
+            if order is None and order_id:
+                order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
+            if not order or not is_locket_vip_order(order, db):
+                return jsonify({"error": "Chỉ khách hàng mua gói Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới có quyền xem video này!"}), 403
 
-        if not verified_via_gift and not verify_hmac_video_token(order.order_id, token, order.token):
-            expires = request.args.get("expires")
-            valid_fallback = False
-            if expires:
-                valid_fallback, _ = verify_hmac_download_token(order.order_id, expires, get_client_ip(), token)
-            if not valid_fallback:
-                return jsonify({"error": "Chỉ khách hàng đã thanh toán thành công mới có quyền xem video này!"}), 403
+            if not verify_hmac_video_token(order.order_id, token, order.token):
+                expires = request.args.get("expires")
+                valid_fallback = False
+                if expires:
+                    valid_fallback, _ = verify_hmac_download_token(order.order_id, expires, get_client_ip(), token)
+                if not valid_fallback:
+                    return jsonify({"error": "Chỉ khách hàng đã thanh toán thành công mới có quyền xem video này!"}), 403
 
         if video_type in ("shadowrocket", "sr", "guide_shadowrocket", "video1"):
             target_filename = "guide_shadowrocket.mp4"
@@ -1435,9 +1440,9 @@ def download_dns_config():
             authorized = bool(order and is_locket_vip_order(order, db))
         elif gift_token:
             gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
-            if gift and str(gift.claim_status or "").upper() == "CLAIMED" and gift.order_code:
-                order = db.query(models.Order).filter_by(order_id=gift.order_code).first()
-                authorized = bool(order and is_locket_vip_order(order, db))
+            if gift and str(gift.claim_status or "").upper() == "CLAIMED":
+                order = db.query(models.Order).filter_by(order_id=gift.order_code).first() if gift.order_code else None
+                authorized = models.is_claimed_locket_vip_gift(gift, order)
         elif user:
             from sqlalchemy import or_
             candidates = db.query(models.Order).filter(
@@ -2712,7 +2717,9 @@ def get_cart_batch_status(batch_code):
 # ========================================================
 @orders_bp.route("/gift/<gift_token>", methods=["GET"])
 def gift_claim_page(gift_token):
-    return render_template("gift.html", gift_token=gift_token)
+    resp = make_response(render_template("gift.html", gift_token=gift_token))
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
 
 
 @orders_bp.route("/api/gift/<gift_token>", methods=["GET"])
@@ -2723,12 +2730,20 @@ def api_get_gift_info(gift_token):
 
     safe_info = {k: v for k, v in info.items() if k not in ("amount", "order_code")}
     safe_info["service_type"] = safe_info.get("service_code")
-    return jsonify({
+    mod_link = str(safe_info.get("module_link") or "").strip()
+    if mod_link:
+        host_base = request.host_url.rstrip("/")
+        full_mod = mod_link if mod_link.startswith(("http://", "https://")) else f"{host_base}{mod_link if mod_link.startswith('/') else '/' + mod_link}"
+        safe_info.setdefault("shadowrocket_install_url", f"shadowrocket://install?module={urllib.parse.quote(full_mod)}")
+        safe_info.setdefault("shadowrocket_add_url", f"shadowrocket://add/module?url={urllib.parse.quote(full_mod)}")
+    resp = make_response(jsonify({
         "ok": True,
         "success": True,
         **safe_info,
         "gift": dict(safe_info),
-    }), 200
+    }), 200)
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
 
 
 @orders_bp.route("/api/gift/<gift_token>/claim", methods=["POST"])
@@ -2807,12 +2822,28 @@ def api_claim_gift(gift_token):
             if order:
                 order_status_final = "PROCESSING"
                 if service_code == "locket":
-                    from services.partners import LOCKET_SHADOW_MODULE_URL
                     clean_u = clean_locket_username(clean_target) or "VIP"
                     order.username = clean_target
                     order.target = clean_target
+                    for pending_attr in ("code", "uid", "link"):
+                        if str(getattr(order, pending_attr, "") or "").strip().upper() == "GIFT_PENDING":
+                            setattr(order, pending_attr, None)
                     package_type = str(order.package_type or order.package_id or "").strip().lower()
-                    has_dns_assets = package_type == "with_dns"
+                    pkg_label = f"{order.package_name or ''} {public_info.get('package_name') or ''}".lower()
+                    has_dns_assets = (
+                        package_type != "no_dns"
+                        and "không giữ gold" not in pkg_label
+                        and "khong giu gold" not in pkg_label
+                        and (
+                            package_type == "with_dns"
+                            or "with_dns" in pkg_label
+                            or "giữ gold" in pkg_label
+                            or "giu gold" in pkg_label
+                            or "vĩnh viễn" in pkg_label
+                            or "vinh vien" in pkg_label
+                            or "dns" in pkg_label
+                        )
+                    )
                     dns_link = f"/download-config?u={clean_u}&gift_token={gift_token}" if has_dns_assets else None
                     module_link = f"/api/download/sgmodule?gift_token={gift_token}" if has_dns_assets else None
                     order.dns_link = dns_link
@@ -2831,12 +2862,13 @@ def api_claim_gift(gift_token):
                             db.commit()
                         try:
                             v_token = generate_hmac_video_token(order.order_id)
-                        except RuntimeError:
-                            v_token = order.token
+                        except Exception:
+                            v_token = str(order.token or "").strip()
                         host_base = request.host_url.rstrip("/")
                         full_mod = f"{host_base}{module_link}"
-                        vid_sr = f"/api/video/guide?type=shadowrocket&order_id={order.order_id}&token={v_token}"
-                        vid_mod = f"/api/video/guide?type=module&order_id={order.order_id}&token={v_token}"
+                        token_suffix = f"&token={v_token}" if v_token else ""
+                        vid_sr = f"/api/video/guide?type=shadowrocket&gift_token={gift_token}{token_suffix}"
+                        vid_mod = f"/api/video/guide?type=module&gift_token={gift_token}{token_suffix}"
                         resp_extra.update({
                             "dns_link": dns_link,
                             "dns_url": dns_link,

@@ -2246,6 +2246,98 @@ def mark_gift_ready_by_order(conn, order_code) -> bool:
             db.close()
 
 
+def is_claimed_locket_vip_gift(gift_obj, parent_order=None) -> bool:
+    """Return True if a CLAIMED Locket gift belongs to a paid Giữ Gold (with_dns/VIP) package."""
+    if not gift_obj:
+        return False
+
+    def _g(obj, field, default=""):
+        if obj is None:
+            return default
+        if isinstance(obj, dict):
+            return obj.get(field, default)
+        return getattr(obj, field, default)
+
+    if str(_g(gift_obj, "claim_status", "") or "").strip().upper() != "CLAIMED":
+        return False
+    svc = str(_g(gift_obj, "service_code", "") or _g(parent_order, "service_type", "") or "").strip().lower()
+    if svc != "locket":
+        return False
+
+    gift_pkg = str(_g(gift_obj, "package_name", "") or "").strip().lower()
+    ord_pkg = str(_g(parent_order, "package_name", "") or "").strip().lower()
+    ord_type = str(_g(parent_order, "package_type", "") or _g(parent_order, "package_id", "") or "").strip().lower()
+    combined_pkg = f"{gift_pkg} {ord_pkg} {ord_type}".strip()
+
+    for non_locket_kw in ("tăng hot", "tang hot", "hot like", "hot lửa", "hot lua", "hot tim", "chung sức", "chung suc", "liên quân", "lien quan"):
+        if non_locket_kw in combined_pkg:
+            return False
+
+    if ord_type == "no_dns" or "không giữ gold" in combined_pkg or "khong giu gold" in combined_pkg or "no_dns" in combined_pkg:
+        return False
+
+    if parent_order is not None:
+        st = str(_g(parent_order, "status", "") or "").strip().upper()
+        if st in ("CANCELLED", "EXPIRED", "FAILED", "PENDING", "WAITING_PAYMENT") and not _g(parent_order, "paid_at", None):
+            return False
+
+    has_dns_link = bool(_g(parent_order, "dns_link", None) or _g(parent_order, "module_link", None))
+    is_keep_gold = (
+        ord_type == "with_dns"
+        or "with_dns" in combined_pkg
+        or "giữ gold" in combined_pkg
+        or "giu gold" in combined_pkg
+        or "vĩnh viễn" in combined_pkg
+        or "vinh vien" in combined_pkg
+        or "dns" in combined_pkg
+        or has_dns_link
+    )
+    return bool(is_keep_gold)
+
+
+def _build_claimed_locket_vip_gift_assets(tok: str, claimed_target: str = "", parent_order=None) -> dict:
+    """Build VIP DNS/Module/2-Video URLs for a claimed Locket Giữ Gold gift with HMAC-free fallback."""
+    username_src = claimed_target or (
+        (parent_order.get("username") if isinstance(parent_order, dict) else getattr(parent_order, "username", ""))
+        if parent_order is not None else ""
+    )
+    clean_u = re.sub(r"[^a-zA-Z0-9_.-]", "", str(username_src or "").lstrip("@")) or "VIP"
+    dns_url = f"/download-config?u={clean_u}&gift_token={tok}"
+    existing_mod = (
+        (parent_order.get("module_link") if isinstance(parent_order, dict) else getattr(parent_order, "module_link", None))
+        if parent_order is not None else None
+    )
+    mod_url = existing_mod or f"/api/download/sgmodule?gift_token={tok}"
+
+    v_token = ""
+    if parent_order is not None:
+        oid = parent_order.get("order_id") if isinstance(parent_order, dict) else getattr(parent_order, "order_id", None)
+        if oid:
+            try:
+                from utils import generate_hmac_video_token
+                v_token = generate_hmac_video_token(oid)
+            except Exception:
+                v_token = str(
+                    (parent_order.get("token") if isinstance(parent_order, dict) else getattr(parent_order, "token", ""))
+                    or ""
+                ).strip()
+
+    token_suffix = f"&token={v_token}" if v_token else ""
+    vid_sr = f"/api/video/guide?type=shadowrocket&gift_token={tok}{token_suffix}"
+    vid_mod = f"/api/video/guide?type=module&gift_token={tok}{token_suffix}"
+    return {
+        "show_locket_vip_config": True,
+        "has_dns_assets": True,
+        "dns_url": dns_url,
+        "dns_link": dns_url,
+        "module_link": mod_url,
+        "video_shadowrocket_url": vid_sr,
+        "video_module_url": vid_mod,
+        "video_guide_shadowrocket_url": vid_sr,
+        "video_guide_module_url": vid_mod,
+    }
+
+
 def get_public_gift_info(conn, token) -> dict | None:
     """Return non-sensitive public gift details for a gift_token (no order_code or amount)."""
     tok = str(token or "").strip()
@@ -2269,46 +2361,24 @@ def get_public_gift_info(conn, token) -> dict | None:
                 "wish_message": gift.wish_message or "",
                 "claim_status": gift.claim_status,
             }
-            if str(gift.claim_status or "").upper() == "CLAIMED" and str(gift.service_code or "").lower() == "locket" and gift.order_code:
-                parent_order = db.query(Order).filter(Order.order_id == gift.order_code).first()
-                if parent_order and is_locket_vip_order(parent_order, db):
-                    if not parent_order.token:
-                        parent_order.token = secrets.token_hex(16)
-                        db.commit()
-                    try:
-                        from utils import generate_hmac_video_token
-                        v_token = generate_hmac_video_token(parent_order.order_id)
-                    except Exception:
-                        v_token = parent_order.token
-                    clean_u = re.sub(r"[^a-zA-Z0-9_.-]", "", str(gift.claimed_target or parent_order.username or "").lstrip("@")) or "VIP"
-                    dns_url = f"/download-config?u={clean_u}&gift_token={tok}"
-                    mod_url = parent_order.module_link or f"/api/download/sgmodule?gift_token={tok}"
-                    vid_sr = f"/api/video/guide?type=shadowrocket&order_id={parent_order.order_id}&token={v_token}"
-                    vid_mod = f"/api/video/guide?type=module&order_id={parent_order.order_id}&token={v_token}"
-                    info.update({
-                        "show_locket_vip_config": True,
-                        "has_dns_assets": True,
-                        "dns_url": dns_url,
-                        "module_link": mod_url,
-                        "video_shadowrocket_url": vid_sr,
-                        "video_module_url": vid_mod,
-                        "video_guide_shadowrocket_url": vid_sr,
-                        "video_guide_module_url": vid_mod,
-                    })
+            if str(gift.claim_status or "").upper() == "CLAIMED" and str(gift.service_code or "").lower() == "locket":
+                parent_order = db.query(Order).filter(Order.order_id == gift.order_code).first() if gift.order_code else None
+                if is_claimed_locket_vip_gift(gift, parent_order):
+                    info.update(_build_claimed_locket_vip_gift_assets(tok, gift.claimed_target or "", parent_order))
             return info
 
         ph = _db_ph(db)
         cur = db.cursor()
         try:
             cur.execute(
-                f"SELECT service_code, package_name, quantity, sender_name, wish_message, claim_status "
+                f"SELECT service_code, package_name, quantity, sender_name, wish_message, claim_status, order_code, claimed_target "
                 f"FROM gift_links WHERE gift_token = {ph} LIMIT 1",
                 (tok,),
             )
             row = cur.fetchone()
             if not row:
                 return None
-            return {
+            info = {
                 "service_code": _row_val(row, 0, "service_code"),
                 "package_name": _row_val(row, 1, "package_name"),
                 "quantity": int(_row_val(row, 2, "quantity") or 1),
@@ -2316,6 +2386,34 @@ def get_public_gift_info(conn, token) -> dict | None:
                 "wish_message": _row_val(row, 4, "wish_message") or "",
                 "claim_status": _row_val(row, 5, "claim_status"),
             }
+            order_code_val = _row_val(row, 6, "order_code")
+            claimed_target_val = _row_val(row, 7, "claimed_target") or ""
+            if str(info["claim_status"] or "").upper() == "CLAIMED" and str(info["service_code"] or "").lower() == "locket":
+                parent_dict = None
+                if order_code_val:
+                    cur.execute(
+                        f"SELECT order_id, service_type, package_type, package_id, package_name, status, paid_at, username, token, dns_link, module_link "
+                        f"FROM orders WHERE order_id = {ph} LIMIT 1",
+                        (order_code_val,),
+                    )
+                    orow = cur.fetchone()
+                    if orow:
+                        parent_dict = {
+                            "order_id": _row_val(orow, 0, "order_id"),
+                            "service_type": _row_val(orow, 1, "service_type"),
+                            "package_type": _row_val(orow, 2, "package_type"),
+                            "package_id": _row_val(orow, 3, "package_id"),
+                            "package_name": _row_val(orow, 4, "package_name"),
+                            "status": _row_val(orow, 5, "status"),
+                            "paid_at": _row_val(orow, 6, "paid_at"),
+                            "username": _row_val(orow, 7, "username"),
+                            "token": _row_val(orow, 8, "token"),
+                            "dns_link": _row_val(orow, 9, "dns_link"),
+                            "module_link": _row_val(orow, 10, "module_link"),
+                        }
+                if is_claimed_locket_vip_gift(info, parent_dict):
+                    info.update(_build_claimed_locket_vip_gift_assets(tok, claimed_target_val, parent_dict))
+            return info
         finally:
             try:
                 cur.close()

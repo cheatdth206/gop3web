@@ -293,10 +293,15 @@
     }
 
     a,
+    a:link,
+    a:visited,
+    a:hover,
+    a:active,
     a.btn-primary,
     a.btn-secondary,
     .locket-actions a {
       text-decoration: none !important;
+      -webkit-text-decoration: none !important;
     }
 
     .btn-primary {
@@ -772,14 +777,20 @@
         }
         const dnsUrl =
           payload.dns_url ||
+          payload.dns_link ||
           payload.mobileconfig_url ||
           payload.download_config_url ||
           payload.config_url ||
           "";
         const moduleUrl = payload.module_link || payload.module_url || "";
+        const absModuleUrl = moduleUrl
+          ? (/^https?:\/\//i.test(moduleUrl)
+              ? moduleUrl
+              : `${window.location.origin}${moduleUrl.startsWith("/") ? moduleUrl : "/" + moduleUrl}`)
+          : "";
         const shadowUrl =
           payload.shadowrocket_install_url ||
-          (moduleUrl ? `shadowrocket://install?module=${encodeURIComponent(moduleUrl)}` : "");
+          (absModuleUrl ? `shadowrocket://install?module=${encodeURIComponent(absModuleUrl)}` : "");
         const finalDns = dnsUrl;
 
         locketLinksEl.innerHTML = "";
@@ -791,6 +802,7 @@
           const aShadow = document.createElement("a");
           aShadow.href = shadowUrl;
           aShadow.className = "btn-primary";
+          aShadow.style.textDecoration = "none";
           aShadow.textContent = "Cài Module Shadowrocket (1-Chạm)";
           locketLinksEl.appendChild(aShadow);
         }
@@ -798,17 +810,18 @@
           const aDns = document.createElement("a");
           aDns.href = finalDns;
           aDns.className = "btn-secondary";
+          aDns.style.textDecoration = "none";
           aDns.textContent = "Tải File DNS Locket Gold (.mobileconfig)";
           locketLinksEl.appendChild(aDns);
         }
-        if (moduleUrl) {
+        if (absModuleUrl) {
           const btnCopy = document.createElement("button");
           btnCopy.type = "button";
           btnCopy.className = "btn-secondary";
           btnCopy.textContent = "Sao chép link Module Shadowrocket";
           btnCopy.addEventListener("click", () => {
             if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(moduleUrl).then(() => {
+              navigator.clipboard.writeText(absModuleUrl).then(() => {
                 btnCopy.textContent = "Đã sao chép link Module!";
               });
             }
@@ -890,7 +903,7 @@
           claimedTitle.textContent = "Quà tặng đã được nhận";
           claimedDesc.textContent = gift.claim_message || "Món quà đã được kích hoạt cho tài khoản nhận. Nút nhận quà đã được khóa.";
           btnClaim.disabled = true;
-          renderLocketDnsSection(gift);
+          renderLocketDnsSection({ ...(raw || {}), ...(gift || {}) });
         } else {
           statusPill.className = "status-pill error";
           statusPill.textContent = status || "Không khả dụng";

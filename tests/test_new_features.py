@@ -2179,3 +2179,224 @@ def test_locket_gift_claim_no_revenuecat_call_and_returns_assets(monkeypatch):
             db.delete(o)
         db.commit()
         db.close()
+
+
+def test_reopen_claimed_locket_gift_without_hmac_key_returns_2_videos_and_streams_200(monkeypatch):
+    """Reopening GET /api/gift/<token> on a CLAIMED Giữ Gold gift without HMAC_SECRET_KEY or order.token still returns 2 working video URLs."""
+    import uuid
+    monkeypatch.delenv("HMAC_SECRET_KEY", raising=False)
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+
+    oid = f"LKREOPEN{uuid.uuid4().hex[:6].upper()}"
+    gift_token = f"gift_reopen_{uuid.uuid4().hex[:10]}"
+    db = models.SessionLocal()
+    try:
+        db.add(
+            models.Order(
+                order_id=oid,
+                service_type="locket",
+                package_id="with_dns",
+                package_type="with_dns",
+                package_name="Locket Gold VIP (Giữ Gold Vĩnh Viễn)",
+                amount=30000,
+                amount_formatted="30.000đ",
+                status="COMPLETED",
+                partner_status="SUCCESS",
+                username="reopen_vip_user",
+                target="reopen_vip_user",
+                code="GIFT_PENDING",
+                token="",
+                paid_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.add(
+            models.GiftLink(
+                gift_token=gift_token,
+                order_code=oid,
+                service_code="locket",
+                package_name="Locket Gold VIP (Giữ Gold Vĩnh Viễn)",
+                quantity=1,
+                sender_name="Nguoi Tang",
+                wish_message="Chuc vui ve!",
+                claim_status="CLAIMED",
+                claimed_target="reopen_vip_user",
+                claimed_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        client = app.test_client()
+        r_page = client.get(f"/gift/{gift_token}")
+        assert r_page.status_code == 200
+        page_html = r_page.get_data(as_text=True)
+        assert "btnOpenGiftVideoGuide" in page_html
+        assert "giftVideoModal" in page_html
+        assert "text-decoration: none !important" in page_html
+        assert "no-store" in (r_page.headers.get("Cache-Control") or "")
+
+        r_get = client.get(f"/api/gift/{gift_token}")
+        assert r_get.status_code == 200
+        raw_text = r_get.get_data(as_text=True)
+        assert oid not in raw_text
+        data = r_get.get_json()
+        assert data["ok"] is True
+        assert data["claim_status"] == "CLAIMED"
+        assert data.get("show_locket_vip_config") is True
+        assert data.get("has_dns_assets") is True
+        assert data.get("dns_url")
+        assert data.get("module_link")
+        assert data.get("shadowrocket_install_url", "").startswith("shadowrocket://install?module=http")
+
+        vid_sr = data.get("video_shadowrocket_url") or ""
+        vid_mod = data.get("video_module_url") or ""
+        assert "/api/video/guide" in vid_sr
+        assert "/api/video/guide" in vid_mod
+        assert data.get("video_guide_shadowrocket_url") == vid_sr
+        assert data.get("video_guide_module_url") == vid_mod
+
+        r_v1 = client.get(vid_sr)
+        try:
+            assert r_v1.status_code == 200
+            assert "video" in (r_v1.headers.get("Content-Type") or "")
+        finally:
+            r_v1.close()
+
+        r_v2 = client.get(vid_mod)
+        try:
+            assert r_v2.status_code == 200
+            assert "video" in (r_v2.headers.get("Content-Type") or "")
+        finally:
+            r_v2.close()
+    finally:
+        db.rollback()
+        g = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+        if g:
+            db.delete(g)
+        o = db.get(models.Order, oid)
+        if o:
+            db.delete(o)
+        db.commit()
+        db.close()
+
+
+def test_telegram_webhook_admin_approve_locket_uses_config_chat_id_and_no_revenuecat(monkeypatch):
+    """POST /api/telegram/webhook accepts telegram_chat_id from Admin config and approves Locket orders with zero RevenueCat calls."""
+    import uuid
+    import requests
+    import config_manager as cm_module
+    import services.telegram_bot as tg_bot
+
+    monkeypatch.delenv("TELEGRAM_ADMIN_CHAT_ID", raising=False)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test_tg_token_123")
+    cfg_admin_id = "7114174347"
+    fake_cfg = {"telegram": {"chat_id": cfg_admin_id}, "telegram_chat_id": cfg_admin_id}
+    monkeypatch.setattr(app_module, "load_config", lambda: fake_cfg)
+    monkeypatch.setattr(cm_module, "load_config", lambda: fake_cfg)
+    monkeypatch.setattr(app_module, "send_telegram_msg", lambda *a, **kw: True)
+    monkeypatch.setattr(tg_bot, "notify_payment_success", lambda *a, **kw: True)
+
+    outbound_urls = []
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {"ok": True}
+
+    def _intercept(method_or_url, *args, **kwargs):
+        url = str(args[0] if method_or_url in ("GET", "POST", "PUT", "DELETE") and args else method_or_url)
+        outbound_urls.append(url)
+        if "revenuecat" in url.lower():
+            raise AssertionError(f"RevenueCat must never be called: {url}")
+        return _FakeResp()
+
+    monkeypatch.setattr(requests, "post", lambda url, *a, **kw: _intercept(url, *a, **kw))
+    monkeypatch.setattr(requests, "get", lambda url, *a, **kw: _intercept(url, *a, **kw))
+    monkeypatch.setattr(requests, "request", lambda method, url, *a, **kw: _intercept(method, url, *a, **kw))
+    monkeypatch.setattr(requests.Session, "request", lambda self, method, url, *a, **kw: _intercept(method, url, *a, **kw))
+
+    oid1 = f"LKTGA{uuid.uuid4().hex[:6].upper()}"
+    oid2 = f"LKTGB{uuid.uuid4().hex[:6].upper()}"
+    db = models.SessionLocal()
+    try:
+        for oid in (oid1, oid2):
+            db.add(
+                models.Order(
+                    order_id=oid,
+                    service_type="locket",
+                    package_id="with_dns",
+                    package_type="with_dns",
+                    package_name="Locket Gold VIP (Giữ Gold Vĩnh Viễn)",
+                    amount=30000,
+                    amount_formatted="30.000đ",
+                    status="PENDING",
+                    partner_status="WAITING",
+                    username=f"user_{oid.lower()}",
+                    target=f"user_{oid.lower()}",
+                    token=f"tok_{oid.lower()}",
+                    created_at=models.now_gmt7(),
+                )
+            )
+        db.commit()
+
+        client = app.test_client()
+
+        r_unauth = client.post(
+            "/api/telegram/webhook",
+            json={
+                "callback_query": {
+                    "id": "cb_unauth",
+                    "from": {"id": 999999999},
+                    "data": f"adm:approve:{oid1}",
+                    "message": {"message_id": 1, "chat": {"id": 999999999}, "text": "test"},
+                }
+            },
+        )
+        assert r_unauth.status_code == 403
+
+        r_adm = client.post(
+            "/api/telegram/webhook",
+            json={
+                "callback_query": {
+                    "id": "cb_adm_1",
+                    "from": {"id": int(cfg_admin_id)},
+                    "data": f"adm:approve:{oid1}",
+                    "message": {"message_id": 2, "chat": {"id": int(cfg_admin_id)}, "text": "New order"},
+                }
+            },
+        )
+        assert r_adm.status_code == 200
+        assert r_adm.get_json()["ok"] is True
+
+        r_btn = client.post(
+            "/api/telegram/webhook",
+            json={
+                "callback_query": {
+                    "id": "cb_btn_2",
+                    "from": {"id": int(cfg_admin_id)},
+                    "data": f"btn:duyet:{oid2}",
+                    "message": {"message_id": 3, "chat": {"id": int(cfg_admin_id)}, "text": "Order 2"},
+                }
+            },
+        )
+        assert r_btn.status_code == 200
+        assert r_btn.get_json()["ok"] is True
+
+        db.expire_all()
+        for oid in (oid1, oid2):
+            o = db.get(models.Order, oid)
+            assert o is not None
+            assert o.status == "COMPLETED"
+            assert o.partner_status == "SUCCESS"
+
+        assert all("revenuecat" not in u.lower() for u in outbound_urls)
+    finally:
+        db.rollback()
+        for oid in (oid1, oid2):
+            o = db.get(models.Order, oid)
+            if o:
+                db.delete(o)
+        db.commit()
+        db.close()

@@ -4435,9 +4435,20 @@ def handle_admin_list_orders(service_filter="all"):
     return "\n".join(msg_lines), {"inline_keyboard": kb_rows}
 
 def handle_admin_duyet_command(oid):
+    oid = str(oid or "").strip().upper()
     orders = load_orders()
     if oid not in orders:
-        return f"❌ Không tìm thấy đơn <b>#{oid}</b> trong hệ thống."
+        from routes.admin import approve_admin_order_in_db
+        payload, status_code = approve_admin_order_in_db(oid)
+        if status_code >= 400 or not payload.get("ok"):
+            return f"❌ {payload.get('error') or payload.get('msg') or f'Không tìm thấy đơn #{oid} trong hệ thống.'}"
+        ord_data = payload.get("order") or {}
+        return (
+            f"✅ <b>[ĐÃ DUYỆT ĐƠN #{oid}]</b>\n"
+            f"• Dịch vụ: {ord_data.get('package_name') or ord_data.get('service_type') or 'Dịch vụ'}\n"
+            f"• Trạng thái: <b>{ord_data.get('status') or 'COMPLETED'}</b>\n"
+            f"• Kết quả: <b>{payload.get('msg') or 'Đã duyệt thành công'}</b>"
+        )
     order = orders[oid]
     order["status"] = "PAID"
     order["paid_at"] = f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} (Duyệt qua Telegram)"
@@ -4520,9 +4531,14 @@ def handle_admin_update_target(oid, new_val):
         return f"⚠️ Đơn #{oid} không thuộc loại cần cập nhật link/mã."
 
 def handle_admin_day_command(oid):
+    oid = str(oid or "").strip().upper()
     orders = load_orders()
     if oid not in orders:
-        return f"❌ Không tìm thấy đơn <b>#{oid}</b> trong hệ thống."
+        from routes.admin import approve_admin_order_in_db
+        payload, status_code = approve_admin_order_in_db(oid)
+        if status_code >= 400 or not payload.get("ok"):
+            return f"❌ {payload.get('error') or payload.get('msg') or f'Không tìm thấy đơn #{oid} trong hệ thống.'}"
+        return f"🚀 <b>[XỬ LÝ ĐƠN #{oid}]</b>\n{payload.get('msg') or 'Đã xử lý đơn thành công!'}"
     order = orders[oid]
     stype = order.get("service_type") or ("chungsuc" if oid.startswith("CS") else ("locket" if oid.startswith("LK") else "mxh"))
     if stype == "chungsuc":
@@ -4579,9 +4595,10 @@ def telegram_webhook():
     cfg = load_config()
     tg = cfg.get("telegram", {})
     update = request.get_json(silent=True) or {}
+    from services.telegram_bot import is_telegram_admin_user
     bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     admin_user_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
-    admin_chat_id = admin_user_id or str(tg.get("chat_id") or "")
+    admin_chat_id = admin_user_id or str(tg.get("chat_id") or cfg.get("telegram_chat_id") or "")
 
     if not bot_token:
         logger.warning("[Telegram Webhook] TELEGRAM_BOT_TOKEN is not configured; skipping update.")
@@ -4637,7 +4654,7 @@ def telegram_webhook():
             status_code = 403 if res_text == "Không có quyền thao tác." else 200
             return jsonify({"ok": False, "text": res_text}), status_code
 
-        if not admin_user_id or from_id != admin_user_id:
+        if not is_telegram_admin_user(from_id, cfg):
             try:
                 requests.post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
                     "callback_query_id": cb_id,
@@ -4774,7 +4791,7 @@ def telegram_webhook():
     if not text:
         return jsonify({"ok": True})
 
-    is_admin_sender = bool(admin_user_id and from_id == admin_user_id)
+    is_admin_sender = is_telegram_admin_user(from_id, cfg)
     is_start_command = bool(re.match(r"^/start(?:@\w+)?(?:\s|$)", text, re.IGNORECASE))
     from services.telegram_bot import extract_telegram_order_code, handle_telegram_start
     extracted_order_code = extract_telegram_order_code(text)

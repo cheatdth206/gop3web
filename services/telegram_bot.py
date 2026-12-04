@@ -369,11 +369,49 @@ def send_admin_order_alert(order_code: str, title: str, detail: str, target: str
         return False
 
 
+def get_allowed_telegram_admin_ids(cfg=None) -> set:
+    """Return allowed admin Telegram chat/user IDs from env TELEGRAM_ADMIN_CHAT_ID and Admin config."""
+    allowed = set()
+    env_val = os.getenv("TELEGRAM_ADMIN_CHAT_ID")
+    if env_val:
+        for part in str(env_val).split(","):
+            s = part.strip()
+            if s:
+                allowed.add(s)
+
+    try:
+        if cfg is None:
+            from config_manager import load_config
+            cfg = load_config()
+    except Exception:
+        cfg = {}
+
+    if isinstance(cfg, dict):
+        tg_block = cfg.get("telegram") if isinstance(cfg.get("telegram"), dict) else {}
+        for raw_val in (tg_block.get("chat_id"), cfg.get("telegram_chat_id")):
+            if raw_val:
+                for part in str(raw_val).split(","):
+                    s = part.strip()
+                    if s:
+                        allowed.add(s)
+    return allowed
+
+
+def is_telegram_admin_user(sender_id, cfg=None) -> bool:
+    """Constant-time check whether sender_id matches TELEGRAM_ADMIN_CHAT_ID or configured telegram_chat_id."""
+    sid = str(sender_id or "").strip()
+    if not sid:
+        return False
+    allowed = get_allowed_telegram_admin_ids(cfg)
+    if not allowed:
+        return False
+    return any(hmac.compare_digest(sid, aid) for aid in allowed)
+
+
 def handle_admin_callback(conn, callback_query: dict) -> dict:
     """Authenticate admin Telegram inline callback and execute adm:<action>:<order_code>."""
-    admin_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
     sender_id = str((callback_query.get("from") or {}).get("id", "")).strip()
-    if not admin_id or not sender_id or not hmac.compare_digest(sender_id, admin_id):
+    if not is_telegram_admin_user(sender_id):
         return {"ok": False, "text": "Không có quyền thao tác."}
 
     data_str = str(callback_query.get("data") or "").strip()
@@ -408,6 +446,26 @@ def handle_admin_callback(conn, callback_query: dict) -> dict:
                 if own_session:
                     db.close()
 
+            if stype == "locket" or order_code.startswith("LK"):
+                import re as _re
+                from services.partners import LOCKET_SHADOW_MODULE_URL
+                own_lk = conn is None
+                db_lk = models.SessionLocal() if own_lk else conn
+                try:
+                    ord_lk = db_lk.query(models.Order).filter_by(order_id=order_code).first()
+                    if not ord_lk:
+                        return {"ok": False, "text": f"Không tìm thấy đơn #{order_code}."}
+                    clean_u = _re.sub(r"[^A-Za-z0-9_.-]", "", str(ord_lk.username or "").lstrip("@")) or "VIP"
+                    ord_lk.status = "COMPLETED"
+                    ord_lk.partner_status = "SUCCESS"
+                    ord_lk.dns_link = ord_lk.dns_link or f"/download-config?u={clean_u}"
+                    ord_lk.module_link = ord_lk.module_link or LOCKET_SHADOW_MODULE_URL
+                    ord_lk.completed_at = models.now_gmt7()
+                    db_lk.commit()
+                finally:
+                    if own_lk:
+                        db_lk.close()
+                return {"ok": True, "text": f"Đã hoàn tất đơn Locket Gold #{order_code} (Module/DNS VIP)."}
             if stype == "mxh" or order_code.startswith("TT"):
                 ok_p, res_p = tangtim_process_order(order_dict)
             else:

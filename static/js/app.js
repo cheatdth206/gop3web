@@ -1909,8 +1909,25 @@ function updateMxhSummary() {
     discountRow.style.display = "none";
   }
 
+  const rawAmount = finalAmount;
   finalAmount = Math.max(2000, finalAmount);
   window.gMxhSubtotalAfterSale = finalAmount;
+
+  const totalRow = summaryTotal ? (summaryTotal.closest(".summary-row") || summaryTotal.parentElement) : null;
+  let minQrHint = document.getElementById("mxhMinQrHintBadge");
+  if (qty > 0 && rawAmount > 0 && rawAmount < 2000) {
+    if (!minQrHint && totalRow && totalRow.parentElement) {
+      minQrHint = document.createElement("div");
+      minQrHint.id = "mxhMinQrHintBadge";
+      minQrHint.className = "mxh-min-qr-hint";
+      minQrHint.style.cssText = "margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); color: var(--text-tint-gold); font-size: 0.8rem; line-height: 1.45; display: flex; align-items: flex-start; gap: 8px;";
+      minQrHint.innerHTML = `<i class="fa-solid fa-circle-info" style="margin-top: 2px; flex-shrink: 0;"></i><span>Áp dụng mức quét VietQR tối thiểu <strong>2.000đ</strong> — tăng thêm số lượng để tối ưu đơn giá!</span>`;
+      totalRow.insertAdjacentElement("afterend", minQrHint);
+    }
+    if (minQrHint) minQrHint.style.display = "flex";
+  } else if (minQrHint) {
+    minQrHint.style.display = "none";
+  }
   const voucherInfo = typeof renderVoucherSummaryRow === "function"
     ? renderVoucherSummaryRow("mxh", finalAmount)
     : { disc: 0, finalAmt: finalAmount };
@@ -2046,15 +2063,44 @@ async function handleMxhSubmit() {
 // ==========================================
 // 4. ORDER LOOKUP
 // ==========================================
+function syncLookupPremiumDescription(isEnabled) {
+  const panel = document.getElementById("panel-lookup");
+  if (!panel) return;
+  const descEls = panel.querySelectorAll(".hero-desc, .section-desc, .card-desc, p");
+  descEls.forEach((el) => {
+    if (!el.dataset.origHtml && /Chợ\s*Premium\s*\(PR\)/i.test(el.textContent || "")) {
+      el.dataset.origHtml = el.innerHTML;
+    }
+    if (!el.dataset.origHtml) return;
+    if (isEnabled) {
+      el.innerHTML = el.dataset.origHtml;
+    } else {
+      const cleaned = el.dataset.origHtml
+        .replace(/(?:\s*(?:,|hoặc|và))?\s*Chợ\s*Premium\s*\(PR\)/gi, "")
+        .replace(/\s*,\s*,+/g, ",")
+        .replace(/\s+([.,])/g, "$1")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+      el.innerHTML = cleaned;
+    }
+  });
+}
+
 function initLookup() {
   const input = document.getElementById("lookupInput");
   const btn = document.getElementById("btnLookup");
   const trackBtn = document.getElementById("btnTrackOrder");
   if (!input || !btn) return;
 
+  input.placeholder = "Nhập mã đơn (CS..., HL..., LK..., TT...), UID hoặc SĐT rồi nhấn Enter...";
+  syncLookupPremiumDescription(!(window.gServicesEnabled && window.gServicesEnabled.premium === false));
+
   btn.addEventListener("click", performLookup);
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") performLookup();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      performLookup();
+    }
   });
   if (trackBtn) {
     trackBtn.addEventListener("click", () => {
@@ -2364,10 +2410,10 @@ function renderLookupResults(orders) {
             Đơn hàng Locket Gold đã kích hoạt thành công! Cài đặt ngay Module Shadowrocket All-in-One độc quyền (dth.sgmodule) để mở khóa Gold vĩnh viễn, video dài 60s và khung Widget VIP:
           </p>
           <div style="display: flex; flex-direction: column; gap: 10px;">
-            <a href="https://www.instagram.com/dth206._/" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket">
-              <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <a href="https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
+              <span style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
                 <i class="fa-brands fa-instagram" style="font-size: 1.25rem; flex-shrink: 0;"></i>
-                <span>Inbox IG @dth206._ lấy App Store tải Shadowrocket</span>
+                <span>Nhắn "Tải shadowrocket" tới IG @dth206_. nhận ID Apple</span>
               </span>
               <i class="fa-solid fa-arrow-up-right-from-square" style="flex-shrink: 0;"></i>
             </a>
@@ -3112,10 +3158,10 @@ function handlePaymentSuccess(order) {
           </p>
 
           <div style="display: flex; flex-direction: column; gap: 12px;">
-            <a href="https://www.instagram.com/dth206._/" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket">
-              <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <a href="https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
+              <span style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
                 <i class="fa-brands fa-instagram" style="font-size: 1.25rem; flex-shrink: 0;"></i>
-                <span>Inbox IG @dth206._ lấy App Store tải Shadowrocket</span>
+                <span>Nhắn "Tải shadowrocket" tới IG @dth206_. nhận ID Apple</span>
               </span>
               <i class="fa-solid fa-arrow-up-right-from-square" style="flex-shrink: 0;"></i>
             </a>
@@ -3506,6 +3552,8 @@ function pasteToCartTarget() {
 }
 
 function applyMarketEnabledState(isEnabled) {
+  syncLookupPremiumDescription(Boolean(isEnabled));
+
   // 1. Ẩn/Hiện nút Tab trên thanh điều hướng máy tính (Desktop Header)
   document.querySelectorAll('.service-tab-btn[data-tab="premium"]').forEach(el => {
     if (isEnabled) {
@@ -3581,7 +3629,7 @@ function initPremium() {
     btnPaste.addEventListener("click", pasteToPremTarget);
   }
 
-  // Load premium services (với sessionStorage cache 15s + xác thực nền tức thì)
+  // Load premium services (với sessionStorage cache 45s + xác thực nền tức thì)
   const applyPremiumData = (data, saveCache = true) => {
     if (!data || !data.success) return;
     if (saveCache) {
@@ -3602,7 +3650,7 @@ function initPremium() {
   try {
     const cached = sessionStorage.getItem("dth_premium_services");
     const cachedTs = sessionStorage.getItem("dth_premium_services_ts");
-    if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 15000)) {
+    if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 45000)) {
       const data = JSON.parse(cached);
       applyPremiumData(data, false);
       usedCache = true;
@@ -4866,8 +4914,17 @@ async function checkAndShowAnnouncement() {
       const contentEl = document.getElementById("announcementModalContent");
 
       if (modal && titleEl && contentEl) {
+        const pillTagEl = modal.querySelector(".announcement-pill-tag");
+        if (pillTagEl) {
+          pillTagEl.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> BẢN TIN DTH';
+        }
+        const cleanedContent = String(ann.content || "")
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .join("\n")
+          .trim();
         titleEl.textContent = ann.title || "🎉 THÔNG BÁO TỪ HỆ THỐNG";
-        contentEl.textContent = ann.content || "";
+        contentEl.textContent = cleanedContent;
         modal.style.display = "flex";
       }
     } catch (err) {
@@ -5335,17 +5392,48 @@ function renderCartModalBody() {
   const listEl = document.getElementById("cartItemsList");
   const totalEl = document.getElementById("cartModalTotal");
   const checkoutBtn = document.getElementById("btnCheckoutCartBatch");
+  const zaloInput = document.getElementById("cartZaloInput");
+  const zaloGroup = zaloInput ? (zaloInput.closest(".form-group") || zaloInput.parentElement) : null;
+  const totalRow = totalEl ? (totalEl.closest(".summary-row, .cart-total-row, .dth-cart-total-row, .dth-cart-summary") || totalEl.parentElement) : null;
+  const voucherBox = document.querySelector('#cartModal .dth-voucher-box[data-voucher-scope="cart"]');
+  const modalFooter = checkoutBtn ? checkoutBtn.closest(".modal-footer") : null;
   const items = getCartItems();
   renderCartBadge();
 
   if (!listEl) return;
   if (items.length === 0) {
-    listEl.innerHTML = `<div style="text-align:center; padding: 20px 10px; color: var(--text-muted); font-size: 0.9rem;">Giỏ hàng đang trống. Hãy chọn dịch vụ và bấm "Thêm vào giỏ" để thanh toán gộp 1 mã VietQR.</div>`;
+    if (zaloGroup) zaloGroup.style.display = "none";
+    if (totalRow) totalRow.style.display = "none";
+    if (voucherBox) voucherBox.style.display = "none";
+    if (modalFooter) modalFooter.style.display = "none";
+    if (checkoutBtn) {
+      checkoutBtn.disabled = true;
+      checkoutBtn.style.display = "none";
+    }
     if (typeof renderVoucherSummaryRow === "function") renderVoucherSummaryRow("cart", 0);
     if (totalEl) totalEl.textContent = "0đ";
-    if (checkoutBtn) checkoutBtn.disabled = true;
+    listEl.innerHTML = `
+      <div style="text-align: center; padding: 28px 18px; background: var(--bg-surface-2); border: 1.5px dashed var(--border-strong); border-radius: 14px;">
+        <div style="width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 50%; background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); color: var(--text-tint-blue); display: inline-flex; align-items: center; justify-content: center; font-size: 1.5rem;">
+          <i class="fa-solid fa-bag-shopping"></i>
+        </div>
+        <div style="font-weight: 800; font-size: 1rem; color: var(--text-primary); margin-bottom: 6px;">Giỏ hàng của bạn đang trống</div>
+        <p style="font-size: 0.86rem; color: var(--text-muted); line-height: 1.5; margin: 0 auto 16px; max-width: 340px;">
+          Hãy chọn các dịch vụ yêu thích và bấm <strong>"Thêm vào giỏ"</strong> để thanh toán gộp nhiều đơn bằng 1 mã VietQR nhé!
+        </p>
+        <button type="button" class="btn-primary-gradient" onclick="closeCartModal()" style="width: auto; padding: 10px 20px; font-weight: 700; font-size: 0.88rem; border-radius: 10px; cursor: pointer;">
+          <i class="fa-solid fa-arrow-left"></i> Tiếp tục chọn dịch vụ
+        </button>
+      </div>
+    `;
     return;
   }
+
+  if (zaloGroup) zaloGroup.style.display = "";
+  if (totalRow) totalRow.style.display = "";
+  if (voucherBox) voucherBox.style.display = "";
+  if (modalFooter) modalFooter.style.display = "";
+  if (checkoutBtn) checkoutBtn.style.display = "";
 
   let total = 0;
   listEl.innerHTML = "";
@@ -5823,6 +5911,40 @@ function initVoucherSystem() {
   });
 }
 
+function copyTextSyncFallback(text) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    ta.style.left = "-9999px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try { ta.setSelectionRange(0, text.length); } catch (_) {}
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+function handleIgShadowrocketClick() {
+  const msg = "Tải shadowrocket";
+  const copied = copyTextSyncFallback(msg);
+  if (!copied && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    navigator.clipboard.writeText(msg).catch(() => {});
+  }
+  if (typeof showToast === "function") {
+    showToast('Đã sao chép "Tải shadowrocket" — hãy Dán & Gửi cho @dth206_. để nhận ID Apple tải Shadowrocket!', "success");
+  }
+  return true;
+}
+
+window.handleIgShadowrocketClick = handleIgShadowrocketClick;
 window.toggleVoucherBox = toggleVoucherBox;
 window.applyVoucherForScope = applyVoucherForScope;
 window.removeVoucherForScope = removeVoucherForScope;

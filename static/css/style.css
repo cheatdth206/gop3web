@@ -139,6 +139,8 @@
   --gold-primary: #f59e0b;
   --gold-hover: #d97706;
   --gold-subtle: var(--bg-tint-gold);
+  --pink-subtle: rgba(236, 72, 153, 0.09);
+  --emerald-subtle: var(--bg-tint-emerald);
   --gold-gradient: linear-gradient(135deg, #f59e0b 0%, #f97316 100%);
 
   /* Bento Radii */
@@ -500,7 +502,7 @@ button, a, input, select, textarea,
   padding: 28px;
   box-shadow: var(--shadow-card);
   position: relative;
-  overflow: hidden;
+  overflow: clip;
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -1159,6 +1161,7 @@ label {
   transform: translateY(-1px);
 }
 
+.btn-ig-shadowrocket,
 .vip-dl-btn.btn-ig-shadowrocket,
 a.btn-ig-shadowrocket {
   width: 100%;
@@ -1168,43 +1171,68 @@ a.btn-ig-shadowrocket {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 18px;
-  border-radius: var(--radius-md);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: linear-gradient(135deg, #c2410c 0%, #c13584 52%, #7e22ce 100%) !important;
+  padding: 13px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  background: linear-gradient(135deg, #f58529 0%, #dd2a7b 52%, #8134af 100%) !important;
   color: #ffffff !important;
   font-weight: 800;
   font-size: 0.92rem;
-  line-height: 1.35;
+  line-height: 1.38;
+  text-align: left;
   text-decoration: none !important;
   -webkit-text-decoration: none !important;
-  white-space: normal;
+  white-space: normal !important;
   word-break: break-word;
   overflow-wrap: anywhere;
-  box-shadow: 0 6px 18px rgba(193, 53, 132, 0.34);
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 8px 22px -6px rgba(221, 42, 123, 0.45);
   transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
 }
 
-.vip-dl-btn.btn-ig-shadowrocket:hover,
-a.btn-ig-shadowrocket:hover {
-  background: linear-gradient(135deg, #b91c1c 0%, #a21caf 52%, #6b21a8 100%) !important;
+.btn-ig-shadowrocket span,
+.vip-dl-btn.btn-ig-shadowrocket span,
+a.btn-ig-shadowrocket span {
+  min-width: 0;
   color: #ffffff !important;
-  text-decoration: none !important;
-  box-shadow: 0 8px 22px rgba(193, 53, 132, 0.45);
-  transform: translateY(-1px);
 }
 
+.btn-ig-shadowrocket svg,
+.btn-ig-shadowrocket i,
+.vip-dl-btn.btn-ig-shadowrocket svg,
+.vip-dl-btn.btn-ig-shadowrocket i,
+a.btn-ig-shadowrocket svg,
+a.btn-ig-shadowrocket i {
+  flex-shrink: 0;
+  color: #ffffff !important;
+}
+
+.btn-ig-shadowrocket:hover,
+.vip-dl-btn.btn-ig-shadowrocket:hover,
+a.btn-ig-shadowrocket:hover {
+  background: linear-gradient(135deg, #f58529 0%, #dd2a7b 52%, #8134af 100%) !important;
+  color: #ffffff !important;
+  text-decoration: none !important;
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow: 0 12px 26px -6px rgba(221, 42, 123, 0.58);
+}
+
+.btn-ig-shadowrocket:active,
 .vip-dl-btn.btn-ig-shadowrocket:active,
 a.btn-ig-shadowrocket:active {
   transform: translateY(0);
+  filter: brightness(0.98);
 }
 
+[data-theme="dark"] .btn-ig-shadowrocket,
 [data-theme="dark"] .vip-dl-btn.btn-ig-shadowrocket,
 [data-theme="dark"] a.btn-ig-shadowrocket,
+html.dark .btn-ig-shadowrocket,
 html.dark .vip-dl-btn.btn-ig-shadowrocket,
 html.dark a.btn-ig-shadowrocket {
-  border-color: rgba(244, 114, 182, 0.42);
-  box-shadow: 0 6px 20px rgba(219, 39, 119, 0.42);
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow: 0 8px 22px -6px rgba(221, 42, 123, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
 .btn-vip-video {
@@ -2843,6 +2871,7 @@ input, select, textarea {
 }
 
 /* Dark Mode Theme Variables — Neo-Bento & Aurora Glass 2026 */
+html[data-theme="dark"],
 [data-theme="dark"] {
   color-scheme: dark;
 
@@ -2910,6 +2939,8 @@ input, select, textarea {
   --blue-primary: #60a5fa;
   --blue-subtle: var(--bg-tint-blue);
   --gold-subtle: var(--bg-tint-gold);
+  --pink-subtle: rgba(236, 72, 153, 0.16);
+  --emerald-subtle: var(--bg-tint-emerald);
   --shadow-card: var(--shadow-bento);
   --shadow-card-hover: var(--shadow-bento-hover);
   --shadow-modal: 0 28px 64px -12px rgba(0, 0, 0, 0.78);
@@ -6197,7 +6228,447 @@ textarea:focus {
   color: var(--text-tint-cyan) !important;
 }
 
-/* 17. Reduced Motion Accessibility */
+/* 17. Bento Radii, Spring Micro-Interactions & Desktop Sticky Info */
+.card,
+.order-card,
+.order-form-card,
+.info-card,
+.lookup-order-card {
+  border-radius: 20px;
+}
+
+.modal-card {
+  border-radius: 22px !important;
+}
+
+.service-tab-btn,
+.pkg-card,
+.locket-pkg-item,
+.btn-primary-gradient {
+  transition:
+    transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.24s ease,
+    border-color 0.22s ease,
+    background-color 0.22s ease,
+    color 0.2s ease,
+    filter 0.2s ease;
+}
+
+.service-tab-btn:hover,
+.pkg-card:hover,
+.locket-pkg-item:hover {
+  transform: translateY(-2px);
+}
+
+.service-tab-btn:active,
+.pkg-card:active,
+.locket-pkg-item:active,
+.btn-primary-gradient:active {
+  transform: translateY(0) scale(0.98);
+}
+
+@media (max-width: 991px) {
+  .service-tab-btn {
+    transition:
+      transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
+      box-shadow 0.22s ease,
+      border-color 0.2s ease,
+      background-color 0.2s ease,
+      color 0.2s ease !important;
+  }
+
+  html[data-theme="dark"] .service-tab-btn:not(.active),
+  [data-theme="dark"] .service-tab-btn:not(.active) {
+    background: rgba(23, 33, 54, 0.88) !important;
+    border-color: rgba(148, 163, 184, 0.22) !important;
+    color: #cbd5e1 !important;
+  }
+
+  html[data-theme="dark"] .service-tab-btn:not(.active):hover,
+  [data-theme="dark"] .service-tab-btn:not(.active):hover {
+    background: rgba(30, 41, 59, 0.96) !important;
+    border-color: rgba(96, 165, 250, 0.45) !important;
+    color: #ffffff !important;
+  }
+}
+
+@media (min-width: 960px) {
+  .order-grid,
+  .hotlike-layout {
+    align-items: start;
+  }
+
+  .order-info-column,
+  .hotlike-info-column {
+    position: sticky;
+    top: 88px;
+    align-self: start;
+  }
+
+  .info-card {
+    position: sticky;
+    top: 88px;
+    align-self: start;
+  }
+}
+
+/* 18. Light & Dark Mode Contrast Hardening (Locket, Header, Tools, MXH, Cart) */
+#panel-locket .locket-pkg-item .pkg-price,
+#panel-locket .locket-pkg-item .pkg-price.text-gold {
+  color: #b45309 !important;
+}
+
+.locket-pkg-item.active {
+  background: linear-gradient(145deg, rgba(254, 243, 199, 0.72) 0%, rgba(253, 230, 138, 0.42) 100%);
+  border: 1.5px solid rgba(217, 119, 6, 0.55);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25), 0 10px 24px -8px rgba(217, 119, 6, 0.24);
+}
+
+html[data-theme="dark"] .locket-pkg-item,
+[data-theme="dark"] .locket-pkg-item {
+  background: rgba(23, 33, 54, 0.88);
+  border: 1.5px solid rgba(148, 163, 184, 0.20);
+}
+
+html[data-theme="dark"] .locket-pkg-item .pkg-name,
+[data-theme="dark"] .locket-pkg-item .pkg-name {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .locket-pkg-item .pkg-price,
+html[data-theme="dark"] .locket-pkg-item .pkg-price.text-gold,
+[data-theme="dark"] #panel-locket .locket-pkg-item .pkg-price,
+[data-theme="dark"] #panel-locket .locket-pkg-item .pkg-price.text-gold {
+  color: #fbbf24 !important;
+}
+
+html[data-theme="dark"] .locket-pkg-item .pkg-desc,
+[data-theme="dark"] .locket-pkg-item .pkg-desc {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .locket-pkg-item .pkg-badge,
+[data-theme="dark"] .locket-pkg-item .pkg-badge {
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.30);
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .locket-pkg-item.active,
+[data-theme="dark"] #panel-locket .locket-pkg-item.active {
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.20) 0%, rgba(217, 119, 6, 0.12) 100%) !important;
+  border: 1.5px solid rgba(251, 191, 36, 0.65) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 28px -8px rgba(245, 158, 11, 0.35) !important;
+}
+
+html[data-theme="dark"] .locket-pkg-item.active .pkg-name,
+[data-theme="dark"] .locket-pkg-item.active .pkg-name {
+  color: #fef3c7 !important;
+}
+
+html[data-theme="dark"] .locket-pkg-item.active .pkg-price,
+html[data-theme="dark"] .locket-pkg-item.active .pkg-price.text-gold,
+[data-theme="dark"] .locket-pkg-item.active .pkg-price,
+[data-theme="dark"] .locket-pkg-item.active .pkg-price.text-gold {
+  color: #fcd34d !important;
+}
+
+html[data-theme="dark"] .locket-pkg-item.active .pkg-desc,
+[data-theme="dark"] .locket-pkg-item.active .pkg-desc {
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .locket-pkg-item.active .pkg-badge,
+html[data-theme="dark"] .locket-pkg-item.active .pkg-badge.badge-popular,
+[data-theme="dark"] #panel-locket .locket-pkg-item.active .pkg-badge.badge-popular {
+  background: rgba(245, 158, 11, 0.26) !important;
+  border: 1px solid rgba(251, 191, 36, 0.60) !important;
+  color: #fef3c7 !important;
+}
+
+/* Locket Check Button (#btnCheckLocket / #btnCheckLocketUser) */
+#btnCheckLocket,
+#btnCheckLocketUser,
+#panel-locket #btnCheckLocketUser {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  border: 1px solid rgba(217, 119, 6, 0.65);
+  color: #ffffff;
+  font-weight: 800;
+  box-shadow: 0 6px 16px -4px rgba(217, 119, 6, 0.32);
+}
+
+#btnCheckLocket:hover,
+#btnCheckLocketUser:hover,
+#panel-locket #btnCheckLocketUser:hover {
+  background: linear-gradient(135deg, #b45309 0%, #92400e 100%);
+  border-color: #92400e;
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -4px rgba(180, 83, 9, 0.42);
+}
+
+html[data-theme="dark"] #btnCheckLocket,
+html[data-theme="dark"] #btnCheckLocketUser,
+html[data-theme="dark"] #panel-locket #btnCheckLocketUser,
+[data-theme="dark"] #btnCheckLocket,
+[data-theme="dark"] #btnCheckLocketUser {
+  background: linear-gradient(135deg, #b45309 0%, #92400e 100%) !important;
+  border: 1px solid rgba(251, 191, 36, 0.65) !important;
+  color: #ffffff !important;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 20px -6px rgba(245, 158, 11, 0.42) !important;
+}
+
+html[data-theme="dark"] #btnCheckLocket:hover,
+html[data-theme="dark"] #btnCheckLocketUser:hover,
+html[data-theme="dark"] #panel-locket #btnCheckLocketUser:hover,
+[data-theme="dark"] #btnCheckLocket:hover,
+[data-theme="dark"] #btnCheckLocketUser:hover {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%) !important;
+  border-color: rgba(253, 224, 71, 0.80) !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -6px rgba(245, 158, 11, 0.52) !important;
+}
+
+/* Paste Buttons (.btn-paste) in Dark Mode */
+html[data-theme="dark"] .btn-paste,
+html[data-theme="dark"] #panel-mxh .btn-paste,
+html[data-theme="dark"] #panel-premium .btn-paste,
+html[data-theme="dark"] #panel-locket .btn-paste:not(#btnCheckLocketUser):not(#btnCheckLocket),
+[data-theme="dark"] .btn-paste,
+[data-theme="dark"] #panel-mxh .btn-paste,
+[data-theme="dark"] #panel-premium .btn-paste {
+  background: rgba(30, 41, 59, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .btn-paste:hover,
+html[data-theme="dark"] #panel-mxh .btn-paste:hover,
+html[data-theme="dark"] #panel-premium .btn-paste:hover,
+html[data-theme="dark"] #panel-locket .btn-paste:not(#btnCheckLocketUser):not(#btnCheckLocket):hover,
+[data-theme="dark"] .btn-paste:hover {
+  background: rgba(37, 99, 235, 0.28);
+  background: color-mix(in srgb, var(--tab-accent) 28%, #0f172a);
+  border-color: var(--tab-accent);
+  color: #ffffff;
+  box-shadow: 0 6px 16px -4px var(--tab-glow);
+}
+
+/* Header Action Buttons in Dark Mode */
+html[data-theme="dark"] .header-actions .action-btn:not(.lookup-header-btn):not(.locket-header-btn),
+[data-theme="dark"] .header-actions .action-btn:not(.lookup-header-btn):not(.locket-header-btn) {
+  background: rgba(22, 32, 53, 0.88) !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .header-actions .action-btn:not(.lookup-header-btn):not(.locket-header-btn) i,
+[data-theme="dark"] .header-actions .action-btn:not(.lookup-header-btn):not(.locket-header-btn) i {
+  color: #93c5fd !important;
+}
+
+html[data-theme="dark"] .header-actions .action-btn:not(.lookup-header-btn):not(.locket-header-btn):hover,
+[data-theme="dark"] .header-actions .action-btn:not(.lookup-header-btn):not(.locket-header-btn):hover {
+  background: rgba(30, 41, 59, 0.96) !important;
+  border-color: rgba(96, 165, 250, 0.55) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px -4px rgba(37, 99, 235, 0.35);
+}
+
+html[data-theme="dark"] .header-actions .action-btn:not(.lookup-header-btn):not(.locket-header-btn):hover i,
+[data-theme="dark"] .header-actions .action-btn:not(.lookup-header-btn):not(.locket-header-btn):hover i {
+  color: #ffffff !important;
+}
+
+/* Free Tools Sub-Tabs (.btn-tool-tab & .btn-tool-tab.active) */
+html[data-theme="dark"] #panel-tools .btn-tool-tab:not(.active),
+html[data-theme="dark"] .btn-tool-tab:not(.active),
+[data-theme="dark"] #panel-tools .btn-tool-tab:not(.active),
+[data-theme="dark"] .btn-tool-tab:not(.active) {
+  background: rgba(23, 33, 54, 0.88) !important;
+  border: 1.5px solid rgba(148, 163, 184, 0.24) !important;
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] #panel-tools .btn-tool-tab:not(.active):hover,
+html[data-theme="dark"] .btn-tool-tab:not(.active):hover,
+[data-theme="dark"] #panel-tools .btn-tool-tab:not(.active):hover,
+[data-theme="dark"] .btn-tool-tab:not(.active):hover {
+  background: rgba(30, 41, 59, 0.96) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] #panel-tools .btn-tool-tab.active,
+html[data-theme="dark"] .btn-tool-tab.active,
+[data-theme="dark"] #panel-tools .btn-tool-tab.active,
+[data-theme="dark"] .btn-tool-tab.active {
+  background: var(--tab-gradient) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 8px 22px -6px var(--tab-glow) !important;
+}
+
+/* Info Cards & #panel-mxh Guides / Warnings / Hashtags in Dark Mode */
+html[data-theme="dark"] .info-card ul li,
+html[data-theme="dark"] .info-card p,
+[data-theme="dark"] .info-card ul li,
+[data-theme="dark"] .info-card p {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .info-card strong,
+html[data-theme="dark"] .info-card .policy-list li strong,
+[data-theme="dark"] .info-card strong,
+[data-theme="dark"] .info-card .policy-list li strong {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .info-card code,
+[data-theme="dark"] .info-card code {
+  background: rgba(37, 99, 235, 0.18);
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  color: #93c5fd;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+html[data-theme="dark"] .info-card .badge,
+html[data-theme="dark"] .info-card .alert,
+html[data-theme="dark"] .info-card [class*="alert"],
+html[data-theme="dark"] #panel-mxh .warning-box,
+html[data-theme="dark"] #panel-mxh .guide-box,
+html[data-theme="dark"] #panel-mxh .tips-box,
+html[data-theme="dark"] #panel-mxh .hashtag-box,
+html[data-theme="dark"] #panel-mxh .fyp-box,
+html[data-theme="dark"] #panel-mxh [class*="dth-note-"],
+html[data-theme="dark"] .mxh-service-detail,
+[data-theme="dark"] #panel-mxh .warning-box,
+[data-theme="dark"] #panel-mxh .guide-box,
+[data-theme="dark"] #panel-mxh .tips-box,
+[data-theme="dark"] #panel-mxh .hashtag-box,
+[data-theme="dark"] #panel-mxh .fyp-box,
+[data-theme="dark"] #panel-mxh [class*="dth-note-"],
+[data-theme="dark"] .mxh-service-detail {
+  background: rgba(23, 33, 54, 0.88) !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] #panel-mxh .warning-box,
+html[data-theme="dark"] #panel-mxh .dth-note-warn,
+html[data-theme="dark"] #panel-mxh .dth-note-danger {
+  background: rgba(244, 63, 94, 0.14) !important;
+  border-color: rgba(251, 113, 133, 0.34) !important;
+  color: #fecdd3 !important;
+}
+
+html[data-theme="dark"] #panel-mxh .btn-copy-small:hover,
+[data-theme="dark"] #panel-mxh .btn-copy-small:hover {
+  background: rgba(236, 72, 153, 0.24) !important;
+  border-color: rgba(244, 114, 182, 0.55) !important;
+  color: #ffffff !important;
+}
+
+/* MXH Minimum QR Hint (.mxh-min-qr-hint) */
+.mxh-min-qr-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--gold-subtle, rgba(245, 158, 11, 0.10));
+  border: 1px solid var(--border-tint-gold, rgba(245, 158, 11, 0.30));
+  color: #78350f;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.48;
+}
+
+.mxh-min-qr-hint i,
+.mxh-min-qr-hint svg {
+  color: #b45309;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.mxh-min-qr-hint strong {
+  color: #78350f;
+  font-weight: 800;
+}
+
+html[data-theme="dark"] .mxh-min-qr-hint,
+[data-theme="dark"] .mxh-min-qr-hint {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #fde68a;
+}
+
+html[data-theme="dark"] .mxh-min-qr-hint i,
+html[data-theme="dark"] .mxh-min-qr-hint svg,
+[data-theme="dark"] .mxh-min-qr-hint i,
+[data-theme="dark"] .mxh-min-qr-hint svg {
+  color: #fbbf24;
+}
+
+html[data-theme="dark"] .mxh-min-qr-hint strong,
+[data-theme="dark"] .mxh-min-qr-hint strong {
+  color: #fef3c7;
+}
+
+/* Cart Empty State (.dth-cart-empty) */
+.dth-cart-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 28px 18px;
+  border-radius: 16px;
+  background: var(--bg-surface-2);
+  border: 1.5px dashed var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.dth-cart-empty i,
+.dth-cart-empty svg {
+  font-size: 1.65rem;
+  color: var(--tab-accent);
+  opacity: 0.88;
+}
+
+.dth-cart-empty strong {
+  color: var(--text-primary);
+  font-weight: 800;
+}
+
+html[data-theme="dark"] .dth-cart-empty,
+[data-theme="dark"] .dth-cart-empty {
+  background: rgba(23, 33, 54, 0.72);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .dth-cart-empty i,
+html[data-theme="dark"] .dth-cart-empty svg,
+[data-theme="dark"] .dth-cart-empty i,
+[data-theme="dark"] .dth-cart-empty svg {
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .dth-cart-empty strong,
+[data-theme="dark"] .dth-cart-empty strong {
+  color: #f1f5f9;
+}
+
+/* 19. Reduced Motion Accessibility */
 @media (prefers-reduced-motion: reduce) {
   .dth-theme-transition,
   .dth-theme-transition *,
@@ -6205,7 +6676,10 @@ textarea:focus {
   .order-form-card,
   .info-card,
   .lookup-card,
+  .service-tab-btn,
   .pkg-card,
+  .locket-pkg-item,
+  .btn-primary-gradient,
   .btn-primary-gradient::after {
     animation: none !important;
     transition-duration: 0.01ms !important;

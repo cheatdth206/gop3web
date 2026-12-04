@@ -1,21 +1,57 @@
 import os
 import hmac
 import json
+import threading
+import time
 import requests
 from config_manager import config_manager
 from utils import format_currency_vnd
 
+_bot_username_cache = {"token": "", "username": "", "expires_at": 0.0}
+_bot_username_lock = threading.Lock()
+
+
 def get_telegram_config():
     cfg = config_manager.load_config()
     tg = cfg.get("telegram", {})
-    return tg.get("bot_token"), tg.get("chat_id")
+    return str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip(), tg.get("chat_id")
+
+
+def get_telegram_bot_username():
+    token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+    if not token:
+        return ""
+
+    now = time.monotonic()
+    with _bot_username_lock:
+        if _bot_username_cache["token"] == token and now < _bot_username_cache["expires_at"]:
+            return _bot_username_cache["username"]
+
+        username = ""
+        try:
+            response = requests.get(
+                f"https://api.telegram.org/bot{token}/getMe",
+                timeout=5,
+            )
+            data = response.json() if response.status_code == 200 else {}
+            if data.get("ok"):
+                username = str((data.get("result") or {}).get("username") or "").strip().lstrip("@")
+        except (requests.RequestException, ValueError):
+            pass
+
+        _bot_username_cache.update({
+            "token": token,
+            "username": username,
+            "expires_at": now + (3600 if username else 30),
+        })
+        return username
 
 def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=3):
     """Gửi tin nhắn Telegram an toàn với timeout 3s, không bao giờ làm nghẽn luồng xử lý chính."""
     bot_token, default_chat_id = get_telegram_config()
     target_chat = chat_id or default_chat_id
     if not bot_token or not target_chat:
-        return False, "Thiếu bot_token hoặc chat_id"
+        return False, "Thiếu TELEGRAM_BOT_TOKEN hoặc chat_id"
 
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     payload = {
@@ -190,8 +226,8 @@ def notify_customer_order_event(conn, order_code: str, event_type: str, message:
 
 def send_admin_order_alert(order_code: str, title: str, detail: str, target: str = "", ip: str = ""):
     """Send high-priority admin Telegram alert with 4 inline action buttons."""
-    cfg_token, cfg_chat_id = get_telegram_config()
-    bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or cfg_token or "").strip()
+    _, cfg_chat_id = get_telegram_config()
+    bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     admin_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or cfg_chat_id or "").strip()
     if not bot_token or not admin_id:
         return False
@@ -237,7 +273,7 @@ def send_admin_order_alert(order_code: str, title: str, detail: str, target: str
 
 def handle_admin_callback(conn, callback_query: dict) -> dict:
     """Authenticate admin Telegram inline callback and execute adm:<action>:<order_code>."""
-    admin_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID", "") or (get_telegram_config()[1] or "")).strip()
+    admin_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
     sender_id = str((callback_query.get("from") or {}).get("id", "")).strip()
     if not admin_id or not sender_id or not hmac.compare_digest(sender_id, admin_id):
         return {"ok": False, "text": "Không có quyền thao tác."}

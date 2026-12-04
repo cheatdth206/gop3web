@@ -1145,13 +1145,13 @@ def test_telegram_customer_deeplink_and_progress_notifications(monkeypatch):
         monkeypatch.setattr(
             app_module,
             "load_config",
-            lambda: {"telegram": {"bot_token": "test-bot-token", "webhook_secret": "test-tg-secret", "chat_id": "999999"}},
+            lambda: {"telegram": {"bot_token": "config-token-must-not-be-used", "chat_id": "999999"}},
         )
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-bot-token")
 
-        # Non-admin customer links chat_id via /start order_<CODE>
+        # Customers can link their chat without webhook secrets.
         wh = app.test_client().post(
             "/api/telegram/webhook",
-            headers={"X-Telegram-Bot-Api-Secret-Token": "test-tg-secret"},
             json={
                 "message": {
                     "chat": {"id": 55443322},

@@ -94,9 +94,8 @@ gop3web/
 | `CRON_SECRET` | Mã xác thực các endpoint `/api/cron/*` | Dùng trong header `Authorization: Bearer ...` hoặc `X-Cron-Secret` |
 | `BANK_WEBHOOK_SECRET` | Khóa xác thực webhook biến động số dư | Bảo vệ `/api/webhook/thueapibank` & `/api/webhook/zalopay` |
 | `THUEAPIBANK_ZALOPAY_TOKEN` | Token API ThueAPIBank (tạo QR & đọc lịch sử ZaloPay) | Kết hợp cùng `THUEAPIBANK_TOKEN` khi fallback cấu hình |
-| `TELEGRAM_BOT_TOKEN` | Token Bot Telegram | Dùng để gửi thông báo và phản hồi lệnh 2 chiều |
+| `TELEGRAM_BOT_TOKEN` | Token Bot Telegram | Nguồn duy nhất dùng để gửi/nhận cập nhật; `getMe` tự lấy username cho deeplink |
 | `TELEGRAM_ADMIN_CHAT_ID` | Chat ID Telegram của Admin | Nhận cảnh báo đơn mới, số dư & báo cáo Daily Digest |
-| `TELEGRAM_WEBHOOK_SECRET` | Secret token xác thực `/api/telegram/webhook` | Header `X-Telegram-Bot-Api-Secret-Token` |
 | `TURNSTILE_SECRET_KEY` | Secret key Cloudflare Turnstile chống spam tạo đơn | Mã nguồn cũng hỗ trợ tên `CF_TURNSTILE_SECRET_KEY` |
 
 ---

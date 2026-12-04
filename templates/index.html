@@ -1464,7 +1464,7 @@
   <script>
     window.gServicesEnabled = {{ services_enabled | tojson }};
     window.dthPopupAnnouncement = {{ popup_announcement | tojson }};
-    window.gTelegramBotUsername = {{ (telegram_bot_username or 'dth206_bot') | tojson }};
+    window.gTelegramBotUsername = {{ (telegram_bot_username or '') | tojson }};
   </script>
   <!-- Frontend Logic -->
   <script src="{{ url_for('static', filename='js/app.js', v=static_asset_version) }}" defer></script>

@@ -412,7 +412,6 @@ _DEFAULT_CONFIG = {
         "zalopay_phone": os.environ.get("ZALOPAY_PHONE", ""),
     },
     "telegram": {
-        "bot_token": os.environ.get("TELEGRAM_BOT_TOKEN", ""),
         "chat_id": os.environ.get("TELEGRAM_CHAT_ID", ""),
     },
     "github": {
@@ -754,7 +753,7 @@ def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40
     tg = cfg.get("telegram", {})
     if not tg.get("enabled", True):
         return False
-    bot_token = tg.get("bot_token")
+    bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     target_chat_id = chat_id or tg.get("chat_id")
     if not bot_token or not target_chat_id:
         return False
@@ -2812,12 +2811,8 @@ def inject_asset_version():
                 h.update(f.read())
         except OSError:
             pass
-    bot_username = ""
-    try:
-        cfg_tg = (load_config() or {}).get("telegram", {})
-        bot_username = str(os.environ.get("TELEGRAM_BOT_USERNAME") or cfg_tg.get("bot_username") or "dth206_bot").strip().lstrip("@")
-    except Exception:
-        bot_username = "dth206_bot"
+    from services.telegram_bot import get_telegram_bot_username
+    bot_username = get_telegram_bot_username()
     return {"asset_version": h.hexdigest()[:12], "telegram_bot_username": bot_username}
 
 
@@ -4692,18 +4687,10 @@ def handle_admin_check_web():
 def telegram_webhook():
     cfg = load_config()
     tg = cfg.get("telegram", {})
-    webhook_secret = str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or tg.get("webhook_secret") or "").strip()
-    if not webhook_secret:
-        logger.error("Telegram webhook rejected because TELEGRAM_WEBHOOK_SECRET is not configured.")
-        return jsonify({"ok": False, "error": "Webhook secret is not configured"}), 503
-
-    header_secret = str(request.headers.get("X-Telegram-Bot-Api-Secret-Token") or "")
-    if not hmac.compare_digest(header_secret.encode("utf-8"), webhook_secret.encode("utf-8")):
-        return jsonify({"ok": False, "error": "Invalid webhook secret"}), 403
-
     update = request.get_json(silent=True) or {}
-    bot_token = tg.get("bot_token")
-    admin_chat_id = str(tg.get("chat_id", "7114174347"))
+    bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+    admin_user_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
+    admin_chat_id = admin_user_id or str(tg.get("chat_id") or "")
 
     if not bot_token:
         return jsonify({"ok": True})
@@ -4713,7 +4700,7 @@ def telegram_webhook():
         cb = update["callback_query"]
         cb_id = cb.get("id")
         cb_data = str(cb.get("data") or "")
-        from_id = str(cb.get("from", {}).get("id"))
+        from_id = str((cb.get("from") or {}).get("id") or "")
         chat_id = cb.get("message", {}).get("chat", {}).get("id") or admin_chat_id
 
         if cb_data.startswith("adm:"):
@@ -4758,7 +4745,7 @@ def telegram_webhook():
             status_code = 403 if res_text == "Không có quyền thao tác." else 200
             return jsonify({"ok": False, "text": res_text}), status_code
 
-        if from_id != admin_chat_id and str(chat_id) != admin_chat_id:
+        if not admin_user_id or from_id != admin_user_id:
             try:
                 requests.post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
                     "callback_query_id": cb_id,
@@ -4889,7 +4876,7 @@ def telegram_webhook():
     # 2. Xử lý Tin nhắn thường / Lệnh text
     message = update.get("message") or {}
     text = str(message.get("text") or "").strip()
-    from_id = str(message.get("from", {}).get("id"))
+    from_id = str((message.get("from") or {}).get("id") or "")
     chat_id = message.get("chat", {}).get("id") or admin_chat_id
 
     if not text:
@@ -4902,7 +4889,7 @@ def telegram_webhook():
         send_telegram_msg(reply, chat_id=chat_id)
         return jsonify({"ok": True})
 
-    if from_id != admin_chat_id and str(chat_id) != admin_chat_id:
+    if not admin_user_id or from_id != admin_user_id:
         send_telegram_msg("⚠️ Bạn không có quyền truy cập hệ thống DTH Admin Bot.", chat_id=chat_id)
         return jsonify({"ok": True})
 
@@ -5076,9 +5063,7 @@ def telegram_webhook():
 
 @app.route("/api/telegram/set-webhook")
 def telegram_set_webhook():
-    cfg = load_config()
-    tg = cfg.get("telegram", {})
-    bot_token = tg.get("bot_token")
+    bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     if not bot_token:
         return jsonify({"success": False, "msg": "Chưa cấu hình Telegram Bot Token"}), 400
 
@@ -6123,14 +6108,15 @@ def admin_update_telegram_config():
     data = request.get_json(silent=True) or {}
     cfg = load_config()
     tg = cfg.setdefault("telegram", {})
-    if "bot_token" in data:
-        tg["bot_token"] = str(data["bot_token"]).strip()
+    tg.pop("bot_token", None)
+    tg.pop("webhook_secret", None)
+    tg.pop("customer_webhook_secret", None)
     if "chat_id" in data:
         tg["chat_id"] = str(data["chat_id"]).strip()
     if "enabled" in data:
         tg["enabled"] = bool(data["enabled"])
     save_config(cfg)
-    return jsonify({"success": True, "msg": "Cập nhật Telegram Bot thành công!"})
+    return jsonify({"success": True, "msg": "Cập nhật Telegram; Bot Token lấy từ TELEGRAM_BOT_TOKEN."})
 
 @app.route("/api/admin/config/telegram/test", methods=["POST"])
 @admin_required

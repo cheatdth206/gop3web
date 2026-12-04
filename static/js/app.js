@@ -2361,7 +2361,7 @@ function renderLookupResults(orders) {
         ${o.link ? `<div class="lookup-row"><span>Link MXH:</span> <span class="lookup-link" title="${o.link}">${o.link}</span></div>` : ""}
         ${o.paid_at ? `<div class="lookup-row"><span>Thanh toán lúc:</span> <span class="text-green">${o.paid_at}</span></div>` : ""}
         ${!o.is_summary ? `<div class="lookup-row"><span>Link theo dõi:</span> <a href="/track/${encodeURIComponent(o.order_code || o.order_id)}" target="_blank" style="color:#2563eb;font-weight:700;text-decoration:none;">/track/${o.order_code || o.order_id} &rarr;</a></div>` : ""}
-        ${!o.is_summary ? renderOrderNotifyActions(o.order_code || o.order_id, window.gTelegramBotUsername || "dth206_bot") : ""}
+        ${!o.is_summary ? renderOrderNotifyActions(o.order_code || o.order_id, window.gTelegramBotUsername || "") : ""}
         ${progressHtml}
         ${updateActionHtml}
         ${processingNote}
@@ -2561,7 +2561,7 @@ function openPaymentModal(order) {
   document.body.style.overflow = "hidden";
   const notifyMount = document.getElementById("payModalNotifyActions");
   if (notifyMount) {
-    notifyMount.innerHTML = renderOrderNotifyActions(orderId, window.gTelegramBotUsername || "dth206_bot");
+    notifyMount.innerHTML = renderOrderNotifyActions(orderId, window.gTelegramBotUsername || "");
   }
   const giftBox = document.getElementById("payModalGiftBox");
   const giftInput = document.getElementById("payModalGiftUrlInput");
@@ -3015,7 +3015,7 @@ function handlePaymentSuccess(order) {
           <button type="button" class="btn-primary-gradient" onclick="closePaymentModal(); switchTab('lookup'); document.getElementById('lookupInput').value='${order.order_id}'; performLookup();" style="padding: 12px 24px; font-weight: 700; border-radius: 10px; cursor: pointer;">
             <i class="fa-solid fa-magnifying-glass"></i> Kiểm Tra Tiến Độ & Bàn Giao
           </button>
-          ${renderOrderNotifyActions(order.order_id, window.gTelegramBotUsername || "dth206_bot")}
+          ${renderOrderNotifyActions(order.order_id, window.gTelegramBotUsername || "")}
         </div>
       `;
     }
@@ -4090,13 +4090,13 @@ function openBankingApp(appName) {
 }
 
 function renderOrderNotifyActions(orderCode, botUsername) {
-  const bot = String(botUsername || window.gTelegramBotUsername || "dth206_bot").replace(/^@/, "");
-  const tgUrl = `https://t.me/${bot}?start=order_${encodeURIComponent(orderCode)}`;
+  const bot = String(botUsername || window.gTelegramBotUsername || "").replace(/^@/, "");
+  const telegramLink = bot
+    ? `<a href="https://t.me/${bot}?start=order_${encodeURIComponent(orderCode)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:7px 12px;border-radius:8px;font-size:0.8rem;font-weight:700;text-decoration:none;border:1px solid var(--border-subtle);background:var(--bg-surface,#f8fafc);color:var(--text-main);display:inline-flex;align-items:center;gap:6px;"><i class="fa-brands fa-telegram text-blue"></i> Nhận báo tiến độ qua Telegram</a>`
+    : "";
   return `
     <div class="notify-actions" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;justify-content:center;">
-      <a href="${tgUrl}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:7px 12px;border-radius:8px;font-size:0.8rem;font-weight:700;text-decoration:none;border:1px solid var(--border-subtle);background:var(--bg-surface,#f8fafc);color:var(--text-main);display:inline-flex;align-items:center;gap:6px;">
-        <i class="fa-brands fa-telegram text-blue"></i> Nhận báo tiến độ qua Telegram
-      </a>
+      ${telegramLink}
       <button type="button" class="btn-secondary" onclick="enableBrowserNotify('${orderCode}')" style="padding:7px 12px;border-radius:8px;font-size:0.8rem;font-weight:700;border:1px solid var(--border-subtle);background:var(--bg-surface,#f8fafc);color:var(--text-main);cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
         <i class="fa-regular fa-bell"></i> Bật thông báo trình duyệt
       </button>

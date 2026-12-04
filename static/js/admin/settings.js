@@ -32,7 +32,6 @@
       setVal("thueapiToken", tapi.token || "");
       setVal("thueapiPhone", tapi.phone || "");
 
-      setVal("tgBotToken", tg.bot_token || "");
       setVal("tgChatId", tg.chat_id || "");
       setVal("ghRepo", gh.repo || "");
       setVal("ghToken", gh.token || "");
@@ -396,7 +395,6 @@
       const data = await C.adminFetch("/api/admin/config/telegram", {
         method: "POST",
         body: JSON.stringify({
-          bot_token: (document.getElementById("tgBotToken")?.value || "").trim(),
           chat_id: (document.getElementById("tgChatId")?.value || "").trim(),
           enabled: true,
         }),

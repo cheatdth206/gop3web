@@ -34,15 +34,13 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
 
         monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "bot-test-token")
         monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "777888999")
-        monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "super-secret-hook")
         monkeypatch.setattr(
             app_module,
             "load_config",
             lambda: {
                 "telegram": {
-                    "bot_token": "bot-test-token",
+                    "bot_token": "config-token-must-not-be-used",
                     "chat_id": "777888999",
-                    "webhook_secret": "super-secret-hook",
                 }
             },
         )
@@ -62,29 +60,27 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
 
         tg_bot.send_admin_order_alert(oid, "TEST ALERT", "Chi tiết đơn")
         assert any("sendMessage" in u and "adm:approve:" in str(k) for u, k in tg_calls)
+        assert all("bot-test-token" in u for u, _ in tg_calls)
 
         client = app.test_client()
 
-        # 1. Wrong secret -> 403
-        r_bad_sec = client.post(
-            "/api/telegram/webhook",
-            headers={"X-Telegram-Bot-Api-Secret-Token": "wrong-secret"},
-            json={"callback_query": {"id": "cb1", "from": {"id": 777888999}, "data": f"adm:approve:{oid}"}},
-        )
-        assert r_bad_sec.status_code == 403
-
-        # 2. Valid secret, wrong sender_id -> 403
+        # Admin callbacks work without webhook secrets but remain sender-authenticated.
         r_bad_user = client.post(
             "/api/telegram/webhook",
-            headers={"X-Telegram-Bot-Api-Secret-Token": "super-secret-hook"},
-            json={"callback_query": {"id": "cb2", "from": {"id": 123456}, "data": f"adm:approve:{oid}"}},
+            json={
+                "callback_query": {
+                    "id": "cb1",
+                    "from": {"id": 123456},
+                    "message": {"chat": {"id": 777888999}},
+                    "data": f"adm:approve:{oid}",
+                }
+            },
         )
         assert r_bad_user.status_code == 403
 
-        # 3. Valid admin refund callback -> issues voucher into refund_vouchers
+        # Admin refund callback -> issues voucher into refund_vouchers.
         r_ref = client.post(
             "/api/telegram/webhook",
-            headers={"X-Telegram-Bot-Api-Secret-Token": "super-secret-hook"},
             json={
                 "callback_query": {
                     "id": "cb3",
@@ -100,10 +96,9 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
         assert voucher is not None
         assert voucher.amount == 30000
 
-        # 4. Valid admin approve callback
+        # Valid admin approve callback also needs no webhook secret.
         r_app = client.post(
             "/api/telegram/webhook",
-            headers={"X-Telegram-Bot-Api-Secret-Token": "super-secret-hook"},
             json={
                 "callback_query": {
                     "id": "cb4",
@@ -129,17 +124,82 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
         db.close()
 
 
-def test_telegram_webhook_fails_closed_without_secret(monkeypatch):
-    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
-    monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {"bot_token": "test-token", "chat_id": "777888999"}})
+def test_telegram_webhook_accepts_customer_start_without_webhook_secret(monkeypatch):
+    sent = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "only-env-token")
+    monkeypatch.setattr(
+        app_module,
+        "load_config",
+        lambda: {"telegram": {"bot_token": "config-token-must-not-be-used", "chat_id": "777888999"}},
+    )
+    monkeypatch.setattr(app_module, "send_telegram_msg", lambda text, chat_id=None: sent.append((text, chat_id)) or True)
 
     response = app.test_client().post(
         "/api/telegram/webhook",
-        json={"callback_query": {"id": "cb", "from": {"id": 777888999}, "data": "adm:approve:ORDER"}},
+        headers={"X-Telegram-Bot-Api-Secret-Token": "ignored"},
+        json={"message": {"from": {"id": 123456}, "chat": {"id": 55443322}, "text": "/start order_MISSING"}},
     )
 
-    assert response.status_code == 503
-    assert response.get_json()["ok"] is False
+    assert response.status_code == 200
+    assert response.get_json()["ok"] is True
+    assert sent and sent[0][1] == 55443322
+
+
+def test_telegram_admin_button_requires_admin_sender_not_admin_chat(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "only-env-token")
+    monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "777888999")
+    monkeypatch.setattr(
+        app_module,
+        "load_config",
+        lambda: {"telegram": {"bot_token": "config-token-must-not-be-used", "chat_id": "777888999"}},
+    )
+    monkeypatch.setattr(
+        app_module.requests,
+        "post",
+        lambda *args, **kwargs: type("R", (), {"status_code": 200, "json": lambda self: {"ok": True}, "text": "{}"})(),
+    )
+    actions = []
+    monkeypatch.setattr(app_module, "handle_admin_bank_scan", lambda: actions.append("bank") or "ran")
+
+    response = app.test_client().post(
+        "/api/telegram/webhook",
+        json={
+            "callback_query": {
+                "id": "cb-unauthorized",
+                "from": {"id": 123456},
+                "message": {"chat": {"id": 777888999}},
+                "data": "btn:bank",
+            }
+        },
+    )
+
+    assert response.status_code == 200
+    assert actions == []
+
+    response_command = app.test_client().post(
+        "/api/telegram/webhook",
+        json={"message": {"from": {"id": 123456}, "chat": {"id": 777888999}, "text": "/bank"}},
+    )
+    assert response_command.status_code == 200
+    assert actions == []
+
+
+def test_telegram_bot_username_is_resolved_and_cached_from_env_token(monkeypatch):
+    import services.telegram_bot as tg_bot
+
+    calls = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "getme-env-token")
+    monkeypatch.setattr(
+        tg_bot.requests,
+        "get",
+        lambda url, **kwargs: calls.append((url, kwargs))
+        or type("R", (), {"status_code": 200, "json": lambda self: {"ok": True, "result": {"username": "actual_bot"}}})(),
+    )
+
+    assert tg_bot.get_telegram_bot_username() == "actual_bot"
+    assert tg_bot.get_telegram_bot_username() == "actual_bot"
+    assert len(calls) == 1
+    assert calls[0][0] == "https://api.telegram.org/botgetme-env-token/getMe"
 
 
 def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypatch):

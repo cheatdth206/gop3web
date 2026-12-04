@@ -867,12 +867,12 @@ class ConfigManager:
     def get_telegram_config(self):
         return self.get_data().get("telegram", {})
 
-    def update_telegram(self, bot_token, chat_id):
+    def update_telegram(self, chat_id):
         tg = self.get_data().setdefault("telegram", {})
-        tg["bot_token"] = str(bot_token).strip()
+        tg.pop("bot_token", None)
         tg["chat_id"] = str(chat_id).strip()
         self.save()
-        return True, "Cập nhật Telegram thành công."
+        return True, "Cập nhật Telegram; Bot Token lấy từ TELEGRAM_BOT_TOKEN."
 
     # MobileConfig VIP (LocketGold.mobileconfig)
     def get_mobileconfig_filename(self):

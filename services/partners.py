@@ -1102,24 +1102,249 @@ def enforce_hotlike_margin_guard(mother_prices_per_thousand: dict, cfg: dict | N
     }
 
 
+_UID_PLAYER_NAME_KEYS = (
+    "player_name",
+    "followHotPlayerName",
+    "playerName",
+    "nickname",
+    "nick_name",
+    "nickName",
+    "role_name",
+    "roleName",
+    "ign",
+    "game_name",
+    "gameName",
+    "char_name",
+    "charName",
+    "display_name",
+    "displayName",
+    "name",
+)
+
+_DEFAULT_BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+def _extract_uid_profile_fields(raw_obj):
+    """Extract normalized Liên Quân profile fields from arbitrary nested partner/game dicts."""
+    if not isinstance(raw_obj, dict):
+        return None
+    candidates = [raw_obj]
+    for nested_key in ("data", "player", "role", "profile", "result", "account", "user", "info"):
+        nested = raw_obj.get(nested_key)
+        if isinstance(nested, dict):
+            candidates.append(nested)
+            for sub_key in ("player", "role", "profile", "info"):
+                sub = nested.get(sub_key)
+                if isinstance(sub, dict):
+                    candidates.append(sub)
+
+    player_name = ""
+    current_hot = None
+    is_online = False
+    is_online_known = False
+    post_count = None
+
+    for obj in candidates:
+        if not player_name:
+            for key in _UID_PLAYER_NAME_KEYS:
+                val = obj.get(key)
+                if isinstance(val, str):
+                    s = val.strip()
+                    if s and s.lower() not in ("unknown", "none", "null", "n/a", "không rõ tên"):
+                        player_name = s
+                        break
+        if current_hot is None:
+            for key in ("current_hot", "followHotCurrentHot", "currentHot", "hot", "hot_count", "hotCount"):
+                if obj.get(key) is not None:
+                    parsed = _to_int_or_none(obj.get(key))
+                    if parsed is not None:
+                        current_hot = parsed
+                        break
+        if not is_online_known:
+            for key in ("is_online", "hotTargetIsOnline", "isOnline", "online"):
+                if key in obj and obj.get(key) is not None:
+                    val = obj.get(key)
+                    if isinstance(val, str):
+                        is_online = val.strip().lower() in ("1", "true", "yes", "online")
+                    else:
+                        is_online = bool(val)
+                    is_online_known = True
+                    break
+        if post_count is None:
+            for key in ("post_count", "postCount", "momentsCount", "moment_count", "momentCount"):
+                if obj.get(key) is not None:
+                    parsed = _to_int_or_none(obj.get(key))
+                    if parsed is not None:
+                        post_count = parsed
+                        break
+
+    if not player_name and current_hot is None and post_count is None and not is_online_known:
+        return None
+    return {
+        "player_name": player_name,
+        "current_hot": current_hot,
+        "is_online": is_online,
+        "post_count": post_count,
+    }
+
+
+def _response_indicates_uid_not_found(status_code: int, raw_obj) -> bool:
+    """Distinguish an authoritative 'UID not found in game' response from a missing API route (ROUTE_NOT_FOUND)."""
+    if not isinstance(raw_obj, dict):
+        return False
+    err_code = str(raw_obj.get("error") or raw_obj.get("code") or "").strip().upper()
+    if err_code in ("ROUTE_NOT_FOUND", "ENDPOINT_NOT_FOUND", "UNAUTHORIZED", "FORBIDDEN", "INVALID_API_TOKEN"):
+        return False
+    msg_blob = " ".join(
+        str(raw_obj.get(k) or "")
+        for k in ("error", "message", "msg", "errorMsg", "detail")
+    ).lower()
+    if "chức năng" in msg_blob or "route" in msg_blob or "unauthorized" in msg_blob or "forbidden" in msg_blob:
+        return False
+    if raw_obj.get("not_found") is True or raw_obj.get("found") is False:
+        return True
+    if any(
+        tok in msg_blob
+        for tok in (
+            "không tìm thấy nhân vật",
+            "uid không tồn tại",
+            "nhân vật không tồn tại",
+            "wrong player id",
+            "invalid player",
+            "player not found",
+            "role not found",
+            "uid not found",
+            "invalid uid",
+        )
+    ):
+        return True
+    if status_code == 200 and raw_obj.get("ok") is False and ("không tìm thấy" in msg_blob or "not found" in msg_blob):
+        return True
+    return False
+
+
+def _lookup_uid_from_autonhanh_batches(clean_uid: str, an_cfg: dict):
+    """Fallback 2: Search authenticated AutoNhanh /batches history for a prior order containing followHotPlayerName."""
+    try:
+        req_headers, _, _ = _autonanh_headers(an_cfg)
+        if not req_headers:
+            return None
+        headers = dict(req_headers)
+        headers.setdefault("User-Agent", _DEFAULT_BROWSER_UA)
+        headers.setdefault("Accept", "application/json")
+        resp = pooled_get(
+            f"{AUTONHANH_API_BASE}/batches",
+            params={"limit": 50},
+            headers=headers,
+            requests_mod=requests,
+            timeout=5,
+            allow_redirects=False,
+        )
+        if resp.status_code != 200:
+            return None
+        payload = resp.json()
+    except Exception:
+        return None
+
+    items = []
+    if isinstance(payload, list):
+        items = payload
+    elif isinstance(payload, dict):
+        for key in ("batches", "orders", "data", "items", "records"):
+            val = payload.get(key)
+            if isinstance(val, list):
+                items = val
+                break
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        t_uid = str(
+            item.get("targetUid") or item.get("target_uid") or item.get("uid") or ""
+        ).strip()
+        if t_uid != clean_uid:
+            continue
+        extracted = _extract_uid_profile_fields(item)
+        if extracted and extracted.get("player_name"):
+            return {
+                "ok": True,
+                "verified": True,
+                "lookup_available": True,
+                "source": "partner_history",
+                **extracted,
+            }
+    return None
+
+
+def _lookup_uid_from_local_db(clean_uid: str):
+    """Fallback 3: Check local DB order history for previously synced player_name / hotlike_progress for this UID."""
+    try:
+        import models
+        from sqlalchemy import or_
+
+        db = models.SessionLocal()
+        try:
+            rows = (
+                db.query(models.Order)
+                .filter(
+                    or_(
+                        models.Order.uid == clean_uid,
+                        models.Order.target == clean_uid,
+                        models.Order.code == clean_uid,
+                    )
+                )
+                .order_by(models.Order.created_at.desc())
+                .limit(15)
+                .all()
+            )
+            for row in rows:
+                extra = row.get_extra_dict() if hasattr(row, "get_extra_dict") else {}
+                if not isinstance(extra, dict):
+                    continue
+                for candidate in (extra.get("hotlike_progress"), extra):
+                    extracted = _extract_uid_profile_fields(candidate)
+                    if extracted and extracted.get("player_name"):
+                        return {
+                            "ok": True,
+                            "verified": True,
+                            "lookup_available": True,
+                            "source": "db_history",
+                            **extracted,
+                        }
+        finally:
+            db.close()
+    except Exception as exc:
+        logger.debug("Local DB UID lookup skipped: %s", exc)
+    return None
+
+
 def fetch_mother_uid_profile(uid, mode="moment"):
-    """Fetch Liên Quân UID profile (player_name, current_hot, is_online, post_count) from mother site safely."""
+    """Fetch Liên Quân UID profile via multi-source fallback chain (upstream -> moment fallback -> AutoNhanh batches -> DB history -> graceful valid-UID 200)."""
     clean_uid = str(uid or "").strip()
-    if not clean_uid:
-        return {"ok": False, "error": "Thiếu UID."}
+    if not clean_uid or not clean_uid.isdigit() or not (6 <= len(clean_uid) <= 22):
+        return {"ok": False, "error": "UID Liên Quân không hợp lệ (cần 6–22 chữ số)."}
+
+    clean_mode = str(mode or "moment").strip().lower()
+    if clean_mode not in ("fire", "moment"):
+        clean_mode = "moment"
 
     cfg = config_manager.load_config() or {}
     an_cfg = cfg.get("autonhanh", {}) if isinstance(cfg, dict) else {}
-    check_url = str(
+    configured_check_url = str(
         os.environ.get("AUTONHANH_CHECK_UID_URL")
         or os.environ.get("MOTHER_CHECK_UID_URL")
         or an_cfg.get("check_uid_url")
-        or f"{AUTONHANH_API_BASE}/hotlike/check-uid"
+        or ""
     ).strip()
 
     req_headers, _, _ = _autonanh_headers(an_cfg)
-    headers = dict(req_headers or {"Accept": "application/json"})
-    ua = str(os.environ.get("MOTHER_SITE_UA") or an_cfg.get("web_ua") or "").strip()
+    headers = dict(req_headers or {})
+    headers.setdefault("Accept", "application/json, text/plain, */*")
+    headers.setdefault("Accept-Language", "vi-VN,vi;q=0.9,en-US;q=0.8")
+    ua = str(os.environ.get("MOTHER_SITE_UA") or an_cfg.get("web_ua") or _DEFAULT_BROWSER_UA).strip()
     if ua:
         headers["User-Agent"] = ua
     cookie = str(
@@ -1131,59 +1356,84 @@ def fetch_mother_uid_profile(uid, mode="moment"):
     if cookie:
         headers["Cookie"] = cookie
 
-    try:
-        resp = pooled_get(
-            check_url,
-            params={"uid": clean_uid, "mode": mode},
-            headers=headers,
-            requests_mod=requests,
-            timeout=DEFAULT_HTTP_TIMEOUT,
-            allow_redirects=False,
-        )
-    except requests.RequestException as exc:
-        logger.warning("Mother UID check request failed (%s)", type(exc).__name__)
-        return {"ok": False, "error": "Không thể kết nối máy chủ kiểm tra UID lúc này."}
+    # Source 1: Official / configured check-uid endpoint (with automatic fire -> moment fallback)
+    candidate_urls = []
+    if configured_check_url:
+        candidate_urls.append(configured_check_url)
+    elif req_headers or cookie:
+        candidate_urls.append(f"{AUTONHANH_API_BASE}/hotlike/check-uid")
 
-    if resp.status_code in (301, 302, 303, 307, 308, 401, 403) or resp.status_code >= 400:
-        return {"ok": False, "error": "Không kiểm tra được thông tin UID lúc này."}
+    modes_to_try = [clean_mode]
+    if clean_mode == "fire":
+        modes_to_try.append("moment")
 
-    try:
-        raw = resp.json()
-    except ValueError:
-        return {"ok": False, "error": "Dữ liệu kiểm tra UID không hợp lệ."}
+    for check_url in candidate_urls:
+        for try_mode in modes_to_try:
+            try:
+                resp = pooled_get(
+                    check_url,
+                    params={"uid": clean_uid, "mode": try_mode},
+                    headers=headers,
+                    requests_mod=requests,
+                    timeout=(3, 5),
+                    allow_redirects=False,
+                )
+            except requests.RequestException as exc:
+                logger.warning("Mother UID check request failed (%s, mode=%s)", type(exc).__name__, try_mode)
+                break
 
-    data = raw.get("data") if isinstance(raw.get("data"), dict) else raw
-    if not isinstance(data, dict):
-        return {"ok": False, "error": "Không tìm thấy thông tin nhân vật."}
+            raw = None
+            try:
+                raw = resp.json()
+            except ValueError:
+                raw = None
 
-    player_name = str(
-        data.get("player_name")
-        or data.get("followHotPlayerName")
-        or data.get("playerName")
-        or data.get("name")
-        or ""
-    ).strip() or "Không rõ tên"
-    current_hot = _to_int_or_none(
-        data.get("current_hot")
-        if data.get("current_hot") is not None
-        else (data.get("currentHot") if data.get("currentHot") is not None else data.get("hot"))
-    )
-    is_online = bool(
-        data.get("is_online")
-        if "is_online" in data
-        else (data.get("hotTargetIsOnline") if "hotTargetIsOnline" in data else data.get("isOnline"))
-    )
-    post_count = _to_int_or_none(
-        data.get("post_count")
-        if data.get("post_count") is not None
-        else (data.get("postCount") if data.get("postCount") is not None else data.get("momentsCount"))
-    )
+            if isinstance(raw, dict) and _response_indicates_uid_not_found(resp.status_code, raw):
+                return {
+                    "ok": False,
+                    "not_found": True,
+                    "error": "Không tìm thấy nhân vật với UID này",
+                }
+
+            if resp.status_code == 200 and isinstance(raw, dict):
+                extracted = _extract_uid_profile_fields(raw)
+                if extracted:
+                    return {
+                        "ok": True,
+                        "verified": bool(extracted.get("player_name")),
+                        "lookup_available": True,
+                        "source": "upstream",
+                        "player_name": extracted.get("player_name") or "",
+                        "current_hot": extracted.get("current_hot"),
+                        "is_online": bool(extracted.get("is_online")),
+                        "post_count": extracted.get("post_count"),
+                    }
+            elif resp.status_code == 404 and isinstance(raw, dict) and str(raw.get("error") or "").upper() == "ROUTE_NOT_FOUND":
+                # Endpoint itself doesn't exist on upstream; skip redundant mode retry
+                logger.info("Check-UID upstream returned ROUTE_NOT_FOUND; switching to fallback sources")
+                break
+
+    # Source 2: Authenticated AutoNhanh /batches order history lookup (works 200 OK on Vercel!)
+    batch_hit = _lookup_uid_from_autonhanh_batches(clean_uid, an_cfg)
+    if batch_hit:
+        return batch_hit
+
+    # Source 3: Local DB Order history lookup
+    db_hit = _lookup_uid_from_local_db(clean_uid)
+    if db_hit:
+        return db_hit
+
+    # Source 4: Graceful valid-UID 200 OK fallback (never block customer with 502 when external lookup is down)
     return {
         "ok": True,
-        "player_name": player_name,
-        "current_hot": current_hot,
-        "is_online": is_online,
-        "post_count": post_count,
+        "verified": False,
+        "lookup_available": False,
+        "source": "format_fallback",
+        "player_name": "",
+        "current_hot": None,
+        "is_online": False,
+        "post_count": None,
+        "note": "UID hợp lệ (6–22 chữ số). Hệ thống tra cứu tên nhân vật đang tạm bận — bạn vẫn có thể đặt đơn bình thường!",
     }
 
 

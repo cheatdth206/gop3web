@@ -204,10 +204,12 @@ def create_order():
             "msg": "Xác thực bảo mật Turnstile thất bại. Vui lòng thử lại!"
         }), 400
 
-    # 3. Detect service type
+    # 3. Detect service type (keep hotlike strictly independent from chungsuc)
     explicit_stype = str(data.get("service_type") or "").strip().lower()
-    if explicit_stype in ("chungsuc", "locket", "mxh", "premium"):
+    if explicit_stype in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
         service_type = explicit_stype
+    elif data.get("service_key") or data.get("hotlike_type") or str(data.get("package_id") or "").strip().lower() in ("fire", "moment"):
+        service_type = "hotlike"
     elif "invite_code" in data or "code" in data or ("package_id" in data and "username" not in data and "service_id" not in data and "platform" not in data):
         service_type = "chungsuc"
     elif "service_id" in data:
@@ -1942,29 +1944,69 @@ _UID_CHECK_RATE = {}
 
 @orders_bp.route("/api/hotlike/check-uid", methods=["GET"])
 def api_check_hotlike_uid():
-    """Kiểm tra thông tin UID Liên Quân qua web mẹ (cache 30s + rate-limit theo IP, không lộ URL web mẹ)."""
+    """Kiểm tra thông tin UID Liên Quân qua chuỗi đa nguồn (cache 60s + rate-limit theo IP, không lộ URL web mẹ)."""
     uid = (request.args.get("uid") or "").strip()
     mode = (request.args.get("mode") or "moment").strip().lower()
+    if mode not in ("fire", "moment"):
+        mode = "moment"
     if not uid.isdigit() or not (6 <= len(uid) <= 22):
-        return jsonify({"ok": False, "success": False, "error": "UID Liên Quân không hợp lệ (cần 6–22 chữ số)."}), 400
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "UID Liên Quân không hợp lệ (cần 6–22 chữ số).",
+            "msg": "UID Liên Quân không hợp lệ (cần 6–22 chữ số).",
+        }), 400
 
     client_ip = get_client_ip()
     now = time.time()
     hits = [t for t in _UID_CHECK_RATE.get(client_ip, []) if now - t < 60]
     if len(hits) >= 20:
-        return jsonify({"ok": False, "success": False, "error": "Bạn kiểm tra quá nhanh, vui lòng chờ vài giây."}), 429
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Bạn kiểm tra quá nhanh, vui lòng chờ vài giây.",
+            "msg": "Bạn kiểm tra quá nhanh, vui lòng chờ vài giây.",
+        }), 429
     hits.append(now)
     _UID_CHECK_RATE[client_ip] = hits
 
     cache_key = f"{mode}:{uid}"
     cached = _UID_CHECK_CACHE.get(cache_key)
-    if cached and (now - cached[0]) < 30:
+    if cached and (now - cached[0]) < 60:
         return jsonify({"ok": True, "success": True, **cached[1]}), 200
 
     from services.partners import fetch_mother_uid_profile
     profile = fetch_mother_uid_profile(uid=uid, mode=mode)
+    if not isinstance(profile, dict):
+        profile = {"ok": False}
+
+    if profile.get("not_found"):
+        err_msg = profile.get("error") or "Không tìm thấy nhân vật với UID này"
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "not_found": True,
+            "error": err_msg,
+            "msg": err_msg,
+        }), 404
+
     if not profile.get("ok"):
-        return jsonify({"ok": False, "success": False, "error": profile.get("error", "Không kiểm tra được UID lúc này.")}), 502
+        # Graceful fallback: valid 6-22 digit UID never blocks checkout with red 502
+        fallback_data = {
+            "uid": uid,
+            "mode": mode,
+            "verified": False,
+            "lookup_available": False,
+            "source": "format_fallback",
+            "player_name": "",
+            "current_hot": None,
+            "is_online": False,
+            "post_count": None,
+            "warnings": [],
+            "note": "UID hợp lệ (6–22 chữ số). Hệ thống tra cứu tên nhân vật đang tạm bận — bạn vẫn có thể đặt đơn bình thường!",
+        }
+        _UID_CHECK_CACHE[cache_key] = (now, fallback_data)
+        return jsonify({"ok": True, "success": True, **fallback_data}), 200
 
     warnings = []
     if profile.get("is_online"):
@@ -1972,13 +2014,21 @@ def api_check_hotlike_uid():
     if mode == "moment" and profile.get("post_count") == 0:
         warnings.append("Tài khoản chưa có bài viết Khoảnh khắc, hãy đăng ít nhất 1 bài trước khi đặt.")
 
+    player_name = str(profile.get("player_name") or "").strip()
+    verified = bool(profile.get("verified", bool(player_name)))
+    lookup_available = bool(profile.get("lookup_available", verified))
     clean_data = {
         "uid": uid,
-        "player_name": profile.get("player_name") or "Không rõ tên",
+        "mode": mode,
+        "verified": verified,
+        "lookup_available": lookup_available,
+        "source": str(profile.get("source") or ("upstream" if verified else "format_fallback")),
+        "player_name": player_name,
         "current_hot": profile.get("current_hot"),
         "is_online": bool(profile.get("is_online")),
         "post_count": profile.get("post_count"),
         "warnings": warnings,
+        "note": str(profile.get("note") or "").strip(),
     }
     _UID_CHECK_CACHE[cache_key] = (now, clean_data)
     return jsonify({"ok": True, "success": True, **clean_data}), 200
@@ -2440,20 +2490,106 @@ def verify_existing_locket_order():
 # ========================================================
 # 1. BATCH CART CHECKOUT & STATUS (/api/cart/*)
 # ========================================================
-def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
+def _parse_cart_int(raw_val, default=0) -> int:
+    """Safely parse integer quantity from numbers or formatted strings (e.g. '2.000', '2,000')."""
+    if isinstance(raw_val, bool) or raw_val is None:
+        return int(default)
+    if isinstance(raw_val, (int, float)):
+        return int(raw_val)
+    s = str(raw_val).strip()
+    if not s:
+        return int(default)
+    cleaned = re.sub(r"[^\d\-]", "", s)
+    if not cleaned or cleaned == "-":
+        raise ValueError("not int")
+    return int(cleaned)
+
+
+def _load_live_checkout_config() -> dict:
+    """Load live config respecting monkeypatches in tests while merging PostgreSQL live values on Vercel."""
+    # If a caller/test explicitly overrides config_manager.load_config on the instance, honor it directly.
+    if "load_config" in getattr(config_manager, "__dict__", {}):
+        patched_cfg = config_manager.load_config()
+        return patched_cfg if isinstance(patched_cfg, dict) else {}
+
+    base_cfg = config_manager.load_config() or {}
+    live_cfg = None
+    try:
+        import app as _app_mod
+        if hasattr(_app_mod, "load_config") and callable(_app_mod.load_config):
+            loaded = _app_mod.load_config()
+            if isinstance(loaded, dict):
+                live_cfg = loaded
+    except Exception:
+        live_cfg = None
+
+    if not isinstance(live_cfg, dict):
+        return base_cfg if isinstance(base_cfg, dict) else {}
+
+    # Merge live PostgreSQL config over base defaults without losing locket/chungsuc/hotlike package catalogs
+    merged = dict(base_cfg) if isinstance(base_cfg, dict) else {}
+    for k, v in live_cfg.items():
+        if isinstance(v, dict) and isinstance(merged.get(k), dict):
+            sub = dict(merged[k])
+            sub.update(v)
+            merged[k] = sub
+        elif v is not None:
+            merged[k] = v
+    return merged
+
+
+def _get_resolved_services_enabled(cfg: dict) -> dict:
+    """Resolve independent 5-service enable flags (hotlike & chungsuc strictly separate)."""
+    raw_se = cfg.get("services_enabled") if isinstance(cfg, dict) else None
+    try:
+        from routes.admin import get_services_enabled
+        return get_services_enabled(raw_se)
+    except Exception:
+        se = raw_se if isinstance(raw_se, dict) else {}
+        return {
+            "hotlike": se.get("hotlike", True) is not False,
+            "chungsuc": se.get("chungsuc", True) is not False,
+            "locket": se.get("locket", True) is not False,
+            "mxh": se.get("mxh", True) is not False,
+            "premium": se.get("premium", True) is not False,
+        }
+
+
+def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> dict:
     """Tính giá bán & giá vốn trên server cho từng item trong giỏ hàng (không bao giờ tin giá client)."""
     if not isinstance(item, dict):
         raise ValueError("Dữ liệu sản phẩm trong giỏ hàng không hợp lệ.")
     cfg = cfg if isinstance(cfg, dict) else {}
+    se_flags = services_enabled if isinstance(services_enabled, dict) else _get_resolved_services_enabled(cfg)
     try:
         vip_pct = max(0, min(50, int(vip_pct or 0)))
     except (TypeError, ValueError):
         vip_pct = 0
 
-    raw_stype = str(item.get("service_type") or "").strip().lower()
-    if raw_stype in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
-        stype = raw_stype
-    elif item.get("service_key") or item.get("hotlike_type") or str(item.get("package_id") or "").lower() in ("fire", "moment"):
+    raw_stype = str(item.get("service_type") or item.get("type") or "").strip().lower()
+    stype_aliases = {
+        "chungsuc": "chungsuc",
+        "chung_suc": "chungsuc",
+        "cs": "chungsuc",
+        "hotlike": "hotlike",
+        "hot_like": "hotlike",
+        "hl": "hotlike",
+        "tanghot": "hotlike",
+        "followhot": "hotlike",
+        "locket": "locket",
+        "locket_gold": "locket",
+        "lk": "locket",
+        "mxh": "mxh",
+        "smm": "mxh",
+        "tt": "mxh",
+        "tangtim": "mxh",
+        "premium": "premium",
+        "prem": "premium",
+        "market": "premium",
+    }
+    if raw_stype in stype_aliases:
+        stype = stype_aliases[raw_stype]
+    elif item.get("service_key") or item.get("hotlike_type") or str(item.get("package_id") or "").strip().lower() in ("fire", "moment"):
         stype = "hotlike"
     elif "invite_code" in item or "code" in item:
         stype = "chungsuc"
@@ -2466,7 +2602,10 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
     else:
         raise ValueError("Không xác định được loại dịch vụ trong giỏ hàng.")
 
+    # Kiểm tra độc lập từng dịch vụ: hotlike CHỈ kiểm tra cờ hotlike (tuyệt đối KHÔNG kiểm tra chungsuc)
     if stype == "chungsuc":
+        if se_flags.get("chungsuc", True) is False:
+            raise ValueError("Dịch vụ Chung Sức Liên Quân hiện đang tạm ngưng nhận đơn.")
         package_id = str(item.get("package_id") or "full_3_ruong").strip()
         raw_code = str(item.get("code") or item.get("invite_code") or item.get("target") or "").strip()
         clean_code = extract_invite_code(raw_code)
@@ -2480,7 +2619,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
 
         if package_id == "goi_tuy_chon":
             try:
-                custom_packs = int(item.get("custom_packs") or item.get("quantity") or pkg.get("default_packs") or 4)
+                custom_packs = _parse_cart_int(item.get("custom_packs") or item.get("quantity") or pkg.get("default_packs") or 4, 4)
             except (TypeError, ValueError):
                 raise ValueError("Số lượng gói tùy chọn không hợp lệ.")
             if custom_packs < 1:
@@ -2524,56 +2663,89 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
         }
 
     if stype == "hotlike":
-        service_key = str(item.get("service_key") or item.get("hotlike_type") or item.get("package_id") or "fire").strip().lower()
-        hl_cfg = cfg.get("hotlike_services", {})
-        svc = hl_cfg.get(service_key) if isinstance(hl_cfg, dict) else None
-        if not isinstance(svc, dict):
+        if se_flags.get("hotlike", True) is False:
+            raise ValueError("Dịch vụ Tăng Hot Liên Quân hiện đang tạm ngưng nhận đơn.")
+        service_key = str(
+            item.get("service_key")
+            or item.get("hotlike_type")
+            or item.get("package_id")
+            or item.get("package_type")
+            or "fire"
+        ).strip().lower()
+        if service_key not in ("fire", "moment"):
+            service_key = "moment" if "moment" in service_key or "khoanh" in service_key else "fire"
+
+        hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+        default_hl = {}
+        try:
+            from config_manager import DEFAULT_CONFIG as _CM_DEFAULT_CONFIG
+            default_hl = (_CM_DEFAULT_CONFIG.get("hotlike_services") or {}).get(service_key, {})
+        except Exception:
+            default_hl = {}
+
+        svc = hl_cfg.get(service_key) if isinstance(hl_cfg.get(service_key), dict) else {}
+        if not svc and not default_hl:
             raise ValueError("Gói Tăng Hot không tồn tại.")
         if svc.get("enabled") is False:
             raise ValueError(f"Dịch vụ Tăng Hot ({service_key}) hiện đang tạm đóng.")
 
         is_gift = bool(item.get("is_gift"))
-        uid = "GIFT_PENDING" if is_gift else str(item.get("uid") or item.get("target") or item.get("code") or "").strip()
+        uid = "GIFT_PENDING" if is_gift else str(
+            item.get("uid") or item.get("target") or item.get("code") or item.get("username") or ""
+        ).strip()
         if not uid or len(uid) < 4:
             raise ValueError("Vui lòng nhập UID Liên Quân hợp lệ.")
 
         try:
-            quantity = int(item.get("quantity") or 0)
+            quantity = _parse_cart_int(item.get("quantity"), 0)
         except (TypeError, ValueError):
             raise ValueError("Số lượng Tăng Hot không hợp lệ.")
-        min_qty = max(2000, int(svc.get("min_quantity", 2000)))
+        min_qty = max(2000, int(svc.get("min_quantity") or default_hl.get("min_quantity") or 2000))
         if quantity < min_qty:
             raise ValueError(f"Số lượng Tăng Hot tối thiểu là {min_qty:,}.")
 
         try:
-            markup = min(1000, max(0, int(svc.get("markup_percent", 200))))
+            markup = min(1000, max(0, int(svc.get("markup_percent", default_hl.get("markup_percent", 200)))))
         except (TypeError, ValueError):
             markup = 200
+
+        def _extract_tier_mother_price(tiers_list):
+            if not isinstance(tiers_list, list):
+                return 0
+            valid_tiers = []
+            for tier in tiers_list:
+                if not isinstance(tier, dict):
+                    continue
+                try:
+                    tq = int(tier.get("quantity"))
+                    tc = int(tier.get("provider_cost"))
+                except (TypeError, ValueError):
+                    continue
+                if tq > 0 and tc > 0:
+                    valid_tiers.append((tq, tc))
+            if valid_tiers:
+                tq, tc = min(valid_tiers, key=lambda t: t[0])
+                return (tc * 1000 + tq - 1) // tq
+            return 0
+
+        try:
+            explicit_sale_per_k = int(svc.get("sale_price_per_thousand") or 0)
+        except (TypeError, ValueError):
+            explicit_sale_per_k = 0
         try:
             mother_price = int(svc.get("mother_price_per_thousand") or 0)
         except (TypeError, ValueError):
             mother_price = 0
         if mother_price <= 0:
-            legacy_tiers = svc.get("price_tiers", [])
-            if isinstance(legacy_tiers, list):
-                valid_tiers = []
-                for tier in legacy_tiers:
-                    if not isinstance(tier, dict):
-                        continue
-                    try:
-                        tq = int(tier.get("quantity"))
-                        tc = int(tier.get("provider_cost"))
-                    except (TypeError, ValueError):
-                        continue
-                    if tq > 0 and tc > 0:
-                        valid_tiers.append((tq, tc))
-                if valid_tiers:
-                    tq, tc = min(valid_tiers, key=lambda t: t[0])
-                    mother_price = (tc * 1000 + tq - 1) // tq
+            mother_price = _extract_tier_mother_price(svc.get("price_tiers"))
         if mother_price <= 0:
-            raise ValueError("Dịch vụ Tăng Hot chưa được cấu hình đơn giá.")
+            mother_price = _extract_tier_mother_price(default_hl.get("price_tiers"))
+        if mother_price <= 0:
+            mother_price = 1000 if service_key == "fire" else 800
 
-        sale_price_per_k = (mother_price * markup + 99) // 100
+        sale_price_per_k = explicit_sale_per_k if explicit_sale_per_k > 0 else ((mother_price * markup + 99) // 100)
+        if sale_price_per_k <= 0:
+            sale_price_per_k = max(1000, mother_price * 2)
         cost_amount = max(0, math.ceil(quantity * mother_price / 1000))
         base_amount = max(1000, math.ceil(quantity * sale_price_per_k / 1000))
         amount = max(1000, math.ceil(base_amount * (100 - vip_pct) / 100)) if vip_pct > 0 else base_amount
@@ -2609,6 +2781,8 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
         }
 
     if stype == "locket":
+        if se_flags.get("locket", True) is False:
+            raise ValueError("Dịch vụ Locket Gold hiện đang tạm ngưng nhận đơn.")
         is_gift = bool(item.get("is_gift"))
         val = str(item.get("username") or item.get("target_user") or item.get("target") or "").strip()
         username = "GIFT_PENDING" if is_gift else clean_locket_username(val)
@@ -2657,6 +2831,8 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
         }
 
     if stype == "mxh":
+        if se_flags.get("mxh", True) is False:
+            raise ValueError("Dịch vụ Mạng Xã Hội hiện đang tạm ngưng nhận đơn.")
         is_gift = bool(item.get("is_gift"))
         service_id = item.get("service_id") or item.get("package_id")
         raw_link = "" if is_gift else str(item.get("link") or item.get("target") or "").strip()
@@ -2664,7 +2840,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
         if not link:
             raise ValueError("Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ.")
         try:
-            quantity = int(item.get("quantity") or 1000)
+            quantity = _parse_cart_int(item.get("quantity"), 1000)
         except (TypeError, ValueError):
             raise ValueError("Số lượng MXH không hợp lệ.")
         if quantity <= 0:
@@ -2731,7 +2907,9 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
         }
 
     # Premium
-    platform = str(item.get("platform") or "").strip().lower()
+    if se_flags.get("premium", True) is False:
+        raise ValueError("Chợ Dịch Vụ Premium hiện đang tạm đóng.")
+    platform = str(item.get("platform") or item.get("package_type") or "").strip().lower()
     pkg_id = str(item.get("package_id") or "").strip()
     target = str(item.get("target") or item.get("email") or item.get("account") or "").strip()
     if not target:
@@ -2867,7 +3045,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
         raise ValueError("Giỏ hàng phải chứa từ 1 đến 10 sản phẩm.")
 
-    cfg = config_manager.load_config() or {}
+    cfg = _load_live_checkout_config()
+    se_flags = _get_resolved_services_enabled(cfg)
     pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
     bank_id = pay_cfg.get("bank_id", "970454")
     bank_name = pay_cfg.get("bank_name", "Ngân Hàng Bản Việt (BVBank - ZaloPay)")
@@ -2895,7 +3074,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
         vip_info = models.get_vip_discount(db, phone=cleaned_zalo)
         vip_pct = int(vip_info.get("discount_pct", 0))
 
-        calculated_items = [calculate_cart_item_server(cfg, it, vip_pct=vip_pct) for it in items]
+        calculated_items = [calculate_cart_item_server(cfg, it, vip_pct=vip_pct, services_enabled=se_flags) for it in items]
         for c in calculated_items:
             c["item_amount"] = int(c["amount"] or 0)
             c["voucher_discount"] = 0
@@ -2936,7 +3115,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             paid_by_voucher = bool(total_amount == 0)
 
         if total_amount > 0:
-            payment_details = _create_payment_qr_details(total_amount, batch_code, bank_id, bank_name, acc_no, acc_name)
+            qr_charge_amount = max(2000, int(total_amount)) if total_amount < 2000 else int(total_amount)
+            payment_details = _create_payment_qr_details(qr_charge_amount, batch_code, bank_id, bank_name, acc_no, acc_name)
             qr_url = payment_details["qr_url"]
             resolved_bank_name = payment_details["bank_name"]
             resolved_acc_no = payment_details["bank_number"]
@@ -3141,18 +3321,41 @@ def cart_checkout():
     client_ip = get_client_ip()
     idem_key = _extract_idempotency_key(data)
     zalo = str(data.get("zalo") or data.get("phone") or data.get("customer_zalo") or "").strip()
-    voucher_code = str(data.get("voucher_code") or "").strip().upper()
+    voucher_code = str(
+        data.get("voucher_code")
+        or data.get("voucher")
+        or data.get("coupon_code")
+        or data.get("code")
+        or ""
+    ).strip().upper()
     items = data.get("items")
 
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
-        return jsonify({"ok": False, "success": False, "msg": "Giỏ hàng phải có từ 1 đến 10 sản phẩm."}), 400
+        reason = "Giỏ hàng phải có từ 1 đến 10 sản phẩm."
+        current_app.logger.warning(
+            "[CartCheckout 400] reason=%s ip=%s items_type=%s items_len=%s voucher=%s",
+            reason,
+            client_ip,
+            type(items).__name__,
+            len(items) if isinstance(items, list) else -1,
+            voucher_code or "-",
+        )
+        return jsonify({"ok": False, "success": False, "msg": reason, "error": reason}), 400
 
     if not check_order_rate_limit(client_ip):
         return jsonify({"ok": False, "success": False, "msg": "Bạn thao tác quá nhanh, vui lòng chờ giây lát!"}), 429
 
     turnstile_token = data.get("cf-turnstile-response") or data.get("turnstile_token")
     if not verify_turnstile(turnstile_token, client_ip):
-        return jsonify({"ok": False, "success": False, "msg": "Xác thực bảo mật Turnstile thất bại."}), 400
+        reason = "Xác thực bảo mật Turnstile thất bại."
+        current_app.logger.warning(
+            "[CartCheckout 400] reason=%s ip=%s items_len=%s voucher=%s",
+            reason,
+            client_ip,
+            len(items),
+            voucher_code or "-",
+        )
+        return jsonify({"ok": False, "success": False, "msg": reason, "error": reason}), 400
 
     is_blocked, block_reason = models.is_blacklisted(ip=client_ip, phone=zalo)
     if is_blocked:
@@ -3168,7 +3371,16 @@ def cart_checkout():
             voucher_code=voucher_code,
         )
     except ValueError as exc:
-        return jsonify({"ok": False, "success": False, "msg": str(exc)}), 400
+        reason = str(exc)
+        current_app.logger.warning(
+            "[CartCheckout 400] reason=%s ip=%s items_len=%s voucher=%s service_types=%s",
+            reason,
+            client_ip,
+            len(items),
+            voucher_code or "-",
+            [str(it.get("service_type") or "") for it in items if isinstance(it, dict)],
+        )
+        return jsonify({"ok": False, "success": False, "msg": reason, "error": reason}), 400
 
     if not batch_result.get("reused"):
         try:

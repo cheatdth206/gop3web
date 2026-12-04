@@ -689,8 +689,18 @@ _DEFAULT_CONFIG = {
     },
     "hotlike_services": {
         "balance_alert_threshold": 2000,
-        "fire": {"enabled": True, "min_quantity": 2000, "markup_percent": 200},
-        "moment": {"enabled": True, "min_quantity": 2000, "markup_percent": 200},
+        "fire": {
+            "enabled": True,
+            "min_quantity": 2000,
+            "mother_price_per_thousand": 1000,
+            "markup_percent": 200,
+        },
+        "moment": {
+            "enabled": True,
+            "min_quantity": 2000,
+            "mother_price_per_thousand": 800,
+            "markup_percent": 200,
+        },
     },
     "margin_guard": {
         "enabled": True,

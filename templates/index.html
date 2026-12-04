@@ -199,12 +199,12 @@
               </button>
             </div>
             <small id="hotLikeUidHint" class="hotlike-field-hint">Chỉ cần UID, không nhập tài khoản hoặc mật khẩu.</small>
-            <div id="hotLikeVipBadge" style="display: none; margin-top: 8px;"></div>
+            <div id="hotLikeVipBadge" hidden style="display: none !important;" aria-hidden="true"></div>
           </div>
           <p id="hotLikeStatus" class="hotlike-status" role="status" aria-live="polite">
-            Nhập UID và bấm Check UID để xem tên nhân vật, số Hot hiện tại và trạng thái Online/Offline.
+            Nhập UID và bấm Check UID (hoặc nhấn Enter) để kiểm tra tên nhân vật trong game.
           </p>
-          <div id="hotLikeUidResult" style="display: none; margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--border-subtle); background: var(--bg-surface-2); color: var(--text-primary); font-size: 0.86rem;"></div>
+          <div id="hotLikeUidResult" class="hotlike-uid-result" style="display: none;"></div>
 
           <div class="hotlike-quantity-picker">
             <div class="hotlike-step-heading">

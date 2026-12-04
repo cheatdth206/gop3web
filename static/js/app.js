@@ -36,6 +36,15 @@ function saveRecentOrder(order) {
   }
 }
 
+function escapeHtmlSafe(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // Helper an toàn cho fetch JSON (Chống SyntaxError: The string did not match the expected pattern trên Safari khi gặp 500 HTML)
 async function safeFetchJson(url, options = {}) {
   const res = await fetch(url, options);
@@ -750,55 +759,220 @@ function initHotLikeUi() {
   updateHotLikeSummary();
 
   const checkHotBtn = document.getElementById("btnCheckHotUid");
-  checkHotBtn.addEventListener("click", async () => {
-    const uid = uidInput.value.trim();
-    const resultBox = document.getElementById("hotLikeUidResult");
+  const resultBox = document.getElementById("hotLikeUidResult");
+  const UID_CACHE_TTL_MS = 60000;
+  const uidRamCache = new Map();
+  let uidAutoTimer = null;
+  let uidCheckSeq = 0;
+
+  const getCachedUidResult = (cacheKey) => {
+    const now = Date.now();
+    const ramHit = uidRamCache.get(cacheKey);
+    if (ramHit && (now - ramHit.ts) < UID_CACHE_TTL_MS) {
+      return ramHit.data;
+    }
+    try {
+      const raw = sessionStorage.getItem(`dth_uid_check:${cacheKey}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.ts && (now - parsed.ts) < UID_CACHE_TTL_MS && parsed.data) {
+          uidRamCache.set(cacheKey, parsed);
+          return parsed.data;
+        }
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  const setCachedUidResult = (cacheKey, payload) => {
+    const entry = { ts: Date.now(), data: payload };
+    uidRamCache.set(cacheKey, entry);
+    try {
+      sessionStorage.setItem(`dth_uid_check:${cacheKey}`, JSON.stringify(entry));
+    } catch (_) {}
+  };
+
+  const setStatusText = (msg, kind = "") => {
+    if (!status) return;
+    status.textContent = msg;
+    status.classList.toggle("is-error", kind === "error");
+    status.classList.toggle("is-success", kind === "success");
+  };
+
+  const renderUidResultCard = (data, uid) => {
+    if (!resultBox) return;
+    const qtyVal = Number(quantityInput.value || 0);
+    const warns = (Array.isArray(data.warnings) ? data.warnings : []).filter((w) => {
+      if (qtyVal > 99000 && String(w).includes("99.000")) return false;
+      return Boolean(String(w || "").trim());
+    });
+    const rawName = String(data.player_name || "").trim();
+    const isVerified = Boolean(data.verified && rawName);
+    const safeUid = escapeHtmlSafe(uid);
+    const safeName = escapeHtmlSafe(rawName);
+    const safeNote = escapeHtmlSafe(data.note || "");
+
+    const hasMeta =
+      (data.current_hot !== null && data.current_hot !== undefined) ||
+      (data.post_count !== null && data.post_count !== undefined) ||
+      isVerified;
+
+    let heroHtml = "";
+    if (isVerified) {
+      setStatusText(`Đã tìm thấy nhân vật: ${rawName}`, "success");
+      heroHtml = `
+        <div class="hotlike-uid-hero">
+          <span class="hotlike-uid-hero-icon" aria-hidden="true"><i class="fa-solid fa-gamepad"></i></span>
+          <div class="hotlike-uid-hero-body">
+            <span class="hotlike-uid-hero-label">Tên nhân vật trong game</span>
+            <strong class="hotlike-uid-name">Tên nhân vật: ${safeName}</strong>
+          </div>
+        </div>
+      `;
+    } else {
+      setStatusText(`UID ${uid} hợp lệ — bạn có thể đặt đơn bình thường.`, "success");
+      heroHtml = `
+        <div class="hotlike-uid-hero is-fallback">
+          <span class="hotlike-uid-hero-icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+          <div class="hotlike-uid-hero-body">
+            <span class="hotlike-uid-hero-label">Định dạng UID hợp lệ</span>
+            <strong class="hotlike-uid-name">UID: ${safeUid}</strong>
+          </div>
+        </div>
+      `;
+    }
+
+    const metaItems = [];
+    if (hasMeta) {
+      if (data.current_hot !== null && data.current_hot !== undefined) {
+        metaItems.push(`
+          <div class="hotlike-uid-meta-item">
+            <span class="hotlike-uid-meta-label">Độ Hot hiện tại</span>
+            <strong class="hotlike-uid-meta-val">${escapeHtmlSafe(Number(data.current_hot).toLocaleString("vi-VN"))}</strong>
+          </div>
+        `);
+      }
+      if (isVerified) {
+        metaItems.push(`
+          <div class="hotlike-uid-meta-item">
+            <span class="hotlike-uid-meta-label">Trạng thái</span>
+            <strong class="hotlike-uid-meta-val ${data.is_online ? "is-online" : "is-offline"}">${data.is_online ? "Đang Online" : "Offline"}</strong>
+          </div>
+        `);
+      }
+      if (data.post_count !== null && data.post_count !== undefined) {
+        metaItems.push(`
+          <div class="hotlike-uid-meta-item">
+            <span class="hotlike-uid-meta-label">Số bài viết</span>
+            <strong class="hotlike-uid-meta-val">${escapeHtmlSafe(String(data.post_count))}</strong>
+          </div>
+        `);
+      }
+    }
+
+    const metaGridHtml = metaItems.length
+      ? `<div class="hotlike-uid-meta-grid">${metaItems.join("")}</div>`
+      : "";
+    const noteHtml = !isVerified && safeNote
+      ? `<div class="hotlike-uid-note">${safeNote}</div>`
+      : "";
+    const warnHtml = warns.length
+      ? `<div class="hotlike-uid-warning"><i class="fa-solid fa-triangle-exclamation"></i> ${warns.map((w) => escapeHtmlSafe(w)).join("<br>")}</div>`
+      : "";
+
+    resultBox.style.display = "block";
+    resultBox.innerHTML = `${heroHtml}${metaGridHtml}${noteHtml}${warnHtml}`;
+  };
+
+  const runHotlikeUidCheck = async ({ auto = false } = {}) => {
+    const uid = (uidInput ? uidInput.value : "").trim();
     if (!/^\d{6,22}$/.test(uid)) {
-      status.textContent = "Vui lòng nhập đúng UID Liên Quân (6–22 chữ số) trước khi kiểm tra.";
-      if (resultBox) resultBox.style.display = "none";
-      uidInput.focus();
+      if (!auto) {
+        setStatusText("Vui lòng nhập đúng UID Liên Quân (6–22 chữ số) trước khi kiểm tra.", "error");
+        uidInput?.focus();
+      } else {
+        setStatusText("Nhập UID và bấm Check UID (hoặc nhấn Enter) để kiểm tra tên nhân vật trong game.");
+      }
+      if (resultBox) {
+        resultBox.style.display = "none";
+        resultBox.innerHTML = "";
+      }
       return;
     }
 
     const selectedSvc = selectedService();
     const mode = selectedSvc ? selectedSvc.value : "moment";
-    const origBtnHtml = checkHotBtn.innerHTML;
-    checkHotBtn.disabled = true;
-    checkHotBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
-    status.textContent = "Đang kiểm tra thông tin UID Liên Quân...";
+    const cacheKey = `${mode}:${uid}`;
+    const cached = getCachedUidResult(cacheKey);
+    if (cached) {
+      renderUidResultCard(cached, uid);
+      return;
+    }
+
+    const reqSeq = ++uidCheckSeq;
+    const origBtnHtml = checkHotBtn ? checkHotBtn.innerHTML : "";
+    if (checkHotBtn) {
+      checkHotBtn.disabled = true;
+      checkHotBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
+    }
+    setStatusText("Đang kiểm tra thông tin UID Liên Quân...");
+
     try {
       const { res, data } = await safeFetchJson(
         `/api/hotlike/check-uid?uid=${encodeURIComponent(uid)}&mode=${encodeURIComponent(mode)}`
       );
+      if (reqSeq !== uidCheckSeq) return;
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || data.msg || "Không kiểm tra được UID lúc này.");
+        throw new Error(data.error || data.msg || "Không tìm thấy nhân vật với UID này");
       }
-      status.textContent = `Đã tìm thấy nhân vật: ${data.player_name}`;
-      if (resultBox) {
-        const qtyVal = Number(quantityInput.value || 0);
-        const warns = (Array.isArray(data.warnings) ? data.warnings : []).filter(w => {
-          if (qtyVal > 99000 && String(w).includes("99.000")) return false;
-          return true;
-        });
-        resultBox.style.display = "block";
-        resultBox.innerHTML = `
-          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:${warns.length ? "10px" : "0"};">
-            <div><span style="color:var(--text-muted);font-size:0.76rem;display:block;">Nhân vật</span><strong>${data.player_name}</strong></div>
-            <div><span style="color:var(--text-muted);font-size:0.76rem;display:block;">Hot hiện tại</span><strong>${data.current_hot !== null && data.current_hot !== undefined ? Number(data.current_hot).toLocaleString("vi-VN") : "—"}</strong></div>
-            <div><span style="color:var(--text-muted);font-size:0.76rem;display:block;">Trạng thái</span><strong style="color:${data.is_online ? "var(--text-tint-gold)" : "var(--text-tint-emerald)"};">${data.is_online ? "Đang Online" : "Offline"}</strong></div>
-            <div><span style="color:var(--text-muted);font-size:0.76rem;display:block;">Số bài viết</span><strong>${data.post_count !== null && data.post_count !== undefined ? data.post_count : "—"}</strong></div>
-          </div>
-          ${warns.length ? `<div style="padding:8px 10px;border-radius:8px;background:var(--bg-tint-gold);border:1px solid var(--border-tint-gold);color:var(--text-tint-gold);font-weight:600;line-height:1.45;"><i class="fa-solid fa-triangle-exclamation"></i> ${warns.join("<br>")}</div>` : ""}
-        `;
-      }
+      setCachedUidResult(cacheKey, data);
+      renderUidResultCard(data, uid);
     } catch (err) {
-      status.textContent = err.message || "Không kiểm tra được UID lúc này.";
-      if (resultBox) resultBox.style.display = "none";
+      if (reqSeq !== uidCheckSeq) return;
+      setStatusText(err.message || "Không tìm thấy nhân vật với UID này", "error");
+      if (resultBox) {
+        resultBox.style.display = "none";
+        resultBox.innerHTML = "";
+      }
     } finally {
-      checkHotBtn.disabled = false;
-      checkHotBtn.innerHTML = origBtnHtml;
+      if (reqSeq === uidCheckSeq && checkHotBtn) {
+        checkHotBtn.disabled = false;
+        checkHotBtn.innerHTML = origBtnHtml;
+      }
     }
-  });
+  };
+
+  if (checkHotBtn) {
+    checkHotBtn.addEventListener("click", () => {
+      clearTimeout(uidAutoTimer);
+      runHotlikeUidCheck({ auto: false });
+    });
+  }
+
+  if (uidInput) {
+    uidInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        clearTimeout(uidAutoTimer);
+        runHotlikeUidCheck({ auto: false });
+      }
+    });
+    uidInput.addEventListener("input", () => {
+      clearTimeout(uidAutoTimer);
+      const val = uidInput.value.trim();
+      if (!/^\d{6,22}$/.test(val)) {
+        if (resultBox) {
+          resultBox.style.display = "none";
+          resultBox.innerHTML = "";
+        }
+        setStatusText("Nhập UID và bấm Check UID (hoặc nhấn Enter) để kiểm tra tên nhân vật trong game.");
+        return;
+      }
+      uidAutoTimer = setTimeout(() => {
+        runHotlikeUidCheck({ auto: true });
+      }, 600);
+    });
+  }
 }
 
 // ==========================================
@@ -4852,6 +5026,12 @@ async function checkPhoneVipTier(value, badgeId, param = "phone") {
       window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
       if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
     }
+    if (badgeId === "hotLikeVipBadge") {
+      // Tuyệt đối KHÔNG hiện dòng nhắc hạng VIP dưới ô #hotLikeUid (giảm giá VIP vẫn tự áp vào Tóm tắt đơn hàng)
+      badgeEl.style.display = "none";
+      badgeEl.innerHTML = "";
+      return;
+    }
     if (data.success && (data.is_vip || data.total_spent > 0)) {
       badgeEl.style.display = "block";
       const isGold = (data.tier === "GOLD");
@@ -5675,7 +5855,7 @@ function addToCart(type) {
   }
 
   let newItem = null;
-  if (type === "hotlike" || type === "chungsuc") {
+  if (type === "hotlike") {
     const uid = (document.getElementById("hotLikeUid")?.value || "").trim();
     const quantity = Number(document.getElementById("hotLikeQuantity")?.value || 0);
     const selected = document.querySelector('input[name="hotLikeService"]:checked');
@@ -5710,6 +5890,64 @@ function addToCart(type) {
       is_gift: isGift,
       sender_name: senderName,
       wish_message: wishMessage
+    };
+  } else if (type === "chungsuc") {
+    const rawCode = (document.getElementById("csCodeInput")?.value || "").trim();
+    const cleanCode = typeof extractInviteCode === "function" ? extractInviteCode(rawCode) : rawCode;
+    if (!cleanCode || cleanCode.length < 4) {
+      showToast("Vui lòng nhập đúng mã mời hoặc link Chung Sức trước khi thêm vào giỏ.", "error");
+      document.getElementById("csCodeInput")?.focus();
+      return;
+    }
+    const pkgKey = (typeof gSelectedCsPkg === "string" && gSelectedCsPkg) ? gSelectedCsPkg : "full_3_ruong";
+    const pkg = (typeof gChungSucPackages === "object" && gChungSucPackages) ? gChungSucPackages[pkgKey] : null;
+    let customPacks = 4;
+    let estPrice = pkg ? Number(pkg.price || 20000) : 20000;
+    let pkgTitle = pkg ? (pkg.name || "Chung Sức Liên Quân") : "Chung Sức Liên Quân";
+    if (pkgKey === "goi_tuy_chon") {
+      customPacks = Math.max(4, parseInt(document.getElementById("csCustomQty")?.value || "4", 10) || 4);
+      const pPerPack = pkg ? Number(pkg.price_per_pack || 2222) : 2222;
+      estPrice = Math.round((customPacks * pPerPack) / 1000) * 1000;
+      pkgTitle = `Chung Sức Tùy Chọn (${customPacks} gói)`;
+    }
+    newItem = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      service_type: "chungsuc",
+      title: pkgTitle,
+      target: cleanCode,
+      code: cleanCode,
+      invite_code: rawCode,
+      package_id: pkgKey,
+      custom_packs: pkgKey === "goi_tuy_chon" ? customPacks : undefined,
+      quantity: pkgKey === "goi_tuy_chon" ? customPacks : 1,
+      amount: Number.isFinite(estPrice) && estPrice > 0 ? estPrice : 20000
+    };
+  } else if (type === "premium") {
+    const plat = typeof gSelectedPremPlatform === "string" ? gSelectedPremPlatform : "";
+    const pkgId = typeof gSelectedPremPkg === "string" ? gSelectedPremPkg : "";
+    const svc = (typeof gPremiumServices === "object" && gPremiumServices && plat) ? gPremiumServices[plat] : null;
+    const pkg = svc && svc.packages && pkgId ? svc.packages[pkgId] : null;
+    if (!plat || !svc || !pkgId || !pkg) {
+      showToast("Vui lòng chọn dịch vụ và gói Chợ Premium trước khi thêm vào giỏ.", "error");
+      return;
+    }
+    const targetInput = document.getElementById("premTargetInput") || document.getElementById("cartTargetInput");
+    const target = (targetInput ? targetInput.value : "").trim();
+    if (!target) {
+      showToast("Vui lòng nhập tài khoản / Email nhận gói Premium trước khi thêm vào giỏ.", "error");
+      targetInput?.focus();
+      return;
+    }
+    const pkgPrice = Number(pkg.price || 0);
+    newItem = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      service_type: "premium",
+      title: `${svc.name || plat} - ${pkg.name || pkgId}`,
+      target: target,
+      platform: plat,
+      package_id: pkgId,
+      quantity: 1,
+      amount: Number.isFinite(pkgPrice) ? pkgPrice : 0
     };
   } else if (type === "locket") {
     const rawUser = (document.getElementById("locketUserInput")?.value || "").trim();
@@ -5995,7 +6233,7 @@ async function checkoutCartBatch() {
       })
     });
     if (!res.ok || data.success === false) {
-      throw new Error(data.msg || "Không thể thanh toán gộp giỏ hàng.");
+      throw new Error(data.msg || data.error || "Không thể thanh toán gộp giỏ hàng.");
     }
     if (typeof removeVoucherForScope === "function") removeVoucherForScope("cart", true);
     const batchObj = data.batch && typeof data.batch === "object" ? data.batch : data;

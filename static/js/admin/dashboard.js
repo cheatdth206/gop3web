@@ -429,8 +429,8 @@
     }
   }
 
-  function refreshAll() {
-    return Promise.all([loadStats(), loadUnmatchedTransactions()]);
+  function refreshAll(options = {}) {
+    return Promise.all([loadStats(options), loadUnmatchedTransactions()]);
   }
 
   function init() {
@@ -451,7 +451,7 @@
         reloadAllBtn.disabled = true;
         reloadAllBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải...';
         try {
-          await refreshAll();
+          await refreshAll({ force: true });
           C.showToast("Đã cập nhật số liệu tổng quan mới nhất!", "success");
         } finally {
           if (reloadAllBtn.isConnected) {
@@ -527,8 +527,8 @@
       });
     }
 
-    window.addEventListener("admin:data-refresh", refreshAll);
-    C.registerReloadHandler(refreshAll);
+    window.addEventListener("admin:data-refresh", () => refreshAll({ force: true }));
+    C.registerReloadHandler(() => refreshAll({ force: true }));
     refreshAll();
   }
 

@@ -356,6 +356,44 @@ function normalizeTabKey(tabId) {
   return key;
 }
 
+const gTabDataLoaded = {
+  chungsuc: false,
+  mxh: false,
+  premium: false,
+};
+const gTabDataLoading = {
+  chungsuc: false,
+  mxh: false,
+  premium: false,
+};
+
+function isServiceTabEnabled(tabKey) {
+  const se = window.gServicesEnabled;
+  if (!se || typeof se !== "object") return true;
+  if (Object.prototype.hasOwnProperty.call(se, tabKey)) {
+    return se[tabKey] !== false;
+  }
+  return true;
+}
+
+function isPanelActive(panelId) {
+  const el = document.getElementById(panelId);
+  return Boolean(el && el.classList.contains("active"));
+}
+
+function ensureTabDataLoaded(tabKey) {
+  const key = normalizeTabKey(tabKey);
+  if (key === "chungsuc") {
+    if (typeof ensureChungSucPackagesLoaded === "function") ensureChungSucPackagesLoaded(false);
+  } else if (key === "mxh") {
+    if (typeof ensureMxhServicesLoaded === "function") ensureMxhServicesLoaded(false);
+  } else if (key === "premium") {
+    if (typeof ensurePremiumServicesLoaded === "function") ensurePremiumServicesLoaded(false);
+  } else if (key === "top") {
+    if (typeof loadLeaderboardIfNeeded === "function") loadLeaderboardIfNeeded(false);
+  }
+}
+
 function switchTab(tabId) {
   try {
     const tabKey = normalizeTabKey(tabId);
@@ -396,9 +434,7 @@ function switchTab(tabId) {
       }
     });
 
-    if (tabKey === "top" && typeof loadLeaderboardIfNeeded === "function") {
-      loadLeaderboardIfNeeded(false);
-    }
+    ensureTabDataLoaded(tabKey);
 
     // 2. Quản lý Buttons (Cả Desktop Navbar lẫn Mobile Bottom Nav)
     const allBtns = document.querySelectorAll(".service-tab-btn, .mobile-bottom-nav-btn, [role='tab'][data-tab]");
@@ -768,6 +804,75 @@ function initHotLikeUi() {
 // ==========================================
 // 1. CHUNG SỨC LIÊN QUÂN
 // ==========================================
+function applyChungSucPackagesData(data) {
+  if (!data || typeof data !== "object") return;
+  const hasCsPanel = Boolean(
+    document.getElementById("panel-chungsuc") ||
+      (document.getElementById("csCodeInput") && document.getElementById("btnSubmitCS"))
+  );
+  const hasHotlikePanel = Boolean(
+    document.getElementById("panel-hotlike") ||
+      document.getElementById("hotLikeMaintenanceNotice")
+  );
+  if (hasHotlikePanel && data.hotlike_service_status && data.hotlike_service_status.is_maintenance) {
+    const reason =
+      data.hotlike_service_status.reason ||
+      "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau.";
+    gHotlikeMaintenanceState = { is_maintenance: true, reason };
+    showHotlikeMaintenanceNotice(reason);
+    if (gMxhServices.length > 0) {
+      populateMxhCatalogSelect("");
+    }
+  }
+  if (hasCsPanel && data.success && data.packages) {
+    gChungSucPackages = data.packages;
+    renderCsPackages();
+  }
+}
+
+function ensureChungSucPackagesLoaded(force = false) {
+  const hasCsPanel = Boolean(
+    document.getElementById("panel-chungsuc") ||
+      (document.getElementById("csCodeInput") && document.getElementById("btnSubmitCS"))
+  );
+  if (!hasCsPanel) return;
+  if (!force && (gTabDataLoaded.chungsuc || gTabDataLoading.chungsuc)) return;
+
+  if (!force) {
+    try {
+      const cached = sessionStorage.getItem("dth_cs_packages");
+      const cachedTs = sessionStorage.getItem("dth_cs_packages_ts");
+      if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 600000)) {
+        const parsed = JSON.parse(cached);
+        if (parsed) {
+          gChungSucPackages = parsed;
+          renderCsPackages();
+          gTabDataLoaded.chungsuc = true;
+          return;
+        }
+      }
+    } catch (e) {}
+  }
+
+  gTabDataLoading.chungsuc = true;
+  fetch("/api/chungsuc/packages")
+    .then(r => r.json())
+    .then(data => {
+      if (data && data.success && data.packages) {
+        try {
+          sessionStorage.setItem("dth_cs_packages", JSON.stringify(data.packages));
+          sessionStorage.setItem("dth_cs_packages_ts", String(Date.now()));
+        } catch (e) {}
+        gTabDataLoaded.chungsuc = true;
+      }
+      applyChungSucPackagesData(data);
+    })
+    .catch(err => console.error("Error loading CS packages:", err))
+    .finally(() => {
+      gTabDataLoading.chungsuc = false;
+    });
+}
+
 function initChungSuc() {
   const codeInput = document.getElementById("csCodeInput");
   const btnPaste = document.getElementById("btnPasteCS");
@@ -786,52 +891,9 @@ function initChungSuc() {
   );
   if (!hasCsPanel && !hasHotlikePanel) return;
 
-  const applyChungSucPackagesData = (data) => {
-    if (!data || typeof data !== "object") return;
-    if (hasHotlikePanel && data.hotlike_service_status && data.hotlike_service_status.is_maintenance) {
-      const reason =
-        data.hotlike_service_status.reason ||
-        "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau.";
-      gHotlikeMaintenanceState = { is_maintenance: true, reason };
-      showHotlikeMaintenanceNotice(reason);
-      if (gMxhServices.length > 0) {
-        populateMxhCatalogSelect("");
-      }
-    }
-    if (hasCsPanel && data.success && data.packages) {
-      gChungSucPackages = data.packages;
-      renderCsPackages();
-    }
-  };
-
-  const fetchChungSucPackages = (saveCache) => {
-    fetch("/api/chungsuc/packages")
-      .then(r => r.json())
-      .then(data => {
-        if (saveCache && data && data.success && data.packages) {
-          try {
-            sessionStorage.setItem("dth_cs_packages", JSON.stringify(data.packages));
-            sessionStorage.setItem("dth_cs_packages_ts", String(Date.now()));
-          } catch (e) {}
-        }
-        applyChungSucPackagesData(data);
-      })
-      .catch(err => console.error("Error loading CS packages:", err));
-  };
-
-  // Load packages & hotlike maintenance status from API
-  try {
-    const hasLegacyCsForm = Boolean(codeInput && btnSubmit);
-    const cached = hasLegacyCsForm ? sessionStorage.getItem("dth_cs_packages") : null;
-    const cachedTs = hasLegacyCsForm ? sessionStorage.getItem("dth_cs_packages_ts") : null;
-    if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 600000)) {
-      gChungSucPackages = JSON.parse(cached);
-      renderCsPackages();
-    } else {
-      fetchChungSucPackages(true);
-    }
-  } catch (e) {
-    fetchChungSucPackages(false);
+  // Lazy-load: chỉ tải danh sách gói Chung Sức ngay nếu panel Chung Sức đang active
+  if (hasCsPanel && isPanelActive("panel-chungsuc")) {
+    ensureChungSucPackagesLoaded(false);
   }
 
   // Auto clean code on input
@@ -1517,6 +1579,55 @@ function isMxhServiceMaintenance(service) {
   return serviceCode === "FOLLOWHOT" && Boolean(gHotlikeMaintenanceState.is_maintenance);
 }
 
+function applyMxhServicesData(data) {
+  if (!data || !data.success) return;
+  applyMxhMaintenanceStatus(data.hotlike_service_status);
+  gMxhFeatured = data.featured || [];
+  gMxhServices = data.services || [];
+  populateMxhCatalogSelect();
+}
+
+function ensureMxhServicesLoaded(force = false) {
+  const hasMxhPanel = Boolean(
+    document.getElementById("panel-mxh") || document.getElementById("mxhCatalogSelect")
+  );
+  if (!hasMxhPanel) return;
+  if (!force && (gTabDataLoaded.mxh || gTabDataLoading.mxh)) return;
+
+  if (!force) {
+    try {
+      const cached = sessionStorage.getItem("dth_mxh_services");
+      const cachedTs = sessionStorage.getItem("dth_mxh_services_ts");
+      if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 600000)) {
+        const parsed = JSON.parse(cached);
+        if (parsed && parsed.success) {
+          applyMxhServicesData(parsed);
+          gTabDataLoaded.mxh = true;
+          return;
+        }
+      }
+    } catch (e) {}
+  }
+
+  gTabDataLoading.mxh = true;
+  fetch("/api/mxh/services")
+    .then(r => r.json())
+    .then(data => {
+      if (data && data.success) {
+        try {
+          sessionStorage.setItem("dth_mxh_services", JSON.stringify(data));
+          sessionStorage.setItem("dth_mxh_services_ts", String(Date.now()));
+        } catch (e) {}
+        applyMxhServicesData(data);
+        gTabDataLoaded.mxh = true;
+      }
+    })
+    .catch(err => console.error("Error loading MXH services:", err))
+    .finally(() => {
+      gTabDataLoading.mxh = false;
+    });
+}
+
 function initMxh() {
   const platformBtns = document.querySelectorAll("#mxhPlatformFilter .platform-pill");
   const actionBtns = document.querySelectorAll("#mxhActionFilter .action-pill");
@@ -1525,39 +1636,9 @@ function initMxh() {
   const btnPaste = document.getElementById("btnPasteMXH");
   const btnSubmit = document.getElementById("btnSubmitMXH");
 
-  const applyMxhServicesData = (data) => {
-    if (!data || !data.success) return;
-    applyMxhMaintenanceStatus(data.hotlike_service_status);
-    gMxhFeatured = data.featured || [];
-    gMxhServices = data.services || [];
-    populateMxhCatalogSelect();
-  };
-
-  // Load MXH services (với sessionStorage cache tiết kiệm Vercel quota)
-  try {
-    const cached = sessionStorage.getItem("dth_mxh_services");
-    const cachedTs = sessionStorage.getItem("dth_mxh_services_ts");
-    if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 600000)) {
-      applyMxhServicesData(JSON.parse(cached));
-    } else {
-      fetch("/api/mxh/services")
-        .then(r => r.json())
-        .then(data => {
-          if (data.success) {
-            try {
-              sessionStorage.setItem("dth_mxh_services", JSON.stringify(data));
-              sessionStorage.setItem("dth_mxh_services_ts", String(Date.now()));
-            } catch (e) {}
-            applyMxhServicesData(data);
-          }
-        })
-        .catch(err => console.error("Error loading MXH services:", err));
-    }
-  } catch (e) {
-    fetch("/api/mxh/services")
-      .then(r => r.json())
-      .then(applyMxhServicesData)
-      .catch(err => console.error("Error loading MXH services:", err));
+  // Lazy-load: chỉ fetch /api/mxh/services ngay nếu panel MXH đang active
+  if (isPanelActive("panel-mxh")) {
+    ensureMxhServicesLoaded(false);
   }
 
   // Platform Filter Pills (Toàn bộ 8 Nền tảng)
@@ -3890,6 +3971,57 @@ function applyMarketEnabledState(isEnabled) {
   }
 }
 
+function applyPremiumData(data, saveCache = true) {
+  if (!data || !data.success) return;
+  if (saveCache) {
+    try {
+      sessionStorage.setItem("dth_premium_services", JSON.stringify(data));
+      sessionStorage.setItem("dth_premium_services_ts", String(Date.now()));
+    } catch (e) {}
+  }
+  const isMarketEnabled = (data.market_enabled !== false);
+  applyMarketEnabledState(isMarketEnabled);
+  if (isMarketEnabled && data.services) {
+    gPremiumServices = data.services;
+    renderPremiumPlatforms();
+  }
+}
+
+function ensurePremiumServicesLoaded(force = false) {
+  const panel = document.getElementById("panel-premium");
+  if (!panel) return;
+  if (!force && (gTabDataLoaded.premium || gTabDataLoading.premium)) return;
+
+  if (!force) {
+    try {
+      const cached = sessionStorage.getItem("dth_premium_services");
+      const cachedTs = sessionStorage.getItem("dth_premium_services_ts");
+      if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 120000)) {
+        const data = JSON.parse(cached);
+        if (data && data.success) {
+          applyPremiumData(data, false);
+          gTabDataLoaded.premium = true;
+          return;
+        }
+      }
+    } catch (e) {}
+  }
+
+  gTabDataLoading.premium = true;
+  fetch("/api/premium/services")
+    .then(r => r.json())
+    .then(data => {
+      if (data && data.success) {
+        applyPremiumData(data, true);
+        gTabDataLoaded.premium = true;
+      }
+    })
+    .catch(err => console.error("Error loading premium services:", err))
+    .finally(() => {
+      gTabDataLoading.premium = false;
+    });
+}
+
 function initPremium() {
   const panel = document.getElementById("panel-premium");
   if (!panel) return;
@@ -3899,42 +4031,19 @@ function initPremium() {
     btnPaste.addEventListener("click", pasteToPremTarget);
   }
 
-  // Load premium services (với sessionStorage cache 45s + xác thực nền tức thì)
-  const applyPremiumData = (data, saveCache = true) => {
-    if (!data || !data.success) return;
-    if (saveCache) {
-      try {
-        sessionStorage.setItem("dth_premium_services", JSON.stringify(data));
-        sessionStorage.setItem("dth_premium_services_ts", String(Date.now()));
-      } catch (e) {}
+  // Nếu trang đã có sẵn cờ window.gServicesEnabled thì đồng bộ trạng thái ẩn/hiện tab ngay mà KHÔNG fetch API;
+  // chỉ lazy-load /api/premium/services khi panel Chợ Premium đang active hoặc chưa có window.gServicesEnabled.
+  const hasServerFlag = Boolean(
+    window.gServicesEnabled && typeof window.gServicesEnabled.premium === "boolean"
+  );
+  if (hasServerFlag) {
+    applyMarketEnabledState(window.gServicesEnabled.premium !== false);
+    if (isPanelActive("panel-premium")) {
+      ensurePremiumServicesLoaded(false);
     }
-    const isMarketEnabled = (data.market_enabled !== false);
-    applyMarketEnabledState(isMarketEnabled);
-    if (isMarketEnabled && data.services) {
-      gPremiumServices = data.services;
-      renderPremiumPlatforms();
-    }
-  };
-
-  let usedCache = false;
-  try {
-    const cached = sessionStorage.getItem("dth_premium_services");
-    const cachedTs = sessionStorage.getItem("dth_premium_services_ts");
-    if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 45000)) {
-      const data = JSON.parse(cached);
-      applyPremiumData(data, false);
-      usedCache = true;
-    }
-  } catch (e) {}
-
-  if (usedCache) return;
-
-  fetch("/api/premium/services")
-    .then(r => r.json())
-    .then(data => applyPremiumData(data, true))
-    .catch(err => {
-      if (!usedCache) console.error("Error loading premium services:", err);
-    });
+  } else {
+    ensurePremiumServicesLoaded(false);
+  }
 }
 
 function pasteToPremTarget() {
@@ -4550,7 +4659,7 @@ function initUrlRouting() {
     const tabParam = params.get("tab") || window.location.hash;
     if (tabParam) {
       const normalized = normalizeTabKey(tabParam);
-      if (validTabs.includes(normalized)) {
+      if (validTabs.includes(normalized) && isServiceTabEnabled(normalized)) {
         switchTab(normalized);
       }
     }

@@ -92,7 +92,7 @@
   let gSidebarCountsPromise = null;
   let gSidebarCountsData = null;
   let gSidebarCountsLastTs = 0;
-  const SIDEBAR_COUNTS_THROTTLE_MS = 5000;
+  const SIDEBAR_COUNTS_THROTTLE_MS = 3000;
 
   function escapeHtml(value) {
     return String(value ?? "")

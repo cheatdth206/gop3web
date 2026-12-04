@@ -1,16 +1,16 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  {% set static_asset_version = '20261205_restyle' %}
+  {% set asset_ver = asset_ver|default(asset_version|default('20261205_v5', true), true) %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>{{ cfg.site_title or 'DTH Services - Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' }}</title>
   
   <meta name="description" content="Tăng hot Liên Quân theo UID với số lượng tùy chọn từ 2.000 like. Nâng cấp Locket Gold và dịch vụ mạng xã hội uy tín.">
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_restyle">
-  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=20261205_restyle">
-  <link rel="apple-touch-icon" href="/static/favicon.png?v=20261205_restyle">
-  <link rel="manifest" href="/manifest.json?v=20261205_restyle">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="/manifest.json?v={{ asset_ver }}">
   <meta name="theme-color" content="#f6f8fc">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -40,11 +40,11 @@
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? '#070b14' : '#f6f8fc');
-        var validTabs = { chungsuc: 1, locket: 1, mxh: 1, premium: 1, tools: 1, lookup: 1 };
+        var validTabs = { hotlike: 1, chungsuc: 1, locket: 1, mxh: 1, premium: 1, top: 1, tools: 1, lookup: 1 };
         var params = new URLSearchParams(window.location.search || '');
         var qTab = (params.get('tab') || '').toLowerCase();
         var hTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
-        var activeTab = validTabs[qTab] ? qTab : (validTabs[hTab] ? hTab : 'chungsuc');
+        var activeTab = validTabs[qTab] ? qTab : (validTabs[hTab] ? hTab : 'hotlike');
         root.setAttribute('data-active-tab', activeTab);
       } catch (e) {}
     })();
@@ -53,10 +53,10 @@
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_restyle') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   
   <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='20261205_restyle') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
 </head>
 <body>
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -1185,7 +1185,7 @@
         <div id="lbList" class="lb-list-card" style="display: none;"></div>
 
         <!-- Personal Rank & VIP Progress Lookup -->
-        <div class="lb-personal-card">
+        <div class="order-form-card lb-personal-card">
           <div class="lb-personal-header">
             <div>
               <h3><i class="fa-solid fa-medal text-gold"></i> Tra Cứu Hạng VIP &amp; Thứ Hạng Của Bạn</h3>
@@ -1780,7 +1780,7 @@
     window.gTelegramBotUsername = {{ (telegram_bot_username or 'dthlixi_bot') | tojson }};
   </script>
   <!-- Frontend Logic -->
-  <script src="{{ url_for('static', filename='js/app.js', v='20261205_restyle') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>
 
   <!-- Receipt Card Modal (Biên lai điện tử) -->
   <div class="modal-backdrop" id="receiptModal" data-screen-label="Modal Biên Lai Điện Tử" style="display: none;">

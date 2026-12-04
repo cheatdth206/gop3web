@@ -15,12 +15,12 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_restyle">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v='20261205_restyle') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v=asset_ver) }}">
   <style>
     html, html[data-theme="light"] { color-scheme: light; }
     html[data-theme="dark"] { color-scheme: dark; }
@@ -73,7 +73,7 @@
     </div>
   </main>
 
-  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_restyle') }}"></script>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}"></script>
   <script>
     (function () {
       const card = document.getElementById("loginCard");

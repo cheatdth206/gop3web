@@ -18,12 +18,12 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_restyle">
-  <link rel="shortcut icon" href="/static/favicon.ico?v=20261205_restyle">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_restyle') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <style>
     :root {
       color-scheme: light;

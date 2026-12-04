@@ -383,10 +383,6 @@ function switchTab(tabId) {
       Boolean(targetPanel && targetPanel.id === "panel-hotlike")
     );
 
-    if (tabKey === "top" && typeof loadLeaderboardIfNeeded === "function") {
-      loadLeaderboardIfNeeded(false);
-    }
-
     panels.forEach(p => {
       const isTarget = (p === targetPanel);
       if (isTarget) {
@@ -399,6 +395,10 @@ function switchTab(tabId) {
         p.setAttribute("aria-hidden", "true");
       }
     });
+
+    if (tabKey === "top" && typeof loadLeaderboardIfNeeded === "function") {
+      loadLeaderboardIfNeeded(false);
+    }
 
     // 2. Quản lý Buttons (Cả Desktop Navbar lẫn Mobile Bottom Nav)
     const allBtns = document.querySelectorAll(".service-tab-btn, .mobile-bottom-nav-btn, [role='tab'][data-tab]");
@@ -6443,6 +6443,25 @@ function getCachedLeaderboardData() {
 }
 
 function initLeaderboardUi() {
+  const btnMonth = document.getElementById("btnLbPeriodMonth");
+  const btnAll = document.getElementById("btnLbPeriodAll");
+  if (btnMonth && !btnMonth.dataset.lbBound) {
+    btnMonth.dataset.lbBound = "1";
+    btnMonth.removeAttribute("onclick");
+    btnMonth.addEventListener("click", (e) => {
+      e.preventDefault();
+      switchLeaderboardPeriod("month");
+    });
+  }
+  if (btnAll && !btnAll.dataset.lbBound) {
+    btnAll.dataset.lbBound = "1";
+    btnAll.removeAttribute("onclick");
+    btnAll.addEventListener("click", (e) => {
+      e.preventDefault();
+      switchLeaderboardPeriod("all_time");
+    });
+  }
+
   const phoneInput = document.getElementById("lbLookupPhone");
   if (phoneInput) {
     if (!phoneInput.value.trim()) {
@@ -6451,17 +6470,29 @@ function initLeaderboardUi() {
         if (savedZalo) phoneInput.value = savedZalo;
       } catch (_) {}
     }
-    phoneInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        lookupMyLeaderboardRank();
-      }
-    });
+    if (!phoneInput.dataset.lbBound) {
+      phoneInput.dataset.lbBound = "1";
+      phoneInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          lookupMyLeaderboardRank();
+        }
+      });
+    }
+  }
+
+  const panelTop = document.getElementById("panel-top");
+  const params = new URLSearchParams(window.location.search);
+  const rawTab = params.get("tab") || window.location.hash || "";
+  const activeUrlTab = rawTab ? normalizeTabKey(rawTab) : "";
+  if ((panelTop && panelTop.classList.contains("active")) || activeUrlTab === "top") {
+    loadLeaderboardIfNeeded(false);
   }
 }
 
 async function loadLeaderboardIfNeeded(force = false) {
   const podiumEl = document.getElementById("lbPodium");
+  const listEl = document.getElementById("lbList");
   if (!podiumEl) return;
 
   if (!force) {
@@ -6488,8 +6519,15 @@ async function loadLeaderboardIfNeeded(force = false) {
     </div>
   `;
 
+  let timerId = null;
   try {
-    const { res, data } = await safeFetchJson("/api/public/leaderboard");
+    const fetchOpts = {};
+    if (typeof AbortController !== "undefined") {
+      const controller = new AbortController();
+      fetchOpts.signal = controller.signal;
+      timerId = setTimeout(() => controller.abort(), 15000);
+    }
+    const { res, data } = await safeFetchJson("/api/public/leaderboard", fetchOpts);
     if (!res.ok || !data || data.success === false) {
       throw new Error((data && data.msg) || "Không thể tải bảng xếp hạng lúc này.");
     }
@@ -6501,13 +6539,24 @@ async function loadLeaderboardIfNeeded(force = false) {
     } catch (_) {}
     renderLeaderboard(data);
   } catch (err) {
+    if (listEl) {
+      listEl.style.display = "none";
+      listEl.innerHTML = "";
+    }
+    const errMsg = err && err.name === "AbortError"
+      ? "Kết nối quá thời gian. Vui lòng thử lại!"
+      : ((err && err.message) || "Không thể tải bảng xếp hạng lúc này.");
     podiumEl.innerHTML = `
       <div class="empty-state lb-full-span">
         <i class="fa-solid fa-triangle-exclamation text-pink"></i>
-        <p>${lbEscapeHtml(err.message || "Không thể tải bảng xếp hạng lúc này.")}</p>
+        <p>${lbEscapeHtml(errMsg)}</p>
+        <button type="button" class="btn-primary-gradient lb-retry-btn" onclick="loadLeaderboardIfNeeded(true)">
+          <i class="fa-solid fa-rotate-right"></i> <span>Thử lại</span>
+        </button>
       </div>
     `;
   } finally {
+    if (timerId) clearTimeout(timerId);
     gLeaderboardLoading = false;
   }
 }

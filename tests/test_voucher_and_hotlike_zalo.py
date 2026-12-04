@@ -282,8 +282,8 @@ def test_premium_tab_clean_and_ig_shadowrocket_handle(monkeypatch):
         lambda *_a, **_kw: {"chungsuc": True, "hotlike": True, "locket": True, "mxh": True, "premium": True},
     )
     html = app.test_client().get("/").get_data(as_text=True)
-    assert 'href="/static/css/style.css?v=20261205_restyle"' in html
-    assert 'src="/static/js/app.js?v=20261205_restyle"' in html
+    assert f'href="/static/css/style.css?v={app_mod.ASSET_VER}"' in html
+    assert f'src="/static/js/app.js?v={app_mod.ASSET_VER}"' in html
     assert "https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" in html
     assert "dth206._" not in html
 

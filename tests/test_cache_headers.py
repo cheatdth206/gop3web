@@ -2,6 +2,7 @@ import json
 import re
 from pathlib import Path
 
+import app as app_mod
 from app import app
 
 
@@ -10,13 +11,20 @@ NO_STORE = "no-cache, no-store, must-revalidate"
 
 
 def test_homepage_versions_static_ui_assets():
-    html = app.test_client().get("/").get_data(as_text=True)
+    client = app.test_client()
+    html = client.get("/").get_data(as_text=True)
     css_version = re.search(r'href="/static/css/style\.css\?v=([^"]+)"', html)
     js_version = re.search(r'src="/static/js/app\.js\?v=([^"]+)"', html)
 
     assert css_version is not None
     assert js_version is not None
-    assert css_version.group(1) == js_version.group(1)
+    assert css_version.group(1) == js_version.group(1) == app_mod.ASSET_VER
+    assert app_mod.ASSET_VER and len(app_mod.ASSET_VER) >= 6
+
+    status_html = client.get("/status").get_data(as_text=True)
+    status_theme = re.search(r'src="/static/js/theme\.js\?v=([^"]+)"', status_html)
+    assert status_theme is not None
+    assert status_theme.group(1) == app_mod.ASSET_VER
 
 
 def test_hotlike_page_accepts_custom_quantity_from_2000():
@@ -132,7 +140,7 @@ def test_admin_pages_version_static_ui_assets(monkeypatch):
     login_theme = re.search(r'src="/static/js/theme\.js\?v=([^"]+)"', login_html)
     assert login_css is not None
     assert login_theme is not None
-    assert login_css.group(1) == login_theme.group(1) == "20261205_restyle"
+    assert login_css.group(1) == login_theme.group(1) == app_mod.ASSET_VER
     assert '<style id="dthAdminProTheme"' not in login_html
 
     res = client.post("/api/admin/login", json={"password": "test-cache-admin-pw"})
@@ -156,5 +164,5 @@ def test_admin_pages_version_static_ui_assets(monkeypatch):
         assert css_m is not None, route
         assert core_m is not None, route
         assert page_m is not None, route
-        assert css_m.group(1) == core_m.group(1) == page_m.group(1) == "20261205_restyle", route
+        assert css_m.group(1) == core_m.group(1) == page_m.group(1) == app_mod.ASSET_VER, route
         assert '<style id="dthAdminProTheme"' not in html, route

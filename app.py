@@ -2938,14 +2938,18 @@ def _compute_asset_version(cache_slot, rel_paths):
     return digest
 
 
+ASSET_VER = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()[:8] or "20261205_v5"
+
+
 @app.context_processor
 def inject_asset_version():
-    """Dynamic content-hash asset version so browser/CDN never keeps stale assets."""
+    """Inject deploy-scoped asset version so browser/CDN invalidates stale assets automatically."""
     from services.telegram_bot import get_telegram_bot_username
     bot_username = get_telegram_bot_username() or "dthlixi_bot"
     return {
-        "asset_version": "20261205_restyle",
-        "admin_asset_version": "20261205_restyle",
+        "asset_ver": ASSET_VER,
+        "asset_version": ASSET_VER,
+        "admin_asset_version": ASSET_VER,
         "telegram_bot_username": bot_username,
     }
 

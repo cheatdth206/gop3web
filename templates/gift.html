@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Nhận Quà Tặng Ẩn Danh • DTH Services</title>
   <meta name="description" content="Mở hộp quà tặng ẩn danh từ bạn bè trên hệ thống DTH Services.">
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_restyle">
-  <link rel="shortcut icon" href="/static/favicon.ico?v=20261205_restyle">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <meta name="theme-color" content="#f5f8ff">
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,7 +25,7 @@
       } catch (e) {}
     })();
   </script>
-  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_restyle') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <style>
     :root {
       color-scheme: light;

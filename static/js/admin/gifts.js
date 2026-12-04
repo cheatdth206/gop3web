@@ -120,6 +120,10 @@
       if (!q) return true;
       const hay = [
         o.order_id,
+        o.batch_code,
+        o.cart_id,
+        o.cart_batch_id,
+        o.voucher_code,
         o.service_type,
         o.package_name,
         o.sender_name,
@@ -188,7 +192,7 @@
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn">
-              ${C.orderIdCellHtml(oid)}
+              ${C.orderIdCellHtml(oid, o)}
               <div style="margin-top:4px;">${C.statusBadgeHtml(st)}</div>
             </td>
             <td data-label="Dịch Vụ &amp; Gói">
@@ -202,9 +206,9 @@
             </td>
             <td class="col-nowrap" data-label="Trạng Thái Quà">${C.giftClaimBadgeHtml(o.claim_status)}</td>
             <td class="col-target" data-label="Đích Nhận Quà">${targetHtml}</td>
-            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td class="col-nowrap" data-label="Số Tiền">${C.orderAmountCellHtml(o)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
-            <td class="col-nowrap" data-label="Hành Động">
+            <td class="col-nowrap action-buttons-cell" data-label="Hành Động">
               <div class="action-buttons-cell">
                 <button type="button" class="btn-sm btn-secondary" data-action="view-gift-order" data-order-code="${C.escapeHtml(oid)}" title="Xem chi tiết đơn quà"><i class="fa-regular fa-eye"></i></button>
                 ${

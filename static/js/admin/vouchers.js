@@ -47,6 +47,7 @@
   function renderSummary(vouchers, stats) {
     let activeCount = 0;
     let activeAmount = 0;
+    let totalIssued = 0;
     let usedCount = 0;
     let revokedCount = 0;
 
@@ -55,6 +56,13 @@
       activeAmount = Number(stats.active_total_amount ?? stats.active_amount ?? 0);
       usedCount = Number(stats.used_count || 0);
       revokedCount = Number(stats.revoked_count ?? 0);
+      if (stats.total_issued_amount !== undefined) {
+        totalIssued = Number(stats.total_issued_amount || 0);
+      } else if (Array.isArray(vouchers)) {
+        vouchers.forEach((v) => {
+          totalIssued += Math.max(0, Number(v.initial_amount ?? v.amount ?? 0));
+        });
+      }
       if (stats.revoked_count === undefined && Array.isArray(vouchers)) {
         vouchers.forEach((v) => {
           if (String(v.status || "").toUpperCase() === "REVOKED") revokedCount += 1;
@@ -63,6 +71,7 @@
     } else {
       (vouchers || []).forEach((v) => {
         const st = String(v.status || "").toUpperCase();
+        totalIssued += Math.max(0, Number(v.initial_amount ?? v.amount ?? 0));
         if (st === "ACTIVE") {
           activeCount += 1;
           activeAmount += Number(v.remaining_amount ?? v.amount ?? 0);
@@ -76,6 +85,7 @@
 
     setText("voucherStatActiveCount", activeCount.toLocaleString("vi-VN"));
     setText("voucherStatActiveAmount", C.formatVND(activeAmount));
+    setText("voucherStatIssuedAmount", `Tổng phát hành gốc: ${C.formatVND(totalIssued)}`);
     setText("voucherStatUsedCount", usedCount.toLocaleString("vi-VN"));
     setText("voucherStatRevokedCount", revokedCount.toLocaleString("vi-VN"));
   }
@@ -106,7 +116,7 @@
         const initAmt = Math.max(remAmt, Math.round(Number(v.initial_amount ?? v.amount ?? remAmt)));
         const usedAmt = Math.max(0, Math.round(Number(v.used_amount ?? Math.max(0, initAmt - remAmt))));
         const pct = initAmt > 0 ? Math.min(100, Math.max(0, Math.round((remAmt * 100) / initAmt))) : 0;
-        const barClass = pct === 100 ? "is-full" : pct > 0 ? "is-partial" : "is-empty";
+        const barClass = pct >= 50 ? "is-full" : pct > 0 ? "is-partial" : "is-empty";
         const history = Array.isArray(v.usage_history) ? v.usage_history : [];
 
         const remFormatted = C.formatVND(remAmt);
@@ -129,6 +139,12 @@
                 ? ` <span class="voucher-topup-note" title="${C.escapeHtml(hNote)}">(${C.escapeHtml(hNote)})</span>`
                 : "";
               return `<div class="voucher-usage-item is-topup"><i class="fa-solid fa-circle-plus"></i> <strong>+${C.escapeHtml(C.formatVND(hAdded))}</strong> nạp thêm${noteHtml}</div>`;
+            }
+            if (hType === "REFUND") {
+              const hRef = Math.max(0, Math.round(Number(h.amount ?? h.refunded_amount ?? 0)));
+              const hOrder = String(h.order_id || h.order_code || "").trim();
+              if (hRef <= 0 && !hOrder) return "";
+              return `<div class="voucher-usage-item is-refund"><i class="fa-solid fa-rotate-left"></i> <strong>+${C.escapeHtml(C.formatVND(hRef))}</strong> hoàn số dư${hOrder ? ` (#${C.escapeHtml(hOrder)})` : ""}</div>`;
             }
             const hOrder = String(h.order_id || h.order_code || h.batch_code || "").trim();
             const hDed = Math.max(
@@ -200,8 +216,11 @@
             <td data-label="Thời Gian">${timeCell}</td>
             <td data-label="Hành động" class="action-buttons-cell">
               <div class="voucher-action-group">
-                <button type="button" class="btn-sm btn-accept" data-action="topup-voucher" data-code="${C.escapeHtml(code)}" title="Cộng thêm tiền vào mã ${C.escapeHtml(code)}">
-                  <i class="fa-solid fa-circle-plus"></i> + Cộng tiền
+                <button type="button" class="btn-sm btn-secondary" data-action="history-voucher" data-code="${C.escapeHtml(code)}" title="Xem lịch sử biến động số dư mã ${C.escapeHtml(code)}">
+                  <i class="fa-solid fa-clock-rotate-left"></i> Lịch sử
+                </button>
+                <button type="button" class="btn-sm btn-accept" data-action="topup-voucher" data-code="${C.escapeHtml(code)}" title="Nạp thêm tiền vào mã ${C.escapeHtml(code)}">
+                  <i class="fa-solid fa-circle-plus"></i> + Nạp thêm
                 </button>
                 ${
                   st === "ACTIVE"
@@ -428,6 +447,109 @@
     }
   }
 
+  function openVoucherHistoryModal(code) {
+    const cleanCode = String(code || "").trim().toUpperCase();
+    const v = gVouchersByCode.get(cleanCode);
+    if (!v) {
+      C.showToast(`Không tìm thấy thông tin mã voucher ${cleanCode}.`, "error");
+      return;
+    }
+
+    const st = String(v.status || "ACTIVE").toUpperCase();
+    const remAmt = Math.max(0, Math.round(Number(v.remaining_amount ?? v.amount ?? 0)));
+    const initAmt = Math.max(remAmt, Math.round(Number(v.initial_amount ?? v.amount ?? remAmt)));
+    const history = Array.isArray(v.usage_history) ? v.usage_history : [];
+
+    setText("historyVoucherCodeDisplay", v.code || cleanCode);
+    setText("historyVoucherBalanceDisplay", `${C.formatVND(remAmt)} / ${C.formatVND(initAmt)}`);
+    const statusEl = document.getElementById("historyVoucherStatusBadge");
+    if (statusEl) statusEl.innerHTML = getTopupStatusBadgeHtml(st, remAmt);
+
+    const tbody = document.getElementById("voucherHistoryTableBody");
+    if (tbody) {
+      const rows = [];
+      const topupTotal = history.reduce((acc, h) => {
+        const t = String(h?.type || "").toUpperCase();
+        return t === "TOPUP" ? acc + Math.max(0, Math.round(Number(h?.amount || 0))) : acc;
+      }, 0);
+      const baseCreatedAmt = Math.max(0, initAmt - topupTotal);
+      rows.push({
+        at: v.created_at || "",
+        typeBadge: '<span class="voucher-status-pill is-full">Tạo mã</span>',
+        deltaHtml: `<span class="voucher-history-delta is-plus">+${C.escapeHtml(C.formatVND(baseCreatedAmt || initAmt))}</span>`,
+        afterVal: C.formatVND(baseCreatedAmt || initAmt),
+        noteText: [
+          v.order_code || v.order_id ? `Đơn gốc #${v.order_code || v.order_id}` : "Cấp phát hành ban đầu",
+          v.note || "",
+        ]
+          .filter(Boolean)
+          .join(" • "),
+      });
+
+      history.forEach((h) => {
+        if (!h || typeof h !== "object") return;
+        const hType = String(h.type || "USE").trim().toUpperCase();
+        const at = h.at || h.used_at || h.created_at || "";
+        const hOrder = String(h.order_id || h.order_code || h.batch_code || "").trim();
+        const hNote = String(h.note || h.reason || "").trim();
+
+        if (hType === "TOPUP") {
+          const added = Math.max(0, Math.round(Number(h.amount ?? 0)));
+          const after = h.remaining_after !== undefined && h.remaining_after !== null
+            ? C.formatVND(Number(h.remaining_after))
+            : "—";
+          rows.push({
+            at,
+            typeBadge: '<span class="voucher-status-pill is-full">+ Nạp thêm</span>',
+            deltaHtml: `<span class="voucher-history-delta is-plus">+${C.escapeHtml(C.formatVND(added))}</span>`,
+            afterVal: after,
+            noteText: hNote || "Admin cộng thêm số dư",
+          });
+        } else if (hType === "REFUND") {
+          const refAmt = Math.max(0, Math.round(Number(h.amount ?? h.refunded_amount ?? 0)));
+          const after = h.remaining_after !== undefined && h.remaining_after !== null
+            ? C.formatVND(Number(h.remaining_after))
+            : "—";
+          rows.push({
+            at,
+            typeBadge: '<span class="voucher-status-pill is-partial">Hoàn số dư</span>',
+            deltaHtml: `<span class="voucher-history-delta is-plus">+${C.escapeHtml(C.formatVND(refAmt))}</span>`,
+            afterVal: after,
+            noteText: [hOrder ? `Đơn #${hOrder}` : "", hNote].filter(Boolean).join(" • ") || "Hoàn lại số dư đơn hủy",
+          });
+        } else {
+          const ded = Math.max(0, Math.round(Number(h.deducted_amount ?? h.deducted ?? h.discount ?? h.amount ?? 0)));
+          const after = h.remaining_after !== undefined && h.remaining_after !== null
+            ? C.formatVND(Number(h.remaining_after))
+            : "—";
+          rows.push({
+            at,
+            typeBadge: '<span class="voucher-status-pill is-used">Trừ đơn hàng</span>',
+            deltaHtml: `<span class="voucher-history-delta is-minus">-${C.escapeHtml(C.formatVND(ded))}</span>`,
+            afterVal: after,
+            noteText: [hOrder ? `Trừ đơn #${hOrder}` : "Áp dụng thanh toán", hNote].filter(Boolean).join(" • "),
+          });
+        }
+      });
+
+      tbody.innerHTML = rows
+        .map(
+          (r) => `
+          <tr>
+            <td class="col-nowrap" data-label="Thời gian"><small>${C.escapeHtml(C.formatTimeVN(r.at))}</small></td>
+            <td class="col-nowrap" data-label="Loại giao dịch">${r.typeBadge}</td>
+            <td class="col-nowrap font-mono" data-label="Biến động">${r.deltaHtml}</td>
+            <td class="col-nowrap font-mono" data-label="Số dư sau GD">${C.escapeHtml(r.afterVal)}</td>
+            <td data-label="Ghi chú">${C.escapeHtml(r.noteText || "—")}</td>
+          </tr>
+        `
+        )
+        .join("");
+    }
+
+    C.openModal("modalVoucherHistory");
+  }
+
   function openTopupModal(code) {
     const cleanCode = String(code || "").trim().toUpperCase();
     const v = gVouchersByCode.get(cleanCode);
@@ -646,6 +768,8 @@
         const balText = init && init !== rem ? `${rem} / ${init}` : rem;
         const msg = `Mã hoàn tiền DTH của bạn là: ${code} (Số dư khả dụng: ${balText}). Bạn nhập mã này vào ô "Mã giảm giá / Voucher hoàn tiền" khi tạo đơn để được trừ tiền trực tiếp — mã có thể dùng nhiều lần cho đến khi hết số dư nhé!`;
         C.copyText(msg, `Đã sao chép mẫu tin nhắn gửi khách (${code})!`);
+      } else if (action === "history-voucher") {
+        openVoucherHistoryModal(code);
       } else if (action === "topup-voucher") {
         openTopupModal(code);
       } else if (action === "revoke-voucher") {

@@ -92,6 +92,10 @@
       if (!q) return true;
       const hay = [
         o.order_id,
+        o.batch_code,
+        o.cart_id,
+        o.cart_batch_id,
+        o.voucher_code,
         o.username,
         o.claimed_target,
         o.display_name,
@@ -145,13 +149,13 @@
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid)}</td>
+            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid, o)}</td>
             <td class="col-target" data-label="Khách Hàng">
               <div class="lk-user-cell">
                 <img src="${C.escapeHtml(avatar)}" alt="" class="lk-avatar-img" loading="lazy">
                 <div>
                   <div style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                    <strong style="color:#f472b6;">${isPendingGiftTarget ? C.escapeHtml(user) : `@${C.escapeHtml(user || "N/A")}`}</strong>
+                    <strong class="text-pink font-semibold">${isPendingGiftTarget ? C.escapeHtml(user) : `@${C.escapeHtml(user || "N/A")}`}</strong>
                     ${
                       user && !isPendingGiftTarget
                         ? `<button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(user)}" data-copy-msg="Đã sao chép username @${C.escapeHtml(user)}!" title="Sao chép Username"><i class="fa-regular fa-copy"></i></button>`
@@ -169,7 +173,7 @@
               <div>${C.shortLogPreview(rawLog, `Log Locket #${oid}`)}</div>
             </td>
             <td class="col-nowrap" data-label="Số Zalo">${C.zaloCellHtml(o.zalo)}</td>
-            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td class="col-nowrap" data-label="Số Tiền">${C.orderAmountCellHtml(o)}</td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td class="col-nowrap action-buttons-cell" data-label="Thao Tác">

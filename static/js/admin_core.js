@@ -94,7 +94,7 @@
   let gSidebarCountsPromise = null;
   let gSidebarCountsData = null;
   let gSidebarCountsLastTs = 0;
-  const SIDEBAR_COUNTS_THROTTLE_MS = 3000;
+  const SIDEBAR_COUNTS_THROTTLE_MS = 4000;
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -251,7 +251,7 @@
 
     const fetchOpts = { ...options };
     delete fetchOpts.timeoutMs;
-    fetchOpts.credentials = "same-origin";
+    fetchOpts.credentials = "include";
 
     const headers = new Headers(options.headers || {});
     const adminToken = getAdminToken();
@@ -416,10 +416,68 @@
     openModal(modal);
   }
 
+  function extractCartBatchId(orderCode, orderObj = null) {
+    const explicit = String(
+      (orderObj && (orderObj.cart_id || orderObj.batch_code)) || ""
+    ).trim().toUpperCase();
+    if (explicit && explicit.startsWith("CART")) return explicit;
+    const oid = String(orderCode || (orderObj && (orderObj.order_id || orderObj.order_code)) || "").trim().toUpperCase();
+    const m = oid.match(/^(CART[A-Z0-9]+)-\d+$/i);
+    return m ? m[1].toUpperCase() : "";
+  }
+
+  function diagnosePartnerErrorHtml(rawLog) {
+    const text = String(rawLog ?? "").trim();
+    if (!text) return "";
+    const low = text.toLowerCase();
+    const isLowBalance =
+      low.includes("not enough balance") ||
+      low.includes("insufficient") ||
+      low.includes("không đủ số dư") ||
+      low.includes("hết xu") ||
+      (low.includes("thiếu") && low.includes("xu"));
+    if (isLowBalance) {
+      return '<div class="diag-badge diag-badge-danger"><i class="fa-solid fa-wallet"></i> ⚠️ Hết số dư web mẹ (Nạp ví rồi bấm Đẩy lại)</div>';
+    }
+    const isTimeout =
+      low.includes("read timed out") ||
+      low.includes("connecttimeout") ||
+      low.includes("timed out") ||
+      low.includes("hết thời gian chờ");
+    if (isTimeout) {
+      return '<div class="diag-badge diag-badge-warning"><i class="fa-solid fa-clock"></i> ⏱️ Web mẹ phản hồi chậm (Bấm Đẩy lại)</div>';
+    }
+    return "";
+  }
+
+  function orderAmountCellHtml(order) {
+    if (!order || typeof order !== "object") {
+      return '<strong class="text-gold">0đ</strong>';
+    }
+    const cashAmt = Math.max(0, Math.round(Number(order.amount || 0)));
+    const cashFmt = order.amount_formatted || formatVND(cashAmt);
+    const vCode = String(order.voucher_code || "").trim();
+    const vDisc = Math.max(0, Math.round(Number(order.voucher_discount || 0)));
+    const origAmt = Math.max(
+      cashAmt + vDisc,
+      Math.round(Number(order.item_amount || 0))
+    );
+    const origLine =
+      vDisc > 0 && origAmt > cashAmt
+        ? `<small class="order-orig-amount-sub">${escapeHtml(formatVND(origAmt))}</small>`
+        : "";
+    const voucherLine =
+      vDisc > 0 || vCode
+        ? `<div class="order-voucher-sub"><small class="text-emerald"><i class="fa-solid fa-ticket"></i> Voucher${vDisc > 0 ? ` -${escapeHtml(formatVND(vDisc))}` : ""}${vCode ? ` (${escapeHtml(vCode)})` : ""}</small></div>`
+        : "";
+    return `<strong class="text-gold">${escapeHtml(cashFmt)}</strong>${origLine}${voucherLine}`;
+  }
+
   function openOrderDetailModal(order, extraLog = "") {
     const modal = document.getElementById("adminOrderDetailModal");
     if (!modal || !order) return;
     const oid = String(order.order_id || order.order_code || "").trim();
+    const cartId = extractCartBatchId(oid, order);
     const st = String(order.status || "PENDING").toUpperCase();
     const target = String(
       order.claimed_target || order.username || order.code || order.uid || order.link || order.target || "N/A"
@@ -433,6 +491,18 @@
     }
 
     const canApprove = new Set(["PENDING", "WAITING_PAYMENT", "EXPIRED", "MANUAL_REVIEW", "FAILED", "PARTIAL_PAID"]).has(st);
+    const canIssueVoucher = new Set(["FAILED", "MANUAL_REVIEW", "PAID"]).has(st);
+    const combinedLog = String(extraLog || order.partner_log || order.error_log || order.error_msg || order.cancel_reason || "").trim();
+    const diagHtml = diagnosePartnerErrorHtml(combinedLog);
+    const refundAmt = Math.max(
+      Math.round(Number(order.item_amount || 0)),
+      Math.round(Number(order.amount || 0)) + Math.round(Number(order.voucher_discount || 0)),
+      Math.round(Number(order.amount || 0))
+    );
+    const cartChipHtml = cartId
+      ? `<button type="button" class="admin-badge badge-purple cart-batch-chip" data-filter-cart="${escapeHtml(cartId)}" data-close-modal="adminOrderDetailModal" title="Lọc toàn bộ đơn trong giỏ #${escapeHtml(cartId)}"><i class="fa-solid fa-cart-shopping"></i> Giỏ #${escapeHtml(cartId)}</button>`
+      : "";
+    const lookupHref = `/?tab=lookup&q=${encodeURIComponent(cartId || oid)}`;
 
     if (bodyEl) {
       bodyEl.innerHTML = `
@@ -442,11 +512,12 @@
             <div class="order-detail-value" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <code class="font-mono">#${escapeHtml(oid)}</code>
               ${statusBadgeHtml(st)}
+              ${cartChipHtml}
             </div>
           </div>
           <div class="order-detail-item">
-            <span class="order-detail-label">Số Tiền</span>
-            <div class="order-detail-value text-gold">${escapeHtml(order.amount_formatted || formatVND(order.amount || 0))}</div>
+            <span class="order-detail-label">Số Tiền &amp; Voucher</span>
+            <div class="order-detail-value">${orderAmountCellHtml(order)}</div>
           </div>
           <div class="order-detail-item">
             <span class="order-detail-label">Dịch Vụ / Gói</span>
@@ -472,10 +543,11 @@
             <div class="order-detail-value">${escapeHtml(formatTimeVN(order.completed_at || order.paid_at))}</div>
           </div>
           ${
-            extraLog
+            combinedLog
               ? `<div class="order-detail-item full">
-                  <span class="order-detail-label">Nhật Ký Đối Tác / Ghi Chú</span>
-                  <pre class="admin-log-pre" style="margin:4px 0 0;max-height:140px;">${escapeHtml(extraLog)}</pre>
+                  <span class="order-detail-label">Nhật Ký Đối Tác / Chẩn Đoán Nhanh</span>
+                  ${diagHtml}
+                  <pre class="admin-log-pre" style="margin:4px 0 0;max-height:140px;">${escapeHtml(combinedLog)}</pre>
                 </div>`
               : ""
           }
@@ -485,9 +557,14 @@
 
     if (footerEl) {
       footerEl.innerHTML = `
-        <a href="/track/${encodeURIComponent(oid)}" target="_blank" rel="noopener noreferrer" class="btn-admin-action">
+        <a href="${lookupHref}" target="_blank" rel="noopener noreferrer" class="btn-admin-action">
           <i class="fa-solid fa-arrow-up-right-from-square"></i> Trang Theo Dõi
         </a>
+        ${
+          canIssueVoucher
+            ? `<button type="button" class="btn-admin-action" data-action="issue-order-voucher" data-order-code="${escapeHtml(oid)}" data-order-amount="${refundAmt}" data-order-zalo="${escapeHtml(order.zalo || "")}" title="Tạo mã voucher hoàn tiền cho đơn #${escapeHtml(oid)}"><i class="fa-solid fa-ticket text-emerald"></i> 🎫 Cấp Voucher Hoàn Tiền</button>`
+            : ""
+        }
         ${
           canApprove
             ? `<button type="button" class="btn-admin-primary" data-action="approve-order" data-order-code="${escapeHtml(oid)}" data-close-modal="adminOrderDetailModal"><i class="fa-solid fa-check"></i> Duyệt Đơn</button>`
@@ -548,19 +625,25 @@
     return `<span class="admin-status-pill ${cls}">${escapeHtml(st)}</span>`;
   }
 
-  function orderIdCellHtml(orderCode) {
+  function orderIdCellHtml(orderCode, orderObj = null) {
     const oid = String(orderCode || "").trim();
     if (!oid) return '<span class="text-dim">—</span>';
+    const cartId = extractCartBatchId(oid, orderObj);
+    const trackHref = `/?tab=lookup&q=${encodeURIComponent(cartId || oid)}`;
+    const cartBadgeHtml = cartId
+      ? `<div><button type="button" class="admin-badge badge-purple cart-batch-chip" data-filter-cart="${escapeHtml(cartId)}" title="Bấm để lọc toàn bộ các món thuộc giỏ #${escapeHtml(cartId)}"><i class="fa-solid fa-cart-shopping"></i> Giỏ #${escapeHtml(cartId)}</button></div>`
+      : "";
     return `
       <div class="order-code-chip">
         <button type="button" class="chip-copy-trigger" data-copy-text="${escapeHtml(oid)}" data-copy-msg="Đã sao chép mã đơn #${escapeHtml(oid)}!" title="Bấm để sao chép mã đơn">
           <span>#${escapeHtml(oid)}</span>
           <i class="fa-regular fa-copy" style="font-size:0.7rem;opacity:0.7;"></i>
         </button>
-        <a href="/track/${encodeURIComponent(oid)}" target="_blank" rel="noopener noreferrer" class="copy-mini-btn" title="Mở trang theo dõi đơn của khách">
+        <a href="${trackHref}" target="_blank" rel="noopener noreferrer" class="copy-mini-btn" title="Mở trang tra cứu đơn của khách">
           <i class="fa-solid fa-arrow-up-right-from-square"></i>
         </a>
       </div>
+      ${cartBadgeHtml}
     `;
   }
 
@@ -588,9 +671,11 @@
     if (!text || text === "-") {
       return '<span class="text-dim">—</span>';
     }
+    const diagHtml = diagnosePartnerErrorHtml(text);
     const singleLine = text.replace(/\s+/g, " ").trim();
     const preview = singleLine.length > 42 ? `${singleLine.slice(0, 42)}…` : singleLine;
     return `
+      ${diagHtml}
       <div class="log-cell" style="display:flex;align-items:center;gap:6px;max-width:240px;">
         <span class="log-line" title="${escapeHtml(singleLine)}">${escapeHtml(preview)}</span>
         <button type="button" class="btn-sm btn-push" data-action="view-log" data-log-title="${escapeHtml(title)}" data-log-text="${escapeHtml(text)}" style="flex-shrink:0;">Log</button>
@@ -871,12 +956,23 @@
     syncBulkBar();
   }
 
-  async function refreshSidebarCounts(options = {}) {
-    const force = Boolean(options && options.force);
+  async function fetchAdminStatsShared(maxAgeMsOrOptions = SIDEBAR_COUNTS_THROTTLE_MS) {
+    let force = false;
+    let maxAgeMs = SIDEBAR_COUNTS_THROTTLE_MS;
+    if (typeof maxAgeMsOrOptions === "number" && Number.isFinite(maxAgeMsOrOptions)) {
+      maxAgeMs = Math.max(0, maxAgeMsOrOptions);
+      force = maxAgeMs === 0;
+    } else if (maxAgeMsOrOptions && typeof maxAgeMsOrOptions === "object") {
+      force = Boolean(maxAgeMsOrOptions.force);
+      if (typeof maxAgeMsOrOptions.maxAgeMs === "number") {
+        maxAgeMs = Math.max(0, maxAgeMsOrOptions.maxAgeMs);
+      }
+    }
+
     if (gSidebarCountsPromise) {
       return gSidebarCountsPromise;
     }
-    if (!force && gSidebarCountsData && gSidebarCountsLastTs > 0 && (Date.now() - gSidebarCountsLastTs) < SIDEBAR_COUNTS_THROTTLE_MS) {
+    if (!force && gSidebarCountsData && gSidebarCountsLastTs > 0 && (Date.now() - gSidebarCountsLastTs) < maxAgeMs) {
       return gSidebarCountsData;
     }
 
@@ -921,9 +1017,30 @@
     return gSidebarCountsPromise;
   }
 
+  async function refreshSidebarCounts(options = {}) {
+    return fetchAdminStatsShared(options);
+  }
+
+  function setBulkProgress(pct, label = "") {
+    const wrap = document.getElementById("bulkProgressWrap");
+    const fill = document.getElementById("bulkProgressFill");
+    const txt = document.getElementById("bulkProgressText");
+    if (!wrap) return;
+    if (pct === null || pct === undefined) {
+      wrap.hidden = true;
+      if (fill) fill.style.width = "0%";
+      if (txt) txt.textContent = "0%";
+      return;
+    }
+    const clamped = Math.min(100, Math.max(0, Math.round(Number(pct) || 0)));
+    wrap.hidden = false;
+    if (fill) fill.style.width = `${clamped}%`;
+    if (txt) txt.textContent = label || `${clamped}%`;
+  }
+
   async function runBulkOrderAction(action) {
     const act = String(action || "").trim().toLowerCase();
-    if (act !== "push" && act !== "delete") return false;
+    if (!["push", "delete", "approve", "complete"].includes(act)) return false;
     if (isBulkActionRunning) return false;
 
     const orderIds = Array.from(selectedOrders).filter(Boolean);
@@ -933,11 +1050,13 @@
       return false;
     }
 
-    const confirmMsg =
-      act === "delete"
-        ? `Bạn có chắc chắn muốn XÓA VĨNH VIỄN ${orderIds.length} đơn hàng đã chọn?\nHành động này không thể hoàn tác.`
-        : `Xác nhận ĐẨY HÀNG LOẠT ${orderIds.length} đơn hàng đã chọn qua đối tác xử lý?`;
-    if (!confirm(confirmMsg)) {
+    const confirmMap = {
+      delete: `Bạn có chắc chắn muốn XÓA VĨNH VIỄN ${orderIds.length} đơn hàng đã chọn?\nHành động này không thể hoàn tác.`,
+      push: `Xác nhận ĐẨY HÀNG LOẠT ${orderIds.length} đơn hàng đã chọn qua đối tác xử lý?`,
+      approve: `Xác nhận DUYỆT HÀNG LOẠT ${orderIds.length} đơn hàng đã chọn?`,
+      complete: `Xác nhận đánh dấu HOÀN TẤT (COMPLETED) cho ${orderIds.length} đơn hàng đã chọn?`,
+    };
+    if (!confirm(confirmMap[act])) {
       return false;
     }
 
@@ -949,6 +1068,52 @@
     });
 
     try {
+      if (act === "approve" || act === "complete") {
+        let okCount = 0;
+        const failedItems = [];
+        setBulkProgress(0, `0/${orderIds.length}`);
+        for (let i = 0; i < orderIds.length; i++) {
+          const oid = orderIds[i];
+          try {
+            if (act === "approve") {
+              await adminFetch("/api/admin/order/approve", {
+                method: "POST",
+                body: JSON.stringify({ order_id: oid, order_code: oid }),
+              });
+            } else {
+              await adminFetch("/api/admin/order/update-status", {
+                method: "POST",
+                body: JSON.stringify({ order_id: oid, status: "COMPLETED" }),
+              });
+            }
+            okCount += 1;
+          } catch (itemErr) {
+            if (itemErr && itemErr.isAuthRedirect) throw itemErr;
+            failedItems.push(`${oid} (${itemErr?.message || "Lỗi"})`);
+          }
+          const pct = Math.round(((i + 1) * 100) / orderIds.length);
+          setBulkProgress(pct, `${pct}% (${i + 1}/${orderIds.length})`);
+        }
+        const label = act === "approve" ? "duyệt" : "hoàn tất";
+        const preview = failedItems.length > 5
+          ? `${failedItems.slice(0, 5).join(", ")} (+${failedItems.length - 5} đơn khác)`
+          : failedItems.join(", ");
+        const toastMsg = failedItems.length > 0
+          ? `Đã ${label} thành công ${okCount}/${orderIds.length} đơn, lỗi ${failedItems.length} đơn: ${preview}`
+          : `Đã ${label} thành công toàn bộ ${okCount} đơn hàng!`;
+        showToast(toastMsg, failedItems.length > 0 ? "warning" : "success");
+
+        clearBulkSelection();
+        refreshSidebarCounts({ force: true });
+        if (typeof ordersReloadCallback === "function") {
+          await ordersReloadCallback();
+        } else {
+          emitRefresh(`bulk-${act}`, { orderIds });
+        }
+        return true;
+      }
+
+      setBulkProgress(35, "Đang xử lý...");
       const endpoint = act === "delete" ? "/api/admin/orders/bulk-delete" : "/api/admin/orders/bulk";
       const bodyPayload =
         act === "delete"
@@ -958,6 +1123,7 @@
         method: "POST",
         body: JSON.stringify(bodyPayload),
       });
+      setBulkProgress(100, "100%");
 
       const failedList = Array.isArray(data.failed) ? data.failed : [];
       const failCount =
@@ -1014,6 +1180,7 @@
       return false;
     } finally {
       isBulkActionRunning = false;
+      setTimeout(() => setBulkProgress(null), 500);
       barButtons.forEach((btn) => {
         if (btn && btn.isConnected) btn.disabled = false;
       });
@@ -1449,8 +1616,6 @@
       });
     }
 
-    document.getElementById("btnBulkPush")?.addEventListener("click", () => runBulkOrderAction("push"));
-    document.getElementById("btnBulkDelete")?.addEventListener("click", () => runBulkOrderAction("delete"));
     document.getElementById("btnBulkClear")?.addEventListener("click", () => clearBulkSelection());
   }
 
@@ -1555,6 +1720,76 @@
         e.preventDefault();
         const code = completeBtn.getAttribute("data-order-code");
         if (code && !completeBtn.disabled) markOrderComplete(code, completeBtn);
+        return;
+      }
+
+      const filterCartBtn = e.target.closest("[data-filter-cart]");
+      if (filterCartBtn) {
+        e.preventDefault();
+        const cartCode = String(filterCartBtn.getAttribute("data-filter-cart") || "").trim().toUpperCase();
+        const modalToClose = filterCartBtn.getAttribute("data-close-modal");
+        if (modalToClose) closeModal(modalToClose);
+        if (cartCode) {
+          const searchEl =
+            document.querySelector(
+              "#searchCsInput, #searchHlInput, #searchHotlikeInput, #searchLkInput, #searchMxhInput, #searchOrdersPremium, #searchGiftInput, .orders-filter-bar input[type='text']"
+            );
+          if (searchEl) {
+            searchEl.value = cartCode;
+            searchEl.dispatchEvent(new Event("input", { bubbles: true }));
+            searchEl.focus();
+            showToast(`Đang lọc toàn bộ món trong giỏ #${cartCode}`, "info");
+          } else {
+            copyText(cartCode, `Đã sao chép mã giỏ #${cartCode}!`);
+          }
+        }
+        return;
+      }
+
+      const bulkActionBtn = e.target.closest("[data-bulk-action]");
+      if (bulkActionBtn) {
+        e.preventDefault();
+        const bAct = bulkActionBtn.getAttribute("data-bulk-action");
+        if (bAct && !bulkActionBtn.disabled) runBulkOrderAction(bAct);
+        return;
+      }
+
+      const issueVoucherBtn = e.target.closest('[data-action="issue-order-voucher"]');
+      if (issueVoucherBtn) {
+        e.preventDefault();
+        const oid = String(issueVoucherBtn.getAttribute("data-order-code") || "").trim();
+        const amt = Math.max(1000, Math.round(Number(issueVoucherBtn.getAttribute("data-order-amount") || 0)));
+        const zalo = String(issueVoucherBtn.getAttribute("data-order-zalo") || "").trim();
+        if (!oid || issueVoucherBtn.disabled) return;
+        const origHtml = issueVoucherBtn.innerHTML;
+        issueVoucherBtn.disabled = true;
+        issueVoucherBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang cấp mã...';
+        adminFetch("/api/admin/refund-vouchers", {
+          method: "POST",
+          body: JSON.stringify({
+            amount: amt,
+            order_code: oid,
+            bound_target: zalo || undefined,
+            note: `Hoàn tiền đơn #${oid}`,
+          }),
+        })
+          .then((res) => {
+            const vCode = (res.voucher && res.voucher.code) || res.code || "";
+            if (vCode) {
+              copyText(vCode, `Đã cấp & sao chép mã hoàn tiền ${vCode} (${formatVND(amt)})!`);
+            } else {
+              showToast(res.msg || "Đã cấp mã hoàn tiền thành công!", "success");
+            }
+          })
+          .catch((err) => {
+            if (!err.isAuthRedirect) showToast(err.message || "Không thể cấp mã hoàn tiền.", "error");
+          })
+          .finally(() => {
+            if (issueVoucherBtn && issueVoucherBtn.isConnected) {
+              issueVoucherBtn.disabled = false;
+              issueVoucherBtn.innerHTML = origHtml;
+            }
+          });
         return;
       }
 
@@ -1762,6 +1997,9 @@
     editOrderTarget,
     statusBadgeHtml,
     orderIdCellHtml,
+    orderAmountCellHtml,
+    extractCartBatchId,
+    diagnosePartnerErrorHtml,
     zaloCellHtml,
     giftClaimBadgeHtml,
     renderGiftMetaHtml,
@@ -1776,8 +2014,9 @@
     clearBulkSelection,
     syncBulkBar,
     runBulkOrderAction,
+    fetchAdminStatsShared,
     refreshSidebarCounts,
-    getSharedStats: refreshSidebarCounts,
+    getSharedStats: fetchAdminStatsShared,
     getActiveAdminPage,
   };
 

@@ -294,6 +294,20 @@
           <span class="slider round"></span>
         </label>
       </div>
+
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-revenue"><i class="fa-solid fa-trophy"></i></div>
+          <div>
+            <strong>Bảng Xếp Hạng Top Đại Gia</strong>
+            <small class="text-muted">Tab vinh danh Top chi tiêu &amp; hạng VIP</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Bảng Xếp Hạng Top Đại Gia">
+          <input type="checkbox" id="toggleServiceTop" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
     </div>
   </div>
 
@@ -322,6 +336,24 @@
         <span>Xóa</span>
       </div>
       <div id="vipTiersEditor" class="packages-editor-list"></div>
+
+      <div class="leaderboard-excluded-box">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label for="leaderboardExcludedPhones">
+            <i class="fa-solid fa-user-shield text-warning"></i> Danh sách SĐT loại trừ khỏi Bảng Xếp Hạng Top Đại Gia
+          </label>
+          <input
+            type="text"
+            id="leaderboardExcludedPhones"
+            class="admin-input font-mono"
+            placeholder="VD: 0899195660, 0353680869 (cách nhau bằng dấu phẩy)"
+          >
+          <small class="text-muted hint-block-sm">
+            Các số Admin, SĐT test đơn và SĐT hỗ trợ Shop sẽ tự động không xuất hiện trên Top Đại Gia (SĐT Zalo hỗ trợ Shop luôn được loại trừ mặc định).
+          </small>
+        </div>
+      </div>
+
       <div class="form-actions">
         <button type="button" id="btnAddVipTierRow" class="btn-admin-action">
           <i class="fa-solid fa-plus"></i> + Thêm mốc VIP
@@ -444,9 +476,23 @@
               Đang tải thông tin Webhook...
             </div>
           </div>
+          <div class="tg-commands-hint-box" aria-label="Danh sách lệnh nhanh Telegram Admin Bot">
+            <div class="tg-commands-hint-title">
+              <i class="fa-solid fa-terminal text-cyan"></i> Lệnh điều hành nhanh trên Telegram Bot
+            </div>
+            <div class="tg-commands-list">
+              <span class="tg-command-pill"><code>/menu</code> Bảng điều khiển</span>
+              <span class="tg-command-pill"><code>/don</code> Đơn chờ / lỗi</span>
+              <span class="tg-command-pill"><code>/duyet</code> Duyệt đơn nhanh</span>
+              <span class="tg-command-pill"><code>/sodu</code> Số dư Web Mẹ</span>
+              <span class="tg-command-pill"><code>/voucher</code> Cấp &amp; nạp mã</span>
+              <span class="tg-command-pill"><code>/baocao</code> Doanh thu hôm nay</span>
+              <span class="tg-command-pill"><code>/giadichvu</code> Bảng giá nhanh</span>
+            </div>
+          </div>
           <div class="form-actions" style="margin-top: 2px;">
             <button type="button" id="btnSetupTgWebhook" class="btn-admin-primary">
-              <i class="fa-solid fa-link"></i> Kích Hoạt Bot Điều Hành 2 Chiều (Webhook)
+              <i class="fa-solid fa-bolt"></i> ⚡ Đồng Bộ Webhook Ngay
             </button>
           </div>
         </div>

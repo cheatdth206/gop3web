@@ -6287,11 +6287,16 @@ function renderCartModalBody() {
     warn.textContent = `⚠️ Lưu ý: Giỏ hàng đang có gói Locket trùng lặp cho tài khoản @${Array.from(dupLocketUsers).join(", @")}. Bạn có thể bấm Xóa nếu thêm nhầm!`;
     listEl.appendChild(warn);
   }
+  const itemErrors = (window._dthCartItemErrors && typeof window._dthCartItemErrors === "object")
+    ? window._dthCartItemErrors
+    : {};
   items.forEach((item, idx) => {
     const amt = Number(item.amount) || 0;
     total += amt;
+    const itemErrText = itemErrors[idx] ? String(itemErrors[idx]) : "";
     const row = document.createElement("div");
-    row.className = "dth-cart-item";
+    row.className = itemErrText ? "dth-cart-item is-invalid" : "dth-cart-item";
+    row.setAttribute("data-cart-idx", String(idx));
 
     const info = document.createElement("div");
     info.className = "dth-cart-item-info";
@@ -6312,11 +6317,21 @@ function renderCartModalBody() {
 
     info.append(title, meta, price);
 
+    if (itemErrText) {
+      const errBanner = document.createElement("div");
+      errBanner.className = "dth-cart-item-error";
+      errBanner.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> <span>${escapeHtml(itemErrText)}</span>`;
+      info.appendChild(errBanner);
+    }
+
     const rmBtn = document.createElement("button");
     rmBtn.type = "button";
     rmBtn.className = "dth-cart-remove-btn";
-    rmBtn.textContent = "Xóa";
-    rmBtn.addEventListener("click", () => removeCartItem(idx));
+    rmBtn.textContent = itemErrText ? "Xóa món lỗi" : "Xóa";
+    rmBtn.addEventListener("click", () => {
+      window._dthCartItemErrors = {};
+      removeCartItem(idx);
+    });
 
     row.append(info, rmBtn);
     listEl.appendChild(row);
@@ -6374,6 +6389,7 @@ async function checkoutCartBatch() {
     btn.textContent = "Đang tạo mã VietQR gộp...";
   }
 
+  window._dthCartItemErrors = {};
   const idempotencyKey = generateOrderIdempotencyKey();
   try {
     const { res, data } = await safeFetchJson("/api/cart/checkout", {
@@ -6390,6 +6406,26 @@ async function checkoutCartBatch() {
       })
     });
     if (!res.ok || data.success === false) {
+      const nextErrMap = {};
+      if (Array.isArray(data.invalid_items) && data.invalid_items.length > 0) {
+        data.invalid_items.forEach((inv) => {
+          const idxNum = Number(inv?.index);
+          if (Number.isInteger(idxNum) && idxNum >= 0) {
+            nextErrMap[idxNum] = String(inv?.reason || data.msg || data.error || "Sản phẩm không hợp lệ.");
+          }
+        });
+      } else if (Number.isInteger(data.invalid_item_index) && data.invalid_item_index >= 0) {
+        nextErrMap[data.invalid_item_index] = String(data.msg || data.error || "Sản phẩm không hợp lệ.");
+      }
+      if (Object.keys(nextErrMap).length > 0) {
+        window._dthCartItemErrors = nextErrMap;
+        renderCartModalBody();
+        const firstBadIdx = Object.keys(nextErrMap)[0];
+        const badRow = document.querySelector(`#cartItemsList .dth-cart-item[data-cart-idx="${firstBadIdx}"]`);
+        if (badRow && typeof badRow.scrollIntoView === "function") {
+          badRow.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      }
       throw new Error(data.msg || data.error || "Không thể thanh toán gộp giỏ hàng.");
     }
     if (typeof removeVoucherForScope === "function") removeVoucherForScope("cart", true);

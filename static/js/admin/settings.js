@@ -122,6 +122,7 @@
         toggleServiceLocket: se.locket !== false,
         toggleServiceMxh: se.mxh !== false,
         toggleServicePremium: se.premium !== false,
+        toggleServiceTop: se.top !== false,
       };
       Object.entries(map).forEach(([id, checked]) => {
         const el = document.getElementById(id);
@@ -147,6 +148,7 @@
       locket: document.getElementById("toggleServiceLocket")?.checked !== false,
       mxh: document.getElementById("toggleServiceMxh")?.checked !== false,
       premium: document.getElementById("toggleServicePremium")?.checked !== false,
+      top: document.getElementById("toggleServiceTop")?.checked !== false,
     };
     try {
       const data = await C.adminFetch("/api/admin/services-toggle", {
@@ -261,6 +263,15 @@
       const d = data || {};
       gVipEnabled = d.vip_enabled !== false;
       gVipTiers = Array.isArray(d.vip_tiers) ? d.vip_tiers : [];
+      if (d.leaderboard_excluded_phones !== undefined) {
+        const list = Array.isArray(d.leaderboard_excluded_phones)
+          ? d.leaderboard_excluded_phones
+          : String(d.leaderboard_excluded_phones || "")
+              .split(/[,;\n\r]+/)
+              .map((x) => x.trim())
+              .filter(Boolean);
+        setVal("leaderboardExcludedPhones", list.join(", "));
+      }
       renderVipTiersTable();
     });
   }
@@ -338,6 +349,14 @@
       ? Boolean(document.getElementById("vipEnabledToggle").checked)
       : true;
 
+    const excludedPhonesRaw = String(document.getElementById("leaderboardExcludedPhones")?.value || "").trim();
+    const excludedPhones = excludedPhonesRaw
+      ? excludedPhonesRaw
+          .split(/[,;\n\r]+/)
+          .map((x) => x.trim())
+          .filter(Boolean)
+      : [];
+
     const btn = document.getElementById("btnSaveVipTiers");
     const origHtml = btn ? btn.innerHTML : "";
     if (btn) {
@@ -347,10 +366,17 @@
     try {
       const data = await C.adminFetch("/api/admin/vip-tiers", {
         method: "POST",
-        body: JSON.stringify({ vip_enabled: vipEnabled, vip_tiers: vipTiers }),
+        body: JSON.stringify({
+          vip_enabled: vipEnabled,
+          vip_tiers: vipTiers,
+          leaderboard_excluded_phones: excludedPhones,
+        }),
       });
       gVipEnabled = data.vip_enabled !== false;
       gVipTiers = Array.isArray(data.vip_tiers) ? data.vip_tiers : vipTiers;
+      if (Array.isArray(data.leaderboard_excluded_phones)) {
+        setVal("leaderboardExcludedPhones", data.leaderboard_excluded_phones.join(", "));
+      }
       renderVipTiersTable();
       C.showToast(data.msg || "Đã lưu cấu hình hạng VIP!", "success");
     } catch (err) {
@@ -1078,10 +1104,21 @@
           if (svcFlags !== undefined) applyServicesToggleData({ services_enabled: svcFlags });
           else fallbacks.push(loadServicesToggle());
 
-          if (boot.vip_tiers !== undefined || boot.vip_enabled !== undefined) {
+          if (boot.vip_tiers !== undefined || boot.vip_enabled !== undefined || boot.leaderboard_excluded_phones !== undefined) {
             const vipPayload = (boot.vip_tiers && !Array.isArray(boot.vip_tiers) && typeof boot.vip_tiers === "object")
-              ? boot.vip_tiers
-              : { vip_enabled: boot.vip_enabled, vip_tiers: boot.vip_tiers };
+              ? {
+                  ...boot.vip_tiers,
+                  leaderboard_excluded_phones:
+                    boot.leaderboard_excluded_phones ??
+                    boot.vip_tiers.leaderboard_excluded_phones ??
+                    boot.config?.leaderboard_excluded_phones,
+                }
+              : {
+                  vip_enabled: boot.vip_enabled,
+                  vip_tiers: boot.vip_tiers,
+                  leaderboard_excluded_phones:
+                    boot.leaderboard_excluded_phones ?? boot.config?.leaderboard_excluded_phones,
+                };
             applyVipTiersData(vipPayload);
           } else {
             fallbacks.push(loadVipTiers());
@@ -1176,7 +1213,7 @@
     });
 
     document.getElementById("btnSaveServicesToggle")?.addEventListener("click", saveServicesToggle);
-    ["toggleServiceChungSuc", "toggleServiceHotlike", "toggleServiceLocket", "toggleServiceMxh", "toggleServicePremium"].forEach((id) => {
+    ["toggleServiceChungSuc", "toggleServiceHotlike", "toggleServiceLocket", "toggleServiceMxh", "toggleServicePremium", "toggleServiceTop"].forEach((id) => {
       document.getElementById(id)?.addEventListener("change", () => {
         if (isReloadingSettings) return;
         saveServicesToggle();

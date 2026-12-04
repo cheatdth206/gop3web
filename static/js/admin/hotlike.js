@@ -153,6 +153,10 @@
       if (!q) return true;
       const hay = [
         o.order_id,
+        o.batch_code,
+        o.cart_id,
+        o.cart_batch_id,
+        o.voucher_code,
         o.code,
         o.uid,
         o.claimed_target,
@@ -203,7 +207,7 @@
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid)}</td>
+            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid, o)}</td>
             <td data-label="Loại Dịch Vụ">
               <strong>${C.escapeHtml(o.package_name || o.hotlike_type || "Tăng Hot")}</strong>
               ${rawLog ? `<div style="margin-top:4px;">${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</div>` : ""}
@@ -214,7 +218,7 @@
               ${progressHtml}
             </td>
             <td class="col-nowrap" data-label="Số Zalo">${C.zaloCellHtml(o.zalo)}</td>
-            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td class="col-nowrap" data-label="Số Tiền">${C.orderAmountCellHtml(o)}</td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td class="col-nowrap action-buttons-cell" data-label="Hành Động">

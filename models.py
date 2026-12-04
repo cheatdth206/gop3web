@@ -1269,7 +1269,7 @@ def is_locket_vip_order(order_obj, db=None) -> bool:
 
 PUBLIC_DISPATCHING_STATUS_TEXT = "⏳ Đang Điều Phối Xử Lý"
 PUBLIC_DISPATCHING_NOTE = (
-    "Hệ thống đã tiếp nhận thanh toán và đang điều phối xử lý ưu tiên cho đơn hàng của bạn."
+    "Đang chờ hệ thống đối tác xử lý tự động — hệ thống đã tiếp nhận thanh toán và đang điều phối xử lý ưu tiên cho đơn hàng của bạn."
 )
 
 _SENSITIVE_UPSTREAM_RE = re.compile(
@@ -1367,6 +1367,9 @@ def sanitize_public_text(text, fallback: str = "") -> str:
     if contains_internal_upstream_leak(s):
         return fallback
     return s
+
+
+sanitize_public_error = sanitize_public_text
 
 
 def is_internal_partner_error(order_dict: dict) -> bool:
@@ -2287,6 +2290,8 @@ def _compute_refund_voucher_stats(status_amount_rows) -> dict:
     """Aggregate global refund_vouchers statistics from voucher balance rows."""
     active_count = 0
     active_total_amount = 0
+    active_initial_amount = 0
+    total_issued_amount = 0
     used_count = 0
     revoked_count = 0
     total_count = 0
@@ -2295,16 +2300,19 @@ def _compute_refund_voucher_stats(status_amount_rows) -> dict:
         total_count += 1
         if len(row) >= 6:
             status_val, amount_val, init_val, rem_val, used_val, hist_val = row[:6]
-            _, rem_amt, _, _ = _resolve_voucher_balances(
+            init_amt, rem_amt, _, _ = _resolve_voucher_balances(
                 amount_val, init_val, rem_val, used_val, status_val, hist_val
             )
         else:
             status_val, amount_val = row[0], row[1]
             rem_amt = max(0, int(amount_val or 0))
+            init_amt = rem_amt
+        total_issued_amount += init_amt
         st = str(status_val or "").strip().upper()
         if st == "ACTIVE":
             active_count += 1
             active_total_amount += rem_amt
+            active_initial_amount += init_amt
         elif st == "USED":
             used_count += 1
         elif st == "REVOKED":
@@ -2314,6 +2322,8 @@ def _compute_refund_voucher_stats(status_amount_rows) -> dict:
         "active_count": active_count,
         "active_total_amount": active_total_amount,
         "active_amount": active_total_amount,
+        "active_initial_amount": active_initial_amount,
+        "total_issued_amount": total_issued_amount,
         "used_count": used_count,
         "revoked_count": revoked_count,
         "total_count": total_count,

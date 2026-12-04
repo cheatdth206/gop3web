@@ -282,9 +282,15 @@
       Đã chọn <strong id="bulkSelectedCount" class="tabular-nums">0</strong> đơn
       <small class="text-muted hide-mobile" style="margin-left: 6px;">(Giữ Shift để chọn nhanh nhiều dòng)</small>
     </div>
+    <div id="bulkProgressWrap" class="bulk-progress-wrap" hidden>
+      <div class="bulk-progress-bar"><div id="bulkProgressFill" class="bulk-progress-fill"></div></div>
+      <span id="bulkProgressText" class="bulk-progress-text">0%</span>
+    </div>
     <div class="bulk-order-actions">
-      <button type="button" id="btnBulkPush" class="btn-admin-primary"><i class="fa-solid fa-paper-plane"></i> Đẩy đơn đã chọn</button>
-      <button type="button" id="btnBulkDelete" class="btn-admin-danger"><i class="fa-solid fa-trash"></i> Xóa hàng loạt</button>
+      <button type="button" id="btnBulkApprove" class="btn-admin-action" data-bulk-action="approve"><i class="fa-solid fa-check text-emerald"></i> Duyệt Đã Chọn</button>
+      <button type="button" id="btnBulkComplete" class="btn-admin-action" data-bulk-action="complete"><i class="fa-solid fa-circle-check text-cyan"></i> Hoàn Tất Đã Chọn</button>
+      <button type="button" id="btnBulkPush" class="btn-admin-primary" data-bulk-action="push"><i class="fa-solid fa-paper-plane"></i> Đẩy Web Mẹ</button>
+      <button type="button" id="btnBulkDelete" class="btn-admin-danger" data-bulk-action="delete"><i class="fa-solid fa-trash"></i> Xóa Đơn</button>
       <button type="button" id="btnBulkClear" class="btn-admin-secondary">Bỏ chọn</button>
     </div>
   </div>

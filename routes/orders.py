@@ -3052,6 +3052,34 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
     return payload
 
 
+class CartItemValidationError(ValueError):
+    """Structured per-item cart validation failure for HTTP 400 UI highlighting."""
+
+    def __init__(self, message: str, item_index: int = 0, service_type: str = "", raw_reason: str = ""):
+        super().__init__(message)
+        self.item_index = int(item_index)
+        self.item_number = self.item_index + 1
+        self.service_type = str(service_type or "").strip().lower()
+        self.raw_reason = str(raw_reason or message)
+        self.invalid_items = [
+            {
+                "index": self.item_index,
+                "item_number": self.item_number,
+                "service_type": self.service_type,
+                "reason": self.raw_reason,
+            }
+        ]
+
+
+_CART_SERVICE_LABELS = {
+    "chungsuc": "Chung Sức",
+    "hotlike": "Tăng Hot",
+    "locket": "Locket Gold",
+    "mxh": "Mạng Xã Hội",
+    "premium": "Chợ Premium",
+}
+
+
 def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None, client_ip="", voucher_code="") -> dict:
     """Tạo một batch giỏ hàng (1..10 đơn con) chung 1 batch_code & 1 mã VietQR duy nhất."""
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
@@ -3086,7 +3114,22 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
         vip_info = models.get_vip_discount(db, phone=cleaned_zalo)
         vip_pct = int(vip_info.get("discount_pct", 0))
 
-        calculated_items = [calculate_cart_item_server(cfg, it, vip_pct=vip_pct, services_enabled=se_flags) for it in items]
+        calculated_items = []
+        for idx, it in enumerate(items, start=1):
+            try:
+                calc = calculate_cart_item_server(cfg, it, vip_pct=vip_pct, services_enabled=se_flags)
+            except ValueError as item_exc:
+                raw_svc = str((it.get("service_type") if isinstance(it, dict) else "") or "").strip().lower()
+                svc_label = _CART_SERVICE_LABELS.get(raw_svc, raw_svc.upper() or "Sản phẩm")
+                raw_reason = str(item_exc).strip() or "Thông tin sản phẩm không hợp lệ."
+                detailed_msg = f"Món #{idx} ({svc_label}): {raw_reason}"
+                raise CartItemValidationError(
+                    detailed_msg,
+                    item_index=idx - 1,
+                    service_type=raw_svc,
+                    raw_reason=raw_reason,
+                ) from item_exc
+            calculated_items.append(calc)
         for c in calculated_items:
             c["item_amount"] = int(c["amount"] or 0)
             c["voucher_discount"] = 0
@@ -3382,6 +3425,26 @@ def cart_checkout():
             client_ip=client_ip,
             voucher_code=voucher_code,
         )
+    except CartItemValidationError as exc:
+        reason = str(exc)
+        current_app.logger.warning(
+            "[CartCheckout 400] reason=%s item_index=%s ip=%s items_len=%s voucher=%s service_types=%s",
+            reason,
+            exc.item_index,
+            client_ip,
+            len(items),
+            voucher_code or "-",
+            [str(it.get("service_type") or "") for it in items if isinstance(it, dict)],
+        )
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "msg": reason,
+            "error": reason,
+            "invalid_item_index": exc.item_index,
+            "invalid_item_number": exc.item_number,
+            "invalid_items": exc.invalid_items,
+        }), 400
     except ValueError as exc:
         reason = str(exc)
         current_app.logger.warning(
@@ -4187,6 +4250,30 @@ def public_leaderboard():
             base_data = None
 
     if base_data is None:
+        cfg_live = _load_live_checkout_config() if callable(globals().get("_load_live_checkout_config")) else {}
+        excluded_raw_sources = ["0899195660"]
+        if isinstance(cfg_live, dict):
+            raw_excl = cfg_live.get("leaderboard_excluded_phones")
+            if isinstance(raw_excl, str):
+                excluded_raw_sources.extend(re.split(r"[,;\n\r]+", raw_excl))
+            elif isinstance(raw_excl, (list, tuple, set)):
+                excluded_raw_sources.extend(raw_excl)
+            shop_info = cfg_live.get("shop_info")
+            if isinstance(shop_info, dict) and shop_info.get("support_zalo"):
+                excluded_raw_sources.append(shop_info.get("support_zalo"))
+            pay_info = cfg_live.get("payment")
+            if isinstance(pay_info, dict):
+                tapi_info = pay_info.get("thueapibank")
+                if isinstance(tapi_info, dict) and tapi_info.get("phone"):
+                    excluded_raw_sources.append(tapi_info.get("phone"))
+
+        excluded_digits = set()
+        for raw_ex_phone in excluded_raw_sources:
+            norm_ex = normalize_phone_vn(raw_ex_phone)
+            ex_d = re.sub(r"\D+", "", norm_ex or "")
+            if len(ex_d) >= 8:
+                excluded_digits.add(ex_d)
+
         paid_statuses = ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")
         db = models.SessionLocal()
         try:
@@ -4213,7 +4300,7 @@ def public_leaderboard():
         for zalo_val, amt_val, paid_at, created_at, extra_raw in rows:
             norm_p = normalize_phone_vn(zalo_val)
             digits = re.sub(r"\D+", "", norm_p or "")
-            if len(digits) < 9:
+            if len(digits) < 9 or digits in excluded_digits:
                 continue
             spend = max(0, int(amt_val or 0))
             ex = None

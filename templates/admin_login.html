@@ -221,7 +221,7 @@
           try {
             const checkRes = await fetch("/api/admin/check-auth", {
               method: "GET",
-              credentials: "same-origin",
+              credentials: "include",
               headers: { "X-Admin-Token": existingToken },
             });
             const checkData = await checkRes.json().catch(() => ({}));
@@ -242,7 +242,7 @@
         try {
           const resp = await fetch("/api/admin/telegram/webapp-login", {
             method: "POST",
-            credentials: "same-origin",
+            credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ initData }),
           });
@@ -269,7 +269,7 @@
         try {
           const response = await fetch("/api/admin/login", {
             method: "POST",
-            credentials: "same-origin",
+            credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ password: pwInput.value }),
           });

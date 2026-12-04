@@ -128,6 +128,7 @@
     {% set en_locket = services_enabled.get('locket', True) %}
     {% set en_mxh = services_enabled.get('mxh', True) %}
     {% set en_premium = services_enabled.get('premium', True) %}
+    {% set en_top = services_enabled.get('top', True) %}
     {% set first_tab = 'hotlike' if en_hotlike else ('chungsuc' if en_chungsuc else ('locket' if en_locket else ('mxh' if en_mxh else ('premium' if en_premium else 'lookup')))) %}
 
     <!-- Top Service Navigation Tabs -->
@@ -162,9 +163,11 @@
       </button>
       {% endif %}
 
+      {% if en_top %}
       <button type="button" class="service-tab-btn tab-top" id="tab-top" data-tab="top" onclick="switchTab('top')" role="tab" aria-selected="false" aria-controls="panel-top" aria-label="Bảng Xếp Hạng Top Đại Gia">
         <i class="fa-solid fa-trophy text-gold"></i> <span>Top Đại Gia</span>
       </button>
+      {% endif %}
 
       <button type="button" class="service-tab-btn tab-tools" id="tab-tools" data-tab="tools" onclick="switchTab('tools')" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
         <i class="fa-solid fa-wand-magic-sparkles text-pink"></i>
@@ -1149,6 +1152,7 @@
     <!-- ========================================== -->
     <!-- TAB: BẢNG XẾP HẠNG TOP ĐẠI GIA             -->
     <!-- ========================================== -->
+    {% if en_top %}
     <section class="tab-content-panel" id="panel-top" data-brand-theme="top" data-screen-label="Bảng Xếp Hạng Top Đại Gia" role="tabpanel" aria-labelledby="tab-top">
       <div class="hero-section hero-top">
         <div class="hero-badge gold-badge"><i class="fa-solid fa-trophy"></i> VINH DANH ĐẠI GIA DTH PORTAL</div>
@@ -1200,6 +1204,7 @@
         </div>
       </div>
     </section>
+    {% endif %}
 
     <!-- ========================================== -->
     <!-- TAB 4: TRA CỨU ĐƠN HÀNG HỢP NHẤT            -->
@@ -1786,10 +1791,12 @@
     </button>
     {% endif %}
 
+    {% if en_top %}
     <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-top" data-tab="top" onclick="switchTab('top')" role="tab" aria-selected="false" aria-controls="panel-top" aria-label="Bảng Xếp Hạng Top Đại Gia">
       <i class="fa-solid fa-trophy text-gold"></i>
       <span>Top VIP</span>
     </button>
+    {% endif %}
     <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-tools" data-tab="tools" onclick="switchTab('tools')" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
       <i class="fa-solid fa-wand-magic-sparkles text-pink"></i>
       <span>Tools</span>

@@ -6,6 +6,7 @@ import io
 import csv
 import json
 import math
+import re
 import secrets
 import time
 import urllib.parse
@@ -500,7 +501,7 @@ def _build_feature_flags_dict() -> dict:
         if dirty:
             db.commit()
 
-        for key in ["chungsuc", "hotlike", "locket", "mxh", "premium"]:
+        for key in ["chungsuc", "hotlike", "locket", "mxh", "premium", "top"]:
             if key not in flags:
                 flags[key] = {
                     "service_key": key,
@@ -591,17 +592,30 @@ def normalize_service_key(key_raw: str) -> str:
 
         "prem": "premium",
 
+        "top": "top",
+
+        "leaderboard": "top",
+
+        "top_dai_gia": "top",
+
+        "topdaigia": "top",
+
+        "bxh": "top",
+
     }
 
     return mapping.get(k, k)
 
 
 
+ALL_TOGGLEABLE_SERVICES = ("chungsuc", "hotlike", "locket", "mxh", "premium", "top")
+
+
 def get_services_enabled(config_fallback=None):
     fallback = config_fallback if isinstance(config_fallback, dict) else {}
     enabled = {
         key: bool(fallback.get(key, True))
-        for key in ("chungsuc", "hotlike", "locket", "mxh", "premium")
+        for key in ALL_TOGGLEABLE_SERVICES
     }
 
     db = models.SessionLocal()
@@ -617,7 +631,7 @@ def get_services_enabled(config_fallback=None):
 def toggle_service_flag_core(service_key: str, enabled: bool) -> dict:
     """Shared DRY helper to toggle a service flag in DB, config, and status cache."""
     key = normalize_service_key(service_key)
-    if key not in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+    if key not in ALL_TOGGLEABLE_SERVICES:
         return {"ok": False, "error": f"Dịch vụ không hợp lệ: {service_key}"}
 
     flag = bool(enabled)
@@ -693,7 +707,7 @@ def update_feature_flags():
 
 
 
-    has_direct_keys = any(normalize_service_key(k) in ("chungsuc", "hotlike", "locket", "mxh", "premium") for k in data.keys() if k not in ("service", "key", "service_key", "id"))
+    has_direct_keys = any(normalize_service_key(k) in ALL_TOGGLEABLE_SERVICES for k in data.keys() if k not in ("service", "key", "service_key", "id"))
 
     if has_direct_keys and not (data.get("reopen_at") or data.get("maintenance_msg") or data.get("status_state")):
 
@@ -703,7 +717,7 @@ def update_feature_flags():
 
     key = normalize_service_key(data.get("service") or data.get("key") or data.get("service_key") or data.get("id") or "")
 
-    if key not in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+    if key not in ALL_TOGGLEABLE_SERVICES:
 
         return jsonify({"success": False, "msg": "Dịch vụ không hợp lệ."}), 400
 
@@ -810,7 +824,7 @@ def admin_services_toggle_bp():
         if isinstance(nested, dict):
             for rk, rv in nested.items():
                 nk = normalize_service_key(rk)
-                if nk in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+                if nk in ALL_TOGGLEABLE_SERVICES:
                     updated[nk] = bool(rv)
 
 
@@ -823,7 +837,7 @@ def admin_services_toggle_bp():
                 continue
 
             nk = normalize_service_key(k_candidate)
-            if nk in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+            if nk in ALL_TOGGLEABLE_SERVICES:
                 updated[nk] = bool(v_candidate)
 
 
@@ -835,7 +849,7 @@ def admin_services_toggle_bp():
 
             nk = normalize_service_key(single_key_raw)
 
-            if nk in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+            if nk in ALL_TOGGLEABLE_SERVICES:
 
                 val = True
 
@@ -850,7 +864,7 @@ def admin_services_toggle_bp():
 
 
 
-        if not updated and not isinstance(nested, dict) and not any(k in data for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")):
+        if not updated and not isinstance(nested, dict) and not any(k in data for k in ALL_TOGGLEABLE_SERVICES):
 
             return jsonify({"success": False, "msg": "Dữ liệu dịch vụ không hợp lệ hoặc thiếu tên dịch vụ."}), 400
 
@@ -2334,12 +2348,12 @@ def admin_bulk_delete_orders_bp():
 def admin_bulk_orders_bp():
     data = request.get_json(silent=True) or {}
     action = str(data.get("action") or "").strip().lower()
-    if action not in ("push", "delete"):
+    if action not in ("approve", "complete", "push", "delete"):
         return jsonify({
             "ok": False,
             "success": False,
-            "error": "Hành động không hợp lệ (chỉ hỗ trợ push hoặc delete).",
-            "msg": "Hành động không hợp lệ (chỉ hỗ trợ push hoặc delete).",
+            "error": "Hành động không hợp lệ (chỉ hỗ trợ approve, complete, push hoặc delete).",
+            "msg": "Hành động không hợp lệ (chỉ hỗ trợ approve, complete, push hoặc delete).",
         }), 400
 
     raw_codes = data.get("order_codes")
@@ -2372,6 +2386,58 @@ def admin_bulk_orders_bp():
         res_body, status_code = _execute_bulk_delete_orders(order_codes)
         return jsonify(res_body), status_code
 
+    if action == "complete":
+        succeeded = []
+        failed = []
+        touched_batches = set()
+        db = models.SessionLocal()
+        try:
+            now_dt = models.now_gmt7()
+            for code in order_codes:
+                db_order = db.query(models.Order).filter(models.Order.order_id == code).first()
+                if not db_order:
+                    failed.append({"order_code": code, "error": "Không tìm thấy đơn hàng"})
+                    continue
+                db_order.status = "COMPLETED"
+                db_order.partner_status = "SUCCESS"
+                db_order.completed_at = db_order.completed_at or now_dt
+                bcode = getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code")
+                if bcode:
+                    touched_batches.add(str(bcode).strip().upper())
+                succeeded.append(code)
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": str(exc) or "Không thể hoàn tất hàng loạt.",
+                "msg": str(exc) or "Không thể hoàn tất hàng loạt.",
+            }), 500
+        finally:
+            db.close()
+
+        for bcode in touched_batches:
+            try:
+                from services.fulfillment import sync_cart_batch_status
+                sync_cart_batch_status(bcode)
+            except Exception:
+                pass
+        try:
+            import app as _app_mod
+            if hasattr(_app_mod, "invalidate_runtime_caches"):
+                _app_mod.invalidate_runtime_caches()
+        except Exception:
+            pass
+
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "action": "complete",
+            "succeeded": succeeded,
+            "failed": failed,
+        }), 200
+
     succeeded = []
     failed = []
     for code in order_codes:
@@ -2384,15 +2450,15 @@ def admin_bulk_orders_bp():
                     (res.get("error") or res.get("msg"))
                     if isinstance(res, dict)
                     else None
-                ) or "Không thể đẩy đơn"
+                ) or ("Không thể duyệt đơn" if action == "approve" else "Không thể đẩy đơn")
                 failed.append({"order_code": code, "error": err_msg})
         except Exception as exc:
-            failed.append({"order_code": code, "error": str(exc) or "Không thể đẩy đơn"})
+            failed.append({"order_code": code, "error": str(exc) or "Không thể xử lý đơn"})
 
     return jsonify({
         "ok": True,
         "success": True,
-        "action": "push",
+        "action": action,
         "succeeded": succeeded,
         "failed": failed,
     }), 200
@@ -2858,6 +2924,27 @@ def admin_partner_topup_test_qr():
     }), status_code
 
 
+def _normalize_excluded_phones(raw_val) -> list:
+    if raw_val is None:
+        return []
+    if isinstance(raw_val, str):
+        parts = re.split(r"[,;\n\r]+", raw_val)
+    elif isinstance(raw_val, (list, tuple, set)):
+        parts = list(raw_val)
+    else:
+        return []
+    cleaned = []
+    seen = set()
+    for p in parts:
+        digits = re.sub(r"\D+", "", str(p or "").strip())
+        if digits.startswith("84") and len(digits) == 11:
+            digits = "0" + digits[2:]
+        if len(digits) >= 8 and digits not in seen:
+            seen.add(digits)
+            cleaned.append(digits)
+    return cleaned
+
+
 @admin_bp.route("/api/admin/vip-tiers", methods=["GET", "POST"])
 @admin_required
 def admin_vip_tiers():
@@ -2869,16 +2956,20 @@ def admin_vip_tiers():
             tiers = list(models.DEFAULT_VIP_TIERS)
         sorted_tiers = sorted(tiers, key=lambda t: int(t.get("min_spent", 0)))
         vip_enabled = cfg.get("vip_enabled", True) is not False
+        excluded_phones = _normalize_excluded_phones(cfg.get("leaderboard_excluded_phones"))
         return jsonify({
             "ok": True,
             "success": True,
             "vip_enabled": vip_enabled,
             "vip_tiers": sorted_tiers,
             "tiers": sorted_tiers,
+            "leaderboard_excluded_phones": excluded_phones,
         })
 
     payload = request.get_json(silent=True)
     vip_enabled = cfg.get("vip_enabled", True) is not False
+    has_excluded_phones = False
+    raw_excluded_phones = None
     if isinstance(payload, list):
         raw_tiers = payload
     elif isinstance(payload, dict):
@@ -2886,6 +2977,9 @@ def admin_vip_tiers():
             vip_enabled = bool(payload.get("vip_enabled"))
         elif "enabled" in payload:
             vip_enabled = bool(payload.get("enabled"))
+        if "leaderboard_excluded_phones" in payload:
+            has_excluded_phones = True
+            raw_excluded_phones = payload.get("leaderboard_excluded_phones")
         raw_tiers = payload.get("vip_tiers") if "vip_tiers" in payload else payload.get("tiers")
     else:
         raw_tiers = None
@@ -2952,15 +3046,26 @@ def admin_vip_tiers():
     cleaned.sort(key=lambda t: t["min_spent"])
     cfg["vip_enabled"] = vip_enabled
     cfg["vip_tiers"] = cleaned
+    if has_excluded_phones:
+        cfg["leaderboard_excluded_phones"] = _normalize_excluded_phones(raw_excluded_phones)
+    excluded_phones = _normalize_excluded_phones(cfg.get("leaderboard_excluded_phones"))
     _save_admin_cfg(cfg)
+
+    try:
+        import app as _app_mod
+        if hasattr(_app_mod, "invalidate_runtime_caches"):
+            _app_mod.invalidate_runtime_caches()
+    except Exception:
+        pass
 
     return jsonify({
         "ok": True,
         "success": True,
-        "msg": "Đã lưu cấu hình hạng VIP thành công!",
+        "msg": "Đã lưu cấu hình hạng VIP & loại trừ BXH thành công!",
         "vip_enabled": vip_enabled,
         "vip_tiers": cleaned,
         "tiers": cleaned,
+        "leaderboard_excluded_phones": excluded_phones,
     })
 
 
@@ -3066,6 +3171,7 @@ def admin_bootstrap():
         "flags": flags,
         "vip_tiers": vip_tiers,
         "vip_enabled": vip_enabled,
+        "leaderboard_excluded_phones": _normalize_excluded_phones(cfg.get("leaderboard_excluded_phones")),
         "blacklist": blacklist_rows,
         "margin_guard": margin_guard,
         "partner_topup": partner_topup,

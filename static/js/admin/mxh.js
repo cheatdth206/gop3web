@@ -125,6 +125,10 @@
       if (!q) return true;
       const hay = [
         o.order_id,
+        o.batch_code,
+        o.cart_id,
+        o.cart_batch_id,
+        o.voucher_code,
         o.link,
         o.claimed_target,
         o.zalo,
@@ -186,7 +190,7 @@
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid)}</td>
+            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid, o)}</td>
             <td data-label="Dịch Vụ">${detectPlatformBadge(o)}<div style="margin-top:4px;"><strong>${C.escapeHtml(o.package_name || o.service_name || "Dịch vụ MXH")}</strong></div></td>
             <td class="col-target" data-label="Link / Zalo">
               ${linkHtml}
@@ -194,7 +198,7 @@
               ${giftMetaHtml}
             </td>
             <td class="col-nowrap" data-label="Số Lượng"><strong class="text-cyan">${C.escapeHtml(qty)}</strong></td>
-            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td class="col-nowrap" data-label="Số Tiền">${C.orderAmountCellHtml(o)}</td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td data-label="Log Đối Tác">

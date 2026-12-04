@@ -93,6 +93,10 @@
       if (!q) return true;
       const hay = [
         o.order_id,
+        o.batch_code,
+        o.cart_id,
+        o.cart_batch_id,
+        o.voucher_code,
         o.code,
         o.claimed_target,
         o.zalo,
@@ -143,14 +147,14 @@
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid)}</td>
+            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid, o)}</td>
             <td class="col-target" data-label="Mã Mời">${codeHtml}${giftMetaHtml}</td>
             <td data-label="Gói Đơn">
               <strong>${C.escapeHtml(o.package_name || "Buff Lượt LQ")}</strong>
               ${o.quantity ? `<div><small class="text-cyan">${Number(o.quantity).toLocaleString("vi-VN")} lượt</small></div>` : ""}
             </td>
             <td class="col-nowrap" data-label="Số Zalo">${C.zaloCellHtml(o.zalo)}</td>
-            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td class="col-nowrap" data-label="Số Tiền">${C.orderAmountCellHtml(o)}</td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td data-label="Log Đối Tác">${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</td>

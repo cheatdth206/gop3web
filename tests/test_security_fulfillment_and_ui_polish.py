@@ -285,7 +285,7 @@ def test_vercel_max_duration_60_and_autonhanh_timeout_with_sync_verify_guard(mon
         )
         assert ok1 is False
         assert "Read timed out" in str(err1)
-        assert posted_timeouts == [(5, 25)]
+        assert posted_timeouts == [(5, 25), (5, 25)]
 
         # DB MUST flag needs_sync_verify = True after ReadTimeout
         db = models.SessionLocal()
@@ -302,7 +302,7 @@ def test_vercel_max_duration_60_and_autonhanh_timeout_with_sync_verify_guard(mon
         )
         assert ok2 is True
         assert res2["id"] == "an_batch_sync_777"
-        assert len(posted_timeouts) == 1  # ZERO duplicate POST!
+        assert len(posted_timeouts) == 2  # 1 initial + 1 ReadTimeout retry; ZERO duplicate POST on sync-verify!
 
         db = models.SessionLocal()
         try:

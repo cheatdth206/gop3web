@@ -21,6 +21,7 @@
       <div class="stat-data">
         <span class="stat-label">Tổng tiền đang chờ dùng</span>
         <strong class="stat-value text-gold" id="voucherStatActiveAmount">0đ</strong>
+        <small class="voucher-issued-sub" id="voucherStatIssuedAmount">Tổng phát hành gốc: 0đ</small>
       </div>
     </div>
 
@@ -265,6 +266,54 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal Lịch Sử Biến Động Số Dư Voucher -->
+  <div class="modal-backdrop" id="modalVoucherHistory" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalVoucherHistoryTitle">
+    <div class="modal-card voucher-history-modal-card">
+      <div class="modal-header">
+        <h3 id="modalVoucherHistoryTitle">
+          <i class="fa-solid fa-clock-rotate-left text-cyan"></i> Lịch Sử Giao Dịch Voucher
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal="modalVoucherHistory" aria-label="Đóng hộp thoại">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="voucher-history-meta">
+          <div class="topup-summary-code-wrap">
+            <code class="voucher-code-pill" id="historyVoucherCodeDisplay">—</code>
+            <span id="historyVoucherStatusBadge"></span>
+          </div>
+          <div>
+            <span class="topup-summary-label">Số dư: </span>
+            <strong class="font-mono text-gold" id="historyVoucherBalanceDisplay">0đ / 0đ</strong>
+          </div>
+        </div>
+
+        <div class="admin-table-responsive table-responsive">
+          <table class="admin-table" id="voucherHistoryTable">
+            <thead>
+              <tr>
+                <th class="col-nowrap">Thời gian</th>
+                <th class="col-nowrap">Loại giao dịch</th>
+                <th class="col-nowrap">Biến động</th>
+                <th class="col-nowrap">Số dư sau GD</th>
+                <th>Ghi chú / Đơn hàng</th>
+              </tr>
+            </thead>
+            <tbody id="voucherHistoryTableBody">
+              <tr>
+                <td colspan="5" class="text-center text-muted">Chưa có biến động giao dịch.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-admin-secondary" data-close-modal="modalVoucherHistory">Đóng</button>
+      </div>
     </div>
   </div>
 </section>

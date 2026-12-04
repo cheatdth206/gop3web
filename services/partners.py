@@ -1736,7 +1736,23 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                     "shopManaged": True,
                     "targetUid": uid
                 }
-                r = pooled_post(post_url, json=payload, headers=req_headers, requests_mod=requests, timeout=AUTONHANH_BATCH_TIMEOUT)
+                r = None
+                last_read_timeout = None
+                for attempt in range(2):
+                    try:
+                        r = pooled_post(post_url, json=payload, headers=req_headers, requests_mod=requests, timeout=AUTONHANH_BATCH_TIMEOUT)
+                        last_read_timeout = None
+                        break
+                    except requests.exceptions.ReadTimeout as rt_exc:
+                        last_read_timeout = rt_exc
+                        if attempt == 0:
+                            logger.warning(
+                                "AutoNhanh ReadTimeout on hotlike %s (attempt 1/2), retrying once with same Idempotency-Key=%s",
+                                order_id,
+                                idem_key,
+                            )
+                            continue
+                        raise
                 if r.status_code == 401 and auth_mode == "bearer":
                     headers, _, _ = _autonanh_headers(an_cfg, force_login=True)
                     if headers:
@@ -1957,7 +1973,20 @@ def autonhanh_process_order(order, force=False):
     }
 
     try:
-        r = pooled_post(url, headers={**headers, "Idempotency-Key": idem_key}, json=payload, requests_mod=requests, timeout=AUTONHANH_BATCH_TIMEOUT)
+        r = None
+        for attempt in range(2):
+            try:
+                r = pooled_post(url, headers={**headers, "Idempotency-Key": idem_key}, json=payload, requests_mod=requests, timeout=AUTONHANH_BATCH_TIMEOUT)
+                break
+            except requests.exceptions.ReadTimeout:
+                if attempt == 0:
+                    logger.warning(
+                        "AutoNhanh ReadTimeout on chungsuc %s (attempt 1/2), retrying once with same Idempotency-Key=%s",
+                        oid_cs,
+                        idem_key,
+                    )
+                    continue
+                raise
         try:
             data = r.json()
         except ValueError:

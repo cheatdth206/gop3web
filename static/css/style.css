@@ -4855,3 +4855,31 @@ body.hotlike-tab-active #liveTickerToast {
     width: 100%;
   }
 }
+
+/* Cart Per-Item Validation Highlight (100% Theme-Aware Tokens) */
+.dth-cart-item.is-invalid {
+  border-color: var(--danger, #ef4444);
+  background: var(--bg-tint-danger, rgba(239, 68, 68, 0.08));
+}
+
+.dth-cart-item-error {
+  margin-top: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--bg-tint-danger, rgba(239, 68, 68, 0.12));
+  border: 1px solid var(--border-tint-danger, rgba(239, 68, 68, 0.32));
+  color: var(--text-tint-danger, #dc2626);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.4;
+}
+
+.dth-cart-item.is-invalid .dth-cart-remove-btn {
+  background: var(--danger, #ef4444);
+  border-color: var(--danger, #ef4444);
+  color: #ffffff;
+  font-weight: 700;
+}

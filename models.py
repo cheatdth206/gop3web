@@ -6,7 +6,7 @@ import secrets
 import ssl
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import (
-    create_engine, Column, String, Integer, Boolean, Text, DateTime, ForeignKey, Index, desc, text, func, or_
+    create_engine, Column, String, Integer, Boolean, Text, DateTime, ForeignKey, Index, desc, text, func, or_, inspect as sa_inspect
 )
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session
@@ -84,99 +84,162 @@ class Order(Base):
     paid_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
 
+    def _safe_attr(self, attr, default=None):
+        """Read scalar column safely without ever raising DetachedInstanceError on expired/detached instances."""
+        try:
+            state = sa_inspect(self, raiseerr=False)
+            if state is not None and state.detached:
+                if attr in state.dict:
+                    return state.dict[attr]
+                pk_val = state.dict.get("order_id") or (state.identity[0] if state.identity else None)
+                if pk_val:
+                    sess = SessionLocal.session_factory()
+                    try:
+                        fresh = sess.get(Order, pk_val)
+                        if fresh is not None:
+                            return getattr(fresh, attr, default)
+                    except Exception:
+                        pass
+                    finally:
+                        sess.close()
+                return default
+            return getattr(self, attr, default)
+        except Exception:
+            try:
+                return self.__dict__.get(attr, default)
+            except Exception:
+                return default
+
     def get_extra(self, key, default=None):
-        if not self.extra_data:
+        raw_extra = self._safe_attr("extra_data", None)
+        if not raw_extra:
             return default
         try:
-            data = json.loads(self.extra_data)
+            data = json.loads(raw_extra)
             return data.get(key, default)
         except Exception:
             return default
 
     def set_extra(self, key, value):
         data = {}
-        if self.extra_data:
+        raw_extra = self._safe_attr("extra_data", None)
+        if raw_extra:
             try:
-                data = json.loads(self.extra_data)
+                data = json.loads(raw_extra)
             except Exception:
                 data = {}
         data[key] = value
         self.extra_data = json.dumps(data)
 
     def to_dict(self):
-        sc = getattr(self, "start_count", None)
+        oid = self._safe_attr("order_id")
+        stype = self._safe_attr("service_type")
+        pkg_id = self._safe_attr("package_id")
+        pkg_type = self._safe_attr("package_type")
+        pkg_name = self._safe_attr("package_name")
+        amt = int(self._safe_attr("amount", 0) or 0)
+        amt_fmt = self._safe_attr("amount_formatted")
+        st = self._safe_attr("status") or "PENDING"
+        p_st = self._safe_attr("partner_status") or "WAITING"
+        sc = self._safe_attr("start_count", None)
         if sc is None:
             sc = self.get_extra("start_count")
-        qty = int(self.quantity or 0)
-        deliv = int(self.delivered or 0)
-        rem = self.remains if self.remains is not None else max(0, qty - deliv)
+        qty = int(self._safe_attr("quantity", 0) or 0)
+        deliv = int(self._safe_attr("delivered", 0) or 0)
+        rem_raw = self._safe_attr("remains", None)
+        rem = rem_raw if rem_raw is not None else max(0, qty - deliv)
         curr = (sc + deliv) if sc is not None else None
-        prog = 100 if self.status in ("COMPLETED", "SUCCESS") else (min(100, max(0, int(round(deliv * 100 / qty)))) if qty else 0)
+        prog = 100 if st in ("COMPLETED", "SUCCESS") else (min(100, max(0, int(round(deliv * 100 / qty)))) if qty else 0)
 
-        exp_dt = self.expires_at or (self.created_at + timedelta(minutes=15) if self.created_at else None)
+        created_at_val = self._safe_attr("created_at", None)
+        expires_at_val = self._safe_attr("expires_at", None)
+        exp_dt = expires_at_val or (created_at_val + timedelta(minutes=15) if created_at_val else None)
         exp_ms = to_unix_ms(exp_dt, assume_vn_if_naive=True) if exp_dt else None
         srv_ms = now_utc_ms()
 
+        v_disc = int(self.get_extra("voucher_discount") or 0)
+        item_amt = int(self.get_extra("item_amount") or 0) or (amt + v_disc)
+        partner_oid = self._safe_attr("partner_order_id", None) or self.get_extra("partner_order_id")
+        cancel_rsn = self._safe_attr("cancel_reason", None)
+
         return {
-            "order_id": self.order_id,
-            "order_code": self.order_id,
-            "content": self.order_id,
-            "service_type": self.service_type,
-            "package_id": self.package_id,
-            "package_type": self.package_type,
-            "package_name": self.package_name,
-            "amount": self.amount,
-            "amount_formatted": self.amount_formatted or f"{self.amount:,}đ",
-            "cost_amount": int(getattr(self, "cost_amount", 0) or 0),
-            "discount_pct": int(getattr(self, "discount_pct", 0) or 0),
-            "vip_tier": getattr(self, "vip_tier", None),
-            "batch_code": getattr(self, "batch_code", None),
-            "status": self.status,
-            "partner_status": self.partner_status,
-            "is_notified": self.is_notified,
-            "bank_trans_id": self.bank_trans_id,
-            "zalo": self.zalo,
-            "username": self.username,
-            "uid": self.uid,
-            "avatar_url": self.avatar_url,
-            "code": self.code,
-            "link": self.link,
-            "target": self.target,
-            "token": self.token,
-            "qr_url": self.qr_url,
-            "dns_link": self.dns_link,
-            "module_link": self.module_link,
-            "quantity": self.quantity,
-            "delivered": self.delivered,
+            "order_id": oid,
+            "order_code": oid,
+            "content": oid,
+            "service_type": stype,
+            "package_id": pkg_id,
+            "package_type": pkg_type,
+            "package_name": pkg_name,
+            "amount": amt,
+            "amount_formatted": amt_fmt or f"{amt:,}đ",
+            "cost_amount": int(self._safe_attr("cost_amount", 0) or 0),
+            "discount_pct": int(self._safe_attr("discount_pct", 0) or 0),
+            "vip_tier": self._safe_attr("vip_tier", None),
+            "batch_code": self._safe_attr("batch_code", None),
+            "status": st,
+            "partner_status": p_st,
+            "is_notified": bool(self._safe_attr("is_notified", False)),
+            "bank_trans_id": self._safe_attr("bank_trans_id", None),
+            "zalo": self._safe_attr("zalo", None),
+            "username": self._safe_attr("username", None),
+            "uid": self._safe_attr("uid", None),
+            "avatar_url": self._safe_attr("avatar_url", None),
+            "code": self._safe_attr("code", None),
+            "link": self._safe_attr("link", None),
+            "target": self._safe_attr("target", None),
+            "token": self._safe_attr("token", None),
+            "qr_url": self._safe_attr("qr_url", None),
+            "dns_link": self._safe_attr("dns_link", None),
+            "module_link": self._safe_attr("module_link", None),
+            "quantity": qty,
+            "delivered": deliv,
             "remains": rem,
             "start_count": sc,
             "current_count": curr,
             "buff_count": deliv,
             "progress": prog,
-            "partner_order_id": getattr(self, "partner_order_id", None) or self.get_extra("partner_order_id"),
-            "rating": self.rating,
-            "review_comment": self.review_comment,
-            "created_at": format_datetime_vn(self.created_at),
-            "updated_at": format_datetime_vn(getattr(self, "updated_at", None)),
-            "cancel_reason": getattr(self, "cancel_reason", None),
+            "partner_order_id": partner_oid,
+            "rating": self._safe_attr("rating", None),
+            "review_comment": self._safe_attr("review_comment", None),
+            "created_at": format_datetime_vn(created_at_val),
+            "updated_at": format_datetime_vn(self._safe_attr("updated_at", None)),
+            "cancel_reason": cancel_rsn,
             "expires_at": format_datetime_vn(exp_dt),
             "expires_at_ms": exp_ms,
             "server_time": srv_ms,
             "server_time_ms": srv_ms,
-            "paid_at": format_datetime_vn(self.paid_at),
-            "completed_at": format_datetime_vn(self.completed_at),
+            "paid_at": format_datetime_vn(self._safe_attr("paid_at", None)),
+            "completed_at": format_datetime_vn(self._safe_attr("completed_at", None)),
+            "item_amount": item_amt,
+            "item_amount_formatted": format_currency_vnd(item_amt),
+            "pkg_type": pkg_type or pkg_id or self.get_extra("pkg_type"),
+            "service_id": pkg_id or self.get_extra("service_id"),
             "voucher_code": self.get_extra("voucher_code"),
-            "voucher_discount": int(self.get_extra("voucher_discount") or 0),
+            "voucher_discount": v_disc,
             "voucher_initial_amount": int(self.get_extra("voucher_initial_amount") or 0),
             "voucher_remaining_after": self.get_extra("voucher_remaining_after"),
             "paid_by_voucher": bool(self.get_extra("paid_by_voucher")),
+            "is_dispatched": bool(
+                self.get_extra("is_dispatched")
+                or self.get_extra("provider_pushed")
+                or partner_oid
+                or self.get_extra("fulfilled_at")
+            ),
+            "provider_pushed": bool(
+                self.get_extra("provider_pushed")
+                or self.get_extra("is_dispatched")
+                or partner_oid
+            ),
+            "fulfilled_at": self.get_extra("fulfilled_at"),
+            "error_msg": self.get_extra("error_msg") or cancel_rsn,
+            "note": self.get_extra("note") or self.get_extra("error_msg") or cancel_rsn,
         }
 
     def sanitize_for_client(self, exact_match=False, token_match=False):
         d = self.to_dict()
-        show_locket_vip = is_locket_vip_order(self)
+        show_locket_vip = is_locket_vip_order(d)
         # Mask sensitive info if not exact match or token verified
-        zalo_str = str(self.zalo or "")
+        zalo_str = str(d.get("zalo") or "")
         if len(zalo_str) >= 8:
             d["zalo_masked"] = f"{zalo_str[:3]}****{zalo_str[-3:]}"
         else:
@@ -195,7 +258,7 @@ class Order(Base):
         for f in forbidden:
             d.pop(f, None)
 
-        d["batch_code"] = getattr(self, "batch_code", None)
+        d["batch_code"] = d.get("batch_code")
         return d
 
 
@@ -512,7 +575,9 @@ else:
         pool_pre_ping=True
     )
 
-SessionLocal = scoped_session(sessionmaker(autocommit=False, autoflush=False, bind=engine))
+SessionLocal = scoped_session(
+    sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
+)
 
 
 def link_telegram_chat_to_order(order_code, chat_id, conn=None):
@@ -1074,6 +1139,8 @@ def is_locket_vip_order(order_obj, db=None) -> bool:
     def _get(field, default=""):
         if isinstance(order_obj, dict):
             return order_obj.get(field, default)
+        if hasattr(order_obj, "_safe_attr"):
+            return order_obj._safe_attr(field, default)
         return getattr(order_obj, field, default)
 
     svc = str(_get("service_type", "") or "").strip().lower()
@@ -1121,9 +1188,9 @@ def is_locket_vip_order(order_obj, db=None) -> bool:
 
 
 def build_public_lookup_item(order):
-    """Build sanitized public lookup payload for /api/orders/lookup (no mother-site prices/IDs)."""
-    d = order.sanitize_for_client(exact_match=True)
-    show_vip = is_locket_vip_order(order)
+    """Build sanitized public lookup payload for /api/orders/lookup (no mother-site prices/IDs, DetachedInstance-safe)."""
+    d = order.sanitize_for_client(exact_match=True) if hasattr(order, "sanitize_for_client") else dict(order)
+    show_vip = is_locket_vip_order(d)
     service_labels = {
         "hotlike": "Tăng Hot Liên Quân",
         "chungsuc": "Chung Sức Liên Quân",
@@ -1145,10 +1212,9 @@ def build_public_lookup_item(order):
         "MANUAL_REVIEW": "Chờ Admin kiểm tra",
         "CANCELLED": "Đã hủy",
     }
-    raw_target = order.uid or order.code or order.username or order.link or order.target or order.zalo or ""
-    st = str(order.status or "PENDING").upper()
-    exp_dt = order.expires_at or (order.created_at + timedelta(minutes=15) if order.created_at else None)
-    exp_ms = to_unix_ms(exp_dt, assume_vn_if_naive=True) if exp_dt else None
+    raw_target = d.get("uid") or d.get("code") or d.get("username") or d.get("link") or d.get("target") or d.get("zalo") or ""
+    st = str(d.get("status") or "PENDING").upper()
+    exp_ms = d.get("expires_at_ms")
     srv_ms = now_utc_ms()
 
     hp = order.get_extra("hotlike_progress") if hasattr(order, "get_extra") else None

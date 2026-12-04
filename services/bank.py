@@ -241,33 +241,17 @@ def _fulfill_paid_order(db, order, s_trans_id):
     order_dict = order.to_dict()
     notify_payment_success(order_dict, s_trans_id)
 
-    if _is_gift_pending_order(db, order):
-        db.query(models.Order).filter_by(order_id=oid).update(
-            {"partner_status": "GIFT_READY"},
-            synchronize_session=False,
-        )
-        db.commit()
-        return
-
-    stype = order.service_type
-    if stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL")):
-        try:
-            autonhanh_process_order(order_dict)
-        except Exception as an_err:
-            logger.error(f"[AutoNhanh fulfillment error] #{oid}: {an_err}")
-    elif stype == "locket" or oid.startswith("LK"):
-        clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
-        # Update Locket specific links
-        db.query(models.Order).filter_by(order_id=oid).update({
-            "status": "COMPLETED",
-            "partner_status": "SUCCESS",
-            "dns_link": f"/download-config?u={clean_u}",
-            "module_link": LOCKET_SHADOW_MODULE_URL,
-            "completed_at": now_gmt7()
-        })
-        db.commit()
-    elif stype == "mxh" or oid.startswith("TT"):
-        tangtim_process_order(order_dict)
+    from services.fulfillment import fulfill_single_order
+    fulfill_single_order(
+        oid,
+        force=False,
+        resolve_uid_remote=True,
+        autonhanh_fn=autonhanh_process_order,
+        tangtim_fn=tangtim_process_order,
+        notify_fail=True,
+    )
+    if db is not None:
+        db.expire_all()
 
 
 def match_and_process_transactions(trans_list):
@@ -415,12 +399,28 @@ def match_and_process_transactions(trans_list):
                         processed_db_ids.add(s_trans_id)
 
                         if affected_batch > 0:
+                            confirmed_oids = []
                             for bo_oid in batch_oids:
                                 fresh_order = db.get(models.Order, bo_oid)
                                 if not fresh_order or fresh_order.status != "PAID" or fresh_order.bank_trans_id != s_trans_id:
                                     continue
                                 matched_order_ids.append(bo_oid)
-                                _fulfill_paid_order(db, fresh_order, s_trans_id)
+                                confirmed_oids.append(bo_oid)
+                                try:
+                                    notify_payment_success(fresh_order.to_dict(), s_trans_id)
+                                except Exception:
+                                    pass
+                            if confirmed_oids:
+                                from services.fulfillment import fulfill_cart_batch
+                                fulfill_cart_batch(
+                                    bc,
+                                    force=False,
+                                    resolve_uid_remote=True,
+                                    autonhanh_fn=autonhanh_process_order,
+                                    tangtim_fn=tangtim_process_order,
+                                    notify_fail=True,
+                                )
+                                db.expire_all()
                         break
 
                     elif 0 < amount < batch_total:

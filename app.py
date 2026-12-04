@@ -257,11 +257,16 @@ app = Flask(
     template_folder=os.path.join(BASE_DIR, "templates"),
     static_folder=os.path.join(BASE_DIR, "static"),
 )
-secret_key = os.getenv("SECRET_KEY")
+secret_key = (os.getenv("SECRET_KEY") or os.getenv("FLASK_SECRET_KEY") or "").strip()
 if not secret_key:
     import hashlib
-    _seed = os.getenv("ADMIN_PASSWORD") or os.getenv("DATABASE_URL") or BASE_DIR
-    secret_key = hashlib.sha256(f"{_seed}:dth-portal-fixed-session-key".encode("utf-8")).hexdigest()
+    _seed = (
+        os.getenv("TELEGRAM_BOT_TOKEN")
+        or os.getenv("DATABASE_URL")
+        or os.getenv("ADMIN_PASSWORD")
+        or "dth_fallback_const"
+    )
+    secret_key = hashlib.sha256(f"dth_session_v1:{_seed}".encode("utf-8")).hexdigest()
     logger.warning("SECRET_KEY is not configured; using deterministic fallback key.")
 app.secret_key = secret_key
 app.config["JSON_AS_ASCII"] = False
@@ -270,7 +275,7 @@ app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = os.environ.get("VERCEL") == "1" or os.environ.get("FLASK_ENV") == "production"
-app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=24)
 
 # ==========================================
 # DATABASE & MODULAR BLUEPRINTS REGISTRATION
@@ -278,6 +283,15 @@ app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
 import models
 models.init_db()
 models.migrate_legacy_json_to_db()
+
+
+@app.teardown_appcontext
+def shutdown_db_session(exception=None):
+    """Always release scoped SQLAlchemy session cleanly after each request (prevents pool leaks on Serverless)."""
+    try:
+        models.SessionLocal.remove()
+    except Exception:
+        pass
 from services.partners import get_autonanh_service_status
 
 from routes.orders import orders_bp
@@ -561,6 +575,9 @@ def sync_file_to_github_now(filename):
         return False, str(e)
 
 def sync_file_to_github_async(filename):
+    if os.environ.get("VERCEL") == "1":
+        # Vercel Serverless freezes CPU immediately after return: never spawn detached daemon threads.
+        return
     def _run():
         sync_file_to_github_now(filename)
     threading.Thread(target=_run, daemon=True).start()
@@ -3259,7 +3276,7 @@ def _apply_voucher_for_app_order(voucher_code, order_id, base_amount, candidates
 
 
 def _fulfill_paid_voucher_order(service_type, order_dict, order_id, is_gift):
-    """Trigger immediate fulfillment when a voucher covers 100% of an order (amount == 0)."""
+    """Trigger immediate, synchronous, idempotent fulfillment when a voucher covers 100% of an order (amount == 0)."""
     try:
         if is_gift:
             try:
@@ -3286,46 +3303,37 @@ def _fulfill_paid_voucher_order(service_type, order_dict, order_id, is_gift):
                 )
             except Exception:
                 pass
-        elif service_type in ("hotlike", "chungsuc"):
+        else:
+            from services.fulfillment import fulfill_single_order
+            f_res = fulfill_single_order(
+                order_id,
+                force=False,
+                resolve_uid_remote=(service_type == "locket"),
+                autonhanh_fn=autonhanh_process_order,
+                tangtim_fn=tangtim_process_order,
+                notify_fail=True,
+            )
+            db_sync = models.SessionLocal()
             try:
-                autonhanh_process_order(order_dict)
-            except Exception as exc:
-                logger.warning("Voucher paid autonhanh_process_order error for %s: %s", order_id, exc)
-        elif service_type == "mxh":
-            try:
-                tangtim_process_order(order_dict)
-            except Exception as exc:
-                logger.warning("Voucher paid tangtim_process_order error for %s: %s", order_id, exc)
-        elif service_type == "locket":
-            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order_dict.get("username", "")).lstrip("@")) or "VIP"
-            order_dict["status"] = "PAID"
-            order_dict["partner_status"] = "SUCCESS"
-            order_dict["gold_status"] = "ACTIVE"
-            order_dict["dns_link"] = f"/download-config?u={clean_u}&order_id={order_id}"
-            order_dict["module_link"] = LOCKET_SHADOW_MODULE_URL
-            try:
-                db_l = models.SessionLocal()
-                try:
-                    o_row = db_l.query(models.Order).filter_by(order_id=order_id).first()
-                    if o_row:
-                        o_row.partner_status = "SUCCESS"
-                        db_l.commit()
-                finally:
-                    db_l.close()
-            except Exception:
-                pass
-        elif service_type == "premium":
-            order_dict["status"] = "PAID"
-            try:
-                send_telegram_msg(
-                    f"🎟️ <b>[ĐƠN PREMIUM THANH TOÁN BẰNG VOUCHER #{order_id}]</b>\n"
-                    f"• Gói: <b>{order_dict.get('package_name')}</b>\n"
-                    f"• Tài khoản: <code>{order_dict.get('target')}</code>\n"
-                    f"• Zalo: <code>{order_dict.get('zalo') or 'N/A'}</code>\n"
-                    f"• Voucher: <code>{order_dict.get('voucher_code')}</code> (-{format_currency_vnd(order_dict.get('voucher_discount') or 0)})"
-                )
-            except Exception:
-                pass
+                fresh = db_sync.get(models.Order, str(order_id).strip().upper())
+                if fresh is not None:
+                    fresh_dict = fresh.to_dict()
+                    for k in (
+                        "status", "partner_status", "partner_order_id", "dns_link", "module_link",
+                        "uid", "completed_at", "is_dispatched", "provider_pushed", "fulfilled_at",
+                        "error_msg", "note",
+                    ):
+                        if fresh_dict.get(k) is not None:
+                            order_dict[k] = fresh_dict[k]
+                    if service_type == "locket" and fresh.status == "COMPLETED":
+                        order_dict["gold_status"] = "ACTIVE"
+                        order_dict["show_locket_vip_config"] = bool(models.is_locket_vip_order(fresh_dict))
+                elif f_res.get("status"):
+                    order_dict["status"] = f_res["status"]
+                    if f_res.get("error"):
+                        order_dict["error_msg"] = f_res["error"]
+            finally:
+                db_sync.close()
 
         try:
             all_orders = load_orders()
@@ -5271,8 +5279,10 @@ def handle_admin_check_web():
             f"• Các đơn đều đang được xử lý hoặc chưa có đơn nào mới hoàn thành."
         )
 
-@app.route("/api/telegram/webhook", methods=["POST"])
+@app.route("/api/telegram/webhook", methods=["GET", "POST"])
 def telegram_webhook():
+    if request.method == "GET":
+        return jsonify({"ok": True, "status": "Telegram Webhook endpoint ready (POST)"}), 200
     cfg = load_config()
     tg = cfg.get("telegram", {})
     update = request.get_json(silent=True) or {}

@@ -1175,30 +1175,17 @@ def manual_match_transaction_core(trans_id: str, order_id: str) -> tuple[dict, i
                     ))
                 db.commit()
 
-                fulfilled_ids = []
-                for ch in batch_children:
-                    models.mark_gift_ready_by_order(db, ch.order_id)
-                    ch_dict = ch.to_dict()
-                    if models.is_gift_order(db, ch):
-                        ch.partner_status = "GIFT_READY"
-                        db.commit()
-                    else:
-                        ch_stype = str(ch.service_type or "").strip().lower()
-                        if ch_stype in ("chungsuc", "hotlike") or str(ch.order_id).startswith(("CS", "HL")):
-                            autonhanh_process_order(ch_dict, force=True)
-                        elif ch_stype == "locket" or str(ch.order_id).startswith("LK"):
-                            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(ch.username or "").lstrip("@")) or "VIP"
-                            pkg_type = str(ch.package_type or ch.package_id or "").strip().lower()
-                            ch.status = "COMPLETED"
-                            ch.partner_status = "SUCCESS"
-                            if pkg_type != "no_dns":
-                                ch.dns_link = f"/download-config?u={clean_u}&order_id={ch.order_id}"
-                                ch.module_link = LOCKET_SHADOW_MODULE_URL
-                            ch.completed_at = models.now_gmt7()
-                            db.commit()
-                        elif ch_stype == "mxh" or str(ch.order_id).startswith("TT"):
-                            tangtim_process_order(ch_dict)
-                    fulfilled_ids.append(ch.order_id)
+                from services.fulfillment import fulfill_cart_batch
+                fulfill_cart_batch(
+                    s_order_id,
+                    force=True,
+                    resolve_uid_remote=True,
+                    autonhanh_fn=autonhanh_process_order,
+                    tangtim_fn=tangtim_process_order,
+                    notify_fail=True,
+                )
+                db.expire_all()
+                fulfilled_ids = [ch.order_id for ch in batch_children]
 
                 try:
                     notify_payment_success({

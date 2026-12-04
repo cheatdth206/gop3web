@@ -1,0 +1,766 @@
+"""
+Unified, Serverless-safe, strictly idempotent Order & Cart Batch Fulfillment Engine.
+
+- ZERO detached `threading.Thread(..., daemon=True).start()` after HTTP return.
+- Multi-item cart batches fan out via `concurrent.futures.ThreadPoolExecutor(max_workers=3)`
+  and ALWAYS `.result(timeout=...)` + commit final DB states before returning HTTP response.
+- Multiple Locket items targeting the same username/UID run sequentially with shared UID cache.
+- Strict idempotency locks (`is_dispatched` / `provider_pushed` / `partner_order_id` / `fulfilled_at`)
+  guarantee external paid partner APIs (AutoNhanh, TangTim) are NEVER double-dispatched.
+"""
+
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+import json
+import logging
+import os
+import re
+import threading
+
+import models
+from utils import clean_locket_username, format_currency_vnd, now_gmt7
+
+logger = logging.getLogger("fulfillment_service")
+
+LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule"
+
+_ORDER_LOCKS_GUARD = threading.Lock()
+_ORDER_LOCKS: dict[str, threading.Lock] = {}
+
+_LOCKET_USER_LOCKS_GUARD = threading.Lock()
+_LOCKET_USER_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _get_order_lock(order_id: str) -> threading.Lock:
+    key = str(order_id or "").strip().upper()
+    with _ORDER_LOCKS_GUARD:
+        lk = _ORDER_LOCKS.get(key)
+        if lk is None:
+            if len(_ORDER_LOCKS) > 2000:
+                _ORDER_LOCKS.clear()
+            lk = threading.Lock()
+            _ORDER_LOCKS[key] = lk
+        return lk
+
+
+def _get_locket_user_lock(username_key: str) -> threading.Lock:
+    key = str(username_key or "").strip().lower() or "_default"
+    with _LOCKET_USER_LOCKS_GUARD:
+        lk = _LOCKET_USER_LOCKS.get(key)
+        if lk is None:
+            if len(_LOCKET_USER_LOCKS) > 1000:
+                _LOCKET_USER_LOCKS.clear()
+            lk = threading.Lock()
+            _LOCKET_USER_LOCKS[key] = lk
+        return lk
+
+
+def _is_locket_keep_gold(order_obj) -> bool:
+    pkg_type = str(getattr(order_obj, "package_type", "") or getattr(order_obj, "package_id", "") or "").strip().lower()
+    pkg_name = str(getattr(order_obj, "package_name", "") or "").strip().lower()
+    if pkg_type == "no_dns" or "không giữ gold" in pkg_name or "khong giu gold" in pkg_name or "no_dns" in pkg_name:
+        return False
+    return (
+        pkg_type == "with_dns"
+        or "giữ gold" in pkg_name
+        or "giu gold" in pkg_name
+        or "vĩnh viễn" in pkg_name
+        or "vinh vien" in pkg_name
+        or "with_dns" in pkg_name
+        or pkg_type == ""
+    )
+
+
+def _resolve_locket_uid_safe(clean_u: str, uid_cache: dict | None = None, allow_remote: bool = True) -> str | None:
+    """Resolve Locket username -> UID safely with cache reuse; NEVER calls RevenueCat."""
+    if not clean_u or clean_u.upper() in ("VIP", "GIFT_PENDING"):
+        return None
+    if re.fullmatch(r"[A-Za-z0-9_-]{28}", clean_u):
+        return clean_u
+
+    cache_key = clean_u.lower()
+    if isinstance(uid_cache, dict) and cache_key in uid_cache:
+        return uid_cache[cache_key]
+
+    try:
+        from locket_api import get_cached_profile
+        cached = get_cached_profile(clean_u)
+        if isinstance(cached, dict) and cached.get("uid"):
+            uid_val = str(cached["uid"]).strip()
+            if isinstance(uid_cache, dict):
+                uid_cache[cache_key] = uid_val
+            return uid_val
+    except Exception:
+        pass
+
+    if not allow_remote:
+        return None
+
+    try:
+        from locket_api import LocketAPI
+        uid_val = LocketAPI().resolve_uid(clean_u)
+        if uid_val:
+            uid_str = str(uid_val).strip()
+            if isinstance(uid_cache, dict):
+                uid_cache[cache_key] = uid_str
+            return uid_str
+    except Exception as exc:
+        logger.debug("[Locket UID resolve fallback] @%s: %s", clean_u, exc)
+    return None
+
+
+def _send_fulfillment_failure_alert(order_obj, error_msg: str):
+    """Notify Admin Telegram once with actionable Retry button when fulfillment fails."""
+    try:
+        if order_obj.get_extra("fail_alert_sent"):
+            return
+        from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
+        kb = None
+        try:
+            from services.telegram_admin_bot import build_order_alert_keyboard
+            kb = build_order_alert_keyboard(order_obj.order_id, order_obj.service_type, status="FAILED")
+        except Exception:
+            kb = None
+        target = order_obj.uid or order_obj.username or order_obj.code or order_obj.link or order_obj.target or "N/A"
+        batch_line = f"• Lô giỏ hàng: <code>{order_obj.batch_code}</code>\n" if getattr(order_obj, "batch_code", None) else ""
+        msg = (
+            f"🚨 <b>[LỖI ĐẨY ĐƠN TỰ ĐỘNG: #{order_obj.order_id}]</b>\n"
+            f"{batch_line}"
+            f"• Dịch vụ: <b>{order_obj.package_name or order_obj.service_type}</b>\n"
+            f"• Mục tiêu: <code>{target}</code>\n"
+            f"• Lý do: <code>{str(error_msg)[:300]}</code>\n"
+            f"👉 Bấm <b>Đẩy lại</b> hoặc xử lý trong Admin."
+        )
+        _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=kb)
+        order_obj.set_extra("fail_alert_sent", True)
+    except Exception as exc:
+        logger.warning("[Fulfillment failure alert error] #%s: %s", getattr(order_obj, "order_id", "?"), exc)
+
+
+def _extract_partner_order_id(res) -> str | None:
+    if res is None:
+        return None
+    if isinstance(res, dict):
+        for k in ("id", "order_id", "order", "batch_id", "external_order_id"):
+            val = res.get(k)
+            if val:
+                return str(val).strip()
+        return None
+    if isinstance(res, (int, str)):
+        s = str(res).strip()
+        if s and len(s) <= 64 and " " not in s:
+            return s
+    return None
+
+
+def _is_gift_order_pending(db, order_obj) -> bool:
+    if hasattr(models, "mark_gift_ready_by_order"):
+        try:
+            models.mark_gift_ready_by_order(db, order_obj.order_id)
+        except Exception:
+            pass
+    if hasattr(models, "is_gift_order") and models.is_gift_order(db, order_obj):
+        return True
+    for attr in ("target", "code", "username", "link", "uid"):
+        if str(getattr(order_obj, attr, "") or "").strip().upper() == "GIFT_PENDING":
+            return True
+    return False
+
+
+def order_needs_rescue(order_obj, db=None) -> bool:
+    """Return True strictly when a paid/processing order has NOT yet been fulfilled/dispatched."""
+    if not order_obj:
+        return False
+    status = str(getattr(order_obj, "status", "") or "").strip().upper()
+    if status not in ("PAID", "PROCESSING"):
+        return False
+
+    if db is not None and _is_gift_order_pending(db, order_obj):
+        return False
+    for attr in ("target", "code", "username", "link", "uid"):
+        if str(getattr(order_obj, attr, "") or "").strip().upper() == "GIFT_PENDING":
+            return False
+
+    pstat = str(getattr(order_obj, "partner_status", "") or "").strip().upper()
+    if pstat == "GIFT_READY":
+        return False
+
+    oid = str(getattr(order_obj, "order_id", "") or "").strip().upper()
+    stype = str(getattr(order_obj, "service_type", "") or "").strip().lower()
+
+    if stype == "locket" or oid.startswith("LK"):
+        # Any PAID/PROCESSING Locket order not yet COMPLETED must be completed immediately
+        return status != "COMPLETED"
+
+    if stype == "premium" or oid.startswith("PR"):
+        # Premium requires manual admin delivery; only rescue if never marked dispatched/waiting delivery
+        return not (
+            order_obj.get_extra("is_dispatched")
+            or order_obj.get_extra("provider_pushed")
+            or pstat in ("WAITING_DELIVERY", "SUCCESS", "COMPLETED")
+        )
+
+    # Hotlike / Chung Sức / MXH: ONLY rescue if NOT already dispatched to Web Mẹ
+    if getattr(order_obj, "partner_order_id", None):
+        return False
+    if order_obj.get_extra("is_dispatched") or order_obj.get_extra("provider_pushed") or order_obj.get_extra("fulfilled_at"):
+        return False
+    if pstat in ("DISPATCHING", "PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "MANUAL_REVIEW", "GIFT_READY"):
+        return False
+    return True
+
+
+def fulfill_single_order(
+    order_id: str,
+    *,
+    force: bool = False,
+    resolve_uid_remote: bool = True,
+    uid_cache: dict | None = None,
+    autonhanh_fn=None,
+    tangtim_fn=None,
+    notify_fail: bool = True,
+) -> dict:
+    """
+    Synchronously fulfill ONE paid order with strict per-order idempotency locking.
+    Guaranteed to persist final status (`COMPLETED` / `PROCESSING` / `PAID` / `FAILED`) into DB
+    before returning. Never spawns detached background threads.
+    """
+    oid = str(order_id or "").strip().upper()
+    if not oid:
+        return {"ok": False, "order_id": oid, "status": "FAILED", "error": "Thiếu mã đơn hàng."}
+
+    lock = _get_order_lock(oid)
+    with lock:
+        db = models.SessionLocal()
+        try:
+            order = db.get(models.Order, oid)
+            if not order:
+                return {"ok": False, "order_id": oid, "status": "NOT_FOUND", "error": "Không tìm thấy đơn hàng."}
+
+            cur_status = str(order.status or "").strip().upper()
+            cur_pstat = str(order.partner_status or "").strip().upper()
+            stype = str(order.service_type or "").strip().lower()
+            if not stype:
+                if oid.startswith("LK"):
+                    stype = "locket"
+                elif oid.startswith("HL"):
+                    stype = "hotlike"
+                elif oid.startswith("CS"):
+                    stype = "chungsuc"
+                elif oid.startswith("TT"):
+                    stype = "mxh"
+                elif oid.startswith("PR"):
+                    stype = "premium"
+
+            # Gift orders wait for recipient claim before fulfillment
+            if _is_gift_order_pending(db, order):
+                if cur_pstat != "GIFT_READY":
+                    order.partner_status = "GIFT_READY"
+                    db.commit()
+                return {
+                    "ok": True,
+                    "skipped": True,
+                    "order_id": oid,
+                    "status": order.status,
+                    "partner_status": "GIFT_READY",
+                }
+
+            # ---- 1. LOCKET GOLD ----
+            if stype == "locket" or oid.startswith("LK"):
+                keep_gold = _is_locket_keep_gold(order)
+                already_done = (
+                    not force
+                    and cur_status == "COMPLETED"
+                    and cur_pstat == "SUCCESS"
+                    and (not keep_gold or (bool(order.dns_link) and bool(order.module_link)))
+                )
+                if already_done:
+                    return {
+                        "ok": True,
+                        "skipped": True,
+                        "order_id": oid,
+                        "status": "COMPLETED",
+                        "partner_status": "SUCCESS",
+                        "uid": order.uid,
+                    }
+
+                raw_user = str(order.username or order.target or "").strip()
+                clean_u = clean_locket_username(raw_user) or re.sub(r"[^A-Za-z0-9_.-]", "", raw_user.lstrip("@")) or "VIP"
+
+                user_lock = _get_locket_user_lock(clean_u)
+                with user_lock:
+                    resolved_uid = str(order.uid or "").strip() or None
+                    if not resolved_uid:
+                        resolved_uid = _resolve_locket_uid_safe(
+                            clean_u,
+                            uid_cache=uid_cache,
+                            allow_remote=resolve_uid_remote,
+                        )
+                    elif isinstance(uid_cache, dict) and clean_u:
+                        uid_cache[clean_u.lower()] = resolved_uid
+
+                    now_dt = now_gmt7()
+                    if resolved_uid and not order.uid:
+                        order.uid = resolved_uid
+                    if not order.username and clean_u != "VIP":
+                        order.username = clean_u
+                    if not order.target and clean_u != "VIP":
+                        order.target = clean_u
+
+                    order.status = "COMPLETED"
+                    order.partner_status = "SUCCESS"
+                    order.completed_at = order.completed_at or now_dt
+                    if keep_gold:
+                        order.dns_link = f"/download-config?u={clean_u}&order_id={oid}"
+                        order.module_link = LOCKET_SHADOW_MODULE_URL
+                    else:
+                        order.dns_link = None
+                        order.module_link = None
+
+                    order.set_extra("gold_status", "ACTIVE")
+                    order.set_extra("show_locket_vip_config", bool(keep_gold))
+                    order.set_extra("is_dispatched", True)
+                    order.set_extra("provider_pushed", True)
+                    order.set_extra("fulfilled_at", now_dt.isoformat())
+                    order.set_extra("error_msg", None)
+                    order.set_extra("note", None)
+                    db.commit()
+
+                    return {
+                        "ok": True,
+                        "skipped": False,
+                        "order_id": oid,
+                        "status": "COMPLETED",
+                        "partner_status": "SUCCESS",
+                        "uid": order.uid,
+                    }
+
+            # ---- 2. PREMIUM (Manual Admin Delivery) ----
+            if stype == "premium" or oid.startswith("PR"):
+                if not force and (order.get_extra("is_dispatched") or cur_status in ("COMPLETED", "DONE")):
+                    return {
+                        "ok": True,
+                        "skipped": True,
+                        "order_id": oid,
+                        "status": order.status,
+                        "partner_status": order.partner_status,
+                    }
+                now_dt = now_gmt7()
+                order.partner_status = "WAITING_DELIVERY"
+                order.set_extra("is_dispatched", True)
+                order.set_extra("provider_pushed", True)
+                order.set_extra("fulfilled_at", now_dt.isoformat())
+                db.commit()
+                try:
+                    from services.telegram_bot import send_telegram_msg
+                    v_code = order.get_extra("voucher_code")
+                    v_note = (
+                        f"• Voucher: <code>{v_code}</code> (-{format_currency_vnd(int(order.get_extra('voucher_discount') or 0))})\n"
+                        if v_code
+                        else ""
+                    )
+                    send_telegram_msg(
+                        f"👑 <b>[ĐƠN PREMIUM CHỜ BÀN GIAO: #{oid}]</b>\n"
+                        f"• Gói: <b>{order.package_name}</b>\n"
+                        f"• Tài khoản: <code>{order.target or 'N/A'}</code>\n"
+                        f"• Zalo: <code>{order.zalo or 'N/A'}</code>\n"
+                        f"{v_note}"
+                        f"👉 Admin bàn giao tài khoản trong trang Quản Trị."
+                    )
+                except Exception:
+                    pass
+                return {
+                    "ok": True,
+                    "skipped": False,
+                    "order_id": oid,
+                    "status": order.status,
+                    "partner_status": "WAITING_DELIVERY",
+                }
+
+            # ---- 3. EXTERNAL PAID APIs (HOTLIKE / CHUNG SỨC / MXH) ----
+            already_dispatched = (
+                not force
+                and (
+                    bool(order.partner_order_id)
+                    or bool(order.get_extra("is_dispatched"))
+                    or bool(order.get_extra("provider_pushed"))
+                    or bool(order.get_extra("fulfilled_at"))
+                    or cur_pstat in ("DISPATCHING", "PROCESSING", "RUNNING", "SUCCESS")
+                    or cur_status in ("COMPLETED", "DONE", "EXPIRED", "CANCELED", "CANCELLED")
+                )
+            )
+            if already_dispatched:
+                return {
+                    "ok": True,
+                    "skipped": True,
+                    "order_id": oid,
+                    "status": order.status,
+                    "partner_status": order.partner_status,
+                }
+
+            # Atomic pre-dispatch claim BEFORE hitting external mother-site API
+            order.partner_status = "DISPATCHING"
+            order.set_extra("dispatch_started_at", now_gmt7().isoformat())
+            order.set_extra("error_msg", None)
+            db.commit()
+
+            order_payload = order.to_dict()
+            ok = False
+            res_or_err = None
+            try:
+                if stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL")):
+                    fn = autonhanh_fn
+                    if fn is None:
+                        from services.partners import autonhanh_process_order as fn
+                    try:
+                        ok, res_or_err = fn(order_payload, force=force)
+                    except TypeError:
+                        ok, res_or_err = fn(order_payload)
+                elif stype == "mxh" or oid.startswith("TT"):
+                    fn = tangtim_fn
+                    if fn is None:
+                        from services.partners import tangtim_process_order as fn
+                    ok, res_or_err = fn(order_payload)
+                else:
+                    ok, res_or_err = False, f"Loại dịch vụ không được hỗ trợ tự động: {stype}"
+            except Exception as exc:
+                ok = False
+                res_or_err = str(exc)
+
+            # Reload fresh state (partner function may have updated order in its own DB session)
+            db.expire_all()
+            fresh = db.get(models.Order, oid)
+            if not fresh:
+                return {"ok": bool(ok), "order_id": oid, "status": "UNKNOWN", "error": None if ok else str(res_or_err)}
+
+            if ok:
+                now_dt = now_gmt7()
+                ext_id = _extract_partner_order_id(res_or_err)
+                if ext_id and not fresh.partner_order_id:
+                    fresh.partner_order_id = ext_id
+                if str(fresh.partner_status or "").upper() in ("", "WAITING", "DISPATCHING"):
+                    fresh.partner_status = "PROCESSING"
+                fresh.set_extra("is_dispatched", True)
+                fresh.set_extra("provider_pushed", True)
+                fresh.set_extra("fulfilled_at", now_dt.isoformat())
+                fresh.set_extra("error_msg", None)
+                fresh.set_extra("note", None)
+                db.commit()
+                return {
+                    "ok": True,
+                    "skipped": False,
+                    "order_id": oid,
+                    "status": fresh.status,
+                    "partner_status": fresh.partner_status,
+                    "partner_order_id": fresh.partner_order_id,
+                }
+
+            # Failure path: never leave spinning in PROCESSING/PAID forever
+            err_text = str(res_or_err or "Đối tác từ chối đơn hoặc lỗi kết nối.").strip()[:500]
+            fresh.status = "FAILED"
+            fresh.partner_status = "FAILED"
+            fresh.cancel_reason = err_text
+            fresh.set_extra("error_msg", err_text)
+            fresh.set_extra("note", err_text)
+            fresh.set_extra("is_dispatched", False)
+            fresh.set_extra("provider_pushed", False)
+            if notify_fail:
+                _send_fulfillment_failure_alert(fresh, err_text)
+            db.commit()
+            return {
+                "ok": False,
+                "skipped": False,
+                "order_id": oid,
+                "status": "FAILED",
+                "partner_status": "FAILED",
+                "error": err_text,
+            }
+        finally:
+            db.close()
+
+
+def compute_batch_aggregate_status(batch_orders) -> str:
+    if not batch_orders:
+        return "PENDING"
+    statuses = [str(getattr(o, "status", "") or "PENDING").strip().upper() for o in batch_orders]
+    if all(st in ("COMPLETED", "DONE") for st in statuses):
+        return "COMPLETED"
+    if all(st == "EXPIRED" for st in statuses):
+        return "EXPIRED"
+    if all(st in ("FAILED", "MANUAL_REVIEW") for st in statuses):
+        return "FAILED"
+    if any(st == "PROCESSING" for st in statuses):
+        return "PROCESSING"
+    if any(st == "PAID" for st in statuses):
+        return "PAID"
+    if any(st in ("FAILED", "MANUAL_REVIEW") for st in statuses):
+        return "FAILED"
+    if any(st in ("COMPLETED", "DONE") for st in statuses):
+        return "COMPLETED"
+    return "PENDING"
+
+
+def sync_cart_batch_status(db, batch_code: str) -> str:
+    """Recompute and persist aggregate CartBatch.status + items_json from child Orders."""
+    bcode = str(batch_code or "").strip().upper()
+    if not bcode:
+        return "PENDING"
+    own_db = db is None
+    sess = models.SessionLocal() if own_db else db
+    try:
+        from sqlalchemy import or_
+        if hasattr(models.Order, "batch_code"):
+            children = (
+                sess.query(models.Order)
+                .filter(or_(models.Order.batch_code == bcode, models.Order.order_id.like(f"{bcode}-%")))
+                .order_by(models.Order.order_id.asc())
+                .all()
+            )
+        else:
+            children = (
+                sess.query(models.Order)
+                .filter(models.Order.order_id.like(f"{bcode}-%"))
+                .order_by(models.Order.order_id.asc())
+                .all()
+            )
+        if not children:
+            return "PENDING"
+
+        agg = compute_batch_aggregate_status(children)
+        if hasattr(models, "CartBatch"):
+            cb = sess.get(models.CartBatch, bcode)
+            if cb is not None:
+                cb.status = agg
+                if agg in ("PAID", "PROCESSING", "COMPLETED") and not cb.paid_at:
+                    cb.paid_at = next((c.paid_at for c in children if c.paid_at), None) or now_gmt7()
+                summary = []
+                for c in children:
+                    item_amt = int(c.get_extra("item_amount") or 0) or (
+                        int(c.amount or 0) + int(c.get_extra("voucher_discount") or 0)
+                    )
+                    summary.append({
+                        "order_id": c.order_id,
+                        "service_type": c.service_type,
+                        "package_name": c.package_name,
+                        "amount": int(c.amount or 0),
+                        "item_amount": item_amt,
+                        "item_amount_formatted": format_currency_vnd(item_amt),
+                        "status": c.status,
+                        "partner_status": c.partner_status,
+                        "target": c.uid or c.username or c.code or c.link or c.target or "",
+                        "error_msg": c.get_extra("error_msg") or c.cancel_reason,
+                    })
+                cb.items_json = json.dumps(summary, ensure_ascii=False)
+                sess.commit()
+        return agg
+    finally:
+        if own_db:
+            sess.close()
+
+
+def fulfill_cart_batch(
+    batch_code: str,
+    *,
+    force: bool = False,
+    resolve_uid_remote: bool = True,
+    autonhanh_fn=None,
+    tangtim_fn=None,
+    notify_fail: bool = True,
+    max_workers: int = 3,
+    per_item_timeout: float = 18.0,
+) -> dict:
+    """
+    Execute all child orders in a CARTxxxxxx batch synchronously before HTTP return.
+    - Locket items sharing the same username/UID run sequentially in one lane with shared UID cache.
+    - Independent lanes execute concurrently via ThreadPoolExecutor(max_workers=3) and wait via .result(timeout=...).
+    - Always updates CartBatch aggregate status in DB before returning.
+    """
+    bcode = str(batch_code or "").strip().upper()
+    if not bcode:
+        return {"ok": False, "batch_code": bcode, "status": "PENDING", "results": [], "failed_ids": []}
+
+    db = models.SessionLocal()
+    try:
+        from sqlalchemy import or_
+        if hasattr(models.Order, "batch_code"):
+            children = (
+                db.query(models.Order)
+                .filter(or_(models.Order.batch_code == bcode, models.Order.order_id.like(f"{bcode}-%")))
+                .order_by(models.Order.order_id.asc())
+                .all()
+            )
+        else:
+            children = (
+                db.query(models.Order)
+                .filter(models.Order.order_id.like(f"{bcode}-%"))
+                .order_by(models.Order.order_id.asc())
+                .all()
+            )
+        child_specs = [
+            (
+                c.order_id,
+                str(c.service_type or "").strip().lower(),
+                clean_locket_username(c.username or c.target or "").lower()
+                if str(c.service_type or "").strip().lower() == "locket"
+                else "",
+            )
+            for c in children
+        ]
+    finally:
+        db.close()
+
+    if not child_specs:
+        return {"ok": False, "batch_code": bcode, "status": "NOT_FOUND", "results": [], "failed_ids": []}
+
+    # Group same-username Locket items into one sequential lane so they never collide on Locket API
+    lanes: list[list[str]] = []
+    locket_lanes: dict[str, list[str]] = {}
+    for oid, stype, locket_u in child_specs:
+        if stype == "locket" and locket_u:
+            if locket_u not in locket_lanes:
+                lane: list[str] = []
+                locket_lanes[locket_u] = lane
+                lanes.append(lane)
+            locket_lanes[locket_u].append(oid)
+        else:
+            lanes.append([oid])
+
+    shared_uid_cache: dict[str, str] = {}
+
+    def _run_lane(oid_list: list[str]) -> list[dict]:
+        lane_out = []
+        for child_oid in oid_list:
+            lane_out.append(
+                fulfill_single_order(
+                    child_oid,
+                    force=force,
+                    resolve_uid_remote=resolve_uid_remote,
+                    uid_cache=shared_uid_cache,
+                    autonhanh_fn=autonhanh_fn,
+                    tangtim_fn=tangtim_fn,
+                    notify_fail=notify_fail,
+                )
+            )
+        return lane_out
+
+    results: list[dict] = []
+    if len(lanes) <= 1:
+        for lane in lanes:
+            results.extend(_run_lane(lane))
+    else:
+        workers = max(1, min(int(max_workers or 3), len(lanes)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            future_map = [(lane, pool.submit(_run_lane, lane)) for lane in lanes]
+            for lane, fut in future_map:
+                try:
+                    results.extend(fut.result(timeout=per_item_timeout * max(1, len(lane))))
+                except FuturesTimeoutError:
+                    timeout_msg = "Hết thời gian chờ đối tác — hệ thống đã ghi nhận để Admin kiểm tra & đẩy lại."
+                    db_to = models.SessionLocal()
+                    try:
+                        for child_oid in lane:
+                            ch = db_to.get(models.Order, child_oid)
+                            if ch and str(ch.status or "").upper() in ("PAID", "PROCESSING") and not ch.partner_order_id:
+                                ch.status = "MANUAL_REVIEW"
+                                ch.partner_status = "MANUAL_REVIEW"
+                                ch.cancel_reason = timeout_msg
+                                ch.set_extra("error_msg", timeout_msg)
+                                ch.set_extra("note", timeout_msg)
+                                ch.set_extra("is_dispatched", False)
+                                if notify_fail:
+                                    _send_fulfillment_failure_alert(ch, timeout_msg)
+                            results.append({
+                                "ok": False,
+                                "order_id": child_oid,
+                                "status": "MANUAL_REVIEW",
+                                "error": timeout_msg,
+                            })
+                        db_to.commit()
+                    finally:
+                        db_to.close()
+                except Exception as exc:
+                    for child_oid in lane:
+                        results.append({
+                            "ok": False,
+                            "order_id": child_oid,
+                            "status": "FAILED",
+                            "error": str(exc),
+                        })
+
+    agg_status = sync_cart_batch_status(None, bcode)
+    try:
+        import app as _app_mod
+        if hasattr(_app_mod, "invalidate_runtime_caches"):
+            _app_mod.invalidate_runtime_caches()
+    except Exception:
+        pass
+
+    failed_ids = [r["order_id"] for r in results if not r.get("ok")]
+    return {
+        "ok": len(failed_ids) == 0,
+        "batch_code": bcode,
+        "status": agg_status,
+        "results": results,
+        "failed_ids": failed_ids,
+    }
+
+
+def rescue_stuck_batch_if_needed(db, batch_code: str, *, resolve_uid_remote: bool = True) -> bool:
+    """
+    Idempotent Auto-Rescue for CARTxxxxxx batches stuck in PAID/PROCESSING (e.g. #CARTCDA8E1).
+    Returns True if any rescue or status sync action was executed.
+    """
+    bcode = str(batch_code or "").strip().upper()
+    if not bcode:
+        return False
+
+    own_db = db is None
+    sess = models.SessionLocal() if own_db else db
+    try:
+        from sqlalchemy import or_
+        if hasattr(models.Order, "batch_code"):
+            children = (
+                sess.query(models.Order)
+                .filter(or_(models.Order.batch_code == bcode, models.Order.order_id.like(f"{bcode}-%")))
+                .order_by(models.Order.order_id.asc())
+                .all()
+            )
+        else:
+            children = (
+                sess.query(models.Order)
+                .filter(models.Order.order_id.like(f"{bcode}-%"))
+                .order_by(models.Order.order_id.asc())
+                .all()
+            )
+        if not children:
+            return False
+
+        needs_fulfill = any(order_needs_rescue(ch, db=sess) for ch in children)
+        if needs_fulfill:
+            fulfill_cart_batch(bcode, force=False, resolve_uid_remote=resolve_uid_remote)
+            sess.expire_all()
+            return True
+
+        # Even if children are already completed, keep CartBatch.status in sync
+        if hasattr(models, "CartBatch"):
+            cb = sess.get(models.CartBatch, bcode)
+            expected_agg = compute_batch_aggregate_status(children)
+            if cb is not None and str(cb.status or "").upper() != expected_agg:
+                sync_cart_batch_status(sess, bcode)
+                return True
+        return False
+    finally:
+        if own_db:
+            sess.close()
+
+
+def rescue_stuck_order_if_needed(db, order_obj, *, resolve_uid_remote: bool = True) -> bool:
+    """Idempotent Auto-Rescue for a single paid order stuck in PAID/PROCESSING without fulfillment."""
+    if not order_obj or not order_needs_rescue(order_obj, db=db):
+        return False
+    fulfill_single_order(order_obj.order_id, force=False, resolve_uid_remote=resolve_uid_remote)
+    if db is not None:
+        db.expire_all()
+    bcode = getattr(order_obj, "batch_code", None) or order_obj.get_extra("batch_code")
+    if bcode:
+        sync_cart_batch_status(db, bcode)
+    return True

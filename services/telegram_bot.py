@@ -433,7 +433,12 @@ def get_allowed_telegram_admin_ids(cfg=None) -> set:
 
     if isinstance(cfg, dict):
         tg_block = cfg.get("telegram") if isinstance(cfg.get("telegram"), dict) else {}
-        for raw_val in (tg_block.get("chat_id"), cfg.get("telegram_chat_id")):
+        for raw_val in (
+            tg_block.get("chat_id"),
+            tg_block.get("tgChatId"),
+            cfg.get("telegram_chat_id"),
+            cfg.get("tgChatId"),
+        ):
             if raw_val:
                 for part in str(raw_val).split(","):
                     s = part.strip()

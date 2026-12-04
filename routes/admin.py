@@ -1,16 +1,20 @@
 import os
-
+import base64
+import hashlib
 import hmac
 import io
 import csv
+import json
 import math
+import secrets
 import time
+import urllib.parse
 from copy import deepcopy
 from datetime import datetime, timedelta
 
 from functools import wraps
 
-from flask import Blueprint, request, jsonify, session, Response, render_template, redirect
+from flask import Blueprint, current_app, request, jsonify, session, Response, render_template, redirect
 
 from config_manager import config_manager
 
@@ -24,13 +28,242 @@ admin_bp = Blueprint("admin_bp", __name__)
 
 
 ADMIN_SESSION_TTL = 8 * 60 * 60
+ADMIN_TOKEN_MAX_TTL = 8 * 60 * 60
+TELEGRAM_INITDATA_MAX_AGE = 24 * 60 * 60
+
+
+def _b64url_encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _b64url_decode(val: str) -> bytes:
+    padding = "=" * (-len(val) % 4)
+    return base64.urlsafe_b64decode((val + padding).encode("ascii"))
+
+
+def _get_admin_token_secret() -> bytes:
+    """Derive HMAC signing key strictly from app.secret_key (deterministic across Vercel containers)."""
+    secret_str = ""
+    try:
+        secret_str = str(current_app.secret_key or "")
+    except RuntimeError:
+        secret_str = ""
+    if not secret_str:
+        secret_str = (os.getenv("SECRET_KEY") or os.getenv("FLASK_SECRET_KEY") or "").strip()
+    if not secret_str:
+        seed = (
+            os.getenv("TELEGRAM_BOT_TOKEN")
+            or os.getenv("DATABASE_URL")
+            or os.getenv("ADMIN_PASSWORD")
+            or "dth_fallback_const"
+        )
+        secret_str = hashlib.sha256(f"dth_session_v1:{seed}".encode("utf-8")).hexdigest()
+    return hmac.new(secret_str.encode("utf-8"), b"dth_admin_token_v1", hashlib.sha256).digest()
+
+
+def issue_admin_auth_token(ttl: int = ADMIN_SESSION_TTL, tg_id=None) -> str:
+    """Issue a signed HMAC-SHA256 admin session token valid for up to 8 hours (28800s)."""
+    try:
+        effective_ttl = int(ttl)
+    except (TypeError, ValueError):
+        effective_ttl = ADMIN_SESSION_TTL
+    effective_ttl = max(1, min(effective_ttl, ADMIN_TOKEN_MAX_TTL))
+
+    now_ts = int(time.time())
+    payload = {
+        "v": 1,
+        "sub": "admin",
+        "iat": now_ts,
+        "exp": now_ts + effective_ttl,
+        "nonce": secrets.token_hex(8),
+    }
+    if tg_id is not None and str(tg_id).strip():
+        payload["tg_id"] = str(tg_id).strip()
+
+    payload_bytes = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    payload_b64 = _b64url_encode(payload_bytes)
+    sig_bytes = hmac.new(_get_admin_token_secret(), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    sig_b64 = _b64url_encode(sig_bytes)
+    return f"{payload_b64}.{sig_b64}"
+
+
+def verify_admin_auth_token(token, return_payload: bool = False):
+    """Verify HMAC-SHA256 signature via hmac.compare_digest and enforce strict <= 8h lifetime."""
+    invalid_ret = None if return_payload else False
+    if not isinstance(token, str):
+        return invalid_ret
+    raw = token.strip()
+    if not raw or len(raw) > 1024 or "." not in raw:
+        return invalid_ret
+    parts = raw.split(".")
+    if len(parts) != 2:
+        return invalid_ret
+    payload_b64, sig_b64 = parts
+    if not payload_b64 or not sig_b64:
+        return invalid_ret
+
+    try:
+        expected_sig_bytes = hmac.new(
+            _get_admin_token_secret(),
+            payload_b64.encode("ascii"),
+            hashlib.sha256,
+        ).digest()
+        expected_sig_b64 = _b64url_encode(expected_sig_bytes)
+        if not hmac.compare_digest(expected_sig_b64.encode("ascii"), sig_b64.encode("ascii")):
+            return invalid_ret
+
+        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+    except Exception:
+        return invalid_ret
+
+    if not isinstance(payload, dict):
+        return invalid_ret
+    if payload.get("v") != 1 or payload.get("sub") != "admin":
+        return invalid_ret
+
+    iat = payload.get("iat")
+    exp = payload.get("exp")
+    if not isinstance(iat, (int, float)) or not isinstance(exp, (int, float)):
+        return invalid_ret
+
+    now_ts = time.time()
+    if now_ts >= exp:
+        return invalid_ret
+    if iat > now_ts + 60:
+        return invalid_ret
+    lifetime = exp - iat
+    if lifetime <= 0 or lifetime > ADMIN_TOKEN_MAX_TTL:
+        return invalid_ret
+
+    return payload if return_payload else True
+
+
+def extract_admin_token_from_request() -> str:
+    """Extract admin token from X-Admin-Token header, Authorization: Bearer header, or ?at= query param."""
+    try:
+        hdr_tok = (request.headers.get("X-Admin-Token") or "").strip()
+        if hdr_tok:
+            return hdr_tok
+        auth_hdr = (request.headers.get("Authorization") or "").strip()
+        if auth_hdr.lower().startswith("bearer "):
+            bearer_tok = auth_hdr[7:].strip()
+            if bearer_tok:
+                return bearer_tok
+        query_tok = (request.args.get("at") or "").strip()
+        if query_tok:
+            return query_tok
+    except RuntimeError:
+        return ""
+    return ""
+
+
+def _establish_admin_session(tg_id=None) -> float:
+    """Establish Flask session cookie flags for Admin (8-hour TTL)."""
+    expires_at = time.time() + ADMIN_SESSION_TTL
+    session.clear()
+    session.permanent = True
+    session["is_admin"] = True
+    session["admin_logged_in"] = True
+    session["admin_expires_at"] = expires_at
+    if tg_id is not None and str(tg_id).strip():
+        session["admin_tg_id"] = str(tg_id).strip()
+    return expires_at
+
 
 def is_admin_authenticated():
-    expires_at = session.get("admin_expires_at")
-    if not session.get("is_admin") or not isinstance(expires_at, (int, float)) or time.time() >= expires_at:
+    """Accept valid Admin Flask session OR valid HMAC-SHA256 signed admin_token."""
+    now_ts = time.time()
+    has_session_flag = bool(session.get("is_admin") or session.get("admin_logged_in"))
+    if has_session_flag:
+        expires_at = session.get("admin_expires_at")
+        if isinstance(expires_at, (int, float)) and now_ts < expires_at:
+            return True
         session.clear()
-        return False
-    return True
+
+    token = extract_admin_token_from_request()
+    if token and verify_admin_auth_token(token):
+        return True
+    return False
+
+
+def verify_telegram_webapp_init_data(
+    init_data: str,
+    bot_token: str,
+    max_age_sec: int = TELEGRAM_INITDATA_MAX_AGE,
+):
+    """Validate Telegram Mini App WebApp initData per official Telegram HMAC-SHA256 spec.
+
+    Returns (ok: bool, data: dict | None, error_msg: str).
+    """
+    raw_init = str(init_data or "").strip()
+    token = str(bot_token or "").strip()
+    if not raw_init:
+        return False, None, "Thiếu dữ liệu initData từ Telegram Mini App."
+    if not token:
+        return False, None, "Chưa cấu hình TELEGRAM_BOT_TOKEN."
+
+    try:
+        pairs = urllib.parse.parse_qsl(raw_init, keep_blank_values=True, strict_parsing=False)
+    except Exception:
+        return False, None, "Định dạng initData không hợp lệ."
+
+    if not pairs:
+        return False, None, "Dữ liệu initData rỗng."
+
+    provided_hash = ""
+    check_pairs = []
+    parsed_map = {}
+    for k, v in pairs:
+        if k == "hash":
+            provided_hash = str(v or "").strip()
+        else:
+            check_pairs.append((k, v))
+            parsed_map[k] = v
+
+    if not provided_hash or len(provided_hash) != 64:
+        return False, None, "Thiếu hoặc sai định dạng chữ ký Telegram hash."
+
+    check_pairs.sort(key=lambda item: item[0])
+    data_check_string = "\n".join(f"{k}={v}" for k, v in check_pairs)
+
+    secret_key = hmac.new(b"WebAppData", token.encode("utf-8"), hashlib.sha256).digest()
+    calc_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    if not hmac.compare_digest(calc_hash.lower(), provided_hash.lower()):
+        return False, None, "Chữ ký Telegram Mini App không hợp lệ."
+
+    raw_auth_date = parsed_map.get("auth_date")
+    try:
+        auth_date = int(str(raw_auth_date or "").strip())
+    except (TypeError, ValueError):
+        return False, None, "Thiếu hoặc sai trường auth_date."
+
+    try:
+        effective_max_age = int(max_age_sec)
+    except (TypeError, ValueError):
+        effective_max_age = TELEGRAM_INITDATA_MAX_AGE
+    effective_max_age = max(1, min(effective_max_age, TELEGRAM_INITDATA_MAX_AGE))
+
+    now_ts = time.time()
+    if auth_date <= 0 or (now_ts - auth_date) > effective_max_age or auth_date > (now_ts + 300):
+        return False, None, "Phiên xác thực Telegram Mini App đã hết hạn, vui lòng mở lại Mini App."
+
+    raw_user = parsed_map.get("user")
+    if not raw_user:
+        return False, None, "Thiếu thông tin người dùng Telegram."
+    try:
+        user_obj = json.loads(raw_user)
+    except Exception:
+        return False, None, "Dữ liệu người dùng Telegram không hợp lệ."
+
+    if not isinstance(user_obj, dict) or user_obj.get("id") in (None, ""):
+        return False, None, "Không xác định được Telegram User ID."
+
+    user_id = str(user_obj.get("id")).strip()
+    if not user_id:
+        return False, None, "Không xác định được Telegram User ID."
+
+    return True, {"user": user_obj, "user_id": user_id, "auth_date": auth_date}, ""
 
 def get_admin_password():
     env_password = os.environ.get("ADMIN_PASSWORD")
@@ -70,29 +303,87 @@ def admin_required(f):
 
 
 @admin_bp.route("/api/admin/login", methods=["POST"])
-
 def admin_login():
-
     data = request.get_json(silent=True) or {}
-
     password = data.get("password")
     pwd = password.strip() if isinstance(password, str) else ""
     correct_pwd = get_admin_password()
     if correct_pwd is None:
-        return jsonify({"success": False, "msg": "Chưa cấu hình ADMIN_PASSWORD."}), 503
+        return jsonify({"ok": False, "success": False, "msg": "Chưa cấu hình ADMIN_PASSWORD."}), 503
 
     if hmac.compare_digest(pwd.encode("utf-8"), correct_pwd.encode("utf-8")):
-        session.clear()
-        session.permanent = True
-        session["is_admin"] = True
-        session["admin_expires_at"] = time.time() + ADMIN_SESSION_TTL
-        return jsonify({"success": True, "msg": "Đăng nhập thành công!"})
-    return jsonify({"success": False, "msg": "Mật khẩu quản trị viên không chính xác."}), 401
+        expires_at = _establish_admin_session()
+        admin_token = issue_admin_auth_token()
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "msg": "Đăng nhập thành công!",
+            "admin_token": admin_token,
+            "expires_at": expires_at,
+        })
+    return jsonify({"ok": False, "success": False, "msg": "Mật khẩu quản trị viên không chính xác."}), 401
+
+
+@admin_bp.route("/api/admin/telegram/webapp-login", methods=["POST"])
+def admin_telegram_webapp_login():
+    """Zero-touch auto-login for official Telegram Admin opening the Mini App."""
+    from services.telegram_bot import is_telegram_admin_user
+
+    data = request.get_json(silent=True) or {}
+    init_data = str(data.get("initData") or data.get("init_data") or "").strip()
+    if not init_data:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "msg": "Thiếu dữ liệu initData từ Telegram Mini App.",
+        }), 400
+
+    cfg = config_manager.load_config() or {}
+    tg_cfg = cfg.get("telegram") if isinstance(cfg.get("telegram"), dict) else {}
+    bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or tg_cfg.get("bot_token") or "").strip()
+    if not bot_token:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "msg": "Chưa cấu hình TELEGRAM_BOT_TOKEN.",
+        }), 503
+
+    ok, verified, err_msg = verify_telegram_webapp_init_data(
+        init_data,
+        bot_token,
+        max_age_sec=TELEGRAM_INITDATA_MAX_AGE,
+    )
+    if not ok or not verified:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "msg": err_msg or "Xác thực Telegram Mini App thất bại.",
+        }), 401
+
+    user_id = verified["user_id"]
+    if not is_telegram_admin_user(user_id, cfg):
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "msg": "Tài khoản Telegram này không có quyền quản trị.",
+        }), 403
+
+    expires_at = _establish_admin_session(tg_id=user_id)
+    admin_token = issue_admin_auth_token(tg_id=user_id)
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "msg": "Đăng nhập tự động qua Telegram Mini App thành công!",
+        "admin_token": admin_token,
+        "expires_at": expires_at,
+        "user_id": user_id,
+    })
+
 
 @admin_bp.route("/api/admin/logout", methods=["POST"])
 def admin_logout():
     session.clear()
-    return jsonify({"success": True, "msg": "Đã đăng xuất."})
+    return jsonify({"ok": True, "success": True, "msg": "Đã đăng xuất."})
 
 
 @admin_bp.route("/api/system/health", methods=["GET"])
@@ -2051,7 +2342,8 @@ def _build_admin_page_ctx(active_page: str) -> dict:
 def _render_admin_subpage(template_name: str, active_page: str):
     """Redirect unauthenticated visitors to /admin/login or render the admin subpage."""
     if not is_admin_authenticated():
-        return redirect("/admin/login")
+        next_param = urllib.parse.quote(request.path or "/admin", safe="/")
+        return redirect(f"/admin/login?next={next_param}")
     return render_template(template_name, **_build_admin_page_ctx(active_page))
 
 

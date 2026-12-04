@@ -23,7 +23,7 @@ import base64
 import urllib.request
 import threading
 import logging
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
@@ -269,13 +269,67 @@ if not secret_key:
     secret_key = hashlib.sha256(f"dth_session_v1:{_seed}".encode("utf-8")).hexdigest()
     logger.warning("SECRET_KEY is not configured; using deterministic fallback key.")
 app.secret_key = secret_key
+_IS_PROD_HTTPS = os.environ.get("VERCEL") == "1" or os.environ.get("FLASK_ENV") == "production"
 app.config["JSON_AS_ASCII"] = False
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 app.config["SESSION_COOKIE_HTTPONLY"] = True
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["SESSION_COOKIE_SECURE"] = os.environ.get("VERCEL") == "1" or os.environ.get("FLASK_ENV") == "production"
-app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=24)
+app.config["SESSION_COOKIE_SAMESITE"] = "None" if _IS_PROD_HTTPS else "Lax"
+app.config["SESSION_COOKIE_SECURE"] = _IS_PROD_HTTPS
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
+
+
+def _is_https_request() -> bool:
+    """Detect HTTPS/Production (Vercel, FLASK_ENV=production, X-Forwarded-Proto=https, or request.is_secure).
+    Falls back cleanly to False on plain local HTTP (http://127.0.0.1 / localhost).
+    """
+    if os.environ.get("VERCEL") == "1" or os.environ.get("FLASK_ENV") == "production":
+        return True
+    try:
+        xfp = str(request.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+        if xfp == "https":
+            return True
+        if getattr(request, "is_secure", False):
+            return True
+        if str(getattr(request, "scheme", "")).lower() == "https":
+            return True
+    except RuntimeError:
+        pass
+    return False
+
+
+def _append_partitioned_to_set_cookie_headers(response) -> None:
+    """Ensure CHIPS attributes (SameSite=None; Secure; HttpOnly; Partitioned) on HTTPS Set-Cookie headers."""
+    if not _is_https_request():
+        return
+    cookies = response.headers.getlist("Set-Cookie")
+    if not cookies:
+        return
+    updated = []
+    changed = False
+    for raw_cookie in cookies:
+        val = str(raw_cookie or "")
+        lower = val.lower()
+        if "samesite=lax" in lower or "samesite=strict" in lower:
+            val = re.sub(r";\s*SameSite=(?:Lax|Strict)", "; SameSite=None", val, flags=re.IGNORECASE)
+            lower = val.lower()
+            changed = True
+        elif "samesite=" not in lower:
+            val = f"{val}; SameSite=None"
+            lower = val.lower()
+            changed = True
+        if "; secure" not in lower and not lower.endswith("secure"):
+            val = f"{val}; Secure"
+            lower = val.lower()
+            changed = True
+        if "; partitioned" not in lower and not lower.endswith("partitioned"):
+            val = f"{val}; Partitioned"
+            changed = True
+        updated.append(val)
+    if changed:
+        response.headers.remove("Set-Cookie")
+        for item in updated:
+            response.headers.add("Set-Cookie", item)
 
 # ==========================================
 # DATABASE & MODULAR BLUEPRINTS REGISTRATION
@@ -296,7 +350,15 @@ from services.partners import get_autonanh_service_status
 
 from routes.orders import orders_bp
 from routes.payments import payments_bp
-from routes.admin import admin_bp, get_services_enabled, is_admin_authenticated
+from routes.admin import (
+    admin_bp,
+    extract_admin_token_from_request,
+    get_services_enabled,
+    is_admin_authenticated,
+    issue_admin_auth_token,
+    verify_admin_auth_token,
+    verify_telegram_webapp_init_data,
+)
 from services.bank import create_zalopay_qr
 
 app.register_blueprint(orders_bp)
@@ -311,6 +373,7 @@ def require_admin_authentication():
         "/api/admin/login",
         "/api/admin/logout",
         "/api/admin/check-auth",
+        "/api/admin/telegram/webapp-login",
     } and not is_admin_authenticated():
         return jsonify({
             "ok": False,
@@ -364,7 +427,16 @@ _PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=60, stale-while-revalidate=18
 
 
 class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
-    """Prevent Flask from emitting Vary: Cookie or Set-Cookie on public Edge-cacheable GET APIs."""
+    """Edge-safe session interface with CHIPS (SameSite=None; Secure; HttpOnly; Partitioned) support on HTTPS."""
+
+    def get_cookie_secure(self, app_obj):
+        return _is_https_request()
+
+    def get_cookie_samesite(self, app_obj):
+        return "None" if _is_https_request() else "Lax"
+
+    def get_cookie_httponly(self, app_obj):
+        return True
 
     def save_session(self, app_obj, sess, response):
         if (
@@ -377,7 +449,8 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
             response.headers.pop("Vary", None)
             response.headers.pop("Set-Cookie", None)
             return
-        return super().save_session(app_obj, sess, response)
+        super().save_session(app_obj, sess, response)
+        _append_partitioned_to_set_cookie_headers(response)
 
 
 app.session_interface = _EdgeSafeSessionInterface()
@@ -478,6 +551,11 @@ def add_cache_headers(response):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+
+    if request.path == "/admin" or request.path.startswith("/admin/"):
+        response.headers.pop("X-Frame-Options", None)
+
+    _append_partitioned_to_set_cookie_headers(response)
     return response
 
 # Rate limit cooldown globals
@@ -2994,7 +3072,13 @@ def index():
 @app.route("/admin/login")
 def admin_login_page():
     if is_admin_authenticated():
-        return redirect("/admin")
+        next_path = str(request.args.get("next") or "/admin").strip()
+        if not next_path.startswith("/admin") or next_path.startswith("//") or "\\" in next_path or next_path == "/admin/login":
+            next_path = "/admin"
+        at = (request.args.get("at") or "").strip()
+        if at and verify_admin_auth_token(at):
+            return redirect(f"{next_path}?at={quote(at, safe='')}")
+        return redirect(next_path)
     return render_template("admin_login.html")
 
 
@@ -6194,11 +6278,16 @@ def admin_check_auth():
             "error": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.",
             "need_login": True,
         }), 401
+    expires_at = session.get("admin_expires_at")
+    if not expires_at:
+        tok_payload = verify_admin_auth_token(extract_admin_token_from_request(), return_payload=True)
+        if isinstance(tok_payload, dict):
+            expires_at = tok_payload.get("exp")
     return jsonify({
         "ok": True,
         "is_admin": True,
         "success": True,
-        "expires_at": session.get("admin_expires_at")
+        "expires_at": expires_at,
     })
 
 # /api/admin/stats is registered via routes/admin.py (admin_bp.admin_get_stats)

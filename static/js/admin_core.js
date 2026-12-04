@@ -11,6 +11,74 @@
   const AUTO_REFRESH_KEY = "dth_admin_autorefresh";
   const SIDEBAR_COLLAPSE_KEY = "dth_admin_sidebar_collapsed";
   const ALERT_SOUND_KEY = "dth_admin_alert_sound";
+  const ADMIN_TOKEN_KEY = "dth_admin_token";
+
+  function getAdminToken() {
+    try {
+      return String(sessionStorage.getItem(ADMIN_TOKEN_KEY) || "").trim();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function setAdminToken(token) {
+    try {
+      const val = String(token || "").trim();
+      if (val) sessionStorage.setItem(ADMIN_TOKEN_KEY, val);
+    } catch (_) {}
+  }
+
+  function clearAdminToken() {
+    try {
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    } catch (_) {}
+  }
+
+  function hydrateAdminTokenFromUrl() {
+    try {
+      const urlObj = new URL(window.location.href);
+      const at = String(urlObj.searchParams.get("at") || "").trim();
+      if (at) {
+        setAdminToken(at);
+        urlObj.searchParams.delete("at");
+        const qs = urlObj.searchParams.toString();
+        const cleanUrl = urlObj.pathname + (qs ? `?${qs}` : "") + urlObj.hash;
+        window.history.replaceState(null, "", cleanUrl);
+      }
+    } catch (_) {}
+  }
+
+  function isInternalAdminPath(pathname) {
+    const p = String(pathname || "");
+    if (!p) return false;
+    if (p === "/admin/login") return false;
+    return p === "/admin" || p.startsWith("/admin/") || p === "/api/admin/export-csv";
+  }
+
+  function appendAdminTokenToUrl(rawHref) {
+    const href = String(rawHref || "").trim();
+    if (!href) return href;
+    const token = getAdminToken();
+    if (!token) return href;
+    try {
+      const parsed = new URL(href, window.location.origin);
+      if (parsed.origin !== window.location.origin) return href;
+      if (!isInternalAdminPath(parsed.pathname)) return href;
+      parsed.searchParams.set("at", token);
+      return parsed.pathname + parsed.search + parsed.hash;
+    } catch (_) {
+      return href;
+    }
+  }
+
+  function initTelegramWebApp() {
+    try {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (!tg) return;
+      if (typeof tg.ready === "function") tg.ready();
+      if (typeof tg.expand === "function") tg.expand();
+    } catch (_) {}
+  }
 
   let ordersReloadCallback = null;
   let isBulkActionRunning = false;
@@ -184,6 +252,10 @@
     fetchOpts.credentials = "same-origin";
 
     const headers = new Headers(options.headers || {});
+    const adminToken = getAdminToken();
+    if (adminToken && !headers.has("X-Admin-Token")) {
+      headers.set("X-Admin-Token", adminToken);
+    }
     if (typeof fetchOpts.body === "string" && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
@@ -220,6 +292,7 @@
     }
 
     if (res.status === 401 || (data && data.need_login)) {
+      clearAdminToken();
       if (!gRedirecting) {
         gRedirecting = true;
         showToast("Phiên đăng nhập Admin đã hết hạn. Đang chuyển về trang đăng nhập...", "warning");
@@ -1129,7 +1202,7 @@
       } else if (item.external) {
         window.open(item.external, "_blank", "noopener");
       } else if (item.href) {
-        window.location.href = item.href;
+        window.location.href = appendAdminTokenToUrl(item.href);
       }
     };
 
@@ -1288,11 +1361,13 @@
 
   async function performAdminLogout(btn) {
     if (btn) btn.disabled = true;
+    gRedirecting = true;
     try {
       await adminFetch("/api/admin/logout", { method: "POST" });
     } catch (_) {
     } finally {
-      window.location.href = "/admin/login";
+      clearAdminToken();
+      window.location.replace("/admin/login?logged_out=1");
     }
   }
 
@@ -1337,7 +1412,7 @@
             setTimeout(() => icon?.classList.remove("fa-spin"), 300);
           }
         } else {
-          window.location.reload();
+          window.location.href = appendAdminTokenToUrl(window.location.pathname + window.location.search);
         }
       });
     }
@@ -1488,6 +1563,25 @@
         const val = editBtn.getAttribute("data-order-target") || "";
         const type = editBtn.getAttribute("data-target-type") || "code";
         if (code) editOrderTarget(code, val, type);
+        return;
+      }
+
+      if (!e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+        const navLink = e.target.closest?.("a[href]");
+        if (navLink && (!navLink.target || navLink.target === "_self")) {
+          const rawHref = navLink.getAttribute("href") || "";
+          const token = getAdminToken();
+          if (token && rawHref && !rawHref.startsWith("#") && !rawHref.startsWith("javascript:")) {
+            try {
+              const parsed = new URL(rawHref, window.location.origin);
+              if (parsed.origin === window.location.origin && isInternalAdminPath(parsed.pathname)) {
+                e.preventDefault();
+                window.location.href = appendAdminTokenToUrl(parsed.pathname + parsed.search + parsed.hash);
+                return;
+              }
+            } catch (_) {}
+          }
+        }
       }
     });
 
@@ -1617,6 +1711,8 @@
   }
 
   function boot() {
+    hydrateAdminTokenFromUrl();
+    initTelegramWebApp();
     initSidebarDrawer();
     initGlobalButtons();
     initCommandPalette();
@@ -1638,6 +1734,10 @@
 
   const AdminCore = {
     adminFetch,
+    getAdminToken,
+    setAdminToken,
+    clearAdminToken,
+    appendAdminTokenToUrl,
     escapeHtml,
     formatVND,
     formatTimeVN,

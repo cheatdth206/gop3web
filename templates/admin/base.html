@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% block title %}Quản Trị Hệ Thống{% endblock %} - DTH Portal</title>
   <meta name="theme-color" content="#0f172a">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     (function () {
       try {
@@ -15,6 +16,22 @@
         }
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? '#070b14' : '#f5f8ff');
+      } catch (e) {}
+      try {
+        var urlObj = new URL(window.location.href);
+        var at = (urlObj.searchParams.get('at') || '').trim();
+        if (at) {
+          sessionStorage.setItem('dth_admin_token', at);
+          urlObj.searchParams.delete('at');
+          var cleanUrl = urlObj.pathname + (urlObj.searchParams.toString() ? '?' + urlObj.searchParams.toString() : '') + urlObj.hash;
+          window.history.replaceState(null, '', cleanUrl);
+        }
+      } catch (e) {}
+      try {
+        if (window.Telegram && window.Telegram.WebApp) {
+          if (typeof window.Telegram.WebApp.ready === 'function') window.Telegram.WebApp.ready();
+          if (typeof window.Telegram.WebApp.expand === 'function') window.Telegram.WebApp.expand();
+        }
       } catch (e) {}
     })();
   </script>

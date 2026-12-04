@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Đăng nhập quản trị - DTH Portal</title>
   <meta name="theme-color" content="#0f172a">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     (function () {
       try {
@@ -25,6 +26,26 @@
     html, html[data-theme="light"] { color-scheme: light; }
     html[data-theme="dark"] { color-scheme: dark; }
     a, a:visited { color: inherit; text-decoration: none; }
+    .tg-autologin-banner {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      border-radius: 12px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      background: rgba(14, 165, 233, 0.12);
+      border: 1px solid rgba(14, 165, 233, 0.35);
+      color: #0284c7;
+    }
+    html[data-theme="dark"] .tg-autologin-banner {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #38bdf8;
+    }
+    .tg-autologin-banner[hidden] { display: none !important; }
   </style>
 </head>
 <body class="admin-login-page">
@@ -44,6 +65,11 @@
     </div>
     <h1>DTH PORTAL ADMIN</h1>
     <p class="login-subtitle">Trung tâm vận hành &amp; đối soát tự động 24/7</p>
+
+    <div id="tgAutoLoginBanner" class="tg-autologin-banner" hidden role="status" aria-live="polite">
+      <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+      <span id="tgAutoLoginText">Đang tự động xác thực chính chủ Telegram Admin...</span>
+    </div>
 
     <form id="adminLoginForm" class="admin-form">
       <div class="form-group">
@@ -76,10 +102,86 @@
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}"></script>
   <script>
     (function () {
+      const ADMIN_TOKEN_KEY = "dth_admin_token";
       const card = document.getElementById("loginCard");
       const pwInput = document.getElementById("adminPassword");
       const toggleBtn = document.getElementById("btnToggleLoginPw");
       const capsWarning = document.getElementById("capsWarning");
+      const loginForm = document.getElementById("adminLoginForm");
+      const loginButton = document.getElementById("loginButton");
+      const loginError = document.getElementById("loginError");
+      const tgBanner = document.getElementById("tgAutoLoginBanner");
+      const tgBannerText = document.getElementById("tgAutoLoginText");
+
+      function getStoredToken() {
+        try {
+          return String(sessionStorage.getItem(ADMIN_TOKEN_KEY) || "").trim();
+        } catch (_) {
+          return "";
+        }
+      }
+
+      function setStoredToken(token) {
+        try {
+          const val = String(token || "").trim();
+          if (val) sessionStorage.setItem(ADMIN_TOKEN_KEY, val);
+        } catch (_) {}
+      }
+
+      function clearStoredToken() {
+        try {
+          sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+        } catch (_) {}
+      }
+
+      function resolveNextPath() {
+        try {
+          const params = new URLSearchParams(window.location.search || "");
+          const rawNext = String(params.get("next") || "").trim();
+          if (
+            rawNext.startsWith("/admin") &&
+            !rawNext.startsWith("//") &&
+            !rawNext.includes("\\") &&
+            rawNext !== "/admin/login"
+          ) {
+            return rawNext;
+          }
+          const cur = String(window.location.pathname || "");
+          if (
+            cur.startsWith("/admin") &&
+            !cur.startsWith("//") &&
+            cur !== "/admin/login"
+          ) {
+            return cur;
+          }
+        } catch (_) {}
+        return "/admin";
+      }
+
+      function buildAuthedDestination(token) {
+        const dest = resolveNextPath();
+        const tok = String(token || "").trim();
+        if (!tok) return dest;
+        const sep = dest.includes("?") ? "&" : "?";
+        return `${dest}${sep}at=${encodeURIComponent(tok)}`;
+      }
+
+      function showAutoBanner(text) {
+        if (tgBannerText && text) tgBannerText.textContent = text;
+        if (tgBanner) tgBanner.hidden = false;
+      }
+
+      function hideAutoBanner() {
+        if (tgBanner) tgBanner.hidden = true;
+      }
+
+      const tgWebApp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      if (tgWebApp) {
+        try {
+          if (typeof tgWebApp.ready === "function") tgWebApp.ready();
+          if (typeof tgWebApp.expand === "function") tgWebApp.expand();
+        } catch (_) {}
+      }
 
       if (toggleBtn && pwInput) {
         toggleBtn.addEventListener("click", () => {
@@ -98,33 +200,92 @@
       pwInput?.addEventListener("keydown", checkCaps);
       pwInput?.addEventListener("keyup", checkCaps);
 
-      document.getElementById("adminLoginForm").addEventListener("submit", async (event) => {
+      async function tryAutoAuthenticate() {
+        let isLoggedOut = false;
+        try {
+          isLoggedOut = new URLSearchParams(window.location.search || "").get("logged_out") === "1";
+        } catch (_) {}
+
+        if (isLoggedOut) {
+          clearStoredToken();
+          return;
+        }
+
+        const existingToken = getStoredToken();
+        if (existingToken) {
+          showAutoBanner("Đang khôi phục phiên quản trị bảo mật...");
+          try {
+            const checkRes = await fetch("/api/admin/check-auth", {
+              method: "GET",
+              credentials: "same-origin",
+              headers: { "X-Admin-Token": existingToken },
+            });
+            const checkData = await checkRes.json().catch(() => ({}));
+            if (checkRes.ok && (checkData.ok || checkData.is_admin || checkData.success)) {
+              window.location.replace(buildAuthedDestination(existingToken));
+              return;
+            }
+          } catch (_) {}
+          clearStoredToken();
+          hideAutoBanner();
+        }
+
+        const initData = tgWebApp && typeof tgWebApp.initData === "string" ? tgWebApp.initData.trim() : "";
+        if (!initData) return;
+
+        showAutoBanner("Đang tự động xác thực chính chủ Telegram Admin...");
+        if (loginButton) loginButton.disabled = true;
+        try {
+          const resp = await fetch("/api/admin/telegram/webapp-login", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ initData }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok && data.success) {
+            if (data.admin_token) setStoredToken(data.admin_token);
+            showAutoBanner("Xác thực Telegram Admin thành công! Đang vào hệ thống...");
+            window.location.replace(buildAuthedDestination(data.admin_token || ""));
+            return;
+          }
+        } catch (_) {}
+
+        hideAutoBanner();
+        if (loginButton) loginButton.disabled = false;
+      }
+
+      loginForm?.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const button = document.getElementById("loginButton");
-        const error = document.getElementById("loginError");
-        const origHtml = button.innerHTML;
-        button.disabled = true;
-        button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang xác thực...</span>';
-        error.textContent = "";
+        const origHtml = loginButton.innerHTML;
+        loginButton.disabled = true;
+        loginButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang xác thực...</span>';
+        loginError.textContent = "";
         card?.classList.remove("is-shake");
         try {
           const response = await fetch("/api/admin/login", {
             method: "POST",
+            credentials: "same-origin",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ password: pwInput.value })
+            body: JSON.stringify({ password: pwInput.value }),
           });
           const data = await response.json();
           if (!response.ok || !data.success) throw new Error(data.msg || "Đăng nhập thất bại.");
-          window.location.replace("/admin");
+          if (data.admin_token) {
+            setStoredToken(data.admin_token);
+          }
+          window.location.replace(buildAuthedDestination(data.admin_token || ""));
         } catch (err) {
-          error.textContent = err.message || "Không thể kết nối máy chủ.";
+          loginError.textContent = err.message || "Không thể kết nối máy chủ.";
           card?.classList.add("is-shake");
-          button.disabled = false;
-          button.innerHTML = origHtml;
+          loginButton.disabled = false;
+          loginButton.innerHTML = origHtml;
           pwInput.focus();
           pwInput.select();
         }
       });
+
+      tryAutoAuthenticate();
     })();
   </script>
 </body>

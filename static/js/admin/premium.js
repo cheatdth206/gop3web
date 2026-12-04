@@ -15,6 +15,15 @@
   let gOrderType = "normal";
   let gAddSvcIdTouched = false;
 
+  function clearStorefrontServiceCaches() {
+    try {
+      sessionStorage.removeItem("dth_premium_services");
+      sessionStorage.removeItem("dth_premium_services_ts");
+      sessionStorage.removeItem("dth_mxh_services");
+      sessionStorage.removeItem("dth_mxh_services_ts");
+    } catch (_) {}
+  }
+
   function getOrdersTbody() {
     return document.getElementById("tbodyOrdersPremium") || document.getElementById("prOrdersTableBody");
   }
@@ -387,16 +396,16 @@
   async function loadPremiumConfig() {
     try {
       const [cfgRes, premRes] = await Promise.all([
-        C.adminFetch(`/api/admin/config?t=${Date.now()}`).catch(() => null),
-        C.adminFetch(`/api/premium/services?t=${Date.now()}`).catch(() => null),
+        C.adminFetch(`/api/admin/config?t=${Date.now()}`, { cache: "no-store" }).catch(() => null),
+        C.adminFetch(`/api/premium/services?t=${Date.now()}`, { cache: "no-store" }).catch(() => null),
       ]);
       const services =
         premRes?.services ||
         cfgRes?.config?.premium_services ||
         {};
       const marketEnabled =
-        premRes?.market_enabled !== undefined
-          ? premRes.market_enabled !== false
+        premRes && premRes.market_enabled !== undefined && premRes.market_enabled !== null
+          ? Boolean(premRes.market_enabled)
           : cfgRes?.config?.market_enabled !== false;
 
       gServicesCfg = services;
@@ -411,15 +420,22 @@
 
   async function toggleMarket(enabled, inputEl) {
     if (inputEl) inputEl.disabled = true;
+    const desired = Boolean(enabled);
     try {
       const data = await C.adminFetch("/api/admin/premium/toggle", {
         method: "POST",
-        body: JSON.stringify({ enabled }),
+        body: JSON.stringify({ enabled: desired, market_enabled: desired }),
       });
-      updateMarketBadge(enabled);
-      C.showToast(data.msg || (enabled ? "Đã BẬT Chợ Premium!" : "Đã TẮT Chợ Premium!"), "success");
+      const serverEnabled =
+        data.market_enabled !== undefined
+          ? Boolean(data.market_enabled)
+          : (data.enabled !== undefined ? Boolean(data.enabled) : desired);
+      if (inputEl) inputEl.checked = serverEnabled;
+      updateMarketBadge(serverEnabled);
+      clearStorefrontServiceCaches();
+      C.showToast(data.msg || (serverEnabled ? "Đã BẬT Chợ Premium!" : "Đã TẮT Chợ Premium!"), "success");
     } catch (err) {
-      if (inputEl) inputEl.checked = !enabled;
+      if (inputEl) inputEl.checked = !desired;
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi cập nhật Chợ Premium.", "error");
     } finally {
       if (inputEl) inputEl.disabled = false;
@@ -474,10 +490,19 @@
       const marketEnabled = document.getElementById("adminMarketToggleInput")?.checked !== false;
       const data = await C.adminFetch("/api/admin/premium/save-all", {
         method: "POST",
-        body: JSON.stringify({ services, market_enabled: marketEnabled }),
+        body: JSON.stringify({ services, enabled: marketEnabled, market_enabled: marketEnabled }),
       });
+      gServicesCfg = (data.services && typeof data.services === "object") ? data.services : services;
+      const serverEnabled =
+        data.market_enabled !== undefined
+          ? Boolean(data.market_enabled)
+          : (data.enabled !== undefined ? Boolean(data.enabled) : marketEnabled);
+      const toggle = document.getElementById("adminMarketToggleInput");
+      if (toggle) toggle.checked = serverEnabled;
+      updateMarketBadge(serverEnabled);
+      clearStorefrontServiceCaches();
+      renderServices(gServicesCfg);
       C.showToast(data.msg || "Đã lưu toàn bộ Chợ Premium thành công!", "success");
-      loadPremiumConfig();
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu Chợ Premium.", "error");
     } finally {
@@ -517,6 +542,7 @@
       C.showToast(data.msg || `Đã thêm dịch vụ "${name}"!`, "success");
       C.closeModal("modalAddPremiumService");
       gAddSvcIdTouched = false;
+      clearStorefrontServiceCaches();
       loadPremiumConfig();
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể thêm dịch vụ.", "error");
@@ -551,6 +577,7 @@
       });
       C.showToast(data.msg || `Đã thêm gói "${name}"!`, "success");
       C.closeModal("modalAddPremiumPackage");
+      clearStorefrontServiceCaches();
       loadPremiumConfig();
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể thêm gói.", "error");
@@ -682,6 +709,7 @@
             });
             if (gServicesCfg[sid]) gServicesCfg[sid].active = svcToggle.checked;
             updateCatalogSummaryPill(gServicesCfg);
+            clearStorefrontServiceCaches();
             C.showToast(svcToggle.checked ? "Đã BẬT dịch vụ!" : "Đã TẮT dịch vụ!", "success");
           } catch (err) {
             svcToggle.checked = !svcToggle.checked;
@@ -698,6 +726,10 @@
               method: "POST",
               body: JSON.stringify({ service_id: sid, package_id: pid, active: pkgToggle.checked }),
             });
+            if (gServicesCfg[sid]?.packages?.[pid]) {
+              gServicesCfg[sid].packages[pid].active = pkgToggle.checked;
+            }
+            clearStorefrontServiceCaches();
             C.showToast(pkgToggle.checked ? "Đã BẬT gói!" : "Đã TẮT gói!", "success");
           } catch (err) {
             pkgToggle.checked = !pkgToggle.checked;
@@ -729,6 +761,7 @@
               body: JSON.stringify({ id: sid }),
             });
             C.showToast(`Đã xóa dịch vụ "${sid}".`, "success");
+            clearStorefrontServiceCaches();
             loadPremiumConfig();
           } catch (err) {
             if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi xóa dịch vụ.", "error");
@@ -741,6 +774,7 @@
               body: JSON.stringify({ service_id: sid, package_id: pid }),
             });
             C.showToast(`Đã xóa gói "${pid}".`, "success");
+            clearStorefrontServiceCaches();
             loadPremiumConfig();
           } catch (err) {
             if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi xóa gói.", "error");

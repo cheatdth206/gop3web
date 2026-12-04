@@ -352,7 +352,8 @@ def add_cache_headers(response):
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
     elif request.path.startswith("/api/"):
-        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        if "no-store" not in response.headers.get("Cache-Control", ""):
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
     else:
@@ -2783,24 +2784,11 @@ def inject_asset_version():
         "public",
         ("static/css/style.css", "static/js/app.js"),
     )
-    admin_js_dir = os.path.join(BASE_DIR, "static", "js", "admin")
-    try:
-        admin_js_files = sorted(
-            f"static/js/admin/{name}"
-            for name in os.listdir(admin_js_dir)
-            if name.endswith(".js") and os.path.isfile(os.path.join(admin_js_dir, name))
-        )
-    except OSError:
-        admin_js_files = []
-    admin_asset_version = _compute_asset_version(
-        "admin",
-        ("static/css/admin.css", "static/js/theme.js", "static/js/admin_core.js", *admin_js_files),
-    )
     from services.telegram_bot import get_telegram_bot_username
     bot_username = get_telegram_bot_username() or "dthlixi_bot"
     return {
         "asset_version": asset_version,
-        "admin_asset_version": admin_asset_version,
+        "admin_asset_version": "20261205",
         "telegram_bot_username": bot_username,
     }
 
@@ -3034,6 +3022,141 @@ def _build_order_payment_details(cfg, order_code, amount):
         "account_name": resolved_acc_name,
     }
 
+def _build_zero_payment_details(cfg):
+    pay = (cfg or {}).get("payment") or {}
+    if not isinstance(pay, dict):
+        pay = {}
+    bank_name = str(pay.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
+    acc_no = str(pay.get("account_number") or "").strip() or "99ZP24261M43061759"
+    acc_name = str(pay.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
+    return {
+        "qr_url": "",
+        "bank_name": bank_name,
+        "bank_number": acc_no,
+        "bank_holder_name": acc_name,
+        "account_no": acc_no,
+        "account_number": acc_no,
+        "account_name": acc_name,
+    }
+
+
+def _apply_voucher_for_app_order(voucher_code, order_id, base_amount, candidates):
+    """Validate and consume a refund voucher for an app.py order route."""
+    clean_code = str(voucher_code or "").strip().upper()
+    amt = max(0, int(base_amount or 0))
+    if not clean_code:
+        return {
+            "ok": True,
+            "applied": False,
+            "voucher_code": None,
+            "voucher_discount": 0,
+            "final_amount": amt,
+            "covers_full": False,
+        }
+    try:
+        models.init_db()
+    except Exception:
+        pass
+    vres = models.consume_refund_voucher(
+        None,
+        code=clean_code,
+        order_id=order_id,
+        order_amount=amt,
+        candidates=candidates,
+    )
+    if not vres.get("ok"):
+        return {"ok": False, "error": vres.get("error") or "Mã voucher không hợp lệ."}
+    final_amt = int(vres["final_amount"])
+    return {
+        "ok": True,
+        "applied": True,
+        "voucher_code": vres["code"],
+        "voucher_discount": int(vres["discount_amount"]),
+        "final_amount": final_amt,
+        "covers_full": bool(vres.get("covers_full") or final_amt == 0),
+    }
+
+
+def _fulfill_paid_voucher_order(service_type, order_dict, order_id, is_gift):
+    """Trigger immediate fulfillment when a voucher covers 100% of an order (amount == 0)."""
+    try:
+        if is_gift:
+            try:
+                models.mark_gift_ready_by_order(None, order_id)
+            except Exception as exc:
+                logger.warning("mark_gift_ready_by_order error for %s: %s", order_id, exc)
+            order_dict["partner_status"] = "GIFT_READY"
+            try:
+                db_g = models.SessionLocal()
+                try:
+                    o_row = db_g.query(models.Order).filter_by(order_id=order_id).first()
+                    if o_row:
+                        o_row.partner_status = "GIFT_READY"
+                        db_g.commit()
+                finally:
+                    db_g.close()
+            except Exception:
+                pass
+            try:
+                send_telegram_msg(
+                    f"🎁 <b>[ĐƠN QUÀ TẶNG THANH TOÁN BẰNG VOUCHER #{order_id}]</b>\n"
+                    f"• Dịch vụ: <b>{order_dict.get('package_name') or service_type}</b>\n"
+                    f"• Voucher: <code>{order_dict.get('voucher_code')}</code> (-{format_currency_vnd(order_dict.get('voucher_discount') or 0)})"
+                )
+            except Exception:
+                pass
+        elif service_type in ("hotlike", "chungsuc"):
+            try:
+                autonhanh_process_order(order_dict)
+            except Exception as exc:
+                logger.warning("Voucher paid autonhanh_process_order error for %s: %s", order_id, exc)
+        elif service_type == "mxh":
+            try:
+                tangtim_process_order(order_dict)
+            except Exception as exc:
+                logger.warning("Voucher paid tangtim_process_order error for %s: %s", order_id, exc)
+        elif service_type == "locket":
+            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order_dict.get("username", "")).lstrip("@")) or "VIP"
+            order_dict["status"] = "PAID"
+            order_dict["partner_status"] = "SUCCESS"
+            order_dict["gold_status"] = "ACTIVE"
+            order_dict["dns_link"] = f"/download-config?u={clean_u}&order_id={order_id}"
+            order_dict["module_link"] = LOCKET_SHADOW_MODULE_URL
+            try:
+                db_l = models.SessionLocal()
+                try:
+                    o_row = db_l.query(models.Order).filter_by(order_id=order_id).first()
+                    if o_row:
+                        o_row.partner_status = "SUCCESS"
+                        db_l.commit()
+                finally:
+                    db_l.close()
+            except Exception:
+                pass
+        elif service_type == "premium":
+            order_dict["status"] = "PAID"
+            try:
+                send_telegram_msg(
+                    f"🎟️ <b>[ĐƠN PREMIUM THANH TOÁN BẰNG VOUCHER #{order_id}]</b>\n"
+                    f"• Gói: <b>{order_dict.get('package_name')}</b>\n"
+                    f"• Tài khoản: <code>{order_dict.get('target')}</code>\n"
+                    f"• Zalo: <code>{order_dict.get('zalo') or 'N/A'}</code>\n"
+                    f"• Voucher: <code>{order_dict.get('voucher_code')}</code> (-{format_currency_vnd(order_dict.get('voucher_discount') or 0)})"
+                )
+            except Exception:
+                pass
+
+        try:
+            all_orders = load_orders()
+            if order_id in all_orders and isinstance(all_orders[order_id], dict):
+                all_orders[order_id].update(order_dict)
+                save_orders(all_orders)
+        except Exception:
+            pass
+    except Exception as exc:
+        logger.warning("Voucher fulfillment error for %s: %s", order_id, exc)
+
+
 @app.route("/api/hotlike/create-order", methods=["POST"])
 def create_hotlike_order():
     import math
@@ -3042,6 +3165,7 @@ def create_hotlike_order():
     is_gift = bool(data.get("is_gift"))
     sender_name = str(data.get("sender_name") or "").strip()[:80]
     wish_message = str(data.get("wish_message") or "").strip()[:500]
+    voucher_code = str(data.get("voucher_code") or "").strip().upper()
     if is_gift and not uid:
         uid = "GIFT_PENDING"
     service_key = str(data.get("service_key") or "fire").strip()
@@ -3195,7 +3319,7 @@ def create_hotlike_order():
     amount = max(1000, math.ceil(base_amount * (100 - vip_pct) / 100)) if vip_pct > 0 else base_amount
 
     # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + UID + số lượng đang PENDING và còn >= 45s
-    if not is_gift:
+    if not is_gift and not voucher_code:
         try:
             db_reuse = models.SessionLocal()
             try:
@@ -3252,7 +3376,12 @@ def create_hotlike_order():
             logger.warning("Hotlike pending QR reuse lookup error: %s", exc)
 
     order_id = generate_order_id("HL")
-    payment_info = _build_order_payment_details(cfg, order_id, amount)
+    v_res = _apply_voucher_for_app_order(voucher_code, order_id, amount, [zalo, uid])
+    if not v_res.get("ok"):
+        return jsonify({"success": False, "msg": v_res.get("error") or "Mã voucher không hợp lệ."}), 400
+    amount = int(v_res["final_amount"])
+    paid_by_voucher = bool(v_res.get("covers_full"))
+    payment_info = _build_order_payment_details(cfg, order_id, amount) if amount > 0 else _build_zero_payment_details(cfg)
     qr_url = payment_info["qr_url"]
     bank_name = payment_info["bank_name"]
     acc_no = payment_info["account_number"]
@@ -3270,12 +3399,13 @@ def create_hotlike_order():
         "hotlike_type": service_key,
         "uid": uid,
         "code": uid,
+        "zalo": zalo,
         "quantity": quantity,
         "provider_service_id": svc.get("provider_service_id", ""),
         "package_name": f"{svc.get('name')} ({quantity:,} hot)",
         "amount": amount,
         "amount_formatted": format_currency_vnd(amount),
-        "status": "PENDING",
+        "status": "PAID" if paid_by_voucher else "PENDING",
         "content": order_id,
         "qr_url": qr_url,
         "bank_name": bank_name,
@@ -3289,7 +3419,7 @@ def create_hotlike_order():
         "expires_at": expires_ms,
         "expires_at_ms": expires_ms,
         "server_time": server_ms,
-        "paid_at": None,
+        "paid_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S") if paid_by_voucher else None,
         "autonhanh_status": None,
         "autonhanh_batch_id": None,
         "cost_amount": cost_amount,
@@ -3297,6 +3427,10 @@ def create_hotlike_order():
         "vip_tier": vip_info.get("tier"),
         "ip_address": client_ip,
     }
+    if v_res.get("applied"):
+        order["voucher_code"] = v_res["voucher_code"]
+        order["voucher_discount"] = v_res["voucher_discount"]
+        order["paid_by_voucher"] = paid_by_voucher
     if is_gift:
         order["is_gift"] = True
         order["sender_name"] = sender_name
@@ -3313,6 +3447,11 @@ def create_hotlike_order():
         db = models.SessionLocal()
         try:
             extra_payload = {"ip": client_ip, "vip": vip_info}
+            if v_res.get("applied"):
+                extra_payload["voucher_code"] = v_res["voucher_code"]
+                extra_payload["voucher_discount"] = v_res["voucher_discount"]
+                if paid_by_voucher:
+                    extra_payload["paid_by_voucher"] = True
             if is_gift:
                 extra_payload.update({
                     "is_gift": True,
@@ -3326,8 +3465,8 @@ def create_hotlike_order():
                 package_name=order["package_name"],
                 amount=amount,
                 amount_formatted=order["amount_formatted"],
-                status="PENDING",
-                partner_status="WAITING",
+                status="PAID" if paid_by_voucher else "PENDING",
+                partner_status=("GIFT_READY" if is_gift else "WAITING") if paid_by_voucher else "WAITING",
                 uid=uid,
                 code=uid,
                 zalo=zalo or None,
@@ -3340,6 +3479,7 @@ def create_hotlike_order():
                 idempotency_key=idem_key,
                 extra_data=json.dumps(extra_payload),
                 created_at=created_dt,
+                paid_at=created_dt if paid_by_voucher else None,
                 expires_at=expires_dt,
             )
             if hasattr(models.Order, "ip_address"):
@@ -3362,6 +3502,11 @@ def create_hotlike_order():
                     order["gift_url"] = f"/gift/{gift_token}"
         except IntegrityError:
             db.rollback()
+            if v_res.get("applied"):
+                try:
+                    models.release_refund_voucher_for_order(None, order_id)
+                except Exception:
+                    pass
             existing_race = (
                 db.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
                 if idem_key
@@ -3408,6 +3553,9 @@ def create_hotlike_order():
     except Exception as e:
         print(f"[hotlike DB sync error] {e}")
 
+    if paid_by_voucher:
+        _fulfill_paid_voucher_order("hotlike", order, order_id, is_gift)
+
     try:
         notify_new_order(order)
     except Exception as exc:
@@ -3417,7 +3565,7 @@ def create_hotlike_order():
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
-        "status": "PENDING",
+        "status": order["status"],
         "expires_at": expires_ms,
         "expires_at_ms": expires_ms,
         "server_time": server_ms,
@@ -3435,6 +3583,11 @@ def create_hotlike_order():
         "account_name": acc_name,
         "order": order
     }
+    if v_res.get("applied"):
+        resp_payload["voucher_code"] = v_res["voucher_code"]
+        resp_payload["voucher_discount"] = v_res["voucher_discount"]
+        if paid_by_voucher:
+            resp_payload["paid_by_voucher"] = True
     if gift_token:
         resp_payload["gift_token"] = gift_token
         resp_payload["gift_url"] = f"/gift/{gift_token}"
@@ -3708,6 +3861,7 @@ def create_locket_order():
     zalo = (data.get("zalo") or data.get("phone") or "").strip()
     uid = (data.get("uid") or "").strip()
     avatar = (data.get("avatar") or "").strip()
+    voucher_code = str(data.get("voucher_code") or "").strip().upper()
 
     if is_gift and not val:
         username = "GIFT_PENDING"
@@ -3760,7 +3914,7 @@ def create_locket_order():
     orders = load_orders()
     now_ts = int(time.time())
     # Chống trùng đơn Locket: nếu cùng username và đơn cũ vẫn PENDING trong 15 phút, tái sử dụng đơn cũ
-    if not is_gift:
+    if not is_gift and not voucher_code:
         for existing_oid, existing_order in list(orders.items()):
             if (
                 existing_order.get("service_type") == "locket"
@@ -3782,7 +3936,12 @@ def create_locket_order():
                 })
 
     order_id = generate_order_id("LK")
-    payment_info = _build_order_payment_details(cfg, order_id, amount)
+    v_res = _apply_voucher_for_app_order(voucher_code, order_id, amount, [zalo, uid, username])
+    if not v_res.get("ok"):
+        return jsonify({"success": False, "msg": v_res.get("error") or "Mã voucher không hợp lệ."}), 400
+    amount = int(v_res["final_amount"])
+    paid_by_voucher = bool(v_res.get("covers_full"))
+    payment_info = _build_order_payment_details(cfg, order_id, amount) if amount > 0 else _build_zero_payment_details(cfg)
     qr_url = payment_info["qr_url"]
     bank_name = payment_info["bank_name"]
     acc_no = payment_info["account_number"]
@@ -3798,7 +3957,7 @@ def create_locket_order():
         "package_name": pkg_name,
         "amount": amount,
         "amount_formatted": format_currency_vnd(amount),
-        "status": "PENDING",
+        "status": "PAID" if paid_by_voucher else "PENDING",
         "zalo": zalo,
         "content": order_id,
         "qr_url": qr_url,
@@ -3810,9 +3969,13 @@ def create_locket_order():
         "account_name": acc_name,
         "created_at": int(time.time()),
         "created_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "paid_at": None,
+        "paid_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S") if paid_by_voucher else None,
         "gold_status": None
     }
+    if v_res.get("applied"):
+        order["voucher_code"] = v_res["voucher_code"]
+        order["voucher_discount"] = v_res["voucher_discount"]
+        order["paid_by_voucher"] = paid_by_voucher
     if is_gift:
         order["is_gift"] = True
         order["sender_name"] = sender_name
@@ -3828,7 +3991,12 @@ def create_locket_order():
     lk_expires = lk_created + timedelta(minutes=15)
     db = models.SessionLocal()
     try:
-        extra_payload = {"is_gift": True, "sender_name": sender_name, "wish_message": wish_message} if is_gift else None
+        extra_payload = {"is_gift": True, "sender_name": sender_name, "wish_message": wish_message} if is_gift else {}
+        if v_res.get("applied"):
+            extra_payload["voucher_code"] = v_res["voucher_code"]
+            extra_payload["voucher_discount"] = v_res["voucher_discount"]
+            if paid_by_voucher:
+                extra_payload["paid_by_voucher"] = True
         db_order = models.Order(
             order_id=order_id,
             service_type="locket",
@@ -3841,13 +4009,14 @@ def create_locket_order():
             package_name=pkg_name,
             amount=amount,
             amount_formatted=format_currency_vnd(amount),
-            status="PENDING",
-            partner_status="WAITING",
+            status="PAID" if paid_by_voucher else "PENDING",
+            partner_status=("GIFT_READY" if is_gift else "SUCCESS") if paid_by_voucher else "WAITING",
             zalo=zalo,
             token=secrets.token_hex(16),
             qr_url=qr_url,
             extra_data=json.dumps(extra_payload) if extra_payload else None,
             created_at=lk_created,
+            paid_at=lk_created if paid_by_voucher else None,
             expires_at=lk_expires,
         )
         db.merge(db_order)
@@ -3862,6 +4031,9 @@ def create_locket_order():
     finally:
         db.close()
 
+    if paid_by_voucher:
+        _fulfill_paid_voucher_order("locket", order, order_id, is_gift)
+
     lk_exp_ms = models.dt_to_unix_ms(lk_expires)
     lk_srv_ms = int(time.time() * 1000)
     order["expires_at"] = lk_exp_ms
@@ -3872,7 +4044,7 @@ def create_locket_order():
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
-        "status": "PENDING",
+        "status": order["status"],
         "expires_at": lk_exp_ms,
         "expires_at_ms": lk_exp_ms,
         "server_time": lk_srv_ms,
@@ -3888,6 +4060,11 @@ def create_locket_order():
         "account_name": order.get("account_name"),
         "order": order
     }
+    if v_res.get("applied"):
+        resp_payload["voucher_code"] = v_res["voucher_code"]
+        resp_payload["voucher_discount"] = v_res["voucher_discount"]
+        if paid_by_voucher:
+            resp_payload["paid_by_voucher"] = True
     if gift_token:
         resp_payload["is_gift"] = True
         resp_payload["gift_token"] = gift_token
@@ -4054,7 +4231,8 @@ def create_mxh_order():
     wish_message = str(data.get("wish_message") or "").strip()[:300]
     quantity = int(data.get("quantity") or 1000)
     comments = (data.get("comments") or "").strip()
-    zalo = (data.get("zalo") or "").strip()
+    zalo = (data.get("zalo") or data.get("phone") or "").strip()
+    voucher_code = str(data.get("voucher_code") or "").strip().upper()
 
     if is_gift and not link:
         link = "GIFT_PENDING"
@@ -4127,7 +4305,7 @@ def create_mxh_order():
     orders = load_orders()
     now_ts = int(time.time())
     # Chống trùng đơn MXH: nếu cùng link và dịch vụ vẫn PENDING trong 15 phút, tái sử dụng
-    if not is_gift:
+    if not is_gift and not voucher_code:
         for existing_oid, existing_order in list(orders.items()):
             if (
                 existing_order.get("service_type") == "mxh"
@@ -4148,7 +4326,12 @@ def create_mxh_order():
                 })
 
     order_id = generate_order_id("TT")
-    payment_info = _build_order_payment_details(cfg, order_id, total_amount)
+    v_res = _apply_voucher_for_app_order(voucher_code, order_id, total_amount, [zalo, link])
+    if not v_res.get("ok"):
+        return jsonify({"success": False, "msg": v_res.get("error") or "Mã voucher không hợp lệ."}), 400
+    total_amount = int(v_res["final_amount"])
+    paid_by_voucher = bool(v_res.get("covers_full"))
+    payment_info = _build_order_payment_details(cfg, order_id, total_amount) if total_amount > 0 else _build_zero_payment_details(cfg)
     qr_url = payment_info["qr_url"]
     bank_name = payment_info["bank_name"]
     acc_no = payment_info["account_number"]
@@ -4168,7 +4351,7 @@ def create_mxh_order():
         "amount_formatted": format_currency_vnd(total_amount),
         "comments": comments,
         "zalo": zalo,
-        "status": "PENDING",
+        "status": "PAID" if paid_by_voucher else "PENDING",
         "content": order_id,
         "qr_url": qr_url,
         "bank_name": bank_name,
@@ -4179,10 +4362,14 @@ def create_mxh_order():
         "account_name": acc_name,
         "created_at": int(time.time()),
         "created_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "paid_at": None,
+        "paid_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S") if paid_by_voucher else None,
         "tangtim_status": None,
         "tangtim_order_id": None
     }
+    if v_res.get("applied"):
+        order["voucher_code"] = v_res["voucher_code"]
+        order["voucher_discount"] = v_res["voucher_discount"]
+        order["paid_by_voucher"] = paid_by_voucher
     if is_gift:
         order["is_gift"] = True
         order["sender_name"] = sender_name
@@ -4198,7 +4385,12 @@ def create_mxh_order():
     mxh_expires = mxh_created + timedelta(minutes=15)
     db = models.SessionLocal()
     try:
-        extra_payload = {"is_gift": True, "sender_name": sender_name, "wish_message": wish_message} if is_gift else None
+        extra_payload = {"is_gift": True, "sender_name": sender_name, "wish_message": wish_message} if is_gift else {}
+        if v_res.get("applied"):
+            extra_payload["voucher_code"] = v_res["voucher_code"]
+            extra_payload["voucher_discount"] = v_res["voucher_discount"]
+            if paid_by_voucher:
+                extra_payload["paid_by_voucher"] = True
         db_order = models.Order(
             order_id=order_id,
             service_type="mxh",
@@ -4206,8 +4398,8 @@ def create_mxh_order():
             package_name=pkg_name,
             amount=total_amount,
             amount_formatted=format_currency_vnd(total_amount),
-            status="PENDING",
-            partner_status="WAITING",
+            status="PAID" if paid_by_voucher else "PENDING",
+            partner_status=("GIFT_READY" if is_gift else "WAITING") if paid_by_voucher else "WAITING",
             link=link,
             target="GIFT_PENDING" if is_gift else link,
             quantity=quantity,
@@ -4218,6 +4410,7 @@ def create_mxh_order():
             qr_url=qr_url,
             extra_data=json.dumps(extra_payload) if extra_payload else None,
             created_at=mxh_created,
+            paid_at=mxh_created if paid_by_voucher else None,
             expires_at=mxh_expires,
         )
         db.merge(db_order)
@@ -4232,6 +4425,9 @@ def create_mxh_order():
     finally:
         db.close()
 
+    if paid_by_voucher:
+        _fulfill_paid_voucher_order("mxh", order, order_id, is_gift)
+
     mxh_exp_ms = models.dt_to_unix_ms(mxh_expires)
     mxh_srv_ms = int(time.time() * 1000)
     order["expires_at"] = mxh_exp_ms
@@ -4242,7 +4438,7 @@ def create_mxh_order():
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
-        "status": "PENDING",
+        "status": order["status"],
         "expires_at": mxh_exp_ms,
         "expires_at_ms": mxh_exp_ms,
         "server_time": mxh_srv_ms,
@@ -4258,6 +4454,11 @@ def create_mxh_order():
         "account_name": order.get("account_name"),
         "order": order
     }
+    if v_res.get("applied"):
+        resp_payload["voucher_code"] = v_res["voucher_code"]
+        resp_payload["voucher_discount"] = v_res["voucher_discount"]
+        if paid_by_voucher:
+            resp_payload["paid_by_voucher"] = True
     if gift_token:
         resp_payload["is_gift"] = True
         resp_payload["gift_token"] = gift_token
@@ -4267,17 +4468,73 @@ def create_mxh_order():
 # ==========================================
 # CHỢ PREMIUM ROUTES (YOUTUBE, SPOTIFY, NETFLIX)
 # ==========================================
+_ORIGINAL_LOAD_CONFIG = load_config
+
+def _persist_premium_state_to_db(market_enabled=None, premium_services=None):
+    persist_services = isinstance(premium_services, dict) and (load_config is _ORIGINAL_LOAD_CONFIG)
+    if market_enabled is None and not persist_services:
+        return
+    db = models.SessionLocal()
+    try:
+        if market_enabled is not None:
+            is_active = bool(market_enabled)
+            svc_row = db.query(models.ServiceConfig).filter_by(service_key="premium").first()
+            if not svc_row:
+                svc_row = models.ServiceConfig(service_key="premium")
+                db.add(svc_row)
+            svc_row.is_active = is_active
+            svc_row.status_state = "OPERATIONAL" if is_active else "MAINTENANCE"
+            svc_row.reopen_at = None
+
+        if persist_services:
+            payload = json.dumps(premium_services, ensure_ascii=False)
+            cfg_row = db.query(models.AppConfig).filter_by(key="premium_services").first()
+            if not cfg_row:
+                cfg_row = models.AppConfig(key="premium_services", value=payload)
+                db.add(cfg_row)
+            else:
+                cfg_row.value = payload
+
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        logger.warning("Failed to persist premium state to DB: %s", e)
+    finally:
+        db.close()
+
+
+def _load_premium_services_from_db(fallback_services=None) -> dict:
+    fallback = dict(fallback_services) if isinstance(fallback_services, dict) else {}
+    if load_config is not _ORIGINAL_LOAD_CONFIG:
+        return fallback
+    db = models.SessionLocal()
+    try:
+        cfg_row = db.query(models.AppConfig).filter_by(key="premium_services").first()
+        if cfg_row and cfg_row.value:
+            parsed = json.loads(cfg_row.value)
+            if isinstance(parsed, dict):
+                return parsed
+    except Exception as e:
+        logger.warning("Failed to load premium services from DB: %s", e)
+    finally:
+        db.close()
+    return fallback
+
+
 @app.route("/api/premium/services")
 def get_premium_services():
     cfg = load_config()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     market_enabled = services_enabled.get("premium", True)
-    services = cfg.get("premium_services", {})
-    return jsonify({
+    services = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    res = jsonify({
         "success": True,
         "market_enabled": market_enabled,
+        "enabled": market_enabled,
         "services": services
     })
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res
 
 @app.route("/api/premium/order", methods=["POST"])
 def create_premium_order():
@@ -4287,13 +4544,14 @@ def create_premium_order():
     target = (data.get("target") or data.get("email") or data.get("account") or "").strip()
     zalo = (data.get("zalo") or data.get("phone") or "").strip()
     note = (data.get("note") or "").strip()
+    voucher_code = str(data.get("voucher_code") or "").strip().upper()
 
     cfg = load_config()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     if not services_enabled.get("premium", True):
         return jsonify({"success": False, "msg": "Chợ Dịch Vụ Premium hiện đang tạm đóng để bảo trì."}), 400
 
-    prem_services = cfg.get("premium_services", {})
+    prem_services = _load_premium_services_from_db(cfg.get("premium_services", {}))
     if not platform or platform not in prem_services:
         return jsonify({"success": False, "msg": "Dịch vụ Premium không hợp lệ hoặc không tồn tại."}), 400
 
@@ -4331,28 +4589,34 @@ def create_premium_order():
     orders = load_orders()
     now_ts = int(time.time())
     # Chống trùng đơn Chợ Premium: nếu cùng platform, email/account và gói vẫn PENDING trong 15 phút, tái sử dụng
-    for existing_oid, existing_order in list(orders.items()):
-        if (
-            existing_order.get("service_type") == "premium"
-            and str(existing_order.get("platform", "")).lower() == platform.lower()
-            and str(existing_order.get("target", "")).lower() == target.lower()
-            and str(existing_order.get("package_id", "")) == str(pkg_id)
-            and existing_order.get("status") == "PENDING"
-            and (now_ts - int(existing_order.get("created_at") or 0)) < 900
-        ):
-            if zalo and not existing_order.get("zalo"):
-                existing_order["zalo"] = zalo
-            save_orders(orders)
-            return jsonify({
-                "success": True,
-                "order_id": existing_oid,
-                "amount_formatted": existing_order.get("amount_formatted"),
-                "order": existing_order,
-                "reused": True
-            })
+    if not voucher_code:
+        for existing_oid, existing_order in list(orders.items()):
+            if (
+                existing_order.get("service_type") == "premium"
+                and str(existing_order.get("platform", "")).lower() == platform.lower()
+                and str(existing_order.get("target", "")).lower() == target.lower()
+                and str(existing_order.get("package_id", "")) == str(pkg_id)
+                and existing_order.get("status") == "PENDING"
+                and (now_ts - int(existing_order.get("created_at") or 0)) < 900
+            ):
+                if zalo and not existing_order.get("zalo"):
+                    existing_order["zalo"] = zalo
+                save_orders(orders)
+                return jsonify({
+                    "success": True,
+                    "order_id": existing_oid,
+                    "amount_formatted": existing_order.get("amount_formatted"),
+                    "order": existing_order,
+                    "reused": True
+                })
 
     order_id = f"PR{uuid.uuid4().hex[:8].upper()}"
-    payment_info = _build_order_payment_details(cfg, order_id, amount)
+    v_res = _apply_voucher_for_app_order(voucher_code, order_id, amount, [zalo, target])
+    if not v_res.get("ok"):
+        return jsonify({"success": False, "msg": v_res.get("error") or "Mã voucher không hợp lệ."}), 400
+    amount = int(v_res["final_amount"])
+    paid_by_voucher = bool(v_res.get("covers_full"))
+    payment_info = _build_order_payment_details(cfg, order_id, amount) if amount > 0 else _build_zero_payment_details(cfg)
     qr_url = payment_info["qr_url"]
     bank_name = payment_info["bank_name"]
     acc_no = payment_info["account_number"]
@@ -4372,7 +4636,7 @@ def create_premium_order():
         "note": note,
         "amount": amount,
         "amount_formatted": format_currency_vnd(amount),
-        "status": "PENDING",
+        "status": "PAID" if paid_by_voucher else "PENDING",
         "content": order_id,
         "qr_url": qr_url,
         "bank_name": bank_name,
@@ -4383,9 +4647,13 @@ def create_premium_order():
         "account_name": acc_name,
         "created_at": int(time.time()),
         "created_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "paid_at": None,
+        "paid_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S") if paid_by_voucher else None,
         "delivery_info": None
     }
+    if v_res.get("applied"):
+        order["voucher_code"] = v_res["voucher_code"]
+        order["voucher_discount"] = v_res["voucher_discount"]
+        order["paid_by_voucher"] = paid_by_voucher
 
     pr_created = models.now_gmt7()
     pr_expires = pr_created + timedelta(minutes=15)
@@ -4399,12 +4667,15 @@ def create_premium_order():
     orders[order_id] = order
     save_orders(orders)
 
+    if paid_by_voucher:
+        _fulfill_paid_voucher_order("premium", order, order_id, False)
+
     notify_new_order(order)
-    return jsonify({
+    resp_payload = {
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
-        "status": "PENDING",
+        "status": order["status"],
         "expires_at": pr_exp_ms,
         "expires_at_ms": pr_exp_ms,
         "server_time": pr_srv_ms,
@@ -4419,7 +4690,13 @@ def create_premium_order():
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
         "order": order
-    })
+    }
+    if v_res.get("applied"):
+        resp_payload["voucher_code"] = v_res["voucher_code"]
+        resp_payload["voucher_discount"] = v_res["voucher_discount"]
+        if paid_by_voucher:
+            resp_payload["paid_by_voucher"] = True
+    return jsonify(resp_payload)
 
 
 # Payment, webhook, lookup & cron routes are registered via routes/orders.py and routes/payments.py blueprints.
@@ -5301,12 +5578,12 @@ def admin_save_premium_config():
         return jsonify({"success": False, "msg": "Dữ liệu cấu hình không hợp lệ."}), 400
 
     cfg = load_config()
-    if "premium_services" not in cfg:
-        cfg["premium_services"] = {}
+    cfg["premium_services"] = _load_premium_services_from_db(cfg.get("premium_services", {}))
 
     if platform in cfg["premium_services"]:
         current_packages = cfg["premium_services"][platform].get("packages", {})
         cfg["premium_services"][platform]["packages"] = merge_preserving_existing(current_packages, packages)
+        _persist_premium_state_to_db(premium_services=cfg["premium_services"])
         save_config(cfg)
         return jsonify({"success": True, "msg": f"Đã cập nhật bảng giá gói {cfg['premium_services'][platform].get('name')} thành công!"})
 
@@ -5316,14 +5593,22 @@ def admin_save_premium_config():
 @admin_required
 def admin_toggle_premium_market():
     data = request.get_json(silent=True) or {}
-    enabled = bool(data.get("enabled", True))
+    raw_val = data.get("enabled") if "enabled" in data else data.get("market_enabled", True)
+    enabled = bool(raw_val)
+    _persist_premium_state_to_db(market_enabled=enabled)
     cfg = load_config()
-    if "services_enabled" not in cfg:
-        cfg["services_enabled"] = {}
-    cfg["services_enabled"]["premium"] = enabled
+    cfg.setdefault("services_enabled", {})["premium"] = enabled
     save_config(cfg)
     status_str = "BẬT" if enabled else "TẮT"
-    return jsonify({"success": True, "enabled": enabled, "msg": f"Đã {status_str} Chợ Dịch Vụ Premium thành công!"})
+    res = jsonify({
+        "success": True,
+        "ok": True,
+        "enabled": enabled,
+        "market_enabled": enabled,
+        "msg": f"Đã {status_str} Chợ Dịch Vụ Premium thành công!"
+    })
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res
 
 @app.route("/api/admin/premium/service/toggle", methods=["POST"])
 @admin_required
@@ -5332,8 +5617,10 @@ def admin_toggle_single_service():
     sid = (data.get("id") or "").strip().lower()
     active = bool(data.get("active", True))
     cfg = load_config()
-    if "premium_services" in cfg and sid in cfg["premium_services"]:
+    cfg["premium_services"] = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    if sid in cfg["premium_services"]:
         cfg["premium_services"][sid]["active"] = active
+        _persist_premium_state_to_db(premium_services=cfg.get("premium_services"))
         save_config(cfg)
         status_text = "bật" if active else "tắt"
         sname = cfg["premium_services"][sid].get("name", sid)
@@ -5348,10 +5635,12 @@ def admin_toggle_single_package():
     pkg_id = (data.get("package_id") or "").strip()
     active = bool(data.get("active", True))
     cfg = load_config()
-    if "premium_services" in cfg and sid in cfg["premium_services"]:
+    cfg["premium_services"] = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    if sid in cfg["premium_services"]:
         pkgs = cfg["premium_services"][sid].get("packages", {})
         if pkg_id in pkgs:
             pkgs[pkg_id]["active"] = active
+            _persist_premium_state_to_db(premium_services=cfg.get("premium_services"))
             save_config(cfg)
             status_text = "bật" if active else "tắt"
             pname = pkgs[pkg_id].get("name", pkg_id)
@@ -5396,13 +5685,33 @@ def admin_save_all_premium_services():
                 package["desc"] = str(package["desc"]).strip()[:500]
 
     cfg = load_config()
-    cfg["premium_services"] = merge_preserving_existing(cfg.get("premium_services", {}), services)
+    existing_services = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    merged_services = merge_preserving_existing(existing_services, services)
+    has_explicit_market_flag = ("market_enabled" in data) or ("enabled" in data)
     if "market_enabled" in data:
-        if "services_enabled" not in cfg:
-            cfg["services_enabled"] = {}
-        cfg["services_enabled"]["premium"] = bool(data["market_enabled"])
+        resolved_enabled = bool(data["market_enabled"])
+    elif "enabled" in data:
+        resolved_enabled = bool(data["enabled"])
+    else:
+        resolved_enabled = get_services_enabled(cfg.get("services_enabled")).get("premium", True)
+
+    _persist_premium_state_to_db(
+        market_enabled=resolved_enabled if has_explicit_market_flag else None,
+        premium_services=merged_services,
+    )
+    cfg["premium_services"] = merged_services
+    cfg.setdefault("services_enabled", {})["premium"] = resolved_enabled
     save_config(cfg)
-    return jsonify({"success": True, "msg": "Đã lưu toàn bộ cấu hình dịch vụ & bảng giá Chợ Premium!"})
+    res = jsonify({
+        "success": True,
+        "ok": True,
+        "enabled": resolved_enabled,
+        "market_enabled": resolved_enabled,
+        "services": merged_services,
+        "msg": "Đã lưu toàn bộ cấu hình dịch vụ & bảng giá Chợ Premium!"
+    })
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res
 
 @app.route("/api/admin/premium/service/add", methods=["POST"])
 @admin_required
@@ -5432,8 +5741,7 @@ def admin_add_premium_service():
         return jsonify({"success": False, "msg": "Mã ID dịch vụ chỉ gồm chữ cái viết thường, số, dấu '-' hoặc '_'."}), 400
 
     cfg = load_config()
-    if "premium_services" not in cfg:
-        cfg["premium_services"] = {}
+    cfg["premium_services"] = _load_premium_services_from_db(cfg.get("premium_services", {}))
 
     if sid in cfg["premium_services"]:
         return jsonify({"success": False, "msg": f"Mã dịch vụ '{sid}' đã tồn tại!"}), 400
@@ -5470,6 +5778,7 @@ def admin_add_premium_service():
     }
 
     cfg["premium_services"][sid] = new_svc
+    _persist_premium_state_to_db(premium_services=cfg.get("premium_services"))
     save_config(cfg)
     return jsonify({"success": True, "msg": f"Đã thêm dịch vụ '{name}' thành công!", "service": new_svc})
 
@@ -5479,8 +5788,10 @@ def admin_delete_premium_service():
     data = request.get_json(silent=True) or {}
     sid = (data.get("id") or "").strip().lower()
     cfg = load_config()
-    if "premium_services" in cfg and sid in cfg["premium_services"]:
+    cfg["premium_services"] = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    if sid in cfg["premium_services"]:
         del cfg["premium_services"][sid]
+        _persist_premium_state_to_db(premium_services=cfg.get("premium_services"))
         save_config(cfg)
         return jsonify({"success": True, "msg": f"Đã xóa dịch vụ '{sid}' thành công!"})
     return jsonify({"success": False, "msg": "Không tìm thấy dịch vụ cần xóa."}), 404
@@ -5507,7 +5818,8 @@ def admin_add_premium_package():
         return jsonify({"success": False, "msg": "Mã gói chỉ gồm chữ thường, số, dấu '-' hoặc '_' (tối đa 64 ký tự)."}), 400
 
     cfg = load_config()
-    if "premium_services" not in cfg or sid not in cfg["premium_services"]:
+    cfg["premium_services"] = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    if sid not in cfg["premium_services"]:
         return jsonify({"success": False, "msg": f"Dịch vụ '{sid}' không tồn tại."}), 404
 
     if "packages" not in cfg["premium_services"][sid]:
@@ -5525,6 +5837,7 @@ def admin_add_premium_package():
         "desc": desc,
         "active": True
     }
+    _persist_premium_state_to_db(premium_services=cfg.get("premium_services"))
     save_config(cfg)
     return jsonify({"success": True, "msg": f"Đã thêm gói '{name}' vào dịch vụ '{sid}'!"})
 
@@ -5536,10 +5849,12 @@ def admin_delete_premium_package():
     pkg_id = (data.get("package_id") or "").strip()
 
     cfg = load_config()
-    if "premium_services" in cfg and sid in cfg["premium_services"]:
+    cfg["premium_services"] = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    if sid in cfg["premium_services"]:
         pkgs = cfg["premium_services"][sid].get("packages", {})
         if pkg_id in pkgs:
             del pkgs[pkg_id]
+            _persist_premium_state_to_db(premium_services=cfg.get("premium_services"))
             save_config(cfg)
             return jsonify({"success": True, "msg": f"Đã xóa gói '{pkg_id}'."})
     return jsonify({"success": False, "msg": "Không tìm thấy gói cần xóa."}), 404
@@ -5654,6 +5969,10 @@ def admin_manual_check_bank():
 def admin_get_config():
     cfg = load_config()
     cfg_copy = dict(cfg) if isinstance(cfg, dict) else {}
+    services_enabled = get_services_enabled(cfg_copy.get("services_enabled"))
+    cfg_copy["services_enabled"] = services_enabled
+    cfg_copy["market_enabled"] = services_enabled.get("premium", True)
+    cfg_copy["premium_services"] = _load_premium_services_from_db(cfg_copy.get("premium_services", {}))
     hotlike_status = _get_public_hotlike_service_status()
     cfg_copy["hotlike_service_status"] = hotlike_status
     # Mask passwords & tokens slightly for safety

@@ -25,7 +25,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v=admin_asset_version) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v='20261205') }}">
+  <style>
+    html[data-theme="dark"] { color-scheme: dark; }
+    a, a:visited { color: inherit; text-decoration: none; }
+  </style>
   {% block head_extra %}{% endblock %}
 </head>
 <body>
@@ -270,8 +274,8 @@
   <!-- Shared Toast Container -->
   <div class="admin-toast-container toast-container" id="adminToastContainer" aria-live="polite"></div>
 
-  <script src="{{ url_for('static', filename='js/theme.js', v=admin_asset_version) }}"></script>
-  <script src="{{ url_for('static', filename='js/admin_core.js', v=admin_asset_version) }}"></script>
+  <script src="{{ url_for('static', filename='js/theme.js', v='20261205') }}"></script>
+  <script src="{{ url_for('static', filename='js/admin_core.js', v='20261205') }}"></script>
   {% block page_scripts %}{% endblock %}
 </body>
 </html>

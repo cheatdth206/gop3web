@@ -2035,6 +2035,182 @@ def revoke_refund_voucher(conn, code: str) -> dict:
             db.close()
 
 
+def _normalize_voucher_target(val) -> str:
+    """Normalize phone/username/link target for refund voucher matching."""
+    s = str(val or "").strip().lower().lstrip("@").strip()
+    if not s:
+        return ""
+    compact = re.sub(r"[\s\-\.]+", "", s)
+    if compact.startswith("+84") and compact[1:].isdigit() and 10 <= len(compact[1:]) <= 12:
+        return "0" + compact[3:]
+    if compact.isdigit():
+        if compact.startswith("84") and 10 <= len(compact) <= 12:
+            return "0" + compact[2:]
+        return compact
+    return s
+
+
+def _voucher_target_matches(bound_target: str, candidates=None) -> bool:
+    """Check if bound_target matches at least one non-empty candidate."""
+    bound_norm = _normalize_voucher_target(bound_target)
+    if not bound_norm:
+        return True
+    for cand in (candidates or []):
+        raw = str(cand or "").strip()
+        if not raw or raw.upper() == "GIFT_PENDING":
+            continue
+        c_norm = _normalize_voucher_target(raw)
+        if not c_norm:
+            continue
+        if c_norm == bound_norm:
+            return True
+        if len(bound_norm) >= 6 and not bound_norm.isdigit() and bound_norm in c_norm:
+            return True
+    return False
+
+
+def validate_refund_voucher(conn=None, code: str = "", order_amount: int = 0, candidates=None) -> dict:
+    """Validate an ACTIVE refund voucher and compute discount/final amounts."""
+    clean_code = str(code or "").strip().upper()
+    if not clean_code:
+        return {"ok": False, "error": "Vui lòng nhập mã giảm giá / voucher."}
+
+    owns_db = not (conn is not None and hasattr(conn, "query"))
+    db = conn if not owns_db else SessionLocal()
+    try:
+        v = (
+            db.query(RefundVoucher)
+            .filter(func.upper(RefundVoucher.code) == clean_code)
+            .first()
+        )
+        if not v:
+            return {"ok": False, "error": "Mã giảm giá / voucher không tồn tại."}
+
+        st = str(v.status or "").upper()
+        if st == "USED":
+            return {"ok": False, "error": "Mã voucher này đã được sử dụng."}
+        if st == "REVOKED":
+            return {"ok": False, "error": "Mã voucher này đã bị thu hồi."}
+        if st != "ACTIVE":
+            return {"ok": False, "error": f"Mã voucher không khả dụng ({st})."}
+
+        voucher_amount = int(v.amount or 0)
+        if voucher_amount <= 0:
+            return {"ok": False, "error": "Giá trị mã voucher không hợp lệ."}
+
+        if str(v.bound_target or "").strip():
+            cands = [
+                str(c or "").strip()
+                for c in (candidates or [])
+                if str(c or "").strip() and str(c or "").strip().upper() != "GIFT_PENDING"
+            ]
+            if not cands:
+                return {
+                    "ok": False,
+                    "error": "Mã này áp dụng riêng cho SĐT/UID nhất định — vui lòng nhập SĐT Zalo hoặc UID trước khi áp dụng.",
+                }
+            if not _voucher_target_matches(v.bound_target, cands):
+                return {
+                    "ok": False,
+                    "error": "Mã voucher này không áp dụng cho SĐT Zalo hoặc tài khoản hiện tại.",
+                }
+
+        amt = max(0, int(order_amount or 0))
+        discount_amount = min(amt, voucher_amount) if amt > 0 else voucher_amount
+        final_amount = max(0, amt - discount_amount) if amt > 0 else 0
+        covers_full = bool(amt > 0 and final_amount == 0)
+
+        return {
+            "ok": True,
+            "code": v.code,
+            "voucher_amount": voucher_amount,
+            "discount_amount": discount_amount,
+            "final_amount": final_amount,
+            "covers_full": covers_full,
+            "voucher": v.to_dict(),
+        }
+    finally:
+        if owns_db:
+            db.close()
+
+
+def consume_refund_voucher(conn=None, code: str = "", order_id: str = "", order_amount: int = 0, candidates=None) -> dict:
+    """Validate and atomically mark a refund voucher as USED for an order."""
+    owns_db = not (conn is not None and hasattr(conn, "query"))
+    db = conn if not owns_db else SessionLocal()
+    try:
+        val = validate_refund_voucher(db, code=code, order_amount=order_amount, candidates=candidates)
+        if not val.get("ok"):
+            return val
+
+        clean_code = str(val["code"]).upper()
+        oc = str(order_id or "").strip().upper()[:32] or None
+        updated = (
+            db.query(RefundVoucher)
+            .filter(func.upper(RefundVoucher.code) == clean_code, RefundVoucher.status == "ACTIVE")
+            .update(
+                {
+                    "status": "USED",
+                    "used_order_id": oc,
+                    "used_order_code": oc,
+                    "used_at": now_gmt7(),
+                },
+                synchronize_session=False,
+            )
+        )
+        if updated != 1:
+            if owns_db:
+                db.rollback()
+            return {"ok": False, "error": "Mã voucher vừa được sử dụng hoặc không còn khả dụng."}
+
+        if owns_db:
+            db.commit()
+        else:
+            db.flush()
+        return val
+    finally:
+        if owns_db:
+            db.close()
+
+
+def release_refund_voucher_for_order(conn=None, order_id: str = "") -> bool:
+    """Release USED refund voucher(s) back to ACTIVE if order creation rolls back or fails."""
+    oc = str(order_id or "").strip().upper()[:32]
+    if not oc:
+        return False
+
+    owns_db = not (conn is not None and hasattr(conn, "query"))
+    db = conn if not owns_db else SessionLocal()
+    try:
+        updated = (
+            db.query(RefundVoucher)
+            .filter(
+                or_(
+                    func.upper(RefundVoucher.used_order_code) == oc,
+                    func.upper(RefundVoucher.used_order_id) == oc,
+                ),
+                RefundVoucher.status == "USED",
+            )
+            .update(
+                {
+                    "status": "ACTIVE",
+                    "used_order_id": None,
+                    "used_order_code": None,
+                    "used_at": None,
+                },
+                synchronize_session=False,
+            )
+        )
+        if owns_db:
+            db.commit()
+        else:
+            db.flush()
+        return updated > 0
+    finally:
+        if owns_db:
+            db.close()
+
+
 def create_gift_record(conn, order_code, service_code, quantity, sender_name, wish_message, package_name=None) -> str:
     """Create a GiftLink row for an order and return its generated gift_token."""
     oc = str(order_code or "").strip()[:32]

@@ -1793,29 +1793,37 @@ def admin_github_sync_route():
     import requests
     from app import load_config, save_config, sync_file_to_github_now
     data = request.get_json(silent=True) or {}
-    repo = (data.get("repo") or "").strip() or "cheatdth206/chungsuclienquan"
-    token = (data.get("token") or "").strip()
-    branch = (data.get("branch") or "main").strip()
-    sync_enabled = True
+    raw_token = str(data.get("token") or "").strip()
+    token = "" if (not raw_token or set(raw_token) <= {"•", "*"}) else raw_token
 
     cfg = load_config()
-    cfg["github_repo"] = repo
     gh = cfg.setdefault("github", {})
+    saved_repo = str(gh.get("repo") or cfg.get("github_repo") or "").strip()
+    env_repo = str(os.environ.get("GITHUB_REPO") or "").strip()
+    repo = str(data.get("repo") or "").strip() or saved_repo or env_repo or "cheatdth206/chungsuclienquan"
+    branch = str(data.get("branch") or gh.get("branch") or "main").strip() or "main"
+    active_token = token or str(gh.get("token") or "").strip() or str(os.environ.get("GITHUB_TOKEN") or "").strip()
+
+    if not active_token:
+        return jsonify({
+            "success": False,
+            "ok": False,
+            "msg": "Chưa có GitHub Personal Access Token trong cấu hình hoặc biến môi trường GITHUB_TOKEN. Vui lòng nhập Token để đồng bộ."
+        }), 400
+
+    cfg["github_repo"] = repo
     gh["repo"] = repo
     if token:
         gh["token"] = token
     gh["branch"] = branch
-    gh["sync_enabled"] = sync_enabled
+    gh["sync_enabled"] = True
     save_config(cfg, sync_github=False)
-
-    active_token = token or gh.get("token") or os.environ.get("GITHUB_TOKEN", "")
 
     headers = {
         "Accept": "application/vnd.github.v3+json",
-        "User-Agent": "DTH-Admin-Sync"
+        "User-Agent": "DTH-Admin-Sync",
+        "Authorization": f"Bearer {active_token}"
     }
-    if active_token:
-        headers["Authorization"] = f"Bearer {active_token}"
 
     try:
         test_res = requests.get(f"https://api.github.com/repos/{repo}", headers=headers, timeout=5)
@@ -1826,28 +1834,33 @@ def admin_github_sync_route():
                 pass
             return jsonify({
                 "success": True,
-                "msg": f"Đã lưu cấu hình và kết nối GitHub {repo} thành công!",
-                "repo": repo
+                "ok": True,
+                "repo": repo,
+                "msg": f"Đã lưu cấu hình và kết nối GitHub {repo} thành công!"
             })
         elif test_res.status_code == 404:
             return jsonify({
                 "success": False,
+                "ok": False,
                 "msg": f"Không tìm thấy repository {repo} trên GitHub hoặc token chưa có quyền truy cập repo riêng tư."
             }), 400
         elif test_res.status_code == 401:
             return jsonify({
                 "success": False,
+                "ok": False,
                 "msg": "GitHub Personal Access Token không hợp lệ hoặc đã hết hạn."
             }), 400
         else:
             return jsonify({
                 "success": True,
+                "ok": True,
                 "msg": f"Đã lưu cấu hình GitHub {repo} (Mã phản hồi GitHub: {test_res.status_code}).",
                 "repo": repo
             })
     except Exception as e:
         return jsonify({
             "success": True,
+            "ok": True,
             "msg": f"Đã lưu cấu hình GitHub {repo} thành công! (Kết nối kiểm tra: {str(e)})",
             "repo": repo
         })
@@ -1881,6 +1894,13 @@ def _build_admin_page_ctx(active_page: str) -> dict:
         hotlike_services, hotlike_default_service = [], None
 
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
+    try:
+        import app as app_module
+        loader_prem = getattr(app_module, "_load_premium_services_from_db", None)
+        if callable(loader_prem):
+            cfg["premium_services"] = loader_prem(cfg.get("premium_services", {}))
+    except Exception:
+        pass
     try:
         vip_tiers = models._load_vip_tiers()
     except Exception:
@@ -2107,10 +2127,10 @@ def admin_partner_topup():
     cfg = _load_admin_cfg()
     defaults = {
         "autonhanh": {
-            "bank_bin": "",
-            "account_no": "",
-            "account_name": "",
-            "transfer_memo": "",
+            "bank_bin": "970422",
+            "account_no": "521112002",
+            "account_name": "NGUYEN VAN THINH",
+            "transfer_memo": "dth206 thue auto",
             "topup_amount_vnd": 100000,
             "qr_image_url": "",
         },

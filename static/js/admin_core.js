@@ -21,6 +21,9 @@
   let gAutoRefreshTimer = null;
   let gCmdSelectedIndex = 0;
   let gLastPendingCount = null;
+  let gSidebarCountsPromise = null;
+  let gSidebarCountsLastTs = 0;
+  const SIDEBAR_COUNTS_THROTTLE_MS = 3000;
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -546,7 +549,7 @@
         showToast(data.msg || "Đã quét ngân hàng. Chưa có giao dịch mới khớp.", "info");
       }
       emitRefresh("bank-scan", { data });
-      refreshSidebarCounts();
+      refreshSidebarCounts({ force: true });
       return data;
     } catch (err) {
       if (!err.isAuthRedirect) showToast(err.message || "Lỗi quét ngân hàng.", "error");
@@ -611,7 +614,7 @@
         data.partner_warning ? "warning" : "success"
       );
       emitRefresh("approve-order", { orderCode: cleanCode, data });
-      refreshSidebarCounts();
+      refreshSidebarCounts({ force: true });
       return true;
     } catch (err) {
       if (!err.isAuthRedirect) showToast(err.message || `Không thể duyệt đơn #${cleanCode}.`, "error");
@@ -661,7 +664,7 @@
       }
       showToast(data.msg || `Đã xóa vĩnh viễn đơn #${cleanCode}.`, "success");
       emitRefresh("delete-order", { orderCode: cleanCode, data });
-      refreshSidebarCounts();
+      refreshSidebarCounts({ force: true });
       return true;
     } catch (err) {
       if (!err.isAuthRedirect) showToast(err.message || `Không thể xóa đơn #${cleanCode}.`, "error");
@@ -717,7 +720,7 @@
       });
       showToast(data.msg || `Đã đánh dấu hoàn thành đơn #${cleanCode}.`, "success");
       emitRefresh("complete-order", { orderCode: cleanCode, data });
-      refreshSidebarCounts();
+      refreshSidebarCounts({ force: true });
       return true;
     } catch (err) {
       if (!err.isAuthRedirect) showToast(err.message || `Lỗi cập nhật đơn #${cleanCode}.`, "error");
@@ -792,34 +795,49 @@
     syncBulkBar();
   }
 
-  async function refreshSidebarCounts() {
-    try {
-      const data = await adminFetch(`/api/admin/stats?t=${Date.now()}`);
-      const c = (data && data.counts) || {};
-      const stCounts = (data && data.status_counts) || {};
-      const setB = (id, val) => {
-        const el = document.getElementById(id);
-        if (el && val !== undefined && val !== null) el.textContent = String(val);
-      };
-      setB("badgeCountCs", c.chungsuc ?? 0);
-      setB("badgeCountHl", c.hotlike ?? 0);
-      setB("badgeCountLk", c.locket ?? 0);
-      setB("badgeCountMxh", c.mxh ?? 0);
-      setB("badgeCountPr", c.premium ?? 0);
-      setB("badgeCountGifts", c.gifts ?? c.gift ?? 0);
+  async function refreshSidebarCounts(options = {}) {
+    const force = Boolean(options && options.force);
+    if (gSidebarCountsPromise) {
+      return gSidebarCountsPromise;
+    }
+    if (!force && gSidebarCountsLastTs > 0 && (Date.now() - gSidebarCountsLastTs) < SIDEBAR_COUNTS_THROTTLE_MS) {
+      return;
+    }
 
-      const pendingNum = Number(stCounts.PENDING ?? 0);
-      if (gLastPendingCount !== null && pendingNum > gLastPendingCount && isAlertSoundEnabled()) {
-        playNotifyBeep();
-        showToast(`Có ${pendingNum - gLastPendingCount} đơn chờ thanh toán mới!`, "info");
-      }
-      gLastPendingCount = pendingNum;
+    gSidebarCountsPromise = (async () => {
+      try {
+        const data = await adminFetch(`/api/admin/stats?t=${Date.now()}`);
+        const c = (data && data.counts) || {};
+        const stCounts = (data && data.status_counts) || {};
+        const setB = (id, val) => {
+          const el = document.getElementById(id);
+          if (el && val !== undefined && val !== null) el.textContent = String(val);
+        };
+        setB("badgeCountCs", c.chungsuc ?? 0);
+        setB("badgeCountHl", c.hotlike ?? 0);
+        setB("badgeCountLk", c.locket ?? 0);
+        setB("badgeCountMxh", c.mxh ?? 0);
+        setB("badgeCountPr", c.premium ?? 0);
+        setB("badgeCountGifts", c.gifts ?? c.gift ?? 0);
 
-      const pendingBadge = document.getElementById("topbarPendingBadge");
-      const pendingCountEl = document.getElementById("topbarPendingCount");
-      if (pendingCountEl) pendingCountEl.textContent = String(pendingNum);
-      if (pendingBadge) pendingBadge.classList.toggle("has-pending", pendingNum > 0);
-    } catch (_) {}
+        const pendingNum = Number(stCounts.PENDING ?? 0);
+        if (gLastPendingCount !== null && pendingNum > gLastPendingCount && isAlertSoundEnabled()) {
+          playNotifyBeep();
+          showToast(`Có ${pendingNum - gLastPendingCount} đơn chờ thanh toán mới!`, "info");
+        }
+        gLastPendingCount = pendingNum;
+
+        const pendingBadge = document.getElementById("topbarPendingBadge");
+        const pendingCountEl = document.getElementById("topbarPendingCount");
+        if (pendingCountEl) pendingCountEl.textContent = String(pendingNum);
+        if (pendingBadge) pendingBadge.classList.toggle("has-pending", pendingNum > 0);
+        gSidebarCountsLastTs = Date.now();
+      } catch (_) {}
+    })().finally(() => {
+      gSidebarCountsPromise = null;
+    });
+
+    return gSidebarCountsPromise;
   }
 
   async function runBulkOrderAction(action) {
@@ -901,7 +919,7 @@
       showToast(toastMsg, totalFailed > 0 ? "warning" : "success");
 
       clearBulkSelection();
-      refreshSidebarCounts();
+      refreshSidebarCounts({ force: true });
       if (typeof ordersReloadCallback === "function") {
         await ordersReloadCallback();
       } else {
@@ -1299,7 +1317,7 @@
     if (btnReload && btnReload.dataset.bound !== "1") {
       btnReload.dataset.bound = "1";
       btnReload.addEventListener("click", async () => {
-        refreshSidebarCounts();
+        refreshSidebarCounts({ force: true });
         if (typeof gReloadHandler === "function") {
           const icon = btnReload.querySelector("i");
           icon?.classList.add("fa-spin");

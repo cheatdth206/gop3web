@@ -219,6 +219,7 @@ def create_order():
     is_gift = bool(data.get("is_gift"))
     sender_name = str(data.get("sender_name") or "").strip()[:80]
     wish_message = str(data.get("wish_message") or "").strip()[:500]
+    voucher_code = str(data.get("voucher_code") or "").strip().upper()
 
     # 4. Check Blacklist (IP & Phone)
     zalo_raw = (data.get("zalo") or data.get("phone") or "").strip()
@@ -334,7 +335,7 @@ def create_order():
             amount = round_price_vnd(amount - discount_amount, 1000)
 
         # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + mục tiêu + số lượng đang PENDING và còn >= 45s
-        if not is_gift:
+        if not is_gift and not voucher_code:
             db_idemp = models.SessionLocal()
             try:
                 existing_cs = models.find_reusable_pending_qr_order(
@@ -420,7 +421,7 @@ def create_order():
             amount = round_price_vnd(amount - discount_amount, 1000)
 
         # Idempotency Window 15 phút: cùng username / uid và cùng số tiền
-        if not is_gift:
+        if not is_gift and not voucher_code:
             db_idemp = models.SessionLocal()
             try:
                 existing_lk = models.find_reusable_pending_qr_order(
@@ -541,7 +542,7 @@ def create_order():
             amount = round_price_vnd(amount - discount_amount, 1000)
 
         # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + link + số lượng đang PENDING và còn >= 45s
-        if not is_gift:
+        if not is_gift and not voucher_code:
             db_idemp = models.SessionLocal()
             try:
                 existing_mxh = models.find_reusable_pending_qr_order(
@@ -623,7 +624,7 @@ def create_order():
             amount = round_price_vnd(amount - discount_amount, 1000)
 
         # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + target đang PENDING và còn >= 45s
-        if not is_gift:
+        if not is_gift and not voucher_code:
             db_idemp = models.SessionLocal()
             try:
                 existing_pr = models.find_reusable_pending_qr_order(
@@ -675,7 +676,55 @@ def create_order():
     if hasattr(db_order, "ip_address"):
         db_order.ip_address = client_ip
     db = models.SessionLocal()
+    vres = None
+    paid_by_voucher = False
     try:
+        if voucher_code:
+            vres = models.consume_refund_voucher(
+                db,
+                code=voucher_code,
+                order_id=db_order.order_id,
+                order_amount=db_order.amount,
+                candidates=[
+                    zalo_raw,
+                    db_order.uid,
+                    db_order.username,
+                    db_order.code,
+                    db_order.target,
+                    db_order.link,
+                ],
+            )
+            if not vres.get("ok"):
+                db.rollback()
+                return jsonify({"success": False, "msg": vres.get("error") or "Mã voucher không hợp lệ."}), 400
+
+            db_order.amount = int(vres["final_amount"])
+            db_order.amount_formatted = format_currency_vnd(db_order.amount)
+            if db_order.amount > 0:
+                updated_pay = _create_payment_qr_details(
+                    db_order.amount, db_order.order_id, bank_id, bank_name, acc_no, acc_name
+                )
+                db_order.qr_url = updated_pay["qr_url"]
+            else:
+                db_order.qr_url = ""
+
+            try:
+                extra_obj = json.loads(db_order.extra_data) if db_order.extra_data else {}
+            except Exception:
+                extra_obj = {}
+            extra_obj["voucher_code"] = vres["code"]
+            extra_obj["voucher_discount"] = int(vres["discount_amount"])
+            if vres.get("covers_full") or db_order.amount == 0:
+                paid_by_voucher = True
+                extra_obj["paid_by_voucher"] = True
+                db_order.status = "PAID"
+                db_order.paid_at = now_gmt7()
+                if is_gift:
+                    db_order.partner_status = "GIFT_READY"
+                elif service_type == "locket":
+                    db_order.partner_status = "SUCCESS"
+            db_order.extra_data = json.dumps(extra_obj)
+
         db.add(db_order)
         db.commit()
         db.refresh(db_order)
@@ -685,7 +734,7 @@ def create_order():
         existing_race = None
         if idem_key:
             existing_race = db.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
-        if not existing_race and not is_gift:
+        if not existing_race and not is_gift and not voucher_code:
             existing_race = models.find_reusable_pending_qr_order(
                 db,
                 db_order.service_type,
@@ -713,10 +762,33 @@ def create_order():
         )
         gift_url = f"/gift/{gift_token}"
 
+    if paid_by_voucher:
+        if is_gift:
+            try:
+                models.mark_gift_ready_by_order(None, db_order.order_id)
+            except Exception:
+                pass
+        elif service_type in ("chungsuc", "hotlike"):
+            try:
+                from services.partners import autonhanh_process_order
+                autonhanh_process_order(order_dict)
+            except Exception:
+                pass
+        elif service_type == "mxh":
+            try:
+                from services.partners import tangtim_process_order
+                tangtim_process_order(order_dict)
+            except Exception:
+                pass
+
     # 10. Notify Admin Telegram
     notify_new_order(order_dict)
 
-    client_res = db_order.sanitize_for_client(exact_match=True, token_match=True)
+    if paid_by_voucher and service_type == "locket" and not is_gift:
+        client_res = enrich_order_with_signed_links(db_order, client_ip)
+        client_res["token"] = db_order.token
+    else:
+        client_res = db_order.sanitize_for_client(exact_match=True, token_match=True)
     client_res["vip_tier"] = vip_info.get("tier")
     client_res["vip_discount_percent"] = vip_pct
     client_res["bank_name"] = bank_name
@@ -724,6 +796,11 @@ def create_order():
     client_res["account_number"] = acc_no
     client_res["bank_holder_name"] = acc_name
     client_res["account_name"] = acc_name
+    if vres:
+        client_res["voucher_code"] = vres["code"]
+        client_res["voucher_discount"] = int(vres["discount_amount"])
+        if paid_by_voucher:
+            client_res["paid_by_voucher"] = True
     if gift_token:
         client_res["is_gift"] = True
         client_res["gift_token"] = gift_token
@@ -750,6 +827,11 @@ def create_order():
         "vip": vip_info,
         "order": client_res
     }
+    if vres:
+        resp_payload["voucher_code"] = vres["code"]
+        resp_payload["voucher_discount"] = int(vres["discount_amount"])
+        if paid_by_voucher:
+            resp_payload["paid_by_voucher"] = True
     if gift_token:
         resp_payload["is_gift"] = True
         resp_payload["gift_token"] = gift_token
@@ -1774,6 +1856,48 @@ def check_vip_tier():
         "is_vip": vip_data["is_vip"],
     })
 
+
+@orders_bp.route("/api/voucher/check", methods=["POST"])
+@orders_bp.route("/api/voucher/validate", methods=["POST"])
+def check_public_voucher():
+    """Kiểm tra mã voucher hoàn tiền cho khách trước khi thanh toán."""
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code") or data.get("voucher_code") or "").strip().upper()
+    try:
+        amount = max(0, int(data.get("amount") or 0))
+    except (TypeError, ValueError):
+        amount = 0
+    candidates = [
+        data.get("zalo"),
+        data.get("phone"),
+        data.get("uid"),
+        data.get("username"),
+        data.get("target"),
+        data.get("link"),
+    ]
+    res = models.validate_refund_voucher(None, code=code, order_amount=amount, candidates=candidates)
+    if not res.get("ok"):
+        err = res.get("error") or "Mã voucher không hợp lệ."
+        return jsonify({"ok": False, "success": False, "msg": err, "error": err}), 400
+
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "code": res["code"],
+        "voucher_amount": res["voucher_amount"],
+        "voucher_amount_formatted": format_currency_vnd(res["voucher_amount"]),
+        "discount_amount": res["discount_amount"],
+        "discount_formatted": format_currency_vnd(res["discount_amount"]),
+        "final_amount": res["final_amount"],
+        "final_amount_formatted": format_currency_vnd(res["final_amount"]),
+        "covers_full": res["covers_full"],
+        "msg": (
+            f"Áp dụng mã {res['code']} thành công — Thanh toán 100% đơn hàng (0đ)!"
+            if res["covers_full"]
+            else f"Áp dụng mã {res['code']} thành công — Giảm {format_currency_vnd(res['discount_amount'])}!"
+        ),
+    }), 200
+
 # ========================================================
 # CREATOR FREE TOOLS: TIKTOK NO WATERMARK & MP3
 # ========================================================
@@ -2561,7 +2685,7 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
     return payload
 
 
-def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None, client_ip="") -> dict:
+def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None, client_ip="", voucher_code="") -> dict:
     """Tạo một batch giỏ hàng (1..10 đơn con) chung 1 batch_code & 1 mã VietQR duy nhất."""
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
         raise ValueError("Giỏ hàng phải chứa từ 1 đến 10 sản phẩm.")
@@ -2575,6 +2699,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
 
     cleaned_zalo = str(customer_zalo or "").strip()
     cleaned_idem = str(idempotency_key or "").strip()[:64] or None
+    cleaned_voucher = str(voucher_code or "").strip().upper()
 
     own_session = conn is None
     db = models.SessionLocal() if own_session else conn
@@ -2599,21 +2724,73 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
         created_dt = now_gmt7()
         expires_dt = created_dt + timedelta(minutes=15)
 
-        payment_details = _create_payment_qr_details(total_amount, batch_code, bank_id, bank_name, acc_no, acc_name)
-        qr_url = payment_details["qr_url"]
-        resolved_bank_name = payment_details["bank_name"]
-        resolved_acc_no = payment_details["bank_number"]
-        resolved_acc_name = payment_details["bank_holder_name"]
+        vres = None
+        paid_by_voucher = False
+        if cleaned_voucher:
+            candidates = [cleaned_zalo] + [
+                c.get("uid") or c.get("username") or c.get("target") or c.get("link") or c.get("code")
+                for c in calculated_items
+            ]
+            vres = models.consume_refund_voucher(
+                db,
+                code=cleaned_voucher,
+                order_id=batch_code,
+                order_amount=total_amount,
+                candidates=candidates,
+            )
+            if not vres.get("ok"):
+                db.rollback()
+                raise ValueError(vres.get("error") or "Mã voucher không hợp lệ.")
+
+            remaining_disc = int(vres["discount_amount"])
+            for c in calculated_items:
+                if remaining_disc <= 0:
+                    c["voucher_discount"] = 0
+                    continue
+                item_amt = int(c["amount"] or 0)
+                deduct = min(item_amt, remaining_disc)
+                c["amount"] = item_amt - deduct
+                c["voucher_discount"] = deduct
+                remaining_disc -= deduct
+            total_amount = int(vres["final_amount"])
+            paid_by_voucher = bool(total_amount == 0)
+
+        if total_amount > 0:
+            payment_details = _create_payment_qr_details(total_amount, batch_code, bank_id, bank_name, acc_no, acc_name)
+            qr_url = payment_details["qr_url"]
+            resolved_bank_name = payment_details["bank_name"]
+            resolved_acc_no = payment_details["bank_number"]
+            resolved_acc_name = payment_details["bank_holder_name"]
+        else:
+            qr_url = ""
+            resolved_bank_name = bank_name
+            resolved_acc_no = acc_no
+            resolved_acc_name = acc_name
 
         created_orders = []
         for idx, c in enumerate(calculated_items, start=1):
             order_id = f"{batch_code}-{idx}"
+            extra_fields = c.get("extra_fields") or {}
+            is_item_gift = bool(extra_fields.get("is_gift"))
             extra_obj = {
                 "ip": client_ip,
                 "vip": vip_info,
                 "batch_code": batch_code,
-                **(c.get("extra_fields") or {}),
+                **extra_fields,
             }
+            if vres:
+                extra_obj["voucher_code"] = vres["code"]
+                extra_obj["voucher_discount"] = int(c.get("voucher_discount") or 0)
+                extra_obj["batch_voucher_discount"] = int(vres["discount_amount"])
+                if paid_by_voucher:
+                    extra_obj["paid_by_voucher"] = True
+
+            item_status = "PAID" if paid_by_voucher else "PENDING"
+            item_partner_status = (
+                ("GIFT_READY" if is_item_gift else ("SUCCESS" if c["service_type"] == "locket" else "WAITING"))
+                if paid_by_voucher
+                else "WAITING"
+            )
             order_kwargs = dict(
                 order_id=order_id,
                 service_type=c["service_type"],
@@ -2622,8 +2799,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 package_name=c["package_name"],
                 amount=c["amount"],
                 amount_formatted=format_currency_vnd(c["amount"]),
-                status="PENDING",
-                partner_status="WAITING",
+                status=item_status,
+                partner_status=item_partner_status,
                 zalo=cleaned_zalo,
                 username=c["username"],
                 uid=c["uid"],
@@ -2642,6 +2819,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 idempotency_key=cleaned_idem if idx == 1 else None,
                 extra_data=json.dumps(extra_obj),
                 created_at=created_dt,
+                paid_at=created_dt if paid_by_voucher else None,
                 expires_at=expires_dt,
             )
             if hasattr(models.Order, "batch_code"):
@@ -2652,8 +2830,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             db_order = models.Order(**order_kwargs)
             db.add(db_order)
             created_orders.append(db_order)
-            extra_fields = c.get("extra_fields") or {}
-            if extra_fields.get("is_gift"):
+            if is_item_gift:
                 gift_token = secrets.token_urlsafe(18)
                 db.add(models.GiftLink(
                     gift_token=gift_token,
@@ -2663,7 +2840,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                     quantity=int(c["quantity"] or 1),
                     sender_name=str(extra_fields.get("sender_name") or ""),
                     wish_message=str(extra_fields.get("wish_message") or ""),
-                    claim_status="WAITING_PAYMENT",
+                    claim_status="READY" if paid_by_voucher else "WAITING_PAYMENT",
                     created_at=created_dt,
                 ))
 
@@ -2684,10 +2861,31 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                     return _format_batch_response(existing_batch, existing_bcode, resolved_bank_name, resolved_acc_no, resolved_acc_name, vip_info=vip_info, reused=True, db=db)
             raise
 
+        if paid_by_voucher:
+            for o in created_orders:
+                if _is_gift_pending_order_obj(o, db):
+                    try:
+                        models.mark_gift_ready_by_order(db, o.order_id)
+                    except Exception:
+                        pass
+                elif o.service_type in ("chungsuc", "hotlike") or str(o.order_id).startswith(("CS", "HL")):
+                    try:
+                        from services.partners import autonhanh_process_order
+                        autonhanh_process_order(o.to_dict())
+                    except Exception:
+                        pass
+                elif o.service_type == "mxh" or str(o.order_id).startswith("TT"):
+                    try:
+                        from services.partners import tangtim_process_order
+                        tangtim_process_order(o.to_dict())
+                    except Exception:
+                        pass
+            created_orders = _query_batch_orders(db, batch_code) or created_orders
+
         for o in created_orders:
             db.refresh(o)
 
-        return _format_batch_response(
+        batch_resp = _format_batch_response(
             created_orders,
             batch_code,
             resolved_bank_name,
@@ -2697,6 +2895,13 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             reused=False,
             db=db,
         )
+        if vres:
+            batch_resp["voucher_code"] = vres["code"]
+            batch_resp["voucher_discount"] = int(vres["discount_amount"])
+            if paid_by_voucher:
+                batch_resp["paid_by_voucher"] = True
+                batch_resp["status"] = "PAID"
+        return batch_resp
     finally:
         if own_session:
             db.close()
@@ -2708,6 +2913,7 @@ def cart_checkout():
     client_ip = get_client_ip()
     idem_key = _extract_idempotency_key(data)
     zalo = str(data.get("zalo") or data.get("phone") or data.get("customer_zalo") or "").strip()
+    voucher_code = str(data.get("voucher_code") or "").strip().upper()
     items = data.get("items")
 
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
@@ -2731,6 +2937,7 @@ def cart_checkout():
             customer_zalo=zalo,
             idempotency_key=idem_key,
             client_ip=client_ip,
+            voucher_code=voucher_code,
         )
     except ValueError as exc:
         return jsonify({"ok": False, "success": False, "msg": str(exc)}), 400
@@ -2738,12 +2945,17 @@ def cart_checkout():
     if not batch_result.get("reused"):
         try:
             from services.telegram_bot import send_telegram_msg
+            status_line = (
+                f"🎟️ <i>Đã thanh toán 100% bằng Voucher ({batch_result.get('voucher_code')})!</i>"
+                if batch_result.get("paid_by_voucher")
+                else "⏳ <i>Đang chờ khách thanh toán VietQR...</i>"
+            )
             send_telegram_msg(
                 f"🛒 <b>[GIỎ HÀNG MỚI: #{batch_result['batch_code']}]</b>\n"
                 f"• Số đơn con: <b>{len(batch_result.get('orders') or [])}</b>\n"
                 f"• Tổng tiền: <b>{batch_result['amount_formatted']}</b>\n"
                 f"• Zalo: <code>{zalo or 'N/A'}</code>\n"
-                f"⏳ <i>Đang chờ khách thanh toán VietQR...</i>"
+                f"{status_line}"
             )
         except Exception:
             pass

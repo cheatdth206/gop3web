@@ -16,6 +16,8 @@
     tangtim: { bank_bin: "", account_no: "", account_name: "", transfer_memo: "", topup_amount_vnd: 100000, qr_image_url: "" },
   };
   let gCurrentTopupPartner = "autonhanh";
+  let gReloadAllPromise = null;
+  let gSettingsInited = false;
 
   function setVal(id, val) {
     const el = document.getElementById(id);
@@ -769,10 +771,15 @@
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang đồng bộ...';
     }
     try {
+      const payload = { repo, branch: "main", sync_enabled: true };
+      if (token) payload.token = token;
       const data = await C.adminFetch("/api/admin/github-sync", {
         method: "POST",
-        body: JSON.stringify({ repo, token, branch: "main", sync_enabled: true }),
+        body: JSON.stringify(payload),
       });
+      if (data && data.repo) {
+        setVal("ghRepo", data.repo);
+      }
       C.showToast(data.msg || "Đã lưu và đồng bộ GitHub!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi sync GitHub.", "error");
@@ -897,7 +904,8 @@
   }
 
   function reloadAll() {
-    return Promise.all([
+    if (gReloadAllPromise) return gReloadAllPromise;
+    gReloadAllPromise = Promise.all([
       loadConfig(),
       loadPartnerTopup(),
       loadServicesToggle(),
@@ -905,10 +913,15 @@
       loadBlacklist(),
       loadMarginGuard(),
       loadAnnouncement(),
-    ]);
+    ]).finally(() => {
+      gReloadAllPromise = null;
+    });
+    return gReloadAllPromise;
   }
 
   function init() {
+    if (gSettingsInited) return;
+    gSettingsInited = true;
     initScrollSpy();
 
     document.querySelectorAll(".btn-toggle-pw").forEach((btn) => {

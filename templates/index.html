@@ -206,6 +206,12 @@
             </div>
           </div>
 
+          <div class="form-group hotlike-zalo-group">
+            <label for="hotLikeZalo"><span class="step-num">3</span> Số Zalo Nhận Thông Báo &amp; Hỗ Trợ</label>
+            <input type="tel" id="hotLikeZalo" class="form-input" inputmode="tel" autocomplete="tel" placeholder="Nhập số Zalo để theo dõi đơn &amp; giảm giá VIP..." aria-label="Số Zalo nhận thông báo Tăng Hot" maxlength="20">
+            <small class="hotlike-field-hint">Giúp Shop hỗ trợ nhanh qua Zalo và tự động cộng chiết khấu hạng VIP (nếu có).</small>
+          </div>
+
           <div class="dth-gift-option-card">
             <label class="dth-gift-toggle" for="hotlikeIsGift">
               <input type="checkbox" id="hotlikeIsGift" onchange="toggleGiftFields('hotlike')">
@@ -224,6 +230,25 @@
             </div>
           </div>
 
+          <div class="dth-voucher-box" data-voucher-scope="hotlike">
+            <button type="button" id="btnToggleVoucher_hotlike" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('hotlike')" aria-expanded="false" aria-controls="voucherBody_hotlike">
+              <span class="dth-voucher-toggle-left">
+                <i class="fa-solid fa-ticket"></i>
+                <span>Mã giảm giá / Voucher hoàn tiền</span>
+              </span>
+              <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
+            </button>
+            <div id="voucherBody_hotlike" class="dth-voucher-body" style="display: none;">
+              <div class="dth-voucher-input-row">
+                <input type="text" id="voucherInput_hotlike" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
+                <button type="button" id="btnApplyVoucher_hotlike" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('hotlike')">
+                  <i class="fa-solid fa-check"></i> Áp dụng
+                </button>
+              </div>
+              <div id="voucherFeedback_hotlike" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
+            </div>
+          </div>
+
           <div class="order-summary-box hotlike-summary">
             <div class="summary-row">
               <span>Loại hot:</span>
@@ -232,6 +257,10 @@
             <div class="summary-row">
               <span>Số hot (like):</span>
               <strong id="hotLikeSummaryQuantity">{{ hotlike_default_service.min_quantity if hotlike_default_service else 2000 }}</strong>
+            </div>
+            <div class="summary-row dth-voucher-summary-row" id="voucherRow_hotlike" style="display: none;">
+              <span>Mã giảm giá (<code id="voucherTag_hotlike"></code>):</span>
+              <strong id="voucherDiscount_hotlike" class="text-green">-0đ</strong>
             </div>
             <div class="summary-row total-row">
               <span>Tổng thanh toán:</span>
@@ -372,6 +401,25 @@
               </div>
             </div>
 
+            <div class="dth-voucher-box" data-voucher-scope="locket">
+              <button type="button" id="btnToggleVoucher_locket" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('locket')" aria-expanded="false" aria-controls="voucherBody_locket">
+                <span class="dth-voucher-toggle-left">
+                  <i class="fa-solid fa-ticket"></i>
+                  <span>Mã giảm giá / Voucher hoàn tiền</span>
+                </span>
+                <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
+              </button>
+              <div id="voucherBody_locket" class="dth-voucher-body" style="display: none;">
+                <div class="dth-voucher-input-row">
+                  <input type="text" id="voucherInput_locket" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
+                  <button type="button" id="btnApplyVoucher_locket" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('locket')">
+                    <i class="fa-solid fa-check"></i> Áp dụng
+                  </button>
+                </div>
+                <div id="voucherFeedback_locket" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
+              </div>
+            </div>
+
             <!-- Summary -->
             <div class="order-summary-box">
               <div class="summary-row">
@@ -381,6 +429,10 @@
               <div class="summary-row">
                 <span>Gói nâng cấp:</span>
                 <strong id="locketSummaryPkg" class="text-gold">Giữ Gold (Vĩnh Viễn)</strong>
+              </div>
+              <div class="summary-row dth-voucher-summary-row" id="voucherRow_locket" style="display: none;">
+                <span>Mã giảm giá (<code id="voucherTag_locket"></code>):</span>
+                <strong id="voucherDiscount_locket" class="text-green">-0đ</strong>
               </div>
               <div class="summary-row total-row">
                 <span>Tổng thanh toán:</span>
@@ -622,6 +674,25 @@
               </div>
             </div>
 
+            <div class="dth-voucher-box" data-voucher-scope="mxh">
+              <button type="button" id="btnToggleVoucher_mxh" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('mxh')" aria-expanded="false" aria-controls="voucherBody_mxh">
+                <span class="dth-voucher-toggle-left">
+                  <i class="fa-solid fa-ticket"></i>
+                  <span>Mã giảm giá / Voucher hoàn tiền</span>
+                </span>
+                <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
+              </button>
+              <div id="voucherBody_mxh" class="dth-voucher-body" style="display: none;">
+                <div class="dth-voucher-input-row">
+                  <input type="text" id="voucherInput_mxh" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
+                  <button type="button" id="btnApplyVoucher_mxh" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('mxh')">
+                    <i class="fa-solid fa-check"></i> Áp dụng
+                  </button>
+                </div>
+                <div id="voucherFeedback_mxh" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
+              </div>
+            </div>
+
             <!-- Summary -->
             <div class="order-summary-box">
               <div class="summary-row">
@@ -639,6 +710,10 @@
               <div class="summary-row" id="mxhSaleDiscountRow" style="display: none;">
                 <span>Khuyến mãi giảm giá:</span>
                 <strong id="mxhSummaryDiscount" class="text-green">-0đ</strong>
+              </div>
+              <div class="summary-row dth-voucher-summary-row" id="voucherRow_mxh" style="display: none;">
+                <span>Mã giảm giá (<code id="voucherTag_mxh"></code>):</span>
+                <strong id="voucherDiscount_mxh" class="text-green">-0đ</strong>
               </div>
               <div class="summary-row total-row">
                 <span>Tổng thanh toán:</span>
@@ -863,6 +938,25 @@
               <input type="text" id="premNoteInput" class="form-input" placeholder="Tên Profile mong muốn hoặc ghi chú riêng..." aria-label="Tên Profile mong muốn hoặc ghi chú riêng">
             </div>
 
+            <div class="dth-voucher-box" data-voucher-scope="prem">
+              <button type="button" id="btnToggleVoucher_prem" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('prem')" aria-expanded="false" aria-controls="voucherBody_prem">
+                <span class="dth-voucher-toggle-left">
+                  <i class="fa-solid fa-ticket"></i>
+                  <span>Mã giảm giá / Voucher hoàn tiền</span>
+                </span>
+                <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
+              </button>
+              <div id="voucherBody_prem" class="dth-voucher-body" style="display: none;">
+                <div class="dth-voucher-input-row">
+                  <input type="text" id="voucherInput_prem" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
+                  <button type="button" id="btnApplyVoucher_prem" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('prem')">
+                    <i class="fa-solid fa-check"></i> Áp dụng
+                  </button>
+                </div>
+                <div id="voucherFeedback_prem" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
+              </div>
+            </div>
+
             <!-- Order Summary Box -->
             <div class="order-summary-box">
               <div class="summary-row">
@@ -876,6 +970,10 @@
               <div class="summary-row">
                 <span>Thời hạn:</span>
                 <strong id="premSummaryDuration" class="text-cyan">1 Tháng</strong>
+              </div>
+              <div class="summary-row dth-voucher-summary-row" id="voucherRow_prem" style="display: none;">
+                <span>Mã giảm giá (<code id="voucherTag_prem"></code>):</span>
+                <strong id="voucherDiscount_prem" class="text-green">-0đ</strong>
               </div>
               <div class="summary-row total-row">
                 <span>Tổng thanh toán:</span>
@@ -1809,6 +1907,10 @@
       </div>
       <div class="modal-body" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 12px;">
         <div id="cartItemsList" class="dth-cart-list"></div>
+        <div class="dth-cart-summary dth-voucher-summary-row" id="voucherRow_cart" style="display: none;">
+          <span>Mã giảm giá (<code id="voucherTag_cart"></code>):</span>
+          <strong id="voucherDiscount_cart" class="text-green">-0đ</strong>
+        </div>
         <div class="dth-cart-summary">
           <span>Tổng thanh toán gộp:</span>
           <strong id="cartModalTotal" style="color: #d97706;">0đ</strong>
@@ -1816,6 +1918,24 @@
         <div class="form-group" style="margin-bottom: 0;">
           <label for="cartZaloInput" style="font-weight: 700; font-size: 0.86rem;">Số Zalo liên hệ nhận hỗ trợ <span class="req">*</span></label>
           <input type="tel" id="cartZaloInput" class="form-input" placeholder="Nhập số Zalo của bạn..." aria-label="Số Zalo nhận hỗ trợ đơn gộp">
+        </div>
+        <div class="dth-voucher-box" data-voucher-scope="cart">
+          <button type="button" id="btnToggleVoucher_cart" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('cart')" aria-expanded="false" aria-controls="voucherBody_cart">
+            <span class="dth-voucher-toggle-left">
+              <i class="fa-solid fa-ticket"></i>
+              <span>Mã giảm giá / Voucher hoàn tiền</span>
+            </span>
+            <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
+          </button>
+          <div id="voucherBody_cart" class="dth-voucher-body" style="display: none;">
+            <div class="dth-voucher-input-row">
+              <input type="text" id="voucherInput_cart" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
+              <button type="button" id="btnApplyVoucher_cart" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('cart')">
+                <i class="fa-solid fa-check"></i> Áp dụng
+              </button>
+            </div>
+            <div id="voucherFeedback_cart" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
+          </div>
         </div>
       </div>
       <div class="modal-footer" style="padding: 14px 20px;">

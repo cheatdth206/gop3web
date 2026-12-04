@@ -4811,3 +4811,241 @@ html.dark .existing-verify-error {
   color: #ffffff !important;
   box-shadow: 0 4px 14px rgba(245, 158, 11, 0.3);
 }
+
+/* --- Hotlike Zalo & Storefront Voucher Box --- */
+.hotlike-zalo-group {
+  margin: 0 0 14px;
+}
+
+.hotlike-zalo-group .hotlike-field-hint {
+  display: block;
+  margin-top: 6px;
+}
+
+.dth-voucher-box {
+  background: var(--surface-2, #f8fafc);
+  border: 1px dashed var(--border, rgba(148, 163, 184, 0.35));
+  border-radius: 13px;
+  margin: 12px 0;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+[data-theme="dark"] .dth-voucher-box,
+html.dark .dth-voucher-box {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+.dth-voucher-box.is-applied {
+  border-style: solid;
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.06);
+}
+
+[data-theme="dark"] .dth-voucher-box.is-applied,
+html.dark .dth-voucher-box.is-applied {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.dth-voucher-toggle-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  min-height: 44px;
+  background: transparent;
+  border: none;
+  color: var(--text, #0f172a);
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.dth-voucher-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dth-voucher-toggle-left i {
+  color: #047857;
+}
+
+[data-theme="dark"] .dth-voucher-toggle-left i,
+html.dark .dth-voucher-toggle-left i {
+  color: #34d399;
+}
+
+.dth-voucher-toggle-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted, #475569);
+  white-space: nowrap;
+}
+
+.dth-voucher-toggle-hint i {
+  transition: transform 0.2s ease;
+}
+
+.dth-voucher-toggle-btn[aria-expanded="true"] .dth-voucher-toggle-hint i {
+  transform: rotate(180deg);
+}
+
+.dth-voucher-body {
+  padding: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dth-voucher-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.dth-voucher-input {
+  text-transform: uppercase;
+  font-family: var(--font-mono, monospace);
+  font-weight: 700;
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  letter-spacing: 0.03em;
+}
+
+.dth-voucher-apply-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--primary, #2563eb);
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 0 16px;
+  font-weight: 700;
+  font-size: 0.86rem;
+  white-space: nowrap;
+  cursor: pointer;
+  min-height: 42px;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.dth-voucher-apply-btn:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.dth-voucher-apply-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.dth-voucher-apply-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dth-voucher-feedback {
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 9px;
+}
+
+.dth-voucher-feedback.is-success {
+  color: #065f46;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+[data-theme="dark"] .dth-voucher-feedback.is-success,
+html.dark .dth-voucher-feedback.is-success {
+  color: #a7f3d0;
+  background: rgba(6, 78, 59, 0.5);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+.dth-voucher-feedback.is-error {
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+[data-theme="dark"] .dth-voucher-feedback.is-error,
+html.dark .dth-voucher-feedback.is-error {
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.45);
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.dth-voucher-remove-btn {
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  color: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  min-height: 28px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dth-voucher-summary-row code {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.82em;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+[data-theme="dark"] .dth-voucher-summary-row code,
+html.dark .dth-voucher-summary-row code {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.18);
+}
+
+#cartModal .dth-voucher-box {
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  .dth-voucher-toggle-btn {
+    padding: 12px;
+    font-size: 0.85rem;
+  }
+
+  .dth-voucher-body {
+    padding: 0 12px 12px;
+  }
+
+  .dth-voucher-input,
+  .dth-voucher-apply-btn {
+    min-height: 44px;
+  }
+
+  .dth-voucher-apply-btn {
+    padding: 0 13px;
+    font-size: 0.84rem;
+  }
+
+  .dth-voucher-remove-btn {
+    min-height: 32px;
+    padding: 4px 10px;
+  }
+}

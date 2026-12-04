@@ -107,10 +107,10 @@ DEFAULT_CONFIG = {
     },
     "partner_topup": {
         "autonhanh": {
-            "bank_bin": "",
-            "account_no": "",
-            "account_name": "",
-            "transfer_memo": "",
+            "bank_bin": "970422",
+            "account_no": "521112002",
+            "account_name": "NGUYEN VAN THINH",
+            "transfer_memo": "dth206 thue auto",
             "topup_amount_vnd": 100000,
             "qr_image_url": ""
         },

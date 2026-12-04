@@ -2928,6 +2928,337 @@ def revoke_refund_voucher(conn, code: str) -> dict:
             db.close()
 
 
+def delete_refund_voucher(conn, code: str, force: bool = False) -> dict:
+    """Permanently delete a single refund voucher without affecting historical orders.
+
+    If the voucher is ACTIVE with remaining_amount > 0 and force is False, returns
+    409 with need_force=True so the caller must explicitly confirm permanent deletion.
+    """
+    clean_code = str(code or "").strip().upper()[:32]
+    if not clean_code:
+        return {"ok": False, "status_code": 404, "error": "Không tìm thấy mã hoàn tiền."}
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    try:
+        if _is_sa_session(db):
+            voucher = (
+                db.query(RefundVoucher)
+                .filter(func.upper(RefundVoucher.code) == clean_code)
+                .first()
+            )
+            if not voucher:
+                return {"ok": False, "status_code": 404, "error": "Không tìm thấy mã hoàn tiền."}
+
+            voucher_dict = voucher.to_dict()
+            st = str(voucher_dict.get("status") or "").strip().upper()
+            rem_amt = max(0, int(voucher_dict.get("remaining_amount") or 0))
+            init_amt = max(rem_amt, int(voucher_dict.get("initial_amount") or rem_amt))
+
+            if st == "ACTIVE" and rem_amt > 0 and not force:
+                return {
+                    "ok": False,
+                    "status_code": 409,
+                    "need_force": True,
+                    "code": voucher_dict["code"],
+                    "status": st,
+                    "remaining_amount": rem_amt,
+                    "initial_amount": init_amt,
+                    "voucher": voucher_dict,
+                    "error": (
+                        f"Mã {voucher_dict['code']} đang còn số dư khả dụng "
+                        f"({format_currency_vnd(rem_amt)}), cần xác nhận xóa vĩnh viễn."
+                    ),
+                }
+
+            db.delete(voucher)
+            db.commit()
+            return {
+                "ok": True,
+                "status_code": 200,
+                "code": voucher_dict["code"],
+                "deleted_voucher": voucher_dict,
+                "msg": f"Đã xóa vĩnh viễn mã hoàn tiền {voucher_dict['code']}.",
+            }
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute(
+                f"SELECT id, code, order_id, order_code, amount, bound_target, status, "
+                f"used_order_id, used_order_code, note, created_at, used_at, "
+                f"initial_amount, remaining_amount, used_amount, usage_history "
+                f"FROM refund_vouchers WHERE UPPER(code) = {ph} LIMIT 1",
+                (clean_code,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return {"ok": False, "status_code": 404, "error": "Không tìm thấy mã hoàn tiền."}
+
+            voucher_dict = _refund_voucher_row_to_dict(row)
+            st = str(voucher_dict.get("status") or "").strip().upper()
+            rem_amt = max(0, int(voucher_dict.get("remaining_amount") or 0))
+            init_amt = max(rem_amt, int(voucher_dict.get("initial_amount") or rem_amt))
+
+            if st == "ACTIVE" and rem_amt > 0 and not force:
+                return {
+                    "ok": False,
+                    "status_code": 409,
+                    "need_force": True,
+                    "code": voucher_dict["code"],
+                    "status": st,
+                    "remaining_amount": rem_amt,
+                    "initial_amount": init_amt,
+                    "voucher": voucher_dict,
+                    "error": (
+                        f"Mã {voucher_dict['code']} đang còn số dư khả dụng "
+                        f"({format_currency_vnd(rem_amt)}), cần xác nhận xóa vĩnh viễn."
+                    ),
+                }
+
+            cur.execute(f"DELETE FROM refund_vouchers WHERE id = {ph}", (voucher_dict["id"],))
+            db.commit()
+            return {
+                "ok": True,
+                "status_code": 200,
+                "code": voucher_dict["code"],
+                "deleted_voucher": voucher_dict,
+                "msg": f"Đã xóa vĩnh viễn mã hoàn tiền {voucher_dict['code']}.",
+            }
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        if own_session:
+            db.close()
+
+
+def batch_delete_refund_vouchers(conn, codes=None, force: bool = False, mode: str = "") -> dict:
+    """Batch delete vouchers by explicit codes list or cleanup_inactive mode in one transaction."""
+    clean_mode = str(mode or "").strip().lower()
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    try:
+        if _is_sa_session(db):
+            if clean_mode == "cleanup_inactive":
+                all_rows = db.query(RefundVoucher).all()
+                targets = []
+                for row in all_rows:
+                    vdict = row.to_dict()
+                    st = str(vdict.get("status") or "").strip().upper()
+                    rem_amt = max(0, int(vdict.get("remaining_amount") or 0))
+                    # Strictly protect ACTIVE vouchers with positive remaining balance
+                    if st in ("USED", "REVOKED") or rem_amt <= 0:
+                        targets.append((row, vdict))
+
+                deleted_codes = []
+                for row, vdict in targets:
+                    deleted_codes.append(str(vdict.get("code") or row.code))
+                    db.delete(row)
+                db.commit()
+                cnt = len(deleted_codes)
+                msg = (
+                    f"Đã dọn sạch {cnt} mã hoàn tiền đã dùng / thu hồi."
+                    if cnt > 0
+                    else "Không có mã hoàn tiền hết hiệu lực nào cần dọn."
+                )
+                return {
+                    "ok": True,
+                    "status_code": 200,
+                    "mode": "cleanup_inactive",
+                    "deleted_count": cnt,
+                    "deleted_codes": deleted_codes,
+                    "msg": msg,
+                }
+
+            if not isinstance(codes, (list, tuple, set)):
+                return {
+                    "ok": False,
+                    "status_code": 400,
+                    "error": "Danh sách mã cần xóa không hợp lệ.",
+                }
+            clean_codes = list(
+                dict.fromkeys(
+                    str(c).strip().upper()[:32]
+                    for c in codes
+                    if c is not None and str(c).strip()
+                )
+            )
+            if not clean_codes:
+                return {
+                    "ok": False,
+                    "status_code": 400,
+                    "error": "Vui lòng chọn ít nhất 1 mã hoàn tiền để xóa.",
+                }
+            if len(clean_codes) > 200:
+                return {
+                    "ok": False,
+                    "status_code": 400,
+                    "error": "Chỉ hỗ trợ xóa tối đa 200 mã hoàn tiền mỗi lần.",
+                }
+
+            rows = (
+                db.query(RefundVoucher)
+                .filter(func.upper(RefundVoucher.code).in_(clean_codes))
+                .all()
+            )
+            found_map = {}
+            active_with_bal = []
+            for row in rows:
+                vdict = row.to_dict()
+                vcode = str(vdict.get("code") or row.code).strip().upper()
+                found_map[vcode] = (row, vdict)
+                st = str(vdict.get("status") or "").strip().upper()
+                rem_amt = max(0, int(vdict.get("remaining_amount") or 0))
+                if st == "ACTIVE" and rem_amt > 0:
+                    active_with_bal.append((vcode, rem_amt))
+
+            if active_with_bal and not force:
+                total_rem = sum(a for _, a in active_with_bal)
+                return {
+                    "ok": False,
+                    "status_code": 409,
+                    "need_force": True,
+                    "active_with_balance_count": len(active_with_bal),
+                    "active_total_remaining": total_rem,
+                    "active_codes": [c for c, _ in active_with_bal],
+                    "error": (
+                        f"Có {len(active_with_bal)} mã đang hoạt động với tổng số dư "
+                        f"{format_currency_vnd(total_rem)}, cần xác nhận xóa vĩnh viễn."
+                    ),
+                }
+
+            deleted_codes = []
+            not_found_codes = []
+            for req_code in clean_codes:
+                hit = found_map.get(req_code)
+                if not hit:
+                    not_found_codes.append(req_code)
+                    continue
+                row, vdict = hit
+                deleted_codes.append(str(vdict.get("code") or row.code))
+                db.delete(row)
+
+            db.commit()
+            cnt = len(deleted_codes)
+            return {
+                "ok": True,
+                "status_code": 200,
+                "mode": "codes",
+                "deleted_count": cnt,
+                "deleted_codes": deleted_codes,
+                "not_found_codes": not_found_codes,
+                "msg": f"Đã xóa vĩnh viễn {cnt} mã hoàn tiền.",
+            }
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute(
+                "SELECT id, code, order_id, order_code, amount, bound_target, status, "
+                "used_order_id, used_order_code, note, created_at, used_at, "
+                "initial_amount, remaining_amount, used_amount, usage_history "
+                "FROM refund_vouchers"
+            )
+            all_dicts = [_refund_voucher_row_to_dict(r) for r in cur.fetchall()]
+            if clean_mode == "cleanup_inactive":
+                targets = [
+                    v for v in all_dicts
+                    if str(v.get("status") or "").strip().upper() in ("USED", "REVOKED")
+                    or max(0, int(v.get("remaining_amount") or 0)) <= 0
+                ]
+                deleted_codes = []
+                for v in targets:
+                    cur.execute(f"DELETE FROM refund_vouchers WHERE id = {ph}", (v["id"],))
+                    deleted_codes.append(str(v.get("code") or ""))
+                db.commit()
+                cnt = len(deleted_codes)
+                return {
+                    "ok": True,
+                    "status_code": 200,
+                    "mode": "cleanup_inactive",
+                    "deleted_count": cnt,
+                    "deleted_codes": deleted_codes,
+                    "msg": (
+                        f"Đã dọn sạch {cnt} mã hoàn tiền đã dùng / thu hồi."
+                        if cnt > 0
+                        else "Không có mã hoàn tiền hết hiệu lực nào cần dọn."
+                    ),
+                }
+
+            clean_codes = list(
+                dict.fromkeys(
+                    str(c).strip().upper()[:32]
+                    for c in (codes or [])
+                    if c is not None and str(c).strip()
+                )
+            )
+            if not clean_codes:
+                return {"ok": False, "status_code": 400, "error": "Vui lòng chọn ít nhất 1 mã hoàn tiền để xóa."}
+
+            by_code = {str(v.get("code") or "").strip().upper(): v for v in all_dicts}
+            matched = [by_code[c] for c in clean_codes if c in by_code]
+            active_with_bal = [
+                (str(v.get("code") or ""), max(0, int(v.get("remaining_amount") or 0)))
+                for v in matched
+                if str(v.get("status") or "").strip().upper() == "ACTIVE"
+                and max(0, int(v.get("remaining_amount") or 0)) > 0
+            ]
+            if active_with_bal and not force:
+                total_rem = sum(a for _, a in active_with_bal)
+                return {
+                    "ok": False,
+                    "status_code": 409,
+                    "need_force": True,
+                    "active_with_balance_count": len(active_with_bal),
+                    "active_total_remaining": total_rem,
+                    "active_codes": [c for c, _ in active_with_bal],
+                    "error": (
+                        f"Có {len(active_with_bal)} mã đang hoạt động với tổng số dư "
+                        f"{format_currency_vnd(total_rem)}, cần xác nhận xóa vĩnh viễn."
+                    ),
+                }
+            deleted_codes = []
+            for v in matched:
+                cur.execute(f"DELETE FROM refund_vouchers WHERE id = {ph}", (v["id"],))
+                deleted_codes.append(str(v.get("code") or ""))
+            db.commit()
+            cnt = len(deleted_codes)
+            return {
+                "ok": True,
+                "status_code": 200,
+                "mode": "codes",
+                "deleted_count": cnt,
+                "deleted_codes": deleted_codes,
+                "not_found_codes": [c for c in clean_codes if c not in by_code],
+                "msg": f"Đã xóa vĩnh viễn {cnt} mã hoàn tiền.",
+            }
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        if own_session:
+            db.close()
+
+
 def _normalize_voucher_target(val) -> str:
     """Normalize phone/username/link target for refund voucher matching."""
     s = str(val or "").strip().lower().lstrip("@").strip()

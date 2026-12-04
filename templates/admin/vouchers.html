@@ -119,6 +119,9 @@
         <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tra cứu nhanh mã voucher, mã đơn gốc, SĐT ràng buộc hoặc ghi chú.</p>
       </div>
       <div class="filter-actions">
+        <button type="button" class="btn-admin-action btn-cleanup-vouchers" id="btnCleanupInactiveVouchers" disabled title="Xóa sạch tất cả mã Đã dùng, Đã thu hồi hoặc số dư 0đ (giữ nguyên 100% mã khả dụng còn tiền)">
+          <i class="fa-solid fa-broom text-warning"></i> <span id="cleanupInactiveBtnLabel">Dọn mã cũ (0)</span>
+        </button>
         <button type="button" class="btn-admin-action" id="btnExportVouchersCsv" data-export-table="#vouchersTable" data-export-filename="ma_hoan_tien.csv" title="Xuất danh sách mã hoàn tiền đang lọc ra CSV">
           <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
         </button>
@@ -163,10 +166,28 @@
       </button>
     </div>
 
+    <!-- Bulk Delete Toolbar for Selected Vouchers -->
+    <div class="voucher-bulk-bar" id="voucherBulkBar" hidden role="region" aria-label="Thao tác hàng loạt mã hoàn tiền">
+      <div class="voucher-bulk-info">
+        <i class="fa-solid fa-check-double text-cyan"></i>
+        <span>Đã chọn <strong id="voucherBulkCount">0</strong> mã Voucher</span>
+        <span class="voucher-bulk-warn-pill" id="voucherBulkActiveWarn" hidden></span>
+      </div>
+      <div class="voucher-bulk-actions">
+        <button type="button" class="btn-sm btn-delete" id="btnBulkDeleteVouchers">
+          <i class="fa-solid fa-trash-can"></i> Xóa Đã Chọn
+        </button>
+        <button type="button" class="btn-sm btn-secondary" id="btnClearVoucherSelection">
+          <i class="fa-solid fa-xmark"></i> Bỏ chọn
+        </button>
+      </div>
+    </div>
+
     <div class="admin-table-responsive table-responsive">
       <table class="admin-table" id="vouchersTable">
         <thead>
           <tr>
+            <th class="col-checkbox" data-label="Chọn"><input type="checkbox" id="voucherSelectAllCb" aria-label="Chọn tất cả mã hiển thị"></th>
             <th class="col-nowrap" data-label="Mã Voucher">Mã Voucher</th>
             <th class="col-nowrap" data-label="Giá trị">Giá trị</th>
             <th class="col-nowrap" data-label="Đơn gốc / Lịch sử">Đơn gốc / Lịch sử</th>
@@ -178,7 +199,7 @@
         </thead>
         <tbody id="vouchersTableBody">
           <tr>
-            <td colspan="7" class="text-center text-muted" data-label="Trạng thái">Đang tải danh sách mã hoàn tiền...</td>
+            <td colspan="8" class="text-center text-muted" data-label="Trạng thái">Đang tải danh sách mã hoàn tiền...</td>
           </tr>
         </tbody>
       </table>
@@ -313,6 +334,41 @@
 
       <div class="modal-footer">
         <button type="button" class="btn-admin-secondary" data-close-modal="modalVoucherHistory">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Xác Nhận Xóa Vĩnh Viễn Voucher -->
+  <div class="modal-backdrop" id="voucherDeleteConfirmModal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="voucherDeleteModalTitle">
+    <div class="modal-card voucher-delete-modal-card">
+      <div class="modal-header">
+        <h3 id="voucherDeleteModalTitle">
+          <i class="fa-solid fa-trash-can text-danger"></i> Xác Nhận Xóa Mã Hoàn Tiền
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal="voucherDeleteConfirmModal" aria-label="Đóng hộp thoại">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <p class="voucher-delete-summary" id="voucherDeleteSummaryText"></p>
+
+        <div class="voucher-delete-warning-box" id="voucherDeleteActiveWarning" hidden role="alert">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          <div id="voucherDeleteActiveWarningText"></div>
+        </div>
+
+        <div class="voucher-delete-codes-preview" id="voucherDeleteCodesPreview" hidden></div>
+
+        <p class="voucher-delete-safe-note">
+          <i class="fa-solid fa-shield-halved text-emerald"></i>
+          <span>Lịch sử các đơn hàng cũ đã từng thanh toán bằng mã hoàn tiền vẫn được bảo toàn nguyên vẹn.</span>
+        </p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-admin-secondary" data-close-modal="voucherDeleteConfirmModal">Hủy</button>
+        <button type="button" id="btnConfirmDeleteVoucher" class="btn-admin-danger">
+          <i class="fa-solid fa-trash-can"></i> Xóa Ngay
+        </button>
       </div>
     </div>
   </div>

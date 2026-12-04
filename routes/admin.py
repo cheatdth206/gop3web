@@ -1493,6 +1493,95 @@ def admin_revoke_refund_voucher(code):
     return jsonify(payload), status_code
 
 
+def _parse_force_flag(data=None) -> bool:
+    raw = None
+    if isinstance(data, dict) and "force" in data:
+        raw = data.get("force")
+    if raw is None:
+        raw = request.args.get("force")
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (int, float)):
+        return bool(raw)
+    if isinstance(raw, str):
+        return raw.strip().lower() in ("1", "true", "yes", "on")
+    return False
+
+
+@admin_bp.route("/api/admin/refund-vouchers/batch-delete", methods=["POST"])
+@admin_required
+def admin_batch_delete_refund_vouchers():
+    data = request.get_json(silent=True) or {}
+    mode = str(data.get("mode") or "").strip().lower()
+    codes = data.get("codes")
+    force = _parse_force_flag(data)
+
+    res = models.batch_delete_refund_vouchers(None, codes=codes, force=force, mode=mode)
+    if not isinstance(res, dict):
+        res = {"ok": False, "status_code": 500, "error": "Lỗi xử lý xóa hàng loạt voucher."}
+
+    status_code = int(res.get("status_code") or (200 if res.get("ok") else 400))
+    if not res.get("ok"):
+        err_msg = str(res.get("error") or res.get("msg") or "Không thể xóa danh sách mã hoàn tiền.")
+        return jsonify({
+            "ok": False,
+            "success": False,
+            **_json_safe(res),
+            "error": err_msg,
+            "msg": err_msg,
+        }), status_code
+
+    _invalidate_runtime_caches_safe()
+    stats = (models.list_refund_vouchers(None, status="ALL") or {}).get("stats")
+    return jsonify({
+        "ok": True,
+        "success": True,
+        **_json_safe(res),
+        "stats": _json_safe(stats),
+    }), 200
+
+
+@admin_bp.route("/api/admin/refund-vouchers/<code>", methods=["DELETE"])
+@admin_bp.route("/api/admin/refund-vouchers/<code>/delete", methods=["POST"])
+@admin_required
+def admin_delete_refund_voucher(code):
+    clean_code = str(code or "").strip().upper()
+    if not clean_code:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Không tìm thấy mã hoàn tiền.",
+            "msg": "Không tìm thấy mã hoàn tiền.",
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    force = _parse_force_flag(data)
+
+    res = models.delete_refund_voucher(None, clean_code, force=force)
+    if not isinstance(res, dict):
+        res = {"ok": False, "status_code": 500, "error": "Không thể xóa mã hoàn tiền."}
+
+    status_code = int(res.get("status_code") or (200 if res.get("ok") else 400))
+    if not res.get("ok"):
+        err_msg = str(res.get("error") or res.get("msg") or "Không thể xóa mã hoàn tiền.")
+        return jsonify({
+            "ok": False,
+            "success": False,
+            **_json_safe(res),
+            "error": err_msg,
+            "msg": err_msg,
+        }), status_code
+
+    _invalidate_runtime_caches_safe()
+    stats = (models.list_refund_vouchers(None, status="ALL") or {}).get("stats")
+    return jsonify({
+        "ok": True,
+        "success": True,
+        **_json_safe(res),
+        "stats": _json_safe(stats),
+    }), 200
+
+
 def build_orders_csv_bytes() -> tuple[str, bytes]:
     """Build UTF-8 BOM CSV export of all orders for Web Admin & Telegram Bot."""
     db = models.SessionLocal()

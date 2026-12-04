@@ -453,6 +453,7 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
         {"command": "orders", "description": "Quản lý đơn hàng 6 mảng"},
         {"command": "services", "description": "Bật/tắt dịch vụ & bảng giá"},
         {"command": "vouchers", "description": "Quản lý & tạo mã hoàn tiền"},
+        {"command": "delvoucher", "description": "Xóa vĩnh viễn mã hoàn tiền (/delvoucher MÃ)"},
         {"command": "bank", "description": "Quét ngân hàng ngay"},
         {"command": "popup", "description": "Quản lý popup thông báo"},
         {"command": "system", "description": "Hệ thống & sao lưu GitHub"},
@@ -2481,12 +2482,49 @@ def _render_voucher_detail_screen(code: str, banner: str = "") -> tuple[str, dic
         [{"text": "➕ Cộng Thêm Tiền", "callback_data": _safe_cb("v:tp:", vcode)}],
     ]
     if st == "ACTIVE":
-        kb_rows.append([{"text": "🚫 Thu Hồi Mã", "callback_data": _safe_cb("v:rv:", vcode)}])
+        kb_rows.append([
+            {"text": "🚫 Thu Hồi Mã", "callback_data": _safe_cb("v:rv:", vcode)},
+            {"text": "🗑 Xóa Vĩnh Viễn", "callback_data": _safe_cb("v:dl:", vcode)},
+        ])
+    else:
+        kb_rows.append([{"text": "🗑 Xóa Vĩnh Viễn", "callback_data": _safe_cb("v:dl:", vcode)}])
     kb_rows.append([
         {"text": "🔙 DS Voucher", "callback_data": "m:vch"},
         {"text": "🏠 Menu Admin", "callback_data": "m:home"},
     ])
     return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _action_delete_voucher(code: str, force: bool = True) -> tuple[bool, str]:
+    import models
+    clean_code = str(code or "").strip().upper()
+    if not clean_code:
+        return False, "Thiếu mã voucher cần xóa. Cú pháp: /delvoucher &lt;MÃ&gt;"
+    try:
+        res = models.delete_refund_voucher(None, clean_code, force=force)
+        if not isinstance(res, dict) or not res.get("ok"):
+            err_msg = str((res or {}).get("error") or f"Không thể xóa mã {clean_code}.")
+            return False, _esc(err_msg)
+        try:
+            import app as app_mod
+            inv = getattr(app_mod, "invalidate_runtime_caches", None)
+            if callable(inv):
+                inv()
+        except Exception:
+            pass
+        v = res.get("deleted_voucher") or {}
+        vcode = str(v.get("code") or clean_code)
+        st = str(v.get("status") or "").upper() or "UNKNOWN"
+        rem = int(v.get("remaining_amount", v.get("amount", 0)) or 0)
+        init_amt = int(v.get("initial_amount", rem) or rem)
+        return True, (
+            f"🗑 <b>ĐÃ XÓA VĨNH VIỄN VOUCHER <code>{_esc(vcode)}</code></b>\n"
+            f"• Trạng thái lúc xóa: <b>{_esc(st)}</b>\n"
+            f"• Số dư / Mệnh giá gốc: <b>{_esc(_fmt_vnd(rem))} / {_esc(_fmt_vnd(init_amt))}</b>\n"
+            f"<i>(Các đơn hàng lịch sử từng áp mã này vẫn được bảo toàn nguyên vẹn.)</i>"
+        )
+    except Exception as exc:
+        return False, f"Lỗi xóa voucher: {_esc(str(exc)[:180])}"
 
 
 def _render_voucher_topup_menu(code: str, banner: str = "") -> tuple[str, dict]:
@@ -3452,6 +3490,49 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
         tg_edit_message(chat_id, message_id, f"{'🚫' if ok else '❌'} {_esc(msg)}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
         return {"ok": ok}
 
+    if cb_data.startswith("v:dl:"):
+        code = cb_data.split(":", 2)[2].strip().upper()
+        import models
+        v = models.get_refund_voucher_by_code(None, code)
+        if not v:
+            tg_answer_callback(cb_id, "Không tìm thấy mã hoàn tiền.", show_alert=True)
+            return {"ok": False}
+        rem = int(v.get("remaining_amount", v.get("amount", 0)) or 0)
+        init_amt = int(v.get("initial_amount", rem) or rem)
+        st = str(v.get("status") or "").upper()
+        warn_line = (
+            f"\n⚠️ <b>Cảnh báo:</b> Mã đang <b>ACTIVE</b> và vẫn còn <b>{_esc(_fmt_vnd(rem))}</b> chưa sử dụng!"
+            if st == "ACTIVE" and rem > 0
+            else ""
+        )
+        tg_answer_callback(cb_id)
+        confirm_text = (
+            f"🗑 <b>XÁC NHẬN XÓA VĨNH VIỄN VOUCHER <code>{_esc(code)}</code></b>\n"
+            f"• Trạng thái: <b>{_esc(st)}</b>\n"
+            f"• Số dư: <b>{_esc(_fmt_vnd(rem))} / {_esc(_fmt_vnd(init_amt))}</b>"
+            f"{warn_line}\n\n"
+            f"Hành động này không thể hoàn tác. Bạn chắc chắn muốn xóa?"
+        )
+        confirm_kb = {
+            "inline_keyboard": [
+                [{"text": "🗑 Xác Nhận Xóa Vĩnh Viễn", "callback_data": _safe_cb("v:dlc:", code)}],
+                [
+                    {"text": "⬅️ Quay Lại", "callback_data": _safe_cb("v:dt:", code)},
+                    {"text": "🔙 DS Voucher", "callback_data": "m:vch"},
+                ],
+            ]
+        }
+        tg_edit_message(chat_id, message_id, confirm_text, reply_markup=confirm_kb)
+        return {"ok": True}
+
+    if cb_data.startswith("v:dlc:"):
+        code = cb_data.split(":", 2)[2].strip().upper()
+        ok, html_msg = _action_delete_voucher(code, force=True)
+        tg_answer_callback(cb_id, f"Đã xóa mã {code}!" if ok else "Xóa voucher thất bại", show_alert=not ok)
+        text, kb = _render_vouchers_screen(1)
+        tg_edit_message(chat_id, message_id, f"{html_msg}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+        return {"ok": ok}
+
     # ---- Popup, Blacklist, VIP (p:*) ----
     if cb_data == "p:tg":
         from config_manager import config_manager
@@ -3836,6 +3917,24 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         resp_text, kb = _render_vouchers_screen(1)
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/delvoucher", "/xoavoucher"):
+        code_arg = arg.split()[0].strip().lstrip("#").upper() if arg else ""
+        if not code_arg:
+            tg_send_message(
+                chat_id,
+                "❓ Thiếu mã hoàn tiền cần xóa.\n• Cú pháp: <code>/delvoucher MÃ_VOUCHER</code> (VD: <code>/delvoucher RF123456</code>)",
+            )
+            return {"ok": False, "handled": True, "is_admin": True}
+        ok, html_msg = _action_delete_voucher(code_arg, force=True)
+        kb = {
+            "inline_keyboard": [[
+                {"text": "🎟 DS Voucher", "callback_data": "m:vch"},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ]]
+        }
+        tg_send_message(chat_id, html_msg if ok else f"❌ {html_msg}", reply_markup=kb)
+        return {"ok": ok, "handled": True, "is_admin": True}
 
     if cmd in ("/bank", "/quet"):
         banner = _action_bank_scan()

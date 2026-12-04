@@ -10,6 +10,12 @@
   let gSearchTimer = null;
   let gVouchersByCode = new Map();
   let gActiveTopupVoucher = null;
+  let gSelectedVoucherCodes = new Set();
+  let gCurrentFilteredVouchers = [];
+  let gPendingDeleteCtx = null;
+  let gIsDeletingVoucher = false;
+  let gLastVoucherCheckIdx = -1;
+  let gGlobalInactiveCount = 0;
 
   function parseStrictPositiveInt(rawVal) {
     const rawStr = String(rawVal ?? "").trim();
@@ -88,6 +94,89 @@
     setText("voucherStatIssuedAmount", `Tổng phát hành gốc: ${C.formatVND(totalIssued)}`);
     setText("voucherStatUsedCount", usedCount.toLocaleString("vi-VN"));
     setText("voucherStatRevokedCount", revokedCount.toLocaleString("vi-VN"));
+
+    let zeroBalActive = 0;
+    if (Array.isArray(vouchers)) {
+      vouchers.forEach((v) => {
+        const st = String(v?.status || "").toUpperCase();
+        const rem = Math.max(0, Math.round(Number(v?.remaining_amount ?? v?.amount ?? 0)));
+        if (st === "ACTIVE" && rem <= 0) zeroBalActive += 1;
+      });
+    }
+    const inactiveCount = usedCount + revokedCount + zeroBalActive;
+    gGlobalInactiveCount = inactiveCount;
+    const cleanupBtn = document.getElementById("btnCleanupInactiveVouchers");
+    const cleanupLabel = document.getElementById("cleanupInactiveBtnLabel");
+    if (cleanupLabel) {
+      cleanupLabel.textContent = `Dọn mã cũ (${inactiveCount.toLocaleString("vi-VN")})`;
+    }
+    if (cleanupBtn) {
+      cleanupBtn.disabled = inactiveCount <= 0;
+    }
+  }
+
+  function getRowCheckboxes() {
+    return Array.from(document.querySelectorAll("#vouchersTableBody .voucher-row-cb"));
+  }
+
+  function syncVoucherSelectionUI() {
+    const bulkBar = document.getElementById("voucherBulkBar");
+    const bulkCountEl = document.getElementById("voucherBulkCount");
+    const bulkWarnEl = document.getElementById("voucherBulkActiveWarn");
+    const selectAllCb = document.getElementById("voucherSelectAllCb");
+
+    const rowCbs = getRowCheckboxes();
+    const visibleCodes = new Set(rowCbs.map((cb) => String(cb.value || "").trim().toUpperCase()).filter(Boolean));
+    Array.from(gSelectedVoucherCodes).forEach((code) => {
+      if (!visibleCodes.has(code) && !gVouchersByCode.has(code)) {
+        gSelectedVoucherCodes.delete(code);
+      }
+    });
+
+    let checkedVisible = 0;
+    rowCbs.forEach((cb) => {
+      const code = String(cb.value || "").trim().toUpperCase();
+      const isChecked = gSelectedVoucherCodes.has(code);
+      cb.checked = isChecked;
+      if (isChecked) checkedVisible += 1;
+      cb.closest("tr")?.classList.toggle("row-selected", isChecked);
+    });
+
+    if (selectAllCb) {
+      selectAllCb.checked = rowCbs.length > 0 && checkedVisible === rowCbs.length;
+      selectAllCb.indeterminate = checkedVisible > 0 && checkedVisible < rowCbs.length;
+    }
+
+    const totalSel = gSelectedVoucherCodes.size;
+    if (bulkCountEl) bulkCountEl.textContent = totalSel.toLocaleString("vi-VN");
+    if (bulkBar) bulkBar.hidden = totalSel === 0;
+
+    if (bulkWarnEl) {
+      let activeWithBalCount = 0;
+      let activeRemSum = 0;
+      gSelectedVoucherCodes.forEach((code) => {
+        const v = gVouchersByCode.get(code);
+        const st = String(v?.status || "").toUpperCase();
+        const rem = Math.max(0, Math.round(Number(v?.remaining_amount ?? v?.amount ?? 0)));
+        if (st === "ACTIVE" && rem > 0) {
+          activeWithBalCount += 1;
+          activeRemSum += rem;
+        }
+      });
+      if (activeWithBalCount > 0) {
+        bulkWarnEl.hidden = false;
+        bulkWarnEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Gồm ${activeWithBalCount} mã còn tiền (${C.escapeHtml(C.formatVND(activeRemSum))})`;
+      } else {
+        bulkWarnEl.hidden = true;
+        bulkWarnEl.textContent = "";
+      }
+    }
+  }
+
+  function clearVoucherSelection() {
+    gSelectedVoucherCodes.clear();
+    gLastVoucherCheckIdx = -1;
+    syncVoucherSelectionUI();
   }
 
   function updateFilteredSummary(filtered, statusVal, queryVal) {
@@ -103,14 +192,19 @@
   function renderTable(vouchers) {
     const tbody = document.getElementById("vouchersTableBody");
     if (!tbody) return;
-    if (!Array.isArray(vouchers) || vouchers.length === 0) {
-      C.renderEmptyRow(tbody, 7, "Không có mã hoàn tiền nào phù hợp.");
+    gCurrentFilteredVouchers = Array.isArray(vouchers) ? vouchers : [];
+    gLastVoucherCheckIdx = -1;
+    if (gCurrentFilteredVouchers.length === 0) {
+      C.renderEmptyRow(tbody, 8, "Không có mã hoàn tiền nào phù hợp.");
+      syncVoucherSelectionUI();
       return;
     }
 
-    tbody.innerHTML = vouchers
+    tbody.innerHTML = gCurrentFilteredVouchers
       .map((v) => {
         const code = String(v.code || "");
+        const upperCode = code.trim().toUpperCase();
+        const isSelected = gSelectedVoucherCodes.has(upperCode);
         const st = String(v.status || "").toUpperCase();
         const remAmt = Math.max(0, Math.round(Number(v.remaining_amount ?? v.amount ?? 0)));
         const initAmt = Math.max(remAmt, Math.round(Number(v.initial_amount ?? v.amount ?? remAmt)));
@@ -193,7 +287,10 @@
         }`;
 
         return `
-          <tr data-voucher-code="${C.escapeHtml(code)}">
+          <tr data-voucher-code="${C.escapeHtml(code)}" class="${isSelected ? "row-selected" : ""}">
+            <td class="col-checkbox" data-label="Chọn">
+              <input type="checkbox" class="voucher-row-cb" value="${C.escapeHtml(code)}" data-remaining="${remAmt}" data-status="${C.escapeHtml(st)}" aria-label="Chọn mã ${C.escapeHtml(code)}" ${isSelected ? "checked" : ""}>
+            </td>
             <td data-label="Mã Voucher">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <code class="voucher-code-pill">${C.escapeHtml(code)}</code>
@@ -224,15 +321,19 @@
                 </button>
                 ${
                   st === "ACTIVE"
-                    ? `<button type="button" class="btn-sm btn-delete" data-action="revoke-voucher" data-code="${C.escapeHtml(code)}" title="Thu hồi mã ${C.escapeHtml(code)}"><i class="fa-solid fa-ban"></i> Thu hồi</button>`
+                    ? `<button type="button" class="btn-sm btn-edit" data-action="revoke-voucher" data-code="${C.escapeHtml(code)}" title="Thu hồi mã ${C.escapeHtml(code)}"><i class="fa-solid fa-ban"></i> Thu hồi</button>`
                     : ""
                 }
+                <button type="button" class="btn-sm btn-delete" data-action="delete-voucher" data-code="${C.escapeHtml(code)}" data-remaining="${remAmt}" data-status="${C.escapeHtml(st)}" title="Xóa vĩnh viễn mã ${C.escapeHtml(code)}">
+                  <i class="fa-solid fa-trash-can"></i> Xóa
+                </button>
               </div>
             </td>
           </tr>
         `;
       })
       .join("");
+    syncVoucherSelectionUI();
   }
 
   async function loadVouchers() {
@@ -244,7 +345,7 @@
     const statusVal = (filterEl?.value || "ALL").toUpperCase();
     const queryVal = (searchEl?.value || "").trim();
 
-    if (tbody) C.renderSkeletonRows(tbody, 7, 4);
+    if (tbody) C.renderSkeletonRows(tbody, 8, 4);
     const origHtml = reloadBtn ? reloadBtn.innerHTML : "";
     if (reloadBtn) {
       reloadBtn.disabled = true;
@@ -309,7 +410,7 @@
       renderTable(filtered);
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
-        C.renderEmptyRow(tbody, 7, err.message || "Không thể tải danh sách mã hoàn tiền.");
+        C.renderEmptyRow(tbody, 8, err.message || "Không thể tải danh sách mã hoàn tiền.");
       }
     } finally {
       if (reloadBtn && reloadBtn.isConnected) {
@@ -661,6 +762,261 @@
     }
   }
 
+  function openVoucherDeleteConfirmModal(ctx) {
+    if (!ctx || !ctx.mode) return;
+    gPendingDeleteCtx = ctx;
+
+    const titleEl = document.getElementById("voucherDeleteModalTitle");
+    const summaryEl = document.getElementById("voucherDeleteSummaryText");
+    const warnBox = document.getElementById("voucherDeleteActiveWarning");
+    const warnText = document.getElementById("voucherDeleteActiveWarningText");
+    const previewEl = document.getElementById("voucherDeleteCodesPreview");
+    const confirmBtn = document.getElementById("btnConfirmDeleteVoucher");
+
+    if (confirmBtn) confirmBtn.disabled = false;
+
+    const renderCodeChips = (codes) => {
+      if (!previewEl) return;
+      if (!Array.isArray(codes) || codes.length === 0) {
+        previewEl.hidden = true;
+        previewEl.innerHTML = "";
+        return;
+      }
+      const shown = codes.slice(0, 12);
+      const moreCount = codes.length - shown.length;
+      previewEl.hidden = false;
+      previewEl.innerHTML =
+        shown.map((c) => `<code class="voucher-code-pill">${C.escapeHtml(c)}</code>`).join("") +
+        (moreCount > 0 ? `<span class="voucher-more-chip">+${moreCount} mã khác</span>` : "");
+    };
+
+    if (ctx.mode === "single") {
+      const code = String(ctx.code || "").trim().toUpperCase();
+      const st = String(ctx.status || "").toUpperCase();
+      const rem = Math.max(0, Math.round(Number(ctx.remaining || 0)));
+      const isRisky = st === "ACTIVE" && rem > 0;
+      ctx.isRisky = isRisky;
+      ctx.force = isRisky;
+
+      if (titleEl) {
+        titleEl.innerHTML = isRisky
+          ? '<i class="fa-solid fa-triangle-exclamation text-danger"></i> Xác Nhận Xóa Mã Đang Còn Tiền'
+          : '<i class="fa-solid fa-trash-can text-danger"></i> Xóa Vĩnh Viễn Mã Hoàn Tiền';
+      }
+      if (summaryEl) {
+        summaryEl.innerHTML = isRisky
+          ? `Bạn đang yêu cầu xóa vĩnh viễn mã hoàn tiền <code class="voucher-code-pill">${C.escapeHtml(code)}</code>.`
+          : `Xác nhận xóa vĩnh viễn mã <code class="voucher-code-pill">${C.escapeHtml(code)}</code> (${st === "USED" ? "Đã dùng hết" : st === "REVOKED" ? "Đã thu hồi" : "Số dư 0đ"}) khỏi danh sách?`;
+      }
+      if (warnBox && warnText) {
+        if (isRisky) {
+          warnBox.hidden = false;
+          warnText.innerHTML = `<strong>⚠️ Cảnh báo:</strong> Mã <strong>${C.escapeHtml(code)}</strong> đang hoạt động và vẫn còn <strong>${C.escapeHtml(C.formatVND(rem))}</strong> chưa sử dụng! Xóa vĩnh viễn sẽ hủy bỏ toàn bộ số dư này và không thể khôi phục.`;
+        } else {
+          warnBox.hidden = true;
+          warnText.textContent = "";
+        }
+      }
+      renderCodeChips([]);
+      if (confirmBtn) {
+        confirmBtn.innerHTML = isRisky
+          ? '<i class="fa-solid fa-trash-can"></i> Xác Nhận Xóa Vĩnh Viễn'
+          : '<i class="fa-solid fa-trash-can"></i> Xóa Ngay';
+      }
+    } else if (ctx.mode === "bulk") {
+      const codes = Array.isArray(ctx.codes) ? ctx.codes : [];
+      const activeCount = Number(ctx.activeWithBalCount || 0);
+      const activeRemSum = Number(ctx.activeRemSum || 0);
+      const isRisky = activeCount > 0 && activeRemSum > 0;
+      ctx.isRisky = isRisky;
+      ctx.force = isRisky;
+
+      if (titleEl) {
+        titleEl.innerHTML = `<i class="fa-solid fa-trash-can text-danger"></i> Xóa Hàng Loạt ${codes.length} Mã Voucher`;
+      }
+      if (summaryEl) {
+        summaryEl.innerHTML = `Bạn có chắc muốn xóa vĩnh viễn <strong>${codes.length} mã hoàn tiền</strong> đã chọn khỏi hệ thống?`;
+      }
+      if (warnBox && warnText) {
+        if (isRisky) {
+          warnBox.hidden = false;
+          warnText.innerHTML = `<strong>⚠️ Cảnh báo:</strong> Trong ${codes.length} mã đã chọn có <strong>${activeCount} mã đang hoạt động</strong> với tổng số dư <strong>${C.escapeHtml(C.formatVND(activeRemSum))}</strong> sẽ bị hủy vĩnh viễn!`;
+        } else {
+          warnBox.hidden = true;
+          warnText.textContent = "";
+        }
+      }
+      renderCodeChips(codes);
+      if (confirmBtn) {
+        confirmBtn.innerHTML = isRisky
+          ? '<i class="fa-solid fa-trash-can"></i> Xác Nhận Xóa Vĩnh Viễn'
+          : '<i class="fa-solid fa-trash-can"></i> Xóa Ngay';
+      }
+    } else if (ctx.mode === "cleanup_inactive") {
+      const count = Math.max(0, Number(ctx.inactiveCount || gGlobalInactiveCount || 0));
+      ctx.isRisky = false;
+      ctx.force = false;
+      if (titleEl) {
+        titleEl.innerHTML = '<i class="fa-solid fa-broom text-warning"></i> Dọn Sạch Mã Đã Dùng / Đã Thu Hồi';
+      }
+      if (summaryEl) {
+        summaryEl.innerHTML = `Hệ thống sẽ xóa vĩnh viễn <strong>${count.toLocaleString("vi-VN")} mã hoàn tiền</strong> đã dùng hết (<code>USED</code>), đã thu hồi (<code>REVOKED</code>) hoặc còn <code>0đ</code>. Toàn bộ mã <strong>Khả dụng còn số dư</strong> sẽ được giữ nguyên 100%.`;
+      }
+      if (warnBox && warnText) {
+        warnBox.hidden = true;
+        warnText.textContent = "";
+      }
+      renderCodeChips([]);
+      if (confirmBtn) {
+        confirmBtn.innerHTML = '<i class="fa-solid fa-broom"></i> Dọn Sạch Ngay';
+      }
+    }
+
+    C.openModal("voucherDeleteConfirmModal");
+    setTimeout(() => confirmBtn?.focus(), 40);
+  }
+
+  function animateDeletedRows(codes) {
+    if (!Array.isArray(codes) || codes.length === 0) return Promise.resolve();
+    const targetSet = new Set(codes.map((c) => String(c || "").trim().toUpperCase()));
+    const matchedRows = [];
+    document.querySelectorAll("#vouchersTableBody tr[data-voucher-code]").forEach((tr) => {
+      const c = String(tr.getAttribute("data-voucher-code") || "").trim().toUpperCase();
+      if (targetSet.has(c)) {
+        tr.classList.add("is-deleting-row");
+        matchedRows.push(tr);
+      }
+    });
+    if (matchedRows.length === 0) return Promise.resolve();
+    return new Promise((resolve) => setTimeout(resolve, 220));
+  }
+
+  async function executePendingVoucherDelete() {
+    if (!gPendingDeleteCtx || gIsDeletingVoucher) return;
+    const ctx = gPendingDeleteCtx;
+    const confirmBtn = document.getElementById("btnConfirmDeleteVoucher");
+    const origHtml = confirmBtn ? confirmBtn.innerHTML : "";
+    gIsDeletingVoucher = true;
+
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang xóa...';
+    }
+
+    try {
+      let data = null;
+      let deletedCodes = [];
+
+      if (ctx.mode === "single") {
+        const cleanCode = String(ctx.code || "").trim().toUpperCase();
+        const url = `/api/admin/refund-vouchers/${encodeURIComponent(cleanCode)}?force=${ctx.force ? "true" : "false"}`;
+        data = await C.adminFetch(url, {
+          method: "DELETE",
+          body: JSON.stringify({ force: Boolean(ctx.force) }),
+        });
+        deletedCodes = [data.code || cleanCode];
+      } else if (ctx.mode === "bulk") {
+        data = await C.adminFetch("/api/admin/refund-vouchers/batch-delete", {
+          method: "POST",
+          body: JSON.stringify({
+            codes: ctx.codes,
+            force: Boolean(ctx.force),
+          }),
+        });
+        deletedCodes = Array.isArray(data.deleted_codes) ? data.deleted_codes : ctx.codes;
+      } else if (ctx.mode === "cleanup_inactive") {
+        data = await C.adminFetch("/api/admin/refund-vouchers/batch-delete", {
+          method: "POST",
+          body: JSON.stringify({ mode: "cleanup_inactive" }),
+        });
+        deletedCodes = Array.isArray(data.deleted_codes) ? data.deleted_codes : [];
+      }
+
+      C.closeModal("voucherDeleteConfirmModal");
+      gPendingDeleteCtx = null;
+
+      await animateDeletedRows(deletedCodes);
+
+      deletedCodes.forEach((c) => {
+        const key = String(c || "").trim().toUpperCase();
+        gSelectedVoucherCodes.delete(key);
+        gVouchersByCode.delete(key);
+      });
+
+      if (data && data.stats) {
+        renderSummary(Array.from(gVouchersByCode.values()), data.stats);
+      }
+      syncVoucherSelectionUI();
+      C.showToast((data && data.msg) || "Đã xóa mã hoàn tiền thành công!", "success");
+      await loadVouchers();
+    } catch (err) {
+      if (!err.isAuthRedirect) {
+        if (err.status === 409 && err.data && err.data.need_force) {
+          if (ctx.mode === "single") {
+            openVoucherDeleteConfirmModal({
+              mode: "single",
+              code: err.data.code || ctx.code,
+              status: "ACTIVE",
+              remaining: Number(err.data.remaining_amount ?? ctx.remaining ?? 0),
+            });
+          } else if (ctx.mode === "bulk") {
+            openVoucherDeleteConfirmModal({
+              mode: "bulk",
+              codes: ctx.codes,
+              activeWithBalCount: Number(err.data.active_with_balance_count || 1),
+              activeRemSum: Number(err.data.active_total_remaining || 0),
+            });
+          }
+          C.showToast(err.message || "Cần xác nhận xóa vĩnh viễn mã còn số dư.", "warning");
+          return;
+        }
+        C.showToast(err.message || "Không thể xóa mã hoàn tiền.", "error");
+      }
+    } finally {
+      gIsDeletingVoucher = false;
+      if (confirmBtn && confirmBtn.isConnected) {
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  function handleOpenBulkDelete() {
+    const codes = Array.from(gSelectedVoucherCodes);
+    if (codes.length === 0) {
+      C.showToast("Vui lòng chọn ít nhất 1 mã hoàn tiền để xóa.", "warning");
+      return;
+    }
+    let activeWithBalCount = 0;
+    let activeRemSum = 0;
+    codes.forEach((code) => {
+      const v = gVouchersByCode.get(code);
+      const st = String(v?.status || "").toUpperCase();
+      const rem = Math.max(0, Math.round(Number(v?.remaining_amount ?? v?.amount ?? 0)));
+      if (st === "ACTIVE" && rem > 0) {
+        activeWithBalCount += 1;
+        activeRemSum += rem;
+      }
+    });
+    openVoucherDeleteConfirmModal({
+      mode: "bulk",
+      codes,
+      activeWithBalCount,
+      activeRemSum,
+    });
+  }
+
+  function handleOpenCleanupInactive() {
+    if (gGlobalInactiveCount <= 0) {
+      C.showToast("Không có mã Đã dùng / Đã thu hồi nào cần dọn.", "info");
+      return;
+    }
+    openVoucherDeleteConfirmModal({
+      mode: "cleanup_inactive",
+      inactiveCount: gGlobalInactiveCount,
+    });
+  }
+
   function clearFilters() {
     const filterEl = document.getElementById("voucherFilterStatus");
     const searchEl = document.getElementById("voucherSearchInput");
@@ -735,6 +1091,30 @@
 
     document.getElementById("btnClearVoucherFilter")?.addEventListener("click", clearFilters);
     document.getElementById("btnReloadVouchers")?.addEventListener("click", loadVouchers);
+    document.getElementById("btnCleanupInactiveVouchers")?.addEventListener("click", handleOpenCleanupInactive);
+    document.getElementById("btnBulkDeleteVouchers")?.addEventListener("click", handleOpenBulkDelete);
+    document.getElementById("btnClearVoucherSelection")?.addEventListener("click", clearVoucherSelection);
+    document.getElementById("btnConfirmDeleteVoucher")?.addEventListener("click", executePendingVoucherDelete);
+
+    document.getElementById("voucherSelectAllCb")?.addEventListener("change", (e) => {
+      const checked = Boolean(e.target.checked);
+      getRowCheckboxes().forEach((cb) => {
+        const code = String(cb.value || "").trim().toUpperCase();
+        if (!code) return;
+        if (checked) gSelectedVoucherCodes.add(code);
+        else gSelectedVoucherCodes.delete(code);
+      });
+      syncVoucherSelectionUI();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      const modal = document.getElementById("voucherDeleteConfirmModal");
+      if (!modal || (!modal.classList.contains("active") && !modal.classList.contains("show"))) return;
+      if (!gPendingDeleteCtx || gPendingDeleteCtx.isRisky || gIsDeletingVoucher) return;
+      e.preventDefault();
+      executePendingVoucherDelete();
+    });
 
     document.getElementById("topupVoucherAmount")?.addEventListener("input", updateTopupPreview);
 
@@ -755,6 +1135,29 @@
     });
 
     document.getElementById("vouchersTableBody")?.addEventListener("click", (e) => {
+      const cb = e.target.closest(".voucher-row-cb");
+      if (cb) {
+        const allCbs = getRowCheckboxes();
+        const curIdx = allCbs.indexOf(cb);
+        const targetState = Boolean(cb.checked);
+        const code = String(cb.value || "").trim().toUpperCase();
+        if (e.shiftKey && gLastVoucherCheckIdx >= 0 && curIdx >= 0 && gLastVoucherCheckIdx !== curIdx) {
+          const [start, end] = [Math.min(gLastVoucherCheckIdx, curIdx), Math.max(gLastVoucherCheckIdx, curIdx)];
+          for (let i = start; i <= end; i++) {
+            const c = String(allCbs[i].value || "").trim().toUpperCase();
+            if (!c) continue;
+            if (targetState) gSelectedVoucherCodes.add(c);
+            else gSelectedVoucherCodes.delete(c);
+          }
+        } else if (code) {
+          if (targetState) gSelectedVoucherCodes.add(code);
+          else gSelectedVoucherCodes.delete(code);
+        }
+        gLastVoucherCheckIdx = curIdx;
+        syncVoucherSelectionUI();
+        return;
+      }
+
       const btn = e.target.closest("[data-action]");
       if (!btn || btn.disabled) return;
       const action = btn.dataset.action;
@@ -774,6 +1177,19 @@
         openTopupModal(code);
       } else if (action === "revoke-voucher") {
         revokeVoucher(code, btn);
+      } else if (action === "delete-voucher") {
+        const cleanCode = code.trim().toUpperCase();
+        const vObj = gVouchersByCode.get(cleanCode);
+        const rem = vObj
+          ? Math.max(0, Math.round(Number(vObj.remaining_amount ?? vObj.amount ?? 0)))
+          : Math.max(0, Math.round(Number(btn.dataset.remaining || 0)));
+        const st = String(vObj?.status || btn.dataset.status || "ACTIVE").toUpperCase();
+        openVoucherDeleteConfirmModal({
+          mode: "single",
+          code: cleanCode,
+          remaining: rem,
+          status: st,
+        });
       }
     });
 

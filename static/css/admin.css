@@ -3576,6 +3576,181 @@ textarea.admin-input {
   font-weight: 700;
 }
 
+/* Voucher Bulk Delete Bar & Smart Delete Confirm Modal (100% Light/Dark Custom Properties) */
+.voucher-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--admin-active-bg);
+  border: 1px solid var(--admin-active-border);
+  box-shadow: var(--admin-card-shadow);
+}
+
+.voucher-bulk-bar[hidden] {
+  display: none !important;
+}
+
+.voucher-bulk-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--admin-text);
+}
+
+.voucher-bulk-warn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--status-failed-bg);
+  border: 1px solid var(--status-failed-border);
+  color: var(--status-failed);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.voucher-bulk-warn-pill[hidden] {
+  display: none !important;
+}
+
+.voucher-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-cleanup-vouchers:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.voucher-delete-modal-card {
+  width: min(500px, calc(100vw - 24px));
+}
+
+.voucher-delete-summary {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--admin-text);
+}
+
+.voucher-delete-warning-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--status-failed-bg);
+  border: 1px solid var(--status-failed-border);
+  color: var(--status-failed);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.83rem;
+  line-height: 1.5;
+}
+
+.voucher-delete-warning-box[hidden] {
+  display: none !important;
+}
+
+.voucher-delete-warning-box > i {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.voucher-delete-codes-preview {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--admin-surface-elevated);
+  border: 1px solid var(--admin-card-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.voucher-delete-codes-preview[hidden] {
+  display: none !important;
+}
+
+.voucher-more-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--admin-hover-bg);
+  color: var(--admin-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.voucher-delete-safe-note {
+  margin: 12px 0 0;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--admin-surface-elevated);
+  border: 1px solid var(--admin-card-border);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.77rem;
+  line-height: 1.45;
+  color: var(--admin-muted);
+}
+
+.btn-admin-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--status-failed-border);
+  background: var(--status-failed);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.16s ease, transform 0.14s ease, opacity 0.16s ease;
+}
+
+.btn-admin-danger:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.btn-admin-danger:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.admin-table tbody tr.is-deleting-row {
+  opacity: 0.15;
+  transform: translateX(-10px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  pointer-events: none;
+}
+
+.voucher-row-cb,
+#voucherSelectAllCb {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--admin-primary);
+  cursor: pointer;
+}
+
 /* Settings: Leaderboard Excluded Phones & Telegram Quick Bot Commands Hint Box */
 .leaderboard-excluded-box {
   margin-top: 16px;
@@ -3934,6 +4109,26 @@ textarea.admin-input {
     width: 100%;
     justify-content: center;
     min-height: 34px;
+  }
+
+  .admin-table tbody td.col-checkbox {
+    width: 100%;
+    text-align: right !important;
+  }
+
+  .voucher-bulk-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .voucher-bulk-actions {
+    width: 100%;
+  }
+
+  .voucher-bulk-actions .btn-sm {
+    flex: 1;
+    justify-content: center;
+    min-height: 36px;
   }
 
   .col-target {

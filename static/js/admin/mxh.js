@@ -11,7 +11,7 @@
   let gServices = [];
   let gOrderSearchTimer = null;
   let gServiceSearchTimer = null;
-  let gOrderType = "all";
+  let gOrderType = "normal";
 
   function getOrdersTbody() {
     return document.getElementById("mxhOrdersTableBody");
@@ -91,16 +91,16 @@
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
-            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
+            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
             <td data-label="Dịch Vụ">${detectPlatformBadge(o)}<br><strong>${C.escapeHtml(o.package_name || o.service_name || "Dịch vụ MXH")}</strong></td>
-            <td data-label="Link / Zalo">${linkHtml}<br><small class="text-dim">Zalo: ${C.escapeHtml(o.zalo || "N/A")}</small>${giftMetaHtml}</td>
+            <td class="col-target" data-label="Link / Zalo">${linkHtml}<br><small class="text-dim">Zalo: ${C.escapeHtml(o.zalo || "N/A")}</small>${giftMetaHtml}</td>
             <td class="col-nowrap" data-label="Số Lượng"><strong class="text-cyan">${C.escapeHtml(qty)}</strong></td>
             <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td data-label="Log Đối Tác">${C.shortLogPreview(rawLog, `Log MXH #${oid}`)}</td>
-            <td data-label="Thao Tác">
+            <td class="col-nowrap action-buttons-cell" data-label="Thao Tác">
               <div class="action-buttons-cell">
                 ${
                   canApprove.has(st)
@@ -128,6 +128,7 @@
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       C.updateOrderTypeCounts("#mxhOrderTypeTabs", data.counts);
       renderOrders();
+      C.refreshSidebarCounts && C.refreshSidebarCounts();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
         C.renderEmptyRow(tbody, 10, err.message || "Không thể tải danh sách đơn MXH.");
@@ -484,6 +485,11 @@
     });
 
     window.addEventListener("admin:data-refresh", loadOrders);
+    document.querySelectorAll("#mxhOrderTypeTabs .order-type-tab").forEach((el) => {
+      const isActive = String(el.dataset.orderType || "").toLowerCase() === gOrderType;
+      el.classList.toggle("active", isActive);
+      el.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
     C.bindOrderTypeTabs("#mxhOrderTypeTabs", (nextType) => {
       gOrderType = nextType;
       loadOrders();

@@ -2272,14 +2272,28 @@ def get_public_gift_info(conn, token) -> dict | None:
             if str(gift.claim_status or "").upper() == "CLAIMED" and str(gift.service_code or "").lower() == "locket" and gift.order_code:
                 parent_order = db.query(Order).filter(Order.order_id == gift.order_code).first()
                 if parent_order and is_locket_vip_order(parent_order, db):
+                    if not parent_order.token:
+                        parent_order.token = secrets.token_hex(16)
+                        db.commit()
+                    try:
+                        from utils import generate_hmac_video_token
+                        v_token = generate_hmac_video_token(parent_order.order_id)
+                    except Exception:
+                        v_token = parent_order.token
                     clean_u = re.sub(r"[^a-zA-Z0-9_.-]", "", str(gift.claimed_target or parent_order.username or "").lstrip("@")) or "VIP"
                     dns_url = f"/download-config?u={clean_u}&gift_token={tok}"
                     mod_url = parent_order.module_link or f"/api/download/sgmodule?gift_token={tok}"
+                    vid_sr = f"/api/video/guide?type=shadowrocket&order_id={parent_order.order_id}&token={v_token}"
+                    vid_mod = f"/api/video/guide?type=module&order_id={parent_order.order_id}&token={v_token}"
                     info.update({
                         "show_locket_vip_config": True,
                         "has_dns_assets": True,
                         "dns_url": dns_url,
                         "module_link": mod_url,
+                        "video_shadowrocket_url": vid_sr,
+                        "video_module_url": vid_mod,
+                        "video_guide_shadowrocket_url": vid_sr,
+                        "video_guide_module_url": vid_mod,
                     })
             return info
 

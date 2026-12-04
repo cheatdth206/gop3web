@@ -10,7 +10,7 @@
   let gOrders = [];
   let gConfig = {};
   let gSearchTimer = null;
-  let gOrderType = "all";
+  let gOrderType = "normal";
 
   function getTbody() {
     return document.getElementById("csOrdersTableBody");
@@ -80,16 +80,16 @@
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
-            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
+            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
-            <td data-label="Mã Mời">${codeHtml}${giftMetaHtml}</td>
+            <td class="col-target" data-label="Mã Mời">${codeHtml}${giftMetaHtml}</td>
             <td data-label="Gói Đơn"><strong>${C.escapeHtml(o.package_name || "Buff Lượt LQ")}</strong></td>
             <td class="col-nowrap" data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
             <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td data-label="Log Đối Tác">${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</td>
-            <td data-label="Thao Tác">
+            <td class="col-nowrap action-buttons-cell" data-label="Thao Tác">
               <div class="action-buttons-cell">
                 ${
                   canApprove.has(st)
@@ -117,6 +117,7 @@
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       C.updateOrderTypeCounts("#csOrderTypeTabs", data.counts);
       renderOrders();
+      C.refreshSidebarCounts && C.refreshSidebarCounts();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
         C.renderEmptyRow(tbody, 10, err.message || "Không thể tải danh sách đơn Chung Sức.");
@@ -273,6 +274,12 @@
   }
 
   function init() {
+    document.querySelectorAll("#csOrderTypeTabs .order-type-tab").forEach((el) => {
+      const isActive = String(el.dataset.orderType || "").toLowerCase() === gOrderType;
+      el.classList.toggle("active", isActive);
+      el.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
+
     C.bindOrderTypeTabs("#csOrderTypeTabs", (nextType) => {
       gOrderType = nextType;
       loadOrders();

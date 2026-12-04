@@ -14,9 +14,9 @@
 
     <div class="orders-filter-bar">
       <div class="order-type-tabs" id="lkOrderTypeTabs" role="tablist" aria-label="Phân loại đơn Locket Gold">
-        <button type="button" class="order-type-tab active" data-order-type="all" role="tab" aria-selected="true">Tất cả <span class="tab-count">0</span></button>
-        <button type="button" class="order-type-tab" data-order-type="normal" role="tab" aria-selected="false">Đơn thường <span class="tab-count">0</span></button>
+        <button type="button" class="order-type-tab active" data-order-type="normal" role="tab" aria-selected="true">Đơn khách mua <span class="tab-count">0</span></button>
         <button type="button" class="order-type-tab" data-order-type="gift" role="tab" aria-selected="false"><i class="fa-solid fa-gift"></i> Đơn gửi quà <span class="tab-count">0</span></button>
+        <button type="button" class="order-type-tab" data-order-type="all" role="tab" aria-selected="false">Tất cả <span class="tab-count">0</span></button>
       </div>
 
       <div class="filter-group">
@@ -43,20 +43,20 @@
       </div>
     </div>
 
-    <div class="admin-table-responsive">
+    <div class="admin-table-responsive table-responsive">
       <table class="admin-table" id="lkOrdersTable">
         <thead>
           <tr>
             <th class="col-checkbox" data-label="Chọn"><input type="checkbox" id="selectAllOrders" aria-label="Chọn tất cả đơn hàng"></th>
-            <th data-label="Mã Đơn">Mã Đơn</th>
-            <th data-label="Tài Khoản Locket">Tài Khoản Locket</th>
+            <th class="col-nowrap" data-label="Mã Đơn">Mã Đơn</th>
+            <th class="col-target" data-label="Tài Khoản Locket">Tài Khoản Locket</th>
             <th data-label="Gói Kích Hoạt">Gói Kích Hoạt</th>
             <th data-label="UID Locket">UID Locket</th>
-            <th data-label="Số Zalo">Số Zalo</th>
-            <th data-label="Số Tiền">Số Tiền</th>
-            <th data-label="Trạng Thái">Trạng Thái</th>
-            <th data-label="Thời Gian">Thời Gian</th>
-            <th data-label="Hành Động">Hành Động</th>
+            <th class="col-nowrap" data-label="Số Zalo">Số Zalo</th>
+            <th class="col-nowrap" data-label="Số Tiền">Số Tiền</th>
+            <th class="col-nowrap" data-label="Trạng Thái">Trạng Thái</th>
+            <th class="col-nowrap" data-label="Thời Gian">Thời Gian</th>
+            <th class="col-nowrap" data-label="Hành Động">Hành Động</th>
           </tr>
         </thead>
         <tbody id="lkOrdersTableBody">
@@ -141,15 +141,15 @@
         <i class="fa-solid fa-plus"></i> Thêm Bộ Token Mới
       </button>
     </div>
-    <div class="admin-table-responsive">
+    <div class="admin-table-responsive table-responsive">
       <table class="admin-table" id="locketTokensTable">
         <thead>
           <tr>
             <th data-label="Tên Token">Tên Token</th>
             <th data-label="Product ID">Product ID</th>
-            <th data-label="Hạn Dùng">Hạn Dùng</th>
-            <th data-label="Trạng Thái">Trạng Thái</th>
-            <th data-label="Hành Động">Hành Động</th>
+            <th class="col-nowrap" data-label="Hạn Dùng">Hạn Dùng</th>
+            <th class="col-nowrap" data-label="Trạng Thái">Trạng Thái</th>
+            <th class="col-nowrap" data-label="Hành Động">Hành Động</th>
           </tr>
         </thead>
         <tbody id="locketTokensTableBody"></tbody>

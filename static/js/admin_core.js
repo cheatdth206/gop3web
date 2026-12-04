@@ -539,6 +539,15 @@
     ordersReloadCallback = typeof fn === "function" ? fn : null;
   }
 
+  function getRowCheckboxes() {
+    return Array.from(document.querySelectorAll(".order-select-cb, .order-checkbox"));
+  }
+
+  function getCheckboxOrderCode(cb) {
+    if (!cb) return "";
+    return String(cb.getAttribute("data-order-code") || cb.value || "").trim();
+  }
+
   function syncBulkBar() {
     const countEl = document.getElementById("bulkSelectedCount");
     if (countEl) countEl.textContent = String(selectedOrders.size);
@@ -550,10 +559,29 @@
     selectedOrders.clear();
     const selectAll = document.getElementById("selectAllOrders");
     if (selectAll) selectAll.checked = false;
-    document.querySelectorAll(".order-select-cb").forEach((cb) => {
+    getRowCheckboxes().forEach((cb) => {
       cb.checked = false;
     });
     syncBulkBar();
+  }
+
+  async function refreshSidebarCounts() {
+    try {
+      const data = await adminFetch(`/api/admin/stats?t=${Date.now()}`);
+      const c = (data && data.counts) || {};
+      const setB = (id, val) => {
+        const el = document.getElementById(id);
+        if (el && val !== undefined && val !== null) el.textContent = String(val);
+      };
+      setB("badgeCountCs", c.chungsuc ?? 0);
+      setB("badgeCountHl", c.hotlike ?? 0);
+      setB("badgeCountLk", c.locket ?? 0);
+      setB("badgeCountMxh", c.mxh ?? 0);
+      setB("badgeCountPr", c.premium ?? 0);
+      setB("badgeCountGifts", c.gifts ?? c.gift ?? 0);
+    } catch (_) {
+      // Ignore silent sidebar refresh errors
+    }
   }
 
   async function runBulkOrderAction(action) {
@@ -584,9 +612,14 @@
     });
 
     try {
-      const data = await adminFetch("/api/admin/orders/bulk", {
+      const endpoint = act === "delete" ? "/api/admin/orders/bulk-delete" : "/api/admin/orders/bulk";
+      const bodyPayload =
+        act === "delete"
+          ? { order_codes: orderIds, order_ids: orderIds }
+          : { action: act, order_codes: orderIds };
+      const data = await adminFetch(endpoint, {
         method: "POST",
-        body: JSON.stringify({ action: act, order_codes: orderIds }),
+        body: JSON.stringify(bodyPayload),
       });
 
       const failedList = Array.isArray(data.failed) ? data.failed : [];
@@ -630,6 +663,7 @@
       showToast(toastMsg, totalFailed > 0 ? "warning" : "success");
 
       clearBulkSelection();
+      refreshSidebarCounts();
       if (typeof ordersReloadCallback === "function") {
         await ordersReloadCallback();
       } else {
@@ -870,9 +904,9 @@
 
       if (target.id === "selectAllOrders") {
         const checked = Boolean(target.checked);
-        document.querySelectorAll(".order-select-cb").forEach((cb) => {
+        getRowCheckboxes().forEach((cb) => {
           cb.checked = checked;
-          const code = String(cb.getAttribute("data-order-code") || "").trim();
+          const code = getCheckboxOrderCode(cb);
           if (!code) return;
           if (checked) selectedOrders.add(code);
           else selectedOrders.delete(code);
@@ -881,16 +915,16 @@
         return;
       }
 
-      const cb = target.closest ? target.closest(".order-select-cb") : null;
+      const cb = target.closest ? target.closest(".order-select-cb, .order-checkbox") : null;
       if (cb) {
-        const code = String(cb.getAttribute("data-order-code") || "").trim();
+        const code = getCheckboxOrderCode(cb);
         if (code) {
           if (cb.checked) selectedOrders.add(code);
           else selectedOrders.delete(code);
         }
         const selectAll = document.getElementById("selectAllOrders");
         if (selectAll) {
-          const allCbs = Array.from(document.querySelectorAll(".order-select-cb"));
+          const allCbs = getRowCheckboxes();
           selectAll.checked = allCbs.length > 0 && allCbs.every((item) => item.checked);
         }
         syncBulkBar();
@@ -930,6 +964,9 @@
     const active = getActiveAdminPage();
     if (active && PAGE_REGISTRY[active]) {
       runActivePage(active);
+    }
+    if (active && active !== "login") {
+      refreshSidebarCounts();
     }
   }
 
@@ -1032,6 +1069,7 @@
     clearBulkSelection,
     syncBulkBar,
     runBulkOrderAction,
+    refreshSidebarCounts,
     getActiveAdminPage,
   };
 

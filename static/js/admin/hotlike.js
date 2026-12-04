@@ -10,7 +10,7 @@
   let gOrders = [];
   let gConfig = {};
   let gSearchTimer = null;
-  let gOrderType = "all";
+  let gOrderType = "normal";
 
   function getTbody() {
     return document.getElementById("hlOrdersTableBody") || document.getElementById("hotlikeOrdersTableBody");
@@ -98,16 +98,16 @@
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
-            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
+            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
             <td data-label="Loại Dịch Vụ"><strong>${C.escapeHtml(o.package_name || o.hotlike_type || "Tăng Hot")}</strong>${rawLog ? `<div>${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</div>` : ""}</td>
-            <td data-label="Link / UID"><code>${C.escapeHtml(target || "N/A")}</code>${giftMetaHtml}</td>
+            <td class="col-target" data-label="Link / UID"><code>${C.escapeHtml(target || "N/A")}</code>${giftMetaHtml}</td>
             <td class="col-nowrap" data-label="Số Lượng"><strong class="text-cyan">${Number(o.quantity || o.count || 0).toLocaleString("vi-VN")}</strong></td>
             <td class="col-nowrap" data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
             <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
-            <td data-label="Hành Động">
+            <td class="col-nowrap action-buttons-cell" data-label="Hành Động">
               <div class="action-buttons-cell">
                 ${
                   canApprove.has(st)
@@ -134,6 +134,7 @@
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       C.updateOrderTypeCounts("#hlOrderTypeTabs", data.counts);
       renderOrders();
+      C.refreshSidebarCounts && C.refreshSidebarCounts();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
         C.renderEmptyRow(tbody, 10, err.message || "Không thể tải đơn Tăng Hot.");
@@ -592,6 +593,11 @@
     if (btnRunMg) btnRunMg.addEventListener("click", runMarginGuardNow);
 
     window.addEventListener("admin:data-refresh", loadOrders);
+    document.querySelectorAll("#hlOrderTypeTabs .order-type-tab").forEach((el) => {
+      const isActive = String(el.dataset.orderType || "").toLowerCase() === gOrderType;
+      el.classList.toggle("active", isActive);
+      el.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
     C.bindOrderTypeTabs("#hlOrderTypeTabs", (nextType) => {
       gOrderType = nextType;
       loadOrders();

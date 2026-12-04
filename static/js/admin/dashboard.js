@@ -64,9 +64,11 @@
 
       // Sidebar badges if rendered
       setText("badgeCountCs", String(counts.chungsuc || 0));
+      setText("badgeCountHl", String(counts.hotlike || 0));
       setText("badgeCountLk", String(counts.locket || 0));
       setText("badgeCountMxh", String(counts.mxh || 0));
       setText("badgeCountPr", String(counts.premium || 0));
+      setText("badgeCountGifts", String(counts.gifts ?? counts.gift ?? 0));
 
       if (mother.balance !== null && mother.balance !== undefined) {
         setText(["balAutoNhanh", "dashMotherBalance"], `${Number(mother.balance).toLocaleString("vi-VN")} Xu`);

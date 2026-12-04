@@ -78,6 +78,12 @@
           <span class="badge-count" id="badgeCountPr">0</span>
         </a>
 
+        <a href="/admin/gifts" class="sidebar-tab {{ 'active' if current_page == 'gifts' else '' }}">
+          <i class="fa-solid fa-gift text-pink"></i>
+          <span>Đơn Quà Tặng</span>
+          <span class="badge-count" id="badgeCountGifts">0</span>
+        </a>
+
         <div class="sidebar-heading">TÀI CHÍNH &amp; HỆ THỐNG</div>
 
         <a href="/admin/vouchers" class="sidebar-tab {{ 'active' if current_page == 'vouchers' else '' }}">
@@ -160,7 +166,7 @@
       <i class="fa-solid fa-heart text-pink"></i>
       <span>Locket</span>
     </a>
-    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'premium', 'vouchers', 'settings'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
+    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'premium', 'gifts', 'vouchers', 'settings'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
       <i class="fa-solid fa-bars"></i>
       <span>Thêm</span>
     </button>
@@ -190,7 +196,7 @@
     <div class="bulk-order-info">Đã chọn <strong id="bulkSelectedCount" class="tabular-nums">0</strong> đơn</div>
     <div class="bulk-order-actions">
       <button type="button" id="btnBulkPush" class="btn-admin-primary"><i class="fa-solid fa-paper-plane"></i> Đẩy đơn đã chọn</button>
-      <button type="button" id="btnBulkDelete" class="btn-admin-danger"><i class="fa-solid fa-trash"></i> Xóa đã chọn</button>
+      <button type="button" id="btnBulkDelete" class="btn-admin-danger"><i class="fa-solid fa-trash"></i> Xóa hàng loạt</button>
       <button type="button" id="btnBulkClear" class="btn-admin-secondary">Bỏ chọn</button>
     </div>
   </div>

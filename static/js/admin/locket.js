@@ -11,7 +11,7 @@
     "https://play-lh.googleusercontent.com/eRZLg00mAQGayCrFjDBklPIpW3qFHcmUs8PUQA4z7hVe-cDKMcRqecVHONAIexJGJZM";
   let gOrders = [];
   let gSearchTimer = null;
-  let gOrderType = "all";
+  let gOrderType = "normal";
 
   function getTbody() {
     return document.getElementById("lkOrdersTableBody");
@@ -70,9 +70,9 @@
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
-            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
+            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
-            <td data-label="Khách Hàng">
+            <td class="col-target" data-label="Khách Hàng">
               <div style="display:flex;align-items:center;gap:8px;">
                 <img src="${C.escapeHtml(avatar)}" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:1.5px solid #ec4899;">
                 <div>
@@ -88,7 +88,7 @@
             <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
-            <td data-label="Thao Tác">
+            <td class="col-nowrap action-buttons-cell" data-label="Thao Tác">
               <div class="action-buttons-cell">
                 ${
                   canApprove.has(st)
@@ -120,6 +120,7 @@
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       C.updateOrderTypeCounts("#lkOrderTypeTabs", data.counts);
       renderOrders();
+      C.refreshSidebarCounts && C.refreshSidebarCounts();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
         C.renderEmptyRow(tbody, 10, err.message || "Không thể tải đơn Locket Gold.");
@@ -637,6 +638,11 @@
     window.openAddTokenModal = () => C.openModal("addTokenModal");
     window.closeAddTokenModal = () => C.closeModal("addTokenModal");
     window.addEventListener("admin:data-refresh", loadOrders);
+    document.querySelectorAll("#lkOrderTypeTabs .order-type-tab").forEach((el) => {
+      const isActive = String(el.dataset.orderType || "").toLowerCase() === gOrderType;
+      el.classList.toggle("active", isActive);
+      el.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
     C.bindOrderTypeTabs("#lkOrderTypeTabs", (nextType) => {
       gOrderType = nextType;
       loadOrders();

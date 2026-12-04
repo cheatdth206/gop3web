@@ -1,0 +1,83 @@
+{% extends "admin/base.html" %}
+{% set active_page = "gifts" %}
+
+{% block title %}Quản Lý Đơn Quà Tặng{% endblock %}
+{% block page_title %}Đơn Quà Tặng Ẩn Danh{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-gifts" data-screen-label="admin-gifts">
+  <div class="admin-card">
+    <div class="card-header flex-between">
+      <div>
+        <h3 class="text-pink"><i class="fa-solid fa-gift"></i> Quản Lý Toàn Bộ Đơn Quà Tặng (Gift Links)</h3>
+        <p class="card-subtitle">Theo dõi trạng thái thanh toán, trạng thái mở quà, người gửi/lời chúc và đích người nhận của mọi đơn quà tặng.</p>
+      </div>
+      <span class="badge-status badge-pink" id="giftTotalCountPill">0 đơn quà</span>
+    </div>
+
+    <div class="orders-filter-bar">
+      <div class="filter-group">
+        <label for="filterGiftService" class="sr-only">Lọc dịch vụ</label>
+        <select id="filterGiftService" class="admin-select">
+          <option value="all">Tất Cả Dịch Vụ</option>
+          <option value="locket">Locket Gold</option>
+          <option value="hotlike">Tăng Hot</option>
+          <option value="chungsuc">Chung Sức LQ</option>
+          <option value="mxh">Mạng Xã Hội</option>
+          <option value="premium">Chợ Premium</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="filterGiftClaimStatus" class="sr-only">Lọc trạng thái nhận quà</label>
+        <select id="filterGiftClaimStatus" class="admin-select">
+          <option value="ALL">Mọi Trạng Thái Quà</option>
+          <option value="WAITING_PAYMENT">Chờ thanh toán</option>
+          <option value="READY">Sẵn sàng nhận quà</option>
+          <option value="CLAIMED">Đã nhận quà</option>
+        </select>
+      </div>
+
+      <div class="filter-group filter-search">
+        <label for="searchGiftInput" class="sr-only">Tìm kiếm đơn quà tặng</label>
+        <input type="text" id="searchGiftInput" class="admin-input" placeholder="Tìm mã đơn, người gửi, lời chúc, đích nhận quà, SĐT Zalo...">
+      </div>
+
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-action" id="btnRefreshGiftOrders">
+          <i class="fa-solid fa-rotate"></i> Tải Lại
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive table-responsive">
+      <table class="admin-table" id="giftOrdersTable">
+        <thead>
+          <tr>
+            <th class="col-checkbox" data-label="Chọn"><input type="checkbox" id="selectAllOrders" aria-label="Chọn tất cả đơn quà tặng"></th>
+            <th class="col-nowrap" data-label="Mã Đơn">Mã Đơn</th>
+            <th data-label="Dịch Vụ &amp; Gói">Dịch Vụ &amp; Gói</th>
+            <th data-label="Người Gửi &amp; Lời Chúc">Người Gửi &amp; Lời Chúc</th>
+            <th class="col-nowrap" data-label="Trạng Thái Quà">Trạng Thái Nhận Quà</th>
+            <th data-label="Đích Nhận Quà">Đích Nhận Quà</th>
+            <th class="col-nowrap" data-label="Số Tiền">Số Tiền</th>
+            <th class="col-nowrap" data-label="Thời Gian">Thời Gian</th>
+            <th class="col-nowrap" data-label="Hành Động">Hành Động</th>
+          </tr>
+        </thead>
+        <tbody id="giftOrdersTableBody">
+          <tr>
+            <td colspan="9" class="text-center" data-label="Trạng thái">
+              <i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách đơn quà tặng...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/gifts.js') }}"></script>
+{% endblock %}

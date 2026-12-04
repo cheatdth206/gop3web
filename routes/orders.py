@@ -1366,21 +1366,31 @@ def stream_vip_guide_video():
     video_type = (request.args.get("type") or "").strip().lower()
     order_id = (request.args.get("order_id") or request.args.get("orderId") or "").strip().upper()
     token = (request.args.get("token") or "").strip()
+    gift_token = (request.args.get("gift_token") or "").strip()
 
-    if not order_id or not token:
+    if not gift_token and (not order_id or not token):
         return jsonify({"error": "Chỉ khách hàng đã thanh toán thành công mới có quyền xem video này!"}), 403
 
     db = models.SessionLocal()
     try:
-        order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
+        order = None
+        verified_via_gift = False
+        if gift_token:
+            gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+            if gift and str(gift.claim_status or "").upper() == "CLAIMED" and gift.order_code:
+                order = db.query(models.Order).filter(models.Order.order_id == gift.order_code).first()
+                if order and is_locket_vip_order(order, db):
+                    verified_via_gift = True
+        if order is None and order_id:
+            order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
         if not order or not is_locket_vip_order(order, db):
             return jsonify({"error": "Chỉ khách hàng mua gói Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới có quyền xem video này!"}), 403
 
-        if not verify_hmac_video_token(order_id, token, order.token):
+        if not verified_via_gift and not verify_hmac_video_token(order.order_id, token, order.token):
             expires = request.args.get("expires")
             valid_fallback = False
             if expires:
-                valid_fallback, _ = verify_hmac_download_token(order_id, expires, get_client_ip(), token)
+                valid_fallback, _ = verify_hmac_download_token(order.order_id, expires, get_client_ip(), token)
             if not valid_fallback:
                 return jsonify({"error": "Chỉ khách hàng đã thanh toán thành công mới có quyền xem video này!"}), 403
 
@@ -2817,14 +2827,27 @@ def api_claim_gift(gift_token):
                     resp_extra["has_dns_assets"] = has_dns_assets
                     resp_extra["show_locket_vip_config"] = has_dns_assets
                     if has_dns_assets:
+                        if not order.token:
+                            order.token = secrets.token_hex(16)
+                            db.commit()
+                        try:
+                            v_token = generate_hmac_video_token(order.order_id)
+                        except RuntimeError:
+                            v_token = order.token
                         host_base = request.host_url.rstrip("/")
                         full_mod = f"{host_base}{module_link}"
+                        vid_sr = f"/api/video/guide?type=shadowrocket&order_id={order.order_id}&token={v_token}"
+                        vid_mod = f"/api/video/guide?type=module&order_id={order.order_id}&token={v_token}"
                         resp_extra.update({
                             "dns_link": dns_link,
                             "dns_url": dns_link,
                             "module_link": module_link,
                             "shadowrocket_install_url": f"shadowrocket://install?module={urllib.parse.quote(full_mod)}",
                             "shadowrocket_add_url": f"shadowrocket://add/module?url={urllib.parse.quote(full_mod)}",
+                            "video_shadowrocket_url": vid_sr,
+                            "video_module_url": vid_mod,
+                            "video_guide_shadowrocket_url": vid_sr,
+                            "video_guide_module_url": vid_mod,
                         })
                 elif service_code in ("chungsuc", "hotlike"):
                     from services.partners import autonhanh_process_order

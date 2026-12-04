@@ -19,6 +19,7 @@
   --admin-primary: #2563eb;
   --admin-primary-hover: #1d4ed8;
   --admin-on-primary: #ffffff;
+  --admin-danger-hover: #b91c1c;
 
   /* Interactive & Surface Tokens */
   --admin-topbar-bg: rgba(248, 250, 252, 0.88);
@@ -78,7 +79,8 @@
   --status-neutral-border: rgba(100, 116, 139, 0.24);
 }
 
-[data-theme="dark"] {
+[data-theme="dark"],
+html.dark {
   /* Dark Mode Palette */
   --admin-bg: #09090b;
   --admin-card: #111114;
@@ -88,9 +90,10 @@
   --admin-text: #f4f4f5;
   --admin-text-secondary: #d4d4d8;
   --admin-muted: #a1a1aa;
-  --admin-primary: #3b82f6;
-  --admin-primary-hover: #2563eb;
+  --admin-primary: #2563eb;
+  --admin-primary-hover: #1d4ed8;
   --admin-on-primary: #ffffff;
+  --admin-danger-hover: #b91c1c;
 
   /* Interactive & Surface Tokens */
   --admin-topbar-bg: rgba(12, 12, 15, 0.85);
@@ -133,9 +136,9 @@
 
   --status-paid: #60a5fa;
   --status-refunded: #f472b6;
-  --status-refunded-bg: rgba(236, 72, 153, 0.14);
-  --status-refunded-border: rgba(236, 72, 153, 0.28);
-  --status-cancelled: #f87171;
+  --status-refunded-bg: rgba(236, 72, 153, 0.16);
+  --status-refunded-border: rgba(244, 114, 182, 0.32);
+  --status-cancelled: #dc2626;
 
   --status-purple: #c4b5fd;
   --status-purple-bg: rgba(139, 92, 246, 0.16);
@@ -197,18 +200,71 @@ button, a, input, select, textarea {
   border: 0;
 }
 
-a {
-  text-decoration: none;
+a,
+a:hover,
+a:focus,
+a:active,
+a:visited,
+.admin-layout a,
+.admin-layout a:hover,
+.admin-layout a:focus,
+.admin-layout a:visited,
+.admin-sidebar a,
+.admin-sidebar a:hover,
+.admin-sidebar a:focus,
+.admin-sidebar a:visited,
+.admin-main a,
+.admin-main a:hover,
+.admin-main a:focus,
+.admin-main a:visited,
+.admin-topbar a,
+.admin-topbar a:hover,
+.admin-topbar a:focus,
+.admin-topbar a:visited,
+.admin-mobile-bottom-nav a,
+.admin-mobile-bottom-nav a:hover,
+.admin-mobile-bottom-nav a:focus,
+.admin-mobile-bottom-nav a:visited,
+.admin-table a,
+.admin-table a:hover,
+.admin-table a:focus,
+.admin-table a:visited,
+.breakdown-card,
+.breakdown-card:hover,
+.breakdown-card:visited,
+.breakdown-box,
+.breakdown-box:hover,
+.breakdown-box:visited {
+  text-decoration: none !important;
   color: inherit;
 }
 
-.admin-layout a,
-.admin-sidebar a,
-.admin-mobile-bottom-nav a,
-.breakdown-card,
-.breakdown-box {
-  text-decoration: none;
-  color: inherit;
+/* Base Button Normalization (Zero Unstyled Browser Defaults) */
+:where(.admin-main, .admin-card, .settings-card, .filter-bar, .orders-filter-bar, .bulk-action-bar, .bulk-order-bar, .modal-card) button {
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  border: 1px solid var(--admin-card-border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none !important;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+:where(.admin-main, .admin-card, .settings-card, .filter-bar, .orders-filter-bar, .bulk-action-bar, .bulk-order-bar, .modal-card) button:hover:not(:disabled) {
+  background: var(--admin-hover-bg);
+  border-color: var(--admin-input-border);
+}
+
+:where(.admin-main, .admin-card, .settings-card, .filter-bar, .orders-filter-bar, .bulk-action-bar, .bulk-order-bar, .modal-card) button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Tabular Numbers & Monospace */
@@ -649,7 +705,8 @@ textarea,
 .btn-secondary,
 .btn-admin-secondary,
 .btn-admin-action,
-.btn-topbar-action {
+.btn-topbar-action,
+.btn-gift-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -660,33 +717,69 @@ textarea,
   border: 1px solid var(--admin-card-border);
   background: var(--admin-card);
   color: var(--admin-text);
+  font-family: inherit;
   font-size: 0.84rem;
   font-weight: 600;
   line-height: 1.25;
-  text-decoration: none;
+  text-decoration: none !important;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .btn:hover,
 .btn-secondary:hover,
 .btn-admin-secondary:hover,
 .btn-admin-action:hover,
-.btn-topbar-action:hover {
+.btn-topbar-action:hover,
+.btn-gift-open:hover {
   background: var(--admin-surface);
   border-color: var(--admin-input-border);
   color: var(--admin-text);
+}
+
+.btn:active:not(:disabled),
+.btn-secondary:active:not(:disabled),
+.btn-admin-secondary:active:not(:disabled),
+.btn-admin-action:active:not(:disabled),
+.btn-topbar-action:active:not(:disabled),
+.btn-gift-open:active:not(:disabled),
+.btn-sm:active:not(:disabled),
+.btn-primary:active:not(:disabled),
+.btn-admin-primary:active:not(:disabled),
+.btn-danger:active:not(:disabled),
+.btn-admin-danger:active:not(:disabled),
+.btn-reup-gold:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .btn:disabled,
 .btn-secondary:disabled,
 .btn-admin-secondary:disabled,
 .btn-admin-action:disabled,
-.btn-topbar-action:disabled {
+.btn-topbar-action:disabled,
+.btn-gift-open:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.btn-gift-open {
+  background: var(--status-refunded-bg);
+  border-color: var(--status-refunded-border);
+  color: var(--status-refunded);
+}
+
+.btn-gift-open:hover {
+  border-color: var(--status-refunded);
+  color: var(--status-refunded);
+  background: var(--status-refunded-bg);
+}
+
+.btn-topbar-logout:hover {
+  background: var(--status-failed-bg);
+  border-color: var(--status-failed-border);
+  color: var(--status-failed);
 }
 
 .btn-sm,
@@ -698,10 +791,11 @@ textarea,
   padding: 5px 10px;
   min-height: 30px;
   border-radius: 6px;
+  font-family: inherit;
   font-size: 0.76rem;
   font-weight: 600;
   line-height: 1.25;
-  text-decoration: none;
+  text-decoration: none !important;
   border: 1px solid var(--admin-card-border);
   background: var(--admin-surface);
   color: var(--admin-text);
@@ -709,13 +803,43 @@ textarea,
   white-space: nowrap;
   appearance: none;
   -webkit-appearance: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .btn-sm:hover,
 .act-btn:hover {
   background: var(--admin-hover-bg);
   border-color: var(--admin-input-border);
+  color: var(--admin-text);
+}
+
+.btn-sm.btn-secondary,
+a.btn-sm.btn-secondary {
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  background: var(--admin-surface);
+  border-color: var(--admin-card-border);
+  color: var(--admin-text);
+}
+
+.btn-sm.btn-secondary:hover,
+a.btn-sm.btn-secondary:hover {
+  background: var(--admin-hover-bg);
+  border-color: var(--admin-input-border);
+  color: var(--admin-text);
+}
+
+.btn-sm.btn-gift-open,
+a.btn-sm.btn-gift-open {
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  background: var(--status-refunded-bg);
+  border-color: var(--status-refunded-border);
+  color: var(--status-refunded);
 }
 
 .btn-primary,
@@ -730,14 +854,15 @@ textarea,
   border: 1px solid transparent;
   background: var(--admin-primary);
   color: var(--admin-on-primary);
+  font-family: inherit;
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.25;
-  text-decoration: none;
+  text-decoration: none !important;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
-  transition: background-color 0.15s ease, opacity 0.15s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .btn-primary.btn-sm,
@@ -772,14 +897,15 @@ textarea,
   border: 1px solid transparent;
   background: var(--status-cancelled);
   color: var(--admin-on-primary);
+  font-family: inherit;
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.25;
-  text-decoration: none;
+  text-decoration: none !important;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
-  transition: opacity 0.15s ease, transform 0.12s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .btn-danger.btn-sm,
@@ -792,7 +918,7 @@ textarea,
 
 .btn-danger:hover,
 .btn-admin-danger:hover {
-  opacity: 0.9;
+  background: var(--admin-danger-hover);
   color: var(--admin-on-primary);
 }
 
@@ -1060,10 +1186,26 @@ textarea,
   color: var(--status-purple);
 }
 
-.badge-pink {
+.badge-pink,
+.badge-status.badge-pink,
+.admin-badge.badge-pink {
   background: var(--status-refunded-bg);
   border-color: var(--status-refunded-border);
   color: var(--status-refunded);
+  font-weight: 700;
+}
+
+.btn-delivery-tpl {
+  cursor: pointer;
+  font-family: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.btn-delivery-tpl:hover {
+  filter: brightness(0.95);
+  transform: translateY(-1px);
 }
 
 /* ==========================================================================
@@ -1087,10 +1229,14 @@ textarea,
   background: var(--admin-card);
   border: 1px solid var(--admin-card-border);
   color: var(--admin-text-secondary);
+  font-family: inherit;
   font-size: 0.85rem;
   font-weight: 600;
+  text-decoration: none !important;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .btn-orders-tab:hover {
@@ -1151,7 +1297,8 @@ textarea,
 }
 
 .filter-pills,
-.status-tabs {
+.status-tabs,
+.status-pills-row {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -1159,6 +1306,10 @@ textarea,
   border-radius: 10px;
   background: var(--admin-surface);
   border: 1px solid var(--admin-card-border);
+}
+
+.status-pills-row {
+  margin-bottom: 14px;
 }
 
 .filter-pill,
@@ -1231,13 +1382,21 @@ textarea,
 .table-responsive {
   width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--admin-card-border);
   border-radius: 10px;
   background: var(--admin-card);
 }
 
+.admin-table-scroll-y {
+  max-height: 540px;
+  overflow-y: auto;
+}
+
 .admin-table {
+  table-layout: auto;
   width: 100%;
+  min-width: 100%;
   border-collapse: collapse;
   text-align: left;
   font-size: 0.85rem;
@@ -1267,14 +1426,33 @@ textarea,
   color: var(--admin-text);
 }
 
+.admin-table th.col-checkbox,
+.admin-table td.col-checkbox {
+  width: 42px;
+  min-width: 42px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.col-nowrap,
 .admin-table .col-nowrap,
 .admin-table th.col-nowrap,
 .admin-table td.col-nowrap,
+.action-buttons-cell,
 .admin-table td[data-label="Mã Đơn"],
 .admin-table td[data-label="Số Zalo"],
 .admin-table td[data-label="Số Tiền"],
 .admin-table td[data-label="Trạng Thái"] {
   white-space: nowrap;
+}
+
+.col-target,
+.admin-table th.col-target,
+.admin-table td.col-target {
+  min-width: 150px;
+  max-width: 240px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .admin-table .col-nowrap code,
@@ -1321,15 +1499,21 @@ textarea,
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 3px 7px;
+  padding: 4px 8px;
+  min-height: 26px;
   border-radius: 6px;
   background: var(--admin-surface);
   border: 1px solid var(--admin-card-border);
   color: var(--admin-text-secondary);
+  font-family: inherit;
   font-size: 0.72rem;
   font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none !important;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .copy-btn:hover,
@@ -1382,14 +1566,22 @@ textarea,
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--admin-primary);
-  text-decoration: underline;
+  text-decoration: none !important;
+}
+
+.admin-layout .admin-link-truncate:hover,
+.admin-link-truncate:hover {
+  color: var(--admin-primary-hover);
+  text-decoration: none !important;
 }
 
 /* Row Action Buttons */
 .action-buttons-cell,
-.action-btn-group {
-  display: flex;
-  flex-wrap: wrap;
+.action-btn-group,
+.action-group,
+.btn-group-inline {
+  display: inline-flex;
+  flex-wrap: nowrap;
   gap: 6px;
   align-items: center;
 }
@@ -1444,13 +1636,15 @@ textarea,
 .act-btn.process:hover,
 .act-btn.refund:hover,
 .act-btn.danger:hover {
-  opacity: 0.88;
+  filter: brightness(0.95);
+  border-color: currentColor;
 }
 
 .btn-reup-gold {
   background: var(--status-pending-bg);
   border: 1px solid var(--status-pending-border);
   color: var(--status-pending);
+  font-family: inherit;
   font-weight: 600;
   padding: 5px 10px;
   min-height: 30px;
@@ -1462,14 +1656,15 @@ textarea,
   font-size: 0.76rem;
   line-height: 1.25;
   white-space: nowrap;
-  text-decoration: none;
+  text-decoration: none !important;
   appearance: none;
   -webkit-appearance: none;
-  transition: opacity 0.15s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .btn-reup-gold:hover {
-  opacity: 0.88;
+  border-color: var(--status-pending);
+  filter: brightness(0.95);
 }
 
 /* ==========================================================================
@@ -1820,6 +2015,7 @@ textarea,
   transform: translateY(-50%);
   width: 32px;
   height: 32px;
+  padding: 0;
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
@@ -2201,6 +2397,7 @@ textarea,
   right: 16px;
   width: 32px;
   height: 32px;
+  padding: 0;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
@@ -2474,6 +2671,14 @@ textarea,
     font-size: 0.85rem;
   }
 
+  .admin-table-responsive .admin-table td.col-checkbox,
+  .admin-table-responsive .admin-table td.col-target,
+  .admin-table-responsive .admin-table td.col-nowrap {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
   .admin-table-responsive .admin-table td[data-label]::before {
     content: attr(data-label);
     font-size: 0.72rem;
@@ -2656,22 +2861,18 @@ textarea,
 }
 
 /* ==========================================================================
-   ADMIN POLISH: NO PURPLE LINKS, SETTINGS 1120PX, VIP ROWS, GIFT TABS, NOWRAP
+   ADMIN POLISH: STATUS PILLS, ORDER TYPE TABS, BULK BAR & NOWRAP
    ========================================================================== */
-a,
-a:visited,
-.admin-sidebar a,
-.admin-sidebar a:visited,
-.breakdown-box,
-.breakdown-box:visited,
-.breakdown-card,
-.breakdown-card:visited {
-  text-decoration: none;
-  color: inherit;
-}
-
-.col-nowrap {
-  white-space: nowrap;
+.bulk-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-card-border);
+  margin-bottom: 14px;
 }
 
 .filter-pill,
@@ -2682,18 +2883,22 @@ a:visited,
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--admin-card-border);
-  background: var(--admin-surface);
+  background: var(--admin-card);
   color: var(--admin-text-secondary);
+  font-family: inherit;
   font-size: 0.8rem;
   font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none !important;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .filter-pill:hover,
 .status-pill:hover {
+  background: var(--admin-hover-bg);
   border-color: var(--admin-primary);
   color: var(--admin-text);
 }
@@ -2726,24 +2931,28 @@ a:visited,
   border: 1px solid transparent;
   background: transparent;
   color: var(--admin-text-secondary);
+  font-family: inherit;
   font-size: 0.82rem;
   font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none !important;
   cursor: pointer;
   white-space: nowrap;
   appearance: none;
   -webkit-appearance: none;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .order-type-tab:hover {
   color: var(--admin-text);
   background: var(--admin-hover-bg);
+  border-color: var(--admin-card-border);
 }
 
 .order-type-tab.active {
   background: var(--admin-primary);
   color: var(--admin-on-primary);
-  border-color: transparent;
+  border-color: var(--admin-primary);
 }
 
 .order-type-tab .tab-count {
@@ -2763,7 +2972,7 @@ a:visited,
 }
 
 .order-type-tab.active .tab-count {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.28);
   color: #ffffff;
   border-color: transparent;
 }
@@ -2926,6 +3135,7 @@ a:visited,
   transform: translateY(-50%);
   width: 30px;
   height: 30px;
+  padding: 0;
   border-radius: 6px;
   border: none;
   background: transparent;

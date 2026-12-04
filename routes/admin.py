@@ -576,13 +576,36 @@ def admin_get_stats():
         ).all()
 
         total_revenue = sum((o.amount or 0) for o in paid_orders)
-        service_keys = ("chungsuc", "locket", "mxh", "premium")
+        service_keys = ("chungsuc", "hotlike", "locket", "mxh", "premium")
+        all_orders_light = db.query(models.Order).all()
+        gift_order_codes = {
+            str(r[0] or "").strip().upper()
+            for r in db.query(models.GiftLink.order_code).all()
+            if r and r[0]
+        }
+        gift_count = 0
+        for o in all_orders_light:
+            oid_up = str(o.order_id or "").strip().upper()
+            is_g = (
+                oid_up in gift_order_codes
+                or str(o.partner_status or "").strip().upper() == "GIFT_READY"
+                or any(
+                    str(getattr(o, attr, "") or "").strip().upper() == "GIFT_PENDING"
+                    for attr in ("target", "username", "uid", "code", "link")
+                )
+                or (bool(o.get_extra("is_gift")) if hasattr(o, "get_extra") else False)
+            )
+            if is_g:
+                gift_count += 1
+
         counts = {
             "all": total_orders,
             **{
                 service: db.query(models.Order).filter_by(service_type=service).count()
                 for service in service_keys
             },
+            "gifts": gift_count,
+            "gift": gift_count,
         }
         rev_by_type = {
             service: sum((o.amount or 0) for o in paid_orders if o.service_type == service)
@@ -1214,12 +1237,44 @@ def admin_get_orders():
             )
 
         orders = query.order_by(models.Order.created_at.desc()).limit(500).all()
-        order_ids = [o.order_id for o in orders if o.order_id]
+        # Compute accurate service-wide normal/gift counts (independent of status/search narrowing)
+        count_query = db.query(models.Order)
+        if service_filter != "all":
+            count_query = count_query.filter(models.Order.service_type == service_filter)
+        service_orders_all = count_query.order_by(models.Order.created_at.desc()).limit(1000).all()
+
+        all_checked_ids = list({
+            str(o.order_id or "").strip().upper()
+            for o in (list(orders) + list(service_orders_all))
+            if o.order_id
+        })
         gift_map = {}
-        if order_ids:
-            gift_rows = db.query(models.GiftLink).filter(models.GiftLink.order_code.in_(order_ids)).all()
+        if all_checked_ids:
+            from sqlalchemy import func
+            gift_rows = (
+                db.query(models.GiftLink)
+                .filter(func.upper(models.GiftLink.order_code).in_(all_checked_ids))
+                .all()
+            )
             for g in gift_rows:
-                gift_map[g.order_code] = g
+                gift_map[str(g.order_code or "").strip().upper()] = g
+
+        def _detect_is_gift(ord_obj):
+            oid_up = str(ord_obj.order_id or "").strip().upper()
+            if oid_up in gift_map:
+                return True
+            if str(ord_obj.partner_status or "").strip().upper() == "GIFT_READY":
+                return True
+            for attr in ("target", "username", "uid", "code", "link"):
+                if str(getattr(ord_obj, attr, "") or "").strip().upper() == "GIFT_PENDING":
+                    return True
+            if hasattr(ord_obj, "get_extra") and bool(ord_obj.get_extra("is_gift")):
+                return True
+            return False
+
+        svc_gift_total = sum(1 for o in service_orders_all if _detect_is_gift(o))
+        svc_all_total = len(service_orders_all)
+        svc_normal_total = svc_all_total - svc_gift_total
 
         paid_statuses = ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")
         gift_synced = False
@@ -1228,14 +1283,9 @@ def admin_get_orders():
         gift_items = []
 
         for o in orders:
-            g = gift_map.get(o.order_id)
-            has_gift_pending = any(
-                str(getattr(o, attr, "") or "").strip().upper() == "GIFT_PENDING"
-                for attr in ("target", "username", "uid", "code", "link")
-            )
-            has_gift_flag = bool(o.get_extra("is_gift")) if hasattr(o, "get_extra") else False
-            has_gift_ready = str(o.partner_status or "").strip().upper() == "GIFT_READY"
-            is_gift = bool(g is not None or has_gift_pending or has_gift_flag or has_gift_ready)
+            oid_up = str(o.order_id or "").strip().upper()
+            g = gift_map.get(oid_up)
+            is_gift = _detect_is_gift(o)
 
             if g is not None and str(g.claim_status or "").upper() == "WAITING_PAYMENT":
                 if o.paid_at is not None or str(o.status or "").strip().upper() in paid_statuses:
@@ -1249,6 +1299,7 @@ def admin_get_orders():
                     "READY" if (o.paid_at is not None or str(o.status or "").strip().upper() in paid_statuses) else "WAITING_PAYMENT"
                 )
                 d["gift_token"] = g.gift_token if g else None
+                d["gift_url"] = f"/gift/{g.gift_token}" if (g and g.gift_token) else None
                 d["claim_status"] = claim_st
                 d["sender_name"] = (
                     (g.sender_name if g and g.sender_name else "")
@@ -1261,6 +1312,7 @@ def admin_get_orders():
                 d["claimed_target"] = g.claimed_target if g else None
             else:
                 d["gift_token"] = None
+                d["gift_url"] = None
                 d["claim_status"] = None
                 d["sender_name"] = ""
                 d["wish_message"] = ""
@@ -1286,9 +1338,9 @@ def admin_get_orders():
             out = all_items
 
         counts = {
-            "all": len(all_items),
-            "normal": len(normal_items),
-            "gift": len(gift_items),
+            "all": svc_all_total,
+            "normal": svc_normal_total,
+            "gift": svc_gift_total,
         }
 
         res = jsonify({
@@ -1623,82 +1675,124 @@ def admin_delete_order_bp():
 
 
 
-@admin_bp.route("/api/admin/orders/bulk-delete", methods=["POST"])
+def _execute_bulk_delete_orders(order_codes):
+    """Delete orders and related gift_links / refund_vouchers / activation_logs cleanly (SQLite & Postgres)."""
+    from sqlalchemy import or_, func
 
-@admin_required
-
-def admin_bulk_delete_orders_bp():
-
-    from app import get_deleted_order_ids, add_deleted_order_id, load_orders, save_orders, sync_file_to_github_now, sync_file_to_github_async, clean_locket_account_cache
-
-    data = request.get_json(silent=True) or {}
-
-    oids = data.get("order_ids") or []
+    norm_codes = list(dict.fromkeys(
+        str(c).strip().upper()
+        for c in (order_codes or [])
+        if c is not None and str(c).strip()
+    ))
+    if not norm_codes:
+        return {"ok": False, "success": False, "error": "Danh sách mã đơn không được để trống.", "msg": "Danh sách mã đơn không được để trống."}, 400
+    if len(norm_codes) > 100:
+        return {"ok": False, "success": False, "error": "Chỉ xử lý tối đa 100 đơn mỗi lần.", "msg": "Chỉ xử lý tối đa 100 đơn mỗi lần."}, 400
 
     db = models.SessionLocal()
-
+    deleted_codes = []
+    locket_targets = []
+    deleted_count = 0
     try:
+        existing_orders = (
+            db.query(models.Order)
+            .filter(func.upper(models.Order.order_id).in_(norm_codes))
+            .all()
+        )
+        existing_map = {}
+        real_ids = []
+        for ord_obj in existing_orders:
+            oid_up = str(ord_obj.order_id or "").strip().upper()
+            existing_map[oid_up] = ord_obj
+            real_ids.append(ord_obj.order_id)
+            if ord_obj.service_type == "locket" or oid_up.startswith(("LK", "DIRECT")):
+                locket_targets.append((ord_obj.username, ord_obj.uid))
 
-        for oid in oids:
+        deleted_codes = [code for code in norm_codes if code in existing_map]
+        all_target_ids = list(set(norm_codes + real_ids))
 
-            oid_up = str(oid).strip().upper()
+        db.query(models.GiftLink).filter(
+            func.upper(models.GiftLink.order_code).in_(norm_codes)
+        ).delete(synchronize_session=False)
+        db.query(models.RefundVoucher).filter(
+            or_(
+                func.upper(models.RefundVoucher.order_id).in_(norm_codes),
+                func.upper(models.RefundVoucher.order_code).in_(norm_codes),
+            )
+        ).delete(synchronize_session=False)
+        db.query(models.ActivationLog).filter(
+            func.upper(models.ActivationLog.order_id).in_(norm_codes)
+        ).delete(synchronize_session=False)
 
-            add_deleted_order_id(oid_up)
-
-            db_order = db.query(models.Order).filter(models.Order.order_id == oid_up).first()
-
-            if db_order:
-
-                u = db_order.username
-
-                uid = db_order.uid
-
-                svc = db_order.service_type
-
-                db.delete(db_order)
-
-                if svc == "locket" or oid_up.startswith("LK"):
-
-                    clean_locket_account_cache(u, uid)
-
+        deleted_count = (
+            db.query(models.Order)
+            .filter(models.Order.order_id.in_(all_target_ids))
+            .delete(synchronize_session=False)
+        )
         db.commit()
-
+    except Exception as exc:
+        db.rollback()
+        return {"ok": False, "success": False, "error": str(exc), "msg": str(exc)}, 500
     finally:
-
         db.close()
 
+    legacy_deleted = 0
+    try:
+        from app import (
+            add_deleted_order_id,
+            load_orders,
+            save_orders,
+            sync_file_to_github_async,
+            sync_file_to_github_now,
+            clean_locket_account_cache,
+        )
+        for code in norm_codes:
+            add_deleted_order_id(code)
+        for u, uid in locket_targets:
+            clean_locket_account_cache(u, uid)
+        legacy_orders = load_orders()
+        for code in norm_codes:
+            if code in legacy_orders:
+                del legacy_orders[code]
+                legacy_deleted += 1
+        if legacy_deleted:
+            save_orders(legacy_orders)
+            sync_file_to_github_now("orders.json")
+        sync_file_to_github_async("deleted_orders.json")
+    except Exception:
+        pass
+
+    final_deleted = int(deleted_count or legacy_deleted or 0)
+    return {
+        "ok": True,
+        "success": True,
+        "action": "delete",
+        "deleted": final_deleted,
+        "deleted_count": final_deleted,
+        "deleted_codes": deleted_codes,
+        "succeeded": deleted_codes,
+        "failed": [],
+        "msg": f"Đã xóa thành công {final_deleted} đơn hàng!",
+    }, 200
 
 
-    orders = load_orders()
-
-    deleted = 0
-
-    for oid in oids:
-
-        oid_up = str(oid).strip().upper()
-
-        if oid_up in orders:
-
-            del orders[oid_up]
-
-            deleted += 1
-
-    if deleted:
-
-        save_orders(orders)
-
-        sync_file_to_github_now("orders.json")
-
-    sync_file_to_github_async("deleted_orders.json")
-
-    return jsonify({"success": True, "deleted_count": deleted})
+@admin_bp.route("/api/admin/orders/bulk-delete", methods=["POST"])
+@admin_required
+def admin_bulk_delete_orders_bp():
+    data = request.get_json(silent=True) or {}
+    raw_codes = data.get("order_codes")
+    if raw_codes is None:
+        raw_codes = data.get("order_ids")
+    if not isinstance(raw_codes, (list, tuple)):
+        raw_codes = []
+    res_body, status_code = _execute_bulk_delete_orders(raw_codes)
+    return jsonify(res_body), status_code
 
 
 @admin_bp.route("/api/admin/orders/bulk", methods=["POST"])
+@admin_bp.route("/api/admin/orders/bulk-action", methods=["POST"])
 @admin_required
 def admin_bulk_orders_bp():
-    from sqlalchemy import or_
-
     data = request.get_json(silent=True) or {}
     action = str(data.get("action") or "").strip().lower()
     if action not in ("push", "delete"):
@@ -1736,89 +1830,8 @@ def admin_bulk_orders_bp():
         }), 400
 
     if action == "delete":
-        db = models.SessionLocal()
-        deleted_codes = []
-        locket_targets = []
-        deleted_count = 0
-        try:
-            existing_orders = (
-                db.query(models.Order)
-                .filter(models.Order.order_id.in_(order_codes))
-                .all()
-            )
-            existing_map = {}
-            for ord_obj in existing_orders:
-                oid_up = str(ord_obj.order_id or "").strip().upper()
-                existing_map[oid_up] = ord_obj
-                if ord_obj.service_type == "locket" or oid_up.startswith(("LK", "DIRECT")):
-                    locket_targets.append((ord_obj.username, ord_obj.uid))
-
-            deleted_codes = [code for code in order_codes if code in existing_map]
-
-            db.query(models.GiftLink).filter(
-                models.GiftLink.order_code.in_(order_codes)
-            ).delete(synchronize_session=False)
-            db.query(models.RefundVoucher).filter(
-                or_(
-                    models.RefundVoucher.order_id.in_(order_codes),
-                    models.RefundVoucher.order_code.in_(order_codes),
-                )
-            ).delete(synchronize_session=False)
-            db.query(models.ActivationLog).filter(
-                models.ActivationLog.order_id.in_(order_codes)
-            ).delete(synchronize_session=False)
-
-            deleted_count = (
-                db.query(models.Order)
-                .filter(models.Order.order_id.in_(order_codes))
-                .delete(synchronize_session=False)
-            )
-            db.commit()
-        except Exception as exc:
-            db.rollback()
-            return jsonify({
-                "ok": False,
-                "success": False,
-                "error": str(exc),
-                "msg": str(exc),
-            }), 500
-        finally:
-            db.close()
-
-        try:
-            from app import (
-                add_deleted_order_id,
-                load_orders,
-                save_orders,
-                sync_file_to_github_async,
-                sync_file_to_github_now,
-                clean_locket_account_cache,
-            )
-            for code in order_codes:
-                add_deleted_order_id(code)
-            for u, uid in locket_targets:
-                clean_locket_account_cache(u, uid)
-            legacy_orders = load_orders()
-            legacy_changed = False
-            for code in order_codes:
-                if code in legacy_orders:
-                    del legacy_orders[code]
-                    legacy_changed = True
-            if legacy_changed:
-                save_orders(legacy_orders)
-                sync_file_to_github_now("orders.json")
-            sync_file_to_github_async("deleted_orders.json")
-        except Exception:
-            pass
-
-        return jsonify({
-            "ok": True,
-            "success": True,
-            "action": "delete",
-            "deleted": int(deleted_count or 0),
-            "succeeded": deleted_codes,
-            "failed": [],
-        }), 200
+        res_body, status_code = _execute_bulk_delete_orders(order_codes)
+        return jsonify(res_body), status_code
 
     succeeded = []
     failed = []
@@ -2004,7 +2017,13 @@ def admin_premium_page():
     return _render_admin_subpage("admin/premium.html", "premium")
 
 
+@admin_bp.route("/admin/gifts", methods=["GET"])
+def admin_gifts_page():
+    return _render_admin_subpage("admin/gifts.html", "gifts")
+
+
 @admin_bp.route("/admin/vouchers", methods=["GET"])
+@admin_bp.route("/admin/refunds", methods=["GET"])
 def admin_vouchers_page():
     return _render_admin_subpage("admin/vouchers.html", "vouchers")
 

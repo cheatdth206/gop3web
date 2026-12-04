@@ -15,9 +15,9 @@
 
     <div class="orders-filter-bar">
       <div class="order-type-tabs" id="mxhOrderTypeTabs" role="tablist" aria-label="Phân loại đơn MXH">
-        <button type="button" class="order-type-tab active" data-order-type="all" role="tab" aria-selected="true">Tất cả <span class="tab-count">0</span></button>
-        <button type="button" class="order-type-tab" data-order-type="normal" role="tab" aria-selected="false">Đơn thường <span class="tab-count">0</span></button>
+        <button type="button" class="order-type-tab active" data-order-type="normal" role="tab" aria-selected="true">Đơn khách mua <span class="tab-count">0</span></button>
         <button type="button" class="order-type-tab" data-order-type="gift" role="tab" aria-selected="false"><i class="fa-solid fa-gift"></i> Đơn gửi quà <span class="tab-count">0</span></button>
+        <button type="button" class="order-type-tab" data-order-type="all" role="tab" aria-selected="false">Tất cả <span class="tab-count">0</span></button>
       </div>
 
       <div class="filter-group">
@@ -55,20 +55,20 @@
       </div>
     </div>
 
-    <div class="admin-table-responsive">
+    <div class="admin-table-responsive table-responsive">
       <table class="admin-table" id="mxhOrdersTable">
         <thead>
           <tr>
             <th class="col-checkbox" data-label="Chọn"><input type="checkbox" id="selectAllOrders" aria-label="Chọn tất cả đơn hàng"></th>
-            <th data-label="Mã Đơn">Mã Đơn</th>
+            <th class="col-nowrap" data-label="Mã Đơn">Mã Đơn</th>
             <th data-label="Nền Tảng &amp; Dịch Vụ">Nền Tảng &amp; Dịch Vụ</th>
-            <th data-label="Link Bài Viết">Link Bài Viết / Trang</th>
+            <th class="col-target" data-label="Link Bài Viết">Link Bài Viết / Trang</th>
             <th data-label="Số Lượng">Số Lượng</th>
-            <th data-label="Số Tiền">Số Tiền</th>
-            <th data-label="Trạng Thái">Trạng Thái</th>
-            <th data-label="Thời Gian">Thời Gian</th>
-            <th data-label="Mã TangTim">Mã TangTim</th>
-            <th data-label="Hành Động">Hành Động</th>
+            <th class="col-nowrap" data-label="Số Tiền">Số Tiền</th>
+            <th class="col-nowrap" data-label="Trạng Thái">Trạng Thái</th>
+            <th class="col-nowrap" data-label="Thời Gian">Thời Gian</th>
+            <th class="col-nowrap" data-label="Mã TangTim">Mã TangTim</th>
+            <th class="col-nowrap" data-label="Hành Động">Hành Động</th>
           </tr>
         </thead>
         <tbody id="mxhOrdersTableBody">
@@ -239,17 +239,17 @@
       </div>
     </div>
 
-    <div class="admin-table-responsive admin-table-scroll-y">
+    <div class="admin-table-responsive table-responsive admin-table-scroll-y">
       <table class="admin-table" id="adminMxhServicesTable">
         <thead>
           <tr>
-            <th data-label="ID">ID</th>
-            <th data-label="Tên Gói Dịch Vụ">Tên Gói Dịch Vụ &amp; Danh Mục</th>
-            <th data-label="Nền Tảng">Nền Tảng</th>
-            <th data-label="Nguồn">Nguồn</th>
-            <th data-label="Đơn Giá Bán">Đơn Giá Bán</th>
-            <th data-label="Min / Max">Min / Max</th>
-            <th data-label="Trạng Thái">Trạng Thái</th>
+            <th class="col-nowrap" data-label="ID">ID</th>
+            <th class="col-target" data-label="Tên Gói Dịch Vụ">Tên Gói Dịch Vụ &amp; Danh Mục</th>
+            <th class="col-nowrap" data-label="Nền Tảng">Nền Tảng</th>
+            <th class="col-nowrap" data-label="Nguồn">Nguồn</th>
+            <th class="col-nowrap" data-label="Đơn Giá Bán">Đơn Giá Bán</th>
+            <th class="col-nowrap" data-label="Min / Max">Min / Max</th>
+            <th class="col-nowrap" data-label="Trạng Thái">Trạng Thái</th>
           </tr>
         </thead>
         <tbody id="adminMxhServicesTableBody"></tbody>

@@ -1745,3 +1745,325 @@ def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, 
             db.delete(o)
         db.commit()
         db.close()
+
+
+def test_gift_locket_vip_claimed_returns_video_guides_and_streams_200(monkeypatch):
+    """
+    Locket Gold VIP (with_dns) gift order when claimed:
+      - POST /api/gift/<token>/claim returns video_shadowrocket_url, video_module_url (and video_guide_* aliases)
+      - GET /api/gift/<token> also returns both video URLs when CLAIMED and omits order_code/amount
+      - Streaming endpoints return HTTP 200 (not 403)
+    """
+    import services.partners as partners
+
+    monkeypatch.setattr(partners.queue_manager, "add_to_queue", lambda *a, **kw: None)
+
+    oid = f"LKGV{secrets.token_hex(3).upper()}"
+    gift_token = f"gft_{secrets.token_hex(8)}"
+    db = models.SessionLocal()
+    try:
+        db.add(
+            models.Order(
+                order_id=oid,
+                service_type="locket",
+                package_id="with_dns",
+                package_type="with_dns",
+                package_name="Locket Gold VIP (Giữ Gold DNS)",
+                amount=30000,
+                status="PAID",
+                partner_status="GIFT_READY",
+                username="GIFT_PENDING",
+                target="GIFT_PENDING",
+                zalo="0912345678",
+                token=f"tok_{secrets.token_hex(8)}",
+                paid_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.add(
+            models.GiftLink(
+                gift_token=gift_token,
+                order_code=oid,
+                service_code="locket",
+                package_name="Locket Gold VIP (Giữ Gold DNS)",
+                quantity=1,
+                sender_name="Ban Than VIP",
+                wish_message="Chuc mung Locket Gold!",
+                claim_status="READY",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        client = app.test_client()
+
+        r_claim = client.post(
+            f"/api/gift/{gift_token}/claim",
+            json={"username": "locket_vip_claim01"},
+        )
+        assert r_claim.status_code == 200
+        d_claim = r_claim.get_json()
+        assert d_claim["ok"] is True
+        assert d_claim["claim_status"] == "CLAIMED"
+        assert d_claim.get("video_shadowrocket_url")
+        assert d_claim.get("video_module_url")
+        assert d_claim.get("video_guide_shadowrocket_url") == d_claim["video_shadowrocket_url"]
+        assert d_claim.get("video_guide_module_url") == d_claim["video_module_url"]
+
+        r_info = client.get(f"/api/gift/{gift_token}")
+        assert r_info.status_code == 200
+        d_info = r_info.get_json()
+        assert d_info["claim_status"] == "CLAIMED"
+        assert d_info.get("video_shadowrocket_url")
+        assert d_info.get("video_module_url")
+        assert d_info.get("video_guide_shadowrocket_url") == d_info["video_shadowrocket_url"]
+        assert d_info.get("video_guide_module_url") == d_info["video_module_url"]
+        assert "order_code" not in d_info
+        assert "amount" not in d_info
+        assert "order_code" not in d_info["gift"]
+        assert "amount" not in d_info["gift"]
+
+        r_vid_sr = client.get(d_claim["video_shadowrocket_url"])
+        try:
+            assert r_vid_sr.status_code == 200
+        finally:
+            r_vid_sr.close()
+
+        r_vid_mod = client.get(d_claim["video_module_url"])
+        try:
+            assert r_vid_mod.status_code == 200
+        finally:
+            r_vid_mod.close()
+
+        r_vid_gift = client.get(f"/api/video/guide?type=shadowrocket&gift_token={gift_token}")
+        try:
+            assert r_vid_gift.status_code == 200
+        finally:
+            r_vid_gift.close()
+    finally:
+        db.rollback()
+        g = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+        if g:
+            db.delete(g)
+        o = db.get(models.Order, oid)
+        if o:
+            db.delete(o)
+        db.commit()
+        db.close()
+
+
+def test_admin_orders_counts_and_gifts_page(monkeypatch):
+    """
+    Verify /admin/gifts guard + page, /api/admin/orders normal/gift counts & gift fields,
+    and /api/admin/stats counts for hotlike & gifts.
+    """
+    oid_lk_norm = f"LKNM{secrets.token_hex(3).upper()}"
+    oid_lk_gift = f"LKGF{secrets.token_hex(3).upper()}"
+    oid_hl = f"HLST{secrets.token_hex(3).upper()}"
+    gift_tok = None
+    db = models.SessionLocal()
+    try:
+        db.add_all([
+            models.Order(
+                order_id=oid_lk_norm,
+                service_type="locket",
+                package_id="with_dns",
+                package_type="with_dns",
+                package_name="Locket Gold VIP (Giữ Gold DNS)",
+                username="locket_norm_user01",
+                target="locket_norm_user01",
+                zalo="0911000111",
+                token=f"tok_{secrets.token_hex(8)}",
+                amount=30000,
+                status="PAID",
+                paid_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            ),
+            models.Order(
+                order_id=oid_lk_gift,
+                service_type="locket",
+                package_id="with_dns",
+                package_type="with_dns",
+                package_name="Locket Gold VIP (Giữ Gold DNS)",
+                username="GIFT_PENDING",
+                target="GIFT_PENDING",
+                zalo="0911000222",
+                token=f"tok_{secrets.token_hex(8)}",
+                amount=30000,
+                status="PAID",
+                partner_status="GIFT_READY",
+                paid_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            ),
+            models.Order(
+                order_id=oid_hl,
+                service_type="hotlike",
+                package_id="fire",
+                package_name="Hot lửa (2.000 hot)",
+                uid="5566778899",
+                code="5566778899",
+                zalo="0911000333",
+                token=f"tok_{secrets.token_hex(8)}",
+                amount=12000,
+                status="PAID",
+                paid_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            ),
+        ])
+        db.commit()
+        gift_tok = models.create_gift_record(
+            db,
+            oid_lk_gift,
+            "locket",
+            1,
+            "Nguoi Tang Locket",
+            "Tang ban Locket Gold!",
+            package_name="Locket Gold VIP (Giữ Gold DNS)",
+        )
+
+        unauth_client = app.test_client()
+        r_unauth_page = unauth_client.get("/admin/gifts")
+        assert r_unauth_page.status_code == 302
+
+        monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-pw-gifts-page")
+        admin_client = app.test_client()
+        assert admin_client.post("/api/admin/login", json={"password": "test-admin-pw-gifts-page"}).status_code == 200
+
+        r_gifts_page = admin_client.get("/admin/gifts")
+        assert r_gifts_page.status_code == 200
+        page_html = r_gifts_page.get_data(as_text=True)
+        assert "giftOrdersTableBody" in page_html
+        assert "Đơn Quà Tặng" in page_html
+
+        r_norm = admin_client.get("/api/admin/orders?service=locket&order_type=normal")
+        assert r_norm.status_code == 200
+        d_norm = r_norm.get_json()
+        norm_ids = [o["order_id"] for o in d_norm["orders"]]
+        assert oid_lk_norm in norm_ids
+        assert oid_lk_gift not in norm_ids
+        assert d_norm["counts"]["normal"] >= 1
+        assert d_norm["counts"]["gift"] >= 1
+        assert d_norm["counts"]["all"] == d_norm["counts"]["normal"] + d_norm["counts"]["gift"]
+
+        r_gift = admin_client.get("/api/admin/orders?order_type=gift")
+        assert r_gift.status_code == 200
+        d_gift = r_gift.get_json()
+        gift_row = next((o for o in d_gift["orders"] if o["order_id"] == oid_lk_gift), None)
+        assert gift_row is not None
+        assert gift_row["gift_token"] == gift_tok
+        assert gift_row["gift_url"] == f"/gift/{gift_tok}"
+        assert gift_row["sender_name"] == "Nguoi Tang Locket"
+        assert gift_row["claim_status"] == "READY"
+
+        r_stats = admin_client.get("/api/admin/stats")
+        assert r_stats.status_code == 200
+        d_stats = r_stats.get_json()
+        assert d_stats["counts"]["hotlike"] >= 1
+        assert d_stats["counts"]["gifts"] >= 1
+    finally:
+        db.rollback()
+        if gift_tok:
+            g = db.query(models.GiftLink).filter_by(gift_token=gift_tok).first()
+            if g:
+                db.delete(g)
+        for oid in (oid_lk_norm, oid_lk_gift, oid_hl):
+            o = db.get(models.Order, oid)
+            if o:
+                db.delete(o)
+        db.commit()
+        db.close()
+
+
+def test_admin_bulk_delete_normal_and_gift_orders_and_401_guard(monkeypatch):
+    """
+    Verify /api/admin/orders/bulk-delete rejects unauthenticated callers with 401 JSON
+    and deletes both normal and gift orders along with their gift_links rows.
+    """
+    unauth_client = app.test_client()
+    r_unauth = unauth_client.post("/api/admin/orders/bulk-delete", json={"order_codes": ["TEST1"]})
+    assert r_unauth.status_code == 401
+    d_unauth = r_unauth.get_json()
+    assert d_unauth["ok"] is False
+
+    monkeypatch.setattr(app_module, "add_deleted_order_id", lambda oid: None)
+    monkeypatch.setattr(app_module, "sync_file_to_github_async", lambda *a, **kw: None)
+    monkeypatch.setattr(app_module, "sync_file_to_github_now", lambda *a, **kw: None)
+    monkeypatch.setattr(app_module, "save_orders", lambda *a, **kw: True)
+
+    normal_code = f"BDNM{secrets.token_hex(3).upper()}"
+    gift_code = f"BDGF{secrets.token_hex(3).upper()}"
+    gift_tok = None
+    db = models.SessionLocal()
+    try:
+        db.add_all([
+            models.Order(
+                order_id=normal_code,
+                service_type="hotlike",
+                package_id="fire",
+                package_name="Hot lửa",
+                uid="4455667788",
+                code="4455667788",
+                zalo="0912000111",
+                token=f"tok_{secrets.token_hex(8)}",
+                amount=10000,
+                status="PAID",
+                paid_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            ),
+            models.Order(
+                order_id=gift_code,
+                service_type="hotlike",
+                package_id="fire",
+                package_name="Hot lửa",
+                uid="GIFT_PENDING",
+                code="GIFT_PENDING",
+                target="GIFT_PENDING",
+                zalo="0912000222",
+                token=f"tok_{secrets.token_hex(8)}",
+                amount=10000,
+                status="PAID",
+                partner_status="GIFT_READY",
+                paid_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            ),
+        ])
+        db.commit()
+        gift_tok = models.create_gift_record(
+            db,
+            gift_code,
+            "hotlike",
+            1000,
+            "Bulk Delete Sender",
+            "Test xoa don qua!",
+            package_name="Hot lửa",
+        )
+
+        monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-pw-bulk-del")
+        admin_client = app.test_client()
+        assert admin_client.post("/api/admin/login", json={"password": "test-admin-pw-bulk-del"}).status_code == 200
+
+        r_del = admin_client.post(
+            "/api/admin/orders/bulk-delete",
+            json={"order_codes": [normal_code, gift_code]},
+        )
+        assert r_del.status_code == 200
+        d_del = r_del.get_json()
+        assert d_del["ok"] is True
+        assert d_del["deleted"] == 2
+
+        db.expire_all()
+        assert db.get(models.Order, normal_code) is None
+        assert db.get(models.Order, gift_code) is None
+        assert db.query(models.GiftLink).filter_by(order_code=gift_code).first() is None
+    finally:
+        db.rollback()
+        if gift_tok:
+            g = db.query(models.GiftLink).filter_by(gift_token=gift_tok).first()
+            if g:
+                db.delete(g)
+        for oid in (normal_code, gift_code):
+            o = db.get(models.Order, oid)
+            if o:
+                db.delete(o)
+        db.commit()
+        db.close()

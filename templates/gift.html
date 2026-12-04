@@ -292,6 +292,13 @@
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
     }
 
+    a,
+    a.btn-primary,
+    a.btn-secondary,
+    .locket-actions a {
+      text-decoration: none !important;
+    }
+
     .btn-primary {
       width: 100%;
       padding: 14px 20px;
@@ -307,7 +314,128 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
+      text-decoration: none !important;
       transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn-video-vip {
+      width: 100%;
+      padding: 13px 18px;
+      border: 1.5px solid rgba(59, 130, 246, 0.45);
+      border-radius: 14px;
+      background: rgba(37, 99, 235, 0.12);
+      color: var(--accent-blue);
+      font-family: inherit;
+      font-size: 0.94rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn-video-vip:hover {
+      transform: translateY(-1px);
+      background: rgba(37, 99, 235, 0.2);
+    }
+
+    .gift-video-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .gift-video-backdrop.active {
+      display: flex;
+    }
+
+    .gift-video-modal {
+      width: 100%;
+      max-width: 720px;
+      max-height: 90dvh;
+      overflow-y: auto;
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 22px;
+      padding: 22px 20px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .gift-video-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .gift-video-head h3 {
+      font-family: var(--font-display);
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .gift-video-close {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-subtle);
+      color: var(--text-main);
+      font-size: 1.2rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gift-video-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .gift-video-item {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .gift-video-item h4 {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .gift-video-item video {
+      width: 100%;
+      border-radius: 10px;
+      background: #000000;
+      max-height: 360px;
+    }
+
+    @media (max-width: 640px) {
+      .gift-video-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
     .btn-primary:hover:not(:disabled) {
@@ -503,6 +631,26 @@
     </section>
   </main>
 
+  <!-- VIP Video Guide Modal (2 Videos) -->
+  <div id="giftVideoModal" class="gift-video-backdrop" role="dialog" aria-modal="true" aria-labelledby="giftVideoModalTitle">
+    <div class="gift-video-modal">
+      <div class="gift-video-head">
+        <h3 id="giftVideoModalTitle">Video Hướng Dẫn Cài Shadowrocket &amp; DNS (VIP)</h3>
+        <button type="button" class="gift-video-close" id="btnCloseGiftVideoModal" aria-label="Đóng video hướng dẫn">&times;</button>
+      </div>
+      <div class="gift-video-grid">
+        <div class="gift-video-item">
+          <h4>Video 1: Hướng dẫn tải &amp; mở Shadowrocket</h4>
+          <video id="giftVideoShadowrocket" controls playsinline webkit-playsinline preload="metadata"></video>
+        </div>
+        <div class="gift-video-item">
+          <h4>Video 2: Hướng dẫn cài Module &amp; File DNS giữ Gold</h4>
+          <video id="giftVideoModule" controls playsinline webkit-playsinline preload="metadata"></video>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     (function () {
       const TEMPLATE_TOKEN = {{ (gift_token or "") | tojson }};
@@ -562,11 +710,61 @@
         alertInline.style.display = "block";
       }
 
+      const videoModal = document.getElementById("giftVideoModal");
+      const videoSrEl = document.getElementById("giftVideoShadowrocket");
+      const videoModEl = document.getElementById("giftVideoModule");
+      const btnCloseVideoModal = document.getElementById("btnCloseGiftVideoModal");
+
+      function closeGiftVideoModal() {
+        if (videoModal) videoModal.classList.remove("active");
+        [videoSrEl, videoModEl].forEach((v) => {
+          if (v) {
+            try { v.pause(); } catch (e) {}
+          }
+        });
+      }
+
+      function openGiftVideoModal(srUrl, modUrl) {
+        if (!videoModal) return;
+        if (videoSrEl && srUrl) {
+          if (videoSrEl.getAttribute("src") !== srUrl) {
+            videoSrEl.setAttribute("src", srUrl);
+            try { videoSrEl.load(); } catch (e) {}
+          }
+        }
+        if (videoModEl && modUrl) {
+          if (videoModEl.getAttribute("src") !== modUrl) {
+            videoModEl.setAttribute("src", modUrl);
+            try { videoModEl.load(); } catch (e) {}
+          }
+        }
+        videoModal.classList.add("active");
+      }
+
+      btnCloseVideoModal?.addEventListener("click", closeGiftVideoModal);
+      videoModal?.addEventListener("click", (e) => {
+        if (e.target === videoModal) closeGiftVideoModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeGiftVideoModal();
+      });
+
       function renderLocketDnsSection(payload) {
+        const videoSrUrl = payload.video_shadowrocket_url || payload.video_guide_shadowrocket_url || "";
+        const videoModUrl = payload.video_module_url || payload.video_guide_module_url || "";
         const allowVip =
           payload.show_locket_vip_config === true ||
           payload.has_dns_assets === true ||
-          Boolean(payload.dns_url || payload.mobileconfig_url || payload.download_config_url || payload.config_url || payload.module_link || payload.module_url);
+          Boolean(
+            payload.dns_url ||
+            payload.mobileconfig_url ||
+            payload.download_config_url ||
+            payload.config_url ||
+            payload.module_link ||
+            payload.module_url ||
+            videoSrUrl ||
+            videoModUrl
+          );
         if (!allowVip) {
           locketLinksEl.innerHTML = "";
           locketLinksEl.style.display = "none";
@@ -585,7 +783,7 @@
         const finalDns = dnsUrl;
 
         locketLinksEl.innerHTML = "";
-        if (!finalDns && !shadowUrl && !moduleUrl) {
+        if (!finalDns && !shadowUrl && !moduleUrl && !videoSrUrl && !videoModUrl) {
           locketLinksEl.style.display = "none";
           return;
         }
@@ -616,6 +814,15 @@
             }
           });
           locketLinksEl.appendChild(btnCopy);
+        }
+        if (videoSrUrl || videoModUrl) {
+          const btnVideo = document.createElement("button");
+          btnVideo.type = "button";
+          btnVideo.id = "btnOpenGiftVideoGuide";
+          btnVideo.className = "btn-video-vip";
+          btnVideo.textContent = "Xem 2 Video Hướng Dẫn Cài Shadowrocket & DNS (VIP)";
+          btnVideo.addEventListener("click", () => openGiftVideoModal(videoSrUrl, videoModUrl));
+          locketLinksEl.appendChild(btnVideo);
         }
         locketLinksEl.style.display = "flex";
       }

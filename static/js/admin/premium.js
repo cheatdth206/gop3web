@@ -12,7 +12,7 @@
   let gSearchTimer = null;
   let gDelivOid = null;
   let gDelivTarget = "";
-  let gOrderType = "all";
+  let gOrderType = "normal";
 
   function getOrdersTbody() {
     return document.getElementById("tbodyOrdersPremium") || document.getElementById("prOrdersTableBody");
@@ -66,7 +66,7 @@
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
-            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
+            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td data-label="Dịch Vụ"><span class="admin-badge badge-blue">${C.escapeHtml(pName)}</span></td>
@@ -77,7 +77,7 @@
                 ? `<div style="margin-top:3px;">${C.shortLogPreview(logText, `Ghi chú #${oid}`)}</div>`
                 : ""
             }</td>
-            <td data-label="Tài Khoản / Email">${
+            <td class="col-target" data-label="Tài Khoản / Email">${
               target
                 ? `<code>${C.escapeHtml(target)}</code> <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(target)}" data-copy-msg="Đã copy tài khoản!"><i class="fa-solid fa-copy"></i></button>`
                 : '<span class="text-dim">Không có</span>'
@@ -85,7 +85,7 @@
             <td class="col-nowrap" data-label="Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
             <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
-            <td data-label="Thao Tác">
+            <td class="col-nowrap action-buttons-cell" data-label="Thao Tác">
               <div class="action-buttons-cell">
                 ${
                   canApprove.has(st)
@@ -112,6 +112,7 @@
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       C.updateOrderTypeCounts("#prOrderTypeTabs", data.counts);
       renderOrders();
+      C.refreshSidebarCounts && C.refreshSidebarCounts();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
         C.renderEmptyRow(tbody, 10, err.message || "Không thể tải đơn Chợ Premium.");
@@ -569,6 +570,11 @@
     window.closeAddServiceModal = () => C.closeModal("modalAddPremiumService");
     window.closeAddPackageModal = () => C.closeModal("modalAddPremiumPackage");
     window.addEventListener("admin:data-refresh", loadOrders);
+    document.querySelectorAll("#prOrderTypeTabs .order-type-tab").forEach((el) => {
+      const isActive = String(el.dataset.orderType || "").toLowerCase() === gOrderType;
+      el.classList.toggle("active", isActive);
+      el.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
     C.bindOrderTypeTabs("#prOrderTypeTabs", (nextType) => {
       gOrderType = nextType;
       loadOrders();

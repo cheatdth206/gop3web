@@ -1070,21 +1070,27 @@ function initLocket() {
     checkBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Kiểm tra...`;
 
     try {
+      const zaloVal = (document.getElementById("locketZaloInput")?.value || "").trim();
       const { data } = await safeFetchJson("/api/locket/user-info", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: val })
+        body: JSON.stringify({
+          username: val,
+          phone: zaloVal,
+          zalo: zaloVal
+        })
       });
 
       if (data.success && data.user) {
         gLocketUser = data.user;
         renderLocketUserPreview(data.user);
         updateLocketSummary();
-        const isPurchased = Boolean(data.alreadyPurchased || data.is_existing_customer || (data.user && (data.user.alreadyPurchased || data.user.is_existing_customer)));
-        const orderCode = data.orderCode || data.existing_order_id || (data.user && (data.user.orderCode || data.user.existing_order_id));
+        const isPurchased = Boolean(data.exists || data.alreadyPurchased || data.is_existing_customer || (data.user && (data.user.alreadyPurchased || data.user.is_existing_customer)));
+        const isVerified = Boolean(data.verified || (data.user && data.user.verified));
+        const orderCode = isVerified ? (data.order_code || data.orderCode || data.existing_order_id || (data.user && (data.user.orderCode || data.user.existing_order_id)) || "") : "";
 
-        if (isPurchased && orderCode) {
-          openExistingCustomerModal(data.user.username, orderCode);
+        if (isPurchased) {
+          openExistingCustomerModal(data.user.username, orderCode, isVerified, data.user.uid || "");
         } else {
           try {
             localStorage.removeItem("dth_locket_purchased_" + String(val).toLowerCase());
@@ -1158,30 +1164,143 @@ function updateLocketSummary() {
 
 let gExistingCustomerData = null;
 
-function openExistingCustomerModal(username, existingOrderId) {
-  gExistingCustomerData = { username, existingOrderId };
+function openExistingCustomerModal(username, existingOrderId = "", isVerified = false, uid = "") {
+  const initialVerified = Boolean(isVerified && existingOrderId);
+  gExistingCustomerData = {
+    username,
+    existingOrderId: initialVerified ? existingOrderId : "",
+    verified: initialVerified,
+    uid: uid || ""
+  };
+
   const modal = document.getElementById("modalExistingCustomerLocket");
   const userSpan = document.getElementById("existingCustUsername");
   const orderSpan = document.getElementById("existingCustOrderId");
   const orderWrap = document.getElementById("existingCustOrderIdWrapper");
+  const verifiedHint = document.getElementById("existingCustVerifiedHint");
+  const btnGo = document.getElementById("btnGoToLookupExisting");
+  const verifyBox = document.getElementById("existingCustVerifyBox");
+  const verifyPhone = document.getElementById("existingCustVerifyPhone");
+  const verifyError = document.getElementById("existingCustVerifyError");
+  const btnVerify = document.getElementById("btnVerifyExistingLocket");
 
-  if (userSpan) userSpan.textContent = username;
-  if (orderSpan) orderSpan.textContent = existingOrderId ? (existingOrderId.startsWith("#") ? existingOrderId : `#${existingOrderId}`) : "---";
-  if (orderWrap) orderWrap.style.display = existingOrderId ? "block" : "none";
+  if (userSpan) userSpan.textContent = username || "";
   if (modal) modal.style.display = "flex";
 
-  const btnGo = document.getElementById("btnGoToLookupExisting");
-  if (btnGo) {
-    btnGo.onclick = function() {
-      closeExistingCustomerModal();
-      switchTab("lookup");
-      const lookupInp = document.getElementById("lookupInput");
-      if (lookupInp) {
-        // Tự động gán mã đơn đó vào ô tìm kiếm tra cứu và kích hoạt tìm kiếm ngay lập tức
-        lookupInp.value = existingOrderId || username;
-        setTimeout(() => {
-          performLookup();
-        }, 150);
+  function applyExistingModalState(verified, oid) {
+    const cleanOid = (oid || "").trim();
+    const unlocked = Boolean(verified && cleanOid);
+    if (gExistingCustomerData) {
+      gExistingCustomerData.verified = unlocked;
+      gExistingCustomerData.existingOrderId = unlocked ? cleanOid : "";
+    }
+
+    if (unlocked) {
+      if (orderSpan) orderSpan.textContent = cleanOid.startsWith("#") ? cleanOid : `#${cleanOid}`;
+      if (orderWrap) orderWrap.style.display = "block";
+      if (verifiedHint) verifiedHint.style.display = "inline";
+      if (btnGo) {
+        btnGo.style.display = "inline-flex";
+        btnGo.onclick = function() {
+          closeExistingCustomerModal();
+          switchTab("lookup");
+          const lookupInp = document.getElementById("lookupInput");
+          if (lookupInp) {
+            lookupInp.value = cleanOid;
+            setTimeout(() => {
+              performLookup();
+            }, 150);
+          }
+        };
+      }
+      if (verifyBox) verifyBox.style.display = "none";
+      if (verifyError) {
+        verifyError.textContent = "";
+        verifyError.style.display = "none";
+      }
+    } else {
+      if (orderSpan) orderSpan.textContent = "";
+      if (orderWrap) orderWrap.style.display = "none";
+      if (verifiedHint) verifiedHint.style.display = "none";
+      if (btnGo) {
+        btnGo.style.display = "none";
+        btnGo.onclick = null;
+      }
+      if (verifyBox) verifyBox.style.display = "flex";
+      if (verifyError) {
+        verifyError.textContent = "";
+        verifyError.style.display = "none";
+      }
+      if (verifyPhone) {
+        verifyPhone.value = "";
+        verifyPhone.focus();
+      }
+    }
+  }
+
+  applyExistingModalState(initialVerified, existingOrderId);
+
+  async function submitExistingVerification() {
+    if (!verifyPhone || !btnVerify) return;
+    const phone = verifyPhone.value.trim();
+    if (!phone) {
+      if (verifyError) {
+        verifyError.textContent = "Vui lòng nhập SĐT Zalo đã dùng khi mua đơn cũ.";
+        verifyError.style.display = "block";
+      }
+      verifyPhone.focus();
+      return;
+    }
+
+    if (verifyError) {
+      verifyError.textContent = "";
+      verifyError.style.display = "none";
+    }
+
+    btnVerify.disabled = true;
+    btnVerify.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang xác minh...`;
+
+    try {
+      const { res, data } = await safeFetchJson("/api/locket/verify-existing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: gExistingCustomerData ? gExistingCustomerData.username : username,
+          uid: gExistingCustomerData ? gExistingCustomerData.uid : (uid || ""),
+          phone,
+          zalo: phone
+        })
+      });
+
+      const unlockedCode = (data && (data.order_code || data.orderCode || data.existing_order_id)) || "";
+      if (res.ok && data && data.verified && unlockedCode) {
+        applyExistingModalState(true, unlockedCode);
+        showToast("Xác minh thành công! Đã mở khóa mã đơn hàng cũ.", "success");
+      } else {
+        if (verifyError) {
+          verifyError.textContent = (data && (data.msg || data.error)) || "Số điện thoại Zalo không khớp với đơn hàng đã mua.";
+          verifyError.style.display = "block";
+        }
+      }
+    } catch (err) {
+      if (verifyError) {
+        verifyError.textContent = err.message || "Lỗi kết nối máy chủ khi xác minh.";
+        verifyError.style.display = "block";
+      }
+    } finally {
+      btnVerify.disabled = false;
+      btnVerify.innerHTML = `<i class="fa-solid fa-shield-halved"></i> Xác minh &amp; Xem đơn cũ`;
+    }
+  }
+
+  if (btnVerify) {
+    btnVerify.onclick = submitExistingVerification;
+  }
+  if (verifyPhone) {
+    verifyPhone.onkeydown = function(e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitExistingVerification();
       }
     };
   }
@@ -1257,10 +1376,16 @@ async function handleLocketSubmit(forceNew = false) {
       },
       body: JSON.stringify(payload)
     });
-    const isPurchased = Boolean(data.alreadyPurchased || data.is_existing_customer);
-    const orderCode = data.orderCode || data.existing_order_id;
-    if (isPurchased && orderCode) {
-      openExistingCustomerModal(data.username || val, orderCode);
+    const isPurchased = Boolean(data.exists || data.alreadyPurchased || data.is_existing_customer || (data.user && (data.user.alreadyPurchased || data.user.is_existing_customer)));
+    const isVerified = Boolean(data.verified || (data.user && data.user.verified));
+    const orderCode = isVerified ? (data.order_code || data.orderCode || data.existing_order_id || (data.user && (data.user.orderCode || data.user.existing_order_id)) || "") : "";
+    if (isPurchased) {
+      openExistingCustomerModal(
+        data.username || (data.user && data.user.username) || val,
+        orderCode,
+        isVerified,
+        data.uid || (data.user && data.user.uid) || payload.uid || ""
+      );
       return;
     }
     if (data.success && data.order) {

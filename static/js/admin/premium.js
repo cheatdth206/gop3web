@@ -486,6 +486,35 @@
     document.getElementById("btnSubmitAddSvc")?.addEventListener("click", submitAddService);
     document.getElementById("btnSubmitAddPkg")?.addEventListener("click", submitAddPackage);
 
+    // Wire close & cancel buttons + backdrop/Escape for all 3 Premium modals
+    [
+      ["btnCloseAddServiceModal", "modalAddPremiumService"],
+      ["btnCancelAddServiceModal", "modalAddPremiumService"],
+      ["btnCloseAddPackageModal", "modalAddPremiumPackage"],
+      ["btnCancelAddPackageModal", "modalAddPremiumPackage"],
+      ["btnCloseDeliveryModal", "modalDeliveryInfo"],
+      ["btnCancelDeliveryModal", "modalDeliveryInfo"],
+    ].forEach(([btnId, modalId]) => {
+      document.getElementById(btnId)?.addEventListener("click", () => C.closeModal(modalId));
+    });
+
+    ["modalAddPremiumService", "modalAddPremiumPackage", "modalDeliveryInfo"].forEach((modalId) => {
+      const modalEl = document.getElementById(modalId);
+      modalEl?.addEventListener("click", (e) => {
+        if (e.target === modalEl) C.closeModal(modalEl);
+      });
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      ["modalAddPremiumService", "modalAddPremiumPackage", "modalDeliveryInfo"].forEach((modalId) => {
+        const modalEl = document.getElementById(modalId);
+        if (modalEl && (modalEl.classList.contains("active") || modalEl.classList.contains("show"))) {
+          C.closeModal(modalEl);
+        }
+      });
+    });
+
     const svcList = document.getElementById("adminPremiumServicesList");
     if (svcList) {
       svcList.addEventListener("change", async (e) => {

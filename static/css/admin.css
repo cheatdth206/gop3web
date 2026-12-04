@@ -3061,7 +3061,7 @@ a.btn-sm.btn-gift-open {
   margin-top: 12px;
 }
 
-/* VIP Tiers 3-column aligned rows */
+/* VIP Tiers aligned rows & responsive fields */
 .vip-tiers-header,
 .vip-tier-row {
   display: grid;
@@ -3081,9 +3081,147 @@ a.btn-sm.btn-gift-open {
   margin-bottom: 10px;
 }
 
+.vip-field {
+  min-width: 0;
+}
+
+.vip-field-label {
+  display: none;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--admin-muted);
+  margin-bottom: 4px;
+}
+
+.vip-field-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .vip-tier-row .admin-input {
   width: 100%;
   min-width: 0;
+}
+
+.admin-input.is-invalid {
+  border-color: var(--status-failed) !important;
+  box-shadow: 0 0 0 3px var(--status-failed-bg) !important;
+}
+
+/* Settings Quick Navigation */
+.settings-section-anchor {
+  display: block;
+  height: 0;
+  scroll-margin-top: 84px;
+}
+
+#panel-settings .admin-card,
+#panel-settings .settings-two-col-grid {
+  scroll-margin-top: 84px;
+}
+
+.settings-quick-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: var(--admin-card);
+  border: 1px solid var(--admin-card-border);
+  box-shadow: var(--admin-card-shadow);
+}
+
+.settings-quick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--admin-text);
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-card-border);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.settings-quick-pill:hover,
+.settings-quick-pill:focus-visible {
+  background: var(--admin-active-bg);
+  border-color: var(--admin-active-border);
+  color: var(--admin-active-text);
+  outline: none;
+}
+
+/* Collapsible Advanced Section */
+.admin-collapsible {
+  border: 1px solid var(--admin-card-border);
+  border-radius: 14px;
+  background: var(--admin-card);
+  box-shadow: var(--admin-card-shadow);
+  overflow: hidden;
+}
+
+.admin-collapsible-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  font-weight: 700;
+  font-size: 0.94rem;
+  color: var(--admin-text);
+  background: var(--admin-surface);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.admin-collapsible-summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-collapsible-summary:hover {
+  background: var(--admin-hover-bg);
+}
+
+.admin-collapsible-chevron {
+  color: var(--admin-muted);
+  transition: transform 0.2s ease;
+}
+
+.admin-collapsible[open] .admin-collapsible-chevron {
+  transform: rotate(180deg);
+}
+
+.admin-collapsible-body {
+  padding: 16px;
+  border-top: 1px solid var(--admin-card-border);
+}
+
+/* Modal Header & Footer Polish */
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 34px;
+  margin-bottom: 14px;
+}
+
+.modal-header h3 {
+  margin: 0;
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
 }
 
 /* Password Eye Toggle */
@@ -3135,8 +3273,22 @@ a.btn-sm.btn-gift-open {
 
   .vip-tier-row {
     grid-template-columns: 1fr;
-    padding: 10px;
+    padding: 12px;
+    background: var(--admin-surface);
     border: 1px solid var(--admin-card-border);
     border-radius: 10px;
+  }
+
+  .vip-field-label {
+    display: block;
+  }
+
+  .vip-field-action {
+    justify-content: flex-start;
+  }
+
+  .vip-field-action .btn-delete {
+    width: 100%;
+    justify-content: center;
   }
 }

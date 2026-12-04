@@ -4710,3 +4710,104 @@ body {
 .dth-gift-toggle input[type="checkbox"] {
   accent-color: var(--accent);
 }
+
+/* Existing Locket customer verification box & order badge */
+#existingCustOrderIdWrapper {
+  margin-top: 10px;
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-weight: 700;
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px dashed #f59e0b;
+}
+
+[data-theme="dark"] #existingCustOrderIdWrapper,
+html.dark #existingCustOrderIdWrapper {
+  color: #fde68a;
+  background: rgba(120, 53, 15, 0.38);
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.existing-verify-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg-subtle, #f1f5f9);
+  border: 1px solid var(--border, #e2e8f0);
+  text-align: left;
+}
+
+[data-theme="dark"] .existing-verify-box,
+html.dark .existing-verify-box {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(251, 191, 36, 0.28);
+}
+
+.existing-verify-prompt {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text-main, #1e1b4b);
+  text-align: center;
+}
+
+.existing-verify-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border, #cbd5e1);
+  background: var(--bg-input, #ffffff);
+  color: var(--text-main, #1e1b4b);
+  font-size: 0.94rem;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.existing-verify-input:focus {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+}
+
+[data-theme="dark"] .existing-verify-input,
+html.dark .existing-verify-input {
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.existing-verify-error {
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+[data-theme="dark"] .existing-verify-error,
+html.dark .existing-verify-error {
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.45);
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.existing-verify-btn {
+  width: 100%;
+  padding: 12px;
+  font-size: 0.94rem;
+  font-weight: 800;
+  border-radius: 11px;
+  justify-content: center;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.3);
+}

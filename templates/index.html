@@ -1158,23 +1158,34 @@
         <i class="fa-solid fa-star"></i> TÀI KHOẢN ĐÃ CÓ TRÊN HỆ THỐNG
       </div>
 
-      <h3 style="font-size: 1.25rem; font-weight: 800; color: #0f172a; margin-bottom: 10px; line-height: 1.4;">
+      <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-main); margin-bottom: 10px; line-height: 1.4;">
         Bạn Đã Từng Nâng Locket Gold!
       </h3>
 
-      <p style="font-size: 0.94rem; color: #475569; line-height: 1.65; margin-bottom: 22px;">
+      <p style="font-size: 0.94rem; color: var(--text-sub); line-height: 1.65; margin-bottom: 16px;">
         Tài khoản <strong>@<span id="existingCustUsername" style="color: #d97706;"></span></strong> của bạn đã từng được kích hoạt thành công trên hệ thống DTH.
-        <span id="existingCustOrderIdWrapper" style="display: block; margin-top: 10px; margin-bottom: 10px; font-weight: 700; color: #b45309; background: #fef3c7; padding: 8px 12px; border-radius: 8px; border: 1px dashed #f59e0b;">
-          <i class="fa-solid fa-receipt"></i> Mã đơn hàng: <span id="existingCustOrderId" style="font-family: monospace; font-size: 1.05rem; letter-spacing: 0.5px;">---</span>
+        <span id="existingCustOrderIdWrapper" style="display: none;">
+          <i class="fa-solid fa-receipt"></i> Mã đơn hàng: <span id="existingCustOrderId" style="font-family: monospace; font-size: 1.05rem; letter-spacing: 0.5px;"></span>
         </span>
-        👉 Bạn hãy bấm nút bên dưới để chuyển sang <strong>Trang Tra Cứu Đơn Hàng</strong>, hệ thống sẽ tự động tra cứu mã đơn và hiển thị hướng dẫn cài đặt cũng như kích hoạt lại Gold cho bạn!
+        <span id="existingCustVerifiedHint" style="display: none;">👉 Bạn hãy bấm nút bên dưới để chuyển sang <strong>Trang Tra Cứu Đơn Hàng</strong>, hệ thống sẽ tự động tra cứu mã đơn và hiển thị hướng dẫn cài đặt VIP cho bạn!</span>
       </p>
 
+      <div id="existingCustVerifyBox" class="existing-verify-box" style="display: none;">
+        <p id="existingCustVerifyPrompt" class="existing-verify-prompt">
+          Nhập đúng <strong>SĐT Zalo đã dùng khi mua đơn cũ</strong> để xác minh và xem lại mã đơn hàng.
+        </p>
+        <input type="tel" id="existingCustVerifyPhone" class="existing-verify-input" placeholder="Nhập SĐT Zalo (VD: 09xx...)" autocomplete="tel">
+        <div id="existingCustVerifyError" class="existing-verify-error" style="display: none;" role="alert"></div>
+        <button type="button" id="btnVerifyExistingLocket" class="btn-primary-gradient existing-verify-btn">
+          <i class="fa-solid fa-shield-halved"></i> Xác minh &amp; Xem đơn cũ
+        </button>
+      </div>
+
       <div style="display: flex; flex-direction: column; gap: 10px;">
-        <button type="button" class="btn-primary-gradient" id="btnGoToLookupExisting" style="padding: 13px; font-size: 0.96rem; justify-content: center; font-weight: 800; border-radius: 12px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35);">
+        <button type="button" class="btn-primary-gradient" id="btnGoToLookupExisting" style="display: none; padding: 13px; font-size: 0.96rem; justify-content: center; font-weight: 800; border-radius: 12px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35);">
           <i class="fa-solid fa-magnifying-glass"></i> Sang Trang Tra Cứu Đơn Hàng
         </button>
-        <button type="button" class="btn-action-outline" id="btnForceBuyNewLocket" style="padding: 10px; font-size: 0.85rem; justify-content: center; color: #64748b; border: 1px solid #cbd5e1; border-radius: 10px; font-weight: 600;">
+        <button type="button" class="btn-action-outline" id="btnForceBuyNewLocket" style="padding: 10px; font-size: 0.85rem; justify-content: center; color: var(--text-muted); border: 1px solid var(--border); border-radius: 10px; font-weight: 600;">
           Tôi vẫn muốn mua đơn hàng mới
         </button>
       </div>

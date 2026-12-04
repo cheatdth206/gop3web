@@ -6,8 +6,20 @@
 
 {% block content %}
 <section class="admin-panel active" id="panel-settings" data-screen-label="admin-settings">
+  <!-- Quick Navigation Pills -->
+  <nav class="settings-quick-nav" aria-label="Điều hướng nhanh cài đặt">
+    <a href="#sec-bank" class="settings-quick-pill"><i class="fa-solid fa-building-columns"></i> Ngân hàng &amp; VietQR</a>
+    <a href="#sec-balance" class="settings-quick-pill"><i class="fa-solid fa-wallet"></i> Số dư &amp; QR Nạp</a>
+    <a href="#sec-margin" class="settings-quick-pill"><i class="fa-solid fa-shield-halved"></i> Chống lỗ ngược</a>
+    <a href="#sec-services" class="settings-quick-pill"><i class="fa-solid fa-power-off"></i> Dịch vụ</a>
+    <a href="#sec-vip" class="settings-quick-pill"><i class="fa-solid fa-gem"></i> Mốc VIP</a>
+    <a href="#sec-blacklist" class="settings-quick-pill"><i class="fa-solid fa-ban"></i> Blacklist</a>
+    <a href="#sec-telegram" class="settings-quick-pill"><i class="fa-brands fa-telegram"></i> Telegram &amp; Bảo mật</a>
+    <a href="#sec-popup" class="settings-quick-pill"><i class="fa-solid fa-bullhorn"></i> Popup thông báo</a>
+  </nav>
+
   <!-- 1. Bank & VietQR Auto Scan Config -->
-  <div class="admin-card">
+  <div class="admin-card" id="sec-bank">
     <div class="card-header">
       <h3><i class="fa-solid fa-building-columns text-green"></i> Cài Đặt Ngân Hàng Nhận Tiền &amp; Auto Quét</h3>
     </div>
@@ -62,7 +74,7 @@
   </div>
 
   <!-- 2. Ngưỡng Số Dư Web Mẹ & QR Nạp Telegram -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="sec-balance">
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-wallet text-gold"></i> Ngưỡng Cảnh Báo Số Dư Web Mẹ &amp; QR Nạp Telegram</h3>
@@ -136,6 +148,7 @@
   </div>
 
   <!-- 3. Margin Guard -->
+  <span id="sec-margin" class="settings-section-anchor" aria-hidden="true"></span>
   <div class="admin-card section-gap-top" id="marginGuardCard">
     <div class="card-header">
       <h3><i class="fa-solid fa-shield-halved text-cyan"></i> Chống Lỗ Ngược (Margin Guard)</h3>
@@ -168,7 +181,7 @@
       </div>
 
       <div class="form-actions">
-        <button type="button" id="btnSaveMarginGuard" class="btn-admin-primary">
+        <button type="submit" id="btnSaveMarginGuard" class="btn-admin-primary">
           <i class="fa-solid fa-floppy-disk"></i> Lưu cấu hình Chống lỗ ngược
         </button>
         <button type="button" id="btnRunMarginGuard" class="btn-admin-action">
@@ -181,7 +194,7 @@
   </div>
 
   <!-- 4. Bật / Tắt Hiển Thị Dịch Vụ Trên Trang Chủ -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="sec-services">
     <div class="card-header flex-between">
       <div>
         <h3 class="text-blue"><i class="fa-solid fa-power-off"></i> Bật / Tắt Hiển Thị Dịch Vụ Trên Trang Chủ</h3>
@@ -252,7 +265,7 @@
   </div>
 
   <!-- 5. Mốc VIP (VIP Tiers) -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="sec-vip">
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-gem text-gold"></i> Cấu Hình Mốc VIP &amp; Chiết Khấu Khách Hàng</h3>
@@ -264,6 +277,7 @@
           <input type="checkbox" id="vipEnabledToggle" checked>
           <span class="slider round"></span>
         </label>
+        <span id="vipStatusBadge" class="badge-status badge-green">ĐANG BẬT</span>
       </div>
     </div>
 
@@ -287,7 +301,7 @@
   </div>
 
   <!-- 6. Blacklist UID / IP -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="sec-blacklist">
     <div class="card-header">
       <h3><i class="fa-solid fa-ban text-danger"></i> Danh Sách Chặn (Blacklist UID / IP / SĐT)</h3>
     </div>
@@ -341,7 +355,7 @@
   </div>
 
   <!-- 7 & 8. Telegram Config + Đổi Mật Khẩu Admin (2-col grid) -->
-  <div class="settings-two-col-grid section-gap-top">
+  <div class="settings-two-col-grid section-gap-top" id="sec-telegram">
     <div class="admin-card">
       <div class="card-header">
         <h3><i class="fa-brands fa-telegram text-blue"></i> Cài Đặt Telegram Bot Thông Báo</h3>
@@ -419,6 +433,7 @@
   </div>
 
   <!-- 10. Popup Thông Báo Toàn Website -->
+  <span id="sec-popup" class="settings-section-anchor" aria-hidden="true"></span>
   <div class="admin-card section-gap-top" id="admin-popup-panel">
     <div class="card-header flex-between">
       <div>
@@ -429,9 +444,9 @@
         <strong>Bật Popup:</strong>
         <label class="switch-toggle" aria-label="Bật hoặc tắt popup thông báo">
           <input type="checkbox" id="togglePopupAnnouncement" checked>
-          <input type="checkbox" id="popup-active" class="sr-only" checked>
           <span class="slider round"></span>
         </label>
+        <input type="checkbox" id="popup-active" class="sr-only" checked aria-hidden="true" tabindex="-1">
         <span id="popupStatusBadge" class="badge-status badge-green">ĐANG BẬT</span>
       </div>
     </div>
@@ -457,7 +472,7 @@
           </div>
 
           <div class="form-actions">
-            <button type="button" class="btn-admin-primary" id="btnSavePopupAnnouncement">
+            <button type="submit" class="btn-admin-primary" id="btnSavePopupAnnouncement">
               <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình
             </button>
             <button type="button" class="btn-admin-action" id="btnPreviewPopupAnnouncement">

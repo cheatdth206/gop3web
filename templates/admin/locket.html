@@ -119,53 +119,62 @@
     </div>
   </div>
 
-  <!-- Auto Login Locket -->
-  <div class="admin-card section-gap-top">
-    <div class="card-header">
-      <h3><i class="fa-solid fa-right-to-bracket text-blue"></i> Đăng Nhập Locket Tự Động (Lấy Bearer Token)</h3>
-    </div>
-    <p class="card-subtitle">Đăng nhập tài khoản Locket (Email &amp; Mật khẩu) để hệ thống tự động sinh và lưu Bearer Token mới nhất.</p>
-    <div class="admin-form">
-      <div class="form-row">
-        <div class="form-col">
-          <label for="locket_login_email">Email Locket:</label>
-          <input type="email" id="locket_login_email" class="admin-input" placeholder="clone@gmail.com">
+  <!-- Advanced Technical Config (Collapsible) -->
+  <details class="admin-collapsible section-gap-top">
+    <summary class="admin-collapsible-summary">
+      <span><i class="fa-solid fa-sliders text-cyan"></i> Cấu Hình Nâng Cao — Tra Cứu Avatar / UID Locket</span>
+      <i class="fa-solid fa-chevron-down admin-collapsible-chevron" aria-hidden="true"></i>
+    </summary>
+    <div class="admin-collapsible-body">
+      <!-- Auto Login Locket -->
+      <div class="admin-card">
+        <div class="card-header">
+          <h3><i class="fa-solid fa-right-to-bracket text-blue"></i> Đăng Nhập Locket Tự Động (Lấy Bearer Token)</h3>
         </div>
-        <div class="form-col">
-          <label for="locket_login_pwd">Mật khẩu:</label>
-          <input type="password" id="locket_login_pwd" class="admin-input" placeholder="••••••••">
+        <p class="card-subtitle">Đăng nhập tài khoản Locket (Email &amp; Mật khẩu) để hệ thống tự động sinh và lưu Bearer Token mới nhất.</p>
+        <div class="admin-form">
+          <div class="form-row">
+            <div class="form-col">
+              <label for="locket_login_email">Email Locket:</label>
+              <input type="email" id="locket_login_email" class="admin-input" placeholder="clone@gmail.com">
+            </div>
+            <div class="form-col">
+              <label for="locket_login_pwd">Mật khẩu:</label>
+              <input type="password" id="locket_login_pwd" class="admin-input" placeholder="••••••••">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn-admin-primary" id="btn_locket_login">
+              <i class="fa-solid fa-arrow-right-to-bracket"></i> Đăng Nhập Locket &amp; Lấy Token
+            </button>
+          </div>
         </div>
       </div>
-      <div class="form-actions">
-        <button type="button" class="btn-admin-primary" id="btn_locket_login">
-          <i class="fa-solid fa-arrow-right-to-bracket"></i> Đăng Nhập Locket &amp; Lấy Token
-        </button>
-      </div>
-    </div>
-  </div>
 
-  <!-- Raw HTTP Catcher Import -->
-  <div class="admin-card section-gap-top">
-    <div class="card-header">
-      <h3><i class="fa-solid fa-bolt text-green"></i> Bóc Tách Token Locket từ HTTP Catcher / Shadowrocket</h3>
-    </div>
-    <div class="admin-subcard">
-      <p class="card-subtitle">
-        Mở HTTP Catcher hoặc Shadowrocket, lọc domain <code>api.locketcamera.com</code> và dán gói tin chứa <code>authorization: Bearer ...</code> và <code>x-firebase-appcheck: ...</code> vào bên dưới.
-      </p>
-    </div>
-    <div class="admin-form">
-      <div class="form-group">
-        <label for="locket_raw_input" class="sr-only">Dữ liệu gói tin HTTP Catcher</label>
-        <textarea id="locket_raw_input" rows="3" class="admin-input font-mono" placeholder="Dán toàn bộ gói tin HTTP Catcher vào đây (chứa authorization: Bearer eyJ... và x-firebase-appcheck: eyJ...)"></textarea>
+      <!-- Raw HTTP Catcher Import -->
+      <div class="admin-card section-gap-top">
+        <div class="card-header">
+          <h3><i class="fa-solid fa-bolt text-green"></i> Bóc Tách Token Locket từ HTTP Catcher / Shadowrocket</h3>
+        </div>
+        <div class="admin-subcard">
+          <p class="card-subtitle">
+            Mở HTTP Catcher hoặc Shadowrocket, lọc domain <code>api.locketcamera.com</code> và dán gói tin chứa <code>authorization: Bearer ...</code> và <code>x-firebase-appcheck: ...</code> vào bên dưới.
+          </p>
+        </div>
+        <div class="admin-form">
+          <div class="form-group">
+            <label for="locket_raw_input" class="sr-only">Dữ liệu gói tin HTTP Catcher</label>
+            <textarea id="locket_raw_input" rows="3" class="admin-input font-mono" placeholder="Dán toàn bộ gói tin HTTP Catcher vào đây (chứa authorization: Bearer eyJ... và x-firebase-appcheck: eyJ...)"></textarea>
+          </div>
+          <div class="form-actions">
+            <button type="button" id="btnImportLocketRaw" class="btn-admin-action">
+              <i class="fa-solid fa-bolt"></i> Bóc Tách &amp; Lưu Token Locket
+            </button>
+          </div>
+        </div>
       </div>
-      <div class="form-actions">
-        <button type="button" id="btnImportLocketRaw" class="btn-admin-action">
-          <i class="fa-solid fa-bolt"></i> Bóc Tách &amp; Lưu Token Locket
-        </button>
-      </div>
     </div>
-  </div>
+  </details>
 </section>
 {% endblock %}
 

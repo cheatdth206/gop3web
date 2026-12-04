@@ -212,6 +212,23 @@
     }
   }
 
+  async function refreshUnmatchedWithButton(triggerBtn) {
+    const btn = triggerBtn || document.getElementById("btnRefreshUnmatchedTrans") || document.getElementById("btnRefreshUnmatched");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải...';
+    }
+    try {
+      await loadUnmatchedTransactions();
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
   function refreshAll() {
     return Promise.all([loadStats(), loadUnmatchedTransactions()]);
   }
@@ -220,8 +237,10 @@
     const btnMother = document.getElementById("btnRefreshMotherBalance");
     if (btnMother) btnMother.addEventListener("click", refreshMotherBalance);
 
-    const btnUnmatched = document.getElementById("btnRefreshUnmatched");
-    if (btnUnmatched) btnUnmatched.addEventListener("click", loadUnmatchedTransactions);
+    ["btnRefreshUnmatchedTrans", "btnRefreshUnmatched"].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.addEventListener("click", () => refreshUnmatchedWithButton(btn));
+    });
 
     const tbody = getUnmatchedTbody();
     if (tbody) {

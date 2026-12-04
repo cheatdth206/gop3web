@@ -88,71 +88,7 @@
     }
   }
 
-  // ---------- 2. Unmatched Transactions ----------
-  async function loadUnmatchedTransactions() {
-    const tbody = document.getElementById("unmatchedTransBody");
-    if (!tbody) return;
-    C.renderSkeletonRows(tbody, 6, 3);
-    try {
-      const data = await C.adminFetch("/api/admin/unmatched-transactions");
-      const items = Array.isArray(data.transactions) ? data.transactions : [];
-      if (items.length === 0) {
-        C.renderEmptyRow(tbody, 6, "Không có giao dịch nào chưa khớp lệnh.");
-        return;
-      }
-      tbody.innerHTML = items
-        .map((item) => {
-          const isMatched = String(item.status || "").toUpperCase() === "MATCHED";
-          const tid = String(item.trans_id || "");
-          return `
-            <tr data-trans-id="${C.escapeHtml(tid)}">
-              <td data-label="Mã GD"><code>${C.escapeHtml(tid)}</code></td>
-              <td data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(item.amount_formatted || C.formatVND(item.amount || 0))}</strong></td>
-              <td data-label="Nội Dung">${C.shortLogPreview(item.description || "-", `GD ${tid}`)}</td>
-              <td data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(item.trans_time))}</small></td>
-              <td data-label="Mã Đơn Gán">${
-                isMatched
-                  ? `<span class="admin-status-pill status-completed">Đã gán #${C.escapeHtml(item.matched_order_id)}</span>`
-                  : `<input type="text" class="admin-input match-order-input" placeholder="#CS... hoặc #LK..." style="padding:6px 10px;width:100%;">`
-              }</td>
-              <td data-label="Thao Tác">${
-                isMatched
-                  ? '<span class="text-dim">—</span>'
-                  : `<button type="button" class="btn-sm btn-accept" data-action="match-transaction" data-trans-id="${C.escapeHtml(tid)}"><i class="fa-solid fa-link"></i> Gán Đơn</button>`
-              }</td>
-            </tr>
-          `;
-        })
-        .join("");
-    } catch (err) {
-      if (!err.isAuthRedirect) C.renderEmptyRow(tbody, 6, err.message || "Lỗi tải giao dịch chưa khớp.");
-    }
-  }
-
-  async function matchTransaction(transId, btn) {
-    const row = btn.closest("tr");
-    const orderId = (row?.querySelector(".match-order-input")?.value || "").trim().toUpperCase();
-    if (!orderId) {
-      C.showToast("Vui lòng nhập mã đơn hàng cần gán!", "warning");
-      return;
-    }
-    if (!confirm(`Xác nhận gán giao dịch ${transId} vào đơn #${orderId}?`)) return;
-    btn.disabled = true;
-    try {
-      const data = await C.adminFetch("/api/admin/match-transaction", {
-        method: "POST",
-        body: JSON.stringify({ trans_id: transId, order_id: orderId }),
-      });
-      C.showToast(data.msg || "Đã gán giao dịch thành công!", "success");
-      loadUnmatchedTransactions();
-    } catch (err) {
-      if (!err.isAuthRedirect) C.showToast(err.message || "Gán giao dịch thất bại.", "error");
-    } finally {
-      if (btn.isConnected) btn.disabled = false;
-    }
-  }
-
-  // ---------- 3. Services Toggle ----------
+  // ---------- 2. Services Toggle ----------
   async function loadServicesToggle() {
     try {
       const data = await C.adminFetch(`/api/admin/services-toggle?t=${Date.now()}`);
@@ -193,25 +129,74 @@
   }
 
   // ---------- 4. VIP Tiers ----------
+  function updateVipStatusBadge(enabled) {
+    const badge = document.getElementById("vipStatusBadge");
+    if (!badge) return;
+    const isOn = enabled !== false;
+    badge.textContent = isOn ? "ĐANG BẬT" : "ĐÃ TẮT";
+    badge.className = `badge-status ${isOn ? "badge-green" : "badge-red"}`;
+  }
+
+  function syncVipDomToState() {
+    const container = document.getElementById("vipTiersEditor") || document.getElementById("vipTiersTableBody");
+    if (!container) return;
+    const rows = Array.from(container.querySelectorAll(".vip-tier-row, tr[data-vip-idx]"));
+    if (rows.length === 0) {
+      if (container.querySelector(".vip-empty-state, .admin-empty-row")) {
+        gVipTiers = [];
+      }
+      return;
+    }
+    gVipTiers = rows.map((row, idx) => {
+      const origIdx = Number(row.dataset.vipIdx);
+      const existing = (Number.isInteger(origIdx) ? gVipTiers[origIdx] : gVipTiers[idx]) || {};
+      const rawPct = row.querySelector(".vip-tier-pct")?.value ?? existing.discount_pct ?? 0;
+      const pctNum = Math.round(Number(rawPct) || 0);
+      const rawMin = row.querySelector(".vip-tier-min")?.value ?? existing.min_spent ?? 0;
+      const minNum = Math.round(Number(rawMin) || 0);
+      return {
+        tier: (row.querySelector(".vip-tier-code")?.value || existing.tier || (pctNum >= 10 ? "GOLD" : "SILVER")).trim().toUpperCase(),
+        name: row.querySelector(".vip-tier-name")?.value ?? existing.name ?? "",
+        min_spent: minNum,
+        discount_pct: pctNum,
+        badge_color: (row.querySelector(".vip-tier-color")?.value || existing.badge_color || (pctNum >= 10 ? "#f59e0b" : "#94a3b8")).trim(),
+      };
+    });
+  }
+
   function renderVipTiersTable() {
     const editor = document.getElementById("vipTiersEditor");
     const tbody = document.getElementById("vipTiersTableBody");
     const enabledToggle = document.getElementById("vipEnabledToggle");
-    if (enabledToggle) enabledToggle.checked = gVipEnabled !== false;
+    const isEnabled = gVipEnabled !== false;
+    if (enabledToggle) enabledToggle.checked = isEnabled;
+    updateVipStatusBadge(isEnabled);
 
     if (editor) {
       if (!Array.isArray(gVipTiers) || gVipTiers.length === 0) {
-        editor.innerHTML = '<div class="text-muted" style="padding:12px;">Chưa có mốc VIP nào. Bấm "+ Thêm mốc VIP" để tạo mới.</div>';
+        editor.innerHTML = '<div class="text-muted vip-empty-state" style="padding:12px;">Chưa có mốc VIP nào. Bấm "+ Thêm mốc VIP" để tạo mới.</div>';
         return;
       }
       editor.innerHTML = gVipTiers
         .map(
           (t, idx) => `
         <div class="vip-tier-row" data-vip-idx="${idx}">
-          <input type="text" class="admin-input vip-tier-name" value="${C.escapeHtml(t.name || "")}" placeholder="Tên hạng (VD: VIP Bạc)" required>
-          <input type="number" class="admin-input vip-tier-min" value="${Number(t.min_spent || 0)}" min="0" step="10000" placeholder="Chi tiêu tối thiểu">
-          <input type="number" class="admin-input vip-tier-pct" value="${Number(t.discount_pct || 0)}" min="0" max="50" step="1" placeholder="% giảm">
-          <button type="button" class="btn-sm btn-danger" data-action="remove-vip-row" data-vip-idx="${idx}" title="Xóa mốc VIP"><i class="fa-solid fa-trash"></i> Xóa</button>
+          <div class="vip-field">
+            <span class="vip-field-label">Tên hạng VIP</span>
+            <input type="text" class="admin-input vip-tier-name" value="${C.escapeHtml(t.name || "")}" placeholder="Tên hạng (VD: VIP Bạc)" required>
+          </div>
+          <div class="vip-field">
+            <span class="vip-field-label">Chi tiêu tối thiểu (VNĐ)</span>
+            <input type="number" class="admin-input vip-tier-min" value="${Number(t.min_spent ?? 0)}" min="0" step="10000" placeholder="Chi tiêu tối thiểu">
+          </div>
+          <div class="vip-field">
+            <span class="vip-field-label">% Giảm giá (0-50%)</span>
+            <input type="number" class="admin-input vip-tier-pct" value="${Number(t.discount_pct ?? 0)}" min="0" max="50" step="1" placeholder="% giảm">
+          </div>
+          <div class="vip-field vip-field-action">
+            <span class="vip-field-label">Thao tác</span>
+            <button type="button" class="btn-sm btn-delete" data-action="remove-vip-row" data-remove-idx="${idx}" title="Xóa mốc VIP"><i class="fa-solid fa-trash"></i> Xóa</button>
+          </div>
         </div>
       `
         )
@@ -230,10 +215,10 @@
       <tr data-vip-idx="${idx}">
         <td data-label="Mã Hạng"><input type="text" class="admin-input vip-tier-code" value="${C.escapeHtml(t.tier || "SILVER")}"></td>
         <td data-label="Tên Hạng"><input type="text" class="admin-input vip-tier-name" value="${C.escapeHtml(t.name || "")}"></td>
-        <td data-label="Chi Tiêu Tối Thiểu"><input type="number" class="admin-input vip-tier-min" value="${Number(t.min_spent || 0)}" min="0" step="10000"></td>
-        <td data-label="Giảm Giá (%)"><input type="number" class="admin-input vip-tier-pct" value="${Number(t.discount_pct || 0)}" min="0" max="50" step="1"></td>
+        <td data-label="Chi Tiêu Tối Thiểu"><input type="number" class="admin-input vip-tier-min" value="${Number(t.min_spent ?? 0)}" min="0" step="10000"></td>
+        <td data-label="Giảm Giá (%)"><input type="number" class="admin-input vip-tier-pct" value="${Number(t.discount_pct ?? 0)}" min="0" max="50" step="1"></td>
         <td data-label="Màu Huy Hiệu"><input type="color" class="vip-tier-color" value="${C.escapeHtml(t.badge_color || "#f59e0b")}"></td>
-        <td data-label="Thao Tác"><button type="button" class="btn-sm btn-delete" data-action="remove-vip-row" data-vip-idx="${idx}"><i class="fa-solid fa-trash"></i></button></td>
+        <td data-label="Thao Tác"><button type="button" class="btn-sm btn-delete" data-action="remove-vip-row" data-remove-idx="${idx}"><i class="fa-solid fa-trash"></i></button></td>
       </tr>
     `
       )
@@ -256,21 +241,67 @@
   async function saveVipTiers() {
     const container = document.getElementById("vipTiersEditor") || document.getElementById("vipTiersTableBody");
     if (!container) return;
-    const rows = Array.from(container.querySelectorAll("[data-vip-idx]"));
-    const vipTiers = rows.map((row) => {
-      const pct = Math.round(Number(row.querySelector(".vip-tier-pct")?.value || 0));
-      const existing = gVipTiers[Number(row.dataset.vipIdx)] || {};
-      return {
+
+    container.querySelectorAll(".is-invalid").forEach((el) => el.classList.remove("is-invalid"));
+    const rows = Array.from(container.querySelectorAll(".vip-tier-row, tr[data-vip-idx]"));
+    if (rows.length === 0) {
+      C.showToast("Vui lòng thêm ít nhất 1 mốc VIP trước khi lưu!", "warning");
+      return;
+    }
+
+    const vipTiers = [];
+    for (let idx = 0; idx < rows.length; idx++) {
+      const row = rows[idx];
+      const nameInput = row.querySelector(".vip-tier-name");
+      const minInput = row.querySelector(".vip-tier-min");
+      const pctInput = row.querySelector(".vip-tier-pct");
+
+      const name = (nameInput?.value || "").trim();
+      if (!name) {
+        nameInput?.classList.add("is-invalid");
+        nameInput?.focus();
+        C.showToast(`Tên hạng VIP ở mục #${idx + 1} không được để trống!`, "error");
+        return;
+      }
+
+      const rawMin = String(minInput?.value ?? "").trim();
+      const minSpent = rawMin === "" ? NaN : Number(rawMin);
+      if (!Number.isFinite(minSpent) || !Number.isInteger(minSpent) || minSpent < 0) {
+        minInput?.classList.add("is-invalid");
+        minInput?.focus();
+        C.showToast(`Chi tiêu tối thiểu ở mục #${idx + 1} phải là số nguyên >= 0!`, "error");
+        return;
+      }
+
+      const rawPct = String(pctInput?.value ?? "").trim();
+      const pct = rawPct === "" ? NaN : Number(rawPct);
+      if (!Number.isFinite(pct) || !Number.isInteger(pct) || pct < 0 || pct > 50) {
+        pctInput?.classList.add("is-invalid");
+        pctInput?.focus();
+        C.showToast(`% Giảm giá ở mục #${idx + 1} phải là số nguyên từ 0 đến 50!`, "error");
+        return;
+      }
+
+      const existing = gVipTiers[Number(row.dataset.vipIdx)] || gVipTiers[idx] || {};
+      vipTiers.push({
         tier: (row.querySelector(".vip-tier-code")?.value || existing.tier || (pct >= 10 ? "GOLD" : "SILVER")).trim().toUpperCase(),
-        name: (row.querySelector(".vip-tier-name")?.value || "").trim(),
-        min_spent: Math.round(Number(row.querySelector(".vip-tier-min")?.value || 0)),
+        name,
+        min_spent: minSpent,
         discount_pct: pct,
         badge_color: (row.querySelector(".vip-tier-color")?.value || existing.badge_color || (pct >= 10 ? "#f59e0b" : "#94a3b8")).trim(),
-      };
-    });
+      });
+    }
+
     const vipEnabled = document.getElementById("vipEnabledToggle")
       ? Boolean(document.getElementById("vipEnabledToggle").checked)
       : true;
+
+    const btn = document.getElementById("btnSaveVipTiers");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
     try {
       const data = await C.adminFetch("/api/admin/vip-tiers", {
         method: "POST",
@@ -282,6 +313,11 @@
       C.showToast(data.msg || "Đã lưu cấu hình hạng VIP!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu hạng VIP.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -406,7 +442,14 @@
     const reason = (reasonEl?.value || "").trim();
     if (!val) {
       C.showToast("Vui lòng nhập IP / SĐT / UID cần chặn!", "warning");
+      valEl?.focus();
       return;
+    }
+    const btn = document.getElementById("btnAddBlacklist");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang thêm...';
     }
     try {
       const data = await C.adminFetch("/api/admin/blacklist", {
@@ -419,6 +462,11 @@
       loadBlacklist();
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể thêm danh sách đen.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -452,6 +500,12 @@
   }
 
   async function saveMarginGuard() {
+    const btn = document.getElementById("btnSaveMarginGuard");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
     const payload = {
       enabled: Boolean(document.getElementById("mgEnabled")?.checked),
       min_margin_pct: Number(document.getElementById("mgMinMarginPct")?.value ?? 20),
@@ -466,6 +520,11 @@
       C.showToast(data.msg || "Đã lưu cấu hình Chống lỗ ngược!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu Chống lỗ ngược.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -511,6 +570,12 @@
 
   // ---------- 7. Telegram, Password, GitHub, Announcement ----------
   async function saveTelegram() {
+    const btn = document.getElementById("btnSaveTgConfig");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
     try {
       const data = await C.adminFetch("/api/admin/config/telegram", {
         method: "POST",
@@ -522,6 +587,11 @@
       C.showToast(data.msg || "Lưu cấu hình Telegram thành công!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu Telegram.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -582,8 +652,10 @@
       const res = await C.adminFetch("/api/admin/announcement");
       const ann = res.data || res.announcement || {};
       const isEnabled = Boolean(ann.enabled);
-      const tEl = document.getElementById("togglePopupAnnouncement") || document.getElementById("popup-active");
+      const tEl = document.getElementById("togglePopupAnnouncement");
+      const pActiveEl = document.getElementById("popup-active");
       if (tEl) tEl.checked = isEnabled;
+      if (pActiveEl) pActiveEl.checked = isEnabled;
       const titleEl = document.getElementById("popupTitleInput") || document.getElementById("popup-title");
       if (titleEl) titleEl.value = ann.title || "";
       const contentEl = document.getElementById("popupContentInput") || document.getElementById("popup-content");
@@ -608,6 +680,13 @@
     const titleEl = document.getElementById("popupTitleInput") || document.getElementById("popup-title");
     const contentEl = document.getElementById("popupContentInput") || document.getElementById("popup-content");
 
+    const btn = action === "save" ? document.getElementById("btnSavePopupAnnouncement") : null;
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
+
     const payload =
       action === "clear"
         ? { action: "clear" }
@@ -626,6 +705,11 @@
       loadAnnouncement();
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi cập nhật Popup Thông Báo.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -633,7 +717,6 @@
     return Promise.all([
       loadConfig(),
       loadPartnerTopup(),
-      loadUnmatchedTransactions(),
       loadServicesToggle(),
       loadVipTiers(),
       loadBlacklist(),
@@ -661,15 +744,9 @@
     document.getElementById("btnSavePartnerTopup")?.addEventListener("click", savePartnerTopup);
     document.getElementById("btnTestPartnerTopupQr")?.addEventListener("click", testPartnerTopupQr);
 
-    document.getElementById("btnSavePaymentConfig")?.addEventListener("click", savePaymentConfig);
     document.getElementById("paymentConfigForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
       savePaymentConfig();
-    });
-
-    document.getElementById("unmatchedTransBody")?.addEventListener("click", (e) => {
-      const btn = e.target.closest('[data-action="match-transaction"]');
-      if (btn && !btn.disabled) matchTransaction(btn.dataset.transId, btn);
     });
 
     document.getElementById("btnSaveServicesToggle")?.addEventListener("click", saveServicesToggle);
@@ -678,21 +755,53 @@
     });
 
     document.getElementById("btnAddVipTierRow")?.addEventListener("click", () => {
-      gVipTiers.push({ tier: "VIP", name: "Hạng Mới", min_spent: 500000, discount_pct: 12, badge_color: "#f59e0b" });
+      syncVipDomToState();
+      const maxSpent = gVipTiers.reduce((m, t) => Math.max(m, Number(t.min_spent) || 0), 0);
+      const maxPct = gVipTiers.reduce((m, t) => Math.max(m, Number(t.discount_pct) || 0), 0);
+      const nextMin = gVipTiers.length === 0 ? 100000 : maxSpent + 200000;
+      const nextPct = gVipTiers.length === 0 ? 5 : Math.min(50, maxPct + 3);
+      gVipTiers.push({
+        tier: nextPct >= 10 ? "GOLD" : "SILVER",
+        name: `VIP Mốc ${gVipTiers.length + 1}`,
+        min_spent: nextMin,
+        discount_pct: nextPct,
+        badge_color: nextPct >= 10 ? "#f59e0b" : "#94a3b8",
+      });
       renderVipTiersTable();
+      const editor = document.getElementById("vipTiersEditor") || document.getElementById("vipTiersTableBody");
+      const nameInputs = editor ? editor.querySelectorAll(".vip-tier-name") : [];
+      const lastInput = nameInputs[nameInputs.length - 1];
+      if (lastInput) {
+        lastInput.focus();
+        lastInput.select();
+      }
     });
-    document.getElementById("btnSaveVipTiers")?.addEventListener("click", saveVipTiers);
+
+    document.getElementById("vipEnabledToggle")?.addEventListener("change", (e) => {
+      gVipEnabled = Boolean(e.target.checked);
+      updateVipStatusBadge(gVipEnabled);
+      syncVipDomToState();
+      if (gVipTiers.length > 0) {
+        saveVipTiers();
+      }
+    });
+
     document.getElementById("vipTiersForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
       saveVipTiers();
     });
+
     const handleVipRemove = (e) => {
       const btn = e.target.closest('[data-action="remove-vip-row"]');
       if (!btn) return;
-      const idx = Number(btn.dataset.vipIdx);
-      if (Number.isInteger(idx)) {
-        gVipTiers.splice(idx, 1);
-        renderVipTiersTable();
+      const idxStr = btn.dataset.removeIdx ?? btn.dataset.vipIdx ?? btn.closest(".vip-tier-row, tr")?.dataset.vipIdx;
+      const idx = Number(idxStr);
+      if (Number.isInteger(idx) && idx >= 0) {
+        syncVipDomToState();
+        if (idx < gVipTiers.length) {
+          gVipTiers.splice(idx, 1);
+          renderVipTiersTable();
+        }
       }
     };
     document.getElementById("vipTiersEditor")?.addEventListener("click", handleVipRemove);
@@ -709,14 +818,16 @@
     document.getElementById("popupTitleInput")?.addEventListener("input", syncLivePopupPreview);
     document.getElementById("popupContentInput")?.addEventListener("input", syncLivePopupPreview);
     document.getElementById("togglePopupAnnouncement")?.addEventListener("change", (e) => {
+      const isChecked = Boolean(e.target.checked);
+      const pActiveEl = document.getElementById("popup-active");
+      if (pActiveEl) pActiveEl.checked = isChecked;
       const badge = document.getElementById("popupStatusBadge");
       if (badge) {
-        badge.textContent = e.target.checked ? "ĐANG BẬT" : "ĐÃ TẮT";
-        badge.className = `badge-status ${e.target.checked ? "badge-green" : "badge-red"}`;
+        badge.textContent = isChecked ? "ĐANG BẬT" : "ĐÃ TẮT";
+        badge.className = `badge-status ${isChecked ? "badge-green" : "badge-red"}`;
       }
     });
 
-    document.getElementById("btnAddBlacklist")?.addEventListener("click", addBlacklist);
     document.getElementById("blacklistForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
       addBlacklist();
@@ -726,16 +837,25 @@
       if (btn) deleteBlacklist(btn.dataset.blacklistId);
     });
 
-    document.getElementById("btnSaveMarginGuard")?.addEventListener("click", saveMarginGuard);
+    document.getElementById("marginGuardForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveMarginGuard();
+    });
     document.getElementById("btnRunMarginGuard")?.addEventListener("click", runMarginGuard);
     document.getElementById("btnRefreshMotherBalance")?.addEventListener("click", refreshMotherBalance);
 
-    document.getElementById("btnSaveTgConfig")?.addEventListener("click", saveTelegram);
+    document.getElementById("telegramConfigForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveTelegram();
+    });
     document.getElementById("btnTestTg")?.addEventListener("click", testTelegram);
     document.getElementById("btnSaveAdminPassword")?.addEventListener("click", changePassword);
     document.getElementById("btnSaveGhConfig")?.addEventListener("click", saveGithubSync);
 
-    document.getElementById("btnSavePopupAnnouncement")?.addEventListener("click", () => saveAnnouncement("save"));
+    document.getElementById("popupAnnouncementForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveAnnouncement("save");
+    });
     document.getElementById("btnClearPopupAnnouncement")?.addEventListener("click", () => saveAnnouncement("clear"));
     document.getElementById("btnPreviewPopupAnnouncement")?.addEventListener("click", () => {
       const titleEl = document.getElementById("popupTitleInput") || document.getElementById("popup-title");
@@ -745,6 +865,14 @@
       if (pt) pt.textContent = titleEl?.value || "THÔNG BÁO";
       if (pc) pc.textContent = contentEl?.value || "";
       C.openModal("modalAdminPopupPreview");
+    });
+
+    ["btnCloseAdminPopupPreview", "btnCloseAdminPopupPreviewFooter"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("click", () => C.closeModal("modalAdminPopupPreview"));
+    });
+    const previewModal = document.getElementById("modalAdminPopupPreview");
+    previewModal?.addEventListener("click", (e) => {
+      if (e.target === previewModal) C.closeModal(previewModal);
     });
 
     C.registerReloadHandler(reloadAll);

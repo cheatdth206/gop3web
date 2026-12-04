@@ -2400,3 +2400,223 @@ def test_telegram_webhook_admin_approve_locket_uses_config_chat_id_and_no_revenu
                 db.delete(o)
         db.commit()
         db.close()
+
+
+def test_locket_idor_requires_matching_phone_and_blocks_username_lookup(monkeypatch):
+    """
+    IDOR Locket Gold protection:
+    - /api/locket/user-info and /api/locket/order (without force_new) must not leak order_code without matching Zalo phone.
+    - /api/locket/verify-existing rejects mismatched phone (403) and accepts normalized +84 / 0 formats (200).
+    - /api/order/lookup and /api/orders/lookup block Locket lookup by username/UID, allow exact order_id, and return masked phone summary for +84901234567.
+    """
+    import uuid
+
+    monkeypatch.setenv("HMAC_SECRET_KEY", "test_hmac_secret_key_for_locket_idor_guard_123456")
+
+    class _FakeLocketAPI:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        @staticmethod
+        def get_full_profile(*args, **kwargs):
+            return {
+                "uid": "uid_dth206_test_1234567890",
+                "username": "dth206",
+                "display_name": "DTH",
+            }
+
+    monkeypatch.setattr(app_module, "LocketAPI", _FakeLocketAPI)
+    monkeypatch.setattr(app_module, "send_telegram_msg", lambda *a, **kw: True)
+
+    oid = f"LKIYG7J2{uuid.uuid4().hex[:3].upper()}"
+    db = models.SessionLocal()
+    try:
+        existing = db.get(models.Order, oid)
+        if existing:
+            db.delete(existing)
+            db.commit()
+
+        db.add(
+            models.Order(
+                order_id=oid,
+                service_type="locket",
+                package_id="with_dns",
+                package_type="with_dns",
+                package_name="Locket Gold VIP (Giữ Gold Vĩnh Viễn)",
+                amount=30000,
+                amount_formatted="30.000đ",
+                status="COMPLETED",
+                partner_status="SUCCESS",
+                username="dth206",
+                uid="uid_dth206_test_1234567890",
+                target="dth206",
+                zalo="0901 234.567",
+                token=f"tok_{oid.lower()}",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        client = app.test_client()
+
+        # (a) /api/locket/user-info without phone & with wrong phone -> verified=False, exists=True, no order_code leak
+        for payload in (
+            {"username": "@dth206"},
+            {"username": "@dth206", "phone": "0999888777"},
+        ):
+            r_info = client.post("/api/locket/user-info", json=payload)
+            assert r_info.status_code == 200
+            info_data = r_info.get_json()
+            assert info_data.get("verified") is False
+            assert info_data.get("exists") is True or info_data.get("alreadyPurchased") is True
+            assert oid not in r_info.get_data(as_text=True)
+
+        # (b) /api/locket/order with wrong phone (no force_new) -> verified=False, exists=True, no order_code leak
+        r_order_bad = client.post(
+            "/api/locket/order",
+            json={"username": "@dth206", "zalo": "0999888777", "package_type": "with_dns"},
+        )
+        assert r_order_bad.status_code == 200
+        order_bad_data = r_order_bad.get_json()
+        assert order_bad_data.get("verified") is False
+        assert order_bad_data.get("exists") is True
+        assert oid not in r_order_bad.get_data(as_text=True)
+
+        # (c) /api/locket/verify-existing: wrong phone -> 403; normalized +84 / 0 -> 200 + order_code
+        r_ver_bad = client.post(
+            "/api/locket/verify-existing",
+            json={"username": "@dth206", "phone": "0988777666"},
+        )
+        assert r_ver_bad.status_code == 403
+        ver_bad_data = r_ver_bad.get_json()
+        assert ver_bad_data.get("verified") is False
+        assert oid not in r_ver_bad.get_data(as_text=True)
+
+        for good_phone in ("+84901234567", "0901-234-567"):
+            r_ver_ok = client.post(
+                "/api/locket/verify-existing",
+                json={"username": "@dth206", "phone": good_phone},
+            )
+            assert r_ver_ok.status_code == 200
+            ver_ok_data = r_ver_ok.get_json()
+            assert ver_ok_data.get("ok") is True
+            assert ver_ok_data.get("verified") is True
+            assert ver_ok_data.get("order_code") == oid
+
+        # (d) /api/locket/order with matching normalized phone (no force_new) -> verified=True, order_code == oid
+        r_order_ok = client.post(
+            "/api/locket/order",
+            json={"username": "@dth206", "zalo": "+84 901 234 567", "package_type": "with_dns"},
+        )
+        assert r_order_ok.status_code == 200
+        order_ok_data = r_order_ok.get_json()
+        assert order_ok_data.get("verified") is True
+        assert order_ok_data.get("order_code") == oid
+
+        # (e) Lookup bypass checks: username/UID blocked; exact oid allowed; normalized phone returns summary
+        for blocked_url in (
+            "/api/order/lookup?q=dth206",
+            "/api/orders/lookup?q=@dth206",
+            "/api/orders/lookup?q=uid_dth206_test_1234567890",
+        ):
+            r_blk = client.get(blocked_url)
+            assert r_blk.status_code == 200
+            raw_text = r_blk.get_data(as_text=True)
+            assert oid not in raw_text
+            blk_data = r_blk.get_json() or {}
+            blk_orders = blk_data.get("orders") or blk_data.get("results") or []
+            assert not any(
+                item.get("service_type") == "locket" or item.get("show_locket_vip_config")
+                for item in blk_orders
+            )
+
+        r_exact = client.get(f"/api/orders/lookup?q={oid}")
+        assert r_exact.status_code == 200
+        exact_orders = r_exact.get_json().get("orders") or []
+        assert len(exact_orders) == 1
+        assert exact_orders[0].get("order_id") == oid
+        assert exact_orders[0].get("show_locket_vip_config") is True
+
+        r_phone = client.get("/api/orders/lookup?q=+84901234567")
+        assert r_phone.status_code == 200
+        phone_data = r_phone.get_json()
+        assert phone_data.get("is_phone_summary") is True
+        phone_orders = phone_data.get("orders") or []
+        assert len(phone_orders) >= 1
+        assert oid not in r_phone.get_data(as_text=True)
+    finally:
+        db.rollback()
+        o = db.get(models.Order, oid)
+        if o:
+            db.delete(o)
+        db.commit()
+        db.close()
+
+
+def test_admin_settings_vip_tiers_ui_and_persistence(monkeypatch):
+    """
+    /admin/settings renders VIP Tiers editor controls and /api/admin/vip-tiers persists
+    and sorts VIP tiers ascending by min_spent while restoring original config afterwards.
+    """
+    from copy import deepcopy
+
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-pw-vip-settings")
+    orig_cfg = deepcopy(app_module.load_config() or {})
+    had_vip_tiers = "vip_tiers" in orig_cfg
+    orig_vip_tiers = deepcopy(orig_cfg.get("vip_tiers"))
+    had_vip_enabled = "vip_enabled" in orig_cfg
+    orig_vip_enabled = orig_cfg.get("vip_enabled")
+
+    try:
+        client = app.test_client()
+        assert client.post("/api/admin/login", json={"password": "test-admin-pw-vip-settings"}).status_code == 200
+
+        r_page = client.get("/admin/settings")
+        assert r_page.status_code == 200
+        html = r_page.get_data(as_text=True)
+        for marker in (
+            "vipTiersEditor",
+            "btnAddVipTierRow",
+            "btnSaveVipTiers",
+            "vipEnabledToggle",
+            "vipStatusBadge",
+            "settings-quick-nav",
+        ):
+            assert marker in html
+
+        new_tiers_unsorted = [
+            {"name": "VIP Kim Cương", "min_spent": 500000, "discount_pct": 15},
+            {"name": "VIP Đồng", "min_spent": 50000, "discount_pct": 5},
+            {"name": "VIP Bạc", "min_spent": 200000, "discount_pct": 10},
+        ]
+        r_post = client.post(
+            "/api/admin/vip-tiers",
+            json={"vip_enabled": True, "vip_tiers": new_tiers_unsorted},
+        )
+        assert r_post.status_code == 200
+        post_data = r_post.get_json()
+        assert post_data.get("ok") is True
+
+        r_get = client.get("/api/admin/vip-tiers")
+        assert r_get.status_code == 200
+        get_data = r_get.get_json()
+        assert get_data.get("ok") is True
+        tiers = get_data.get("vip_tiers") or []
+        assert len(tiers) == 3
+        assert [(t["name"], t["min_spent"], t["discount_pct"]) for t in tiers] == [
+            ("VIP Đồng", 50000, 5),
+            ("VIP Bạc", 200000, 10),
+            ("VIP Kim Cương", 500000, 15),
+        ]
+    finally:
+        restore_cfg = deepcopy(app_module.load_config() or {})
+        if had_vip_tiers:
+            restore_cfg["vip_tiers"] = orig_vip_tiers
+        else:
+            restore_cfg.pop("vip_tiers", None)
+        if had_vip_enabled:
+            restore_cfg["vip_enabled"] = orig_vip_enabled
+        else:
+            restore_cfg.pop("vip_enabled", None)
+        app_module.save_config(restore_cfg)
+

@@ -149,6 +149,21 @@ def clean_mxh_link(text):
         return url
     return text
 
+def normalize_phone_vn(phone) -> str:
+    if phone is None:
+        return ""
+    raw = str(phone).strip()
+    if not raw:
+        return ""
+    digits = re.sub(r"\D", "", raw)
+    if not digits:
+        return ""
+    if digits.startswith("84") and len(digits) >= 10:
+        digits = "0" + digits[2:]
+    if len(digits) < 9:
+        return ""
+    return digits
+
 def mask_phone(phone_str):
     if not phone_str:
         return "N/A"

@@ -15,8 +15,9 @@ import models
 from utils import (
     now_gmt7, format_currency_vnd, round_price_vnd, generate_order_id,
     clean_locket_username, extract_invite_code, clean_mxh_link, mask_phone,
-    extract_social_uid, generate_signed_url, verify_hmac_download_token,
-    generate_hmac_video_token, verify_hmac_video_token, format_datetime_vn
+    normalize_phone_vn, extract_social_uid, generate_signed_url,
+    verify_hmac_download_token, generate_hmac_video_token,
+    verify_hmac_video_token, format_datetime_vn
 )
 from services.telegram_bot import notify_new_order
 from services.bank import create_zalopay_qr, fetch_and_sync_zalopay_bank
@@ -26,6 +27,12 @@ orders_bp = Blueprint("orders_bp", __name__)
 
 # In-memory IP rate limiter for order creation: max 5 orders / 60 seconds / IP
 _order_ip_tracker = {}
+
+# In-memory rate limiter for Locket existing-order phone verification
+_locket_verify_fail_tracker = {}
+_locket_verify_lock = threading.Lock()
+_LOCKET_VERIFY_MAX_FAILS = 8
+_LOCKET_VERIFY_WINDOW_SEC = 300
 
 # Global throttle: at most one bank sync every 3s across ALL payment-check polls
 _BANK_SYNC_MIN_INTERVAL = 3
@@ -1002,15 +1009,29 @@ def lookup_orders():
 
     client_ip = get_client_ip()
     q_clean = q.upper()
-    q_digits = re.sub(r'\D', '', q)
-    is_exact_phone = bool(re.match(r'^0\d{9}$', q_digits))
+    norm_phone = normalize_phone_vn(q)
+    is_exact_phone = bool(
+        norm_phone
+        and len(norm_phone) >= 10
+        and norm_phone.startswith("0")
+        and not re.search(r"[A-Za-z/@]", q)
+    )
 
     db = models.SessionLocal()
     try:
         matched = []
         is_exact_order_id = False
         if is_exact_phone:
-            matched = db.query(models.Order).filter(models.Order.zalo == q_digits).order_by(models.Order.created_at.desc()).limit(10).all()
+            phone_candidates = (
+                db.query(models.Order)
+                .filter(models.Order.zalo.isnot(None), models.Order.zalo != "")
+                .order_by(models.Order.created_at.desc())
+                .all()
+            )
+            matched = [
+                o for o in phone_candidates
+                if normalize_phone_vn(o.zalo) == norm_phone
+            ][:10]
         else:
             order = db.query(models.Order).filter(models.Order.order_id == q_clean).first()
             if order:
@@ -1021,6 +1042,9 @@ def lookup_orders():
                 clean_u = clean_locket_username(q)
                 like_q = f"%{q}%"
                 matched = db.query(models.Order).filter(
+                    or_(models.Order.service_type.is_(None), models.Order.service_type != "locket"),
+                    ~models.Order.order_id.like("LK%"),
+                    ~models.Order.order_id.like("DIRECT%"),
                     or_(
                         models.Order.uid == q,
                         models.Order.code.ilike(q),
@@ -1037,6 +1061,14 @@ def lookup_orders():
             matched = [o for o in matched if str(o.order_id).strip().upper() not in deleted_ids]
         except Exception:
             pass
+
+        # Defense-in-depth: never expose Locket Gold orders via username/UID/link lookup
+        if not is_exact_order_id and not is_exact_phone:
+            matched = [
+                o for o in matched
+                if str(getattr(o, "service_type", "") or "").strip().lower() != "locket"
+                and not str(getattr(o, "order_id", "") or "").strip().upper().startswith(("LK", "DIRECT"))
+            ]
 
         if not matched:
             return jsonify({
@@ -1959,26 +1991,136 @@ def public_track_order(order_id=None):
 
 @orders_bp.route("/api/locket/check", methods=["GET", "POST"])
 def check_locket_status():
-    from app import check_locket_already_purchased
+    from app import check_locket_existing_with_phone
     if request.method == "POST":
         data = request.get_json(silent=True) or {}
         val = (data.get("username") or data.get("link") or "").strip()
         uid = (data.get("uid") or "").strip()
+        phone = (data.get("phone") or data.get("zalo") or "").strip()
     else:
         val = (request.args.get("username") or request.args.get("link") or request.args.get("q") or "").strip()
         uid = (request.args.get("uid") or "").strip()
+        phone = (request.args.get("phone") or request.args.get("zalo") or "").strip()
 
     username = clean_locket_username(val)
-    already_purchased, order_code = check_locket_already_purchased(username, uid)
+    exists, verified, matched_oid = check_locket_existing_with_phone(username, uid, phone)
+
+    if exists and verified and matched_oid:
+        return jsonify({
+            "success": True,
+            "exists": True,
+            "alreadyPurchased": True,
+            "is_existing_customer": True,
+            "verified": True,
+            "orderCode": matched_oid,
+            "order_code": matched_oid,
+            "existing_order_id": matched_oid,
+            "track_url": f"/track/{matched_oid}",
+            "username": username or val,
+        })
+
+    if exists:
+        msg = "Tài khoản này đã từng kích hoạt trên hệ thống. Nhập đúng SĐT Zalo đã mua để xem lại đơn hàng cũ."
+        return jsonify({
+            "success": True,
+            "exists": True,
+            "alreadyPurchased": True,
+            "is_existing_customer": True,
+            "verified": False,
+            "message": msg,
+            "username": username or val,
+        })
 
     return jsonify({
         "success": True,
-        "alreadyPurchased": already_purchased,
-        "orderCode": order_code,
-        "is_existing_customer": already_purchased,
-        "existing_order_id": order_code,
-        "username": username or val
+        "exists": False,
+        "alreadyPurchased": False,
+        "is_existing_customer": False,
+        "verified": False,
+        "username": username or val,
     })
+
+
+@orders_bp.route("/api/locket/verify-existing", methods=["POST"])
+def verify_existing_locket_order():
+    from app import check_locket_existing_with_phone
+
+    data = request.get_json(silent=True) or {}
+    val = (data.get("username") or data.get("link") or "").strip()
+    uid = (data.get("uid") or "").strip()
+    phone = (data.get("phone") or data.get("zalo") or "").strip()
+
+    clean_u = clean_locket_username(val).lower()
+    if not clean_u and not uid:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "verified": False,
+            "msg": "Vui lòng nhập Username hoặc UID Locket.",
+            "error": "Vui lòng nhập Username hoặc UID Locket.",
+        }), 400
+
+    norm_phone = normalize_phone_vn(phone)
+    if not norm_phone:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "verified": False,
+            "msg": "Vui lòng nhập đúng số điện thoại Zalo đã mua.",
+            "error": "Vui lòng nhập đúng số điện thoại Zalo đã mua.",
+        }), 400
+
+    client_ip = get_client_ip()
+    rate_key = (client_ip, clean_u or uid)
+    now_ts = time.time()
+
+    with _locket_verify_lock:
+        attempts = [
+            ts for ts in _locket_verify_fail_tracker.get(rate_key, [])
+            if now_ts - ts < _LOCKET_VERIFY_WINDOW_SEC
+        ]
+        if attempts:
+            _locket_verify_fail_tracker[rate_key] = attempts
+        else:
+            _locket_verify_fail_tracker.pop(rate_key, None)
+        if len(attempts) >= _LOCKET_VERIFY_MAX_FAILS:
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "verified": False,
+                "msg": "Bạn thử xác minh quá nhiều lần. Vui lòng thử lại sau ít phút.",
+                "error": "Bạn thử xác minh quá nhiều lần. Vui lòng thử lại sau ít phút.",
+            }), 429
+
+    exists, verified, matched_oid = check_locket_existing_with_phone(clean_u, uid, norm_phone)
+    if exists and verified and matched_oid:
+        with _locket_verify_lock:
+            _locket_verify_fail_tracker.pop(rate_key, None)
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "verified": True,
+            "order_code": matched_oid,
+            "orderCode": matched_oid,
+            "existing_order_id": matched_oid,
+            "track_url": f"/track/{matched_oid}",
+        }), 200
+
+    with _locket_verify_lock:
+        attempts = [
+            ts for ts in _locket_verify_fail_tracker.get(rate_key, [])
+            if now_ts - ts < _LOCKET_VERIFY_WINDOW_SEC
+        ]
+        attempts.append(now_ts)
+        _locket_verify_fail_tracker[rate_key] = attempts
+
+    return jsonify({
+        "ok": False,
+        "success": False,
+        "verified": False,
+        "msg": "Số điện thoại Zalo không khớp với đơn hàng đã mua.",
+        "error": "Số điện thoại Zalo không khớp với đơn hàng đã mua.",
+    }), 403
 
 
 # ========================================================

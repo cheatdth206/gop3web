@@ -42,7 +42,7 @@ from locket_api import LocketAPI, clean_locket_username, safe_print
 from config_manager import config_manager, format_currency_vnd
 import secrets
 import hmac
-from utils import generate_order_id
+from utils import generate_order_id, normalize_phone_vn
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +137,70 @@ def check_locket_already_purchased(username, uid=None):
             if str(o.order_id).strip().upper() not in deleted_ids:
                 return True, o.order_id
         return False, None
+    finally:
+        db.close()
+
+def check_locket_existing_with_phone(username, uid=None, phone=None):
+    """
+    Kiểm tra tài khoản Locket Gold đã từng kích hoạt hay chưa và xác minh quyền sở hữu qua SĐT Zalo.
+    Trả về tuple (exists: bool, verified: bool, matched_order_id: str | None).
+    """
+    already_purchased, _fallback_oid = check_locket_already_purchased(username, uid)
+    if not already_purchased:
+        return False, False, None
+
+    norm_phone = normalize_phone_vn(phone)
+    if not norm_phone:
+        return True, False, None
+
+    clean_u = clean_locket_username(username).lower() if username else ""
+    uid_val = str(uid).strip() if uid else ""
+    if not clean_u and not uid_val:
+        return True, False, None
+
+    deleted_ids = get_deleted_order_ids()
+    db = models.SessionLocal()
+    try:
+        from sqlalchemy import or_, and_, func
+        q = db.query(models.Order).filter(
+            or_(
+                models.Order.service_type == "locket",
+                and_(
+                    or_(
+                        models.Order.service_type.is_(None),
+                        models.Order.service_type == "",
+                        models.Order.service_type == "locket",
+                    ),
+                    or_(
+                        models.Order.order_id.like("LK%"),
+                        models.Order.order_id.like("DIRECT%"),
+                    ),
+                ),
+            ),
+            models.Order.status.in_(("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")),
+            or_(
+                models.Order.username.is_(None),
+                func.upper(models.Order.username) != "GIFT_PENDING",
+            ),
+        )
+        conds = []
+        if clean_u:
+            conds.append(func.lower(models.Order.username) == clean_u)
+            conds.append(func.lower(models.Order.username) == f"@{clean_u}")
+        if uid_val:
+            conds.append(models.Order.uid == uid_val)
+
+        orders = q.filter(or_(*conds)).order_by(models.Order.created_at.desc()).all()
+        for o in orders:
+            oid_up = str(o.order_id or "").strip().upper()
+            if oid_up in deleted_ids:
+                continue
+            if str(o.username or "").strip().upper() == "GIFT_PENDING":
+                continue
+            order_phone = normalize_phone_vn(getattr(o, "zalo", None))
+            if order_phone and hmac.compare_digest(order_phone, norm_phone):
+                return True, True, o.order_id
+        return True, False, None
     finally:
         db.close()
 
@@ -3490,9 +3554,11 @@ def get_locket_user_info():
         data = request.get_json(silent=True) or {}
         val = (data.get("username") or data.get("link") or "").strip()
         uid_in = (data.get("uid") or "").strip()
+        phone_in = (data.get("phone") or data.get("zalo") or "").strip()
     else:
         val = (request.args.get("username") or request.args.get("link") or request.args.get("q") or "").strip()
         uid_in = (request.args.get("uid") or "").strip()
+        phone_in = (request.args.get("phone") or request.args.get("zalo") or "").strip()
 
     username = clean_locket_username(val)
     if not username and not uid_in:
@@ -3507,9 +3573,9 @@ def get_locket_user_info():
         
         uid_val = direct_uid or (profile.get("uid") if profile else None) or uid_in
 
-        # Kiểm tra Database Single Source of Truth
-        already_purchased, existing_oid = check_locket_already_purchased(username, uid_val)
-        has_gold = bool(already_purchased)
+        # Kiểm tra Database Single Source of Truth (chỉ trả order_code khi xác minh SĐT Zalo khớp)
+        exists, verified, matched_oid = check_locket_existing_with_phone(username, uid_val, phone_in)
+        has_gold = bool(exists)
 
         disp_name = username
         pic_url = ""
@@ -3517,22 +3583,70 @@ def get_locket_user_info():
             disp_name = profile.get("display_name") or profile.get("displayName") or profile.get("first_name") or profile.get("firstName") or username
             pic_url = profile.get("profilePicUrl") or profile.get("profile_picture_url") or ""
 
+        if exists and verified and matched_oid:
+            track_url = f"/track/{matched_oid}"
+            return jsonify({
+                "success": True,
+                "exists": True,
+                "alreadyPurchased": True,
+                "is_existing_customer": True,
+                "verified": True,
+                "orderCode": matched_oid,
+                "order_code": matched_oid,
+                "existing_order_id": matched_oid,
+                "track_url": track_url,
+                "user": {
+                    "username": username or val,
+                    "uid": uid_val,
+                    "display_name": disp_name,
+                    "profile_picture_url": pic_url,
+                    "has_gold": True,
+                    "alreadyPurchased": True,
+                    "is_existing_customer": True,
+                    "verified": True,
+                    "orderCode": matched_oid,
+                    "order_code": matched_oid,
+                    "existing_order_id": matched_oid,
+                    "track_url": track_url,
+                }
+            })
+
+        if exists:
+            msg = "Tài khoản này đã từng kích hoạt trên hệ thống. Nhập đúng SĐT Zalo đã mua để xem lại đơn hàng cũ."
+            return jsonify({
+                "success": True,
+                "exists": True,
+                "alreadyPurchased": True,
+                "is_existing_customer": True,
+                "verified": False,
+                "message": msg,
+                "user": {
+                    "username": username or val,
+                    "uid": uid_val,
+                    "display_name": disp_name,
+                    "profile_picture_url": pic_url,
+                    "has_gold": True,
+                    "alreadyPurchased": True,
+                    "is_existing_customer": True,
+                    "verified": False,
+                }
+            })
+
         return jsonify({
             "success": True,
-            "alreadyPurchased": already_purchased,
-            "orderCode": existing_oid if already_purchased else None,
-            "is_existing_customer": already_purchased,
-            "existing_order_id": existing_oid if already_purchased else None,
+            "exists": False,
+            "alreadyPurchased": False,
+            "is_existing_customer": False,
+            "verified": False,
             "user": {
                 "username": username or val,
                 "uid": uid_val,
                 "display_name": disp_name,
                 "profile_picture_url": pic_url,
                 "has_gold": has_gold,
-                "alreadyPurchased": already_purchased,
-                "orderCode": existing_oid if already_purchased else None,
-                "is_existing_customer": already_purchased,
-                "existing_order_id": existing_oid if already_purchased else None
+                "alreadyPurchased": False,
+                "is_existing_customer": False,
+                "verified": False,
             }
         })
     except Exception as e:
@@ -3560,16 +3674,32 @@ def create_locket_order():
 
     force_new = bool(data.get("force_new", False))
     if not is_gift and not force_new:
-        already_purchased, existing_oid = check_locket_already_purchased(username, uid)
-        if already_purchased:
+        exists, verified, matched_oid = check_locket_existing_with_phone(username, uid, zalo)
+        if exists:
+            if verified and matched_oid:
+                return jsonify({
+                    "success": False,
+                    "exists": True,
+                    "alreadyPurchased": True,
+                    "is_existing_customer": True,
+                    "verified": True,
+                    "order_code": matched_oid,
+                    "orderCode": matched_oid,
+                    "existing_order_id": matched_oid,
+                    "track_url": f"/track/{matched_oid}",
+                    "username": username,
+                    "msg": f"Tài khoản @{username} đã từng kích hoạt thành công đơn hàng #{matched_oid} trên hệ thống DTH! Hãy sang trang tra cứu để nhận hướng dẫn và kích hoạt lại Gold."
+                }), 200
+            msg = "Tài khoản này đã từng kích hoạt trên hệ thống. Nhập đúng SĐT Zalo đã mua để xem lại đơn hàng cũ."
             return jsonify({
                 "success": False,
+                "exists": True,
                 "alreadyPurchased": True,
-                "orderCode": existing_oid,
                 "is_existing_customer": True,
-                "existing_order_id": existing_oid,
+                "verified": False,
                 "username": username,
-                "msg": f"Tài khoản @{username} đã từng kích hoạt thành công đơn hàng #{existing_oid} trên hệ thống DTH! Hãy sang trang tra cứu để nhận hướng dẫn và kích hoạt lại Gold."
+                "message": msg,
+                "msg": msg,
             }), 200
 
     cfg = load_config()
@@ -4436,12 +4566,11 @@ def handle_admin_list_orders(service_filter="all"):
 
 def handle_admin_duyet_command(oid):
     oid = str(oid or "").strip().upper()
-    orders = load_orders()
-    if oid not in orders:
-        from routes.admin import approve_admin_order_in_db
-        payload, status_code = approve_admin_order_in_db(oid)
+    from routes.admin import approve_admin_order_in_db
+    payload, status_code = approve_admin_order_in_db(oid)
+    if status_code != 404:
         if status_code >= 400 or not payload.get("ok"):
-            return f"❌ {payload.get('error') or payload.get('msg') or f'Không tìm thấy đơn #{oid} trong hệ thống.'}"
+            return f"❌ {payload.get('error') or payload.get('msg') or f'Không thể duyệt đơn #{oid}.'}"
         ord_data = payload.get("order") or {}
         return (
             f"✅ <b>[ĐÃ DUYỆT ĐƠN #{oid}]</b>\n"
@@ -4449,6 +4578,9 @@ def handle_admin_duyet_command(oid):
             f"• Trạng thái: <b>{ord_data.get('status') or 'COMPLETED'}</b>\n"
             f"• Kết quả: <b>{payload.get('msg') or 'Đã duyệt thành công'}</b>"
         )
+    orders = load_orders()
+    if oid not in orders:
+        return f"❌ Không tìm thấy đơn <b>#{oid}</b> trong hệ thống."
     order = orders[oid]
     order["status"] = "PAID"
     order["paid_at"] = f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} (Duyệt qua Telegram)"
@@ -4532,13 +4664,15 @@ def handle_admin_update_target(oid, new_val):
 
 def handle_admin_day_command(oid):
     oid = str(oid or "").strip().upper()
+    from routes.admin import approve_admin_order_in_db
+    payload, status_code = approve_admin_order_in_db(oid)
+    if status_code != 404:
+        if status_code >= 400 or not payload.get("ok"):
+            return f"❌ {payload.get('error') or payload.get('msg') or f'Không thể đẩy đơn #{oid}.'}"
+        return f"🚀 <b>[XỬ LÝ ĐƠN #{oid}]</b>\n{payload.get('msg') or 'Đã xử lý đơn thành công!'}"
     orders = load_orders()
     if oid not in orders:
-        from routes.admin import approve_admin_order_in_db
-        payload, status_code = approve_admin_order_in_db(oid)
-        if status_code >= 400 or not payload.get("ok"):
-            return f"❌ {payload.get('error') or payload.get('msg') or f'Không tìm thấy đơn #{oid} trong hệ thống.'}"
-        return f"🚀 <b>[XỬ LÝ ĐƠN #{oid}]</b>\n{payload.get('msg') or 'Đã xử lý đơn thành công!'}"
+        return f"❌ Không tìm thấy đơn <b>#{oid}</b> trong hệ thống."
     order = orders[oid]
     stype = order.get("service_type") or ("chungsuc" if oid.startswith("CS") else ("locket" if oid.startswith("LK") else "mxh"))
     if stype == "chungsuc":

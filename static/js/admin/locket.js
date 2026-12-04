@@ -225,6 +225,36 @@
     }
   }
 
+  async function copyShadowModuleUrl() {
+    const inputEl = document.getElementById("locketShadowModuleUrl");
+    const val = (inputEl?.value || "").trim();
+    if (!val) {
+      C.showToast("Không tìm thấy link Module Shadowrocket.", "warning");
+      return;
+    }
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(val);
+      } else {
+        throw new Error("Clipboard API unavailable");
+      }
+      C.showToast("Đã sao chép link Module Shadowrocket!", "success");
+    } catch (_) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = val;
+        ta.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        C.showToast("Đã sao chép link Module Shadowrocket!", "success");
+      } catch (err) {
+        C.showToast("Không thể sao chép: " + (err?.message || "Lỗi trình duyệt"), "error");
+      }
+    }
+  }
+
   function init() {
     C.bindStatusFilterSync({
       selectEl: "filterLkStatus",
@@ -242,6 +272,7 @@
 
     document.getElementById("btnRefreshLkOrders")?.addEventListener("click", loadOrders);
     document.getElementById("btnSaveLocketPrices")?.addEventListener("click", saveLocketPrices);
+    document.getElementById("btnCopyShadowModuleUrl")?.addEventListener("click", copyShadowModuleUrl);
     document.getElementById("btn_locket_login")?.addEventListener("click", handleLocketLogin);
     document.getElementById("btnImportLocketRaw")?.addEventListener("click", handleImportRaw);
 

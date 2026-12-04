@@ -86,7 +86,7 @@ def execute_unified_cron(force_bank=False):
     pushed = []
     db = models.SessionLocal()
     try:
-        from services.partners import autonhanh_process_order, tangtim_process_order, queue_manager, LOCKET_SHADOW_MODULE_URL
+        from services.partners import autonhanh_process_order, tangtim_process_order, LOCKET_SHADOW_MODULE_URL
         from utils import clean_locket_username
 
         eligible_orders = db.query(models.Order).filter(
@@ -119,8 +119,8 @@ def execute_unified_cron(force_bank=False):
                 order.partner_status = "SUCCESS"
                 order.dns_link = f"/download-config?u={clean_u}"
                 order.module_link = LOCKET_SHADOW_MODULE_URL
+                order.completed_at = models.now_gmt7()
                 db.commit()
-                queue_manager.add_to_queue(order.username, order.package_type or "with_dns", order_id=oid)
                 pushed.append(oid)
 
         # 3. Thống kê tổng hợp trực tiếp từ DB

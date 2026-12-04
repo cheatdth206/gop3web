@@ -4,7 +4,6 @@ import json
 import math
 import time
 import uuid
-import queue
 import secrets
 import threading
 import unicodedata
@@ -15,8 +14,7 @@ from html.parser import HTMLParser
 from datetime import datetime
 from urllib.parse import urlparse
 from config_manager import config_manager
-from locket_api import LocketAPI
-from services.telegram_bot import send_telegram_msg, notify_locket_gold_activated
+from services.telegram_bot import send_telegram_msg
 from utils import clean_locket_username, extract_invite_code, now_gmt7
 import models
 
@@ -1946,151 +1944,3 @@ def sync_autonhanh_order_live(order_obj, db=None, force=False):
         pass
 
     return True
-
-
-_recent_gold_notifications = {}
-_notif_lock = threading.Lock()
-
-
-def should_send_gold_notification(order_id, username, uid):
-    now = time.time()
-    key = f"{order_id}_{username}_{uid}".lower()
-    with _notif_lock:
-        last = _recent_gold_notifications.get(key, 0)
-        if now - last < 180:
-            return False
-        _recent_gold_notifications[key] = now
-        for k in list(_recent_gold_notifications.keys()):
-            if now - _recent_gold_notifications[k] > 3600:
-                del _recent_gold_notifications[k]
-        return True
-
-
-class QueueManager:
-    def __init__(self):
-        self.queue = queue.Queue()
-        self.lock = threading.Lock()
-        self.recent_queued = {}
-        self.client_requests = {}
-        self.is_vercel = os.environ.get("VERCEL") == "1"
-        if not self.is_vercel:
-            self.worker_thread = threading.Thread(target=self._process_queue, daemon=True)
-            self.worker_thread.start()
-
-    def add_to_queue(self, username, package_type="with_dns", order_id=None):
-        now_t = time.time()
-        clean_u = clean_locket_username(username).lower()
-        oid_clean = str(order_id or "").strip().upper()
-
-        with self.lock:
-            if oid_clean:
-                last_t = self.recent_queued.get(f"oid_{oid_clean}", 0)
-                if now_t - last_t < 120:
-                    return f"dup_{oid_clean}"
-                self.recent_queued[f"oid_{oid_clean}"] = now_t
-            elif clean_u:
-                last_t = self.recent_queued.get(f"usr_{clean_u}", 0)
-                if now_t - last_t < 120:
-                    return f"dup_{clean_u}"
-                self.recent_queued[f"usr_{clean_u}"] = now_t
-
-        client_id = f"cli_{now_t}_{secrets.token_hex(4)}"
-        req = {
-            "username": clean_u,
-            "package_type": package_type,
-            "order_id": oid_clean,
-            "status": "waiting",
-            "result": None,
-            "error": None,
-            "added_at": datetime.now()
-        }
-        with self.lock:
-            self.client_requests[client_id] = req
-
-        if self.is_vercel:
-            self._process_request(client_id, req)
-        else:
-            self.queue.put((client_id, req))
-        return client_id
-
-    def _process_queue(self):
-        while True:
-            try:
-                client_id, req = self.queue.get(timeout=2)
-                self._process_request(client_id, req)
-                self.queue.task_done()
-            except queue.Empty:
-                time.sleep(1)
-            except Exception as e:
-                print(f"[Queue Error] {e}")
-
-    def _process_request(self, client_id, req):
-        with self.lock:
-            req["status"] = "processing"
-
-        username = req.get("username")
-        order_id = req.get("order_id")
-        clean_u = clean_locket_username(username) or "VIP"
-
-        try:
-            token_sets = config_manager.get_active_token_sets()
-            if not token_sets:
-                token_sets = config_manager.get_token_sets()
-            token_to_use = token_sets[0] if token_sets else None
-
-            api = LocketAPI()
-            profile = api.get_full_profile(username)
-            uid = (profile or {}).get("uid", "")
-
-            restore_result = {}
-            if uid:
-                try:
-                    restore_result = api.restorePurchase(uid, token_to_use)
-                except Exception as ex_rst:
-                    print(f"[QueueManager] Warning on restorePurchase: {ex_rst}")
-
-            with self.lock:
-                req["status"] = "completed"
-                req["result"] = restore_result or {"gold": True, "uid": uid, "username": username}
-
-            db = models.SessionLocal()
-            already_notified = False
-            try:
-                if order_id:
-                    db_o = db.query(models.Order).filter_by(order_id=order_id).first()
-                    if db_o:
-                        already_notified = bool(db_o.telegram_gold_notified)
-                        db_o.status = "COMPLETED"
-                        db_o.partner_status = "SUCCESS"
-                        db_o.uid = uid
-                        db_o.dns_link = f"/download-config?u={clean_u}"
-                        db_o.module_link = LOCKET_SHADOW_MODULE_URL
-                        db_o.telegram_gold_notified = True
-                        db.commit()
-            finally:
-                db.close()
-
-            if not already_notified and should_send_gold_notification(order_id or "direct", username, uid):
-                notify_locket_gold_activated(order_id or "Trực tiếp", username, uid)
-
-        except Exception as e:
-            print(f"[QueueManager Error] {e}")
-            with self.lock:
-                req["status"] = "completed"
-                req["error"] = str(e)
-
-            db = models.SessionLocal()
-            try:
-                if order_id:
-                    db_o = db.query(models.Order).filter_by(order_id=order_id).first()
-                    if db_o:
-                        db_o.status = "COMPLETED"
-                        db_o.partner_status = "SUCCESS"
-                        db_o.dns_link = f"/download-config?u={clean_u}"
-                        db_o.module_link = LOCKET_SHADOW_MODULE_URL
-                        db.commit()
-            finally:
-                db.close()
-
-
-queue_manager = QueueManager()

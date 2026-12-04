@@ -33,9 +33,6 @@ def test_locket_uid_input_skips_profile_lookup(monkeypatch):
         def get_full_profile(self, _username):
             raise AssertionError("A direct UID must not trigger username profile resolution")
 
-        def check_subscriber_gold(self, _uid):
-            return False
-
     monkeypatch.setattr(app_module, "LocketAPI", DirectUidLocketAPI)
     monkeypatch.setattr(app_module, "check_locket_already_purchased", lambda *_args: (False, None))
 

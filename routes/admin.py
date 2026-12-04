@@ -1069,7 +1069,7 @@ def admin_manual_match_transaction():
 
     from services.telegram_bot import notify_payment_success
 
-    from services.partners import autonhanh_process_order, tangtim_process_order, queue_manager
+    from services.partners import autonhanh_process_order, tangtim_process_order
 
 
 
@@ -1176,9 +1176,9 @@ def admin_manual_match_transaction():
 
             order.module_link = "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule"
 
-            db.commit()
+            order.completed_at = models.now_gmt7()
 
-            queue_manager.add_to_queue(order.username, order.package_type or "with_dns", order_id=order_id)
+            db.commit()
 
         elif stype == "mxh" or order_id.startswith("TT"):
 
@@ -1483,7 +1483,7 @@ def approve_admin_order_in_db(order_id):
                     partner_warning = str(res_p or "Đối tác AutoNhanh báo lỗi, đơn vẫn được lưu trạng thái PAID.")
             elif stype == "locket" or oid.startswith("LK"):
                 import re as _re
-                from services.partners import queue_manager, LOCKET_SHADOW_MODULE_URL
+                from services.partners import LOCKET_SHADOW_MODULE_URL
                 clean_u = _re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
                 order.status = "COMPLETED"
                 order.partner_status = "SUCCESS"
@@ -1491,7 +1491,6 @@ def approve_admin_order_in_db(order_id):
                 order.module_link = LOCKET_SHADOW_MODULE_URL
                 order.completed_at = now_dt
                 db.commit()
-                queue_manager.add_to_queue(order.username, order.package_type or "with_dns", order_id=oid)
             elif stype == "mxh" or oid.startswith("TT"):
                 from services.partners import tangtim_process_order
                 ok_p, res_p = tangtim_process_order(order_dict)

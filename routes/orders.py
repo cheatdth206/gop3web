@@ -2807,7 +2807,7 @@ def api_claim_gift(gift_token):
             if order:
                 order_status_final = "PROCESSING"
                 if service_code == "locket":
-                    from services.partners import queue_manager, LOCKET_SHADOW_MODULE_URL
+                    from services.partners import LOCKET_SHADOW_MODULE_URL
                     clean_u = clean_locket_username(clean_target) or "VIP"
                     order.username = clean_target
                     order.target = clean_target
@@ -2821,7 +2821,6 @@ def api_claim_gift(gift_token):
                     order.partner_status = "SUCCESS"
                     order.completed_at = now_gmt7()
                     db.commit()
-                    queue_manager.add_to_queue(clean_target, order.package_type or "with_dns", order_id=order_code)
                     order_status_final = "COMPLETED"
                     resp_extra["username"] = clean_target
                     resp_extra["has_dns_assets"] = has_dns_assets

@@ -60,16 +60,7 @@
     "zalopay_phone": "YOUR_VALUE_HERE"
   },
   "api_tokens": {
-    "revenuecat_bearer": "",
     "firebase_appcheck": "",
-    "token_sets": [
-      {
-        "id": "token_default",
-        "name": "Token mặc định (iOS StoreKit 2)",
-        "fetch_token": "",
-        "app_transaction": ""
-      }
-    ],
     "locket_bearer": "",
     "locket_refresh_token": "",
     "locket_account_email": "",

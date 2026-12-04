@@ -13,7 +13,7 @@ gop3web/
 ├── config_manager.py                     # Quản lý cấu hình (DB / JSON / GitHub Sync)
 ├── utils.py                              # Timezone Asia/Ho_Chi_Minh, tiền tệ, token, chuẩn hóa link
 ├── services/
-│   ├── partners.py                       # Tích hợp AutoNhanh (Chung Sức, HotLike), LocketAPI, TangTim (MXH)
+│   ├── partners.py                       # Tích hợp AutoNhanh (Chung Sức, HotLike), Locket Gold (Shadowrocket/DNS), TangTim (MXH)
 │   ├── bank.py                           # VietQR ZaloPay & đối soát giao dịch ngân hàng nguyên tử
 │   └── telegram_bot.py                   # Gửi & xử lý Telegram Bot 2 chiều, chống lặp (Idempotent)
 ├── routes/
@@ -31,7 +31,7 @@ gop3web/
 │       ├── dashboard.html                # Tổng quan & xử lý đơn hàng (/admin)
 │       ├── chungsuc.html                 # Quản lý Chung Sức (/admin/chungsuc)
 │       ├── hotlike.html                  # Quản lý HotLike (/admin/hotlike)
-│       ├── locket.html                   # Quản lý Locket Gold (/admin/locket)
+│       ├── locket.html                   # Quản lý đơn Locket Gold (/admin/locket)
 │       ├── mxh.html                      # Quản lý dịch vụ MXH (/admin/mxh)
 │       ├── premium.html                  # Quản lý gói Premium (/admin/premium)
 │       ├── vouchers.html                 # Quản lý Mã hoàn tiền (/admin/vouchers)
@@ -63,7 +63,7 @@ gop3web/
 | `/admin` | `templates/admin/dashboard.html` | Tổng quan doanh thu, danh sách đơn hàng, duyệt/đẩy đơn & đối soát thủ công |
 | `/admin/chungsuc` | `templates/admin/chungsuc.html` | Cấu hình giá, gói & đồng bộ dịch vụ Chung Sức (AutoNhanh) |
 | `/admin/hotlike` | `templates/admin/hotlike.html` | Cấu hình & đồng bộ trạng thái dịch vụ HotLike |
-| `/admin/locket` | `templates/admin/locket.html` | Quản lý giá Locket Gold, pool token & cấp/re-up thủ công |
+| `/admin/locket` | `templates/admin/locket.html` | Quản lý đơn, bảng giá Locket Gold & cấu hình Module Shadowrocket |
 | `/admin/mxh` | `templates/admin/mxh.html` | Quản lý dịch vụ MXH (TangTim), bật/tắt hàng loạt & đồng bộ bảo trì |
 | `/admin/premium` | `templates/admin/premium.html` | Quản lý danh mục dịch vụ và gói tài khoản Premium |
 | `/admin/vouchers` | `templates/admin/vouchers.html` | Phát hành, theo dõi và thu hồi Mã hoàn tiền |

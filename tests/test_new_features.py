@@ -381,7 +381,6 @@ def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypa
     import config_manager
     import routes.orders as orders_routes
     import services.bank as bank_service
-    import services.partners as partners
     import services.telegram_bot as tg_bot
 
     test_cfg = {
@@ -411,7 +410,6 @@ def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypa
         "autonhanh_process_order",
         lambda o: fulfilled.append(o["order_id"]) or (True, {"id": "AN-BATCH"}),
     )
-    monkeypatch.setattr(bank_service.queue_manager, "add_to_queue", lambda u, pkg, order_id=None: fulfilled.append(order_id))
 
     client = app.test_client()
     child_ids = []
@@ -446,7 +444,7 @@ def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypa
             }
         ])
         assert set(child_ids).issubset(set(matched))
-        assert set(child_ids).issubset(set(fulfilled))
+        assert child_ids[1] in fulfilled
 
         db = models.SessionLocal()
         try:
@@ -454,7 +452,11 @@ def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypa
                 row = db.get(models.Order, cid)
                 assert row is not None
                 assert row.batch_code == batch_code
-                assert row.status in ("PAID", "COMPLETED")
+                if row.service_type == "locket":
+                    assert row.status == "COMPLETED"
+                    assert row.partner_status == "SUCCESS"
+                else:
+                    assert row.status in ("PAID", "COMPLETED")
         finally:
             db.close()
     finally:
@@ -508,7 +510,6 @@ def test_cart_gift_is_created_waiting_for_payment_and_becomes_ready(monkeypatch)
     pushed = []
     monkeypatch.setattr(partners, "autonhanh_process_order", lambda order, **kwargs: pushed.append(order["order_id"]) or (True, {}))
     monkeypatch.setattr(partners, "tangtim_process_order", lambda order: pushed.append(order["order_id"]) or (True, {}))
-    monkeypatch.setattr(partners.queue_manager, "add_to_queue", lambda username, package_type, order_id=None: pushed.append(order_id))
 
     client = app.test_client()
     order_ids = []
@@ -570,7 +571,15 @@ def test_cart_gift_is_created_waiting_for_payment_and_becomes_ready(monkeypatch)
             if gift_order["service_type"] == "locket":
                 assert claim.get_json().get("dns_link") is None
                 assert claim.get_json().get("module_link") is None
-        assert set(pushed) == set(order_ids)
+        assert set(pushed) == {order_ids[0], order_ids[2]}
+        db = models.SessionLocal()
+        try:
+            lk_order = db.get(models.Order, order_ids[1])
+            assert lk_order is not None
+            assert lk_order.status == "COMPLETED"
+            assert lk_order.partner_status == "SUCCESS"
+        finally:
+            db.close()
 
         locket_claim = client.post(
             f"/api/gift/{gift_tokens[1]}/claim",
@@ -596,7 +605,6 @@ def test_cart_gift_is_created_waiting_for_payment_and_becomes_ready(monkeypatch)
 
 def test_gift_link_hides_price_and_blocks_double_claim(monkeypatch):
     import routes.orders as orders_routes
-    import services.partners as partners
     import services.telegram_bot as tg_bot
 
     test_cfg = {
@@ -611,9 +619,6 @@ def test_gift_link_hides_price_and_blocks_double_claim(monkeypatch):
     monkeypatch.setattr(orders_routes, "check_order_rate_limit", lambda ip: True)
     monkeypatch.setattr(orders_routes, "notify_new_order", lambda o: None)
     monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda *a, **kw: (True, "ok"))
-
-    queued = []
-    monkeypatch.setattr(partners.queue_manager, "add_to_queue", lambda u, pkg, order_id=None: queued.append((u, order_id)))
 
     client = app.test_client()
     oid = None
@@ -672,7 +677,14 @@ def test_gift_link_hides_price_and_blocks_double_claim(monkeypatch):
         assert r_claim1.get_json()["success"] is True
         assert r_claim1.get_json()["dns_link"]
         assert r_claim1.get_json()["module_link"]
-        assert ("alice_locket", oid) in queued
+        db = models.SessionLocal()
+        try:
+            claimed_lk = db.get(models.Order, oid)
+            assert claimed_lk is not None
+            assert claimed_lk.status == "COMPLETED"
+            assert claimed_lk.partner_status == "SUCCESS"
+        finally:
+            db.close()
 
         # Second claim blocked -> 409
         r_claim2 = client.post(f"/api/gift/{gift_token}/claim", json={"username": "bob_locket"})
@@ -923,9 +935,7 @@ def test_gift_payment_confirm_and_admin_approve_unlock_ready_without_premature_f
     tok_lk = ""
     tok_hl = ""
 
-    queued_locket = []
     submitted_hotlike = []
-    monkeypatch.setattr(partners.queue_manager, "add_to_queue", lambda u, pkg, order_id=None: queued_locket.append((u, order_id)))
     monkeypatch.setattr(partners, "autonhanh_process_order", lambda o, force=False: submitted_hotlike.append((o.get("uid"), o.get("order_id"))) or (True, {"id": "AN-GIFT"}))
     monkeypatch.setattr(payments_routes, "fetch_and_sync_zalopay_bank", lambda force=False: {"status": "ok"})
 
@@ -960,7 +970,12 @@ def test_gift_payment_confirm_and_admin_approve_unlock_ready_without_premature_f
 
         r_adm = admin_c.post(f"/api/admin/order/{oid_lk}/approve", json={})
         assert r_adm.status_code == 200
-        assert queued_locket == []
+        db.expire_all()
+        o_lk_approved = db.get(models.Order, oid_lk)
+        assert o_lk_approved is not None
+        assert o_lk_approved.status == "PAID"
+        assert o_lk_approved.partner_status == "GIFT_READY"
+        assert o_lk_approved.target == "GIFT_PENDING"
 
         r_gift_lk = client.get(f"/api/gift/{tok_lk}")
         assert r_gift_lk.status_code == 200
@@ -974,7 +989,11 @@ def test_gift_payment_confirm_and_admin_approve_unlock_ready_without_premature_f
 
         r_claim_lk = client.post(f"/api/gift/{tok_lk}/claim", json={"username": "nguoi_nhan_99"})
         assert r_claim_lk.status_code == 200
-        assert ("nguoi_nhan_99", oid_lk) in queued_locket
+        db.expire_all()
+        o_lk_claimed = db.get(models.Order, oid_lk)
+        assert o_lk_claimed is not None
+        assert o_lk_claimed.status == "COMPLETED"
+        assert o_lk_claimed.partner_status == "SUCCESS"
 
         # 2. Simulate pre-existing bug: Hotlike gift order already PAID/PROCESSING with paid_at, while gift_links stuck at WAITING_PAYMENT
         db.add(
@@ -1071,10 +1090,8 @@ def test_gift_locket_mxh_and_hotlike_claim_e2e(monkeypatch):
     monkeypatch.setattr(orders_routes.config_manager, "load_config", lambda: cfg)
     monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda *a, **kw: (True, "ok"))
 
-    queued_locket = []
     pushed_mxh = []
     pushed_hl = []
-    monkeypatch.setattr(partners.queue_manager, "add_to_queue", lambda u, pkg, order_id=None: queued_locket.append((u, pkg, order_id)))
 
     def fake_tangtim(order_dict):
         pushed_mxh.append((order_dict.get("link"), order_dict.get("order_id")))
@@ -1133,7 +1150,12 @@ def test_gift_locket_mxh_and_hotlike_claim_e2e(monkeypatch):
         assert claim_lk_json["claim_status"] == "CLAIMED"
         assert claim_lk_json.get("show_locket_vip_config") is True
         assert claim_lk_json.get("dns_url")
-        assert any(u == "receiver_locket_01" for u, _, _ in queued_locket)
+        db.expire_all()
+        o_lk_claimed = db.get(models.Order, d_lk["order_code"])
+        assert o_lk_claimed is not None
+        assert o_lk_claimed.username == "receiver_locket_01"
+        assert o_lk_claimed.status == "COMPLETED"
+        assert o_lk_claimed.partner_status == "SUCCESS"
 
         # (b) MXH Gift without link
         r_mxh = client.post(
@@ -1214,7 +1236,7 @@ def test_gift_locket_mxh_and_hotlike_claim_e2e(monkeypatch):
 
 def test_locket_vip_isolation_and_hl_prefix(monkeypatch):
     """
-    (a) Legacy Hotlike order with LK... prefix -> show_locket_vip_config=False, no sgmodule/mobileconfig leak, 403 on downloads/restore.
+    (a) Legacy Hotlike order with LK... prefix -> show_locket_vip_config=False, no sgmodule/mobileconfig leak, 403 on downloads and 404/405 on removed restore.
     (b) Locket no_dns -> show_locket_vip_config=False & 403 on downloads.
     (c) Locket with_dns PAID/COMPLETED -> show_locket_vip_config=True & 200 on downloads.
     (d) New Hotlike order generates HL prefix.
@@ -1307,7 +1329,7 @@ def test_locket_vip_isolation_and_hl_prefix(monkeypatch):
         assert client.get(f"/api/download/sgmodule?order_id={oid_legacy_hl}").status_code == 403
         assert client.get(f"/download-config?u=test&order_id={oid_legacy_hl}").status_code == 403
         assert client.get(f"/api/video/guide?type=shadowrocket&order_id={oid_legacy_hl}&token=tok_hl_legacy").status_code == 403
-        assert client.post("/api/restore", json={"username": "test", "order_id": oid_legacy_hl}).status_code == 403
+        assert client.post("/api/restore", json={"username": "test", "order_id": oid_legacy_hl}).status_code in (404, 405)
 
         # (b) Locket no_dns -> False & 403
         r_nd_lk = client.get(f"/api/orders/lookup?q={oid_lk_nodns}")
@@ -1578,7 +1600,6 @@ def test_admin_orders_split_normal_and_gift_with_401_guard(monkeypatch):
         db.close()
 
 
-
 def test_telegram_webhook_unknown_code_and_empty_start_replies(monkeypatch):
     """Unknown order code -> friendly not-found reply (no crash); bare /start -> usage hint."""
     sent = []
@@ -1754,10 +1775,6 @@ def test_gift_locket_vip_claimed_returns_video_guides_and_streams_200(monkeypatc
       - GET /api/gift/<token> also returns both video URLs when CLAIMED and omits order_code/amount
       - Streaming endpoints return HTTP 200 (not 403)
     """
-    import services.partners as partners
-
-    monkeypatch.setattr(partners.queue_manager, "add_to_queue", lambda *a, **kw: None)
-
     oid = f"LKGV{secrets.token_hex(3).upper()}"
     gift_token = f"gft_{secrets.token_hex(8)}"
     db = models.SessionLocal()
@@ -1809,6 +1826,12 @@ def test_gift_locket_vip_claimed_returns_video_guides_and_streams_200(monkeypatc
         assert d_claim.get("video_module_url")
         assert d_claim.get("video_guide_shadowrocket_url") == d_claim["video_shadowrocket_url"]
         assert d_claim.get("video_guide_module_url") == d_claim["video_module_url"]
+
+        db.expire_all()
+        claimed_order = db.get(models.Order, oid)
+        assert claimed_order is not None
+        assert claimed_order.status == "COMPLETED"
+        assert claimed_order.partner_status == "SUCCESS"
 
         r_info = client.get(f"/api/gift/{gift_token}")
         assert r_info.status_code == 200
@@ -2065,5 +2088,94 @@ def test_admin_bulk_delete_normal_and_gift_orders_and_401_guard(monkeypatch):
             o = db.get(models.Order, oid)
             if o:
                 db.delete(o)
+        db.commit()
+        db.close()
+
+
+def test_locket_gift_claim_no_revenuecat_call_and_returns_assets(monkeypatch):
+    import urllib.request
+    import requests
+    import services.telegram_bot as tg_bot
+
+    outbound_calls = []
+
+    def _forbid_network(*args, **kwargs):
+        outbound_calls.append((args, kwargs))
+        raise AssertionError(f"Unexpected outbound network call: {args} {kwargs}")
+
+    monkeypatch.setattr(requests, "request", _forbid_network)
+    monkeypatch.setattr(requests, "post", _forbid_network)
+    monkeypatch.setattr(requests, "get", _forbid_network)
+    monkeypatch.setattr(requests.Session, "request", _forbid_network)
+    monkeypatch.setattr(urllib.request, "urlopen", _forbid_network)
+    monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda *a, **kw: (True, "ok"))
+
+    oid = f"LKNORC{secrets.token_hex(3).upper()}"
+    gift_token = f"gft_{secrets.token_hex(8)}"
+    db = models.SessionLocal()
+    try:
+        db.add(
+            models.Order(
+                order_id=oid,
+                service_type="locket",
+                package_id="with_dns",
+                package_type="with_dns",
+                package_name="Locket Gold VIP (Giữ Gold DNS)",
+                amount=30000,
+                status="PAID",
+                partner_status="GIFT_READY",
+                username="GIFT_PENDING",
+                target="GIFT_PENDING",
+                zalo="0912345678",
+                token=f"tok_{secrets.token_hex(8)}",
+                paid_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.add(
+            models.GiftLink(
+                gift_token=gift_token,
+                order_code=oid,
+                service_code="locket",
+                package_name="Locket Gold VIP (Giữ Gold DNS)",
+                quantity=1,
+                sender_name="Ban Than",
+                wish_message="Chuc mung Locket Gold!",
+                claim_status="READY",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        client = app.test_client()
+        r_claim = client.post(
+            f"/api/gift/{gift_token}/claim",
+            json={"username": "locket_no_rc_01"},
+        )
+        assert r_claim.status_code == 200
+        data = r_claim.get_json()
+        assert data["ok"] is True
+        assert len(outbound_calls) == 0
+
+        db.expire_all()
+        claimed_order = db.get(models.Order, oid)
+        assert claimed_order is not None
+        assert claimed_order.status == "COMPLETED"
+        assert claimed_order.partner_status == "SUCCESS"
+
+        assert data.get("module_link")
+        assert data.get("shadowrocket_install_url", "").startswith("shadowrocket://install?module=")
+        assert data.get("dns_link")
+        assert data.get("dns_url") == data["dns_link"]
+        assert data.get("video_shadowrocket_url")
+        assert data.get("video_module_url")
+    finally:
+        db.rollback()
+        g = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+        if g:
+            db.delete(g)
+        o = db.get(models.Order, oid)
+        if o:
+            db.delete(o)
         db.commit()
         db.close()

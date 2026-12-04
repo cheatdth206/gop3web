@@ -10,7 +10,7 @@ from config_manager import config_manager
 import models
 from utils import now_gmt7
 from services.telegram_bot import notify_payment_success
-from services.partners import autonhanh_process_order, tangtim_process_order, queue_manager
+from services.partners import autonhanh_process_order, tangtim_process_order
 
 logger = logging.getLogger("bank_service")
 
@@ -255,17 +255,15 @@ def _fulfill_paid_order(db, order, s_trans_id):
             logger.error(f"[AutoNhanh fulfillment error] #{oid}: {an_err}")
     elif stype == "locket" or oid.startswith("LK"):
         clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
-        username = order.username
-        package_type = order.package_type or "with_dns"
         # Update Locket specific links
         db.query(models.Order).filter_by(order_id=oid).update({
             "status": "COMPLETED",
             "partner_status": "SUCCESS",
             "dns_link": f"/download-config?u={clean_u}",
-            "module_link": LOCKET_SHADOW_MODULE_URL
+            "module_link": LOCKET_SHADOW_MODULE_URL,
+            "completed_at": now_gmt7()
         })
         db.commit()
-        queue_manager.add_to_queue(username, package_type, order_id=oid)
     elif stype == "mxh" or oid.startswith("TT"):
         tangtim_process_order(order_dict)
 

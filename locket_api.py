@@ -1,13 +1,29 @@
 import base64
-from datetime import datetime
 import json
 import os
 import re
 import sys
 import time
-import uuid
 import requests
-from config_manager import config_manager, decode_jwt_payload
+from config_manager import config_manager
+
+
+def _decode_jwt_payload(token_str):
+    """Decode JWT payload (part 2) without verifying signature to inspect exp claim."""
+    if not token_str or not isinstance(token_str, str):
+        return None
+    parts = token_str.strip().split(".")
+    if len(parts) < 2:
+        return None
+    try:
+        payload_b64 = parts[1]
+        remainder = len(payload_b64) % 4
+        if remainder > 0:
+            payload_b64 += "=" * (4 - remainder)
+        decoded_bytes = base64.urlsafe_b64decode(payload_b64)
+        return json.loads(decoded_bytes.decode("utf-8", errors="replace"))
+    except Exception:
+        return None
 
 
 def safe_print(*args, **kwargs):
@@ -68,74 +84,6 @@ def clean_locket_username(val):
     return s
 
 
-# Modern Locket 5.89.0 (Build 2716) iOS Network Headers (StoreKit 2)
-_RC_HEADERS = {
-    "Host": "api.revenuecat.com",
-    "Authorization": "Bearer appl_JngFETzdodyLmCREOlwTUtXdQik",
-    "Content-Type": "application/json",
-    "Accept": "*/*",
-    "X-Platform": "iOS",
-    "X-Platform-Version": "Version 27.0.1 (Build 24A446)",
-    "X-Platform-Device": "iPhone13,4",
-    "X-Platform-Flavor": "native",
-    "X-Version": "5.89.0",
-    "X-Client-Version": "2.69.0",
-    "X-Client-Bundle-ID": "com.locket.Locket",
-    "X-Client-Build-Version": "2716",
-    "X-StoreKit2-Enabled": "true",
-    "X-StoreKit-Version": "2",
-    "X-Observer-Mode-Enabled": "false",
-    "X-Installation-Method": "spm",
-    "X-Is-Sandbox": "false",
-    "X-Storefront": "VNM",
-    "X-Apple-Device-Identifier": "562923EB-8B4F-4FD6-AFAE-867625AF5D92",
-    "X-Preferred-Locales": "vi_VN",
-    "X-Is-Backgrounded": "false",
-    "X-Retry-Count": "0",
-    "X-Is-Debug-Build": "false",
-    "User-Agent": "Locket/2716 CFNetwork/3896.100.1.2.1 Darwin/27.0.0",
-    "Accept-Language": "vi-VN,vi;q=0.9",
-    "Connection": "keep-alive",
-    "X-RevenueCat-ETag": "",
-    "baggage": "sentry-environment=production,sentry-public_key=78fa64317f434fd89d9cc728dd168f50,sentry-release=com.locket.Locket%402.69.0%2B2716,sentry-trace_id=8ad8277b304448f89d30a48ce6f01d09",
-    "sentry-trace": "8ad8277b304448f89d30a48ce6f01d09-9f7fbeda950548ae-0",
-}
-
-
-def _generate_nonce():
-    """Generate exact 12-byte base64 nonce as required by RevenueCat/Locket."""
-    return base64.b64encode(os.urandom(12)).decode("utf-8")
-
-
-def _make_get_headers(bearer=None, sandbox=False, hash_headers=None):
-    h = _RC_HEADERS.copy()
-    h["X-Nonce"] = _generate_nonce()
-    h["X-Apple-Device-Identifier"] = str(uuid.uuid4()).upper()
-    h["X-Is-Sandbox"] = "true" if sandbox else "false"
-    if bearer:
-        h["Authorization"] = bearer if bearer.startswith("Bearer ") else "Bearer " + bearer
-    if hash_headers:
-        h["X-Headers-Hash"] = hash_headers.strip()
-    return h
-
-
-def _make_post_headers(bearer=None, sandbox=False, hash_params=None,
-                       hash_headers=None, strip_hashes=False):
-    h = _RC_HEADERS.copy()
-    h["X-Nonce"] = _generate_nonce()
-    h["X-Apple-Device-Identifier"] = str(uuid.uuid4()).upper()
-    h["X-Is-Sandbox"] = "true" if sandbox else "false"
-    if bearer:
-        h["Authorization"] = bearer if bearer.startswith("Bearer ") else "Bearer " + bearer
-    if not strip_hashes:
-        if hash_params:
-            h["X-Post-Params-Hash"] = hash_params.strip()
-        if hash_headers:
-            h["X-Headers-Hash"] = hash_headers.strip()
-    else:
-        h.pop("X-Post-Params-Hash", None)
-        h.pop("X-Headers-Hash", None)
-    return h
 PROFILE_CACHE_FILE = (
     "/tmp/profile_cache.json"
     if os.environ.get("VERCEL")
@@ -390,16 +338,16 @@ class LocketAPI:
         # Proactively check if locket_bearer JWT is expired
         if locket_bearer:
             raw_jwt = re.sub(r"^Bearer\s+", "", locket_bearer, flags=re.IGNORECASE).strip()
-            jwt_payload = decode_jwt_payload(raw_jwt) or {}
+            jwt_payload = _decode_jwt_payload(raw_jwt) or {}
             if jwt_payload.get("exp") and int(jwt_payload["exp"]) < (time.time() + 30):
-                new_token = config_manager.refresh_locket_token()
+                new_token = config_manager.refresh_firebase_auth_token()
                 if new_token:
                     locket_bearer = f"Bearer {new_token}"
 
         # Check if firebase_appcheck JWT is already expired; if expired, omit it first
         active_appcheck = appcheck
         if appcheck:
-            ac_payload = decode_jwt_payload(appcheck) or {}
+            ac_payload = _decode_jwt_payload(appcheck) or {}
             if ac_payload.get("exp") and int(ac_payload["exp"]) < time.time():
                 active_appcheck = ""
 
@@ -460,7 +408,7 @@ class LocketAPI:
                 if not jdata or (isinstance(jdata, dict) and jdata.get("error")):
                     err_status = (jdata or {}).get("error", {}).get("status", "")
                     if err_status in ("UNAUTHENTICATED", "PERMISSION_DENIED") or not jdata:
-                        new_token = config_manager.refresh_locket_token()
+                        new_token = config_manager.refresh_firebase_auth_token()
                         if new_token:
                             locket_bearer = f"Bearer {new_token}"
                         jdata = self._call_locket_rpc(
@@ -592,336 +540,6 @@ class LocketAPI:
             set_cached_profile(clean_user, profile_data)
 
         return profile_data
-
-    def check_subscriber_gold(self, uid):
-        """Check the current Gold entitlement of a subscriber on RevenueCat."""
-        url = f"https://api.revenuecat.com/v1/subscribers/{uid}"
-        bearer = (
-            config_manager.get_api_tokens().get("revenuecat_bearer")
-            or ""
-        )
-        headers = _make_get_headers(bearer=bearer)
-        try:
-            res = requests.get(url, headers=headers, timeout=15)
-            if res.ok:
-                data = res.json()
-                gold = data.get("subscriber", {}).get("entitlements", {}).get("Gold")
-                if gold:
-                    expires_date = gold.get("expires_date")
-                    is_active = True
-                    if expires_date:
-                        try:
-                            exp_dt = datetime.strptime(expires_date[:19], "%Y-%m-%dT%H:%M:%S")
-                            is_active = exp_dt.timestamp() > time.time()
-                        except Exception:
-                            pass
-                    return {
-                        "has_gold": True,
-                        "is_active": is_active,
-                        "expires_date": expires_date,
-                        "product_identifier": gold.get("product_identifier"),
-                    }
-                return {"has_gold": False, "is_active": False, "expires_date": None, "product_identifier": None}
-        except Exception as e:
-            safe_print(f"[check_subscriber_gold] error: {e}")
-        return {"has_gold": False, "is_active": False, "expires_date": None, "product_identifier": None}
-
-    def _build_payload(self, uid, token_config):
-        """Build the exact POST /v1/receipts payload matching real Locket 5.89.0 iOS app."""
-        fetch_token = re.sub(r"[\s\r\n]+", "", str(token_config.get("fetch_token", "")))
-        app_transaction = re.sub(r"[\s\r\n]+", "", str(token_config.get("app_transaction", "")))
-
-        # Auto-detect if fetch_token and app_transaction are swapped
-        ft_payload = decode_jwt_payload(fetch_token) or {}
-        at_payload = decode_jwt_payload(app_transaction) or {}
-        if "receiptType" in ft_payload and "transactionId" in at_payload:
-            fetch_token, app_transaction = app_transaction, fetch_token
-            ft_payload, at_payload = at_payload, ft_payload
-
-        transaction_id = str(token_config.get("transaction_id") or ft_payload.get("transactionId") or "570002518164026").strip()
-        product_id = str(token_config.get("product_id") or ft_payload.get("productId") or "locket_199_1m").strip()
-        currency = str(token_config.get("currency") or "VND").strip()
-        price = str(token_config.get("price") or "49000").strip()
-        store_country = str(token_config.get("store_country") or "VNM").strip()
-        sub_group_id = str(token_config.get("subscription_group_id") or "21419447").strip()
-
-        # Exact key layout from modern Locket 5.89.0 iOS capture in locket-gold-master-main
-        return {
-            "app_user_id": uid,
-            "initiation_source": "restore",
-            "payload_version": 1,
-            "currency": currency,
-            "observer_mode": False,
-            "app_transaction": app_transaction,
-            "fetch_token": fetch_token,
-            "store_country": store_country,
-            "sdk_originated": False,
-            "offers": [],
-            "transaction_id": transaction_id,
-            "subscription_group_id": sub_group_id,
-            "purchase_completed_by": "revenuecat",
-            "attributes": {
-                "$attConsentStatus": {
-                    "value": "denied",
-                    "updated_at_ms": int(time.time() * 1000),
-                }
-            },
-            "normal_duration": "P1M",
-            "is_restore": True,
-            "price": price,
-            "product_id": product_id,
-        }
-
-    def _do_restore_request(self, uid, token_config, strip_hashes=False):
-        """Send POST /v1/receipts and return parsed JSON. Raises LocketAPIError on failure."""
-        url = "https://api.revenuecat.com/v1/receipts"
-
-        bearer = (
-            token_config.get("revenuecat_bearer")
-            or config_manager.get_api_tokens().get("revenuecat_bearer")
-            or ""
-        )
-        is_sandbox = bool(token_config.get("is_sandbox", False))
-        hash_params = token_config.get("hash_params")
-        hash_headers = token_config.get("hash_headers")
-
-        payload_dict = self._build_payload(uid, token_config)
-        payload_bytes = json.dumps(payload_dict, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-
-        last_error = None
-        for attempt in range(3):
-            headers = _make_post_headers(
-                bearer=bearer,
-                sandbox=is_sandbox,
-                hash_params=hash_params,
-                hash_headers=hash_headers,
-                strip_hashes=strip_hashes,
-            )
-            headers["Content-Length"] = str(len(payload_bytes))
-
-            try:
-                response = requests.post(url, headers=headers, data=payload_bytes, timeout=30)
-            except requests.exceptions.RequestException as e:
-                last_error = e
-                safe_print(f"[restorePurchase] Attempt {attempt + 1}/3 network error: {e}")
-                if attempt < 2:
-                    time.sleep(2)
-                continue
-
-            sc = response.status_code
-            safe_print(f"[restorePurchase] Attempt {attempt + 1}/3 -> HTTP {sc}")
-
-            if sc == 529 or (500 <= sc < 600):
-                last_error = f"HTTP {sc}"
-                if attempt < 2:
-                    safe_print(f"[restorePurchase] Server busy ({sc}). Retrying in 2s...")
-                    time.sleep(2)
-                    continue
-
-            # Robust JSON decoding with fallback for brotli/gzip
-            data = None
-            try:
-                content = response.content
-                if response.headers.get("Content-Encoding") == "br":
-                    try:
-                        import brotli
-                        content = brotli.decompress(content)
-                    except Exception:
-                        pass
-                data = json.loads(content.decode("utf-8", errors="replace"))
-            except Exception:
-                try:
-                    data = response.json()
-                except Exception:
-                    data = {}
-
-            if response.ok:
-                return data or {}
-
-            detail = response.text[:500] if response.text else "(empty)"
-            raise LocketAPIError(sc, f"RevenueCat HTTP {sc}: {detail}")
-
-        raise LocketAPIError(0, f"RevenueCat failed after 3 attempts: {last_error}")
-
-    def restorePurchase(self, uid, token_config=None):
-        """Restore/inject Gold for a UID using active token sets with multi-strategy bypass.
-        Directly aligned with locket-gold-master-main logic:
-        1. All tokens in Standard Mode
-        2. All tokens in Strip-Hash Mode
-        3. Real entitlement verification via check_subscriber_gold (requires active status)
-        """
-        if token_config:
-            tokens_to_try = [token_config]
-        else:
-            tokens_to_try = config_manager.get_active_token_sets()
-
-        if not tokens_to_try:
-            raise LocketAPIError(
-                400,
-                "Không có API Token nào được kích hoạt. Vào trang Admin để thêm token.",
-            )
-
-        # Build list of strategies:
-        # If uid matches the account that generated the token, Standard can go first.
-        # Otherwise, Strip-Hash MUST go first to avoid unnecessary 400 parameter hash mismatch errors.
-        strategies = []
-        for i, t in enumerate(tokens_to_try):
-            t_orig_uid = t.get("app_user_id") or config_manager.get_api_tokens().get("locket_account_uid", "")
-            if uid and t_orig_uid and uid == t_orig_uid:
-                strategies.append({"token": t, "strip": False, "label": f"{t.get('name', f'Token #{i+1}')} Standard"})
-                strategies.append({"token": t, "strip": True, "label": f"{t.get('name', f'Token #{i+1}')} Strip-Hash"})
-            else:
-                strategies.append({"token": t, "strip": True, "label": f"{t.get('name', f'Token #{i+1}')} Strip-Hash"})
-                strategies.append({"token": t, "strip": False, "label": f"{t.get('name', f'Token #{i+1}')} Standard"})
-
-        last_exc = None
-        for strat in strategies:
-            t_conf = strat["token"]
-            t_name = t_conf.get("name", "Unnamed")
-            t_id = t_conf.get("id")
-            strip_mode = strat["strip"]
-            mode_label = strat["label"]
-
-            safe_print(f"[*] Starting Strategy: {mode_label} for {uid}...")
-            try:
-                res = self._do_restore_request(uid, t_conf, strip_hashes=strip_mode)
-                safe_print(f"[+] HTTP 200 OK. Verifying Gold status on RevenueCat for {uid}...")
-
-                # 1. Fast verification directly in POST response
-                gold_ent = (res or {}).get("subscriber", {}).get("entitlements", {}).get("Gold")
-                is_active = False
-                exp_date = "N/A"
-                prod_id = t_conf.get("product_id") or "locket_199_1m"
-
-                if gold_ent:
-                    exp_date = gold_ent.get("expires_date") or "N/A"
-                    prod_id = gold_ent.get("product_identifier") or prod_id
-                    is_active = True
-                    if exp_date and exp_date != "N/A":
-                        try:
-                            exp_dt = datetime.strptime(exp_date[:19], "%Y-%m-%dT%H:%M:%S")
-                            is_active = exp_dt.timestamp() > time.time()
-                        except Exception:
-                            pass
-
-                # 2. Secondary check via check_subscriber_gold if not confirmed in response
-                if not is_active:
-                    safe_print(f"[*] Secondary check via GET replica for {uid}...")
-                    gold_status = self.check_subscriber_gold(uid)
-                    if not gold_status or not gold_status.get("is_active"):
-                        time.sleep(1.5)
-                        gold_status = self.check_subscriber_gold(uid)
-                    if gold_status and gold_status.get("is_active"):
-                        is_active = True
-                        exp_date = gold_status.get("expires_date", exp_date)
-                        prod_id = gold_status.get("product_identifier") or prod_id
-
-                if is_active:
-                    safe_print(f"[SUCCESS] Gold entitlement activated! (Hạn: {exp_date})")
-
-                    if t_id:
-                        config_manager.update_token_set(t_id, {
-                            "last_tested": datetime.now().strftime("%d/%m %H:%M"),
-                            "test_status": "200_OK",
-                        })
-
-                    return {
-                        "success": True,
-                        "uid": uid,
-                        "product_identifier": prod_id,
-                        "expires_date": exp_date,
-                        "is_active": True,
-                        "token_name": t_name,
-                        "mode": mode_label,
-                        "raw": res,
-                    }
-                else:
-                    exp_date = (res.get("subscriber", {}).get("entitlements", {}).get("Gold") or {}).get("expires_date", "Hết hạn")
-                    safe_print(f"[!] Strategy failed: SERVER_ACCEPTED_BUT_NO_GOLD (Hạn: {exp_date})")
-                    if t_id:
-                        config_manager.update_token_set(t_id, {
-                            "last_tested": datetime.now().strftime("%d/%m %H:%M"),
-                            "test_status": "EXPIRED_NO_GOLD",
-                        })
-                    last_exc = LocketAPIError(400, f"Token '{t_name}' đã hết hạn chu kỳ Apple (Hạn: {exp_date}), RevenueCat không cấp Gold active (SERVER_ACCEPTED_BUT_NO_GOLD).")
-                    time.sleep(1)
-                    continue
-
-            except LocketAPIError as e:
-                last_exc = e
-                safe_print(f"[!] Strategy failed: HTTP {e.status_code}: {e}")
-                time.sleep(1)
-                continue
-            except Exception as e:
-                last_exc = e
-                safe_print(f"[!] Strategy failed: {e}")
-                time.sleep(1)
-                continue
-
-        if last_exc:
-            raise last_exc
-        raise LocketAPIError(500, "Không thể kích hoạt Gold sau khi đã thử tất cả bypass strategies. Các Token hiện tại đã hết hạn chu kỳ Apple hoặc không hợp lệ. Vui lòng vào trang Admin để cập nhật Token mới.")
-
-
-def test_restore_token(token_config, test_uid="test_user_probe"):
-    """Probe RevenueCat with a token to check response code, product ID, and whether Gold is actually active."""
-    api = LocketAPI()
-    try:
-        mode = "Standard"
-        try:
-            res = api._do_restore_request(test_uid, token_config, strip_hashes=False)
-        except LocketAPIError as e:
-            if e.status_code == 400:
-                res = api._do_restore_request(test_uid, token_config, strip_hashes=True)
-                mode = "Strip-Hash"
-            else:
-                raise e
-
-        # Check subscriber status on RevenueCat (fast check via res first)
-        gold_ent = (res or {}).get("subscriber", {}).get("entitlements", {}).get("Gold")
-        is_active = False
-        exp_str = ""
-        prod_id = None
-        if gold_ent:
-            exp_str = gold_ent.get("expires_date") or ""
-            prod_id = gold_ent.get("product_identifier")
-            if exp_str:
-                try:
-                    exp_dt = datetime.strptime(exp_str[:19], "%Y-%m-%dT%H:%M:%S")
-                    is_active = exp_dt.timestamp() > time.time()
-                except Exception:
-                    is_active = True
-            else:
-                is_active = True
-        else:
-            gold_status = api.check_subscriber_gold(test_uid)
-            is_active = bool(gold_status and gold_status.get("is_active"))
-            exp_str = (gold_status or {}).get("expires_date") or ""
-            prod_id = (gold_status or {}).get("product_identifier")
-
-        if not is_active:
-            status_msg = f"⚠️ Token đã hết hạn chu kỳ Apple ({exp_str[:10] if exp_str else 'N/A'}). Server 200 nhưng KHÔNG cấp Gold active (SERVER_ACCEPTED_BUT_NO_GOLD)!"
-            test_status = "EXPIRED_NO_GOLD"
-            success = False
-        else:
-            status_msg = f"🟢 Token Live 200 OK ({mode}) - Quyền Gold hoạt động tốt (Hạn: {exp_str[:10] if exp_str else 'N/A'})"
-            test_status = "200_OK"
-            success = True
-
-        return {
-            "success": success,
-            "status_code": 200,
-            "is_active": is_active,
-            "test_status": test_status,
-            "expires_date": exp_str,
-            "product_id": prod_id,
-            "msg": status_msg,
-            "data": res,
-        }
-    except LocketAPIError as e:
-        return {"success": False, "status_code": e.status_code, "test_status": f"HTTP_{e.status_code}", "msg": f"HTTP {e.status_code}: {str(e)}"}
-    except Exception as e:
-        return {"success": False, "status_code": 0, "test_status": "ERR", "msg": f"Lỗi kết nối: {str(e)}"}
 
 
 def get_mobileconfig_profile(log_callback=None, username=None):

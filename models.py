@@ -289,7 +289,7 @@ class ActivationLog(Base):
     order_id = Column(String(32), index=True, nullable=True)
     ip_address = Column(String(64), nullable=True)
     user_agent = Column(String(255), nullable=True)
-    action_type = Column(String(64), default="activate", index=True, nullable=False) # activate, restore, download_module, download_config
+    action_type = Column(String(64), default="activate", index=True, nullable=False) # activate, download_module, download_config
     timestamp = Column(DateTime(timezone=True), default=now_gmt7, index=True)
     extra_info = Column(Text, nullable=True)
 

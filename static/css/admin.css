@@ -749,8 +749,7 @@ textarea,
 .btn-primary:active:not(:disabled),
 .btn-admin-primary:active:not(:disabled),
 .btn-danger:active:not(:disabled),
-.btn-admin-danger:active:not(:disabled),
-.btn-reup-gold:active:not(:disabled) {
+.btn-admin-danger:active:not(:disabled) {
   transform: translateY(1px);
 }
 
@@ -1638,33 +1637,6 @@ a.btn-sm.btn-gift-open {
 .act-btn.danger:hover {
   filter: brightness(0.95);
   border-color: currentColor;
-}
-
-.btn-reup-gold {
-  background: var(--status-pending-bg);
-  border: 1px solid var(--status-pending-border);
-  color: var(--status-pending);
-  font-family: inherit;
-  font-weight: 600;
-  padding: 5px 10px;
-  min-height: 30px;
-  border-radius: 6px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.76rem;
-  line-height: 1.25;
-  white-space: nowrap;
-  text-decoration: none !important;
-  appearance: none;
-  -webkit-appearance: none;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
-}
-
-.btn-reup-gold:hover {
-  border-color: var(--status-pending);
-  filter: brightness(0.95);
 }
 
 /* ==========================================================================
@@ -2728,7 +2700,6 @@ a.btn-sm.btn-gift-open {
   }
 
   .admin-table-responsive .action-buttons-cell .btn-sm,
-  .admin-table-responsive .action-buttons-cell .btn-reup-gold,
   .admin-table-responsive .action-btn-group .act-btn {
     min-height: 40px;
     width: 100%;

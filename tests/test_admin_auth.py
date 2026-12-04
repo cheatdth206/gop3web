@@ -191,7 +191,7 @@ def test_modular_admin_pages_require_auth_and_render_200_with_core_elements():
         ("/admin/dashboard", "statTodayRev", "dashboard.js"),
         ("/admin/chungsuc", "csConfigForm", "chungsuc.js"),
         ("/admin/hotlike", "hotlikeConfigForm", "hotlike.js"),
-        ("/admin/locket", "locketTokensTableBody", "locket.js"),
+        ("/admin/locket", "lkOrdersTableBody", "locket.js"),
         ("/admin/mxh", "mxhConfigForm", "mxh.js"),
         ("/admin/premium", "adminPremiumServicesList", "premium.js"),
         ("/admin/vouchers", "vouchersTableBody", "vouchers.js"),
@@ -217,6 +217,9 @@ def test_modular_admin_pages_require_auth_and_render_200_with_core_elements():
         assert expected_id in html
         assert "admin_core.js" in html
         assert expected_js in html
+        if path == "/admin/locket":
+            assert "locketTokensTableBody" not in html
+            assert "Kho Token" not in html
 
     # /admin renders dashboard when authenticated
     r_root = authed.get("/admin")

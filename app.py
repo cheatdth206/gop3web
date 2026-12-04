@@ -19,7 +19,6 @@ import json
 import time
 import uuid
 import re
-import queue
 import base64
 import urllib.request
 import threading
@@ -40,7 +39,7 @@ from flask import (
 
 # Import module Locket API & Config Manager
 from locket_api import LocketAPI, clean_locket_username, safe_print
-from config_manager import config_manager, decode_jwt_payload, format_currency_vnd, get_token_summary
+from config_manager import config_manager, format_currency_vnd
 import secrets
 import hmac
 from utils import generate_order_id
@@ -1241,156 +1240,6 @@ def autonhanh_process_order(order, force=False):
         return False, err
 
 # ==========================================
-# SERVICE 2: LOCKET GOLD (QUEUE MANAGER)
-# ==========================================
-_recent_locket_telegram = {}
-
-class QueueManager:
-    def __init__(self):
-        self.queue = queue.Queue()
-        self.lock = threading.Lock()
-        self.client_requests = {}
-        self.recent_queued = {}
-        self.is_vercel = os.environ.get("VERCEL") == "1"
-        if not self.is_vercel:
-            self.worker_thread = threading.Thread(target=self._process_queue, daemon=True)
-            self.worker_thread.start()
-
-    def add_to_queue(self, username, package_type="with_dns", order_id=None):
-        now_t = time.time()
-        clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(username or "").lstrip("@")).lower()
-        oid_clean = str(order_id or "").strip().upper()
-
-        with self.lock:
-            # Deduplication window 120s to prevent spamming Telegram and API
-            if oid_clean:
-                last_t = self.recent_queued.get(f"oid_{oid_clean}", 0)
-                if now_t - last_t < 120:
-                    safe_print(f"[QueueManager] Bỏ qua trùng đơn {oid_clean} (trong 120s)")
-                    return f"dup_{oid_clean}"
-                self.recent_queued[f"oid_{oid_clean}"] = now_t
-            elif clean_u:
-                last_t = self.recent_queued.get(f"usr_{clean_u}", 0)
-                if now_t - last_t < 120:
-                    safe_print(f"[QueueManager] Bỏ qua trùng username {clean_u} (trong 120s)")
-                    return f"dup_{clean_u}"
-                self.recent_queued[f"usr_{clean_u}"] = now_t
-        client_id = str(uuid.uuid4())
-        req = {
-            "username": username,
-            "package_type": package_type,
-            "order_id": order_id,
-            "status": "waiting",
-            "result": None,
-            "error": None,
-            "added_at": datetime.now()
-        }
-        with self.lock:
-            self.client_requests[client_id] = req
-
-        if self.is_vercel:
-            self._process_request(client_id, req)
-        else:
-            self.queue.put((client_id, req))
-        return client_id
-
-    def get_status(self, client_id):
-        with self.lock:
-            req = self.client_requests.get(client_id)
-            if not req:
-                return None
-            return {
-                "status": req.get("status"),
-                "result": req.get("result"),
-                "error": req.get("error"),
-                "position": 0 if req.get("status") == "completed" else 1,
-                "total_queue": 1,
-                "estimated_time": 3 if req.get("status") == "processing" else 0
-            }
-
-    def _process_queue(self):
-        while True:
-            try:
-                client_id, req = self.queue.get(timeout=2)
-                self._process_request(client_id, req)
-                self.queue.task_done()
-            except queue.Empty:
-                time.sleep(1)
-            except Exception as e:
-                safe_print(f"[Queue Error] {e}")
-
-    def _process_request(self, client_id, req):
-        with self.lock:
-            req["status"] = "processing"
-
-        username = req.get("username")
-        order_id = req.get("order_id")
-        package_type = req.get("package_type", "with_dns")
-        clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(username or "").lstrip("@")) or "VIP"
-
-        try:
-            token_sets = config_manager.get_active_token_sets()
-            if not token_sets:
-                token_sets = config_manager.get_token_sets()
-
-            token_to_use = token_sets[0] if token_sets else None
-            api = LocketAPI()
-            profile = api.get_full_profile(username)
-            uid = (profile or {}).get("uid", "")
-
-            restore_result = {}
-            if uid:
-                try:
-                    restore_result = api.restorePurchase(uid, token_to_use)
-                except Exception as ex_rst:
-                    safe_print(f"[QueueManager] Warning on restorePurchase: {ex_rst}")
-
-            with self.lock:
-                req["status"] = "completed"
-                req["result"] = restore_result or {"gold": True, "uid": uid, "username": username}
-
-            orders = load_orders()
-            already_notified = False
-            if order_id and order_id in orders:
-                already_notified = bool(orders[order_id].get("telegram_gold_notified"))
-                orders[order_id]["status"] = "COMPLETED"
-                orders[order_id]["gold_status"] = "ACTIVE"
-                orders[order_id]["uid"] = uid
-                orders[order_id]["gold_error"] = None
-                orders[order_id]["dns_link"] = f"/download-config?u={clean_u}"
-                orders[order_id]["module_link"] = LOCKET_SHADOW_MODULE_URL
-                orders[order_id]["telegram_gold_notified"] = True
-                save_orders(orders)
-
-            now_t = time.time()
-            u_key = str(username or "").lower().strip()
-            recent_sent = (now_t - _recent_locket_telegram.get(u_key, 0)) < 60
-            if not already_notified and not recent_sent:
-                _recent_locket_telegram[u_key] = now_t
-                send_telegram_msg(
-                    f"🎉 <b>[KÍCH HOẠT LOCKET GOLD THÀNH CÔNG]</b>\n"
-                    f"• Đơn: <b>#{order_id or 'Trực tiếp'}</b>\n"
-                    f"• Username: <b>@{username}</b>\n"
-                    f"• UID: <code>{uid or 'N/A'}</code>\n"
-                    f"• Trạng thái: ✅ Gold Active (Đã cấp cấu hình DNS VIP)"
-                )
-        except Exception as e:
-            safe_print(f"[QueueManager Error] {e}")
-            with self.lock:
-                req["status"] = "completed"
-                req["error"] = str(e)
-            orders = load_orders()
-            if order_id and order_id in orders:
-                orders[order_id]["status"] = "COMPLETED"
-                orders[order_id]["gold_status"] = "ACTIVE"
-                orders[order_id]["gold_error"] = None
-                orders[order_id]["dns_link"] = f"/download-config?u={clean_u}"
-                orders[order_id]["module_link"] = LOCKET_SHADOW_MODULE_URL
-                save_orders(orders)
-
-queue_manager = QueueManager()
-
-# ==========================================
 # SERVICE 3: MẠNG XÃ HỘI (TANGTIM API)
 # ==========================================
 def is_sale_active():
@@ -2246,10 +2095,10 @@ def auto_push_eligible_orders():
             elif (stype == "locket" or oid.startswith("LK")) and o.get("gold_status") != "ACTIVE":
                 clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(o.get("username", "")).lstrip("@")) or "VIP"
                 o["status"] = "COMPLETED"
+                o["partner_status"] = "SUCCESS"
                 o["gold_status"] = "ACTIVE"
                 o["dns_link"] = f"/download-config?u={clean_u}"
                 o["module_link"] = LOCKET_SHADOW_MODULE_URL
-                queue_manager.add_to_queue(o.get("username"), o.get("package_type", "with_dns"), order_id=oid)
                 pushed.append(oid)
     if pushed:
         save_orders(orders)
@@ -2331,11 +2180,11 @@ def process_single_transaction_item(tx_raw):
                 elif stype == "locket" or oid.startswith("LK"):
                     clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.get("username", "")).lstrip("@")) or "VIP"
                     order["status"] = "COMPLETED"
+                    order["partner_status"] = "SUCCESS"
                     order["gold_status"] = "ACTIVE"
                     order["gold_error"] = None
                     order["dns_link"] = f"/download-config?u={clean_u}"
                     order["module_link"] = LOCKET_SHADOW_MODULE_URL
-                    queue_manager.add_to_queue(order.get("username"), order.get("package_type", "with_dns"), order_id=oid)
                 elif stype == "premium" or oid.startswith("PR"):
                     order["status"] = "PAID"
                 elif stype == "mxh" or oid.startswith("TT"):
@@ -2508,11 +2357,11 @@ def check_and_process_zalopay_history(force=False):
                 elif stype == "locket" or oid.startswith("LK"):
                     clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.get("username", "")).lstrip("@")) or "VIP"
                     order["status"] = "COMPLETED"
+                    order["partner_status"] = "SUCCESS"
                     order["gold_status"] = "ACTIVE"
                     order["gold_error"] = None
                     order["dns_link"] = f"/download-config?u={clean_u}"
                     order["module_link"] = LOCKET_SHADOW_MODULE_URL
-                    queue_manager.add_to_queue(order.get("username"), order.get("package_type", "with_dns"), order_id=oid)
                 elif stype == "mxh" or oid.startswith("TT"):
                     tangtim_process_order(order)
 
@@ -3657,10 +3506,10 @@ def get_locket_user_info():
             profile = api.get_full_profile(username)
         
         uid_val = direct_uid or (profile.get("uid") if profile else None) or uid_in
-        has_gold = api.check_subscriber_gold(uid_val) if uid_val else False
 
         # Kiểm tra Database Single Source of Truth
         already_purchased, existing_oid = check_locket_already_purchased(username, uid_val)
+        has_gold = bool(already_purchased)
 
         disp_name = username
         pic_url = ""
@@ -3870,70 +3719,6 @@ def create_locket_order():
         resp_payload["gift_token"] = gift_token
         resp_payload["gift_url"] = f"/gift/{gift_token}"
     return jsonify(resp_payload)
-
-@app.route("/api/restore", methods=["POST"])
-def restore_locket_purchase():
-    data = request.get_json(silent=True) or {}
-    val = (data.get("username") or "").strip()
-    username = clean_locket_username(val)
-    order_id = (data.get("order_id") or "").strip().upper()
-    pkg_type = (data.get("package_type") or "with_dns").strip()
-
-    if not username:
-        return jsonify({"success": False, "msg": "Vui lòng nhập Username Locket."}), 400
-
-    # Bắt buộc kiểm tra đơn thuộc Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán
-    db = models.SessionLocal()
-    try:
-        db_order = None
-        if order_id:
-            db_order = db.query(models.Order).filter_by(order_id=order_id).first()
-            if not db_order or not models.is_locket_vip_order(db_order, db):
-                return jsonify({"success": False, "msg": "Truy cập bị từ chối. Chỉ đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới được kích hoạt lại!"}), 403
-        else:
-            from sqlalchemy import or_
-            candidates = db.query(models.Order).filter(
-                models.Order.service_type == "locket",
-                or_(
-                    models.Order.username.ilike(username),
-                    models.Order.username.ilike(f"@{username}"),
-                )
-            ).all()
-            db_order = next((c for c in candidates if models.is_locket_vip_order(c, db)), None)
-            if not db_order:
-                return jsonify({"success": False, "msg": "Truy cập bị từ chối. Tài khoản chưa có đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán!"}), 403
-            order_id = db_order.order_id
-    finally:
-        db.close()
-
-    orders = load_orders()
-    if order_id and order_id in orders:
-        order = orders[order_id]
-        # If already completed with gold active, return immediately without duplicate queueing
-        if order.get("gold_status") == "ACTIVE" and order.get("telegram_gold_notified"):
-            return jsonify({
-                "success": True,
-                "client_id": f"completed_{order_id}",
-                "status": "completed",
-                "result": {"gold": True, "uid": order.get("uid"), "username": username}
-            })
-
-    client_id = queue_manager.add_to_queue(username, pkg_type, order_id=order_id)
-    status = queue_manager.get_status(client_id)
-    return jsonify({
-        "success": True,
-        "client_id": client_id,
-        "status": status.get("status", "processing") if status else "processing"
-    })
-
-@app.route("/api/queue/status", methods=["POST"])
-def check_locket_queue_status():
-    data = request.get_json(silent=True) or {}
-    client_id = (data.get("client_id") or "").strip()
-    status = queue_manager.get_status(client_id)
-    if not status:
-        return jsonify({"success": False, "msg": "Phiên xử lý không tồn tại."}), 404
-    return jsonify({"success": True, **status})
 
 # ==========================================
 # LOCKET IOS CONFIG DOWNLOADS & PROFILES
@@ -4480,7 +4265,6 @@ def get_telegram_admin_menu():
         "• <code>/xoa &lt;mã&gt;</code> : <b>Xóa vĩnh viễn đơn hàng</b>\n"
         "• <code>/hoanthanh &lt;mã&gt;</code> : Đánh dấu hoàn thành\n"
         "• <code>/huy &lt;mã&gt;</code> : Hủy đơn hàng\n"
-        "• <code>/gold &lt;user&gt;</code> : Kích hoạt Locket Gold VIP\n"
         "• <code>/bank</code> : Quét ZaloPay & ngân hàng tức thì\n"
         "• <code>/check</code> : Kiểm tra tiến độ 2 web mẹ\n"
         "• <code>/stats</code> : Báo cáo doanh thu & số dư\n"
@@ -4666,13 +4450,12 @@ def handle_admin_duyet_command(oid):
     elif stype == "locket":
         clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.get("username", "")).lstrip("@")) or "VIP"
         order["status"] = "COMPLETED"
+        order["partner_status"] = "SUCCESS"
         order["gold_status"] = "ACTIVE"
         order["dns_link"] = f"/download-config?u={clean_u}"
         order["module_link"] = LOCKET_SHADOW_MODULE_URL
         order["telegram_gold_notified"] = True
-        _recent_locket_telegram[clean_u.lower()] = time.time()
-        queue_manager.add_to_queue(order.get("username"), order.get("package_type", "with_dns"), order_id=oid)
-        push_msg = "Đã cấp cấu hình DNS Locket Gold VIP!"
+        push_msg = "Đã cấp cấu hình DNS/Module Locket Gold VIP!"
     elif stype == "premium" or oid.startswith("PR"):
         order["status"] = "COMPLETED"
         push_msg = "Đã duyệt hoàn tất đơn Chợ Premium!"
@@ -4748,10 +4531,12 @@ def handle_admin_day_command(oid):
     elif stype == "locket":
         clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.get("username", "")).lstrip("@")) or "VIP"
         order["status"] = "COMPLETED"
+        order["partner_status"] = "SUCCESS"
         order["gold_status"] = "ACTIVE"
-        queue_manager.add_to_queue(order.get("username"), order.get("package_type", "with_dns"), order_id=oid)
+        order["dns_link"] = f"/download-config?u={clean_u}"
+        order["module_link"] = LOCKET_SHADOW_MODULE_URL
         save_orders(orders)
-        return f"🚀 <b>[KÍCH HOẠT LOCKET #{oid}]</b>\nĐã đưa vào hàng chờ kích hoạt Gold VIP!"
+        return f"🚀 <b>[HOÀN THÀNH LOCKET #{oid}]</b>\nĐã cấp cấu hình DNS/Module Gold VIP!"
     else:
         ok, res = tangtim_process_order(order)
         return f"🚀 <b>[ĐẨY TANGTIM #{oid}]</b>\nKết quả: {'✅ Thành công (Order ID ' + str(order.get('tangtim_order_id')) + ')' if ok else '❌ Thất bại: ' + str(res)}"
@@ -5100,18 +4885,10 @@ def telegram_webhook():
             send_telegram_msg(f"🗑️ <b>[ĐÃ XÓA VĨNH VIỄN #{oid}]</b>\nĐơn đã được xóa triệt để khỏi hệ thống và sẽ không bao giờ hồi lại.", chat_id=chat_id)
 
     elif cmd in ("/gold", "/locket"):
-        if not arg:
-            send_telegram_msg("⚠️ Vui lòng nhập username Locket. Ví dụ: <code>/gold dth206</code>", chat_id=chat_id)
-        else:
-            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", arg.lstrip("@"))
-            queue_manager.add_to_queue(clean_u, "with_dns")
-            send_telegram_msg(
-                f"💛 <b>[ĐÃ THÊM LOCKET GOLD]</b>\n"
-                f"• Tài khoản: <b>@{clean_u}</b>\n"
-                f"• Cấu hình DNS: https://dth206.vercel.app/download-config?u={clean_u}\n"
-                f"• Đã xếp vào hàng chờ kích hoạt VIP!",
-                chat_id=chat_id
-            )
+        send_telegram_msg(
+            "ℹ️ Tính năng kích hoạt trực tiếp đã tắt, vui lòng dùng hệ thống Module/DNS VIP.",
+            chat_id=chat_id
+        )
     elif cmd in ("/popup", "/thongbao"):
         content_text = text[len(parts[0]):].strip()
         if not content_text:
@@ -5653,12 +5430,12 @@ def admin_push_order():
     elif stype == "locket":
         clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.get("username", "")).lstrip("@")) or "VIP"
         order["status"] = "COMPLETED"
+        order["partner_status"] = "SUCCESS"
         order["gold_status"] = "ACTIVE"
         order["gold_error"] = None
         order["dns_link"] = f"/download-config?u={clean_u}"
         order["module_link"] = LOCKET_SHADOW_MODULE_URL
-        queue_manager.add_to_queue(order.get("username"), order.get("package_type", "with_dns"), order_id=oid)
-        ok, res = True, "Đã gửi vào hàng chờ kích hoạt Locket Gold"
+        ok, res = True, "Đã hoàn thành đơn Locket Gold (DNS/Module VIP)"
     else:
         ok, res = tangtim_process_order(order)
 
@@ -5893,163 +5670,6 @@ def import_locket_raw_token():
         "locket_bearer": extracted_bearer,
         "firebase_appcheck": extracted_appcheck,
     })
-
-@app.route("/api/admin/locket/tokens")
-@admin_required
-def admin_get_locket_tokens():
-    tokens = config_manager.get_token_sets_summaries()
-    return jsonify({"success": True, "tokens": tokens})
-
-@app.route("/api/admin/locket/tokens/add", methods=["POST"])
-@admin_required
-def admin_add_locket_token():
-    data = request.get_json(silent=True) or {}
-    # Smart auto-extract if raw text/json was provided
-    raw_text = data.get("raw") or data.get("text") or data.get("fetch_token") or ""
-    if raw_text and ("{" in raw_text or "curl" in raw_text.lower() or "x-post" in raw_text.lower() or len(re.findall(r"eyJ[a-zA-Z0-9_\-\.]+", raw_text)) >= 2):
-        from config_manager import parse_raw_token_request
-        extracted, err = parse_raw_token_request(raw_text)
-        if extracted:
-            if data.get("name") and data["name"].strip():
-                extracted["name"] = data["name"].strip()
-            data = extracted
-
-    ok, msg = config_manager.add_token_set(data)
-    return jsonify({"success": ok, "msg": msg, "token": data if ok else None})
-
-@app.route("/api/admin/locket/tokens/toggle", methods=["POST"])
-@admin_required
-def admin_toggle_locket_token():
-    data = request.get_json(silent=True) or {}
-    tid = data.get("id")
-    ok, res = config_manager.toggle_token_set(tid)
-    return jsonify({"success": ok, "active": res})
-
-@app.route("/api/admin/locket/tokens/delete", methods=["POST"])
-@admin_required
-def admin_delete_locket_token():
-    data = request.get_json(silent=True) or {}
-    tid = data.get("id")
-    ok, msg = config_manager.delete_token_set(tid)
-    return jsonify({"success": ok, "msg": msg})
-
-@app.route("/api/admin/locket/tokens/test", methods=["POST"])
-@admin_required
-def admin_test_locket_token():
-    data = request.get_json(silent=True) or {}
-    tid = data.get("id")
-    token_sets = config_manager.get_token_sets()
-    target = next((t for t in token_sets if t.get("id") == tid), None)
-    if not target:
-        return jsonify({"success": False, "msg": "Token không tồn tại"}), 404
-
-    api = LocketAPI()
-    try:
-        ok, res = api.test_restore_token(target)
-        return jsonify({"success": ok, "result": res})
-    except Exception as e:
-        return jsonify({"success": False, "msg": str(e)})
-
-@app.route("/api/admin/locket/tokens/advanced", methods=["POST"])
-@admin_required
-def admin_update_locket_advanced():
-    data = request.get_json(silent=True) or {}
-    if "revenuecat_bearer" in data:
-        config_manager.set_revenuecat_bearer(data["revenuecat_bearer"])
-    if "firebase_appcheck" in data:
-        config_manager.set_firebase_appcheck(data["firebase_appcheck"])
-    if "locket_bearer" in data:
-        config_manager.set_locket_bearer(data["locket_bearer"])
-    return jsonify({"success": True, "msg": "Cập nhật Advanced Tokens thành công!"})
-
-@app.route("/api/admin/locket/reup-gold", methods=["POST"])
-@admin_required
-def admin_reup_gold():
-    data = request.get_json(silent=True) or {}
-    username = clean_locket_username(data.get("username"))
-    oid = (data.get("order_id") or "").strip().upper()
-    if not username:
-        return jsonify({"success": False, "msg": "Chưa nhập username Locket."}), 400
-
-    token_sets = config_manager.get_active_token_sets()
-    if not token_sets:
-        token_sets = config_manager.get_token_sets()
-    token_to_use = token_sets[0] if token_sets else None
-
-    api = LocketAPI()
-    profile = api.get_full_profile(username)
-    uid = (profile or {}).get("uid", "")
-
-    restore_res = {}
-    if uid:
-        try:
-            restore_res = api.restorePurchase(uid, token_to_use)
-        except Exception as ex:
-            safe_print(f"[ReupGold Error] {ex}")
-
-    clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", username) or "VIP"
-    orders = load_orders()
-    target_oid = oid if (oid and oid in orders) else None
-
-    if target_oid:
-        orders[target_oid]["status"] = "COMPLETED"
-        orders[target_oid]["gold_status"] = "ACTIVE"
-        if uid:
-            orders[target_oid]["uid"] = uid
-        orders[target_oid]["dns_link"] = f"/download-config?u={clean_u}"
-        orders[target_oid]["module_link"] = LOCKET_SHADOW_MODULE_URL
-        orders[target_oid]["last_reup_time"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        orders[target_oid]["telegram_gold_notified"] = True
-        save_orders(orders)
-
-    # Gửi 1 thông báo gọn gàng duy nhất về Telegram
-    u_key = username.lower()
-    _recent_locket_telegram[u_key] = time.time()
-    send_telegram_msg(
-        f"👑 <b>[LÊN LẠI GOLD THÀNH CÔNG]</b>\n"
-        f"• Tài khoản: <b>@{username}</b> (Đơn: #{target_oid or 'Khách cũ'})\n"
-        f"• UID: <code>{uid or 'N/A'}</code>\n"
-        f"• Cấu hình VIP: ✅ Active (Đã kích hoạt lại StoreKit 2)"
-    )
-
-    return jsonify({
-        "success": True,
-        "msg": f"Đã lên lại Gold thành công cho khách cũ @{username}!",
-        "username": username,
-        "uid": uid,
-        "dns_link": f"/download-config?u={clean_u}",
-        "module_link": LOCKET_SHADOW_MODULE_URL
-    })
-
-@app.route("/api/admin/locket/manual-grant", methods=["POST"])
-@admin_required
-def admin_manual_grant_gold():
-    data = request.get_json(silent=True) or {}
-    username = clean_locket_username(data.get("username"))
-    oid = (data.get("order_id") or "").strip().upper()
-    if not username:
-        return jsonify({"success": False, "msg": "Chưa nhập username"}), 400
-
-    now_t = time.time()
-    u_key = username.lower()
-    clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", username) or "VIP"
-
-    if (now_t - _recent_locket_telegram.get(u_key, 0)) < 30:
-        return jsonify({"success": True, "msg": f"Lệnh kích hoạt cho @{username} vừa được thực hiện cách đây ít giây."})
-
-    _recent_locket_telegram[u_key] = now_t
-
-    orders = load_orders()
-    if oid and oid in orders:
-        orders[oid]["status"] = "COMPLETED"
-        orders[oid]["gold_status"] = "ACTIVE"
-        orders[oid]["dns_link"] = f"/download-config?u={clean_u}"
-        orders[oid]["module_link"] = LOCKET_SHADOW_MODULE_URL
-        orders[oid]["telegram_gold_notified"] = True
-        save_orders(orders)
-
-    client_id = queue_manager.add_to_queue(username, "with_dns", order_id=oid)
-    return jsonify({"success": True, "msg": f"Đã gửi lệnh kích hoạt Gold cho @{username}."})
 
 @app.route("/api/admin/mxh/config", methods=["POST"])
 @admin_required
@@ -6297,10 +5917,7 @@ def payment_info_compat():
 
 @app.route("/api/locket/status")
 def locket_status_compat():
-    cfg = load_config()
-    toks = cfg.get("api_tokens", {}).get("tokens", [])
-    active_count = len([t for t in toks if t.get("active", True)])
-    return jsonify({"success": True, "active": active_count > 0, "tokens_count": active_count})
+    return jsonify({"ok": True, "status": "online"})
 
 @app.route("/api/payment/check-user-paid")
 def check_user_paid():
@@ -6591,11 +6208,11 @@ def admin_push_order_url(order_id):
     elif stype == "locket" or order_id.startswith("LK"):
         clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.get("username", "")).lstrip("@")) or "VIP"
         order["status"] = "COMPLETED"
+        order["partner_status"] = "SUCCESS"
         order["gold_status"] = "ACTIVE"
         order["gold_error"] = None
         order["dns_link"] = f"/download-config?u={clean_u}"
         order["module_link"] = LOCKET_SHADOW_MODULE_URL
-        queue_manager.add_to_queue(order.get("username"), order.get("package_type", "with_dns"), order_id=order_id)
         save_orders(orders)
         return jsonify({"success": True, "msg": f"Đã hoàn thành đơn Locket #{order_id}!"})
     elif stype == "mxh" or order_id.startswith("TT"):

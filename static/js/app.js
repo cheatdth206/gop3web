@@ -2060,31 +2060,6 @@ function runOrderLookup(orderId) {
   performLookup();
 }
 
-async function customerReupGold(username, orderId) {
-  if (!confirm(`Xác nhận yêu cầu KÍCH HOẠT LẠI GOLD VIP cho tài khoản @${username}?`)) return;
-  showToast(`Đang gửi yêu cầu kích hoạt lại Gold cho @${username}...`, "info");
-  try {
-    const res = await fetch("/api/restore", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: username,
-        order_id: orderId,
-        package_type: "with_dns"
-      })
-    });
-    const data = await res.json();
-    if (data.success) {
-      showToast(`Đã kích hoạt lại Gold thành công cho @${username}!`, "success");
-      setTimeout(() => performLookup(), 1200);
-    } else {
-      showToast(data.msg || "Không thể kích hoạt lại Gold.", "error");
-    }
-  } catch (e) {
-    showToast("Lỗi kết nối: " + e.message, "error");
-  }
-}
-
 function renderLookupResults(orders) {
   const container = document.getElementById("lookupResultsContainer");
   container.innerHTML = "";
@@ -2203,14 +2178,6 @@ function renderLookupResults(orders) {
                 <span style="color: #ffffff !important; font-weight: 700;">Sao Chép Link Module: <strong style="color: #a7f3d0 !important;">dth.sgmodule</strong></span>
               </span>
               <i class="fa-solid fa-clone" style="color: #a7f3d0 !important;"></i>
-            </button>
-
-            <button type="button" class="vip-dl-btn btn-vip-reup" onclick="customerReupGold('${cleanUser}', '${o.order_id}')" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important; color: #ffffff !important; border: none !important; cursor: pointer; box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35) !important;">
-              <span style="display: flex; align-items: center; gap: 10px; color: #ffffff !important;">
-                <i class="fa-solid fa-rotate-right" style="color: #ffffff !important; font-size: 1.15rem;"></i>
-                <span style="color: #ffffff !important; font-weight: 700;">Lên Lại / Kích Hoạt Lại Gold (Khách Cũ)</span>
-              </span>
-              <i class="fa-solid fa-crown" style="color: #fef08a !important;"></i>
             </button>
 
             <a href="${dnsDownloadHref}" class="vip-dl-btn btn-vip-gold">
@@ -2950,14 +2917,6 @@ function handlePaymentSuccess(order) {
                 <span style="color: #ffffff !important; font-weight: 700;">Sao Chép Link Module: <strong style="color: #a7f3d0 !important;">dth.sgmodule</strong></span>
               </span>
               <i class="fa-solid fa-clone" style="color: #a7f3d0 !important;"></i>
-            </button>
-
-            <button type="button" class="vip-dl-btn btn-vip-reup" onclick="customerReupGold('${cleanUser}', '${order.order_id}')" style="background: linear-gradient(135deg, #d97706 0%, #b45309 100%) !important; color: #ffffff !important; border: none !important; cursor: pointer;">
-              <span style="display: flex; align-items: center; gap: 10px; color: #ffffff !important;">
-                <i class="fa-solid fa-rotate-right" style="color: #ffffff !important; font-size: 1.15rem;"></i>
-                <span style="color: #ffffff !important; font-weight: 700;">Lên Lại / Kích Hoạt Lại Gold (Khách Cũ)</span>
-              </span>
-              <i class="fa-solid fa-crown" style="color: #fef08a !important;"></i>
             </button>
 
             <a href="${dnsDownloadHref}" class="vip-dl-btn btn-vip-gold" style="background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important; color: #ffffff !important; text-decoration: none;">

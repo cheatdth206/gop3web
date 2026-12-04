@@ -615,7 +615,7 @@ function initHotLikeUi() {
       maintenanceNotice.hidden = !maintenanceOption && !statusErrorOption;
       maintenanceNotice.textContent = maintenanceOption
         ? maintenanceOption.dataset.maintenanceReason ||
-          "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
+          "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
         : statusErrorOption
           ? "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
           : "";
@@ -626,7 +626,7 @@ function initHotLikeUi() {
         service.disabled ||
         service.dataset.maintenance === "true" ||
         service.dataset.statusError === "true";
-      if (maintenanceOption) buyButton.dataset.maintenance = "true";
+      buyButton.dataset.maintenance = (service && service.dataset.maintenance === "true") ? "true" : "false";
     }
 
     quantityInput.min = String(minimum || 2000);
@@ -740,7 +740,7 @@ function initChungSuc() {
     if (data.hotlike_service_status && data.hotlike_service_status.is_maintenance) {
       const reason =
         data.hotlike_service_status.reason ||
-        "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì, vui lòng thử lại sau.";
+        "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau.";
       gHotlikeMaintenanceState = { is_maintenance: true, reason };
       showHotlikeMaintenanceNotice(reason);
       if (gMxhServices.length > 0) {
@@ -1297,7 +1297,7 @@ function applyMxhMaintenanceStatus(status) {
       is_maintenance: true,
       reason:
         status.reason ||
-        "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì, vui lòng thử lại sau."
+        "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
     };
   }
 }
@@ -2095,7 +2095,9 @@ function renderLookupResults(orders) {
 
     let statusHtml = "";
     const st = o.status || "PENDING";
-    const isLocket = o.service_type === "locket" || (o.order_id && o.order_id.startsWith("LK")) || o.package_type === "with_dns" || (o.package_name && o.package_name.toLowerCase().includes("gold"));
+    const showLocketVip = o.show_locket_vip_config === true;
+    const isHotlikeOrder = o.service_type === "hotlike" || o.service_type === "chungsuc";
+    const isLocket = o.service_type === "locket";
     const isPremium = o.service_type === "premium" || (o.order_id && o.order_id.startsWith("PR"));
 
     if (o.needs_customer_update) {
@@ -2166,12 +2168,13 @@ function renderLookupResults(orders) {
       `;
     }
 
-    // VIP Download box: ONLY WHEN COMPLETED AND IS LOCKET ORDER
+    // VIP Download box: ONLY when backend explicitly confirms show_locket_vip_config === true
     let vipDownloadHtml = "";
-    if (st === "COMPLETED" && isLocket) {
+    if (showLocketVip) {
       const cleanUser = (o.username || "").replace(/[^a-zA-Z0-9_.-]/g, "") || "VIP";
-      const moduleUrl = o.module_link || "";
-      const shadowScheme = `shadowrocket://install?module=${encodeURIComponent(moduleUrl)}`;
+      const moduleUrl = o.signed_module_url || o.module_link || "";
+      const shadowScheme = o.shadowrocket_install_url || (moduleUrl ? `shadowrocket://install?module=${encodeURIComponent(moduleUrl)}` : "#");
+      const dnsDownloadHref = o.signed_config_url || o.dns_link || `/download-config?u=${encodeURIComponent(cleanUser)}&order_id=${encodeURIComponent(o.order_id)}`;
       vipDownloadHtml = `
         <div class="vip-gold-box">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
@@ -2210,7 +2213,7 @@ function renderLookupResults(orders) {
               <i class="fa-solid fa-crown" style="color: #fef08a !important;"></i>
             </button>
 
-            <a href="/download-config?u=${encodeURIComponent(cleanUser)}" class="vip-dl-btn btn-vip-gold">
+            <a href="${dnsDownloadHref}" class="vip-dl-btn btn-vip-gold">
               <span style="display: flex; align-items: center; gap: 10px;">
                 <i class="fa-brands fa-apple" style="font-size: 1.3rem;"></i>
                 <span>Tải File DNS Profile: LocketGold_${cleanUser}.mobileconfig</span>
@@ -2252,39 +2255,39 @@ function renderLookupResults(orders) {
       ` : "";
 
       progressHtml = `
-        <div class="lookup-progress-box" style="margin-top: 14px; padding: 14px; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px;">
+        <div class="lookup-progress-box" style="margin-top: 14px; padding: 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; color: var(--text);">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-            <span style="font-weight: 800; font-size: 0.9rem; color: #0f172a; display: flex; align-items: center; gap: 7px;">
+            <span style="font-weight: 800; font-size: 0.9rem; color: var(--text); display: flex; align-items: center; gap: 7px;">
               <i class="fa-solid fa-chart-line" style="color: ${barColor}"></i> Tiến độ buff thực tế:
             </span>
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="font-weight: 800; font-size: 0.95rem; color: ${barColor};">
+              <span style="font-weight: 800; font-size: 0.95rem; color: ${barColor}; font-variant-numeric: tabular-nums;">
                 ${progressPct}% (Đã tăng: +${delivered.toLocaleString('vi-VN')} / ${qty.toLocaleString('vi-VN')} lượt)
               </span>
               ${refreshBtn}
             </div>
           </div>
 
-          <div style="height: 10px; width: 100%; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 12px;">
+          <div style="height: 10px; width: 100%; background: var(--border); border-radius: 999px; overflow: hidden; margin-bottom: 12px;">
             <div style="height: 100%; width: ${progressPct}%; background: linear-gradient(90deg, #007BFF 0%, ${barColor} 100%); border-radius: 999px; transition: width 0.5s ease;"></div>
           </div>
 
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; text-align: center;">
-            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 6px;">
-              <div style="color: #64748b; font-size: 0.75rem; font-weight: 600; margin-bottom: 2px;">Gốc ban đầu</div>
-              <div style="font-weight: 800; font-size: 1rem; color: #0f172a;">${startCount != null ? startCount.toLocaleString('vi-VN') : '-'}</div>
+            <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 6px;">
+              <div style="color: var(--text-muted); font-size: 0.75rem; font-weight: 600; margin-bottom: 2px;">Gốc ban đầu</div>
+              <div style="font-weight: 800; font-size: 1rem; color: var(--text); font-variant-numeric: tabular-nums;">${startCount != null ? startCount.toLocaleString('vi-VN') : '-'}</div>
             </div>
-            <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 8px 6px;">
-              <div style="color: #1d4ed8; font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Đã tăng</div>
-              <div style="font-weight: 800; font-size: 1rem; color: #007BFF;">+${delivered.toLocaleString('vi-VN')}</div>
+            <div style="background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px; padding: 8px 6px;">
+              <div style="color: var(--accent); font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Đã tăng</div>
+              <div style="font-weight: 800; font-size: 1rem; color: var(--accent); font-variant-numeric: tabular-nums;">+${delivered.toLocaleString('vi-VN')}</div>
             </div>
-            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 8px 6px;">
-              <div style="color: #15803d; font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Hiện tại</div>
-              <div style="font-weight: 800; font-size: 1rem; color: #16a34a;">${currentCount != null ? currentCount.toLocaleString('vi-VN') : '-'}</div>
+            <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 8px 6px;">
+              <div style="color: #10b981; font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Hiện tại</div>
+              <div style="font-weight: 800; font-size: 1rem; color: #10b981; font-variant-numeric: tabular-nums;">${currentCount != null ? currentCount.toLocaleString('vi-VN') : '-'}</div>
             </div>
-            <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 6px;">
-              <div style="color: #b45309; font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Còn lại / Mua</div>
-              <div style="font-weight: 800; font-size: 1rem; color: #d97706;">${remains.toLocaleString('vi-VN')} / ${qty.toLocaleString('vi-VN')}</div>
+            <div style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; padding: 8px 6px;">
+              <div style="color: #f59e0b; font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Còn lại / Mua</div>
+              <div style="font-weight: 800; font-size: 1rem; color: #f59e0b; font-variant-numeric: tabular-nums;">${remains.toLocaleString('vi-VN')} / ${qty.toLocaleString('vi-VN')}</div>
             </div>
           </div>
         </div>
@@ -2351,12 +2354,12 @@ function renderLookupResults(orders) {
         <div class="lookup-row"><span>Dịch vụ:</span> <strong>${o.service_label || o.package_name || "Dịch vụ"}</strong></div>
         ${o.status_text ? `<div class="lookup-row"><span>Trạng thái:</span> <strong>${o.status_text}</strong></div>` : ""}
         ${o.platform_name ? `<div class="lookup-row"><span>Nền tảng:</span> <strong class="text-gold">${o.platform_name}</strong></div>` : ""}
-        ${o.target_masked && !o.target ? `<div class="lookup-row"><span>Mục tiêu:</span> <code>${o.target_masked}</code></div>` : ""}
-        ${o.target ? `<div class="lookup-row"><span>Tài khoản/Email:</span> <code>${o.target}</code></div>` : ""}
+        ${o.target_masked && !o.target && !isHotlikeOrder ? `<div class="lookup-row"><span>Mục tiêu:</span> <code>${o.target_masked}</code></div>` : ""}
+        ${o.target && !isHotlikeOrder ? `<div class="lookup-row"><span>Tài khoản/Email:</span> <code>${o.target}</code></div>` : ""}
         ${o.duration ? `<div class="lookup-row"><span>Thời hạn:</span> <strong class="text-cyan">${o.duration}</strong></div>` : ""}
         <div class="lookup-row"><span>Số tiền:</span> <strong class="text-gold">${o.amount_formatted || (o.amount + "đ")}</strong></div>
         ${o.zalo ? `<div class="lookup-row"><span>Zalo:</span> <code>${o.zalo}</code></div>` : ""}
-        ${o.code ? `<div class="lookup-row"><span>Mã Liên Quân:</span> <code>${o.code}</code></div>` : ""}
+        ${(o.code || (isHotlikeOrder && o.uid)) ? `<div class="lookup-row"><span>Mã Liên Quân:</span> <code>${o.code || o.uid}</code></div>` : ""}
         ${o.username ? `<div class="lookup-row"><span>Username Locket:</span> <code>@${o.username}</code></div>` : ""}
         ${o.link ? `<div class="lookup-row"><span>Link MXH:</span> <span class="lookup-link" title="${o.link}">${o.link}</span></div>` : ""}
         ${o.paid_at ? `<div class="lookup-row"><span>Thanh toán lúc:</span> <span class="text-green">${o.paid_at}</span></div>` : ""}
@@ -2878,10 +2881,11 @@ function handlePaymentSuccess(order) {
     `
     : "";
 
-  const isLocket = !isCartBatch && (order.service_type ? order.service_type === "locket" : String(order.order_id).startsWith("LK"));
+  const showLocketVip = !isCartBatch && order.show_locket_vip_config === true;
   const cleanUser = cleanLocketUser(order.username || "") || "VIP";
-  const moduleUrl = order.module_link || "";
-  const shadowScheme = order.shadowrocket_install_url || `shadowrocket://install?module=${encodeURIComponent(moduleUrl)}`;
+  const moduleUrl = order.signed_module_url || order.module_link || "";
+  const shadowScheme = order.shadowrocket_install_url || (moduleUrl ? `shadowrocket://install?module=${encodeURIComponent(moduleUrl)}` : "#");
+  const dnsDownloadHref = order.signed_config_url || order.dns_link || `/download-config?u=${encodeURIComponent(cleanUser)}&order_id=${encodeURIComponent(order.order_id)}`;
 
   if (succBox) {
     succBox.style.display = "block";
@@ -2904,7 +2908,7 @@ function handlePaymentSuccess(order) {
           </button>
         </div>
       `;
-    } else if (isLocket) {
+    } else if (showLocketVip) {
       succBox.innerHTML = `
         <div style="text-align: center; margin-bottom: 20px;">
           <div style="width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; font-size: 2.2rem; margin-bottom: 12px; box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);">
@@ -2956,7 +2960,7 @@ function handlePaymentSuccess(order) {
               <i class="fa-solid fa-crown" style="color: #fef08a !important;"></i>
             </button>
 
-            <a href="/download-config?u=${encodeURIComponent(cleanUser)}" class="vip-dl-btn btn-vip-gold" style="background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important; color: #ffffff !important; text-decoration: none;">
+            <a href="${dnsDownloadHref}" class="vip-dl-btn btn-vip-gold" style="background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important; color: #ffffff !important; text-decoration: none;">
               <span style="display: flex; align-items: center; gap: 10px; color: #ffffff !important;">
                 <i class="fa-brands fa-apple" style="font-size: 1.35rem; color: #ffffff !important;"></i>
                 <span style="color: #ffffff !important; font-weight: 700;">Tải File DNS Profile: LocketGold_${cleanUser}.mobileconfig</span>
@@ -4697,25 +4701,29 @@ function showHotlikeMaintenanceNotice(message) {
   const notice = document.getElementById("hotLikeMaintenanceNotice");
   const options = document.querySelectorAll('input[name="hotLikeService"]');
   const button = document.getElementById("btnBuyHotlike");
+  const cleanMsg =
+    message && !/autonhanh|postlike|chungsuc|followhot/i.test(message)
+      ? message
+      : "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau.";
   if (notice) {
-    notice.textContent =
-      message || "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp.";
+    notice.textContent = cleanMsg;
     notice.hidden = false;
   }
   options.forEach((option) => {
     option.dataset.maintenance = "true";
-    option.dataset.maintenanceReason = message || "";
+    option.dataset.maintenanceReason = cleanMsg;
     option.disabled = true;
     const label = option.closest(".hotlike-service-option");
     if (label) {
       label.classList.add("is-disabled");
       const availability = label.querySelector(".hotlike-service-availability");
-      if (availability) availability.textContent = "Bảo trì";
+      if (availability) availability.style.display = "none";
       if (!label.querySelector(".hotlike-maintenance-badge")) {
         const badge = document.createElement("span");
         badge.className = "badge-maintenance hotlike-maintenance-badge";
         badge.textContent = "Bảo trì";
-        label.querySelector(".hotlike-service-option-content")?.append(badge);
+        const titleRow = label.querySelector(".hotlike-service-title-row") || label.querySelector(".hotlike-service-option-content");
+        titleRow?.append(badge);
       }
     }
   });
@@ -4735,7 +4743,7 @@ async function createHotlikeOrder() {
   if ((btn && btn.dataset.maintenance === "true") || (selected && selected.dataset.maintenance === "true")) {
     showHotlikeMaintenanceNotice(
       (selected && selected.dataset.maintenanceReason) ||
-        "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì, vui lòng thử lại sau."
+        "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
     );
     return;
   }
@@ -4885,6 +4893,20 @@ function toggleGiftFields(scope) {
         targetInput.removeAttribute("required");
       } else {
         targetInput.setAttribute("required", "required");
+      }
+      const group = targetInput.closest(".form-group");
+      const reqStar = group ? group.querySelector("label .req") : null;
+      if (reqStar) reqStar.style.display = isChecked ? "none" : "";
+    }
+  }
+  if (scope === "locket") {
+    const sumTarget = document.getElementById("locketSummaryTarget");
+    if (sumTarget) {
+      if (isChecked) {
+        sumTarget.textContent = "Người nhận tự nhập (Quà tặng)";
+      } else if (sumTarget.textContent.includes("Quà tặng")) {
+        const val = (document.getElementById("locketUserInput")?.value || "").trim();
+        sumTarget.textContent = val || "Chưa kiểm tra";
       }
     }
   }

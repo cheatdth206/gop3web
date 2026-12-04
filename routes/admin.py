@@ -1184,6 +1184,9 @@ def admin_manual_match_transaction():
 def admin_get_orders():
     service_filter = (request.args.get("service") or "all").strip().lower()
     status_filter = (request.args.get("status") or "all").strip().upper()
+    order_type = (request.args.get("order_type") or "all").strip().lower()
+    if order_type not in ("all", "normal", "gift"):
+        order_type = "all"
     q = (request.args.get("query") or request.args.get("q") or "").strip().lower()
 
     db = models.SessionLocal()
@@ -1204,14 +1207,98 @@ def admin_get_orders():
                 (models.Order.zalo.ilike(like_q)) |
                 (models.Order.username.ilike(like_q)) |
                 (models.Order.code.ilike(like_q)) |
+                (models.Order.uid.ilike(like_q)) |
                 (models.Order.link.ilike(like_q)) |
+                (models.Order.target.ilike(like_q)) |
                 (models.Order.package_name.ilike(like_q))
             )
 
         orders = query.order_by(models.Order.created_at.desc()).limit(500).all()
-        out = [_json_safe(o.to_dict()) for o in orders]
+        order_ids = [o.order_id for o in orders if o.order_id]
+        gift_map = {}
+        if order_ids:
+            gift_rows = db.query(models.GiftLink).filter(models.GiftLink.order_code.in_(order_ids)).all()
+            for g in gift_rows:
+                gift_map[g.order_code] = g
 
-        res = jsonify({"ok": True, "success": True, "orders": out, "count": len(out)})
+        paid_statuses = ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")
+        gift_synced = False
+        all_items = []
+        normal_items = []
+        gift_items = []
+
+        for o in orders:
+            g = gift_map.get(o.order_id)
+            has_gift_pending = any(
+                str(getattr(o, attr, "") or "").strip().upper() == "GIFT_PENDING"
+                for attr in ("target", "username", "uid", "code", "link")
+            )
+            has_gift_flag = bool(o.get_extra("is_gift")) if hasattr(o, "get_extra") else False
+            has_gift_ready = str(o.partner_status or "").strip().upper() == "GIFT_READY"
+            is_gift = bool(g is not None or has_gift_pending or has_gift_flag or has_gift_ready)
+
+            if g is not None and str(g.claim_status or "").upper() == "WAITING_PAYMENT":
+                if o.paid_at is not None or str(o.status or "").strip().upper() in paid_statuses:
+                    g.claim_status = "READY"
+                    gift_synced = True
+
+            d = _json_safe(o.to_dict())
+            d["is_gift"] = is_gift
+            if is_gift:
+                claim_st = str(g.claim_status or "WAITING_PAYMENT").upper() if g else (
+                    "READY" if (o.paid_at is not None or str(o.status or "").strip().upper() in paid_statuses) else "WAITING_PAYMENT"
+                )
+                d["gift_token"] = g.gift_token if g else None
+                d["claim_status"] = claim_st
+                d["sender_name"] = (
+                    (g.sender_name if g and g.sender_name else "")
+                    or (str(o.get_extra("sender_name") or "") if hasattr(o, "get_extra") else "")
+                )
+                d["wish_message"] = (
+                    (g.wish_message if g and g.wish_message else "")
+                    or (str(o.get_extra("wish_message") or "") if hasattr(o, "get_extra") else "")
+                )
+                d["claimed_target"] = g.claimed_target if g else None
+            else:
+                d["gift_token"] = None
+                d["claim_status"] = None
+                d["sender_name"] = ""
+                d["wish_message"] = ""
+                d["claimed_target"] = None
+
+            all_items.append(d)
+            if is_gift:
+                gift_items.append(d)
+            else:
+                normal_items.append(d)
+
+        if gift_synced:
+            try:
+                db.commit()
+            except Exception:
+                db.rollback()
+
+        if order_type == "normal":
+            out = normal_items
+        elif order_type == "gift":
+            out = gift_items
+        else:
+            out = all_items
+
+        counts = {
+            "all": len(all_items),
+            "normal": len(normal_items),
+            "gift": len(gift_items),
+        }
+
+        res = jsonify({
+            "ok": True,
+            "success": True,
+            "orders": out,
+            "count": len(out),
+            "counts": counts,
+            "order_type": order_type,
+        })
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         res.headers["Pragma"] = "no-cache"
         return res
@@ -2069,6 +2156,124 @@ def _parse_strict_int(raw_val):
     raise ValueError("unsupported type")
 
 
+@admin_bp.route("/api/admin/partner-topup", methods=["GET", "POST"])
+@admin_required
+def admin_partner_topup():
+    cfg = _load_admin_cfg()
+    defaults = {
+        "autonhanh": {
+            "bank_bin": "",
+            "account_no": "",
+            "account_name": "",
+            "transfer_memo": "",
+            "topup_amount_vnd": 100000,
+            "qr_image_url": "",
+        },
+        "tangtim": {
+            "bank_bin": "",
+            "account_no": "",
+            "account_name": "",
+            "transfer_memo": "",
+            "topup_amount_vnd": 100000,
+            "qr_image_url": "",
+        },
+    }
+    raw_saved = cfg.get("partner_topup") if isinstance(cfg.get("partner_topup"), dict) else {}
+    merged = {}
+    for pkey, pdef in defaults.items():
+        cur = raw_saved.get(pkey) if isinstance(raw_saved.get(pkey), dict) else {}
+        merged[pkey] = {**pdef, **cur}
+
+    if request.method == "GET":
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "partner_topup": merged,
+        })
+
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify({"ok": False, "success": False, "error": "Dữ liệu không hợp lệ."}), 400
+
+    src = payload.get("partner_topup") if isinstance(payload.get("partner_topup"), dict) else payload
+    for pkey in ("autonhanh", "tangtim"):
+        part = src.get(pkey)
+        if isinstance(part, dict):
+            try:
+                amt = int(part.get("topup_amount_vnd") or merged[pkey].get("topup_amount_vnd") or 100000)
+                amt = max(0, amt)
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "success": False, "error": f"Số tiền nạp gợi ý ({pkey}) không hợp lệ."}), 400
+            merged[pkey] = {
+                "bank_bin": str(part.get("bank_bin") if "bank_bin" in part else merged[pkey].get("bank_bin") or "").strip()[:32],
+                "account_no": str(part.get("account_no") if "account_no" in part else merged[pkey].get("account_no") or "").strip()[:64],
+                "account_name": str(part.get("account_name") if "account_name" in part else merged[pkey].get("account_name") or "").strip()[:120],
+                "transfer_memo": str(part.get("transfer_memo") if "transfer_memo" in part else merged[pkey].get("transfer_memo") or "").strip()[:160],
+                "topup_amount_vnd": amt,
+                "qr_image_url": str(part.get("qr_image_url") if "qr_image_url" in part else merged[pkey].get("qr_image_url") or "").strip()[:512],
+            }
+
+    cfg["partner_topup"] = merged
+    _save_admin_cfg(cfg)
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "msg": "Đã lưu cấu hình QR nạp tiền web mẹ thành công!",
+        "partner_topup": merged,
+    })
+
+
+@admin_bp.route("/api/admin/partner-topup/test-qr", methods=["POST"])
+@admin_required
+def admin_partner_topup_test_qr():
+    payload = request.get_json(silent=True) or {}
+    partner = str(payload.get("partner") or "autonhanh").strip().lower()
+    if partner not in ("autonhanh", "tangtim"):
+        partner = "autonhanh"
+
+    cfg = _load_admin_cfg()
+    all_topup = cfg.get("partner_topup") if isinstance(cfg.get("partner_topup"), dict) else {}
+    partner_cfg = dict(all_topup.get(partner) or {})
+    # Allow testing unsaved form inputs if provided in request
+    for fld in ("bank_bin", "account_no", "account_name", "transfer_memo", "qr_image_url"):
+        if fld in payload and payload.get(fld) is not None:
+            partner_cfg[fld] = str(payload.get(fld) or "").strip()
+    if "topup_amount_vnd" in payload and payload.get("topup_amount_vnd") is not None:
+        try:
+            partner_cfg["topup_amount_vnd"] = max(0, int(payload.get("topup_amount_vnd")))
+        except (TypeError, ValueError):
+            pass
+
+    hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+    threshold = int(hl_cfg.get("balance_alert_threshold") or cfg.get("min_mother_balance") or 2000)
+    an_bal = (cfg.get("autonhanh") or {}).get("last_balance")
+    tt_bal = (cfg.get("tangtim") or {}).get("last_balance_vnd")
+    bal = an_bal if partner == "autonhanh" else tt_bal
+
+    from services.telegram_bot import send_low_balance_alert_with_qr
+    res = send_low_balance_alert_with_qr(
+        partner=partner,
+        balance=bal,
+        threshold=threshold,
+        reason="Gửi thử cảnh báo kèm ảnh QR nạp tiền từ Admin Settings",
+        force=True,
+        partner_cfg=partner_cfg,
+    )
+    ok = bool(res.get("ok"))
+    status_code = 200 if ok else 400
+    return jsonify({
+        "ok": ok,
+        "success": ok,
+        "method": res.get("method"),
+        "qr_url": res.get("qr_url"),
+        "msg": (
+            f"Đã gửi thử cảnh báo QR nạp ({partner}) về Telegram qua {res.get('method')}!"
+            if ok
+            else f"Không thể gửi Telegram: {res.get('detail') or 'Kiểm tra TELEGRAM_BOT_TOKEN & Chat ID'}"
+        ),
+    }), status_code
+
+
 @admin_bp.route("/api/admin/vip-tiers", methods=["GET", "POST"])
 @admin_required
 def admin_vip_tiers():
@@ -2078,17 +2283,25 @@ def admin_vip_tiers():
         tiers = cfg.get("vip_tiers")
         if not isinstance(tiers, list) or not tiers:
             tiers = list(models.DEFAULT_VIP_TIERS)
+        sorted_tiers = sorted(tiers, key=lambda t: int(t.get("min_spent", 0)))
+        vip_enabled = cfg.get("vip_enabled", True) is not False
         return jsonify({
             "ok": True,
             "success": True,
-            "vip_tiers": tiers,
-            "tiers": tiers,
+            "vip_enabled": vip_enabled,
+            "vip_tiers": sorted_tiers,
+            "tiers": sorted_tiers,
         })
 
     payload = request.get_json(silent=True)
+    vip_enabled = cfg.get("vip_enabled", True) is not False
     if isinstance(payload, list):
         raw_tiers = payload
     elif isinstance(payload, dict):
+        if "vip_enabled" in payload:
+            vip_enabled = bool(payload.get("vip_enabled"))
+        elif "enabled" in payload:
+            vip_enabled = bool(payload.get("enabled"))
         raw_tiers = payload.get("vip_tiers") if "vip_tiers" in payload else payload.get("tiers")
     else:
         raw_tiers = None
@@ -2123,14 +2336,14 @@ def admin_vip_tiers():
             }), 400
         try:
             discount_pct = _parse_strict_int(item.get("discount_pct"))
-            if discount_pct < 0 or discount_pct > 100:
+            if discount_pct < 0 or discount_pct > 50:
                 raise ValueError("discount_pct out of range")
         except (TypeError, ValueError):
             return jsonify({
                 "ok": False,
                 "success": False,
-                "error": f"Phần trăm giảm giá ở mục #{idx + 1} phải là số nguyên trong [0, 100].",
-                "msg": f"Phần trăm giảm giá ở mục #{idx + 1} phải là số nguyên trong [0, 100].",
+                "error": f"Phần trăm giảm giá ở mục #{idx + 1} phải là số nguyên trong [0, 50].",
+                "msg": f"Phần trăm giảm giá ở mục #{idx + 1} phải là số nguyên trong [0, 50].",
             }), 400
 
         name = str(item.get("name") or "").strip()
@@ -2152,7 +2365,8 @@ def admin_vip_tiers():
             "badge_color": str(item.get("badge_color") or default_color).strip() or default_color,
         })
 
-    cleaned.sort(key=lambda t: t["min_spent"], reverse=True)
+    cleaned.sort(key=lambda t: t["min_spent"])
+    cfg["vip_enabled"] = vip_enabled
     cfg["vip_tiers"] = cleaned
     _save_admin_cfg(cfg)
 
@@ -2160,6 +2374,7 @@ def admin_vip_tiers():
         "ok": True,
         "success": True,
         "msg": "Đã lưu cấu hình hạng VIP thành công!",
+        "vip_enabled": vip_enabled,
         "vip_tiers": cleaned,
         "tiers": cleaned,
     })

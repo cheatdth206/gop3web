@@ -679,8 +679,9 @@ label {
 
 /* Order Summary Box */
 .order-summary-box {
-  background: #f8fafc;
-  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
   border-radius: var(--radius-md);
   padding: 18px;
   margin: 20px 0;
@@ -690,27 +691,46 @@ label {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   font-size: 0.9rem;
   color: var(--text-muted);
   margin-bottom: 8px;
 }
 
 .summary-row strong {
-  color: var(--text-main);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .summary-row.total-row {
-  border-top: 1px dashed #cbd5e1;
+  border-top: 1px solid var(--border);
   padding-top: 10px;
   margin-top: 10px;
   font-size: 1.05rem;
-  color: var(--text-main);
-  font-weight: 800;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.summary-row.total-row span {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .summary-row.total-row strong {
-  color: var(--blue-primary);
+  color: #2563eb;
   font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .summary-row.total-row strong {
+  color: #60a5fa;
+}
+
+.order-summary-box hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 10px 0;
 }
 
 /* =======================================================
@@ -4465,4 +4485,180 @@ body {
   .site-footer {
     padding-bottom: 92px;
   }
+}
+
+/* =======================================================
+   PART 4: DARK MODE SUMMARY BOX, ANTI-OVERFLOW 2-COL GRID & UI POLISH
+   ======================================================= */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  overflow-x: clip !important;
+}
+
+.container,
+.main-content.container {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.order-grid,
+.hotlike-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  width: 100%;
+}
+
+.order-grid > *,
+.hotlike-layout > *,
+.order-form-card,
+.info-card,
+.hotlike-order-card,
+.hotlike-info-column,
+.hotlike-info-card,
+.order-info-column {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 960px) {
+  .order-grid,
+  .hotlike-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Force Dark/Light semantic tokens across ALL 5 Summary Boxes */
+.order-summary-box,
+.hotlike-summary {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text) !important;
+}
+
+.order-summary-box .summary-row,
+.order-summary-box .summary-row > span {
+  color: var(--text-muted);
+}
+
+.order-summary-box .summary-row strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.order-summary-box .summary-row.total-row {
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.order-summary-box .summary-row.total-row > span {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.order-summary-box .summary-row.total-row strong,
+.order-summary-box .summary-row.total-row .text-gold {
+  color: #2563eb !important;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .order-summary-box .summary-row.total-row strong,
+[data-theme="dark"] .order-summary-box .summary-row.total-row .text-gold {
+  color: #60a5fa !important;
+}
+
+/* Inline UID + Check UID button row */
+.hotlike-uid-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  width: 100%;
+}
+
+.hotlike-uid-row .form-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hotlike-uid-row .btn-hotlike-secondary,
+#btnCheckHotUid.btn-hotlike-secondary {
+  width: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 44px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-md);
+  background: rgba(59, 130, 246, 0.14);
+  color: #2563eb;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  font-weight: 700;
+}
+
+[data-theme="dark"] .hotlike-uid-row .btn-hotlike-secondary,
+[data-theme="dark"] #btnCheckHotUid.btn-hotlike-secondary {
+  background: rgba(59, 130, 246, 0.14);
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+}
+
+.hotlike-uid-row .btn-hotlike-secondary:hover,
+#btnCheckHotUid.btn-hotlike-secondary:hover {
+  background: rgba(59, 130, 246, 0.22);
+}
+
+/* Hotlike service title + single inline maintenance badge */
+.hotlike-service-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Dark Mode semantic contrast (errors #f87171, warnings #fbbf24) */
+[data-theme="dark"] .req,
+[data-theme="dark"] .hotlike-maintenance-notice,
+[data-theme="dark"] #mxhPublicWarning {
+  color: #f87171 !important;
+}
+
+[data-theme="dark"] .badge-maintenance,
+[data-theme="dark"] .text-warning {
+  color: #fbbf24;
+}
+
+/* Brand blue CTA alignment (height 46px, nowrap) */
+#btnBuyHotlike.btn-primary-gradient,
+.btn-primary-gradient.hotlike-buy-button {
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%) !important;
+  height: 46px;
+  min-height: 46px;
+  white-space: nowrap;
+}
+
+.dth-order-action-row > .btn-primary-gradient,
+.dth-order-action-row > .dth-btn-cart-add {
+  height: 46px;
+  min-height: 46px;
+  white-space: nowrap;
+}
+
+.dth-gift-toggle input[type="checkbox"] {
+  accent-color: var(--accent);
 }

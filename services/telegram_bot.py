@@ -6,12 +6,16 @@ import logging
 import re
 import threading
 import time
+import urllib.parse
 import requests
 from config_manager import config_manager
 from utils import format_currency_vnd
 
 _bot_username_cache = {"token": "", "username": "", "expires_at": 0.0}
 _bot_username_lock = threading.Lock()
+_LOW_BALANCE_QR_COOLDOWN = 1800
+_low_balance_qr_last_sent = {}
+_low_balance_qr_lock = threading.Lock()
 _logger = logging.getLogger(__name__)
 _ORDER_CODE = r"(?:CART|MXH|HL|LK|CS|TT|PR)[A-Z0-9-]{4,20}"
 _ANY_ORDER_CODE = r"[A-Z0-9-]{4,32}"
@@ -22,6 +26,19 @@ _TELEGRAM_TRACKING_HELP = (
     "Chào bạn! Hãy gửi trực tiếp mã đơn hàng "
     "(VD: HL..., LK..., CS...) vào đây để bot tự động theo dõi và báo tiến độ cho bạn."
 )
+_STATUS_LABELS = {
+    "PENDING": "Chờ thanh toán",
+    "WAITING_PAYMENT": "Chờ thanh toán",
+    "PARTIAL_PAID": "Thanh toán một phần",
+    "PAID": "Đã thanh toán",
+    "PROCESSING": "Đang xử lý",
+    "COMPLETED": "Hoàn thành",
+    "DONE": "Hoàn thành",
+    "SUCCESS": "Hoàn thành",
+    "FAILED": "Lỗi — chờ Admin xử lý",
+    "EXPIRED": "Đã hết hạn",
+    "CANCELLED": "Đã hủy",
+}
 _SERVICE_LABELS = {
     "hotlike": "Tăng Hot",
     "locket": "Locket Gold",
@@ -210,7 +227,9 @@ def handle_telegram_start(conn=None, chat_id: str = "", text: str = "") -> str:
     for order in tracked_orders:
         order_id = html.escape(str(order["order_id"]))
         service_name = _SERVICE_LABELS.get(order["service_type"], "Dịch vụ")
-        status = html.escape(str(order["status"] or "Không xác định"))
+        raw_status = str(order["status"] or "").strip().upper()
+        status_label = _STATUS_LABELS.get(raw_status)
+        status = html.escape(f"{status_label} ({raw_status})" if status_label else (raw_status or "Không xác định"))
         detail = (
             f"• <b>#{order_id}</b> — {service_name} — Trạng thái: {status}"
         )
@@ -472,3 +491,173 @@ def format_daily_digest(summary: dict, mother_balance: str) -> str:
         f"• Số dư web mẹ: <b>{bal_str}</b>\n"
         f"━━━━━━━━━━━━━━━━━━"
     )
+
+
+def build_partner_topup_qr(partner_cfg: dict = None, suggested_amount: int = None, scraped_qr_url: str = "") -> str | None:
+    """
+    Tạo URL ảnh QR nạp tiền web mẹ:
+    1. Ưu tiên ảnh QR trực tiếp lấy từ trang nạp Xu hoặc cấu hình qr_image_url.
+    2. Fallback sinh ảnh VietQR chuẩn từ bank_bin + account_no + account_name + transfer_memo.
+    """
+    cfg = partner_cfg if isinstance(partner_cfg, dict) else {}
+    direct_url = str(scraped_qr_url or cfg.get("qr_image_url") or "").strip()
+    if direct_url.startswith(("http://", "https://")):
+        return direct_url
+
+    bank_bin = re.sub(r"[^A-Za-z0-9]", "", str(cfg.get("bank_bin") or "").strip())
+    account_no = re.sub(r"[^A-Za-z0-9]", "", str(cfg.get("account_no") or "").strip())
+    if not bank_bin or not account_no:
+        return None
+
+    try:
+        amount_val = int(suggested_amount if suggested_amount is not None else (cfg.get("topup_amount_vnd") or 100000))
+    except (TypeError, ValueError):
+        amount_val = 100000
+    amount_val = max(0, amount_val)
+
+    memo = str(cfg.get("transfer_memo") or "").strip()
+    account_name = str(cfg.get("account_name") or "").strip()
+
+    params = {}
+    if amount_val > 0:
+        params["amount"] = str(amount_val)
+    if memo:
+        params["addInfo"] = memo
+    if account_name:
+        params["accountName"] = account_name
+
+    qs = urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
+    base_url = f"https://img.vietqr.io/image/{bank_bin}-{account_no}-compact2.png"
+    return f"{base_url}?{qs}" if qs else base_url
+
+
+def send_telegram_photo(photo_url: str, caption: str, chat_id=None, timeout=8):
+    """Gửi ảnh kèm caption HTML qua Telegram Bot API sendPhoto."""
+    bot_token, default_chat_id = get_telegram_config()
+    admin_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
+    target_chat = chat_id or admin_id or default_chat_id
+    if not bot_token or not target_chat:
+        return False, "Thiếu TELEGRAM_BOT_TOKEN hoặc TELEGRAM_ADMIN_CHAT_ID"
+
+    url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
+    payload = {
+        "chat_id": target_chat,
+        "photo": photo_url,
+        "caption": caption,
+        "parse_mode": "HTML",
+    }
+    try:
+        r = requests.post(url, json=payload, timeout=timeout)
+        data = r.json() if r.status_code == 200 else {}
+        return bool(data.get("ok", False)), str(data.get("description") or r.text)
+    except Exception as exc:
+        return False, str(exc)
+
+
+def send_low_balance_alert_with_qr(
+    partner: str = "autonhanh",
+    balance=None,
+    threshold=None,
+    suggested_amount: int = None,
+    reason: str = "",
+    force: bool = False,
+    partner_cfg: dict = None,
+    scraped_qr_url: str = "",
+    send_msg_fn=None,
+) -> dict:
+    """
+    Gửi cảnh báo số dư web mẹ thấp về Telegram Admin kèm ảnh QR nạp (sendPhoto).
+    Fallback sang sendMessage nếu chưa cấu hình thông tin QR nạp. Giữ cooldown 30 phút.
+    """
+    pkey = str(partner or "autonhanh").strip().lower() or "autonhanh"
+    now_mono = time.monotonic()
+    with _low_balance_qr_lock:
+        last_ts = _low_balance_qr_last_sent.get(pkey, 0.0)
+        if not force and last_ts > 0.0 and (now_mono - last_ts) < _LOW_BALANCE_QR_COOLDOWN:
+            return {
+                "ok": True,
+                "skipped_cooldown": True,
+                "method": "cooldown",
+                "qr_url": None,
+                "detail": "Đang trong thời gian cooldown 30 phút.",
+            }
+        _low_balance_qr_last_sent[pkey] = now_mono
+
+    cfg = {}
+    try:
+        cfg = config_manager.load_config() or {}
+    except Exception:
+        cfg = {}
+
+    if partner_cfg is None:
+        all_topup = cfg.get("partner_topup") if isinstance(cfg.get("partner_topup"), dict) else {}
+        partner_cfg = all_topup.get(pkey) if isinstance(all_topup.get(pkey), dict) else {}
+
+    try:
+        amount_vnd = int(
+            suggested_amount
+            if suggested_amount is not None
+            else (partner_cfg.get("topup_amount_vnd") or 100000)
+        )
+    except (TypeError, ValueError):
+        amount_vnd = 100000
+
+    partner_title = "AutoNhanh" if pkey == "autonhanh" else ("TangTim" if pkey == "tangtim" else pkey.upper())
+    unit_label = "Xu" if pkey == "autonhanh" else "VNĐ"
+    bal_display = f"{int(balance):,} {unit_label}" if balance is not None else "Chưa xác định"
+    thresh_display = f"{int(threshold):,} {unit_label}" if threshold is not None else "N/A"
+    memo = str(partner_cfg.get("transfer_memo") or "").strip()
+    bank_bin = str(partner_cfg.get("bank_bin") or "").strip()
+    acc_no = str(partner_cfg.get("account_no") or "").strip()
+    acc_name = str(partner_cfg.get("account_name") or "").strip()
+
+    lines = [
+        f"🚨 <b>[CẢNH BÁO SỐ DƯ WEB MẸ THẤP - {html.escape(partner_title)}]</b>",
+        f"• Số dư hiện tại: <b>{html.escape(bal_display)}</b>",
+        f"• Ngưỡng cảnh báo: <b>{html.escape(thresh_display)}</b>",
+        f"• Gợi ý nạp nhanh: <b>{format_currency_vnd(amount_vnd)}</b>",
+    ]
+    if reason:
+        lines.append(f"• Lý do: <i>{html.escape(str(reason))}</i>")
+    if acc_no:
+        lines.append(f"• STK nạp: <code>{html.escape(acc_no)}</code>" + (f" (BIN: {html.escape(bank_bin)})" if bank_bin else ""))
+    if acc_name:
+        lines.append(f"• Chủ TK: <b>{html.escape(acc_name)}</b>")
+    if memo:
+        lines.append(f"• Nội dung CK: <code>{html.escape(memo)}</code>")
+    lines.append("👉 Quét mã QR hoặc chuyển khoản để không gián đoạn đơn tự động!")
+
+    caption = "\n".join(lines)
+    qr_url = build_partner_topup_qr(partner_cfg, suggested_amount=amount_vnd, scraped_qr_url=scraped_qr_url)
+    admin_chat = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip() or None
+
+    msg_sender = send_msg_fn if callable(send_msg_fn) else send_telegram_msg
+    if qr_url:
+        ok, detail = send_telegram_photo(qr_url, caption, chat_id=admin_chat)
+        if ok:
+            return {
+                "ok": True,
+                "skipped_cooldown": False,
+                "method": "sendPhoto",
+                "qr_url": qr_url,
+                "detail": detail,
+            }
+        # Fallback to sendMessage if sendPhoto failed
+        ok_msg, msg_detail = msg_sender(caption + f"\n🔗 QR nạp: {html.escape(qr_url)}", chat_id=admin_chat)
+        return {
+            "ok": bool(ok_msg),
+            "skipped_cooldown": False,
+            "method": "sendMessage",
+            "qr_url": qr_url,
+            "detail": msg_detail or detail,
+        }
+
+    fallback_text = caption + "\nℹ️ <i>Chưa cấu hình QR nạp web mẹ trong Admin → Cài đặt hệ thống.</i>"
+    ok_msg, msg_detail = msg_sender(fallback_text, chat_id=admin_chat)
+    return {
+        "ok": bool(ok_msg),
+        "skipped_cooldown": False,
+        "method": "sendMessage",
+        "qr_url": None,
+        "detail": msg_detail,
+    }

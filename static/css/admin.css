@@ -2654,3 +2654,308 @@ textarea,
     height: 20px;
   }
 }
+
+/* ==========================================================================
+   ADMIN POLISH: NO PURPLE LINKS, SETTINGS 1120PX, VIP ROWS, GIFT TABS, NOWRAP
+   ========================================================================== */
+a,
+a:visited,
+.admin-sidebar a,
+.admin-sidebar a:visited,
+.breakdown-box,
+.breakdown-box:visited,
+.breakdown-card,
+.breakdown-card:visited {
+  text-decoration: none;
+  color: inherit;
+}
+
+.col-nowrap {
+  white-space: nowrap;
+}
+
+.filter-pill,
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--admin-card-border);
+  background: var(--admin-surface);
+  color: var(--admin-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.filter-pill:hover,
+.status-pill:hover {
+  border-color: var(--admin-primary);
+  color: var(--admin-text);
+}
+
+.filter-pill.active,
+.status-pill.active {
+  background: var(--admin-primary);
+  border-color: var(--admin-primary);
+  color: var(--admin-on-primary);
+}
+
+/* Order Type Tabs (Tất cả / Đơn thường / Đơn gửi quà) */
+.order-type-tabs {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-card-border);
+}
+
+.order-type-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--admin-text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.order-type-tab:hover {
+  color: var(--admin-text);
+  background: var(--admin-hover-bg);
+}
+
+.order-type-tab.active {
+  background: var(--admin-primary);
+  color: var(--admin-on-primary);
+  border-color: transparent;
+}
+
+.order-type-tab .tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--admin-card);
+  color: var(--admin-text-secondary);
+  border: 1px solid var(--admin-card-border);
+}
+
+.order-type-tab.active .tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+/* Gift Order Badges & Meta */
+.gift-meta-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.gift-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.gift-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--status-refunded-bg);
+  color: var(--status-refunded);
+  border: 1px solid var(--status-refunded-border);
+  white-space: nowrap;
+}
+
+.gift-claim-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.gift-claim-pill.gift-waiting {
+  background: var(--status-pending-bg);
+  color: var(--status-pending);
+  border: 1px solid var(--status-pending-border);
+}
+
+.gift-claim-pill.gift-ready {
+  background: var(--status-completed-bg);
+  color: var(--status-completed);
+  border: 1px solid var(--status-completed-border);
+}
+
+.gift-claim-pill.gift-claimed {
+  background: var(--status-processing-bg);
+  color: var(--status-processing);
+  border: 1px solid var(--status-processing-border);
+}
+
+/* Settings Layout Constraints (max-width 1120px, 2-col grids, natural Save buttons) */
+#panel-settings {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+#panel-settings .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+#panel-settings .form-actions .btn-admin-primary,
+#panel-settings .form-actions .btn-admin-action,
+#panel-settings .form-actions .btn-admin-secondary {
+  width: auto;
+  min-width: 160px;
+}
+
+.settings-two-col-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.services-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.popup-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.popup-settings-grid .admin-input,
+.popup-settings-grid textarea {
+  width: 100%;
+}
+
+.announcement-preview-box {
+  border: 1.5px solid var(--admin-card-border);
+  border-radius: 16px;
+  padding: 20px;
+  background: var(--admin-bg);
+  box-shadow: var(--admin-card-shadow);
+  text-align: center;
+  margin-top: 12px;
+}
+
+/* VIP Tiers 3-column aligned rows */
+.vip-tiers-header,
+.vip-tier-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 0.85fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.vip-tiers-header {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--admin-muted);
+  padding: 0 2px 6px;
+}
+
+.vip-tier-row {
+  margin-bottom: 10px;
+}
+
+.vip-tier-row .admin-input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Password Eye Toggle */
+.password-toggle-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.password-toggle-wrap .admin-input {
+  width: 100%;
+  padding-right: 40px;
+}
+
+.btn-toggle-pw {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--admin-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-toggle-pw:hover {
+  color: var(--admin-text);
+  background: var(--admin-hover-bg);
+}
+
+@media (max-width: 900px) {
+  .settings-two-col-grid,
+  .services-toggle-grid,
+  .popup-settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vip-tiers-header {
+    display: none;
+  }
+
+  .vip-tier-row {
+    grid-template-columns: 1fr;
+    padding: 10px;
+    border: 1px solid var(--admin-card-border);
+    border-radius: 10px;
+  }
+}

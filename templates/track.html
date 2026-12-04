@@ -481,6 +481,12 @@
         <span class="detail-label">Gói dịch vụ:</span>
         <span class="detail-value text-cyan">{{ order.package_name }}</span>
       </div>
+      {% if order.service_type == 'hotlike' and order.uid %}
+      <div class="detail-row">
+        <span class="detail-label">Mã Liên Quân:</span>
+        <span class="detail-value font-mono">{{ order.uid }}</span>
+      </div>
+      {% endif %}
       {% if order.quantity and order.quantity > 0 %}
       <div class="detail-row">
         <span class="detail-label">Số lượng đăng ký:</span>
@@ -498,6 +504,26 @@
       </div>
       {% endif %}
     </div>
+
+    {% if order.show_locket_vip_config %}
+    <div style="margin-top: 16px; padding: 16px; border-radius: 14px; border: 1.5px solid rgba(59,130,246,0.4); background: var(--surface-muted); text-align: left;">
+      <div style="font-weight: 800; font-size: 0.92rem; color: var(--blue); margin-bottom: 10px;">
+        <i class="fa-solid fa-crown" style="color: #f59e0b;"></i> CẤU HÌNH & MODULE SHADOWROCKET GIỮ GOLD VIP (iOS)
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        {% if order.shadowrocket_install_url %}
+        <a href="{{ order.shadowrocket_install_url }}" class="btn-action btn-primary" style="justify-content:center;">
+          <i class="fa-solid fa-bolt"></i> Cài Module Shadowrocket (1-Chạm)
+        </a>
+        {% endif %}
+        {% if order.dns_link %}
+        <a href="{{ order.dns_link }}" class="btn-action btn-secondary" style="justify-content:center;">
+          <i class="fa-brands fa-apple"></i> Tải File DNS Profile (.mobileconfig)
+        </a>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
 
     <div class="action-group">
       <button type="button" class="btn-action btn-secondary" onclick="copyShareLink()">
@@ -585,6 +611,16 @@
         if (emptyBox) emptyBox.style.display = "none";
         target.innerHTML = orders.map(o => {
           const code = o.order_code || o.order_id;
+          const isHotlike = o.service_type === "hotlike";
+          const targetLabel = isHotlike ? "Mã Liên Quân" : "Mục tiêu";
+          const targetVal = isHotlike ? (o.code || o.uid || o.target_masked || "") : (o.target_masked || "");
+          const vipBlock = o.show_locket_vip_config === true ? `
+            <div style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(59,130,246,0.35);background:rgba(37,99,235,0.08);display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <strong style="font-size:0.82rem;color:var(--blue);"><i class="fa-solid fa-crown" style="color:#f59e0b;"></i> Cấu hình Giữ Gold VIP:</strong>
+              ${o.shadowrocket_install_url ? `<a href="${o.shadowrocket_install_url}" style="font-size:0.8rem;font-weight:700;color:var(--blue);text-decoration:none;">Cài Shadowrocket</a>` : ""}
+              ${(o.signed_config_url || o.dns_link) ? `<a href="${o.signed_config_url || o.dns_link}" style="font-size:0.8rem;font-weight:700;color:var(--blue);text-decoration:none;">Tải File DNS</a>` : ""}
+            </div>
+          ` : "";
           return `
             <div style="margin-bottom:12px;padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-muted);text-align:left;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
@@ -592,8 +628,9 @@
                 <span style="font-size:0.78rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(37,99,235,0.14);color:var(--blue);">${o.status_text || o.status}</span>
               </div>
               <div style="font-size:0.84rem;color:var(--text-muted);">
-                ${o.target_masked ? `Mục tiêu: <strong>${o.target_masked}</strong> • ` : ''}Số lượng: <strong>${o.quantity || 0}</strong> • Tạo lúc: ${o.created_at || '-'}
+                ${targetVal ? `${targetLabel}: <strong>${targetVal}</strong> • ` : ''}Số lượng: <strong>${o.quantity || 0}</strong> • Tạo lúc: ${o.created_at || '-'}
               </div>
+              ${vipBlock}
               ${!o.is_summary ? `<div style="margin-top:8px;"><a href="/track/${encodeURIComponent(code)}" style="font-size:0.84rem;font-weight:700;color:var(--blue);text-decoration:none;">Xem chi tiết đơn &rarr;</a></div>` : `<div style="margin-top:6px;font-size:0.8rem;color:var(--text-muted);">${o.note || ''}</div>`}
             </div>
           `;

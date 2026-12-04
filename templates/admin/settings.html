@@ -42,7 +42,10 @@
       <div class="form-row">
         <div class="form-col">
           <label for="thueapiToken">Token ThueAPIBank:</label>
-          <input type="text" id="thueapiToken" class="admin-input" placeholder="Nhập token ThueAPIBank...">
+          <div class="password-toggle-wrap">
+            <input type="password" id="thueapiToken" class="admin-input" placeholder="Nhập token ThueAPIBank..." autocomplete="off">
+            <button type="button" class="btn-toggle-pw" data-target="thueapiToken" aria-label="Hiện/Ẩn Token"><i class="fa-regular fa-eye"></i></button>
+          </div>
         </div>
         <div class="form-col">
           <label for="thueapiPhone">Số Điện Thoại ZaloPay:</label>
@@ -58,12 +61,12 @@
     </form>
   </div>
 
-  <!-- 2. Ngưỡng Số Dư Web Mẹ -->
+  <!-- 2. Ngưỡng Số Dư Web Mẹ & QR Nạp Telegram -->
   <div class="admin-card section-gap-top">
     <div class="card-header flex-between">
       <div>
-        <h3><i class="fa-solid fa-wallet text-gold"></i> Ngưỡng Cảnh Báo Số Dư Web Mẹ (AutoNhanh)</h3>
-        <p class="card-subtitle">Tự động cảnh báo qua Telegram khi số dư xu AutoNhanh xuống dưới ngưỡng thiết lập.</p>
+        <h3><i class="fa-solid fa-wallet text-gold"></i> Ngưỡng Cảnh Báo Số Dư Web Mẹ &amp; QR Nạp Telegram</h3>
+        <p class="card-subtitle">Tự động gửi ảnh QR nạp tiền về Telegram Admin khi số dư xuống dưới ngưỡng hoặc thiếu Xu.</p>
       </div>
     </div>
 
@@ -76,6 +79,56 @@
         <div class="form-col form-col-end">
           <button type="button" class="btn-admin-action" id="btnRefreshMotherBalance">
             <i class="fa-solid fa-arrows-rotate"></i> Lưu Ngưỡng &amp; Kiểm Tra Số Dư
+          </button>
+        </div>
+      </div>
+
+      <div class="admin-subcard section-gap-top">
+        <div class="flex-between" style="margin-bottom:12px;">
+          <h4><i class="fa-solid fa-qrcode text-cyan"></i> Cấu Hình Ảnh QR Nạp Tiền Web Mẹ</h4>
+          <select id="topupPartnerSelect" class="admin-select" style="width:auto;min-width:170px;" aria-label="Chọn đối tác nạp tiền">
+            <option value="autonhanh">AutoNhanh (Xu)</option>
+            <option value="tangtim">TangTim (MXH)</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-col">
+            <label for="topupBankBin">Mã Ngân Hàng (BIN VietQR):</label>
+            <input type="text" id="topupBankBin" class="admin-input" placeholder="VD: 970422 (MB), 970436 (VCB)...">
+          </div>
+          <div class="form-col">
+            <label for="topupAccountNo">Số Tài Khoản Nạp:</label>
+            <input type="text" id="topupAccountNo" class="admin-input" placeholder="Nhập STK nạp của web mẹ...">
+          </div>
+          <div class="form-col">
+            <label for="topupAccountName">Tên Chủ Tài Khoản:</label>
+            <input type="text" id="topupAccountName" class="admin-input" placeholder="VD: NGUYEN VAN A">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-col">
+            <label for="topupTransferMemo">Nội Dung Chuyển Khoản (Memo):</label>
+            <input type="text" id="topupTransferMemo" class="admin-input" placeholder="VD: napxu dth206">
+          </div>
+          <div class="form-col">
+            <label for="topupAmountVnd">Số Tiền Gợi Ý Nạp (VNĐ):</label>
+            <input type="number" id="topupAmountVnd" class="admin-input" min="0" step="10000" value="100000">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="topupQrImageUrl">Link Ảnh QR Trực Tiếp (Tùy chọn — ưu tiên hơn VietQR nếu nhập):</label>
+          <input type="url" id="topupQrImageUrl" class="admin-input" placeholder="https://...">
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn-admin-primary" id="btnSavePartnerTopup">
+            <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình QR Nạp
+          </button>
+          <button type="button" class="btn-admin-action" id="btnTestPartnerTopupQr">
+            <i class="fa-brands fa-telegram text-blue"></i> Gửi thử QR nạp về Telegram
           </button>
         </div>
       </div>
@@ -200,14 +253,32 @@
 
   <!-- 5. Mốc VIP (VIP Tiers) -->
   <div class="admin-card section-gap-top">
-    <div class="card-header">
-      <h3><i class="fa-solid fa-gem text-gold"></i> Cấu Hình Mốc VIP &amp; Chiết Khấu Khách Hàng</h3>
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-gem text-gold"></i> Cấu Hình Mốc VIP &amp; Chiết Khấu Khách Hàng</h3>
+        <p class="card-subtitle">Thiết lập mức chi tiêu tích lũy và tỷ lệ giảm giá tự động (0% - 50%) cho khách hàng thân thiết.</p>
+      </div>
+      <div class="inline-action-row">
+        <strong>Bật VIP:</strong>
+        <label class="switch-toggle" aria-label="Bật hoặc tắt hệ thống chiết khấu VIP">
+          <input type="checkbox" id="vipEnabledToggle" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
     </div>
-    <p class="card-subtitle">Thiết lập mức chi tiêu tích lũy và tỷ lệ giảm giá tự động cho khách hàng thân thiết.</p>
 
     <form id="vipTiersForm" class="admin-form" onsubmit="return false;">
+      <div class="vip-tiers-header">
+        <span>Tên hạng VIP</span>
+        <span>Chi tiêu tối thiểu (VNĐ)</span>
+        <span>% Giảm giá (0-50%)</span>
+        <span>Xóa</span>
+      </div>
       <div id="vipTiersEditor" class="packages-editor-list"></div>
       <div class="form-actions">
+        <button type="button" id="btnAddVipTierRow" class="btn-admin-action">
+          <i class="fa-solid fa-plus"></i> + Thêm mốc VIP
+        </button>
         <button type="submit" id="btnSaveVipTiers" class="btn-admin-primary">
           <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Mốc VIP
         </button>
@@ -269,50 +340,52 @@
     </div>
   </div>
 
-  <!-- 7. Telegram Config -->
-  <div class="admin-card section-gap-top">
-    <div class="card-header">
-      <h3><i class="fa-brands fa-telegram text-blue"></i> Cài Đặt Telegram Bot Thông Báo</h3>
-    </div>
+  <!-- 7 & 8. Telegram Config + Đổi Mật Khẩu Admin (2-col grid) -->
+  <div class="settings-two-col-grid section-gap-top">
+    <div class="admin-card">
+      <div class="card-header">
+        <h3><i class="fa-brands fa-telegram text-blue"></i> Cài Đặt Telegram Bot Thông Báo</h3>
+      </div>
 
-    <form id="telegramConfigForm" class="admin-form" onsubmit="return false;">
-      <div class="form-row">
-        <div class="form-col">
+      <form id="telegramConfigForm" class="admin-form" onsubmit="return false;">
+        <div class="form-group">
           <label>Telegram Bot Token:</label>
           <p class="text-muted">Được đọc duy nhất từ biến môi trường <code>TELEGRAM_BOT_TOKEN</code>.</p>
         </div>
-        <div class="form-col">
+        <div class="form-group">
           <label for="tgChatId">Telegram Chat ID:</label>
-          <input type="text" id="tgChatId" class="admin-input">
+          <input type="text" id="tgChatId" class="admin-input" placeholder="Nhập Chat ID nhận thông báo...">
         </div>
-      </div>
 
-      <div class="form-actions">
-        <button type="submit" id="btnSaveTgConfig" class="btn-admin-primary">
-          <i class="fa-solid fa-floppy-disk"></i> Lưu Telegram
-        </button>
-        <button type="button" class="btn-admin-action" id="btnTestTg">
-          <i class="fa-solid fa-paper-plane"></i> Gửi Tin Nhắn Test
-        </button>
-      </div>
-    </form>
-  </div>
-
-  <!-- 8. Đổi Mật Khẩu Admin -->
-  <div class="admin-card section-gap-top">
-    <div class="card-header">
-      <h3><i class="fa-solid fa-lock text-warning"></i> Đổi Mật Khẩu Quản Trị Viên</h3>
+        <div class="form-actions">
+          <button type="submit" id="btnSaveTgConfig" class="btn-admin-primary">
+            <i class="fa-solid fa-floppy-disk"></i> Lưu Telegram
+          </button>
+          <button type="button" class="btn-admin-action" id="btnTestTg">
+            <i class="fa-solid fa-paper-plane"></i> Gửi Tin Nhắn Test
+          </button>
+        </div>
+      </form>
     </div>
 
-    <div class="admin-form">
-      <div class="form-group">
-        <label for="newAdminPassword">Mật Khẩu Mới:</label>
-        <input type="password" id="newAdminPassword" class="admin-input" placeholder="Nhập mật khẩu mới..." autocomplete="new-password">
+    <div class="admin-card">
+      <div class="card-header">
+        <h3><i class="fa-solid fa-lock text-warning"></i> Đổi Mật Khẩu Quản Trị Viên</h3>
       </div>
-      <div class="form-actions">
-        <button type="button" class="btn-admin-primary" id="btnSaveAdminPassword">
-          <i class="fa-solid fa-shield"></i> Cập Nhật Mật Khẩu
-        </button>
+
+      <div class="admin-form">
+        <div class="form-group">
+          <label for="newAdminPassword">Mật Khẩu Mới:</label>
+          <div class="password-toggle-wrap">
+            <input type="password" id="newAdminPassword" class="admin-input" placeholder="Nhập mật khẩu mới..." autocomplete="new-password">
+            <button type="button" class="btn-toggle-pw" data-target="newAdminPassword" aria-label="Hiện/Ẩn Mật khẩu"><i class="fa-regular fa-eye"></i></button>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn-admin-primary" id="btnSaveAdminPassword">
+            <i class="fa-solid fa-shield"></i> Cập Nhật Mật Khẩu
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -331,7 +404,10 @@
         </div>
         <div class="form-col">
           <label for="ghToken">GitHub Personal Access Token:</label>
-          <input type="password" id="ghToken" class="admin-input">
+          <div class="password-toggle-wrap">
+            <input type="password" id="ghToken" class="admin-input" autocomplete="off" placeholder="ghp_...">
+            <button type="button" class="btn-toggle-pw" data-target="ghToken" aria-label="Hiện/Ẩn GitHub Token"><i class="fa-regular fa-eye"></i></button>
+          </div>
         </div>
       </div>
       <div class="form-actions">

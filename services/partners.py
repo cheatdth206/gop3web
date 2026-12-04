@@ -137,6 +137,21 @@ def _autonanh_headers(an_cfg, force_login=False):
     }, "bearer", None
 
 
+def _friendly_maintenance_reason(code: str, raw_reason: str = "") -> str:
+    """Chuyển lý do bảo trì sang tiếng Việt tự nhiên, không lộ tên web mẹ ra UI khách."""
+    c = str(code or "").strip().upper()
+    cleaned = str(raw_reason or "").strip()
+    if cleaned and not re.search(r"(?i)autonhanh|postlike|chungsuc|followhot", cleaned):
+        return cleaned
+    if c == "POSTLIKE":
+        return "Gói Hot like khoảnh khắc hiện đang tạm bảo trì. Vui lòng chọn Hot lửa hoặc quay lại sau."
+    if c == "FOLLOWHOT":
+        return "Gói Hot lửa hiện đang tạm bảo trì. Vui lòng quay lại sau."
+    if c == "CHUNGSUC":
+        return "Dịch vụ Chung Sức Liên Quân hiện đang tạm bảo trì. Vui lòng quay lại sau."
+    return "Dịch vụ hiện đang tạm bảo trì. Vui lòng thử lại sau."
+
+
 def _autonanh_service_item_is_maintenance(service):
     """Evaluate a single /api/services entry using live AutoNhanh flags (isActive + shopManaged.available + packages)."""
     if not isinstance(service, dict):
@@ -162,26 +177,25 @@ def _autonanh_service_item_is_maintenance(service):
         return False, ""
 
     code = str(service.get("code") or "").strip().upper()
-    reason = str(
+    raw_reason = str(
         service.get("maintenanceReason")
         or service.get("maintenance_reason")
         or service.get("maintenanceMessage")
         or service.get("message")
         or ""
     ).strip()
-    if not reason and maintenance_packages:
+    if not raw_reason and maintenance_packages:
         package_names = [
             str(package.get("name") or package.get("code") or "").strip()
             for package in maintenance_packages
         ]
-        package_names = [name for name in package_names if name]
-        reason = (
-            f"Gói {', '.join(package_names)} của {code} đang bảo trì trên AutoNhanh."
-            if package_names
-            else f"Một hoặc nhiều gói {code} đang bảo trì trên AutoNhanh."
-        )
-    elif not reason:
-        reason = f"Dịch vụ {code} đang bảo trì trên AutoNhanh."
+        package_names = [name for name in package_names if name and not re.search(r"(?i)autonhanh|postlike|chungsuc", name)]
+        if package_names:
+            reason = f"Gói {', '.join(package_names)} hiện đang tạm bảo trì. Vui lòng chọn gói khác hoặc quay lại sau."
+        else:
+            reason = _friendly_maintenance_reason(code, "")
+    else:
+        reason = _friendly_maintenance_reason(code, raw_reason)
     return True, reason
 
 
@@ -829,7 +843,7 @@ def mark_autonanh_service_maintenance(service_code="FOLLOWHOT", reason=None):
     status = {
         "service_code": service_code,
         "is_maintenance": True,
-        "reason": str(reason or f"Dịch vụ {service_code} đang bảo trì trên AutoNhanh.")
+        "reason": _friendly_maintenance_reason(service_code, str(reason or ""))
     }
     with _autonanh_service_status_lock:
         _autonanh_service_status_cache[service_code] = {
@@ -878,7 +892,7 @@ def fetch_mother_balance_and_alert(force=False):
     except Exception:
         pass
 
-    low_balance = int(balance) < threshold
+    low_balance = int(balance) <= threshold
     alert_sent = False
     if low_balance:
         now_mono = time.monotonic()
@@ -888,13 +902,26 @@ def fetch_mother_balance_and_alert(force=False):
                 _last_mother_balance_alert_ts = now_mono
                 should_send = True
         if should_send:
-            ok_tg, _ = send_telegram_msg(
-                f"🚨 <b>[CẢNH BÁO SỐ DƯ WEB MẸ THẤP]</b>\n"
-                f"• Số dư hiện tại: <b>{int(balance):,} Xu</b>\n"
-                f"• Ngưỡng cảnh báo: <b>{threshold:,} Xu</b>\n"
-                f"👉 Vui lòng nạp thêm số dư để đơn tự động không bị gián đoạn!"
-            )
-            alert_sent = bool(ok_tg)
+            try:
+                from services.telegram_bot import send_low_balance_alert_with_qr
+                partner_topup_all = cfg.get("partner_topup") if isinstance(cfg.get("partner_topup"), dict) else {}
+                tg_res = send_low_balance_alert_with_qr(
+                    partner="autonhanh",
+                    balance=int(balance),
+                    threshold=threshold,
+                    force=True,
+                    partner_cfg=partner_topup_all.get("autonhanh") if isinstance(partner_topup_all.get("autonhanh"), dict) else {},
+                    send_msg_fn=send_telegram_msg,
+                )
+                alert_sent = bool(tg_res.get("ok"))
+            except Exception:
+                ok_tg, _ = send_telegram_msg(
+                    f"🚨 <b>[CẢNH BÁO SỐ DƯ WEB MẸ THẤP]</b>\n"
+                    f"• Số dư hiện tại: <b>{int(balance):,} Xu</b>\n"
+                    f"• Ngưỡng cảnh báo: <b>{threshold:,} Xu</b>\n"
+                    f"👉 Vui lòng nạp thêm số dư để đơn tự động không bị gián đoạn!"
+                )
+                alert_sent = bool(ok_tg)
 
     return {
         "ok": True,
@@ -1394,7 +1421,18 @@ def autonhanh_process_order(order, force=False):
 
     if balance is not None and balance < required_xu:
         err_msg = f"Thiếu {required_xu - balance:,} Xu"
-        send_telegram_msg(f"⚠️ <b>[CẢNH BÁO AUTONHANH HẾT XU]</b>\nĐơn #{order.get('order_id')}: {err_msg}")
+        try:
+            from services.telegram_bot import send_low_balance_alert_with_qr
+            send_low_balance_alert_with_qr(
+                partner="autonhanh",
+                balance=int(balance),
+                threshold=int(required_xu),
+                reason=f"Đơn #{order.get('order_id')} đẩy thất bại do thiếu {required_xu - balance:,} Xu",
+                force=False,
+                send_msg_fn=send_telegram_msg,
+            )
+        except Exception:
+            send_telegram_msg(f"⚠️ <b>[CẢNH BÁO AUTONHANH HẾT XU]</b>\nĐơn #{order.get('order_id')}: {err_msg}")
         return False, err_msg
 
     url = f"{AUTONHANH_API_BASE}/batches"

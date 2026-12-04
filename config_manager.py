@@ -113,6 +113,29 @@ DEFAULT_CONFIG = {
         "action_mode": "auto_raise",
         "round_step": 500
     },
+    "partner_topup": {
+        "autonhanh": {
+            "bank_bin": "",
+            "account_no": "",
+            "account_name": "",
+            "transfer_memo": "",
+            "topup_amount_vnd": 100000,
+            "qr_image_url": ""
+        },
+        "tangtim": {
+            "bank_bin": "",
+            "account_no": "",
+            "account_name": "",
+            "transfer_memo": "",
+            "topup_amount_vnd": 100000,
+            "qr_image_url": ""
+        }
+    },
+    "vip_enabled": True,
+    "vip_tiers": [
+        {"name": "VIP Bạc", "min_spent": 100000, "discount_pct": 5, "tier": "SILVER", "badge_color": "#94a3b8"},
+        {"name": "VIP Vàng", "min_spent": 300000, "discount_pct": 10, "tier": "GOLD", "badge_color": "#f59e0b"}
+    ],
     "shop_info": {
         "support_zalo": "https://zalo.me/0899195660",
         "support_phone": "0899195660",

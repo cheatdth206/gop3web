@@ -10,6 +10,7 @@
   let gOrders = [];
   let gConfig = {};
   let gSearchTimer = null;
+  let gOrderType = "all";
 
   function getTbody() {
     return document.getElementById("hlOrdersTableBody") || document.getElementById("hotlikeOrdersTableBody");
@@ -91,21 +92,22 @@
       .map((o) => {
         const oid = String(o.order_id || "");
         const st = String(o.status || "PENDING").toUpperCase();
-        const target = String(o.code || o.uid || "");
+        const target = String(o.claimed_target || o.code || o.uid || o.target || "");
         const rawLog = buildOrderLogText(o);
+        const giftMetaHtml = C.renderGiftMetaHtml(o);
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
-            <td data-label="UID / Mục Tiêu"><code>${C.escapeHtml(target || "N/A")}</code></td>
-            <td data-label="Gói Dịch Vụ"><strong>${C.escapeHtml(o.package_name || o.hotlike_type || "Tăng Hot")}</strong></td>
-            <td data-label="Số Lượng"><strong class="text-cyan">${Number(o.quantity || o.count || 0).toLocaleString("vi-VN")}</strong></td>
-            <td data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
-            <td data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
-            <td data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
-            <td data-label="Log Đối Tác">${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</td>
-            <td data-label="Thao Tác">
+            <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
+            <td data-label="Loại Dịch Vụ"><strong>${C.escapeHtml(o.package_name || o.hotlike_type || "Tăng Hot")}</strong>${rawLog ? `<div>${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</div>` : ""}</td>
+            <td data-label="Link / UID"><code>${C.escapeHtml(target || "N/A")}</code>${giftMetaHtml}</td>
+            <td class="col-nowrap" data-label="Số Lượng"><strong class="text-cyan">${Number(o.quantity || o.count || 0).toLocaleString("vi-VN")}</strong></td>
+            <td class="col-nowrap" data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
+            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
+            <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
+            <td data-label="Hành Động">
               <div class="action-buttons-cell">
                 ${
                   canApprove.has(st)
@@ -128,8 +130,9 @@
     C.clearBulkSelection();
     if (tbody) C.renderSkeletonRows(tbody, 10, 4);
     try {
-      const data = await C.adminFetch(`/api/admin/orders?service=hotlike&t=${Date.now()}`);
+      const data = await C.adminFetch(`/api/admin/orders?service=hotlike&order_type=${encodeURIComponent(gOrderType)}&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
+      C.updateOrderTypeCounts("#hlOrderTypeTabs", data.counts);
       renderOrders();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
@@ -589,6 +592,10 @@
     if (btnRunMg) btnRunMg.addEventListener("click", runMarginGuardNow);
 
     window.addEventListener("admin:data-refresh", loadOrders);
+    C.bindOrderTypeTabs("#hlOrderTypeTabs", (nextType) => {
+      gOrderType = nextType;
+      loadOrders();
+    });
     C.registerOrdersReloader(loadOrders);
     C.registerReloadHandler(() => Promise.all([loadOrders(), loadConfig(), loadMarginGuard()]));
     Promise.all([loadOrders(), loadConfig(), loadMarginGuard()]);

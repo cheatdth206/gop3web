@@ -1042,3 +1042,575 @@ def test_gift_payment_confirm_and_admin_approve_unlock_ready_without_premature_f
                 db.delete(o)
         db.commit()
         db.close()
+
+
+def test_gift_locket_mxh_and_hotlike_claim_e2e(monkeypatch):
+    """
+    (a) Locket Gold gift without username -> 200 + qr_url + gift_token -> approve -> claim with Username Locket.
+    (b) MXH gift without link -> 200 + qr_url + gift_token -> approve -> claim with TikTok/FB URL.
+    (c) Hotlike claim does not raise detached SQLAlchemy Session error.
+    """
+    import routes.orders as orders_routes
+    import services.partners as partners
+    import services.telegram_bot as tg_bot
+
+    cfg = {
+        "payment": {"bank_id": "970454", "bank_name": "BVBank", "account_number": "9999", "account_name": "SHOP"},
+        "locket_packages": {
+            "with_dns": {"id": "with_dns", "name": "Giữ Gold (Vĩnh Viễn)", "price": 30000, "has_dns": True},
+            "no_dns": {"id": "no_dns", "name": "Không Giữ Gold", "price": 10000, "has_dns": False},
+        },
+        "services": [
+            {"service_id": "tt-gift-1", "name": "Tim TikTok", "platform": "tiktok", "min": 100, "max": 10000, "price_per_unit": 10, "active": True}
+        ],
+        "services_enabled": {"locket": True, "mxh": True, "chungsuc": True, "hotlike": True},
+    }
+    monkeypatch.setattr(app_module, "load_config", lambda: cfg)
+    monkeypatch.setattr(app_module, "save_orders", lambda orders: True)
+    monkeypatch.setattr(app_module, "notify_new_order", lambda order: None)
+    monkeypatch.setattr(orders_routes.config_manager, "load_config", lambda: cfg)
+    monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda *a, **kw: (True, "ok"))
+
+    queued_locket = []
+    pushed_mxh = []
+    pushed_hl = []
+    monkeypatch.setattr(partners.queue_manager, "add_to_queue", lambda u, pkg, order_id=None: queued_locket.append((u, pkg, order_id)))
+
+    def fake_tangtim(order_dict):
+        pushed_mxh.append((order_dict.get("link"), order_dict.get("order_id")))
+        return True, {"order": "TT-999"}
+
+    def fake_autonhanh(order_dict, force=False):
+        # Simulate external DB session update + commit to ensure api_claim_gift never fails with detached instance
+        s2 = models.SessionLocal()
+        try:
+            o2 = s2.get(models.Order, order_dict.get("order_id"))
+            if o2:
+                o2.partner_order_id = "AN-SESSION-TEST"
+                s2.commit()
+        finally:
+            s2.close()
+        pushed_hl.append((order_dict.get("uid"), order_dict.get("order_id")))
+        return True, {"id": "AN-SESSION-TEST"}
+
+    monkeypatch.setattr(partners, "tangtim_process_order", fake_tangtim)
+    monkeypatch.setattr(partners, "autonhanh_process_order", fake_autonhanh)
+
+    client = app.test_client()
+    created_oids = []
+    created_tokens = []
+    db = models.SessionLocal()
+    try:
+        # (a) Locket Gold Gift without username
+        r_lk = client.post(
+            "/api/locket/order",
+            json={
+                "username": "",
+                "package_type": "with_dns",
+                "zalo": "0988112233",
+                "is_gift": True,
+                "sender_name": "Ban Than",
+                "wish_message": "Tang Locket Gold nhe!",
+            },
+        )
+        assert r_lk.status_code == 200
+        d_lk = r_lk.get_json()
+        assert d_lk["success"] is True
+        assert d_lk.get("qr_url")
+        assert d_lk.get("gift_token")
+        assert d_lk.get("expires_at_ms") and d_lk.get("server_time_ms")
+        created_oids.append(d_lk["order_code"])
+        created_tokens.append(d_lk["gift_token"])
+
+        o_lk = db.get(models.Order, d_lk["order_code"])
+        o_lk.status = "PAID"
+        o_lk.paid_at = models.now_gmt7()
+        db.commit()
+
+        r_claim_lk = client.post(f"/api/gift/{d_lk['gift_token']}/claim", json={"username": "receiver_locket_01"})
+        assert r_claim_lk.status_code == 200
+        claim_lk_json = r_claim_lk.get_json()
+        assert claim_lk_json["claim_status"] == "CLAIMED"
+        assert claim_lk_json.get("show_locket_vip_config") is True
+        assert claim_lk_json.get("dns_url")
+        assert any(u == "receiver_locket_01" for u, _, _ in queued_locket)
+
+        # (b) MXH Gift without link
+        r_mxh = client.post(
+            "/api/mxh/order",
+            json={
+                "service_id": "tt-gift-1",
+                "link": "",
+                "quantity": 100,
+                "zalo": "0988112233",
+                "is_gift": True,
+                "sender_name": "An Danh",
+                "wish_message": "Tang 100 tim TikTok!",
+            },
+        )
+        assert r_mxh.status_code == 200
+        d_mxh = r_mxh.get_json()
+        assert d_mxh["success"] is True
+        assert d_mxh.get("qr_url")
+        assert d_mxh.get("gift_token")
+        created_oids.append(d_mxh["order_code"])
+        created_tokens.append(d_mxh["gift_token"])
+
+        o_mxh = db.get(models.Order, d_mxh["order_code"])
+        o_mxh.status = "PAID"
+        o_mxh.paid_at = models.now_gmt7()
+        db.commit()
+        assert pushed_mxh == []
+
+        r_claim_mxh = client.post(
+            f"/api/gift/{d_mxh['gift_token']}/claim",
+            json={"link": "https://www.tiktok.com/@friend/video/1234567890"},
+        )
+        assert r_claim_mxh.status_code == 200
+        assert r_claim_mxh.get_json()["claim_status"] == "CLAIMED"
+        assert any("tiktok.com" in lk for lk, _ in pushed_mxh)
+
+        # (c) Hotlike claim without detached session error
+        hl_oid = f"HLCLM{secrets.token_hex(3).upper()}"
+        created_oids.append(hl_oid)
+        db.add(
+            models.Order(
+                order_id=hl_oid,
+                service_type="hotlike",
+                package_id="fire",
+                package_name="Hot lửa (2.000 hot)",
+                uid="GIFT_PENDING",
+                code="GIFT_PENDING",
+                target="GIFT_PENDING",
+                token=secrets.token_hex(8),
+                quantity=2000,
+                amount=4000,
+                status="PAID",
+                partner_status="GIFT_READY",
+                paid_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+        hl_tok = models.create_gift_record(db, hl_oid, "hotlike", 2000, "Sender", "Tang Hot", package_name="Hot lửa")
+        created_tokens.append(hl_tok)
+
+        r_claim_hl = client.post(f"/api/gift/{hl_tok}/claim", json={"uid": "123456789012"})
+        assert r_claim_hl.status_code == 200
+        assert r_claim_hl.get_json()["claim_status"] == "CLAIMED"
+        assert ("123456789012", hl_oid) in pushed_hl
+    finally:
+        for tok in created_tokens:
+            g = db.query(models.GiftLink).filter_by(gift_token=tok).first()
+            if g:
+                db.delete(g)
+        for oid in created_oids:
+            o = db.get(models.Order, oid)
+            if o:
+                db.delete(o)
+        db.commit()
+        db.close()
+
+
+def test_locket_vip_isolation_and_hl_prefix(monkeypatch):
+    """
+    (a) Legacy Hotlike order with LK... prefix -> show_locket_vip_config=False, no sgmodule/mobileconfig leak, 403 on downloads/restore.
+    (b) Locket no_dns -> show_locket_vip_config=False & 403 on downloads.
+    (c) Locket with_dns PAID/COMPLETED -> show_locket_vip_config=True & 200 on downloads.
+    (d) New Hotlike order generates HL prefix.
+    """
+    import json
+    from routes.orders import is_locket_vip_order
+
+    monkeypatch.setenv("HMAC_SECRET_KEY", "test_hmac_secret_key_for_locket_vip_isolation_123456")
+
+    oid_legacy_hl = "LKZ35DNQ"
+    oid_lk_nodns = f"LKNODNS{secrets.token_hex(2).upper()}"
+    oid_lk_vip = f"LKVIP{secrets.token_hex(3).upper()}"
+    new_hl_oid = None
+
+    db = models.SessionLocal()
+    try:
+        for old_id in (oid_legacy_hl, oid_lk_nodns, oid_lk_vip):
+            ex = db.get(models.Order, old_id)
+            if ex:
+                db.delete(ex)
+        db.commit()
+
+        o_hl = models.Order(
+            order_id=oid_legacy_hl,
+            service_type="hotlike",
+            package_id="fire",
+            package_name="Hot lửa (2.000 hot)",
+            uid="4300808049198193",
+            code="4300808049198193",
+            target="4300808049198193",
+            quantity=2000,
+            amount=6000,
+            status="COMPLETED",
+            token="tok_hl_legacy",
+            dns_link="/download-config?u=leaked",
+            module_link="https://example.test/dth.sgmodule",
+            created_at=models.now_gmt7(),
+        )
+        o_nodns = models.Order(
+            order_id=oid_lk_nodns,
+            service_type="locket",
+            package_id="no_dns",
+            package_type="no_dns",
+            package_name="Không Giữ Gold",
+            username="nodns_user",
+            amount=10000,
+            status="COMPLETED",
+            token="tok_nodns",
+            created_at=models.now_gmt7(),
+        )
+        o_vip = models.Order(
+            order_id=oid_lk_vip,
+            service_type="locket",
+            package_id="with_dns",
+            package_type="with_dns",
+            package_name="Giữ Gold (Vĩnh Viễn)",
+            username="vip_gold_user",
+            amount=30000,
+            status="COMPLETED",
+            token="tok_vip_gold",
+            created_at=models.now_gmt7(),
+        )
+        db.add_all([o_hl, o_nodns, o_vip])
+        db.commit()
+
+        assert is_locket_vip_order(o_hl, db) is False
+        assert is_locket_vip_order(o_nodns, db) is False
+        assert is_locket_vip_order(o_vip, db) is True
+
+        client = app.test_client()
+
+        # (a) Legacy Hotlike LKZ35DNQ lookup & track
+        r_hl_lk = client.get(f"/api/orders/lookup?q={oid_legacy_hl}")
+        assert r_hl_lk.status_code == 200
+        hl_item = r_hl_lk.get_json()["orders"][0]
+        assert hl_item["show_locket_vip_config"] is False
+        assert hl_item["dns_link"] is None
+        assert hl_item["module_link"] is None
+        assert "dth.sgmodule" not in json.dumps(hl_item)
+        assert "mobileconfig" not in json.dumps(hl_item)
+
+        r_hl_track = client.get(f"/track/{oid_legacy_hl}")
+        assert r_hl_track.status_code == 200
+        track_html = r_hl_track.get_data(as_text=True)
+        assert "dth.sgmodule" not in track_html
+        assert "LocketGold_VIP.mobileconfig" not in track_html
+        assert "CẤU HÌNH & MODULE SHADOWROCKET" not in track_html
+
+        # Unauthorized downloads / reup on Hotlike LK order -> 403
+        assert client.get(f"/api/download/sgmodule?order_id={oid_legacy_hl}").status_code == 403
+        assert client.get(f"/download-config?u=test&order_id={oid_legacy_hl}").status_code == 403
+        assert client.get(f"/api/video/guide?type=shadowrocket&order_id={oid_legacy_hl}&token=tok_hl_legacy").status_code == 403
+        assert client.post("/api/restore", json={"username": "test", "order_id": oid_legacy_hl}).status_code == 403
+
+        # (b) Locket no_dns -> False & 403
+        r_nd_lk = client.get(f"/api/orders/lookup?q={oid_lk_nodns}")
+        assert r_nd_lk.get_json()["orders"][0]["show_locket_vip_config"] is False
+        assert client.get(f"/api/download/sgmodule?order_id={oid_lk_nodns}").status_code == 403
+        assert client.get(f"/download-config?u=nodns_user&order_id={oid_lk_nodns}").status_code == 403
+
+        # (c) Locket with_dns paid -> True & 200
+        r_vip_lk = client.get(f"/api/orders/lookup?q={oid_lk_vip}")
+        vip_item = r_vip_lk.get_json()["orders"][0]
+        assert vip_item["show_locket_vip_config"] is True
+        assert vip_item.get("dns_link")
+        assert client.get(f"/api/download/sgmodule?order_id={oid_lk_vip}").status_code == 200
+        assert client.get(f"/download-config?u=vip_gold_user&order_id={oid_lk_vip}").status_code == 200
+
+        # (d) New Hotlike order generates HL prefix
+        hl_cfg = {
+            "payment": {"bank_id": "970454", "bank_name": "BVBank", "account_number": "9999", "account_name": "SHOP"},
+            "hotlike_services": {
+                "fire": {"enabled": True, "min_quantity": 2000, "mother_price_per_thousand": 1000, "markup_percent": 100}
+            },
+        }
+        monkeypatch.setattr(app_module, "load_config", lambda: hl_cfg)
+        monkeypatch.setattr(app_module, "save_orders", lambda orders: True)
+        monkeypatch.setattr(
+            app_module,
+            "get_autonanh_service_status",
+            lambda sc, force_refresh=False: {"service_code": sc, "is_maintenance": False, "reason": ""},
+        )
+        monkeypatch.setattr(
+            models,
+            "get_hotlike_maintenance_state",
+            lambda conn=None: {"fire_maintenance": False, "moment_maintenance": False, "chung_suc_maintenance": False, "fire_status": "ACTIVE", "moment_status": "ACTIVE", "chung_suc_status": "ACTIVE"},
+        )
+        r_new_hl = client.post(
+            "/api/hotlike/create-order",
+            json={"uid": "4300808049198199", "service_key": "fire", "quantity": 2000},
+        )
+        assert r_new_hl.status_code == 200
+        new_hl_oid = r_new_hl.get_json()["order_code"]
+        assert new_hl_oid.startswith("HL")
+    finally:
+        for oid in (oid_legacy_hl, oid_lk_nodns, oid_lk_vip, new_hl_oid):
+            if oid:
+                o = db.get(models.Order, oid)
+                if o:
+                    db.delete(o)
+        db.commit()
+        db.close()
+
+
+def test_admin_qr_telegram_and_vip_tiers_api(monkeypatch):
+    """
+    (a) send_low_balance_alert_with_qr uses sendPhoto with VietQR URL when configured, falls back to sendMessage when missing.
+    (b) GET/POST /api/admin/vip-tiers validates, sorts ascending, preserves unrelated config keys, and models.get_vip_discount reads live tiers.
+    """
+    import services.telegram_bot as tg_bot
+
+    photo_calls = []
+    msg_calls = []
+    monkeypatch.setattr(tg_bot, "send_telegram_photo", lambda url, cap, chat_id=None, timeout=8: photo_calls.append((url, cap)) or (True, "ok"))
+    monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda txt, reply_markup=None, chat_id=None, timeout=3: msg_calls.append(txt) or (True, "ok"))
+
+    res_qr = tg_bot.send_low_balance_alert_with_qr(
+        partner="autonhanh",
+        balance=500,
+        threshold=2000,
+        force=True,
+        partner_cfg={
+            "bank_bin": "970422",
+            "account_no": "123456789",
+            "account_name": "NGUYEN VAN A",
+            "transfer_memo": "napxu dth206",
+            "topup_amount_vnd": 200000,
+            "qr_image_url": "",
+        },
+    )
+    assert res_qr["ok"] is True
+    assert res_qr["method"] == "sendPhoto"
+    assert "img.vietqr.io/image/970422-123456789-compact2.png" in res_qr["qr_url"]
+    assert "amount=200000" in res_qr["qr_url"]
+    assert len(photo_calls) == 1
+    assert "<code>napxu dth206</code>" in photo_calls[0][1]
+
+    res_fallback = tg_bot.send_low_balance_alert_with_qr(
+        partner="autonhanh",
+        balance=500,
+        threshold=2000,
+        force=True,
+        partner_cfg={},
+    )
+    assert res_fallback["ok"] is True
+    assert res_fallback["method"] == "sendMessage"
+    assert res_fallback["qr_url"] is None
+    assert len(msg_calls) == 1
+
+    # Admin API VIP tiers + partner topup preserve other keys
+    mem_cfg = {
+        "unrelated_sentinel": {"keep": True},
+        "payment": {"bank_id": "970454"},
+        "vip_enabled": True,
+        "vip_tiers": [],
+    }
+    monkeypatch.setattr(app_module, "load_config", lambda: mem_cfg)
+    monkeypatch.setattr(app_module, "save_config", lambda c, sync_github=False: mem_cfg.clear() or mem_cfg.update(c) or True)
+
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-pw-qr")
+    client = app.test_client()
+    assert client.post("/api/admin/login", json={"password": "test-admin-pw-qr"}).status_code == 200
+
+    r_topup = client.post(
+        "/api/admin/partner-topup",
+        json={
+            "partner_topup": {
+                "autonhanh": {
+                    "bank_bin": "970422",
+                    "account_no": "99887766",
+                    "account_name": "SHOP",
+                    "transfer_memo": "nap dth",
+                    "topup_amount_vnd": 150000,
+                }
+            }
+        },
+    )
+    assert r_topup.status_code == 200
+    assert mem_cfg["unrelated_sentinel"] == {"keep": True}
+    assert mem_cfg["partner_topup"]["autonhanh"]["account_no"] == "99887766"
+
+    # Invalid discount > 50 -> 400
+    r_bad = client.post(
+        "/api/admin/vip-tiers",
+        json={"vip_tiers": [{"name": "VIP Quá Mức", "min_spent": 100000, "discount_pct": 80}]},
+    )
+    assert r_bad.status_code == 400
+
+    # Valid unsorted tiers -> sorted ascending & live get_vip_discount computes new %
+    r_vip = client.post(
+        "/api/admin/vip-tiers",
+        json={
+            "vip_enabled": True,
+            "vip_tiers": [
+                {"name": "VIP Kim Cương", "min_spent": 500000, "discount_pct": 15},
+                {"name": "VIP Đồng", "min_spent": 50000, "discount_pct": 7},
+            ],
+        },
+    )
+    assert r_vip.status_code == 200
+    saved_tiers = r_vip.get_json()["vip_tiers"]
+    assert [t["min_spent"] for t in saved_tiers] == [50000, 500000]
+    assert mem_cfg["unrelated_sentinel"] == {"keep": True}
+
+    oid_spent = f"HLVIP{secrets.token_hex(3).upper()}"
+    db = models.SessionLocal()
+    try:
+        db.add(
+            models.Order(
+                order_id=oid_spent,
+                service_type="hotlike",
+                uid="777888999",
+                zalo="0977888999",
+                token=secrets.token_hex(8),
+                amount=60000,
+                status="COMPLETED",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+        disc = models.get_vip_discount(db, phone="0977888999")
+        assert disc["discount_pct"] == 7
+        assert disc["tier_label"] == "VIP Đồng"
+
+        # Disable VIP -> discount becomes 0
+        mem_cfg["vip_enabled"] = False
+        disc_off = models.get_vip_discount(db, phone="0977888999")
+        assert disc_off["discount_pct"] == 0
+    finally:
+        o = db.get(models.Order, oid_spent)
+        if o:
+            db.delete(o)
+        db.commit()
+        db.close()
+
+
+def test_admin_orders_split_normal_and_gift_with_401_guard(monkeypatch):
+    """
+    /api/admin/orders?order_type=normal returns only normal orders,
+    ?order_type=gift returns only gift orders with is_gift & claim_status,
+    and unauthenticated callers receive JSON 401.
+    """
+    unauth_client = app.test_client()
+    r_unauth = unauth_client.get("/api/admin/orders?service=hotlike&order_type=gift")
+    assert r_unauth.status_code == 401
+    assert r_unauth.is_json
+
+    oid_norm = f"HLNORM{secrets.token_hex(2).upper()}"
+    oid_gift = f"HLGFT{secrets.token_hex(3).upper()}"
+    tok_gift = None
+    db = models.SessionLocal()
+    try:
+        db.add_all([
+            models.Order(
+                order_id=oid_norm,
+                service_type="hotlike",
+                package_name="Hot lửa (2.000 hot)",
+                uid="111222333444",
+                code="111222333444",
+                zalo="0911222333",
+                token=secrets.token_hex(8),
+                amount=6000,
+                status="PAID",
+                created_at=models.now_gmt7(),
+            ),
+            models.Order(
+                order_id=oid_gift,
+                service_type="hotlike",
+                package_name="Hot lửa (2.000 hot)",
+                uid="GIFT_PENDING",
+                code="GIFT_PENDING",
+                target="GIFT_PENDING",
+                zalo="0911222444",
+                token=secrets.token_hex(8),
+                amount=6000,
+                status="PAID",
+                partner_status="GIFT_READY",
+                paid_at=models.now_gmt7(),
+                created_at=models.now_gmt7(),
+            ),
+        ])
+        db.commit()
+        tok_gift = models.create_gift_record(db, oid_gift, "hotlike", 2000, "Ban Tot", "Tang ne!", package_name="Hot lửa")
+
+        monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-pw-gift")
+        admin_client = app.test_client()
+        assert admin_client.post("/api/admin/login", json={"password": "test-admin-pw-gift"}).status_code == 200
+
+        r_norm = admin_client.get("/api/admin/orders?service=hotlike&order_type=normal")
+        assert r_norm.status_code == 200
+        d_norm = r_norm.get_json()
+        norm_ids = [o["order_id"] for o in d_norm["orders"]]
+        assert oid_norm in norm_ids
+        assert oid_gift not in norm_ids
+        assert all(o["is_gift"] is False for o in d_norm["orders"])
+        assert d_norm["counts"]["normal"] >= 1
+        assert d_norm["counts"]["gift"] >= 1
+
+        r_gift = admin_client.get("/api/admin/orders?service=hotlike&order_type=gift")
+        assert r_gift.status_code == 200
+        d_gift = r_gift.get_json()
+        gift_ids = [o["order_id"] for o in d_gift["orders"]]
+        assert oid_gift in gift_ids
+        assert oid_norm not in gift_ids
+        gift_row = next(o for o in d_gift["orders"] if o["order_id"] == oid_gift)
+        assert gift_row["is_gift"] is True
+        assert gift_row["claim_status"] == "READY"
+        assert gift_row["gift_token"] == tok_gift
+        assert gift_row["sender_name"] == "Ban Tot"
+        assert gift_row["wish_message"] == "Tang ne!"
+    finally:
+        if tok_gift:
+            g = db.query(models.GiftLink).filter_by(gift_token=tok_gift).first()
+            if g:
+                db.delete(g)
+        for oid in (oid_norm, oid_gift):
+            o = db.get(models.Order, oid)
+            if o:
+                db.delete(o)
+        db.commit()
+        db.close()
+
+
+
+def test_telegram_webhook_unknown_code_and_empty_start_replies(monkeypatch):
+    """Unknown order code -> friendly not-found reply (no crash); bare /start -> usage hint."""
+    sent = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
+    monkeypatch.delenv("TELEGRAM_ADMIN_CHAT_ID", raising=False)
+    monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {}})
+    monkeypatch.setattr(
+        app_module,
+        "send_telegram_msg",
+        lambda text, chat_id=None: sent.append((str(text), str(chat_id))) or True,
+    )
+    client = app.test_client()
+
+    missing_code = f"HLNOPE{secrets.token_hex(3).upper()}"
+    r_missing = client.post(
+        "/api/telegram/webhook",
+        json={"message": {"from": {"id": 11223344}, "chat": {"id": 11223344}, "text": f"#{missing_code.lower()}"}},
+    )
+    assert r_missing.status_code == 200
+    assert sent[-1][1] == "11223344"
+    assert sent[-1][0] == (
+        f"Không tìm thấy mã đơn {missing_code}. Vui lòng kiểm tra lại mã đơn "
+        "(VD: HL..., LK..., CS...) và gửi lại."
+    )
+
+    r_start = client.post(
+        "/api/telegram/webhook",
+        json={"message": {"from": {"id": 22334455}, "chat": {"id": 22334455}, "text": "/start"}},
+    )
+    assert r_start.status_code == 200
+    assert sent[-1][1] == "22334455"
+    assert sent[-1][0] == (
+        "Chào bạn! Hãy gửi trực tiếp mã đơn hàng (VD: HL..., LK..., CS...) "
+        "vào đây để bot tự động theo dõi và báo tiến độ cho bạn."
+    )

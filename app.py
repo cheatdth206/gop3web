@@ -2584,7 +2584,7 @@ def _get_local_hotlike_maintenance_status(cfg=None):
         db.close()
 
     if local_disabled or status_state == "MAINTENANCE":
-        reason = maintenance_msg or "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang tạm ngưng bảo trì bởi quản trị viên."
+        reason = maintenance_msg or "Dịch vụ Tăng Hot hiện đang tạm ngưng bảo trì."
         return {
             "service_code": "FOLLOWHOT",
             "is_maintenance": True,
@@ -2670,19 +2670,33 @@ def _get_public_hotlike_service_status(force_refresh=False):
         merged["fire_maintenance"] = flags["fire_maintenance"]
         merged["moment_maintenance"] = flags["moment_maintenance"]
 
+        def _clean_public_reason(txt, fallback):
+            s = str(txt or "").strip()
+            if not s or re.search(r"(?i)autonhanh|postlike|chungsuc|followhot", s):
+                return fallback
+            return s
+
         if flags["all_maintenance"]:
-            reason = str(merged.get("reason") or flags["reasons"]["fire"] or flags["reasons"]["moment"] or "").strip()
-            base_reason = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
-            if reason and base_reason not in reason:
-                merged["reason"] = f"{base_reason} {reason}"
-            else:
-                merged["reason"] = reason or base_reason
+            reason = _clean_public_reason(
+                merged.get("reason") or flags["reasons"]["fire"] or flags["reasons"]["moment"],
+                "Dịch vụ Tăng Hot hiện đang tạm bảo trì. Vui lòng quay lại sau."
+            )
+            merged["reason"] = reason
             merged["is_maintenance"] = True
             merged.setdefault("source", "upstream")
             merged["status"] = "maintenance"
             merged["status_label"] = "Bảo trì"
         elif flags["any_maintenance"]:
-            partial_reason = flags["reasons"]["fire"] or flags["reasons"]["moment"] or str(merged.get("reason") or "").strip()
+            if flags["moment_maintenance"] and not flags["fire_maintenance"]:
+                fallback_partial = "Gói Hot like khoảnh khắc hiện đang tạm bảo trì. Vui lòng chọn Hot lửa hoặc quay lại sau."
+            elif flags["fire_maintenance"] and not flags["moment_maintenance"]:
+                fallback_partial = "Gói Hot lửa hiện đang tạm bảo trì. Vui lòng chọn Hot like khoảnh khắc hoặc quay lại sau."
+            else:
+                fallback_partial = "Một gói Tăng Hot hiện đang tạm bảo trì. Vui lòng chọn gói khác hoặc quay lại sau."
+            partial_reason = _clean_public_reason(
+                flags["reasons"]["fire"] or flags["reasons"]["moment"] or merged.get("reason"),
+                fallback_partial
+            )
             merged["is_maintenance"] = False
             merged["partial_maintenance"] = True
             merged["reason"] = partial_reason
@@ -2691,7 +2705,7 @@ def _get_public_hotlike_service_status(force_refresh=False):
             merged["status_label"] = "Bảo trì 1 phần"
         else:
             merged["is_maintenance"] = False
-            merged["reason"] = str(merged.get("reason") or "").strip()
+            merged["reason"] = _clean_public_reason(merged.get("reason"), "")
             merged.setdefault("source", "upstream")
             merged.setdefault("status", "active")
             merged["status_label"] = "Không xác định" if merged.get("status") == "unknown" else "Đang hoạt động"
@@ -3165,10 +3179,13 @@ def create_hotlike_order():
         pkg_is_maintenance = bool(hotlike_service_status.get("is_maintenance"))
 
     if pkg_is_maintenance:
-        reason = up_flags["reasons"].get(service_key) or str(hotlike_service_status.get("reason") or "").strip()
-        message = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
-        if reason and message not in reason:
-            message = f"{message} {reason}"
+        raw_r = str(up_flags["reasons"].get(service_key) or hotlike_service_status.get("reason") or "").strip()
+        if raw_r and not re.search(r"(?i)autonhanh|postlike|chungsuc|followhot", raw_r):
+            message = raw_r
+        elif service_key == "moment":
+            message = "Gói Hot like khoảnh khắc hiện đang tạm bảo trì. Vui lòng chọn Hot lửa hoặc quay lại sau."
+        else:
+            message = "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
         return jsonify({
             "success": False,
             "is_maintenance": True,
@@ -3775,6 +3792,7 @@ def create_locket_order():
             order_id=order_id,
             service_type="locket",
             username=username,
+            target="GIFT_PENDING" if is_gift else username,
             uid=uid,
             avatar_url=avatar,
             package_id=pkg_type,
@@ -3830,6 +3848,7 @@ def create_locket_order():
         "order": order
     }
     if gift_token:
+        resp_payload["is_gift"] = True
         resp_payload["gift_token"] = gift_token
         resp_payload["gift_url"] = f"/gift/{gift_token}"
     return jsonify(resp_payload)
@@ -3845,11 +3864,33 @@ def restore_locket_purchase():
     if not username:
         return jsonify({"success": False, "msg": "Vui lòng nhập Username Locket."}), 400
 
+    # Bắt buộc kiểm tra đơn thuộc Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán
+    db = models.SessionLocal()
+    try:
+        db_order = None
+        if order_id:
+            db_order = db.query(models.Order).filter_by(order_id=order_id).first()
+            if not db_order or not models.is_locket_vip_order(db_order, db):
+                return jsonify({"success": False, "msg": "Truy cập bị từ chối. Chỉ đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới được kích hoạt lại!"}), 403
+        else:
+            from sqlalchemy import or_
+            candidates = db.query(models.Order).filter(
+                models.Order.service_type == "locket",
+                or_(
+                    models.Order.username.ilike(username),
+                    models.Order.username.ilike(f"@{username}"),
+                )
+            ).all()
+            db_order = next((c for c in candidates if models.is_locket_vip_order(c, db)), None)
+            if not db_order:
+                return jsonify({"success": False, "msg": "Truy cập bị từ chối. Tài khoản chưa có đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán!"}), 403
+            order_id = db_order.order_id
+    finally:
+        db.close()
+
     orders = load_orders()
     if order_id and order_id in orders:
         order = orders[order_id]
-        if order.get("status") not in ("PAID", "COMPLETED"):
-            return jsonify({"success": False, "msg": "Đơn hàng chưa ghi nhận thanh toán."}), 400
         # If already completed with gold active, return immediately without duplicate queueing
         if order.get("gold_status") == "ACTIVE" and order.get("telegram_gold_notified"):
             return jsonify({
@@ -3886,6 +3927,32 @@ def check_locket_queue_status():
 @app.route("/DNS_HuyHieu_user.dth.mobileconfig")
 @app.route("/locket.mobileconfig")
 def serve_mobileconfig(user_target=None):
+    oid = (request.args.get("order_id") or "").strip().upper()
+    gift_token = (request.args.get("gift_token") or "").strip()
+    clean_u = clean_locket_username(user_target or request.args.get("u") or "")
+    db = models.SessionLocal()
+    try:
+        authorized = False
+        if oid:
+            o = db.query(models.Order).filter_by(order_id=oid).first()
+            authorized = bool(o and models.is_locket_vip_order(o, db))
+        elif gift_token:
+            g = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+            if g and str(g.claim_status or "").upper() == "CLAIMED" and g.order_code:
+                o = db.query(models.Order).filter_by(order_id=g.order_code).first()
+                authorized = bool(o and models.is_locket_vip_order(o, db))
+        elif clean_u:
+            from sqlalchemy import or_
+            cands = db.query(models.Order).filter(
+                models.Order.service_type == "locket",
+                or_(models.Order.username.ilike(clean_u), models.Order.username.ilike(f"@{clean_u}"), models.Order.uid == clean_u)
+            ).all()
+            authorized = any(models.is_locket_vip_order(c, db) for c in cands)
+        if not authorized:
+            return jsonify({"success": False, "msg": "Truy cập bị từ chối. Chỉ đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới được tải!"}), 403
+    finally:
+        db.close()
+
     filename = "LocketGold.mobileconfig"
     # Canonical template (byte-identical to the removed static/LocketGold.mobileconfig)
     path = os.path.join(BASE_DIR, "static", "LocketGold_DNS.mobileconfig")
@@ -3902,6 +3969,25 @@ def serve_mobileconfig(user_target=None):
 @app.route("/Locket_15s.sgmodule")
 @app.route("/locket-15s.sgmodule")
 def serve_sgmodule():
+    oid = (request.args.get("order_id") or "").strip().upper()
+    token = (request.args.get("token") or "").strip()
+    gift_token = (request.args.get("gift_token") or "").strip()
+    db = models.SessionLocal()
+    try:
+        o = None
+        if oid:
+            o = db.query(models.Order).filter_by(order_id=oid).first()
+        elif token:
+            o = db.query(models.Order).filter_by(token=token).first()
+        elif gift_token:
+            g = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+            if g and str(g.claim_status or "").upper() == "CLAIMED" and g.order_code:
+                o = db.query(models.Order).filter_by(order_id=g.order_code).first()
+        if not o or not models.is_locket_vip_order(o, db):
+            return jsonify({"success": False, "msg": "Truy cập bị từ chối. Module chỉ dành cho đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán!"}), 403
+    finally:
+        db.close()
+
     path = os.path.join(BASE_DIR, "static", "dth.sgmodule")
     if not os.path.exists(path):
         path = os.path.join(BASE_DIR, "static", "Locket_15s.sgmodule")
@@ -4027,8 +4113,8 @@ def create_mxh_order():
                 "msg": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
             }), 503
         if followhot_status.get("is_maintenance"):
-            reason = str(followhot_status.get("reason") or "").strip()
-            message = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
+            raw_r = str(followhot_status.get("reason") or "").strip()
+            message = raw_r if (raw_r and not re.search(r"(?i)autonhanh|postlike|chungsuc|followhot", raw_r)) else "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
             if reason and message not in reason:
                 message = f"{message} {reason}"
             return jsonify({
@@ -4146,6 +4232,7 @@ def create_mxh_order():
             status="PENDING",
             partner_status="WAITING",
             link=link,
+            target="GIFT_PENDING" if is_gift else link,
             quantity=quantity,
             remains=quantity,
             delivered=0,
@@ -4195,6 +4282,7 @@ def create_mxh_order():
         "order": order
     }
     if gift_token:
+        resp_payload["is_gift"] = True
         resp_payload["gift_token"] = gift_token
         resp_payload["gift_url"] = f"/gift/{gift_token}"
     return jsonify(resp_payload)

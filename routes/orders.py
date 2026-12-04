@@ -258,10 +258,13 @@ def create_order():
                 "msg": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
             }), 503
         if status.get("is_maintenance") is True:
+            raw_r = str(status.get("reason") or "").strip()
+            if not raw_r or re.search(r"(?i)autonhanh|postlike|chungsuc|followhot", raw_r):
+                raw_r = "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
             return jsonify({
                 "ok": False,
                 "is_maintenance": True,
-                "msg": status.get("reason") or "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì, vui lòng thử lại sau."
+                "msg": raw_r
             }), 400
 
     is_active, msg = check_service_active(service_type)
@@ -750,29 +753,52 @@ def create_order():
     return res
 
 
+is_locket_vip_order = models.is_locket_vip_order
+
+
 def enrich_order_with_signed_links(order_obj, client_ip):
-    """Bổ sung HMAC Signed Links và Shadowrocket 1-click install link cho đơn đã thanh toán."""
+    """Bổ sung HMAC Signed Links và Shadowrocket 1-click install link CHỈ cho đơn Locket Gold VIP (Giữ Gold) đã thanh toán."""
     d = order_obj.sanitize_for_client(exact_match=True)
-    package_type = str(order_obj.package_type or order_obj.package_id or "").strip().lower()
-    has_locket_dns = order_obj.service_type == "locket" and package_type == "with_dns"
-    is_unclaimed_gift = has_locket_dns and models.is_gift_order(None, order_obj)
-    if has_locket_dns and not is_unclaimed_gift and order_obj.status in ("PAID", "PROCESSING", "COMPLETED"):
+    show_vip = is_locket_vip_order(order_obj)
+    d["show_locket_vip_config"] = bool(show_vip)
+    if show_vip:
         uid_val = order_obj.uid or order_obj.username or order_obj.order_id
-        signed_module = generate_signed_url("module", uid_val, client_ip)
-        signed_config = generate_signed_url("config", uid_val, client_ip)
-        
+        clean_u = clean_locket_username(order_obj.username or order_obj.uid or "") or "VIP"
         host_base = request.host_url.rstrip("/")
-        full_module_url = f"{host_base}{signed_module}"
-        
-        d["signed_module_url"] = signed_module
-        d["signed_config_url"] = signed_config
-        d["shadowrocket_install_url"] = f"shadowrocket://install?module={urllib.parse.quote(full_module_url)}"
-        d["shadowrocket_add_url"] = f"shadowrocket://add/module?url={urllib.parse.quote(full_module_url)}"
-        v_token = order_obj.token or generate_hmac_video_token(order_obj.order_id)
+        v_token = order_obj.token or ""
+        try:
+            signed_module = generate_signed_url("module", uid_val, client_ip)
+            signed_config = generate_signed_url("config", uid_val, client_ip)
+            if not v_token:
+                v_token = generate_hmac_video_token(order_obj.order_id)
+            full_module_url = f"{host_base}{signed_module}"
+            d["signed_module_url"] = signed_module
+            d["signed_config_url"] = signed_config
+            d["shadowrocket_install_url"] = f"shadowrocket://install?module={urllib.parse.quote(full_module_url)}"
+            d["shadowrocket_add_url"] = f"shadowrocket://add/module?url={urllib.parse.quote(full_module_url)}"
+        except RuntimeError:
+            fallback_mod = f"{host_base}/api/download/sgmodule?order_id={order_obj.order_id}&token={v_token}"
+            d["shadowrocket_install_url"] = f"shadowrocket://install?module={urllib.parse.quote(fallback_mod)}"
+            d["shadowrocket_add_url"] = f"shadowrocket://add/module?url={urllib.parse.quote(fallback_mod)}"
+
+        d["dns_link"] = f"/download-config?u={clean_u}&order_id={order_obj.order_id}"
+        d["module_link"] = d.get("module_link") or f"/api/download/sgmodule?order_id={order_obj.order_id}&token={v_token}"
         d["token"] = order_obj.token
         d["video_token"] = v_token
         d["video_guide_shadowrocket_url"] = f"/api/video/guide?type=shadowrocket&order_id={order_obj.order_id}&token={v_token}"
         d["video_guide_module_url"] = f"/api/video/guide?type=module&order_id={order_obj.order_id}&token={v_token}"
+    else:
+        d["dns_link"] = None
+        d["module_link"] = None
+        for _vip_k in (
+            "signed_module_url",
+            "signed_config_url",
+            "shadowrocket_install_url",
+            "shadowrocket_add_url",
+            "video_guide_shadowrocket_url",
+            "video_guide_module_url",
+        ):
+            d.pop(_vip_k, None)
     if hasattr(order_obj, "get_extra"):
         hp = order_obj.get_extra("hotlike_progress")
         if isinstance(hp, dict) and hp:
@@ -1054,9 +1080,10 @@ def lookup_orders():
                     "qr_url": None,
                     "dns_link": None,
                     "module_link": None,
+                    "show_locket_vip_config": False,
                     "is_summary": True,
                     "requires_full_id": True,
-                    "note": "Nhập chính xác Mã đơn hàng đầy đủ để lấy link tải DNS / Module VIP và Video hướng dẫn!",
+                    "note": "Nhập chính xác Mã đơn hàng đầy đủ để xem chi tiết tiến độ và tài nguyên đơn hàng!",
                 })
                 summary_results.append(item)
             res = jsonify({
@@ -1074,8 +1101,18 @@ def lookup_orders():
             item = models.build_public_lookup_item(o)
             if is_exact_order_id:
                 signed_part = enrich_order_with_signed_links(o, client_ip)
-                signed_part.update(item)
-                item = signed_part
+                merged = dict(signed_part)
+                merged.update(item)
+                if signed_part.get("show_locket_vip_config"):
+                    for k in (
+                        "signed_module_url", "signed_config_url", "shadowrocket_install_url",
+                        "shadowrocket_add_url", "video_guide_shadowrocket_url",
+                        "video_guide_module_url", "video_token", "token", "dns_link", "module_link"
+                    ):
+                        if signed_part.get(k) is not None:
+                            merged[k] = signed_part[k]
+                merged["show_locket_vip_config"] = bool(signed_part.get("show_locket_vip_config"))
+                item = merged
             else:
                 item["zalo"] = models.mask_sensitive_target(o.zalo, is_phone=True)
             results.append(item)
@@ -1167,9 +1204,14 @@ def download_hmac_signed_module():
     if not is_valid:
         return jsonify({"success": False, "msg": f"Từ chối truy cập: {reason}"}), 403
 
-    # Check download count limit (max 3 times within 10 minutes)
+    # Check download count limit (max 3 times within 10 minutes) & Locket VIP order check
+    oid_param = (request.args.get("order_id") or "").strip().upper()
     db = models.SessionLocal()
     try:
+        if oid_param:
+            order_chk = db.query(models.Order).filter_by(order_id=oid_param).first()
+            if not order_chk or not is_locket_vip_order(order_chk, db):
+                return jsonify({"success": False, "msg": "Truy cập bị từ chối. Chỉ đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới được tải."}), 403
         cutoff = now_gmt7() - timedelta(minutes=10)
         dl_count = db.query(models.ActivationLog).filter(
             models.ActivationLog.uid == str(uid).strip(),
@@ -1224,9 +1266,14 @@ def download_hmac_signed_config():
     if not is_valid:
         return jsonify({"success": False, "msg": f"Từ chối truy cập: {reason}"}), 403
 
-    # Check download count limit (max 3 times within 10 minutes)
+    # Check download count limit (max 3 times within 10 minutes) & Locket VIP order check
+    oid_param = (request.args.get("order_id") or "").strip().upper()
     db = models.SessionLocal()
     try:
+        if oid_param:
+            order_chk = db.query(models.Order).filter_by(order_id=oid_param).first()
+            if not order_chk or not is_locket_vip_order(order_chk, db):
+                return jsonify({"success": False, "msg": "Truy cập bị từ chối. Chỉ đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới được tải."}), 403
         cutoff = now_gmt7() - timedelta(minutes=10)
         dl_count = db.query(models.ActivationLog).filter(
             models.ActivationLog.uid == str(uid).strip(),
@@ -1279,6 +1326,7 @@ def download_hmac_signed_config():
 def download_vip_sgmodule():
     oid = (request.args.get("order_id") or "").strip().upper()
     token = (request.args.get("token") or "").strip()
+    gift_token = (request.args.get("gift_token") or "").strip()
 
     db = models.SessionLocal()
     try:
@@ -1287,9 +1335,13 @@ def download_vip_sgmodule():
             order = db.query(models.Order).filter_by(order_id=oid).first()
         elif token:
             order = db.query(models.Order).filter_by(token=token).first()
+        elif gift_token:
+            gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+            if gift and str(gift.claim_status or "").upper() == "CLAIMED" and gift.order_code:
+                order = db.query(models.Order).filter_by(order_id=gift.order_code).first()
 
-        if not order or order.status not in ("PAID", "PROCESSING", "COMPLETED"):
-            return jsonify({"success": False, "msg": "Truy cập bị từ chối. Module VIP chỉ dành cho đơn hàng đã thanh toán thành công!"}), 403
+        if not order or not is_locket_vip_order(order, db):
+            return jsonify({"success": False, "msg": "Truy cập bị từ chối. Module VIP chỉ dành cho đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán!"}), 403
 
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         static_module = os.path.join(base_dir, "static", "dth.sgmodule")
@@ -1321,11 +1373,8 @@ def stream_vip_guide_video():
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
-        if not order:
-            return jsonify({"error": "Chỉ khách hàng đã thanh toán thành công mới có quyền xem video này!"}), 403
-
-        if order.status not in ("PAID", "PROCESSING", "COMPLETED"):
-            return jsonify({"error": "Chỉ khách hàng đã thanh toán thành công mới có quyền xem video này!"}), 403
+        if not order or not is_locket_vip_order(order, db):
+            return jsonify({"error": "Chỉ khách hàng mua gói Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới có quyền xem video này!"}), 403
 
         if not verify_hmac_video_token(order_id, token, order.token):
             expires = request.args.get("expires")
@@ -1364,8 +1413,37 @@ def stream_vip_guide_video():
 @orders_bp.route("/download-config")
 def download_dns_config():
     user = (request.args.get("u") or request.args.get("user") or "").strip()
+    oid = (request.args.get("order_id") or "").strip().upper()
+    gift_token = (request.args.get("gift_token") or "").strip()
     clean_u = clean_locket_username(user) or "VIP"
-    
+
+    db = models.SessionLocal()
+    try:
+        authorized = False
+        if oid:
+            order = db.query(models.Order).filter_by(order_id=oid).first()
+            authorized = bool(order and is_locket_vip_order(order, db))
+        elif gift_token:
+            gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+            if gift and str(gift.claim_status or "").upper() == "CLAIMED" and gift.order_code:
+                order = db.query(models.Order).filter_by(order_id=gift.order_code).first()
+                authorized = bool(order and is_locket_vip_order(order, db))
+        elif user:
+            from sqlalchemy import or_
+            candidates = db.query(models.Order).filter(
+                models.Order.service_type == "locket",
+                or_(
+                    models.Order.username.ilike(clean_u),
+                    models.Order.username.ilike(f"@{clean_u}"),
+                    models.Order.uid == clean_u,
+                )
+            ).all()
+            authorized = any(is_locket_vip_order(c, db) for c in candidates)
+        if not authorized:
+            return jsonify({"success": False, "msg": "Truy cập bị từ chối. File DNS chỉ dành cho đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán!"}), 403
+    finally:
+        db.close()
+
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     template_path = os.path.join(base_dir, "LocketGold_DNS.mobileconfig")
     if not os.path.exists(template_path):
@@ -1832,18 +1910,29 @@ def public_track_order(order_id=None):
                 if str(k).lower() not in _MOTHER_FORBIDDEN_FIELDS and k != "payment_status"
             }
 
+        show_vip = is_locket_vip_order(order, db)
+        vip_links = enrich_order_with_signed_links(order, get_client_ip()) if show_vip else {}
+
         safe_data = {
             "order_id": order.order_id,
+            "service_type": order.service_type,
             "service_name": svc_display_map.get(order.service_type, "Dịch Vụ Số"),
             "package_name": order.package_name or "Gói dịch vụ",
             "status": order.status,
             "partner_status": order.partner_status,
+            "uid": (order.uid or order.code) if order.service_type == "hotlike" else None,
             "created_at": order.created_at.strftime("%d/%m/%Y %H:%M") if order.created_at else "Vừa xong",
             "completed_at": order.completed_at.strftime("%d/%m/%Y %H:%M") if order.completed_at else None,
             "quantity": order.quantity,
             "delivered": order.delivered,
             "remains": order.remains,
             "progress_percent": pct,
+            "show_locket_vip_config": show_vip,
+            "dns_link": vip_links.get("dns_link") if show_vip else None,
+            "module_link": vip_links.get("module_link") if show_vip else None,
+            "shadowrocket_install_url": vip_links.get("shadowrocket_install_url") if show_vip else None,
+            "video_guide_shadowrocket_url": vip_links.get("video_guide_shadowrocket_url") if show_vip else None,
+            "video_guide_module_url": vip_links.get("video_guide_module_url") if show_vip else None,
             "is_gift_waiting_claim": bool(is_gift_waiting and gift_claim_status in ("READY", "WAITING_PAYMENT")),
             "gift_claim_status": gift_claim_status,
             "hotlike_progress": None if is_gift_waiting else safe_hp,
@@ -2714,8 +2803,8 @@ def api_claim_gift(gift_token):
                     order.target = clean_target
                     package_type = str(order.package_type or order.package_id or "").strip().lower()
                     has_dns_assets = package_type == "with_dns"
-                    dns_link = f"/download-config?u={clean_u}" if has_dns_assets else None
-                    module_link = LOCKET_SHADOW_MODULE_URL if has_dns_assets else None
+                    dns_link = f"/download-config?u={clean_u}&gift_token={gift_token}" if has_dns_assets else None
+                    module_link = f"/api/download/sgmodule?gift_token={gift_token}" if has_dns_assets else None
                     order.dns_link = dns_link
                     order.module_link = module_link
                     order.status = "COMPLETED"
@@ -2725,13 +2814,17 @@ def api_claim_gift(gift_token):
                     queue_manager.add_to_queue(clean_target, order.package_type or "with_dns", order_id=order_code)
                     order_status_final = "COMPLETED"
                     resp_extra["username"] = clean_target
+                    resp_extra["has_dns_assets"] = has_dns_assets
+                    resp_extra["show_locket_vip_config"] = has_dns_assets
                     if has_dns_assets:
+                        host_base = request.host_url.rstrip("/")
+                        full_mod = f"{host_base}{module_link}"
                         resp_extra.update({
                             "dns_link": dns_link,
                             "dns_url": dns_link,
                             "module_link": module_link,
-                            "shadowrocket_install_url": f"shadowrocket://install?module={urllib.parse.quote(module_link)}",
-                            "shadowrocket_add_url": f"shadowrocket://add/module?url={urllib.parse.quote(module_link)}",
+                            "shadowrocket_install_url": f"shadowrocket://install?module={urllib.parse.quote(full_mod)}",
+                            "shadowrocket_add_url": f"shadowrocket://add/module?url={urllib.parse.quote(full_mod)}",
                         })
                 elif service_code in ("chungsuc", "hotlike"):
                     from services.partners import autonhanh_process_order
@@ -2744,15 +2837,15 @@ def api_claim_gift(gift_token):
                     order.target = clean_target
                     order.status = "PROCESSING"
                     order.partner_status = "PROCESSING"
+                    order_snapshot = order.to_dict()
                     db.commit()
-                    ok_p, _ = autonhanh_process_order(order.to_dict())
-                    if ok_p:
-                        db.expire_all()
-                        order = db.query(models.Order).filter_by(order_id=order_code).first()
-                        if order and order.status not in ("PROCESSING", "COMPLETED"):
-                            order.status = "PROCESSING"
-                            order.partner_status = "PROCESSING"
-                            db.commit()
+                    ok_p, _ = autonhanh_process_order(order_snapshot)
+                    db.expire_all()
+                    order = db.query(models.Order).filter_by(order_id=order_code).first()
+                    if ok_p and order and order.status not in ("PROCESSING", "COMPLETED"):
+                        order.status = "PROCESSING"
+                        order.partner_status = "PROCESSING"
+                        db.commit()
                     order_status_final = order.status if order else "PROCESSING"
                 elif service_code == "mxh":
                     from services.partners import tangtim_process_order
@@ -2760,15 +2853,15 @@ def api_claim_gift(gift_token):
                     order.target = clean_target
                     order.status = "PROCESSING"
                     order.partner_status = "PROCESSING"
+                    order_snapshot = order.to_dict()
                     db.commit()
-                    ok_p, _ = tangtim_process_order(order.to_dict())
-                    if ok_p:
-                        db.expire_all()
-                        order = db.query(models.Order).filter_by(order_id=order_code).first()
-                        if order and order.status not in ("PROCESSING", "COMPLETED"):
-                            order.status = "PROCESSING"
-                            order.partner_status = "PROCESSING"
-                            db.commit()
+                    ok_p, _ = tangtim_process_order(order_snapshot)
+                    db.expire_all()
+                    order = db.query(models.Order).filter_by(order_id=order_code).first()
+                    if ok_p and order and order.status not in ("PROCESSING", "COMPLETED"):
+                        order.status = "PROCESSING"
+                        order.partner_status = "PROCESSING"
+                        db.commit()
                     order_status_final = order.status if order else "PROCESSING"
                 else:
                     order.target = clean_target

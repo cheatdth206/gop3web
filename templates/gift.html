@@ -563,6 +563,15 @@
       }
 
       function renderLocketDnsSection(payload) {
+        const allowVip =
+          payload.show_locket_vip_config === true ||
+          payload.has_dns_assets === true ||
+          Boolean(payload.dns_url || payload.mobileconfig_url || payload.download_config_url || payload.config_url || payload.module_link || payload.module_url);
+        if (!allowVip) {
+          locketLinksEl.innerHTML = "";
+          locketLinksEl.style.display = "none";
+          return;
+        }
         const dnsUrl =
           payload.dns_url ||
           payload.mobileconfig_url ||
@@ -573,12 +582,7 @@
         const shadowUrl =
           payload.shadowrocket_install_url ||
           (moduleUrl ? `shadowrocket://install?module=${encodeURIComponent(moduleUrl)}` : "");
-        const targetUser = payload.username || payload.target || "";
-        const fallbackDns =
-          !dnsUrl && targetUser && String((currentGift && currentGift.service_type) || payload.service_type || "").toLowerCase() === "locket"
-            ? `/download-config?u=${encodeURIComponent(String(targetUser).replace(/^@+/, ""))}`
-            : "";
-        const finalDns = dnsUrl || fallbackDns;
+        const finalDns = dnsUrl;
 
         locketLinksEl.innerHTML = "";
         if (!finalDns && !shadowUrl && !moduleUrl) {

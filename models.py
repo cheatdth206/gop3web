@@ -169,8 +169,7 @@ class Order(Base):
 
     def sanitize_for_client(self, exact_match=False, token_match=False):
         d = self.to_dict()
-        package_type = str(self.package_type or self.package_id or "").strip().lower()
-        has_locket_dns = self.service_type == "locket" and package_type == "with_dns"
+        show_locket_vip = is_locket_vip_order(self)
         # Mask sensitive info if not exact match or token verified
         zalo_str = str(self.zalo or "")
         if len(zalo_str) >= 8:
@@ -181,12 +180,8 @@ class Order(Base):
         if not (exact_match or token_match):
             d["zalo"] = d["zalo_masked"]
             # Hide private assets for non-verified inquiries
-        is_unclaimed_gift = (
-            has_locket_dns
-            and self.status in ("PAID", "COMPLETED")
-            and is_gift_order(None, self)
-        )
-        if self.status not in ("PAID", "COMPLETED") or not has_locket_dns or is_unclaimed_gift:
+        d["show_locket_vip_config"] = bool(show_locket_vip)
+        if not show_locket_vip:
             d["dns_link"] = None
             d["module_link"] = None
 
@@ -912,9 +907,68 @@ def mask_sensitive_target(value, is_phone=False):
     return f"{s[:4]}****{s[-4:]}"
 
 
+def is_locket_vip_order(order_obj, db=None) -> bool:
+    """
+    Chỉ trả True khi đơn là Locket Gold (loại trừ hoàn toàn hotlike/chungsuc/mxh/premium),
+    đã thanh toán (PAID/PROCESSING/COMPLETED/DONE/SUCCESS), đúng gói Giữ Gold (Vĩnh Viễn),
+    và KHÔNG phải đơn quà tặng chưa được nhận. Tuyệt đối không phán đoán theo tiền tố 'LK'.
+    """
+    if not order_obj:
+        return False
+
+    def _get(field, default=""):
+        if isinstance(order_obj, dict):
+            return order_obj.get(field, default)
+        return getattr(order_obj, field, default)
+
+    svc = str(_get("service_type", "") or "").strip().lower()
+    if svc != "locket":
+        return False
+
+    pkg_name = str(_get("package_name", "") or "").strip().lower()
+    pkg_type = str(_get("package_type", "") or _get("package_id", "") or "").strip().lower()
+
+    # Loại trừ tuyệt đối mọi đơn Tăng Hot / Chung Sức dù có bị gán sai
+    for non_locket_kw in ("tăng hot", "tang hot", "hot like", "hot lửa", "hot lua", "hot tim", "chung sức", "chung suc", "liên quân", "lien quan"):
+        if non_locket_kw in pkg_name:
+            return False
+
+    status = str(_get("status", "") or "").strip().upper()
+    if status not in ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"):
+        return False
+
+    # Loại trừ gói Không Giữ Gold
+    if pkg_type == "no_dns" or "không giữ gold" in pkg_name or "khong giu gold" in pkg_name or "no_dns" in pkg_name:
+        return False
+
+    # Chỉ chấp nhận gói Giữ Gold (Vĩnh Viễn)
+    is_keep_gold = (
+        pkg_type == "with_dns"
+        or "giữ gold" in pkg_name
+        or "giu gold" in pkg_name
+        or "vĩnh viễn" in pkg_name
+        or "vinh vien" in pkg_name
+        or "with_dns" in pkg_name
+    )
+    if not is_keep_gold:
+        return False
+
+    # Không hiển thị cấu hình VIP nếu đơn quà tặng chưa được nhận
+    for fld in ("username", "target"):
+        if str(_get(fld, "") or "").strip().upper() == "GIFT_PENDING":
+            return False
+    if str(_get("partner_status", "") or "").strip().upper() == "GIFT_READY":
+        return False
+    if not isinstance(order_obj, dict) and is_gift_order(db, order_obj):
+        return False
+
+    return True
+
+
 def build_public_lookup_item(order):
     """Build sanitized public lookup payload for /api/orders/lookup (no mother-site prices/IDs)."""
     d = order.sanitize_for_client(exact_match=True)
+    show_vip = is_locket_vip_order(order)
     service_labels = {
         "hotlike": "Tăng Hot Liên Quân",
         "chungsuc": "Chung Sức Liên Quân",
@@ -962,17 +1016,36 @@ def build_public_lookup_item(order):
     if is_gift_waiting_claim and (gift_claim_status == "READY" or st in ("PAID", "PROCESSING", "COMPLETED", "DONE")):
         display_status_text = "Đã thanh toán — Chờ người nhận mở quà"
 
+    # Đơn Tăng Hot chỉ giữ Mã Liên Quân (UID), không lặp Tài khoản/Email (target)
+    if str(order.service_type or "").lower() == "hotlike":
+        d["target"] = None
+        if not d.get("code") and order.uid:
+            d["code"] = order.uid
+
     d.update({
         "order_code": order.order_id,
         "service_label": service_labels.get(order.service_type, "Dịch Vụ Số"),
         "target_masked": mask_sensitive_target(raw_target, is_phone=(raw_target == (order.zalo or ""))),
         "status_text": display_status_text,
+        "show_locket_vip_config": show_vip,
         "is_gift_waiting_claim": is_gift_waiting_claim,
         "gift_claim_status": gift_claim_status,
         "expires_at_ms": exp_ms,
         "server_time_ms": srv_ms,
         "hotlike_progress": None if is_gift_waiting_claim else safe_hp,
     })
+    if not show_vip:
+        d["dns_link"] = None
+        d["module_link"] = None
+        for _vip_k in (
+            "signed_module_url",
+            "signed_config_url",
+            "shadowrocket_install_url",
+            "shadowrocket_add_url",
+            "video_guide_shadowrocket_url",
+            "video_guide_module_url",
+        ):
+            d.pop(_vip_k, None)
     return d
 
 
@@ -1247,10 +1320,28 @@ def normalize_phone(phone: str) -> str:
     return digits
 
 
+def _load_live_vip_config():
+    cfg = None
+    try:
+        import sys
+        app_mod = sys.modules.get("app")
+        loader = getattr(app_mod, "load_config", None) if app_mod else None
+        if callable(loader):
+            cfg = loader()
+    except Exception:
+        cfg = None
+    if not isinstance(cfg, dict):
+        try:
+            from config_manager import config_manager
+            cfg = config_manager.load_config()
+        except Exception:
+            cfg = {}
+    return cfg if isinstance(cfg, dict) else {}
+
+
 def _load_vip_tiers():
     try:
-        from config_manager import config_manager
-        cfg = config_manager.load_config()
+        cfg = _load_live_vip_config()
         tiers = cfg.get("vip_tiers") if isinstance(cfg, dict) else None
         if isinstance(tiers, list) and tiers:
             cleaned = []
@@ -1275,10 +1366,26 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
     Tính chiết khấu VIP tự động từ tổng chi tiêu đơn đã thanh toán theo SĐT Zalo hoặc UID.
     Mặc định: >= 100.000đ giảm 5%, >= 300.000đ giảm 10% (có thể chỉnh trong config).
     """
+    cfg = _load_live_vip_config()
+    vip_enabled = cfg.get("vip_enabled", True) is not False
     norm_phone = normalize_phone(phone)
     norm_uid = str(uid or "").strip()
     tiers = _load_vip_tiers()
     lowest_tier = min(tiers, key=lambda t: t["min_spent"]) if tiers else DEFAULT_VIP_TIERS[-1]
+
+    if not vip_enabled:
+        return {
+            "tier": "STANDARD",
+            "tier_label": "Thành viên",
+            "discount_pct": 0,
+            "discount_percent": 0,
+            "total_spent": 0,
+            "next_tier_name": None,
+            "next_tier_needed": 0,
+            "badge_color": "#64748b",
+            "is_vip": False,
+            "vip_enabled": False,
+        }
 
     if not norm_phone and not norm_uid:
         return {
@@ -1291,6 +1398,7 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
             "next_tier_needed": lowest_tier["min_spent"],
             "badge_color": "#64748b",
             "is_vip": False,
+            "vip_enabled": True,
         }
 
     own_session = conn is None
@@ -2101,7 +2209,7 @@ def get_public_gift_info(conn, token) -> dict | None:
             gift = db.query(GiftLink).filter(GiftLink.gift_token == tok).first()
             if not gift:
                 return None
-            return {
+            info = {
                 "service_code": gift.service_code,
                 "package_name": gift.package_name,
                 "quantity": int(gift.quantity or 1),
@@ -2109,6 +2217,19 @@ def get_public_gift_info(conn, token) -> dict | None:
                 "wish_message": gift.wish_message or "",
                 "claim_status": gift.claim_status,
             }
+            if str(gift.claim_status or "").upper() == "CLAIMED" and str(gift.service_code or "").lower() == "locket" and gift.order_code:
+                parent_order = db.query(Order).filter(Order.order_id == gift.order_code).first()
+                if parent_order and is_locket_vip_order(parent_order, db):
+                    clean_u = re.sub(r"[^a-zA-Z0-9_.-]", "", str(gift.claimed_target or parent_order.username or "").lstrip("@")) or "VIP"
+                    dns_url = f"/download-config?u={clean_u}&gift_token={tok}"
+                    mod_url = parent_order.module_link or f"/api/download/sgmodule?gift_token={tok}"
+                    info.update({
+                        "show_locket_vip_config": True,
+                        "has_dns_assets": True,
+                        "dns_url": dns_url,
+                        "module_link": mod_url,
+                    })
+            return info
 
         ph = _db_ph(db)
         cur = db.cursor()

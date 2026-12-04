@@ -11,6 +11,7 @@
     "https://play-lh.googleusercontent.com/eRZLg00mAQGayCrFjDBklPIpW3qFHcmUs8PUQA4z7hVe-cDKMcRqecVHONAIexJGJZM";
   let gOrders = [];
   let gSearchTimer = null;
+  let gOrderType = "all";
 
   function getTbody() {
     return document.getElementById("lkOrdersTableBody");
@@ -61,29 +62,32 @@
       .map((o) => {
         const oid = String(o.order_id || "");
         const st = String(o.status || "PENDING").toUpperCase();
-        const user = String(o.username || "");
+        const user = String(o.claimed_target || o.username || o.target || "");
         const avatar = o.profile_picture_url || DEFAULT_AVATAR;
         const rawLog = buildOrderLogText(o);
+        const giftMetaHtml = C.renderGiftMetaHtml(o);
+        const isPendingGiftTarget = user.toUpperCase() === "GIFT_PENDING";
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
+            <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
             <td data-label="Khách Hàng">
               <div style="display:flex;align-items:center;gap:8px;">
                 <img src="${C.escapeHtml(avatar)}" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:1.5px solid #ec4899;">
                 <div>
-                  <strong style="color:#f472b6;">@${C.escapeHtml(user || "N/A")}</strong>
+                  <strong style="color:#f472b6;">${isPendingGiftTarget ? C.escapeHtml(user) : `@${C.escapeHtml(user || "N/A")}`}</strong>
                   ${o.display_name ? `<br><small class="text-dim">${C.escapeHtml(o.display_name)}</small>` : ""}
                 </div>
               </div>
+              ${giftMetaHtml}
             </td>
             <td data-label="Gói Đơn"><strong>${C.escapeHtml(o.package_name || "Locket Gold")}</strong></td>
             <td data-label="Log / UID">${C.shortLogPreview(rawLog, `Log Locket #${oid}`)}</td>
-            <td data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
-            <td data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
-            <td data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
-            <td data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
+            <td class="col-nowrap" data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
+            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
+            <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td data-label="Thao Tác">
               <div class="action-buttons-cell">
                 ${
@@ -92,7 +96,7 @@
                     : ""
                 }
                 ${
-                  user
+                  user && !isPendingGiftTarget
                     ? `<button type="button" class="btn-sm btn-reup-gold" data-action="reup-gold" data-username="${C.escapeHtml(user)}" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-rotate-right"></i> Lên Lại Gold</button>
                        <button type="button" class="btn-sm btn-accept" data-action="quick-grant" data-username="${C.escapeHtml(user)}" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-crown"></i> Kích Hoạt</button>`
                     : ""
@@ -112,8 +116,9 @@
     C.clearBulkSelection();
     if (tbody) C.renderSkeletonRows(tbody, 10, 4);
     try {
-      const data = await C.adminFetch(`/api/admin/orders?service=locket&t=${Date.now()}`);
+      const data = await C.adminFetch(`/api/admin/orders?service=locket&order_type=${encodeURIComponent(gOrderType)}&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
+      C.updateOrderTypeCounts("#lkOrderTypeTabs", data.counts);
       renderOrders();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
@@ -632,6 +637,10 @@
     window.openAddTokenModal = () => C.openModal("addTokenModal");
     window.closeAddTokenModal = () => C.closeModal("addTokenModal");
     window.addEventListener("admin:data-refresh", loadOrders);
+    C.bindOrderTypeTabs("#lkOrderTypeTabs", (nextType) => {
+      gOrderType = nextType;
+      loadOrders();
+    });
     C.registerOrdersReloader(loadOrders);
     C.registerReloadHandler(() => Promise.all([loadOrders(), loadConfig(), loadTokens()]));
     Promise.all([loadOrders(), loadConfig(), loadTokens()]);

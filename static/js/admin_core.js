@@ -939,6 +939,68 @@
     boot();
   }
 
+  function giftClaimBadgeHtml(claimStatus) {
+    const cs = String(claimStatus || "WAITING_PAYMENT").trim().toUpperCase();
+    if (cs === "CLAIMED") {
+      return '<span class="gift-claim-pill gift-claimed"><i class="fa-solid fa-circle-check"></i> Đã nhận quà</span>';
+    }
+    if (cs === "READY") {
+      return '<span class="gift-claim-pill gift-ready"><i class="fa-solid fa-gift"></i> Sẵn sàng nhận quà</span>';
+    }
+    return '<span class="gift-claim-pill gift-waiting"><i class="fa-solid fa-clock"></i> Chờ thanh toán</span>';
+  }
+
+  function renderGiftMetaHtml(o) {
+    if (!o || !o.is_gift) return "";
+    const sender = String(o.sender_name || "").trim();
+    const wish = String(o.wish_message || "").trim();
+    const claimed = String(o.claimed_target || "").trim();
+    const wishShort = wish.length > 42 ? `${wish.slice(0, 42)}…` : wish;
+    return `
+      <div class="gift-meta-preview">
+        <div class="gift-meta-badges">
+          <span class="gift-badge"><i class="fa-solid fa-gift"></i> Quà tặng</span>
+          ${giftClaimBadgeHtml(o.claim_status)}
+        </div>
+        ${sender ? `<small class="text-muted">Người gửi: <strong>${escapeHtml(sender)}</strong></small>` : ""}
+        ${wishShort ? `<small class="text-muted" title="${escapeHtml(wish)}">Lời chúc: <em>${escapeHtml(wishShort)}</em></small>` : ""}
+        ${claimed ? `<small class="text-green">Đích đã nhận: <code>${escapeHtml(claimed)}</code></small>` : ""}
+      </div>
+    `;
+  }
+
+  function bindOrderTypeTabs(containerSelector, onChange) {
+    const wrap = typeof containerSelector === "string"
+      ? document.querySelector(containerSelector)
+      : containerSelector;
+    if (!wrap) return;
+    wrap.addEventListener("click", (e) => {
+      const btn = e.target.closest(".order-type-tab");
+      if (!btn) return;
+      const nextType = String(btn.dataset.orderType || "all").toLowerCase();
+      wrap.querySelectorAll(".order-type-tab").forEach((el) => {
+        const isActive = el === btn;
+        el.classList.toggle("active", isActive);
+        el.setAttribute("aria-selected", isActive ? "true" : "false");
+      });
+      clearBulkSelection();
+      if (typeof onChange === "function") onChange(nextType);
+    });
+  }
+
+  function updateOrderTypeCounts(containerSelector, counts) {
+    const wrap = typeof containerSelector === "string"
+      ? document.querySelector(containerSelector)
+      : containerSelector;
+    if (!wrap || !counts || typeof counts !== "object") return;
+    ["all", "normal", "gift"].forEach((key) => {
+      const badge = wrap.querySelector(`.order-type-tab[data-order-type="${key}"] .tab-count`);
+      if (badge && counts[key] !== undefined && counts[key] !== null) {
+        badge.textContent = String(counts[key]);
+      }
+    });
+  }
+
   const AdminCore = {
     adminFetch,
     escapeHtml,
@@ -958,6 +1020,10 @@
     markOrderComplete,
     editOrderTarget,
     statusBadgeHtml,
+    giftClaimBadgeHtml,
+    renderGiftMetaHtml,
+    bindOrderTypeTabs,
+    updateOrderTypeCounts,
     shortLogPreview,
     bindStatusFilterSync,
     registerPage,

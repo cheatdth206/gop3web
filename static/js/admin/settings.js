@@ -8,6 +8,12 @@
   if (!C) return;
 
   let gVipTiers = [];
+  let gVipEnabled = true;
+  let gPartnerTopup = {
+    autonhanh: { bank_bin: "", account_no: "", account_name: "", transfer_memo: "", topup_amount_vnd: 100000, qr_image_url: "" },
+    tangtim: { bank_bin: "", account_no: "", account_name: "", transfer_memo: "", topup_amount_vnd: 100000, qr_image_url: "" },
+  };
+  let gCurrentTopupPartner = "autonhanh";
 
   function setVal(id, val) {
     const el = document.getElementById(id);
@@ -188,7 +194,31 @@
 
   // ---------- 4. VIP Tiers ----------
   function renderVipTiersTable() {
+    const editor = document.getElementById("vipTiersEditor");
     const tbody = document.getElementById("vipTiersTableBody");
+    const enabledToggle = document.getElementById("vipEnabledToggle");
+    if (enabledToggle) enabledToggle.checked = gVipEnabled !== false;
+
+    if (editor) {
+      if (!Array.isArray(gVipTiers) || gVipTiers.length === 0) {
+        editor.innerHTML = '<div class="text-muted" style="padding:12px;">Chưa có mốc VIP nào. Bấm "+ Thêm mốc VIP" để tạo mới.</div>';
+        return;
+      }
+      editor.innerHTML = gVipTiers
+        .map(
+          (t, idx) => `
+        <div class="vip-tier-row" data-vip-idx="${idx}">
+          <input type="text" class="admin-input vip-tier-name" value="${C.escapeHtml(t.name || "")}" placeholder="Tên hạng (VD: VIP Bạc)" required>
+          <input type="number" class="admin-input vip-tier-min" value="${Number(t.min_spent || 0)}" min="0" step="10000" placeholder="Chi tiêu tối thiểu">
+          <input type="number" class="admin-input vip-tier-pct" value="${Number(t.discount_pct || 0)}" min="0" max="50" step="1" placeholder="% giảm">
+          <button type="button" class="btn-sm btn-danger" data-action="remove-vip-row" data-vip-idx="${idx}" title="Xóa mốc VIP"><i class="fa-solid fa-trash"></i> Xóa</button>
+        </div>
+      `
+        )
+        .join("");
+      return;
+    }
+
     if (!tbody) return;
     if (!Array.isArray(gVipTiers) || gVipTiers.length === 0) {
       C.renderEmptyRow(tbody, 6, "Chưa có cấu hình hạng VIP.");
@@ -201,7 +231,7 @@
         <td data-label="Mã Hạng"><input type="text" class="admin-input vip-tier-code" value="${C.escapeHtml(t.tier || "SILVER")}"></td>
         <td data-label="Tên Hạng"><input type="text" class="admin-input vip-tier-name" value="${C.escapeHtml(t.name || "")}"></td>
         <td data-label="Chi Tiêu Tối Thiểu"><input type="number" class="admin-input vip-tier-min" value="${Number(t.min_spent || 0)}" min="0" step="10000"></td>
-        <td data-label="Giảm Giá (%)"><input type="number" class="admin-input vip-tier-pct" value="${Number(t.discount_pct || 0)}" min="0" max="100" step="1"></td>
+        <td data-label="Giảm Giá (%)"><input type="number" class="admin-input vip-tier-pct" value="${Number(t.discount_pct || 0)}" min="0" max="50" step="1"></td>
         <td data-label="Màu Huy Hiệu"><input type="color" class="vip-tier-color" value="${C.escapeHtml(t.badge_color || "#f59e0b")}"></td>
         <td data-label="Thao Tác"><button type="button" class="btn-sm btn-delete" data-action="remove-vip-row" data-vip-idx="${idx}"><i class="fa-solid fa-trash"></i></button></td>
       </tr>
@@ -215,6 +245,7 @@
     if (tbody) C.renderSkeletonRows(tbody, 6, 3);
     try {
       const data = await C.adminFetch("/api/admin/vip-tiers");
+      gVipEnabled = data.vip_enabled !== false;
       gVipTiers = Array.isArray(data.vip_tiers) ? data.vip_tiers : [];
       renderVipTiersTable();
     } catch (err) {
@@ -223,26 +254,112 @@
   }
 
   async function saveVipTiers() {
-    const tbody = document.getElementById("vipTiersTableBody");
-    if (!tbody) return;
-    const rows = Array.from(tbody.querySelectorAll("tr[data-vip-idx]"));
-    const vipTiers = rows.map((tr) => ({
-      tier: (tr.querySelector(".vip-tier-code")?.value || "SILVER").trim().toUpperCase(),
-      name: (tr.querySelector(".vip-tier-name")?.value || "").trim(),
-      min_spent: Math.round(Number(tr.querySelector(".vip-tier-min")?.value || 0)),
-      discount_pct: Math.round(Number(tr.querySelector(".vip-tier-pct")?.value || 0)),
-      badge_color: (tr.querySelector(".vip-tier-color")?.value || "#f59e0b").trim(),
-    }));
+    const container = document.getElementById("vipTiersEditor") || document.getElementById("vipTiersTableBody");
+    if (!container) return;
+    const rows = Array.from(container.querySelectorAll("[data-vip-idx]"));
+    const vipTiers = rows.map((row) => {
+      const pct = Math.round(Number(row.querySelector(".vip-tier-pct")?.value || 0));
+      const existing = gVipTiers[Number(row.dataset.vipIdx)] || {};
+      return {
+        tier: (row.querySelector(".vip-tier-code")?.value || existing.tier || (pct >= 10 ? "GOLD" : "SILVER")).trim().toUpperCase(),
+        name: (row.querySelector(".vip-tier-name")?.value || "").trim(),
+        min_spent: Math.round(Number(row.querySelector(".vip-tier-min")?.value || 0)),
+        discount_pct: pct,
+        badge_color: (row.querySelector(".vip-tier-color")?.value || existing.badge_color || (pct >= 10 ? "#f59e0b" : "#94a3b8")).trim(),
+      };
+    });
+    const vipEnabled = document.getElementById("vipEnabledToggle")
+      ? Boolean(document.getElementById("vipEnabledToggle").checked)
+      : true;
     try {
       const data = await C.adminFetch("/api/admin/vip-tiers", {
         method: "POST",
-        body: JSON.stringify({ vip_tiers: vipTiers }),
+        body: JSON.stringify({ vip_enabled: vipEnabled, vip_tiers: vipTiers }),
       });
+      gVipEnabled = data.vip_enabled !== false;
       gVipTiers = Array.isArray(data.vip_tiers) ? data.vip_tiers : vipTiers;
       renderVipTiersTable();
       C.showToast(data.msg || "Đã lưu cấu hình hạng VIP!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu hạng VIP.", "error");
+    }
+  }
+
+  // ---------- 4B. Partner Topup QR ----------
+  function fillPartnerTopupFields(partner) {
+    gCurrentTopupPartner = partner === "tangtim" ? "tangtim" : "autonhanh";
+    const p = gPartnerTopup[gCurrentTopupPartner] || {};
+    setVal("topupBankBin", p.bank_bin || "");
+    setVal("topupAccountNo", p.account_no || "");
+    setVal("topupAccountName", p.account_name || "");
+    setVal("topupTransferMemo", p.transfer_memo || "");
+    setVal("topupAmountVnd", p.topup_amount_vnd ?? 100000);
+    setVal("topupQrImageUrl", p.qr_image_url || "");
+  }
+
+  function readCurrentTopupFieldsIntoState() {
+    gPartnerTopup[gCurrentTopupPartner] = {
+      bank_bin: (document.getElementById("topupBankBin")?.value || "").trim(),
+      account_no: (document.getElementById("topupAccountNo")?.value || "").trim(),
+      account_name: (document.getElementById("topupAccountName")?.value || "").trim(),
+      transfer_memo: (document.getElementById("topupTransferMemo")?.value || "").trim(),
+      topup_amount_vnd: Math.max(0, Math.round(Number(document.getElementById("topupAmountVnd")?.value || 100000))),
+      qr_image_url: (document.getElementById("topupQrImageUrl")?.value || "").trim(),
+    };
+  }
+
+  async function loadPartnerTopup() {
+    try {
+      const data = await C.adminFetch(`/api/admin/partner-topup?t=${Date.now()}`);
+      if (data.partner_topup) {
+        gPartnerTopup = {
+          autonhanh: { ...gPartnerTopup.autonhanh, ...(data.partner_topup.autonhanh || {}) },
+          tangtim: { ...gPartnerTopup.tangtim, ...(data.partner_topup.tangtim || {}) },
+        };
+      }
+      const sel = document.getElementById("topupPartnerSelect");
+      fillPartnerTopupFields(sel ? sel.value : "autonhanh");
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải cấu hình QR nạp.", "error");
+    }
+  }
+
+  async function savePartnerTopup() {
+    readCurrentTopupFieldsIntoState();
+    try {
+      const data = await C.adminFetch("/api/admin/partner-topup", {
+        method: "POST",
+        body: JSON.stringify({ partner_topup: gPartnerTopup }),
+      });
+      if (data.partner_topup) gPartnerTopup = data.partner_topup;
+      C.showToast(data.msg || "Đã lưu cấu hình QR nạp tiền web mẹ!", "success");
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu cấu hình QR nạp.", "error");
+    }
+  }
+
+  async function testPartnerTopupQr() {
+    readCurrentTopupFieldsIntoState();
+    const btn = document.getElementById("btnTestPartnerTopupQr");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang gửi...';
+    }
+    try {
+      const cur = gPartnerTopup[gCurrentTopupPartner] || {};
+      const data = await C.adminFetch("/api/admin/partner-topup/test-qr", {
+        method: "POST",
+        body: JSON.stringify({ partner: gCurrentTopupPartner, ...cur }),
+      });
+      C.showToast(data.msg || "Đã gửi thử ảnh QR nạp về Telegram!", "success");
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Gửi thử QR thất bại.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -281,9 +398,12 @@
   }
 
   async function addBlacklist() {
-    const bType = (document.getElementById("blacklistType")?.value || "phone").trim().toLowerCase();
-    const val = (document.getElementById("blacklistValue")?.value || "").trim();
-    const reason = (document.getElementById("blacklistReason")?.value || "").trim();
+    const typeEl = document.getElementById("blType") || document.getElementById("blacklistType");
+    const valEl = document.getElementById("blValue") || document.getElementById("blacklistValue");
+    const reasonEl = document.getElementById("blReason") || document.getElementById("blacklistReason");
+    const bType = (typeEl?.value || "phone").trim().toLowerCase();
+    const val = (valEl?.value || "").trim();
+    const reason = (reasonEl?.value || "").trim();
     if (!val) {
       C.showToast("Vui lòng nhập IP / SĐT / UID cần chặn!", "warning");
       return;
@@ -293,8 +413,8 @@
         method: "POST",
         body: JSON.stringify({ type: bType, value: val, reason }),
       });
-      setVal("blacklistValue", "");
-      setVal("blacklistReason", "");
+      if (valEl) valEl.value = "";
+      if (reasonEl) reasonEl.value = "";
       C.showToast(data.msg || "Đã thêm vào danh sách đen!", "success");
       loadBlacklist();
     } catch (err) {
@@ -469,7 +589,14 @@
       const contentEl = document.getElementById("popupContentInput") || document.getElementById("popup-content");
       if (contentEl) contentEl.value = ann.content || "";
       const badge = document.getElementById("popupStatusBadge");
-      if (badge) badge.textContent = isEnabled ? "ĐANG BẬT" : "ĐÃ TẮT";
+      if (badge) {
+        badge.textContent = isEnabled ? "ĐANG BẬT" : "ĐÃ TẮT";
+        badge.className = `badge-status ${isEnabled ? "badge-green" : "badge-red"}`;
+      }
+      const pTitle = document.getElementById("panelLivePreviewTitle");
+      const pContent = document.getElementById("panelLivePreviewContent");
+      if (pTitle) pTitle.textContent = ann.title || "THÔNG BÁO TỪ HỆ THỐNG";
+      if (pContent) pContent.textContent = ann.content || "Chưa có nội dung thông báo.";
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải Popup Thông Báo.", "error");
     }
@@ -505,6 +632,7 @@
   function reloadAll() {
     return Promise.all([
       loadConfig(),
+      loadPartnerTopup(),
       loadUnmatchedTransactions(),
       loadServicesToggle(),
       loadVipTiers(),
@@ -515,6 +643,24 @@
   }
 
   function init() {
+    document.querySelectorAll(".btn-toggle-pw").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById(btn.dataset.target);
+        if (!inp) return;
+        const isPw = inp.type === "password";
+        inp.type = isPw ? "text" : "password";
+        const icon = btn.querySelector("i");
+        if (icon) icon.className = isPw ? "fa-regular fa-eye-slash" : "fa-regular fa-eye";
+      });
+    });
+
+    document.getElementById("topupPartnerSelect")?.addEventListener("change", (e) => {
+      readCurrentTopupFieldsIntoState();
+      fillPartnerTopupFields(e.target.value);
+    });
+    document.getElementById("btnSavePartnerTopup")?.addEventListener("click", savePartnerTopup);
+    document.getElementById("btnTestPartnerTopupQr")?.addEventListener("click", testPartnerTopupQr);
+
     document.getElementById("btnSavePaymentConfig")?.addEventListener("click", savePaymentConfig);
     document.getElementById("paymentConfigForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -532,17 +678,41 @@
     });
 
     document.getElementById("btnAddVipTierRow")?.addEventListener("click", () => {
-      gVipTiers.push({ tier: "VIP", name: "Hạng Mới", min_spent: 0, discount_pct: 5, badge_color: "#f59e0b" });
+      gVipTiers.push({ tier: "VIP", name: "Hạng Mới", min_spent: 500000, discount_pct: 12, badge_color: "#f59e0b" });
       renderVipTiersTable();
     });
     document.getElementById("btnSaveVipTiers")?.addEventListener("click", saveVipTiers);
-    document.getElementById("vipTiersTableBody")?.addEventListener("click", (e) => {
+    document.getElementById("vipTiersForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveVipTiers();
+    });
+    const handleVipRemove = (e) => {
       const btn = e.target.closest('[data-action="remove-vip-row"]');
       if (!btn) return;
       const idx = Number(btn.dataset.vipIdx);
       if (Number.isInteger(idx)) {
         gVipTiers.splice(idx, 1);
         renderVipTiersTable();
+      }
+    };
+    document.getElementById("vipTiersEditor")?.addEventListener("click", handleVipRemove);
+    document.getElementById("vipTiersTableBody")?.addEventListener("click", handleVipRemove);
+
+    const syncLivePopupPreview = () => {
+      const tVal = document.getElementById("popupTitleInput")?.value || "THÔNG BÁO TỪ HỆ THỐNG";
+      const cVal = document.getElementById("popupContentInput")?.value || "Chưa có nội dung thông báo.";
+      const pt = document.getElementById("panelLivePreviewTitle");
+      const pc = document.getElementById("panelLivePreviewContent");
+      if (pt) pt.textContent = tVal;
+      if (pc) pc.textContent = cVal;
+    };
+    document.getElementById("popupTitleInput")?.addEventListener("input", syncLivePopupPreview);
+    document.getElementById("popupContentInput")?.addEventListener("input", syncLivePopupPreview);
+    document.getElementById("togglePopupAnnouncement")?.addEventListener("change", (e) => {
+      const badge = document.getElementById("popupStatusBadge");
+      if (badge) {
+        badge.textContent = e.target.checked ? "ĐANG BẬT" : "ĐÃ TẮT";
+        badge.className = `badge-status ${e.target.checked ? "badge-green" : "badge-red"}`;
       }
     });
 

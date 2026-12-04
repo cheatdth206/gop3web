@@ -10,6 +10,7 @@
   let gOrders = [];
   let gConfig = {};
   let gSearchTimer = null;
+  let gOrderType = "all";
 
   function getTbody() {
     return document.getElementById("csOrdersTableBody");
@@ -71,20 +72,22 @@
         const st = String(o.status || "PENDING").toUpperCase();
         const code = String(o.code || "");
         const rawLog = buildOrderLogText(o);
-        const codeHtml = code
-          ? `<code style="color:#facc15;">${C.escapeHtml(code)}</code> <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(code)}" data-copy-msg="Đã copy mã mời!"><i class="fa-solid fa-copy"></i></button>`
+        const targetVal = String(o.claimed_target || o.code || o.target || "");
+        const codeHtml = targetVal
+          ? `<code style="color:#facc15;">${C.escapeHtml(targetVal)}</code> <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(targetVal)}" data-copy-msg="Đã copy mã mời!"><i class="fa-solid fa-copy"></i></button>`
           : '<span class="text-dim">Không có</span>';
+        const giftMetaHtml = C.renderGiftMetaHtml(o);
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
-            <td data-label="Mã Mời">${codeHtml}</td>
+            <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
+            <td data-label="Mã Mời">${codeHtml}${giftMetaHtml}</td>
             <td data-label="Gói Đơn"><strong>${C.escapeHtml(o.package_name || "Buff Lượt LQ")}</strong></td>
-            <td data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
-            <td data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
-            <td data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
-            <td data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
+            <td class="col-nowrap" data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
+            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
+            <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td data-label="Log Đối Tác">${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</td>
             <td data-label="Thao Tác">
               <div class="action-buttons-cell">
@@ -110,8 +113,9 @@
     C.clearBulkSelection();
     if (tbody) C.renderSkeletonRows(tbody, 10, 4);
     try {
-      const data = await C.adminFetch(`/api/admin/orders?service=chungsuc&t=${Date.now()}`);
+      const data = await C.adminFetch(`/api/admin/orders?service=chungsuc&order_type=${encodeURIComponent(gOrderType)}&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
+      C.updateOrderTypeCounts("#csOrderTypeTabs", data.counts);
       renderOrders();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
@@ -269,9 +273,14 @@
   }
 
   function init() {
+    C.bindOrderTypeTabs("#csOrderTypeTabs", (nextType) => {
+      gOrderType = nextType;
+      loadOrders();
+    });
+
     C.bindStatusFilterSync({
       selectEl: "filterCsStatus",
-      pillContainer: document.querySelector('[data-filter-group="cs-status"]') || document.getElementById("csStatusPills"),
+      pillContainer: document.querySelector(".status-pills-row") || document.querySelector('[data-filter-group="cs-status"]') || document.getElementById("csStatusPills"),
       onChange: renderOrders,
     });
 

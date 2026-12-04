@@ -95,10 +95,10 @@ def round_price_vnd(amount, step=1000):
         return 0
 
 def generate_order_id(prefix="LK"):
-    # Chuẩn hóa VietQR: Prefix (CS, LK, TT, PR) + 6 ký tự ngẫu nhiên [A-Z0-9]
+    # Chuẩn hóa VietQR: Prefix (CS, HL, LK, TT, PR) + 6 ký tự ngẫu nhiên [A-Z0-9]
     # Tuyệt đối không dùng dấu gạch ngang, gạch dưới để app ngân hàng không lọc mất
     clean_prefix = re.sub(r'[^A-Z]', '', str(prefix).upper())[:2]
-    if clean_prefix not in ("CS", "LK", "TT", "PR"):
+    if clean_prefix not in ("CS", "HL", "LK", "TT", "PR"):
         clean_prefix = "LK"
     chars = string.ascii_uppercase + string.digits
     rand_chars = "".join(secrets.choice(chars) for _ in range(6))

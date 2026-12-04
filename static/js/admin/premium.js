@@ -12,6 +12,7 @@
   let gSearchTimer = null;
   let gDelivOid = null;
   let gDelivTarget = "";
+  let gOrderType = "all";
 
   function getOrdersTbody() {
     return document.getElementById("tbodyOrdersPremium") || document.getElementById("prOrdersTableBody");
@@ -36,7 +37,7 @@
     });
 
     if (filtered.length === 0) {
-      C.renderEmptyRow(tbody, 11, "Không có đơn Chợ Premium nào khớp bộ lọc.");
+      C.renderEmptyRow(tbody, 10, "Không có đơn Chợ Premium nào khớp bộ lọc.");
       return;
     }
 
@@ -56,34 +57,34 @@
         const plat = String(o.platform || "").toLowerCase();
         const svcCfg = gServicesCfg[plat] || {};
         const pName = svcCfg.name || o.platform_name || plat.toUpperCase() || "Premium";
-        const target = String(o.target || "");
+        const target = String(o.claimed_target || o.target || "");
         const deliv = String(o.delivery_info || "");
         const logText = [o.note ? `Ghi chú: ${o.note}` : "", deliv ? `Bàn giao: ${deliv}` : ""]
           .filter(Boolean)
           .join(" | ");
+        const giftMetaHtml = C.renderGiftMetaHtml(o);
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
-            <td data-label="Nền Tảng"><span class="admin-badge badge-blue">${C.escapeHtml(pName)}</span></td>
-            <td data-label="Gói Mua"><strong>${C.escapeHtml(o.package_name || "-")}</strong>${o.duration ? `<br><small class="text-cyan">${C.escapeHtml(o.duration)}</small>` : ""}</td>
-            <td data-label="Tài Khoản">${
+            <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
+            <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
+            <td data-label="Dịch Vụ"><span class="admin-badge badge-blue">${C.escapeHtml(pName)}</span></td>
+            <td data-label="Gói Mua"><strong>${C.escapeHtml(o.package_name || "-")}</strong>${o.duration ? `<br><small class="text-cyan">${C.escapeHtml(o.duration)}</small>` : ""}${
+              deliv
+                ? `<div style="margin-top:3px;"><span class="text-green" style="font-weight:700;font-size:0.76rem;"><i class="fa-solid fa-circle-check"></i> Đã cấp</span> ${C.shortLogPreview(logText, `Bàn giao #${oid}`)}</div>`
+                : logText
+                ? `<div style="margin-top:3px;">${C.shortLogPreview(logText, `Ghi chú #${oid}`)}</div>`
+                : ""
+            }</td>
+            <td data-label="Tài Khoản / Email">${
               target
                 ? `<code>${C.escapeHtml(target)}</code> <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(target)}" data-copy-msg="Đã copy tài khoản!"><i class="fa-solid fa-copy"></i></button>`
                 : '<span class="text-dim">Không có</span>'
-            }</td>
-            <td data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
-            <td data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
-            <td data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
-            <td data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
-            <td data-label="Bàn Giao / Log">${
-              deliv
-                ? `<span class="text-green" style="font-weight:700;"><i class="fa-solid fa-circle-check"></i> Đã cấp</span> ${C.shortLogPreview(logText, `Bàn giao #${oid}`)}`
-                : logText
-                ? C.shortLogPreview(logText, `Ghi chú #${oid}`)
-                : '<span class="text-dim">Chưa cấp</span>'
-            }</td>
+            }${giftMetaHtml}</td>
+            <td class="col-nowrap" data-label="Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
+            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td data-label="Thao Tác">
               <div class="action-buttons-cell">
                 ${
@@ -105,14 +106,15 @@
   async function loadOrders() {
     const tbody = getOrdersTbody();
     C.clearBulkSelection();
-    if (tbody) C.renderSkeletonRows(tbody, 11, 4);
+    if (tbody) C.renderSkeletonRows(tbody, 10, 4);
     try {
-      const data = await C.adminFetch(`/api/admin/orders?service=premium&t=${Date.now()}`);
+      const data = await C.adminFetch(`/api/admin/orders?service=premium&order_type=${encodeURIComponent(gOrderType)}&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
+      C.updateOrderTypeCounts("#prOrderTypeTabs", data.counts);
       renderOrders();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
-        C.renderEmptyRow(tbody, 11, err.message || "Không thể tải đơn Chợ Premium.");
+        C.renderEmptyRow(tbody, 10, err.message || "Không thể tải đơn Chợ Premium.");
       }
     }
   }
@@ -567,6 +569,10 @@
     window.closeAddServiceModal = () => C.closeModal("modalAddPremiumService");
     window.closeAddPackageModal = () => C.closeModal("modalAddPremiumPackage");
     window.addEventListener("admin:data-refresh", loadOrders);
+    C.bindOrderTypeTabs("#prOrderTypeTabs", (nextType) => {
+      gOrderType = nextType;
+      loadOrders();
+    });
     C.registerOrdersReloader(loadOrders);
     C.registerReloadHandler(() => Promise.all([loadOrders(), loadPremiumConfig()]));
     Promise.all([loadOrders(), loadPremiumConfig()]);

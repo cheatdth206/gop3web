@@ -11,6 +11,7 @@
   let gServices = [];
   let gOrderSearchTimer = null;
   let gServiceSearchTimer = null;
+  let gOrderType = "all";
 
   function getOrdersTbody() {
     return document.getElementById("mxhOrdersTableBody");
@@ -77,23 +78,27 @@
       .map((o) => {
         const oid = String(o.order_id || "");
         const st = String(o.status || "PENDING").toUpperCase();
-        const link = String(o.link || "");
+        const link = String(o.claimed_target || o.link || o.target || "");
         const qty = o.quantity ? Number(o.quantity).toLocaleString("vi-VN") : String(o.count || "-");
         const rawLog = buildOrderLogText(o);
+        const isPendingGiftTarget = link.toUpperCase() === "GIFT_PENDING";
         const linkHtml = link
-          ? `<a href="${C.escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="admin-link-truncate" title="${C.escapeHtml(link)}"><i class="fa-solid fa-arrow-up-right-from-square"></i> ${C.escapeHtml(link)}</a>`
+          ? (isPendingGiftTarget
+              ? `<code>${C.escapeHtml(link)}</code>`
+              : `<a href="${C.escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="admin-link-truncate" title="${C.escapeHtml(link)}"><i class="fa-solid fa-arrow-up-right-from-square"></i> ${C.escapeHtml(link)}</a>`)
           : '<span class="text-dim">Không có link</span>';
+        const giftMetaHtml = C.renderGiftMetaHtml(o);
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
+            <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
             <td data-label="Dịch Vụ">${detectPlatformBadge(o)}<br><strong>${C.escapeHtml(o.package_name || o.service_name || "Dịch vụ MXH")}</strong></td>
-            <td data-label="Link / Zalo">${linkHtml}<br><small class="text-dim">Zalo: ${C.escapeHtml(o.zalo || "N/A")}</small></td>
-            <td data-label="Số Lượng"><strong class="text-cyan">${C.escapeHtml(qty)}</strong></td>
-            <td data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
-            <td data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
-            <td data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
+            <td data-label="Link / Zalo">${linkHtml}<br><small class="text-dim">Zalo: ${C.escapeHtml(o.zalo || "N/A")}</small>${giftMetaHtml}</td>
+            <td class="col-nowrap" data-label="Số Lượng"><strong class="text-cyan">${C.escapeHtml(qty)}</strong></td>
+            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
+            <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td data-label="Log Đối Tác">${C.shortLogPreview(rawLog, `Log MXH #${oid}`)}</td>
             <td data-label="Thao Tác">
               <div class="action-buttons-cell">
@@ -119,8 +124,9 @@
     C.clearBulkSelection();
     if (tbody) C.renderSkeletonRows(tbody, 10, 4);
     try {
-      const data = await C.adminFetch(`/api/admin/orders?service=mxh&t=${Date.now()}`);
+      const data = await C.adminFetch(`/api/admin/orders?service=mxh&order_type=${encodeURIComponent(gOrderType)}&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
+      C.updateOrderTypeCounts("#mxhOrderTypeTabs", data.counts);
       renderOrders();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
@@ -478,6 +484,10 @@
     });
 
     window.addEventListener("admin:data-refresh", loadOrders);
+    C.bindOrderTypeTabs("#mxhOrderTypeTabs", (nextType) => {
+      gOrderType = nextType;
+      loadOrders();
+    });
     C.registerOrdersReloader(loadOrders);
     C.registerReloadHandler(() => Promise.all([loadOrders(), loadConfig(), loadServices()]));
     Promise.all([loadOrders(), loadConfig(), loadServices()]);

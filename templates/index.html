@@ -157,18 +157,19 @@
 
           <div class="form-group hotlike-uid-group">
             <label for="hotLikeUid"><span class="step-num">1</span> UID Liên Quân <span class="req">*</span></label>
-            <input type="text" id="hotLikeUid" class="form-input" inputmode="numeric" autocomplete="off" placeholder="Nhập UID nhân vật của bạn" aria-describedby="hotLikeUidHint" maxlength="32">
+            <div class="hotlike-uid-row">
+              <input type="text" id="hotLikeUid" class="form-input" inputmode="numeric" autocomplete="off" placeholder="Nhập UID nhân vật của bạn" aria-describedby="hotLikeUidHint" maxlength="32">
+              <button type="button" id="btnCheckHotUid" class="btn-hotlike-secondary">
+                <i class="fa-solid fa-magnifying-glass"></i> Check UID
+              </button>
+            </div>
             <small id="hotLikeUidHint" class="hotlike-field-hint">Chỉ cần UID, không nhập tài khoản hoặc mật khẩu.</small>
             <div id="hotLikeVipBadge" style="display: none; margin-top: 8px;"></div>
           </div>
-
-          <button type="button" id="btnCheckHotUid" class="btn-hotlike-secondary">
-            <i class="fa-solid fa-magnifying-glass"></i> Check UID
-          </button>
           <p id="hotLikeStatus" class="hotlike-status" role="status" aria-live="polite">
             Nhập UID và bấm Check UID để xem tên nhân vật, số Hot hiện tại và trạng thái Online/Offline.
           </p>
-          <div id="hotLikeUidResult" style="display: none; margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--border-subtle); background: var(--bg-surface, #f8fafc); font-size: 0.86rem;"></div>
+          <div id="hotLikeUidResult" style="display: none; margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 0.86rem;"></div>
 
           <div class="hotlike-quantity-picker">
             <div class="hotlike-step-heading">
@@ -178,7 +179,7 @@
                 <p id="hotLikeQuantityPolicy">Tối thiểu {{ hotlike_default_service.min_quantity if hotlike_default_service else 2000 }} like.</p>
               </div>
             </div>
-            <p id="hotLikeMaintenanceNotice" class="hotlike-maintenance-notice" role="status" aria-live="polite" {% if not hotlike_service_status.is_maintenance and not hotlike_service_status.status_error %}hidden{% endif %}>{{ hotlike_service_status.reason or hotlike_service_status.status_error or ("Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì, vui lòng thử lại sau." if hotlike_service_status.is_maintenance else "") }}</p>
+            <p id="hotLikeMaintenanceNotice" class="hotlike-maintenance-notice" role="status" aria-live="polite" {% if not hotlike_service_status.is_maintenance and not hotlike_service_status.partial_maintenance and not hotlike_service_status.status_error %}hidden{% endif %}>{{ hotlike_service_status.reason or hotlike_service_status.status_error or ("Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau." if hotlike_service_status.is_maintenance else "") }}</p>
             <div class="hotlike-service-options" role="radiogroup" aria-label="Loại hot Liên Quân">
               {% for service in hotlike_services %}
               {% set svc_maintenance = service.is_maintenance or hotlike_service_status.is_maintenance %}
@@ -186,9 +187,13 @@
               <label class="hotlike-service-option{% if not svc_available %} is-disabled{% endif %}{% if hotlike_default_service and service.id == hotlike_default_service.id %} is-selected{% endif %}">
                 <input type="radio" name="hotLikeService" value="{{ service.id }}" data-name="{{ service.name }}" data-minimum="{{ service.min_quantity }}" data-price-tiers='{{ service.sale_tiers|tojson }}' data-maintenance="{{ 'true' if svc_maintenance else 'false' }}" data-maintenance-reason="{{ service.maintenance_reason or hotlike_service_status.reason }}" data-status-error="{{ 'true' if service.status_error else 'false' }}" {% if hotlike_default_service and service.id == hotlike_default_service.id %}checked{% endif %} {% if not svc_available %}disabled{% endif %}>
                 <span class="hotlike-service-option-content">
-                  <strong>{{ service.name }}</strong>
-                  <small class="hotlike-service-availability">{% if svc_maintenance %}Bảo trì{% elif service.status_error %}Không thể kiểm tra trạng thái{% elif svc_available %}Giá thay đổi theo số lượng{% else %}Tạm thời chưa mở{% endif %}</small>
-                  {% if svc_maintenance %}<span class="badge-maintenance hotlike-maintenance-badge">Bảo trì</span>{% endif %}
+                  <span class="hotlike-service-title-row">
+                    <strong>{{ service.name }}</strong>
+                    {% if svc_maintenance %}<span class="badge-maintenance hotlike-maintenance-badge">Bảo trì</span>{% endif %}
+                  </span>
+                  {% if not svc_maintenance %}
+                  <small class="hotlike-service-availability">{% if service.status_error %}Không thể kiểm tra trạng thái{% elif svc_available %}Giá thay đổi theo số lượng{% else %}Tạm thời chưa mở{% endif %}</small>
+                  {% endif %}
                   <span>{{ service.description }}</span>
                 </span>
               </label>
@@ -1570,7 +1575,7 @@
     .dth-gift-toggle input[type="checkbox"] {
       width: 17px;
       height: 17px;
-      accent-color: #db2777;
+      accent-color: var(--accent, #2563eb);
       cursor: pointer;
     }
     .dth-gift-fields {
@@ -1586,17 +1591,27 @@
     }
     .dth-order-action-row > .btn-primary-gradient {
       flex: 1 1 220px;
+      min-height: 46px;
+      height: 46px;
+      padding: 0 18px;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
     }
     .dth-btn-cart-add {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 12px 16px;
+      height: 46px;
+      min-height: 46px;
+      padding: 0 16px;
       border-radius: var(--radius-md, 14px);
-      border: 1.5px solid var(--border-blue, #2563eb);
-      background: var(--bg-surface);
-      color: var(--text-main, #0f172a);
+      border: 1.5px solid rgba(59, 130, 246, 0.45);
+      background: rgba(59, 130, 246, 0.12);
+      color: var(--accent, #2563eb);
       font-family: inherit;
       font-size: 0.9rem;
       font-weight: 700;
@@ -1604,9 +1619,14 @@
       white-space: nowrap;
       transition: transform 0.15s ease, background-color 0.15s ease;
     }
+    [data-theme="dark"] .dth-btn-cart-add {
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+      border-color: rgba(59, 130, 246, 0.4);
+    }
     .dth-btn-cart-add:hover {
       transform: translateY(-1px);
-      background: var(--bg-blue-tint, #eff6ff);
+      background: rgba(59, 130, 246, 0.22);
     }
     .dth-pay-gift-box {
       width: 100%;

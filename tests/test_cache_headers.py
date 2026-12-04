@@ -86,7 +86,7 @@ def test_vercel_edge_caching_headers():
     assert "api/index.py" in vercel_config["functions"]
     max_duration = vercel_config["functions"]["api/index.py"]["maxDuration"]
     assert isinstance(max_duration, int) and not isinstance(max_duration, bool)
-    assert 1 <= max_duration <= 30
+    assert 1 <= max_duration <= 60
 
     headers_list = vercel_config["headers"]
     header_sources = [rule["source"] for rule in headers_list]

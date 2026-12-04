@@ -451,8 +451,10 @@
       <span class="badge-status badge-paid"><i class="fa-solid fa-clock"></i> ĐÃ THANH TOÁN - CHỜ TRẢ HÀNG</span>
       {% elif order.status == 'PENDING' %}
       <span class="badge-status badge-pending"><i class="fa-solid fa-hourglass-half"></i> ĐANG CHỜ THANH TOÁN</span>
+      {% elif order.status in ('FAILED', 'MANUAL_REVIEW') and not order.needs_customer_update %}
+      <span class="badge-status badge-processing"><i class="fa-solid fa-hourglass-half"></i> ⏳ ĐANG ĐIỀU PHỐI XỬ LÝ</span>
       {% elif order.status == 'FAILED' %}
-      <span class="badge-status badge-expired"><i class="fa-solid fa-triangle-exclamation"></i> LỖI - CHỜ ADMIN XỬ LÝ HOÀN TIỀN</span>
+      <span class="badge-status badge-pending"><i class="fa-solid fa-triangle-exclamation"></i> CẦN CẬP NHẬT THÔNG TIN ĐƠN</span>
       {% else %}
       <span class="badge-status badge-expired"><i class="fa-solid fa-circle-xmark"></i> {{ order.status }}</span>
       {% endif %}
@@ -504,10 +506,15 @@
       </div>
     </div>
     {% endif %}
-    {% if order.status == 'FAILED' %}
-    <div class="alert-banner alert-danger" role="alert">
-      <i class="fa-solid fa-circle-exclamation" style="margin-top: 2px;"></i>
-      <div>Đơn hàng gặp sự cố xử lý. Vui lòng liên hệ Admin để được kiểm tra và hỗ trợ hoàn tiền.</div>
+    {% if order.status in ('FAILED', 'MANUAL_REVIEW') and not order.needs_customer_update %}
+    <div class="alert-banner alert-warning" role="alert" style="background: rgba(37,99,235,0.12); border-color: rgba(37,99,235,0.35); color: #93c5fd;">
+      <i class="fa-solid fa-hourglass-half" style="margin-top: 2px;"></i>
+      <div>Hệ thống đã tiếp nhận thanh toán và đang điều phối xử lý ưu tiên cho đơn hàng của bạn.</div>
+    </div>
+    {% elif order.status == 'FAILED' %}
+    <div class="alert-banner alert-warning" role="alert">
+      <i class="fa-solid fa-triangle-exclamation" style="margin-top: 2px;"></i>
+      <div>Thông tin link/mã đơn hàng cần được kiểm tra hoặc cập nhật lại. Vui lòng kiểm tra trong mục Tra cứu đơn hàng.</div>
     </div>
     {% endif %}
 

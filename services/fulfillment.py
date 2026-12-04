@@ -108,27 +108,102 @@ def _resolve_locket_uid_safe(clean_u: str, uid_cache: dict | None = None, allow_
     return None
 
 
+def _detect_partner_and_error_kind(order_obj, error_msg: str) -> tuple[str, bool, bool]:
+    """Identify partner ('tangtim'|'autonhanh') and whether error is low-balance or timeout."""
+    oid = str(getattr(order_obj, "order_id", "") or "").strip().upper()
+    stype = str(getattr(order_obj, "service_type", "") or "").strip().lower()
+    err_low = str(error_msg or "").strip().lower()
+
+    if stype == "mxh" or oid.startswith("TT") or "tangtim" in err_low:
+        partner = "tangtim"
+    elif stype in ("hotlike", "chungsuc") or oid.startswith(("HL", "CS")) or "autonhanh" in err_low:
+        partner = "autonhanh"
+    else:
+        partner = "autonhanh"
+
+    is_low_balance = any(
+        kw in err_low
+        for kw in (
+            "not enough balance",
+            "insufficient balance",
+            "insufficient funds",
+            "insufficient",
+            "low balance",
+            "không đủ số dư",
+            "khong du so du",
+            "hết xu",
+            "het xu",
+            "out_of_balance",
+        )
+    ) or ("thiếu " in err_low and ("xu" in err_low or "số dư" in err_low))
+
+    is_timeout = any(
+        kw in err_low
+        for kw in (
+            "read timed out",
+            "timed out",
+            "readtimeout",
+            "connecttimeout",
+            "timeout",
+            "hết thời gian chờ",
+        )
+    )
+    return partner, is_low_balance, is_timeout
+
+
 def _send_fulfillment_failure_alert(order_obj, error_msg: str):
-    """Notify Admin Telegram once with actionable Retry button when fulfillment fails."""
+    """
+    Notify Admin Telegram once with actionable [🚀 Đẩy Lại Đơn Ngay] button when fulfillment fails.
+    - For dealer low-balance errors ('Not enough balance' / 'Thiếu Xu'): IMMEDIATELY sends partner top-up QR + Retry button.
+    - For ReadTimeout / timeout errors: flags needs_sync_verify=True and sends Retry button.
+    """
     try:
         if order_obj.get_extra("fail_alert_sent"):
             return
-        from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
+        from services.telegram_bot import (
+            send_telegram_msg,
+            _send_msg_with_optional_markup,
+            send_low_balance_alert_with_qr,
+        )
+        oid = str(getattr(order_obj, "order_id", "") or "").strip().upper()
+        bcode = str(getattr(order_obj, "batch_code", None) or order_obj.get_extra("batch_code") or "").strip().upper()
+        partner, is_low_balance, is_timeout = _detect_partner_and_error_kind(order_obj, error_msg)
+        partner_title = "TangTim" if partner == "tangtim" else "AutoNhanh"
+
+        if is_low_balance:
+            send_low_balance_alert_with_qr(
+                partner=partner,
+                reason=f"Đơn #{oid} ({order_obj.package_name or order_obj.service_type}) kẹt ví {partner_title}: {str(error_msg)[:180]}",
+                force=True,
+                order_id=oid,
+                batch_code=bcode,
+                send_msg_fn=send_telegram_msg,
+            )
+            order_obj.set_extra("fail_alert_sent", True)
+            return
+
         kb = None
         try:
             from services.telegram_admin_bot import build_order_alert_keyboard
-            kb = build_order_alert_keyboard(order_obj.order_id, order_obj.service_type, status="FAILED")
+            kb = build_order_alert_keyboard(oid, order_obj.service_type, status="FAILED")
         except Exception:
             kb = None
         target = order_obj.uid or order_obj.username or order_obj.code or order_obj.link or order_obj.target or "N/A"
-        batch_line = f"• Lô giỏ hàng: <code>{order_obj.batch_code}</code>\n" if getattr(order_obj, "batch_code", None) else ""
+        batch_line = f"• Lô giỏ hàng: <code>{bcode}</code>\n" if bcode else ""
+        if is_timeout:
+            header = f"⏱ <b>[TIMEOUT ĐỐI TÁC {partner_title.upper()}: #{oid}]</b>"
+            sync_line = "🛡 <i>Đã bật chống đẩy trùng (needs_sync_verify=True): bấm Đẩy Lại sẽ kiểm tra /batches trước.</i>\n"
+        else:
+            header = f"🚨 <b>[LỖI ĐẨY ĐƠN TỰ ĐỘNG ({partner_title}): #{oid}]</b>"
+            sync_line = ""
         msg = (
-            f"🚨 <b>[LỖI ĐẨY ĐƠN TỰ ĐỘNG: #{order_obj.order_id}]</b>\n"
+            f"{header}\n"
             f"{batch_line}"
             f"• Dịch vụ: <b>{order_obj.package_name or order_obj.service_type}</b>\n"
             f"• Mục tiêu: <code>{target}</code>\n"
-            f"• Lý do: <code>{str(error_msg)[:300]}</code>\n"
-            f"👉 Bấm <b>Đẩy lại</b> hoặc xử lý trong Admin."
+            f"• Lý do kỹ thuật: <code>{str(error_msg)[:320]}</code>\n"
+            f"{sync_line}"
+            f"👉 Bấm <b>🚀 Đẩy Lại Đơn Ngay</b> hoặc xử lý trong Admin."
         )
         _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=kb)
         order_obj.set_extra("fail_alert_sent", True)
@@ -401,6 +476,8 @@ def fulfill_single_order(
             order.partner_status = "DISPATCHING"
             order.set_extra("dispatch_started_at", now_gmt7().isoformat())
             order.set_extra("error_msg", None)
+            if force:
+                order.set_extra("fail_alert_sent", False)
             db.commit()
 
             order_payload = order.to_dict()
@@ -442,6 +519,8 @@ def fulfill_single_order(
                 fresh.set_extra("is_dispatched", True)
                 fresh.set_extra("provider_pushed", True)
                 fresh.set_extra("fulfilled_at", now_dt.isoformat())
+                fresh.set_extra("needs_sync_verify", False)
+                fresh.set_extra("fail_alert_sent", False)
                 fresh.set_extra("error_msg", None)
                 fresh.set_extra("note", None)
                 db.commit()
@@ -456,6 +535,7 @@ def fulfill_single_order(
 
             # Failure path: never leave spinning in PROCESSING/PAID forever
             err_text = str(res_or_err or "Đối tác từ chối đơn hoặc lỗi kết nối.").strip()[:500]
+            _, _, is_timeout_err = _detect_partner_and_error_kind(fresh, err_text)
             fresh.status = "FAILED"
             fresh.partner_status = "FAILED"
             fresh.cancel_reason = err_text
@@ -463,6 +543,8 @@ def fulfill_single_order(
             fresh.set_extra("note", err_text)
             fresh.set_extra("is_dispatched", False)
             fresh.set_extra("provider_pushed", False)
+            if is_timeout_err:
+                fresh.set_extra("needs_sync_verify", True)
             if notify_fail:
                 _send_fulfillment_failure_alert(fresh, err_text)
             db.commit()
@@ -566,7 +648,7 @@ def fulfill_cart_batch(
     tangtim_fn=None,
     notify_fail: bool = True,
     max_workers: int = 3,
-    per_item_timeout: float = 18.0,
+    per_item_timeout: float = 30.0,
 ) -> dict:
     """
     Execute all child orders in a CARTxxxxxx batch synchronously before HTTP return.
@@ -666,6 +748,7 @@ def fulfill_cart_batch(
                                 ch.set_extra("error_msg", timeout_msg)
                                 ch.set_extra("note", timeout_msg)
                                 ch.set_extra("is_dispatched", False)
+                                ch.set_extra("needs_sync_verify", True)
                                 if notify_fail:
                                     _send_fulfillment_failure_alert(ch, timeout_msg)
                             results.append({

@@ -2659,6 +2659,35 @@ function buildLocketVipBoxHtml(o, customTitle = "") {
   `;
 }
 
+function truncateDisplayTarget(rawText, maxLen = 55) {
+  const s = String(rawText ?? "").trim();
+  if (!s) return "";
+  let display = s;
+  if (/^https?:\/\//i.test(display)) {
+    display = display.replace(/^https?:\/\/(?:www\.)?/i, "");
+  }
+  if (display.length <= maxLen) return display;
+  const cut = Math.max(12, maxLen - 3);
+  return display.slice(0, cut).replace(/[/?&#]+$/, "") + "...";
+}
+
+function isOrderSystemDispatching(o) {
+  if (!o || o.needs_customer_update) return false;
+  if (o.is_system_dispatching === true || String(o.display_status || "").toUpperCase() === "DISPATCHING") {
+    return true;
+  }
+  const st = String(o.status || "").toUpperCase();
+  return st === "FAILED" || st === "MANUAL_REVIEW";
+}
+
+function sanitizeClientDisplayNote(rawNote) {
+  const fallback = "Hệ thống đã tiếp nhận thanh toán và đang điều phối xử lý ưu tiên cho đơn hàng của bạn.";
+  const s = String(rawNote ?? "").trim();
+  if (!s) return fallback;
+  const leakRe = /autonhanh|autonanh|tangtim|https?:\/\/|httpsconnectionpool|read\s+timed\s+out|connect\s*timeout|connection\s*error|jsondecodeerror|traceback|not\s+enough\s+balance|insufficient|không\s+đủ\s+số\s+dư|hết\s+xu|thiếu\s+[\d.,]+\s*xu|\bhttp\s*(?:[45]\d\d|n\/a)\b|\/api\/batches|\/api\/v2|followhot|postlike/i;
+  return leakRe.test(s) ? fallback : s;
+}
+
 function renderLookupResults(orders) {
   const container = document.getElementById("lookupResultsContainer");
   container.innerHTML = "";
@@ -2683,6 +2712,9 @@ function renderLookupResults(orders) {
       const batchCode = String(o.batch_code || o.order_id || o.order_code || "").toUpperCase();
       const st = String(o.status || "PENDING").toUpperCase();
       const childItems = Array.isArray(o.items) ? o.items : (Array.isArray(o.orders) ? o.orders : []);
+      const batchDispatching = isOrderSystemDispatching(o) || (
+        (st === "FAILED" || st === "MANUAL_REVIEW") && !childItems.some(it => it && it.needs_customer_update)
+      );
       let statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
       if (st === "COMPLETED" || st === "DONE") {
         statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
@@ -2690,8 +2722,10 @@ function renderLookupResults(orders) {
         statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
       } else if (st === "EXPIRED") {
         statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`;
+      } else if (batchDispatching) {
+        statusHtml = `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`;
       } else if (st === "FAILED" || st === "MANUAL_REVIEW") {
-        statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-circle-exclamation"></i> Cần Kiểm Tra / Lỗi</span>`;
+        statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-triangle-exclamation"></i> Cần Cập Nhật Link/Mã</span>`;
       }
 
       const renderedLocketVipUsers = new Set();
@@ -2699,16 +2733,20 @@ function renderLookupResults(orders) {
 
       const itemsHtml = childItems.map((it, idx) => {
         const cSt = String(it.status || st || "PENDING").toUpperCase();
+        const itemDispatching = isOrderSystemDispatching(it);
         const cBadge = (cSt === "COMPLETED" || cSt === "DONE")
-          ? `<span class="status-pill completed">Hoàn Thành</span>`
+          ? `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`
           : (cSt === "PROCESSING" || cSt === "PAID")
-            ? `<span class="status-pill processing">Đang Xử Lý</span>`
+            ? `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`
             : cSt === "EXPIRED"
-              ? `<span class="status-pill failed">Hết Hạn</span>`
-              : (cSt === "FAILED" || cSt === "MANUAL_REVIEW")
-                ? `<span class="status-pill failed">Lỗi / Chờ Admin</span>`
-                : `<span class="status-pill pending">Chờ Thanh Toán</span>`;
-        const targetText = it.target || it.uid || it.username || it.link || it.code || "";
+              ? `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`
+              : itemDispatching
+                ? `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`
+                : (cSt === "FAILED" || cSt === "MANUAL_REVIEW")
+                  ? `<span class="status-pill pending"><i class="fa-solid fa-triangle-exclamation"></i> Cần Cập Nhật</span>`
+                  : `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
+        const targetText = String(it.target || it.uid || it.username || it.link || it.code || "").trim();
+        const targetDisplay = truncateDisplayTarget(targetText, 55);
         const realItemAmt = Number(it.item_amount || 0) || (Number(it.amount || 0) + Number(it.voucher_discount || 0));
         const itemPrice = realItemAmt > 0
           ? (it.item_amount_formatted || (realItemAmt.toLocaleString("vi-VN") + "đ"))
@@ -2716,9 +2754,14 @@ function renderLookupResults(orders) {
         const voucherSub = Number(it.voucher_discount || 0) > 0
           ? ` <span style="font-size:0.74rem;color:var(--text-tint-emerald);font-weight:700;">(Voucher -${Number(it.voucher_discount).toLocaleString("vi-VN")}đ)</span>`
           : "";
-        const errHtml = (cSt === "FAILED" || cSt === "MANUAL_REVIEW") && (it.error_msg || it.note)
-          ? `<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--bg-tint-rose);border:1px solid var(--border-tint-rose);color:var(--text-tint-rose);font-size:0.78rem;font-weight:600;"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(it.error_msg || it.note)}</div>`
-          : "";
+        let itemNoteHtml = "";
+        if (itemDispatching) {
+          const cleanMsg = sanitizeClientDisplayNote(it.note || it.error_msg);
+          itemNoteHtml = `<div class="lookup-dispatching-note"><i class="fa-solid fa-circle-info"></i> ${esc(cleanMsg)}</div>`;
+        } else if (it.needs_customer_update && (it.customer_error_msg || it.note)) {
+          const safeCustMsg = sanitizeClientDisplayNote(it.customer_error_msg || it.note);
+          itemNoteHtml = `<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--bg-tint-gold);border:1px solid var(--border-tint-gold);color:var(--text-tint-gold);font-size:0.78rem;font-weight:600;"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(safeCustMsg)}</div>`;
+        }
 
         if (it.show_locket_vip_config === true && (cSt === "COMPLETED" || cSt === "DONE" || cSt === "PAID" || cSt === "PROCESSING")) {
           const uKey = String(it.username || it.target || it.order_id || idx).trim().toLowerCase();
@@ -2730,16 +2773,16 @@ function renderLookupResults(orders) {
 
         return `
           <div class="lookup-batch-item">
-            <div style="flex:1;min-width:0;">
+            <div class="lookup-batch-item-main">
               <div class="lookup-batch-item-title">${idx + 1}. ${esc(it.package_name || it.service_label || it.service_type || "Dịch vụ")}</div>
               <div class="lookup-batch-item-meta">
                 <code>${esc(it.order_id || `${batchCode}-${idx + 1}`)}</code>
-                ${targetText ? ` • ${esc(targetText)}` : ""}
+                ${targetText ? ` • <span class="lookup-batch-item-target" title="${esc(targetText)}">${esc(targetDisplay)}</span>` : ""}
                 ${itemPrice ? ` • <strong class="text-gold">${esc(itemPrice)}</strong>${voucherSub}` : ""}
               </div>
-              ${errHtml}
+              ${itemNoteHtml}
             </div>
-            <div>${cBadge}</div>
+            <div class="lookup-batch-item-status">${cBadge}</div>
           </div>
         `;
       }).join("");
@@ -2793,16 +2836,23 @@ function renderLookupResults(orders) {
     const isLocket = o.service_type === "locket";
     const isPremium = o.service_type === "premium" || (o.order_id && o.order_id.startsWith("PR"));
 
+    const singleDispatching = isOrderSystemDispatching(o);
     if (o.needs_customer_update) {
       statusHtml = `<span class="status-pill failed" style="background:var(--bg-tint-gold);color:var(--text-tint-gold);border:1.5px solid var(--border-tint-gold);font-weight:700;"><i class="fa-solid fa-triangle-exclamation"></i> Cần Đổi ${o.customer_update_type === 'code' ? 'Mã' : 'Link'} Mới</span>`;
-    } else if (st === "COMPLETED") {
+    } else if (st === "COMPLETED" || st === "DONE") {
       statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
     } else if (st === "PROCESSING" || st === "PAID") {
       statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
     } else if (st === "PENDING") {
       statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
+    } else if (singleDispatching) {
+      statusHtml = `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`;
+    } else if (st === "EXPIRED") {
+      statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`;
+    } else if (st === "CANCELLED") {
+      statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-ban"></i> Đã Hủy</span>`;
     } else {
-      statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-circle-exclamation"></i> Thất Bại</span>`;
+      statusHtml = `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`;
     }
 
     const payBtnHtml = (st === "PENDING") ? `
@@ -2965,6 +3015,14 @@ function renderLookupResults(orders) {
           <span>Đơn hàng đã hoàn thành 100%! Cảm ơn bạn đã tin dùng dịch vụ.</span>
         </div>
       `;
+    } else if (singleDispatching) {
+      const cleanDispatchNote = sanitizeClientDisplayNote(o.note || o.error_msg);
+      processingNote = `
+        <div class="lookup-dispatching-note" style="margin-top: 12px; padding: 10px 14px; font-size: 0.84rem; display: flex; align-items: center; gap: 8px;">
+          <i class="fa-solid fa-hourglass-half" style="font-size: 1rem;"></i>
+          <span>${esc(cleanDispatchNote)}</span>
+        </div>
+      `;
     } else if (!o.needs_customer_update && (st === "PROCESSING" || st === "PAID")) {
       processingNote = `
         <div style="font-size: 0.84rem; color: var(--text-tint-blue); margin-top: 12px; padding: 10px 14px; background: var(--bg-tint-blue); border-radius: 10px; border: 1.5px solid var(--border-tint-blue); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
@@ -2998,7 +3056,7 @@ function renderLookupResults(orders) {
         ${o.zalo ? `<div class="lookup-row"><span>Zalo:</span> <code>${o.zalo}</code></div>` : ""}
         ${(o.code || (isHotlikeOrder && o.uid)) ? `<div class="lookup-row"><span>Mã Liên Quân:</span> <code>${o.code || o.uid}</code></div>` : ""}
         ${o.username ? `<div class="lookup-row"><span>Username Locket:</span> <code>@${o.username}</code></div>` : ""}
-        ${o.link ? `<div class="lookup-row"><span>Link MXH:</span> <span class="lookup-link" title="${o.link}">${o.link}</span></div>` : ""}
+        ${o.link ? `<div class="lookup-row"><span>Link MXH:</span> <span class="lookup-link" title="${esc(o.link)}">${esc(truncateDisplayTarget(o.link, 55))}</span></div>` : ""}
         ${o.paid_at ? `<div class="lookup-row"><span>Thanh toán lúc:</span> <span class="text-green">${o.paid_at}</span></div>` : ""}
         ${typeof buildVoucherReceiptBannerHtml === "function" ? buildVoucherReceiptBannerHtml(o) : ""}
         ${!o.is_summary ? `<div class="lookup-row"><span>Link theo dõi:</span> <a href="/track/${encodeURIComponent(o.order_code || o.order_id)}" target="_blank" style="color:var(--text-tint-blue);font-weight:700;text-decoration:none;">/track/${o.order_code || o.order_id} &rarr;</a></div>` : ""}
@@ -3445,14 +3503,28 @@ async function checkPaymentStatus(orderId) {
         stopPaymentPolling();
         return true;
       }
-      if (status === "FAILED") {
+      if (status === "FAILED" || status === "MANUAL_REVIEW") {
         stopPaymentPolling();
         clearPendingOrder();
         if (window.paymentCountdown) { clearInterval(window.paymentCountdown); window.paymentCountdown = null; }
         if (gCountdownTimer) { clearInterval(gCountdownTimer); gCountdownTimer = null; }
+        if (data.is_system_dispatching || (data.order && data.order.is_system_dispatching) || data.is_paid) {
+          const paidOrder = data.order
+            ? { ...(gCurrentOrder || {}), ...data.order }
+            : {
+                ...(gCurrentOrder || {}),
+                ...data,
+                order_id: orderId,
+                status: status,
+                is_system_dispatching: true,
+                items: data.items || data.orders || (gCurrentOrder && gCurrentOrder.items) || [],
+              };
+          handlePaymentSuccess(paidOrder);
+          return true;
+        }
         const display = document.getElementById("payModalCountdown");
-        if (display) display.textContent = "THẤT BẠI";
-        showToast(`Đơn hàng #${orderId} thanh toán thất bại hoặc đã bị hủy giao dịch. Vui lòng kiểm tra lại.`, "error");
+        if (display) display.textContent = "ĐANG ĐIỀU PHỐI";
+        showToast(`Hệ thống đã tiếp nhận thanh toán cho đơn #${orderId} và đang điều phối xử lý ưu tiên.`, "info");
         return true;
       }
       if (status === "EXPIRED" || status === "CANCELLED") {

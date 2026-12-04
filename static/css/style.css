@@ -4592,26 +4592,126 @@ body.hotlike-tab-active #liveTickerToast {
 
 .lookup-batch-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 12px;
+  gap: 14px;
+  flex-wrap: nowrap;
+  padding: 12px 14px;
   border-radius: 12px;
   background: var(--bg-surface-2);
   border: 1px solid var(--border-subtle);
   font-size: 0.85rem;
 }
 
+.lookup-batch-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.lookup-batch-item-status {
+  flex-shrink: 0;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+}
+
 .lookup-batch-item-title {
   font-weight: 700;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .lookup-batch-item-meta {
   font-size: 0.78rem;
   color: var(--text-muted);
-  margin-top: 2px;
+  margin-top: 3px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.lookup-batch-item-target {
+  display: inline;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.lookup-link {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+  display: inline-block;
+  text-align: right;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.status-pill.completed {
+  background: var(--bg-tint-emerald);
+  color: var(--text-tint-emerald);
+  border: 1px solid var(--border-tint-emerald);
+}
+
+.status-pill.processing {
+  background: var(--bg-tint-blue);
+  color: var(--text-tint-blue);
+  border: 1px solid var(--border-tint-blue);
+}
+
+.status-pill.pending {
+  background: var(--bg-tint-gold);
+  color: var(--text-tint-gold);
+  border: 1px solid var(--border-tint-gold);
+}
+
+.status-pill.dispatching {
+  background: var(--bg-tint-blue);
+  color: var(--text-tint-blue);
+  border: 1px solid var(--border-tint-blue);
+}
+
+.status-pill.failed {
+  background: var(--bg-tint-rose);
+  color: var(--text-tint-rose);
+  border: 1px solid var(--border-tint-rose);
+}
+
+.lookup-dispatching-note {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--bg-tint-blue);
+  border: 1px solid var(--border-tint-blue);
+  color: var(--text-tint-blue);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (max-width: 440px) {
+  .lookup-batch-item {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .lookup-batch-item-status {
+    margin-left: auto;
+  }
 }
 
 @media (max-width: 768px) {

@@ -992,7 +992,7 @@ def test_mother_order_progress_sync_failed_refunded_and_done(monkeypatch):
 
         track_fail = app.test_client().get(f"/track/{oid_fail}")
         assert track_fail.status_code == 200
-        assert "CHỜ ADMIN XỬ LÝ HOÀN TIỀN" in track_fail.get_data(as_text=True)
+        assert "ĐANG ĐIỀU PHỐI XỬ LÝ" in track_fail.get_data(as_text=True)
         assert "77777" not in track_fail.get_data(as_text=True)
 
         # Case B: DONE

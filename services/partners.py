@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule"
 
 AUTONHANH_API_BASE = "https://autonhanh.com/api"
+AUTONHANH_BATCH_TIMEOUT = (5, 25)
 DEFAULT_AUTONHANH_API_TOKEN = os.environ.get("AUTONHANH_API_TOKEN", "")
 AUTONANH_SERVICE_STATUS_TTL = 60
 _autonanh_service_status_cache = {}
@@ -1375,7 +1376,7 @@ def fetch_mother_uid_profile(uid, mode="moment"):
                     params={"uid": clean_uid, "mode": try_mode},
                     headers=headers,
                     requests_mod=requests,
-                    timeout=(3, 5),
+                    timeout=AUTONHANH_BATCH_TIMEOUT,
                     allow_redirects=False,
                 )
             except requests.RequestException as exc:
@@ -1512,6 +1513,140 @@ def _autonanh_response_indicates_maintenance(response_data):
     )
 
 
+def _is_low_balance_error_text(text) -> bool:
+    s = str(text or "").strip().lower()
+    if not s:
+        return False
+    return any(
+        kw in s
+        for kw in (
+            "not enough balance",
+            "insufficient balance",
+            "insufficient funds",
+            "insufficient",
+            "low balance",
+            "không đủ số dư",
+            "khong du so du",
+            "hết xu",
+            "het xu",
+            "thiếu ",
+            "out_of_balance",
+        )
+    ) and (
+        "balance" in s
+        or "insufficient" in s
+        or "số dư" in s
+        or "so du" in s
+        or "xu" in s
+        or "funds" in s
+    )
+
+
+def _is_timeout_error_text(text) -> bool:
+    s = str(text or "").strip().lower()
+    if not s:
+        return False
+    return any(
+        kw in s
+        for kw in (
+            "read timed out",
+            "timed out",
+            "readtimeout",
+            "connecttimeout",
+            "timeout",
+            "hết thời gian chờ",
+        )
+    )
+
+
+def _order_has_needs_sync_verify(order: dict, order_id: str) -> bool:
+    if isinstance(order, dict) and order.get("needs_sync_verify"):
+        return True
+    if not order_id:
+        return False
+    db = models.SessionLocal()
+    try:
+        db_o = db.query(models.Order).filter_by(order_id=order_id).first()
+        return bool(db_o and db_o.get_extra("needs_sync_verify"))
+    except Exception:
+        return False
+    finally:
+        db.close()
+
+
+def _find_existing_autonhanh_batch(
+    headers: dict,
+    *,
+    uid: str = "",
+    quantity: int = 0,
+    service_code: str = "",
+    invite_code: str = "",
+    order_id: str = "",
+):
+    """
+    Query GET /api/batches?limit=50 before retrying a timed-out order (`needs_sync_verify=True`)
+    so we never create a duplicate AutoNhanh batch if the previous request actually succeeded upstream.
+    """
+    if not headers:
+        return None
+    try:
+        resp = pooled_get(
+            f"{AUTONHANH_API_BASE}/batches",
+            params={"limit": 50},
+            headers=headers,
+            requests_mod=requests,
+            timeout=(5, 15),
+        )
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+    except Exception as exc:
+        logger.warning("[AutoNhanh sync verify] Could not query /batches for #%s: %s", order_id, exc)
+        return None
+
+    rows = []
+    if isinstance(data, list):
+        rows = data
+    elif isinstance(data, dict):
+        for key in ("batches", "data", "items", "results"):
+            if isinstance(data.get(key), list):
+                rows = data[key]
+                break
+
+    clean_uid = str(uid or "").strip()
+    clean_code = str(invite_code or "").strip().upper()
+    clean_svc = str(service_code or "").strip().upper()
+    clean_oid = str(order_id or "").strip().upper()
+
+    for b in rows:
+        if not isinstance(b, dict):
+            continue
+        bid = b.get("id") or b.get("batchId") or b.get("order_id")
+        if not bid:
+            continue
+        b_status = str(b.get("status") or "").strip().upper()
+        if b_status in ("CANCELLED", "CANCELED", "FAILED", "ERROR"):
+            continue
+        b_note = str(b.get("note") or "").strip().upper()
+        if clean_oid and f"#{clean_oid}" in b_note:
+            return b
+        if clean_uid:
+            b_uid = str(b.get("targetUid") or b.get("target_uid") or b.get("uid") or "").strip()
+            try:
+                b_qty = int(b.get("quantity") or 0)
+            except (TypeError, ValueError):
+                b_qty = 0
+            b_svc = str(b.get("serviceCode") or b.get("service_code") or "").strip().upper()
+            if b_uid == clean_uid and (quantity <= 0 or b_qty == quantity):
+                if not clean_svc or not b_svc or b_svc == clean_svc:
+                    return b
+        if clean_code:
+            b_code = str(b.get("invite_code") or b.get("inviteCode") or b.get("code") or "").strip().upper()
+            if b_code == clean_code:
+                return b
+    return None
+
+
 def autonhanh_submit_hotlike_order(order, an_cfg=None):
     if an_cfg is None:
         an_cfg = config_manager.load_config().get("autonhanh", {})
@@ -1544,6 +1679,7 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
         or os.environ.get("AUTONHANH_HOTLIKE_SERVICE_CODE")
     )
     service_code = str(configured_service_code or environment_service_code or "FOLLOWHOT").strip()
+    timed_out_flag = False
     if not uid or quantity <= 0:
         ok, result = False, f"URL: {AUTONHANH_API_BASE}/batches | HTTP N/A | Response: Thiếu UID hoặc số lượng hợp lệ."
     else:
@@ -1551,6 +1687,43 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
         if not headers:
             ok, result = False, auth_err
         else:
+            # Anti-duplicate guard: if previous attempt timed out, check /batches first before creating a new batch
+            existing_batch = None
+            if _order_has_needs_sync_verify(order, order_id):
+                existing_batch = _find_existing_autonhanh_batch(
+                    headers,
+                    uid=uid,
+                    quantity=quantity,
+                    service_code=service_code,
+                    order_id=order_id,
+                )
+            if existing_batch is not None:
+                partner_order_id = str(existing_batch.get("id") or existing_batch.get("order_id") or "")
+                order["partner_order_id"] = partner_order_id
+                order["partner_status"] = "PROCESSING"
+                order["status"] = "PROCESSING"
+                order["autonanh_status"] = "PROCESSING"
+                order["autonanh_error"] = None
+                order["needs_sync_verify"] = False
+                order["autonanh_response"] = existing_batch
+                db = models.SessionLocal()
+                try:
+                    db_order = db.query(models.Order).filter_by(order_id=order_id).first()
+                    if db_order:
+                        db_order.partner_order_id = partner_order_id or db_order.partner_order_id
+                        db_order.partner_status = "PROCESSING"
+                        db_order.status = "PROCESSING"
+                        db_order.set_extra("autonanh_response", existing_batch)
+                        db_order.set_extra("autonhanh_error", None)
+                        db_order.set_extra("needs_sync_verify", False)
+                        db.commit()
+                except Exception as e:
+                    db.rollback()
+                    logger.exception("Could not persist verified AutoNhanh batch for %s: %s", order_id, e)
+                finally:
+                    db.close()
+                return True, existing_batch
+
             try:
                 post_url = f"{AUTONHANH_API_BASE}/batches"
                 idem_key = str(uuid.uuid5(uuid.NAMESPACE_URL, f"dth206-hotlike-{order_id or uid}"))
@@ -1561,12 +1734,12 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                     "shopManaged": True,
                     "targetUid": uid
                 }
-                r = pooled_post(post_url, json=payload, headers=req_headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
+                r = pooled_post(post_url, json=payload, headers=req_headers, requests_mod=requests, timeout=AUTONHANH_BATCH_TIMEOUT)
                 if r.status_code == 401 and auth_mode == "bearer":
                     headers, _, _ = _autonanh_headers(an_cfg, force_login=True)
                     if headers:
                         req_headers = {**headers, "Idempotency-Key": idem_key}
-                        r = pooled_post(post_url, json=payload, headers=req_headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
+                        r = pooled_post(post_url, json=payload, headers=req_headers, requests_mod=requests, timeout=AUTONHANH_BATCH_TIMEOUT)
 
                 try:
                     response_data = r.json()
@@ -1588,6 +1761,7 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                     order["status"] = "PROCESSING"
                     order["autonanh_status"] = "PROCESSING"
                     order["autonanh_error"] = None
+                    order["needs_sync_verify"] = False
                     order["autonanh_response"] = response_data
 
                     db = models.SessionLocal()
@@ -1599,6 +1773,7 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                             db_order.status = "PROCESSING"
                             db_order.set_extra("autonanh_response", response_data)
                             db_order.set_extra("autonhanh_error", None)
+                            db_order.set_extra("needs_sync_verify", False)
                             db.commit()
                     except Exception as e:
                         db.rollback()
@@ -1608,20 +1783,32 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                     ok, result = True, response_data
                 else:
                     ok, result = False, _autonanh_http_error(post_url, r)
+            except requests.exceptions.ReadTimeout as e:
+                timed_out_flag = True
+                ok, result = False, f"URL: {AUTONHANH_API_BASE}/batches | HTTP N/A | Response: Read timed out: {str(e)[:200]}"
             except Exception as e:
+                if _is_timeout_error_text(e):
+                    timed_out_flag = True
                 ok, result = False, f"URL: {AUTONHANH_API_BASE}/batches | HTTP N/A | Response: {str(e)[:200]}"
 
     if not ok:
         order["partner_status"] = "FAILED"
         order["autonanh_status"] = "FAILED"
         order["autonanh_error"] = result
+        if timed_out_flag:
+            order["needs_sync_verify"] = True
+        bcode_val = str(order.get("batch_code") or "").strip().upper()
         db = models.SessionLocal()
         try:
             db_order = db.query(models.Order).filter_by(order_id=order_id).first()
             if db_order:
+                if not bcode_val:
+                    bcode_val = str(getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code") or "").strip().upper()
                 db_order.partner_status = "FAILED"
                 db_order.set_extra("autonanh_status", "FAILED")
                 db_order.set_extra("autonhanh_error", result)
+                if timed_out_flag:
+                    db_order.set_extra("needs_sync_verify", True)
                 db.commit()
         except Exception as e:
             db.rollback()
@@ -1629,10 +1816,50 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
         finally:
             db.close()
         try:
-            send_telegram_msg(
-                f"⚠️ <b>[LỖI ĐẨY ĐƠN TĂNG HOT AUTONHANH]</b>\n"
-                f"Đơn #{escape(order_id)} (UID: {escape(uid)}): {escape(str(result))}"
-            )
+            alert_sent = False
+            if _is_low_balance_error_text(result):
+                from services.telegram_bot import send_low_balance_alert_with_qr
+                send_low_balance_alert_with_qr(
+                    partner="autonhanh",
+                    reason=f"Đơn Tăng Hot #{order_id} (UID: {uid}) kẹt ví AutoNhanh: {str(result)[:180]}",
+                    force=True,
+                    order_id=order_id,
+                    batch_code=bcode_val,
+                    send_msg_fn=send_telegram_msg,
+                )
+                alert_sent = True
+            else:
+                from services.telegram_bot import _send_msg_with_optional_markup
+                kb = None
+                try:
+                    from services.telegram_admin_bot import build_order_alert_keyboard
+                    kb = build_order_alert_keyboard(order_id, "hotlike", status="FAILED")
+                except Exception:
+                    kb = None
+                sync_note = (
+                    "\n🛡 <i>Đã bật cờ chống đẩy trùng (needs_sync_verify=True): bấm Đẩy Lại sẽ kiểm tra /batches trước khi tạo mới.</i>"
+                    if timed_out_flag else ""
+                )
+                header = (
+                    "⏱ <b>[AUTONHANH READ TIMED OUT — CẦN KIỂM TRA]</b>"
+                    if timed_out_flag
+                    else "⚠️ <b>[LỖI ĐẨY ĐƠN TĂNG HOT AUTONHANH]</b>"
+                )
+                _send_msg_with_optional_markup(
+                    send_telegram_msg,
+                    f"{header}\nĐơn #{escape(order_id)} (UID: {escape(uid)}): {escape(str(result))}{sync_note}",
+                    reply_markup=kb,
+                )
+                alert_sent = True
+            if alert_sent and order_id:
+                db_flag = models.SessionLocal()
+                try:
+                    row_flag = db_flag.query(models.Order).filter_by(order_id=order_id).first()
+                    if row_flag:
+                        row_flag.set_extra("fail_alert_sent", True)
+                        db_flag.commit()
+                finally:
+                    db_flag.close()
         except Exception as e:
             logger.exception("Could not send AutoNhanh failure notification: %s", e)
     return ok, result
@@ -1672,31 +1899,63 @@ def autonhanh_process_order(order, force=False):
 
     if balance is not None and balance < required_xu:
         err_msg = f"Thiếu {required_xu - balance:,} Xu"
+        oid_cs = str(order.get("order_id") or "").strip().upper()
         try:
             from services.telegram_bot import send_low_balance_alert_with_qr
             send_low_balance_alert_with_qr(
                 partner="autonhanh",
                 balance=int(balance),
                 threshold=int(required_xu),
-                reason=f"Đơn #{order.get('order_id')} đẩy thất bại do thiếu {required_xu - balance:,} Xu",
-                force=False,
+                reason=f"Đơn #{oid_cs} đẩy thất bại do thiếu {required_xu - balance:,} Xu",
+                force=True,
+                order_id=oid_cs,
+                batch_code=str(order.get("batch_code") or "").strip().upper(),
                 send_msg_fn=send_telegram_msg,
             )
+            if oid_cs:
+                db_f = models.SessionLocal()
+                try:
+                    row_f = db_f.query(models.Order).filter_by(order_id=oid_cs).first()
+                    if row_f:
+                        row_f.set_extra("fail_alert_sent", True)
+                        db_f.commit()
+                finally:
+                    db_f.close()
         except Exception:
-            send_telegram_msg(f"⚠️ <b>[CẢNH BÁO AUTONHANH HẾT XU]</b>\nĐơn #{order.get('order_id')}: {err_msg}")
+            send_telegram_msg(f"⚠️ <b>[CẢNH BÁO AUTONHANH HẾT XU]</b>\nĐơn #{oid_cs}: {err_msg}")
         return False, err_msg
 
     url = f"{AUTONHANH_API_BASE}/batches"
     code = order.get("code") or extract_invite_code(order.get("raw_code") or "")
-    idem_key = str(uuid.uuid5(uuid.NAMESPACE_URL, f"dth206-cs-{order.get('order_id') or code}"))
+    oid_cs = str(order.get("order_id") or "").strip().upper()
+
+    # Anti-duplicate guard for Chung Sức after ReadTimeout
+    if _order_has_needs_sync_verify(order, oid_cs):
+        existing_cs = _find_existing_autonhanh_batch(headers, invite_code=code, order_id=oid_cs)
+        if existing_cs is not None:
+            batch_id = existing_cs.get("id") or existing_cs.get("order_id")
+            db = models.SessionLocal()
+            try:
+                db_o = db.query(models.Order).filter_by(order_id=oid_cs).first()
+                if db_o:
+                    db_o.partner_order_id = str(batch_id)
+                    db_o.partner_status = "PROCESSING"
+                    db_o.status = "PROCESSING"
+                    db_o.set_extra("needs_sync_verify", False)
+                    db.commit()
+            finally:
+                db.close()
+            return True, batch_id
+
+    idem_key = str(uuid.uuid5(uuid.NAMESPACE_URL, f"dth206-cs-{oid_cs or code}"))
     payload = {
         "invite_code": code,
         "pack_count": packs,
-        "note": f"DTH Portal #{order.get('order_id')}"
+        "note": f"DTH Portal #{oid_cs}"
     }
 
     try:
-        r = pooled_post(url, headers={**headers, "Idempotency-Key": idem_key}, json=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
+        r = pooled_post(url, headers={**headers, "Idempotency-Key": idem_key}, json=payload, requests_mod=requests, timeout=AUTONHANH_BATCH_TIMEOUT)
         try:
             data = r.json()
         except ValueError:
@@ -1705,17 +1964,38 @@ def autonhanh_process_order(order, force=False):
             batch_id = data["id"]
             db = models.SessionLocal()
             try:
-                db_o = db.query(models.Order).filter_by(order_id=order.get("order_id")).first()
+                db_o = db.query(models.Order).filter_by(order_id=oid_cs).first()
                 if db_o:
                     db_o.partner_order_id = str(batch_id)
                     db_o.partner_status = "PROCESSING"
                     db_o.status = "PROCESSING"
+                    db_o.set_extra("needs_sync_verify", False)
                     db.commit()
             finally:
                 db.close()
             return True, batch_id
         return False, _autonanh_http_error(url, r)
+    except requests.exceptions.ReadTimeout as e:
+        if oid_cs:
+            db = models.SessionLocal()
+            try:
+                db_o = db.query(models.Order).filter_by(order_id=oid_cs).first()
+                if db_o:
+                    db_o.set_extra("needs_sync_verify", True)
+                    db.commit()
+            finally:
+                db.close()
+        return False, f"URL: {url} | HTTP N/A | Response: Read timed out: {str(e)[:200]}"
     except Exception as e:
+        if oid_cs and _is_timeout_error_text(e):
+            db = models.SessionLocal()
+            try:
+                db_o = db.query(models.Order).filter_by(order_id=oid_cs).first()
+                if db_o:
+                    db_o.set_extra("needs_sync_verify", True)
+                    db.commit()
+            finally:
+                db.close()
         return False, str(e)
 
 
@@ -1746,7 +2026,7 @@ def tangtim_process_order(order):
     }
 
     try:
-        res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
+        res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=(5, 20))
         res_data = res.json()
         if res.status_code == 200 and res_data.get("order"):
             tt_order_id = res_data.get("order")

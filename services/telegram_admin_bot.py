@@ -554,7 +554,7 @@ def build_order_alert_keyboard(order_id: str, service_type: str = "", status: st
     rows = [
         [
             {"text": "✅ Duyệt & Chạy", "callback_data": _safe_cb("o:ap:", oid)},
-            {"text": "🚀 Đẩy Lại API", "callback_data": _safe_cb("o:rt:", oid)},
+            {"text": "🚀 Đẩy Lại Đơn Ngay", "callback_data": _safe_cb("o:rt:", oid)},
         ]
     ]
     if is_prem:
@@ -596,16 +596,20 @@ def build_unmatched_alert_keyboard(trans_id: str) -> dict:
     }
 
 
-def build_low_balance_keyboard(partner: str = "autonhanh") -> dict:
+def build_low_balance_keyboard(partner: str = "autonhanh", order_id: str = "") -> dict:
     pkey = str(partner or "autonhanh").strip().lower()[:12] or "autonhanh"
-    return {
-        "inline_keyboard": [
-            [
-                {"text": "🔄 Kiểm Tra Lại Số Dư", "callback_data": _safe_cb("d:bal:", pkey)},
-                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
-            ]
-        ]
-    }
+    oid = str(order_id or "").strip().upper()[:32]
+    rows = []
+    if oid:
+        rows.append([
+            {"text": "🚀 Đẩy Lại Đơn Ngay", "callback_data": _safe_cb("o:rt:", oid)},
+            {"text": "📋 Chi Tiết Đơn", "callback_data": _safe_cb("o:v:", oid)},
+        ])
+    rows.append([
+        {"text": "🔄 Kiểm Tra Lại Số Dư", "callback_data": _safe_cb("d:bal:", pkey)},
+        {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+    ])
+    return {"inline_keyboard": rows}
 
 
 # ==============================================================================
@@ -1461,7 +1465,8 @@ def _action_order_approve(oid: str) -> tuple[bool, str]:
 
 def _action_order_retry(oid: str) -> tuple[bool, str]:
     import models
-    from services.partners import autonhanh_process_order, tangtim_process_order, LOCKET_SHADOW_MODULE_URL
+    from services.partners import LOCKET_SHADOW_MODULE_URL
+    from services.fulfillment import fulfill_single_order, sync_cart_batch_status
 
     oid = str(oid or "").strip().upper()
     db = models.SessionLocal()
@@ -1470,7 +1475,10 @@ def _action_order_retry(oid: str) -> tuple[bool, str]:
         if not o:
             return False, f"Không tìm thấy đơn #{oid}."
         stype = str(o.service_type or "").strip().lower()
-        order_dict = o.to_dict()
+        bcode = str(getattr(o, "batch_code", None) or o.get_extra("batch_code") or "").strip().upper()
+
+        if stype == "premium" or oid.startswith("PR"):
+            return True, f"Đơn Premium #{oid} cần dùng nút '🔑 Bàn Giao TK' để giao tài khoản."
 
         if stype == "locket" or oid.startswith("LK"):
             clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(o.username or "").lstrip("@")) or "VIP"
@@ -1482,26 +1490,27 @@ def _action_order_retry(oid: str) -> tuple[bool, str]:
                 o.module_link = o.module_link or LOCKET_SHADOW_MODULE_URL
             o.completed_at = models.now_gmt7()
             db.commit()
+            if bcode:
+                sync_cart_batch_status(None, bcode)
             _sync_order_json_mirror(oid, {"status": "COMPLETED", "partner_status": "SUCCESS", "dns_link": o.dns_link, "module_link": o.module_link})
             return True, f"Đã cấp DNS/Module Locket Gold cho đơn #{oid}."
-
-        if stype == "premium" or oid.startswith("PR"):
-            return True, f"Đơn Premium #{oid} cần dùng nút '🔑 Bàn Giao TK' để giao tài khoản."
-
-        if stype == "mxh" or oid.startswith("TT"):
-            ok_p, res_p = tangtim_process_order(order_dict)
-            if ok_p:
-                return True, f"Đã đẩy lại TangTim đơn #{oid}: {res_p}"
-            return False, f"Đẩy TangTim thất bại: {res_p}"
-
-        ok_p, res_p = autonhanh_process_order(order_dict, force=True)
-        if ok_p:
-            return True, f"Đã đẩy lại AutoNhanh đơn #{oid}: {res_p}"
-        return False, f"Đẩy AutoNhanh thất bại: {res_p}"
-    except Exception as exc:
-        return False, f"Lỗi đẩy lại API: {exc}"
     finally:
         db.close()
+
+    try:
+        res = fulfill_single_order(oid, force=True, notify_fail=False)
+        if bcode:
+            try:
+                sync_cart_batch_status(None, bcode)
+            except Exception:
+                pass
+        partner_label = "TangTim" if (stype == "mxh" or oid.startswith("TT")) else "AutoNhanh"
+        if res.get("ok"):
+            pid = res.get("partner_order_id") or res.get("status") or "PROCESSING"
+            return True, f"Đã đẩy lại {partner_label} thành công đơn #{oid} ({pid})."
+        return False, f"Đẩy {partner_label} thất bại: {res.get('error') or 'Không rõ nguyên nhân'}"
+    except Exception as exc:
+        return False, f"Lỗi đẩy lại API: {exc}"
 
 
 def _render_delivery_menu(oid: str) -> tuple[str, dict]:
@@ -1702,11 +1711,21 @@ def _action_order_set_status(oid: str, st_code: str) -> tuple[bool, str]:
             return False, f"Không tìm thấy đơn #{oid}."
         prev_st = str(o.status or "PENDING").upper()
         now_dt = models.now_gmt7()
-        if target_st == "CANCELLED" and prev_st == "PENDING":
-            models.release_refund_voucher_for_order(db, oid)
-            bcode = getattr(o, "batch_code", None) or (o.get_extra("batch_code") if hasattr(o, "get_extra") else None)
-            if bcode:
-                models.release_refund_voucher_for_order(db, bcode)
+        voucher_note = ""
+        if target_st == "CANCELLED" and prev_st not in ("COMPLETED", "DONE", "SUCCESS"):
+            v_res = models.refund_voucher_for_order_item(
+                db, o, reason=f"Admin hủy đơn #{oid} qua Telegram"
+            )
+            if v_res.get("refunded") and int(v_res.get("amount") or 0) > 0:
+                v_c = v_res.get("code") or ""
+                v_a = int(v_res.get("amount") or 0)
+                v_rem = int(v_res.get("remaining_after") or 0)
+                voucher_note = f"\n🎟 Đã hoàn <b>{_fmt_vnd(v_a)}</b> về voucher <code>{_esc(v_c)}</code> (Số dư mới: <b>{_fmt_vnd(v_rem)}</b>)."
+            elif prev_st == "PENDING":
+                models.release_refund_voucher_for_order(db, oid)
+                bcode = getattr(o, "batch_code", None) or (o.get_extra("batch_code") if hasattr(o, "get_extra") else None)
+                if bcode:
+                    models.release_refund_voucher_for_order(db, bcode)
         o.status = target_st
         if target_st == "COMPLETED":
             o.partner_status = "SUCCESS"
@@ -1717,7 +1736,7 @@ def _action_order_set_status(oid: str, st_code: str) -> tuple[bool, str]:
             o.updated_at = now_dt
         db.commit()
         _sync_order_json_mirror(oid, {"status": target_st})
-        return True, f"Đã đổi trạng thái đơn #{oid}: {prev_st} → {target_st}"
+        return True, f"Đã đổi trạng thái đơn #{oid}: {prev_st} → {target_st}{voucher_note}"
     except Exception as exc:
         db.rollback()
         return False, f"Lỗi đổi trạng thái: {exc}"
@@ -1728,15 +1747,45 @@ def _action_order_set_status(oid: str, st_code: str) -> tuple[bool, str]:
 def _action_order_refund(oid: str) -> tuple[bool, str]:
     import models
     oid = str(oid or "").strip().upper()
+    db = models.SessionLocal()
     try:
-        voucher = models.issue_refund_voucher_internal(None, oid)
-        if not isinstance(voucher, dict) or not voucher.get("code"):
-            return False, f"Không thể cấp voucher hoàn tiền cho đơn #{oid}."
-        code = voucher["code"]
-        amt = int(voucher.get("amount") or 0)
-        return True, f"🎟 Đã cấp voucher hoàn tiền cho #{oid}: <code>{_esc(code)}</code> (<b>{_esc(_fmt_vnd(amt))}</b>)"
+        o = db.query(models.Order).filter_by(order_id=oid).first()
+        parts = []
+        cash_amt = int(getattr(o, "amount", 0) or 0) if o else 0
+        if o is not None:
+            v_res = models.refund_voucher_for_order_item(
+                db, o, reason=f"Admin hoàn tiền đơn #{oid} qua Telegram"
+            )
+            if v_res.get("refunded") and int(v_res.get("amount") or 0) > 0:
+                code_orig = str(v_res.get("code") or "")
+                amt_orig = int(v_res.get("amount") or 0)
+                rem_after = int(v_res.get("remaining_after") or 0)
+                if str(o.status or "").upper() not in ("CANCELLED", "COMPLETED", "DONE"):
+                    o.status = "CANCELLED"
+                db.commit()
+                parts.append(
+                    f"🎟 Đã hoàn <b>{_esc(_fmt_vnd(amt_orig))}</b> về voucher gốc "
+                    f"<code>{_esc(code_orig)}</code> (Số dư mới: <b>{_esc(_fmt_vnd(rem_after))}</b>)"
+                )
+            elif v_res.get("already_refunded"):
+                parts.append(f"ℹ️ Số dư voucher gốc của đơn #{_esc(oid)} đã được hoàn trước đó.")
+        if cash_amt > 0 or not parts:
+            voucher = models.issue_refund_voucher_internal(db, oid)
+            if isinstance(voucher, dict) and voucher.get("code"):
+                code = voucher["code"]
+                amt = int(voucher.get("amount") or 0)
+                if amt > 0 or not parts:
+                    parts.append(
+                        f"🎟 Đã cấp voucher hoàn tiền cho #{_esc(oid)}: <code>{_esc(code)}</code> (<b>{_esc(_fmt_vnd(amt))}</b>)"
+                    )
+            elif not parts:
+                return False, f"Không thể cấp voucher hoàn tiền cho đơn #{oid}."
+        return True, "\n".join(parts)
     except Exception as exc:
+        db.rollback()
         return False, f"Lỗi cấp voucher: {exc}"
+    finally:
+        db.close()
 
 
 def _render_bulk_menu() -> tuple[str, dict]:

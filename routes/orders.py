@@ -907,12 +907,8 @@ def enrich_order_with_signed_links(order_obj, client_ip, db=None):
     if hasattr(order_obj, "get_extra"):
         hp = order_obj.get_extra("hotlike_progress")
         if isinstance(hp, dict) and hp:
-            from services.partners import _MOTHER_FORBIDDEN_FIELDS
-            d["hotlike_progress"] = {
-                k: v for k, v in hp.items()
-                if str(k).lower() not in _MOTHER_FORBIDDEN_FIELDS and k != "payment_status"
-            }
-    return d
+            d["hotlike_progress"] = models._sanitize_hotlike_progress_for_client(hp)
+    return models.sanitize_client_payload_dict(d, preserve_vip_links=bool(show_vip))
 
 
 def _is_gift_pending_order_obj(order_obj, db=None) -> bool:
@@ -950,6 +946,9 @@ def check_order_status(order_id=None):
                 "order_code": order.order_id,
                 "status": order.status,
                 "partner_status": order.partner_status,
+                "is_system_dispatching": bool(client_order.get("is_system_dispatching")),
+                "display_status": client_order.get("display_status"),
+                "status_text": client_order.get("status_text"),
                 "is_paid": True,
                 "expires_at": exp_ms,
                 "expires_at_ms": exp_ms,
@@ -1047,6 +1046,9 @@ def check_order_status(order_id=None):
             "order_code": order.order_id,
             "status": order.status,
             "partner_status": order.partner_status,
+            "is_system_dispatching": bool(client_order.get("is_system_dispatching")),
+            "display_status": client_order.get("display_status"),
+            "status_text": client_order.get("status_text"),
             "is_paid": is_paid,
             "expires_at": exp_ms,
             "expires_at_ms": exp_ms,
@@ -1230,6 +1232,12 @@ def lookup_orders():
                         v_rem = batch_children[0].get_extra("voucher_remaining_after")
                         if v_rem is None and cart_batch_row is not None:
                             v_rem = cart_batch_row.voucher_remaining_after
+                        batch_items_clean = formatted_b.get("orders") or []
+                        any_customer_update = any(bool(it.get("needs_customer_update")) for it in batch_items_clean if isinstance(it, dict))
+                        batch_dispatching = bool(
+                            str(agg_st or "").upper() in ("FAILED", "MANUAL_REVIEW")
+                            and not any_customer_update
+                        )
                         matched_batch_payload = {
                             **formatted_b,
                             "order_id": q_clean,
@@ -1239,15 +1247,19 @@ def lookup_orders():
                             "service_type": "cart",
                             "package_name": f"Giỏ Hàng Gộp ({len(batch_children)} món)",
                             "status": agg_st,
+                            "is_system_dispatching": batch_dispatching,
+                            "display_status": "DISPATCHING" if batch_dispatching else agg_st,
+                            "status_text": models.PUBLIC_DISPATCHING_STATUS_TEXT if batch_dispatching else formatted_b.get("status_text"),
+                            "note": models.PUBLIC_DISPATCHING_NOTE if batch_dispatching else None,
                             "zalo": batch_children[0].zalo or (cart_batch_row.zalo if cart_batch_row else ""),
-                            "items": formatted_b.get("orders") or [],
+                            "items": batch_items_clean,
                             "voucher_code": v_code,
                             "voucher_discount": v_disc,
                             "voucher_initial_amount": v_init,
                             "voucher_remaining_after": v_rem,
                         }
                     elif cart_batch_row:
-                        matched_batch_payload = cart_batch_row.to_dict()
+                        matched_batch_payload = cart_batch_row.to_dict(for_client=True)
                         matched_batch_payload["service_type"] = "cart"
                         matched_batch_payload["package_name"] = f"Giỏ Hàng Gộp ({matched_batch_payload.get('item_count') or 0} món)"
                 elif len(q) >= 3:
@@ -3497,6 +3509,11 @@ def get_cart_batch_status(batch_code):
 
         total_amount = sum(int(o.amount or 0) for o in batch_orders)
         first = batch_orders[0]
+        any_child_cust_upd = any(bool(it.get("needs_customer_update")) for it in child_list)
+        batch_dispatching = bool(
+            str(agg_status or "").upper() in ("FAILED", "MANUAL_REVIEW")
+            and not any_child_cust_upd
+        )
         res = jsonify({
             "ok": True,
             "success": True,
@@ -3504,12 +3521,17 @@ def get_cart_batch_status(batch_code):
             "order_code": bcode,
             "content": bcode,
             "status": agg_status,
+            "is_system_dispatching": batch_dispatching,
+            "display_status": "DISPATCHING" if batch_dispatching else agg_status,
+            "status_text": models.PUBLIC_DISPATCHING_STATUS_TEXT if batch_dispatching else None,
+            "note": models.PUBLIC_DISPATCHING_NOTE if batch_dispatching else None,
             "is_paid": is_paid,
             "total_amount": total_amount,
             "amount": total_amount,
             "amount_formatted": format_currency_vnd(total_amount),
             "qr_url": first.qr_url,
             "orders": child_list,
+            "items": child_list,
             "expires_at": exp_ms,
             "expires_at_ms": exp_ms,
             "server_time": final_srv_ms,

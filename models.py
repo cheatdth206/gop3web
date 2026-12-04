@@ -254,11 +254,8 @@ class Order(Base):
             d["dns_link"] = None
             d["module_link"] = None
 
-        # Clean upstream references
-        forbidden = ["autonhanh", "tangtim", "batch", "token", "password", "secret", "upstream"]
-        for f in forbidden:
-            d.pop(f, None)
-
+        # Clean upstream references and internal error leakage (final defense-in-depth layer)
+        d = sanitize_client_payload_dict(d, preserve_vip_links=show_locket_vip)
         d["batch_code"] = d.get("batch_code")
         return d
 
@@ -494,17 +491,30 @@ class CartBatch(Base):
     created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
     paid_at = Column(DateTime(timezone=True), nullable=True)
 
-    def to_dict(self):
+    def to_dict(self, for_client: bool = True):
         try:
             items = json.loads(self.items_json) if self.items_json else []
             if not isinstance(items, list):
                 items = []
         except Exception:
             items = []
+        if for_client:
+            items = [
+                sanitize_client_payload_dict(it, preserve_vip_links=bool(it.get("show_locket_vip_config")))
+                if isinstance(it, dict) else it
+                for it in items
+            ]
         exp_dt = self.expires_at or (self.created_at + timedelta(minutes=15) if self.created_at else None)
         exp_ms = to_unix_ms(exp_dt, assume_vn_if_naive=True) if exp_dt else None
         srv_ms = now_utc_ms()
-        return {
+        st_up = str(self.status or "PENDING").strip().upper()
+        any_customer_update = any(isinstance(it, dict) and bool(it.get("needs_customer_update")) for it in items)
+        batch_dispatching = bool(
+            for_client
+            and st_up in ("FAILED", "MANUAL_REVIEW")
+            and not any_customer_update
+        )
+        payload = {
             "batch_code": self.batch_code,
             "order_id": self.batch_code,
             "order_code": self.batch_code,
@@ -515,6 +525,10 @@ class CartBatch(Base):
             "total_amount": int(self.total_amount or 0),
             "amount_formatted": self.amount_formatted or f"{int(self.total_amount or 0):,}đ",
             "status": self.status or "PENDING",
+            "is_system_dispatching": batch_dispatching,
+            "display_status": "DISPATCHING" if batch_dispatching else st_up,
+            "status_text": PUBLIC_DISPATCHING_STATUS_TEXT if batch_dispatching else None,
+            "note": PUBLIC_DISPATCHING_NOTE if batch_dispatching else None,
             "qr_url": self.qr_url or "",
             "bank_name": self.bank_name or "",
             "bank_number": self.account_number or "",
@@ -534,6 +548,7 @@ class CartBatch(Base):
             "server_time": srv_ms,
             "server_time_ms": srv_ms,
         }
+        return payload
 
 
 # Database Engine Setup
@@ -1188,9 +1203,216 @@ def is_locket_vip_order(order_obj, db=None) -> bool:
     return True
 
 
+PUBLIC_DISPATCHING_STATUS_TEXT = "⏳ Đang Điều Phối Xử Lý"
+PUBLIC_DISPATCHING_NOTE = (
+    "Hệ thống đã tiếp nhận thanh toán và đang điều phối xử lý ưu tiên cho đơn hàng của bạn."
+)
+
+_SENSITIVE_UPSTREAM_RE = re.compile(
+    r"(?:"
+    r"autonhanh|autonanh|tangtim|"
+    r"web\s*mẹ|web\s*me|nguồn\s*sỉ|nguon\s*si|"
+    r"https?://[^\s'\"<>]+|"
+    r"/api/batches|/api/v2|api/hotlike|"
+    r"httpsconnectionpool|httpconnectionpool|urllib3|"
+    r"read\s+timed\s+out|connect\s*timeout|connection\s*error|connection\s+refused|"
+    r"jsondecodeerror|max\s+retries\s+exceeded|traceback|sslerror|"
+    r"\bhttp\s*(?:[45]\d\d|n/a)\b|"
+    r"not\s+enough\s+balance|insufficient(?:\s+balance|\s+funds)?|low\s+balance|"
+    r"không\s+đủ\s+số\s+dư|khong\s+du\s+so\s+du|hết\s+xu|het\s+xu|"
+    r"thiếu\s+[\d.,]+\s*xu|thieu\s+[\d.,]+\s*xu|"
+    r"x-api-token|idempotency-key|bearer\s+[a-z0-9._-]+|"
+    r"\bfollowhot\b|\bpostlike\b|"
+    r"\burl:\s*\S+|\bresponse:\s*"
+    r")",
+    re.IGNORECASE,
+)
+
+_CLIENT_FORBIDDEN_EXACT_KEYS = {
+    "autonhanh",
+    "autonanh",
+    "autonhanh_error",
+    "autonanh_error",
+    "autonhanh_status",
+    "autonanh_status",
+    "autonhanh_response",
+    "autonanh_response",
+    "tangtim",
+    "tangtim_order_id",
+    "partner_order_id",
+    "batch",
+    "token",
+    "password",
+    "secret",
+    "upstream",
+    "cancel_reason",
+    "cost_amount",
+    "fail_alert_sent",
+    "dispatch_started_at",
+    "needs_sync_verify",
+    "api_key",
+}
+
+_CLIENT_FORBIDDEN_KEY_SUBSTRINGS = (
+    "autonhanh",
+    "autonanh",
+    "tangtim",
+    "upstream",
+    "secret",
+    "password",
+    "api_key",
+)
+
+_CLIENT_SAFE_URL_KEYS = {
+    "link",
+    "target",
+    "raw_code",
+    "qr_url",
+    "dns_link",
+    "module_link",
+    "signed_module_url",
+    "signed_config_url",
+    "shadowrocket_install_url",
+    "shadowrocket_add_url",
+    "video_guide_shadowrocket_url",
+    "video_guide_module_url",
+    "gift_url",
+    "avatar_url",
+}
+
+_SENSITIVE_VENDOR_HOST_RE = re.compile(r"(?:autonhanh|autonanh|tangtim)", re.IGNORECASE)
+
+
+def contains_internal_upstream_leak(text) -> bool:
+    """Return True if text contains any supplier name, internal API URL, traceback, or balance error."""
+    if text is None:
+        return False
+    s = str(text).strip()
+    if not s:
+        return False
+    return bool(_SENSITIVE_UPSTREAM_RE.search(s))
+
+
+def sanitize_public_text(text, fallback: str = "") -> str:
+    """Scrub internal/supplier/technical text before sending to customers."""
+    if text is None:
+        return fallback
+    s = str(text).strip()
+    if not s:
+        return fallback
+    if contains_internal_upstream_leak(s):
+        return fallback
+    return s
+
+
+def is_internal_partner_error(order_dict: dict) -> bool:
+    """Return True when an order hit an internal/partner error rather than a customer input mistake."""
+    if not isinstance(order_dict, dict):
+        return False
+    if bool(order_dict.get("needs_customer_update")):
+        return False
+    st = str(order_dict.get("status") or "").strip().upper()
+    pst = str(order_dict.get("partner_status") or "").strip().upper()
+    return st in ("FAILED", "MANUAL_REVIEW") or pst in ("FAILED", "ERROR", "MANUAL_REVIEW")
+
+
+def _sanitize_hotlike_progress_for_client(hp):
+    if not isinstance(hp, dict) or not hp:
+        return hp
+    forbidden_hp = {
+        "unitprice", "amount", "reservedamount", "chargedamount", "refundedamount",
+        "pricingrole", "paymentmethod", "orderid", "grouporderids", "shopmanaged", "payment_status",
+    }
+    clean_hp = {}
+    for k, v in hp.items():
+        kl = str(k).lower()
+        if kl in forbidden_hp or any(sub in kl for sub in _CLIENT_FORBIDDEN_KEY_SUBSTRINGS):
+            continue
+        if isinstance(v, str):
+            clean_hp[k] = sanitize_public_text(v, fallback="")
+        elif isinstance(v, list):
+            clean_list = []
+            for entry in v:
+                if isinstance(entry, str):
+                    cleaned_entry = sanitize_public_text(entry, fallback="")
+                    if cleaned_entry:
+                        clean_list.append(cleaned_entry)
+                elif isinstance(entry, dict):
+                    e_clean = {}
+                    for ek, ev in entry.items():
+                        if any(sub in str(ek).lower() for sub in _CLIENT_FORBIDDEN_KEY_SUBSTRINGS):
+                            continue
+                        e_clean[ek] = sanitize_public_text(ev, fallback="") if isinstance(ev, str) else ev
+                    clean_list.append(e_clean)
+                else:
+                    clean_list.append(entry)
+            clean_hp[k] = clean_list
+        else:
+            clean_hp[k] = v
+    return clean_hp
+
+
+def sanitize_client_payload_dict(payload: dict, preserve_vip_links: bool = False) -> dict:
+    """Final defense-in-depth sanitizer ensuring zero supplier names or internal errors leak to customers."""
+    if not isinstance(payload, dict):
+        return payload
+    d = dict(payload)
+
+    # 1. Strip internal/forbidden keys
+    for key in list(d.keys()):
+        kl = str(key).lower()
+        if preserve_vip_links and kl == "token":
+            continue
+        if kl in _CLIENT_FORBIDDEN_EXACT_KEYS or any(sub in kl for sub in _CLIENT_FORBIDDEN_KEY_SUBSTRINGS):
+            d.pop(key, None)
+
+    # 2. Convert internal partner/system errors into calm customer-friendly dispatching status
+    dispatching = is_internal_partner_error(d)
+    d["is_system_dispatching"] = dispatching
+    if dispatching:
+        d["display_status"] = "DISPATCHING"
+        d["status_text"] = PUBLIC_DISPATCHING_STATUS_TEXT
+        d["note"] = PUBLIC_DISPATCHING_NOTE
+        d["error_msg"] = None
+    else:
+        st_up = str(d.get("status") or "PENDING").strip().upper()
+        d.setdefault("display_status", st_up)
+
+    # 3. Scrub every remaining string value against upstream/supplier/technical leakage
+    for key, val in list(d.items()):
+        kl = str(key).lower()
+        if kl == "hotlike_progress" and isinstance(val, dict):
+            d[key] = _sanitize_hotlike_progress_for_client(val)
+            continue
+        if kl in ("items", "orders", "sub_orders") and isinstance(val, list):
+            d[key] = [
+                sanitize_client_payload_dict(it, preserve_vip_links=bool(it.get("show_locket_vip_config")))
+                if isinstance(it, dict) else it
+                for it in val
+            ]
+            continue
+        if isinstance(val, str):
+            if kl in _CLIENT_SAFE_URL_KEYS:
+                if _SENSITIVE_VENDOR_HOST_RE.search(val):
+                    d[key] = None
+            elif contains_internal_upstream_leak(val):
+                if kl == "note":
+                    d[key] = PUBLIC_DISPATCHING_NOTE
+                elif kl in ("error_msg", "log", "message", "partner_msg", "customer_error_msg"):
+                    d[key] = PUBLIC_DISPATCHING_NOTE if dispatching else None
+                else:
+                    d[key] = sanitize_public_text(val, fallback="")
+
+    if not preserve_vip_links and not bool(d.get("show_locket_vip_config")):
+        d["dns_link"] = None
+        d["module_link"] = None
+
+    return d
+
+
 def build_public_lookup_item(order):
     """Build sanitized public lookup payload for /api/orders/lookup (no mother-site prices/IDs, DetachedInstance-safe)."""
-    d = order.sanitize_for_client(exact_match=True) if hasattr(order, "sanitize_for_client") else dict(order)
+    d = order.sanitize_for_client(exact_match=True) if hasattr(order, "sanitize_for_client") else sanitize_client_payload_dict(dict(order))
     show_vip = is_locket_vip_order(d)
     service_labels = {
         "hotlike": "Tăng Hot Liên Quân",
@@ -1209,8 +1431,8 @@ def build_public_lookup_item(order):
         "DONE": "Hoàn thành",
         "SUCCESS": "Hoàn thành",
         "EXPIRED": "Đã hết hạn",
-        "FAILED": "Lỗi — Chờ Admin xử lý",
-        "MANUAL_REVIEW": "Chờ Admin kiểm tra",
+        "FAILED": PUBLIC_DISPATCHING_STATUS_TEXT,
+        "MANUAL_REVIEW": PUBLIC_DISPATCHING_STATUS_TEXT,
         "CANCELLED": "Đã hủy",
     }
     raw_target = d.get("uid") or d.get("code") or d.get("username") or d.get("link") or d.get("target") or d.get("zalo") or ""
@@ -1218,14 +1440,8 @@ def build_public_lookup_item(order):
     exp_ms = d.get("expires_at_ms")
     srv_ms = now_utc_ms()
 
-    hp = order.get_extra("hotlike_progress") if hasattr(order, "get_extra") else None
-    safe_hp = None
-    if isinstance(hp, dict) and hp:
-        forbidden_hp = {
-            "unitprice", "amount", "reservedamount", "chargedamount", "refundedamount",
-            "pricingrole", "paymentmethod", "orderid", "grouporderids", "shopmanaged", "payment_status",
-        }
-        safe_hp = {k: v for k, v in hp.items() if str(k).lower() not in forbidden_hp}
+    hp = order.get_extra("hotlike_progress") if hasattr(order, "get_extra") else d.get("hotlike_progress")
+    safe_hp = _sanitize_hotlike_progress_for_client(hp) if isinstance(hp, dict) and hp else None
 
     oid_val = d.get("order_id") or ""
     stype_val = d.get("service_type") or ""
@@ -1239,7 +1455,10 @@ def build_public_lookup_item(order):
         if gift_claim_status in ("READY", "WAITING_PAYMENT"):
             is_gift_waiting_claim = True
 
-    display_status_text = status_texts.get(st, st)
+    if d.get("is_system_dispatching"):
+        display_status_text = PUBLIC_DISPATCHING_STATUS_TEXT
+    else:
+        display_status_text = status_texts.get(st, st)
     if is_gift_waiting_claim and (gift_claim_status == "READY" or st in ("PAID", "PROCESSING", "COMPLETED", "DONE")):
         display_status_text = "Đã thanh toán — Chờ người nhận mở quà"
 
@@ -1273,7 +1492,7 @@ def build_public_lookup_item(order):
             "video_guide_module_url",
         ):
             d.pop(_vip_k, None)
-    return d
+    return sanitize_client_payload_dict(d, preserve_vip_links=show_vip)
 
 
 def get_order_by_idempotency_key(conn, idempotency_key):
@@ -1834,7 +2053,7 @@ def _resolve_voucher_balances(amount, initial_amount, remaining_amount, used_amo
     hist_used = sum(
         max(0, int(h.get("deducted_amount") or 0))
         for h in hist
-        if not h.get("released") and str(h.get("type") or "").strip().upper() != "TOPUP"
+        if not h.get("released") and str(h.get("type") or "").strip().upper() not in ("TOPUP", "REFUND")
     )
     if initial_amount is None or int(initial_amount or 0) <= 0:
         if st == "USED":
@@ -2906,7 +3125,7 @@ def release_refund_voucher_for_order(conn=None, order_id: str = "") -> bool:
                 active_usage_hist = [
                     h for h in new_hist
                     if not h.get("released")
-                    and str(h.get("type") or "").strip().upper() != "TOPUP"
+                    and str(h.get("type") or "").strip().upper() not in ("TOPUP", "REFUND")
                     and str(h.get("order_id") or "").strip()
                 ]
                 new_rem = min(init_amt, rem_amt + refund_amt)
@@ -2958,6 +3177,165 @@ def release_refund_voucher_for_order(conn=None, order_id: str = "") -> bool:
             else:
                 db.flush()
         return changed
+    finally:
+        if owns_db:
+            db.close()
+
+
+def refund_voucher_for_order_item(conn=None, order_obj_or_id=None, reason: str = "") -> dict:
+    """
+    Atomically restore the exact `voucher_discount` consumed by a single order OR an individual
+    child item inside a multi-item Cart Batch back into its original `RefundVoucher`.
+    - Idempotent: guarded by both `order.extra_data["voucher_refunded"]` and `usage_history` entry.
+    - Auto-reactivates `USED` vouchers back to `ACTIVE` when `remaining_amount > 0`.
+    """
+    owns_db = not (conn is not None and hasattr(conn, "query"))
+    db = conn if not owns_db else SessionLocal()
+    try:
+        order_obj = None
+        if isinstance(order_obj_or_id, str):
+            oid = str(order_obj_or_id).strip().upper()[:32]
+            if not oid:
+                return {"ok": False, "refunded": False, "amount": 0}
+            order_obj = db.query(Order).filter(func.upper(Order.order_id) == oid).first()
+        elif order_obj_or_id is not None:
+            order_obj = order_obj_or_id
+            oid = str(getattr(order_obj, "order_id", "") or "").strip().upper()[:32]
+        else:
+            return {"ok": False, "refunded": False, "amount": 0}
+
+        if not order_obj:
+            released = release_refund_voucher_for_order(db, oid)
+            return {"ok": True, "refunded": bool(released), "amount": 0, "via_release": bool(released)}
+
+        if order_obj.get_extra("voucher_refunded"):
+            return {
+                "ok": True,
+                "refunded": False,
+                "already_refunded": True,
+                "code": order_obj.get_extra("voucher_code"),
+                "amount": 0,
+            }
+
+        v_code = str(order_obj.get_extra("voucher_code") or "").strip().upper()[:32]
+        try:
+            v_disc = max(0, int(order_obj.get_extra("voucher_discount") or 0))
+        except (TypeError, ValueError):
+            v_disc = 0
+        bcode = str(
+            getattr(order_obj, "batch_code", None)
+            or order_obj.get_extra("batch_code")
+            or ""
+        ).strip().upper()[:32]
+
+        # If order has no explicit voucher metadata, attempt legacy release by exact order_id
+        if not v_code or v_disc <= 0:
+            if not bcode:
+                released = release_refund_voucher_for_order(db, oid)
+                if released:
+                    order_obj.set_extra("voucher_refunded", True)
+                    if owns_db:
+                        db.commit()
+                    else:
+                        db.flush()
+                return {"ok": True, "refunded": bool(released), "amount": 0, "via_release": bool(released)}
+            return {"ok": True, "refunded": False, "amount": 0}
+
+        v_row = (
+            db.query(RefundVoucher)
+            .filter(func.upper(RefundVoucher.code) == v_code)
+            .first()
+        )
+        if not v_row or str(v_row.status or "").strip().upper() == "REVOKED":
+            return {"ok": True, "refunded": False, "code": v_code, "amount": 0}
+
+        init_amt, rem_amt, _used_amt, hist = _resolve_voucher_balances(
+            v_row.amount,
+            getattr(v_row, "initial_amount", None),
+            getattr(v_row, "remaining_amount", None),
+            getattr(v_row, "used_amount", 0),
+            v_row.status,
+            getattr(v_row, "usage_history", None),
+        )
+
+        # Idempotency check in voucher usage_history (survives even after Order row is deleted)
+        already_logged = any(
+            (
+                str(h.get("type") or "").strip().upper() == "REFUND"
+                and str(h.get("order_id") or "").strip().upper() == oid
+            )
+            or (
+                bool(h.get("released"))
+                and str(h.get("order_id") or "").strip().upper() == oid
+            )
+            for h in hist
+        )
+        if already_logged:
+            order_obj.set_extra("voucher_refunded", True)
+            if owns_db:
+                db.commit()
+            else:
+                db.flush()
+            return {
+                "ok": True,
+                "refunded": False,
+                "already_refunded": True,
+                "code": v_row.code,
+                "amount": 0,
+                "remaining_after": rem_amt,
+            }
+
+        max_refundable = max(0, init_amt - rem_amt)
+        refund_amt = min(v_disc, max_refundable)
+        if refund_amt <= 0:
+            return {
+                "ok": True,
+                "refunded": False,
+                "code": v_row.code,
+                "amount": 0,
+                "remaining_after": rem_amt,
+            }
+
+        was_used = str(v_row.status or "").strip().upper() == "USED"
+        new_rem = min(init_amt, rem_amt + refund_amt)
+        new_used = max(0, init_amt - new_rem)
+        now_iso = _dt_to_iso(now_gmt7())
+        new_hist = list(hist)
+        new_hist.append({
+            "type": "REFUND",
+            "order_id": oid,
+            "batch_code": bcode,
+            "amount": refund_amt,
+            "remaining_after": new_rem,
+            "note": str(reason or f"Hoàn số dư voucher từ đơn #{oid}").strip()[:200],
+            "at": now_iso,
+        })
+
+        v_row.initial_amount = init_amt
+        v_row.remaining_amount = new_rem
+        v_row.amount = new_rem
+        v_row.used_amount = new_used
+        v_row.status = "ACTIVE" if new_rem > 0 else "USED"
+        v_row.usage_history = json.dumps(new_hist, ensure_ascii=False)
+
+        order_obj.set_extra("voucher_refunded", True)
+        order_obj.set_extra("voucher_refunded_amount", refund_amt)
+
+        if owns_db:
+            db.commit()
+        else:
+            db.flush()
+
+        return {
+            "ok": True,
+            "refunded": True,
+            "code": v_row.code,
+            "amount": refund_amt,
+            "remaining_after": new_rem,
+            "initial_amount": init_amt,
+            "status": v_row.status,
+            "reactivated": bool(was_used and v_row.status == "ACTIVE"),
+        }
     finally:
         if owns_db:
             db.close()

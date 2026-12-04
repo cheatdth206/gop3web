@@ -711,6 +711,8 @@ def send_low_balance_alert_with_qr(
     partner_cfg: dict = None,
     scraped_qr_url: str = "",
     send_msg_fn=None,
+    order_id: str = "",
+    batch_code: str = "",
 ) -> dict:
     """
     Gửi cảnh báo số dư web mẹ thấp về Telegram Admin kèm ảnh QR nạp (sendPhoto).
@@ -758,12 +760,20 @@ def send_low_balance_alert_with_qr(
     acc_no = str(partner_cfg.get("account_no") or "").strip()
     acc_name = str(partner_cfg.get("account_name") or "").strip()
 
+    oid_clean = str(order_id or "").strip().upper()[:32]
+    bcode_clean = str(batch_code or "").strip().upper()[:32]
     lines = [
         f"🚨 <b>[CẢNH BÁO SỐ DƯ WEB MẸ THẤP - {html.escape(partner_title)}]</b>",
+    ]
+    if oid_clean:
+        lines.append(f"• Đơn đang chờ: <code>#{html.escape(oid_clean)}</code>")
+    if bcode_clean and bcode_clean != oid_clean:
+        lines.append(f"• Lô giỏ hàng: <code>{html.escape(bcode_clean)}</code>")
+    lines.extend([
         f"• Số dư hiện tại: <b>{html.escape(bal_display)}</b>",
         f"• Ngưỡng cảnh báo: <b>{html.escape(thresh_display)}</b>",
         f"• Gợi ý nạp nhanh: <b>{format_currency_vnd(amount_vnd)}</b>",
-    ]
+    ])
     if reason:
         lines.append(f"• Lý do: <i>{html.escape(str(reason))}</i>")
     if acc_no:
@@ -782,7 +792,10 @@ def send_low_balance_alert_with_qr(
     kb = None
     try:
         from services.telegram_admin_bot import build_low_balance_keyboard
-        kb = build_low_balance_keyboard(pkey)
+        try:
+            kb = build_low_balance_keyboard(pkey, order_id=oid_clean)
+        except TypeError:
+            kb = build_low_balance_keyboard(pkey)
     except Exception:
         kb = None
 

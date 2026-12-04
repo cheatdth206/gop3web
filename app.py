@@ -1376,7 +1376,7 @@ def autonhanh_process_order(order, force=False):
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
-            "Idempotency-Key": str(uuid.uuid4())
+            "Idempotency-Key": str(uuid.uuid5(uuid.NAMESPACE_URL, f"dth206-hotlike-{order.get('order_id') or hl_uid}"))
         }
         payload = {
             "uid": hl_uid,
@@ -1387,7 +1387,7 @@ def autonhanh_process_order(order, force=False):
         if hl_service_id:
             payload["service_id"] = hl_service_id
         try:
-            res = pooled_post(url, json=payload, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
+            res = pooled_post(url, json=payload, headers=headers, requests_mod=requests, timeout=(5, 25))
             res_data = res.json() if res.content else {}
             if res.status_code in (200, 201) and (res_data.get("id") or res_data.get("success")):
                 batch_id = res_data.get("id")
@@ -1450,7 +1450,7 @@ def autonhanh_process_order(order, force=False):
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
-        "Idempotency-Key": str(uuid.uuid4())
+        "Idempotency-Key": str(uuid.uuid5(uuid.NAMESPACE_URL, f"dth206-cs-{order.get('order_id') or order.get('code') or ''}"))
     }
     raw_code = str(order.get("code") or "").strip()
     payload = {
@@ -1460,7 +1460,7 @@ def autonhanh_process_order(order, force=False):
     }
 
     try:
-        res = pooled_post(url, json=payload, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
+        res = pooled_post(url, json=payload, headers=headers, requests_mod=requests, timeout=(5, 25))
         res_data = res.json()
         if res.status_code in (200, 201) and res_data.get("id"):
             batch_id = res_data.get("id")
@@ -6308,14 +6308,55 @@ def admin_update_order_status():
     data = request.get_json(silent=True) or {}
     oid = (data.get("order_id") or "").strip().upper()
     new_st = (data.get("status") or "").strip().upper()
+    if not oid or not new_st:
+        return jsonify({"success": False, "msg": "Thiếu mã đơn hoặc trạng thái mới"}), 400
+
+    found_db = False
+    voucher_restored = None
+    db = models.SessionLocal()
+    try:
+        db_order = db.query(models.Order).filter(models.Order.order_id == oid).first()
+        if db_order:
+            found_db = True
+            prev_st = str(db_order.status or "").strip().upper()
+            if new_st in ("CANCELLED", "CANCELED", "REFUNDED") and prev_st not in ("COMPLETED", "DONE", "SUCCESS"):
+                v_res = models.refund_voucher_for_order_item(
+                    db, db_order, reason=f"Admin cập nhật trạng thái đơn #{oid} sang {new_st}"
+                )
+                if v_res.get("refunded") and int(v_res.get("amount") or 0) > 0:
+                    voucher_restored = v_res
+            db_order.status = new_st
+            if new_st == "COMPLETED":
+                db_order.partner_status = "SUCCESS"
+                db_order.completed_at = db_order.completed_at or now_gmt7()
+            db.commit()
+            bcode = getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code")
+            if bcode:
+                try:
+                    from services.fulfillment import sync_cart_batch_status
+                    sync_cart_batch_status(db, bcode)
+                except Exception:
+                    pass
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"success": False, "msg": f"Lỗi cập nhật DB: {exc}"}), 500
+    finally:
+        db.close()
 
     orders = load_orders()
-    if oid not in orders:
+    if oid in orders:
+        orders[oid]["status"] = new_st
+        save_orders(orders)
+    elif not found_db:
         return jsonify({"success": False, "msg": "Đơn không tồn tại"}), 404
 
-    orders[oid]["status"] = new_st
-    save_orders(orders)
-    return jsonify({"success": True, "msg": f"Đã cập nhật trạng thái đơn {oid} sang {new_st}"})
+    msg_out = f"Đã cập nhật trạng thái đơn {oid} sang {new_st}"
+    if voucher_restored and int(voucher_restored.get("amount") or 0) > 0:
+        msg_out += (
+            f" và hoàn {int(voucher_restored['amount']):,}đ về voucher "
+            f"{voucher_restored.get('code')} (còn {int(voucher_restored.get('remaining_after') or 0):,}đ)"
+        )
+    return jsonify({"success": True, "voucher_restored": voucher_restored, "msg": msg_out})
 
 @app.route("/api/admin/order/accept", methods=["POST"])
 @admin_required
@@ -7167,12 +7208,30 @@ def admin_delete_order_url(order_id):
         return jsonify({"success": False, "msg": "Thiếu mã đơn cần xóa"}), 400
 
     add_deleted_order_id(oid)
+    voucher_restored = None
+    deleted_batch_code = None
     db = models.SessionLocal()
     try:
         db_order = db.query(models.Order).filter(models.Order.order_id == oid).first()
         if db_order:
+            ord_st = str(db_order.status or "").strip().upper()
+            deleted_batch_code = str(
+                getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code") or ""
+            ).strip().upper() or None
+            if ord_st not in ("COMPLETED", "DONE", "SUCCESS"):
+                v_res = models.refund_voucher_for_order_item(
+                    db, db_order, reason=f"Admin xóa đơn #{oid}"
+                )
+                if v_res.get("refunded") and int(v_res.get("amount") or 0) > 0:
+                    voucher_restored = v_res
             db.delete(db_order)
             db.commit()
+            if deleted_batch_code:
+                try:
+                    from services.fulfillment import sync_cart_batch_status
+                    sync_cart_batch_status(db, deleted_batch_code)
+                except Exception:
+                    pass
         invalidate_runtime_caches()
     except Exception as e:
         db.rollback()
@@ -7184,7 +7243,13 @@ def admin_delete_order_url(order_id):
         del orders[oid]
     save_orders(orders, sync_github=True)
     sync_file_to_github_async("deleted_orders.json")
-    return jsonify({"success": True, "msg": f"Đã xóa vĩnh viễn đơn #{oid}!"})
+    msg_out = f"Đã xóa vĩnh viễn đơn #{oid}!"
+    if voucher_restored and int(voucher_restored.get("amount") or 0) > 0:
+        msg_out += (
+            f" Đã hoàn {int(voucher_restored['amount']):,}đ về voucher "
+            f"{voucher_restored.get('code')} (còn {int(voucher_restored.get('remaining_after') or 0):,}đ)."
+        )
+    return jsonify({"success": True, "voucher_restored": voucher_restored, "msg": msg_out})
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))

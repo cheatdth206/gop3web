@@ -2079,17 +2079,38 @@ def admin_delete_order_bp():
     deleted_username = None
     deleted_uid = None
     deleted_service = None
+    deleted_batch_code = None
+    voucher_restored = None
     try:
         db_order = db.query(models.Order).filter(func.upper(models.Order.order_id) == oid).first()
         if db_order:
             deleted_username = db_order.username
             deleted_uid = db_order.uid
             deleted_service = db_order.service_type
-            if str(db_order.status or "").strip().upper() == "PENDING":
-                models.release_refund_voucher_for_order(db, db_order.order_id)
-                bcode = getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code")
-                if bcode:
-                    models.release_refund_voucher_for_order(db, bcode)
+            ord_st = str(db_order.status or "").strip().upper()
+            deleted_batch_code = str(
+                getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code") or ""
+            ).strip().upper() or None
+            if ord_st not in ("COMPLETED", "DONE", "SUCCESS"):
+                v_res = models.refund_voucher_for_order_item(
+                    db, db_order, reason=f"Admin xóa đơn #{oid}"
+                )
+                if v_res.get("refunded") and int(v_res.get("amount") or 0) > 0:
+                    voucher_restored = v_res
+                elif ord_st == "PENDING":
+                    models.release_refund_voucher_for_order(db, db_order.order_id)
+                    if deleted_batch_code:
+                        sibling_exists = (
+                            db.query(models.Order.order_id)
+                            .filter(
+                                models.Order.batch_code == deleted_batch_code,
+                                models.Order.order_id != db_order.order_id,
+                            )
+                            .first()
+                            is not None
+                        )
+                        if not sibling_exists:
+                            models.release_refund_voucher_for_order(db, deleted_batch_code)
             db.delete(db_order)
 
         db.query(models.GiftLink).filter(
@@ -2105,6 +2126,13 @@ def admin_delete_order_bp():
             func.upper(models.ActivationLog.order_id) == oid
         ).delete(synchronize_session=False)
         db.commit()
+
+        if deleted_batch_code:
+            try:
+                from services.fulfillment import sync_cart_batch_status
+                sync_cart_batch_status(db, deleted_batch_code)
+            except Exception:
+                pass
 
         if deleted_service == "locket" or oid.startswith(("LK", "DIRECT")):
             clean_u = clean_locket_username(deleted_username).lower() if deleted_username else ""
@@ -2140,7 +2168,18 @@ def admin_delete_order_bp():
         del orders[oid]
     save_orders(orders, sync_github=True)
     sync_file_to_github_async("deleted_orders.json")
-    return jsonify({"ok": True, "success": True, "msg": f"Đã xóa vĩnh viễn đơn #{oid}"})
+    msg_out = f"Đã xóa vĩnh viễn đơn #{oid}"
+    if voucher_restored and int(voucher_restored.get("amount") or 0) > 0:
+        msg_out += (
+            f" và hoàn {int(voucher_restored['amount']):,}đ về voucher "
+            f"{voucher_restored.get('code')} (còn {int(voucher_restored.get('remaining_after') or 0):,}đ)"
+        )
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "voucher_restored": voucher_restored,
+        "msg": msg_out,
+    })
 
 
 
@@ -2172,15 +2211,33 @@ def _execute_bulk_delete_orders(order_codes):
         )
         existing_map = {}
         real_ids = []
+        affected_batches = set()
         for ord_obj in existing_orders:
             oid_up = str(ord_obj.order_id or "").strip().upper()
             existing_map[oid_up] = ord_obj
             real_ids.append(ord_obj.order_id)
-            if str(ord_obj.status or "").strip().upper() == "PENDING":
-                models.release_refund_voucher_for_order(db, ord_obj.order_id)
-                bcode = getattr(ord_obj, "batch_code", None) or ord_obj.get_extra("batch_code")
-                if bcode:
-                    models.release_refund_voucher_for_order(db, bcode)
+            ord_st = str(ord_obj.status or "").strip().upper()
+            bcode = str(getattr(ord_obj, "batch_code", None) or ord_obj.get_extra("batch_code") or "").strip().upper()
+            if bcode:
+                affected_batches.add(bcode)
+            if ord_st not in ("COMPLETED", "DONE", "SUCCESS"):
+                v_res = models.refund_voucher_for_order_item(
+                    db, ord_obj, reason=f"Admin xóa hàng loạt đơn #{oid_up}"
+                )
+                if not v_res.get("refunded") and ord_st == "PENDING":
+                    models.release_refund_voucher_for_order(db, ord_obj.order_id)
+                    if bcode:
+                        remaining_siblings = (
+                            db.query(models.Order.order_id)
+                            .filter(
+                                models.Order.batch_code == bcode,
+                                ~func.upper(models.Order.order_id).in_(norm_codes),
+                            )
+                            .first()
+                            is not None
+                        )
+                        if not remaining_siblings:
+                            models.release_refund_voucher_for_order(db, bcode)
             if ord_obj.service_type == "locket" or oid_up.startswith(("LK", "DIRECT")):
                 locket_targets.append((ord_obj.username, ord_obj.uid))
 
@@ -2206,6 +2263,12 @@ def _execute_bulk_delete_orders(order_codes):
             .delete(synchronize_session=False)
         )
         db.commit()
+        for bcode_sync in affected_batches:
+            try:
+                from services.fulfillment import sync_cart_batch_status
+                sync_cart_batch_status(db, bcode_sync)
+            except Exception:
+                pass
     except Exception as exc:
         db.rollback()
         return {"ok": False, "success": False, "error": str(exc), "msg": str(exc)}, 500

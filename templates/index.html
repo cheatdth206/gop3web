@@ -1160,20 +1160,22 @@
       </div>
 
       <div class="lb-shell">
-        <div class="lb-period-tabs" role="tablist" aria-label="Chọn kỳ xếp hạng">
-          <button type="button" id="btnLbPeriodMonth" class="lb-period-btn active" data-period="month" onclick="switchLeaderboardPeriod('month')" role="tab" aria-selected="true">
-            <i class="fa-solid fa-fire"></i> <span>Đua Top Tháng Này</span>
-          </button>
-          <button type="button" id="btnLbPeriodAll" class="lb-period-btn" data-period="all_time" onclick="switchLeaderboardPeriod('all_time')" role="tab" aria-selected="false">
-            <i class="fa-solid fa-crown"></i> <span>Toàn Thời Gian</span>
-          </button>
+        <div class="lb-period-tabs-wrap">
+          <div class="lb-period-tabs" role="tablist" aria-label="Chọn kỳ xếp hạng">
+            <button type="button" id="btnLbPeriodMonth" class="lb-period-btn active" data-period="month" onclick="switchLeaderboardPeriod('month')" role="tab" aria-selected="true">
+              <i class="fa-solid fa-fire"></i> <span>Đua Top Tháng Này</span>
+            </button>
+            <button type="button" id="btnLbPeriodAll" class="lb-period-btn" data-period="all_time" onclick="switchLeaderboardPeriod('all_time')" role="tab" aria-selected="false">
+              <i class="fa-solid fa-crown"></i> <span>Toàn Thời Gian</span>
+            </button>
+          </div>
         </div>
 
         <div id="lbPeriodMeta" class="lb-period-meta"></div>
 
         <!-- Podium Top 1 - 2 - 3 -->
         <div id="lbPodium" class="lb-podium-grid" aria-live="polite">
-          <div class="empty-state">
+          <div class="empty-state lb-full-span">
             <i class="fa-solid fa-trophy text-gold"></i>
             <p>Đang tải bảng xếp hạng Top Đại Gia...</p>
           </div>

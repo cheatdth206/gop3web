@@ -24,8 +24,10 @@ import urllib.request
 import threading
 import logging
 from urllib.parse import urlencode
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
+
+VN_TZ = timezone(timedelta(hours=7))
 
 # Đảm bảo in tiếng Việt chuẩn trên Windows console
 if hasattr(sys.stdout, "reconfigure"):

@@ -7,7 +7,7 @@ import json
 import secrets
 import urllib.parse
 import threading
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 VN_TZ = timezone(timedelta(hours=7))
 import requests
 from flask import Blueprint, request, jsonify, make_response, send_file, current_app, render_template
@@ -3762,6 +3762,55 @@ def system_status_page():
     return render_template("status.html")
 
 
+def _parse_order_datetime_vn(ts_val):
+    """Safely parse datetime/int/float/ISO/VN timestamp into VN_TZ (UTC+7); never raise."""
+    if ts_val is None or isinstance(ts_val, bool):
+        return None
+    try:
+        if isinstance(ts_val, datetime):
+            return ts_val.astimezone(VN_TZ) if ts_val.tzinfo is not None else ts_val.replace(tzinfo=VN_TZ)
+
+        if isinstance(ts_val, (int, float)):
+            if not math.isfinite(ts_val):
+                return None
+            sec = ts_val / 1000.0 if abs(ts_val) >= 1e11 else float(ts_val)
+            return datetime.fromtimestamp(sec, tz=VN_TZ)
+
+        if isinstance(ts_val, str):
+            raw = ts_val.strip()
+            if not raw:
+                return None
+            if re.fullmatch(r"[+-]?\d+(?:\.\d+)?", raw):
+                num = float(raw)
+                if not math.isfinite(num):
+                    return None
+                sec = num / 1000.0 if abs(num) >= 1e11 else num
+                return datetime.fromtimestamp(sec, tz=VN_TZ)
+
+            iso_candidate = re.sub(r"z$", "+00:00", raw, flags=re.IGNORECASE)
+            try:
+                dt = datetime.fromisoformat(iso_candidate)
+                return dt.astimezone(VN_TZ) if dt.tzinfo is not None else dt.replace(tzinfo=VN_TZ)
+            except Exception:
+                pass
+
+            for fmt in (
+                "%Y-%m-%d %H:%M:%S",
+                "%Y-%m-%d %H:%M",
+                "%Y-%m-%d",
+                "%d/%m/%Y %H:%M:%S",
+                "%d/%m/%Y %H:%M",
+                "%d/%m/%Y",
+            ):
+                try:
+                    return datetime.strptime(raw, fmt).replace(tzinfo=VN_TZ)
+                except Exception:
+                    continue
+    except Exception:
+        return None
+    return None
+
+
 def _mask_leaderboard_phone(raw_phone: str) -> str:
     """Strictly mask phone number at backend: keep first 3 digits + *** + last 3 digits (never expose raw)."""
     digits = re.sub(r"\D+", "", str(raw_phone or ""))
@@ -3871,9 +3920,14 @@ def public_leaderboard():
             if len(digits) < 9:
                 continue
             spend = max(0, int(amt_val or 0))
-            if spend == 0 and extra_raw:
+            ex = None
+            if extra_raw:
                 try:
-                    ex = json.loads(extra_raw)
+                    ex = extra_raw if isinstance(extra_raw, dict) else json.loads(extra_raw)
+                except Exception:
+                    ex = None
+            if spend == 0 and isinstance(ex, dict):
+                try:
                     spend = max(0, int(ex.get("voucher_discount") or 0))
                 except Exception:
                     spend = 0
@@ -3884,9 +3938,10 @@ def public_leaderboard():
             entry_all["spent"] += spend
             entry_all["count"] += 1
 
-            ts = paid_at or created_at
-            if ts is not None:
-                ts_vn = ts.astimezone(VN_TZ) if ts.tzinfo is not None else ts.replace(tzinfo=VN_TZ)
+            ts_vn = _parse_order_datetime_vn(paid_at) or _parse_order_datetime_vn(created_at)
+            if ts_vn is None and isinstance(ex, dict):
+                ts_vn = _parse_order_datetime_vn(ex.get("created_time"))
+            if ts_vn is not None:
                 if ts_vn.year == cur_year and ts_vn.month == cur_month:
                     entry_m = agg_month.setdefault(digits, {"spent": 0, "count": 0})
                     entry_m["spent"] += spend

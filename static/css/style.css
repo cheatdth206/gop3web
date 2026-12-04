@@ -216,9 +216,9 @@ html[data-active-tab="top"],
 .mobile-bottom-nav-btn[data-tab="top"],
 .mobile-nav-btn[data-tab="top"] {
   --tab-accent: #f59e0b;
-  --tab-accent-2: #eab308;
-  --tab-gradient: linear-gradient(135deg, #f59e0b 0%, #eab308 100%);
-  --tab-glow: rgba(245, 158, 11, 0.32);
+  --tab-accent-2: #d97706;
+  --tab-gradient: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  --tab-glow: rgba(217, 119, 6, 0.34);
 }
 
 html[data-active-tab="locket"],
@@ -938,6 +938,21 @@ pre {
 .service-tab-btn.tab-tools.active {
   background: linear-gradient(135deg, #10b981 0%, #06b6d4 100%);
   box-shadow: 0 8px 22px -6px rgba(16, 185, 129, 0.40);
+}
+
+.service-tab-btn[data-tab="top"].active,
+.service-tab-btn.tab-top.active {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 8px 22px -6px rgba(217, 119, 6, 0.44);
+}
+
+.service-tab-btn[data-tab="top"].active i,
+.service-tab-btn[data-tab="top"].active i.text-gold,
+.service-tab-btn.tab-top.active i,
+.service-tab-btn[data-tab="top"].active span {
+  color: #ffffff;
 }
 
 .service-tab-btn[data-tab="lookup"].active,
@@ -3730,6 +3745,19 @@ body.hotlike-tab-active #liveTickerToast {
     background: var(--bg-tint-emerald);
   }
 
+  .mobile-bottom-nav-btn[data-tab="top"].active {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+    box-shadow: 0 6px 16px -4px rgba(217, 119, 6, 0.42);
+  }
+
+  .mobile-bottom-nav-btn[data-tab="top"].active i,
+  .mobile-bottom-nav-btn[data-tab="top"].active i.text-gold,
+  .mobile-bottom-nav-btn[data-tab="top"].active span {
+    color: #ffffff;
+  }
+
   .mobile-bottom-nav-btn[data-tab="lookup"].active {
     color: var(--text-tint-cyan);
     background: var(--bg-tint-cyan);
@@ -3951,6 +3979,10 @@ body.hotlike-tab-active #liveTickerToast {
 }
 
 /* --- TOP ĐẠI GIA LEADERBOARD (NEO-BENTO) --- */
+#panel-top {
+  padding-bottom: 108px;
+}
+
 .lb-shell {
   max-width: 980px;
   margin: 0 auto;
@@ -3959,42 +3991,57 @@ body.hotlike-tab-active #liveTickerToast {
   gap: 20px;
 }
 
+.lb-period-tabs-wrap {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
 .lb-period-tabs {
   display: inline-flex;
-  align-self: center;
-  gap: 8px;
-  padding: 6px;
-  border-radius: 16px;
-  background: var(--bg-surface);
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--bg-surface-2);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
+  max-width: 100%;
 }
 
 .lb-period-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   padding: 10px 20px;
   border: none;
-  border-radius: 12px;
+  border-radius: 10px;
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-display);
   font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.lb-period-btn:hover {
+.lb-period-btn:not(.active):hover {
   color: var(--text-primary);
-  background: var(--bg-surface-2);
+  background: var(--bg-surface);
 }
 
 .lb-period-btn.active {
-  background: linear-gradient(135deg, #f59e0b 0%, #eab308 100%);
-  color: #111827;
-  box-shadow: 0 8px 20px -4px rgba(245, 158, 11, 0.42);
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 8px 20px -4px rgba(217, 119, 6, 0.42);
+}
+
+.lb-period-btn.active i,
+.lb-period-btn.active span {
+  color: #ffffff;
 }
 
 .lb-period-meta {
@@ -4009,6 +4056,14 @@ body.hotlike-tab-active #liveTickerToast {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
   gap: 16px;
+}
+
+.lb-podium-grid > .empty-state,
+.lb-podium-grid .lb-full-span {
+  grid-column: 1 / -1;
+  width: 100%;
+  justify-self: stretch;
+  text-align: center;
 }
 
 .lb-podium-card {
@@ -4244,10 +4299,33 @@ body.hotlike-tab-active #liveTickerToast {
   line-height: 1.5;
 }
 
-.lb-lookup-row .btn-primary-gradient {
+.lb-lookup-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.lb-lookup-row .form-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 46px;
+}
+
+.lb-lookup-row .btn-primary-gradient,
+#btnLbLookup {
   width: auto;
+  flex-shrink: 0;
   white-space: nowrap;
   padding: 12px 22px;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 10px 24px -8px rgba(217, 119, 6, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+#btnLbLookup i,
+#btnLbLookup span {
+  color: #ffffff;
 }
 
 .lb-personal-result {
@@ -4360,6 +4438,10 @@ body.hotlike-tab-active #liveTickerToast {
 }
 
 @media (max-width: 768px) {
+  #panel-top {
+    padding-bottom: 120px;
+  }
+
   .lb-podium-grid {
     grid-template-columns: 1fr;
   }
@@ -4383,5 +4465,29 @@ body.hotlike-tab-active #liveTickerToast {
   .lb-list-spent {
     grid-column: 2;
     text-align: left;
+  }
+}
+
+@media (max-width: 480px) {
+  .lb-period-tabs {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .lb-period-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 9px 10px;
+    font-size: 0.82rem;
+    gap: 6px;
+  }
+
+  .lb-lookup-row {
+    flex-direction: column;
+  }
+
+  .lb-lookup-row .btn-primary-gradient,
+  #btnLbLookup {
+    width: 100%;
   }
 }

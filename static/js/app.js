@@ -6414,7 +6414,8 @@ const LEADERBOARD_CACHE_DATA_KEY = "dth_leaderboard_data";
 const LEADERBOARD_CACHE_TS_KEY = "dth_leaderboard_ts";
 const LEADERBOARD_CACHE_TTL_MS = 60000;
 let gLeaderboardPeriod = "month";
-let gLeaderboardData = null;
+let gLeaderboardCache = null;
+let gLeaderboardCacheTs = 0;
 let gLeaderboardLoading = false;
 
 function lbEscapeHtml(val) {
@@ -6464,13 +6465,15 @@ async function loadLeaderboardIfNeeded(force = false) {
   if (!podiumEl) return;
 
   if (!force) {
-    if (gLeaderboardData) {
-      renderLeaderboard(gLeaderboardData);
+    const isMemFresh = gLeaderboardCache && gLeaderboardCacheTs > 0 && (Date.now() - gLeaderboardCacheTs) < LEADERBOARD_CACHE_TTL_MS;
+    if (isMemFresh) {
+      renderLeaderboard(gLeaderboardCache);
       return;
     }
     const cached = getCachedLeaderboardData();
     if (cached) {
-      gLeaderboardData = cached;
+      gLeaderboardCache = cached;
+      gLeaderboardCacheTs = Number(sessionStorage.getItem(LEADERBOARD_CACHE_TS_KEY) || Date.now());
       renderLeaderboard(cached);
       return;
     }
@@ -6479,7 +6482,7 @@ async function loadLeaderboardIfNeeded(force = false) {
   if (gLeaderboardLoading) return;
   gLeaderboardLoading = true;
   podiumEl.innerHTML = `
-    <div class="empty-state" style="grid-column: 1 / -1;">
+    <div class="empty-state lb-full-span">
       <i class="fa-solid fa-spinner fa-spin text-gold"></i>
       <p>Đang tải bảng xếp hạng Top Đại Gia...</p>
     </div>
@@ -6490,15 +6493,16 @@ async function loadLeaderboardIfNeeded(force = false) {
     if (!res.ok || !data || data.success === false) {
       throw new Error((data && data.msg) || "Không thể tải bảng xếp hạng lúc này.");
     }
-    gLeaderboardData = data;
+    gLeaderboardCache = data;
+    gLeaderboardCacheTs = Date.now();
     try {
       sessionStorage.setItem(LEADERBOARD_CACHE_DATA_KEY, JSON.stringify(data));
-      sessionStorage.setItem(LEADERBOARD_CACHE_TS_KEY, String(Date.now()));
+      sessionStorage.setItem(LEADERBOARD_CACHE_TS_KEY, String(gLeaderboardCacheTs));
     } catch (_) {}
     renderLeaderboard(data);
   } catch (err) {
     podiumEl.innerHTML = `
-      <div class="empty-state" style="grid-column: 1 / -1;">
+      <div class="empty-state lb-full-span">
         <i class="fa-solid fa-triangle-exclamation text-pink"></i>
         <p>${lbEscapeHtml(err.message || "Không thể tải bảng xếp hạng lúc này.")}</p>
       </div>
@@ -6523,11 +6527,16 @@ function switchLeaderboardPeriod(period) {
     btnAll.setAttribute("aria-selected", next === "all_time" ? "true" : "false");
   }
 
-  if (gLeaderboardData) {
-    renderLeaderboard(gLeaderboardData);
-  } else {
-    loadLeaderboardIfNeeded(false);
+  const cached = gLeaderboardCache || getCachedLeaderboardData();
+  if (cached) {
+    gLeaderboardCache = cached;
+    if (!gLeaderboardCacheTs) {
+      gLeaderboardCacheTs = Number(sessionStorage.getItem(LEADERBOARD_CACHE_TS_KEY) || Date.now());
+    }
+    renderLeaderboard(cached);
+    return;
   }
+  loadLeaderboardIfNeeded(false);
 }
 
 function renderLeaderboard(data) {
@@ -6549,7 +6558,7 @@ function renderLeaderboard(data) {
 
   if (!entries.length) {
     podiumEl.innerHTML = `
-      <div class="empty-state" style="grid-column: 1 / -1;">
+      <div class="empty-state lb-full-span">
         <i class="fa-solid fa-trophy text-gold"></i>
         <p>Chưa có dữ liệu xếp hạng trong kỳ này. Hãy là người đầu tiên lên bảng vàng!</p>
       </div>

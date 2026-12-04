@@ -207,6 +207,42 @@ def test_pillar2_public_leaderboard_masking_and_personal_lookup():
         app_mod.invalidate_runtime_caches()
 
 
+def test_pillar2_vn_tz_and_multi_format_datetime_parser():
+    """Module-level VN_TZ exists in app.py & routes/orders.py; timestamp parser handles all formats safely."""
+    from datetime import datetime, timezone
+
+    expected_tz = timezone(timedelta(hours=7))
+    assert app_mod.VN_TZ == expected_tz
+    assert orders_routes.VN_TZ == expected_tz
+
+    parse_fn = orders_routes._parse_order_datetime_vn
+    # 2026-12-04 00:00:00 UTC == 2026-12-04 07:00:00 +07:00
+    utc_dt = datetime(2026, 12, 4, 0, 0, 0, tzinfo=timezone.utc)
+    sec_ts = int(utc_dt.timestamp())
+    ms_ts = sec_ts * 1000
+
+    for sample in (
+        utc_dt,
+        datetime(2026, 12, 4, 7, 0, 0),
+        sec_ts,
+        float(sec_ts),
+        str(sec_ts),
+        ms_ts,
+        str(ms_ts),
+        "2026-12-04T00:00:00Z",
+        "2026-12-04T07:00:00+07:00",
+        "2026-12-04 07:00:00",
+        "04/12/2026 07:00:00",
+    ):
+        parsed = parse_fn(sample)
+        assert parsed is not None, sample
+        assert parsed.tzinfo == expected_tz, sample
+        assert (parsed.year, parsed.month, parsed.day, parsed.hour) == (2026, 12, 4, 7), sample
+
+    for junk in (None, "", "invalid-date", True, False, float("nan"), float("inf"), 10**20, {}, []):
+        assert parse_fn(junk) is None, junk
+
+
 def test_pillar3_cart_batch_persist_lookup_and_admin_match(monkeypatch):
     """POST /api/cart/checkout persists CartBatch, GET /api/orders/lookup finds CARTxxxxxx, Admin searches & matches it."""
     models.init_db()

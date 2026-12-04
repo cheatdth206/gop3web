@@ -190,6 +190,40 @@ def admin_popup_announcement_bp():
     })
 
 
+def _build_feature_flags_dict() -> dict:
+    """Load feature flags and auto-reopen expired maintenance windows."""
+    db = models.SessionLocal()
+    try:
+        now = models.now_gmt7()
+        services = db.query(models.ServiceConfig).all()
+        flags = {}
+        dirty = False
+        for s in services:
+            if not s.is_active and s.reopen_at and now >= s.reopen_at:
+                s.is_active = True
+                s.status_state = "OPERATIONAL"
+                s.reopen_at = None
+                s.maintenance_msg = "Dịch vụ đã tự động mở lại theo lịch hẹn."
+                dirty = True
+            flags[s.service_key] = s.to_dict()
+        if dirty:
+            db.commit()
+
+        for key in ["chungsuc", "locket", "mxh", "premium"]:
+            if key not in flags:
+                flags[key] = {
+                    "service_key": key,
+                    "is_active": True,
+                    "status_state": "OPERATIONAL",
+                    "maintenance_msg": "Hoạt động bình thường",
+                    "reopen_at": None,
+                    "reopen_at_ts": None,
+                }
+        return flags
+    finally:
+        db.close()
+
+
 @admin_bp.route("/api/public/feature-flags", methods=["GET"])
 
 @admin_bp.route("/api/admin/feature-flags", methods=["GET"])
@@ -204,71 +238,13 @@ def get_feature_flags():
 
     """
 
-    db = models.SessionLocal()
+    return jsonify({
 
-    try:
+        "success": True,
 
-        now = models.now_gmt7()
+        "flags": _build_feature_flags_dict()
 
-        services = db.query(models.ServiceConfig).all()
-
-        flags = {}
-
-        for s in services:
-
-            # Check auto-reopen if reopen_at has passed
-
-            if not s.is_active and s.reopen_at and now >= s.reopen_at:
-
-                s.is_active = True
-
-                s.status_state = "OPERATIONAL"
-
-                s.reopen_at = None
-
-                s.maintenance_msg = "Dịch vụ đã tự động mở lại theo lịch hẹn."
-
-                db.commit()
-
-
-
-            flags[s.service_key] = s.to_dict()
-
-
-
-        for key in ["chungsuc", "locket", "mxh", "premium"]:
-
-            if key not in flags:
-
-                flags[key] = {
-
-                    "service_key": key,
-
-                    "is_active": True,
-
-                    "status_state": "OPERATIONAL",
-
-                    "maintenance_msg": "Hoạt động bình thường",
-
-                    "reopen_at": None,
-
-                    "reopen_at_ts": None
-
-                }
-
-
-
-        return jsonify({
-
-            "success": True,
-
-            "flags": flags
-
-        })
-
-    finally:
-
-        db.close()
+    })
 
 
 
@@ -781,6 +757,17 @@ def _save_admin_cfg(cfg):
     return config_manager.save_config(cfg)
 
 
+def _build_margin_guard_payload(cfg: dict) -> dict:
+    defaults = {
+        "enabled": True,
+        "min_margin_pct": 20,
+        "action_mode": "auto_raise",
+        "round_step": 500,
+    }
+    cur_mg = cfg.get("margin_guard") if isinstance(cfg.get("margin_guard"), dict) else {}
+    return {**defaults, **cur_mg}
+
+
 @admin_bp.route("/api/admin/margin-guard", methods=["GET", "POST"])
 @admin_bp.route("/api/admin/config/margin-guard", methods=["GET", "POST"])
 @admin_required
@@ -795,7 +782,7 @@ def admin_margin_guard_config():
     cur_mg = cfg.get("margin_guard") if isinstance(cfg.get("margin_guard"), dict) else {}
 
     if request.method == "GET":
-        mg = {**defaults, **cur_mg}
+        mg = _build_margin_guard_payload(cfg)
         return jsonify({
             "ok": True,
             "success": True,
@@ -2178,10 +2165,7 @@ def _parse_strict_int(raw_val):
     raise ValueError("unsupported type")
 
 
-@admin_bp.route("/api/admin/partner-topup", methods=["GET", "POST"])
-@admin_required
-def admin_partner_topup():
-    cfg = _load_admin_cfg()
+def _build_partner_topup_payload(cfg: dict) -> dict:
     defaults = {
         "autonhanh": {
             "bank_bin": "970422",
@@ -2205,6 +2189,14 @@ def admin_partner_topup():
     for pkey, pdef in defaults.items():
         cur = raw_saved.get(pkey) if isinstance(raw_saved.get(pkey), dict) else {}
         merged[pkey] = {**pdef, **cur}
+    return merged
+
+
+@admin_bp.route("/api/admin/partner-topup", methods=["GET", "POST"])
+@admin_required
+def admin_partner_topup():
+    cfg = _load_admin_cfg()
+    merged = _build_partner_topup_payload(cfg)
 
     if request.method == "GET":
         return jsonify({
@@ -2427,3 +2419,87 @@ def admin_telegram_webhook_status():
     from services.telegram_admin_bot import get_telegram_webhook_status
     res = get_telegram_webhook_status(current_base_url=base_url) or {}
     return jsonify(res), 200
+
+
+@admin_bp.route("/api/admin/bootstrap", methods=["GET"])
+@admin_required
+def admin_bootstrap():
+    """API batching trả toàn bộ cấu hình Admin Settings trong 1 request duy nhất (<20ms, không gọi mạng ngoài)."""
+    cfg = _load_admin_cfg()
+    cfg_copy = deepcopy(cfg) if isinstance(cfg, dict) else {}
+    if cfg_copy.get("admin_password"):
+        cfg_copy["admin_password"] = "***"
+
+    services_enabled = get_services_enabled(cfg_copy.get("services_enabled"))
+    cfg_copy["services_enabled"] = services_enabled
+    cfg_copy["market_enabled"] = services_enabled.get("premium", True)
+
+    try:
+        import app as app_module
+        load_prem = getattr(app_module, "_load_premium_services_from_db", None)
+        if callable(load_prem):
+            cfg_copy["premium_services"] = load_prem(cfg_copy.get("premium_services", {}))
+        hotlike_fn = getattr(app_module, "_get_public_hotlike_service_status", None)
+        hotlike_status = hotlike_fn() if callable(hotlike_fn) else {}
+    except Exception:
+        hotlike_status = {}
+    cfg_copy["hotlike_service_status"] = hotlike_status
+
+    flags = _build_feature_flags_dict()
+    vip_tiers = models._load_vip_tiers()
+    vip_enabled = cfg.get("vip_enabled", True) is not False
+
+    blacklist_rows = []
+    db = models.SessionLocal()
+    try:
+        items = db.query(models.Blacklist).order_by(
+            models.Blacklist.created_at.desc(),
+            models.Blacklist.id.desc()
+        ).all()
+        blacklist_rows = [_json_safe(item.to_dict()) for item in items]
+    finally:
+        db.close()
+
+    margin_guard = _build_margin_guard_payload(cfg)
+    partner_topup = _build_partner_topup_payload(cfg)
+    announcement = config_manager.get_popup_announcement()
+
+    tg_cfg = cfg.get("telegram") if isinstance(cfg.get("telegram"), dict) else {}
+    token_configured = bool(str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip())
+    saved_webhook_url = str(tg_cfg.get("webhook_url") or "").strip()
+    base_url = _resolve_request_base_url()
+    expected_url = f"{base_url.rstrip('/')}/api/telegram/webhook" if base_url else saved_webhook_url
+    secret_active = bool(
+        tg_cfg.get("webhook_secret_enabled")
+        or os.getenv("VERCEL") == "1"
+        or str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip()
+    )
+    telegram_webhook = {
+        "ok": True,
+        "cached": True,
+        "token_configured": token_configured,
+        "active": bool(token_configured and saved_webhook_url),
+        "webhook_url": saved_webhook_url,
+        "expected_url": expected_url,
+        "matches_current_host": bool(saved_webhook_url and expected_url and saved_webhook_url == expected_url),
+        "secret_active": secret_active,
+        "updated_at": str(tg_cfg.get("webhook_updated_at") or ""),
+        "chat_id_configured": bool(str(tg_cfg.get("chat_id") or os.getenv("TELEGRAM_CHAT_ID") or "").strip()),
+    }
+
+    res = jsonify({
+        "ok": True,
+        "success": True,
+        "config": cfg_copy,
+        "services_enabled": services_enabled,
+        "flags": flags,
+        "vip_tiers": vip_tiers,
+        "vip_enabled": vip_enabled,
+        "blacklist": blacklist_rows,
+        "margin_guard": margin_guard,
+        "partner_topup": partner_topup,
+        "announcement": announcement,
+        "telegram_webhook": telegram_webhook,
+    })
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res

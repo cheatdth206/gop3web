@@ -23,7 +23,7 @@
   let gLastPendingCount = null;
   let gSidebarCountsPromise = null;
   let gSidebarCountsLastTs = 0;
-  const SIDEBAR_COUNTS_THROTTLE_MS = 3000;
+  const SIDEBAR_COUNTS_THROTTLE_MS = 5000;
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -1001,12 +1001,15 @@
     if (sel) setActivePill(sel.value);
   }
 
-  // ---------- Auto-Refresh 30s ----------
+  // ---------- Auto-Refresh 60s ----------
   function syncAutoRefreshUI(enabled) {
     const btn = document.getElementById("btnAutoRefreshToggle");
     const label = document.getElementById("autoRefreshLabel");
-    if (btn) btn.classList.toggle("is-active", enabled);
-    if (label) label.textContent = enabled ? "Auto: BẬT" : "Auto 30s";
+    if (btn) {
+      btn.classList.toggle("is-active", enabled);
+      btn.title = "Bật/Tắt tự động làm mới mỗi 60 giây";
+    }
+    if (label) label.textContent = enabled ? "Auto 60s: BẬT" : "Auto 60s";
   }
 
   function setAutoRefresh(enabled, notify = false) {
@@ -1026,13 +1029,13 @@
         if (typeof gReloadHandler === "function") {
           gReloadHandler();
         }
-      }, 30000);
+      }, 60000);
     }
     if (notify) {
       showToast(
         enabled
-          ? "Đã bật tự động làm mới dữ liệu mỗi 30 giây (tạm dừng khi bạn đang tích chọn đơn)."
-          : "Đã tắt tự động làm mới 30 giây.",
+          ? "Đã bật tự động làm mới dữ liệu mỗi 60 giây (tạm dừng khi bạn đang tích chọn đơn)."
+          : "Đã tắt tự động làm mới 60 giây.",
         "info"
       );
     }

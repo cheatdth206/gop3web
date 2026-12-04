@@ -8,6 +8,7 @@ import secrets
 import threading
 import unicodedata
 import requests
+from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
 import logging
 from html import escape
 from html.parser import HTMLParser
@@ -77,7 +78,7 @@ def autonhanh_login():
 
     try:
         url = f"{AUTONHANH_API_BASE}/auth/login"
-        r = requests.post(url, json={"username": username, "password": password}, timeout=12)
+        r = pooled_post(url, json={"username": username, "password": password}, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         try:
             data = r.json()
         except ValueError:
@@ -575,9 +576,10 @@ def _resolve_hotlike_page_urls(an_cfg):
 
 def _fetch_hotlike_page_status(url, page_headers):
     try:
-        page_resp = requests.get(
+        page_resp = pooled_get(
             url,
             headers=page_headers,
+            requests_mod=requests,
             timeout=8,
             allow_redirects=False,
         )
@@ -729,12 +731,12 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
         raise RuntimeError(f"Không thể kiểm tra trạng thái AutoNhanh: {auth_err}")
 
     url = f"{AUTONHANH_API_BASE}/services"
-    response = requests.get(url, headers=headers, timeout=12)
+    response = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
     if response.status_code == 401 and auth_mode in ("api_token", "bearer", "cookie"):
         headers, _, auth_err = _autonanh_headers(an_cfg, force_login=True)
         if not headers:
             raise RuntimeError(f"Không thể xác thực AutoNhanh: {auth_err}")
-        response = requests.get(url, headers=headers, timeout=12)
+        response = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
     if response.status_code >= 400:
         raise RuntimeError(_autonanh_http_error(url, response))
 
@@ -1130,11 +1132,12 @@ def fetch_mother_uid_profile(uid, mode="moment"):
         headers["Cookie"] = cookie
 
     try:
-        resp = requests.get(
+        resp = pooled_get(
             check_url,
             params={"uid": clean_uid, "mode": mode},
             headers=headers,
-            timeout=8,
+            requests_mod=requests,
+            timeout=DEFAULT_HTTP_TIMEOUT,
             allow_redirects=False,
         )
     except requests.RequestException as exc:
@@ -1200,11 +1203,11 @@ def autonhanh_fetch_balance(token=None):
     for path in ("/wallets/me", "/user/balance"):
         try:
             url = f"{AUTONHANH_API_BASE}{path}"
-            r = requests.get(url, headers=headers, timeout=10)
+            r = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
             if r.status_code == 401 and "Authorization" in headers:
                 headers, _, _ = _autonanh_headers(an_cfg, force_login=True)
                 if headers:
-                    r = requests.get(url, headers=headers, timeout=10)
+                    r = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
             data = r.json()
             if r.status_code == 200 and "balance" in data:
                 return int(data["balance"]), None
@@ -1308,12 +1311,12 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                     "shopManaged": True,
                     "targetUid": uid
                 }
-                r = requests.post(post_url, json=payload, headers=req_headers, timeout=15)
+                r = pooled_post(post_url, json=payload, headers=req_headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
                 if r.status_code == 401 and auth_mode == "bearer":
                     headers, _, _ = _autonanh_headers(an_cfg, force_login=True)
                     if headers:
                         req_headers = {**headers, "Idempotency-Key": idem_key}
-                        r = requests.post(post_url, json=payload, headers=req_headers, timeout=15)
+                        r = pooled_post(post_url, json=payload, headers=req_headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
 
                 try:
                     response_data = r.json()
@@ -1443,7 +1446,7 @@ def autonhanh_process_order(order, force=False):
     }
 
     try:
-        r = requests.post(url, headers={**headers, "Idempotency-Key": idem_key}, json=payload, timeout=15)
+        r = pooled_post(url, headers={**headers, "Idempotency-Key": idem_key}, json=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         try:
             data = r.json()
         except ValueError:
@@ -1493,7 +1496,7 @@ def tangtim_process_order(order):
     }
 
     try:
-        res = requests.post(api_url, data=payload, timeout=15)
+        res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         res_data = res.json()
         if res.status_code == 200 and res_data.get("order"):
             tt_order_id = res_data.get("order")
@@ -1524,7 +1527,7 @@ def check_smm_order_status(tt_order_id):
     api_key = (tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
     try:
         payload = {"key": api_key, "action": "status", "order": str(tt_order_id).strip()}
-        res = requests.post(api_url, data=payload, timeout=10)
+        res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         if res.status_code == 200:
             data = res.json()
             if isinstance(data, dict) and not data.get("error"):
@@ -1823,7 +1826,7 @@ def fetch_autonhanh_order_progress(partner_order_id, force_refresh=False):
         headers["Cookie"] = cookie
 
     try:
-        resp = requests.get(history_url, headers=headers, timeout=8, allow_redirects=False)
+        resp = pooled_get(history_url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT, allow_redirects=False)
     except requests.RequestException as exc:
         logger.warning("AutoNhanh order progress fetch error (%s)", type(exc).__name__)
         return dict(cached["data"]) if cached else None

@@ -12,6 +12,7 @@ import urllib.parse
 from datetime import datetime
 
 import requests
+from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
 
 logger = logging.getLogger(__name__)
 
@@ -245,9 +246,9 @@ def tg_api_call(method: str, payload=None, files=None, timeout: int = 8) -> dict
                     if v is None:
                         continue
                     data_fields[k] = json.dumps(v) if isinstance(v, (dict, list)) else str(v)
-            resp = requests.post(url, data=data_fields, files=files, timeout=timeout)
+            resp = pooled_post(url, data=data_fields, files=files, requests_mod=requests, timeout=timeout)
         else:
-            resp = requests.post(url, json=(payload or {}), timeout=timeout)
+            resp = pooled_post(url, json=(payload or {}), requests_mod=requests, timeout=timeout)
         try:
             data = resp.json()
         except ValueError:
@@ -345,7 +346,7 @@ def tg_download_file_text(file_id: str) -> str:
         return ""
     dl_url = f"https://api.telegram.org/file/bot{bot_token}/{file_path}"
     try:
-        r = requests.get(dl_url, timeout=10)
+        r = pooled_get(dl_url, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         if r.status_code == 200:
             return r.content.decode("utf-8", errors="replace")
     except Exception as exc:

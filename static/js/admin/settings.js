@@ -25,38 +25,42 @@
   }
 
   // ---------- 1. Config & Payment ----------
-  async function loadConfig() {
+  function applyConfigData(data) {
+    const cfg = (data && data.config) ? data.config : (data || {});
+    const pay = cfg.payment || {};
+    const tapi = pay.thueapibank || {};
+    const tg = cfg.telegram || {};
+    const gh = cfg.github || {};
+    const an = cfg.autonhanh || {};
+
+    setVal("bankId", pay.bank_id || "970454");
+    setVal("bankName", pay.bank_name || "");
+    setVal("accountNumber", pay.account_number || "");
+    setVal("accountName", pay.account_name || "");
+    setVal("thueapiToken", tapi.token || "");
+    setVal("thueapiPhone", tapi.phone || "");
+
+    setVal("tgChatId", tg.chat_id || "");
+    setVal("ghRepo", gh.repo || "");
+    setVal("ghToken", gh.token || "");
+
+    if (an.last_balance !== null && an.last_balance !== undefined) {
+      const balText = `${Number(an.last_balance).toLocaleString("vi-VN")} Xu`;
+      ["balAutoNhanh", "settingsMotherBalance"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = balText;
+      });
+    }
+    const threshEl = document.getElementById("dashMotherMinBalance") || document.getElementById("settingsMotherMinBalance");
+    if (threshEl) {
+      threshEl.value = cfg.hotlike_services?.balance_alert_threshold ?? cfg.min_mother_balance ?? 2000;
+    }
+  }
+
+  async function loadConfig(preloadedData) {
     try {
-      const data = await C.adminFetch(`/api/admin/config?t=${Date.now()}`);
-      const cfg = data.config || {};
-      const pay = cfg.payment || {};
-      const tapi = pay.thueapibank || {};
-      const tg = cfg.telegram || {};
-      const gh = cfg.github || {};
-      const an = cfg.autonhanh || {};
-
-      setVal("bankId", pay.bank_id || "970454");
-      setVal("bankName", pay.bank_name || "");
-      setVal("accountNumber", pay.account_number || "");
-      setVal("accountName", pay.account_name || "");
-      setVal("thueapiToken", tapi.token || "");
-      setVal("thueapiPhone", tapi.phone || "");
-
-      setVal("tgChatId", tg.chat_id || "");
-      setVal("ghRepo", gh.repo || "");
-      setVal("ghToken", gh.token || "");
-
-      if (an.last_balance !== null && an.last_balance !== undefined) {
-        const balText = `${Number(an.last_balance).toLocaleString("vi-VN")} Xu`;
-        ["balAutoNhanh", "settingsMotherBalance"].forEach((id) => {
-          const el = document.getElementById(id);
-          if (el) el.textContent = balText;
-        });
-      }
-      const threshEl = document.getElementById("dashMotherMinBalance") || document.getElementById("settingsMotherMinBalance");
-      if (threshEl) {
-        threshEl.value = cfg.hotlike_services?.balance_alert_threshold ?? cfg.min_mother_balance ?? 2000;
-      }
+      const data = preloadedData || await C.adminFetch(`/api/admin/config?t=${Date.now()}`);
+      applyConfigData(data);
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải cấu hình hệ thống.", "error");
     }
@@ -96,21 +100,27 @@
   }
 
   // ---------- 2. Services Toggle ----------
-  async function loadServicesToggle() {
+  function applyServicesToggleData(data) {
+    const se = (data && (data.services_enabled || data.flags))
+      ? (data.services_enabled || data.flags)
+      : (data || {});
+    const map = {
+      toggleServiceChungSuc: se.chungsuc !== false,
+      toggleServiceHotlike: se.hotlike !== false,
+      toggleServiceLocket: se.locket !== false,
+      toggleServiceMxh: se.mxh !== false,
+      toggleServicePremium: se.premium !== false,
+    };
+    Object.entries(map).forEach(([id, checked]) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = checked;
+    });
+  }
+
+  async function loadServicesToggle(preloadedData) {
     try {
-      const data = await C.adminFetch(`/api/admin/services-toggle?t=${Date.now()}`);
-      const se = data.services_enabled || {};
-      const map = {
-        toggleServiceChungSuc: se.chungsuc !== false,
-        toggleServiceHotlike: se.hotlike !== false,
-        toggleServiceLocket: se.locket !== false,
-        toggleServiceMxh: se.mxh !== false,
-        toggleServicePremium: se.premium !== false,
-      };
-      Object.entries(map).forEach(([id, checked]) => {
-        const el = document.getElementById(id);
-        if (el) el.checked = checked;
-      });
+      const data = preloadedData || await C.adminFetch(`/api/admin/services-toggle?t=${Date.now()}`);
+      applyServicesToggleData(data);
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải trạng thái dịch vụ.", "error");
     }
@@ -232,14 +242,23 @@
       .join("");
   }
 
-  async function loadVipTiers() {
+  function applyVipTiersData(data) {
+    const d = data || {};
+    gVipEnabled = d.vip_enabled !== false;
+    gVipTiers = Array.isArray(d.vip_tiers) ? d.vip_tiers : [];
+    renderVipTiersTable();
+  }
+
+  async function loadVipTiers(preloadedData) {
     const tbody = document.getElementById("vipTiersTableBody");
+    if (preloadedData) {
+      applyVipTiersData(preloadedData);
+      return;
+    }
     if (tbody) C.renderSkeletonRows(tbody, 6, 3);
     try {
       const data = await C.adminFetch("/api/admin/vip-tiers");
-      gVipEnabled = data.vip_enabled !== false;
-      gVipTiers = Array.isArray(data.vip_tiers) ? data.vip_tiers : [];
-      renderVipTiersTable();
+      applyVipTiersData(data);
     } catch (err) {
       if (!err.isAuthRedirect && tbody) C.renderEmptyRow(tbody, 6, err.message || "Lỗi tải hạng VIP.");
     }
@@ -351,17 +370,22 @@
     };
   }
 
-  async function loadPartnerTopup() {
+  function applyPartnerTopupData(data) {
+    const pt = data && data.partner_topup ? data.partner_topup : data;
+    if (pt && typeof pt === "object") {
+      gPartnerTopup = {
+        autonhanh: { ...gPartnerTopup.autonhanh, ...(pt.autonhanh || {}) },
+        tangtim: { ...gPartnerTopup.tangtim, ...(pt.tangtim || {}) },
+      };
+    }
+    const sel = document.getElementById("topupPartnerSelect");
+    fillPartnerTopupFields(sel ? sel.value : "autonhanh");
+  }
+
+  async function loadPartnerTopup(preloadedData) {
     try {
-      const data = await C.adminFetch(`/api/admin/partner-topup?t=${Date.now()}`);
-      if (data.partner_topup) {
-        gPartnerTopup = {
-          autonhanh: { ...gPartnerTopup.autonhanh, ...(data.partner_topup.autonhanh || {}) },
-          tangtim: { ...gPartnerTopup.tangtim, ...(data.partner_topup.tangtim || {}) },
-        };
-      }
-      const sel = document.getElementById("topupPartnerSelect");
-      fillPartnerTopupFields(sel ? sel.value : "autonhanh");
+      const data = preloadedData || await C.adminFetch(`/api/admin/partner-topup?t=${Date.now()}`);
+      applyPartnerTopupData(data);
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải cấu hình QR nạp.", "error");
     }
@@ -471,14 +495,23 @@
       .join("");
   }
 
-  async function loadBlacklist() {
+  function applyBlacklistData(data) {
+    const list = Array.isArray(data) ? data : (data && Array.isArray(data.blacklist) ? data.blacklist : []);
+    gBlacklistItems = list;
+    renderBlacklistTable();
+  }
+
+  async function loadBlacklist(preloadedData) {
     const tbody = document.getElementById("blacklistTableBody");
     if (!tbody) return;
+    if (preloadedData) {
+      applyBlacklistData(preloadedData);
+      return;
+    }
     C.renderSkeletonRows(tbody, 5, 3);
     try {
       const data = await C.adminFetch("/api/admin/blacklist");
-      gBlacklistItems = Array.isArray(data.blacklist) ? data.blacklist : [];
-      renderBlacklistTable();
+      applyBlacklistData(data);
     } catch (err) {
       if (!err.isAuthRedirect) C.renderEmptyRow(tbody, 5, err.message || "Lỗi tải danh sách đen.");
     }
@@ -535,16 +568,20 @@
   }
 
   // ---------- 6. Margin Guard & Mother Balance ----------
-  async function loadMarginGuard() {
+  function applyMarginGuardData(data) {
+    const mg = (data && (data.config || data.margin_guard)) || data || {};
+    const en = document.getElementById("mgEnabled");
+    if (en) en.checked = Boolean(mg.enabled);
+    setVal("mgMinMarginPct", mg.min_margin_pct ?? 20);
+    const mode = document.getElementById("mgActionMode");
+    if (mode) mode.value = mg.action_mode === "auto_pause" ? "auto_pause" : "auto_raise";
+    setVal("mgRoundStep", mg.round_step ?? 500);
+  }
+
+  async function loadMarginGuard(preloadedData) {
     try {
-      const data = await C.adminFetch("/api/admin/margin-guard");
-      const mg = data.config || data.margin_guard || data;
-      const en = document.getElementById("mgEnabled");
-      if (en) en.checked = Boolean(mg.enabled);
-      setVal("mgMinMarginPct", mg.min_margin_pct ?? 20);
-      const mode = document.getElementById("mgActionMode");
-      if (mode) mode.value = mg.action_mode === "auto_pause" ? "auto_pause" : "auto_raise";
-      setVal("mgRoundStep", mg.round_step ?? 500);
+      const data = preloadedData || await C.adminFetch("/api/admin/margin-guard");
+      applyMarginGuardData(data);
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải Margin Guard.", "error");
     }
@@ -898,34 +935,38 @@
     }
   }
 
-  async function loadAnnouncement() {
+  function applyAnnouncementData(res) {
+    const ann = (res && (res.data || res.announcement)) ? (res.data || res.announcement) : (res || {});
+    const isEnabled = Boolean(ann.enabled);
+    const tEl = document.getElementById("togglePopupAnnouncement");
+    const pActiveEl = document.getElementById("popup-active");
+    if (tEl) tEl.checked = isEnabled;
+    if (pActiveEl) pActiveEl.checked = isEnabled;
+    const titleEl = document.getElementById("popupTitleInput") || document.getElementById("popup-title");
+    if (titleEl) titleEl.value = ann.title || "";
+    const contentEl = document.getElementById("popupContentInput") || document.getElementById("popup-content");
+    if (contentEl) contentEl.value = ann.content || "";
+    const badge = document.getElementById("popupStatusBadge");
+    if (badge) {
+      badge.textContent = isEnabled ? "ĐANG BẬT" : "ĐÃ TẮT";
+      badge.className = `badge-status ${isEnabled ? "badge-green" : "badge-red"}`;
+    }
+    const updatedEl = document.getElementById("popupLastUpdated");
+    const updatedTs = ann.updated_at || ann.last_updated || ann.updated_time;
+    if (updatedEl && updatedTs) {
+      updatedEl.textContent = C.formatTimeVN(updatedTs);
+    }
+    const pTitle = document.getElementById("panelLivePreviewTitle");
+    const pContent = document.getElementById("panelLivePreviewContent");
+    if (pTitle) pTitle.textContent = ann.title || "THÔNG BÁO TỪ HỆ THỐNG";
+    if (pContent) pContent.textContent = ann.content || "Chưa có nội dung thông báo.";
+    updatePopupCharCount();
+  }
+
+  async function loadAnnouncement(preloadedData) {
     try {
-      const res = await C.adminFetch("/api/admin/announcement");
-      const ann = res.data || res.announcement || {};
-      const isEnabled = Boolean(ann.enabled);
-      const tEl = document.getElementById("togglePopupAnnouncement");
-      const pActiveEl = document.getElementById("popup-active");
-      if (tEl) tEl.checked = isEnabled;
-      if (pActiveEl) pActiveEl.checked = isEnabled;
-      const titleEl = document.getElementById("popupTitleInput") || document.getElementById("popup-title");
-      if (titleEl) titleEl.value = ann.title || "";
-      const contentEl = document.getElementById("popupContentInput") || document.getElementById("popup-content");
-      if (contentEl) contentEl.value = ann.content || "";
-      const badge = document.getElementById("popupStatusBadge");
-      if (badge) {
-        badge.textContent = isEnabled ? "ĐANG BẬT" : "ĐÃ TẮT";
-        badge.className = `badge-status ${isEnabled ? "badge-green" : "badge-red"}`;
-      }
-      const updatedEl = document.getElementById("popupLastUpdated");
-      const updatedTs = ann.updated_at || ann.last_updated || ann.updated_time;
-      if (updatedEl && updatedTs) {
-        updatedEl.textContent = C.formatTimeVN(updatedTs);
-      }
-      const pTitle = document.getElementById("panelLivePreviewTitle");
-      const pContent = document.getElementById("panelLivePreviewContent");
-      if (pTitle) pTitle.textContent = ann.title || "THÔNG BÁO TỪ HỆ THỐNG";
-      if (pContent) pContent.textContent = ann.content || "Chưa có nội dung thông báo.";
-      updatePopupCharCount();
+      const res = preloadedData || await C.adminFetch("/api/admin/announcement");
+      applyAnnouncementData(res);
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải Popup Thông Báo.", "error");
     }
@@ -1004,16 +1045,64 @@
 
   function reloadAll() {
     if (gReloadAllPromise) return gReloadAllPromise;
-    gReloadAllPromise = Promise.all([
-      loadConfig(),
-      loadPartnerTopup(),
-      loadServicesToggle(),
-      loadVipTiers(),
-      loadBlacklist(),
-      loadMarginGuard(),
-      loadAnnouncement(),
-      loadTelegramWebhookStatus(),
-    ]).finally(() => {
+    gReloadAllPromise = (async () => {
+      try {
+        const boot = await C.adminFetch("/api/admin/bootstrap");
+        if (boot && typeof boot === "object") {
+          const fallbacks = [];
+
+          if (boot.config !== undefined) applyConfigData({ config: boot.config });
+          else fallbacks.push(loadConfig());
+
+          if (boot.partner_topup !== undefined) applyPartnerTopupData({ partner_topup: boot.partner_topup });
+          else fallbacks.push(loadPartnerTopup());
+
+          const svcFlags = boot.services_enabled || boot.flags;
+          if (svcFlags !== undefined) applyServicesToggleData({ services_enabled: svcFlags });
+          else fallbacks.push(loadServicesToggle());
+
+          if (boot.vip_tiers !== undefined || boot.vip_enabled !== undefined) {
+            const vipPayload = (boot.vip_tiers && !Array.isArray(boot.vip_tiers) && typeof boot.vip_tiers === "object")
+              ? boot.vip_tiers
+              : { vip_enabled: boot.vip_enabled, vip_tiers: boot.vip_tiers };
+            applyVipTiersData(vipPayload);
+          } else {
+            fallbacks.push(loadVipTiers());
+          }
+
+          if (boot.blacklist !== undefined) applyBlacklistData(boot.blacklist);
+          else fallbacks.push(loadBlacklist());
+
+          if (boot.margin_guard !== undefined) applyMarginGuardData(boot.margin_guard);
+          else fallbacks.push(loadMarginGuard());
+
+          if (boot.announcement !== undefined) applyAnnouncementData(boot.announcement);
+          else fallbacks.push(loadAnnouncement());
+
+          if (boot.telegram_webhook !== undefined) {
+            renderTelegramWebhookStatus(boot.telegram_webhook || {});
+          } else {
+            fallbacks.push(loadTelegramWebhookStatus());
+          }
+
+          if (fallbacks.length > 0) await Promise.all(fallbacks);
+          return;
+        }
+      } catch (err) {
+        if (err && err.isAuthRedirect) return;
+      }
+
+      await Promise.all([
+        loadConfig(),
+        loadPartnerTopup(),
+        loadServicesToggle(),
+        loadVipTiers(),
+        loadBlacklist(),
+        loadMarginGuard(),
+        loadAnnouncement(),
+        loadTelegramWebhookStatus(),
+      ]);
+    })().finally(() => {
       gReloadAllPromise = null;
     });
     return gReloadAllPromise;

@@ -3,6 +3,7 @@ import re
 import time
 import threading
 import requests
+from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
 import logging
 from datetime import datetime, timedelta
 from sqlalchemy import or_
@@ -173,14 +174,15 @@ def create_zalopay_qr(amount, order_code):
     if not api_token:
         raise RuntimeError("THUEAPIBANK_ZALOPAY_TOKEN is not configured.")
 
-    response = requests.post(
+    response = pooled_post(
         "https://thueapibank.vn/zalopay/qrcode",
         data={
             "token": api_token,
             "amount": int(amount),
             "message": str(order_code)
         },
-        timeout=8
+        requests_mod=requests,
+        timeout=DEFAULT_HTTP_TIMEOUT,
     )
     if response.status_code < 200 or response.status_code >= 300:
         raise RuntimeError(f"ZaloPay QR API returned HTTP {response.status_code}.")
@@ -672,10 +674,11 @@ def fetch_and_sync_zalopay_bank(force=False):
 
         try:
             _last_bank_fetch = now
-            r = requests.get(
+            r = pooled_get(
                 api_url,
                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DTH-BankSync/2.0"},
-                timeout=10
+                requests_mod=requests,
+                timeout=DEFAULT_HTTP_TIMEOUT,
             )
 
             if r.status_code == 429:

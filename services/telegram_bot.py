@@ -8,6 +8,7 @@ import threading
 import time
 import urllib.parse
 import requests
+from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
 from config_manager import config_manager
 from utils import format_currency_vnd
 
@@ -66,8 +67,9 @@ def get_telegram_bot_username():
 
         username = ""
         try:
-            response = requests.get(
+            response = pooled_get(
                 f"https://api.telegram.org/bot{token}/getMe",
+                requests_mod=requests,
                 timeout=5,
             )
             data = response.json() if response.status_code == 200 else {}
@@ -101,7 +103,7 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=3):
         payload["reply_markup"] = json.dumps(reply_markup) if isinstance(reply_markup, dict) else reply_markup
 
     try:
-        r = requests.post(url, json=payload, timeout=timeout)
+        r = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
         try:
             data = r.json()
         except ValueError:
@@ -393,7 +395,12 @@ def send_admin_order_alert(order_code: str, title: str, detail: str, target: str
         "reply_markup": reply_markup,
     }
     try:
-        r = requests.post(f"https://api.telegram.org/bot{bot_token}/sendMessage", json=payload, timeout=8)
+        r = pooled_post(
+            f"https://api.telegram.org/bot{bot_token}/sendMessage",
+            json=payload,
+            requests_mod=requests,
+            timeout=DEFAULT_HTTP_TIMEOUT,
+        )
         data = r.json() if r.status_code == 200 else {}
         return bool(data.get("ok", False))
     except Exception:
@@ -676,7 +683,7 @@ def send_telegram_photo(photo_url: str, caption: str, chat_id=None, timeout=8, r
     if reply_markup:
         payload["reply_markup"] = reply_markup
     try:
-        r = requests.post(url, json=payload, timeout=timeout)
+        r = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
         data = r.json() if r.status_code == 200 else {}
         return bool(data.get("ok", False)), str(data.get("description") or r.text)
     except Exception as exc:

@@ -32,6 +32,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 import requests
+from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post, pooled_put
 from flask import (
     Flask, request, jsonify, render_template, redirect, url_for,
     session, send_from_directory, send_file, make_response, Response
@@ -336,17 +337,91 @@ _PUBLIC_CACHEABLE_PATHS = (
     "/api/public/config",
     "/api/announcement",
     "/api/packages",
+    "/api/chungsuc/packages",
+    "/api/mxh/services",
+    "/api/premium/services",
 )
-_PUBLIC_EDGE_CACHE = "public, s-maxage=60, stale-while-revalidate=300"
+_PUBLIC_EDGE_CACHE = "public, s-maxage=30, stale-while-revalidate=60"
+
+_RAM_CACHE = {}
+_RAM_CACHE_LOCK = threading.Lock()
+
+
+def _has_nocache_query():
+    if "t" in request.args:
+        return True
+    for key in ("fresh", "nocache"):
+        val = str(request.args.get(key) or "").strip().lower()
+        if val in ("1", "true", "yes"):
+            return True
+    return False
+
+
+def ram_cache_get(key):
+    now_mono = time.monotonic()
+    with _RAM_CACHE_LOCK:
+        entry = _RAM_CACHE.get(key)
+        if not entry:
+            return None
+        expires_at, val = entry
+        if now_mono >= expires_at:
+            _RAM_CACHE.pop(key, None)
+            return None
+        return val
+
+
+def ram_cache_set(key, value, ttl=30.0):
+    try:
+        ttl_s = max(0.5, float(ttl))
+    except (TypeError, ValueError):
+        ttl_s = 30.0
+    with _RAM_CACHE_LOCK:
+        _RAM_CACHE[key] = (time.monotonic() + ttl_s, value)
+
+
+def invalidate_runtime_caches():
+    global _config_cache_mem, _config_cache_ts, _config_cache_mtime
+    global _orders_cache_mem, _orders_cache_ts
+    global _recent_history_cache, _recent_history_ts
+    with _RAM_CACHE_LOCK:
+        _RAM_CACHE.clear()
+    _config_cache_mem = None
+    _config_cache_ts = 0
+    _config_cache_mtime = 0
+    _orders_cache_mem = None
+    _orders_cache_ts = 0
+    _recent_history_cache = None
+    _recent_history_ts = 0.0
+    try:
+        import routes.orders as orders_routes
+        status_cache = getattr(orders_routes, "_STATUS_CACHE", None)
+        if isinstance(status_cache, dict):
+            status_cache["ts"] = 0.0
+            status_cache["data"] = None
+    except Exception:
+        pass
 
 
 @app.after_request
 def add_cache_headers(response):
+    if (
+        request.path.startswith("/api/admin/")
+        and request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and response.status_code < 400
+    ):
+        invalidate_runtime_caches()
+
     if request.path.startswith("/static/") or request.path in ("/favicon.ico", "/favicon.png", "/apple-touch-icon.png"):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
-    elif request.method == "GET" and request.path in _PUBLIC_CACHEABLE_PATHS and response.status_code == 200:
+    elif (
+        request.method == "GET"
+        and request.path in _PUBLIC_CACHEABLE_PATHS
+        and response.status_code == 200
+        and not _has_nocache_query()
+        and "no-store" not in response.headers.get("Cache-Control", "")
+    ):
         # Cho phép Vercel Edge CDN đệm các GET công khai để giảm Fluid CPU
         response.headers["Cache-Control"] = _PUBLIC_EDGE_CACHE
         response.headers.pop("Pragma", None)
@@ -434,7 +509,7 @@ def sync_file_to_github_now(filename):
             try:
                 url = f"https://api.github.com/repos/{r_name}/contents/{filename}"
                 sha = None
-                r_get = requests.get(url, headers=headers, timeout=4)
+                r_get = pooled_get(url, headers=headers, requests_mod=requests, timeout=4)
                 if r_get.status_code == 200:
                     sha = r_get.json().get("sha")
 
@@ -446,7 +521,7 @@ def sync_file_to_github_now(filename):
                 if sha:
                     payload["sha"] = sha
 
-                r_put = requests.put(url, headers=headers, json=payload, timeout=4)
+                r_put = pooled_put(url, headers=headers, json=payload, requests_mod=requests, timeout=4)
                 if r_put.status_code not in (200, 201):
                     overall_ok = False
             except Exception:
@@ -463,7 +538,7 @@ def sync_file_to_github_async(filename):
 
 _config_cache_mem = None
 _config_cache_mtime = 0
-_config_cache_ttl = 5.0  # Giữ cache 5s trong RAM instance để tránh đọc đĩa liên tục
+_config_cache_ttl = 30.0  # Giữ cache 30s trong RAM instance để tránh đọc đĩa liên tục
 _config_cache_ts = 0
 
 _DEFAULT_CONFIG = {
@@ -680,13 +755,19 @@ def save_config(cfg, sync_github=True):
 
         try:
             config_manager._data = cfg
-            _config_cache_mem = cfg
-            _config_cache_ts = time.time()
-            if os.path.exists(CONFIG_FILE):
-                try:
-                    _config_cache_mtime = os.path.getmtime(CONFIG_FILE)
-                except Exception:
-                    pass
+            _config_cache_mem = None
+            _config_cache_ts = 0
+            _config_cache_mtime = 0
+            with _RAM_CACHE_LOCK:
+                _RAM_CACHE.clear()
+            try:
+                import routes.orders as orders_routes
+                status_cache = getattr(orders_routes, "_STATUS_CACHE", None)
+                if isinstance(status_cache, dict):
+                    status_cache["ts"] = 0.0
+                    status_cache["data"] = None
+            except Exception:
+                pass
         except Exception as e:
             logger.error("Error updating config cache: %s", e)
 
@@ -695,7 +776,7 @@ def save_config(cfg, sync_github=True):
     return True
 
 _orders_cache_mem = None
-_orders_cache_ttl = 2.0  # 2s cache trong cùng serverless invocation
+_orders_cache_ttl = 10.0  # 10s cache trong cùng serverless invocation
 _recent_history_cache = None  # Cache 30s cho ticker /api/public/recent-history
 _recent_history_ts = 0.0
 _orders_cache_ts = 0
@@ -749,12 +830,16 @@ def load_orders():
         return clean_data
 
 def save_orders(orders, sync_github=True):
-    global _orders_cache_mem, _orders_cache_ts
+    global _orders_cache_mem, _orders_cache_ts, _recent_history_cache, _recent_history_ts
     with _file_locks["orders"]:
         deleted_ids = get_deleted_order_ids()
         clean_orders = {k: v for k, v in orders.items() if str(k).upper() not in deleted_ids}
-        _orders_cache_mem = clean_orders
-        _orders_cache_ts = time.time()
+        _orders_cache_mem = None
+        _orders_cache_ts = 0
+        _recent_history_cache = None
+        _recent_history_ts = 0.0
+        with _RAM_CACHE_LOCK:
+            _RAM_CACHE.pop("public:recent_history", None)
         try:
             with open(ORDERS_FILE, "w", encoding="utf-8") as f:
                 json.dump(clean_orders, f, indent=2, ensure_ascii=False)
@@ -857,7 +942,7 @@ def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40
         payload["reply_markup"] = reply_markup
 
     try:
-        r = requests.post(url, json=payload, timeout=6)
+        r = pooled_post(url, json=payload, requests_mod=requests, timeout=6)
         try:
             data = r.json()
         except ValueError:
@@ -1042,7 +1127,7 @@ def autonhanh_login(username=None, password=None):
     headers = {"Content-Type": "application/json"}
     payload = {"username": str(user).strip(), "password": str(pwd)}
     try:
-        res = requests.post(url, json=payload, headers=headers, timeout=10)
+        res = pooled_post(url, json=payload, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         data = res.json()
         if res.status_code == 200 and data.get("token"):
             token = data.get("token")
@@ -1061,7 +1146,7 @@ def autonhanh_fetch_balance(token=None):
     url = f"{AUTONHANH_API_BASE}/wallets/me"
     headers = {"x-api-token": api_token, "Content-Type": "application/json"}
     try:
-        res = requests.get(url, headers=headers, timeout=10)
+        res = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         if res.status_code == 200:
             return res.json().get("balance", 0), None
         return None, f"HTTP {res.status_code}"
@@ -1105,14 +1190,14 @@ def autonhanh_check_batch_status(batch_id, token=None):
         "User-Agent": "Mozilla/5.0"
     }
     try:
-        res = requests.get(url, headers=headers, timeout=12)
+        res = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         if res.status_code == 200:
             return res.json()
         elif res.status_code == 401:
             new_tok, _ = autonhanh_login()
             if new_tok:
                 headers["Authorization"] = f"Bearer {new_tok}"
-                r2 = requests.get(url, headers=headers, timeout=12)
+                r2 = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
                 if r2.status_code == 200:
                     return r2.json()
     except Exception as e:
@@ -1168,7 +1253,7 @@ def autonhanh_process_order(order, force=False):
         if hl_service_id:
             payload["service_id"] = hl_service_id
         try:
-            res = requests.post(url, json=payload, headers=headers, timeout=15)
+            res = pooled_post(url, json=payload, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
             res_data = res.json() if res.content else {}
             if res.status_code in (200, 201) and (res_data.get("id") or res_data.get("success")):
                 batch_id = res_data.get("id")
@@ -1241,7 +1326,7 @@ def autonhanh_process_order(order, force=False):
     }
 
     try:
-        res = requests.post(url, json=payload, headers=headers, timeout=15)
+        res = pooled_post(url, json=payload, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         res_data = res.json()
         if res.status_code in (200, 201) and res_data.get("id"):
             batch_id = res_data.get("id")
@@ -1353,7 +1438,7 @@ def tangtim_fetch_balance():
         return None, None, None
     usd_rate = float(tt_cfg.get("usd_rate", 25500))
     try:
-        res = requests.post(api_url, data={"key": api_key, "action": "balance"}, timeout=8)
+        res = pooled_post(api_url, data={"key": api_key, "action": "balance"}, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         if res.status_code == 200:
             data = res.json()
             raw_usd = float(data.get("balance") or 0)
@@ -1369,7 +1454,7 @@ def tangtim_fetch_all_services():
     api_url = tt_cfg.get("api_url", "https://tangtim.vn/api/v2")
     api_key = (tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
     try:
-        res = requests.post(api_url, data={"key": api_key, "action": "services"}, timeout=12)
+        res = pooled_post(api_url, data={"key": api_key, "action": "services"}, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         if res.status_code == 200:
             return res.json()
     except Exception as e:
@@ -1660,7 +1745,7 @@ def tangtim_process_order(order):
         payload["comments"] = comments
 
     try:
-        res = requests.post(api_url, data=payload, timeout=15)
+        res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
         res_data = res.json()
         if res.status_code == 200 and res_data.get("order"):
             tt_order_id = res_data.get("order")
@@ -1759,7 +1844,7 @@ def tangtim_check_orders_status(tangtim_order_ids):
     try:
         if len(clean_ids) == 1:
             payload = {"key": api_key, "action": "status", "order": clean_ids[0]}
-            res = requests.post(api_url, data=payload, timeout=12)
+            res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
             if res.status_code == 200:
                 data = res.json()
                 if isinstance(data, dict):
@@ -1767,7 +1852,7 @@ def tangtim_check_orders_status(tangtim_order_ids):
         else:
             ids_str = ",".join(clean_ids[:100])
             payload = {"key": api_key, "action": "status", "orders": ids_str}
-            res = requests.post(api_url, data=payload, timeout=15)
+            res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
             if res.status_code == 200:
                 data = res.json()
                 if isinstance(data, dict):
@@ -2340,7 +2425,7 @@ def check_and_process_zalopay_history(force=False):
         url = f"https://thueapibank.vn/historyapizalopay/{zalo_token}"
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
         try:
-            res = requests.get(url, headers=headers, timeout=(6, 15))
+            res = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
             if res.status_code == 200:
                 res_data = res.json()
                 if isinstance(res_data, dict) and res_data.get("status") == "error":
@@ -2900,10 +2985,16 @@ def serve_robots_txt():
 
 @app.route("/api/public/config")
 def public_config():
+    force_fresh = _has_nocache_query()
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
+        cached = ram_cache_get("public:config")
+        if cached is not None:
+            return jsonify(cached)
+
     cfg = load_config()
     pay = cfg.get("payment", {})
     is_sale, sale_pct = is_sale_active()
-    return jsonify({
+    payload = {
         "success": True,
         "site_name": cfg.get("site_name", "DTH Portal"),
         "site_title": cfg.get("site_title", ""),
@@ -2921,7 +3012,10 @@ def public_config():
         "sale_campaign": cfg.get("sale_campaign", {}),
         "services_enabled": get_services_enabled(cfg.get("services_enabled")),
         "hotlike_service_status": _get_public_hotlike_service_status()
-    })
+    }
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
+        ram_cache_set("public:config", payload, ttl=25.0)
+    return jsonify(payload)
 
 @app.route("/api/announcement", methods=["GET"])
 def api_get_announcement():
@@ -2939,9 +3033,14 @@ def api_get_announcement():
 @app.route("/api/public/recent-history")
 def public_recent_history():
     global _recent_history_cache, _recent_history_ts
+    force_fresh = _has_nocache_query()
     now = time.time()
-    if _recent_history_cache is not None and (now - _recent_history_ts) < 30:
-        return jsonify({"success": True, "items": _recent_history_cache})
+    if not force_fresh:
+        cached = ram_cache_get("public:recent_history")
+        if cached is not None:
+            return jsonify({"success": True, "items": cached})
+        if _recent_history_cache is not None and (now - _recent_history_ts) < 30:
+            return jsonify({"success": True, "items": _recent_history_cache})
 
     completed = []
     try:
@@ -2987,6 +3086,8 @@ def public_recent_history():
 
     _recent_history_cache = items
     _recent_history_ts = now
+    if not force_fresh:
+        ram_cache_set("public:recent_history", items, ttl=30.0)
     return jsonify({"success": True, "items": items})
 
 # ==========================================
@@ -4238,6 +4339,12 @@ def serve_modules(filename):
 @app.route("/api/mxh/services")
 @app.route("/api/services")
 def get_mxh_services():
+    force_fresh = _has_nocache_query()
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
+        cached = ram_cache_get("public:mxh_services")
+        if cached is not None:
+            return jsonify(cached)
+
     cfg = load_config()
     featured = cfg.get("featured_packages", [])
     services = cfg.get("services", [])
@@ -4270,7 +4377,7 @@ def get_mxh_services():
     featured_out = [_apply_sale(f) for f in featured]
     services_out = [_apply_sale(s) for s in clean_services]
 
-    return jsonify({
+    payload = {
         "success": True,
         "featured": featured_out,
         "services": services_out,
@@ -4278,7 +4385,10 @@ def get_mxh_services():
         "sale_discount": sale_pct,
         "margin_percent": cfg.get("tangtim", {}).get("margin_percent", 50),
         "hotlike_service_status": hotlike_service_status
-    })
+    }
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
+        ram_cache_set("public:mxh_services", payload, ttl=30.0)
+    return jsonify(payload)
 
 @app.route("/api/mxh/order", methods=["POST"])
 def create_mxh_order():
@@ -4561,6 +4671,7 @@ def _persist_premium_state_to_db(market_enabled=None, premium_services=None):
                 cfg_row.value = payload
 
         db.commit()
+        invalidate_runtime_caches()
     except Exception as e:
         db.rollback()
         logger.warning("Failed to persist premium state to DB: %s", e)
@@ -4588,17 +4699,27 @@ def _load_premium_services_from_db(fallback_services=None) -> dict:
 
 @app.route("/api/premium/services")
 def get_premium_services():
+    force_fresh = _has_nocache_query()
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
+        cached = ram_cache_get("public:premium_services")
+        if cached is not None:
+            return jsonify(cached)
+
     cfg = load_config()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     market_enabled = services_enabled.get("premium", True)
     services = _load_premium_services_from_db(cfg.get("premium_services", {}))
-    res = jsonify({
+    payload = {
         "success": True,
         "market_enabled": market_enabled,
         "enabled": market_enabled,
         "services": services
-    })
-    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    }
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
+        ram_cache_set("public:premium_services", payload, ttl=30.0)
+    res = jsonify(payload)
+    if force_fresh:
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return res
 
 @app.route("/api/premium/order", methods=["POST"])
@@ -4842,7 +4963,7 @@ def handle_admin_stats_menu():
     tt_key = cfg.get("tangtim", {}).get("api_key")
     if tt_key:
         try:
-            r = requests.post("https://tangtim.vn/api/v2", data={"key": tt_key, "action": "balance"}, timeout=6)
+            r = pooled_post("https://tangtim.vn/api/v2", data={"key": tt_key, "action": "balance"}, requests_mod=requests, timeout=6)
             if r.status_code == 200:
                 d = r.json()
                 if "balance" in d:
@@ -5156,13 +5277,14 @@ def telegram_webhook():
             res = handle_admin_callback(None, cb) or {}
             res_text = str(res.get("text") or "")
             try:
-                requests.post(
+                pooled_post(
                     f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery",
                     json={
                         "callback_query_id": cb_id,
                         "text": res_text[:200],
                         "show_alert": not bool(res.get("ok")),
                     },
+                    requests_mod=requests,
                     timeout=5,
                 )
             except Exception:
@@ -5176,7 +5298,7 @@ def telegram_webhook():
                     orig_text = str(msg_obj.get("text") or "").strip()
                     new_text = f"{orig_text}\n\n{res_text}".strip() if orig_text else res_text
                     try:
-                        requests.post(
+                        pooled_post(
                             f"https://api.telegram.org/bot{bot_token}/editMessageText",
                             json={
                                 "chat_id": msg_chat_id,
@@ -5184,6 +5306,7 @@ def telegram_webhook():
                                 "text": new_text,
                                 "parse_mode": "HTML",
                             },
+                            requests_mod=requests,
                             timeout=5,
                         )
                     except Exception:
@@ -5195,11 +5318,11 @@ def telegram_webhook():
 
         if not is_telegram_admin_user(from_id, cfg):
             try:
-                requests.post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
+                pooled_post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
                     "callback_query_id": cb_id,
                     "text": "⚠️ Bạn không có quyền quản trị bot này!",
                     "show_alert": True
-                }, timeout=5)
+                }, requests_mod=requests, timeout=5)
             except Exception: pass
             return jsonify({"ok": True})
 
@@ -5208,10 +5331,10 @@ def telegram_webhook():
             return jsonify({"ok": True})
 
         try:
-            requests.post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
+            pooled_post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
                 "callback_query_id": cb_id,
                 "text": "⚡ Đang xử lý lệnh..."
-            }, timeout=5)
+            }, requests_mod=requests, timeout=5)
         except Exception: pass
 
         if cb_data.startswith("btn:duyet:"):
@@ -6218,11 +6341,12 @@ def admin_locket_login():
             "X-Ios-Bundle-Identifier": "com.locket.Locket",
             "User-Agent": "Locket/2283 CFNetwork/3896.100.1.2.1 Darwin/27.0.0",
         }
-        res = requests.post(
+        res = pooled_post(
             url,
             headers=headers,
             json={"email": email, "password": pwd, "returnSecureToken": True},
-            timeout=10,
+            requests_mod=requests,
+            timeout=DEFAULT_HTTP_TIMEOUT,
         )
         res_data = res.json()
         if not res.ok:
@@ -6865,6 +6989,7 @@ def admin_delete_order_url(order_id):
         if db_order:
             db.delete(db_order)
             db.commit()
+        invalidate_runtime_caches()
     except Exception as e:
         db.rollback()
     finally:

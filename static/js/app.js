@@ -2833,9 +2833,8 @@ function closePaymentModal() {
     clearInterval(gCountdownTimer);
     gCountdownTimer = null;
   }
-  clearPaymentPolling();
+  stopPaymentPolling();
   clearPendingOrder();
-  gActivePollingOrderId = null;
   gPaymentEndTime = 0;
   closeModal("paymentModal");
 }
@@ -2855,7 +2854,7 @@ function renderPaymentCountdown() {
     if (gCountdownTimer) clearInterval(gCountdownTimer);
     window.paymentCountdown = null;
     gCountdownTimer = null;
-    clearPaymentPolling();
+    stopPaymentPolling();
     clearPendingOrder();
     if (display) display.textContent = "HẾT HẠN";
     return 0;
@@ -2895,6 +2894,9 @@ let gActivePollingOrderId = null;
 let gActivePollAttempts = 0;
 let gPaymentPollingStartedAt = 0;
 let gPaymentCheckInFlight = false;
+let gPaymentPollingStopped = false;
+let gPaymentVisBound = false;
+let gLastPayPollInterval = 0;
 
 function clearPaymentPolling() {
   if (gPayPollTimer) {
@@ -2904,40 +2906,68 @@ function clearPaymentPolling() {
   }
 }
 
+function stopPaymentPolling() {
+  clearPaymentPolling();
+  gActivePollingOrderId = null;
+  gPaymentPollingStopped = true;
+  gLastPayPollInterval = 0;
+}
+window.stopPaymentPolling = stopPaymentPolling;
+
+function bindPaymentVisibilityListener() {
+  if (gPaymentVisBound) return;
+  gPaymentVisBound = true;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      clearPaymentPolling();
+      return;
+    }
+    if (typeof renderPaymentCountdown === "function" && gPaymentEndTime > 0) {
+      renderPaymentCountdown();
+    }
+    if (gActivePollingOrderId && !gPaymentPollingStopped) {
+      const orderId = gActivePollingOrderId;
+      clearPaymentPolling();
+      checkPaymentStatus(orderId).then(finished => {
+        if (!finished && !gPaymentPollingStopped && gActivePollingOrderId === orderId && !document.hidden) {
+          scheduleNextPaymentPoll(orderId);
+        }
+      });
+    }
+  });
+}
+
 function scheduleNextPaymentPoll(orderId) {
   clearPaymentPolling();
-  if (document.hidden || !gActivePollingOrderId || gActivePollingOrderId !== orderId) {
+  if (document.hidden || gPaymentPollingStopped || !gActivePollingOrderId || gActivePollingOrderId !== orderId) {
     return;
   }
 
   if (gPaymentEndTime && Date.now() >= gPaymentEndTime) {
-    clearPaymentPolling();
-    gActivePollingOrderId = null;
+    stopPaymentPolling();
     return;
   }
 
-  const interval = Date.now() - gPaymentPollingStartedAt < 120000 ? 2500 : 5000;
-  const intervalSeconds = interval / 1000;
-  if (
-    (interval === 2500 && gActivePollAttempts === 1) ||
-    (interval === 5000 && gActivePollAttempts > 1)
-  ) {
+  const elapsed = Date.now() - gPaymentPollingStartedAt;
+  const interval = elapsed < 30000 ? 4000 : (elapsed < 120000 ? 8000 : 12000);
+  if (interval !== gLastPayPollInterval) {
+    gLastPayPollInterval = interval;
     const el = document.getElementById("payPollHint");
-    if (el) el.textContent = `Đang tự động kiểm tra thanh toán mỗi ${intervalSeconds}s.`;
+    if (el) el.textContent = `Đang tự động kiểm tra thanh toán mỗi ${interval / 1000}s.`;
   }
 
   gPayPollTimer = setTimeout(async () => {
-    if (document.hidden || gActivePollingOrderId !== orderId) return;
+    if (document.hidden || gPaymentPollingStopped || gActivePollingOrderId !== orderId) return;
     gActivePollAttempts++;
     const finished = await checkPaymentStatus(orderId);
-    if (!finished && gActivePollingOrderId === orderId && !document.hidden) {
+    if (!finished && !gPaymentPollingStopped && gActivePollingOrderId === orderId && !document.hidden) {
       scheduleNextPaymentPoll(orderId);
     }
   }, interval);
 }
 
 async function checkPaymentStatus(orderId) {
-  if (document.hidden || gPaymentCheckInFlight) return false;
+  if (document.hidden || gPaymentPollingStopped || gPaymentCheckInFlight) return false;
   gPaymentCheckInFlight = true;
   try {
     const isCartBatch = Boolean(
@@ -2951,8 +2981,7 @@ async function checkPaymentStatus(orderId) {
       : `/api/payment/check/${orderId}`;
     const res = await fetch(statusEndpoint);
     if (res.status === 404) {
-      clearPaymentPolling();
-      gActivePollingOrderId = null;
+      stopPaymentPolling();
       clearPendingOrder();
       try {
         localStorage.removeItem("dthPaidOrder");
@@ -2969,8 +2998,7 @@ async function checkPaymentStatus(orderId) {
 
     const data = await res.json();
     if (!data.success && (data.msg?.includes("không tìm thấy") || data.msg?.includes("not found"))) {
-      clearPaymentPolling();
-      gActivePollingOrderId = null;
+      stopPaymentPolling();
       clearPendingOrder();
       return true;
     }
@@ -3000,9 +3028,7 @@ async function checkPaymentStatus(orderId) {
         if (localStorage.getItem(`dth_notify_${orderId}`) === "1" && "Notification" in window && Notification.permission === "granted") {
           try { new Notification("DTH Services", { body: `Đơn #${orderId} đã ${status === "COMPLETED" ? "hoàn thành" : "thanh toán thành công"}!` }); } catch (_) {}
         }
-        clearPaymentPolling();
         clearPendingOrder();
-        gActivePollingOrderId = null;
         const paidOrder = data.order
           ? { ...(gCurrentOrder || {}), ...data.order }
           : {
@@ -3014,11 +3040,21 @@ async function checkPaymentStatus(orderId) {
               gift_urls: data.gift_urls || []
             };
         handlePaymentSuccess(paidOrder);
+        stopPaymentPolling();
+        return true;
+      }
+      if (status === "FAILED") {
+        stopPaymentPolling();
+        clearPendingOrder();
+        if (window.paymentCountdown) { clearInterval(window.paymentCountdown); window.paymentCountdown = null; }
+        if (gCountdownTimer) { clearInterval(gCountdownTimer); gCountdownTimer = null; }
+        const display = document.getElementById("payModalCountdown");
+        if (display) display.textContent = "THẤT BẠI";
+        showToast(`Đơn hàng #${orderId} thanh toán thất bại hoặc đã bị hủy giao dịch. Vui lòng kiểm tra lại.`, "error");
         return true;
       }
       if (status === "EXPIRED" || status === "CANCELLED") {
-        clearPaymentPolling();
-        gActivePollingOrderId = null;
+        stopPaymentPolling();
         clearPendingOrder();
         if (window.paymentCountdown) { clearInterval(window.paymentCountdown); window.paymentCountdown = null; }
         if (gCountdownTimer) { clearInterval(gCountdownTimer); gCountdownTimer = null; }
@@ -3039,11 +3075,14 @@ async function checkPaymentStatus(orderId) {
 const hasShownSuccessModal = {};
 function startPaymentPolling(orderId) {
   clearPaymentPolling();
+  bindPaymentVisibilityListener();
+  gPaymentPollingStopped = false;
+  gLastPayPollInterval = 0;
   gActivePollingOrderId = orderId;
   gActivePollAttempts = 0;
   gPaymentPollingStartedAt = Date.now();
   checkPaymentStatus(orderId).then(finished => {
-    if (!finished && gActivePollingOrderId === orderId && !document.hidden) {
+    if (!finished && !gPaymentPollingStopped && gActivePollingOrderId === orderId && !document.hidden) {
       scheduleNextPaymentPoll(orderId);
     }
   });
@@ -3054,7 +3093,7 @@ function handlePaymentSuccess(order) {
   order = { ...(gCurrentOrder || {}), ...order };
   gCurrentOrder = order;
   clearPendingOrder();
-  if (gPayPollTimer) { clearInterval(gPayPollTimer); gPayPollTimer = null; }
+  stopPaymentPolling();
   if (window.paymentCountdown) { clearInterval(window.paymentCountdown); window.paymentCountdown = null; }
   if (gCountdownTimer) { clearInterval(gCountdownTimer); gCountdownTimer = null; }
 
@@ -3278,31 +3317,65 @@ function handlePaymentSuccess(order) {
 // ==========================================
 // 6. LIVE TICKER (SOCIAL PROOF)
 // ==========================================
-function initLiveTicker() {
-  fetchRecentTicker();
-  // Ticker giãn nhịp: 60s → 120s → 180s, dừng hẳn khi tab ẩn, chạy lại khi tab hiển thị trở lại
-  let tickerTicks = 0;
-  let tickerTimer = null;
-  const scheduleTicker = () => {
-    const delay = tickerTicks <= 10 ? 60000 : (tickerTicks <= 20 ? 120000 : 180000);
-    tickerTimer = setTimeout(() => {
-      if (!document.hidden) fetchRecentTicker();
-      tickerTicks++;
-      scheduleTicker();
-    }, delay);
-  };
-  scheduleTicker();
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      if (tickerTimer) clearTimeout(tickerTimer);
-      tickerTicks = 0;
-      fetchRecentTicker();
-      scheduleTicker();
-    } else if (tickerTimer) {
-      clearTimeout(tickerTimer);
-      tickerTimer = null;
+const TICKER_CACHE_ITEMS_KEY = "dth_recent_history_items";
+const TICKER_CACHE_TS_KEY = "dth_recent_history_ts";
+const TICKER_CACHE_TTL_MS = 60000;
+const TICKER_POLL_INTERVAL_MS = 120000;
+let gLiveTickerTimer = null;
+let gLiveTickerVisBound = false;
+
+function getCachedRecentTickerItems() {
+  try {
+    const ts = Number(sessionStorage.getItem(TICKER_CACHE_TS_KEY) || 0);
+    if (!Number.isFinite(ts) || ts <= 0 || (Date.now() - ts) >= TICKER_CACHE_TTL_MS) {
+      return null;
     }
-  });
+    const raw = sessionStorage.getItem(TICKER_CACHE_ITEMS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function initLiveTicker() {
+  const clearTickerTimer = () => {
+    if (gLiveTickerTimer) {
+      clearTimeout(gLiveTickerTimer);
+      gLiveTickerTimer = null;
+    }
+  };
+  const scheduleTicker = () => {
+    clearTickerTimer();
+    if (document.hidden) return;
+    gLiveTickerTimer = setTimeout(() => {
+      gLiveTickerTimer = null;
+      if (!document.hidden) {
+        fetchRecentTicker();
+        scheduleTicker();
+      }
+    }, TICKER_POLL_INTERVAL_MS);
+  };
+
+  if (!document.hidden) {
+    fetchRecentTicker();
+    scheduleTicker();
+  }
+
+  if (!gLiveTickerVisBound) {
+    gLiveTickerVisBound = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearTickerTimer();
+      } else {
+        if (!getCachedRecentTickerItems()) {
+          fetchRecentTicker();
+        }
+        scheduleTicker();
+      }
+    });
+  }
 }
 
 const MOCK_FALLBACK_TICKERS = [
@@ -3317,10 +3390,21 @@ const MOCK_FALLBACK_TICKERS = [
 ];
 
 function fetchRecentTicker() {
+  const cachedItems = getCachedRecentTickerItems();
+  if (cachedItems) {
+    const item = cachedItems[Math.floor(Math.random() * cachedItems.length)];
+    if (item) showLiveTickerToast(item.user, item.desc);
+    return;
+  }
+
   fetch("/api/public/recent-history")
     .then(r => r.json())
     .then(data => {
-      if (data.success && data.items && data.items.length > 0) {
+      if (data && data.success && Array.isArray(data.items) && data.items.length > 0) {
+        try {
+          sessionStorage.setItem(TICKER_CACHE_ITEMS_KEY, JSON.stringify(data.items));
+          sessionStorage.setItem(TICKER_CACHE_TS_KEY, String(Date.now()));
+        } catch (_) {}
         const item = data.items[Math.floor(Math.random() * data.items.length)];
         showLiveTickerToast(item.user, item.desc);
       } else {
@@ -4910,38 +4994,29 @@ function recheckPaymentOnForeground() {
   if (gPaymentEndTime > 0 && typeof renderPaymentCountdown === "function") {
     renderPaymentCountdown();
   }
+  if (gPaymentPollingStopped) return;
   const modal = document.getElementById("paymentModal");
   const isModalOpen = modal && modal.style.display !== "none";
   const pending = (typeof gCurrentOrder !== "undefined" && gCurrentOrder && gCurrentOrder.order_id)
     ? gCurrentOrder
     : (typeof getSavedPendingOrder === "function" ? getSavedPendingOrder() : null);
   if (pending && pending.order_id) {
+    if (hasShownSuccessModal[pending.order_id]) return;
     if (isModalOpen) {
       if (gActivePollingOrderId !== pending.order_id) {
         startPaymentPolling(pending.order_id);
-      } else {
-        clearPaymentPolling();
-        checkPaymentStatus(pending.order_id).then(finished => {
-          if (!finished && gActivePollingOrderId === pending.order_id && !document.hidden) {
-            scheduleNextPaymentPoll(pending.order_id);
-          }
-        });
       }
-    } else {
+    } else if (!gActivePollingOrderId) {
       checkPaymentStatus(pending.order_id);
     }
   }
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    clearPaymentPolling();
-  } else {
+bindPaymentVisibilityListener();
+window.addEventListener("focus", () => {
+  if (!document.hidden && !gActivePollingOrderId && !gPaymentPollingStopped) {
     recheckPaymentOnForeground();
   }
-});
-window.addEventListener("focus", () => {
-  recheckPaymentOnForeground();
 });
 
 

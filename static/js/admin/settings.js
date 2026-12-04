@@ -18,6 +18,17 @@
   let gCurrentTopupPartner = "autonhanh";
   let gReloadAllPromise = null;
   let gSettingsInited = false;
+  let isReloadingSettings = false;
+
+  function runWithReloadGuard(fn) {
+    const prev = isReloadingSettings;
+    isReloadingSettings = true;
+    try {
+      return fn();
+    } finally {
+      isReloadingSettings = prev;
+    }
+  }
 
   function setVal(id, val) {
     const el = document.getElementById(id);
@@ -101,19 +112,21 @@
 
   // ---------- 2. Services Toggle ----------
   function applyServicesToggleData(data) {
-    const se = (data && (data.services_enabled || data.flags))
-      ? (data.services_enabled || data.flags)
-      : (data || {});
-    const map = {
-      toggleServiceChungSuc: se.chungsuc !== false,
-      toggleServiceHotlike: se.hotlike !== false,
-      toggleServiceLocket: se.locket !== false,
-      toggleServiceMxh: se.mxh !== false,
-      toggleServicePremium: se.premium !== false,
-    };
-    Object.entries(map).forEach(([id, checked]) => {
-      const el = document.getElementById(id);
-      if (el) el.checked = checked;
+    runWithReloadGuard(() => {
+      const se = (data && (data.services_enabled || data.flags))
+        ? (data.services_enabled || data.flags)
+        : (data || {});
+      const map = {
+        toggleServiceChungSuc: se.chungsuc !== false,
+        toggleServiceHotlike: se.hotlike !== false,
+        toggleServiceLocket: se.locket !== false,
+        toggleServiceMxh: se.mxh !== false,
+        toggleServicePremium: se.premium !== false,
+      };
+      Object.entries(map).forEach(([id, checked]) => {
+        const el = document.getElementById(id);
+        if (el) el.checked = checked;
+      });
     });
   }
 
@@ -127,6 +140,7 @@
   }
 
   async function saveServicesToggle() {
+    if (isReloadingSettings) return;
     const payload = {
       chungsuc: document.getElementById("toggleServiceChungSuc")?.checked !== false,
       hotlike: document.getElementById("toggleServiceHotlike")?.checked !== false,
@@ -243,10 +257,12 @@
   }
 
   function applyVipTiersData(data) {
-    const d = data || {};
-    gVipEnabled = d.vip_enabled !== false;
-    gVipTiers = Array.isArray(d.vip_tiers) ? d.vip_tiers : [];
-    renderVipTiersTable();
+    runWithReloadGuard(() => {
+      const d = data || {};
+      gVipEnabled = d.vip_enabled !== false;
+      gVipTiers = Array.isArray(d.vip_tiers) ? d.vip_tiers : [];
+      renderVipTiersTable();
+    });
   }
 
   async function loadVipTiers(preloadedData) {
@@ -1046,8 +1062,9 @@
   function reloadAll() {
     if (gReloadAllPromise) return gReloadAllPromise;
     gReloadAllPromise = (async () => {
+      isReloadingSettings = true;
       try {
-        const boot = await C.adminFetch("/api/admin/bootstrap");
+        const boot = await C.adminFetch("/api/admin/settings-bundle");
         if (boot && typeof boot === "object") {
           const fallbacks = [];
 
@@ -1103,6 +1120,7 @@
         loadTelegramWebhookStatus(),
       ]);
     })().finally(() => {
+      isReloadingSettings = false;
       gReloadAllPromise = null;
     });
     return gReloadAllPromise;
@@ -1145,6 +1163,7 @@
     });
 
     document.getElementById("topupPartnerSelect")?.addEventListener("change", (e) => {
+      if (isReloadingSettings) return;
       readCurrentTopupFieldsIntoState();
       fillPartnerTopupFields(e.target.value);
     });
@@ -1158,7 +1177,10 @@
 
     document.getElementById("btnSaveServicesToggle")?.addEventListener("click", saveServicesToggle);
     ["toggleServiceChungSuc", "toggleServiceHotlike", "toggleServiceLocket", "toggleServiceMxh", "toggleServicePremium"].forEach((id) => {
-      document.getElementById(id)?.addEventListener("change", saveServicesToggle);
+      document.getElementById(id)?.addEventListener("change", () => {
+        if (isReloadingSettings) return;
+        saveServicesToggle();
+      });
     });
 
     document.getElementById("btnAddVipTierRow")?.addEventListener("click", () => {
@@ -1185,6 +1207,7 @@
     });
 
     document.getElementById("vipEnabledToggle")?.addEventListener("change", (e) => {
+      if (isReloadingSettings) return;
       gVipEnabled = Boolean(e.target.checked);
       updateVipStatusBadge(gVipEnabled);
       syncVipDomToState();
@@ -1226,6 +1249,7 @@
     document.getElementById("popupTitleInput")?.addEventListener("input", syncLivePopupPreview);
     document.getElementById("popupContentInput")?.addEventListener("input", syncLivePopupPreview);
     document.getElementById("togglePopupAnnouncement")?.addEventListener("change", (e) => {
+      if (isReloadingSettings) return;
       const isChecked = Boolean(e.target.checked);
       const pActiveEl = document.getElementById("popup-active");
       if (pActiveEl) pActiveEl.checked = isChecked;

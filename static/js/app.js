@@ -340,15 +340,17 @@ function isCommentService(s) {
 // BULLETPROOF TAB SWITCHER & DEEP LINKING
 // ==========================================
 function normalizeTabKey(tabId) {
-  if (!tabId || typeof tabId !== "string") return "chungsuc";
+  if (!tabId || typeof tabId !== "string") return "hotlike";
   let key = tabId.trim().toLowerCase();
   key = key.replace(/^#+/, "");
   key = key.replace(/^panel-/, "").replace(/^tab-/, "").replace(/^mobile-tab-/, "");
   key = key.replace(/-panel$/, "").replace(/-tab$/, "");
+  if (key === "hl" || key === "tanghot" || key === "tang-hot" || key === "followhot" || key === "hot") key = "hotlike";
   if (key === "cs" || key === "lienquan" || key === "chung-suc") key = "chungsuc";
   if (key === "locketgold" || key === "gold") key = "locket";
   if (key === "social" || key === "mangxahoi") key = "mxh";
   if (key === "market" || key === "chopremium") key = "premium";
+  if (key === "bxh" || key === "leaderboard" || key === "topdaigia" || key === "top-dai-gia") key = "top";
   if (key === "freetools" || key === "tool") key = "tools";
   if (key === "donhang" || key === "order" || key === "orders" || key === "tracuu") key = "lookup";
   return key;
@@ -378,8 +380,12 @@ function switchTab(tabId) {
     }
     document.body.classList.toggle(
       "hotlike-tab-active",
-      targetPanel && targetPanel.id === "panel-chungsuc"
+      Boolean(targetPanel && targetPanel.id === "panel-hotlike")
     );
+
+    if (tabKey === "top" && typeof loadLeaderboardIfNeeded === "function") {
+      loadLeaderboardIfNeeded(false);
+    }
 
     panels.forEach(p => {
       const isTarget = (p === targetPanel);
@@ -503,36 +509,43 @@ function bootstrapApp() {
   try { checkAndShowAnnouncement(); } catch (e) { console.error("checkAndShowAnnouncement error:", e); }
   try { renderCartBadge(); } catch (e) { console.error("renderCartBadge error:", e); }
 
-  // 4. Kích hoạt đúng tab ban đầu dựa trên tham số URL hoặc trạng thái dịch vụ
+  // 4. Kích hoạt đúng tab ban đầu dựa trên tham số URL hoặc trạng thái dịch vụ (5 cờ độc lập)
   try {
     const params = new URLSearchParams(window.location.search);
     const rawReq = params.get("tab") || window.location.hash;
     const reqTab = rawReq ? normalizeTabKey(rawReq) : "";
-    const se = window.gServicesEnabled || { chungsuc: true, locket: true, mxh: true, premium: true };
-    const firstEnabledTab = se.chungsuc ? "chungsuc" : (se.locket ? "locket" : (se.mxh ? "mxh" : (se.premium ? "premium" : "lookup")));
+    const se = window.gServicesEnabled || { hotlike: true, chungsuc: true, locket: true, mxh: true, premium: true };
+    const enHotlike = se.hotlike !== false;
+    const enChungsuc = se.chungsuc !== false;
+    const enLocket = se.locket !== false;
+    const enMxh = se.mxh !== false;
+    const enPremium = se.premium !== false;
+    const firstEnabledTab = enHotlike
+      ? "hotlike"
+      : (enChungsuc ? "chungsuc" : (enLocket ? "locket" : (enMxh ? "mxh" : (enPremium ? "premium" : "lookup"))));
 
-    if (reqTab && ["chungsuc", "locket", "mxh", "premium", "lookup", "tools"].includes(reqTab)) {
-      if (reqTab === "chungsuc" && !se.chungsuc) {
+    const allowedTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "lookup", "tools"];
+    if (reqTab && allowedTabs.includes(reqTab)) {
+      if (reqTab === "hotlike" && !enHotlike) {
         switchTab(firstEnabledTab);
-      } else if (reqTab === "locket" && !se.locket) {
+      } else if (reqTab === "chungsuc" && !enChungsuc) {
         switchTab(firstEnabledTab);
-      } else if (reqTab === "mxh" && !se.mxh) {
+      } else if (reqTab === "locket" && !enLocket) {
         switchTab(firstEnabledTab);
-      } else if (reqTab === "premium" && !se.premium) {
+      } else if (reqTab === "mxh" && !enMxh) {
+        switchTab(firstEnabledTab);
+      } else if (reqTab === "premium" && !enPremium) {
         switchTab(firstEnabledTab);
       } else {
         switchTab(reqTab);
       }
     } else {
-      if (!se.chungsuc) {
-        switchTab(firstEnabledTab);
-      } else {
-        switchTab("chungsuc");
-      }
+      switchTab(firstEnabledTab);
     }
   } catch (e) {
     console.error("Initial tab resolution error:", e);
   }
+  try { initLeaderboardUi(); } catch (e) { console.error("initLeaderboardUi error:", e); }
 }
 
 if (document.readyState === "loading") {
@@ -759,15 +772,23 @@ function initChungSuc() {
   const codeInput = document.getElementById("csCodeInput");
   const btnPaste = document.getElementById("btnPasteCS");
   const btnSubmit = document.getElementById("btnSubmitCS");
+  const csZaloInput = document.getElementById("csZaloInput");
+  if (csZaloInput && !csZaloInput.value.trim()) {
+    try {
+      const savedZalo = localStorage.getItem("dth_last_zalo") || "";
+      if (savedZalo) csZaloInput.value = savedZalo;
+    } catch (e) {}
+  }
+  const hasCsPanel = Boolean(codeInput && btnSubmit);
   const hasHotlikePanel = Boolean(
-    document.getElementById("panel-chungsuc") ||
+    document.getElementById("panel-hotlike") ||
       document.getElementById("hotLikeMaintenanceNotice")
   );
-  if ((!codeInput || !btnSubmit) && !hasHotlikePanel) return;
+  if (!hasCsPanel && !hasHotlikePanel) return;
 
   const applyChungSucPackagesData = (data) => {
     if (!data || typeof data !== "object") return;
-    if (data.hotlike_service_status && data.hotlike_service_status.is_maintenance) {
+    if (hasHotlikePanel && data.hotlike_service_status && data.hotlike_service_status.is_maintenance) {
       const reason =
         data.hotlike_service_status.reason ||
         "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau.";
@@ -777,7 +798,7 @@ function initChungSuc() {
         populateMxhCatalogSelect("");
       }
     }
-    if (data.success && data.packages) {
+    if (hasCsPanel && data.success && data.packages) {
       gChungSucPackages = data.packages;
       renderCsPackages();
     }
@@ -2170,7 +2191,7 @@ async function performLookup() {
 async function enableOrderTracking() {
   const input = document.getElementById("lookupInput");
   const orderId = input.value.trim().toUpperCase();
-  if (!/^(CS|HL|LK|TT|PR)[A-Z0-9]{4,12}$/.test(orderId)) {
+  if (!/^(CART|CS|HL|LK|TT|PR)[A-Z0-9]{4,12}$/i.test(orderId)) {
     showToast("Vui lòng nhập chính xác mã đơn hàng để bật theo dõi.", "error");
     input.focus();
     return;
@@ -2199,7 +2220,7 @@ function restoreOrderTracking() {
   try {
     const saved = JSON.parse(localStorage.getItem("dthTrackedOrder") || "null");
     if (!saved || typeof saved.orderId !== "string") return;
-    if (!/^(CS|HL|LK|TT|PR)[A-Z0-9]{4,12}$/.test(saved.orderId)) return;
+    if (!/^(CART|CS|HL|LK|TT|PR)[A-Z0-9]{4,12}$/i.test(saved.orderId)) return;
 
     document.getElementById("lookupInput").value = saved.orderId;
     startOrderTracking(saved.orderId, saved.status || "");
@@ -2228,7 +2249,11 @@ async function fetchOrdersForTracking(orderId) {
   const data = await res.json();
   if (!res.ok) throw new Error(data.msg || "Lỗi tra cứu đơn hàng.");
   if (!data.success || !Array.isArray(data.orders)) return null;
-  return data.orders.find(order => String(order.order_id).toUpperCase() === orderId) || null;
+  const target = String(orderId || "").toUpperCase();
+  return data.orders.find(order => {
+    const oid = String(order.order_id || order.order_code || order.batch_code || "").toUpperCase();
+    return oid === target;
+  }) || null;
 }
 
 async function pollTrackedOrder() {
@@ -2315,8 +2340,102 @@ function renderLookupResults(orders) {
   const container = document.getElementById("lookupResultsContainer");
   container.innerHTML = "";
 
+  const esc = (v) => String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
   orders.forEach(o => {
     const card = document.createElement("div");
+    const isCartBatch = Boolean(
+      o.is_cart_batch ||
+      o.service_type === "cart" ||
+      (o.order_id && String(o.order_id).toUpperCase().startsWith("CART") && !String(o.order_id).includes("-"))
+    );
+
+    if (isCartBatch) {
+      card.className = "lookup-order-card lookup-batch-card";
+      const batchCode = String(o.batch_code || o.order_id || o.order_code || "").toUpperCase();
+      const st = String(o.status || "PENDING").toUpperCase();
+      const childItems = Array.isArray(o.items) ? o.items : (Array.isArray(o.orders) ? o.orders : []);
+      let statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
+      if (st === "COMPLETED") {
+        statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
+      } else if (st === "PROCESSING" || st === "PAID") {
+        statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
+      } else if (st === "EXPIRED") {
+        statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`;
+      } else if (st === "FAILED") {
+        statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-circle-exclamation"></i> Thất Bại</span>`;
+      }
+
+      const itemsHtml = childItems.map((it, idx) => {
+        const cSt = String(it.status || st || "PENDING").toUpperCase();
+        const cBadge = cSt === "COMPLETED"
+          ? `<span class="status-pill completed">Hoàn Thành</span>`
+          : (cSt === "PROCESSING" || cSt === "PAID")
+            ? `<span class="status-pill processing">Đang Xử Lý</span>`
+            : cSt === "EXPIRED"
+              ? `<span class="status-pill failed">Hết Hạn</span>`
+              : `<span class="status-pill pending">Chờ Thanh Toán</span>`;
+        const targetText = it.target || it.uid || it.username || it.link || it.code || "";
+        const itemPrice = it.amount_formatted || (it.amount != null ? Number(it.amount).toLocaleString("vi-VN") + "đ" : "");
+        return `
+          <div class="lookup-batch-item">
+            <div>
+              <div class="lookup-batch-item-title">${idx + 1}. ${esc(it.package_name || it.service_label || it.service_type || "Dịch vụ")}</div>
+              <div class="lookup-batch-item-meta">
+                <code>${esc(it.order_id || `${batchCode}-${idx + 1}`)}</code>
+                ${targetText ? ` • ${esc(targetText)}` : ""}
+                ${itemPrice ? ` • <strong class="text-gold">${esc(itemPrice)}</strong>` : ""}
+              </div>
+            </div>
+            <div>${cBadge}</div>
+          </div>
+        `;
+      }).join("");
+
+      const batchModalPayload = {
+        ...o,
+        order_id: batchCode,
+        order_code: batchCode,
+        batch_code: batchCode,
+        is_cart_batch: true,
+        items: childItems,
+        content: o.content || batchCode,
+        service_name: `Giỏ Hàng Gộp (${childItems.length || o.item_count || 0} món)`
+      };
+      const reopenQrBtnHtml = (st === "PENDING" && o.qr_url) ? `
+        <button type="button" class="btn-primary-gradient" style="padding: 9px 18px; font-size: 0.88rem; width: auto;" onclick="openPaymentModal(${JSON.stringify(batchModalPayload).replace(/"/g, '&quot;')})">
+          <i class="fa-solid fa-qrcode"></i> Mở Lại Mã VietQR Giỏ Hàng
+        </button>
+      ` : "";
+
+      const totalFormatted = o.amount_formatted || (o.amount != null ? Number(o.amount).toLocaleString("vi-VN") + "đ" : "0đ");
+      card.innerHTML = `
+        <div class="lookup-card-header">
+          <div>
+            <span class="lookup-batch-badge"><i class="fa-solid fa-box-open"></i> Giỏ Hàng Gộp</span>
+            <span class="lookup-oid">#${esc(batchCode)}</span>
+            ${o.created_time ? `<span class="lookup-date">• ${esc(o.created_time)}</span>` : ""}
+          </div>
+          ${statusHtml}
+        </div>
+        <div class="lookup-card-body">
+          <div class="lookup-row"><span>Loại đơn:</span> <strong>📦 Giỏ Hàng Gộp #${esc(batchCode)} (${childItems.length || o.item_count || 0} món)</strong></div>
+          <div class="lookup-row"><span>Tổng thanh toán:</span> <strong class="text-gold">${esc(totalFormatted)}</strong></div>
+          ${o.zalo ? `<div class="lookup-row"><span>Zalo:</span> <code>${esc(o.zalo)}</code></div>` : ""}
+          ${typeof buildVoucherReceiptBannerHtml === "function" ? buildVoucherReceiptBannerHtml(o) : ""}
+          ${itemsHtml ? `<div class="lookup-batch-items">${itemsHtml}</div>` : ""}
+        </div>
+        ${reopenQrBtnHtml ? `<div class="lookup-card-footer">${reopenQrBtnHtml}</div>` : ""}
+      `;
+      container.appendChild(card);
+      return;
+    }
+
     card.className = "lookup-order-card";
 
     let statusHtml = "";
@@ -3780,7 +3899,9 @@ function initPremium() {
     }
   } catch (e) {}
 
-  fetch("/api/premium/services?t=" + Date.now(), { cache: "no-store" })
+  if (usedCache) return;
+
+  fetch("/api/premium/services")
     .then(r => r.json())
     .then(data => applyPremiumData(data, true))
     .catch(err => {
@@ -4393,14 +4514,14 @@ function saveUserOrderLocal(order) {
   } catch (e) {}
 }
 
-// 7. URL Routing with #hash (#chungsuc, #locket, #mxh, #premium, #lookup, #tools)
+// 7. URL Routing with #hash (#hotlike, #chungsuc, #locket, #mxh, #premium, #top, #lookup, #tools)
 function initUrlRouting() {
+  const validTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "lookup", "tools"];
   try {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get("tab") || window.location.hash;
     if (tabParam) {
       const normalized = normalizeTabKey(tabParam);
-      const validTabs = ["chungsuc", "locket", "mxh", "premium", "lookup", "tools"];
       if (validTabs.includes(normalized)) {
         switchTab(normalized);
       }
@@ -4412,7 +4533,6 @@ function initUrlRouting() {
   window.addEventListener("hashchange", () => {
     try {
       const h = normalizeTabKey(window.location.hash);
-      const validTabs = ["chungsuc", "locket", "mxh", "premium", "lookup", "tools"];
       if (validTabs.includes(h)) switchTab(h);
     } catch (e) {}
   });
@@ -4421,7 +4541,6 @@ function initUrlRouting() {
     try {
       const p = new URLSearchParams(window.location.search);
       const t = normalizeTabKey(p.get("tab") || (e.state && e.state.tab) || window.location.hash);
-      const validTabs = ["chungsuc", "locket", "mxh", "premium", "lookup", "tools"];
       if (validTabs.includes(t)) switchTab(t);
     } catch (e) {}
   });
@@ -5723,6 +5842,23 @@ async function checkoutCartBatch() {
     if (!batchCode || !qrUrl) {
       throw new Error("Máy chủ chưa trả về mã VietQR cho giỏ hàng gộp.");
     }
+    const batchAmount = batchObj.amount ?? data.amount ?? 0;
+    const batchRecord = {
+      order_id: batchCode,
+      order_code: batchCode,
+      batch_code: batchCode,
+      is_cart_batch: true,
+      service_type: "cart",
+      package_name: `Giỏ Hàng Gộp (${items.length} món)`,
+      service_label: `Giỏ Hàng Gộp (${items.length} món)`,
+      amount: batchAmount,
+      amount_formatted: batchObj.amount_formatted || (Number(batchAmount).toLocaleString("vi-VN") + "đ"),
+      status: batchObj.status || data.status || "PENDING",
+      created_time: new Date().toLocaleString("vi-VN")
+    };
+    saveRecentOrder(batchRecord);
+    if (typeof saveUserOrderLocal === "function") saveUserOrderLocal(batchRecord);
+
     saveCartItems([]);
     closeCartModal();
     openPaymentModal({
@@ -5737,7 +5873,7 @@ async function checkoutCartBatch() {
       voucher_discount: batchObj.voucher_discount ?? data.voucher_discount ?? 0,
       voucher_initial_amount: batchObj.voucher_initial_amount ?? data.voucher_initial_amount ?? 0,
       voucher_remaining_after: batchObj.voucher_remaining_after ?? data.voucher_remaining_after ?? null,
-      amount: batchObj.amount ?? data.amount,
+      amount: batchAmount,
       content: batchObj.content || data.content || batchCode,
       service_name: `Thanh toán gộp (${items.length} món)`,
       expires_at: data.expires_at ?? batchObj.expires_at,
@@ -6159,7 +6295,10 @@ function handleVoucherPaidOrderSuccess(orderObj, data = {}, isCartBatch = false)
     service_name: obj.service_name || obj.package_name || data.service_name || (isCartBatch ? "Thanh toán gộp bằng Voucher" : "Đơn hàng 0đ (Voucher)")
   };
 
-  if (orderId) saveRecentOrder(normalizedOrder);
+  if (orderId) {
+    saveRecentOrder(normalizedOrder);
+    if (typeof saveUserOrderLocal === "function") saveUserOrderLocal(normalizedOrder);
+  }
 
   const modal = document.getElementById("paymentModal");
   if (modal && orderId && typeof handlePaymentSuccess === "function") {

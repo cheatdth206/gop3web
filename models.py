@@ -1226,10 +1226,15 @@ def build_public_lookup_item(order):
         }
         safe_hp = {k: v for k, v in hp.items() if str(k).lower() not in forbidden_hp}
 
+    oid_val = d.get("order_id") or ""
+    stype_val = d.get("service_type") or ""
+    uid_val = d.get("uid")
+    zalo_val = d.get("zalo") or ""
+
     is_gift_waiting_claim = False
     gift_claim_status = None
-    if is_gift_order(None, order):
-        gift_claim_status = sync_gift_status_from_order(None, order.order_id) or "READY"
+    if oid_val and is_gift_order(None, order):
+        gift_claim_status = sync_gift_status_from_order(None, oid_val) or "READY"
         if gift_claim_status in ("READY", "WAITING_PAYMENT"):
             is_gift_waiting_claim = True
 
@@ -1238,15 +1243,15 @@ def build_public_lookup_item(order):
         display_status_text = "Đã thanh toán — Chờ người nhận mở quà"
 
     # Đơn Tăng Hot chỉ giữ Mã Liên Quân (UID), không lặp Tài khoản/Email (target)
-    if str(order.service_type or "").lower() == "hotlike":
+    if str(stype_val).lower() == "hotlike":
         d["target"] = None
-        if not d.get("code") and order.uid:
-            d["code"] = order.uid
+        if not d.get("code") and uid_val:
+            d["code"] = uid_val
 
     d.update({
-        "order_code": order.order_id,
-        "service_label": service_labels.get(order.service_type, "Dịch Vụ Số"),
-        "target_masked": mask_sensitive_target(raw_target, is_phone=(raw_target == (order.zalo or ""))),
+        "order_code": oid_val,
+        "service_label": service_labels.get(stype_val, "Dịch Vụ Số"),
+        "target_masked": mask_sensitive_target(raw_target, is_phone=(raw_target == zalo_val)),
         "status_text": display_status_text,
         "show_locket_vip_config": show_vip,
         "is_gift_waiting_claim": is_gift_waiting_claim,

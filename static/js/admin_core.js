@@ -22,6 +22,7 @@
   let gCmdSelectedIndex = 0;
   let gLastPendingCount = null;
   let gSidebarCountsPromise = null;
+  let gSidebarCountsData = null;
   let gSidebarCountsLastTs = 0;
   const SIDEBAR_COUNTS_THROTTLE_MS = 5000;
 
@@ -800,13 +801,14 @@
     if (gSidebarCountsPromise) {
       return gSidebarCountsPromise;
     }
-    if (!force && gSidebarCountsLastTs > 0 && (Date.now() - gSidebarCountsLastTs) < SIDEBAR_COUNTS_THROTTLE_MS) {
-      return;
+    if (!force && gSidebarCountsData && gSidebarCountsLastTs > 0 && (Date.now() - gSidebarCountsLastTs) < SIDEBAR_COUNTS_THROTTLE_MS) {
+      return gSidebarCountsData;
     }
 
     gSidebarCountsPromise = (async () => {
       try {
         const data = await adminFetch(`/api/admin/stats?t=${Date.now()}`);
+        gSidebarCountsData = data;
         const c = (data && data.counts) || {};
         const stCounts = (data && data.status_counts) || {};
         const setB = (id, val) => {
@@ -832,7 +834,11 @@
         if (pendingCountEl) pendingCountEl.textContent = String(pendingNum);
         if (pendingBadge) pendingBadge.classList.toggle("has-pending", pendingNum > 0);
         gSidebarCountsLastTs = Date.now();
-      } catch (_) {}
+        return data;
+      } catch (err) {
+        if (err && err.isAuthRedirect) throw err;
+        return gSidebarCountsData;
+      }
     })().finally(() => {
       gSidebarCountsPromise = null;
     });
@@ -1669,6 +1675,7 @@
     syncBulkBar,
     runBulkOrderAction,
     refreshSidebarCounts,
+    getSharedStats: refreshSidebarCounts,
     getActiveAdminPage,
   };
 

@@ -2336,6 +2336,74 @@ function runOrderLookup(orderId) {
   performLookup();
 }
 
+function buildLocketVipBoxHtml(o, customTitle = "") {
+  if (!o || o.show_locket_vip_config !== true) return "";
+  const cleanUser = (o.username || o.target || "").replace(/[^a-zA-Z0-9_.-]/g, "") || "VIP";
+  const moduleUrl = o.signed_module_url || o.module_link || "";
+  const shadowScheme = o.shadowrocket_install_url || (moduleUrl ? `shadowrocket://install?module=${encodeURIComponent(moduleUrl)}` : "#");
+  const dnsDownloadHref = o.signed_config_url || o.dns_link || `/download-config?u=${encodeURIComponent(cleanUser)}&order_id=${encodeURIComponent(o.order_id || "")}`;
+  const heading = customTitle || `CẤU HÌNH & MODULE SHADOWROCKET GIỮ GOLD VIP (iOS)${cleanUser !== "VIP" ? ` — @${cleanUser}` : ""}`;
+  return `
+    <div class="vip-gold-box" style="margin-top: 12px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+        <div style="font-weight: 800; font-size: 0.92rem; color: var(--text-tint-blue); display: flex; align-items: center; gap: 8px;">
+          <i class="fa-solid fa-crown text-blue"></i> ${heading}
+        </div>
+        <span style="font-size: 0.75rem; background: var(--bg-tint-emerald); color: var(--text-tint-emerald); border: 1px solid var(--border-tint-emerald); padding: 3px 10px; border-radius: 20px; font-weight: 700;">
+          <i class="fa-solid fa-circle-check"></i> ĐÃ KÍCH HOẠT
+        </span>
+      </div>
+      <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px; line-height: 1.5;">
+        Đơn hàng Locket Gold đã kích hoạt thành công! Cài đặt ngay Module Shadowrocket All-in-One độc quyền (dth.sgmodule) để mở khóa Gold vĩnh viễn, video dài 60s và khung Widget VIP:
+      </p>
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <a href="https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
+          <span style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+            <i class="fa-brands fa-instagram" style="font-size: 1.25rem; flex-shrink: 0;"></i>
+            <span>Nhắn "Tải shadowrocket" tới IG @dth206_. nhận ID Apple</span>
+          </span>
+          <i class="fa-solid fa-arrow-up-right-from-square" style="flex-shrink: 0;"></i>
+        </a>
+
+        <a href="${shadowScheme}" class="vip-dl-btn btn-vip-module" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #fff;">
+          <span style="display: flex; align-items: center; gap: 10px;">
+            <i class="fa-solid fa-bolt text-warning" style="font-size: 1.25rem;"></i>
+            <span>Cài Trực Tiếp Vào Shadowrocket (Module dth.sgmodule)</span>
+          </span>
+          <i class="fa-solid fa-arrow-up-right-from-square"></i>
+        </a>
+
+        <button type="button" class="vip-dl-btn btn-vip-copy" onclick="copyToClipboard('${moduleUrl}', 'Đã sao chép link module Shadowrocket!')" style="background: linear-gradient(135deg, #059669 0%, #047857 100%) !important; color: #ffffff !important; border: none !important; cursor: pointer; box-shadow: 0 4px 14px rgba(5, 150, 105, 0.35) !important;">
+          <span style="display: flex; align-items: center; gap: 10px; color: #ffffff !important;">
+            <i class="fa-regular fa-copy" style="font-size: 1.25rem; color: #ffffff !important;"></i>
+            <span style="color: #ffffff !important; font-weight: 700;">Sao Chép Link Module: <strong style="color: #a7f3d0 !important;">dth.sgmodule</strong></span>
+          </span>
+          <i class="fa-solid fa-clone" style="color: #a7f3d0 !important;"></i>
+        </button>
+
+        <a href="${dnsDownloadHref}" class="vip-dl-btn btn-vip-gold">
+          <span style="display: flex; align-items: center; gap: 10px;">
+            <i class="fa-brands fa-apple" style="font-size: 1.3rem;"></i>
+            <span>Tải File DNS Profile: LocketGold_${cleanUser}.mobileconfig</span>
+          </span>
+          <i class="fa-solid fa-arrow-down"></i>
+        </a>
+
+        <button type="button" class="btn-vip-video" onclick="openVideoGuideModal('${o.order_id || ''}', '${o.token || o.video_token || ''}')">
+          <i class="fa-solid fa-circle-play text-blue"></i> Xem Video Hướng Dẫn Cài Shadowrocket & DNS (30 Giây)
+        </button>
+
+        <div style="margin-top: 10px; text-align: center; padding: 10px 14px; background: var(--bg-tint-gold); border-radius: 8px; border: 1px dashed var(--border-tint-gold);">
+          <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" style="color: var(--text-tint-gold); font-weight: 700; text-decoration: none; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 6px;">
+            <i class="fa-solid fa-heart" style="color: #ff3366; animation: heartbeat 1.5s infinite; display: inline-block;"></i>
+            <span>💛 Nhấn vào đây để kết bạn Locket cùng chủ shop nha: <strong>locket.cam/dth206</strong></span>
+          </a>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderLookupResults(orders) {
   const container = document.getElementById("lookupResultsContainer");
   container.innerHTML = "";
@@ -2361,36 +2429,60 @@ function renderLookupResults(orders) {
       const st = String(o.status || "PENDING").toUpperCase();
       const childItems = Array.isArray(o.items) ? o.items : (Array.isArray(o.orders) ? o.orders : []);
       let statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
-      if (st === "COMPLETED") {
+      if (st === "COMPLETED" || st === "DONE") {
         statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
       } else if (st === "PROCESSING" || st === "PAID") {
         statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
       } else if (st === "EXPIRED") {
         statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`;
-      } else if (st === "FAILED") {
-        statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-circle-exclamation"></i> Thất Bại</span>`;
+      } else if (st === "FAILED" || st === "MANUAL_REVIEW") {
+        statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-circle-exclamation"></i> Cần Kiểm Tra / Lỗi</span>`;
       }
+
+      const renderedLocketVipUsers = new Set();
+      let batchLocketVipBoxesHtml = "";
 
       const itemsHtml = childItems.map((it, idx) => {
         const cSt = String(it.status || st || "PENDING").toUpperCase();
-        const cBadge = cSt === "COMPLETED"
+        const cBadge = (cSt === "COMPLETED" || cSt === "DONE")
           ? `<span class="status-pill completed">Hoàn Thành</span>`
           : (cSt === "PROCESSING" || cSt === "PAID")
             ? `<span class="status-pill processing">Đang Xử Lý</span>`
             : cSt === "EXPIRED"
               ? `<span class="status-pill failed">Hết Hạn</span>`
-              : `<span class="status-pill pending">Chờ Thanh Toán</span>`;
+              : (cSt === "FAILED" || cSt === "MANUAL_REVIEW")
+                ? `<span class="status-pill failed">Lỗi / Chờ Admin</span>`
+                : `<span class="status-pill pending">Chờ Thanh Toán</span>`;
         const targetText = it.target || it.uid || it.username || it.link || it.code || "";
-        const itemPrice = it.amount_formatted || (it.amount != null ? Number(it.amount).toLocaleString("vi-VN") + "đ" : "");
+        const realItemAmt = Number(it.item_amount || 0) || (Number(it.amount || 0) + Number(it.voucher_discount || 0));
+        const itemPrice = realItemAmt > 0
+          ? (it.item_amount_formatted || (realItemAmt.toLocaleString("vi-VN") + "đ"))
+          : (it.amount_formatted || (it.amount != null ? Number(it.amount).toLocaleString("vi-VN") + "đ" : ""));
+        const voucherSub = Number(it.voucher_discount || 0) > 0
+          ? ` <span style="font-size:0.74rem;color:var(--text-tint-emerald);font-weight:700;">(Voucher -${Number(it.voucher_discount).toLocaleString("vi-VN")}đ)</span>`
+          : "";
+        const errHtml = (cSt === "FAILED" || cSt === "MANUAL_REVIEW") && (it.error_msg || it.note)
+          ? `<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--bg-tint-rose);border:1px solid var(--border-tint-rose);color:var(--text-tint-rose);font-size:0.78rem;font-weight:600;"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(it.error_msg || it.note)}</div>`
+          : "";
+
+        if (it.show_locket_vip_config === true && (cSt === "COMPLETED" || cSt === "DONE" || cSt === "PAID" || cSt === "PROCESSING")) {
+          const uKey = String(it.username || it.target || it.order_id || idx).trim().toLowerCase();
+          if (!renderedLocketVipUsers.has(uKey)) {
+            renderedLocketVipUsers.add(uKey);
+            batchLocketVipBoxesHtml += buildLocketVipBoxHtml(it);
+          }
+        }
+
         return `
           <div class="lookup-batch-item">
-            <div>
+            <div style="flex:1;min-width:0;">
               <div class="lookup-batch-item-title">${idx + 1}. ${esc(it.package_name || it.service_label || it.service_type || "Dịch vụ")}</div>
               <div class="lookup-batch-item-meta">
                 <code>${esc(it.order_id || `${batchCode}-${idx + 1}`)}</code>
                 ${targetText ? ` • ${esc(targetText)}` : ""}
-                ${itemPrice ? ` • <strong class="text-gold">${esc(itemPrice)}</strong>` : ""}
+                ${itemPrice ? ` • <strong class="text-gold">${esc(itemPrice)}</strong>${voucherSub}` : ""}
               </div>
+              ${errHtml}
             </div>
             <div>${cBadge}</div>
           </div>
@@ -2429,6 +2521,7 @@ function renderLookupResults(orders) {
           ${o.zalo ? `<div class="lookup-row"><span>Zalo:</span> <code>${esc(o.zalo)}</code></div>` : ""}
           ${typeof buildVoucherReceiptBannerHtml === "function" ? buildVoucherReceiptBannerHtml(o) : ""}
           ${itemsHtml ? `<div class="lookup-batch-items">${itemsHtml}</div>` : ""}
+          ${batchLocketVipBoxesHtml}
         </div>
         ${reopenQrBtnHtml ? `<div class="lookup-card-footer">${reopenQrBtnHtml}</div>` : ""}
       `;
@@ -2523,72 +2616,7 @@ function renderLookupResults(orders) {
     }
 
     // VIP Download box: ONLY when backend explicitly confirms show_locket_vip_config === true
-    let vipDownloadHtml = "";
-    if (showLocketVip) {
-      const cleanUser = (o.username || "").replace(/[^a-zA-Z0-9_.-]/g, "") || "VIP";
-      const moduleUrl = o.signed_module_url || o.module_link || "";
-      const shadowScheme = o.shadowrocket_install_url || (moduleUrl ? `shadowrocket://install?module=${encodeURIComponent(moduleUrl)}` : "#");
-      const dnsDownloadHref = o.signed_config_url || o.dns_link || `/download-config?u=${encodeURIComponent(cleanUser)}&order_id=${encodeURIComponent(o.order_id)}`;
-      vipDownloadHtml = `
-        <div class="vip-gold-box">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
-            <div style="font-weight: 800; font-size: 0.95rem; color: var(--text-tint-blue); display: flex; align-items: center; gap: 8px;">
-              <i class="fa-solid fa-crown text-blue"></i> CẤU HÌNH & MODULE SHADOWROCKET GIỮ GOLD VIP (iOS)
-            </div>
-            <span style="font-size: 0.75rem; background: var(--bg-tint-emerald); color: var(--text-tint-emerald); border: 1px solid var(--border-tint-emerald); padding: 3px 10px; border-radius: 20px; font-weight: 700;">
-              <i class="fa-solid fa-circle-check"></i> ĐÃ KÍCH HOẠT
-            </span>
-          </div>
-          <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px; line-height: 1.5;">
-            Đơn hàng Locket Gold đã kích hoạt thành công! Cài đặt ngay Module Shadowrocket All-in-One độc quyền (dth.sgmodule) để mở khóa Gold vĩnh viễn, video dài 60s và khung Widget VIP:
-          </p>
-          <div style="display: flex; flex-direction: column; gap: 10px;">
-            <a href="https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
-              <span style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
-                <i class="fa-brands fa-instagram" style="font-size: 1.25rem; flex-shrink: 0;"></i>
-                <span>Nhắn "Tải shadowrocket" tới IG @dth206_. nhận ID Apple</span>
-              </span>
-              <i class="fa-solid fa-arrow-up-right-from-square" style="flex-shrink: 0;"></i>
-            </a>
-
-            <a href="${shadowScheme}" class="vip-dl-btn btn-vip-module" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #fff;">
-              <span style="display: flex; align-items: center; gap: 10px;">
-                <i class="fa-solid fa-bolt text-warning" style="font-size: 1.25rem;"></i>
-                <span>Cài Trực Tiếp Vào Shadowrocket (Module dth.sgmodule)</span>
-              </span>
-              <i class="fa-solid fa-arrow-up-right-from-square"></i>
-            </a>
-
-            <button type="button" class="vip-dl-btn btn-vip-copy" onclick="copyToClipboard('${moduleUrl}', 'Đã sao chép link module Shadowrocket!')" style="background: linear-gradient(135deg, #059669 0%, #047857 100%) !important; color: #ffffff !important; border: none !important; cursor: pointer; box-shadow: 0 4px 14px rgba(5, 150, 105, 0.35) !important;">
-              <span style="display: flex; align-items: center; gap: 10px; color: #ffffff !important;">
-                <i class="fa-regular fa-copy" style="font-size: 1.25rem; color: #ffffff !important;"></i>
-                <span style="color: #ffffff !important; font-weight: 700;">Sao Chép Link Module: <strong style="color: #a7f3d0 !important;">dth.sgmodule</strong></span>
-              </span>
-              <i class="fa-solid fa-clone" style="color: #a7f3d0 !important;"></i>
-            </button>
-
-            <a href="${dnsDownloadHref}" class="vip-dl-btn btn-vip-gold">
-              <span style="display: flex; align-items: center; gap: 10px;">
-                <i class="fa-brands fa-apple" style="font-size: 1.3rem;"></i>
-                <span>Tải File DNS Profile: LocketGold_${cleanUser}.mobileconfig</span>
-              </span>
-              <i class="fa-solid fa-arrow-down"></i>
-            </a>
-
-            <button type="button" class="btn-vip-video" onclick="openVideoGuideModal('${o.order_id}', '${o.token || o.video_token || ''}')">
-              <i class="fa-solid fa-circle-play text-blue"></i> Xem Video Hướng Dẫn Cài Shadowrocket & DNS (30 Giây)
-            </button>
-
-            <div style="margin-top: 10px; text-align: center; padding: 10px 14px; background: var(--bg-tint-gold); border-radius: 8px; border: 1px dashed var(--border-tint-gold);">
-              <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" style="color: var(--text-tint-gold); font-weight: 700; text-decoration: none; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 6px;">
-                <i class="fa-solid fa-heart" style="color: #ff3366; animation: heartbeat 1.5s infinite; display: inline-block;"></i>
-                <span>💛 Nhấn vào đây để kết bạn Locket cùng chủ shop nha: <strong>locket.cam/dth206</strong></span>
-              </a>
-            </div>
-          </div>
-        </div>
-      `;
-    }
+    const vipDownloadHtml = showLocketVip ? buildLocketVipBoxHtml(o) : "";
 
     // Progress Bar & Counter (Đã tăng / Còn lại / Gốc / Hiện tại)
     let progressHtml = "";
@@ -5589,6 +5617,13 @@ function addToCart(type) {
     const pkgType = gLocketSelectedPkg || "with_dns";
     const pkgName = activeCard?.dataset.name || (pkgType === "with_dns" ? "Giữ Gold (Vĩnh Viễn)" : "Không Giữ Gold");
     const pkgPrice = Number(activeCard?.dataset.price || (pkgType === "with_dns" ? 30000 : 10000));
+    const hasDuplicateLocket = !isGift && items.some(it =>
+      it &&
+      it.service_type === "locket" &&
+      !it.is_gift &&
+      String(it.username || it.target || "").trim().toLowerCase() === cleanUser.toLowerCase() &&
+      String(it.package_type || "with_dns").trim().toLowerCase() === pkgType.toLowerCase()
+    );
     newItem = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       service_type: "locket",
@@ -5602,7 +5637,8 @@ function addToCart(type) {
       amount: Number.isFinite(pkgPrice) ? pkgPrice : 30000,
       is_gift: isGift,
       sender_name: senderName,
-      wish_message: wishMessage
+      wish_message: wishMessage,
+      _dupLocketWarn: hasDuplicateLocket
     };
   } else if (type === "mxh") {
     if (!gMxhSelectedService) {
@@ -5654,13 +5690,19 @@ function addToCart(type) {
   }
 
   if (!newItem) return;
+  const dupLocketWarn = Boolean(newItem._dupLocketWarn);
+  delete newItem._dupLocketWarn;
   items.push(newItem);
   saveCartItems(items);
   if (typeof renderCartBadge === "function") renderCartBadge();
   if (window.gAppliedVouchers?.cart && typeof renderCartModalBody === "function") {
     renderCartModalBody();
   }
-  showToast(`Đã thêm "${newItem.title}" vào giỏ hàng (${items.length}/${DTH_CART_MAX_ITEMS}).`, "success");
+  if (dupLocketWarn) {
+    showToast(`Lưu ý: Tài khoản @${newItem.username} đã có gói "${newItem.title}" giống hệt trong giỏ hàng. Hãy mở Giỏ hàng kiểm tra để tránh mua trùng nhé!`, "warning");
+  } else {
+    showToast(`Đã thêm "${newItem.title}" vào giỏ hàng (${items.length}/${DTH_CART_MAX_ITEMS}).`, "success");
+  }
 }
 
 function removeCartItem(idx) {
@@ -5720,6 +5762,27 @@ function renderCartModalBody() {
 
   let total = 0;
   listEl.innerHTML = "";
+
+  // Cảnh báo nhẹ nếu trong giỏ có 2 gói Locket giống hệt nhau cho cùng 1 tài khoản
+  const locketSeen = new Set();
+  const dupLocketUsers = new Set();
+  items.forEach(it => {
+    if (it && it.service_type === "locket" && !it.is_gift) {
+      const u = String(it.username || it.target || "").trim().toLowerCase();
+      const pk = String(it.package_type || "with_dns").trim().toLowerCase();
+      if (u) {
+        const key = `${u}::${pk}`;
+        if (locketSeen.has(key)) dupLocketUsers.add(u);
+        locketSeen.add(key);
+      }
+    }
+  });
+  if (dupLocketUsers.size > 0) {
+    const warn = document.createElement("div");
+    warn.style.cssText = "margin-bottom:10px;padding:9px 12px;border-radius:10px;background:var(--bg-tint-gold);border:1px solid var(--border-tint-gold);color:var(--text-tint-gold);font-size:0.8rem;font-weight:700;";
+    warn.textContent = `⚠️ Lưu ý: Giỏ hàng đang có gói Locket trùng lặp cho tài khoản @${Array.from(dupLocketUsers).join(", @")}. Bạn có thể bấm Xóa nếu thêm nhầm!`;
+    listEl.appendChild(warn);
+  }
   items.forEach((item, idx) => {
     const amt = Number(item.amount) || 0;
     total += amt;

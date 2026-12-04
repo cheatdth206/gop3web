@@ -78,9 +78,12 @@
     return match ? match[1] : "";
   }
 
-  async function loadStats() {
+  async function loadStats(options = {}) {
     try {
-      const data = await C.adminFetch("/api/admin/stats");
+      const data = typeof C.getSharedStats === "function"
+        ? await C.getSharedStats(options)
+        : await C.refreshSidebarCounts(options);
+      if (!data || typeof data !== "object") return;
       const counts = data.counts || {};
       const statusCounts = data.status_counts || {};
       const revByType = data.rev_by_type || {};

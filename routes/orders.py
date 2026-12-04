@@ -771,18 +771,25 @@ def create_order():
                 models.mark_gift_ready_by_order(None, db_order.order_id)
             except Exception:
                 pass
-        elif service_type in ("chungsuc", "hotlike"):
+        else:
             try:
-                from services.partners import autonhanh_process_order
-                autonhanh_process_order(order_dict)
-            except Exception:
-                pass
-        elif service_type == "mxh":
-            try:
-                from services.partners import tangtim_process_order
-                tangtim_process_order(order_dict)
-            except Exception:
-                pass
+                from services.fulfillment import fulfill_single_order
+                fulfill_single_order(
+                    db_order.order_id,
+                    force=False,
+                    resolve_uid_remote=(service_type == "locket"),
+                )
+            except Exception as exc_f:
+                print(f"[create_order voucher fulfillment error] {db_order.order_id}: {exc_f}")
+
+        db_ref = models.SessionLocal()
+        try:
+            refreshed = db_ref.get(models.Order, db_order.order_id)
+            if refreshed is not None:
+                db_order = refreshed
+                order_dict = refreshed.to_dict()
+        finally:
+            db_ref.close()
 
     # 10. Notify Admin Telegram
     notify_new_order(order_dict)
@@ -1171,20 +1178,50 @@ def lookup_orders():
                     b_holder = (cart_batch_row.account_name if cart_batch_row and cart_batch_row.account_name else pay_lu.get("account_name") or "")
 
                     if batch_children:
+                        # Auto-Rescue stuck paid/processing CARTxxxxxx batches synchronously with strict idempotency
+                        try:
+                            from services.fulfillment import rescue_stuck_batch_if_needed, compute_batch_aggregate_status
+                            if rescue_stuck_batch_if_needed(db, q_clean, resolve_uid_remote=True):
+                                batch_children = _query_batch_orders(db, q_clean) or batch_children
+                                if hasattr(models, "CartBatch"):
+                                    cart_batch_row = db.get(models.CartBatch, q_clean)
+                        except Exception as ex_rescue:
+                            print(f"[lookup_orders batch auto-rescue warning] {q_clean}: {ex_rescue}")
+
+                        # Live sync external running orders (Hotlike/ChungSức/MXH) that already have partner_order_id
+                        synced_any_child = False
+                        for ch in batch_children:
+                            ch_st = str(ch.status or "").upper()
+                            if ch_st in ("PAID", "PROCESSING") and ch.partner_order_id:
+                                try:
+                                    if ch.service_type in ("hotlike", "chungsuc") or ch.order_id.startswith(("HL", "CS")):
+                                        from services.partners import sync_autonhanh_order_live
+                                        sync_autonhanh_order_live(ch, db=db, force=False)
+                                        synced_any_child = True
+                                    elif ch.service_type == "mxh" or ch.order_id.startswith("TT"):
+                                        from services.partners import sync_smm_order_live
+                                        sync_smm_order_live(ch, db=db, force=False)
+                                        synced_any_child = True
+                                except Exception:
+                                    pass
+                        if synced_any_child:
+                            db.commit()
+                            try:
+                                from services.fulfillment import sync_cart_batch_status
+                                sync_cart_batch_status(db, q_clean)
+                            except Exception:
+                                pass
+                            batch_children = _query_batch_orders(db, q_clean) or batch_children
+
                         formatted_b = _format_batch_response(
-                            batch_children, q_clean, b_name, b_acc, b_holder, reused=False, db=db
+                            batch_children, q_clean, b_name, b_acc, b_holder, reused=False, db=db, client_ip=client_ip
                         )
-                        statuses = [str(c.status or "PENDING").upper() for c in batch_children]
-                        if all(s == "COMPLETED" for s in statuses):
-                            agg_st = "COMPLETED"
-                        elif any(s in ("PAID", "PROCESSING", "COMPLETED") for s in statuses):
-                            agg_st = "PROCESSING" if any(s == "PROCESSING" for s in statuses) else "PAID"
-                        elif all(s == "EXPIRED" for s in statuses):
-                            agg_st = "EXPIRED"
-                        elif any(s == "FAILED" for s in statuses):
-                            agg_st = "FAILED"
-                        else:
-                            agg_st = "PENDING"
+                        try:
+                            from services.fulfillment import compute_batch_aggregate_status
+                            agg_st = compute_batch_aggregate_status(batch_children)
+                        except Exception:
+                            statuses = [str(c.status or "PENDING").upper() for c in batch_children]
+                            agg_st = "COMPLETED" if all(s == "COMPLETED" for s in statuses) else ("PENDING" if all(s == "PENDING" for s in statuses) else "PROCESSING")
                         v_code = batch_children[0].get_extra("voucher_code") or (cart_batch_row.voucher_code if cart_batch_row else None)
                         v_disc = int(batch_children[0].get_extra("batch_voucher_discount") or (cart_batch_row.voucher_discount if cart_batch_row else 0) or 0)
                         v_init = int(batch_children[0].get_extra("voucher_initial_amount") or (cart_batch_row.voucher_initial_amount if cart_batch_row else 0) or 0)
@@ -1264,8 +1301,22 @@ def lookup_orders():
                 "msg": "Không tìm thấy đơn hàng nào khớp. Hãy kiểm tra lại mã đơn, UID, link hoặc số Zalo."
             })
 
-        # Realtime sync SMM & AutoNhanh (FOLLOWHOT/CHUNGSUC) orders from partner web mẹ
-        for o in matched:
+        # Auto-Rescue stuck paid single orders (idempotent) + realtime sync SMM & AutoNhanh
+        matched_ids = [o.order_id for o in matched[:15]]
+        rescued_any = False
+        try:
+            from services.fulfillment import rescue_stuck_order_if_needed
+            for oid_r in matched_ids[:10]:
+                o_ref = db.get(models.Order, oid_r)
+                if o_ref and rescue_stuck_order_if_needed(db, o_ref, resolve_uid_remote=is_exact_order_id):
+                    rescued_any = True
+        except Exception as ex_res_single:
+            print(f"[lookup single auto-rescue warning] {ex_res_single}")
+
+        if rescued_any:
+            matched = [o for o in (db.get(models.Order, oid_r) for oid_r in matched_ids) if o is not None]
+
+        for o in matched[:10]:
             if o.service_type in ("hotlike", "chungsuc") or o.order_id.startswith(("HL", "CS")):
                 if o.partner_order_id and o.status in ("PAID", "PROCESSING"):
                     try:
@@ -1273,13 +1324,15 @@ def lookup_orders():
                         sync_autonhanh_order_live(o, db=db, force=False)
                     except Exception as ex_sync:
                         print(f"[lookup hotlike sync error] {ex_sync}")
-            elif o.service_type == "mxh" or o.order_id.startswith("TT") or o.status in ("PROCESSING", "PAID"):
+            elif (o.service_type == "mxh" or o.order_id.startswith("TT")) and o.status in ("PROCESSING", "PAID") and o.partner_order_id:
                 try:
                     from services.partners import sync_smm_order_live
                     sync_smm_order_live(o, db=db, force=True)
                 except Exception as ex_sync:
                     print(f"[lookup sync error] {ex_sync}")
         db.commit()
+        # Keep session open and serialize every ORM row cleanly into plain dicts before db.close()
+        matched = [o for o in (db.get(models.Order, oid_r) for oid_r in matched_ids[:10]) if o is not None]
 
         if is_exact_phone:
             # Tra cứu bằng SĐT Zalo chỉ xem danh sách tóm tắt (che một phần thông tin nhạy cảm & ẩn mã đơn đầy đủ)
@@ -2746,7 +2799,7 @@ def _query_batch_orders(db, batch_code: str):
     return q.order_by(models.Order.order_id.asc()).all()
 
 
-def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name, vip_info=None, reused=False, db=None):
+def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name, vip_info=None, reused=False, db=None, client_ip=None):
     first = batch_orders[0] if batch_orders else None
     total_amount = sum(int(o.amount or 0) for o in batch_orders)
     qr_url = first.qr_url if first else ""
@@ -2757,9 +2810,19 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
     server_ms = models.now_utc_ms()
     exp_ms = min(models.to_unix_ms(exp_dt, assume_vn_if_naive=True), server_ms + 900_000)
 
+    resolved_ip = client_ip
+    if not resolved_ip:
+        try:
+            resolved_ip = get_client_ip()
+        except Exception:
+            resolved_ip = "127.0.0.1"
+
     serialized_orders = []
     for o in batch_orders:
-        od = o.sanitize_for_client(exact_match=True, token_match=True)
+        if str(o.status or "").upper() in ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"):
+            od = enrich_order_with_signed_links(o, resolved_ip, db=db)
+        else:
+            od = o.sanitize_for_client(exact_match=True, token_match=True)
         od["batch_code"] = batch_code
         od["expires_at_ms"] = exp_ms
         od["server_time_ms"] = server_ms
@@ -2833,6 +2896,9 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
         vip_pct = int(vip_info.get("discount_pct", 0))
 
         calculated_items = [calculate_cart_item_server(cfg, it, vip_pct=vip_pct) for it in items]
+        for c in calculated_items:
+            c["item_amount"] = int(c["amount"] or 0)
+            c["voucher_discount"] = 0
         total_amount = sum(int(c["amount"]) for c in calculated_items)
         batch_code = f"CART{secrets.token_hex(3).upper()}"
         created_dt = now_gmt7()
@@ -2886,10 +2952,21 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             order_id = f"{batch_code}-{idx}"
             extra_fields = c.get("extra_fields") or {}
             is_item_gift = bool(extra_fields.get("is_gift"))
+            true_item_amt = int(c.get("item_amount") or c["amount"] or 0)
+            is_locket_keep_gold = (
+                c["service_type"] == "locket"
+                and not is_item_gift
+                and str(c.get("package_type") or c.get("package_id") or "").strip().lower() != "no_dns"
+            )
             extra_obj = {
                 "ip": client_ip,
                 "vip": vip_info,
                 "batch_code": batch_code,
+                "item_amount": true_item_amt,
+                "item_amount_formatted": format_currency_vnd(true_item_amt),
+                "pkg_type": c.get("package_type") or c.get("package_id"),
+                "service_id": c.get("package_id"),
+                "show_locket_vip_config": bool(is_locket_keep_gold),
                 **extra_fields,
             }
             if vres:
@@ -2903,7 +2980,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
 
             item_status = "PAID" if paid_by_voucher else "PENDING"
             item_partner_status = (
-                ("GIFT_READY" if is_item_gift else ("SUCCESS" if c["service_type"] == "locket" else "WAITING"))
+                ("GIFT_READY" if is_item_gift else "WAITING")
                 if paid_by_voucher
                 else "WAITING"
             )
@@ -3020,28 +3097,17 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             raise
 
         if paid_by_voucher:
-            for o in created_orders:
-                if _is_gift_pending_order_obj(o, db):
-                    try:
-                        models.mark_gift_ready_by_order(db, o.order_id)
-                    except Exception:
-                        pass
-                elif o.service_type in ("chungsuc", "hotlike") or str(o.order_id).startswith(("CS", "HL")):
-                    try:
-                        from services.partners import autonhanh_process_order
-                        autonhanh_process_order(o.to_dict())
-                    except Exception:
-                        pass
-                elif o.service_type == "mxh" or str(o.order_id).startswith("TT"):
-                    try:
-                        from services.partners import tangtim_process_order
-                        tangtim_process_order(o.to_dict())
-                    except Exception:
-                        pass
+            try:
+                from services.fulfillment import fulfill_cart_batch
+                fulfill_cart_batch(
+                    batch_code,
+                    force=False,
+                    resolve_uid_remote=True,
+                )
+            except Exception as exc_bf:
+                print(f"[create_cart_batch_orders voucher fulfillment error] {batch_code}: {exc_bf}")
+            db.expire_all()
             created_orders = _query_batch_orders(db, batch_code) or created_orders
-
-        for o in created_orders:
-            db.refresh(o)
 
         batch_resp = _format_batch_response(
             created_orders,
@@ -3052,6 +3118,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             vip_info=vip_info,
             reused=False,
             db=db,
+            client_ip=client_ip,
         )
         if vres:
             batch_resp["voucher_code"] = vres["code"]
@@ -3059,8 +3126,9 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             batch_resp["voucher_initial_amount"] = int(vres.get("initial_amount") or 0)
             batch_resp["voucher_remaining_after"] = int(vres.get("remaining_after", vres.get("remaining_amount", 0)))
             if paid_by_voucher:
+                from services.fulfillment import compute_batch_aggregate_status
                 batch_resp["paid_by_voucher"] = True
-                batch_resp["status"] = "PAID"
+                batch_resp["status"] = compute_batch_aggregate_status(created_orders)
         return batch_resp
     finally:
         if own_session:
@@ -3192,43 +3260,19 @@ def get_cart_batch_status(batch_code):
             db.commit()
             batch_orders = _query_batch_orders(db, bcode)
 
-        for o in batch_orders:
-            if o.status in ("PAID", "PROCESSING", "COMPLETED"):
-                models.mark_gift_ready_by_order(db, o.order_id)
-                if _is_gift_pending_order_obj(o, db):
-                    if str(o.partner_status or "").upper() != "GIFT_READY":
-                        o.partner_status = "GIFT_READY"
-                        db.commit()
-                    continue
-            if o.status == "PAID" and not _is_gift_pending_order_obj(o, db):
-                pstat = str(o.partner_status or "").upper()
-                if (o.service_type in ("chungsuc", "hotlike") or o.order_id.startswith(("CS", "HL"))) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "GIFT_READY"):
-                    try:
-                        from services.partners import autonhanh_process_order
-                        autonhanh_process_order(o.to_dict())
-                    except Exception:
-                        pass
-                elif (o.service_type == "mxh" or o.order_id.startswith("TT")) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "GIFT_READY"):
-                    try:
-                        from services.partners import tangtim_process_order
-                        tangtim_process_order(o.to_dict())
-                    except Exception:
-                        pass
-        batch_orders = _query_batch_orders(db, bcode)
+        # Auto-Rescue stuck paid/processing children synchronously (idempotent)
+        try:
+            from services.fulfillment import rescue_stuck_batch_if_needed, compute_batch_aggregate_status
+            if rescue_stuck_batch_if_needed(db, bcode, resolve_uid_remote=True):
+                batch_orders = _query_batch_orders(db, bcode) or batch_orders
+        except Exception as ex_bs:
+            print(f"[get_cart_batch_status auto-rescue warning] {bcode}: {ex_bs}")
+            from services.fulfillment import compute_batch_aggregate_status
 
-        statuses = [str(o.status or "PENDING").upper() for o in batch_orders]
-        if all(st in ("PAID", "PROCESSING", "COMPLETED", "DONE") for st in statuses):
-            agg_status = "PAID"
-            is_paid = True
-        elif all(st == "EXPIRED" for st in statuses):
-            agg_status = "EXPIRED"
-            is_paid = False
-        elif any(st in ("PAID", "PROCESSING", "COMPLETED", "DONE") for st in statuses):
-            agg_status = "PAID"
-            is_paid = True
-        else:
-            agg_status = "PENDING"
-            is_paid = False
+        agg_status = compute_batch_aggregate_status(batch_orders)
+        is_paid = agg_status in ("PAID", "PROCESSING", "COMPLETED", "DONE") or any(
+            str(o.status or "").upper() in ("PAID", "PROCESSING", "COMPLETED", "DONE") for o in batch_orders
+        )
 
         final_srv_ms = int(time.time() * 1000)
         child_list = []

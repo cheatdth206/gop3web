@@ -88,41 +88,35 @@ def execute_unified_cron(force_bank=False):
         from services.partners import autonhanh_process_order, tangtim_process_order, LOCKET_SHADOW_MODULE_URL
         from utils import clean_locket_username
 
+        from services.fulfillment import fulfill_single_order, order_needs_rescue, sync_cart_batch_status
+
         eligible_orders = db.query(models.Order).filter(
             models.Order.status.in_(["PAID", "PROCESSING"])
         ).all()
 
-        def _is_gift_pending(ord_obj):
-            return models.is_gift_order(db, ord_obj)
-
+        touched_batches = set()
         for order in eligible_orders:
             models.mark_gift_ready_by_order(db, order.order_id)
-            if _is_gift_pending(order):
+            if models.is_gift_order(db, order):
                 if str(order.partner_status or "").upper() != "GIFT_READY":
                     order.partner_status = "GIFT_READY"
                     db.commit()
                 continue
-            oid = order.order_id
-            stype = str(order.service_type or "").strip().lower()
-            if (stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL"))) and not order.partner_order_id:
-                ok, _ = autonhanh_process_order(order.to_dict())
-                if ok:
-                    pushed.append(oid)
-            elif (stype == "mxh" or oid.startswith("TT")) and not order.partner_order_id:
-                ok, _ = tangtim_process_order(order.to_dict())
-                if ok:
-                    pushed.append(oid)
-            elif (stype == "locket" or oid.startswith("LK")) and order.status != "COMPLETED":
-                clean_u = clean_locket_username(order.username) or "VIP"
-                pkg_type = str(order.package_type or order.package_id or "").strip().lower()
-                order.status = "COMPLETED"
-                order.partner_status = "SUCCESS"
-                if pkg_type != "no_dns":
-                    order.dns_link = f"/download-config?u={clean_u}&order_id={oid}"
-                    order.module_link = LOCKET_SHADOW_MODULE_URL
-                order.completed_at = models.now_gmt7()
-                db.commit()
-                pushed.append(oid)
+            if order_needs_rescue(order, db=db):
+                f_res = fulfill_single_order(
+                    order.order_id,
+                    force=False,
+                    resolve_uid_remote=True,
+                    autonhanh_fn=autonhanh_process_order,
+                    tangtim_fn=tangtim_process_order,
+                )
+                if f_res.get("ok") and not f_res.get("skipped"):
+                    pushed.append(order.order_id)
+                bcode = getattr(order, "batch_code", None) or order.get_extra("batch_code")
+                if bcode:
+                    touched_batches.add(bcode)
+        for bcode in touched_batches:
+            sync_cart_batch_status(db, bcode)
 
         total = db.query(models.Order).count()
         completed = db.query(models.Order).filter_by(status="COMPLETED").count()

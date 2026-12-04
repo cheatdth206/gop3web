@@ -42,6 +42,7 @@ from flask import (
 from locket_api import LocketAPI, clean_locket_username, safe_print
 from config_manager import config_manager, decode_jwt_payload, format_currency_vnd, get_token_summary
 import secrets
+import hmac
 from utils import generate_order_id
 
 logger = logging.getLogger(__name__)
@@ -428,6 +429,12 @@ _DEFAULT_CONFIG = {
         "balance_alert_threshold": 2000,
         "fire": {"enabled": True, "min_quantity": 2000, "markup_percent": 200},
         "moment": {"enabled": True, "min_quantity": 2000, "markup_percent": 200},
+    },
+    "margin_guard": {
+        "enabled": True,
+        "min_margin_pct": 20,
+        "action_mode": "auto_raise",
+        "round_step": 500,
     },
 }
 
@@ -1563,6 +1570,13 @@ def recalculate_service_prices(cfg):
     multiplier = 1.0 + (margin_percent / 100.0)
     usd_rate = float(tt_cfg.get("usd_rate", 25500))
 
+    mg_cfg = cfg.get("margin_guard") if isinstance(cfg.get("margin_guard"), dict) else {}
+    mg_enabled = bool(mg_cfg.get("enabled"))
+    mg_min_pct = float(20.0 if mg_cfg.get("min_margin_pct") is None else mg_cfg.get("min_margin_pct"))
+    mg_mode = str(mg_cfg.get("action_mode") or "auto_raise").strip().lower()
+    mg_step = max(1, int(mg_cfg.get("round_step") or 500))
+    mg_alerts = []
+
     # XÓA BỎ TOÀN BỘ GÓI VIP LIKE / GÓI THÁNG THEO YÊU CẦU
     services = [s for s in cfg.get("services", []) if not is_vip_like_or_monthly(s.get("name"), s.get("category"))]
     for s in services:
@@ -1596,6 +1610,39 @@ def recalculate_service_prices(cfg):
         s["price_per_unit"] = sell_price
         s["price_formatted"] = f"{sell_price:g}đ"
 
+        if mg_enabled and base_price > 0:
+            try:
+                from services.partners import apply_margin_guard
+                cost_per_1k = max(1, int(round(base_price * 1000)))
+                sale_per_1k = max(1, int(round(sell_price * 1000)))
+                guard_res = apply_margin_guard(
+                    service_key=str(s.get("name") or s.get("service_id") or "mxh"),
+                    mother_cost_vnd=cost_per_1k,
+                    current_sale_vnd=sale_per_1k,
+                    min_margin_pct=mg_min_pct,
+                    action_mode=mg_mode,
+                    round_step=mg_step,
+                )
+                if isinstance(guard_res, dict) and guard_res.get("triggered"):
+                    if guard_res.get("paused"):
+                        s["is_maintenance"] = True
+                        s["active"] = False
+                    else:
+                        new_sale_1k = float(guard_res.get("sale_price") or sale_per_1k)
+                        sell_price = round(new_sale_1k / 1000.0, 2)
+                        if sell_price < 0.1:
+                            sell_price = round(new_sale_1k / 1000.0, 3)
+                        if sell_price <= 0:
+                            sell_price = 0.01
+                        s["price_per_unit"] = sell_price
+                        s["price_formatted"] = f"{sell_price:g}đ"
+                    mg_alerts.append(
+                        guard_res.get("reason")
+                        or f"{s.get('name') or s.get('service_id')}: Margin Guard triggered"
+                    )
+            except Exception as mg_exc:
+                logger.warning("Margin guard check failed for service %s: %s", s.get("service_id"), mg_exc)
+
         # Cài đặt min 1000 cho dịch vụ thường, dịch vụ bình luận giữ raw_min
         raw_max = int(s.get("max") or 1000000)
         raw_min = int(s.get("raw_min") or s.get("min") or 10)
@@ -1613,6 +1660,17 @@ def recalculate_service_prices(cfg):
 
         raw_desc = s.get("description") or s.get("details") or ""
         s["description"] = clean_service_description(raw_desc, name, sid)
+
+    if mg_alerts:
+        try:
+            preview_lines = "\n".join(f"• {a}" for a in mg_alerts[:10])
+            more_note = f"\n<i>...và {len(mg_alerts) - 10} gói khác.</i>" if len(mg_alerts) > 10 else ""
+            send_telegram_msg(
+                f"🛡️ <b>[MARGIN GUARD MXH]</b> Đã kích hoạt cho <b>{len(mg_alerts)}</b> dịch vụ:\n"
+                f"{preview_lines}{more_note}"
+            )
+        except Exception as tg_exc:
+            logger.warning("Margin guard summary Telegram failed: %s", tg_exc)
 
     cfg["services"] = services
     return cfg
@@ -2674,7 +2732,13 @@ def inject_asset_version():
                 h.update(f.read())
         except OSError:
             pass
-    return {"asset_version": h.hexdigest()[:12]}
+    bot_username = ""
+    try:
+        cfg_tg = (load_config() or {}).get("telegram", {})
+        bot_username = str(os.environ.get("TELEGRAM_BOT_USERNAME") or cfg_tg.get("bot_username") or "dth206_bot").strip().lstrip("@")
+    except Exception:
+        bot_username = "dth206_bot"
+    return {"asset_version": h.hexdigest()[:12], "telegram_bot_username": bot_username}
 
 
 @app.route("/")
@@ -2930,9 +2994,21 @@ def create_hotlike_order():
     import math
     data = request.get_json(silent=True) or {}
     uid = str(data.get("uid") or "").strip()
+    is_gift = bool(data.get("is_gift"))
+    sender_name = str(data.get("sender_name") or "").strip()[:80]
+    wish_message = str(data.get("wish_message") or "").strip()[:500]
+    if is_gift and not uid:
+        uid = "GIFT_PENDING"
     service_key = str(data.get("service_key") or "fire").strip()
     raw_idem = request.headers.get("X-Idempotency-Key") or data.get("idempotency_key")
     idem_key = str(raw_idem or "").strip()[:64] or None
+    cf_ip = request.headers.get("CF-Connecting-IP")
+    x_fwd = request.headers.get("X-Forwarded-For")
+    client_ip = (
+        cf_ip.strip()
+        if cf_ip
+        else (x_fwd.split(",")[0].strip() if x_fwd else (request.remote_addr or "127.0.0.1"))
+    )
     try:
         quantity = int(data.get("quantity") or 0)
     except (TypeError, ValueError):
@@ -3038,63 +3114,70 @@ def create_hotlike_order():
         return jsonify({"success": False, "msg": f"Số lượng tối thiểu là {min_qty:,}."}), 400
 
     sale_price_per_thousand = int(svc.get("sale_price_per_thousand") or 0)
-    amount = max(1000, math.ceil(quantity * sale_price_per_thousand / 1000))
+    mother_price_per_thousand = int(svc.get("mother_price_per_thousand") or 0)
+    cost_amount = max(0, math.ceil(quantity * mother_price_per_thousand / 1000))
+    base_amount = max(1000, math.ceil(quantity * sale_price_per_thousand / 1000))
+    zalo = str(data.get("zalo") or data.get("phone") or "").strip()
+    vip_info = models.get_vip_discount(None, phone=zalo, uid=uid)
+    vip_pct = int(vip_info.get("discount_pct") or 0)
+    amount = max(1000, math.ceil(base_amount * (100 - vip_pct) / 100)) if vip_pct > 0 else base_amount
 
     # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + UID + số lượng đang PENDING và còn >= 45s
-    try:
-        db_reuse = models.SessionLocal()
+    if not is_gift:
         try:
-            existing_hl = models.find_reusable_pending_qr_order(
-                db_reuse, "hotlike", uid, quantity, min_remaining_sec=45
-            )
-            if existing_hl and existing_hl.package_id == service_key and existing_hl.amount == amount and existing_hl.qr_url:
-                exp_dt = existing_hl.expires_at or (
-                    existing_hl.created_at + timedelta(minutes=15)
-                    if existing_hl.created_at
-                    else models.now_gmt7() + timedelta(minutes=15)
+            db_reuse = models.SessionLocal()
+            try:
+                existing_hl = models.find_reusable_pending_qr_order(
+                    db_reuse, "hotlike", uid, quantity, min_remaining_sec=45
                 )
-                exp_ms = models.dt_to_unix_ms(exp_dt)
-                server_ms = int(time.time() * 1000)
-                pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
-                reused_bank_name = pay_cfg.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-                reused_acc_no = pay_cfg.get("account_number") or "99ZP24261M43061759"
-                reused_acc_name = pay_cfg.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
-                reused_order = existing_hl.sanitize_for_client(exact_match=True, token_match=True)
-                reused_order.update({
-                    "order_code": existing_hl.order_id,
-                    "content": existing_hl.order_id,
-                    "expires_at": exp_ms,
-                    "expires_at_ms": exp_ms,
-                    "server_time": server_ms,
-                    "reused": True,
-                    "bank_name": reused_bank_name,
-                    "account_no": reused_acc_no,
-                    "account_number": reused_acc_no,
-                    "account_name": reused_acc_name,
-                })
-                return jsonify({
-                    "success": True,
-                    "reused": True,
-                    "order_id": existing_hl.order_id,
-                    "order_code": existing_hl.order_id,
-                    "status": existing_hl.status,
-                    "expires_at": exp_ms,
-                    "server_time": server_ms,
-                    "amount": existing_hl.amount,
-                    "amount_formatted": existing_hl.amount_formatted,
-                    "content": existing_hl.order_id,
-                    "qr_url": existing_hl.qr_url,
-                    "bank_name": reused_bank_name,
-                    "bank_number": reused_acc_no,
-                    "bank_holder_name": reused_acc_name,
-                    "account_no": reused_acc_no,
-                    "account_name": reused_acc_name,
-                    "order": reused_order,
-                })
-        finally:
-            db_reuse.close()
-    except Exception as exc:
-        logger.warning("Hotlike pending QR reuse lookup error: %s", exc)
+                if existing_hl and existing_hl.package_id == service_key and existing_hl.amount == amount and existing_hl.qr_url:
+                    exp_dt = existing_hl.expires_at or (
+                        existing_hl.created_at + timedelta(minutes=15)
+                        if existing_hl.created_at
+                        else models.now_gmt7() + timedelta(minutes=15)
+                    )
+                    exp_ms = models.dt_to_unix_ms(exp_dt)
+                    server_ms = int(time.time() * 1000)
+                    pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
+                    reused_bank_name = pay_cfg.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
+                    reused_acc_no = pay_cfg.get("account_number") or "99ZP24261M43061759"
+                    reused_acc_name = pay_cfg.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
+                    reused_order = existing_hl.sanitize_for_client(exact_match=True, token_match=True)
+                    reused_order.update({
+                        "order_code": existing_hl.order_id,
+                        "content": existing_hl.order_id,
+                        "expires_at": exp_ms,
+                        "expires_at_ms": exp_ms,
+                        "server_time": server_ms,
+                        "reused": True,
+                        "bank_name": reused_bank_name,
+                        "account_no": reused_acc_no,
+                        "account_number": reused_acc_no,
+                        "account_name": reused_acc_name,
+                    })
+                    return jsonify({
+                        "success": True,
+                        "reused": True,
+                        "order_id": existing_hl.order_id,
+                        "order_code": existing_hl.order_id,
+                        "status": existing_hl.status,
+                        "expires_at": exp_ms,
+                        "server_time": server_ms,
+                        "amount": existing_hl.amount,
+                        "amount_formatted": existing_hl.amount_formatted,
+                        "content": existing_hl.order_id,
+                        "qr_url": existing_hl.qr_url,
+                        "bank_name": reused_bank_name,
+                        "bank_number": reused_acc_no,
+                        "bank_holder_name": reused_acc_name,
+                        "account_no": reused_acc_no,
+                        "account_name": reused_acc_name,
+                        "order": reused_order,
+                    })
+            finally:
+                db_reuse.close()
+        except Exception as exc:
+            logger.warning("Hotlike pending QR reuse lookup error: %s", exc)
 
     order_id = generate_order_id("HL")
     payment_info = _build_order_payment_details(cfg, order_id, amount)
@@ -3136,19 +3219,35 @@ def create_hotlike_order():
         "server_time": server_ms,
         "paid_at": None,
         "autonhanh_status": None,
-        "autonhanh_batch_id": None
+        "autonhanh_batch_id": None,
+        "cost_amount": cost_amount,
+        "discount_pct": vip_pct,
+        "vip_tier": vip_info.get("tier"),
+        "ip_address": client_ip,
     }
+    if is_gift:
+        order["is_gift"] = True
+        order["sender_name"] = sender_name
+        order["wish_message"] = wish_message
 
     orders = load_orders()
     orders[order_id] = order
     save_orders(orders)
 
+    gift_token = None
     try:
         from sqlalchemy.exc import IntegrityError
         models.init_db()
         db = models.SessionLocal()
         try:
-            db_order = models.Order(
+            extra_payload = {"ip": client_ip, "vip": vip_info}
+            if is_gift:
+                extra_payload.update({
+                    "is_gift": True,
+                    "sender_name": sender_name,
+                    "wish_message": wish_message,
+                })
+            order_kwargs = dict(
                 order_id=order_id,
                 service_type="hotlike",
                 package_id=service_key,
@@ -3159,15 +3258,36 @@ def create_hotlike_order():
                 partner_status="WAITING",
                 uid=uid,
                 code=uid,
+                zalo=zalo or None,
+                cost_amount=cost_amount,
+                discount_pct=vip_pct,
+                vip_tier=vip_info.get("tier"),
                 token=secrets.token_hex(16),
                 qr_url=qr_url,
                 quantity=quantity,
                 idempotency_key=idem_key,
+                extra_data=json.dumps(extra_payload),
                 created_at=created_dt,
-                expires_at=expires_dt
+                expires_at=expires_dt,
             )
+            if hasattr(models.Order, "ip_address"):
+                order_kwargs["ip_address"] = client_ip
+            db_order = models.Order(**order_kwargs)
             db.add(db_order)
             db.commit()
+            if is_gift:
+                gift_token = models.create_gift_record(
+                    db,
+                    order_id,
+                    "hotlike",
+                    quantity,
+                    sender_name,
+                    wish_message,
+                    package_name=order["package_name"],
+                )
+                if gift_token:
+                    order["gift_token"] = gift_token
+                    order["gift_url"] = f"/gift/{gift_token}"
         except IntegrityError:
             db.rollback()
             existing_race = (
@@ -3221,7 +3341,7 @@ def create_hotlike_order():
     except Exception as exc:
         logger.warning("Could not send Telegram notification for hotlike order %s: %s", order_id, exc)
 
-    return jsonify({
+    resp_payload = {
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
@@ -3232,6 +3352,8 @@ def create_hotlike_order():
         "server_time_ms": server_ms,
         "amount": amount,
         "amount_formatted": order["amount_formatted"],
+        "discount_pct": vip_pct,
+        "vip_tier": vip_info.get("tier"),
         "content": order_id,
         "qr_url": qr_url,
         "bank_name": bank_name,
@@ -3240,7 +3362,11 @@ def create_hotlike_order():
         "account_no": acc_no,
         "account_name": acc_name,
         "order": order
-    })
+    }
+    if gift_token:
+        resp_payload["gift_token"] = gift_token
+        resp_payload["gift_url"] = f"/gift/{gift_token}"
+    return jsonify(resp_payload)
 
 
 @app.route("/api/chungsuc/order", methods=["POST"])
@@ -3336,8 +3462,6 @@ def create_chungsuc_order():
         "autonhanh_status": None,
         "autonhanh_batch_id": None
     }
-
-    orders = load_orders()
     orders[order_id] = order
     save_orders(orders)
 
@@ -4427,9 +4551,15 @@ def handle_admin_check_web():
 
 @app.route("/api/telegram/webhook", methods=["POST"])
 def telegram_webhook():
-    update = request.get_json(silent=True) or {}
     cfg = load_config()
     tg = cfg.get("telegram", {})
+    webhook_secret = str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or tg.get("webhook_secret") or "").strip()
+    if webhook_secret:
+        header_secret = str(request.headers.get("X-Telegram-Bot-Api-Secret-Token") or "")
+        if not hmac.compare_digest(header_secret.encode("utf-8"), webhook_secret.encode("utf-8")):
+            return jsonify({"ok": False, "error": "Invalid webhook secret"}), 403
+
+    update = request.get_json(silent=True) or {}
     bot_token = tg.get("bot_token")
     admin_chat_id = str(tg.get("chat_id", "7114174347"))
 
@@ -4443,6 +4573,48 @@ def telegram_webhook():
         cb_data = str(cb.get("data") or "")
         from_id = str(cb.get("from", {}).get("id"))
         chat_id = cb.get("message", {}).get("chat", {}).get("id") or admin_chat_id
+
+        if cb_data.startswith("adm:"):
+            from services.telegram_bot import handle_admin_callback
+            res = handle_admin_callback(None, cb) or {}
+            res_text = str(res.get("text") or "")
+            try:
+                requests.post(
+                    f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery",
+                    json={
+                        "callback_query_id": cb_id,
+                        "text": res_text[:200],
+                        "show_alert": not bool(res.get("ok")),
+                    },
+                    timeout=5,
+                )
+            except Exception:
+                pass
+
+            if res.get("ok"):
+                msg_obj = cb.get("message") or {}
+                msg_id = msg_obj.get("message_id")
+                msg_chat_id = (msg_obj.get("chat") or {}).get("id") or chat_id
+                if msg_id and msg_chat_id:
+                    orig_text = str(msg_obj.get("text") or "").strip()
+                    new_text = f"{orig_text}\n\n{res_text}".strip() if orig_text else res_text
+                    try:
+                        requests.post(
+                            f"https://api.telegram.org/bot{bot_token}/editMessageText",
+                            json={
+                                "chat_id": msg_chat_id,
+                                "message_id": msg_id,
+                                "text": new_text,
+                                "parse_mode": "HTML",
+                            },
+                            timeout=5,
+                        )
+                    except Exception:
+                        pass
+                return jsonify({"ok": True, "text": res_text})
+
+            status_code = 403 if res_text == "Không có quyền thao tác." else 200
+            return jsonify({"ok": False, "text": res_text}), status_code
 
         if from_id != admin_chat_id and str(chat_id) != admin_chat_id:
             try:
@@ -4579,6 +4751,13 @@ def telegram_webhook():
     chat_id = message.get("chat", {}).get("id") or admin_chat_id
 
     if not text:
+        return jsonify({"ok": True})
+
+    # Khách hàng có thể bấm /start order_<MÃ_ĐƠN> để liên kết nhận thông báo tiến độ
+    if text.lower().startswith("/start order_"):
+        from services.telegram_bot import handle_telegram_start
+        reply = handle_telegram_start(None, chat_id, text)
+        send_telegram_msg(reply, chat_id=chat_id)
         return jsonify({"ok": True})
 
     if from_id != admin_chat_id and str(chat_id) != admin_chat_id:
@@ -5204,35 +5383,11 @@ def admin_update_order_status():
 @app.route("/api/admin/order/accept", methods=["POST"])
 @admin_required
 def admin_accept_order():
+    from routes.admin import approve_admin_order_in_db
     data = request.get_json(silent=True) or {}
-    oid = (data.get("order_id") or "").strip().upper()
-
-    orders = load_orders()
-    if oid not in orders:
-        return jsonify({"success": False, "msg": "Đơn không tồn tại"}), 404
-
-    order = orders[oid]
-    order["status"] = "PAID"
-    order["paid_at"] = f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} (Admin duyệt)"
-
-    stype = order.get("service_type") or ("chungsuc" if oid.startswith("CS") else ("locket" if oid.startswith("LK") else "mxh"))
-    if stype == "chungsuc":
-        autonhanh_process_order(order, force=True)
-    elif stype == "locket":
-        clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.get("username", "")).lstrip("@")) or "VIP"
-        order["status"] = "COMPLETED"
-        order["gold_status"] = "ACTIVE"
-        order["gold_error"] = None
-        order["dns_link"] = f"/download-config?u={clean_u}"
-        order["module_link"] = LOCKET_SHADOW_MODULE_URL
-        queue_manager.add_to_queue(order.get("username"), order.get("package_type", "with_dns"), order_id=oid)
-    elif stype == "premium" or oid.startswith("PR"):
-        order["status"] = "PAID"
-    else:
-        tangtim_process_order(order)
-
-    save_orders(orders)
-    return jsonify({"success": True, "msg": f"Đã duyệt và đẩy xử lý đơn {oid}."})
+    oid = data.get("order_id") or data.get("order_code") or ""
+    payload, status_code = approve_admin_order_in_db(oid)
+    return jsonify(payload), status_code
 
 @app.route("/api/admin/order/push", methods=["POST"])
 @admin_required
@@ -6168,27 +6323,9 @@ def admin_update_locket_price():
 @app.route("/api/admin/order/<order_id>/accept", methods=["POST"])
 @admin_required
 def admin_accept_order_url(order_id):
-    orders = load_orders()
-    order = orders.get(order_id)
-    if not order:
-        return jsonify({"success": False, "msg": f"Không tìm thấy đơn #{order_id}"}), 404
-    order["status"] = "PROCESSING"
-    stype = order.get("service_type")
-    if stype == "chungsuc" or order_id.startswith("CS"):
-        autonhanh_process_order(order, force=True)
-    elif stype == "locket" or order_id.startswith("LK"):
-        clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.get("username", "")).lstrip("@")) or "VIP"
-        order["status"] = "COMPLETED"
-        order["gold_status"] = "ACTIVE"
-        order["gold_error"] = None
-        order["dns_link"] = f"/download-config?u={clean_u}"
-        order["module_link"] = LOCKET_SHADOW_MODULE_URL
-        queue_manager.add_to_queue(order.get("username"), order.get("package_type", "with_dns"), order_id=order_id)
-    elif stype == "mxh" or order_id.startswith("TT"):
-        tangtim_process_order(order)
-    orders[order_id] = order
-    save_orders(orders)
-    return jsonify({"success": True, "msg": f"Đã duyệt thủ công đơn #{order_id}!"})
+    from routes.admin import approve_admin_order_in_db
+    payload, status_code = approve_admin_order_in_db(order_id)
+    return jsonify(payload), status_code
 
 @app.route("/api/admin/order/<order_id>/push", methods=["POST"])
 @app.route("/api/admin/order/<order_id>/push-tangtim", methods=["POST"])

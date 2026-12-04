@@ -144,6 +144,7 @@ function loadInitialData() {
   loadOrders();
 
   loadFullConfig();
+  loadMarginGuardConfig();
   checkPartnerBalance("autonhanh");
   checkPartnerBalance("tangtim");
 
@@ -404,12 +405,26 @@ async function loadStats() {
 
 
     const bdPrOrders = document.getElementById("bdPrOrders");
-
     const bdPrRev = document.getElementById("bdPrRev");
-
     if (bdPrOrders) bdPrOrders.textContent = `${data.counts.premium || 0} đơn`;
-
     if (bdPrRev) bdPrRev.textContent = (data.rev_by_type.premium || 0).toLocaleString("vi-VN") + "đ";
+
+    if (data.profit_summary) {
+      const todayEl = document.getElementById("statTodayProfit");
+      const monthEl = document.getElementById("statMonthProfit");
+      if (todayEl) todayEl.textContent = data.profit_summary.today?.profit_formatted || "0đ";
+      if (monthEl) monthEl.textContent = `Tháng này: ${data.profit_summary.month?.profit_formatted || "0đ"}`;
+    }
+    if (data.mother_balance) {
+      const balEl = document.getElementById("balAutoNhanh");
+      const threshEl = document.getElementById("dashMotherMinBalance");
+      if (balEl && data.mother_balance.balance !== null && data.mother_balance.balance !== undefined) {
+        balEl.textContent = `${Number(data.mother_balance.balance).toLocaleString("vi-VN")} Xu`;
+      }
+      if (threshEl && data.mother_balance.threshold !== undefined) {
+        threshEl.value = data.mother_balance.threshold;
+      }
+    }
 
 
 
@@ -982,7 +997,7 @@ function renderCsOrdersTable(orders) {
 
         <div class="action-buttons-cell">
 
-          ${st === "PENDING" ? `<button class="btn-sm btn-accept" onclick="acceptOrder('${o.order_id}')" title="Duyệt & Đẩy"><i class="fa-solid fa-check"></i> Duyệt</button>` : ""}
+          ${["PENDING", "WAITING_PAYMENT", "EXPIRED", "MANUAL_REVIEW", "FAILED", "PARTIAL_PAID"].includes(st) ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${o.order_id}" title="Duyệt & Đẩy"><i class="fa-solid fa-check"></i> Duyệt</button>` : ""}
 
           <button class="btn-sm btn-edit" onclick="adminEditTarget('${o.order_id}', '${code}', 'code')" title="Sửa mã mời"><i class="fa-solid fa-pen"></i> Sửa</button>
 
@@ -1089,6 +1104,8 @@ function renderLkOrdersTable(orders) {
       <td data-label="Thao Tác">
 
         <div class="action-buttons-cell">
+
+          ${["PENDING", "WAITING_PAYMENT", "EXPIRED", "MANUAL_REVIEW", "FAILED", "PARTIAL_PAID"].includes(st) ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${o.order_id}" title="Duyệt đơn"><i class="fa-solid fa-check"></i> Duyệt</button>` : ""}
 
           ${user ? `<button class="btn-sm btn-reup-gold" onclick="reupGoldCustomer('${user}', '${o.order_id}')" title="Lên lại Gold cho khách cũ"><i class="fa-solid fa-rotate-right"></i> Lên Lại Gold</button>` : ""}
 
@@ -1294,7 +1311,7 @@ function renderMxhOrdersTable(orders) {
 
         <div class="action-buttons-cell">
 
-          ${st === "PENDING" ? `<button class="btn-sm btn-accept" onclick="acceptOrder('${o.order_id}')" title="Duyệt & Đẩy"><i class="fa-solid fa-check"></i> Duyệt</button>` : ""}
+          ${["PENDING", "WAITING_PAYMENT", "EXPIRED", "MANUAL_REVIEW", "FAILED", "PARTIAL_PAID"].includes(st) ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${o.order_id}" title="Duyệt & Đẩy"><i class="fa-solid fa-check"></i> Duyệt</button>` : ""}
 
           <button class="btn-sm btn-edit" onclick="adminEditTarget('${o.order_id}', '${link}', 'link')" title="Sửa link MXH"><i class="fa-solid fa-pen"></i> Sửa</button>
 
@@ -1318,45 +1335,54 @@ function renderMxhOrdersTable(orders) {
 
 
 
-async function acceptOrder(oid) {
+async function acceptOrder(oid, triggerBtn = null) {
+  const cleanOid = String(oid || "").trim().toUpperCase();
+  if (!cleanOid) return;
+  if (!confirm(`Xác nhận DUYỆT đơn hàng ${cleanOid} và tự động đẩy qua đối tác xử lý?`)) return;
 
-  if (!confirm(`Xác nhận DUYỆT đơn hàng ${oid} và tự động đẩy qua đối tác xử lý?`)) return;
-
-  try {
-
-    const res = await fetch("/api/admin/order/accept", {
-
-      method: "POST",
-
-      headers: { "Content-Type": "application/json" },
-
-      body: JSON.stringify({ order_id: oid })
-
-    });
-
-    const data = await res.json();
-
-    if (data.success) {
-
-      showToast(data.msg, "success");
-
-      loadOrders();
-
-      loadStats();
-
-    } else {
-
-      showToast(data.msg || "Không thể duyệt đơn.", "error");
-
-    }
-
-  } catch (e) {
-
-    showToast("Lỗi: " + e.message, "error");
-
+  const btn = triggerBtn || document.querySelector(`[data-action="approve-order"][data-order-code="${cleanOid}"]`);
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang duyệt...`;
   }
 
+  try {
+    const res = await fetch("/api/admin/order/accept", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ order_id: cleanOid, order_code: cleanOid })
+    });
+    const { redirected, parseError, data } = await parseAdminApiResponse(res);
+    if (redirected) return;
+    if (parseError || !res.ok || data.ok === false || !data.success) {
+      const errMsg = (data && (data.error || data.msg)) || `Không thể duyệt đơn (${res.status}).`;
+      showToast(errMsg, "error");
+      return;
+    }
+
+    showToast(data.msg || `Đã duyệt đơn #${cleanOid}.`, data.partner_warning ? "warning" : "success");
+    await Promise.all([loadOrders(), loadStats()]);
+  } catch (e) {
+    showToast("Lỗi kết nối khi duyệt đơn: " + (e.message || "Không xác định"), "error");
+  } finally {
+    if (btn && btn.isConnected) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml || `<i class="fa-solid fa-check"></i> Duyệt`;
+    }
+  }
 }
+
+document.addEventListener("click", (event) => {
+  const approveBtn = event.target.closest('[data-action="approve-order"]');
+  if (!approveBtn) return;
+  event.preventDefault();
+  const oid = approveBtn.getAttribute("data-order-code");
+  if (oid && !approveBtn.disabled) {
+    acceptOrder(oid, approveBtn);
+  }
+});
 
 
 
@@ -4627,7 +4653,7 @@ function renderPremiumOrdersTable(orders) {
 
         <div class="action-buttons-cell">
 
-          ${st === "PENDING" ? `<button class="btn-sm btn-accept" onclick="acceptOrder('${o.order_id}')" title="Duyệt đơn"><i class="fa-solid fa-check"></i> Duyệt</button>` : ""}
+          ${["PENDING", "WAITING_PAYMENT", "EXPIRED", "MANUAL_REVIEW", "FAILED", "PARTIAL_PAID"].includes(st) ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${o.order_id}" title="Duyệt đơn"><i class="fa-solid fa-check"></i> Duyệt</button>` : ""}
 
           <button class="btn-sm btn-push" onclick="openDeliveryModal('${o.order_id}', '${o.platform_name || ''}', '${o.package_name || ''}', '${o.target || ''}', '${(o.delivery_info || '').replace(/'/g, "\\'")}')" title="Bàn giao tài khoản"><i class="fa-solid fa-key"></i> Bàn Giao</button>
 
@@ -6198,3 +6224,146 @@ window.previewPopupAnnouncement = previewPopupAnnouncement;
 window.initAnnouncementAdmin = initAnnouncementAdmin;
 window.switchToTab = switchToTab;
 window.switchTab = switchToTab;
+window.acceptOrder = acceptOrder;
+window.approveOrder = acceptOrder;
+
+async function refreshMotherBalanceAdmin() {
+  const btn = document.getElementById("btnRefreshMotherBalance");
+  const balEl = document.getElementById("balAutoNhanh");
+  const threshEl = document.getElementById("dashMotherMinBalance");
+  const orig = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
+  }
+  try {
+    const thresholdVal = threshEl ? Number(threshEl.value || 0) : undefined;
+    const res = await fetch("/api/admin/mother-balance/refresh", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Number.isFinite(thresholdVal) ? { min_mother_balance: thresholdVal } : {})
+    });
+    const { redirected, parseError, data } = await parseAdminApiResponse(res);
+    if (redirected) return;
+    if (parseError || !res.ok || data.ok === false) {
+      showToast((data && (data.error || data.msg)) || "Không thể kiểm tra số dư web mẹ.", "error");
+      return;
+    }
+    if (balEl && data.balance !== null && data.balance !== undefined) {
+      balEl.textContent = `${Number(data.balance).toLocaleString("vi-VN")} Xu`;
+    }
+    showToast(
+      data.low_balance
+        ? `Cảnh báo: Số dư web mẹ (${Number(data.balance).toLocaleString("vi-VN")} Xu) thấp hơn ngưỡng ${Number(data.threshold).toLocaleString("vi-VN")} Xu!`
+        : `Số dư web mẹ ổn định: ${Number(data.balance).toLocaleString("vi-VN")} Xu`,
+      data.low_balance ? "warning" : "success"
+    );
+  } catch (e) {
+    showToast("Lỗi kiểm tra số dư web mẹ: " + e.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = orig || "Làm mới & Kiểm tra";
+    }
+  }
+}
+window.refreshMotherBalanceAdmin = refreshMotherBalanceAdmin;
+
+function applyMarginGuardForm(mg = {}) {
+  const enabledEl = document.getElementById("mgEnabled");
+  const minMarginEl = document.getElementById("mgMinMarginPct");
+  const actionModeEl = document.getElementById("mgActionMode");
+  const roundStepEl = document.getElementById("mgRoundStep");
+
+  if (enabledEl) enabledEl.checked = Boolean(mg.enabled);
+  if (minMarginEl) minMarginEl.value = mg.min_margin_pct ?? 20;
+  if (actionModeEl) actionModeEl.value = mg.action_mode === "auto_pause" ? "auto_pause" : "auto_raise";
+  if (roundStepEl) roundStepEl.value = mg.round_step ?? 500;
+}
+
+async function loadMarginGuardConfig() {
+  try {
+    const res = await fetch("/api/admin/config/margin-guard", {
+      method: "GET",
+      credentials: "same-origin"
+    });
+    const { redirected, parseError, data } = await parseAdminApiResponse(res);
+    if (redirected || parseError || !res.ok || data.ok === false || data.success === false) {
+      if (gAdminConfig && gAdminConfig.margin_guard) {
+        applyMarginGuardForm(gAdminConfig.margin_guard);
+      }
+      return;
+    }
+    const mg = data.config || data.margin_guard || data;
+    applyMarginGuardForm(mg);
+    if (gAdminConfig && typeof gAdminConfig === "object") {
+      gAdminConfig.margin_guard = mg;
+    }
+  } catch (e) {
+    console.error("Error loading margin guard config:", e);
+  }
+}
+
+async function saveMarginGuardConfig() {
+  const form = document.getElementById("marginGuardForm");
+  if (form && !form.checkValidity()) {
+    form.reportValidity();
+    return;
+  }
+
+  const enabled = Boolean(document.getElementById("mgEnabled")?.checked);
+  const minMarginPct = Number(document.getElementById("mgMinMarginPct")?.value ?? 20);
+  const actionMode = document.getElementById("mgActionMode")?.value === "auto_pause" ? "auto_pause" : "auto_raise";
+  const roundStep = Number(document.getElementById("mgRoundStep")?.value ?? 500);
+
+  if (!Number.isFinite(minMarginPct) || minMarginPct < 0 || !Number.isFinite(roundStep) || roundStep < 1) {
+    showToast("Vui lòng nhập % lãi tối thiểu (>= 0) và bước làm tròn (>= 1) hợp lệ.", "error");
+    return;
+  }
+
+  const payload = {
+    enabled,
+    min_margin_pct: minMarginPct,
+    action_mode: actionMode,
+    round_step: Math.round(roundStep)
+  };
+
+  const btn = document.getElementById("btnSaveMarginGuard");
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+  }
+
+  try {
+    const res = await fetch("/api/admin/config/margin-guard", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const { redirected, parseError, data } = await parseAdminApiResponse(res);
+    if (redirected) return;
+    if (parseError || !res.ok || data.ok === false || data.success === false) {
+      showToast((data && (data.error || data.msg)) || "Không thể lưu cấu hình Chống lỗ ngược.", "error");
+      return;
+    }
+    const savedCfg = data.config || data.margin_guard || payload;
+    applyMarginGuardForm(savedCfg);
+    if (gAdminConfig && typeof gAdminConfig === "object") {
+      gAdminConfig.margin_guard = savedCfg;
+    }
+    showToast((data && data.msg) || "Đã lưu cấu hình Chống lỗ ngược thành công!", "success");
+  } catch (e) {
+    showToast("Lỗi kết nối khi lưu Chống lỗ ngược: " + e.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml || '<i class="fa-solid fa-floppy-disk"></i> Lưu cấu hình Chống lỗ ngược';
+    }
+  }
+}
+
+window.loadMarginGuardConfig = loadMarginGuardConfig;
+window.saveMarginGuardConfig = saveMarginGuardConfig;

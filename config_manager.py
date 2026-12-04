@@ -107,6 +107,12 @@ DEFAULT_CONFIG = {
         },
         "balance_alert_threshold": 2000
     },
+    "margin_guard": {
+        "enabled": True,
+        "min_margin_pct": 20,
+        "action_mode": "auto_raise",
+        "round_step": 500
+    },
     "shop_info": {
         "support_zalo": "https://zalo.me/0899195660",
         "support_phone": "0899195660",
@@ -513,6 +519,12 @@ class ConfigManager:
                 except Exception:
                     pass
 
+        if not isinstance(merged.get("margin_guard"), dict):
+            merged["margin_guard"] = json.loads(json.dumps(DEFAULT_CONFIG["margin_guard"]))
+        else:
+            for mk, mv in DEFAULT_CONFIG["margin_guard"].items():
+                merged["margin_guard"].setdefault(mk, mv)
+
         self._data = merged
         self._last_load_time = now
         self._last_disk_mtime = mtime
@@ -911,7 +923,14 @@ def load_config():
     return config_manager.load()
 
 def save_config(cfg=None, sync_github=False):
+    if isinstance(cfg, dict):
+        config_manager._data = cfg
     return config_manager.save(sync_github=sync_github)
 
+def _cm_save_config(self, cfg=None, sync_github=False):
+    if isinstance(cfg, dict):
+        self._data = cfg
+    return self.save(sync_github=sync_github)
+
 ConfigManager.load_config = lambda self: self.load()
-ConfigManager.save_config = lambda self, cfg=None, sync_github=False: self.save(sync_github=sync_github)
+ConfigManager.save_config = _cm_save_config

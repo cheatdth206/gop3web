@@ -308,3 +308,195 @@ def test_qr_countdown_remaining_decreases_by_10s_without_resetting_expires_at(mo
                 db.commit()
         finally:
             db.close()
+
+
+def test_public_orders_lookup_by_code_uid_and_masked_phone_plus_track_page():
+    import secrets
+    from app import app
+
+    models.init_db()
+    oid = f"HLTRK{secrets.token_hex(3).upper()}"
+    uid = f"5544{secrets.randbelow(900000) + 100000}"
+    phone = f"098{secrets.randbelow(9000000) + 1000000}"
+
+    db = models.SessionLocal()
+    try:
+        db.add(models.Order(
+            order_id=oid,
+            service_type="hotlike",
+            package_id="fire",
+            package_name="Hot lửa (2,000 hot)",
+            amount=50000,
+            amount_formatted="50.000đ",
+            status="PENDING",
+            zalo=phone,
+            uid=uid,
+            quantity=2000,
+            token=f"tok_{secrets.token_hex(6)}",
+            created_at=models.now_gmt7(),
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    client = app.test_client()
+    try:
+        # 1. Exact order_code lookup
+        r_code = client.get(f"/api/orders/lookup?q={oid}")
+        assert r_code.status_code == 200
+        d_code = r_code.get_json()
+        assert d_code["ok"] is True
+        item = d_code["orders"][0]
+        assert item["order_code"] == oid
+        assert item["service_label"] == "Tăng Hot Liên Quân"
+        assert item["status_text"] == "Chờ thanh toán"
+        assert isinstance(item["expires_at_ms"], int) and isinstance(item["server_time_ms"], int)
+
+        # 2. Target UID lookup (masks sensitive zalo)
+        r_uid = client.get(f"/api/orders/lookup?q={uid}")
+        assert r_uid.status_code == 200
+        u_item = r_uid.get_json()["orders"][0]
+        assert u_item["order_code"] == oid
+        assert phone not in str(u_item)
+        assert "***" in u_item["target_masked"]
+
+        # 3. Phone lookup returns masked summary
+        r_phone = client.get(f"/api/orders/lookup?q={phone}")
+        assert r_phone.status_code == 200
+        p_item = r_phone.get_json()["orders"][0]
+        assert p_item["is_summary"] is True
+        assert phone not in str(p_item)
+        assert oid not in str(p_item)
+
+        # 4. /track & /track?q= render recent orders widget
+        r_track = client.get(f"/track?q={uid}")
+        assert r_track.status_code == 200
+        html = r_track.get_data(as_text=True)
+        assert "trackRecentOrdersList" in html
+        assert "dth_my_orders" in html
+    finally:
+        db = models.SessionLocal()
+        try:
+            o = db.get(models.Order, oid)
+            if o:
+                db.delete(o)
+                db.commit()
+        finally:
+            db.close()
+
+
+def test_vip_discount_accumulation_api_and_server_side_hotlike_pricing(monkeypatch):
+    from copy import deepcopy
+    import app as app_module
+    from app import app
+
+    phone = "0977889900"
+    uid = "8877665544"
+    seed_ids = ["DTHVIPSEED01", "DTHVIPSEED02"]
+    created_ids = []
+    test_cfg = {
+        "bank": {"bank_id": "970422", "account_no": "0123456789", "account_name": "TEST"},
+        "hotlike_services": {
+            "fire": {
+                "enabled": True,
+                "min_quantity": 2000,
+                "markup_percent": 200,
+                "mother_price_per_thousand": 5000,
+            }
+        },
+    }
+
+    monkeypatch.setattr(app_module, "load_config", lambda: deepcopy(test_cfg))
+    monkeypatch.setattr(app_module, "save_orders", lambda orders: True)
+    monkeypatch.setattr(
+        app_module,
+        "get_autonanh_service_status",
+        lambda service_code="FOLLOWHOT", force_refresh=False: {
+            "ok": True,
+            "is_maintenance": False,
+            "reason": "",
+        },
+    )
+
+    db = models.SessionLocal()
+    try:
+        # 1. Seed 120,000đ paid -> VIP Bạc 5%
+        db.add(
+            models.Order(
+                order_id=seed_ids[0],
+                service_type="hotlike",
+                package_name="Hot lửa",
+                uid=uid,
+                zalo=phone,
+                token="tok_vip_01",
+                quantity=1000,
+                amount=120000,
+                status="PAID",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        vip1 = models.get_vip_discount(db, phone=phone, uid=uid)
+        assert vip1["total_spent"] >= 120000
+        assert vip1["discount_pct"] == 5
+
+        client = app.test_client()
+        chk1 = client.get(f"/api/vip/check?phone={phone}&uid={uid}")
+        assert chk1.status_code == 200
+        j1 = chk1.get_json()
+        assert j1["discount_pct"] == 5
+        assert j1["next_tier_needed"] > 0
+
+        # 2. Seed +200,000đ -> total >= 300,000đ -> VIP Vàng 10%
+        db.add(
+            models.Order(
+                order_id=seed_ids[1],
+                service_type="hotlike",
+                package_name="Hot lửa",
+                uid=uid,
+                zalo=phone,
+                token="tok_vip_02",
+                quantity=2000,
+                amount=200000,
+                status="COMPLETED",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        vip2 = models.get_vip_discount(db, phone=phone, uid=uid)
+        assert vip2["total_spent"] >= 320000
+        assert vip2["discount_pct"] == 10
+
+        # 3. Server ignores client-spoofed discount/amount and applies 10% VIP discount
+        r_order = client.post(
+            "/api/hotlike/create-order",
+            json={
+                "uid": uid,
+                "zalo": phone,
+                "service_key": "fire",
+                "quantity": 2000,
+                "discount_pct": 99,
+                "amount": 1,
+            },
+        )
+        assert r_order.status_code == 200
+        res = r_order.get_json()
+        assert res["success"] is True
+        created_ids.append(res["order_code"])
+        assert res["order"]["discount_pct"] == 10
+        assert res["amount"] == 18000
+
+        saved = db.get(models.Order, res["order_code"])
+        assert saved is not None
+        assert saved.discount_pct == 10
+        assert saved.amount == 18000
+    finally:
+        db.rollback()
+        for oid in seed_ids + created_ids:
+            o = db.get(models.Order, oid)
+            if o:
+                db.delete(o)
+        db.commit()
+        db.close()

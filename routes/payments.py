@@ -93,7 +93,17 @@ def execute_unified_cron(force_bank=False):
             models.Order.status.in_(["PAID", "PROCESSING"])
         ).all()
 
+        def _is_gift_pending(ord_obj):
+            if str(getattr(ord_obj, "partner_status", "") or "").upper() == "GIFT_READY":
+                return True
+            for attr in ("target", "code", "username", "link", "uid"):
+                if str(getattr(ord_obj, attr, "") or "").strip().upper() == "GIFT_PENDING":
+                    return True
+            return False
+
         for order in eligible_orders:
+            if _is_gift_pending(order):
+                continue
             oid = order.order_id
             stype = order.service_type
             if (stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL"))) and not order.partner_order_id:
@@ -178,15 +188,90 @@ def client_confirm_paid():
     Đọc ghi thống nhất qua models.SessionLocal() (Database Single Source of Truth).
     """
     data = request.get_json(silent=True) or {}
-    order_id = str(data.get("order_id") or "").strip().upper()
+    order_id = str(data.get("order_id") or data.get("batch_code") or "").strip().upper()
 
     try:
         models.Base.metadata.create_all(bind=models.engine)
     except Exception:
         pass
 
+    def _is_gift_pending(ord_obj):
+        if str(getattr(ord_obj, "partner_status", "") or "").upper() == "GIFT_READY":
+            return True
+        for attr in ("target", "code", "username", "link", "uid"):
+            if str(getattr(ord_obj, attr, "") or "").strip().upper() == "GIFT_PENDING":
+                return True
+        return False
+
     db = models.SessionLocal()
     try:
+        if order_id.startswith("CART") and "-" not in order_id:
+            from datetime import timedelta
+            from sqlalchemy import or_
+
+            def _fetch_batch():
+                if hasattr(models.Order, "batch_code"):
+                    q = db.query(models.Order).filter(
+                        or_(
+                            models.Order.batch_code == order_id,
+                            models.Order.order_id.like(f"{order_id}-%"),
+                        )
+                    )
+                else:
+                    q = db.query(models.Order).filter(models.Order.order_id.like(f"{order_id}-%"))
+                return q.populate_existing().order_by(models.Order.order_id.asc()).all()
+
+            batch_orders = _fetch_batch()
+            if not batch_orders:
+                return jsonify({"success": False, "msg": "Không tìm thấy mã giỏ hàng."}), 404
+
+            if any(o.status in ("PENDING", "PARTIAL_PAID") for o in batch_orders):
+                try:
+                    fetch_and_sync_zalopay_bank(force=True)
+                except Exception as sync_err:
+                    print(f"[confirm-paid batch sync warning] {sync_err}")
+                batch_orders = _fetch_batch()
+
+            first = batch_orders[0]
+            exp_dt = first.expires_at or (first.created_at + timedelta(minutes=15) if first.created_at else None)
+            exp_ms = models.to_unix_ms(exp_dt, assume_vn_if_naive=True) if exp_dt else None
+            server_ms = models.now_utc_ms()
+
+            if any(o.status == "PENDING" for o in batch_orders) and exp_ms and server_ms >= exp_ms:
+                for o in batch_orders:
+                    if o.status == "PENDING":
+                        o.status = "EXPIRED"
+                db.commit()
+                batch_orders = _fetch_batch()
+
+            for o in batch_orders:
+                if o.status == "PAID" and not _is_gift_pending(o):
+                    pstat = str(o.partner_status or "").upper()
+                    if (o.service_type in ("chungsuc", "hotlike") or str(o.order_id or "").startswith(("CS", "HL"))) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR"):
+                        try:
+                            from services.partners import autonhanh_process_order
+                            autonhanh_process_order(o.to_dict())
+                        except Exception as auto_err:
+                            print(f"[confirm-paid batch AutoNhanh warning] {auto_err}")
+            batch_orders = _fetch_batch()
+
+            statuses = [str(o.status or "PENDING").upper() for o in batch_orders]
+            is_paid = any(st in ("PAID", "PROCESSING", "COMPLETED", "DONE") for st in statuses)
+            batch_status = "PAID" if is_paid else ("EXPIRED" if all(st == "EXPIRED" for st in statuses) else "PENDING")
+            return jsonify({
+                "ok": True,
+                "success": True,
+                "is_paid": is_paid,
+                "batch_code": order_id,
+                "order_code": order_id,
+                "status": batch_status,
+                "expires_at": exp_ms,
+                "expires_at_ms": exp_ms,
+                "server_time": server_ms,
+                "server_time_ms": server_ms,
+                "orders": [o.sanitize_for_client(exact_match=True) for o in batch_orders],
+            })
+
         order = db.query(models.Order).filter_by(order_id=order_id).first()
         if not order:
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
@@ -216,9 +301,10 @@ def client_confirm_paid():
         is_paid = order.status in ("PAID", "PROCESSING", "COMPLETED")
         if (
             is_paid
+            and not _is_gift_pending(order)
             and (order.service_type in ("chungsuc", "hotlike") or str(order.order_id or "").startswith(("CS", "HL")))
             and not order.partner_order_id
-            and str(order.partner_status or "").upper() not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR")
+            and str(order.partner_status or "").upper() not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY")
         ):
             try:
                 from services.partners import autonhanh_process_order

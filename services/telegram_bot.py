@@ -1,3 +1,5 @@
+import os
+import hmac
 import json
 import requests
 from config_manager import config_manager
@@ -117,3 +119,278 @@ def notify_popup_updated(title, content, enabled):
         f"• Nội dung: <i>{content}</i>"
     )
     send_telegram_msg(msg)
+
+
+def handle_telegram_start(conn=None, chat_id: str = "", text: str = "") -> str:
+    """Link customer Telegram chat_id to an order via /start order_<ORDER_CODE>."""
+    parts = (text or "").strip().split()
+    if len(parts) >= 2 and parts[1].startswith("order_"):
+        order_code = parts[1][len("order_"):].strip().upper()
+        if order_code:
+            import models
+            own_session = conn is None
+            db = models.SessionLocal() if own_session else conn
+            try:
+                order = db.query(models.Order).filter_by(order_id=order_code).first()
+                if order:
+                    order.telegram_chat_id = str(chat_id).strip()
+                    db.commit()
+                    return (
+                        f"✅ Đã bật thông báo tự động cho đơn <b>#{order_code}</b>.\n"
+                        f"Bot sẽ báo ngay khi đơn hoàn thành, gặp lỗi hoặc tạm dừng do UID online."
+                    )
+                return f"⚠️ Không tìm thấy đơn hàng #{order_code} để liên kết thông báo."
+            except Exception as exc:
+                db.rollback()
+                return f"⚠️ Không thể liên kết đơn #{order_code}: {exc}"
+            finally:
+                if own_session:
+                    db.close()
+    return "Xin chào! Bấm nút 'Nhận báo tiến độ qua Telegram' tại trang tra cứu đơn để theo dõi tiến độ tự động."
+
+
+def notify_customer_order_event(conn, order_code: str, event_type: str, message: str = None) -> bool:
+    """Send Telegram progress alert to linked customer chat_id on DONE / FAILED / HOT_TARGET_PAUSED."""
+    oid = str(order_code or "").strip().upper()
+    if not oid:
+        return False
+    import models
+    own_session = conn is None
+    db = models.SessionLocal() if own_session else conn
+    try:
+        order = db.query(models.Order).filter_by(order_id=oid).first()
+        if not order or not getattr(order, "telegram_chat_id", None):
+            return False
+
+        ev = str(event_type or "").strip().upper()
+        last_ev = order.get_extra("last_tg_customer_event") if hasattr(order, "get_extra") else None
+        if last_ev == ev:
+            return False
+
+        if ev in ("DONE", "COMPLETED", "SUCCESS"):
+            body = f"🎉 <b>[ĐƠN #{oid} ĐÃ HOÀN THÀNH]</b>\n{message or 'Hệ thống đã xử lý xong đơn hàng của bạn. Cảm ơn bạn đã sử dụng DTH Services!'}"
+        elif ev == "FAILED":
+            body = f"⚠️ <b>[ĐƠN #{oid} GẶP SỰ CỐ]</b>\n{message or 'Đơn hàng đang chờ Admin kiểm tra và hỗ trợ hoàn tiền. Vui lòng liên hệ hỗ trợ nếu cần.'}"
+        elif ev == "HOT_TARGET_PAUSED":
+            body = f"⏸️ <b>[ĐƠN #{oid} TẠM DỪNG]</b>\n{message or 'UID đang online, vui lòng thoát game để hệ thống chạy tiếp!'}"
+        else:
+            body = f"🔔 <b>[CẬP NHẬT ĐƠN #{oid}]</b>\n{message or ev}"
+
+        ok, _ = send_telegram_msg(body, chat_id=order.telegram_chat_id)
+        if ok and hasattr(order, "set_extra"):
+            order.set_extra("last_tg_customer_event", ev)
+            db.commit()
+        return bool(ok)
+    except Exception:
+        return False
+    finally:
+        if own_session:
+            db.close()
+
+
+def send_admin_order_alert(order_code: str, title: str, detail: str, target: str = "", ip: str = ""):
+    """Send high-priority admin Telegram alert with 4 inline action buttons."""
+    cfg_token, cfg_chat_id = get_telegram_config()
+    bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or cfg_token or "").strip()
+    admin_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or cfg_chat_id or "").strip()
+    if not bot_token or not admin_id:
+        return False
+
+    oid = str(order_code or "").strip().upper()
+    lines = [
+        f"🚨 <b>[{title}]</b>",
+        f"• Mã đơn: <b>#{oid}</b>",
+    ]
+    if target:
+        lines.append(f"• Mục tiêu: <code>{target}</code>")
+    if ip:
+        lines.append(f"• IP: <code>{ip}</code>")
+    if detail:
+        lines.append(f"• Chi tiết: {detail}")
+
+    reply_markup = {
+        "inline_keyboard": [
+            [
+                {"text": "Duyệt chạy ngay", "callback_data": f"adm:approve:{oid}"},
+                {"text": "Đặt lại web mẹ", "callback_data": f"adm:retry:{oid}"},
+            ],
+            [
+                {"text": "Cấp mã hoàn tiền", "callback_data": f"adm:refund:{oid}"},
+                {"text": "Chặn UID/IP", "callback_data": f"adm:ban:{oid}"},
+            ],
+        ]
+    }
+    payload = {
+        "chat_id": admin_id,
+        "text": "\n".join(lines),
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+        "reply_markup": reply_markup,
+    }
+    try:
+        r = requests.post(f"https://api.telegram.org/bot{bot_token}/sendMessage", json=payload, timeout=8)
+        data = r.json() if r.status_code == 200 else {}
+        return bool(data.get("ok", False))
+    except Exception:
+        return False
+
+
+def handle_admin_callback(conn, callback_query: dict) -> dict:
+    """Authenticate admin Telegram inline callback and execute adm:<action>:<order_code>."""
+    admin_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID", "") or (get_telegram_config()[1] or "")).strip()
+    sender_id = str((callback_query.get("from") or {}).get("id", "")).strip()
+    if not admin_id or not sender_id or not hmac.compare_digest(sender_id, admin_id):
+        return {"ok": False, "text": "Không có quyền thao tác."}
+
+    data_str = str(callback_query.get("data") or "").strip()
+    parts = data_str.split(":", 2)
+    if len(parts) != 3 or parts[0] != "adm":
+        return {"ok": False, "text": "Dữ liệu callback không hợp lệ."}
+
+    action = parts[1].strip().lower()
+    order_code = parts[2].strip().upper()
+    if not order_code:
+        return {"ok": False, "text": "Thiếu mã đơn hàng."}
+
+    try:
+        if action == "approve":
+            from routes.admin import approve_admin_order_in_db
+            res, status_code = approve_admin_order_in_db(order_code)
+            ok = bool(res.get("ok")) and status_code < 400
+            return {"ok": ok, "text": res.get("msg") or res.get("error") or f"Đã duyệt đơn #{order_code}."}
+
+        if action == "retry":
+            import models
+            from services.partners import autonhanh_process_order, tangtim_process_order
+            own_session = conn is None
+            db = models.SessionLocal() if own_session else conn
+            try:
+                order = db.query(models.Order).filter_by(order_id=order_code).first()
+                if not order:
+                    return {"ok": False, "text": f"Không tìm thấy đơn #{order_code}."}
+                order_dict = order.to_dict()
+                stype = str(order.service_type or "").strip().lower()
+            finally:
+                if own_session:
+                    db.close()
+
+            if stype == "mxh" or order_code.startswith("TT"):
+                ok_p, res_p = tangtim_process_order(order_dict)
+            else:
+                ok_p, res_p = autonhanh_process_order(order_dict, force=True)
+            if ok_p:
+                return {"ok": True, "text": f"Đã đặt lại đơn #{order_code} lên web mẹ ({res_p})."}
+            return {"ok": False, "text": f"Đặt lại đơn #{order_code} thất bại: {res_p}"}
+
+        if action == "refund":
+            import models
+            if not hasattr(models, "issue_refund_voucher_internal"):
+                return {"ok": False, "text": "Chức năng cấp mã hoàn tiền chưa sẵn sàng."}
+            voucher = models.issue_refund_voucher_internal(conn, order_code)
+            if not isinstance(voucher, dict) or not voucher.get("code"):
+                return {"ok": False, "text": f"Không thể cấp mã hoàn tiền cho đơn #{order_code}."}
+            amt = int(voucher.get("amount") or 0)
+            return {"ok": True, "text": f"Đã cấp mã hoàn tiền {voucher['code']} ({amt:,}đ)."}
+
+        if action == "ban":
+            import models
+            own_session = conn is None
+            db = models.SessionLocal() if own_session else conn
+            try:
+                order = db.query(models.Order).filter_by(order_id=order_code).first()
+                if not order:
+                    return {"ok": False, "text": f"Không tìm thấy đơn #{order_code}."}
+                uid_val = str(order.uid or order.code or order.target or "").strip()
+                zalo_val = str(order.zalo or "").strip()
+                ip_val = str(
+                    getattr(order, "ip_address", None)
+                    or (order.get_extra("ip") if hasattr(order, "get_extra") else None)
+                    or ""
+                ).strip()
+            finally:
+                if own_session:
+                    db.close()
+
+            reason = f"Admin chặn qua Telegram (đơn #{order_code})"
+            banned = []
+            if uid_val and uid_val.upper() != "GIFT_PENDING":
+                models.add_to_blacklist("uid", uid_val, reason=reason)
+                banned.append(f"UID:{uid_val}")
+            if zalo_val:
+                models.add_to_blacklist("phone", zalo_val, reason=reason)
+                banned.append(f"Zalo:{zalo_val}")
+            if ip_val:
+                models.add_to_blacklist("ip", ip_val, reason=reason)
+                banned.append(f"IP:{ip_val}")
+
+            if not banned:
+                return {"ok": False, "text": f"Đơn #{order_code} không có UID, Zalo hoặc IP hợp lệ để chặn."}
+            return {"ok": True, "text": f"Đã chặn từ đơn #{order_code}: {', '.join(banned)}."}
+
+        return {"ok": False, "text": f"Hành động không hỗ trợ: {action}"}
+    except Exception as exc:
+        return {"ok": False, "text": f"Lỗi xử lý {action}: {exc}"}
+
+
+def format_daily_digest(summary: dict, mother_balance: str) -> str:
+    """Format daily operations and revenue digest message for admin Telegram."""
+    s = summary if isinstance(summary, dict) else {}
+    today_block = s.get("today") if isinstance(s.get("today"), dict) else {}
+
+    date_str = str(s.get("date") or s.get("day") or "").strip()
+    success_cnt = int(
+        s.get("success_count")
+        if s.get("success_count") is not None
+        else (s.get("completed_count") or s.get("paid_count") or 0)
+    )
+    failed_cnt = int(
+        s.get("failed_count")
+        if s.get("failed_count") is not None
+        else (s.get("fail_count") or 0)
+    )
+    revenue = int(s.get("revenue") if s.get("revenue") is not None else (today_block.get("revenue") or 0))
+    cost = int(
+        s.get("cost")
+        if s.get("cost") is not None
+        else (s.get("cost_amount") if s.get("cost_amount") is not None else (today_block.get("cost") or 0))
+    )
+    profit = int(
+        s.get("profit")
+        if s.get("profit") is not None
+        else (
+            s.get("net_profit")
+            if s.get("net_profit") is not None
+            else (today_block.get("profit") if today_block.get("profit") is not None else (revenue - cost))
+        )
+    )
+
+    top_raw = s.get("top_service") if s.get("top_service") is not None else s.get("top_services")
+    if isinstance(top_raw, list) and top_raw:
+        first = top_raw[0]
+        if isinstance(first, dict):
+            top_str = f"{first.get('name') or first.get('service') or 'N/A'} ({int(first.get('count') or 0)} đơn)"
+        elif isinstance(first, (tuple, list)) and len(first) >= 2:
+            top_str = f"{first[0]} ({first[1]} đơn)"
+        else:
+            top_str = str(first)
+    elif isinstance(top_raw, dict):
+        top_str = f"{top_raw.get('name') or top_raw.get('service') or 'N/A'} ({int(top_raw.get('count') or 0)} đơn)"
+    elif top_raw:
+        top_str = str(top_raw)
+    else:
+        top_str = "Chưa có dữ liệu"
+
+    bal_str = str(mother_balance or "N/A").strip() or "N/A"
+    header = f"📊 <b>[BÁO CÁO TÓM TẮT NGÀY{(' ' + date_str) if date_str else ''}]</b>"
+    return (
+        f"{header}\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"• Đơn thành công: <b>{success_cnt:,}</b>\n"
+        f"• Đơn thất bại: <b>{failed_cnt:,}</b>\n"
+        f"• Doanh thu: <b>{format_currency_vnd(revenue)}</b>\n"
+        f"• Giá vốn: <b>{format_currency_vnd(cost)}</b>\n"
+        f"• Lãi ròng: <b>{format_currency_vnd(profit)}</b>\n"
+        f"• Top service: <b>{top_str}</b>\n"
+        f"• Số dư web mẹ: <b>{bal_str}</b>\n"
+        f"━━━━━━━━━━━━━━━━━━"
+    )

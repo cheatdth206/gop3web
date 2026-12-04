@@ -3900,6 +3900,68 @@ body {
   }
 }
 
+.text-emerald {
+  color: var(--status-completed, #10b981);
+}
+
+.mg-run-result {
+  display: none;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--admin-card-border);
+  background: var(--admin-bg);
+  color: var(--admin-text);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.mg-run-result-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mg-run-result-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--admin-card-border);
+  background: var(--admin-card);
+}
+
+.voucher-code-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voucher-code-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--admin-card-border);
+  background: var(--admin-bg);
+  color: var(--admin-text);
+}
+
+.voucher-sub-note {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.78rem;
+  color: var(--admin-muted);
+}
+
 </style>
 
 </head>
@@ -4061,6 +4123,7 @@ body {
         <button type="button" class="sidebar-tab" data-tab="announcement">
           <i class="fa-solid fa-bullhorn text-warning"></i> <span>Popup Thông Báo</span>
         </button>
+        <button type="button" class="sidebar-tab" data-tab="vouchers"><i class="fa-solid fa-ticket text-emerald"></i> <span>Mã Hoàn Tiền</span></button>
         <button type="button" class="sidebar-tab" data-tab="settings">
 
           <i class="fa-solid fa-gears"></i> <span>Cài Đặt Hệ Thống</span>
@@ -4209,6 +4272,22 @@ body {
 
             </div>
 
+            <div class="stat-card">
+
+              <div class="stat-icon icon-revenue"><i class="fa-solid fa-chart-line"></i></div>
+
+              <div class="stat-data">
+
+                <span class="stat-label">Lợi Nhuận Thực Tế (Hôm nay / Tháng)</span>
+
+                <strong class="stat-value text-green" id="statTodayProfit">0đ</strong>
+
+                <small class="text-dim" id="statMonthProfit">Tháng này: 0đ</small>
+
+              </div>
+
+            </div>
+
           </div>
 
 
@@ -4307,10 +4386,14 @@ body {
 
               <div class="partner-box">
 
-                <div class="partner-title">AutoNhanh.com (Chung Sức)</div>
+                <div class="partner-title">AutoNhanh.com (Web Mẹ)</div>
                 <div class="partner-bal" id="balAutoNhanh">-</div>
-                <button type="button" class="btn-admin-action" onclick="checkPartnerBalance('autonhanh')">Thử lại</button>
-                <small>Dùng để tự động buff lượt mở rương sự kiện</small>
+                <div style="display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap;">
+                  <label for="dashMotherMinBalance" style="font-size:0.78rem;">Ngưỡng báo Telegram:</label>
+                  <input type="number" id="dashMotherMinBalance" class="admin-input" min="0" step="100" value="2000" style="width:110px;padding:4px 8px;font-size:0.82rem;">
+                  <button type="button" class="btn-admin-action" id="btnRefreshMotherBalance" onclick="refreshMotherBalanceAdmin()">Làm mới & Kiểm tra</button>
+                </div>
+                <small id="balAutoNhanhNote">Tự động cảnh báo Telegram khi số dư thấp hơn ngưỡng</small>
 
               </div>
 
@@ -5134,6 +5217,47 @@ body {
                 </button>
               </div>
             </form>
+          </div>
+          <div class="admin-card" id="marginGuardCard" style="margin-top: 24px;">
+            <div class="card-header">
+              <h3><i class="fa-solid fa-shield-halved text-cyan"></i> Chống lỗ ngược (Margin Guard)</h3>
+            </div>
+            <p style="color: var(--admin-muted); margin: 0 0 18px;">
+              Tự động bảo vệ biên lợi nhuận khi giá Web Mẹ tăng vượt ngưỡng an toàn.
+            </p>
+            <form id="marginGuardForm" class="admin-form" onsubmit="return false;">
+              <div style="margin-bottom: 16px;">
+                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600;">
+                  <input type="checkbox" id="mgEnabled"> Bật tự động chống lỗ
+                </label>
+              </div>
+              <div class="form-row">
+                <div class="form-col">
+                  <label for="mgMinMarginPct">% lãi tối thiểu</label>
+                  <input type="number" id="mgMinMarginPct" class="admin-input" min="0" max="500" step="0.1" value="20" required>
+                </div>
+                <div class="form-col">
+                  <label for="mgActionMode">Hành động khi chạm ngưỡng lỗ</label>
+                  <select id="mgActionMode" class="admin-input">
+                    <option value="auto_raise">Tự nâng giá bán</option>
+                    <option value="auto_pause">Tự khóa gói</option>
+                  </select>
+                </div>
+                <div class="form-col">
+                  <label for="mgRoundStep">Bước làm tròn VND</label>
+                  <input type="number" id="mgRoundStep" class="admin-input" min="100" step="1" value="500" required>
+                </div>
+              </div>
+              <div class="form-actions" style="margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                <button type="button" id="btnSaveMarginGuard" class="btn-admin-primary" onclick="saveMarginGuardConfig()">
+                  <i class="fa-solid fa-floppy-disk"></i> Lưu cấu hình Chống lỗ ngược
+                </button>
+                <button type="button" id="btnRunMarginGuard" class="btn-admin-action" onclick="runMarginGuardNow()">
+                  <i class="fa-solid fa-bolt"></i> Kiểm tra &amp; Áp dụng ngay
+                </button>
+              </div>
+            </form>
+            <div id="mgRunResult" class="mg-run-result" aria-live="polite"></div>
           </div>
         </section>
 
@@ -6612,8 +6736,124 @@ body {
           </div>
         </section>
 
+        <!-- ========================================== -->
+        <!-- TAB: REFUND VOUCHERS MANAGEMENT            -->
+        <!-- ========================================== -->
+        <section class="admin-panel" id="panel-vouchers">
+          <!-- 3 Summary Cards -->
+          <div class="stats-cards-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 24px;">
+            <div class="stat-card">
+              <div class="stat-icon icon-today"><i class="fa-solid fa-ticket"></i></div>
+              <div class="stat-data">
+                <span class="stat-label">Số mã khả dụng</span>
+                <strong class="stat-value text-emerald" id="voucherStatActiveCount">0</strong>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon icon-revenue"><i class="fa-solid fa-wallet"></i></div>
+              <div class="stat-data">
+                <span class="stat-label">Tổng tiền đang chờ dùng</span>
+                <strong class="stat-value text-gold" id="voucherStatActiveAmount">0đ</strong>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon icon-orders"><i class="fa-solid fa-circle-check"></i></div>
+              <div class="stat-data">
+                <span class="stat-label">Số mã đã dùng</span>
+                <strong class="stat-value text-cyan" id="voucherStatUsedCount">0</strong>
+              </div>
+            </div>
+          </div>
 
+          <!-- Form tạo nhanh mã hoàn tiền thủ công -->
+          <div class="admin-card" style="margin-bottom: 24px;">
+            <div class="card-header">
+              <h3><i class="fa-solid fa-plus-circle text-emerald"></i> Tạo Nhanh Mã Hoàn Tiền Thủ Công</h3>
+            </div>
+            <form id="voucherCreateForm" class="admin-form" style="margin-top: 14px;">
+              <div class="form-row">
+                <div class="form-col">
+                  <label for="voucherAmount">Số tiền (VNĐ) <span style="color: var(--status-cancelled);">*</span></label>
+                  <input type="number" id="voucherAmount" class="admin-input" min="1000" step="1000" placeholder="VD: 20000" required>
+                </div>
+                <div class="form-col">
+                  <label for="voucherCode">Mã voucher (tùy chọn)</label>
+                  <input type="text" id="voucherCode" class="admin-input" maxlength="32" placeholder="Để trống tự sinh RF...">
+                </div>
+                <div class="form-col">
+                  <label for="voucherOrderCode">Mã đơn gốc</label>
+                  <input type="text" id="voucherOrderCode" class="admin-input" maxlength="32" placeholder="VD: CS123456">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-col">
+                  <label for="voucherBoundTarget">Ràng buộc SĐT/UID</label>
+                  <input type="text" id="voucherBoundTarget" class="admin-input" maxlength="128" placeholder="SĐT Zalo hoặc UID/Link (tùy chọn)">
+                </div>
+                <div class="form-col">
+                  <label for="voucherNote">Ghi chú</label>
+                  <input type="text" id="voucherNote" class="admin-input" maxlength="255" placeholder="Lý do hoàn tiền hoặc ghi chú nội bộ">
+                </div>
+              </div>
+              <div class="form-actions" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                <button type="submit" id="btnCreateVoucher" class="btn-admin-primary">
+                  <i class="fa-solid fa-ticket"></i> Tạo mã
+                </button>
+              </div>
+            </form>
+          </div>
 
+          <!-- Filter & List Table -->
+          <div class="admin-card">
+            <div class="card-header">
+              <h3><i class="fa-solid fa-list-ul text-cyan"></i> Danh Sách Mã Hoàn Tiền</h3>
+            </div>
+
+            <div class="orders-filter-bar" style="margin-top: 14px;">
+              <div class="filter-group">
+                <label for="voucherFilterStatus">Trạng thái:</label>
+                <select id="voucherFilterStatus" class="admin-select">
+                  <option value="ALL">Tất cả</option>
+                  <option value="ACTIVE">Khả dụng (ACTIVE)</option>
+                  <option value="USED">Đã dùng (USED)</option>
+                  <option value="REVOKED">Đã thu hồi (REVOKED)</option>
+                </select>
+              </div>
+
+              <div class="filter-group filter-search">
+                <label for="voucherSearchInput">Tìm kiếm:</label>
+                <input type="text" id="voucherSearchInput" class="admin-input" placeholder="Mã voucher, mã đơn gốc, SĐT/UID, ghi chú...">
+              </div>
+
+              <div class="filter-actions">
+                <button type="button" class="btn-admin-action" id="btnReloadVouchers">
+                  <i class="fa-solid fa-rotate"></i> Tải lại
+                </button>
+              </div>
+            </div>
+
+            <div class="admin-table-responsive">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Mã Voucher</th>
+                    <th>Giá trị</th>
+                    <th>Đơn gốc</th>
+                    <th>Ràng buộc SĐT/UID</th>
+                    <th>Trạng thái</th>
+                    <th>Thời gian</th>
+                    <th>Hành động</th>
+                  </tr>
+                </thead>
+                <tbody id="vouchersTableBody">
+                  <tr>
+                    <td colspan="7" class="text-center">Chọn tab Mã Hoàn Tiền để tải dữ liệu...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
 
       </main>
 

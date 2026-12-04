@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Trạng Thái Hệ Thống • DTH Services</title>
+  <meta name="description" content="Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTH Services.">
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "dark" ? "#080c15" : "#2563eb");
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg-page: #f5f7fc;
+      --bg-accent: rgba(37, 99, 235, 0.08);
+      --surface-card: #ffffff;
+      --surface-subtle: #eff4fb;
+      --border-subtle: #dbe4f3;
+      --border-strong: #93c5fd;
+      --text-main: #0f172a;
+      --text-sub: #334155;
+      --text-muted: #475569;
+      --dot-green: #10b981;
+      --dot-yellow: #f59e0b;
+      --dot-red: #ef4444;
+      --badge-green-bg: #dcfce7;
+      --badge-green-text: #166534;
+      --badge-yellow-bg: #fef3c7;
+      --badge-yellow-text: #92400e;
+      --badge-red-bg: #fee2e2;
+      --badge-red-text: #991b1b;
+      --btn-primary-bg: #1d4ed8;
+      --btn-primary-text: #ffffff;
+      --shadow-card: 0 12px 32px -12px rgba(15, 23, 42, 0.12);
+      --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-display: "Plus Jakarta Sans", "Be Vietnam Pro", sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg-page: #080c15;
+      --bg-accent: rgba(0, 242, 254, 0.08);
+      --surface-card: #0f172a;
+      --surface-subtle: #1e293b;
+      --border-subtle: rgba(148, 163, 184, 0.2);
+      --border-strong: rgba(56, 189, 248, 0.55);
+      --text-main: #f8fafc;
+      --text-sub: #e2e8f0;
+      --text-muted: #cbd5e1;
+      --badge-green-bg: rgba(16, 185, 129, 0.2);
+      --badge-green-text: #6ee7b7;
+      --badge-yellow-bg: rgba(245, 158, 11, 0.2);
+      --badge-yellow-text: #fcd34d;
+      --badge-red-bg: rgba(239, 68, 68, 0.22);
+      --badge-red-text: #fca5a5;
+      --btn-primary-bg: #2563eb;
+      --btn-primary-text: #ffffff;
+      --shadow-card: 0 18px 44px -14px rgba(0, 0, 0, 0.65);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      background-image: radial-gradient(circle at 50% 0%, var(--bg-accent) 0%, transparent 55%);
+      color: var(--text-main);
+      min-height: 100vh;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page-shell {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 22px 18px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 15px;
+      border-radius: 9999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-card);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+
+    .nav-btn:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .hero-card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .hero-left {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .hero-kicker {
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+    }
+
+    .hero-meta {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-refresh {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 14px;
+      border: none;
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    .btn-refresh:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    .btn-refresh:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .services-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .service-card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: border-color 0.16s ease, transform 0.16s ease;
+    }
+
+    .service-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .service-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .service-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .service-name {
+      font-family: var(--font-display);
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 9999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .status-badge.green { background: var(--badge-green-bg); color: var(--badge-green-text); }
+    .status-badge.yellow { background: var(--badge-yellow-bg); color: var(--badge-yellow-text); }
+    .status-badge.red { background: var(--badge-red-bg); color: var(--badge-red-text); }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .status-dot.green { background: var(--dot-green); box-shadow: 0 0 8px var(--dot-green); }
+    .status-dot.yellow { background: var(--dot-yellow); box-shadow: 0 0 8px var(--dot-yellow); }
+    .status-dot.red { background: var(--dot-red); box-shadow: 0 0 8px var(--dot-red); }
+
+    .metric-row {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .metric-label {
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .service-note {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      text-wrap: pretty;
+    }
+
+    .error-banner {
+      background: var(--badge-red-bg);
+      color: var(--badge-red-text);
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      display: none;
+    }
+
+    .spin {
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell" data-screen-label="system-status-screen">
+    <header class="topbar">
+      <a href="/" class="nav-btn" aria-label="Quay về trang chủ">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 12H5"></path>
+          <polyline points="12 19 5 12 12 5"></polyline>
+        </svg>
+        <span>Quay về trang chủ</span>
+      </a>
+      <button type="button" class="nav-btn" id="btnStatusThemeToggle" aria-label="Đổi giao diện sáng tối">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <span id="statusThemeLabel">Giao diện</span>
+      </button>
+    </header>
+
+    <section class="hero-card">
+      <div class="hero-left">
+        <span class="hero-kicker">Giám sát vận hành trực tiếp</span>
+        <h1 class="hero-title">Trạng Thái Hệ Thống DTH Services</h1>
+        <div class="hero-meta">
+          <span>Cập nhật gần nhất:</span>
+          <strong id="lastUpdatedText" style="font-family: var(--font-mono);">Đang tải...</strong>
+        </div>
+      </div>
+      <button type="button" id="btnRefreshStatus" class="btn-refresh">
+        <svg id="refreshIconSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+        <span>Làm mới</span>
+      </button>
+    </section>
+
+    <div id="statusErrorBanner" class="error-banner" role="alert"></div>
+
+    <section class="services-grid" id="servicesGrid" aria-label="Danh sách trạng thái dịch vụ"></section>
+  </div>
+
+  <script>
+    (function () {
+      const SERVICE_DEFS = [
+        {
+          key: "chungsuc",
+          aliases: ["chungsuc", "chung_suc", "chung suc"],
+          label: "Chung Sức",
+          icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>'
+        },
+        {
+          key: "hotlike",
+          aliases: ["hotlike", "hot_like", "followhot", "tanghot"],
+          label: "Hotlike",
+          icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>'
+        },
+        {
+          key: "locket",
+          aliases: ["locket", "locket_gold", "locket gold"],
+          label: "Locket Gold",
+          icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20l-2-11-4 4-4-6-4 6-4-4z"></path></svg>'
+        },
+        {
+          key: "mxh",
+          aliases: ["mxh", "social", "mang_xa_hoi", "mạng xã hội"],
+          label: "Mạng Xã Hội",
+          icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>'
+        },
+        {
+          key: "autobank",
+          aliases: ["autobank", "auto_bank", "auto bank", "payment", "vietqr"],
+          label: "Auto Bank",
+          icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>'
+        }
+      ];
+
+      const gridEl = document.getElementById("servicesGrid");
+      const lastUpdatedEl = document.getElementById("lastUpdatedText");
+      const btnRefresh = document.getElementById("btnRefreshStatus");
+      const refreshIcon = document.getElementById("refreshIconSvg");
+      const errBanner = document.getElementById("statusErrorBanner");
+
+      function syncThemeUi() {
+        const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        const label = document.getElementById("statusThemeLabel");
+        if (label) label.textContent = theme === "dark" ? "Chế độ sáng" : "Chế độ tối";
+      }
+
+      document.getElementById("btnStatusThemeToggle")?.addEventListener("click", () => {
+        const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        const next = current === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem("dth_theme", next); } catch (e) {}
+        syncThemeUi();
+      });
+      syncThemeUi();
+
+      function normalizeState(item) {
+        if (!item) return { tone: "green", label: "Hoạt động" };
+        if (item.is_maintenance === true || item.enabled === false) {
+          return { tone: "red", label: "Bảo trì" };
+        }
+        const raw = String(item.status || item.state || item.health || "online").trim().toLowerCase();
+        if (["maintenance", "down", "offline", "error", "disabled", "baotri", "bảo trì"].includes(raw)) {
+          return { tone: "red", label: "Bảo trì" };
+        }
+        if (["slow", "degraded", "warning", "delayed", "cham", "chậm"].includes(raw)) {
+          return { tone: "yellow", label: "Chậm" };
+        }
+        return { tone: "green", label: "Hoạt động" };
+      }
+
+      function formatAvgSeconds(val) {
+        if (val === null || val === undefined || val === "") return "Chưa có dữ liệu";
+        const sec = Number(val);
+        if (!Number.isFinite(sec) || sec < 0) return "Chưa có dữ liệu";
+        if (sec === 0) return "Tức thì (0s)";
+        if (sec < 60) return `${Math.round(sec)} giây`;
+        const mins = Math.floor(sec / 60);
+        const rem = Math.round(sec % 60);
+        return rem > 0 ? `${mins} phút ${rem}s` : `${mins} phút`;
+      }
+
+      function findServiceEntry(payload, def) {
+        const rawServices = payload.services || payload.data || payload;
+        if (Array.isArray(rawServices)) {
+          return rawServices.find((entry) => {
+            const k = String(entry.key || entry.id || entry.service || entry.name || "").trim().toLowerCase();
+            return def.aliases.includes(k) || k === def.label.toLowerCase();
+          }) || null;
+        }
+        if (rawServices && typeof rawServices === "object") {
+          for (const alias of def.aliases) {
+            if (rawServices[alias] && typeof rawServices[alias] === "object") {
+              return rawServices[alias];
+            }
+          }
+          for (const [k, v] of Object.entries(rawServices)) {
+            if (def.aliases.includes(k.toLowerCase()) && v && typeof v === "object") {
+              return v;
+            }
+          }
+        }
+        return null;
+      }
+
+      function renderServices(payload) {
+        gridEl.innerHTML = "";
+        SERVICE_DEFS.forEach((def) => {
+          const entry = findServiceEntry(payload, def) || {};
+          const st = normalizeState(entry);
+          const avgSec = entry.avg_seconds_1h ?? entry.avg_seconds ?? null;
+          const noteText = entry.note || entry.reason || entry.message || (st.tone === "green" ? "Vận hành ổn định trong 1 giờ qua." : st.tone === "yellow" ? "Thời gian xử lý đang cao hơn bình thường." : "Hệ thống đang tạm bảo trì hoặc gián đoạn.");
+
+          const card = document.createElement("article");
+          card.className = "service-card";
+          card.innerHTML = `
+            <div class="card-head">
+              <div class="service-title-wrap">
+                <div class="service-icon" aria-hidden="true">${def.icon}</div>
+                <h2 class="service-name">${entry.name || def.label}</h2>
+              </div>
+              <span class="status-badge ${st.tone}">
+                <span class="status-dot ${st.tone}" aria-hidden="true"></span>
+                <span>${st.label}</span>
+              </span>
+            </div>
+            <div class="metric-row">
+              <span class="metric-label">Xử lý trung bình (1h)</span>
+              <span class="metric-val">${formatAvgSeconds(avgSec)}</span>
+            </div>
+            <p class="service-note"></p>
+          `;
+          card.querySelector(".service-note").textContent = noteText;
+          gridEl.appendChild(card);
+        });
+
+        const updatedVal = payload.updated_at || payload.checked_at || "";
+        if (updatedVal) {
+          const d = new Date(updatedVal);
+          lastUpdatedEl.textContent = Number.isNaN(d.getTime()) ? String(updatedVal) : d.toLocaleString("vi-VN");
+        } else {
+          lastUpdatedEl.textContent = new Date().toLocaleString("vi-VN");
+        }
+      }
+
+      async function fetchStatus() {
+        btnRefresh.disabled = true;
+        refreshIcon.classList.add("spin");
+        errBanner.style.display = "none";
+        try {
+          const res = await fetch("/api/system/status", { cache: "no-store" });
+          const data = await res.json();
+          if (!res.ok || data.success === false) {
+            throw new Error(data.msg || "Không thể lấy dữ liệu trạng thái hệ thống.");
+          }
+          renderServices(data);
+        } catch (err) {
+          errBanner.textContent = err.message || "Lỗi kết nối máy chủ khi tải trạng thái.";
+          errBanner.style.display = "block";
+        } finally {
+          btnRefresh.disabled = false;
+          refreshIcon.classList.remove("spin");
+        }
+      }
+
+      btnRefresh.addEventListener("click", fetchStatus);
+      fetchStatus();
+    })();
+  </script>
+</body>
+</html>

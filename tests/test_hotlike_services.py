@@ -1025,3 +1025,214 @@ def test_mother_order_progress_sync_failed_refunded_and_done(monkeypatch):
         finally:
             db.close()
         partners._autonanh_order_progress_cache.clear()
+
+
+def test_profit_summary_and_mother_balance_alert_cooldown(monkeypatch):
+    import models
+    import services.partners as partners
+
+    oid = "DTHPROFIT01"
+    db = models.SessionLocal()
+    try:
+        db.add(
+            models.Order(
+                order_id=oid,
+                service_type="hotlike",
+                package_name="Hot lửa",
+                uid="9988776655",
+                zalo="0988776655",
+                token="tok_profit_01",
+                quantity=1000,
+                amount=50000,
+                cost_amount=32000,
+                status="COMPLETED",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        summary = models.get_profit_summary(db)
+        assert summary["today"]["revenue"] >= 50000
+        assert summary["today"]["cost"] >= 32000
+        assert summary["today"]["profit"] == summary["today"]["revenue"] - summary["today"]["cost"]
+        assert summary["month"]["profit"] == summary["month"]["revenue"] - summary["month"]["cost"]
+
+        sent_alerts = []
+        mem_cfg = {
+            "min_mother_balance": 100000,
+            "autonhanh": {},
+            "hotlike_services": {"balance_alert_threshold": 100000},
+        }
+        partners._last_mother_balance_alert_ts = 0.0
+        monkeypatch.setattr(partners.config_manager, "load_config", lambda: mem_cfg)
+        monkeypatch.setattr(partners.config_manager, "save_config", lambda c: mem_cfg.update(c) or True)
+        monkeypatch.setattr(partners, "autonhanh_fetch_balance", lambda: (45000, None))
+        monkeypatch.setattr(
+            partners,
+            "send_telegram_msg",
+            lambda msg, chat_id=None: sent_alerts.append(msg) or (True, None),
+        )
+
+        r1 = partners.fetch_mother_balance_and_alert(force=False)
+        assert r1["ok"] is True
+        assert r1["low_balance"] is True
+        assert r1["alert_sent"] is True
+        assert len(sent_alerts) == 1
+
+        # Second call inside 30-minute cooldown must NOT spam Telegram
+        r2 = partners.fetch_mother_balance_and_alert(force=False)
+        assert r2["low_balance"] is True
+        assert r2["alert_sent"] is False
+        assert len(sent_alerts) == 1
+
+        # Admin stats and manual refresh expose profit_summary and mother_balance
+        client = admin_client()
+        st = client.get("/api/admin/stats")
+        assert st.status_code == 200
+        st_json = st.get_json()
+        assert "profit_summary" in st_json
+        assert st_json["mother_balance"]["balance"] == 45000
+
+        rf = client.post("/api/admin/mother-balance/refresh", json={})
+        assert rf.status_code == 200
+        assert rf.get_json()["balance"] == 45000
+        assert rf.get_json()["low_balance"] is True
+    finally:
+        partners._last_mother_balance_alert_ts = 0.0
+        ex = db.get(models.Order, oid)
+        if ex:
+            db.delete(ex)
+            db.commit()
+        db.close()
+
+
+def test_telegram_customer_deeplink_and_progress_notifications(monkeypatch):
+    import models
+    import services.partners as partners
+    import services.telegram_bot as tg_bot
+
+    oid = "DTHTGNOTIFY01"
+    db = models.SessionLocal()
+    try:
+        db.add(
+            models.Order(
+                order_id=oid,
+                service_type="hotlike",
+                package_name="Hot lửa",
+                uid="7766554433",
+                zalo="0912345678",
+                token="tok_tg_01",
+                quantity=1000,
+                amount=20000,
+                status="PROCESSING",
+                partner_order_id="AN-TG-01",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        sent_msgs = []
+        monkeypatch.setattr(
+            tg_bot,
+            "send_telegram_msg",
+            lambda text, chat_id=None: sent_msgs.append((str(chat_id), text)) or (True, "ok"),
+        )
+        monkeypatch.setattr(
+            app_module,
+            "send_telegram_msg",
+            lambda text, chat_id=None: sent_msgs.append((str(chat_id), text)) or (True, "ok"),
+        )
+        monkeypatch.setattr(
+            app_module,
+            "load_config",
+            lambda: {"telegram": {"bot_token": "test-bot-token", "webhook_secret": "test-tg-secret", "chat_id": "999999"}},
+        )
+
+        # Non-admin customer links chat_id via /start order_<CODE>
+        wh = app.test_client().post(
+            "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": "test-tg-secret"},
+            json={
+                "message": {
+                    "chat": {"id": 55443322},
+                    "text": f"/start order_{oid}",
+                }
+            },
+        )
+        assert wh.status_code == 200
+        db.expire_all()
+        linked = db.get(models.Order, oid)
+        assert linked.telegram_chat_id == "55443322"
+        assert any(cid == "55443322" and oid in body for cid, body in sent_msgs)
+
+        # Trigger HOT_TARGET_PAUSED, FAILED, DONE (deduped per event)
+        assert tg_bot.notify_customer_order_event(db, oid, "HOT_TARGET_PAUSED") is True
+        assert tg_bot.notify_customer_order_event(db, oid, "HOT_TARGET_PAUSED") is False
+        assert tg_bot.notify_customer_order_event(db, oid, "FAILED") is True
+        assert tg_bot.notify_customer_order_event(db, oid, "DONE") is True
+
+        customer_msgs = [body for cid, body in sent_msgs if cid == "55443322"]
+        assert any("TẠM DỪNG" in m for m in customer_msgs)
+        assert any("SỰ CỐ" in m for m in customer_msgs)
+        assert any("HOÀN THÀNH" in m for m in customer_msgs)
+        assert len(customer_msgs) == 4
+    finally:
+        partners._autonanh_order_progress_cache.clear()
+        ex = db.get(models.Order, oid)
+        if ex:
+            db.delete(ex)
+            db.commit()
+        db.close()
+
+
+def test_hotlike_check_uid_returns_warnings_caches_and_hides_mother_url(monkeypatch):
+    import routes.orders as orders_routes
+    import services.partners as partners
+
+    orders_routes._UID_CHECK_CACHE.clear()
+    orders_routes._UID_CHECK_RATE.clear()
+    calls = []
+
+    class FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "data": {
+                    "player_name": "KrixiPro",
+                    "current_hot": 12500,
+                    "is_online": True,
+                    "post_count": 0,
+                    "internal_mother_url": "https://secret-mother.example.com/api",
+                }
+            }
+
+    monkeypatch.setattr(
+        partners.config_manager,
+        "load_config",
+        lambda: {"autonhanh": {"check_uid_url": "https://secret-mother.example.com/check"}},
+    )
+    monkeypatch.setattr(partners, "_autonanh_headers", lambda cfg: ({"x-api-token": "t"}, "api_token", None))
+    monkeypatch.setattr(partners.requests, "get", lambda *a, **kw: calls.append(a[0]) or FakeResp())
+
+    client = app.test_client()
+    bad = client.get("/api/hotlike/check-uid?uid=abc")
+    assert bad.status_code == 400
+
+    r1 = client.get("/api/hotlike/check-uid?uid=1234567890&mode=moment")
+    assert r1.status_code == 200
+    d1 = r1.get_json()
+    assert d1["ok"] is True
+    assert d1["player_name"] == "KrixiPro"
+    assert d1["current_hot"] == 12500
+    assert d1["is_online"] is True
+    assert d1["post_count"] == 0
+    assert len(d1["warnings"]) >= 2
+    assert "secret-mother.example.com" not in r1.get_data(as_text=True)
+
+    # Cached for 30s -> second call does not hit upstream again
+    r2 = client.get("/api/hotlike/check-uid?uid=1234567890&mode=moment")
+    assert r2.status_code == 200
+    assert r2.get_json()["player_name"] == "KrixiPro"
+    assert len(calls) == 1
+    orders_routes._UID_CHECK_CACHE.clear()

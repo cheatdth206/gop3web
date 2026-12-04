@@ -217,6 +217,57 @@ def create_zalopay_qr(amount, order_code):
     }
 
 
+def _is_gift_pending_order(db, order) -> bool:
+    oid = order.order_id
+    gift_marked = False
+    if hasattr(models, "mark_gift_ready_by_order"):
+        try:
+            gift_marked = bool(models.mark_gift_ready_by_order(db, oid))
+        except Exception as gift_err:
+            logger.error(f"[mark_gift_ready_by_order Error] #{oid}: {gift_err}")
+    targets = [
+        str(getattr(order, attr, "") or "").strip().upper()
+        for attr in ("target", "code", "username", "link")
+    ]
+    return gift_marked or ("GIFT_PENDING" in targets)
+
+
+def _fulfill_paid_order(db, order, s_trans_id):
+    oid = order.order_id.upper()
+    order_dict = order.to_dict()
+    notify_payment_success(order_dict, s_trans_id)
+
+    if _is_gift_pending_order(db, order):
+        db.query(models.Order).filter_by(order_id=oid).update(
+            {"partner_status": "GIFT_READY"},
+            synchronize_session=False,
+        )
+        db.commit()
+        return
+
+    stype = order.service_type
+    if stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL")):
+        try:
+            autonhanh_process_order(order_dict)
+        except Exception as an_err:
+            logger.error(f"[AutoNhanh fulfillment error] #{oid}: {an_err}")
+    elif stype == "locket" or oid.startswith("LK"):
+        clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
+        username = order.username
+        package_type = order.package_type or "with_dns"
+        # Update Locket specific links
+        db.query(models.Order).filter_by(order_id=oid).update({
+            "status": "COMPLETED",
+            "partner_status": "SUCCESS",
+            "dns_link": f"/download-config?u={clean_u}",
+            "module_link": LOCKET_SHADOW_MODULE_URL
+        })
+        db.commit()
+        queue_manager.add_to_queue(username, package_type, order_id=oid)
+    elif stype == "mxh" or oid.startswith("TT"):
+        tangtim_process_order(order_dict)
+
+
 def match_and_process_transactions(trans_list):
     if not trans_list:
         return []
@@ -263,6 +314,126 @@ def match_and_process_transactions(trans_list):
                 continue
 
             matched_this_item = False
+
+            # Batch cart reconciliation (CART[A-Z0-9]{4,10}) before single-order matching
+            if hasattr(models.Order, "batch_code"):
+                batch_candidates = []
+                for src, pat in (
+                    (raw_desc or "", r'(?<![A-Z0-9])CART[A-Z0-9]{4,10}(?![A-Z0-9])'),
+                    (raw_desc or "", r'CART[A-Z0-9]{4,10}'),
+                    (clean_desc or "", r'CART[A-Z0-9]{4,10}'),
+                ):
+                    for m in re.finditer(pat, src, re.IGNORECASE):
+                        bc = m.group(0).upper()
+                        if bc not in batch_candidates:
+                            batch_candidates.append(bc)
+
+                if not batch_candidates and "CART" in clean_desc:
+                    pending_batch_rows = db.query(models.Order.batch_code).filter(
+                        models.Order.status == "PENDING",
+                        models.Order.batch_code.isnot(None),
+                    ).distinct().all()
+                    for (bc_val,) in pending_batch_rows:
+                        bc_up = str(bc_val or "").strip().upper()
+                        if bc_up and bc_up in clean_desc and bc_up not in batch_candidates:
+                            batch_candidates.append(bc_up)
+
+                for bc in batch_candidates:
+                    batch_orders = db.query(models.Order).filter(
+                        models.Order.batch_code == bc,
+                        models.Order.status == "PENDING",
+                    ).all()
+                    if not batch_orders:
+                        continue
+
+                    matched_this_item = True
+                    now_ms = int(time.time() * 1000)
+                    is_batch_expired = False
+                    for bo in batch_orders:
+                        exp_dt = bo.expires_at or (bo.created_at + timedelta(minutes=15) if bo.created_at else None)
+                        exp_ms = models.dt_to_unix_ms(exp_dt) if exp_dt else None
+                        if bo.status == "EXPIRED" or (exp_ms is not None and now_ms > exp_ms):
+                            is_batch_expired = True
+                            break
+
+                    batch_total = sum(int(o.amount or 0) for o in batch_orders)
+                    if is_batch_expired:
+                        batch_oids = [o.order_id for o in batch_orders]
+                        db.query(models.Order).filter(
+                            models.Order.order_id.in_(batch_oids),
+                            models.Order.status == "PENDING",
+                        ).update({
+                            "status": "EXPIRED",
+                            "partner_status": "LATE_PAYMENT_REVIEW",
+                            "bank_trans_id": s_trans_id,
+                        }, synchronize_session=False)
+                        db.commit()
+                        models.record_processed_transaction(
+                            trans_id=s_trans_id,
+                            amount=amount,
+                            description=raw_desc[:500],
+                            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+                            matched_order_id=bc,
+                        )
+                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                        processed_db_ids.add(s_trans_id)
+                        try:
+                            from services.telegram_bot import send_admin_order_alert
+                            send_admin_order_alert(
+                                bc,
+                                "THANH TOÁN GIỎ HÀNG QUÁ HẠN 15 PHÚT",
+                                f"Nhận: {amount:,}đ / {batch_total:,}đ | Số đơn: {len(batch_orders)} | GD: {s_trans_id}",
+                            )
+                        except Exception:
+                            pass
+                        break
+
+                    if amount >= batch_total:
+                        batch_oids = [o.order_id for o in batch_orders]
+                        affected_batch = db.query(models.Order).filter(
+                            models.Order.order_id.in_(batch_oids),
+                            models.Order.status == "PENDING",
+                            or_(models.Order.is_notified == False, models.Order.is_notified.is_(None))
+                        ).update({
+                            "status": "PAID",
+                            "is_notified": True,
+                            "bank_trans_id": s_trans_id,
+                            "paid_at": now_gmt7(),
+                        }, synchronize_session=False)
+                        db.commit()
+
+                        models.record_processed_transaction(
+                            trans_id=s_trans_id,
+                            amount=amount,
+                            description=raw_desc[:500],
+                            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+                            matched_order_id=bc,
+                        )
+                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                        processed_db_ids.add(s_trans_id)
+
+                        if affected_batch > 0:
+                            for bo_oid in batch_oids:
+                                fresh_order = db.get(models.Order, bo_oid)
+                                if not fresh_order or fresh_order.status != "PAID" or fresh_order.bank_trans_id != s_trans_id:
+                                    continue
+                                matched_order_ids.append(bo_oid)
+                                _fulfill_paid_order(db, fresh_order, s_trans_id)
+                        break
+
+                    elif 0 < amount < batch_total:
+                        from services.telegram_bot import send_telegram_msg
+                        send_telegram_msg(
+                            f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN GIỎ HÀNG #{bc}]</b>\n"
+                            f"• Số tiền cần chuyển: <b>{batch_total:,}đ</b>\n"
+                            f"• Số tiền ĐÃ chuyển: <b>{amount:,}đ</b> (Thiếu: {batch_total - amount:,}đ)\n"
+                            f"• Mã giao dịch: <code>{s_trans_id}</code>"
+                        )
+                        break
+
+            if matched_this_item:
+                continue
+
             for candidate_order in active_orders:
                 order = db.get(models.Order, candidate_order.order_id)
                 if not order:
@@ -338,6 +509,17 @@ def match_and_process_transactions(trans_list):
                             f"━━━━━━━━━━━━━━━━━━\n"
                             f"🛑 Hệ thống KHÔNG tự kích hoạt đơn quá hạn. Vui lòng kiểm tra & hoàn tiền/xử lý thủ công!"
                         )
+                        try:
+                            from services.telegram_bot import send_admin_order_alert
+                            send_admin_order_alert(
+                                oid,
+                                "THANH TOÁN QUÁ HẠN 15 PHÚT",
+                                f"Nhận: {amount:,}đ | Zalo: {order.zalo or 'N/A'} | GD: {s_trans_id}",
+                                target=str(order.code or order.username or order.uid or order.target or order.link or "").strip(),
+                                ip=str(getattr(order, "ip_address", None) or (order.get_extra("ip") if hasattr(order, "get_extra") else None) or "").strip(),
+                            )
+                        except Exception:
+                            pass
                         continue
 
                     if amount >= expected_amount:
@@ -371,32 +553,8 @@ def match_and_process_transactions(trans_list):
                             if not order:
                                 continue
 
-                            # TẦNG 3: Gửi Telegram đúng 1 lần duy nhất
-                            order_dict = order.to_dict()
-                            notify_payment_success(order_dict, s_trans_id)
-
-                            # Trigger respective automated partner fulfillment
-                            stype = order.service_type
-                            if stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL")):
-                                try:
-                                    autonhanh_process_order(order_dict)
-                                except Exception as an_err:
-                                    logger.error(f"[AutoNhanh fulfillment error] #{oid}: {an_err}")
-                            elif stype == "locket" or oid.startswith("LK"):
-                                clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
-                                username = order.username
-                                package_type = order.package_type or "with_dns"
-                                # Update Locket specific links
-                                db.query(models.Order).filter_by(order_id=oid).update({
-                                    "status": "COMPLETED",
-                                    "partner_status": "SUCCESS",
-                                    "dns_link": f"/download-config?u={clean_u}",
-                                    "module_link": LOCKET_SHADOW_MODULE_URL
-                                })
-                                db.commit()
-                                queue_manager.add_to_queue(username, package_type, order_id=oid)
-                            elif stype == "mxh" or oid.startswith("TT"):
-                                tangtim_process_order(order_dict)
+                            # TẦNG 3: Gửi Telegram đúng 1 lần duy nhất + Gift / Partner fulfillment
+                            _fulfill_paid_order(db, order, s_trans_id)
                     
                     elif 0 < amount < expected_amount:
                         # Partial payment

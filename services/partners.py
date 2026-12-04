@@ -1,5 +1,6 @@
 import os
 import re
+import math
 import time
 import uuid
 import queue
@@ -429,6 +430,322 @@ def mark_autonanh_service_maintenance(service_code="FOLLOWHOT", reason=None):
 
 get_autonhanh_service_status = get_autonanh_service_status
 mark_autonhanh_service_maintenance = mark_autonanh_service_maintenance
+
+
+_MOTHER_BALANCE_ALERT_COOLDOWN = 1800
+_last_mother_balance_alert_ts = 0.0
+_mother_balance_alert_lock = threading.Lock()
+
+
+def fetch_mother_balance_and_alert(force=False):
+    """Fetch mother account balance safely and alert Telegram Admin with 30m cooldown if below threshold."""
+    global _last_mother_balance_alert_ts
+    cfg = config_manager.load_config() or {}
+    hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+    threshold = int(
+        hl_cfg.get("balance_alert_threshold")
+        or cfg.get("min_mother_balance")
+        or 2000
+    )
+    balance, err = autonhanh_fetch_balance()
+    if balance is None:
+        return {
+            "ok": False,
+            "balance": None,
+            "threshold": threshold,
+            "low_balance": False,
+            "alert_sent": False,
+            "error": str(err or "Không thể lấy số dư web mẹ"),
+        }
+
+    # Best-effort persist last_balance for fast dashboard rendering
+    try:
+        an_cfg = cfg.setdefault("autonhanh", {})
+        an_cfg["last_balance"] = int(balance)
+        an_cfg["last_check_time"] = now_gmt7().strftime("%Y-%m-%d %H:%M:%S")
+        config_manager.save_config(cfg)
+    except Exception:
+        pass
+
+    low_balance = int(balance) < threshold
+    alert_sent = False
+    if low_balance:
+        now_mono = time.monotonic()
+        should_send = False
+        with _mother_balance_alert_lock:
+            if force or (_last_mother_balance_alert_ts == 0.0) or (now_mono - _last_mother_balance_alert_ts >= _MOTHER_BALANCE_ALERT_COOLDOWN):
+                _last_mother_balance_alert_ts = now_mono
+                should_send = True
+        if should_send:
+            ok_tg, _ = send_telegram_msg(
+                f"🚨 <b>[CẢNH BÁO SỐ DƯ WEB MẸ THẤP]</b>\n"
+                f"• Số dư hiện tại: <b>{int(balance):,} Xu</b>\n"
+                f"• Ngưỡng cảnh báo: <b>{threshold:,} Xu</b>\n"
+                f"👉 Vui lòng nạp thêm số dư để đơn tự động không bị gián đoạn!"
+            )
+            alert_sent = bool(ok_tg)
+
+    return {
+        "ok": True,
+        "balance": int(balance),
+        "threshold": threshold,
+        "low_balance": low_balance,
+        "alert_sent": alert_sent,
+    }
+
+
+def apply_margin_guard(
+    service_key: str,
+    mother_cost_vnd: int,
+    current_sale_vnd: int,
+    min_margin_pct: float = 20.0,
+    action_mode: str = "auto_raise",
+    round_step: int = 500,
+) -> dict:
+    """Ensure sale price meets minimum margin over mother cost, raising or pausing if violated."""
+    cost = max(0, int(mother_cost_vnd or 0))
+    sale = max(0, int(current_sale_vnd or 0))
+    margin_pct = float(20.0 if min_margin_pct is None else min_margin_pct)
+    step = max(1, int(round_step or 500))
+    mode = str(action_mode or "auto_raise").strip().lower()
+
+    min_required_sale = math.ceil(round((cost * (1.0 + margin_pct / 100.0)) / step, 9)) * step
+    if sale >= min_required_sale:
+        return {"triggered": False, "sale_price": sale, "paused": False}
+
+    if mode == "auto_pause":
+        return {
+            "triggered": True,
+            "sale_price": sale,
+            "paused": True,
+            "reason": (
+                f"Giá bán {service_key} ({sale:,}đ/1k) thấp hơn mức tối thiểu {min_required_sale:,}đ/1k "
+                f"(giá gốc {cost:,}đ/1k, biên tối thiểu {margin_pct:g}%) -> tạm dừng dịch vụ."
+            ),
+        }
+
+    return {
+        "triggered": True,
+        "sale_price": min_required_sale,
+        "paused": False,
+        "reason": (
+            f"Giá bán {service_key} ({sale:,}đ/1k) thấp hơn mức tối thiểu {min_required_sale:,}đ/1k "
+            f"(giá gốc {cost:,}đ/1k, biên tối thiểu {margin_pct:g}%) -> nâng giá lên {min_required_sale:,}đ/1k."
+        ),
+    }
+
+
+def _resolve_hotlike_mother_cost(svc_cfg: dict) -> int:
+    try:
+        val = int(svc_cfg.get("mother_price_per_thousand") or 0)
+        if val > 0:
+            return val
+    except (TypeError, ValueError):
+        pass
+    tiers = svc_cfg.get("price_tiers")
+    if isinstance(tiers, list):
+        valid = []
+        for tier in tiers:
+            if not isinstance(tier, dict):
+                continue
+            try:
+                q = int(tier.get("quantity"))
+                c = int(tier.get("provider_cost"))
+            except (TypeError, ValueError):
+                continue
+            if q > 0 and c > 0:
+                valid.append((q, c))
+        if valid:
+            q, c = min(valid, key=lambda item: item[0])
+            return (c * 1000 + q - 1) // q
+    return 0
+
+
+def enforce_hotlike_margin_guard(mother_prices_per_thousand: dict, cfg: dict | None = None) -> dict:
+    """Sync latest mother prices into hotlike_services and enforce margin_guard rules."""
+    if cfg is None:
+        cfg = config_manager.load_config() or {}
+
+    mg = cfg.get("margin_guard") if isinstance(cfg.get("margin_guard"), dict) else {}
+    if mg.get("enabled") is False:
+        return {"skipped": True, "enabled": False, "updated": False, "triggered_count": 0, "alerts": [], "results": {}}
+
+    min_margin_pct = float(20.0 if mg.get("min_margin_pct") is None else mg.get("min_margin_pct"))
+    action_mode = str(mg.get("action_mode") or "auto_raise").strip()
+    round_step = max(1, int(mg.get("round_step") or 500))
+
+    hl_cfg = cfg.get("hotlike_services")
+    if not isinstance(hl_cfg, dict):
+        return {"skipped": False, "enabled": True, "updated": False, "triggered_count": 0, "alerts": [], "results": {}}
+
+    prices_in = mother_prices_per_thousand if isinstance(mother_prices_per_thousand, dict) else {}
+    config_changed = False
+    results = {}
+    alerts = []
+
+    for service_key, svc_cfg in hl_cfg.items():
+        if not isinstance(svc_cfg, dict):
+            continue
+
+        mother_cost = _resolve_hotlike_mother_cost(svc_cfg)
+        if service_key in prices_in:
+            try:
+                new_cost = int(prices_in[service_key])
+            except (TypeError, ValueError):
+                new_cost = 0
+            if new_cost > 0:
+                if int(svc_cfg.get("mother_price_per_thousand") or 0) != new_cost:
+                    svc_cfg["mother_price_per_thousand"] = new_cost
+                    config_changed = True
+                mother_cost = new_cost
+
+        if mother_cost <= 0:
+            continue
+
+        try:
+            explicit_sale = int(svc_cfg.get("sale_price_per_thousand") or 0)
+        except (TypeError, ValueError):
+            explicit_sale = 0
+
+        if explicit_sale > 0:
+            current_sale_vnd = explicit_sale
+        else:
+            try:
+                markup = min(1000, max(0, int(svc_cfg.get("markup_percent", 200))))
+            except (TypeError, ValueError):
+                markup = 200
+            current_sale_vnd = (mother_cost * markup + 99) // 100
+
+        guard = apply_margin_guard(
+            service_key=service_key,
+            mother_cost_vnd=mother_cost,
+            current_sale_vnd=current_sale_vnd,
+            min_margin_pct=min_margin_pct,
+            action_mode=action_mode,
+            round_step=round_step,
+        )
+        results[service_key] = guard
+
+        if guard.get("triggered"):
+            config_changed = True
+            if guard.get("paused"):
+                svc_cfg["enabled"] = False
+            else:
+                new_sale = int(guard["sale_price"])
+                svc_cfg["sale_price_per_thousand"] = new_sale
+                svc_cfg["markup_percent"] = max(0, math.ceil((new_sale * 100) / mother_cost))
+            alerts.append(guard.get("reason") or f"Margin guard triggered for {service_key}")
+
+    if config_changed:
+        try:
+            config_manager.save_config(cfg)
+        except Exception as exc:
+            logger.warning("enforce_hotlike_margin_guard save_config failed: %s", exc)
+
+    alert_sent = False
+    if alerts:
+        try:
+            lines = "\n".join(f"• {escape(str(item))}" for item in alerts)
+            ok_tg, _ = send_telegram_msg(
+                f"🛡️ <b>[BẢO VỆ BIÊN LỢI NHUẬN TĂNG HOT]</b>\n{lines}"
+            )
+            alert_sent = bool(ok_tg)
+        except Exception as exc:
+            logger.warning("enforce_hotlike_margin_guard telegram alert failed: %s", exc)
+
+    return {
+        "skipped": False,
+        "enabled": True,
+        "updated": config_changed,
+        "triggered_count": len(alerts),
+        "alert_sent": alert_sent,
+        "alerts": alerts,
+        "results": results,
+    }
+
+
+def fetch_mother_uid_profile(uid, mode="moment"):
+    """Fetch Liên Quân UID profile (player_name, current_hot, is_online, post_count) from mother site safely."""
+    clean_uid = str(uid or "").strip()
+    if not clean_uid:
+        return {"ok": False, "error": "Thiếu UID."}
+
+    cfg = config_manager.load_config() or {}
+    an_cfg = cfg.get("autonhanh", {}) if isinstance(cfg, dict) else {}
+    check_url = str(
+        os.environ.get("AUTONHANH_CHECK_UID_URL")
+        or os.environ.get("MOTHER_CHECK_UID_URL")
+        or an_cfg.get("check_uid_url")
+        or f"{AUTONHANH_API_BASE}/hotlike/check-uid"
+    ).strip()
+
+    req_headers, _, _ = _autonanh_headers(an_cfg)
+    headers = dict(req_headers or {"Accept": "application/json"})
+    ua = str(os.environ.get("MOTHER_SITE_UA") or an_cfg.get("web_ua") or "").strip()
+    if ua:
+        headers["User-Agent"] = ua
+    cookie = str(
+        os.environ.get("MOTHER_SITE_COOKIE")
+        or os.environ.get("AUTONHANH_WEB_COOKIE")
+        or an_cfg.get("web_cookie")
+        or ""
+    ).strip()
+    if cookie:
+        headers["Cookie"] = cookie
+
+    try:
+        resp = requests.get(
+            check_url,
+            params={"uid": clean_uid, "mode": mode},
+            headers=headers,
+            timeout=8,
+            allow_redirects=False,
+        )
+    except requests.RequestException as exc:
+        logger.warning("Mother UID check request failed (%s)", type(exc).__name__)
+        return {"ok": False, "error": "Không thể kết nối máy chủ kiểm tra UID lúc này."}
+
+    if resp.status_code in (301, 302, 303, 307, 308, 401, 403) or resp.status_code >= 400:
+        return {"ok": False, "error": "Không kiểm tra được thông tin UID lúc này."}
+
+    try:
+        raw = resp.json()
+    except ValueError:
+        return {"ok": False, "error": "Dữ liệu kiểm tra UID không hợp lệ."}
+
+    data = raw.get("data") if isinstance(raw.get("data"), dict) else raw
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "Không tìm thấy thông tin nhân vật."}
+
+    player_name = str(
+        data.get("player_name")
+        or data.get("followHotPlayerName")
+        or data.get("playerName")
+        or data.get("name")
+        or ""
+    ).strip() or "Không rõ tên"
+    current_hot = _to_int_or_none(
+        data.get("current_hot")
+        if data.get("current_hot") is not None
+        else (data.get("currentHot") if data.get("currentHot") is not None else data.get("hot"))
+    )
+    is_online = bool(
+        data.get("is_online")
+        if "is_online" in data
+        else (data.get("hotTargetIsOnline") if "hotTargetIsOnline" in data else data.get("isOnline"))
+    )
+    post_count = _to_int_or_none(
+        data.get("post_count")
+        if data.get("post_count") is not None
+        else (data.get("postCount") if data.get("postCount") is not None else data.get("momentsCount"))
+    )
+    return {
+        "ok": True,
+        "player_name": player_name,
+        "current_hot": current_hot,
+        "is_online": is_online,
+        "post_count": post_count,
+    }
 
 
 def autonhanh_fetch_balance(token=None):
@@ -1145,6 +1462,39 @@ def sync_autonhanh_order_live(order_obj, db=None, force=False):
             db.commit()
         except Exception as ex_c:
             logger.warning("sync_autonhanh_order_live commit warning: %s", ex_c)
+
+    # Notify customer via Telegram if linked (/start order_<CODE>)
+    try:
+        from services.telegram_bot import notify_customer_order_event
+        oid_str = getattr(order_obj, "order_id", None)
+        if oid_str:
+            if order_obj.status == "COMPLETED":
+                notify_customer_order_event(db, oid_str, "DONE")
+            elif order_obj.status == "FAILED":
+                notify_customer_order_event(db, oid_str, "FAILED")
+                try:
+                    from services.telegram_bot import send_admin_order_alert
+                    reason_detail = (
+                        progress.get("pause_reason")
+                        or progress.get("message")
+                        or f"Trạng thái web mẹ: {mother_status or payment_status or 'FAILED'}"
+                    )
+                    send_admin_order_alert(
+                        oid_str,
+                        "ĐƠN TĂNG HOT THẤT BẠI TỪ WEB MẸ",
+                        reason_detail,
+                    )
+                except Exception:
+                    pass
+            elif progress.get("is_paused"):
+                notify_customer_order_event(
+                    db,
+                    oid_str,
+                    "HOT_TARGET_PAUSED",
+                    progress.get("pause_reason") or "UID đang online, vui lòng thoát game để hệ thống chạy tiếp.",
+                )
+    except Exception:
+        pass
 
     return True
 

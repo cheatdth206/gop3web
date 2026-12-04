@@ -320,11 +320,30 @@
       {% if order %}
       <h1 class="order-title">Tiến Độ Đơn Hàng #{{ order.order_id }}</h1>
       <p class="order-sub">{{ order.service_name }}</p>
+      {% elif initial_query %}
+      <h1 class="order-title">Tra Cứu Đơn Hàng</h1>
+      <p class="order-sub">Đang hiển thị kết quả cho: <strong>{{ initial_query }}</strong></p>
       {% else %}
-      <h1 class="order-title">Không Tìm Thấy Đơn Hàng</h1>
-      <p class="order-sub">{{ error or 'Mã đơn hàng không tồn tại hoặc đã hết hạn.' }}</p>
+      <h1 class="order-title">Tra Cứu Đơn Hàng</h1>
+      <p class="order-sub">{{ error or 'Nhập mã đơn hàng, UID, link hoặc số Zalo để kiểm tra tiến độ.' }}</p>
       {% endif %}
     </div>
+
+    <form id="trackSearchForm" onsubmit="return trackSearchSubmit(event)" style="display:flex;gap:8px;margin-bottom:16px;">
+      <input type="text" id="trackQueryInput" value="{{ initial_query or (order.order_id if order else '') }}" placeholder="Nhập mã đơn, UID, link hoặc SĐT Zalo..." style="flex:1;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--surface-muted);color:var(--text);font-size:16px;">
+      <button type="submit" class="btn-action btn-primary" style="flex:0 0 auto;min-width:110px;">
+        <i class="fa-solid fa-magnifying-glass"></i> Tra cứu
+      </button>
+    </form>
+
+    <div id="trackRecentOrdersBox" style="display:none;margin-bottom:16px;padding:12px;border-radius:12px;background:var(--surface-muted);border:1px solid var(--border);">
+      <div style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin-bottom:8px;">
+        <i class="fa-solid fa-clock-rotate-left"></i> Đơn gần đây trên thiết bị này:
+      </div>
+      <div id="trackRecentOrdersList" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+    </div>
+
+    <div id="trackDynamicResults"></div>
 
     {% if order %}
     <div class="status-badge-box">
@@ -482,6 +501,12 @@
       <button type="button" class="btn-action btn-secondary" onclick="copyShareLink()">
         <i class="fa-solid fa-share-nodes"></i> Sao Chép Link
       </button>
+      <a href="https://t.me/{{ telegram_bot_username or 'dth206_bot' }}?start=order_{{ order.order_id }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
+        <i class="fa-brands fa-telegram"></i> Nhận báo tiến độ qua Telegram
+      </a>
+      <button type="button" class="btn-action btn-secondary" onclick="enableTrackBrowserNotify('{{ order.order_id }}')">
+        <i class="fa-regular fa-bell"></i> Bật thông báo trình duyệt
+      </button>
       <a href="/" class="btn-action btn-primary">
         <i class="fa-solid fa-house"></i> Về Trang Chủ DTH
       </a>
@@ -492,10 +517,10 @@
     </p>
 
     {% else %}
-    <div style="text-align: center; margin: 30px 0;">
-      <i class="fa-solid fa-circle-question" style="font-size: 3rem; color: #f59e0b; margin-bottom: 12px; display: block;"></i>
-      <p style="color: var(--text-muted); font-size: 0.95rem;">Vui lòng kiểm tra lại đường link hoặc tra cứu mã đơn tại trang chủ.</p>
-      <a href="/" class="btn-action btn-primary" style="margin-top: 20px; display: inline-flex;">
+    <div id="trackEmptyPrompt" style="text-align: center; margin: 24px 0;">
+      <i class="fa-solid fa-magnifying-glass" style="font-size: 2.4rem; color: var(--blue); margin-bottom: 10px; display: block;"></i>
+      <p style="color: var(--text-muted); font-size: 0.92rem;">{{ error or 'Chọn một đơn gần đây phía trên hoặc nhập mã đơn để tra cứu ngay.' }}</p>
+      <a href="/" class="btn-action btn-primary" style="margin-top: 16px; display: inline-flex;">
         <i class="fa-solid fa-house"></i> Về Trang Chủ DTH Services
       </a>
     </div>
@@ -503,6 +528,17 @@
   </div>
 
   <script>
+    async function enableTrackBrowserNotify(orderCode) {
+      if (!("Notification" in window)) {
+        alert("Trình duyệt chưa hỗ trợ thông báo.");
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === "granted") {
+        localStorage.setItem(`dth_notify_${orderCode}`, "1");
+        new Notification("DTH Services", { body: `Đang theo dõi tiến độ đơn #${orderCode}` });
+      }
+    }
     function copyShareLink() {
       navigator.clipboard.writeText(window.location.href).then(() => {
         alert("Đã sao chép đường dẫn chia sẻ trạng thái đơn hàng!");
@@ -510,6 +546,80 @@
         alert("Đường dẫn: " + window.location.href);
       });
     }
+
+    function renderTrackRecentOrders() {
+      const box = document.getElementById("trackRecentOrdersBox");
+      const listEl = document.getElementById("trackRecentOrdersList");
+      if (!box || !listEl) return;
+      let items = [];
+      try {
+        items = JSON.parse(localStorage.getItem("dth_my_orders") || "[]");
+        if (!Array.isArray(items) || items.length === 0) {
+          items = JSON.parse(localStorage.getItem("dth_recent_orders") || "[]");
+        }
+      } catch (e) { items = []; }
+      if (!Array.isArray(items) || items.length === 0) return;
+
+      box.style.display = "block";
+      listEl.innerHTML = items.slice(0, 10).map(o => {
+        const oid = String(o.order_code || o.order_id || "").trim();
+        return `<a href="/track/${encodeURIComponent(oid)}" style="padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card-bg);color:var(--text);font-size:0.8rem;font-weight:700;text-decoration:none;">#${oid}</a>`;
+      }).join("");
+    }
+
+    async function fetchTrackLookup(q) {
+      const target = document.getElementById("trackDynamicResults");
+      const emptyBox = document.getElementById("trackEmptyPrompt");
+      if (!target || !q) return;
+      target.innerHTML = '<div style="text-align:center;padding:16px;color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải kết quả tra cứu...</div>';
+      try {
+        const res = await fetch(`/api/orders/lookup?q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        const orders = data.orders || [];
+        if (!orders.length) {
+          target.innerHTML = '<div class="alert-banner alert-warning"><i class="fa-solid fa-circle-info"></i><div>Không tìm thấy đơn hàng nào khớp với từ khóa đã nhập.</div></div>';
+          return;
+        }
+        if (emptyBox) emptyBox.style.display = "none";
+        target.innerHTML = orders.map(o => {
+          const code = o.order_code || o.order_id;
+          return `
+            <div style="margin-bottom:12px;padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-muted);text-align:left;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                <strong style="font-size:0.98rem;">#${code} • ${o.service_label || o.package_name || ''}</strong>
+                <span style="font-size:0.78rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(37,99,235,0.14);color:var(--blue);">${o.status_text || o.status}</span>
+              </div>
+              <div style="font-size:0.84rem;color:var(--text-muted);">
+                ${o.target_masked ? `Mục tiêu: <strong>${o.target_masked}</strong> • ` : ''}Số lượng: <strong>${o.quantity || 0}</strong> • Tạo lúc: ${o.created_at || '-'}
+              </div>
+              ${!o.is_summary ? `<div style="margin-top:8px;"><a href="/track/${encodeURIComponent(code)}" style="font-size:0.84rem;font-weight:700;color:var(--blue);text-decoration:none;">Xem chi tiết đơn &rarr;</a></div>` : `<div style="margin-top:6px;font-size:0.8rem;color:var(--text-muted);">${o.note || ''}</div>`}
+            </div>
+          `;
+        }).join("");
+      } catch (err) {
+        target.innerHTML = '<div class="alert-banner alert-danger"><i class="fa-solid fa-circle-exclamation"></i><div>Lỗi tải dữ liệu tra cứu. Vui lòng thử lại.</div></div>';
+      }
+    }
+
+    function trackSearchSubmit(e) {
+      e.preventDefault();
+      const q = (document.getElementById("trackQueryInput")?.value || "").trim();
+      if (!q) return false;
+      fetchTrackLookup(q);
+      return false;
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      renderTrackRecentOrders();
+      const params = new URLSearchParams(window.location.search);
+      const urlQ = (params.get("q") || params.get("code") || params.get("order_id") || "").trim();
+      const hasServerOrder = {{ 'true' if order else 'false' }};
+      if (urlQ && !hasServerOrder) {
+        const inp = document.getElementById("trackQueryInput");
+        if (inp) inp.value = urlQ;
+        fetchTrackLookup(urlQ);
+      }
+    });
   </script>
 </body>
 </html>

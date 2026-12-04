@@ -1,0 +1,426 @@
+import secrets
+from datetime import timedelta
+
+import models
+from app import app
+import app as app_module
+
+
+def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
+    import services.telegram_bot as tg_bot
+    import services.partners as partners
+
+    oid = "HLTGADM001"
+    db = models.SessionLocal()
+    try:
+        db.add(
+            models.Order(
+                order_id=oid,
+                service_type="hotlike",
+                package_id="fire",
+                package_name="Hot lửa",
+                amount=30000,
+                status="PENDING",
+                partner_status="WAITING",
+                uid="9911223344",
+                zalo="0911223344",
+                ip_address="203.0.113.55",
+                token=f"tok_{secrets.token_hex(6)}",
+                created_at=models.now_gmt7(),
+                expires_at=models.now_gmt7() + timedelta(minutes=15),
+            )
+        )
+        db.commit()
+
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "bot-test-token")
+        monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "777888999")
+        monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "super-secret-hook")
+        monkeypatch.setattr(
+            app_module,
+            "load_config",
+            lambda: {
+                "telegram": {
+                    "bot_token": "bot-test-token",
+                    "chat_id": "777888999",
+                    "webhook_secret": "super-secret-hook",
+                }
+            },
+        )
+
+        tg_calls = []
+        monkeypatch.setattr(
+            tg_bot.requests,
+            "post",
+            lambda url, **kw: tg_calls.append((url, kw)) or type("R", (), {"status_code": 200, "json": lambda self: {"ok": True}, "text": "{}"})(),
+        )
+        monkeypatch.setattr(
+            app_module.requests,
+            "post",
+            lambda url, **kw: tg_calls.append((url, kw)) or type("R", (), {"status_code": 200, "json": lambda self: {"ok": True}, "text": "{}"})(),
+        )
+        monkeypatch.setattr(partners, "autonhanh_process_order", lambda o, force=False: (True, {"id": "AN-OK"}))
+
+        tg_bot.send_admin_order_alert(oid, "TEST ALERT", "Chi tiết đơn")
+        assert any("sendMessage" in u and "adm:approve:" in str(k) for u, k in tg_calls)
+
+        client = app.test_client()
+
+        # 1. Wrong secret -> 403
+        r_bad_sec = client.post(
+            "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": "wrong-secret"},
+            json={"callback_query": {"id": "cb1", "from": {"id": 777888999}, "data": f"adm:approve:{oid}"}},
+        )
+        assert r_bad_sec.status_code == 403
+
+        # 2. Valid secret, wrong sender_id -> 403
+        r_bad_user = client.post(
+            "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": "super-secret-hook"},
+            json={"callback_query": {"id": "cb2", "from": {"id": 123456}, "data": f"adm:approve:{oid}"}},
+        )
+        assert r_bad_user.status_code == 403
+
+        # 3. Valid admin refund callback -> issues voucher into refund_vouchers
+        r_ref = client.post(
+            "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": "super-secret-hook"},
+            json={
+                "callback_query": {
+                    "id": "cb3",
+                    "from": {"id": 777888999},
+                    "message": {"chat": {"id": 777888999}, "message_id": 10},
+                    "data": f"adm:refund:{oid}",
+                }
+            },
+        )
+        assert r_ref.status_code == 200
+        db.expire_all()
+        voucher = db.query(models.RefundVoucher).filter_by(order_id=oid).first()
+        assert voucher is not None
+        assert voucher.amount == 30000
+
+        # 4. Valid admin approve callback
+        r_app = client.post(
+            "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": "super-secret-hook"},
+            json={
+                "callback_query": {
+                    "id": "cb4",
+                    "from": {"id": 777888999},
+                    "message": {"chat": {"id": 777888999}, "message_id": 11},
+                    "data": f"adm:approve:{oid}",
+                }
+            },
+        )
+        assert r_app.status_code == 200
+        db.expire_all()
+        updated = db.get(models.Order, oid)
+        assert updated.status in ("PAID", "PROCESSING", "COMPLETED")
+    finally:
+        db.rollback()
+        v = db.query(models.RefundVoucher).filter_by(order_id=oid).first()
+        if v:
+            db.delete(v)
+        o = db.get(models.Order, oid)
+        if o:
+            db.delete(o)
+        db.commit()
+        db.close()
+
+
+def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypatch):
+    import config_manager
+    import routes.orders as orders_routes
+    import services.bank as bank_service
+    import services.partners as partners
+    import services.telegram_bot as tg_bot
+
+    test_cfg = {
+        "payment": {"bank_id": "970454", "bank_name": "BVBank", "account_number": "9999", "account_name": "SHOP"},
+        "locket_packages": {
+            "with_dns": {"id": "with_dns", "name": "Giữ Gold", "price": 30000, "cost_price": 5000, "has_dns": True}
+        },
+        "hotlike_services": {
+            "fire": {"enabled": True, "min_quantity": 2000, "markup_percent": 200, "mother_price_per_thousand": 5000}
+        },
+        "services_enabled": {"hotlike": True, "locket": True, "chungsuc": True, "mxh": True, "premium": True},
+    }
+
+    monkeypatch.setattr(orders_routes.config_manager, "load_config", lambda: test_cfg)
+    monkeypatch.setattr(orders_routes, "verify_turnstile", lambda t, ip: True)
+    monkeypatch.setattr(orders_routes, "check_order_rate_limit", lambda ip: True)
+    monkeypatch.setattr(
+        orders_routes,
+        "get_autonanh_service_status",
+        lambda code="FOLLOWHOT", force_refresh=False: {"is_maintenance": False, "reason": ""},
+    )
+    monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda *a, **kw: (True, "ok"))
+
+    fulfilled = []
+    monkeypatch.setattr(
+        bank_service,
+        "autonhanh_process_order",
+        lambda o: fulfilled.append(o["order_id"]) or (True, {"id": "AN-BATCH"}),
+    )
+    monkeypatch.setattr(bank_service.queue_manager, "add_to_queue", lambda u, pkg, order_id=None: fulfilled.append(order_id))
+
+    client = app.test_client()
+    child_ids = []
+    tx_id = f"cart-tx-{secrets.token_hex(5)}"
+    try:
+        res = client.post(
+            "/api/cart/checkout",
+            json={
+                "zalo": "0933445566",
+                "items": [
+                    {"service_type": "locket", "username": "giftuser99", "package_type": "with_dns", "amount": 1},
+                    {"service_type": "hotlike", "service_key": "fire", "uid": "1122334455", "quantity": 2000, "amount": 1},
+                ],
+            },
+        )
+        assert res.status_code == 200
+        body = res.get_json()
+        assert body["success"] is True
+        batch_code = body["batch_code"]
+        assert batch_code.startswith("CART")
+        # Server ignored client price=1: 30000 + (2000*10) = 50000
+        assert body["total_amount"] == 50000
+        assert len(body["orders"]) == 2
+        child_ids = [o["order_code"] for o in body["orders"]]
+        assert batch_code in body["qr_url"]
+
+        matched = bank_service.match_and_process_transactions([
+            {
+                "transaction_id": tx_id,
+                "transferAmount": 50000,
+                "description": f"Thanh toan {batch_code}",
+            }
+        ])
+        assert set(child_ids).issubset(set(matched))
+        assert set(child_ids).issubset(set(fulfilled))
+
+        db = models.SessionLocal()
+        try:
+            for cid in child_ids:
+                row = db.get(models.Order, cid)
+                assert row is not None
+                assert row.batch_code == batch_code
+                assert row.status in ("PAID", "COMPLETED")
+        finally:
+            db.close()
+    finally:
+        db = models.SessionLocal()
+        try:
+            for cid in child_ids:
+                row = db.get(models.Order, cid)
+                if row:
+                    db.delete(row)
+            pt = db.query(models.ProcessedTransaction).filter_by(transaction_id=tx_id).first()
+            if pt:
+                db.delete(pt)
+            db.commit()
+        finally:
+            db.close()
+
+
+def test_gift_link_hides_price_and_blocks_double_claim(monkeypatch):
+    import routes.orders as orders_routes
+    import services.partners as partners
+    import services.telegram_bot as tg_bot
+
+    test_cfg = {
+        "payment": {"bank_id": "970454", "bank_name": "BVBank", "account_number": "9999", "account_name": "SHOP"},
+        "locket_packages": {
+            "with_dns": {"id": "with_dns", "name": "Giữ Gold", "price": 30000, "cost_price": 5000, "has_dns": True}
+        },
+        "services_enabled": {"locket": True},
+    }
+    monkeypatch.setattr(orders_routes.config_manager, "load_config", lambda: test_cfg)
+    monkeypatch.setattr(orders_routes, "verify_turnstile", lambda t, ip: True)
+    monkeypatch.setattr(orders_routes, "check_order_rate_limit", lambda ip: True)
+    monkeypatch.setattr(orders_routes, "notify_new_order", lambda o: None)
+    monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda *a, **kw: (True, "ok"))
+
+    queued = []
+    monkeypatch.setattr(partners.queue_manager, "add_to_queue", lambda u, pkg, order_id=None: queued.append((u, order_id)))
+
+    client = app.test_client()
+    oid = None
+    gift_token = None
+    try:
+        r_create = client.post(
+            "/api/order/create",
+            json={
+                "service_type": "locket",
+                "package_type": "with_dns",
+                "zalo": "0988112233",
+                "is_gift": True,
+                "sender_name": "Ban Bi Mat",
+                "wish_message": "Chuc mung sinh nhat!",
+            },
+        )
+        assert r_create.status_code == 200
+        d = r_create.get_json()
+        assert d["success"] is True
+        oid = d["order_code"]
+        gift_token = d["gift_token"]
+        assert d["gift_url"].endswith(gift_token)
+
+        # Public gift API & page never expose amount or order_code
+        r_pub = client.get(f"/api/gift/{gift_token}")
+        assert r_pub.status_code == 200
+        pub_json = r_pub.get_json()
+        assert "amount" not in pub_json
+        assert "order_code" not in pub_json
+        assert pub_json["sender_name"] == "Ban Bi Mat"
+        assert pub_json["claim_status"] == "WAITING_PAYMENT"
+
+        # Claim before payment -> 400
+        r_early = client.post(f"/api/gift/{gift_token}/claim", json={"target": "alice_locket"})
+        assert r_early.status_code == 400
+
+        # Mark PAID -> gift becomes READY
+        db = models.SessionLocal()
+        try:
+            o = db.get(models.Order, oid)
+            o.status = "PAID"
+            db.commit()
+            assert models.mark_gift_ready_by_order(db, oid) is True
+        finally:
+            db.close()
+
+        # First claim succeeds
+        r_claim1 = client.post(f"/api/gift/{gift_token}/claim", json={"username": "alice_locket"})
+        assert r_claim1.status_code == 200
+        assert r_claim1.get_json()["success"] is True
+        assert ("alice_locket", oid) in queued
+
+        # Second claim blocked -> 409
+        r_claim2 = client.post(f"/api/gift/{gift_token}/claim", json={"username": "bob_locket"})
+        assert r_claim2.status_code == 409
+    finally:
+        db = models.SessionLocal()
+        try:
+            if gift_token:
+                gl = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+                if gl:
+                    db.delete(gl)
+            if oid:
+                o = db.get(models.Order, oid)
+                if o:
+                    db.delete(o)
+            db.commit()
+        finally:
+            db.close()
+
+
+def test_system_status_page_and_five_groups(monkeypatch):
+    import routes.orders as orders_routes
+
+    orders_routes._STATUS_CACHE["ts"] = 0.0
+    orders_routes._STATUS_CACHE["data"] = None
+    monkeypatch.setattr(
+        orders_routes,
+        "get_autonanh_service_status",
+        lambda code="FOLLOWHOT", force_refresh=False: {"is_maintenance": False, "reason": ""},
+    )
+
+    client = app.test_client()
+    r_html = client.get("/status")
+    assert r_html.status_code == 200
+
+    r_api = client.get("/api/system/status")
+    assert r_api.status_code == 200
+    payload = r_api.get_json()
+    codes = [s["code"] for s in payload["services"]]
+    assert codes == ["CHUNGSUC", "HOTLIKE", "LOCKET", "MXH", "AUTOBANK"]
+    for item in payload["services"]:
+        assert str(item["state"]).lower() in ("operational", "degraded", "maintenance")
+        assert item["avg_seconds_1h"] is None or isinstance(item["avg_seconds_1h"], (int, float))
+
+
+def test_margin_guard_auto_raise_and_auto_pause(monkeypatch):
+    import services.partners as partners
+
+    alerts = []
+    mem_cfg = {
+        "margin_guard": {"enabled": True, "min_margin_pct": 20.0, "action_mode": "auto_raise", "round_step": 500},
+        "hotlike_services": {
+            "fire": {
+                "enabled": True,
+                "min_quantity": 2000,
+                "markup_percent": 110,
+                "mother_price_per_thousand": 5000,
+                "sale_price_per_thousand": 8500,
+            }
+        },
+    }
+    monkeypatch.setattr(partners.config_manager, "load_config", lambda: mem_cfg)
+    monkeypatch.setattr(partners.config_manager, "save_config", lambda c: mem_cfg.update(c) or True)
+    monkeypatch.setattr(partners, "send_telegram_msg", lambda msg, **kw: alerts.append(msg) or (True, "ok"))
+
+    # Cost jumped to 8000 while current sale price is 8500 (< 8000 * 1.2 = 9600) -> raised & rounded to 10000
+    res_raise = partners.enforce_hotlike_margin_guard({"fire": 8000}, cfg=mem_cfg)
+    assert res_raise["triggered_count"] == 1
+    assert mem_cfg["hotlike_services"]["fire"]["sale_price_per_thousand"] == 10000
+    assert mem_cfg["hotlike_services"]["fire"]["enabled"] is True
+    assert len(alerts) == 1
+
+    # Switch to auto_pause when cost spikes to 12000 (sale 10000 < 12000 * 1.2 = 14400)
+    mem_cfg["margin_guard"]["action_mode"] = "auto_pause"
+    res_pause = partners.enforce_hotlike_margin_guard({"fire": 12000}, cfg=mem_cfg)
+    assert res_pause["triggered_count"] == 1
+    assert mem_cfg["hotlike_services"]["fire"]["enabled"] is False
+    assert len(alerts) == 2
+
+
+def test_daily_digest_cron_requires_secret_and_reports_net_profit(monkeypatch):
+    import routes.orders as orders_routes
+    import services.partners as partners
+    import services.telegram_bot as tg_bot
+
+    oid = "DTHDIGEST01"
+    db = models.SessionLocal()
+    try:
+        db.add(
+            models.Order(
+                order_id=oid,
+                service_type="locket",
+                package_name="Giữ Gold",
+                amount=30000,
+                cost_amount=5000,
+                status="COMPLETED",
+                token=f"tok_{secrets.token_hex(6)}",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        monkeypatch.setenv("CRON_SECRET", "cron-digest-secret")
+        monkeypatch.setattr(
+            partners,
+            "fetch_mother_balance_and_alert",
+            lambda force=False: {"ok": True, "balance": 88000, "threshold": 2000, "low_balance": False, "alert_sent": False},
+        )
+        sent = []
+        monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda msg, **kw: sent.append(msg) or (True, "ok"))
+
+        client = app.test_client()
+        r_unauth = client.post("/api/cron/daily-digest", headers={"Authorization": "Bearer wrong"})
+        assert r_unauth.status_code in (401, 403)
+
+        r_ok = client.post("/api/cron/daily-digest", headers={"Authorization": "Bearer cron-digest-secret"})
+        assert r_ok.status_code == 200
+        j = r_ok.get_json()
+        assert j["ok"] is True
+        assert j["summary"]["done_count"] >= 1
+        assert j["summary"]["profit"] == j["summary"]["revenue"] - j["summary"]["cost"]
+        assert len(sent) == 1
+        assert "88,000 Xu" in sent[0]
+    finally:
+        o = db.get(models.Order, oid)
+        if o:
+            db.delete(o)
+        db.commit()
+        db.close()

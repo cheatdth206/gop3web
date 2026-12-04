@@ -108,3 +108,79 @@ def test_admin_api_unauthenticated_returns_json_401_and_errors_return_json_500(m
     # Deterministic fallback secret_key when SECRET_KEY env var is unset
     import app as app_module
     assert isinstance(app_module.app.secret_key, str) and len(app_module.app.secret_key) >= 16
+
+
+def test_admin_approve_order_allows_pending_expired_failed_blocks_done_and_handles_partner_error(monkeypatch):
+    import secrets
+    import models
+    import services.partners as partners
+
+    models.init_db()
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-password")
+    client = app.test_client()
+    assert client.post("/api/admin/login", json={"password": "test-admin-password"}).status_code == 200
+
+    oid_exp = f"HLEXP{secrets.token_hex(3).upper()}"
+    oid_done = f"HLDONE{secrets.token_hex(3).upper()}"
+    db = models.SessionLocal()
+    try:
+        db.add(models.Order(
+            order_id=oid_exp,
+            service_type="hotlike",
+            package_id="fire",
+            package_name="Hot lửa",
+            amount=30000,
+            status="EXPIRED",
+            partner_status="WAITING",
+            uid="4300808049198193",
+            quantity=2000,
+            token=f"tok_{secrets.token_hex(6)}",
+        ))
+        db.add(models.Order(
+            order_id=oid_done,
+            service_type="hotlike",
+            package_id="fire",
+            amount=30000,
+            status="COMPLETED",
+            token=f"tok_{secrets.token_hex(6)}",
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    try:
+        # Simulate partner throwing an exception -> order MUST still save as PAID/APPROVED and return ok: True
+        monkeypatch.setattr(
+            partners,
+            "autonhanh_process_order",
+            lambda order, force=False: (_ for _ in ()).throw(RuntimeError("partner timeout")),
+        )
+        r_ok = client.post("/api/admin/order/accept", json={"order_id": oid_exp})
+        assert r_ok.status_code == 200
+        d_ok = r_ok.get_json()
+        assert d_ok["ok"] is True
+        assert d_ok["success"] is True
+        assert "partner timeout" in (d_ok.get("partner_warning") or "")
+
+        db = models.SessionLocal()
+        try:
+            saved = db.get(models.Order, oid_exp)
+            assert saved.status == "PAID"
+            assert saved.partner_status == "APPROVED"
+        finally:
+            db.close()
+
+        # Cannot re-approve COMPLETED order
+        r_done = client.post("/api/admin/order/approve", json={"order_id": oid_done})
+        assert r_done.status_code == 400
+        assert r_done.get_json()["ok"] is False
+    finally:
+        db = models.SessionLocal()
+        try:
+            for oid in (oid_exp, oid_done):
+                o = db.get(models.Order, oid)
+                if o:
+                    db.delete(o)
+            db.commit()
+        finally:
+            db.close()

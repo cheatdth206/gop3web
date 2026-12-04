@@ -6,7 +6,7 @@ import secrets
 import ssl
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import (
-    create_engine, Column, String, Integer, Boolean, Text, DateTime, ForeignKey, Index, desc, text
+    create_engine, Column, String, Integer, Boolean, Text, DateTime, ForeignKey, Index, desc, text, func, or_
 )
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session
@@ -67,6 +67,12 @@ class Order(Base):
     partner_order_id = Column(String(64), nullable=True)
     idempotency_key = Column(String(64), nullable=True)
     cancel_reason = Column(Text, nullable=True)
+    cost_amount = Column(Integer, default=0, nullable=True)
+    discount_pct = Column(Integer, default=0, nullable=True)
+    vip_tier = Column(String(32), nullable=True)
+    telegram_chat_id = Column(String(64), nullable=True)
+    batch_code = Column(String(64), nullable=True, index=True)
+    ip_address = Column(String(64), nullable=True)
     
     rating = Column(Integer, nullable=True)
     review_comment = Column(Text, nullable=True)
@@ -121,6 +127,10 @@ class Order(Base):
             "package_name": self.package_name,
             "amount": self.amount,
             "amount_formatted": self.amount_formatted or f"{self.amount:,}đ",
+            "cost_amount": int(getattr(self, "cost_amount", 0) or 0),
+            "discount_pct": int(getattr(self, "discount_pct", 0) or 0),
+            "vip_tier": getattr(self, "vip_tier", None),
+            "batch_code": getattr(self, "batch_code", None),
             "status": self.status,
             "partner_status": self.partner_status,
             "is_notified": self.is_notified,
@@ -177,7 +187,8 @@ class Order(Base):
         forbidden = ["autonhanh", "tangtim", "batch", "token", "password", "secret", "upstream"]
         for f in forbidden:
             d.pop(f, None)
-            
+
+        d["batch_code"] = getattr(self, "batch_code", None)
         return d
 
 
@@ -293,6 +304,55 @@ class Review(Base):
     rating = Column(Integer, nullable=False) # 1 - 5
     comment = Column(Text, nullable=True)
     customer_name = Column(String(128), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+
+
+class RefundVoucher(Base):
+    __tablename__ = "refund_vouchers"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    code = Column(String(32), unique=True, index=True, nullable=False)
+    order_id = Column(String(32), nullable=True, index=True)
+    order_code = Column(String(32), nullable=True, index=True)
+    amount = Column(Integer, default=0, nullable=False)
+    bound_target = Column(String(128), nullable=True)
+    status = Column(String(20), default="ACTIVE", nullable=False)
+    used_order_id = Column(String(32), nullable=True)
+    used_order_code = Column(String(32), nullable=True)
+    note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "code": self.code,
+            "amount": int(self.amount or 0),
+            "order_code": self.order_code or self.order_id,
+            "order_id": self.order_id or self.order_code,
+            "bound_target": self.bound_target,
+            "status": self.status,
+            "used_order_code": self.used_order_code or self.used_order_id,
+            "note": self.note,
+            "created_at": _dt_to_iso(self.created_at),
+            "used_at": _dt_to_iso(self.used_at),
+        }
+
+
+class GiftLink(Base):
+    __tablename__ = "gift_links"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    gift_token = Column(String(64), unique=True, index=True, nullable=False)
+    order_code = Column(String(32), index=True, nullable=False)
+    service_code = Column(String(32), nullable=False)
+    package_name = Column(String(128), nullable=True)
+    quantity = Column(Integer, default=1, nullable=False)
+    sender_name = Column(String(80), default="", nullable=False)
+    wish_message = Column(Text, default="", nullable=False)
+    claim_status = Column(String(32), default="WAITING_PAYMENT", nullable=False)
+    claimed_target = Column(String(255), nullable=True)
+    claimed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now_gmt7)
 
 
@@ -501,10 +561,22 @@ def init_db():
         "ALTER TABLE orders ADD COLUMN expires_at TIMESTAMP",
         "ALTER TABLE orders ADD COLUMN cancel_reason TEXT",
         "ALTER TABLE orders ADD COLUMN updated_at TIMESTAMP",
+        "ALTER TABLE orders ADD COLUMN cost_amount INTEGER DEFAULT 0",
+        "ALTER TABLE orders ADD COLUMN discount_pct INTEGER DEFAULT 0",
+        "ALTER TABLE orders ADD COLUMN vip_tier VARCHAR(32)",
+        "ALTER TABLE orders ADD COLUMN telegram_chat_id VARCHAR(64)",
+        "ALTER TABLE orders ADD COLUMN batch_code VARCHAR(64)",
+        "ALTER TABLE orders ADD COLUMN ip_address VARCHAR(64)",
+        "CREATE INDEX IF NOT EXISTS ix_orders_batch_code ON orders (batch_code)",
         (
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key "
             "ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL"
         ),
+        "ALTER TABLE refund_vouchers ADD COLUMN order_code VARCHAR(32)",
+        "ALTER TABLE refund_vouchers ADD COLUMN bound_target VARCHAR(128)",
+        "ALTER TABLE refund_vouchers ADD COLUMN used_order_code VARCHAR(32)",
+        "ALTER TABLE refund_vouchers ADD COLUMN note TEXT",
+        "CREATE INDEX IF NOT EXISTS ix_refund_vouchers_order_code ON refund_vouchers (order_code)",
     ]
     with engine.connect() as conn:
         for sql in migrations:
@@ -737,6 +809,74 @@ def expire_stale_qr_orders():
         return 0
     finally:
         db.close()
+
+
+def mask_sensitive_target(value, is_phone=False):
+    """Mask sensitive customer target/phone while keeping enough prefix/suffix for recognition."""
+    s = str(value or "").strip()
+    if not s:
+        return ""
+    digits = re.sub(r"\D", "", s)
+    if is_phone or re.match(r"^0\d{8,10}$", digits):
+        if len(digits) >= 7:
+            return f"{digits[:3]}****{digits[-3:]}"
+        return "***"
+    if len(s) <= 4:
+        return s[0] + "***"
+    if len(s) <= 10:
+        return f"{s[:2]}***{s[-2:]}"
+    return f"{s[:4]}****{s[-4:]}"
+
+
+def build_public_lookup_item(order):
+    """Build sanitized public lookup payload for /api/orders/lookup (no mother-site prices/IDs)."""
+    d = order.sanitize_for_client(exact_match=True)
+    service_labels = {
+        "hotlike": "Tăng Hot Liên Quân",
+        "chungsuc": "Chung Sức Liên Quân",
+        "locket": "Locket Gold VIP",
+        "mxh": "Dịch Vụ MXH",
+        "premium": "Tài Khoản Premium",
+    }
+    status_texts = {
+        "PENDING": "Chờ thanh toán",
+        "WAITING_PAYMENT": "Chờ thanh toán",
+        "PARTIAL_PAID": "Thanh toán một phần",
+        "PAID": "Đã thanh toán — Chờ xử lý",
+        "PROCESSING": "Đang chạy hệ thống",
+        "COMPLETED": "Hoàn thành",
+        "DONE": "Hoàn thành",
+        "SUCCESS": "Hoàn thành",
+        "EXPIRED": "Đã hết hạn",
+        "FAILED": "Lỗi — Chờ Admin xử lý",
+        "MANUAL_REVIEW": "Chờ Admin kiểm tra",
+        "CANCELLED": "Đã hủy",
+    }
+    raw_target = order.uid or order.code or order.username or order.link or order.target or order.zalo or ""
+    st = str(order.status or "PENDING").upper()
+    exp_dt = order.expires_at or (order.created_at + timedelta(minutes=15) if order.created_at else None)
+    exp_ms = to_unix_ms(exp_dt, assume_vn_if_naive=True) if exp_dt else None
+    srv_ms = now_utc_ms()
+
+    hp = order.get_extra("hotlike_progress") if hasattr(order, "get_extra") else None
+    safe_hp = None
+    if isinstance(hp, dict) and hp:
+        forbidden_hp = {
+            "unitprice", "amount", "reservedamount", "chargedamount", "refundedamount",
+            "pricingrole", "paymentmethod", "orderid", "grouporderids", "shopmanaged", "payment_status",
+        }
+        safe_hp = {k: v for k, v in hp.items() if str(k).lower() not in forbidden_hp}
+
+    d.update({
+        "order_code": order.order_id,
+        "service_label": service_labels.get(order.service_type, "Dịch Vụ Số"),
+        "target_masked": mask_sensitive_target(raw_target, is_phone=(raw_target == (order.zalo or ""))),
+        "status_text": status_texts.get(st, st),
+        "expires_at_ms": exp_ms,
+        "server_time_ms": srv_ms,
+        "hotlike_progress": safe_hp,
+    })
+    return d
 
 
 def get_order_by_idempotency_key(conn, idempotency_key):
@@ -997,63 +1137,959 @@ def add_to_blacklist(b_type, value, reason="Spam đơn hàng"):
         print(f"[add_to_blacklist JSON Error] {e}")
 
 
-def get_vip_tier(phone):
-    """
-    Tính hạng VIP theo SĐT/Zalo:
-    >= 500.000đ: Hạng Vàng (Gold) -> Giảm 10%
-    >= 200.000đ: Hạng Bạc (Silver) -> Giảm 5%
-    < 200.000đ: Hạng Chuẩn -> Giảm 0%
-    """
-    if not phone:
-        return {
-            "tier": "STANDARD",
-            "tier_label": "Thành viên",
-            "discount_percent": 0,
-            "total_spent": 0,
-            "badge_color": "#64748b"
-        }
-    clean_phone = re.sub(r"\D", "", str(phone))
-    if not clean_phone:
-        return {
-            "tier": "STANDARD",
-            "tier_label": "Thành viên",
-            "discount_percent": 0,
-            "total_spent": 0,
-            "badge_color": "#64748b"
-        }
+DEFAULT_VIP_TIERS = [
+    {"min_spent": 300_000, "discount_pct": 10, "tier": "GOLD", "name": "VIP Vàng", "badge_color": "#f59e0b"},
+    {"min_spent": 100_000, "discount_pct": 5, "tier": "SILVER", "name": "VIP Bạc", "badge_color": "#94a3b8"},
+]
 
-    db = SessionLocal()
+
+def normalize_phone(phone: str) -> str:
+    digits = re.sub(r"\D", "", str(phone or ""))
+    if digits.startswith("84") and len(digits) >= 10:
+        digits = "0" + digits[2:]
+    return digits
+
+
+def _load_vip_tiers():
     try:
+        from config_manager import config_manager
+        cfg = config_manager.load_config()
+        tiers = cfg.get("vip_tiers") if isinstance(cfg, dict) else None
+        if isinstance(tiers, list) and tiers:
+            cleaned = []
+            for t in tiers:
+                if isinstance(t, dict) and t.get("min_spent") is not None and t.get("discount_pct") is not None:
+                    cleaned.append({
+                        "min_spent": int(t["min_spent"]),
+                        "discount_pct": int(t["discount_pct"]),
+                        "tier": str(t.get("tier") or ("GOLD" if int(t["discount_pct"]) >= 10 else "SILVER")),
+                        "name": str(t.get("name") or "VIP"),
+                        "badge_color": str(t.get("badge_color") or "#f59e0b"),
+                    })
+            if cleaned:
+                return sorted(cleaned, key=lambda x: x["min_spent"], reverse=True)
+    except Exception:
+        pass
+    return list(DEFAULT_VIP_TIERS)
+
+
+def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
+    """
+    Tính chiết khấu VIP tự động từ tổng chi tiêu đơn đã thanh toán theo SĐT Zalo hoặc UID.
+    Mặc định: >= 100.000đ giảm 5%, >= 300.000đ giảm 10% (có thể chỉnh trong config).
+    """
+    norm_phone = normalize_phone(phone)
+    norm_uid = str(uid or "").strip()
+    tiers = _load_vip_tiers()
+    lowest_tier = min(tiers, key=lambda t: t["min_spent"]) if tiers else DEFAULT_VIP_TIERS[-1]
+
+    if not norm_phone and not norm_uid:
+        return {
+            "tier": "STANDARD",
+            "tier_label": "Thành viên",
+            "discount_pct": 0,
+            "discount_percent": 0,
+            "total_spent": 0,
+            "next_tier_name": lowest_tier["name"],
+            "next_tier_needed": lowest_tier["min_spent"],
+            "badge_color": "#64748b",
+            "is_vip": False,
+        }
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        from sqlalchemy import or_, func
+        match_conds = []
+        if norm_phone:
+            match_conds.append(Order.zalo == norm_phone)
+        if norm_uid:
+            match_conds.extend([
+                func.trim(Order.uid) == norm_uid,
+                func.trim(Order.code) == norm_uid,
+                func.trim(Order.target) == norm_uid,
+            ])
         paid_orders = db.query(Order).filter(
-            Order.zalo == clean_phone,
-            Order.status.in_(["PAID", "PROCESSING", "COMPLETED"])
+            Order.status.in_(["PAID", "PROCESSING", "COMPLETED", "DONE"]),
+            or_(*match_conds),
         ).all()
-
-        total_spent = sum(o.amount for o in paid_orders)
-
-        if total_spent >= 500000:
-            return {
-                "tier": "GOLD",
-                "tier_label": "VIP Vàng",
-                "discount_percent": 10,
-                "total_spent": total_spent,
-                "badge_color": "#f59e0b"
-            }
-        elif total_spent >= 200000:
-            return {
-                "tier": "SILVER",
-                "tier_label": "VIP Bạc",
-                "discount_percent": 5,
-                "total_spent": total_spent,
-                "badge_color": "#94a3b8"
-            }
-        else:
-            return {
-                "tier": "STANDARD",
-                "tier_label": "Thành viên",
-                "discount_percent": 0,
-                "total_spent": total_spent,
-                "badge_color": "#64748b"
-            }
+        total_spent = sum(int(o.amount or 0) for o in paid_orders)
     finally:
-        db.close()
+        if own_session:
+            db.close()
+
+    matched_tier = None
+    next_tier = None
+    for t in tiers:
+        if total_spent >= t["min_spent"]:
+            if matched_tier is None:
+                matched_tier = t
+        else:
+            next_tier = t
+
+    if matched_tier:
+        return {
+            "tier": matched_tier["tier"],
+            "tier_label": matched_tier["name"],
+            "discount_pct": matched_tier["discount_pct"],
+            "discount_percent": matched_tier["discount_pct"],
+            "total_spent": total_spent,
+            "next_tier_name": next_tier["name"] if next_tier else None,
+            "next_tier_needed": max(0, next_tier["min_spent"] - total_spent) if next_tier else 0,
+            "badge_color": matched_tier["badge_color"],
+            "is_vip": matched_tier["discount_pct"] > 0,
+        }
+
+    return {
+        "tier": "STANDARD",
+        "tier_label": "Thành viên",
+        "discount_pct": 0,
+        "discount_percent": 0,
+        "total_spent": total_spent,
+        "next_tier_name": next_tier["name"] if next_tier else lowest_tier["name"],
+        "next_tier_needed": max(0, (next_tier["min_spent"] if next_tier else lowest_tier["min_spent"]) - total_spent),
+        "badge_color": "#64748b",
+        "is_vip": False,
+    }
+
+
+def get_profit_summary(conn=None) -> dict:
+    """Tính Doanh thu - Giá vốn = Lợi nhuận ròng cho hôm nay & tháng hiện tại (GMT+7)."""
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        now_vn = now_gmt7()
+        today_date = now_vn.date()
+        month_ym = (now_vn.year, now_vn.month)
+        paid_orders = db.query(Order).filter(
+            Order.status.in_(["PAID", "PROCESSING", "COMPLETED", "DONE"])
+        ).all()
+        rev_today = cost_today = rev_month = cost_month = 0
+        for o in paid_orders:
+            dt = o.created_at
+            if not dt:
+                continue
+            if dt.tzinfo is not None:
+                dt_vn = dt.astimezone(VN_TZ)
+            else:
+                dt_vn = dt
+            amt = int(o.amount or 0)
+            cost = int(getattr(o, "cost_amount", 0) or 0)
+            if (dt_vn.year, dt_vn.month) == month_ym:
+                rev_month += amt
+                cost_month += cost
+                if dt_vn.date() == today_date:
+                    rev_today += amt
+                    cost_today += cost
+        return {
+            "today": {
+                "revenue": rev_today,
+                "cost": cost_today,
+                "profit": rev_today - cost_today,
+                "profit_formatted": format_currency_vnd(rev_today - cost_today),
+            },
+            "month": {
+                "revenue": rev_month,
+                "cost": cost_month,
+                "profit": rev_month - cost_month,
+                "profit_formatted": format_currency_vnd(rev_month - cost_month),
+            },
+        }
+    finally:
+        if own_session:
+            db.close()
+
+
+def get_vip_tier(phone, uid=""):
+    """Backward-compatible wrapper delegating to get_vip_discount."""
+    return get_vip_discount(None, phone=phone, uid=uid)
+
+
+def _is_sa_session(conn) -> bool:
+    """Return True if conn is a SQLAlchemy Session/scoped_session rather than a raw DBAPI connection."""
+    return hasattr(conn, "query")
+
+
+def _db_ph(conn) -> str:
+    """Return parameter placeholder for raw DBAPI connection."""
+    return "%s" if getattr(conn, "is_postgres", False) else "?"
+
+
+def _row_val(row, idx, key):
+    """Extract column value from either tuple/sqlite3.Row or dict-like cursor row."""
+    if row is None:
+        return None
+    if isinstance(row, dict):
+        return row.get(key)
+    try:
+        return row[idx]
+    except (KeyError, IndexError, TypeError):
+        return getattr(row, key, None)
+
+
+def _parse_dt_vn(dt_val):
+    """Parse datetime or ISO/SQL timestamp string into VN_TZ (UTC+7)."""
+    if dt_val is None:
+        return None
+    if isinstance(dt_val, str):
+        s = dt_val.strip()
+        if not s:
+            return None
+        try:
+            dt_val = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                dt_val = datetime.strptime(s[:19], "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                return None
+    if not isinstance(dt_val, datetime):
+        return None
+    if dt_val.tzinfo is not None:
+        return dt_val.astimezone(VN_TZ)
+    return dt_val.replace(tzinfo=VN_TZ)
+
+
+def _dt_to_iso(dt_val):
+    """Format a datetime or timestamp string into an ISO 8601 string."""
+    if dt_val is None:
+        return None
+    if isinstance(dt_val, datetime):
+        return dt_val.isoformat()
+    parsed = _parse_dt_vn(dt_val)
+    if parsed is not None:
+        return parsed.isoformat()
+    s = str(dt_val).strip()
+    return s or None
+
+
+def _generate_unique_refund_code(exists_fn) -> str:
+    """Generate a unique RF + 8 uppercase hex characters code."""
+    for _ in range(10):
+        candidate = "RF" + secrets.token_hex(4).upper()
+        if not exists_fn(candidate):
+            return candidate
+    return "RF" + secrets.token_hex(4).upper()
+
+
+def _refund_voucher_row_to_dict(row) -> dict:
+    """Convert a raw DBAPI refund_vouchers row into the canonical dict representation."""
+    order_id = _row_val(row, 2, "order_id")
+    order_code = _row_val(row, 3, "order_code")
+    used_order_id = _row_val(row, 7, "used_order_id")
+    used_order_code = _row_val(row, 8, "used_order_code")
+    return {
+        "id": _row_val(row, 0, "id"),
+        "code": _row_val(row, 1, "code"),
+        "amount": int(_row_val(row, 4, "amount") or 0),
+        "order_code": order_code or order_id,
+        "order_id": order_id or order_code,
+        "bound_target": _row_val(row, 5, "bound_target"),
+        "status": _row_val(row, 6, "status"),
+        "used_order_code": used_order_code or used_order_id,
+        "note": _row_val(row, 9, "note"),
+        "created_at": _dt_to_iso(_row_val(row, 10, "created_at")),
+        "used_at": _dt_to_iso(_row_val(row, 11, "used_at")),
+    }
+
+
+def issue_refund_voucher_internal(conn, order_code) -> dict:
+    """Issue (or return existing ACTIVE) refund voucher RF... for an order."""
+    oc = str(order_code or "").strip()[:32]
+    note_val = f"Hoàn tiền từ đơn {oc}" if oc else "Hoàn tiền đơn hàng"
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    try:
+        if _is_sa_session(db):
+            if oc:
+                existing = (
+                    db.query(RefundVoucher)
+                    .filter(
+                        or_(RefundVoucher.order_id == oc, RefundVoucher.order_code == oc),
+                        RefundVoucher.status == "ACTIVE",
+                    )
+                    .first()
+                )
+                if existing:
+                    return {"code": existing.code, "amount": int(existing.amount or 0)}
+            order = db.query(Order).filter(Order.order_id == oc).first() if oc else None
+            amount = int(order.amount or 0) if order else 0
+
+            voucher_code = _generate_unique_refund_code(
+                lambda c: db.query(RefundVoucher.id).filter(RefundVoucher.code == c).first() is not None
+            )
+
+            voucher = RefundVoucher(
+                code=voucher_code,
+                order_id=oc or None,
+                order_code=oc or None,
+                amount=amount,
+                status="ACTIVE",
+                note=note_val,
+                created_at=now_gmt7(),
+            )
+            db.add(voucher)
+            db.commit()
+            return {"code": voucher_code, "amount": amount}
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            if oc:
+                cur.execute(
+                    f"SELECT code, amount FROM refund_vouchers WHERE (order_id = {ph} OR order_code = {ph}) AND status = {ph} LIMIT 1",
+                    (oc, oc, "ACTIVE"),
+                )
+                existing_row = cur.fetchone()
+                if existing_row:
+                    return {
+                        "code": _row_val(existing_row, 0, "code"),
+                        "amount": int(_row_val(existing_row, 1, "amount") or 0),
+                    }
+
+            amount = 0
+            if oc:
+                cur.execute(f"SELECT amount FROM orders WHERE order_id = {ph} LIMIT 1", (oc,))
+                order_row = cur.fetchone()
+                if order_row:
+                    amount = int(_row_val(order_row, 0, "amount") or 0)
+
+            def _raw_exists(c):
+                cur.execute(f"SELECT id FROM refund_vouchers WHERE code = {ph} LIMIT 1", (c,))
+                return cur.fetchone() is not None
+
+            voucher_code = _generate_unique_refund_code(_raw_exists)
+
+            cur.execute(
+                f"INSERT INTO refund_vouchers (code, order_id, order_code, amount, status, note, created_at) "
+                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
+                (voucher_code, oc or None, oc or None, amount, "ACTIVE", note_val, now_gmt7()),
+            )
+            db.commit()
+            return {"code": voucher_code, "amount": amount}
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    finally:
+        if own_session:
+            db.close()
+
+
+def _compute_refund_voucher_stats(status_amount_rows) -> dict:
+    """Aggregate global refund_vouchers statistics from (status, amount) pairs."""
+    active_count = 0
+    active_total_amount = 0
+    used_count = 0
+    revoked_count = 0
+    total_count = 0
+
+    for status_val, amount_val in status_amount_rows:
+        total_count += 1
+        st = str(status_val or "").strip().upper()
+        amt = int(amount_val or 0)
+        if st == "ACTIVE":
+            active_count += 1
+            active_total_amount += amt
+        elif st == "USED":
+            used_count += 1
+        elif st == "REVOKED":
+            revoked_count += 1
+
+    return {
+        "active_count": active_count,
+        "active_total_amount": active_total_amount,
+        "used_count": used_count,
+        "revoked_count": revoked_count,
+        "total_count": total_count,
+    }
+
+
+def list_refund_vouchers(conn=None, status="ALL", query_str="") -> dict:
+    """List refund vouchers with optional status/search filtering and global stats."""
+    status_filter = str(status or "ALL").strip().upper()
+    if status_filter not in ("ALL", "ACTIVE", "USED", "REVOKED"):
+        status_filter = "ALL"
+    q_clean = str(query_str or "").strip().lower()
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    try:
+        if _is_sa_session(db):
+            stat_rows = db.query(RefundVoucher.status, RefundVoucher.amount).all()
+            stats = _compute_refund_voucher_stats((r[0], r[1]) for r in stat_rows)
+
+            q = db.query(RefundVoucher)
+            if status_filter != "ALL":
+                q = q.filter(func.upper(RefundVoucher.status) == status_filter)
+            if q_clean:
+                like_pat = f"%{q_clean}%"
+                q = q.filter(
+                    or_(
+                        func.lower(func.coalesce(RefundVoucher.code, "")).like(like_pat),
+                        func.lower(func.coalesce(RefundVoucher.order_code, "")).like(like_pat),
+                        func.lower(func.coalesce(RefundVoucher.order_id, "")).like(like_pat),
+                        func.lower(func.coalesce(RefundVoucher.bound_target, "")).like(like_pat),
+                        func.lower(func.coalesce(RefundVoucher.note, "")).like(like_pat),
+                    )
+                )
+            rows = q.order_by(desc(RefundVoucher.created_at), desc(RefundVoucher.id)).all()
+            return {
+                "vouchers": [v.to_dict() for v in rows],
+                "stats": stats,
+            }
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute("SELECT status, amount FROM refund_vouchers")
+            raw_stat_rows = cur.fetchall()
+            stats = _compute_refund_voucher_stats(
+                (_row_val(r, 0, "status"), _row_val(r, 1, "amount")) for r in raw_stat_rows
+            )
+
+            sql = (
+                "SELECT id, code, order_id, order_code, amount, bound_target, status, "
+                "used_order_id, used_order_code, note, created_at, used_at "
+                "FROM refund_vouchers"
+            )
+            where_clauses = []
+            params = []
+            if status_filter != "ALL":
+                where_clauses.append(f"UPPER(status) = {ph}")
+                params.append(status_filter)
+            if q_clean:
+                like_pat = f"%{q_clean}%"
+                where_clauses.append(
+                    f"(LOWER(COALESCE(code, '')) LIKE {ph} "
+                    f"OR LOWER(COALESCE(order_code, '')) LIKE {ph} "
+                    f"OR LOWER(COALESCE(order_id, '')) LIKE {ph} "
+                    f"OR LOWER(COALESCE(bound_target, '')) LIKE {ph} "
+                    f"OR LOWER(COALESCE(note, '')) LIKE {ph})"
+                )
+                params.extend([like_pat, like_pat, like_pat, like_pat, like_pat])
+
+            if where_clauses:
+                sql += " WHERE " + " AND ".join(where_clauses)
+            sql += " ORDER BY created_at DESC, id DESC"
+
+            cur.execute(sql, tuple(params))
+            rows = cur.fetchall()
+            return {
+                "vouchers": [_refund_voucher_row_to_dict(r) for r in rows],
+                "stats": stats,
+            }
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    finally:
+        if own_session:
+            db.close()
+
+
+def create_refund_voucher_manual(
+    conn,
+    amount: int,
+    code: str = None,
+    order_code: str = None,
+    bound_target: str = None,
+    note: str = None,
+) -> dict:
+    """Manually create an ACTIVE refund voucher and return its dict representation."""
+    try:
+        amt = int(amount)
+    except (TypeError, ValueError):
+        raise ValueError("Số tiền voucher không hợp lệ.")
+    if amt <= 0:
+        raise ValueError("Số tiền voucher phải lớn hơn 0.")
+
+    clean_code = str(code or "").strip().upper()[:32]
+    oc = str(order_code or "").strip()[:32] or None
+    target_val = str(bound_target or "").strip()[:128] or None
+    note_val = str(note or "").strip() or None
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    try:
+        if _is_sa_session(db):
+            if clean_code:
+                dup = (
+                    db.query(RefundVoucher.id)
+                    .filter(func.upper(RefundVoucher.code) == clean_code)
+                    .first()
+                )
+                if dup:
+                    raise ValueError("Mã voucher đã tồn tại.")
+                final_code = clean_code
+            else:
+                final_code = _generate_unique_refund_code(
+                    lambda c: db.query(RefundVoucher.id).filter(RefundVoucher.code == c).first() is not None
+                )
+
+            voucher = RefundVoucher(
+                code=final_code,
+                order_id=oc,
+                order_code=oc,
+                amount=amt,
+                bound_target=target_val,
+                status="ACTIVE",
+                note=note_val,
+                created_at=now_gmt7(),
+            )
+            db.add(voucher)
+            db.commit()
+            db.refresh(voucher)
+            return voucher.to_dict()
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            def _raw_exists(c):
+                cur.execute(f"SELECT id FROM refund_vouchers WHERE UPPER(code) = {ph} LIMIT 1", (c.upper(),))
+                return cur.fetchone() is not None
+
+            if clean_code:
+                if _raw_exists(clean_code):
+                    raise ValueError("Mã voucher đã tồn tại.")
+                final_code = clean_code
+            else:
+                final_code = _generate_unique_refund_code(_raw_exists)
+
+            created_ts = now_gmt7()
+            cur.execute(
+                f"INSERT INTO refund_vouchers (code, order_id, order_code, amount, bound_target, status, note, created_at) "
+                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
+                (final_code, oc, oc, amt, target_val, "ACTIVE", note_val, created_ts),
+            )
+            db.commit()
+
+            cur.execute(
+                f"SELECT id, code, order_id, order_code, amount, bound_target, status, "
+                f"used_order_id, used_order_code, note, created_at, used_at "
+                f"FROM refund_vouchers WHERE code = {ph} LIMIT 1",
+                (final_code,),
+            )
+            row = cur.fetchone()
+            return _refund_voucher_row_to_dict(row)
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    finally:
+        if own_session:
+            db.close()
+
+
+def revoke_refund_voucher(conn, code: str) -> dict:
+    """Revoke an ACTIVE refund voucher by code."""
+    clean_code = str(code or "").strip().upper()[:32]
+    if not clean_code:
+        return {"ok": False, "status_code": 404, "error": "Không tìm thấy mã voucher."}
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    try:
+        if _is_sa_session(db):
+            voucher = (
+                db.query(RefundVoucher)
+                .filter(func.upper(RefundVoucher.code) == clean_code)
+                .first()
+            )
+            if not voucher:
+                return {"ok": False, "status_code": 404, "error": "Không tìm thấy mã voucher."}
+
+            st = str(voucher.status or "").strip().upper()
+            if st == "USED":
+                return {
+                    "ok": False,
+                    "status_code": 409,
+                    "error": "Mã voucher đã được sử dụng, không thể thu hồi.",
+                }
+            if st == "REVOKED":
+                return {
+                    "ok": True,
+                    "voucher": voucher.to_dict(),
+                    "msg": "Mã voucher đã ở trạng thái thu hồi.",
+                }
+
+            voucher.status = "REVOKED"
+            db.commit()
+            db.refresh(voucher)
+            return {"ok": True, "voucher": voucher.to_dict()}
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute(
+                f"SELECT id, code, order_id, order_code, amount, bound_target, status, "
+                f"used_order_id, used_order_code, note, created_at, used_at "
+                f"FROM refund_vouchers WHERE UPPER(code) = {ph} LIMIT 1",
+                (clean_code,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return {"ok": False, "status_code": 404, "error": "Không tìm thấy mã voucher."}
+
+            voucher_dict = _refund_voucher_row_to_dict(row)
+            st = str(voucher_dict.get("status") or "").strip().upper()
+            if st == "USED":
+                return {
+                    "ok": False,
+                    "status_code": 409,
+                    "error": "Mã voucher đã được sử dụng, không thể thu hồi.",
+                }
+            if st == "REVOKED":
+                return {
+                    "ok": True,
+                    "voucher": voucher_dict,
+                    "msg": "Mã voucher đã ở trạng thái thu hồi.",
+                }
+
+            cur.execute(
+                f"UPDATE refund_vouchers SET status = {ph} WHERE id = {ph}",
+                ("REVOKED", voucher_dict["id"]),
+            )
+            db.commit()
+            voucher_dict["status"] = "REVOKED"
+            return {"ok": True, "voucher": voucher_dict}
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    finally:
+        if own_session:
+            db.close()
+
+
+def create_gift_record(conn, order_code, service_code, quantity, sender_name, wish_message, package_name=None) -> str:
+    """Create a GiftLink row for an order and return its generated gift_token."""
+    oc = str(order_code or "").strip()[:32]
+    sc = str(service_code or "").strip()[:32]
+    pkg = str(package_name).strip()[:128] if package_name else None
+    qty = int(quantity or 1)
+    sender = str(sender_name or "").strip()[:80]
+    wish = str(wish_message or "")
+    token = secrets.token_urlsafe(18)
+    paid_statuses = ("PAID", "COMPLETED", "DONE", "PROCESSING")
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    try:
+        if _is_sa_session(db):
+            order = db.query(Order).filter(Order.order_id == oc).first() if oc else None
+            is_paid = bool(order and str(order.status or "").upper() in paid_statuses)
+            claim_status = "READY" if is_paid else "WAITING_PAYMENT"
+
+            gift = GiftLink(
+                gift_token=token,
+                order_code=oc,
+                service_code=sc,
+                package_name=pkg,
+                quantity=qty,
+                sender_name=sender,
+                wish_message=wish,
+                claim_status=claim_status,
+                created_at=now_gmt7(),
+            )
+            db.add(gift)
+            db.commit()
+            return token
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            is_paid = False
+            if oc:
+                cur.execute(f"SELECT status FROM orders WHERE order_id = {ph} LIMIT 1", (oc,))
+                order_row = cur.fetchone()
+                if order_row:
+                    st = str(_row_val(order_row, 0, "status") or "").upper()
+                    is_paid = st in paid_statuses
+
+            claim_status = "READY" if is_paid else "WAITING_PAYMENT"
+            cur.execute(
+                f"INSERT INTO gift_links "
+                f"(gift_token, order_code, service_code, package_name, quantity, sender_name, wish_message, claim_status, created_at) "
+                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
+                (token, oc, sc, pkg, qty, sender, wish, claim_status, now_gmt7()),
+            )
+            db.commit()
+            return token
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    finally:
+        if own_session:
+            db.close()
+
+
+def mark_gift_ready_by_order(conn, order_code) -> bool:
+    """Transition gift_links rows from WAITING_PAYMENT to READY for a given order_code."""
+    oc = str(order_code or "").strip()[:32]
+    if not oc:
+        return False
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    try:
+        if _is_sa_session(db):
+            updated = (
+                db.query(GiftLink)
+                .filter(GiftLink.order_code == oc, GiftLink.claim_status == "WAITING_PAYMENT")
+                .update({GiftLink.claim_status: "READY"}, synchronize_session=False)
+            )
+            db.commit()
+            return bool(updated and updated > 0)
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute(
+                f"UPDATE gift_links SET claim_status = {ph} WHERE order_code = {ph} AND claim_status = {ph}",
+                ("READY", oc, "WAITING_PAYMENT"),
+            )
+            db.commit()
+            return bool(cur.rowcount and cur.rowcount > 0)
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    finally:
+        if own_session:
+            db.close()
+
+
+def get_public_gift_info(conn, token) -> dict | None:
+    """Return non-sensitive public gift details for a gift_token (no order_code or amount)."""
+    tok = str(token or "").strip()
+    if not tok:
+        return None
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    try:
+        if _is_sa_session(db):
+            gift = db.query(GiftLink).filter(GiftLink.gift_token == tok).first()
+            if not gift:
+                return None
+            return {
+                "service_code": gift.service_code,
+                "package_name": gift.package_name,
+                "quantity": int(gift.quantity or 1),
+                "sender_name": gift.sender_name or "",
+                "wish_message": gift.wish_message or "",
+                "claim_status": gift.claim_status,
+            }
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute(
+                f"SELECT service_code, package_name, quantity, sender_name, wish_message, claim_status "
+                f"FROM gift_links WHERE gift_token = {ph} LIMIT 1",
+                (tok,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            return {
+                "service_code": _row_val(row, 0, "service_code"),
+                "package_name": _row_val(row, 1, "package_name"),
+                "quantity": int(_row_val(row, 2, "quantity") or 1),
+                "sender_name": _row_val(row, 3, "sender_name") or "",
+                "wish_message": _row_val(row, 4, "wish_message") or "",
+                "claim_status": _row_val(row, 5, "claim_status"),
+            }
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    finally:
+        if own_session:
+            db.close()
+
+
+def claim_gift_record(conn, token, claimed_target) -> dict:
+    """Atomically claim a READY gift link once and record claimed_target."""
+    tok = str(token or "").strip()
+    target_str = str(claimed_target or "").strip()[:255]
+    if not tok:
+        return {"ok": False, "error": "Thiếu mã quà tặng"}
+    if not target_str:
+        return {"ok": False, "error": "Thiếu thông tin người nhận"}
+
+    now_dt = now_gmt7()
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    try:
+        if _is_sa_session(db):
+            updated = (
+                db.query(GiftLink)
+                .filter(GiftLink.gift_token == tok, GiftLink.claim_status == "READY")
+                .update(
+                    {
+                        GiftLink.claim_status: "CLAIMED",
+                        GiftLink.claimed_target: target_str,
+                        GiftLink.claimed_at: now_dt,
+                    },
+                    synchronize_session=False,
+                )
+            )
+            db.commit()
+            gift = db.query(GiftLink).filter(GiftLink.gift_token == tok).first()
+            if updated and updated > 0 and gift:
+                return {
+                    "ok": True,
+                    "order_code": gift.order_code,
+                    "service_code": gift.service_code,
+                    "quantity": int(gift.quantity or 1),
+                }
+            if not gift:
+                return {"ok": False, "error": "Link quà tặng không tồn tại"}
+            if gift.claim_status == "CLAIMED":
+                return {"ok": False, "error": "Quà tặng đã được nhận trước đó"}
+            if gift.claim_status == "WAITING_PAYMENT":
+                return {"ok": False, "error": "Đơn quà tặng chưa thanh toán"}
+            return {"ok": False, "error": f"Không thể nhận quà (trạng thái: {gift.claim_status})"}
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute(
+                f"UPDATE gift_links SET claim_status = {ph}, claimed_target = {ph}, claimed_at = {ph} "
+                f"WHERE gift_token = {ph} AND claim_status = {ph}",
+                ("CLAIMED", target_str, now_dt, tok, "READY"),
+            )
+            affected = cur.rowcount or 0
+            db.commit()
+            if affected > 0:
+                cur.execute(
+                    f"SELECT order_code, service_code, quantity FROM gift_links WHERE gift_token = {ph} LIMIT 1",
+                    (tok,),
+                )
+                row = cur.fetchone()
+                if row:
+                    return {
+                        "ok": True,
+                        "order_code": _row_val(row, 0, "order_code"),
+                        "service_code": _row_val(row, 1, "service_code"),
+                        "quantity": int(_row_val(row, 2, "quantity") or 1),
+                    }
+            cur.execute(f"SELECT claim_status FROM gift_links WHERE gift_token = {ph} LIMIT 1", (tok,))
+            row = cur.fetchone()
+            if not row:
+                return {"ok": False, "error": "Link quà tặng không tồn tại"}
+            st = _row_val(row, 0, "claim_status")
+            if st == "CLAIMED":
+                return {"ok": False, "error": "Quà tặng đã được nhận trước đó"}
+            if st == "WAITING_PAYMENT":
+                return {"ok": False, "error": "Đơn quà tặng chưa thanh toán"}
+            return {"ok": False, "error": f"Không thể nhận quà (trạng thái: {st})"}
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    finally:
+        if own_session:
+            db.close()
+
+
+def get_daily_digest_summary(conn=None) -> dict:
+    """Thống kê đơn hàng hôm nay theo giờ VN (UTC+7)."""
+    now_vn = now_gmt7()
+    today_date = now_vn.date()
+    date_vn = today_date.strftime("%Y-%m-%d")
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+
+    done_count = 0
+    failed_count = 0
+    revenue = 0
+    cost = 0
+    service_counts = {}
+
+    try:
+        if _is_sa_session(db):
+            rows = db.query(
+                Order.status,
+                Order.service_type,
+                Order.amount,
+                Order.cost_amount,
+                Order.created_at,
+            ).all()
+            iter_rows = [
+                (r[0], r[1], r[2], r[3], r[4]) for r in rows
+            ]
+        else:
+            cur = db.cursor()
+            try:
+                cur.execute("SELECT status, service_type, amount, cost_amount, created_at FROM orders")
+                raw_rows = cur.fetchall()
+                iter_rows = [
+                    (
+                        _row_val(r, 0, "status"),
+                        _row_val(r, 1, "service_type"),
+                        _row_val(r, 2, "amount"),
+                        _row_val(r, 3, "cost_amount"),
+                        _row_val(r, 4, "created_at"),
+                    )
+                    for r in raw_rows
+                ]
+            finally:
+                try:
+                    cur.close()
+                except Exception:
+                    pass
+
+        for status_val, service_val, amount_val, cost_val, created_val in iter_rows:
+            dt_vn = _parse_dt_vn(created_val)
+            if not dt_vn or dt_vn.date() != today_date:
+                continue
+            st = str(status_val or "").upper()
+            if st in ("COMPLETED", "DONE"):
+                done_count += 1
+            elif st in ("FAILED", "CANCELLED"):
+                failed_count += 1
+
+            if st in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
+                revenue += int(amount_val or 0)
+                cost += int(cost_val or 0)
+                svc = str(service_val or "").strip() or "unknown"
+                service_counts[svc] = service_counts.get(svc, 0) + 1
+
+        top_service = ""
+        top_count = 0
+        if service_counts:
+            top_service, top_count = max(service_counts.items(), key=lambda kv: kv[1])
+
+        return {
+            "date_vn": date_vn,
+            "done_count": done_count,
+            "failed_count": failed_count,
+            "revenue": revenue,
+            "cost": cost,
+            "profit": revenue - cost,
+            "top_service": top_service,
+            "top_count": top_count,
+        }
+    finally:
+        if own_session:
+            db.close()

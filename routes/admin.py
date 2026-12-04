@@ -3,7 +3,9 @@ import os
 import hmac
 import io
 import csv
+import math
 import time
+from copy import deepcopy
 from datetime import datetime, timedelta
 
 from functools import wraps
@@ -601,6 +603,12 @@ def admin_get_stats():
             for service in service_keys
         }
 
+        profit_summary = models.get_profit_summary(db)
+        cfg = config_manager.load_config() or {}
+        an_cfg = cfg.get("autonhanh") if isinstance(cfg.get("autonhanh"), dict) else {}
+        hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+        mother_threshold = int(hl_cfg.get("balance_alert_threshold") or cfg.get("min_mother_balance") or 2000)
+
         return jsonify({
             "ok": True,
             "success": True,
@@ -610,6 +618,12 @@ def admin_get_stats():
             "total_revenue_formatted": format_currency_vnd(total_revenue),
             "today_revenue": today_revenue,
             "today_revenue_formatted": format_currency_vnd(today_revenue),
+            "profit_summary": profit_summary,
+            "mother_balance": {
+                "balance": an_cfg.get("last_balance"),
+                "threshold": mother_threshold,
+                "last_check_time": an_cfg.get("last_check_time"),
+            },
             "counts": counts,
             "status_counts": status_counts,
             "rev_by_type": rev_by_type,
@@ -620,6 +634,325 @@ def admin_get_stats():
     finally:
         db.close()
 
+
+
+@admin_bp.route("/api/admin/mother-balance/refresh", methods=["POST"])
+@admin_required
+def admin_refresh_mother_balance():
+    data = request.get_json(silent=True) or {}
+    if "min_mother_balance" in data or "balance_alert_threshold" in data:
+        try:
+            new_threshold = max(0, int(data.get("min_mother_balance") if "min_mother_balance" in data else data.get("balance_alert_threshold")))
+            cfg = config_manager.load_config() or {}
+            cfg["min_mother_balance"] = new_threshold
+            cfg.setdefault("hotlike_services", {})["balance_alert_threshold"] = new_threshold
+            config_manager.save_config(cfg)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "success": False, "error": "Ngưỡng cảnh báo không hợp lệ."}), 400
+
+    from services.partners import fetch_mother_balance_and_alert
+    res = fetch_mother_balance_and_alert(force=True)
+    status_code = 200 if res.get("ok") else 502
+    return jsonify({"ok": res.get("ok", False), "success": res.get("ok", False), **res}), status_code
+
+
+def _load_admin_cfg():
+    cfg = None
+    try:
+        import app as app_module
+        loader = getattr(app_module, "load_config", None)
+        if callable(loader):
+            cfg = loader()
+    except Exception:
+        cfg = None
+    if not isinstance(cfg, dict):
+        try:
+            cfg = config_manager.load_config()
+        except Exception:
+            cfg = None
+    return deepcopy(cfg) if isinstance(cfg, dict) else {}
+
+
+def _save_admin_cfg(cfg):
+    try:
+        import app as app_module
+        saver = getattr(app_module, "save_config", None)
+        if callable(saver):
+            return saver(cfg)
+    except Exception:
+        pass
+    return config_manager.save_config(cfg)
+
+
+@admin_bp.route("/api/admin/margin-guard", methods=["GET", "POST"])
+@admin_bp.route("/api/admin/config/margin-guard", methods=["GET", "POST"])
+@admin_required
+def admin_margin_guard_config():
+    defaults = {
+        "enabled": True,
+        "min_margin_pct": 20,
+        "action_mode": "auto_raise",
+        "round_step": 500,
+    }
+    cfg = _load_admin_cfg()
+    cur_mg = cfg.get("margin_guard") if isinstance(cfg.get("margin_guard"), dict) else {}
+
+    if request.method == "GET":
+        mg = {**defaults, **cur_mg}
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "margin_guard": mg,
+            "config": mg,
+            **mg,
+        })
+
+    data = request.get_json(silent=True) or {}
+    src = data.get("margin_guard") if isinstance(data.get("margin_guard"), dict) else data
+
+    if "enabled" in src:
+        raw_enabled = src.get("enabled")
+        if isinstance(raw_enabled, str):
+            enabled = raw_enabled.strip().lower() not in ("false", "0", "no", "off", "")
+        else:
+            enabled = bool(raw_enabled)
+    else:
+        enabled = bool(cur_mg.get("enabled", defaults["enabled"]))
+
+    raw_pct = src.get("min_margin_pct", cur_mg.get("min_margin_pct", defaults["min_margin_pct"]))
+    if isinstance(raw_pct, bool):
+        return jsonify({"ok": False, "success": False, "error": "Tỷ lệ lãi tối thiểu không hợp lệ."}), 400
+    try:
+        min_margin_pct = float(raw_pct)
+        if not math.isfinite(min_margin_pct) or min_margin_pct < 0 or min_margin_pct > 500:
+            raise ValueError("out of range")
+        if min_margin_pct.is_integer():
+            min_margin_pct = int(min_margin_pct)
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "success": False, "error": "Tỷ lệ lãi tối thiểu phải nằm trong khoảng [0, 500]."}), 400
+
+    raw_mode = str(src.get("action_mode", cur_mg.get("action_mode", defaults["action_mode"])) or "").strip().lower()
+    if raw_mode not in ("auto_raise", "auto_pause"):
+        return jsonify({"ok": False, "success": False, "error": "Chế độ xử lý không hợp lệ."}), 400
+
+    raw_step = src.get("round_step", cur_mg.get("round_step", defaults["round_step"]))
+    if isinstance(raw_step, bool):
+        return jsonify({"ok": False, "success": False, "error": "Bước làm tròn không hợp lệ."}), 400
+    try:
+        if isinstance(raw_step, float) and not raw_step.is_integer():
+            raise ValueError("not int")
+        if isinstance(raw_step, str) and "." in raw_step:
+            raise ValueError("not int")
+        round_step = int(raw_step)
+        if round_step < 100:
+            raise ValueError("step < 100")
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "success": False, "error": "Bước làm tròn phải là số nguyên >= 100."}), 400
+
+    new_mg = {
+        "enabled": enabled,
+        "min_margin_pct": min_margin_pct,
+        "action_mode": raw_mode,
+        "round_step": round_step,
+    }
+    cfg["margin_guard"] = new_mg
+    _save_admin_cfg(cfg)
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "msg": "Đã lưu cấu hình Chống lỗ ngược thành công!",
+        "margin_guard": new_mg,
+        "config": new_mg,
+        **new_mg,
+    })
+
+
+@admin_bp.route("/api/admin/margin-guard/run", methods=["POST"])
+@admin_required
+def admin_margin_guard_run():
+    cfg = _load_admin_cfg()
+    data = request.get_json(silent=True) or {}
+    hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+
+    from services.partners import _resolve_hotlike_mother_cost, enforce_hotlike_margin_guard
+
+    mother_prices = {}
+    for svc_key, svc_cfg in hl_cfg.items():
+        if isinstance(svc_cfg, dict):
+            cost = _resolve_hotlike_mother_cost(svc_cfg)
+            if cost > 0:
+                mother_prices[svc_key] = cost
+
+    payload_prices = data.get("mother_prices")
+    if isinstance(payload_prices, dict):
+        for k, v in payload_prices.items():
+            try:
+                iv = int(v)
+                if iv > 0:
+                    mother_prices[str(k)] = iv
+            except (TypeError, ValueError):
+                continue
+
+    run_cfg = deepcopy(cfg)
+    mg = run_cfg.get("margin_guard")
+    if not isinstance(mg, dict):
+        mg = {
+            "enabled": True,
+            "min_margin_pct": 20,
+            "action_mode": "auto_raise",
+            "round_step": 500,
+        }
+    else:
+        mg = {**mg, "enabled": True}
+    run_cfg["margin_guard"] = mg
+
+    guard_res = enforce_hotlike_margin_guard(mother_prices, cfg=run_cfg)
+    if not isinstance(guard_res, dict):
+        guard_res = {}
+
+    if isinstance(run_cfg.get("hotlike_services"), dict):
+        cfg["hotlike_services"] = run_cfg["hotlike_services"]
+    _save_admin_cfg(cfg)
+
+    results = guard_res.get("results") if isinstance(guard_res.get("results"), dict) else {}
+    adjusted = []
+    paused = []
+    for svc_key, item in results.items():
+        if not isinstance(item, dict) or not item.get("triggered"):
+            continue
+        entry = {
+            "service": svc_key,
+            "sale_price": item.get("sale_price"),
+            "paused": bool(item.get("paused")),
+            "reason": item.get("reason", ""),
+        }
+        if item.get("paused"):
+            paused.append(entry)
+        else:
+            adjusted.append(entry)
+
+    alerts = guard_res.get("alerts") if isinstance(guard_res.get("alerts"), list) else []
+    triggered_count = guard_res.get("triggered_count")
+    if triggered_count is None:
+        triggered_count = len(adjusted) + len(paused)
+
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "triggered_count": int(triggered_count),
+        "adjusted": adjusted,
+        "paused": paused,
+        "alerts": alerts,
+        "results": results,
+    })
+
+
+@admin_bp.route("/api/admin/refund-vouchers", methods=["GET"])
+@admin_required
+def admin_list_refund_vouchers():
+    status = str(request.args.get("status", "ALL") or "ALL").strip()
+    q = str(request.args.get("q", "") or "").strip()
+    res = models.list_refund_vouchers(None, status=status, query_str=q)
+    if not isinstance(res, dict):
+        res = {"items": res or []}
+    return jsonify({"ok": True, "success": True, **_json_safe(res)})
+
+
+@admin_bp.route("/api/admin/refund-vouchers", methods=["POST"])
+@admin_required
+def admin_create_refund_voucher():
+    data = request.get_json(silent=True) or {}
+    raw_amount = data.get("amount")
+    if isinstance(raw_amount, bool):
+        return jsonify({"ok": False, "success": False, "error": "Số tiền voucher không hợp lệ."}), 400
+    try:
+        if isinstance(raw_amount, float) and not raw_amount.is_integer():
+            raise ValueError("not int")
+        if isinstance(raw_amount, str) and "." in raw_amount:
+            raise ValueError("not int")
+        amount = int(raw_amount)
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "success": False, "error": "Số tiền voucher phải là số nguyên dương."}), 400
+    if amount <= 0:
+        return jsonify({"ok": False, "success": False, "error": "Số tiền voucher phải lớn hơn 0."}), 400
+
+    code = str(data.get("code") or "").strip() or None
+    order_code = str(data.get("order_code") or "").strip() or None
+    bound_target = str(data.get("bound_target") or "").strip() or None
+    note = str(data.get("note") or "").strip() or None
+
+    try:
+        res = models.create_refund_voucher_manual(
+            None,
+            amount=amount,
+            code=code,
+            order_code=order_code,
+            bound_target=bound_target,
+            note=note,
+        )
+    except Exception as exc:
+        msg = str(exc) or "Không thể tạo voucher hoàn tiền."
+        low = msg.lower()
+        if (
+            getattr(exc, "status_code", None) == 409
+            or "unique" in low
+            or "duplicate" in low
+            or "already exists" in low
+            or "trùng" in low
+            or "tồn tại" in low
+            or "conflict" in low
+        ):
+            return jsonify({"ok": False, "success": False, "error": msg}), 409
+        if getattr(exc, "status_code", None) == 400 or "invalid" in low or "không hợp lệ" in low:
+            return jsonify({"ok": False, "success": False, "error": msg}), 400
+        return jsonify({"ok": False, "success": False, "error": msg}), 500
+
+    if isinstance(res, dict) and (res.get("ok") is False or res.get("error")):
+        err_msg = str(res.get("error") or "Không thể tạo voucher hoàn tiền.")
+        low = err_msg.lower()
+        sc = res.get("status_code")
+        if not isinstance(sc, int):
+            if res.get("duplicate") or res.get("conflict") or "trùng" in low or "tồn tại" in low or "duplicate" in low or "exists" in low:
+                sc = 409
+            else:
+                sc = 400
+        return jsonify({"ok": False, "success": False, "error": err_msg}), sc
+
+    voucher = res.get("voucher") if isinstance(res, dict) and isinstance(res.get("voucher"), dict) else res
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "voucher": _json_safe(voucher),
+    }), 201
+
+
+@admin_bp.route("/api/admin/refund-vouchers/<code>/revoke", methods=["POST"])
+@admin_required
+def admin_revoke_refund_voucher(code):
+    clean_code = str(code or "").strip()
+    if not clean_code:
+        return jsonify({"ok": False, "success": False, "error": "Thiếu mã voucher."}), 400
+    res = models.revoke_refund_voucher(None, clean_code)
+    if not isinstance(res, dict):
+        res = {"ok": bool(res)}
+    status_code = res.get("status_code")
+    if not isinstance(status_code, int):
+        if res.get("ok", True):
+            status_code = 200
+        else:
+            err_low = str(res.get("error") or "").lower()
+            if "không tìm thấy" in err_low or "not found" in err_low:
+                status_code = 404
+            elif "đã" in err_low or "conflict" in err_low or "used" in err_low or "revoked" in err_low:
+                status_code = 409
+            else:
+                status_code = 400
+    payload = {
+        "ok": bool(res.get("ok", status_code == 200)),
+        "success": bool(res.get("success", res.get("ok", status_code == 200))),
+        **_json_safe(res),
+    }
+    return jsonify(payload), status_code
 
 
 @admin_bp.route("/api/admin/export-csv", methods=["GET"])
@@ -919,6 +1252,142 @@ def admin_sync_all_orders():
         return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
         db.close()
+
+
+def approve_admin_order_in_db(order_id):
+    """
+    Shared DB-first manual approval for Admin (SQLite & Postgres compatible).
+    Allows PENDING, WAITING_PAYMENT, EXPIRED, MANUAL_REVIEW, PARTIAL_PAID, FAILED.
+    Blocks duplicate run if already DONE/COMPLETED/SUCCESS/PROCESSING.
+    """
+    oid = str(order_id or "").strip().upper()
+    if not oid:
+        return {"ok": False, "success": False, "error": "Thiếu mã đơn hàng.", "msg": "Thiếu mã đơn hàng."}, 400
+
+    db = models.SessionLocal()
+    try:
+        order = db.query(models.Order).filter_by(order_id=oid).first()
+        if not order:
+            # Fallback import if order exists only in legacy orders.json
+            try:
+                from app import load_orders
+                legacy = load_orders().get(oid)
+            except Exception:
+                legacy = None
+            if legacy:
+                order = models.Order(
+                    order_id=oid,
+                    service_type=legacy.get("service_type") or ("hl" if oid.startswith("HL") else "chungsuc"),
+                    package_id=legacy.get("package_id") or legacy.get("hotlike_type"),
+                    package_name=legacy.get("package_name"),
+                    amount=int(legacy.get("amount") or 0),
+                    amount_formatted=legacy.get("amount_formatted"),
+                    status=str(legacy.get("status") or "PENDING").upper(),
+                    partner_status=legacy.get("partner_status") or "WAITING",
+                    zalo=legacy.get("zalo"),
+                    username=legacy.get("username"),
+                    uid=legacy.get("uid"),
+                    code=legacy.get("code"),
+                    link=legacy.get("link"),
+                    target=legacy.get("target"),
+                    token=legacy.get("token") or f"adm_{int(time.time())}",
+                    quantity=int(legacy.get("quantity") or 0),
+                    created_at=now_gmt7(),
+                )
+                db.add(order)
+                db.commit()
+                db.refresh(order)
+
+        if not order:
+            return {"ok": False, "success": False, "error": f"Không tìm thấy đơn #{oid}.", "msg": f"Không tìm thấy đơn #{oid}."}, 404
+
+        cur_status = str(order.status or "PENDING").strip().upper()
+        if cur_status in ("COMPLETED", "DONE", "SUCCESS", "PROCESSING"):
+            msg = f"Đơn #{oid} đang ở trạng thái {cur_status}, không thể duyệt trùng."
+            return {"ok": False, "success": False, "error": msg, "msg": msg}, 400
+
+        now_dt = now_gmt7()
+        order.status = "PAID"
+        order.partner_status = "APPROVED"
+        order.paid_at = order.paid_at or now_dt
+        if hasattr(order, "updated_at"):
+            order.updated_at = now_dt
+        db.commit()
+        db.refresh(order)
+
+        order_dict = order.to_dict()
+        stype = str(order.service_type or "").strip().lower()
+        partner_warning = None
+
+        try:
+            if stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL")):
+                from services.partners import autonhanh_process_order
+                ok_p, res_p = autonhanh_process_order(order_dict, force=True)
+                if not ok_p:
+                    partner_warning = str(res_p or "Đối tác AutoNhanh báo lỗi, đơn vẫn được lưu trạng thái PAID.")
+            elif stype == "locket" or oid.startswith("LK"):
+                import re as _re
+                from services.partners import queue_manager, LOCKET_SHADOW_MODULE_URL
+                clean_u = _re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
+                order.status = "COMPLETED"
+                order.partner_status = "SUCCESS"
+                order.dns_link = f"/download-config?u={clean_u}"
+                order.module_link = LOCKET_SHADOW_MODULE_URL
+                order.completed_at = now_dt
+                db.commit()
+                queue_manager.add_to_queue(order.username, order.package_type or "with_dns", order_id=oid)
+            elif stype == "mxh" or oid.startswith("TT"):
+                from services.partners import tangtim_process_order
+                ok_p, res_p = tangtim_process_order(order_dict)
+                if not ok_p:
+                    partner_warning = str(res_p or "Đối tác MXH báo lỗi, đơn vẫn được lưu trạng thái PAID.")
+        except Exception as partner_exc:
+            partner_warning = f"Lỗi đẩy đối tác ({partner_exc}); đơn vẫn đã lưu trạng thái PAID/APPROVED."
+
+        # Best-effort sync back to legacy orders.json (re-query fresh instance after partner session work)
+        order = db.get(models.Order, oid) or order
+        try:
+            from app import load_orders, save_orders
+            legacy_orders = load_orders()
+            if oid in legacy_orders:
+                legacy_orders[oid]["status"] = order.status
+                legacy_orders[oid]["partner_status"] = order.partner_status
+                legacy_orders[oid]["paid_at"] = f"{now_dt.strftime('%Y-%m-%d %H:%M:%S')} (Admin duyệt)"
+                save_orders(legacy_orders, sync_github=False)
+        except Exception:
+            pass
+
+        msg = f"Đã duyệt đơn #{oid} ({order.status})."
+        if partner_warning:
+            msg = f"Đã duyệt đơn #{oid} sang PAID, lưu ý: {partner_warning}"
+        return {
+            "ok": True,
+            "success": True,
+            "msg": msg,
+            "partner_warning": partner_warning,
+            "order": _json_safe(order.to_dict()),
+        }, 200
+    except Exception as e:
+        db.rollback()
+        return {"ok": False, "success": False, "error": str(e), "msg": str(e)}, 500
+    finally:
+        db.close()
+
+
+def approve_order_internal(conn, order_code):
+    """Unified order approval helper shared by Telegram webhook and /admin."""
+    payload, status_code = approve_admin_order_in_db(order_code)
+    return payload, status_code
+
+
+@admin_bp.route("/api/admin/order/approve", methods=["POST"])
+@admin_bp.route("/api/admin/order/<order_id>/approve", methods=["POST"])
+@admin_required
+def admin_approve_order_bp(order_id=None):
+    data = request.get_json(silent=True) or {}
+    oid = order_id or data.get("order_id") or data.get("order_code")
+    payload, status_code = approve_order_internal(None, oid)
+    return jsonify(payload), status_code
 
 
 

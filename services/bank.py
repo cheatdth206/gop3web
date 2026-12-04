@@ -225,9 +225,11 @@ def _is_gift_pending_order(db, order) -> bool:
             gift_marked = bool(models.mark_gift_ready_by_order(db, oid))
         except Exception as gift_err:
             logger.error(f"[mark_gift_ready_by_order Error] #{oid}: {gift_err}")
+    if hasattr(models, "is_gift_order") and models.is_gift_order(db, order):
+        return True
     targets = [
         str(getattr(order, attr, "") or "").strip().upper()
-        for attr in ("target", "code", "username", "link")
+        for attr in ("target", "code", "username", "link", "uid")
     ]
     return gift_marked or ("GIFT_PENDING" in targets)
 

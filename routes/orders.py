@@ -781,15 +781,8 @@ def enrich_order_with_signed_links(order_obj, client_ip):
     return d
 
 
-def _is_gift_pending_order_obj(order_obj) -> bool:
-    if not order_obj:
-        return False
-    if str(getattr(order_obj, "partner_status", "") or "").upper() == "GIFT_READY":
-        return True
-    for attr in ("target", "code", "username", "link", "uid"):
-        if str(getattr(order_obj, attr, "") or "").strip().upper() == "GIFT_PENDING":
-            return True
-    return False
+def _is_gift_pending_order_obj(order_obj, db=None) -> bool:
+    return models.is_gift_order(db, order_obj)
 
 
 @orders_bp.route("/api/orders/<order_id>/status", methods=["GET"])
@@ -878,8 +871,14 @@ def check_order_status(order_id=None):
                 return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         is_paid = order.status in ("PAID", "PROCESSING", "COMPLETED")
+        if is_paid:
+            models.mark_gift_ready_by_order(db, oid)
+            if _is_gift_pending_order_obj(order, db) and str(order.partner_status or "").upper() != "GIFT_READY":
+                order.partner_status = "GIFT_READY"
+                db.commit()
+                order = db.get(models.Order, oid) or order
         partner_status = str(order.partner_status or "").upper()
-        if is_paid and not _is_gift_pending_order_obj(order) and (
+        if is_paid and not _is_gift_pending_order_obj(order, db) and (
             order.service_type in ("chungsuc", "hotlike")
             or oid.startswith(("CS", "HL"))
         ) and not order.partner_order_id and partner_status not in (
@@ -1787,7 +1786,12 @@ def public_track_order(order_id=None):
                 return render_template("track.html", error=None, order=None, initial_query=q_param), 200
             return render_template("track.html", error=f"Không tìm thấy thông tin đơn hàng #{oid}.", order=None, initial_query=q_param or oid), 404
 
-        if (order.service_type in ("hotlike", "chungsuc") or order.order_id.startswith(("HL", "CS"))) and order.partner_order_id and order.status in ("PAID", "PROCESSING"):
+        is_gift_waiting = _is_gift_pending_order_obj(order, db)
+        gift_claim_status = None
+        if is_gift_waiting:
+            gift_claim_status = models.sync_gift_status_from_order(db, oid) or "READY"
+
+        if (not is_gift_waiting) and (order.service_type in ("hotlike", "chungsuc") or order.order_id.startswith(("HL", "CS"))) and order.partner_order_id and order.status in ("PAID", "PROCESSING"):
             try:
                 from services.partners import sync_autonhanh_order_live
                 sync_autonhanh_order_live(order, db=db, force=False)
@@ -1813,6 +1817,8 @@ def public_track_order(order_id=None):
             pct = 75
         elif order.status in ("COMPLETED", "SUCCESS"):
             pct = 100
+        if is_gift_waiting and gift_claim_status == "READY":
+            pct = 50
 
         raw_hp = order.get_extra("hotlike_progress") if hasattr(order, "get_extra") else None
         safe_hp = None
@@ -1835,7 +1841,9 @@ def public_track_order(order_id=None):
             "delivered": order.delivered,
             "remains": order.remains,
             "progress_percent": pct,
-            "hotlike_progress": safe_hp,
+            "is_gift_waiting_claim": bool(is_gift_waiting and gift_claim_status in ("READY", "WAITING_PAYMENT")),
+            "gift_claim_status": gift_claim_status,
+            "hotlike_progress": None if is_gift_waiting else safe_hp,
         }
         return render_template("track.html", order=safe_data, error=None)
     finally:

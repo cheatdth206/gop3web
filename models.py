@@ -867,14 +867,27 @@ def build_public_lookup_item(order):
         }
         safe_hp = {k: v for k, v in hp.items() if str(k).lower() not in forbidden_hp}
 
+    is_gift_waiting_claim = False
+    gift_claim_status = None
+    if is_gift_order(None, order):
+        gift_claim_status = sync_gift_status_from_order(None, order.order_id) or "READY"
+        if gift_claim_status in ("READY", "WAITING_PAYMENT"):
+            is_gift_waiting_claim = True
+
+    display_status_text = status_texts.get(st, st)
+    if is_gift_waiting_claim and (gift_claim_status == "READY" or st in ("PAID", "PROCESSING", "COMPLETED", "DONE")):
+        display_status_text = "Đã thanh toán — Chờ người nhận mở quà"
+
     d.update({
         "order_code": order.order_id,
         "service_label": service_labels.get(order.service_type, "Dịch Vụ Số"),
         "target_masked": mask_sensitive_target(raw_target, is_phone=(raw_target == (order.zalo or ""))),
-        "status_text": status_texts.get(st, st),
+        "status_text": display_status_text,
+        "is_gift_waiting_claim": is_gift_waiting_claim,
+        "gift_claim_status": gift_claim_status,
         "expires_at_ms": exp_ms,
         "server_time_ms": srv_ms,
-        "hotlike_progress": safe_hp,
+        "hotlike_progress": None if is_gift_waiting_claim else safe_hp,
     })
     return d
 
@@ -1834,6 +1847,114 @@ def create_gift_record(conn, order_code, service_code, quantity, sender_name, wi
             db.close()
 
 
+def is_gift_order(conn, order_obj) -> bool:
+    """Return True if an order is an unclaimed gift waiting for recipient claim."""
+    if not order_obj:
+        return False
+    if str(getattr(order_obj, "partner_status", "") or "").strip().upper() == "GIFT_READY":
+        return True
+    for attr in ("target", "code", "username", "link", "uid"):
+        if str(getattr(order_obj, attr, "") or "").strip().upper() == "GIFT_PENDING":
+            return True
+    oid = str(getattr(order_obj, "order_id", "") or "").strip()
+    if not oid:
+        return False
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        if _is_sa_session(db):
+            gift = db.query(GiftLink).filter(GiftLink.order_code == oid).first()
+            return bool(gift and str(gift.claim_status or "").upper() != "CLAIMED")
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute(f"SELECT claim_status FROM gift_links WHERE order_code = {ph} LIMIT 1", (oid,))
+            row = cur.fetchone()
+            return bool(row and str(_row_val(row, 0, "claim_status") or "").upper() != "CLAIMED")
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    except Exception:
+        return False
+    finally:
+        if own_session:
+            db.close()
+
+
+def sync_gift_status_from_order(conn, gift_token_or_order_code) -> str | None:
+    """Sync gift_links.claim_status from WAITING_PAYMENT -> READY when parent order is paid."""
+    key = str(gift_token_or_order_code or "").strip()
+    if not key:
+        return None
+
+    paid_statuses = ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        if _is_sa_session(db):
+            from sqlalchemy import or_
+            gift = (
+                db.query(GiftLink)
+                .filter(or_(GiftLink.gift_token == key, GiftLink.order_code == key.upper()))
+                .first()
+            )
+            if not gift:
+                return None
+            cur_claim = str(gift.claim_status or "WAITING_PAYMENT").upper()
+            if cur_claim == "WAITING_PAYMENT":
+                order = db.query(Order).filter(Order.order_id == gift.order_code).first()
+                if order and (
+                    order.paid_at is not None
+                    or str(order.status or "").strip().upper() in paid_statuses
+                ):
+                    gift.claim_status = "READY"
+                    db.commit()
+                    return "READY"
+            return cur_claim
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute(
+                f"SELECT gift_token, order_code, claim_status FROM gift_links "
+                f"WHERE gift_token = {ph} OR order_code = {ph} LIMIT 1",
+                (key, key.upper()),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            tok_val = _row_val(row, 0, "gift_token")
+            oc_val = _row_val(row, 1, "order_code")
+            cur_claim = str(_row_val(row, 2, "claim_status") or "WAITING_PAYMENT").upper()
+            if cur_claim == "WAITING_PAYMENT" and oc_val:
+                cur.execute(
+                    f"SELECT status, paid_at FROM orders WHERE order_id = {ph} LIMIT 1",
+                    (oc_val,),
+                )
+                orow = cur.fetchone()
+                if orow:
+                    ost = str(_row_val(orow, 0, "status") or "").strip().upper()
+                    opaid = _row_val(orow, 1, "paid_at")
+                    if opaid is not None or ost in paid_statuses:
+                        cur.execute(
+                            f"UPDATE gift_links SET claim_status = {ph} WHERE gift_token = {ph} AND claim_status = {ph}",
+                            ("READY", tok_val, "WAITING_PAYMENT"),
+                        )
+                        db.commit()
+                        return "READY"
+            return cur_claim
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    finally:
+        if own_session:
+            db.close()
+
+
 def mark_gift_ready_by_order(conn, order_code) -> bool:
     """Transition gift_links rows from WAITING_PAYMENT to READY for a given order_code."""
     oc = str(order_code or "").strip()[:32]
@@ -1882,6 +2003,7 @@ def get_public_gift_info(conn, token) -> dict | None:
     db = SessionLocal() if own_session else conn
 
     try:
+        sync_gift_status_from_order(db, tok)
         if _is_sa_session(db):
             gift = db.query(GiftLink).filter(GiftLink.gift_token == tok).first()
             if not gift:
@@ -1938,6 +2060,7 @@ def claim_gift_record(conn, token, claimed_target) -> dict:
     db = SessionLocal() if own_session else conn
 
     try:
+        sync_gift_status_from_order(db, tok)
         if _is_sa_session(db):
             updated = (
                 db.query(GiftLink)

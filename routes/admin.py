@@ -1119,14 +1119,19 @@ def admin_manual_match_transaction():
 
 
         db.commit()
-
-
+        models.mark_gift_ready_by_order(db, order_id)
 
         order_dict = order.to_dict()
 
         notify_payment_success(order_dict, trans_id)
 
-
+        if models.is_gift_order(db, order):
+            order.partner_status = "GIFT_READY"
+            db.commit()
+            return jsonify({
+                "success": True,
+                "msg": f"Đã gán thành công giao dịch {trans_id} vào đơn quà tặng {order_id}. Đang chờ người nhận mở quà!"
+            })
 
         # Trigger partner fulfillment
 
@@ -1314,6 +1319,18 @@ def approve_admin_order_in_db(order_id):
             order.updated_at = now_dt
         db.commit()
         db.refresh(order)
+        models.mark_gift_ready_by_order(db, oid)
+
+        if models.is_gift_order(db, order):
+            order.partner_status = "GIFT_READY"
+            db.commit()
+            return {
+                "ok": True,
+                "success": True,
+                "status": order.status,
+                "msg": f"Đã duyệt đơn quà tặng #{oid} — Chờ người nhận mở quà.",
+                "order": _json_safe(order.to_dict()),
+            }, 200
 
         order_dict = order.to_dict()
         stype = str(order.service_type or "").strip().lower()

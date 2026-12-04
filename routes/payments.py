@@ -94,15 +94,14 @@ def execute_unified_cron(force_bank=False):
         ).all()
 
         def _is_gift_pending(ord_obj):
-            if str(getattr(ord_obj, "partner_status", "") or "").upper() == "GIFT_READY":
-                return True
-            for attr in ("target", "code", "username", "link", "uid"):
-                if str(getattr(ord_obj, attr, "") or "").strip().upper() == "GIFT_PENDING":
-                    return True
-            return False
+            return models.is_gift_order(db, ord_obj)
 
         for order in eligible_orders:
+            models.mark_gift_ready_by_order(db, order.order_id)
             if _is_gift_pending(order):
+                if str(order.partner_status or "").upper() != "GIFT_READY":
+                    order.partner_status = "GIFT_READY"
+                    db.commit()
                 continue
             oid = order.order_id
             stype = order.service_type
@@ -196,12 +195,7 @@ def client_confirm_paid():
         pass
 
     def _is_gift_pending(ord_obj):
-        if str(getattr(ord_obj, "partner_status", "") or "").upper() == "GIFT_READY":
-            return True
-        for attr in ("target", "code", "username", "link", "uid"):
-            if str(getattr(ord_obj, attr, "") or "").strip().upper() == "GIFT_PENDING":
-                return True
-        return False
+        return models.is_gift_order(db, ord_obj)
 
     db = models.SessionLocal()
     try:
@@ -245,6 +239,8 @@ def client_confirm_paid():
                 batch_orders = _fetch_batch()
 
             for o in batch_orders:
+                if o.status in ("PAID", "PROCESSING", "COMPLETED"):
+                    models.mark_gift_ready_by_order(db, o.order_id)
                 if o.status == "PAID" and not _is_gift_pending(o):
                     pstat = str(o.partner_status or "").upper()
                     if (o.service_type in ("chungsuc", "hotlike") or str(o.order_id or "").startswith(("CS", "HL"))) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR"):
@@ -277,6 +273,10 @@ def client_confirm_paid():
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         if order.status in ("PAID", "PROCESSING", "COMPLETED"):
+            models.mark_gift_ready_by_order(db, order.order_id)
+            if _is_gift_pending(order) and str(order.partner_status or "").upper() != "GIFT_READY":
+                order.partner_status = "GIFT_READY"
+                db.commit()
             return jsonify({
                 "success": True,
                 "is_paid": True,
@@ -299,6 +299,11 @@ def client_confirm_paid():
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         is_paid = order.status in ("PAID", "PROCESSING", "COMPLETED")
+        if is_paid:
+            models.mark_gift_ready_by_order(db, order.order_id)
+            if _is_gift_pending(order) and str(order.partner_status or "").upper() != "GIFT_READY":
+                order.partner_status = "GIFT_READY"
+                db.commit()
         if (
             is_paid
             and not _is_gift_pending(order)

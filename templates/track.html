@@ -347,7 +347,9 @@
 
     {% if order %}
     <div class="status-badge-box">
-      {% if order.status in ('COMPLETED', 'SUCCESS') %}
+      {% if order.is_gift_waiting_claim and order.gift_claim_status == 'READY' %}
+      <span class="badge-status badge-paid"><i class="fa-solid fa-gift"></i> ĐÃ THANH TOÁN — CHỜ NGƯỜI NHẬN MỞ QUÀ</span>
+      {% elif order.status in ('COMPLETED', 'SUCCESS') %}
       <span class="badge-status badge-completed"><i class="fa-solid fa-circle-check"></i> ĐÃ HOÀN TẤT 100%</span>
       {% elif order.status == 'PROCESSING' %}
       <span class="badge-status badge-processing"><i class="fa-solid fa-spinner fa-spin"></i> ĐANG XỬ LÝ HỆ THỐNG</span>
@@ -379,8 +381,8 @@
           <span>2. Thanh toán</span>
         </div>
         <div class="step-item {% if order.progress_percent >= 75 %}done{% elif order.progress_percent >= 50 %}active{% endif %}">
-          <div class="step-icon"><i class="fa-solid fa-gears"></i></div>
-          <span>3. Đang buff</span>
+          <div class="step-icon"><i class="fa-solid {% if order.is_gift_waiting_claim %}fa-gift{% else %}fa-gears{% endif %}"></i></div>
+          <span>{% if order.is_gift_waiting_claim %}3. Chờ mở quà{% else %}3. Đang buff{% endif %}</span>
         </div>
         <div class="step-item {% if order.progress_percent >= 100 %}done{% elif order.progress_percent >= 75 %}active{% endif %}">
           <div class="step-icon"><i class="fa-solid fa-circle-check"></i></div>

@@ -533,3 +533,134 @@ def test_admin_refund_vouchers_lifecycle_and_margin_guard_run(monkeypatch):
                 db.delete(row)
         db.commit()
         db.close()
+
+
+def test_gift_payment_confirm_and_admin_approve_unlock_ready_without_premature_fulfillment(monkeypatch):
+    import time
+    import services.partners as partners
+    import routes.payments as payments_routes
+
+    oid_lk = f"LKGIFT{secrets.token_hex(3).upper()}"
+    oid_hl = f"HLGIFT{secrets.token_hex(3).upper()}"
+    tok_lk = ""
+    tok_hl = ""
+
+    queued_locket = []
+    submitted_hotlike = []
+    monkeypatch.setattr(partners.queue_manager, "add_to_queue", lambda u, pkg, order_id=None: queued_locket.append((u, order_id)))
+    monkeypatch.setattr(partners, "autonhanh_process_order", lambda o, force=False: submitted_hotlike.append((o.get("uid"), o.get("order_id"))) or (True, {"id": "AN-GIFT"}))
+    monkeypatch.setattr(payments_routes, "fetch_and_sync_zalopay_bank", lambda force=False: {"status": "ok"})
+
+    client = app.test_client()
+    admin_c = app.test_client()
+    with admin_c.session_transaction() as sess:
+        sess["is_admin"] = True
+        sess["admin_expires_at"] = time.time() + 3600
+
+    db = models.SessionLocal()
+    try:
+        # 1. Locket gift order approved by Admin -> must become READY, show track gift badge, and NOT queue GIFT_PENDING
+        db.add(
+            models.Order(
+                order_id=oid_lk,
+                service_type="locket",
+                package_type="with_dns",
+                package_name="Giữ Gold (Vĩnh Viễn)",
+                amount=30000,
+                status="PENDING",
+                partner_status="WAITING",
+                username="GIFT_PENDING",
+                target="GIFT_PENDING",
+                zalo="0911223344",
+                token=f"tok_{secrets.token_hex(6)}",
+                created_at=models.now_gmt7(),
+                expires_at=models.now_gmt7() + timedelta(minutes=15),
+            )
+        )
+        db.commit()
+        tok_lk = models.create_gift_record(db, oid_lk, "locket", 1, "Nguoi Tang", "Tang Locket Gold", package_name="Giữ Gold")
+
+        r_adm = admin_c.post(f"/api/admin/order/{oid_lk}/approve", json={})
+        assert r_adm.status_code == 200
+        assert queued_locket == []
+
+        r_gift_lk = client.get(f"/api/gift/{tok_lk}")
+        assert r_gift_lk.status_code == 200
+        assert r_gift_lk.get_json()["claim_status"] == "READY"
+
+        r_track = client.get(f"/track/{oid_lk}")
+        assert r_track.status_code == 200
+        track_html = r_track.get_data(as_text=True)
+        assert "CHỜ NGƯỜI NHẬN MỞ QUÀ" in track_html
+        assert "ĐANG XỬ LÝ HỆ THỐNG" not in track_html
+
+        r_claim_lk = client.post(f"/api/gift/{tok_lk}/claim", json={"username": "nguoi_nhan_99"})
+        assert r_claim_lk.status_code == 200
+        assert ("nguoi_nhan_99", oid_lk) in queued_locket
+
+        # 2. Simulate pre-existing bug: Hotlike gift order already PAID/PROCESSING with paid_at, while gift_links stuck at WAITING_PAYMENT
+        db.add(
+            models.Order(
+                order_id=oid_hl,
+                service_type="hotlike",
+                package_id="fire",
+                package_name="Hot lửa",
+                amount=20000,
+                status="PROCESSING",
+                partner_status="WAITING",
+                uid="GIFT_PENDING",
+                target="GIFT_PENDING",
+                zalo="0922334455",
+                paid_at=models.now_gmt7(),
+                token=f"tok_{secrets.token_hex(6)}",
+                created_at=models.now_gmt7(),
+                expires_at=models.now_gmt7() + timedelta(minutes=15),
+            )
+        )
+        db.commit()
+        # Force WAITING_PAYMENT explicitly to reproduce stuck legacy state
+        db.add(
+            models.GiftLink(
+                gift_token=(tok_hl := secrets.token_urlsafe(18)),
+                order_code=oid_hl,
+                service_code="hotlike",
+                package_name="Hot lửa",
+                quantity=2000,
+                sender_name="Ban Than",
+                wish_message="Chuc vui!",
+                claim_status="WAITING_PAYMENT",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        # confirm-paid and /api/gift/<token> both auto-sync WAITING_PAYMENT -> READY and DO NOT submit GIFT_PENDING
+        r_cp = client.post("/api/order/confirm-paid", json={"order_id": oid_hl})
+        assert r_cp.status_code == 200
+        assert submitted_hotlike == []
+
+        r_gift_hl = client.get(f"/api/gift/{tok_hl}")
+        assert r_gift_hl.status_code == 200
+        assert r_gift_hl.get_json()["claim_status"] == "READY"
+
+        r_lookup = client.get(f"/api/orders/lookup?q={oid_hl}")
+        assert r_lookup.status_code == 200
+        items = r_lookup.get_json()["orders"]
+        assert any(it["order_code"] == oid_hl and "Chờ người nhận mở quà" in it["status_text"] for it in items)
+
+        # Recipient claims with real UID -> NOW submits to partner once
+        r_claim_hl = client.post(f"/api/gift/{tok_hl}/claim", json={"uid": "9988112233"})
+        assert r_claim_hl.status_code == 200
+        assert ("9988112233", oid_hl) in submitted_hotlike
+    finally:
+        for tok in (tok_lk, tok_hl):
+            if tok:
+                g = db.query(models.GiftLink).filter_by(gift_token=tok).first()
+                if g:
+                    db.delete(g)
+        for oid in (oid_lk, oid_hl):
+            o = db.get(models.Order, oid)
+            if o:
+                db.delete(o)
+        db.commit()
+        db.close()

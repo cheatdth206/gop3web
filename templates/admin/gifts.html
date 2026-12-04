@@ -5,40 +5,6 @@
 {% block page_title %}Đơn Quà Tặng Ẩn Danh{% endblock %}
 
 {% block content %}
-<style>
-  .orders-live-summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 14px;
-    margin-bottom: 12px;
-    border-radius: 12px;
-    background: rgba(148, 163, 184, 0.08);
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    font-size: 0.82rem;
-    font-variant-numeric: tabular-nums;
-  }
-  .orders-live-metrics {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px;
-  }
-  .orders-live-divider {
-    opacity: 0.3;
-  }
-  .gift-wish-box {
-    margin-top: 4px;
-    padding: 4px 8px;
-    border-radius: 8px;
-    background: rgba(236, 72, 153, 0.08);
-    border: 1px solid rgba(236, 72, 153, 0.18);
-    font-size: 0.78rem;
-  }
-</style>
-
 <section class="admin-panel active" id="panel-gifts" data-screen-label="admin-gifts">
   <!-- 4 Gift Overview KPI Cards -->
   <div class="stats-cards-grid" style="margin-bottom: 18px;">
@@ -182,5 +148,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/gifts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/gifts.js', v=admin_asset_version) }}"></script>
 {% endblock %}

@@ -80,3 +80,40 @@ def test_vercel_edge_caching_headers():
 
     assert "/api/(.*)" in headers_map
     assert "no-store" in headers_map["/api/(.*)"]["cache-control"]
+
+
+def test_admin_pages_version_static_ui_assets(monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-cache-admin-pw")
+    client = app.test_client()
+
+    login_html = client.get("/admin/login").get_data(as_text=True)
+    login_css = re.search(r'href="/static/css/admin\.css\?v=([^"]+)"', login_html)
+    login_theme = re.search(r'src="/static/js/theme\.js\?v=([^"]+)"', login_html)
+    assert login_css is not None
+    assert login_theme is not None
+    assert login_css.group(1) == login_theme.group(1)
+    assert "<style" not in login_html
+
+    res = client.post("/api/admin/login", json={"password": "test-cache-admin-pw"})
+    assert res.status_code == 200
+
+    for route, page_js in (
+        ("/admin", "dashboard.js"),
+        ("/admin/chungsuc", "chungsuc.js"),
+        ("/admin/hotlike", "hotlike.js"),
+        ("/admin/locket", "locket.js"),
+        ("/admin/mxh", "mxh.js"),
+        ("/admin/premium", "premium.js"),
+        ("/admin/gifts", "gifts.js"),
+        ("/admin/vouchers", "vouchers.js"),
+        ("/admin/settings", "settings.js"),
+    ):
+        html = client.get(route).get_data(as_text=True)
+        css_m = re.search(r'href="/static/css/admin\.css\?v=([^"]+)"', html)
+        core_m = re.search(r'src="/static/js/admin_core\.js\?v=([^"]+)"', html)
+        page_m = re.search(rf'src="/static/js/admin/{re.escape(page_js)}\?v=([^"]+)"', html)
+        assert css_m is not None, route
+        assert core_m is not None, route
+        assert page_m is not None, route
+        assert css_m.group(1) == core_m.group(1) == page_m.group(1), route
+        assert "<style" not in html, route

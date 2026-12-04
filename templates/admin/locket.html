@@ -5,52 +5,6 @@
 {% block page_title %}Quản Lý Đơn Locket Gold{% endblock %}
 
 {% block content %}
-<style>
-  .orders-live-summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 14px;
-    margin-bottom: 12px;
-    border-radius: 12px;
-    background: rgba(148, 163, 184, 0.08);
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    font-size: 0.82rem;
-    font-variant-numeric: tabular-nums;
-  }
-  .orders-live-metrics {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px;
-  }
-  .orders-live-divider {
-    opacity: 0.3;
-  }
-  .lk-user-cell {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .lk-avatar-img {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 1.5px solid #ec4899;
-    box-shadow: 0 2px 8px rgba(236, 72, 153, 0.25);
-    flex-shrink: 0;
-  }
-  .lk-price-hint {
-    display: block;
-    margin-top: 5px;
-    font-size: 0.78rem;
-    font-variant-numeric: tabular-nums;
-  }
-</style>
-
 <section class="admin-panel active" id="panel-locket" data-screen-label="admin-locket">
   <!-- Quick Section Subnav -->
   <div class="workspace-subnav">
@@ -275,5 +229,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/locket.js') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/locket.js', v=admin_asset_version) }}"></script>
 {% endblock %}

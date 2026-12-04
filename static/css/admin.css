@@ -1,54 +1,64 @@
 /* ==========================================================================
-   DTH PORTAL ADMIN STYLESHEET — EXECUTIVE PRO EDITION
-   Linear / Stripe / Raycast Inspired • Light & Dark Glassmorphic Precision
-   100% CSS Custom Properties • Tabular Numerals • Ergonomic Mobile & Desktop
+   DTH PORTAL ADMIN STYLESHEET — LUXURY EXECUTIVE EDITION
+   Obsidian & Champagne Gold (Dark) • Porcelain & Slate (Light)
+   Inspired by Stripe / Linear / Mercury • Zero AI Slop
    ========================================================================== */
 
 :root {
-  --font-sans: "Plus Jakarta Sans", "Be Vietnam Pro", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+  --font-sans: "Plus Jakarta Sans", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Light Mode Palette */
-  --admin-bg: #f3f6fc;
-  --admin-bg-glow-1: rgba(37, 99, 235, 0.055);
-  --admin-bg-glow-2: rgba(16, 185, 129, 0.045);
+  /* Light Mode Palette — Porcelain & Slate Executive */
+  --admin-bg: #f6f7fb;
+  --admin-bg-glow-1: rgba(212, 168, 83, 0.05);
+  --admin-bg-glow-2: rgba(37, 99, 235, 0.045);
   --admin-card: #ffffff;
-  --admin-surface: #f1f5f9;
+  --admin-surface: #f1f4f9;
   --admin-surface-elevated: rgba(255, 255, 255, 0.88);
   --admin-elevated: #ffffff;
   --admin-sidebar: #ffffff;
   --admin-card-border: rgba(15, 23, 42, 0.085);
-  --admin-border-strong: #cbd5e1;
-  --admin-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --admin-border-strong: rgba(15, 23, 42, 0.18);
+  --admin-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+  /* Brand Identity (Obsidian & Champagne Gold on Light) */
+  --admin-brand-bg: linear-gradient(135deg, #111827 0%, #1e293b 100%);
+  --admin-brand-fg: #e5b85c;
+  --admin-brand-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+  --admin-brand-border: rgba(229, 184, 92, 0.28);
 
   --admin-text: #0f172a;
   --admin-text-secondary: #334155;
-  --admin-muted: #64748b;
+  --admin-muted: #526075;
 
   --admin-primary: #2563eb;
   --admin-primary-hover: #1d4ed8;
-  --admin-primary-gradient: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  --admin-primary-gradient: linear-gradient(180deg, #3374ff 0%, #1d56d8 100%);
+  --admin-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 12px rgba(29, 86, 216, 0.26);
+  --admin-primary-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 6px 18px rgba(29, 86, 216, 0.36);
   --admin-on-primary: #ffffff;
   --admin-danger-hover: #b91c1c;
+  --admin-gold: #9a6700;
 
   /* Interactive & Surface Tokens */
-  --admin-topbar-bg: rgba(255, 255, 255, 0.84);
+  --admin-topbar-bg: rgba(255, 255, 255, 0.86);
   --admin-hover-bg: rgba(15, 23, 42, 0.045);
   --admin-active-bg: rgba(37, 99, 235, 0.09);
-  --admin-active-border: rgba(37, 99, 235, 0.28);
+  --admin-active-border: rgba(37, 99, 235, 0.3);
   --admin-active-text: #1d4ed8;
   --admin-input-bg: #ffffff;
-  --admin-input-border: #cbd5e1;
+  --admin-input-border: rgba(15, 23, 42, 0.15);
   --admin-focus-ring: rgba(37, 99, 235, 0.18);
   --admin-row-border: #eef2f7;
-  --admin-row-hover: rgba(37, 99, 235, 0.028);
+  --admin-row-hover: rgba(37, 99, 235, 0.03);
   --admin-row-selected-bg: rgba(37, 99, 235, 0.075);
   --admin-backdrop-bg: rgba(15, 23, 42, 0.52);
 
   /* Elevation Shadows */
-  --admin-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 14px -4px rgba(15, 23, 42, 0.04);
+  --admin-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px -4px rgba(15, 23, 42, 0.05);
   --admin-card-shadow-hover: 0 12px 28px -8px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(15, 23, 42, 0.04);
-  --admin-modal-shadow: 0 28px 70px -12px rgba(15, 23, 42, 0.26), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --admin-modal-shadow: 0 28px 70px -12px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.06);
   --admin-toast-shadow: 0 14px 34px -6px rgba(15, 23, 42, 0.18);
   --admin-drawer-shadow: 16px 0 40px rgba(15, 23, 42, 0.18);
 
@@ -57,90 +67,102 @@
   --admin-toggle-track: #cbd5e1;
   --admin-toggle-knob: #ffffff;
 
-  /* Semantic Status Tokens */
+  /* Semantic Status Tokens (WCAG AA >= 4.5:1 on Porcelain Light) */
   --status-completed: #047857;
-  --status-completed-bg: rgba(16, 185, 129, 0.12);
+  --status-completed-bg: rgba(16, 185, 129, 0.11);
   --status-completed-border: rgba(16, 185, 129, 0.28);
 
   --status-processing: #1d4ed8;
   --status-processing-bg: rgba(37, 99, 235, 0.1);
   --status-processing-border: rgba(37, 99, 235, 0.26);
 
-  --status-pending: #b45309;
+  --status-pending: #9a4108;
   --status-pending-bg: rgba(245, 158, 11, 0.13);
-  --status-pending-border: rgba(245, 158, 11, 0.32);
+  --status-pending-border: rgba(217, 119, 6, 0.34);
 
   --status-failed: #b91c1c;
   --status-failed-bg: rgba(239, 68, 68, 0.1);
-  --status-failed-border: rgba(239, 68, 68, 0.26);
+  --status-failed-border: rgba(239, 68, 68, 0.28);
 
   --status-paid: #1d4ed8;
-  --status-refunded: #be185d;
+  --status-refunded: #9d174d;
   --status-refunded-bg: rgba(236, 72, 153, 0.11);
-  --status-refunded-border: rgba(236, 72, 153, 0.28);
+  --status-refunded-border: rgba(219, 39, 119, 0.3);
   --status-cancelled: #dc2626;
 
   --status-purple: #6d28d9;
-  --status-purple-bg: rgba(139, 92, 246, 0.12);
+  --status-purple-bg: rgba(139, 92, 246, 0.11);
   --status-purple-border: rgba(139, 92, 246, 0.28);
 
   --status-cyan: #0369a1;
-  --status-cyan-bg: rgba(14, 165, 233, 0.12);
+  --status-cyan-bg: rgba(14, 165, 233, 0.11);
   --status-cyan-border: rgba(14, 165, 233, 0.28);
 
-  --status-neutral: #475569;
+  --status-neutral: #3f4e63;
   --status-neutral-bg: rgba(100, 116, 139, 0.1);
   --status-neutral-border: rgba(100, 116, 139, 0.24);
 }
 
 [data-theme="dark"],
 html.dark {
-  --admin-bg: #07090e;
-  --admin-bg-glow-1: rgba(59, 130, 246, 0.08);
-  --admin-bg-glow-2: rgba(16, 185, 129, 0.055);
-  --admin-card: #10141e;
-  --admin-surface: #161b28;
-  --admin-surface-elevated: rgba(16, 20, 30, 0.84);
-  --admin-elevated: #1c2233;
-  --admin-sidebar: #0b0e16;
-  --admin-card-border: rgba(148, 163, 184, 0.13);
-  --admin-border-strong: #334155;
-  --admin-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  color-scheme: dark;
+  /* Dark Mode Palette — Obsidian & Champagne Executive */
+  --admin-bg: #080a0f;
+  --admin-bg-glow-1: rgba(212, 168, 83, 0.055);
+  --admin-bg-glow-2: rgba(59, 130, 246, 0.05);
+  --admin-card: #111622;
+  --admin-surface: #171d2c;
+  --admin-surface-elevated: rgba(17, 22, 34, 0.88);
+  --admin-elevated: #1c2436;
+  --admin-sidebar: #0b0e15;
+  --admin-card-border: rgba(255, 255, 255, 0.08);
+  --admin-border-strong: rgba(255, 255, 255, 0.16);
+  --admin-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* Brand Identity (Champagne Gold on Obsidian) */
+  --admin-brand-bg: linear-gradient(135deg, #e2b85b 0%, #b8862b 100%);
+  --admin-brand-fg: #0b0e15;
+  --admin-brand-shadow: 0 6px 20px rgba(212, 168, 83, 0.28);
+  --admin-brand-border: rgba(255, 234, 178, 0.35);
 
   --admin-text: #f4f6fb;
   --admin-text-secondary: #cbd5e1;
-  --admin-muted: #94a3b8;
+  --admin-muted: #8b9bb4;
 
   --admin-primary: #3b82f6;
   --admin-primary-hover: #2563eb;
-  --admin-primary-gradient: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  --admin-primary-gradient: linear-gradient(180deg, #3374ff 0%, #1d56d8 100%);
+  --admin-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 12px rgba(29, 86, 216, 0.38);
+  --admin-primary-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 20px rgba(51, 116, 255, 0.48);
   --admin-on-primary: #ffffff;
   --admin-danger-hover: #b91c1c;
+  --admin-gold: #e5b85c;
 
-  --admin-topbar-bg: rgba(11, 14, 22, 0.82);
+  --admin-topbar-bg: rgba(11, 14, 21, 0.84);
   --admin-hover-bg: rgba(255, 255, 255, 0.055);
   --admin-active-bg: rgba(59, 130, 246, 0.16);
-  --admin-active-border: rgba(59, 130, 246, 0.38);
+  --admin-active-border: rgba(96, 165, 250, 0.38);
   --admin-active-text: #93c5fd;
-  --admin-input-bg: #131825;
-  --admin-input-border: #283147;
+  --admin-input-bg: #0d111b;
+  --admin-input-border: rgba(255, 255, 255, 0.11);
   --admin-focus-ring: rgba(59, 130, 246, 0.28);
-  --admin-row-border: rgba(148, 163, 184, 0.09);
-  --admin-row-hover: rgba(59, 130, 246, 0.045);
-  --admin-row-selected-bg: rgba(59, 130, 246, 0.13);
-  --admin-backdrop-bg: rgba(2, 6, 23, 0.76);
+  --admin-row-border: rgba(255, 255, 255, 0.06);
+  --admin-row-hover: rgba(59, 130, 246, 0.05);
+  --admin-row-selected-bg: rgba(59, 130, 246, 0.14);
+  --admin-backdrop-bg: rgba(4, 6, 12, 0.78);
 
-  --admin-card-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.42), var(--admin-inner-highlight);
-  --admin-card-shadow-hover: 0 14px 32px -8px rgba(0, 0, 0, 0.62), var(--admin-inner-highlight);
-  --admin-modal-shadow: 0 28px 72px rgba(0, 0, 0, 0.78), var(--admin-inner-highlight);
+  --admin-card-shadow: 0 4px 18px -4px rgba(0, 0, 0, 0.48), var(--admin-inner-highlight);
+  --admin-card-shadow-hover: 0 14px 32px -8px rgba(0, 0, 0, 0.65), var(--admin-inner-highlight);
+  --admin-modal-shadow: 0 28px 72px rgba(0, 0, 0, 0.8), var(--admin-inner-highlight);
   --admin-toast-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
   --admin-drawer-shadow: 16px 0 44px rgba(0, 0, 0, 0.82);
 
-  --admin-skeleton-base: #161b28;
-  --admin-skeleton-shine: #242c40;
-  --admin-toggle-track: #333c54;
+  --admin-skeleton-base: #171d2c;
+  --admin-skeleton-shine: #232c42;
+  --admin-toggle-track: #2b354b;
   --admin-toggle-knob: #f8fafc;
 
+  /* Semantic Status Tokens (WCAG AA >= 4.5:1 on Obsidian Dark) */
   --status-completed: #34d399;
   --status-completed-bg: rgba(16, 185, 129, 0.15);
   --status-completed-border: rgba(16, 185, 129, 0.32);
@@ -171,13 +193,13 @@ html.dark {
   --status-cyan-bg: rgba(56, 189, 248, 0.15);
   --status-cyan-border: rgba(56, 189, 248, 0.32);
 
-  --status-neutral: #94a3b8;
+  --status-neutral: #a1b0c8;
   --status-neutral-bg: rgba(148, 163, 184, 0.12);
   --status-neutral-border: rgba(148, 163, 184, 0.24);
 }
 
 /* ==========================================================================
-   BASE, SCROLLBARS & RESET
+   BASE, MINIMALIST SCROLLBARS & RESET
    ========================================================================== */
 *, *::before, *::after {
   margin: 0;
@@ -197,24 +219,21 @@ html, body {
   text-size-adjust: 100%;
 }
 
-body {
-  font-family: var(--font-sans);
-  background-color: var(--admin-bg);
-  background-image:
-    radial-gradient(ellipse 65% 45% at 15% 0%, var(--admin-bg-glow-1), transparent 70%),
-    radial-gradient(ellipse 55% 40% at 88% 100%, var(--admin-bg-glow-2), transparent 70%);
-  background-attachment: fixed;
-  color: var(--admin-text);
-  line-height: 1.5;
-  min-height: 100vh;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+html,
+body,
+.sidebar-nav,
+.admin-table-responsive,
+.admin-table-scroll-y,
+.cmd-list,
+.modal-card,
+.admin-log-pre {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
 }
 
-/* Custom Sleek Scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -222,12 +241,26 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.28);
+  background: rgba(148, 163, 184, 0.24);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.48);
+  background: rgba(148, 163, 184, 0.44);
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--admin-bg);
+  background-image:
+    radial-gradient(ellipse 68% 46% at 14% 0%, var(--admin-bg-glow-1), transparent 72%),
+    radial-gradient(ellipse 56% 42% at 88% 100%, var(--admin-bg-glow-2), transparent 72%);
+  background-attachment: fixed;
+  color: var(--admin-text);
+  line-height: 1.5;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 button, a, input, select, textarea {
@@ -323,6 +356,9 @@ a:visited,
 .pill-count,
 .tab-count,
 .badge-count,
+.orders-live-summary,
+.lk-price-hint,
+.bd-submeta,
 time {
   font-variant-numeric: tabular-nums;
 }
@@ -346,7 +382,7 @@ code {
   color: var(--admin-text);
 }
 
-/* Semantic Text Helpers */
+/* Semantic Text Helpers (High Contrast Light & Dark) */
 .text-gold, .text-yellow, .text-warning { color: var(--status-pending); }
 .text-green, .text-emerald { color: var(--status-completed); }
 .text-blue, .text-accent { color: var(--status-processing); }
@@ -403,7 +439,7 @@ textarea:hover:not(:focus):not(:disabled),
 .admin-input-sm {
   padding: 5px 9px !important;
   font-size: 0.8rem !important;
-  height: 32px;
+  min-height: 32px;
 }
 
 input::placeholder,
@@ -440,7 +476,7 @@ textarea,
 }
 
 /* ==========================================================================
-   LOGIN SCREEN & SHAKE FEEDBACK
+   LOGIN SCREEN (/admin/login) & SHAKE FEEDBACK
    ========================================================================== */
 .admin-login-page {
   min-height: 100vh;
@@ -449,10 +485,10 @@ textarea,
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
-  background:
-    radial-gradient(circle at 18% 15%, var(--admin-active-bg), transparent 42%),
-    radial-gradient(circle at 82% 85%, var(--status-completed-bg), transparent 42%),
-    var(--admin-bg);
+  background-color: var(--admin-bg);
+  background-image:
+    radial-gradient(circle at 20% 18%, var(--admin-bg-glow-1), transparent 46%),
+    radial-gradient(circle at 82% 82%, var(--admin-bg-glow-2), transparent 46%);
   position: relative;
 }
 
@@ -467,6 +503,7 @@ textarea,
   max-width: 1120px;
   margin: 0 auto;
   pointer-events: none;
+  z-index: 10;
 }
 
 .login-topbar > * {
@@ -478,12 +515,24 @@ textarea,
   position: relative;
   overflow: hidden;
   width: 100%;
-  max-width: 420px;
+  max-width: 430px;
   background: var(--admin-card);
   border: 1px solid var(--admin-card-border);
-  border-radius: 20px;
-  padding: 36px 32px;
+  border-radius: 22px;
+  padding: 40px 36px;
+  text-align: left;
   box-shadow: var(--admin-modal-shadow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.login-card::before,
+.admin-login-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, #d4a853, #3b82f6, #10b981);
 }
 
 .login-card.is-shake,
@@ -492,10 +541,9 @@ textarea,
 }
 
 @keyframes adminShake {
-  10%, 90% { transform: translateX(-2px); }
-  20%, 80% { transform: translateX(4px); }
-  30%, 50%, 70% { transform: translateX(-6px); }
-  40%, 60% { transform: translateX(6px); }
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
 }
 
 .login-brand-badge {
@@ -506,14 +554,15 @@ textarea,
   align-items: center;
   justify-content: center;
   font-size: 1.35rem;
-  background: var(--admin-active-bg);
-  border: 1px solid var(--admin-active-border);
-  color: var(--admin-primary);
-  margin-bottom: 16px;
+  background: var(--admin-brand-bg);
+  border: 1px solid var(--admin-brand-border);
+  color: var(--admin-brand-fg);
+  box-shadow: var(--admin-brand-shadow);
+  margin-bottom: 18px;
 }
 
 .login-card h1 {
-  font-size: 1.35rem;
+  font-size: 1.36rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--admin-text);
@@ -524,6 +573,13 @@ textarea,
   font-size: 0.875rem;
   color: var(--admin-muted);
   margin-bottom: 24px;
+}
+
+.login-card #adminPassword,
+.login-card .password-toggle-wrap .admin-input {
+  min-height: 46px;
+  padding: 10px 44px 10px 14px;
+  font-size: 0.92rem;
 }
 
 .caps-warning {
@@ -540,6 +596,18 @@ textarea,
   display: inline-flex;
 }
 
+.login-security-note {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--admin-card-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  color: var(--admin-muted);
+}
+
 /* ==========================================================================
    DESKTOP LAYOUT & COLLAPSIBLE SIDEBAR (>= 1024px)
    ========================================================================== */
@@ -547,7 +615,7 @@ textarea,
   display: grid;
   grid-template-columns: 256px minmax(0, 1fr);
   min-height: 100vh;
-  transition: grid-template-columns 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: grid-template-columns 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .admin-sidebar {
@@ -561,7 +629,7 @@ textarea,
   height: 100vh;
   z-index: 30;
   padding: 16px 12px;
-  transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1), padding 0.22s ease;
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), padding 0.22s ease, transform 0.24s ease;
 }
 
 .sidebar-header-row {
@@ -592,11 +660,12 @@ textarea,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
-  color: #ffffff;
+  background: var(--admin-brand-bg);
+  border: 1px solid var(--admin-brand-border);
+  color: var(--admin-brand-fg);
   font-size: 0.92rem;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.32);
+  box-shadow: var(--admin-brand-shadow);
 }
 
 .sidebar-brand-meta {
@@ -613,26 +682,29 @@ textarea,
   margin-top: 2px;
 }
 
+.sidebar-collapse-btn,
 .btn-sidebar-collapse,
 #btnDesktopCollapse {
-  display: inline-flex;
+  display: none;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
   padding: 0;
   border-radius: 7px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid var(--admin-card-border);
+  background: var(--admin-surface);
   color: var(--admin-muted);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.2s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.2s ease;
 }
 
+.sidebar-collapse-btn:hover,
 .btn-sidebar-collapse:hover,
 #btnDesktopCollapse:hover {
   background: var(--admin-hover-bg);
+  border-color: var(--admin-border-strong);
   color: var(--admin-text);
 }
 
@@ -733,7 +805,7 @@ textarea,
   border-top: 1px solid var(--admin-card-border);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .admin-sidebar .sidebar-link-btn,
@@ -766,16 +838,36 @@ textarea,
   color: var(--status-failed);
 }
 
-/* Collapsed Desktop Sidebar Mode (Shortcut: [) */
+.shortcut-footer-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 0.72rem;
+  color: var(--admin-muted);
+  background: var(--admin-surface);
+  border: 1px dashed var(--admin-card-border);
+}
+
+/* Collapsed Desktop Sidebar Mode (76px, Shortcut: [) */
 @media (min-width: 1024px) {
+  .sidebar-collapse-btn,
+  .btn-sidebar-collapse,
+  #btnDesktopCollapse {
+    display: inline-flex;
+  }
+
   html.sidebar-collapsed-init .admin-layout,
   .admin-layout.sidebar-collapsed {
-    grid-template-columns: 74px minmax(0, 1fr);
+    grid-template-columns: 76px minmax(0, 1fr);
   }
 
   html.sidebar-collapsed-init .admin-sidebar,
   .admin-layout.sidebar-collapsed .admin-sidebar {
-    width: 74px;
+    width: 76px;
     padding: 16px 8px;
   }
 
@@ -791,10 +883,12 @@ textarea,
   html.sidebar-collapsed-init .sidebar-heading,
   html.sidebar-collapsed-init .sidebar-tab span:not(.badge-count),
   html.sidebar-collapsed-init .sidebar-link-btn span,
+  html.sidebar-collapsed-init .shortcut-footer-hint,
   .admin-layout.sidebar-collapsed .sidebar-brand-meta,
   .admin-layout.sidebar-collapsed .sidebar-heading,
   .admin-layout.sidebar-collapsed .sidebar-tab span:not(.badge-count),
-  .admin-layout.sidebar-collapsed .sidebar-link-btn span {
+  .admin-layout.sidebar-collapsed .sidebar-link-btn span,
+  .admin-layout.sidebar-collapsed .shortcut-footer-hint {
     display: none;
   }
 
@@ -817,9 +911,14 @@ textarea,
     padding: 0 4px;
     font-size: 0.62rem;
     line-height: 15px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
+  html.sidebar-collapsed-init .sidebar-collapse-btn i,
   html.sidebar-collapsed-init #btnDesktopCollapse i,
+  .admin-layout.sidebar-collapsed .sidebar-collapse-btn i,
   .admin-layout.sidebar-collapsed #btnDesktopCollapse i {
     transform: rotate(180deg);
   }
@@ -865,6 +964,7 @@ textarea,
   min-width: 0;
 }
 
+.topbar-status-dot,
 .live-status-dot,
 .topbar-live-dot {
   width: 8px;
@@ -872,6 +972,9 @@ textarea,
   border-radius: 50%;
   background: #10b981;
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  display: inline-block;
+  margin-right: 9px;
+  vertical-align: middle;
   flex-shrink: 0;
   animation: adminLivePulse 2.4s ease-in-out infinite;
 }
@@ -920,7 +1023,7 @@ textarea,
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 11px;
+  padding: 6px 12px;
   min-height: 36px;
   border-radius: 9px;
   background: var(--admin-surface);
@@ -938,6 +1041,7 @@ textarea,
   background: var(--admin-card);
 }
 
+.btn-topbar-action.is-active,
 .btn-autorefresh.is-active {
   background: var(--status-completed-bg) !important;
   border-color: var(--status-completed-border) !important;
@@ -995,21 +1099,24 @@ textarea,
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .workspace-jump-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 6px 13px;
   border-radius: 9px;
-  font-size: 0.8rem;
+  font-size: 0.81rem;
   font-weight: 600;
+  line-height: 1.25;
   color: var(--admin-text-secondary);
   background: var(--admin-surface);
   border: 1px solid var(--admin-card-border);
-  transition: all 0.15s ease;
+  text-decoration: none !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
 }
 
 .workspace-jump-pill:hover {
@@ -1023,10 +1130,12 @@ textarea,
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 6px 13px;
   border-radius: 999px;
-  font-size: 0.77rem;
+  font-size: 0.78rem;
   font-weight: 600;
+  line-height: 1.25;
   background: var(--admin-surface);
   border: 1px solid var(--admin-card-border);
   color: var(--admin-muted);
@@ -1051,7 +1160,7 @@ textarea,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .orders-live-divider {
@@ -1072,7 +1181,7 @@ textarea,
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 7px 13px;
+  padding: 6px 13px;
   min-height: 36px;
   border-radius: 9px;
   border: 1px solid var(--admin-card-border);
@@ -1092,7 +1201,8 @@ textarea,
 .btn-secondary:hover,
 .btn-admin-secondary:hover,
 .btn-admin-action:hover,
-.btn-topbar-action:hover {
+.btn-topbar-action:hover,
+.btn-gift-open:hover {
   background: var(--admin-surface);
   border-color: var(--admin-border-strong);
   color: var(--admin-text);
@@ -1124,7 +1234,7 @@ textarea,
   gap: 5px;
   padding: 5px 10px;
   min-height: 30px;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: 0.76rem;
   font-weight: 600;
   line-height: 1.25;
@@ -1133,6 +1243,11 @@ textarea,
   color: var(--admin-text);
   cursor: pointer;
   white-space: nowrap;
+  transition: transform 0.12s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.btn-sm:hover:not(:disabled) {
+  transform: translateY(-1px);
 }
 
 .btn-primary,
@@ -1141,24 +1256,28 @@ textarea,
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 8px 16px;
-  min-height: 38px;
+  width: auto;
+  padding: 7px 15px;
+  min-height: 36px;
   border-radius: 9px;
-  border: 1px solid transparent;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   background: var(--admin-primary-gradient);
   color: var(--admin-on-primary);
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   font-weight: 700;
+  line-height: 1.25;
   cursor: pointer;
-  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28);
-  transition: filter 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+  white-space: nowrap;
+  box-shadow: var(--admin-primary-shadow);
+  transition: filter 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
 .btn-primary:hover:not(:disabled),
 .btn-admin-primary:hover:not(:disabled) {
   background: var(--admin-primary-hover);
   color: var(--admin-on-primary);
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.38);
+  box-shadow: var(--admin-primary-shadow-hover);
+  filter: brightness(1.04);
 }
 
 .btn-danger,
@@ -1167,15 +1286,18 @@ textarea,
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 8px 16px;
-  min-height: 38px;
+  width: auto;
+  padding: 7px 15px;
+  min-height: 36px;
   border-radius: 9px;
   border: 1px solid transparent;
   background: var(--status-cancelled);
   color: var(--admin-on-primary);
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   font-weight: 700;
+  line-height: 1.25;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .btn-danger:hover:not(:disabled),
@@ -1193,6 +1315,7 @@ textarea,
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
+  align-items: stretch;
   margin-bottom: 20px;
 }
 
@@ -1206,6 +1329,7 @@ textarea,
   display: flex;
   align-items: flex-start;
   gap: 14px;
+  height: 100%;
   min-width: 0;
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
@@ -1309,7 +1433,7 @@ textarea,
 .partner-mini-rows {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   margin-top: 2px;
 }
 
@@ -1331,8 +1455,8 @@ textarea,
   border: 1px dashed var(--status-cyan-border);
   color: inherit;
   border-radius: 6px;
-  padding: 1px 6px;
-  font-size: 0.71rem;
+  padding: 2px 7px;
+  font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -1348,6 +1472,7 @@ textarea,
   align-items: center;
   gap: 6px;
   margin-top: 6px;
+  flex-wrap: nowrap;
 }
 
 .mother-balance-controls .admin-input-sm {
@@ -1376,6 +1501,12 @@ textarea,
   margin-bottom: 16px;
 }
 
+.card-head > div:first-child,
+.card-header > div:first-child {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
 .card-title,
 .card-header h3 {
   font-size: 1rem;
@@ -1391,8 +1522,14 @@ textarea,
 /* Service Revenue Breakdown Cards */
 .services-breakdown-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 12px;
+}
+
+@media (min-width: 1200px) {
+  .services-breakdown-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 .breakdown-card,
@@ -1460,7 +1597,7 @@ textarea,
   transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.bd-fill-gold { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.bd-fill-gold { background: linear-gradient(90deg, #d4a853, #fbbf24); }
 .bd-fill-warn { background: linear-gradient(90deg, #f97316, #fb923c); }
 .bd-fill-pink { background: linear-gradient(90deg, #ec4899, #f472b6); }
 .bd-fill-cyan { background: linear-gradient(90deg, #06b6d4, #3b82f6); }
@@ -1508,6 +1645,8 @@ textarea,
   background: var(--status-pending-bg);
   color: var(--status-pending);
   border: 1px solid var(--status-pending-border);
+  margin-left: 8px;
+  vertical-align: middle;
 }
 
 .unmatched-Counter-pill.is-clean {
@@ -1523,7 +1662,7 @@ textarea,
 .admin-status-pill,
 .badge-status,
 .admin-badge,
-[class*="badge-"],
+[class*="badge-"]:not(.kpi-badge-inline):not(.badge-count),
 [class*="voucher-badge-"] {
   display: inline-flex;
   align-items: center;
@@ -1579,6 +1718,27 @@ textarea,
   background: var(--status-refunded-bg);
   border-color: var(--status-refunded-border);
   color: var(--status-refunded);
+}
+
+/* Premium Delivery Templates & Service Block */
+.btn-delivery-tpl {
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+
+.btn-delivery-tpl:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+}
+
+.admin-service-block {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.16s ease;
+}
+
+.admin-service-block:hover {
+  border-color: var(--admin-border-strong);
+  box-shadow: var(--admin-card-shadow-hover);
 }
 
 /* ==========================================================================
@@ -1668,7 +1828,7 @@ textarea,
   background: var(--admin-primary);
   border-color: var(--admin-primary);
   color: var(--admin-on-primary);
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
 }
 
 .status-pill .pill-count {
@@ -1739,7 +1899,7 @@ textarea,
 }
 
 .order-type-tab.active .tab-count {
-  background: rgba(15, 23, 42, 0.26);
+  background: rgba(15, 23, 42, 0.28);
   color: #ffffff;
 }
 
@@ -1775,7 +1935,7 @@ textarea,
   position: sticky;
   top: 0;
   z-index: 3;
-  padding: 11px 13px;
+  padding: 10px 10px;
   background: var(--admin-surface);
   color: var(--admin-muted);
   font-size: 0.69rem;
@@ -1787,7 +1947,7 @@ textarea,
 }
 
 .admin-table td {
-  padding: 11px 13px;
+  padding: 10px 10px;
   border-bottom: 1px solid var(--admin-row-border);
   vertical-align: middle;
   color: var(--admin-text);
@@ -1811,8 +1971,8 @@ textarea,
 .col-target,
 .admin-table th.col-target,
 .admin-table td.col-target {
-  min-width: 160px;
-  max-width: 260px;
+  min-width: 135px;
+  max-width: 220px;
   word-break: break-word;
   overflow-wrap: anywhere;
 }
@@ -1932,6 +2092,13 @@ textarea,
   border: 1.5px solid #ec4899;
   box-shadow: 0 2px 8px rgba(236, 72, 153, 0.25);
   flex-shrink: 0;
+}
+
+.lk-price-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.78rem;
+  color: var(--admin-muted);
 }
 
 .hl-progress-mini {
@@ -2261,7 +2428,7 @@ textarea,
   border: 1px solid var(--admin-card-border);
   border-radius: 11px;
   margin-bottom: 10px;
-  transition: border-color 0.16s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
 .pkg-edit-row:hover,
@@ -2376,17 +2543,21 @@ textarea,
   color: var(--admin-text-secondary);
   background: var(--admin-surface);
   border: 1px solid var(--admin-card-border);
-  transition: all 0.15s ease;
+  text-decoration: none !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
 }
 
-.settings-quick-pill:hover,
-.settings-quick-pill.is-active {
+.settings-quick-pill:hover {
+  transform: translateY(-1px);
   background: var(--admin-active-bg);
   border-color: var(--admin-active-border);
   color: var(--admin-active-text);
 }
 
 .settings-quick-pill.is-active {
+  background: var(--admin-active-bg);
+  border-color: var(--admin-active-border);
+  color: var(--admin-active-text);
   font-weight: 700;
 }
 
@@ -2544,19 +2715,19 @@ textarea,
 .password-toggle-wrap .admin-input,
 .password-field-wrap .admin-input {
   width: 100%;
-  padding-right: 40px;
+  padding-right: 42px;
 }
 
 .btn-toggle-pw,
 .btn-toggle-secret {
   position: absolute;
-  right: 6px;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   border: none;
   background: transparent;
   color: var(--admin-muted);
@@ -2736,6 +2907,11 @@ textarea,
   border: 1px solid var(--admin-card-border);
   box-shadow: var(--admin-modal-shadow);
   animation: adminModalPop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.order-detail-modal-card {
+  max-width: 640px;
+  width: 100%;
 }
 
 @keyframes adminModalPop {
@@ -2951,6 +3127,8 @@ textarea,
   border: 1.5px solid var(--admin-primary);
   border-radius: 15px;
   color: var(--admin-text);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--admin-modal-shadow);
   animation: adminToastIn 0.18s ease;
 }
@@ -2984,8 +3162,9 @@ textarea,
 
 @media (max-width: 1023px) {
   .admin-layout { grid-template-columns: 1fr !important; }
-  .admin-topbar { height: 56px; padding: 0 14px; z-index: 40; }
+  .admin-topbar { min-height: 56px; padding: 0 14px; z-index: 40; }
   .hide-mobile,
+  .sidebar-collapse-btn,
   #btnDesktopCollapse { display: none !important; }
 
   .btn-hamburger {
@@ -3119,6 +3298,11 @@ textarea,
 
 @media (max-width: 767px) {
   input, select, textarea { font-size: 16px !important; }
+
+  .login-card,
+  .admin-login-card {
+    padding: 30px 22px;
+  }
 
   .kpi-grid,
   .stats-cards-grid,

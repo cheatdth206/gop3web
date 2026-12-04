@@ -6,37 +6,6 @@
 {% block page_title %}Mạng Xã Hội (TangTim){% endblock %}
 
 {% block content %}
-<style>
-  .orders-live-summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 14px;
-    margin-bottom: 12px;
-    border-radius: 12px;
-    background: rgba(148, 163, 184, 0.08);
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    font-size: 0.82rem;
-    font-variant-numeric: tabular-nums;
-  }
-  .orders-live-metrics {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px;
-  }
-  .orders-live-divider {
-    opacity: 0.3;
-  }
-  .btn-quick-margin.is-selected {
-    border-color: rgba(245, 158, 11, 0.65);
-    background: rgba(245, 158, 11, 0.18);
-    color: #fbbf24;
-  }
-</style>
-
 <section class="admin-panel active" id="panel-mxh" data-screen-label="admin-mxh">
   <!-- Quick Section Subnav -->
   <div class="workspace-subnav">
@@ -364,5 +333,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/mxh.js') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/mxh.js', v=admin_asset_version) }}"></script>
 {% endblock %}

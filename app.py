@@ -2744,21 +2744,65 @@ def build_hotlike_public_services(cfg, upstream_status=None):
     return public_services, default_service
 
 
-@app.context_processor
-def inject_asset_version():
-    """Dynamic content-hash asset version so browser/CDN never keeps stale app.js/style.css."""
+_ASSET_VERSION_CACHE = {}
+
+
+def _compute_asset_version(cache_slot, rel_paths):
+    """Compute a 12-char SHA-256 content hash for asset paths, cached by mtime_ns and size."""
     import hashlib
-    h = hashlib.sha256()
-    for rel in ("static/css/style.css", "static/js/app.js"):
+    sig_items = []
+    resolved = []
+    for rel in rel_paths:
         fpath = os.path.join(BASE_DIR, rel)
+        try:
+            st = os.stat(fpath)
+            sig_items.append((rel, st.st_mtime_ns, st.st_size))
+            resolved.append(fpath)
+        except OSError:
+            sig_items.append((rel, None, None))
+    sig = tuple(sig_items)
+    cached = _ASSET_VERSION_CACHE.get(cache_slot)
+    if cached and cached[0] == sig:
+        return cached[1]
+    h = hashlib.sha256()
+    for fpath in resolved:
         try:
             with open(fpath, "rb") as f:
                 h.update(f.read())
         except OSError:
             pass
+    digest = h.hexdigest()[:12]
+    _ASSET_VERSION_CACHE[cache_slot] = (sig, digest)
+    return digest
+
+
+@app.context_processor
+def inject_asset_version():
+    """Dynamic content-hash asset version so browser/CDN never keeps stale assets."""
+    asset_version = _compute_asset_version(
+        "public",
+        ("static/css/style.css", "static/js/app.js"),
+    )
+    admin_js_dir = os.path.join(BASE_DIR, "static", "js", "admin")
+    try:
+        admin_js_files = sorted(
+            f"static/js/admin/{name}"
+            for name in os.listdir(admin_js_dir)
+            if name.endswith(".js") and os.path.isfile(os.path.join(admin_js_dir, name))
+        )
+    except OSError:
+        admin_js_files = []
+    admin_asset_version = _compute_asset_version(
+        "admin",
+        ("static/css/admin.css", "static/js/theme.js", "static/js/admin_core.js", *admin_js_files),
+    )
     from services.telegram_bot import get_telegram_bot_username
     bot_username = get_telegram_bot_username() or "dthlixi_bot"
-    return {"asset_version": h.hexdigest()[:12], "telegram_bot_username": bot_username}
+    return {
+        "asset_version": asset_version,
+        "admin_asset_version": admin_asset_version,
+        "telegram_bot_username": bot_username,
+    }
 
 
 @app.route("/")

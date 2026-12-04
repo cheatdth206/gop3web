@@ -5,10 +5,58 @@
 {% block page_title %}Cài Đặt Hệ Thống{% endblock %}
 
 {% block content %}
+<style>
+  .settings-quick-nav {
+    position: sticky;
+    top: 68px;
+    z-index: 18;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    padding: 8px 10px;
+    border-radius: 14px;
+    background: var(--admin-surface-elevated, rgba(15, 23, 42, 0.78));
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    margin-bottom: 18px;
+  }
+  [data-theme="light"] .settings-quick-nav {
+    background: rgba(255, 255, 255, 0.86);
+  }
+  .settings-quick-pill.is-active {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.5);
+    color: #38bdf8;
+    font-weight: 700;
+  }
+  [data-theme="light"] .settings-quick-pill.is-active {
+    color: #0284c7;
+  }
+  .bin-preset-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  .btn-bin-chip {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    background: rgba(148, 163, 184, 0.12);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    color: inherit;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .btn-bin-chip:hover {
+    background: rgba(56, 189, 248, 0.15);
+    border-color: rgba(56, 189, 248, 0.45);
+  }
+</style>
+
 <section class="admin-panel active" id="panel-settings" data-screen-label="admin-settings">
-  <!-- Quick Navigation Pills -->
-  <nav class="settings-quick-nav" aria-label="Điều hướng nhanh cài đặt">
-    <a href="#sec-bank" class="settings-quick-pill"><i class="fa-solid fa-building-columns"></i> Ngân hàng &amp; VietQR</a>
+  <!-- Sticky Quick Navigation Pills -->
+  <nav class="settings-quick-nav" id="settingsQuickNav" aria-label="Điều hướng nhanh cài đặt">
+    <a href="#sec-bank" class="settings-quick-pill is-active"><i class="fa-solid fa-building-columns"></i> Ngân hàng &amp; VietQR</a>
     <a href="#sec-balance" class="settings-quick-pill"><i class="fa-solid fa-wallet"></i> Số dư &amp; QR Nạp</a>
     <a href="#sec-margin" class="settings-quick-pill"><i class="fa-solid fa-shield-halved"></i> Chống lỗ ngược</a>
     <a href="#sec-services" class="settings-quick-pill"><i class="fa-solid fa-power-off"></i> Dịch vụ</a>
@@ -20,15 +68,18 @@
 
   <!-- 1. Bank & VietQR Auto Scan Config -->
   <div class="admin-card" id="sec-bank">
-    <div class="card-header">
-      <h3><i class="fa-solid fa-building-columns text-green"></i> Cài Đặt Ngân Hàng Nhận Tiền &amp; Auto Quét</h3>
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-building-columns text-green"></i> Cài Đặt Ngân Hàng Nhận Tiền &amp; Auto Quét</h3>
+        <p class="card-subtitle">Thông tin tài khoản hiển thị mã VietQR thanh toán và kết nối tự động duyệt đơn qua ThueAPIBank.</p>
+      </div>
     </div>
 
     <form id="paymentConfigForm" class="admin-form" onsubmit="return false;">
       <div class="form-row">
         <div class="form-col">
           <label for="bankId">Mã Ngân Hàng (BIN VietQR):</label>
-          <input type="text" id="bankId" class="admin-input" value="970454" placeholder="vd: 970454 (Bản Việt / ZaloPay)">
+          <input type="text" id="bankId" class="admin-input font-mono" value="970454" placeholder="vd: 970454 (Bản Việt / ZaloPay)">
         </div>
         <div class="form-col">
           <label for="bankName">Tên Ngân Hàng:</label>
@@ -39,7 +90,12 @@
       <div class="form-row">
         <div class="form-col">
           <label for="accountNumber">Số Tài Khoản Nhận:</label>
-          <input type="text" id="accountNumber" class="admin-input" value="99ZP24261M43061759">
+          <div class="inline-action-row">
+            <input type="text" id="accountNumber" class="admin-input font-mono" value="99ZP24261M43061759">
+            <button type="button" class="btn-admin-action btn-sm" id="btnCopySettingsBankAcc" title="Sao chép STK nhận tiền">
+              <i class="fa-regular fa-copy"></i>
+            </button>
+          </div>
         </div>
         <div class="form-col">
           <label for="accountName">Tên Chủ Tài Khoản:</label>
@@ -55,13 +111,13 @@
         <div class="form-col">
           <label for="thueapiToken">Token ThueAPIBank:</label>
           <div class="password-toggle-wrap">
-            <input type="password" id="thueapiToken" class="admin-input" placeholder="Nhập token ThueAPIBank..." autocomplete="off">
+            <input type="password" id="thueapiToken" class="admin-input font-mono" placeholder="Nhập token ThueAPIBank..." autocomplete="off">
             <button type="button" class="btn-toggle-pw" data-target="thueapiToken" aria-label="Hiện/Ẩn Token"><i class="fa-regular fa-eye"></i></button>
           </div>
         </div>
         <div class="form-col">
           <label for="thueapiPhone">Số Điện Thoại ZaloPay:</label>
-          <input type="text" id="thueapiPhone" class="admin-input" value="0353680869">
+          <input type="text" id="thueapiPhone" class="admin-input font-mono" value="0353680869">
         </div>
       </div>
 
@@ -80,6 +136,9 @@
         <h3><i class="fa-solid fa-wallet text-gold"></i> Ngưỡng Cảnh Báo Số Dư Web Mẹ &amp; QR Nạp Telegram</h3>
         <p class="card-subtitle">Tự động gửi ảnh QR nạp tiền về Telegram Admin khi số dư xuống dưới ngưỡng hoặc thiếu Xu.</p>
       </div>
+      <span class="admin-badge badge-blue">
+        <i class="fa-solid fa-coins text-gold"></i> Web Mẹ: <strong id="settingsMotherBalance">Chưa kiểm tra</strong>
+      </span>
     </div>
 
     <div class="admin-form">
@@ -107,11 +166,19 @@
         <div class="form-row">
           <div class="form-col">
             <label for="topupBankBin">Mã Ngân Hàng (BIN VietQR):</label>
-            <input type="text" id="topupBankBin" class="admin-input" placeholder="VD: 970422 (MB), 970436 (VCB)...">
+            <input type="text" id="topupBankBin" class="admin-input font-mono" placeholder="VD: 970422 (MB), 970436 (VCB)...">
+            <div class="bin-preset-strip">
+              <button type="button" class="btn-bin-chip" data-bin="970422">MB (970422)</button>
+              <button type="button" class="btn-bin-chip" data-bin="970436">VCB (970436)</button>
+              <button type="button" class="btn-bin-chip" data-bin="970415">Vietin (970415)</button>
+              <button type="button" class="btn-bin-chip" data-bin="970407">TCB (970407)</button>
+              <button type="button" class="btn-bin-chip" data-bin="970416">ACB (970416)</button>
+              <button type="button" class="btn-bin-chip" data-bin="970418">BIDV (970418)</button>
+            </div>
           </div>
           <div class="form-col">
             <label for="topupAccountNo">Số Tài Khoản Nạp:</label>
-            <input type="text" id="topupAccountNo" class="admin-input" placeholder="Nhập STK nạp của web mẹ...">
+            <input type="text" id="topupAccountNo" class="admin-input font-mono" placeholder="Nhập STK nạp của web mẹ...">
           </div>
           <div class="form-col">
             <label for="topupAccountName">Tên Chủ Tài Khoản:</label>
@@ -122,7 +189,7 @@
         <div class="form-row">
           <div class="form-col">
             <label for="topupTransferMemo">Nội Dung Chuyển Khoản (Memo):</label>
-            <input type="text" id="topupTransferMemo" class="admin-input" placeholder="VD: napxu dth206">
+            <input type="text" id="topupTransferMemo" class="admin-input font-mono" placeholder="VD: napxu dth206">
           </div>
           <div class="form-col">
             <label for="topupAmountVnd">Số Tiền Gợi Ý Nạp (VNĐ):</label>
@@ -198,7 +265,7 @@
     <div class="card-header flex-between">
       <div>
         <h3 class="text-blue"><i class="fa-solid fa-power-off"></i> Bật / Tắt Hiển Thị Dịch Vụ Trên Trang Chủ</h3>
-        <p class="card-subtitle">Quản lý trực tiếp các mục dịch vụ hiển thị trên trang chủ khách hàng.</p>
+        <p class="card-subtitle">Gạt công tắc để bật/tắt tức thì từng mảng dịch vụ trên trang chủ khách hàng.</p>
       </div>
       <button type="button" class="btn-admin-primary" id="btnSaveServicesToggle">
         <i class="fa-solid fa-floppy-disk"></i> Lưu Trạng Thái Dịch Vụ
@@ -216,6 +283,20 @@
         </div>
         <label class="switch-toggle" aria-label="Bật tắt Chung Sức Liên Quân">
           <input type="checkbox" id="toggleServiceChungSuc" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-today"><i class="fa-solid fa-fire"></i></div>
+          <div>
+            <strong>Tăng Hot Liên Quân</strong>
+            <small class="text-muted">FollowHot Lửa &amp; Khoảnh Khắc</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Tăng Hot Liên Quân">
+          <input type="checkbox" id="toggleServiceHotlike" checked>
           <span class="slider round"></span>
         </label>
       </div>
@@ -302,10 +383,21 @@
 
   <!-- 6. Blacklist UID / IP -->
   <div class="admin-card section-gap-top" id="sec-blacklist">
-    <div class="card-header">
-      <h3><i class="fa-solid fa-ban text-danger"></i> Danh Sách Chặn (Blacklist UID / IP / SĐT)</h3>
+    <div class="card-header flex-between">
+      <div>
+        <h3>
+          <i class="fa-solid fa-ban text-danger"></i> Danh Sách Chặn (Blacklist UID / IP / SĐT)
+          <span class="admin-badge badge-red" id="blacklistCountBadge" style="margin-left:8px;">0 mục</span>
+        </h3>
+        <p class="card-subtitle">Chặn các UID, địa chỉ IP hoặc số Zalo spam, phá hoại đơn hàng.</p>
+      </div>
+      <div class="inline-action-row">
+        <input type="text" id="blacklistSearchInput" class="admin-input" placeholder="Lọc nhanh UID / IP / SĐT..." style="min-width:210px;">
+        <button type="button" class="btn-admin-action" data-export-table="#blacklistTable" data-export-filename="blacklist_dth.csv" title="Xuất danh sách chặn ra CSV">
+          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
+        </button>
+      </div>
     </div>
-    <p class="card-subtitle">Chặn các UID, địa chỉ IP hoặc số Zalo spam, phá hoại đơn hàng.</p>
 
     <form id="blacklistForm" class="admin-form" onsubmit="return false;">
       <div class="form-row">
@@ -368,7 +460,12 @@
         </div>
         <div class="form-group">
           <label for="tgChatId">Telegram Chat ID:</label>
-          <input type="text" id="tgChatId" class="admin-input" placeholder="Nhập Chat ID nhận thông báo...">
+          <div class="inline-action-row">
+            <input type="text" id="tgChatId" class="admin-input font-mono" placeholder="Nhập Chat ID nhận thông báo...">
+            <button type="button" class="btn-admin-action btn-sm" id="btnCopyTgChatId" title="Sao chép Chat ID">
+              <i class="fa-regular fa-copy"></i>
+            </button>
+          </div>
         </div>
 
         <div class="form-actions">
@@ -394,6 +491,7 @@
             <input type="password" id="newAdminPassword" class="admin-input" placeholder="Nhập mật khẩu mới..." autocomplete="new-password">
             <button type="button" class="btn-toggle-pw" data-target="newAdminPassword" aria-label="Hiện/Ẩn Mật khẩu"><i class="fa-regular fa-eye"></i></button>
           </div>
+          <small class="text-muted">Khuyến nghị mật khẩu từ 8 ký tự gồm chữ hoa, chữ thường và số.</small>
         </div>
         <div class="form-actions">
           <button type="button" class="btn-admin-primary" id="btnSaveAdminPassword">
@@ -414,12 +512,12 @@
       <div class="form-row">
         <div class="form-col">
           <label for="ghRepo">GitHub Repository:</label>
-          <input type="text" id="ghRepo" class="admin-input" value="cheatdth206/chungsuclienquan">
+          <input type="text" id="ghRepo" class="admin-input font-mono" value="cheatdth206/chungsuclienquan">
         </div>
         <div class="form-col">
           <label for="ghToken">GitHub Personal Access Token:</label>
           <div class="password-toggle-wrap">
-            <input type="password" id="ghToken" class="admin-input" autocomplete="off" placeholder="ghp_...">
+            <input type="password" id="ghToken" class="admin-input font-mono" autocomplete="off" placeholder="ghp_...">
             <button type="button" class="btn-toggle-pw" data-target="ghToken" aria-label="Hiện/Ẩn GitHub Token"><i class="fa-regular fa-eye"></i></button>
           </div>
         </div>
@@ -462,10 +560,13 @@
           </div>
 
           <div class="form-group">
-            <label for="popupContentInput"><i class="fa-solid fa-pen-nib text-cyan"></i> Nội Dung Popup:</label>
+            <div class="flex-between">
+              <label for="popupContentInput"><i class="fa-solid fa-pen-nib text-cyan"></i> Nội Dung Popup:</label>
+              <small class="text-muted" id="popupCharCount">0 ký tự</small>
+            </div>
             <textarea id="popupContentInput" class="admin-input" rows="6" placeholder="Nhập nội dung thông báo gửi đến khách hàng..."></textarea>
             <textarea id="popup-content" class="hidden" aria-hidden="true"></textarea>
-            <div class="flex-between text-muted">
+            <div class="flex-between text-muted" style="margin-top:4px;flex-wrap:wrap;gap:6px;">
               <span><i class="fa-regular fa-clock"></i> Cập nhật: <strong id="popupLastUpdated">Chưa cập nhật</strong></span>
               <span><i class="fa-brands fa-telegram text-blue"></i> Lệnh bot: <code>/popup &lt;nội dung&gt;</code></span>
             </div>

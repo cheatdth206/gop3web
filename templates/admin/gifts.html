@@ -5,14 +5,93 @@
 {% block page_title %}Đơn Quà Tặng Ẩn Danh{% endblock %}
 
 {% block content %}
+<style>
+  .orders-live-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .orders-live-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  .orders-live-divider {
+    opacity: 0.3;
+  }
+  .gift-wish-box {
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: rgba(236, 72, 153, 0.08);
+    border: 1px solid rgba(236, 72, 153, 0.18);
+    font-size: 0.78rem;
+  }
+</style>
+
 <section class="admin-panel active" id="panel-gifts" data-screen-label="admin-gifts">
+  <!-- 4 Gift Overview KPI Cards -->
+  <div class="stats-cards-grid" style="margin-bottom: 18px;">
+    <div class="stat-card">
+      <div class="stat-icon icon-pending"><i class="fa-solid fa-gifts"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tổng Đơn Quà Tặng</span>
+        <strong class="stat-value text-pink" id="giftStatTotal">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-orders"><i class="fa-solid fa-box-open"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Sẵn Sàng Mở Quà</span>
+        <strong class="stat-value text-cyan" id="giftStatReady">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-today"><i class="fa-solid fa-heart-circle-check"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Đã Nhận Quà</span>
+        <strong class="stat-value text-emerald" id="giftStatClaimed">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-revenue"><i class="fa-solid fa-sack-dollar"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Doanh Thu Quà Tặng</span>
+        <strong class="stat-value text-gold" id="giftStatRevenue">0đ</strong>
+      </div>
+    </div>
+  </div>
+
   <div class="admin-card">
     <div class="card-header flex-between">
       <div>
-        <h3 class="text-pink"><i class="fa-solid fa-gift"></i> Quản Lý Toàn Bộ Đơn Quà Tặng (Gift Links)</h3>
-        <p class="card-subtitle">Theo dõi trạng thái thanh toán, trạng thái mở quà, người gửi/lời chúc và đích người nhận của mọi đơn quà tặng.</p>
+        <h3 class="text-pink">
+          <i class="fa-solid fa-gift"></i> Quản Lý Toàn Bộ Đơn Quà Tặng (Gift Links)
+          <span class="badge-status badge-pink" id="giftTotalCountPill" style="margin-left:8px;">0 đơn quà</span>
+        </h3>
+        <p class="card-subtitle">Theo dõi trạng thái thanh toán, trạng thái mở hộp quà, người gửi/lời chúc và sao chép nhanh Link nhận quà cho khách.</p>
       </div>
-      <span class="badge-status badge-pink" id="giftTotalCountPill">0 đơn quà</span>
+      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-admin-action" id="btnExportGiftCsv" data-export-table="#giftOrdersTable" data-export-filename="don_qua_tang.csv" title="Xuất danh sách đơn quà tặng đang lọc ra CSV">
+          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
+        </button>
+        <button type="button" class="btn-admin-action" id="btnRefreshGiftOrders">
+          <i class="fa-solid fa-rotate"></i> Tải Lại
+        </button>
+      </div>
     </div>
 
     <div class="orders-filter-bar">
@@ -29,7 +108,24 @@
       </div>
 
       <div class="filter-group">
-        <label for="filterGiftClaimStatus" class="sr-only">Lọc trạng thái nhận quà</label>
+        <label for="filterGiftPayStatus" class="sr-only">Lọc trạng thái thanh toán</label>
+        <select id="filterGiftPayStatus" class="admin-select">
+          <option value="ALL">Mọi TT Đơn Hàng</option>
+          <option value="PENDING">Chờ TT</option>
+          <option value="PAID">Đã TT</option>
+          <option value="PROCESSING">Đang Xử Lý</option>
+          <option value="COMPLETED">Hoàn Thành</option>
+          <option value="FAILED">Thất Bại</option>
+        </select>
+      </div>
+
+      <div class="filter-group filter-search">
+        <label for="searchGiftInput" class="sr-only">Tìm kiếm đơn quà tặng</label>
+        <input type="text" id="searchGiftInput" class="admin-input" placeholder="Tìm mã đơn, người gửi, lời chúc, đích nhận quà, SĐT Zalo... (/)">
+      </div>
+
+      <div class="filter-group sr-only">
+        <label for="filterGiftClaimStatus">Lọc trạng thái nhận quà</label>
         <select id="filterGiftClaimStatus" class="admin-select">
           <option value="ALL">Mọi Trạng Thái Quà</option>
           <option value="WAITING_PAYMENT">Chờ thanh toán</option>
@@ -38,16 +134,23 @@
         </select>
       </div>
 
-      <div class="filter-group filter-search">
-        <label for="searchGiftInput" class="sr-only">Tìm kiếm đơn quà tặng</label>
-        <input type="text" id="searchGiftInput" class="admin-input" placeholder="Tìm mã đơn, người gửi, lời chúc, đích nhận quà, SĐT Zalo...">
+      <div class="status-pills-row" id="giftClaimStatusPills" role="tablist" aria-label="Lọc trạng thái mở quà">
+        <button type="button" class="status-pill active" data-claim-status="ALL">Mọi trạng thái quà <span class="pill-count" id="giftPillAll">0</span></button>
+        <button type="button" class="status-pill" data-claim-status="WAITING_PAYMENT">Chờ thanh toán <span class="pill-count" id="giftPillWaiting">0</span></button>
+        <button type="button" class="status-pill" data-claim-status="READY">Sẵn sàng mở <span class="pill-count" id="giftPillReady">0</span></button>
+        <button type="button" class="status-pill" data-claim-status="CLAIMED">Đã nhận quà <span class="pill-count" id="giftPillClaimed">0</span></button>
       </div>
+    </div>
 
-      <div class="filter-actions">
-        <button type="button" class="btn-admin-action" id="btnRefreshGiftOrders">
-          <i class="fa-solid fa-rotate"></i> Tải Lại
-        </button>
+    <div class="orders-live-summary" id="giftFilteredSummaryBar">
+      <div class="orders-live-metrics">
+        <span>Đang hiển thị: <strong id="giftFilteredCount">0</strong> đơn quà</span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng giá trị lọc: <strong class="text-gold" id="giftFilteredRevenue">0đ</strong></span>
       </div>
+      <button type="button" class="btn-sm btn-secondary" id="btnClearGiftFilter" style="display:none;">
+        <i class="fa-solid fa-xmark"></i> Xóa bộ lọc
+      </button>
     </div>
 
     <div class="admin-table-responsive table-responsive">

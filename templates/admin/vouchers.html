@@ -5,8 +5,59 @@
 {% block page_title %}Mã Hoàn Tiền (Vouchers){% endblock %}
 
 {% block content %}
+<style>
+  .voucher-preset-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .btn-voucher-chip {
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    background: rgba(148, 163, 184, 0.12);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    color: inherit;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    font-variant-numeric: tabular-nums;
+  }
+  .btn-voucher-chip:hover,
+  .btn-voucher-chip.is-selected {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.48);
+    color: #34d399;
+  }
+  .orders-live-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .orders-live-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  .orders-live-divider {
+    opacity: 0.3;
+  }
+</style>
+
 <section class="admin-panel active" id="panel-vouchers" data-screen-label="admin-vouchers">
-  <!-- 3 Summary Stat Cards -->
+  <!-- 4 Summary Stat Cards -->
   <div class="stats-cards-grid">
     <div class="stat-card">
       <div class="stat-icon icon-today"><i class="fa-solid fa-ticket"></i></div>
@@ -31,27 +82,57 @@
         <strong class="stat-value text-cyan" id="voucherStatUsedCount">0</strong>
       </div>
     </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-pending"><i class="fa-solid fa-ban"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Số mã đã thu hồi</span>
+        <strong class="stat-value text-warning" id="voucherStatRevokedCount">0</strong>
+      </div>
+    </div>
   </div>
 
   <!-- Create Manual Voucher Card -->
   <div class="admin-card section-gap-top">
-    <div class="card-header">
-      <h3><i class="fa-solid fa-plus-circle text-emerald"></i> Tạo Nhanh Mã Hoàn Tiền Thủ Công</h3>
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-plus-circle text-emerald"></i> Tạo Nhanh Mã Hoàn Tiền Thủ Công</h3>
+        <p class="card-subtitle">Chọn nhanh mệnh giá hoặc nhập số tiền tùy ý để cấp mã giảm trừ trực tiếp cho đơn tiếp theo của khách.</p>
+      </div>
     </div>
 
     <form id="voucherCreateForm" class="admin-form" onsubmit="return false;">
       <div class="form-row">
         <div class="form-col">
-          <label for="voucherAmount">Số tiền (VNĐ) <span class="text-danger">*</span></label>
+          <div class="flex-between">
+            <label for="voucherAmount">Số tiền (VNĐ) <span class="text-danger">*</span></label>
+            <small class="text-gold" id="voucherAmountLiveHint" style="font-weight:700;"></small>
+          </div>
           <input type="number" id="voucherAmount" class="admin-input" min="1000" step="1000" placeholder="VD: 20000" required>
+          <div class="voucher-preset-strip" aria-label="Mệnh giá nhanh">
+            <button type="button" class="btn-voucher-chip btn-voucher-preset" data-amount="10000">10k</button>
+            <button type="button" class="btn-voucher-chip btn-voucher-preset" data-amount="15000">15k</button>
+            <button type="button" class="btn-voucher-chip btn-voucher-preset" data-amount="20000">20k</button>
+            <button type="button" class="btn-voucher-chip btn-voucher-preset" data-amount="30000">30k</button>
+            <button type="button" class="btn-voucher-chip btn-voucher-preset" data-amount="50000">50k</button>
+            <button type="button" class="btn-voucher-chip btn-voucher-preset" data-amount="100000">100k</button>
+            <button type="button" class="btn-voucher-chip btn-voucher-preset" data-amount="200000">200k</button>
+          </div>
         </div>
+
         <div class="form-col">
           <label for="voucherCode">Mã voucher (tùy chọn)</label>
-          <input type="text" id="voucherCode" class="admin-input" maxlength="32" placeholder="Để trống tự sinh RF...">
+          <div class="inline-action-row">
+            <input type="text" id="voucherCode" class="admin-input font-mono" maxlength="32" placeholder="Để trống tự sinh RF...">
+            <button type="button" class="btn-admin-action btn-sm" id="btnGenRandomVoucherCode" title="Sinh mã ngẫu nhiên">
+              <i class="fa-solid fa-dice text-cyan"></i> Tạo mã
+            </button>
+          </div>
         </div>
+
         <div class="form-col">
           <label for="voucherOrderCode">Mã đơn gốc</label>
-          <input type="text" id="voucherOrderCode" class="admin-input" maxlength="32" placeholder="VD: CS123456">
+          <input type="text" id="voucherOrderCode" class="admin-input font-mono" maxlength="32" placeholder="VD: CS123456">
         </div>
       </div>
 
@@ -63,12 +144,18 @@
         <div class="form-col">
           <label for="voucherNote">Ghi chú</label>
           <input type="text" id="voucherNote" class="admin-input" maxlength="255" placeholder="Lý do hoàn tiền hoặc ghi chú nội bộ">
+          <div class="voucher-preset-strip">
+            <button type="button" class="btn-voucher-chip btn-voucher-note-preset" data-note="Hoàn tiền đơn lỗi dịch vụ">Đơn lỗi</button>
+            <button type="button" class="btn-voucher-chip btn-voucher-note-preset" data-note="Hoàn tiền đơn quá hạn">Quá hạn</button>
+            <button type="button" class="btn-voucher-chip btn-voucher-note-preset" data-note="Bù chênh lệch chuyển khoản">Chênh lệch CK</button>
+            <button type="button" class="btn-voucher-chip btn-voucher-note-preset" data-note="Quà tri ân khách hàng thân thiết">Tri ân VIP</button>
+          </div>
         </div>
       </div>
 
       <div class="form-actions">
         <button type="submit" id="btnCreateVoucher" class="btn-admin-primary">
-          <i class="fa-solid fa-ticket"></i> Tạo mã
+          <i class="fa-solid fa-ticket"></i> Tạo Mã Hoàn Tiền
         </button>
       </div>
     </form>
@@ -76,12 +163,28 @@
 
   <!-- Filter & Vouchers List Table -->
   <div class="admin-card section-gap-top">
-    <div class="card-header">
-      <h3><i class="fa-solid fa-list-ul text-cyan"></i> Danh Sách Mã Hoàn Tiền</h3>
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-list-ul text-cyan"></i> Danh Sách Mã Hoàn Tiền</h3>
+        <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tra cứu nhanh mã voucher, mã đơn gốc, SĐT ràng buộc hoặc ghi chú.</p>
+      </div>
+      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-admin-action" id="btnExportVouchersCsv" data-export-table="#vouchersTable" data-export-filename="ma_hoan_tien.csv" title="Xuất danh sách mã hoàn tiền đang lọc ra CSV">
+          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
+        </button>
+        <button type="button" class="btn-admin-action" id="btnReloadVouchers">
+          <i class="fa-solid fa-rotate"></i> Tải lại
+        </button>
+      </div>
     </div>
 
     <div class="orders-filter-bar">
-      <div class="filter-group">
+      <div class="filter-group filter-search">
+        <label for="voucherSearchInput" class="sr-only">Tìm kiếm:</label>
+        <input type="text" id="voucherSearchInput" class="admin-input" placeholder="Mã voucher, mã đơn gốc, SĐT/UID, ghi chú... (/)">
+      </div>
+
+      <div class="filter-group sr-only">
         <label for="voucherFilterStatus">Trạng thái:</label>
         <select id="voucherFilterStatus" class="admin-select">
           <option value="ALL">Tất cả</option>
@@ -91,16 +194,23 @@
         </select>
       </div>
 
-      <div class="filter-group filter-search">
-        <label for="voucherSearchInput">Tìm kiếm:</label>
-        <input type="text" id="voucherSearchInput" class="admin-input" placeholder="Mã voucher, mã đơn gốc, SĐT/UID, ghi chú...">
+      <div class="status-pills-row" id="voucherStatusPills" data-filter-group="voucher-status" role="tablist" aria-label="Lọc trạng thái mã hoàn tiền">
+        <button type="button" class="status-pill active" data-status="ALL">Tất cả</button>
+        <button type="button" class="status-pill" data-status="ACTIVE">Khả dụng</button>
+        <button type="button" class="status-pill" data-status="USED">Đã dùng</button>
+        <button type="button" class="status-pill" data-status="REVOKED">Đã thu hồi</button>
       </div>
+    </div>
 
-      <div class="filter-actions">
-        <button type="button" class="btn-admin-action" id="btnReloadVouchers">
-          <i class="fa-solid fa-rotate"></i> Tải lại
-        </button>
+    <div class="orders-live-summary" id="voucherFilteredSummaryBar">
+      <div class="orders-live-metrics">
+        <span>Đang hiển thị: <strong id="voucherFilteredCount">0</strong> mã</span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng mệnh giá lọc: <strong class="text-gold" id="voucherFilteredSum">0đ</strong></span>
       </div>
+      <button type="button" class="btn-sm btn-secondary" id="btnClearVoucherFilter" style="display:none;">
+        <i class="fa-solid fa-xmark"></i> Xóa bộ lọc
+      </button>
     </div>
 
     <div class="admin-table-responsive table-responsive">

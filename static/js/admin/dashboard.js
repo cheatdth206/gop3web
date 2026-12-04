@@ -9,6 +9,7 @@
 
   let gUnmatchedItems = [];
   let gUnmatchedSearchTimer = null;
+  let gUnmatchedFilter = "ALL";
 
   function setText(ids, value) {
     const list = Array.isArray(ids) ? ids : [ids];
@@ -24,6 +25,48 @@
       const el = document.getElementById(id);
       if (el) el.value = value;
     }
+  }
+
+  function formatMarginBadge(elId, profitVal, revVal, prefixLabel) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    const rev = Number(revVal || 0);
+    const prof = Number(profitVal || 0);
+    if (rev <= 0) {
+      el.textContent = `${prefixLabel}: 0%`;
+      el.classList.remove("is-negative");
+      return;
+    }
+    const pct = (prof / rev) * 100;
+    const sign = pct < 0 ? "" : "+";
+    el.textContent = `${prefixLabel}: ${sign}${pct.toFixed(1)}%`;
+    el.classList.toggle("is-negative", pct < 0);
+  }
+
+  function updateBreakdownShare(prefix, revVal, orderCount, totalRevSum) {
+    const rev = Math.max(0, Number(revVal || 0));
+    const orders = Math.max(0, Number(orderCount || 0));
+    const pct = totalRevSum > 0 ? (rev / totalRevSum) * 100 : 0;
+    const avg = orders > 0 ? Math.round(rev / orders) : 0;
+
+    const barEl = document.getElementById(`bd${prefix}Bar`);
+    if (barEl) barEl.style.width = `${Math.min(100, Math.max(0, pct)).toFixed(1)}%`;
+
+    const shareEl = document.getElementById(`bd${prefix}Share`);
+    if (shareEl) shareEl.textContent = `${pct.toFixed(1)}% tỷ trọng`;
+
+    const avgEl = document.getElementById(`bd${prefix}Avg`);
+    if (avgEl) avgEl.textContent = `TB: ${C.formatVND(avg)}`;
+  }
+
+  function updateSyncTimestamp() {
+    const el = document.getElementById("dashLastUpdatedText");
+    if (!el) return;
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const ss = String(now.getSeconds()).padStart(2, "0");
+    el.textContent = `Cập nhật: ${hh}:${mm}:${ss}`;
   }
 
   function extractSuggestedOrderCode(item) {
@@ -46,13 +89,17 @@
       const monthP = profit.month || {};
       const mother = data.mother_balance || {};
 
-      const totalRevFormatted = data.total_revenue_formatted || C.formatVND(data.total_revenue);
+      const totalRevRaw = Number(data.total_revenue || 0);
+      const todayRevRaw = Number(data.today_revenue ?? todayP.revenue ?? 0);
+      const totalOrdersNum = Number(counts.all ?? data.total_orders ?? 0);
+
+      const totalRevFormatted = data.total_revenue_formatted || C.formatVND(totalRevRaw);
       const statTotalRevEl = document.getElementById("statTotalRev");
       if (statTotalRevEl) statTotalRevEl.textContent = `Tổng: ${totalRevFormatted}`;
       setText("dashTotalRevenue", totalRevFormatted);
 
-      setText(["statTodayRev", "dashTodayRevenue"], data.today_revenue_formatted || C.formatVND(data.today_revenue));
-      setText(["statTotalOrders", "dashTotalOrders"], String(counts.all ?? data.total_orders ?? 0));
+      setText(["statTodayRev", "dashTodayRevenue"], data.today_revenue_formatted || C.formatVND(todayRevRaw));
+      setText(["statTotalOrders", "dashTotalOrders"], String(totalOrdersNum));
       setText(["statPendingOrders", "dashPendingOrders"], String(statusCounts.PENDING ?? 0));
 
       setText(["statTodayCost", "dashTodayCost"], C.formatVND(todayP.cost || 0));
@@ -66,17 +113,36 @@
       const dashMonthEl = document.getElementById("dashMonthProfit");
       if (dashMonthEl) dashMonthEl.textContent = monthProfitFormatted;
 
+      // Margin & AOV badges
+      const avgOrderVal = totalOrdersNum > 0 ? Math.round(totalRevRaw / totalOrdersNum) : 0;
+      setText("statAvgOrderBadge", `TB: ${C.formatVND(avgOrderVal)}/đơn`);
+      formatMarginBadge("statTodayMarginPct", todayP.profit || 0, todayP.revenue ?? todayRevRaw, "Biên lãi");
+      formatMarginBadge("statMonthMarginPct", monthP.profit || 0, monthP.revenue || 0, "Lãi tháng");
+
       // Breakdown by service
+      const csRev = Number(revByType.chungsuc || 0);
+      const hlRev = Number(revByType.hotlike || 0);
+      const lkRev = Number(revByType.locket || 0);
+      const mxhRev = Number(revByType.mxh || 0);
+      const prRev = Number(revByType.premium || 0);
+      const sumServiceRev = csRev + hlRev + lkRev + mxhRev + prRev;
+
       setText("bdCsOrders", `${counts.chungsuc || 0} đơn`);
-      setText("bdCsRev", C.formatVND(revByType.chungsuc || 0));
+      setText("bdCsRev", C.formatVND(csRev));
       setText("bdLkOrders", `${counts.locket || 0} đơn`);
-      setText("bdLkRev", C.formatVND(revByType.locket || 0));
+      setText("bdLkRev", C.formatVND(lkRev));
       setText("bdMxhOrders", `${counts.mxh || 0} đơn`);
-      setText("bdMxhRev", C.formatVND(revByType.mxh || 0));
+      setText("bdMxhRev", C.formatVND(mxhRev));
       setText("bdPrOrders", `${counts.premium || 0} đơn`);
-      setText("bdPrRev", C.formatVND(revByType.premium || 0));
+      setText("bdPrRev", C.formatVND(prRev));
       setText("bdHlOrders", `${counts.hotlike || 0} đơn`);
-      setText("bdHlRev", C.formatVND(revByType.hotlike || 0));
+      setText("bdHlRev", C.formatVND(hlRev));
+
+      updateBreakdownShare("Cs", csRev, counts.chungsuc || 0, sumServiceRev);
+      updateBreakdownShare("Hl", hlRev, counts.hotlike || 0, sumServiceRev);
+      updateBreakdownShare("Lk", lkRev, counts.locket || 0, sumServiceRev);
+      updateBreakdownShare("Mxh", mxhRev, counts.mxh || 0, sumServiceRev);
+      updateBreakdownShare("Pr", prRev, counts.premium || 0, sumServiceRev);
 
       // Sidebar & Topbar badges
       setText("badgeCountCs", String(counts.chungsuc || 0));
@@ -101,6 +167,8 @@
       if (mother.last_check_time) {
         setText(["dashMotherLastCheck", "balAutoNhanhNote"], `Cập nhật: ${C.formatTimeVN(mother.last_check_time)}`);
       }
+
+      updateSyncTimestamp();
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải thống kê.", "error");
     }
@@ -147,10 +215,12 @@
 
   async function checkTangTimQuick() {
     const el = document.getElementById("balTangTim");
+    const quickBtn = document.getElementById("btnQuickCheckTangTim");
     if (!el || el.dataset.loading === "1") return;
     el.dataset.loading = "1";
     const prev = el.textContent;
     el.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    if (quickBtn) quickBtn.disabled = true;
     try {
       const data = await C.adminFetch("/api/admin/tangtim/balance");
       el.textContent = data.balance_formatted || `${data.balance_usd ?? 0}$`;
@@ -160,6 +230,7 @@
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể kiểm tra số dư TangTim.", "error");
     } finally {
       delete el.dataset.loading;
+      if (quickBtn) quickBtn.disabled = false;
     }
   }
 
@@ -167,12 +238,37 @@
     return document.getElementById("unmatchedTransBody") || document.getElementById("dashUnmatchedBody");
   }
 
+  function updateUnmatchedCounters() {
+    let pending = 0;
+    let matched = 0;
+    gUnmatchedItems.forEach((item) => {
+      if (String(item.status || "").toUpperCase() === "MATCHED") matched += 1;
+      else pending += 1;
+    });
+
+    setText("unmatchedCountAll", String(gUnmatchedItems.length));
+    setText("unmatchedCountPending", String(pending));
+    setText("unmatchedCountMatched", String(matched));
+
+    const badgeEl = document.getElementById("unmatchedCountBadge");
+    if (badgeEl) {
+      badgeEl.textContent = pending > 0 ? `${pending} chờ gán` : "Tất cả đã khớp";
+      badgeEl.classList.toggle("is-clean", pending === 0);
+    }
+  }
+
   function renderUnmatchedRows() {
     const tbody = getUnmatchedTbody();
     if (!tbody) return;
 
+    updateUnmatchedCounters();
+
     const q = (document.getElementById("unmatchedSearchInput")?.value || "").trim().toLowerCase();
     const filtered = gUnmatchedItems.filter((item) => {
+      const isMatched = String(item.status || "").toUpperCase() === "MATCHED";
+      if (gUnmatchedFilter === "UNMATCHED" && isMatched) return false;
+      if (gUnmatchedFilter === "MATCHED" && !isMatched) return false;
+
       if (!q) return true;
       const hay = [
         item.trans_id,
@@ -192,7 +288,7 @@
         6,
         gUnmatchedItems.length === 0
           ? "Không có giao dịch nào chưa khớp lệnh."
-          : "Không có giao dịch nào khớp từ khóa lọc."
+          : "Không có giao dịch nào khớp bộ lọc hiện tại."
       );
       return;
     }
@@ -220,11 +316,16 @@
                 isMatched
                   ? `<span class="admin-status-pill status-completed"><i class="fa-solid fa-circle-check"></i> Đã gán #${C.escapeHtml(item.matched_order_id)}</span>`
                   : `
-                    <div style="display:flex;flex-direction:column;gap:5px;min-width:165px;">
+                    <div style="display:flex;flex-direction:column;gap:5px;min-width:175px;">
                       <input type="text" class="admin-input admin-input-sm match-order-input" id="assign_order_${C.escapeHtml(transId)}" data-trans-id="${C.escapeHtml(transId)}" value="${C.escapeHtml(item.matched_order_id || "")}" placeholder="Nhập mã (VD: CS...)" autocomplete="off">
                       ${
                         suggestedCode && !item.matched_order_id
-                          ? `<button type="button" class="copy-mini-btn" data-action="fill-suggested-order" data-trans-id="${C.escapeHtml(transId)}" data-suggested="${C.escapeHtml(suggestedCode)}" style="align-self:flex-start;"><i class="fa-solid fa-wand-magic-sparkles text-blue"></i> Điền #${C.escapeHtml(suggestedCode)}</button>`
+                          ? `
+                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                              <button type="button" class="copy-mini-btn" data-action="fill-suggested-order" data-trans-id="${C.escapeHtml(transId)}" data-suggested="${C.escapeHtml(suggestedCode)}" title="Điền mã gợi ý vào ô"><i class="fa-solid fa-wand-magic-sparkles text-blue"></i> Điền #${C.escapeHtml(suggestedCode)}</button>
+                              <button type="button" class="copy-mini-btn text-emerald" data-action="quick-match-order" data-trans-id="${C.escapeHtml(transId)}" data-suggested="${C.escapeHtml(suggestedCode)}" title="Điền và gán ngay vào đơn #${C.escapeHtml(suggestedCode)}"><i class="fa-solid fa-bolt"></i> Gán ngay</button>
+                            </div>
+                          `
                           : ""
                       }
                     </div>
@@ -260,12 +361,18 @@
     }
   }
 
-  async function matchTransaction(transId, triggerBtn) {
+  async function matchTransaction(transId, triggerBtn, explicitOrderCode) {
     const row = triggerBtn?.closest("tr");
     const input =
       (row && row.querySelector(".match-order-input")) ||
       document.getElementById(`assign_order_${transId}`);
-    const orderId = String(input?.value || "").trim().replace(/^#+/, "").toUpperCase();
+    if (explicitOrderCode && input) {
+      input.value = explicitOrderCode;
+    }
+    const orderId = String(explicitOrderCode || input?.value || "")
+      .trim()
+      .replace(/^#+/, "")
+      .toUpperCase();
     if (!orderId) {
       C.showToast("Vui lòng nhập mã đơn hàng cần gán (CS..., HL..., LK..., TT..., PR...)", "warning");
       input?.focus();
@@ -332,11 +439,43 @@
       balTtEl.title = "Bấm để kiểm tra số dư TangTim trực tiếp";
       balTtEl.addEventListener("click", checkTangTimQuick);
     }
+    document.getElementById("btnQuickCheckTangTim")?.addEventListener("click", checkTangTimQuick);
+
+    const reloadAllBtn = document.getElementById("btnDashReloadAll");
+    if (reloadAllBtn) {
+      reloadAllBtn.addEventListener("click", async () => {
+        const orig = reloadAllBtn.innerHTML;
+        reloadAllBtn.disabled = true;
+        reloadAllBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải...';
+        try {
+          await refreshAll();
+          C.showToast("Đã cập nhật số liệu tổng quan mới nhất!", "success");
+        } finally {
+          if (reloadAllBtn.isConnected) {
+            reloadAllBtn.disabled = false;
+            reloadAllBtn.innerHTML = orig;
+          }
+        }
+      });
+    }
 
     ["btnRefreshUnmatchedTrans", "btnRefreshUnmatched"].forEach((id) => {
       const btn = document.getElementById(id);
       if (btn) btn.addEventListener("click", () => refreshUnmatchedWithButton(btn));
     });
+
+    const pillRow = document.getElementById("unmatchedStatusPills");
+    if (pillRow) {
+      pillRow.addEventListener("click", (e) => {
+        const pill = e.target.closest("[data-unmatched-filter]");
+        if (!pill) return;
+        gUnmatchedFilter = (pill.getAttribute("data-unmatched-filter") || "ALL").toUpperCase();
+        pillRow.querySelectorAll(".status-pill").forEach((el) => {
+          el.classList.toggle("active", el === pill);
+        });
+        renderUnmatchedRows();
+      });
+    }
 
     const searchUnmatched = document.getElementById("unmatchedSearchInput");
     if (searchUnmatched) {
@@ -358,6 +497,14 @@
             inp.value = code;
             inp.focus();
           }
+          return;
+        }
+
+        const quickMatchBtn = e.target.closest('[data-action="quick-match-order"]');
+        if (quickMatchBtn && !quickMatchBtn.disabled) {
+          const tid = quickMatchBtn.getAttribute("data-trans-id");
+          const code = quickMatchBtn.getAttribute("data-suggested") || "";
+          if (tid && code) matchTransaction(tid, quickMatchBtn, code);
           return;
         }
 

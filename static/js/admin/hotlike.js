@@ -44,18 +44,23 @@
     if (!box) return;
     const motherCost = Math.max(0, Number(document.getElementById(`hotLike${prefix}MotherPrice`)?.value || 0));
     const markup = Math.max(0, Number(document.getElementById(`hotLike${prefix}Markup`)?.value || 0));
+    const minQty = Math.max(2000, Number(document.getElementById(`hotLike${prefix}Minimum`)?.value || 2000));
     if (motherCost <= 0) {
       box.innerHTML = '<span class="text-muted">Nhập giá web mẹ để xem giá bán dự kiến.</span>';
       return;
     }
     const salePer1k = Math.floor((motherCost * markup + 99) / 100);
     const profitPer1k = salePer1k - motherCost;
+    const marginPct = salePer1k > 0 ? ((profitPer1k / salePer1k) * 100).toFixed(1) : "0.0";
+    const minOrderPrice = Math.ceil((salePer1k * minQty) / 1000);
     const profitTone = profitPer1k >= 0 ? "text-emerald" : "text-danger";
     const sign = profitPer1k >= 0 ? "+" : "";
     box.innerHTML = `
       <span>Giá bán: <strong class="text-gold">${C.formatVND(salePer1k)} / 1k</strong></span>
       <span>•</span>
-      <span>Lãi gộp: <strong class="${profitTone}">${sign}${C.formatVND(profitPer1k)} / 1k</strong></span>
+      <span>Lãi gộp: <strong class="${profitTone}">${sign}${C.formatVND(profitPer1k)} / 1k (${sign}${marginPct}%)</strong></span>
+      <span>•</span>
+      <span class="text-muted">Đơn tối thiểu (${minQty.toLocaleString("vi-VN")}): <strong>${C.formatVND(minOrderPrice)}</strong></span>
     `;
   }
 
@@ -85,6 +90,55 @@
     return parts.join(" | ");
   }
 
+  function renderProgressMiniHtml(o) {
+    const hp = o.hotlike_progress;
+    if (!hp || typeof hp !== "object") return "";
+    const deliv = Number(hp.delivered);
+    const target = Number(hp.target || o.quantity || o.count || 0);
+    if (!Number.isFinite(deliv) || target <= 0) return "";
+    const pct = Math.min(100, Math.max(0, Math.round((deliv / target) * 100)));
+    return `
+      <div class="hl-progress-mini" title="Đã chạy ${deliv.toLocaleString("vi-VN")} / ${target.toLocaleString("vi-VN")} (${pct}%)">
+        <div class="hl-progress-track"><div class="hl-progress-fill" style="width:${pct}%"></div></div>
+        <small class="text-dim" style="font-size:0.71rem;">${deliv.toLocaleString("vi-VN")}/${target.toLocaleString("vi-VN")} (${pct}%)</small>
+      </div>
+    `;
+  }
+
+  function updateFilteredSummary(filtered, statusVal, q) {
+    const countEl = document.getElementById("hlFilteredCount");
+    const revEl = document.getElementById("hlFilteredRevenue");
+    const qtyEl = document.getElementById("hlFilteredQuantity");
+    const clearBtn = document.getElementById("btnClearHlFilter");
+
+    let sumRev = 0;
+    let sumQty = 0;
+    filtered.forEach((o) => {
+      sumRev += Number(o.amount || 0);
+      sumQty += Number(o.quantity || o.count || 0);
+    });
+
+    if (countEl) countEl.textContent = filtered.length.toLocaleString("vi-VN");
+    if (revEl) revEl.textContent = C.formatVND(sumRev);
+    if (qtyEl) qtyEl.textContent = sumQty.toLocaleString("vi-VN");
+    if (clearBtn) {
+      clearBtn.style.display = statusVal !== "ALL" || Boolean(q) ? "inline-flex" : "none";
+    }
+  }
+
+  function openDetailForOrder(orderCode) {
+    const order = gOrders.find(
+      (x) => String(x.order_id || "").toUpperCase() === String(orderCode || "").toUpperCase()
+    );
+    if (!order) return;
+    const rawLog = buildOrderLogText(order);
+    if (typeof C.openOrderDetailModal === "function") {
+      C.openOrderDetailModal(order, rawLog);
+    } else if (typeof C.openLogModal === "function") {
+      C.openLogModal(`Chi tiết đơn #${order.order_id}`, rawLog || JSON.stringify(order, null, 2));
+    }
+  }
+
   function renderOrders() {
     const tbody = getTbody();
     if (!tbody) return;
@@ -111,6 +165,8 @@
       return hay.includes(q);
     });
 
+    updateFilteredSummary(filtered, statusVal, q);
+
     if (filtered.length === 0) {
       C.renderEmptyRow(tbody, 10, "Không có đơn Tăng Hot nào khớp bộ lọc.");
       return;
@@ -132,6 +188,7 @@
         const target = String(o.claimed_target || o.code || o.uid || o.target || "");
         const rawLog = buildOrderLogText(o);
         const giftMetaHtml = C.renderGiftMetaHtml(o);
+        const progressHtml = renderProgressMiniHtml(o);
         const targetHtml = target
           ? `
             <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -152,18 +209,23 @@
               ${rawLog ? `<div style="margin-top:4px;">${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</div>` : ""}
             </td>
             <td class="col-target" data-label="UID Mục Tiêu">${targetHtml}${giftMetaHtml}</td>
-            <td class="col-nowrap" data-label="Số Lượng"><strong class="text-cyan">${Number(o.quantity || o.count || 0).toLocaleString("vi-VN")}</strong></td>
+            <td class="col-nowrap" data-label="Số Lượng">
+              <strong class="text-cyan">${Number(o.quantity || o.count || 0).toLocaleString("vi-VN")}</strong>
+              ${progressHtml}
+            </td>
             <td class="col-nowrap" data-label="Số Zalo">${C.zaloCellHtml(o.zalo)}</td>
             <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td class="col-nowrap action-buttons-cell" data-label="Hành Động">
               <div class="action-buttons-cell">
+                <button type="button" class="btn-sm btn-secondary" data-action="view-hl-order" data-order-code="${C.escapeHtml(oid)}" title="Xem chi tiết đơn"><i class="fa-regular fa-eye"></i></button>
                 ${
                   canApprove.has(st)
                     ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-check"></i> Duyệt</button>`
                     : ""
                 }
+                <button type="button" class="btn-sm btn-edit" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(target)}" data-target-type="uid" title="Sửa UID mục tiêu"><i class="fa-solid fa-pen"></i> Sửa</button>
                 <button type="button" class="btn-sm btn-push" data-action="push-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-paper-plane"></i> Đẩy</button>
                 <button type="button" class="btn-sm btn-complete" data-action="complete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-circle-check"></i> Xong</button>
                 <button type="button" class="btn-sm btn-delete" data-action="delete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-trash"></i> Xóa</button>
@@ -594,11 +656,13 @@
 
   async function checkAutoNhanhBalance() {
     const btn = document.getElementById("btnTestHotlikeAutoNhanh");
+    const quickBtn = document.getElementById("btnQuickCheckHlXu");
     const origHtml = btn ? btn.innerHTML : "";
     if (btn) {
       btn.disabled = true;
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
     }
+    if (quickBtn) quickBtn.disabled = true;
     try {
       const data = await C.adminFetch("/api/admin/autonhanh/balance");
       const balQuick = document.getElementById("hlBalanceQuickText");
@@ -613,7 +677,20 @@
         btn.disabled = false;
         btn.innerHTML = origHtml;
       }
+      if (quickBtn && quickBtn.isConnected) quickBtn.disabled = false;
     }
+  }
+
+  function clearFilters() {
+    const searchEl = getSearchInput();
+    const statusSel = getStatusSelect();
+    if (searchEl) searchEl.value = "";
+    if (statusSel) statusSel.value = "all";
+    document.querySelectorAll("#hotlikeStatusPills .status-pill").forEach((pill) => {
+      const st = String(pill.getAttribute("data-status") || "").toLowerCase();
+      pill.classList.toggle("active", st === "all");
+    });
+    renderOrders();
   }
 
   function initPasswordToggles() {
@@ -647,13 +724,35 @@
       gSearchTimer = setTimeout(renderOrders, 180);
     });
 
+    document.getElementById("btnClearHlFilter")?.addEventListener("click", clearFilters);
+
+    getTbody()?.addEventListener("click", (e) => {
+      const viewBtn = e.target.closest('[data-action="view-hl-order"]');
+      if (!viewBtn) return;
+      openDetailForOrder(viewBtn.getAttribute("data-order-code"));
+    });
+
     [
+      "hotLikeFireMinimum",
       "hotLikeFireMotherPrice",
       "hotLikeFireMarkup",
+      "hotLikeMomentMinimum",
       "hotLikeMomentMotherPrice",
       "hotLikeMomentMarkup",
     ].forEach((id) => {
       document.getElementById(id)?.addEventListener("input", refreshAllTierPreviews);
+    });
+
+    document.querySelectorAll(".btn-hl-markup-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetId = btn.getAttribute("data-target");
+        const val = btn.getAttribute("data-val");
+        const inp = targetId ? document.getElementById(targetId) : null;
+        if (inp && val) {
+          inp.value = val;
+          refreshAllTierPreviews();
+        }
+      });
     });
 
     const btnRefreshOrders =
@@ -667,6 +766,7 @@
     btnSyncStatus?.addEventListener("click", refreshHotlikeStatus);
 
     document.getElementById("btnTestHotlikeAutoNhanh")?.addEventListener("click", checkAutoNhanhBalance);
+    document.getElementById("btnQuickCheckHlXu")?.addEventListener("click", checkAutoNhanhBalance);
 
     document.getElementById("hotlikeConfigForm")?.addEventListener("submit", (e) => {
       e.preventDefault();

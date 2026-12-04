@@ -5,6 +5,38 @@
 {% block page_title %}Chung Sức Liên Quân{% endblock %}
 
 {% block content %}
+<style>
+  .orders-live-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .orders-live-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  .orders-live-divider {
+    opacity: 0.3;
+  }
+  .pkg-edit-row {
+    transition: border-color 0.16s ease, background 0.16s ease;
+  }
+  .pkg-edit-row:hover {
+    border-color: rgba(245, 158, 11, 0.4);
+  }
+</style>
+
 <section class="admin-panel active" id="panel-chungsuc" data-screen-label="admin-chungsuc">
   <!-- Quick Section Subnav -->
   <div class="workspace-subnav">
@@ -20,6 +52,9 @@
       <span class="admin-badge badge-blue" id="csLiveBalancePill" title="Số dư ví AutoNhanh">
         <i class="fa-solid fa-coins text-gold"></i> Ví Xu: <strong id="csBalanceQuickText">Chưa kiểm tra</strong>
       </span>
+      <button type="button" class="btn-admin-action btn-sm" id="btnQuickCheckCsXu" title="Kiểm tra nhanh số dư Xu AutoNhanh">
+        <i class="fa-solid fa-bolt text-gold"></i> Check Xu
+      </button>
     </div>
   </div>
 
@@ -28,9 +63,12 @@
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-gamepad text-gold"></i> Quản Lý Đơn Chung Sức Liên Quân</h3>
-        <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tìm nhanh mã đơn, mã mời hoặc SĐT Zalo. Bấm trực tiếp vào Mã đơn / Số Zalo để sao chép.</p>
+        <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tìm nhanh mã đơn, mã mời hoặc SĐT Zalo. Bấm trực tiếp vào Mã đơn / Số Zalo để sao chép hoặc nút <i class="fa-regular fa-eye"></i> để xem chi tiết.</p>
       </div>
-      <div class="filter-actions">
+      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-admin-action" id="btnExportCsCsv" data-export-table="#csOrdersTable" data-export-filename="don_chungsuc.csv" title="Xuất danh sách đơn đang lọc ra CSV">
+          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
+        </button>
         <button type="button" class="btn-admin-action" id="btnRefreshCsOrders">
           <i class="fa-solid fa-rotate"></i> Tải Lại Đơn
         </button>
@@ -71,6 +109,19 @@
       </div>
     </div>
 
+    <div class="orders-live-summary" id="csFilteredSummaryBar">
+      <div class="orders-live-metrics">
+        <span>Hiển thị: <strong id="csFilteredCount">0</strong> đơn</span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng tiền lọc: <strong class="text-gold" id="csFilteredRevenue">0đ</strong></span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng lượt buff: <strong class="text-cyan" id="csFilteredTurns">0</strong> lượt</span>
+      </div>
+      <button type="button" class="btn-sm btn-secondary" id="btnClearCsFilter" style="display:none;">
+        <i class="fa-solid fa-xmark"></i> Xóa bộ lọc
+      </button>
+    </div>
+
     <div class="admin-table-responsive table-responsive">
       <table class="admin-table" id="csOrdersTable">
         <thead>
@@ -103,7 +154,7 @@
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-robot text-gold"></i> Cấu Hình AutoNhanh.com &amp; Bảng Giá Chung Sức</h3>
-        <p class="card-subtitle">Quản lý thông tin kết nối đối tác AutoNhanh và điều chỉnh đơn giá các gói mở rương.</p>
+        <p class="card-subtitle">Quản lý thông tin kết nối đối tác AutoNhanh, ước tính chi phí Xu và điều chỉnh đơn giá các gói mở rương.</p>
       </div>
       <button type="button" class="btn-admin-action" id="btnTestAutoNhanh">
         <i class="fa-solid fa-key text-gold"></i> Đăng Nhập &amp; Kiểm Tra Xu
@@ -141,8 +192,10 @@
           <p class="card-subtitle">Tăng hoặc giảm đồng loạt giá bán hiện tại của tất cả gói Chung Sức</p>
         </div>
         <div class="quick-adjust-actions">
+          <button type="button" class="btn-admin-action btn-cs-adjust" data-pct="5">+5%</button>
           <button type="button" class="btn-admin-action btn-cs-adjust" data-pct="10">+10%</button>
           <button type="button" class="btn-admin-action btn-cs-adjust" data-pct="20">+20%</button>
+          <button type="button" class="btn-admin-action btn-cs-adjust" data-pct="-5">-5%</button>
           <button type="button" class="btn-admin-action btn-cs-adjust" data-pct="-10">-10%</button>
           <button type="button" class="btn-admin-action btn-cs-adjust" data-pct="-20">-20%</button>
         </div>

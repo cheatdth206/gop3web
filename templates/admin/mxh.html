@@ -6,11 +6,79 @@
 {% block page_title %}Mạng Xã Hội (TangTim){% endblock %}
 
 {% block content %}
+<style>
+  .orders-live-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .orders-live-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  .orders-live-divider {
+    opacity: 0.3;
+  }
+  .btn-quick-margin.is-selected {
+    border-color: rgba(245, 158, 11, 0.65);
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+  }
+</style>
+
 <section class="admin-panel active" id="panel-mxh" data-screen-label="admin-mxh">
+  <!-- Quick Section Subnav -->
+  <div class="workspace-subnav">
+    <div class="workspace-subnav-links">
+      <a href="#sec-mxh-orders" class="workspace-jump-pill">
+        <i class="fa-solid fa-rocket text-cyan"></i> Đơn Hàng MXH
+      </a>
+      <a href="#sec-mxh-margin" class="workspace-jump-pill">
+        <i class="fa-solid fa-percent text-gold"></i> Margin Lợi Nhuận
+      </a>
+      <a href="#sec-mxh-api" class="workspace-jump-pill">
+        <i class="fa-solid fa-server text-blue"></i> API &amp; Flash Sale
+      </a>
+      <a href="#sec-mxh-catalog" class="workspace-jump-pill">
+        <i class="fa-solid fa-list-check text-emerald"></i> Danh Mục Gói
+      </a>
+    </div>
+    <div class="inline-action-row">
+      <span class="admin-badge badge-blue" title="Số dư ví TangTim hiện tại">
+        <i class="fa-solid fa-wallet text-gold"></i> TangTim: <strong id="balTangTim">Chưa kiểm tra</strong>
+      </span>
+      <button type="button" class="btn-admin-action btn-sm" id="btnSubnavCheckTtBal" title="Kiểm tra nhanh số dư TangTim">
+        <i class="fa-solid fa-bolt text-cyan"></i> Check Ví
+      </button>
+    </div>
+  </div>
+
   <!-- MXH Orders Card -->
-  <div class="admin-card">
-    <div class="card-header">
-      <h3 class="text-cyan"><i class="fa-solid fa-rocket"></i> Quản Lý Đơn Mạng Xã Hội (TangTim API)</h3>
+  <div class="admin-card" id="sec-mxh-orders">
+    <div class="card-header flex-between">
+      <div>
+        <h3 class="text-cyan"><i class="fa-solid fa-rocket"></i> Quản Lý Đơn Mạng Xã Hội (TangTim API)</h3>
+        <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tìm nhanh mã đơn TT..., Link bài viết, Mã TangTim hoặc SĐT Zalo.</p>
+      </div>
+      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-admin-action" id="btnExportMxhCsv" data-export-table="#mxhOrdersTable" data-export-filename="don_mxh.csv" title="Xuất danh sách đơn MXH đang lọc ra CSV">
+          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
+        </button>
+        <button type="button" class="btn-admin-action" id="btnRefreshMxhOrders">
+          <i class="fa-solid fa-rotate"></i> Tải Lại
+        </button>
+      </div>
     </div>
 
     <div class="orders-filter-bar">
@@ -21,17 +89,25 @@
       </div>
 
       <div class="filter-group">
-        <label for="filterMxhPlatform">Nền Tảng:</label>
+        <label for="filterMxhPlatform" class="sr-only">Nền Tảng:</label>
         <select id="filterMxhPlatform" class="admin-select">
           <option value="all">Tất Cả Nền Tảng</option>
           <option value="tiktok">TikTok</option>
           <option value="facebook">FaceBook</option>
           <option value="instagram">Instagram</option>
           <option value="youtube">YouTube</option>
+          <option value="telegram">Telegram</option>
+          <option value="threads">Threads</option>
+          <option value="shopee">Shopee</option>
         </select>
       </div>
 
-      <div class="filter-group">
+      <div class="filter-group filter-search">
+        <label for="searchMxhInput" class="sr-only">Tìm Kiếm:</label>
+        <input type="text" id="searchMxhInput" class="admin-input" placeholder="Tìm mã đơn TT..., Link bài viết / video, SĐT Zalo... (/)">
+      </div>
+
+      <div class="filter-group sr-only">
         <label for="filterMxhStatus">Trạng Thái:</label>
         <select id="filterMxhStatus" class="admin-select">
           <option value="all">Tất Cả Trạng Thái</option>
@@ -43,16 +119,27 @@
         </select>
       </div>
 
-      <div class="filter-group filter-search">
-        <label for="searchMxhInput">Tìm Kiếm:</label>
-        <input type="text" id="searchMxhInput" class="admin-input" placeholder="Tìm mã đơn TT..., Link bài viết / video, SĐT Zalo...">
+      <div class="status-pills-row" id="mxhStatusPills" data-filter-group="mxh-status" role="tablist" aria-label="Lọc trạng thái đơn MXH">
+        <button type="button" class="status-pill active" data-status="all">Tất cả</button>
+        <button type="button" class="status-pill" data-status="PENDING">Chờ TT</button>
+        <button type="button" class="status-pill" data-status="PAID">Đã TT</button>
+        <button type="button" class="status-pill" data-status="PROCESSING">Đang Tăng</button>
+        <button type="button" class="status-pill" data-status="COMPLETED">Hoàn Thành</button>
+        <button type="button" class="status-pill" data-status="FAILED">Thất Bại</button>
       </div>
+    </div>
 
-      <div class="filter-actions">
-        <button type="button" class="btn-admin-action" id="btnRefreshMxhOrders">
-          <i class="fa-solid fa-rotate"></i> Tải Lại
-        </button>
+    <div class="orders-live-summary" id="mxhFilteredSummaryBar">
+      <div class="orders-live-metrics">
+        <span>Hiển thị: <strong id="mxhFilteredCount">0</strong> đơn</span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng tiền lọc: <strong class="text-gold" id="mxhFilteredRevenue">0đ</strong></span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng số lượng: <strong class="text-cyan" id="mxhFilteredQuantity">0</strong></span>
       </div>
+      <button type="button" class="btn-sm btn-secondary" id="btnClearMxhFilter" style="display:none;">
+        <i class="fa-solid fa-xmark"></i> Xóa bộ lọc
+      </button>
     </div>
 
     <div class="admin-table-responsive table-responsive">
@@ -62,12 +149,12 @@
             <th class="col-checkbox" data-label="Chọn"><input type="checkbox" id="selectAllOrders" aria-label="Chọn tất cả đơn hàng"></th>
             <th class="col-nowrap" data-label="Mã Đơn">Mã Đơn</th>
             <th data-label="Nền Tảng &amp; Dịch Vụ">Nền Tảng &amp; Dịch Vụ</th>
-            <th class="col-target" data-label="Link Bài Viết">Link Bài Viết / Trang</th>
+            <th class="col-target" data-label="Link Bài Viết">Link Bài Viết / Số Zalo</th>
             <th data-label="Số Lượng">Số Lượng</th>
             <th class="col-nowrap" data-label="Số Tiền">Số Tiền</th>
             <th class="col-nowrap" data-label="Trạng Thái">Trạng Thái</th>
             <th class="col-nowrap" data-label="Thời Gian">Thời Gian</th>
-            <th class="col-nowrap" data-label="Mã TangTim">Mã TangTim</th>
+            <th class="col-nowrap" data-label="Mã TangTim">Mã TangTim / Log</th>
             <th class="col-nowrap" data-label="Hành Động">Hành Động</th>
           </tr>
         </thead>
@@ -83,7 +170,7 @@
   </div>
 
   <!-- Margin % Configuration Card -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="sec-mxh-margin">
     <div class="card-header flex-between">
       <div>
         <h3 class="text-gold"><i class="fa-solid fa-percent"></i> Cài Đặt % Chênh Lệch Giá Bán (Margin / Lợi Nhuận)</h3>
@@ -100,6 +187,7 @@
         <div class="form-col">
           <label for="setTtMargin">% Chênh Lệch Lợi Nhuận (%):</label>
           <input type="number" id="setTtMargin" class="admin-input" value="{{ current_margin }}" min="0" max="1000" step="1">
+          <small class="text-muted" id="mxhMarginLiveHint" style="display:block;margin-top:4px;">Ví dụ: Gốc 10.000đ &rarr; Bán {{ (10000 * (1 + (current_margin | float) / 100)) | round | int }}đ</small>
         </div>
         <div class="form-col">
           <label>Chọn nhanh mức % chênh lệch:</label>
@@ -123,7 +211,7 @@
   </div>
 
   <!-- TangTim API & Flash Sale Config Card -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="sec-mxh-api">
     <div class="card-header flex-between">
       <h3><i class="fa-solid fa-server text-blue"></i> Cấu Hình TangTim API (Máy Chủ MXH)</h3>
       <div class="quick-adjust-actions">
@@ -143,7 +231,10 @@
       <div class="form-row">
         <div class="form-col">
           <label for="ttApiKey">API Key TangTim:</label>
-          <input type="password" id="ttApiKey" class="admin-input" autocomplete="new-password" placeholder="Nhập TangTim API Key">
+          <div class="password-toggle-wrap">
+            <input type="password" id="ttApiKey" class="admin-input" autocomplete="new-password" placeholder="Nhập TangTim API Key">
+            <button type="button" class="btn-toggle-pw" data-target="ttApiKey" aria-label="Hiện hoặc ẩn TangTim API Key"><i class="fa-regular fa-eye"></i></button>
+          </div>
           <small class="text-muted">API Key đã lưu không hiển thị lại. Để giữ key hiện tại, hãy để trống.</small>
         </div>
         <div class="form-col">
@@ -183,13 +274,16 @@
   </div>
 
   <!-- MXH Services Catalog Management Card -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="sec-mxh-catalog">
     <div class="card-header flex-between">
       <div>
         <h3 class="text-cyan"><i class="fa-solid fa-list-check"></i> Quản Lý Danh Mục Gói Dịch Vụ MXH (<span id="mxhTotalServicesCount">--</span> Gói)</h3>
-        <p class="card-subtitle">Lọc nhanh theo Tài Nguyên Việt / Tây hoặc Nền tảng, bật/tắt từng gói để hiển thị cho khách.</p>
+        <p class="card-subtitle">Lọc nhanh theo Tài Nguyên Việt / Tây hoặc Nền tảng, bật/tắt từng gói hoặc thao tác hàng loạt trên tập đang lọc.</p>
       </div>
       <div class="quick-adjust-actions">
+        <button type="button" class="btn-admin-action" data-export-table="#adminMxhServicesTable" data-export-filename="danh_muc_mxh.csv" title="Xuất danh mục dịch vụ đang lọc ra CSV">
+          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất Danh Mục CSV
+        </button>
         <button type="button" class="btn-admin-action btn-accept" id="btnAdminBatchEnableAll">
           <i class="fa-solid fa-check-double"></i> Bật Các Gói Đang Lọc
         </button>
@@ -236,6 +330,16 @@
       <div class="filter-group filter-search">
         <label for="adminMxhSearchInput">Tìm Kiếm Nhanh:</label>
         <input type="text" id="adminMxhSearchInput" class="admin-input" placeholder="Tìm theo tên dịch vụ, ID máy chủ...">
+      </div>
+    </div>
+
+    <div class="orders-live-summary" id="mxhCatalogSummaryBar">
+      <div class="orders-live-metrics">
+        <span>Đang khớp bộ lọc: <strong id="mxhCatalogFilteredCount">0</strong> gói</span>
+        <span class="orders-live-divider">|</span>
+        <span>Đang bật hiển thị: <strong class="text-emerald" id="mxhCatalogActiveCount">0</strong> gói</span>
+        <span class="orders-live-divider">|</span>
+        <span>Đang tắt: <strong class="text-muted" id="mxhCatalogInactiveCount">0</strong> gói</span>
       </div>
     </div>
 

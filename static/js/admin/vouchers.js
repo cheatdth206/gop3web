@@ -9,19 +9,48 @@
 
   let gSearchTimer = null;
 
-  function renderSummary(vouchers, stats) {
-    const activeCountEl = document.getElementById("voucherStatActiveCount");
-    const activeAmountEl = document.getElementById("voucherStatActiveAmount");
-    const usedCountEl = document.getElementById("voucherStatUsedCount");
+  function setText(id, val) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  }
 
+  function generateRandomVoucherCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let suffix = "";
+    for (let i = 0; i < 6; i++) {
+      suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return `RF${suffix}`;
+  }
+
+  function updateAmountHint() {
+    const inp = document.getElementById("voucherAmount");
+    const hint = document.getElementById("voucherAmountLiveHint");
+    const val = Number(inp?.value || 0);
+    if (hint) {
+      hint.textContent = val >= 1000 ? C.formatVND(val) : "";
+    }
+    document.querySelectorAll(".btn-voucher-preset").forEach((btn) => {
+      btn.classList.toggle("is-selected", Number(btn.dataset.amount) === val);
+    });
+  }
+
+  function renderSummary(vouchers, stats) {
     let activeCount = 0;
     let activeAmount = 0;
     let usedCount = 0;
+    let revokedCount = 0;
 
     if (stats && typeof stats === "object" && stats.active_count !== undefined) {
       activeCount = Number(stats.active_count || 0);
       activeAmount = Number(stats.active_amount || 0);
       usedCount = Number(stats.used_count || 0);
+      revokedCount = Number(stats.revoked_count ?? 0);
+      if (stats.revoked_count === undefined && Array.isArray(vouchers)) {
+        vouchers.forEach((v) => {
+          if (String(v.status || "").toUpperCase() === "REVOKED") revokedCount += 1;
+        });
+      }
     } else {
       (vouchers || []).forEach((v) => {
         const st = String(v.status || "").toUpperCase();
@@ -30,13 +59,26 @@
           activeAmount += Number(v.amount || 0);
         } else if (st === "USED") {
           usedCount += 1;
+        } else if (st === "REVOKED") {
+          revokedCount += 1;
         }
       });
     }
 
-    if (activeCountEl) activeCountEl.textContent = activeCount.toLocaleString("vi-VN");
-    if (activeAmountEl) activeAmountEl.textContent = C.formatVND(activeAmount);
-    if (usedCountEl) usedCountEl.textContent = usedCount.toLocaleString("vi-VN");
+    setText("voucherStatActiveCount", activeCount.toLocaleString("vi-VN"));
+    setText("voucherStatActiveAmount", C.formatVND(activeAmount));
+    setText("voucherStatUsedCount", usedCount.toLocaleString("vi-VN"));
+    setText("voucherStatRevokedCount", revokedCount.toLocaleString("vi-VN"));
+  }
+
+  function updateFilteredSummary(filtered, statusVal, queryVal) {
+    const sumAmount = filtered.reduce((acc, v) => acc + Number(v.amount || 0), 0);
+    setText("voucherFilteredCount", filtered.length.toLocaleString("vi-VN"));
+    setText("voucherFilteredSum", C.formatVND(sumAmount));
+    const clearBtn = document.getElementById("btnClearVoucherFilter");
+    if (clearBtn) {
+      clearBtn.style.display = statusVal !== "ALL" || Boolean(queryVal) ? "inline-flex" : "none";
+    }
   }
 
   function renderTable(vouchers) {
@@ -51,22 +93,23 @@
       .map((v) => {
         const code = String(v.code || "");
         const st = String(v.status || "").toUpperCase();
+        const amountFormatted = C.formatVND(v.amount);
         const orderCode = String(v.order_id || v.order_code || "");
         const usedOrder = String(v.used_order_id || v.used_order_code || "");
         const boundTarget = String(v.bound_target || v.target || "");
         const note = String(v.note || "");
 
         const orderCell = orderCode
-          ? `<strong>#${C.escapeHtml(orderCode)}</strong>${usedOrder ? `<br><small class="text-dim">Dùng cho #${C.escapeHtml(usedOrder)}</small>` : ""}`
+          ? `${C.orderIdCellHtml(orderCode)}${usedOrder ? `<div style="margin-top:3px;"><small class="text-dim">Dùng cho #${C.escapeHtml(usedOrder)}</small></div>` : ""}`
           : usedOrder
           ? `<small class="text-dim">Dùng cho #${C.escapeHtml(usedOrder)}</small>`
           : '<span class="text-dim">Tạo thủ công</span>';
 
         const boundCell = boundTarget
-          ? `<span>${C.escapeHtml(boundTarget)}</span>${note ? `<br><small class="text-dim">${C.escapeHtml(note)}</small>` : ""}`
+          ? `<code>${C.escapeHtml(boundTarget)}</code>${note ? `<br><small class="text-dim">${C.escapeHtml(note)}</small>` : ""}`
           : `<span class="text-dim">Không ràng buộc</span>${note ? `<br><small class="text-dim">${C.escapeHtml(note)}</small>` : ""}`;
 
-        const timeCell = `<span>${C.escapeHtml(C.formatTimeVN(v.created_at))}</span>${
+        const timeCell = `<small>${C.escapeHtml(C.formatTimeVN(v.created_at))}</small>${
           v.used_at ? `<br><small class="text-dim">Dùng: ${C.escapeHtml(C.formatTimeVN(v.used_at))}</small>` : ""
         }`;
 
@@ -75,12 +118,15 @@
             <td data-label="Mã Voucher">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <code class="voucher-code-pill">${C.escapeHtml(code)}</code>
-                <button type="button" class="btn-sm btn-push" data-action="copy-voucher" data-code="${C.escapeHtml(code)}">
+                <button type="button" class="btn-sm btn-push" data-action="copy-voucher" data-code="${C.escapeHtml(code)}" title="Sao chép mã voucher">
                   <i class="fa-regular fa-copy"></i> Copy
+                </button>
+                <button type="button" class="btn-sm btn-secondary" data-action="copy-voucher-msg" data-code="${C.escapeHtml(code)}" data-amount="${C.escapeHtml(amountFormatted)}" title="Sao chép mẫu tin nhắn hoàn tiền gửi khách">
+                  <i class="fa-regular fa-comment-dots"></i> Mẫu gửi khách
                 </button>
               </div>
             </td>
-            <td data-label="Giá Trị"><strong class="text-gold">${C.escapeHtml(C.formatVND(v.amount))}</strong></td>
+            <td data-label="Giá Trị"><strong class="text-gold">${C.escapeHtml(amountFormatted)}</strong></td>
             <td data-label="Đơn Nguồn">${orderCell}</td>
             <td data-label="Ràng Buộc / Ghi Chú">${boundCell}</td>
             <td data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
@@ -133,6 +179,9 @@
       if (statsObj || (statusVal === "ALL" && !queryVal)) {
         renderSummary(rawItems, statsObj);
       }
+      if (statusVal === "ALL" && !queryVal && typeof C.updateStatusPillCounts === "function") {
+        C.updateStatusPillCounts("#voucherStatusPills", rawItems);
+      }
 
       const qLow = queryVal.toLowerCase();
       const filtered = rawItems.filter((item) => {
@@ -153,6 +202,7 @@
         return hay.includes(qLow);
       });
 
+      updateFilteredSummary(filtered, statusVal, queryVal);
       renderTable(filtered);
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
@@ -175,7 +225,7 @@
 
     const amountVal = Number(document.getElementById("voucherAmount")?.value || 0);
     const codeVal = (document.getElementById("voucherCode")?.value || "").trim().toUpperCase();
-    const orderCodeVal = (document.getElementById("voucherOrderCode")?.value || "").trim().toUpperCase();
+    const orderCodeVal = (document.getElementById("voucherOrderCode")?.value || "").trim().replace(/^#+/, "").toUpperCase();
     const boundTargetVal = (document.getElementById("voucherBoundTarget")?.value || "").trim();
     const noteVal = (document.getElementById("voucherNote")?.value || "").trim();
 
@@ -204,11 +254,16 @@
         }),
       });
       if (form) form.reset();
+      updateAmountHint();
       const createdCode = data.voucher?.code || data.code || codeVal;
-      C.showToast(
-        data.msg || (createdCode ? `Đã tạo mã hoàn tiền ${createdCode}!` : "Đã tạo mã hoàn tiền!"),
-        "success"
-      );
+      if (createdCode && typeof C.copyText === "function") {
+        C.copyText(createdCode, `Đã tạo & sao chép mã hoàn tiền ${createdCode}!`);
+      } else {
+        C.showToast(
+          data.msg || (createdCode ? `Đã tạo mã hoàn tiền ${createdCode}!` : "Đã tạo mã hoàn tiền!"),
+          "success"
+        );
+      }
       await loadVouchers();
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tạo mã hoàn tiền.", "error");
@@ -244,6 +299,18 @@
     }
   }
 
+  function clearFilters() {
+    const filterEl = document.getElementById("voucherFilterStatus");
+    const searchEl = document.getElementById("voucherSearchInput");
+    if (filterEl) filterEl.value = "ALL";
+    if (searchEl) searchEl.value = "";
+    document.querySelectorAll("#voucherStatusPills .status-pill").forEach((pill) => {
+      const st = String(pill.getAttribute("data-status") || "").toUpperCase();
+      pill.classList.toggle("active", st === "ALL");
+    });
+    loadVouchers();
+  }
+
   function init() {
     C.bindStatusFilterSync({
       selectEl: "voucherFilterStatus",
@@ -251,6 +318,37 @@
         document.querySelector('[data-filter-group="voucher-status"]') ||
         document.getElementById("voucherStatusPills"),
       onChange: loadVouchers,
+    });
+
+    document.getElementById("voucherAmount")?.addEventListener("input", updateAmountHint);
+
+    document.querySelectorAll(".btn-voucher-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const amtInp = document.getElementById("voucherAmount");
+        if (amtInp && btn.dataset.amount) {
+          amtInp.value = btn.dataset.amount;
+          updateAmountHint();
+          amtInp.focus();
+        }
+      });
+    });
+
+    document.querySelectorAll(".btn-voucher-note-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const noteInp = document.getElementById("voucherNote");
+        if (noteInp && btn.dataset.note) {
+          noteInp.value = btn.dataset.note;
+          noteInp.focus();
+        }
+      });
+    });
+
+    document.getElementById("btnGenRandomVoucherCode")?.addEventListener("click", () => {
+      const codeInp = document.getElementById("voucherCode");
+      if (codeInp) {
+        codeInp.value = generateRandomVoucherCode();
+        codeInp.focus();
+      }
     });
 
     document.getElementById("voucherCreateForm")?.addEventListener("submit", (e) => {
@@ -262,7 +360,7 @@
     if (searchInp) {
       searchInp.addEventListener("input", () => {
         clearTimeout(gSearchTimer);
-        gSearchTimer = setTimeout(loadVouchers, 250);
+        gSearchTimer = setTimeout(loadVouchers, 220);
       });
       searchInp.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
@@ -273,6 +371,7 @@
       });
     }
 
+    document.getElementById("btnClearVoucherFilter")?.addEventListener("click", clearFilters);
     document.getElementById("btnReloadVouchers")?.addEventListener("click", loadVouchers);
 
     document.getElementById("vouchersTableBody")?.addEventListener("click", (e) => {
@@ -281,8 +380,15 @@
       const action = btn.dataset.action;
       const code = btn.dataset.code || "";
       if (!code) return;
-      if (action === "copy-voucher") C.copyText(code, `Đã sao chép mã ${code}`);
-      else if (action === "revoke-voucher") revokeVoucher(code, btn);
+      if (action === "copy-voucher") {
+        C.copyText(code, `Đã sao chép mã ${code}`);
+      } else if (action === "copy-voucher-msg") {
+        const amt = btn.dataset.amount || "";
+        const msg = `Mã hoàn tiền DTH của bạn là: ${code} (Trị giá: ${amt}). Bạn nhập mã này vào ô "Mã Hoàn Tiền / Voucher" khi tạo đơn tiếp theo để được trừ tiền trực tiếp nhé!`;
+        C.copyText(msg, `Đã sao chép mẫu tin nhắn gửi khách (${code})!`);
+      } else if (action === "revoke-voucher") {
+        revokeVoucher(code, btn);
+      }
     });
 
     C.registerReloadHandler(loadVouchers);

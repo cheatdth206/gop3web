@@ -5,6 +5,72 @@
 {% block page_title %}Dịch Vụ Tăng Hot (FollowHot){% endblock %}
 
 {% block content %}
+<style>
+  .orders-live-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .orders-live-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  .orders-live-divider {
+    opacity: 0.3;
+  }
+  .hl-progress-mini {
+    margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 96px;
+  }
+  .hl-progress-track {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.2);
+    overflow: hidden;
+  }
+  .hl-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #06b6d4, #10b981);
+  }
+  .markup-preset-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 4px 0 8px 0;
+  }
+  .btn-hl-markup-preset {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    background: rgba(148, 163, 184, 0.12);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    color: inherit;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .btn-hl-markup-preset:hover {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.45);
+  }
+</style>
+
 <section class="admin-panel active" id="panel-hotlike" data-screen-label="admin-hotlike">
   <!-- Quick Section Subnav -->
   <div class="workspace-subnav">
@@ -20,6 +86,9 @@
       </a>
     </div>
     <div class="inline-action-row">
+      <button type="button" class="btn-admin-action btn-sm" id="btnQuickCheckHlXu" title="Kiểm tra nhanh số dư Xu AutoNhanh">
+        <i class="fa-solid fa-bolt text-gold"></i> Check Xu
+      </button>
       <button type="button" class="btn-admin-action btn-sm" id="btnRefreshHotlikeStatus">
         <i class="fa-solid fa-arrows-rotate"></i> Đồng bộ trạng thái FOLLOWHOT
       </button>
@@ -44,9 +113,12 @@
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-fire text-gold"></i> Quản Lý Đơn Hàng Tăng Hot</h3>
-        <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để lọc nhanh mã đơn HL..., UID Liên Quân hoặc SĐT Zalo.</p>
+        <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để lọc nhanh mã đơn HL..., UID Liên Quân hoặc SĐT Zalo. Bấm <i class="fa-regular fa-eye"></i> để xem nhanh toàn bộ chi tiết đơn.</p>
       </div>
-      <div class="filter-actions">
+      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-admin-action" id="btnExportHlCsv" data-export-table="#hlOrdersTable" data-export-filename="don_tanghot.csv" title="Xuất danh sách đơn đang lọc ra CSV">
+          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
+        </button>
         <button type="button" class="btn-admin-action" id="btnRefreshHlOrders">
           <i class="fa-solid fa-rotate"></i> Tải Lại Đơn
         </button>
@@ -87,6 +159,19 @@
       </div>
     </div>
 
+    <div class="orders-live-summary" id="hlFilteredSummaryBar">
+      <div class="orders-live-metrics">
+        <span>Hiển thị: <strong id="hlFilteredCount">0</strong> đơn</span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng tiền lọc: <strong class="text-gold" id="hlFilteredRevenue">0đ</strong></span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng lượng Hot/Like: <strong class="text-cyan" id="hlFilteredQuantity">0</strong></span>
+      </div>
+      <button type="button" class="btn-sm btn-secondary" id="btnClearHlFilter" style="display:none;">
+        <i class="fa-solid fa-xmark"></i> Xóa bộ lọc
+      </button>
+    </div>
+
     <div class="admin-table-responsive table-responsive">
       <table class="admin-table" id="hlOrdersTable">
         <thead>
@@ -119,7 +204,7 @@
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-fire text-gold"></i> Cấu Hình Dịch Vụ Tăng Hot</h3>
-        <p class="card-subtitle">Nhập giá gốc Web Mẹ trên mỗi 1.000 like và hệ số % giá bán (VD: 200% = gấp đôi giá gốc).</p>
+        <p class="card-subtitle">Nhập giá gốc Web Mẹ trên mỗi 1.000 like và chọn nhanh hệ số % giá bán (VD: 200% = gấp đôi giá gốc).</p>
       </div>
       <button type="button" class="btn-admin-action" id="btnTestHotlikeAutoNhanh">
         <i class="fa-solid fa-key text-gold"></i> Đăng Nhập &amp; Kiểm Tra Xu
@@ -167,6 +252,13 @@
 
           <label for="hotLikeFireMarkup">Hệ số giá bán (% so với giá gốc, VD: 200 = x2)</label>
           <input type="number" id="hotLikeFireMarkup" class="admin-input" min="0" max="1000" step="1" required>
+          <div class="markup-preset-strip">
+            <button type="button" class="btn-hl-markup-preset" data-target="hotLikeFireMarkup" data-val="150">150% (x1.5)</button>
+            <button type="button" class="btn-hl-markup-preset" data-target="hotLikeFireMarkup" data-val="180">180% (x1.8)</button>
+            <button type="button" class="btn-hl-markup-preset" data-target="hotLikeFireMarkup" data-val="200">200% (x2)</button>
+            <button type="button" class="btn-hl-markup-preset" data-target="hotLikeFireMarkup" data-val="250">250% (x2.5)</button>
+            <button type="button" class="btn-hl-markup-preset" data-target="hotLikeFireMarkup" data-val="300">300% (x3)</button>
+          </div>
 
           <div class="status-banner" id="fireLiveSalePreview" style="padding: 8px 12px; font-size: 0.8rem;">
             Giá bán dự kiến: <strong>—</strong>
@@ -189,6 +281,13 @@
 
           <label for="hotLikeMomentMarkup">Hệ số giá bán (% so với giá gốc, VD: 200 = x2)</label>
           <input type="number" id="hotLikeMomentMarkup" class="admin-input" min="0" max="1000" step="1" required>
+          <div class="markup-preset-strip">
+            <button type="button" class="btn-hl-markup-preset" data-target="hotLikeMomentMarkup" data-val="150">150% (x1.5)</button>
+            <button type="button" class="btn-hl-markup-preset" data-target="hotLikeMomentMarkup" data-val="180">180% (x1.8)</button>
+            <button type="button" class="btn-hl-markup-preset" data-target="hotLikeMomentMarkup" data-val="200">200% (x2)</button>
+            <button type="button" class="btn-hl-markup-preset" data-target="hotLikeMomentMarkup" data-val="250">250% (x2.5)</button>
+            <button type="button" class="btn-hl-markup-preset" data-target="hotLikeMomentMarkup" data-val="300">300% (x3)</button>
+          </div>
 
           <div class="status-banner" id="momentLiveSalePreview" style="padding: 8px 12px; font-size: 0.8rem;">
             Giá bán dự kiến: <strong>—</strong>

@@ -44,6 +44,41 @@
     return parts.join(" | ");
   }
 
+  function updateFilteredSummary(filtered, statusVal, q) {
+    const countEl = document.getElementById("csFilteredCount");
+    const revEl = document.getElementById("csFilteredRevenue");
+    const turnsEl = document.getElementById("csFilteredTurns");
+    const clearBtn = document.getElementById("btnClearCsFilter");
+
+    let sumRev = 0;
+    let sumTurns = 0;
+    filtered.forEach((o) => {
+      sumRev += Number(o.amount || 0);
+      sumTurns += Number(o.quantity || 0);
+    });
+
+    if (countEl) countEl.textContent = filtered.length.toLocaleString("vi-VN");
+    if (revEl) revEl.textContent = C.formatVND(sumRev);
+    if (turnsEl) turnsEl.textContent = sumTurns.toLocaleString("vi-VN");
+    if (clearBtn) {
+      const hasActiveFilter = statusVal !== "ALL" || Boolean(q);
+      clearBtn.style.display = hasActiveFilter ? "inline-flex" : "none";
+    }
+  }
+
+  function openDetailForOrder(orderCode) {
+    const order = gOrders.find(
+      (x) => String(x.order_id || "").toUpperCase() === String(orderCode || "").toUpperCase()
+    );
+    if (!order) return;
+    const rawLog = buildOrderLogText(order);
+    if (typeof C.openOrderDetailModal === "function") {
+      C.openOrderDetailModal(order, rawLog);
+    } else if (typeof C.openLogModal === "function") {
+      C.openLogModal(`Chi tiết đơn #${order.order_id}`, rawLog || JSON.stringify(order, null, 2));
+    }
+  }
+
   function renderOrders() {
     const tbody = getTbody();
     if (!tbody) return;
@@ -69,6 +104,8 @@
         .join(" ");
       return hay.includes(q);
     });
+
+    updateFilteredSummary(filtered, statusVal, q);
 
     if (filtered.length === 0) {
       C.renderEmptyRow(tbody, 10, "Không có đơn Chung Sức nào khớp bộ lọc.");
@@ -119,12 +156,13 @@
             <td data-label="Log Đối Tác">${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</td>
             <td class="col-nowrap action-buttons-cell" data-label="Thao Tác">
               <div class="action-buttons-cell">
+                <button type="button" class="btn-sm btn-secondary" data-action="view-cs-order" data-order-code="${C.escapeHtml(oid)}" title="Xem chi tiết đơn"><i class="fa-regular fa-eye"></i></button>
                 ${
                   canApprove.has(st)
                     ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${C.escapeHtml(oid)}" title="Duyệt & Đẩy"><i class="fa-solid fa-check"></i> Duyệt</button>`
                     : ""
                 }
-                <button type="button" class="btn-sm btn-edit" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(code)}" data-target-type="code" title="Sửa mã mời"><i class="fa-solid fa-pen"></i> Sửa</button>
+                <button type="button" class="btn-sm btn-edit" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(code || targetVal)}" data-target-type="code" title="Sửa mã mời"><i class="fa-solid fa-pen"></i> Sửa</button>
                 <button type="button" class="btn-sm btn-push" data-action="push-order" data-order-code="${C.escapeHtml(oid)}" title="Đẩy đơn AutoNhanh"><i class="fa-solid fa-paper-plane"></i> Đẩy</button>
                 <button type="button" class="btn-sm btn-complete" data-action="complete-order" data-order-code="${C.escapeHtml(oid)}" title="Hoàn thành"><i class="fa-solid fa-circle-check"></i> Xong</button>
                 <button type="button" class="btn-sm btn-delete" data-action="delete-order" data-order-code="${C.escapeHtml(oid)}" title="Xóa đơn"><i class="fa-solid fa-trash"></i> Xóa</button>
@@ -169,6 +207,11 @@
       if (packs && xuPerPack > 0) {
         const xuCost = packs * xuPerPack;
         parts.push(`Tiêu tốn: ~${xuCost.toLocaleString("vi-VN")} Xu (${packs} gói)`);
+        if (priceVal > 0) {
+          const estProfit = priceVal - xuCost;
+          const sign = estProfit >= 0 ? "+" : "";
+          parts.push(`Lãi dự kiến: ${sign}${C.formatVND(estProfit)}`);
+        }
       }
       hintEl.textContent = parts.join(" • ");
     });
@@ -295,11 +338,13 @@
 
   async function checkAutoNhanhBalance() {
     const btn = document.getElementById("btnTestAutoNhanh");
+    const quickBtn = document.getElementById("btnQuickCheckCsXu");
     const origHtml = btn ? btn.innerHTML : "";
     if (btn) {
       btn.disabled = true;
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kết nối...';
     }
+    if (quickBtn) quickBtn.disabled = true;
     try {
       const data = await C.adminFetch("/api/admin/autonhanh/balance");
       const bal = data.balance;
@@ -317,6 +362,7 @@
         btn.disabled = false;
         btn.innerHTML = origHtml || '<i class="fa-solid fa-key text-gold"></i> Đăng Nhập & Kiểm Tra Xu';
       }
+      if (quickBtn && quickBtn.isConnected) quickBtn.disabled = false;
     }
   }
 
@@ -336,6 +382,18 @@
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi điều chỉnh % giá.", "error");
     }
+  }
+
+  function clearFilters() {
+    const searchEl = document.getElementById("searchCsInput");
+    const statusSel = document.getElementById("filterCsStatus");
+    if (searchEl) searchEl.value = "";
+    if (statusSel) statusSel.value = "all";
+    document.querySelectorAll("#csStatusPills .status-pill").forEach((pill) => {
+      const st = String(pill.getAttribute("data-status") || "").toLowerCase();
+      pill.classList.toggle("active", st === "all");
+    });
+    renderOrders();
   }
 
   function initPasswordToggles() {
@@ -378,7 +436,14 @@
       gSearchTimer = setTimeout(renderOrders, 180);
     });
 
+    document.getElementById("btnClearCsFilter")?.addEventListener("click", clearFilters);
     document.getElementById("btnRefreshCsOrders")?.addEventListener("click", loadOrders);
+
+    getTbody()?.addEventListener("click", (e) => {
+      const viewBtn = e.target.closest('[data-action="view-cs-order"]');
+      if (!viewBtn) return;
+      openDetailForOrder(viewBtn.getAttribute("data-order-code"));
+    });
 
     document.getElementById("csConfigForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -389,6 +454,7 @@
     document.getElementById("anPriceXu")?.addEventListener("input", updatePackageHints);
 
     document.getElementById("btnTestAutoNhanh")?.addEventListener("click", checkAutoNhanhBalance);
+    document.getElementById("btnQuickCheckCsXu")?.addEventListener("click", checkAutoNhanhBalance);
 
     document.querySelectorAll(".btn-cs-adjust").forEach((btn) => {
       btn.addEventListener("click", () => {

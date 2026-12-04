@@ -5,14 +5,80 @@
 {% block page_title %}Chợ Dịch Vụ Premium{% endblock %}
 
 {% block content %}
+<style>
+  .orders-live-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .orders-live-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  .orders-live-divider {
+    opacity: 0.3;
+  }
+  .btn-delivery-tpl {
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: transform 0.14s ease, filter 0.14s ease;
+  }
+  .btn-delivery-tpl:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.1);
+  }
+  .admin-service-block {
+    transition: box-shadow 0.2s ease, transform 0.18s ease;
+  }
+  .admin-service-block:hover {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  }
+</style>
+
 <section class="admin-panel active" id="panel-premium" data-screen-label="admin-premium">
+  <!-- Quick Section Subnav -->
+  <div class="workspace-subnav">
+    <div class="workspace-subnav-links">
+      <a href="#sec-pr-orders" class="workspace-jump-pill">
+        <i class="fa-solid fa-crown text-gold"></i> Đơn Hàng Premium
+      </a>
+      <a href="#sec-pr-catalog" class="workspace-jump-pill">
+        <i class="fa-solid fa-layer-group text-cyan"></i> Quản Lý Chợ &amp; Bảng Giá
+      </a>
+    </div>
+    <div class="inline-action-row">
+      <span class="admin-badge badge-blue" id="prCatalogSummaryPill">
+        <i class="fa-solid fa-boxes-stacked text-gold"></i> Đang tải danh mục...
+      </span>
+    </div>
+  </div>
+
   <!-- Premium Orders Card -->
-  <div class="admin-card">
+  <div class="admin-card" id="sec-pr-orders">
     <div class="card-header flex-between">
-      <h3><i class="fa-solid fa-crown text-gold"></i> Danh Sách Đơn Hàng Chợ Premium</h3>
-      <button type="button" class="btn-admin-secondary" id="btnRefreshPremiumOrders">
-        <i class="fa-solid fa-rotate"></i> Làm Mới
-      </button>
+      <div>
+        <h3><i class="fa-solid fa-crown text-gold"></i> Danh Sách Đơn Hàng Chợ Premium</h3>
+        <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tìm nhanh Mã đơn PR..., Email khách hoặc SĐT Zalo. Bấm <strong>Bàn Giao</strong> để gửi tài khoản/key kích hoạt.</p>
+      </div>
+      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-admin-action" id="btnExportPrCsv" data-export-table="#ordersPremiumTable" data-export-filename="don_premium.csv" title="Xuất danh sách đơn Chợ Premium đang lọc ra CSV">
+          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
+        </button>
+        <button type="button" class="btn-admin-secondary" id="btnRefreshPremiumOrders">
+          <i class="fa-solid fa-rotate"></i> Làm Mới
+        </button>
+      </div>
     </div>
 
     <div class="orders-filter-bar">
@@ -24,10 +90,11 @@
 
       <div class="filter-group filter-search">
         <label for="searchOrdersPremium" class="sr-only">Tìm đơn Chợ Premium</label>
-        <input type="text" id="searchOrdersPremium" class="admin-input" placeholder="Tìm theo Mã đơn (PRxxxx) hoặc SĐT Zalo...">
+        <input type="text" id="searchOrdersPremium" class="admin-input" placeholder="Tìm theo Mã đơn (PRxxxx), Dịch vụ, Email khách hoặc SĐT Zalo... (/)">
       </div>
-      <div class="filter-group">
-        <label for="filterStatusPremium" class="sr-only">Trạng thái đơn hàng</label>
+
+      <div class="filter-group sr-only">
+        <label for="filterStatusPremium">Trạng thái đơn hàng</label>
         <select id="filterStatusPremium" class="admin-select">
           <option value="all">Tất Cả Trạng Thái</option>
           <option value="PENDING">Chờ Thanh Toán</option>
@@ -37,6 +104,28 @@
           <option value="FAILED">Thất Bại / Hủy</option>
         </select>
       </div>
+
+      <div class="status-pills-row" id="premiumStatusPills" data-filter-group="premium-status" role="tablist" aria-label="Lọc trạng thái đơn Premium">
+        <button type="button" class="status-pill active" data-status="all">Tất cả</button>
+        <button type="button" class="status-pill" data-status="PENDING">Chờ TT</button>
+        <button type="button" class="status-pill" data-status="PAID">Đã TT</button>
+        <button type="button" class="status-pill" data-status="PROCESSING">Đang Xử Lý</button>
+        <button type="button" class="status-pill" data-status="COMPLETED">Hoàn Tất</button>
+        <button type="button" class="status-pill" data-status="FAILED">Thất Bại</button>
+      </div>
+    </div>
+
+    <div class="orders-live-summary" id="prFilteredSummaryBar">
+      <div class="orders-live-metrics">
+        <span>Hiển thị: <strong id="prFilteredCount">0</strong> đơn</span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng tiền lọc: <strong class="text-gold" id="prFilteredRevenue">0đ</strong></span>
+        <span class="orders-live-divider">|</span>
+        <span>Đã bàn giao nội dung: <strong class="text-emerald" id="prFilteredDeliveredCount">0</strong> đơn</span>
+      </div>
+      <button type="button" class="btn-sm btn-secondary" id="btnClearPrFilter" style="display:none;">
+        <i class="fa-solid fa-xmark"></i> Xóa bộ lọc
+      </button>
     </div>
 
     <div class="admin-table-responsive table-responsive">
@@ -65,7 +154,7 @@
   </div>
 
   <!-- Premium Catalog & Market Config Card -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="sec-pr-catalog">
     <div class="market-toggle-card flex-between">
       <div>
         <div class="inline-action-row">
@@ -83,12 +172,13 @@
       </div>
     </div>
 
-    <div class="card-header flex-between section-gap-top">
+    <div class="card-header flex-between section-gap-top" style="flex-wrap:wrap;gap:12px;">
       <div>
         <h3><i class="fa-solid fa-layer-group text-gold"></i> Quản Lý Dịch Vụ &amp; Bảng Giá Gói</h3>
         <p class="card-subtitle">Thêm dịch vụ mới (ChatGPT, Canva, CapCut...) và tạo các gói thời hạn tùy ý.</p>
       </div>
-      <div class="quick-adjust-actions">
+      <div class="quick-adjust-actions" style="align-items:center;">
+        <input type="text" id="searchPremiumCatalogInput" class="admin-input" placeholder="Lọc nhanh dịch vụ (VD: youtube, chatgpt...)" style="min-width:240px;">
         <button type="button" class="btn-admin-secondary" id="btnOpenAddServiceModal">
           <i class="fa-solid fa-plus-circle"></i> Thêm Dịch Vụ Mới
         </button>
@@ -118,13 +208,13 @@
     <div class="modal-body admin-form">
       <div class="form-row">
         <div class="form-col">
-          <label for="addSvcId">Mã Dịch Vụ (ID): <span class="text-danger">*</span></label>
-          <input type="text" id="addSvcId" class="admin-input" placeholder="vd: chatgpt, canva, capcut...">
-          <small class="text-muted">Chữ cái thường không dấu, không dấu cách</small>
-        </div>
-        <div class="form-col">
           <label for="addSvcName">Tên Dịch Vụ: <span class="text-danger">*</span></label>
           <input type="text" id="addSvcName" class="admin-input" placeholder="vd: ChatGPT Plus, Canva Pro...">
+        </div>
+        <div class="form-col">
+          <label for="addSvcId">Mã Dịch Vụ (ID): <span class="text-danger">*</span></label>
+          <input type="text" id="addSvcId" class="admin-input" placeholder="vd: chatgpt, canva, capcut...">
+          <small class="text-muted">Chữ cái thường không dấu, tự gợi ý theo tên</small>
         </div>
       </div>
 
@@ -268,12 +358,14 @@
         </div>
       </div>
 
-      <div class="flex-between">
+      <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
         <label for="delivModalContent">Nội Dung Bàn Giao / Tài Khoản / Key:</label>
         <div class="quick-adjust-actions">
-          <button type="button" class="admin-badge badge-red btn-delivery-tpl" data-tpl="yt">Mẫu YT</button>
-          <button type="button" class="admin-badge badge-green btn-delivery-tpl" data-tpl="sp">Mẫu Spotify</button>
-          <button type="button" class="admin-badge badge-yellow btn-delivery-tpl" data-tpl="nf">Mẫu Netflix</button>
+          <button type="button" class="admin-badge badge-red btn-delivery-tpl" data-tpl="yt" data-delivery-template="yt">Mẫu YT</button>
+          <button type="button" class="admin-badge badge-green btn-delivery-tpl" data-tpl="sp" data-delivery-template="sp">Mẫu Spotify</button>
+          <button type="button" class="admin-badge badge-yellow btn-delivery-tpl" data-tpl="nf" data-delivery-template="nf">Mẫu Netflix</button>
+          <button type="button" class="admin-badge badge-blue btn-delivery-tpl" data-tpl="cgpt" data-delivery-template="cgpt">Mẫu ChatGPT</button>
+          <button type="button" class="admin-badge badge-purple btn-delivery-tpl" data-tpl="canva" data-delivery-template="canva">Mẫu Canva</button>
         </div>
       </div>
 

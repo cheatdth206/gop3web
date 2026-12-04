@@ -9,6 +9,8 @@
 
   let gVipTiers = [];
   let gVipEnabled = true;
+  let gBlacklistItems = [];
+  let gBlacklistTimer = null;
   let gPartnerTopup = {
     autonhanh: { bank_bin: "", account_no: "", account_name: "", transfer_memo: "", topup_amount_vnd: 100000, qr_image_url: "" },
     tangtim: { bank_bin: "", account_no: "", account_name: "", transfer_memo: "", topup_amount_vnd: 100000, qr_image_url: "" },
@@ -43,8 +45,11 @@
       setVal("ghToken", gh.token || "");
 
       if (an.last_balance !== null && an.last_balance !== undefined) {
-        const balEl = document.getElementById("balAutoNhanh") || document.getElementById("settingsMotherBalance");
-        if (balEl) balEl.textContent = `${Number(an.last_balance).toLocaleString("vi-VN")} Xu`;
+        const balText = `${Number(an.last_balance).toLocaleString("vi-VN")} Xu`;
+        ["balAutoNhanh", "settingsMotherBalance"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = balText;
+        });
       }
       const threshEl = document.getElementById("dashMotherMinBalance") || document.getElementById("settingsMotherMinBalance");
       if (threshEl) {
@@ -362,6 +367,12 @@
 
   async function savePartnerTopup() {
     readCurrentTopupFieldsIntoState();
+    const btn = document.getElementById("btnSavePartnerTopup");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
     try {
       const data = await C.adminFetch("/api/admin/partner-topup", {
         method: "POST",
@@ -371,6 +382,11 @@
       C.showToast(data.msg || "Đã lưu cấu hình QR nạp tiền web mẹ!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu cấu hình QR nạp.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -400,34 +416,67 @@
   }
 
   // ---------- 5. Blacklist ----------
+  function renderBlacklistTable() {
+    const tbody = document.getElementById("blacklistTableBody");
+    if (!tbody) return;
+
+    const countBadge = document.getElementById("blacklistCountBadge");
+    if (countBadge) countBadge.textContent = `${gBlacklistItems.length} mục`;
+
+    const q = (document.getElementById("blacklistSearchInput")?.value || "").trim().toLowerCase();
+    const filtered = gBlacklistItems.filter((item) => {
+      if (!q) return true;
+      return [item.type, item.value, item.reason]
+        .map((x) => String(x || "").toLowerCase())
+        .join(" ")
+        .includes(q);
+    });
+
+    if (filtered.length === 0) {
+      C.renderEmptyRow(
+        tbody,
+        5,
+        gBlacklistItems.length === 0
+          ? "Danh sách đen hiện đang trống."
+          : "Không có mục nào trong Blacklist khớp từ khóa."
+      );
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map(
+        (item) => `
+      <tr data-blacklist-id="${C.escapeHtml(item.id)}">
+        <td data-label="Loại"><span class="admin-badge badge-red">${C.escapeHtml(String(item.type || "").toUpperCase())}</span></td>
+        <td data-label="Giá Trị">
+          <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <code>${C.escapeHtml(item.value || "")}</code>
+            <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(item.value || "")}" data-copy-msg="Đã sao chép ${C.escapeHtml(item.value || "")}!" title="Sao chép giá trị">
+              <i class="fa-regular fa-copy"></i>
+            </button>
+          </div>
+        </td>
+        <td data-label="Lý Do">${C.shortLogPreview(item.reason || "-", "Lý do chặn")}</td>
+        <td data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(item.created_at))}</small></td>
+        <td data-label="Thao Tác">
+          <button type="button" class="btn-sm btn-delete" data-action="delete-blacklist" data-blacklist-id="${C.escapeHtml(item.id)}">
+            <i class="fa-solid fa-trash"></i> Gỡ
+          </button>
+        </td>
+      </tr>
+    `
+      )
+      .join("");
+  }
+
   async function loadBlacklist() {
     const tbody = document.getElementById("blacklistTableBody");
     if (!tbody) return;
     C.renderSkeletonRows(tbody, 5, 3);
     try {
       const data = await C.adminFetch("/api/admin/blacklist");
-      const items = Array.isArray(data.blacklist) ? data.blacklist : [];
-      if (items.length === 0) {
-        C.renderEmptyRow(tbody, 5, "Danh sách đen hiện đang trống.");
-        return;
-      }
-      tbody.innerHTML = items
-        .map(
-          (item) => `
-        <tr data-blacklist-id="${C.escapeHtml(item.id)}">
-          <td data-label="Loại"><span class="admin-badge badge-red">${C.escapeHtml(String(item.type || "").toUpperCase())}</span></td>
-          <td data-label="Giá Trị"><code>${C.escapeHtml(item.value || "")}</code></td>
-          <td data-label="Lý Do">${C.shortLogPreview(item.reason || "-", "Lý do chặn")}</td>
-          <td data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(item.created_at))}</small></td>
-          <td data-label="Thao Tác">
-            <button type="button" class="btn-sm btn-delete" data-action="delete-blacklist" data-blacklist-id="${C.escapeHtml(item.id)}">
-              <i class="fa-solid fa-trash"></i> Gỡ
-            </button>
-          </td>
-        </tr>
-      `
-        )
-        .join("");
+      gBlacklistItems = Array.isArray(data.blacklist) ? data.blacklist : [];
+      renderBlacklistTable();
     } catch (err) {
       if (!err.isAuthRedirect) C.renderEmptyRow(tbody, 5, err.message || "Lỗi tải danh sách đen.");
     }
@@ -528,24 +577,82 @@
     }
   }
 
+  function renderMarginGuardResult(data) {
+    const box = document.getElementById("mgRunResult");
+    if (!box) return;
+    box.style.display = "block";
+    const result = (data && (data.result || data.summary || data)) || {};
+    if (result.skipped || result.enabled === false) {
+      box.innerHTML = '<div class="text-dim">Chống lỗ ngược đang tắt. Hãy bật và lưu cấu hình trước khi chạy.</div>';
+      return;
+    }
+
+    const items = [];
+    const resultsMap = result.results && typeof result.results === "object" ? result.results : {};
+    Object.entries(resultsMap).forEach(([svcKey, guard]) => {
+      if (!guard || !guard.triggered) return;
+      items.push({
+        service: guard.service_key || guard.service || svcKey,
+        paused: Boolean(guard.paused || guard.action === "auto_pause"),
+        salePrice: guard.sale_price ?? guard.new_sale_price,
+        reason: guard.reason || "",
+      });
+    });
+
+    if (items.length === 0) {
+      box.innerHTML = '<div class="text-emerald"><i class="fa-solid fa-circle-check"></i> Tất cả gói đều đang ở mức lãi an toàn.</div>';
+      return;
+    }
+
+    box.innerHTML = `
+      <div><strong>Đã xử lý ${items.length} gói chạm ngưỡng lỗ:</strong></div>
+      <ul class="mg-run-result-list">
+        ${items
+          .map(
+            (i) => `<li class="mg-run-result-item">
+              <strong>${C.escapeHtml(i.service)}</strong>
+              <span>
+                ${i.paused ? '<span class="admin-status-pill status-failed">Tạm khóa gói</span>' : `<span class="admin-status-pill status-completed">Nâng giá → ${C.formatVND(i.salePrice || 0)}</span>`}
+                ${i.reason ? `<small class="text-dim"> (${C.escapeHtml(i.reason)})</small>` : ""}
+              </span>
+            </li>`
+          )
+          .join("")}
+      </ul>
+    `;
+  }
+
   async function runMarginGuard() {
+    const btn = document.getElementById("btnRunMarginGuard");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
+    }
     try {
       const data = await C.adminFetch("/api/admin/margin-guard/run", {
         method: "POST",
         body: JSON.stringify({}),
       });
-      const box = document.getElementById("mgRunResult");
-      if (box) {
-        box.style.display = "block";
-        box.textContent = data.msg || JSON.stringify(data.result || data);
-      }
+      renderMarginGuardResult(data);
       C.showToast(data.msg || "Đã chạy kiểm tra Chống lỗ ngược!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi chạy Chống lỗ ngược.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
   async function refreshMotherBalance() {
+    const btn = document.getElementById("btnRefreshMotherBalance");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
+    }
     const threshEl = document.getElementById("dashMotherMinBalance") || document.getElementById("settingsMotherMinBalance");
     const threshold = threshEl ? Number(threshEl.value) : undefined;
     try {
@@ -553,9 +660,12 @@
         method: "POST",
         body: JSON.stringify(Number.isFinite(threshold) ? { min_mother_balance: threshold } : {}),
       });
-      const balEl = document.getElementById("balAutoNhanh") || document.getElementById("settingsMotherBalance");
-      if (balEl && data.balance !== null && data.balance !== undefined) {
-        balEl.textContent = `${Number(data.balance).toLocaleString("vi-VN")} Xu`;
+      if (data.balance !== null && data.balance !== undefined) {
+        const balText = `${Number(data.balance).toLocaleString("vi-VN")} Xu`;
+        ["balAutoNhanh", "settingsMotherBalance"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = balText;
+        });
       }
       C.showToast(
         data.low_balance
@@ -565,6 +675,11 @@
       );
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi kiểm tra số dư Web Mẹ.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -596,11 +711,22 @@
   }
 
   async function testTelegram() {
+    const btn = document.getElementById("btnTestTg");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang gửi...';
+    }
     try {
       const data = await C.adminFetch("/api/admin/config/telegram/test", { method: "POST" });
       C.showToast(data.msg || "Đã gửi tin nhắn test Telegram!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi gửi test Telegram.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -609,6 +735,12 @@
     if (!pwd) {
       C.showToast("Vui lòng nhập mật khẩu mới!", "error");
       return;
+    }
+    const btn = document.getElementById("btnSaveAdminPassword");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
     }
     try {
       const data = await C.adminFetch("/api/admin/config/password", {
@@ -619,6 +751,11 @@
       C.showToast(data.msg || "Đã cập nhật mật khẩu Admin!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi đổi mật khẩu Admin.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -647,6 +784,14 @@
     }
   }
 
+  function updatePopupCharCount() {
+    const contentEl = document.getElementById("popupContentInput") || document.getElementById("popup-content");
+    const countEl = document.getElementById("popupCharCount");
+    if (countEl && contentEl) {
+      countEl.textContent = `${contentEl.value.length.toLocaleString("vi-VN")} ký tự`;
+    }
+  }
+
   async function loadAnnouncement() {
     try {
       const res = await C.adminFetch("/api/admin/announcement");
@@ -665,10 +810,16 @@
         badge.textContent = isEnabled ? "ĐANG BẬT" : "ĐÃ TẮT";
         badge.className = `badge-status ${isEnabled ? "badge-green" : "badge-red"}`;
       }
+      const updatedEl = document.getElementById("popupLastUpdated");
+      const updatedTs = ann.updated_at || ann.last_updated || ann.updated_time;
+      if (updatedEl && updatedTs) {
+        updatedEl.textContent = C.formatTimeVN(updatedTs);
+      }
       const pTitle = document.getElementById("panelLivePreviewTitle");
       const pContent = document.getElementById("panelLivePreviewContent");
       if (pTitle) pTitle.textContent = ann.title || "THÔNG BÁO TỪ HỆ THỐNG";
       if (pContent) pContent.textContent = ann.content || "Chưa có nội dung thông báo.";
+      updatePopupCharCount();
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải Popup Thông Báo.", "error");
     }
@@ -713,6 +864,38 @@
     }
   }
 
+  function initScrollSpy() {
+    const nav = document.getElementById("settingsQuickNav");
+    if (!nav || !("IntersectionObserver" in window)) return;
+    const pills = Array.from(nav.querySelectorAll(".settings-quick-pill"));
+    const sectionMap = new Map();
+
+    pills.forEach((pill) => {
+      const href = pill.getAttribute("href") || "";
+      if (!href.startsWith("#")) return;
+      const target = document.getElementById(href.slice(1));
+      if (target) sectionMap.set(target, pill);
+
+      pill.addEventListener("click", () => {
+        pills.forEach((p) => p.classList.toggle("is-active", p === pill));
+      });
+    });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.find((en) => en.isIntersecting);
+        if (!visible) return;
+        const activePill = sectionMap.get(visible.target);
+        if (activePill) {
+          pills.forEach((p) => p.classList.toggle("is-active", p === activePill));
+        }
+      },
+      { rootMargin: "-18% 0px -68% 0px", threshold: 0.05 }
+    );
+
+    sectionMap.forEach((_, secEl) => observer.observe(secEl));
+  }
+
   function reloadAll() {
     return Promise.all([
       loadConfig(),
@@ -726,6 +909,8 @@
   }
 
   function init() {
+    initScrollSpy();
+
     document.querySelectorAll(".btn-toggle-pw").forEach((btn) => {
       btn.addEventListener("click", () => {
         const inp = document.getElementById(btn.dataset.target);
@@ -734,6 +919,26 @@
         inp.type = isPw ? "text" : "password";
         const icon = btn.querySelector("i");
         if (icon) icon.className = isPw ? "fa-regular fa-eye-slash" : "fa-regular fa-eye";
+      });
+    });
+
+    document.getElementById("btnCopySettingsBankAcc")?.addEventListener("click", () => {
+      const val = (document.getElementById("accountNumber")?.value || "").trim();
+      if (val) C.copyText(val, `Đã sao chép STK ${val}!`);
+    });
+
+    document.getElementById("btnCopyTgChatId")?.addEventListener("click", () => {
+      const val = (document.getElementById("tgChatId")?.value || "").trim();
+      if (val) C.copyText(val, `Đã sao chép Telegram Chat ID ${val}!`);
+    });
+
+    document.querySelectorAll(".btn-bin-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const binInp = document.getElementById("topupBankBin");
+        if (binInp && chip.dataset.bin) {
+          binInp.value = chip.dataset.bin;
+          binInp.focus();
+        }
       });
     });
 
@@ -814,6 +1019,7 @@
       const pc = document.getElementById("panelLivePreviewContent");
       if (pt) pt.textContent = tVal;
       if (pc) pc.textContent = cVal;
+      updatePopupCharCount();
     };
     document.getElementById("popupTitleInput")?.addEventListener("input", syncLivePopupPreview);
     document.getElementById("popupContentInput")?.addEventListener("input", syncLivePopupPreview);
@@ -831,6 +1037,10 @@
     document.getElementById("blacklistForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
       addBlacklist();
+    });
+    document.getElementById("blacklistSearchInput")?.addEventListener("input", () => {
+      clearTimeout(gBlacklistTimer);
+      gBlacklistTimer = setTimeout(renderBlacklistTable, 160);
     });
     document.getElementById("blacklistTableBody")?.addEventListener("click", (e) => {
       const btn = e.target.closest('[data-action="delete-blacklist"]');

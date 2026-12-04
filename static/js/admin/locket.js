@@ -26,6 +26,58 @@
     return parts.join(" | ");
   }
 
+  function updatePriceHints() {
+    const pNo = Number(document.getElementById("locketPriceNoDns")?.value || 0);
+    const pWith = Number(document.getElementById("locketPriceWithDns")?.value || 0);
+    const hNo = document.getElementById("lkHintNoDns");
+    const hWith = document.getElementById("lkHintWithDns");
+    if (hNo) hNo.textContent = `Hiển thị khách: ${C.formatVND(pNo)}`;
+    if (hWith) {
+      const diff = pWith - pNo;
+      hWith.textContent =
+        diff > 0
+          ? `Hiển thị khách: ${C.formatVND(pWith)} (Chênh +${C.formatVND(diff)} so với gói cơ bản)`
+          : `Hiển thị khách: ${C.formatVND(pWith)}`;
+    }
+  }
+
+  function updateFilteredSummary(filtered, statusVal, q) {
+    const countEl = document.getElementById("lkFilteredCount");
+    const revEl = document.getElementById("lkFilteredRevenue");
+    const dnsEl = document.getElementById("lkFilteredDnsCount");
+    const clearBtn = document.getElementById("btnClearLkFilter");
+
+    let sumRev = 0;
+    let dnsCount = 0;
+    filtered.forEach((o) => {
+      sumRev += Number(o.amount || 0);
+      const pkgStr = `${o.package_id || ""} ${o.package_name || ""}`.toLowerCase();
+      if (pkgStr.includes("with_dns") || pkgStr.includes("vĩnh viễn") || pkgStr.includes("giữ gold")) {
+        dnsCount += 1;
+      }
+    });
+
+    if (countEl) countEl.textContent = filtered.length.toLocaleString("vi-VN");
+    if (revEl) revEl.textContent = C.formatVND(sumRev);
+    if (dnsEl) dnsEl.textContent = dnsCount.toLocaleString("vi-VN");
+    if (clearBtn) {
+      clearBtn.style.display = statusVal !== "ALL" || Boolean(q) ? "inline-flex" : "none";
+    }
+  }
+
+  function openDetailForOrder(orderCode) {
+    const order = gOrders.find(
+      (x) => String(x.order_id || "").toUpperCase() === String(orderCode || "").toUpperCase()
+    );
+    if (!order) return;
+    const rawLog = buildOrderLogText(order);
+    if (typeof C.openOrderDetailModal === "function") {
+      C.openOrderDetailModal(order, rawLog);
+    } else if (typeof C.openLogModal === "function") {
+      C.openLogModal(`Chi tiết đơn #${order.order_id}`, rawLog || JSON.stringify(order, null, 2));
+    }
+  }
+
   function renderOrders() {
     const tbody = getTbody();
     if (!tbody) return;
@@ -38,11 +90,21 @@
       const st = String(o.status || "PENDING").toUpperCase();
       if (statusVal !== "ALL" && st !== statusVal) return false;
       if (!q) return true;
-      const hay = [o.order_id, o.username, o.display_name, o.uid, o.zalo, o.package_name]
+      const hay = [
+        o.order_id,
+        o.username,
+        o.claimed_target,
+        o.display_name,
+        o.uid,
+        o.zalo,
+        o.package_name,
+      ]
         .map((x) => String(x || "").toLowerCase())
         .join(" ");
       return hay.includes(q);
     });
+
+    updateFilteredSummary(filtered, statusVal, q);
 
     if (filtered.length === 0) {
       C.renderEmptyRow(tbody, 10, "Không có đơn Locket Gold nào khớp bộ lọc.");
@@ -63,38 +125,63 @@
         const oid = String(o.order_id || "");
         const st = String(o.status || "PENDING").toUpperCase();
         const user = String(o.claimed_target || o.username || o.target || "");
+        const uidStr = String(o.uid || "");
         const avatar = o.profile_picture_url || DEFAULT_AVATAR;
         const rawLog = buildOrderLogText(o);
         const giftMetaHtml = C.renderGiftMetaHtml(o);
         const isPendingGiftTarget = user.toUpperCase() === "GIFT_PENDING";
 
+        const uidQuickHtml = uidStr
+          ? `
+            <div style="display:inline-flex;align-items:center;gap:5px;margin-bottom:3px;">
+              <code class="font-mono" style="font-size:0.75rem;">${C.escapeHtml(uidStr)}</code>
+              <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(uidStr)}" data-copy-msg="Đã sao chép UID ${C.escapeHtml(uidStr)}!" title="Sao chép UID Locket">
+                <i class="fa-regular fa-copy"></i>
+              </button>
+            </div>
+          `
+          : "";
+
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
+            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid)}</td>
             <td class="col-target" data-label="Khách Hàng">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <img src="${C.escapeHtml(avatar)}" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:1.5px solid #ec4899;">
+              <div class="lk-user-cell">
+                <img src="${C.escapeHtml(avatar)}" alt="" class="lk-avatar-img" loading="lazy">
                 <div>
-                  <strong style="color:#f472b6;">${isPendingGiftTarget ? C.escapeHtml(user) : `@${C.escapeHtml(user || "N/A")}`}</strong>
+                  <div style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                    <strong style="color:#f472b6;">${isPendingGiftTarget ? C.escapeHtml(user) : `@${C.escapeHtml(user || "N/A")}`}</strong>
+                    ${
+                      user && !isPendingGiftTarget
+                        ? `<button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(user)}" data-copy-msg="Đã sao chép username @${C.escapeHtml(user)}!" title="Sao chép Username"><i class="fa-regular fa-copy"></i></button>`
+                        : ""
+                    }
+                  </div>
                   ${o.display_name ? `<br><small class="text-dim">${C.escapeHtml(o.display_name)}</small>` : ""}
                 </div>
               </div>
               ${giftMetaHtml}
             </td>
             <td data-label="Gói Đơn"><strong>${C.escapeHtml(o.package_name || "Locket Gold")}</strong></td>
-            <td data-label="Log / UID">${C.shortLogPreview(rawLog, `Log Locket #${oid}`)}</td>
-            <td class="col-nowrap" data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
+            <td data-label="Log / UID">
+              ${uidQuickHtml}
+              <div>${C.shortLogPreview(rawLog, `Log Locket #${oid}`)}</div>
+            </td>
+            <td class="col-nowrap" data-label="Số Zalo">${C.zaloCellHtml(o.zalo)}</td>
             <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
             <td class="col-nowrap action-buttons-cell" data-label="Thao Tác">
               <div class="action-buttons-cell">
+                <button type="button" class="btn-sm btn-secondary" data-action="view-lk-order" data-order-code="${C.escapeHtml(oid)}" title="Xem chi tiết đơn"><i class="fa-regular fa-eye"></i></button>
                 ${
                   canApprove.has(st)
-                    ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-check"></i> Duyệt</button>`
+                    ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${C.escapeHtml(oid)}" title="Duyệt & Kích hoạt Gold"><i class="fa-solid fa-check"></i> Duyệt</button>`
                     : ""
                 }
+                <button type="button" class="btn-sm btn-edit" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(user)}" data-target-type="username" title="Sửa Username Locket"><i class="fa-solid fa-pen"></i> Sửa</button>
+                <button type="button" class="btn-sm btn-push" data-action="push-order" data-order-code="${C.escapeHtml(oid)}" title="Chạy kích hoạt lại Locket Gold"><i class="fa-solid fa-bolt"></i> Cấp lại</button>
                 <button type="button" class="btn-sm btn-complete" data-action="complete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-circle-check"></i> Xong</button>
                 <button type="button" class="btn-sm btn-delete" data-action="delete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-trash"></i> Xóa</button>
               </div>
@@ -113,6 +200,7 @@
       const data = await C.adminFetch(`/api/admin/orders?service=locket&order_type=${encodeURIComponent(gOrderType)}&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       C.updateOrderTypeCounts("#lkOrderTypeTabs", data.counts);
+      C.updateStatusPillCounts("#lkStatusPills", gOrders);
       renderOrders();
       C.refreshSidebarCounts && C.refreshSidebarCounts();
     } catch (err) {
@@ -140,6 +228,7 @@
         method: "POST",
         body: JSON.stringify({ package_id: "with_dns", price: pWith }),
       });
+      updatePriceHints();
       C.showToast(res2.msg || "Đã lưu bảng giá Locket Gold!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu bảng giá Locket.", "error");
@@ -220,6 +309,7 @@
       const pWith = document.getElementById("locketPriceWithDns");
       if (pNo && prices.no_dns?.price !== undefined) pNo.value = prices.no_dns.price;
       if (pWith && prices.with_dns?.price !== undefined) pWith.value = prices.with_dns.price;
+      updatePriceHints();
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải cấu hình Locket.", "error");
     }
@@ -255,7 +345,36 @@
     }
   }
 
+  function clearFilters() {
+    const searchEl = document.getElementById("searchLkInput");
+    const statusSel = document.getElementById("filterLkStatus");
+    if (searchEl) searchEl.value = "";
+    if (statusSel) statusSel.value = "all";
+    document.querySelectorAll("#lkStatusPills .status-pill").forEach((pill) => {
+      const st = String(pill.getAttribute("data-status") || "").toLowerCase();
+      pill.classList.toggle("active", st === "all");
+    });
+    renderOrders();
+  }
+
+  function initPasswordToggles() {
+    document.querySelectorAll("#panel-locket .btn-toggle-pw").forEach((btn) => {
+      if (btn.dataset.bound === "1") return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById(btn.dataset.target);
+        if (!inp) return;
+        const isPw = inp.type === "password";
+        inp.type = isPw ? "text" : "password";
+        const icon = btn.querySelector("i");
+        if (icon) icon.className = isPw ? "fa-regular fa-eye-slash" : "fa-regular fa-eye";
+      });
+    });
+  }
+
   function init() {
+    initPasswordToggles();
+
     C.bindStatusFilterSync({
       selectEl: "filterLkStatus",
       pillContainer: document.querySelector('[data-filter-group="lk-status"]') || document.getElementById("lkStatusPills"),
@@ -266,9 +385,20 @@
     if (searchInp) {
       searchInp.addEventListener("input", () => {
         clearTimeout(gSearchTimer);
-        gSearchTimer = setTimeout(renderOrders, 200);
+        gSearchTimer = setTimeout(renderOrders, 180);
       });
     }
+
+    document.getElementById("btnClearLkFilter")?.addEventListener("click", clearFilters);
+
+    getTbody()?.addEventListener("click", (e) => {
+      const viewBtn = e.target.closest('[data-action="view-lk-order"]');
+      if (!viewBtn) return;
+      openDetailForOrder(viewBtn.getAttribute("data-order-code"));
+    });
+
+    document.getElementById("locketPriceNoDns")?.addEventListener("input", updatePriceHints);
+    document.getElementById("locketPriceWithDns")?.addEventListener("input", updatePriceHints);
 
     document.getElementById("btnRefreshLkOrders")?.addEventListener("click", loadOrders);
     document.getElementById("btnSaveLocketPrices")?.addEventListener("click", saveLocketPrices);

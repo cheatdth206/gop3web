@@ -5,11 +5,86 @@
 {% block page_title %}Quản Lý Đơn Locket Gold{% endblock %}
 
 {% block content %}
+<style>
+  .orders-live-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .orders-live-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  .orders-live-divider {
+    opacity: 0.3;
+  }
+  .lk-user-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .lk-avatar-img {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1.5px solid #ec4899;
+    box-shadow: 0 2px 8px rgba(236, 72, 153, 0.25);
+    flex-shrink: 0;
+  }
+  .lk-price-hint {
+    display: block;
+    margin-top: 5px;
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+
 <section class="admin-panel active" id="panel-locket" data-screen-label="admin-locket">
+  <!-- Quick Section Subnav -->
+  <div class="workspace-subnav">
+    <div class="workspace-subnav-links">
+      <a href="#sec-lk-orders" class="workspace-jump-pill">
+        <i class="fa-solid fa-heart text-pink"></i> Đơn Hàng Locket
+      </a>
+      <a href="#sec-lk-pricing" class="workspace-jump-pill">
+        <i class="fa-solid fa-tags text-gold"></i> Bảng Giá Gói
+      </a>
+      <a href="#sec-lk-module" class="workspace-jump-pill">
+        <i class="fa-solid fa-shield-halved text-cyan"></i> Shadowrocket Module
+      </a>
+      <a href="#sec-lk-token" class="workspace-jump-pill">
+        <i class="fa-solid fa-key text-emerald"></i> Token Tra Cứu UID
+      </a>
+    </div>
+  </div>
+
   <!-- Locket Orders Card -->
-  <div class="admin-card">
-    <div class="card-header">
-      <h3 class="text-pink"><i class="fa-solid fa-heart"></i> Quản Lý Đơn Nâng Cấp Locket Gold iOS</h3>
+  <div class="admin-card" id="sec-lk-orders">
+    <div class="card-header flex-between">
+      <div>
+        <h3 class="text-pink"><i class="fa-solid fa-heart"></i> Quản Lý Đơn Nâng Cấp Locket Gold iOS</h3>
+        <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tìm nhanh mã đơn LK..., Username Locket, UID hoặc SĐT Zalo. Bấm trực tiếp vào Mã đơn / Username / Số Zalo để sao chép.</p>
+      </div>
+      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-admin-action" id="btnExportLkCsv" data-export-table="#lkOrdersTable" data-export-filename="don_locket_gold.csv" title="Xuất danh sách đơn Locket đang lọc ra CSV">
+          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
+        </button>
+        <button type="button" class="btn-admin-action" id="btnRefreshLkOrders">
+          <i class="fa-solid fa-rotate"></i> Tải Lại
+        </button>
+      </div>
     </div>
 
     <div class="orders-filter-bar">
@@ -19,7 +94,12 @@
         <button type="button" class="order-type-tab" data-order-type="all" role="tab" aria-selected="false">Tất cả <span class="tab-count">0</span></button>
       </div>
 
-      <div class="filter-group">
+      <div class="filter-group filter-search">
+        <label for="searchLkInput" class="sr-only">Tìm kiếm đơn Locket Gold</label>
+        <input type="text" id="searchLkInput" class="admin-input" placeholder="Tìm mã đơn LK..., Username Locket, UID, SĐT Zalo... (/)">
+      </div>
+
+      <div class="filter-group sr-only">
         <label for="filterLkStatus">Trạng Thái:</label>
         <select id="filterLkStatus" class="admin-select">
           <option value="all">Tất Cả Trạng Thái</option>
@@ -31,16 +111,27 @@
         </select>
       </div>
 
-      <div class="filter-group filter-search">
-        <label for="searchLkInput">Tìm Kiếm:</label>
-        <input type="text" id="searchLkInput" class="admin-input" placeholder="Tìm mã đơn LK..., Username Locket, UID, SĐT Zalo...">
+      <div class="status-pills-row" id="lkStatusPills" data-filter-group="lk-status" role="tablist" aria-label="Lọc trạng thái đơn Locket Gold">
+        <button type="button" class="status-pill active" data-status="all">Tất cả</button>
+        <button type="button" class="status-pill" data-status="PENDING">Chờ TT</button>
+        <button type="button" class="status-pill" data-status="PAID">Đã TT</button>
+        <button type="button" class="status-pill" data-status="PROCESSING">Đang Xử Lý</button>
+        <button type="button" class="status-pill" data-status="COMPLETED">Đã Có Gold</button>
+        <button type="button" class="status-pill" data-status="FAILED">Thất Bại</button>
       </div>
+    </div>
 
-      <div class="filter-actions">
-        <button type="button" class="btn-admin-action" id="btnRefreshLkOrders">
-          <i class="fa-solid fa-rotate"></i> Tải Lại
-        </button>
+    <div class="orders-live-summary" id="lkFilteredSummaryBar">
+      <div class="orders-live-metrics">
+        <span>Hiển thị: <strong id="lkFilteredCount">0</strong> đơn</span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng tiền lọc: <strong class="text-gold" id="lkFilteredRevenue">0đ</strong></span>
+        <span class="orders-live-divider">|</span>
+        <span>Gói Giữ Gold DNS: <strong class="text-pink" id="lkFilteredDnsCount">0</strong> đơn</span>
       </div>
+      <button type="button" class="btn-sm btn-secondary" id="btnClearLkFilter" style="display:none;">
+        <i class="fa-solid fa-xmark"></i> Xóa bộ lọc
+      </button>
     </div>
 
     <div class="admin-table-responsive table-responsive">
@@ -51,7 +142,7 @@
             <th class="col-nowrap" data-label="Mã Đơn">Mã Đơn</th>
             <th class="col-target" data-label="Tài Khoản Locket">Tài Khoản Locket</th>
             <th data-label="Gói Kích Hoạt">Gói Kích Hoạt</th>
-            <th data-label="UID Locket">UID Locket</th>
+            <th data-label="UID Locket">UID / Log Kích Hoạt</th>
             <th class="col-nowrap" data-label="Số Zalo">Số Zalo</th>
             <th class="col-nowrap" data-label="Số Tiền">Số Tiền</th>
             <th class="col-nowrap" data-label="Trạng Thái">Trạng Thái</th>
@@ -71,7 +162,7 @@
   </div>
 
   <!-- Locket Pricing -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="sec-lk-pricing">
     <div class="card-header">
       <h3><i class="fa-solid fa-tags text-gold"></i> Bảng Giá Gói Nâng Cấp Locket Gold</h3>
     </div>
@@ -79,11 +170,13 @@
       <div class="form-row">
         <div class="form-col">
           <label for="locketPriceNoDns">Gói Tiết Kiệm (Không Giữ Gold) - Giá (VND):</label>
-          <input type="number" id="locketPriceNoDns" class="admin-input" value="10000" step="1000">
+          <input type="number" id="locketPriceNoDns" class="admin-input" value="10000" min="0" step="1000">
+          <small class="text-muted lk-price-hint" id="lkHintNoDns">Hiển thị khách: 10.000đ</small>
         </div>
         <div class="form-col">
           <label for="locketPriceWithDns">Gói Khuyên Dùng (Giữ Gold Vĩnh Viễn) - Giá (VND):</label>
-          <input type="number" id="locketPriceWithDns" class="admin-input" value="30000" step="1000">
+          <input type="number" id="locketPriceWithDns" class="admin-input" value="30000" min="0" step="1000">
+          <small class="text-muted lk-price-hint" id="lkHintWithDns">Hiển thị khách: 30.000đ</small>
         </div>
       </div>
       <div class="form-actions">
@@ -95,7 +188,7 @@
   </div>
 
   <!-- Shadowrocket Module URL Card -->
-  <div class="admin-card section-gap-top">
+  <div class="admin-card section-gap-top" id="sec-lk-module">
     <div class="card-header flex-between">
       <h3><i class="fa-solid fa-shield-halved text-cyan"></i> Cấu Hình Module Shadowrocket Locket Gold</h3>
       <a href="https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule" target="_blank" rel="noopener" class="admin-badge badge-blue">
@@ -120,7 +213,7 @@
   </div>
 
   <!-- Advanced Technical Config (Collapsible) -->
-  <details class="admin-collapsible section-gap-top">
+  <details class="admin-collapsible section-gap-top" id="sec-lk-token">
     <summary class="admin-collapsible-summary">
       <span><i class="fa-solid fa-sliders text-cyan"></i> Cấu Hình Nâng Cao — Tra Cứu Avatar / UID Locket</span>
       <i class="fa-solid fa-chevron-down admin-collapsible-chevron" aria-hidden="true"></i>
@@ -136,11 +229,14 @@
           <div class="form-row">
             <div class="form-col">
               <label for="locket_login_email">Email Locket:</label>
-              <input type="email" id="locket_login_email" class="admin-input" placeholder="clone@gmail.com">
+              <input type="email" id="locket_login_email" class="admin-input" placeholder="clone@gmail.com" autocomplete="username">
             </div>
             <div class="form-col">
               <label for="locket_login_pwd">Mật khẩu:</label>
-              <input type="password" id="locket_login_pwd" class="admin-input" placeholder="••••••••">
+              <div class="password-toggle-wrap">
+                <input type="password" id="locket_login_pwd" class="admin-input" placeholder="••••••••" autocomplete="current-password">
+                <button type="button" class="btn-toggle-pw" data-target="locket_login_pwd" aria-label="Hiện hoặc ẩn mật khẩu Locket"><i class="fa-regular fa-eye"></i></button>
+              </div>
             </div>
           </div>
           <div class="form-actions">

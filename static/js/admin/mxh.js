@@ -28,13 +28,82 @@
   }
 
   function detectPlatformBadge(o) {
-    const link = String(o.link || "");
+    const link = String(o.claimed_target || o.link || "");
     const pLow = `${o.platform || ""} ${link}`.toLowerCase();
     if (pLow.includes("tiktok")) return '<span class="admin-badge badge-pink"><i class="fa-brands fa-tiktok"></i> TikTok</span>';
     if (pLow.includes("facebook") || pLow.includes("fb.")) return '<span class="admin-badge badge-blue"><i class="fa-brands fa-facebook"></i> Facebook</span>';
     if (pLow.includes("instagram")) return '<span class="admin-badge badge-purple"><i class="fa-brands fa-instagram"></i> Instagram</span>';
     if (pLow.includes("youtube") || pLow.includes("youtu.be")) return '<span class="admin-badge badge-red"><i class="fa-brands fa-youtube"></i> YouTube</span>';
+    if (pLow.includes("telegram") || pLow.includes("t.me")) return '<span class="admin-badge badge-blue"><i class="fa-brands fa-telegram"></i> Telegram</span>';
+    if (pLow.includes("threads")) return '<span class="admin-badge badge-purple"><i class="fa-brands fa-threads"></i> Threads</span>';
+    if (pLow.includes("shopee")) return '<span class="admin-badge badge-yellow"><i class="fa-solid fa-bag-shopping"></i> Shopee</span>';
+    if (pLow.includes("twitter") || pLow.includes("x.com")) return '<span class="admin-badge badge-blue"><i class="fa-brands fa-x-twitter"></i> X / Twitter</span>';
     return '<span class="admin-badge badge-blue"><i class="fa-solid fa-share-nodes"></i> MXH</span>';
+  }
+
+  function updateFilteredOrdersSummary(filtered, platVal, statusVal, q) {
+    const countEl = document.getElementById("mxhFilteredCount");
+    const revEl = document.getElementById("mxhFilteredRevenue");
+    const qtyEl = document.getElementById("mxhFilteredQuantity");
+    const clearBtn = document.getElementById("btnClearMxhFilter");
+
+    let sumRev = 0;
+    let sumQty = 0;
+    filtered.forEach((o) => {
+      sumRev += Number(o.amount || 0);
+      sumQty += Number(o.quantity || o.count || 0);
+    });
+
+    if (countEl) countEl.textContent = filtered.length.toLocaleString("vi-VN");
+    if (revEl) revEl.textContent = C.formatVND(sumRev);
+    if (qtyEl) qtyEl.textContent = sumQty.toLocaleString("vi-VN");
+    if (clearBtn) {
+      const hasFilter = platVal !== "all" || statusVal !== "ALL" || Boolean(q);
+      clearBtn.style.display = hasFilter ? "inline-flex" : "none";
+    }
+  }
+
+  function updateCatalogSummary(filtered) {
+    const fCountEl = document.getElementById("mxhCatalogFilteredCount");
+    const actCountEl = document.getElementById("mxhCatalogActiveCount");
+    const inactCountEl = document.getElementById("mxhCatalogInactiveCount");
+
+    let act = 0;
+    let inact = 0;
+    filtered.forEach((s) => {
+      if (s.active !== false) act += 1;
+      else inact += 1;
+    });
+
+    if (fCountEl) fCountEl.textContent = filtered.length.toLocaleString("vi-VN");
+    if (actCountEl) actCountEl.textContent = act.toLocaleString("vi-VN");
+    if (inactCountEl) inactCountEl.textContent = inact.toLocaleString("vi-VN");
+  }
+
+  function updateMarginLiveHint() {
+    const marginVal = Number(document.getElementById("setTtMargin")?.value || 0);
+    const hintEl = document.getElementById("mxhMarginLiveHint");
+    if (hintEl && Number.isFinite(marginVal) && marginVal >= 0) {
+      const sampleSale = Math.round(10000 * (1 + marginVal / 100));
+      const profit = sampleSale - 10000;
+      hintEl.textContent = `Ví dụ: Gốc 10.000đ → Bán ${C.formatVND(sampleSale)} (Lãi +${C.formatVND(profit)})`;
+    }
+    document.querySelectorAll(".btn-quick-margin").forEach((btn) => {
+      btn.classList.toggle("is-selected", Number(btn.dataset.margin) === marginVal);
+    });
+  }
+
+  function openDetailForOrder(orderCode) {
+    const order = gOrders.find(
+      (x) => String(x.order_id || "").toUpperCase() === String(orderCode || "").toUpperCase()
+    );
+    if (!order) return;
+    const rawLog = buildOrderLogText(order);
+    if (typeof C.openOrderDetailModal === "function") {
+      C.openOrderDetailModal(order, rawLog);
+    } else if (typeof C.openLogModal === "function") {
+      C.openLogModal(`Chi tiết đơn #${order.order_id}`, rawLog || JSON.stringify(order, null, 2));
+    }
   }
 
   function renderOrders() {
@@ -50,15 +119,26 @@
       const st = String(o.status || "PENDING").toUpperCase();
       if (statusVal !== "ALL" && st !== statusVal) return false;
       if (platVal !== "all") {
-        const pLow = `${o.platform || ""} ${o.link || ""}`.toLowerCase();
+        const pLow = `${o.platform || ""} ${o.claimed_target || o.link || ""}`.toLowerCase();
         if (!pLow.includes(platVal)) return false;
       }
       if (!q) return true;
-      const hay = [o.order_id, o.link, o.zalo, o.package_name, o.service_name, o.tangtim_order_id]
+      const hay = [
+        o.order_id,
+        o.link,
+        o.claimed_target,
+        o.zalo,
+        o.package_name,
+        o.service_name,
+        o.tangtim_order_id,
+        o.partner_order_id,
+      ]
         .map((x) => String(x || "").toLowerCase())
         .join(" ");
       return hay.includes(q);
     });
+
+    updateFilteredOrdersSummary(filtered, platVal, statusVal, q);
 
     if (filtered.length === 0) {
       C.renderEmptyRow(tbody, 10, "Không có đơn MXH nào khớp bộ lọc.");
@@ -80,28 +160,50 @@
         const st = String(o.status || "PENDING").toUpperCase();
         const link = String(o.claimed_target || o.link || o.target || "");
         const qty = o.quantity ? Number(o.quantity).toLocaleString("vi-VN") : String(o.count || "-");
+        const ttId = String(o.tangtim_order_id || o.partner_order_id || "");
         const rawLog = buildOrderLogText(o);
         const isPendingGiftTarget = link.toUpperCase() === "GIFT_PENDING";
         const linkHtml = link
-          ? (isPendingGiftTarget
-              ? `<code>${C.escapeHtml(link)}</code>`
-              : `<a href="${C.escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="admin-link-truncate" title="${C.escapeHtml(link)}"><i class="fa-solid fa-arrow-up-right-from-square"></i> ${C.escapeHtml(link)}</a>`)
+          ? isPendingGiftTarget
+            ? `<code>${C.escapeHtml(link)}</code>`
+            : `
+              <div style="display:inline-flex;align-items:center;gap:6px;max-width:100%;">
+                <a href="${C.escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="admin-link-truncate" title="${C.escapeHtml(link)}"><i class="fa-solid fa-arrow-up-right-from-square"></i> ${C.escapeHtml(link)}</a>
+                <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(link)}" data-copy-msg="Đã sao chép link mục tiêu!" title="Sao chép link"><i class="fa-regular fa-copy"></i></button>
+              </div>
+            `
           : '<span class="text-dim">Không có link</span>';
         const giftMetaHtml = C.renderGiftMetaHtml(o);
+        const ttBadgeHtml = ttId
+          ? `
+            <div style="display:inline-flex;align-items:center;gap:5px;margin-bottom:3px;">
+              <code class="text-cyan">#${C.escapeHtml(ttId)}</code>
+              <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(ttId)}" data-copy-msg="Đã sao chép mã TangTim #${C.escapeHtml(ttId)}!" title="Sao chép mã TangTim"><i class="fa-regular fa-copy"></i></button>
+            </div>
+          `
+          : "";
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
-            <td data-label="Dịch Vụ">${detectPlatformBadge(o)}<br><strong>${C.escapeHtml(o.package_name || o.service_name || "Dịch vụ MXH")}</strong></td>
-            <td class="col-target" data-label="Link / Zalo">${linkHtml}<br><small class="text-dim">Zalo: ${C.escapeHtml(o.zalo || "N/A")}</small>${giftMetaHtml}</td>
+            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid)}</td>
+            <td data-label="Dịch Vụ">${detectPlatformBadge(o)}<div style="margin-top:4px;"><strong>${C.escapeHtml(o.package_name || o.service_name || "Dịch vụ MXH")}</strong></div></td>
+            <td class="col-target" data-label="Link / Zalo">
+              ${linkHtml}
+              <div style="margin-top:4px;">${C.zaloCellHtml(o.zalo)}</div>
+              ${giftMetaHtml}
+            </td>
             <td class="col-nowrap" data-label="Số Lượng"><strong class="text-cyan">${C.escapeHtml(qty)}</strong></td>
             <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
-            <td data-label="Log Đối Tác">${C.shortLogPreview(rawLog, `Log MXH #${oid}`)}</td>
+            <td data-label="Log Đối Tác">
+              ${ttBadgeHtml}
+              <div>${C.shortLogPreview(rawLog, `Log MXH #${oid}`)}</div>
+            </td>
             <td class="col-nowrap action-buttons-cell" data-label="Thao Tác">
               <div class="action-buttons-cell">
+                <button type="button" class="btn-sm btn-secondary" data-action="view-mxh-order" data-order-code="${C.escapeHtml(oid)}" title="Xem chi tiết đơn"><i class="fa-regular fa-eye"></i></button>
                 ${
                   canApprove.has(st)
                     ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-check"></i> Duyệt</button>`
@@ -127,6 +229,7 @@
       const data = await C.adminFetch(`/api/admin/orders?service=mxh&order_type=${encodeURIComponent(gOrderType)}&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       C.updateOrderTypeCounts("#mxhOrderTypeTabs", data.counts);
+      C.updateStatusPillCounts("#mxhStatusPills", gOrders);
       renderOrders();
       C.refreshSidebarCounts && C.refreshSidebarCounts();
     } catch (err) {
@@ -158,6 +261,7 @@
       if (marginInp) marginInp.value = margin;
       const badgeMargin = document.getElementById("badgeCurrentMargin");
       if (badgeMargin) badgeMargin.textContent = `Hiện tại: +${margin}%`;
+      updateMarginLiveHint();
 
       const saleEnabledEl = document.getElementById("saleEnabled");
       if (saleEnabledEl) saleEnabledEl.value = String(sale.enabled !== false);
@@ -190,6 +294,7 @@
       });
       const badge = document.getElementById("badgeCurrentMargin");
       if (badge) badge.textContent = `Hiện tại: +${marginVal}%`;
+      updateMarginLiveHint();
       C.showToast(data.msg || `Đã cập nhật tỷ lệ lãi +${marginVal}%!`, "success");
       loadServices();
     } catch (err) {
@@ -204,15 +309,17 @@
 
   async function checkTangTimBalance() {
     const btn = document.getElementById("btnCheckTangTimBal");
+    const subBtn = document.getElementById("btnSubnavCheckTtBal");
     const origHtml = btn ? btn.innerHTML : "";
     if (btn) {
       btn.disabled = true;
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
     }
+    if (subBtn) subBtn.disabled = true;
     try {
       const data = await C.adminFetch("/api/admin/tangtim/balance");
       const balEl = document.getElementById("balTangTim");
-      if (balEl && data.balance_formatted) balEl.textContent = data.balance_formatted;
+      if (balEl) balEl.textContent = data.balance_formatted || `${data.balance_usd ?? 0}$`;
       C.showToast(`Số dư TangTim: ${data.balance_usd ?? 0}$ (~${data.balance_formatted || "0đ"})`, "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể lấy số dư TangTim.", "error");
@@ -221,6 +328,7 @@
         btn.disabled = false;
         btn.innerHTML = origHtml;
       }
+      if (subBtn && subBtn.isConnected) subBtn.disabled = false;
     }
   }
 
@@ -341,6 +449,8 @@
     const tbody = document.getElementById("adminMxhServicesTableBody");
     if (!tbody) return;
     const filtered = getFilteredServices();
+    updateCatalogSummary(filtered);
+
     if (filtered.length === 0) {
       C.renderEmptyRow(tbody, 7, "Không tìm thấy dịch vụ MXH nào khớp bộ lọc.");
       return;
@@ -402,6 +512,7 @@
       });
       const item = gServices.find((x) => String(x.service_id || x.id) === String(serviceId));
       if (item) item.active = makeActive;
+      updateCatalogSummary(getFilteredServices());
       C.showToast(makeActive ? `Đã BẬT gói #${serviceId}` : `Đã TẮT gói #${serviceId}`, "success");
     } catch (err) {
       if (checkboxEl) checkboxEl.checked = !makeActive;
@@ -434,7 +545,38 @@
     }
   }
 
+  function clearOrderFilters() {
+    const platEl = document.getElementById("filterMxhPlatform");
+    const statusEl = document.getElementById("filterMxhStatus");
+    const searchEl = document.getElementById("searchMxhInput");
+    if (platEl) platEl.value = "all";
+    if (statusEl) statusEl.value = "all";
+    if (searchEl) searchEl.value = "";
+    document.querySelectorAll("#mxhStatusPills .status-pill").forEach((pill) => {
+      const st = String(pill.getAttribute("data-status") || "").toLowerCase();
+      pill.classList.toggle("active", st === "all");
+    });
+    renderOrders();
+  }
+
+  function initPasswordToggles() {
+    document.querySelectorAll("#panel-mxh .btn-toggle-pw").forEach((btn) => {
+      if (btn.dataset.bound === "1") return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById(btn.dataset.target);
+        if (!inp) return;
+        const isPw = inp.type === "password";
+        inp.type = isPw ? "text" : "password";
+        const icon = btn.querySelector("i");
+        if (icon) icon.className = isPw ? "fa-regular fa-eye-slash" : "fa-regular fa-eye";
+      });
+    });
+  }
+
   function init() {
+    initPasswordToggles();
+
     C.bindStatusFilterSync({
       selectEl: "filterMxhStatus",
       pillContainer: document.querySelector('[data-filter-group="mxh-status"]') || document.getElementById("mxhStatusPills"),
@@ -444,15 +586,24 @@
     document.getElementById("filterMxhPlatform")?.addEventListener("change", renderOrders);
     document.getElementById("searchMxhInput")?.addEventListener("input", () => {
       clearTimeout(gOrderSearchTimer);
-      gOrderSearchTimer = setTimeout(renderOrders, 200);
+      gOrderSearchTimer = setTimeout(renderOrders, 180);
     });
+    document.getElementById("btnClearMxhFilter")?.addEventListener("click", clearOrderFilters);
     document.getElementById("btnRefreshMxhOrders")?.addEventListener("click", loadOrders);
 
+    getOrdersTbody()?.addEventListener("click", (e) => {
+      const viewBtn = e.target.closest('[data-action="view-mxh-order"]');
+      if (!viewBtn) return;
+      openDetailForOrder(viewBtn.getAttribute("data-order-code"));
+    });
+
+    document.getElementById("setTtMargin")?.addEventListener("input", updateMarginLiveHint);
     document.querySelectorAll(".btn-quick-margin").forEach((btn) => {
       btn.addEventListener("click", () => {
         const inp = document.getElementById("setTtMargin");
         if (inp) {
           inp.value = btn.dataset.margin || "50";
+          updateMarginLiveHint();
           inp.focus();
         }
       });
@@ -460,6 +611,7 @@
 
     document.getElementById("btnSaveMarginPercent")?.addEventListener("click", saveMarginPercent);
     document.getElementById("btnCheckTangTimBal")?.addEventListener("click", checkTangTimBalance);
+    document.getElementById("btnSubnavCheckTtBal")?.addEventListener("click", checkTangTimBalance);
     document.getElementById("btnSyncMaintenance")?.addEventListener("click", syncMaintenance);
     document.getElementById("btnSyncMxhServices")?.addEventListener("click", syncMxhServices);
     document.getElementById("btnSaveMxhConfig")?.addEventListener("click", saveMxhConfig);
@@ -473,7 +625,7 @@
     document.getElementById("adminMxhStatusFilter")?.addEventListener("change", renderServicesTable);
     document.getElementById("adminMxhSearchInput")?.addEventListener("input", () => {
       clearTimeout(gServiceSearchTimer);
-      gServiceSearchTimer = setTimeout(renderServicesTable, 200);
+      gServiceSearchTimer = setTimeout(renderServicesTable, 180);
     });
     document.getElementById("btnAdminBatchEnableAll")?.addEventListener("click", () => batchToggleMxhServices(true));
     document.getElementById("btnAdminBatchDisableAll")?.addEventListener("click", () => batchToggleMxhServices(false));
@@ -484,6 +636,7 @@
       toggleMxhService(cb.dataset.serviceId, cb.checked, cb);
     });
 
+    updateMarginLiveHint();
     window.addEventListener("admin:data-refresh", loadOrders);
     document.querySelectorAll("#mxhOrderTypeTabs .order-type-tab").forEach((el) => {
       const isActive = String(el.dataset.orderType || "").toLowerCase() === gOrderType;

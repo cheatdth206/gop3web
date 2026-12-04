@@ -5,6 +5,118 @@
 {% block page_title %}Bảng Điều Khiển Tổng Quan{% endblock %}
 
 {% block content %}
+<style>
+  .dash-Sync-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    background: rgba(148, 163, 184, 0.1);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-badge-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: rgba(16, 185, 129, 0.14);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.28);
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-badge-inline.is-negative {
+    background: rgba(239, 68, 68, 0.14);
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.28);
+  }
+  .breakdown-box {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+  .breakdown-box:hover {
+    transform: translateY(-2px);
+  }
+  .bd-progress-track {
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16);
+    overflow: hidden;
+    margin-top: 2px;
+  }
+  .bd-progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .bd-fill-gold { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .bd-fill-warn { background: linear-gradient(90deg, #f97316, #fb923c); }
+  .bd-fill-pink { background: linear-gradient(90deg, #ec4899, #f472b6); }
+  .bd-fill-cyan { background: linear-gradient(90deg, #06b6d4, #3b82f6); }
+  .bd-fill-emerald { background: linear-gradient(90deg, #10b981, #34d399); }
+  .bd-submeta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--admin-muted, #94a3b8);
+    font-variant-numeric: tabular-nums;
+  }
+  .unmatched-toolbar-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 0 12px 0;
+  }
+  .unmatched-Counter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background: rgba(245, 158, 11, 0.16);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.32);
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+  .unmatched-Counter-pill.is-clean {
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.28);
+  }
+  .partner-bal-btn {
+    background: transparent;
+    border: 1px dashed rgba(56, 189, 248, 0.35);
+    color: inherit;
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 0.72rem;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .partner-bal-btn:hover {
+    background: rgba(56, 189, 248, 0.12);
+    border-color: rgba(56, 189, 248, 0.65);
+  }
+</style>
+
 <section class="admin-panel active" id="panel-dashboard" data-screen-label="admin-dashboard">
   <!-- Quick Operations Toolbar -->
   <div class="quick-ops-strip">
@@ -15,11 +127,18 @@
       <button type="button" class="btn-admin-action" id="btnDashSyncAllMxh">
         <i class="fa-solid fa-arrows-rotate text-cyan"></i> Đồng Bộ Đơn MXH
       </button>
-      <a href="/api/admin/export-csv" class="btn-admin-action">
-        <i class="fa-solid fa-file-csv text-emerald"></i> Xuất File CSV
+      <a href="/api/admin/export-csv" class="btn-admin-action" title="Tải toàn bộ dữ liệu đơn hàng ra CSV">
+        <i class="fa-solid fa-file-csv text-emerald"></i> Xuất Toàn Bộ CSV
       </a>
+      <button type="button" class="btn-admin-action" id="btnDashReloadAll" title="Làm mới số liệu tổng quan (Phím R)">
+        <i class="fa-solid fa-rotate"></i> Làm Mới Số Liệu
+      </button>
     </div>
     <div class="quick-ops-group">
+      <span class="dash-Sync-meta text-muted" id="dashLastUpdatedWrap" title="Thời điểm đồng bộ dữ liệu gần nhất">
+        <i class="fa-regular fa-clock text-cyan"></i>
+        <span id="dashLastUpdatedText">Đang đồng bộ...</span>
+      </span>
       <a href="/admin/gifts" class="workspace-jump-pill">
         <i class="fa-solid fa-gift text-pink"></i> Đơn Quà Tặng
       </a>
@@ -37,7 +156,10 @@
     <div class="stat-card">
       <div class="stat-icon icon-today"><i class="fa-solid fa-sack-dollar"></i></div>
       <div class="stat-data">
-        <span class="stat-label">Doanh Thu Hôm Nay</span>
+        <div class="flex-between" style="gap: 6px;">
+          <span class="stat-label">Doanh Thu Hôm Nay</span>
+          <span class="kpi-badge-inline" id="statAvgOrderBadge" title="Giá trị đơn trung bình toàn hệ thống">TB: 0đ/đơn</span>
+        </div>
         <strong class="stat-value text-green" id="statTodayRev">0đ</strong>
         <div class="stat-meta-row">
           <span>Tháng: <strong id="statMonthRev">0đ</strong></span>
@@ -49,7 +171,10 @@
     <div class="stat-card">
       <div class="stat-icon icon-revenue"><i class="fa-solid fa-chart-line"></i></div>
       <div class="stat-data">
-        <span class="stat-label">Lãi Ròng Thực Tế</span>
+        <div class="flex-between" style="gap: 6px;">
+          <span class="stat-label">Lãi Ròng Thực Tế</span>
+          <span class="kpi-badge-inline" id="statTodayMarginPct" title="Tỷ suất lợi nhuận ròng hôm nay">Biên lãi: 0%</span>
+        </div>
         <strong class="stat-value text-green" id="statTodayProfit">0đ</strong>
         <div class="stat-meta-row">
           <span id="statMonthProfit">Tháng này: 0đ</span>
@@ -61,7 +186,10 @@
     <div class="stat-card">
       <div class="stat-icon icon-orders"><i class="fa-solid fa-receipt"></i></div>
       <div class="stat-data">
-        <span class="stat-label">Tổng Đơn Hàng</span>
+        <div class="flex-between" style="gap: 6px;">
+          <span class="stat-label">Tổng Đơn Hàng</span>
+          <span class="kpi-badge-inline" id="statMonthMarginPct" title="Tỷ suất lợi nhuận ròng trong tháng">Lãi tháng: 0%</span>
+        </div>
         <strong class="stat-value text-cyan" id="statTotalOrders">0</strong>
         <div class="stat-meta-row">
           <span class="text-warning">Chờ TT: <strong id="statPendingOrders">0</strong></span>
@@ -79,9 +207,14 @@
             <span>AutoNhanh:</span>
             <strong class="text-gold" id="balAutoNhanh">-</strong>
           </div>
-          <div class="partner-mini-item">
+          <div class="partner-mini-item" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
             <span>TangTim:</span>
-            <strong class="text-cyan" id="balTangTim">-</strong>
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <strong class="text-cyan" id="balTangTim">-</strong>
+              <button type="button" class="partner-bal-btn" id="btnQuickCheckTangTim" title="Kiểm tra số dư TangTim ngay">
+                <i class="fa-solid fa-bolt text-cyan"></i> Check
+              </button>
+            </span>
           </div>
         </div>
         <div class="mother-balance-controls">
@@ -99,8 +232,11 @@
   <!-- 5 Service Revenue Breakdown Cards -->
   <div class="admin-card section-gap-top">
     <div class="card-header flex-between">
-      <h3><i class="fa-solid fa-chart-bar text-cyan"></i> Doanh Thu &amp; Đơn Hàng Theo Mảng Dịch Vụ</h3>
-      <small class="text-muted">Bấm vào từng mảng để mở trang xử lý đơn tương ứng</small>
+      <div>
+        <h3><i class="fa-solid fa-chart-bar text-cyan"></i> Doanh Thu &amp; Tỷ Trọng Theo Mảng Dịch Vụ</h3>
+        <p class="card-subtitle">Tỷ trọng doanh thu tính tự động theo thời gian thực. Bấm vào từng mảng để mở nhanh không gian xử lý đơn.</p>
+      </div>
+      <small class="text-muted"><i class="fa-solid fa-arrow-pointer"></i> Chọn mảng để điều hướng</small>
     </div>
     <div class="services-breakdown-grid">
       <a href="/admin/chungsuc" class="breakdown-box" title="Xem đơn hàng & cấu hình Chung Sức">
@@ -109,6 +245,11 @@
           <span class="badge" id="bdCsOrders">0 đơn</span>
         </div>
         <div class="breakdown-amount text-gold" id="bdCsRev">0đ</div>
+        <div class="bd-progress-track"><div class="bd-progress-fill bd-fill-gold" id="bdCsBar"></div></div>
+        <div class="bd-submeta">
+          <span id="bdCsShare">0% tỷ trọng</span>
+          <span id="bdCsAvg">TB: 0đ</span>
+        </div>
       </a>
 
       <a href="/admin/hotlike" class="breakdown-box" title="Xem đơn hàng & cấu hình Tăng Hot">
@@ -117,6 +258,11 @@
           <span class="badge" id="bdHlOrders">0 đơn</span>
         </div>
         <div class="breakdown-amount text-warning" id="bdHlRev">0đ</div>
+        <div class="bd-progress-track"><div class="bd-progress-fill bd-fill-warn" id="bdHlBar"></div></div>
+        <div class="bd-submeta">
+          <span id="bdHlShare">0% tỷ trọng</span>
+          <span id="bdHlAvg">TB: 0đ</span>
+        </div>
       </a>
 
       <a href="/admin/locket" class="breakdown-box" title="Xem đơn hàng & cấu hình Locket Gold">
@@ -125,6 +271,11 @@
           <span class="badge" id="bdLkOrders">0 đơn</span>
         </div>
         <div class="breakdown-amount text-pink" id="bdLkRev">0đ</div>
+        <div class="bd-progress-track"><div class="bd-progress-fill bd-fill-pink" id="bdLkBar"></div></div>
+        <div class="bd-submeta">
+          <span id="bdLkShare">0% tỷ trọng</span>
+          <span id="bdLkAvg">TB: 0đ</span>
+        </div>
       </a>
 
       <a href="/admin/mxh" class="breakdown-box" title="Xem đơn hàng & cấu hình Mạng Xã Hội">
@@ -133,6 +284,11 @@
           <span class="badge" id="bdMxhOrders">0 đơn</span>
         </div>
         <div class="breakdown-amount text-blue" id="bdMxhRev">0đ</div>
+        <div class="bd-progress-track"><div class="bd-progress-fill bd-fill-cyan" id="bdMxhBar"></div></div>
+        <div class="bd-submeta">
+          <span id="bdMxhShare">0% tỷ trọng</span>
+          <span id="bdMxhAvg">TB: 0đ</span>
+        </div>
       </a>
 
       <a href="/admin/premium" class="breakdown-box" title="Xem đơn hàng & cấu hình Chợ Premium">
@@ -141,6 +297,11 @@
           <span class="badge" id="bdPrOrders">0 đơn</span>
         </div>
         <div class="breakdown-amount text-emerald" id="bdPrRev">0đ</div>
+        <div class="bd-progress-track"><div class="bd-progress-fill bd-fill-emerald" id="bdPrBar"></div></div>
+        <div class="bd-submeta">
+          <span id="bdPrShare">0% tỷ trọng</span>
+          <span id="bdPrAvg">TB: 0đ</span>
+        </div>
       </a>
     </div>
   </div>
@@ -149,14 +310,31 @@
   <div class="admin-card section-gap-top">
     <div class="card-header flex-between">
       <div>
-        <h3 class="text-warning"><i class="fa-solid fa-triangle-exclamation"></i> Dòng Tiền Chưa Khớp Lệnh</h3>
-        <p class="card-subtitle">Giao dịch ngân hàng chuyển sai nội dung, thiếu mã đơn hoặc quá hạn 15 phút. Nhập mã đơn và bấm Gán Đơn để kích hoạt trả hàng tự động.</p>
+        <h3 class="text-warning">
+          <i class="fa-solid fa-triangle-exclamation"></i> Dòng Tiền Chưa Khớp Lệnh
+          <span class="unmatched-Counter-pill" id="unmatchedCountBadge">0 chờ gán</span>
+        </h3>
+        <p class="card-subtitle">Giao dịch ngân hàng chuyển sai nội dung, thiếu mã đơn hoặc quá hạn 15 phút. Hệ thống tự động gợi ý mã đơn nếu phát hiện trong nội dung CK.</p>
       </div>
       <div class="inline-action-row">
-        <input type="text" id="unmatchedSearchInput" class="admin-input" placeholder="Lọc mã GD, nội dung, số tiền... (/)" style="min-width: 220px;">
+        <button type="button" class="btn-admin-action" data-export-table="#unmatchedTransTable" data-export-filename="dong_tien_chua_khop.csv" title="Xuất bảng dòng tiền đang lọc ra CSV">
+          <i class="fa-solid fa-file-export text-emerald"></i> Xuất CSV
+        </button>
         <button type="button" class="btn-admin-secondary" id="btnRefreshUnmatchedTrans">
           <i class="fa-solid fa-arrows-rotate"></i> Làm Mới
         </button>
+      </div>
+    </div>
+
+    <div class="unmatched-toolbar-wrap">
+      <div class="status-pills-row" id="unmatchedStatusPills" role="tablist" aria-label="Lọc trạng thái giao dịch">
+        <button type="button" class="status-pill active" data-unmatched-filter="ALL">Tất cả <span class="pill-count" id="unmatchedCountAll">0</span></button>
+        <button type="button" class="status-pill" data-unmatched-filter="UNMATCHED">Chưa gán <span class="pill-count" id="unmatchedCountPending">0</span></button>
+        <button type="button" class="status-pill" data-unmatched-filter="MATCHED">Đã gán <span class="pill-count" id="unmatchedCountMatched">0</span></button>
+      </div>
+      <div style="flex: 1; min-width: 240px; max-width: 360px;">
+        <label for="unmatchedSearchInput" class="sr-only">Tìm giao dịch chưa khớp</label>
+        <input type="text" id="unmatchedSearchInput" class="admin-input" placeholder="Lọc mã GD, nội dung CK, số tiền, mã đơn... (/)">
       </div>
     </div>
 

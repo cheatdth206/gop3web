@@ -53,6 +53,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   initSettingsAdmin();
   initAnnouncementAdmin();
+  initRefundVouchersAdmin();
 
 });
 
@@ -234,6 +235,7 @@ function switchToTab(target) {
     popup: "Quản Lý Popup Thông Báo Khách Hàng",
     "popup-announcement": "Quản Lý Popup Thông Báo Khách Hàng",
     "popup-thong-bao": "Quản Lý Popup Thông Báo Khách Hàng",
+    vouchers: "Quản Lý Mã Hoàn Tiền",
     settings: "Cài Đặt Hệ Thống, Telegram & GitHub"
 
   };
@@ -323,6 +325,8 @@ function switchToTab(target) {
   if (target === "mxh") loadAdminMxhServices();
 
   if (target === "premium") loadPremiumAdmin();
+
+  if (target === "vouchers" && typeof loadRefundVouchers === "function") loadRefundVouchers();
 
 }
 
@@ -6282,16 +6286,73 @@ function applyMarginGuardForm(mg = {}) {
   if (roundStepEl) roundStepEl.value = mg.round_step ?? 500;
 }
 
+function escapeAdminHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+async function parseStrictAdminJson(res) {
+  if (res.status === 401) {
+    window.location.href = "/admin/login";
+    return { unauthorized: true, parseError: false, data: {} };
+  }
+  const rawText = await res.text();
+  if (!rawText) {
+    if (!res.ok) {
+      return {
+        unauthorized: false,
+        parseError: true,
+        data: { ok: false, success: false, error: `Lỗi máy chủ (${res.status}): phản hồi rỗng.` }
+      };
+    }
+    return { unauthorized: false, parseError: false, data: {} };
+  }
+  let data;
+  try {
+    data = JSON.parse(rawText);
+  } catch (err) {
+    return {
+      unauthorized: false,
+      parseError: true,
+      data: {
+        ok: false,
+        success: false,
+        error: `Lỗi máy chủ (${res.status}): phản hồi JSON không hợp lệ (${err.message}).`
+      }
+    };
+  }
+  if (data && data.need_login) {
+    window.location.href = "/admin/login";
+    return { unauthorized: true, parseError: false, data };
+  }
+  if (!data || typeof data !== "object") {
+    return {
+      unauthorized: false,
+      parseError: true,
+      data: { ok: false, success: false, error: `Lỗi máy chủ (${res.status}): dữ liệu JSON không hợp lệ.` }
+    };
+  }
+  return { unauthorized: false, parseError: false, data };
+}
+
 async function loadMarginGuardConfig() {
   try {
-    const res = await fetch("/api/admin/config/margin-guard", {
+    const res = await fetch("/api/admin/margin-guard", {
       method: "GET",
       credentials: "same-origin"
     });
-    const { redirected, parseError, data } = await parseAdminApiResponse(res);
-    if (redirected || parseError || !res.ok || data.ok === false || data.success === false) {
+    const { unauthorized, parseError, data } = await parseStrictAdminJson(res);
+    if (unauthorized) return;
+    if (parseError || !res.ok || data.ok === false || data.success === false) {
       if (gAdminConfig && gAdminConfig.margin_guard) {
         applyMarginGuardForm(gAdminConfig.margin_guard);
+      }
+      if (parseError) {
+        showToast(data.error || "Không thể đọc cấu hình Chống lỗ ngược.", "error");
       }
       return;
     }
@@ -6317,8 +6378,12 @@ async function saveMarginGuardConfig() {
   const actionMode = document.getElementById("mgActionMode")?.value === "auto_pause" ? "auto_pause" : "auto_raise";
   const roundStep = Number(document.getElementById("mgRoundStep")?.value ?? 500);
 
-  if (!Number.isFinite(minMarginPct) || minMarginPct < 0 || !Number.isFinite(roundStep) || roundStep < 1) {
-    showToast("Vui lòng nhập % lãi tối thiểu (>= 0) và bước làm tròn (>= 1) hợp lệ.", "error");
+  if (!Number.isFinite(minMarginPct) || minMarginPct < 0 || minMarginPct > 500) {
+    showToast("Vui lòng nhập % lãi tối thiểu hợp lệ (0 - 500%).", "error");
+    return;
+  }
+  if (!Number.isFinite(roundStep) || roundStep < 100) {
+    showToast("Vui lòng nhập bước làm tròn VND hợp lệ (>= 100).", "error");
     return;
   }
 
@@ -6337,14 +6402,14 @@ async function saveMarginGuardConfig() {
   }
 
   try {
-    const res = await fetch("/api/admin/config/margin-guard", {
+    const res = await fetch("/api/admin/margin-guard", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-    const { redirected, parseError, data } = await parseAdminApiResponse(res);
-    if (redirected) return;
+    const { unauthorized, parseError, data } = await parseStrictAdminJson(res);
+    if (unauthorized) return;
     if (parseError || !res.ok || data.ok === false || data.success === false) {
       showToast((data && (data.error || data.msg)) || "Không thể lưu cấu hình Chống lỗ ngược.", "error");
       return;
@@ -6365,5 +6430,513 @@ async function saveMarginGuardConfig() {
   }
 }
 
+function renderMarginGuardRunResult(data) {
+  const box = document.getElementById("mgRunResult");
+  if (!box) return;
+  box.style.display = "block";
+
+  const result = (data && (data.result || data.summary || data)) || {};
+  if (result.skipped || result.enabled === false) {
+    box.innerHTML = `
+      <div style="color: var(--admin-muted);">
+        <i class="fa-solid fa-circle-pause"></i>
+        <strong>Chống lỗ ngược đang tắt.</strong> Hãy bật tùy chọn và lưu cấu hình trước khi áp dụng.
+      </div>
+    `;
+    return;
+  }
+
+  const triggeredItems = [];
+  const resultsMap = result.results && typeof result.results === "object" ? result.results : {};
+  Object.entries(resultsMap).forEach(([serviceKey, guard]) => {
+    if (!guard || !guard.triggered) return;
+    triggeredItems.push({
+      service: guard.service_key || guard.service || serviceKey,
+      paused: Boolean(guard.paused || guard.action === "auto_pause"),
+      salePrice: guard.sale_price ?? guard.new_sale_price,
+      reason: guard.reason || ""
+    });
+  });
+
+  if (triggeredItems.length === 0 && Array.isArray(result.adjusted)) {
+    result.adjusted.forEach((item) => {
+      triggeredItems.push({
+        service: item.service_key || item.service || item.name || "Gói dịch vụ",
+        paused: false,
+        salePrice: item.sale_price ?? item.new_sale_price,
+        reason: item.reason || ""
+      });
+    });
+  }
+  if (Array.isArray(result.paused)) {
+    result.paused.forEach((item) => {
+      triggeredItems.push({
+        service: item.service_key || item.service || item.name || "Gói dịch vụ",
+        paused: true,
+        salePrice: item.sale_price,
+        reason: item.reason || ""
+      });
+    });
+  }
+
+  const totalChecked = Object.keys(resultsMap).length;
+  const triggeredCount = Number(result.triggered_count ?? triggeredItems.length);
+
+  if (triggeredItems.length === 0 && triggeredCount === 0) {
+    const alertList = Array.isArray(result.alerts) ? result.alerts : [];
+    if (alertList.length > 0) {
+      box.innerHTML = `
+        <div><strong>Đã áp dụng ${alertList.length} điều chỉnh:</strong></div>
+        <ul class="mg-run-result-list">
+          ${alertList.map((a) => `<li class="mg-run-result-item">${escapeAdminHtml(a)}</li>`).join("")}
+        </ul>
+      `;
+      return;
+    }
+    box.innerHTML = `
+      <div style="color: var(--status-completed);">
+        <i class="fa-solid fa-circle-check"></i>
+        <strong>Hoàn tất kiểm tra${totalChecked ? ` (${totalChecked} gói)` : ""}:</strong> Không có gói nào chạm ngưỡng lỗ cần điều chỉnh hoặc tạm khóa.
+      </div>
+    `;
+    return;
+  }
+
+  const rowsHtml = triggeredItems.map((item) => {
+    const badge = item.paused
+      ? '<span class="badge-status badge-red">Tạm khóa gói</span>'
+      : `<span class="badge-status badge-green">Nâng giá → ${Number(item.salePrice || 0).toLocaleString("vi-VN")}đ</span>`;
+    const reasonHtml = item.reason ? `<span class="voucher-sub-note">${escapeAdminHtml(item.reason)}</span>` : "";
+    return `
+      <li class="mg-run-result-item">
+        <div>
+          <strong>${escapeAdminHtml(item.service)}</strong>
+          ${reasonHtml}
+        </div>
+        ${badge}
+      </li>
+    `;
+  }).join("");
+
+  box.innerHTML = `
+    <div>
+      <strong><i class="fa-solid fa-shield-halved text-cyan"></i> Kết quả kiểm tra:</strong>
+      Đã xử lý <strong>${triggeredCount || triggeredItems.length}</strong> gói chạm ngưỡng lỗ${totalChecked ? ` / ${totalChecked} gói` : ""}.
+    </div>
+    <ul class="mg-run-result-list">${rowsHtml}</ul>
+  `;
+}
+
+async function runMarginGuardNow() {
+  const btn = document.getElementById("btnRunMarginGuard");
+  const resultBox = document.getElementById("mgRunResult");
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
+  }
+
+  try {
+    const res = await fetch("/api/admin/margin-guard/run", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    });
+    const { unauthorized, parseError, data } = await parseStrictAdminJson(res);
+    if (unauthorized) return;
+    if (parseError || !res.ok || data.ok === false || data.success === false) {
+      const errMsg = (data && (data.error || data.msg)) || "Không thể chạy kiểm tra Chống lỗ ngược.";
+      if (resultBox) {
+        resultBox.style.display = "block";
+        resultBox.innerHTML = `<div style="color: var(--status-cancelled);"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeAdminHtml(errMsg)}</div>`;
+      }
+      showToast(errMsg, "error");
+      return;
+    }
+
+    renderMarginGuardRunResult(data);
+    const result = data.result || data;
+    const count = Number(result.triggered_count ?? 0);
+    const toastMsg = data.msg || (result.skipped
+      ? "Chống lỗ ngược đang tắt."
+      : (count > 0 ? `Đã điều chỉnh/tạm khóa ${count} gói chạm ngưỡng lỗ.` : "Tất cả gói đều đang ở mức lãi an toàn."));
+    showToast(toastMsg, result.skipped ? "info" : "success");
+
+    if (typeof loadFullConfig === "function" && result.updated) {
+      loadFullConfig();
+    }
+  } catch (e) {
+    const errMsg = "Lỗi kết nối khi chạy Chống lỗ ngược: " + e.message;
+    if (resultBox) {
+      resultBox.style.display = "block";
+      resultBox.innerHTML = `<div style="color: var(--status-cancelled);">${escapeAdminHtml(errMsg)}</div>`;
+    }
+    showToast(errMsg, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml || '<i class="fa-solid fa-bolt"></i> Kiểm tra &amp; Áp dụng ngay';
+    }
+  }
+}
+
 window.loadMarginGuardConfig = loadMarginGuardConfig;
 window.saveMarginGuardConfig = saveMarginGuardConfig;
+window.runMarginGuardNow = runMarginGuardNow;
+
+// ==========================================
+// REFUND VOUCHERS MANAGEMENT
+// ==========================================
+let gRefundVoucherSearchTimer = null;
+
+function formatVoucherCurrency(amount) {
+  return `${Math.round(Number(amount || 0)).toLocaleString("vi-VN")}đ`;
+}
+
+function renderVoucherStatusBadge(status) {
+  const norm = String(status || "").toUpperCase();
+  if (norm === "ACTIVE") {
+    return '<span class="badge-status badge-green">Khả dụng</span>';
+  }
+  if (norm === "USED") {
+    return '<span class="badge-status badge-blue">Đã dùng</span>';
+  }
+  if (norm === "REVOKED") {
+    return '<span class="badge-status badge-red">Đã thu hồi</span>';
+  }
+  return `<span class="badge-status badge-yellow">${escapeAdminHtml(norm || "UNKNOWN")}</span>`;
+}
+
+function updateVoucherSummaryCards(vouchers, stats) {
+  const activeCountEl = document.getElementById("voucherStatActiveCount");
+  const activeAmountEl = document.getElementById("voucherStatActiveAmount");
+  const usedCountEl = document.getElementById("voucherStatUsedCount");
+
+  let activeCount = 0;
+  let activeAmount = 0;
+  let usedCount = 0;
+
+  if (stats && typeof stats === "object" && (stats.active_count !== undefined || stats.active_amount !== undefined || stats.used_count !== undefined)) {
+    activeCount = Number(stats.active_count || 0);
+    activeAmount = Number(stats.active_amount || 0);
+    usedCount = Number(stats.used_count || 0);
+  } else {
+    (vouchers || []).forEach((v) => {
+      const st = String(v.status || "").toUpperCase();
+      if (st === "ACTIVE") {
+        activeCount += 1;
+        activeAmount += Number(v.amount || 0);
+      } else if (st === "USED") {
+        usedCount += 1;
+      }
+    });
+  }
+
+  if (activeCountEl) activeCountEl.textContent = activeCount.toLocaleString("vi-VN");
+  if (activeAmountEl) activeAmountEl.textContent = formatVoucherCurrency(activeAmount);
+  if (usedCountEl) usedCountEl.textContent = usedCount.toLocaleString("vi-VN");
+}
+
+function renderRefundVouchersTable(vouchers) {
+  const tbody = document.getElementById("vouchersTableBody");
+  if (!tbody) return;
+
+  if (!Array.isArray(vouchers) || vouchers.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center">Không có mã hoàn tiền nào phù hợp.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = vouchers.map((v) => {
+    const code = String(v.code || "");
+    const status = String(v.status || "").toUpperCase();
+    const orderCode = String(v.order_id || v.order_code || "");
+    const usedOrderId = String(v.used_order_id || "");
+    const boundTarget = String(v.bound_target || v.target || "");
+    const note = String(v.note || "");
+    const createdAt = String(v.created_at || "");
+    const usedAt = String(v.used_at || "");
+
+    const orderCell = orderCode
+      ? `<strong>${escapeAdminHtml(orderCode)}</strong>${usedOrderId ? `<span class="voucher-sub-note">Đã áp cho: ${escapeAdminHtml(usedOrderId)}</span>` : ""}`
+      : (usedOrderId ? `<span class="voucher-sub-note">Đã áp cho: ${escapeAdminHtml(usedOrderId)}</span>` : '<span style="color: var(--admin-dim);">Tạo thủ công</span>');
+
+    const boundCell = boundTarget
+      ? `<span>${escapeAdminHtml(boundTarget)}</span>${note ? `<span class="voucher-sub-note">${escapeAdminHtml(note)}</span>` : ""}`
+      : `<span style="color: var(--admin-dim);">Không ràng buộc</span>${note ? `<span class="voucher-sub-note">${escapeAdminHtml(note)}</span>` : ""}`;
+
+    const timeCell = `<span>${escapeAdminHtml(createdAt || "-")}</span>${usedAt ? `<span class="voucher-sub-note">Dùng: ${escapeAdminHtml(usedAt)}</span>` : ""}`;
+
+    const actionCell = status === "ACTIVE"
+      ? `<button type="button" class="btn-sm btn-delete" data-action="revoke-voucher" data-code="${escapeAdminHtml(code)}"><i class="fa-solid fa-ban"></i> Thu hồi</button>`
+      : '<span style="color: var(--admin-dim);">—</span>';
+
+    return `
+      <tr>
+        <td>
+          <div class="voucher-code-cell">
+            <span class="voucher-code-pill">${escapeAdminHtml(code)}</span>
+            <button type="button" class="btn-sm btn-push" data-action="copy-voucher" data-code="${escapeAdminHtml(code)}" title="Sao chép mã">
+              <i class="fa-regular fa-copy"></i> Copy
+            </button>
+          </div>
+        </td>
+        <td><strong class="text-emerald">${formatVoucherCurrency(v.amount)}</strong></td>
+        <td>${orderCell}</td>
+        <td>${boundCell}</td>
+        <td>${renderVoucherStatusBadge(status)}</td>
+        <td>${timeCell}</td>
+        <td>${actionCell}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+async function loadRefundVouchers() {
+  const tbody = document.getElementById("vouchersTableBody");
+  const filterStatusEl = document.getElementById("voucherFilterStatus");
+  const searchEl = document.getElementById("voucherSearchInput");
+  const reloadBtn = document.getElementById("btnReloadVouchers");
+
+  const statusVal = (filterStatusEl?.value || "ALL").toUpperCase();
+  const queryVal = (searchEl?.value || "").trim();
+
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách mã hoàn tiền...</td></tr>';
+  }
+  const origBtnHtml = reloadBtn ? reloadBtn.innerHTML : "";
+  if (reloadBtn) {
+    reloadBtn.disabled = true;
+    reloadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải...';
+  }
+
+  try {
+    const params = new URLSearchParams();
+    if (statusVal && statusVal !== "ALL") params.set("status", statusVal);
+    if (queryVal) params.set("q", queryVal);
+    const qs = params.toString();
+    const url = qs ? `/api/admin/refund-vouchers?${qs}` : "/api/admin/refund-vouchers";
+
+    const res = await fetch(url, {
+      method: "GET",
+      credentials: "same-origin"
+    });
+    const { unauthorized, parseError, data } = await parseStrictAdminJson(res);
+    if (unauthorized) return;
+    if (parseError || !res.ok || data.ok === false || data.success === false) {
+      const errMsg = (data && (data.error || data.msg)) || "Không thể tải danh sách mã hoàn tiền.";
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center" style="color: var(--status-cancelled);">${escapeAdminHtml(errMsg)}</td></tr>`;
+      }
+      showToast(errMsg, "error");
+      return;
+    }
+
+    const rawItems = Array.isArray(data.vouchers)
+      ? data.vouchers
+      : (Array.isArray(data.items) ? data.items : (Array.isArray(data.data) ? data.data : (Array.isArray(data) ? data : [])));
+
+    const statsObj = data.stats || data.summary || null;
+    if (statsObj || (statusVal === "ALL" && !queryVal)) {
+      updateVoucherSummaryCards(rawItems, statsObj);
+    }
+
+    const qLower = queryVal.toLowerCase();
+    const filtered = rawItems.filter((item) => {
+      const st = String(item.status || "").toUpperCase();
+      if (statusVal !== "ALL" && st !== statusVal) return false;
+      if (!qLower) return true;
+      const haystack = [
+        item.code,
+        item.order_id,
+        item.order_code,
+        item.used_order_id,
+        item.bound_target,
+        item.target,
+        item.note
+      ].map((x) => String(x || "").toLowerCase()).join(" ");
+      return haystack.includes(qLower);
+    });
+
+    renderRefundVouchersTable(filtered);
+  } catch (e) {
+    const errMsg = "Lỗi kết nối khi tải mã hoàn tiền: " + e.message;
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="7" class="text-center" style="color: var(--status-cancelled);">${escapeAdminHtml(errMsg)}</td></tr>`;
+    }
+    showToast(errMsg, "error");
+  } finally {
+    if (reloadBtn) {
+      reloadBtn.disabled = false;
+      reloadBtn.innerHTML = origBtnHtml || '<i class="fa-solid fa-rotate"></i> Tải lại';
+    }
+  }
+}
+
+async function createRefundVoucher() {
+  const form = document.getElementById("voucherCreateForm");
+  if (form && !form.checkValidity()) {
+    form.reportValidity();
+    return;
+  }
+
+  const amountVal = Number(document.getElementById("voucherAmount")?.value || 0);
+  const codeVal = (document.getElementById("voucherCode")?.value || "").trim().toUpperCase();
+  const orderCodeVal = (document.getElementById("voucherOrderCode")?.value || "").trim().toUpperCase();
+  const boundTargetVal = (document.getElementById("voucherBoundTarget")?.value || "").trim();
+  const noteVal = (document.getElementById("voucherNote")?.value || "").trim();
+
+  if (!Number.isFinite(amountVal) || amountVal < 1000) {
+    showToast("Số tiền hoàn phải từ 1.000đ trở lên.", "error");
+    return;
+  }
+
+  const btn = document.getElementById("btnCreateVoucher");
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tạo mã...';
+  }
+
+  try {
+    const payload = {
+      amount: Math.round(amountVal),
+      code: codeVal,
+      order_id: orderCodeVal,
+      order_code: orderCodeVal,
+      bound_target: boundTargetVal,
+      note: noteVal
+    };
+    const res = await fetch("/api/admin/refund-vouchers", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const { unauthorized, parseError, data } = await parseStrictAdminJson(res);
+    if (unauthorized) return;
+    if (parseError || !res.ok || data.ok === false || data.success === false) {
+      showToast((data && (data.error || data.msg)) || "Không thể tạo mã hoàn tiền.", "error");
+      return;
+    }
+
+    if (form) form.reset();
+    const createdCode = data.voucher?.code || data.code || codeVal;
+    showToast(data.msg || (createdCode ? `Đã tạo mã hoàn tiền ${createdCode}!` : "Đã tạo mã hoàn tiền thành công!"), "success");
+    await loadRefundVouchers();
+  } catch (e) {
+    showToast("Lỗi kết nối khi tạo mã hoàn tiền: " + e.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml || '<i class="fa-solid fa-ticket"></i> Tạo mã';
+    }
+  }
+}
+
+async function revokeRefundVoucher(code, triggerBtn) {
+  const cleanCode = String(code || "").trim();
+  if (!cleanCode) return;
+
+  if (!confirm(`Bạn có chắc muốn thu hồi mã hoàn tiền ${cleanCode}?`)) {
+    return;
+  }
+
+  const btn = triggerBtn || document.querySelector(`#vouchersTableBody [data-action="revoke-voucher"][data-code="${CSS?.escape ? CSS.escape(cleanCode) : cleanCode}"]`);
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+  }
+
+  try {
+    const res = await fetch(`/api/admin/refund-vouchers/${encodeURIComponent(cleanCode)}/revoke`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: cleanCode })
+    });
+    const { unauthorized, parseError, data } = await parseStrictAdminJson(res);
+    if (unauthorized) return;
+    if (parseError || !res.ok || data.ok === false || data.success === false) {
+      showToast((data && (data.error || data.msg)) || `Không thể thu hồi mã ${cleanCode}.`, "error");
+      return;
+    }
+
+    showToast(data.msg || `Đã thu hồi mã hoàn tiền ${cleanCode}.`, "success");
+    await loadRefundVouchers();
+  } catch (e) {
+    showToast("Lỗi kết nối khi thu hồi mã: " + e.message, "error");
+  } finally {
+    if (btn && btn.isConnected) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml || '<i class="fa-solid fa-ban"></i> Thu hồi';
+    }
+  }
+}
+
+function initRefundVouchersAdmin() {
+  const form = document.getElementById("voucherCreateForm");
+  if (form && form.dataset.bound !== "1") {
+    form.dataset.bound = "1";
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      createRefundVoucher();
+    });
+  }
+
+  const filterStatus = document.getElementById("voucherFilterStatus");
+  if (filterStatus && filterStatus.dataset.bound !== "1") {
+    filterStatus.dataset.bound = "1";
+    filterStatus.addEventListener("change", () => {
+      loadRefundVouchers();
+    });
+  }
+
+  const searchInput = document.getElementById("voucherSearchInput");
+  if (searchInput && searchInput.dataset.bound !== "1") {
+    searchInput.dataset.bound = "1";
+    searchInput.addEventListener("input", () => {
+      clearTimeout(gRefundVoucherSearchTimer);
+      gRefundVoucherSearchTimer = setTimeout(() => {
+        loadRefundVouchers();
+      }, 250);
+    });
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        clearTimeout(gRefundVoucherSearchTimer);
+        loadRefundVouchers();
+      }
+    });
+  }
+
+  const reloadBtn = document.getElementById("btnReloadVouchers");
+  if (reloadBtn && reloadBtn.dataset.bound !== "1") {
+    reloadBtn.dataset.bound = "1";
+    reloadBtn.addEventListener("click", () => {
+      loadRefundVouchers();
+    });
+  }
+
+  const tbody = document.getElementById("vouchersTableBody");
+  if (tbody && tbody.dataset.bound !== "1") {
+    tbody.dataset.bound = "1";
+    tbody.addEventListener("click", (e) => {
+      const actionBtn = e.target.closest("[data-action]");
+      if (!actionBtn) return;
+      const action = actionBtn.dataset.action;
+      const code = actionBtn.dataset.code || "";
+      if (!code) return;
+      if (action === "copy-voucher") {
+        copyToClipboard(code, `Đã sao chép mã ${code}`);
+      } else if (action === "revoke-voucher") {
+        revokeRefundVoucher(code, actionBtn);
+      }
+    });
+  }
+}
+
+window.loadRefundVouchers = loadRefundVouchers;
+window.createRefundVoucher = createRefundVoucher;
+window.revokeRefundVoucher = revokeRefundVoucher;

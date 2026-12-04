@@ -1,0 +1,209 @@
+{% extends "admin/base.html" %}
+{% set active_page = "hotlike" %}
+
+{% block title %}Tăng Hot (FollowHot){% endblock %}
+{% block page_title %}Dịch Vụ Tăng Hot (FollowHot){% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-hotlike" data-screen-label="admin-hotlike">
+  <!-- FollowHot Status Card -->
+  <div class="admin-card">
+    <div class="card-header flex-between">
+      <h3><i class="fa-solid fa-signal text-cyan"></i> Trạng Thái Hệ Thống FOLLOWHOT</h3>
+      <button type="button" class="btn-admin-action" id="btnRefreshHotlikeStatus">
+        <i class="fa-solid fa-arrows-rotate"></i> Đồng bộ ngay
+      </button>
+    </div>
+    <div id="hotlikeStatusBanner" class="status-banner" aria-live="polite">
+      <span class="text-muted"><i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra trạng thái FOLLOWHOT &amp; số dư AutoNhanh...</span>
+    </div>
+  </div>
+
+  <!-- Hotlike Orders Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-fire text-gold"></i> Quản Lý Đơn Hàng Tăng Hot</h3>
+    </div>
+
+    <div class="orders-filter-bar">
+      <div class="filter-group">
+        <label for="filterHlStatus">Trạng Thái:</label>
+        <select id="filterHlStatus" class="admin-select">
+          <option value="all">Tất Cả Trạng Thái</option>
+          <option value="PENDING">Chờ Thanh Toán</option>
+          <option value="PAID">Đã Thanh Toán</option>
+          <option value="PROCESSING">Đang Tăng</option>
+          <option value="COMPLETED">Hoàn Thành</option>
+          <option value="FAILED">Thất Bại</option>
+        </select>
+      </div>
+
+      <div class="filter-group filter-search">
+        <label for="searchHlInput">Tìm Kiếm:</label>
+        <input type="text" id="searchHlInput" class="admin-input" placeholder="Tìm mã đơn HL..., UID / Link bài viết, SĐT Zalo...">
+      </div>
+
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-action" id="btnRefreshHlOrders">
+          <i class="fa-solid fa-rotate"></i> Tải Lại
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive">
+      <table class="admin-table" id="hlOrdersTable">
+        <thead>
+          <tr>
+            <th data-label="Mã Đơn">Mã Đơn</th>
+            <th data-label="Loại Hot">Loại Dịch Vụ</th>
+            <th data-label="Link / UID">Link / UID</th>
+            <th data-label="Số Lượng">Số Lượng</th>
+            <th data-label="Số Zalo">Số Zalo</th>
+            <th data-label="Số Tiền">Số Tiền</th>
+            <th data-label="Trạng Thái">Trạng Thái</th>
+            <th data-label="Thời Gian">Thời Gian</th>
+            <th data-label="Hành Động">Hành Động</th>
+          </tr>
+        </thead>
+        <tbody id="hlOrdersTableBody">
+          <tr>
+            <td colspan="9" class="text-center" data-label="Trạng thái">
+              <i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách đơn Tăng Hot...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Hotlike Config Form (preserve every exact ID) -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-fire text-gold"></i> Cấu Hình Dịch Vụ Tăng Hot</h3>
+    </div>
+    <p class="card-subtitle">Nhập giá web mẹ cho mỗi 1.000 like và phần trăm tăng giá để tính giá bán.</p>
+
+    <form id="hotlikeConfigForm" class="admin-form" onsubmit="return false;">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="hotlikeAnUsername">Tài khoản AutoNhanh:</label>
+          <input type="text" id="hotlikeAnUsername" class="admin-input" value="dth206" autocomplete="username" placeholder="Nhập tài khoản AutoNhanh">
+        </div>
+        <div class="form-col">
+          <label for="hotlikeAnPassword">Mật khẩu AutoNhanh:</label>
+          <input type="password" id="hotlikeAnPassword" class="admin-input" autocomplete="new-password" placeholder="••••••••">
+          <small class="text-muted">Dấu chấm chỉ báo mật khẩu đã lưu; để giữ mật khẩu hiện tại, hãy để trống.</small>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="hotlikeAnApiToken">API Token AutoNhanh:</label>
+          <input type="password" id="hotlikeAnApiToken" class="admin-input" autocomplete="off" placeholder="••••••••">
+          <small class="text-muted">Để trống khi lưu nếu muốn giữ nguyên API Token hiện tại.</small>
+        </div>
+        <div class="form-col form-col-end">
+          <button type="button" class="btn-admin-action" id="btnTestHotlikeAutoNhanh">
+            <i class="fa-solid fa-key"></i> Đăng Nhập &amp; Kiểm Tra Số Dư Xu
+          </button>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col hotlike-tier-box">
+          <h4>Hot lửa (không phải like khoảnh khắc)</h4>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="hotLikeFireEnabled"> Hiển thị dịch vụ
+          </label>
+          <label for="hotLikeFireMinimum">Số like tối thiểu</label>
+          <input type="number" id="hotLikeFireMinimum" class="admin-input" min="2000" step="1" required>
+
+          <label for="hotLikeFireMotherPrice">Giá web mẹ (VNĐ / 1.000 like)</label>
+          <input type="number" id="hotLikeFireMotherPrice" class="admin-input" min="0" step="1" required>
+
+          <label for="hotLikeFireMarkup">Tăng giá (%)</label>
+          <input type="number" id="hotLikeFireMarkup" class="admin-input" min="0" max="1000" step="1" required>
+        </div>
+
+        <div class="form-col hotlike-tier-box">
+          <h4>Hot like khoảnh khắc</h4>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="hotLikeMomentEnabled"> Hiển thị dịch vụ
+          </label>
+          <label for="hotLikeMomentMinimum">Số like tối thiểu</label>
+          <input type="number" id="hotLikeMomentMinimum" class="admin-input" min="2000" step="1" required>
+
+          <label for="hotLikeMomentMotherPrice">Giá web mẹ (VNĐ / 1.000 like)</label>
+          <input type="number" id="hotLikeMomentMotherPrice" class="admin-input" min="0" step="1" required>
+
+          <label for="hotLikeMomentMarkup">Tăng giá (%)</label>
+          <input type="number" id="hotLikeMomentMarkup" class="admin-input" min="0" max="1000" step="1" required>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="hotLikeBalanceThreshold">Ngưỡng cảnh báo số dư Telegram</label>
+          <input type="number" id="hotLikeBalanceThreshold" class="admin-input" min="0" step="1" required>
+          <small class="text-muted">Ngưỡng được lưu để cảnh báo khi số dư xuống thấp.</small>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" id="btnSaveHotlikeConfig" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Tăng Hot
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Margin Guard Card -->
+  <div class="admin-card section-gap-top" id="marginGuardCard">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-shield-halved text-cyan"></i> Chống Lỗ Ngược (Margin Guard)</h3>
+    </div>
+    <p class="card-subtitle">Tự động bảo vệ biên lợi nhuận khi giá Web Mẹ tăng vượt ngưỡng an toàn.</p>
+
+    <form id="marginGuardForm" class="admin-form" onsubmit="return false;">
+      <div class="form-group">
+        <label class="checkbox-inline">
+          <input type="checkbox" id="mgEnabled"> Bật tự động chống lỗ
+        </label>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="mgMinMarginPct">% lãi tối thiểu</label>
+          <input type="number" id="mgMinMarginPct" class="admin-input" min="0" max="500" step="0.1" value="20" required>
+        </div>
+        <div class="form-col">
+          <label for="mgActionMode">Hành động khi chạm ngưỡng lỗ</label>
+          <select id="mgActionMode" class="admin-input">
+            <option value="auto_raise">Tự nâng giá bán</option>
+            <option value="auto_pause">Tự khóa gói</option>
+          </select>
+        </div>
+        <div class="form-col">
+          <label for="mgRoundStep">Bước làm tròn VND</label>
+          <input type="number" id="mgRoundStep" class="admin-input" min="100" step="1" value="500" required>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" id="btnSaveMarginGuard" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu cấu hình Chống lỗ ngược
+        </button>
+        <button type="button" id="btnRunMarginGuard" class="btn-admin-action">
+          <i class="fa-solid fa-bolt"></i> Kiểm tra &amp; Áp dụng ngay
+        </button>
+      </div>
+    </form>
+
+    <div id="mgRunResult" class="mg-run-result" aria-live="polite"></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/hotlike.js') }}"></script>
+{% endblock %}

@@ -2768,25 +2768,6 @@ def admin_login_page():
     return render_template("admin_login.html")
 
 
-@app.route("/admin")
-def admin_page():
-    if not is_admin_authenticated():
-        return render_template("admin_login.html")
-    try:
-        cfg = load_config()
-        is_sale, sale_pct = is_sale_active()
-        services_enabled = get_services_enabled(cfg.get("services_enabled"))
-        return render_template(
-            "admin.html",
-            cfg=cfg,
-            is_sale=is_sale,
-            sale_pct=sale_pct,
-            services_enabled=services_enabled
-        )
-    except Exception as e:
-        logger.error(f"Error rendering admin: {e}", exc_info=True)
-        return "Không thể tải bảng quản trị.", 500
-
 @app.route("/health")
 @app.route("/ping")
 def health():

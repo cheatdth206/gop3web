@@ -140,3 +140,53 @@ def test_saving_partial_package_configs_preserves_existing_entries(monkeypatch):
         "existing": config["chungsuc_packages"]["existing"],
         "added": {"name": "Added CS package", "price": 5000},
     }
+
+
+def test_saving_margin_guard_preserves_other_config_and_enforces_auth(monkeypatch):
+    config = {
+        "custom_field": "must-stay-intact",
+        "payment": {"bank_id": "970454", "account_number": "99ZP2426"},
+        "premium_services": {"chatgpt": {"name": "ChatGPT", "packages": {"p1": {"price": 1000}}}},
+        "margin_guard": {"enabled": True, "min_margin_pct": 20, "action_mode": "auto_raise", "round_step": 500},
+    }
+    saved_config = deepcopy(config)
+
+    def load_test_config():
+        return deepcopy(saved_config)
+
+    def save_test_config(updated):
+        saved_config.clear()
+        saved_config.update(deepcopy(updated))
+        return True
+
+    monkeypatch.setattr(app_module, "load_config", load_test_config)
+    monkeypatch.setattr(app_module, "save_config", save_test_config)
+
+    # Unauthenticated -> 401 JSON
+    unauth = app.test_client().post("/api/admin/margin-guard", json={"min_margin_pct": 35})
+    assert unauth.status_code == 401
+    assert unauth.is_json
+
+    client = admin_client()
+    bad = client.post(
+        "/api/admin/margin-guard",
+        json={"enabled": True, "min_margin_pct": 999, "action_mode": "auto_raise", "round_step": 500},
+    )
+    assert bad.status_code == 400
+
+    res = client.post(
+        "/api/admin/margin-guard",
+        json={"enabled": True, "min_margin_pct": 35, "action_mode": "auto_pause", "round_step": 1000},
+    )
+    assert res.status_code == 200
+    body = res.get_json()
+    assert body["ok"] is True
+    assert body["margin_guard"] == {
+        "enabled": True,
+        "min_margin_pct": 35.0,
+        "action_mode": "auto_pause",
+        "round_step": 1000,
+    }
+    assert saved_config["custom_field"] == "must-stay-intact"
+    assert saved_config["payment"] == config["payment"]
+    assert saved_config["premium_services"] == config["premium_services"]

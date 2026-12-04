@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from functools import wraps
 
-from flask import Blueprint, request, jsonify, session, Response
+from flask import Blueprint, request, jsonify, session, Response, render_template, redirect
 
 from config_manager import config_manager
 
@@ -1656,3 +1656,341 @@ def admin_github_sync_route():
             "msg": f"Đã lưu cấu hình GitHub {repo} thành công! (Kết nối kiểm tra: {str(e)})",
             "repo": repo
         })
+
+
+def _build_admin_page_ctx(active_page: str) -> dict:
+    """Build template context dictionary for admin multi-page views."""
+    cfg = _load_admin_cfg()
+    is_sale, sale_pct = False, 0
+    hotlike_service_status = {}
+    hotlike_services, hotlike_default_service = [], None
+
+    try:
+        import app as app_module
+        sale_fn = getattr(app_module, "is_sale_active", None)
+        if callable(sale_fn):
+            is_sale, sale_pct = sale_fn()
+    except Exception:
+        is_sale, sale_pct = False, 0
+
+    try:
+        import app as app_module
+        status_fn = getattr(app_module, "_get_public_hotlike_service_status", None)
+        if callable(status_fn):
+            hotlike_service_status = status_fn() or {}
+        services_fn = getattr(app_module, "build_hotlike_public_services", None)
+        if callable(services_fn):
+            hotlike_services, hotlike_default_service = services_fn(cfg, hotlike_service_status)
+    except Exception:
+        hotlike_service_status = {}
+        hotlike_services, hotlike_default_service = [], None
+
+    services_enabled = get_services_enabled(cfg.get("services_enabled"))
+    try:
+        vip_tiers = models._load_vip_tiers()
+    except Exception:
+        vip_tiers = list(models.DEFAULT_VIP_TIERS)
+
+    return {
+        "active_page": active_page,
+        "cfg": cfg,
+        "is_sale": is_sale,
+        "sale_pct": sale_pct,
+        "services_enabled": services_enabled,
+        "hotlike_services": hotlike_services,
+        "hotlike_default_service": hotlike_default_service,
+        "hotlike_service_status": hotlike_service_status,
+        "vip_tiers": vip_tiers,
+    }
+
+
+def _render_admin_subpage(template_name: str, active_page: str):
+    """Redirect unauthenticated visitors to /admin/login or render the admin subpage."""
+    if not is_admin_authenticated():
+        return redirect("/admin/login")
+    return render_template(template_name, **_build_admin_page_ctx(active_page))
+
+
+@admin_bp.route("/admin", methods=["GET"])
+def admin_page():
+    if not is_admin_authenticated():
+        return render_template("admin_login.html")
+    return render_template("admin/dashboard.html", **_build_admin_page_ctx("dashboard"))
+
+
+@admin_bp.route("/admin/dashboard", methods=["GET"])
+def admin_dashboard_page():
+    return _render_admin_subpage("admin/dashboard.html", "dashboard")
+
+
+@admin_bp.route("/admin/chungsuc", methods=["GET"])
+def admin_chungsuc_page():
+    return _render_admin_subpage("admin/chungsuc.html", "chungsuc")
+
+
+@admin_bp.route("/admin/hotlike", methods=["GET"])
+def admin_hotlike_page():
+    return _render_admin_subpage("admin/hotlike.html", "hotlike")
+
+
+@admin_bp.route("/admin/locket", methods=["GET"])
+def admin_locket_page():
+    return _render_admin_subpage("admin/locket.html", "locket")
+
+
+@admin_bp.route("/admin/mxh", methods=["GET"])
+def admin_mxh_page():
+    return _render_admin_subpage("admin/mxh.html", "mxh")
+
+
+@admin_bp.route("/admin/premium", methods=["GET"])
+def admin_premium_page():
+    return _render_admin_subpage("admin/premium.html", "premium")
+
+
+@admin_bp.route("/admin/vouchers", methods=["GET"])
+def admin_vouchers_page():
+    return _render_admin_subpage("admin/vouchers.html", "vouchers")
+
+
+@admin_bp.route("/admin/settings", methods=["GET"])
+def admin_settings_page():
+    return _render_admin_subpage("admin/settings.html", "settings")
+
+
+def _remove_blacklist_from_json_mirror(entries):
+    """Best-effort cleanup of local blacklist.json mirror when entries are removed."""
+    try:
+        if not models._use_local_json_mirror():
+            return
+        import json as _json
+        json_path = os.path.join(models._writable_data_dir(), "blacklist.json")
+        if not os.path.exists(json_path):
+            return
+        with open(json_path, "r", encoding="utf-8") as f:
+            bl_data = _json.load(f)
+        if not isinstance(bl_data, dict):
+            return
+        changed = False
+        for b_type, val in entries:
+            key = "ips" if b_type == "ip" else ("phones" if b_type == "phone" else None)
+            if key and isinstance(bl_data.get(key), list) and val in bl_data[key]:
+                bl_data[key] = [x for x in bl_data[key] if x != val]
+                changed = True
+        if changed:
+            with open(json_path, "w", encoding="utf-8") as f:
+                _json.dump(bl_data, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+@admin_bp.route("/api/admin/blacklist", methods=["GET", "POST", "DELETE"])
+@admin_bp.route("/api/admin/blacklist/<int:entry_id>", methods=["DELETE"])
+@admin_required
+def admin_blacklist(entry_id=None):
+    db = models.SessionLocal()
+    try:
+        if request.method == "GET":
+            items = db.query(models.Blacklist).order_by(
+                models.Blacklist.created_at.desc(),
+                models.Blacklist.id.desc()
+            ).all()
+            rows = [_json_safe(item.to_dict()) for item in items]
+            return jsonify({
+                "ok": True,
+                "success": True,
+                "blacklist": rows,
+                "items": rows,
+                "count": len(rows),
+            })
+
+        data = request.get_json(silent=True) or {}
+
+        if request.method == "POST":
+            b_type = str(data.get("type") or "").strip().lower()
+            value = str(data.get("value") or "").strip()
+            reason = str(data.get("reason") or "Chặn thủ công từ Admin").strip() or "Chặn thủ công từ Admin"
+
+            if b_type not in ("ip", "phone", "uid"):
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "error": "Loại blacklist không hợp lệ (chỉ chấp nhận ip, phone, uid).",
+                    "msg": "Loại blacklist không hợp lệ (chỉ chấp nhận ip, phone, uid).",
+                }), 400
+            if not value:
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "error": "Vui lòng nhập giá trị cần chặn.",
+                    "msg": "Vui lòng nhập giá trị cần chặn.",
+                }), 400
+
+            db.close()
+            models.add_to_blacklist(b_type, value, reason)
+            db = models.SessionLocal()
+            entry = db.query(models.Blacklist).filter_by(type=b_type, value=value).first()
+            return jsonify({
+                "ok": True,
+                "success": True,
+                "msg": "Đã thêm vào danh sách đen!",
+                "item": _json_safe(entry.to_dict()) if entry else {"type": b_type, "value": value, "reason": reason},
+            })
+
+        # DELETE
+        raw_id = entry_id if entry_id is not None else (request.args.get("id") or data.get("id"))
+        raw_val = request.args.get("value") or data.get("value")
+        raw_type = str(request.args.get("type") or data.get("type") or "").strip().lower()
+
+        removed_pairs = []
+        if raw_id is not None and str(raw_id).strip() != "":
+            try:
+                target_id = int(raw_id)
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "success": False, "error": "ID blacklist không hợp lệ.", "msg": "ID blacklist không hợp lệ."}), 400
+            entry = db.query(models.Blacklist).filter_by(id=target_id).first()
+            if not entry:
+                return jsonify({"ok": False, "success": False, "error": "Không tìm thấy mục blacklist.", "msg": "Không tìm thấy mục blacklist."}), 404
+            removed_pairs.append((entry.type, entry.value))
+            db.delete(entry)
+            db.commit()
+        elif raw_val is not None and str(raw_val).strip() != "":
+            clean_val = str(raw_val).strip()
+            query = db.query(models.Blacklist).filter_by(value=clean_val)
+            if raw_type:
+                query = query.filter_by(type=raw_type)
+            matches = query.all()
+            if not matches:
+                return jsonify({"ok": False, "success": False, "error": "Không tìm thấy mục blacklist.", "msg": "Không tìm thấy mục blacklist."}), 404
+            for m in matches:
+                removed_pairs.append((m.type, m.value))
+                db.delete(m)
+            db.commit()
+        else:
+            return jsonify({"ok": False, "success": False, "error": "Thiếu id hoặc value cần xóa.", "msg": "Thiếu id hoặc value cần xóa."}), 400
+
+        _remove_blacklist_from_json_mirror(removed_pairs)
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "msg": "Đã xóa khỏi danh sách đen!",
+            "deleted": len(removed_pairs),
+        })
+    except Exception as e:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
+    finally:
+        db.close()
+
+
+def _parse_strict_int(raw_val):
+    if isinstance(raw_val, bool):
+        raise ValueError("bool not allowed")
+    if isinstance(raw_val, float):
+        if not raw_val.is_integer():
+            raise ValueError("decimal not allowed")
+        return int(raw_val)
+    if isinstance(raw_val, str):
+        s = raw_val.strip()
+        if not s or "." in s:
+            raise ValueError("invalid int string")
+        return int(s)
+    if isinstance(raw_val, int):
+        return raw_val
+    raise ValueError("unsupported type")
+
+
+@admin_bp.route("/api/admin/vip-tiers", methods=["GET", "POST"])
+@admin_required
+def admin_vip_tiers():
+    cfg = _load_admin_cfg()
+
+    if request.method == "GET":
+        tiers = cfg.get("vip_tiers")
+        if not isinstance(tiers, list) or not tiers:
+            tiers = list(models.DEFAULT_VIP_TIERS)
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "vip_tiers": tiers,
+            "tiers": tiers,
+        })
+
+    payload = request.get_json(silent=True)
+    if isinstance(payload, list):
+        raw_tiers = payload
+    elif isinstance(payload, dict):
+        raw_tiers = payload.get("vip_tiers") if "vip_tiers" in payload else payload.get("tiers")
+    else:
+        raw_tiers = None
+
+    if not isinstance(raw_tiers, list) or not raw_tiers:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Danh sách hạng VIP phải là mảng không rỗng.",
+            "msg": "Danh sách hạng VIP phải là mảng không rỗng.",
+        }), 400
+
+    cleaned = []
+    for idx, item in enumerate(raw_tiers):
+        if not isinstance(item, dict):
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": f"Mục VIP #{idx + 1} không hợp lệ.",
+                "msg": f"Mục VIP #{idx + 1} không hợp lệ.",
+            }), 400
+        try:
+            min_spent = _parse_strict_int(item.get("min_spent"))
+            if min_spent < 0:
+                raise ValueError("min_spent < 0")
+        except (TypeError, ValueError):
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": f"Mức chi tiêu tối thiểu ở mục #{idx + 1} phải là số nguyên >= 0.",
+                "msg": f"Mức chi tiêu tối thiểu ở mục #{idx + 1} phải là số nguyên >= 0.",
+            }), 400
+        try:
+            discount_pct = _parse_strict_int(item.get("discount_pct"))
+            if discount_pct < 0 or discount_pct > 100:
+                raise ValueError("discount_pct out of range")
+        except (TypeError, ValueError):
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": f"Phần trăm giảm giá ở mục #{idx + 1} phải là số nguyên trong [0, 100].",
+                "msg": f"Phần trăm giảm giá ở mục #{idx + 1} phải là số nguyên trong [0, 100].",
+            }), 400
+
+        name = str(item.get("name") or "").strip()
+        if not name:
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": f"Tên hạng VIP ở mục #{idx + 1} không được để trống.",
+                "msg": f"Tên hạng VIP ở mục #{idx + 1} không được để trống.",
+            }), 400
+
+        default_tier = "GOLD" if discount_pct >= 10 else "SILVER"
+        default_color = "#f59e0b" if discount_pct >= 10 else "#94a3b8"
+        cleaned.append({
+            "min_spent": min_spent,
+            "discount_pct": discount_pct,
+            "name": name,
+            "tier": str(item.get("tier") or default_tier).strip() or default_tier,
+            "badge_color": str(item.get("badge_color") or default_color).strip() or default_color,
+        })
+
+    cleaned.sort(key=lambda t: t["min_spent"], reverse=True)
+    cfg["vip_tiers"] = cleaned
+    _save_admin_cfg(cfg)
+
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "msg": "Đã lưu cấu hình hạng VIP thành công!",
+        "vip_tiers": cleaned,
+        "tiers": cleaned,
+    })

@@ -1,0 +1,300 @@
+{% extends "admin/base.html" %}
+{% set active_page = "locket" %}
+
+{% block title %}Locket Gold &amp; StoreKit 2{% endblock %}
+{% block page_title %}Locket Gold &amp; Kho Token{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-locket" data-screen-label="admin-locket">
+  <!-- Locket Orders Card -->
+  <div class="admin-card">
+    <div class="card-header">
+      <h3 class="text-pink"><i class="fa-solid fa-heart"></i> Quản Lý Đơn Nâng Cấp Locket Gold iOS</h3>
+    </div>
+
+    <div class="orders-filter-bar">
+      <div class="filter-group">
+        <label for="filterLkStatus">Trạng Thái:</label>
+        <select id="filterLkStatus" class="admin-select">
+          <option value="all">Tất Cả Trạng Thái</option>
+          <option value="PENDING">Chờ Thanh Toán</option>
+          <option value="PAID">Đã Thanh Toán</option>
+          <option value="PROCESSING">Đang Xử Lý</option>
+          <option value="COMPLETED">Đã Có Gold</option>
+          <option value="FAILED">Thất Bại</option>
+        </select>
+      </div>
+
+      <div class="filter-group filter-search">
+        <label for="searchLkInput">Tìm Kiếm:</label>
+        <input type="text" id="searchLkInput" class="admin-input" placeholder="Tìm mã đơn LK..., Username Locket, UID, SĐT Zalo...">
+      </div>
+
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-action" id="btnRefreshLkOrders">
+          <i class="fa-solid fa-rotate"></i> Tải Lại
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive">
+      <table class="admin-table" id="lkOrdersTable">
+        <thead>
+          <tr>
+            <th data-label="Mã Đơn">Mã Đơn</th>
+            <th data-label="Tài Khoản Locket">Tài Khoản Locket</th>
+            <th data-label="Gói Kích Hoạt">Gói Kích Hoạt</th>
+            <th data-label="UID Locket">UID Locket</th>
+            <th data-label="Số Zalo">Số Zalo</th>
+            <th data-label="Số Tiền">Số Tiền</th>
+            <th data-label="Trạng Thái">Trạng Thái</th>
+            <th data-label="Thời Gian">Thời Gian</th>
+            <th data-label="Hành Động">Hành Động</th>
+          </tr>
+        </thead>
+        <tbody id="lkOrdersTableBody">
+          <tr>
+            <td colspan="9" class="text-center" data-label="Trạng thái">
+              <i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách đơn hàng...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Locket Pricing & Manual Grant -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-tags text-gold"></i> Bảng Giá Gói Nâng Cấp Locket Gold</h3>
+    </div>
+    <div class="admin-form">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="locketPriceNoDns">Gói Tiết Kiệm (Không Giữ Gold) - Giá (VND):</label>
+          <input type="number" id="locketPriceNoDns" class="admin-input" value="10000" step="1000">
+        </div>
+        <div class="form-col">
+          <label for="locketPriceWithDns">Gói Khuyên Dùng (Giữ Gold Vĩnh Viễn) - Giá (VND):</label>
+          <input type="number" id="locketPriceWithDns" class="admin-input" value="30000" step="1000">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" id="btnSaveLocketPrices" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu Bảng Giá Locket Gold
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Grant Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-wand-magic-sparkles text-gold"></i> Kích Hoạt Locket Gold Thủ Công</h3>
+    </div>
+    <div class="inline-action-row">
+      <label for="manualLocketUser" class="sr-only">Username Locket</label>
+      <input type="text" id="manualLocketUser" class="admin-input" placeholder="Nhập Username Locket cần kích hoạt...">
+      <button type="button" class="btn-admin-primary" id="btnManualGrantGold">
+        <i class="fa-solid fa-crown"></i> Kích Hoạt Gold Ngay
+      </button>
+    </div>
+  </div>
+
+  <!-- Shadowrocket Module URL Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <h3><i class="fa-solid fa-shield-halved text-cyan"></i> Cấu Hình Module Shadowrocket Locket Gold</h3>
+      <a href="https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule" target="_blank" rel="noopener" class="admin-badge badge-blue">
+        <i class="fa-solid fa-arrow-up-right-from-square"></i> Xem File Raw GitHub
+      </a>
+    </div>
+    <div class="admin-form">
+      <div class="form-group">
+        <label for="locketShadowModuleUrl">Link Module Shadowrocket (.sgmodule):</label>
+        <div class="inline-action-row">
+          <input type="text" id="locketShadowModuleUrl" class="admin-input" value="https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule" readonly>
+          <button type="button" class="btn-admin-secondary" id="btnCopyShadowModuleUrl">
+            <i class="fa-regular fa-copy"></i> Sao Chép
+          </button>
+          <a href="/dth.sgmodule" target="_blank" rel="noopener" class="btn-admin-secondary">
+            <i class="fa-solid fa-download"></i> Tải File (.sgmodule)
+          </a>
+        </div>
+        <small class="text-muted">Tự động mở khóa Gold, Video 60s, Khung Shin-chan &amp; Doraemon.</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- Token Sets Management Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <h3><i class="fa-solid fa-key text-gold"></i> Kho Token Khôi Phục Locket Gold (StoreKit 2)</h3>
+      <button type="button" class="btn-admin-action" id="btnAddTokenSetModalBtn">
+        <i class="fa-solid fa-plus"></i> Thêm Bộ Token Mới
+      </button>
+    </div>
+    <div class="admin-table-responsive">
+      <table class="admin-table" id="locketTokensTable">
+        <thead>
+          <tr>
+            <th data-label="Tên Token">Tên Token</th>
+            <th data-label="Product ID">Product ID</th>
+            <th data-label="Hạn Dùng">Hạn Dùng</th>
+            <th data-label="Trạng Thái">Trạng Thái</th>
+            <th data-label="Hành Động">Hành Động</th>
+          </tr>
+        </thead>
+        <tbody id="locketTokensTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Advanced Tokens -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-sliders text-cyan"></i> Cấu Hình Token Nâng Cao (RevenueCat &amp; Firebase)</h3>
+    </div>
+    <div class="admin-form">
+      <div class="form-group">
+        <label for="locketRevenueCatBearer">RevenueCat Bearer Token:</label>
+        <input type="text" id="locketRevenueCatBearer" class="admin-input">
+      </div>
+      <div class="form-group">
+        <label for="locketFirebaseAppCheck">Firebase AppCheck Token:</label>
+        <textarea id="locketFirebaseAppCheck" class="admin-input" rows="2"></textarea>
+      </div>
+      <div class="form-group">
+        <label for="adv_locket_bearer">Locket Account Bearer Token <span class="text-muted">(Tùy chọn: lấy tên gốc từ API)</span>:</label>
+        <textarea id="adv_locket_bearer" class="admin-input" rows="2" placeholder="Bearer eyJhbGciOiJSUzI1NiIs..."></textarea>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn-admin-primary" id="btnSaveLocketAdvanced">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu Token Nâng Cao
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auto Login Locket -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-right-to-bracket text-blue"></i> Đăng Nhập Locket Tự Động (Lấy Bearer Token)</h3>
+    </div>
+    <p class="card-subtitle">Đăng nhập tài khoản Locket (Email &amp; Mật khẩu) để hệ thống tự động sinh và lưu Bearer Token mới nhất.</p>
+    <div class="admin-form">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="locket_login_email">Email Locket:</label>
+          <input type="email" id="locket_login_email" class="admin-input" placeholder="clone@gmail.com">
+        </div>
+        <div class="form-col">
+          <label for="locket_login_pwd">Mật khẩu:</label>
+          <input type="password" id="locket_login_pwd" class="admin-input" placeholder="••••••••">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn-admin-primary" id="btn_locket_login">
+          <i class="fa-solid fa-arrow-right-to-bracket"></i> Đăng Nhập Locket &amp; Lấy Token
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Raw HTTP Catcher Import -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-bolt text-green"></i> Bóc Tách Token Locket từ HTTP Catcher / Shadowrocket</h3>
+    </div>
+    <div class="admin-subcard">
+      <p class="card-subtitle">
+        Mở HTTP Catcher hoặc Shadowrocket, lọc domain <code>api.locketcamera.com</code> và dán gói tin chứa <code>authorization: Bearer ...</code> và <code>x-firebase-appcheck: ...</code> vào bên dưới.
+      </p>
+    </div>
+    <div class="admin-form">
+      <div class="form-group">
+        <label for="locket_raw_input" class="sr-only">Dữ liệu gói tin HTTP Catcher</label>
+        <textarea id="locket_raw_input" rows="3" class="admin-input font-mono" placeholder="Dán toàn bộ gói tin HTTP Catcher vào đây (chứa authorization: Bearer eyJ... và x-firebase-appcheck: eyJ...)"></textarea>
+      </div>
+      <div class="form-actions">
+        <button type="button" id="btnImportLocketRaw" class="btn-admin-action">
+          <i class="fa-solid fa-bolt"></i> Bóc Tách &amp; Lưu Token Locket
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Modal Thêm & Tự Động Bóc Tách Token StoreKit 2 -->
+<div class="modal-backdrop" id="addTokenModal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="addTokenModalTitle">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div>
+        <h3 id="addTokenModalTitle"><i class="fa-solid fa-wand-magic-sparkles text-cyan"></i> Thêm &amp; Bóc Tách Token StoreKit 2</h3>
+        <p class="card-subtitle">Hệ thống tự nhận diện và bóc tách Fetch Token &amp; App Transaction.</p>
+      </div>
+      <button type="button" class="modal-close-btn" id="btnCloseAddTokenModal" aria-label="Đóng">&times;</button>
+    </div>
+
+    <div class="modal-body admin-form">
+      <div class="smart-extract-box">
+        <div class="flex-between">
+          <label for="smartRawInput" class="text-accent">
+            <i class="fa-solid fa-bolt"></i> Dán Toàn Bộ Dữ Liệu Vào Đây:
+          </label>
+          <button type="button" id="btnPasteRawToken" class="btn-admin-action btn-sm">
+            <i class="fa-regular fa-paste"></i> Dán từ Clipboard
+          </button>
+        </div>
+        <textarea id="smartRawInput" class="admin-input" rows="4" placeholder="Dán lệnh cURL, raw HTTP request từ Proxyman / HTTP Catcher / Thor, hoặc JSON chứa fetch_token và app_transaction..."></textarea>
+        <div id="smartParseStatus" class="smart-parse-status" style="display: none;"></div>
+      </div>
+
+      <div class="form-group">
+        <label for="newTokenName">Tên gợi nhớ cho Token (Tùy chọn):</label>
+        <input type="text" id="newTokenName" class="admin-input" placeholder="vd: Token iOS 18 mới">
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <div class="flex-between">
+            <label for="newTokenFetch">Fetch Token (JWS):</label>
+            <span id="badgeFetchStatus" class="text-muted">Chưa có</span>
+          </div>
+          <textarea id="newTokenFetch" class="admin-input" rows="3" placeholder="eyJ..."></textarea>
+        </div>
+
+        <div class="form-col">
+          <div class="flex-between">
+            <label for="newTokenAppTrans">App Transaction (JWS):</label>
+            <span id="badgeAppTransStatus" class="text-muted">Chưa có</span>
+          </div>
+          <textarea id="newTokenAppTrans" class="admin-input" rows="3" placeholder="eyJ..."></textarea>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="newTokenTransId">Transaction ID:</label>
+          <input type="text" id="newTokenTransId" class="admin-input" value="570002518164026">
+        </div>
+        <div class="form-col">
+          <label for="newTokenProductId">Product ID:</label>
+          <input type="text" id="newTokenProductId" class="admin-input" value="locket_199_1m">
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-admin-action" id="btnCloseAddTokenModalFooter">Đóng</button>
+      <button type="button" class="btn-admin-primary" id="btnSaveNewToken">
+        <i class="fa-solid fa-cloud-arrow-up"></i> Lưu &amp; Kích Hoạt Token
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/locket.js') }}"></script>
+{% endblock %}

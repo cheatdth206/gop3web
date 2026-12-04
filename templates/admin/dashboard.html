@@ -1,0 +1,141 @@
+{% extends "admin/base.html" %}
+{% set active_page = "dashboard" %}
+
+{% block title %}Tổng Quan Hệ Thống{% endblock %}
+{% block page_title %}Bảng Điều Khiển Tổng Quan{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-dashboard" data-screen-label="admin-dashboard">
+  <!-- 4 Core KPI Cards -->
+  <div class="stats-cards-grid">
+    <div class="stat-card">
+      <div class="stat-icon icon-today"><i class="fa-solid fa-sack-dollar"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Doanh Thu Hôm Nay / Tổng</span>
+        <strong class="stat-value text-green" id="statTodayRev">0đ</strong>
+        <small class="text-dim" id="statTotalRev">Tổng: 0đ</small>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-revenue"><i class="fa-solid fa-chart-line"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Lợi Nhuận Thực Tế (Hôm nay / Tháng)</span>
+        <strong class="stat-value text-green" id="statTodayProfit">0đ</strong>
+        <small class="text-dim" id="statMonthProfit">Tháng này: 0đ</small>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-orders"><i class="fa-solid fa-receipt"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tổng Đơn Hàng / Chờ Thanh Toán</span>
+        <strong class="stat-value text-cyan" id="statTotalOrders">0</strong>
+        <small class="text-warning">Chờ thanh toán: <strong id="statPendingOrders">0</strong></small>
+      </div>
+    </div>
+
+    <div class="stat-card stat-card-balances">
+      <div class="stat-icon icon-pending"><i class="fa-solid fa-wallet"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Số Dư Ví Đối Tác</span>
+        <div class="partner-mini-rows">
+          <div class="partner-mini-item">
+            <span>AutoNhanh:</span>
+            <strong class="text-gold" id="balAutoNhanh">-</strong>
+          </div>
+          <div class="partner-mini-item">
+            <span>TangTim:</span>
+            <strong class="text-cyan" id="balTangTim">-</strong>
+          </div>
+        </div>
+        <div class="mother-balance-controls">
+          <label for="dashMotherMinBalance" class="sr-only">Ngưỡng cảnh báo số dư Web Mẹ</label>
+          <input type="number" id="dashMotherMinBalance" class="admin-input admin-input-sm" min="0" step="100" value="2000" title="Ngưỡng báo Telegram">
+          <button type="button" class="btn-admin-action btn-sm" id="btnRefreshMotherBalance">
+            <i class="fa-solid fa-arrows-rotate"></i> Kiểm tra
+          </button>
+        </div>
+        <small class="text-dim" id="balAutoNhanhNote">Cảnh báo Telegram khi số dư thấp hơn ngưỡng</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 Service Revenue Breakdown Cards -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-chart-bar text-cyan"></i> Phân Loại Theo Mảng Dịch Vụ</h3>
+    </div>
+    <div class="services-breakdown-grid">
+      <a href="/admin/chungsuc" class="breakdown-box" title="Xem đơn hàng & cấu hình Chung Sức">
+        <div class="breakdown-header">
+          <span><i class="fa-solid fa-gamepad text-gold"></i> Chung Sức Liên Quân</span>
+          <span class="badge" id="bdCsOrders">0 đơn</span>
+        </div>
+        <div class="breakdown-amount text-gold" id="bdCsRev">0đ</div>
+      </a>
+
+      <a href="/admin/locket" class="breakdown-box" title="Xem đơn hàng & cấu hình Locket Gold">
+        <div class="breakdown-header">
+          <span><i class="fa-solid fa-heart text-pink"></i> Nâng Cấp Locket Gold</span>
+          <span class="badge" id="bdLkOrders">0 đơn</span>
+        </div>
+        <div class="breakdown-amount text-yellow" id="bdLkRev">0đ</div>
+      </a>
+
+      <a href="/admin/mxh" class="breakdown-box" title="Xem đơn hàng & cấu hình Mạng Xã Hội">
+        <div class="breakdown-header">
+          <span><i class="fa-solid fa-rocket text-cyan"></i> Mạng Xã Hội (TangTim)</span>
+          <span class="badge" id="bdMxhOrders">0 đơn</span>
+        </div>
+        <div class="breakdown-amount text-blue" id="bdMxhRev">0đ</div>
+      </a>
+
+      <a href="/admin/premium" class="breakdown-box" title="Xem đơn hàng & cấu hình Chợ Premium">
+        <div class="breakdown-header">
+          <span><i class="fa-solid fa-crown text-gold"></i> Chợ Dịch Vụ Premium</span>
+          <span class="badge" id="bdPrOrders">0 đơn</span>
+        </div>
+        <div class="breakdown-amount text-gold" id="bdPrRev">0đ</div>
+      </a>
+    </div>
+  </div>
+
+  <!-- Unmatched Transactions Queue -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3 class="text-warning"><i class="fa-solid fa-triangle-exclamation"></i> Dòng Tiền Chưa Khớp Lệnh</h3>
+        <p class="card-subtitle">Giao dịch ngân hàng sai cú pháp hoặc thiếu mã đơn. Gán mã đơn để kích hoạt xử lý tự động.</p>
+      </div>
+      <button type="button" class="btn-admin-secondary" id="btnRefreshUnmatchedTrans">
+        <i class="fa-solid fa-arrows-rotate"></i> Làm Mới Dòng Tiền
+      </button>
+    </div>
+
+    <div class="admin-table-responsive">
+      <table class="admin-table" id="unmatchedTransTable">
+        <thead>
+          <tr>
+            <th>Mã GD Bank</th>
+            <th>Số Tiền</th>
+            <th>Nội Dung Chuyển Khoản</th>
+            <th>Thời Gian</th>
+            <th>Gán Vào Mã Đơn (#)</th>
+            <th>Hành Động</th>
+          </tr>
+        </thead>
+        <tbody id="unmatchedTransBody">
+          <tr>
+            <td colspan="6" class="text-center text-muted">Đang tải danh sách dòng tiền chưa khớp...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/dashboard.js') }}"></script>
+{% endblock %}

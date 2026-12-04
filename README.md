@@ -1,102 +1,110 @@
-# ⚡ DTH Services - Cổng Dịch Vụ Nạp & Kích Hoạt Tự Động 24/7 (v2.0 Architecture)
+# ⚡ DTH Services — Cổng Dịch Vụ Tự Động 24/7
 
-Cổng dịch vụ đa năng tích hợp thanh toán VietQR tự động, quản lý đơn hàng bền vững qua Database ACID (PostgreSQL / SQLite), bảo mật cao cấp và giao diện Luxury White hiện đại.
+Cổng dịch vụ nạp & kích hoạt tự động tích hợp thanh toán VietQR (ZaloPay / BVBank qua ThueAPIBank), đối soát giao dịch nguyên tử (PostgreSQL / SQLite), quản trị phân trang mô-đun và thông báo Telegram 2 chiều.
 
 ---
 
-## 🏛️ Kiến Trúc Hệ Thống (Modular Architecture)
+## 📁 Cấu Trúc Thư Mục
 
-Dự án đã được tái cấu trúc từ file nguyên khối thành kiến trúc module chuẩn mực:
-```
-D:\dth\gop3web\
-├── models.py               # Database engine, Session, Schema (Order, ProcessedTransaction, ServiceConfig, Review)
-├── utils.py                # Timezone (Asia/Ho_Chi_Minh), tiền tệ, mã hóa token, chuẩn hóa link
+```text
+gop3web/
+├── app.py                                # Entrypoint Flask WSGI (Vercel / VPS)
+├── models.py                             # Database engine, Session, Schema & Atomic Queries
+├── config_manager.py                     # Quản lý cấu hình (DB / JSON / GitHub Sync)
+├── utils.py                              # Timezone Asia/Ho_Chi_Minh, tiền tệ, token, chuẩn hóa link
 ├── services/
-│   ├── partners.py         # AutoNhanh (Chung Sức), LocketAPI (VIP Gold), TangTim (MXH) với cơ chế Retry
-│   ├── bank.py             # Parser BVBank / ZaloPay (99ZP...), thuật toán đối soát giao dịch nguyên tử
-│   └── telegram_bot.py     # Hệ thống thông báo Telegram an toàn, chống lặp tin nhắn tuyệt đối (Idempotent)
+│   ├── partners.py                       # Tích hợp AutoNhanh (Chung Sức, HotLike), LocketAPI, TangTim (MXH)
+│   ├── bank.py                           # VietQR ZaloPay & đối soát giao dịch ngân hàng nguyên tử
+│   └── telegram_bot.py                   # Gửi & xử lý Telegram Bot 2 chiều, chống lặp (Idempotent)
 ├── routes/
-│   ├── orders.py           # Blueprint /api/order (Tạo đơn, tra cứu Exact Match, đánh giá)
-│   ├── payments.py         # Blueprint /api/payment & /api/webhook (Xác thực Webhook, đối soát Cron)
-│   └── admin.py            # Blueprint /api/admin (Dashboard, quản lý dịch vụ, xuất báo cáo CSV)
-├── tests/
-│   ├── test_orders.py      # Unit test tạo mã đơn, làm sạch link, tính giá
-│   ├── test_payments.py    # Unit test đối soát ngân hàng nguyên tử, chống spam
-│   └── test_security.py    # Unit test khóa chặn dịch vụ bảo trì
+│   ├── orders.py                         # Tạo đơn, giỏ hàng gộp QR, /track, /gift/<token>, /status, cron
+│   ├── payments.py                       # Webhook ngân hàng & kiểm tra thanh toán
+│   └── admin.py                          # API quản trị, Margin Guard, Voucher hoàn tiền, đồng bộ đơn
 ├── templates/
-│   ├── index.html          # Giao diện Minimalist Luxury White, PWA, Modal thanh toán tự bung Gold
-│   └── admin.html          # Giao diện quản trị viên đa năng
+│   ├── index.html                        # Trang chủ đặt dịch vụ (Light/Dark Mode, PWA)
+│   ├── track.html                        # Tra cứu đơn hàng công khai (/track)
+│   ├── gift.html                         # Trang nhận quà tặng ẩn danh (/gift/<token>)
+│   ├── status.html                       # Trang trạng thái hệ thống (/status)
+│   ├── admin_login.html                  # Đăng nhập trang quản trị
+│   └── admin/
+│       ├── base.html                     # Layout dùng chung cho Admin Portal
+│       ├── dashboard.html                # Tổng quan & xử lý đơn hàng (/admin)
+│       ├── chungsuc.html                 # Quản lý Chung Sức (/admin/chungsuc)
+│       ├── hotlike.html                  # Quản lý HotLike (/admin/hotlike)
+│       ├── locket.html                   # Quản lý Locket Gold (/admin/locket)
+│       ├── mxh.html                      # Quản lý dịch vụ MXH (/admin/mxh)
+│       ├── premium.html                  # Quản lý gói Premium (/admin/premium)
+│       ├── vouchers.html                 # Quản lý Mã hoàn tiền (/admin/vouchers)
+│       └── settings.html                 # Cài đặt hệ thống & tích hợp (/admin/settings)
 ├── static/
-│   ├── css/style.css       # Theme Luxury White & Dark mode, nút bấm độ tương phản cao
-│   ├── js/app.js           # Polling 5s siêu nhẹ, Web Audio Ting Ting, Confetti, In-App Browser Warning
-│   ├── manifest.json       # Cấu hình PWA cài đặt App trên iPhone/Android
-│   ├── favicon.png         # Icon 64x64 chuẩn hóa
-│   └── favicon.ico
-├── app.py                  # Entrypoint Flask WSGI cho Vercel Serverless
-└── requirements.txt        # Khóa phiên bản thư viện ổn định
+│   ├── css/
+│   │   ├── style.css                     # Giao diện khách hàng
+│   │   └── admin.css                     # Giao diện khu vực quản trị
+│   └── js/
+│       ├── app.js                        # Logic đặt đơn, giỏ hàng gộp QR, polling thanh toán
+│       ├── theme.js                      # Chuyển đổi giao diện Sáng / Tối
+│       ├── admin_core.js                 # Core JS dùng chung cho Admin Portal
+│       └── admin/*.js                    # Module JS riêng cho từng trang quản trị
+├── .github/workflows/
+│   └── expire_qr_orders.yml              # Cron 5 phút tự động hủy đơn VietQR quá hạn
+├── vercel.json                           # Cấu hình rewrite, cache header & Vercel Cron
+├── tests/                                # Bộ kiểm thử Pytest (orders, payments, security, admin, ...)
+└── requirements.txt                      # Danh sách thư viện Python
 ```
 
 ---
 
-## 🔐 Cấu Hình Biến Môi Trường (Environment Variables / Secrets)
+## 🛠️ Trang Quản Trị & Tính Năng Chính
 
-Khi triển khai trên **Vercel** (`Project Settings -> Environment Variables`) hoặc VPS:
+### Các trang quản trị (`/admin/*`)
 
-| Biến Môi Trường | Ý Nghĩa / Mục Đích | Giá Trị Mẫu |
+| Đường dẫn | Template | Chức năng chính |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | Kết nối PostgreSQL (Supabase / Neon) với `NullPool` | `postgresql+pg8000://user:pass@ep-cool.ap-southeast-1.aws.neon.tech/neondb` |
-| `SECRET_KEY` | Khóa ngẫu nhiên mạnh để ký Session Cookie Admin; bắt buộc trên production | Sinh bằng `python -c "import secrets; print(secrets.token_hex(32))"` |
-| `ADMIN_PASSWORD` | Mật khẩu Admin Dashboard (`/admin`); được ưu tiên hơn mật khẩu trong config | Đặt một mật khẩu mạnh, duy nhất trong Vercel/VPS Secrets |
-| `CRON_SECRET` | Header `X-Cron-Secret` xác thực Endpoint Cron | `dth_cron_sync_secret_token_99` |
-| `BANK_WEBHOOK_SECRET` | Bí mật xác thực header `X-Bank-Webhook-Secret` cho webhook `/api/webhook/zalopay` | Đặt trong deployment secrets |
-| `THUEAPIBANK_ZALOPAY_TOKEN` | Token API tạo mã QR ZaloPay và truyền lịch sử giao dịch | Đặt trong deployment secrets |
-| `TELEGRAM_BOT_TOKEN` | Token Bot Telegram nhận thông báo | `7714154848:AAE...` |
-| `TELEGRAM_CHAT_ID` | ID Chat Telegram của Admin | `7114174347` |
+| `/admin` | `templates/admin/dashboard.html` | Tổng quan doanh thu, danh sách đơn hàng, duyệt/đẩy đơn & đối soát thủ công |
+| `/admin/chungsuc` | `templates/admin/chungsuc.html` | Cấu hình giá, gói & đồng bộ dịch vụ Chung Sức (AutoNhanh) |
+| `/admin/hotlike` | `templates/admin/hotlike.html` | Cấu hình & đồng bộ trạng thái dịch vụ HotLike |
+| `/admin/locket` | `templates/admin/locket.html` | Quản lý giá Locket Gold, pool token & cấp/re-up thủ công |
+| `/admin/mxh` | `templates/admin/mxh.html` | Quản lý dịch vụ MXH (TangTim), bật/tắt hàng loạt & đồng bộ bảo trì |
+| `/admin/premium` | `templates/admin/premium.html` | Quản lý danh mục dịch vụ và gói tài khoản Premium |
+| `/admin/vouchers` | `templates/admin/vouchers.html` | Phát hành, theo dõi và thu hồi Mã hoàn tiền |
+| `/admin/settings` | `templates/admin/settings.html` | Cấu hình thanh toán, Telegram Bot, Margin Guard, bảo mật & thông báo |
 
-> *Ghi chú:* Nếu không cấu hình `DATABASE_URL`, hệ thống sẽ tự động sử dụng SQLite fallback (`dth_services.db` trên local hoặc `/tmp/dth_services.db` trên Vercel). Production sẽ từ chối khởi động nếu thiếu `SECRET_KEY`; hãy cấu hình cả `ADMIN_PASSWORD` trước khi đăng nhập lần đầu. Session quản trị hết hạn sau 8 giờ.
+### Tính năng nổi bật
 
----
-
-## 🔄 Quy Trình Đối Soát Ngân Hàng & Chống Spam Tuyệt Đối
-
-1. **Idempotency & Row-Level Lock:** Mỗi mã giao dịch từ ngân hàng (`transaction_id`) được lưu trữ duy nhất trong bảng `processed_transactions`.
-2. **Atomic Update:** Câu lệnh cập nhật trạng thái đơn:
-   ```sql
-   UPDATE orders SET status = 'PAID', is_notified = TRUE, paid_at = NOW(), bank_trans_id = :trans_id
-   WHERE order_id = :oid AND status IN ('PENDING', 'EXPIRED', 'PARTIAL_PAID') AND is_notified = FALSE;
-   ```
-   Chỉ một worker thực thi thành công duy nhất mới được kích hoạt lệnh gửi thông báo Telegram, triệt tiêu 100% tình trạng spam tin nhắn.
-3. **Polling & Webhook:** Trình duyệt kiểm tra DB ngay khi QR hiển thị, sau đó mỗi 2.5 giây trong 2 phút đầu và mỗi 5 giây tiếp theo. Lịch sử ngân hàng được giới hạn tối đa 15 giao dịch mới nhất và chỉ đồng bộ tối đa mỗi 3 giây; ZaloPay webhook đã xác thực có thể đối soát ngay tại `/api/webhook/zalopay`.
+- **Giỏ hàng gộp QR** (`/api/cart/checkout`, `/api/cart/status/<batch_code>`): Gộp nhiều dịch vụ vào một lần quét VietQR duy nhất và tự động tách đơn khi thanh toán thành công.
+- **Quà tặng ẩn danh** (`/gift/<token>`): Tạo link tặng gói dịch vụ sau khi thanh toán; người nhận tự nhập thông tin để kích hoạt qua `/api/gift/<token>/claim`.
+- **Trang trạng thái hệ thống** (`/status`, `/api/system/status`): Hiển thị tình trạng vận hành theo thời gian thực của từng nhóm dịch vụ và cổng thanh toán.
+- **Hạng VIP tích lũy** (`/api/vip/check`): Tự động cộng dồn chi tiêu theo số điện thoại để mở khóa ưu đãi theo cấp bậc.
+- **Margin Guard** (`/api/admin/margin-guard`): Tự động kiểm tra và bảo vệ biên lợi nhuận khi giá vốn từ đối tác thay đổi.
+- **Quản lý Mã hoàn tiền** (`/api/admin/refund-vouchers`): Tạo mã hoàn tiền, áp dụng giảm trừ đơn mới và thu hồi khi cần.
+- **Telegram Bot 2 chiều** (`/api/telegram/webhook`): Khách hàng liên kết nhận tiến độ qua `/start order_<MÃ_ĐƠN>`; Admin duyệt, hủy, đồng bộ đơn từ xa bằng `/duyet`, `/huy`, `/orders`, `/check`.
+- **Daily Digest 23:59 VN & Cron 5p GitHub Actions**:
+  - `vercel.json` cấu hình Vercel Cron (`59 16 * * *` UTC = 23:59 giờ Việt Nam) gọi `/api/cron/daily-digest` gửi báo cáo tổng kết cuối ngày qua Telegram.
+  - `.github/workflows/expire_qr_orders.yml` chạy mỗi 5 phút (`*/5 * * * *`) gọi `POST /api/cron/expire-orders` để chuyển trạng thái đơn QR hết hạn.
 
 ---
 
-## 🛡️ Bảo Mật & Quyền Riêng Tư
+## 🔐 Biến Môi Trường (Environment Variables)
 
-* **Ẩn Link Module VIP:** Tuyệt đối không hardcode link `dth.sgmodule` trong HTML tĩnh. Link được phân phối qua endpoint `/api/download/sgmodule` chỉ khi đơn hàng đã được xác nhận `PAID`.
-* **Tra Cứu Exact Match 100%:** Bắt buộc nhập chính xác Mã đơn hàng hoặc Số điện thoại đầy đủ (10 số). Số điện thoại được che một phần (`0899***660`).
-* **Khóa Chặn Ở Backend:** Mọi API tạo đơn đều kiểm tra trạng thái `is_active` của dịch vụ trong Database trước khi xử lý.
+| Biến môi trường | Mô tả | Ghi chú |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Chuỗi kết nối PostgreSQL (Supabase / Neon) | Bỏ trống sẽ fallback về SQLite (`dth_services.db` / `/tmp/dth_services.db`) |
+| `SECRET_KEY` | Khóa bí mật ký Session Cookie quản trị | Bắt buộc trên production |
+| `ADMIN_PASSWORD` | Mật khẩu đăng nhập `/admin` | Ưu tiên hơn mật khẩu lưu trong config |
+| `CRON_SECRET` | Mã xác thực các endpoint `/api/cron/*` | Dùng trong header `Authorization: Bearer ...` hoặc `X-Cron-Secret` |
+| `BANK_WEBHOOK_SECRET` | Khóa xác thực webhook biến động số dư | Bảo vệ `/api/webhook/thueapibank` & `/api/webhook/zalopay` |
+| `THUEAPIBANK_ZALOPAY_TOKEN` | Token API ThueAPIBank (tạo QR & đọc lịch sử ZaloPay) | Kết hợp cùng `THUEAPIBANK_TOKEN` khi fallback cấu hình |
+| `TELEGRAM_BOT_TOKEN` | Token Bot Telegram | Dùng để gửi thông báo và phản hồi lệnh 2 chiều |
+| `TELEGRAM_ADMIN_CHAT_ID` | Chat ID Telegram của Admin | Nhận cảnh báo đơn mới, số dư & báo cáo Daily Digest |
+| `TELEGRAM_WEBHOOK_SECRET` | Secret token xác thực `/api/telegram/webhook` | Header `X-Telegram-Bot-Api-Secret-Token` |
+| `TURNSTILE_SECRET_KEY` | Secret key Cloudflare Turnstile chống spam tạo đơn | Mã nguồn cũng hỗ trợ tên `CF_TURNSTILE_SECRET_KEY` |
 
 ---
 
-## 🧪 Kiểm Thử Hệ Thống (Pytest)
+## 🧪 Kiểm Thử (Testing)
 
-Chạy bộ kiểm thử tự động toàn diện:
+Chạy toàn bộ test suite bằng lệnh:
+
 ```bash
-python -m pytest
+python -m pytest -q
 ```
-Bao gồm:
-- Kiểm thử tạo mã đơn ngẫu nhiên an toàn, không trùng lặp.
-- Kiểm thử làm sạch link và bóc tách username.
-- Kiểm thử làm sạch chuỗi mô tả giao dịch BVBank / ZaloPay.
-- Kiểm thử đối soát ngân hàng nguyên tử (Atomic Match) và chống lặp.
-- Kiểm thử khóa chặn dịch vụ bảo trì.
-
----
-
-## 📱 Tính Năng Trải Nghiệm Khách Hàng (UX Highlights)
-
-1. **Luxury White Theme:** Tông trắng sáng sang trọng, chuyển đổi Light/Dark Mode mượt mà.
-2. **In-App Browser Warning:** Cảnh báo khi khách mở link từ Zalo/TikTok/Messenger, hướng dẫn mở bằng Safari để cài file `.mobileconfig` một chạm.
-3. **Receipt Card Generator:** Tự động tạo ảnh biên lai điện tử sang xịn kèm mã QR để tải về máy.
-4. **Confetti & Chime:** Hiệu ứng pháo giấy cùng âm thanh "Ting Ting" crystal từ Web Audio API khi thanh toán thành công.
-5. **Smart URL Doctor:** Nút "✨ Tự động làm sạch link" giúp khách không bao giờ nhập sai link/mã mời.

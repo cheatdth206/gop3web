@@ -10,7 +10,7 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
     import services.telegram_bot as tg_bot
     import services.partners as partners
 
-    oid = "HLTGADM001"
+    oid = f"HLTG{secrets.token_hex(3).upper()}"
     db = models.SessionLocal()
     try:
         db.add(
@@ -422,5 +422,114 @@ def test_daily_digest_cron_requires_secret_and_reports_net_profit(monkeypatch):
         o = db.get(models.Order, oid)
         if o:
             db.delete(o)
+        db.commit()
+        db.close()
+
+
+def test_admin_refund_vouchers_lifecycle_and_margin_guard_run(monkeypatch):
+    import time
+    from copy import deepcopy
+    import services.partners as partners
+
+    # 1. Unauthenticated requests must return 401 JSON (never HTML redirect)
+    anon = app.test_client()
+    for method, url in (
+        ("GET", "/api/admin/refund-vouchers"),
+        ("POST", "/api/admin/refund-vouchers"),
+        ("POST", "/api/admin/refund-vouchers/RFUNKNOWN01/revoke"),
+        ("POST", "/api/admin/margin-guard/run"),
+    ):
+        resp = anon.open(url, method=method, json={})
+        assert resp.status_code == 401
+        assert resp.is_json
+
+    client = app.test_client()
+    with client.session_transaction() as sess:
+        sess["is_admin"] = True
+        sess["admin_expires_at"] = time.time() + 3600
+
+    # 2. Margin Guard /api/admin/margin-guard/run
+    mem_cfg = {
+        "margin_guard": {"enabled": True, "min_margin_pct": 20, "action_mode": "auto_raise", "round_step": 500},
+        "hotlike_services": {
+            "fire": {
+                "enabled": True,
+                "min_quantity": 2000,
+                "markup_percent": 110,
+                "mother_price_per_thousand": 8000,
+                "sale_price_per_thousand": 8500,
+            }
+        },
+        "keep_other": "yes",
+    }
+    monkeypatch.setattr(app_module, "load_config", lambda: deepcopy(mem_cfg))
+    monkeypatch.setattr(app_module, "save_config", lambda c: (mem_cfg.clear() or mem_cfg.update(deepcopy(c)) or True))
+    monkeypatch.setattr(partners, "send_telegram_msg", lambda *a, **kw: (True, "ok"))
+
+    r_run = client.post("/api/admin/margin-guard/run", json={})
+    assert r_run.status_code == 200
+    run_data = r_run.get_json()
+    assert run_data["ok"] is True
+    assert run_data["triggered_count"] == 1
+    assert mem_cfg["hotlike_services"]["fire"]["sale_price_per_thousand"] == 10000
+    assert mem_cfg["keep_other"] == "yes"
+
+    # 3. Refund Vouchers: create, filter/search, revoke ACTIVE, block revoke USED
+    created_codes = []
+    db = models.SessionLocal()
+    try:
+        r_create = client.post(
+            "/api/admin/refund-vouchers",
+            json={
+                "amount": 25000,
+                "order_code": "HLTEST999",
+                "bound_target": "0988776655",
+                "note": "Hoan loi don test",
+            },
+        )
+        assert r_create.status_code == 201
+        v_active = r_create.get_json()["voucher"]
+        code_active = v_active["code"]
+        created_codes.append(code_active)
+        assert code_active.startswith("RF")
+        assert v_active["status"] == "ACTIVE"
+        assert v_active["amount"] == 25000
+        assert v_active["bound_target"] == "0988776655"
+
+        # Seed a USED voucher to test filtering & 409 block
+        used_code = f"RFUSED{secrets.token_hex(3).upper()}"
+        created_codes.append(used_code)
+        db.add(
+            models.RefundVoucher(
+                code=used_code,
+                order_id="HLUSED01",
+                order_code="HLUSED01",
+                amount=15000,
+                status="USED",
+                used_order_code="HLNEW01",
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        r_list = client.get(f"/api/admin/refund-vouchers?status=ACTIVE&q={code_active}")
+        assert r_list.status_code == 200
+        l_json = r_list.get_json()
+        assert any(v["code"] == code_active for v in l_json["vouchers"])
+        assert l_json["stats"]["active_total_amount"] >= 25000
+
+        # Revoke ACTIVE -> 200 REVOKED
+        r_rev = client.post(f"/api/admin/refund-vouchers/{code_active}/revoke")
+        assert r_rev.status_code == 200
+        assert r_rev.get_json()["voucher"]["status"] == "REVOKED"
+
+        # Block revoking USED -> 409
+        r_rev_used = client.post(f"/api/admin/refund-vouchers/{used_code}/revoke")
+        assert r_rev_used.status_code == 409
+    finally:
+        for c in created_codes:
+            row = db.query(models.RefundVoucher).filter_by(code=c).first()
+            if row:
+                db.delete(row)
         db.commit()
         db.close()

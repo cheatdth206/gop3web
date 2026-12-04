@@ -1,0 +1,138 @@
+{% extends "admin/base.html" %}
+{% set active_page = "chungsuc" %}
+
+{% block title %}Chung Sức Liên Quân{% endblock %}
+{% block page_title %}Chung Sức Liên Quân{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-chungsuc" data-screen-label="admin-chungsuc">
+  <!-- Orders Card -->
+  <div class="admin-card">
+    <div class="card-header flex-between">
+      <h3><i class="fa-solid fa-gamepad text-gold"></i> Quản Lý Đơn Chung Sức Liên Quân</h3>
+    </div>
+
+    <!-- Single-row Filter Bar + Status Pills -->
+    <div class="orders-filter-bar">
+      <div class="status-pills-row" role="tablist" aria-label="Lọc trạng thái đơn Chung Sức">
+        <button type="button" class="status-pill active" data-status="all">Tất cả</button>
+        <button type="button" class="status-pill" data-status="PENDING">Chờ TT</button>
+        <button type="button" class="status-pill" data-status="PAID">Đã TT</button>
+        <button type="button" class="status-pill" data-status="PROCESSING">Đang Buff</button>
+        <button type="button" class="status-pill" data-status="COMPLETED">Hoàn Thành</button>
+        <button type="button" class="status-pill" data-status="FAILED">Thất Bại</button>
+      </div>
+
+      <div class="filter-group">
+        <label for="filterCsStatus" class="sr-only">Trạng thái</label>
+        <select id="filterCsStatus" class="admin-select">
+          <option value="all">Tất Cả Trạng Thái</option>
+          <option value="PENDING">Chờ Thanh Toán</option>
+          <option value="PAID">Đã Thanh Toán</option>
+          <option value="PROCESSING">Đang Buff</option>
+          <option value="COMPLETED">Hoàn Thành</option>
+          <option value="FAILED">Thất Bại</option>
+        </select>
+      </div>
+
+      <div class="filter-group filter-search">
+        <label for="searchCsInput" class="sr-only">Tìm kiếm đơn Chung Sức</label>
+        <input type="text" id="searchCsInput" class="admin-input" placeholder="Tìm mã đơn CS..., Mã mời LQ, Link sự kiện, SĐT Zalo...">
+      </div>
+
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-action" id="btnRefreshCsOrders">
+          <i class="fa-solid fa-rotate"></i> Tải Lại
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive">
+      <table class="admin-table" id="csOrdersTable">
+        <thead>
+          <tr>
+            <th data-label="Mã Đơn">Mã Đơn</th>
+            <th data-label="Mã Mời / Link">Mã Mời / Link Sự Kiện</th>
+            <th data-label="Gói Buff">Gói Buff</th>
+            <th data-label="Số Zalo">Số Zalo</th>
+            <th data-label="Số Tiền">Số Tiền</th>
+            <th data-label="Trạng Thái">Trạng Thái</th>
+            <th data-label="Thời Gian">Thời Gian</th>
+            <th data-label="AutoNhanh Log">AutoNhanh Log</th>
+            <th data-label="Hành Động">Hành Động</th>
+          </tr>
+        </thead>
+        <tbody id="csOrdersTableBody">
+          <tr>
+            <td colspan="9" class="text-center" data-label="Trạng thái">
+              <i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách đơn hàng...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- AutoNhanh & Packages Config Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-robot text-gold"></i> Cấu Hình AutoNhanh.com &amp; Bảng Giá Chung Sức</h3>
+    </div>
+
+    <form id="csConfigForm" class="admin-form" onsubmit="return false;">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="anUsername">Tài khoản AutoNhanh:</label>
+          <input type="text" id="anUsername" class="admin-input" autocomplete="username" placeholder="Nhập tài khoản AutoNhanh">
+        </div>
+        <div class="form-col">
+          <label for="anPassword">Mật khẩu AutoNhanh:</label>
+          <input type="password" id="anPassword" class="admin-input" autocomplete="new-password" placeholder="Nhập mật khẩu AutoNhanh">
+          <small class="text-muted">Để trống nếu muốn giữ nguyên mật khẩu đã lưu.</small>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="anPriceXu">Giá mua 1 gói (Xu):</label>
+          <input type="number" id="anPriceXu" class="admin-input" value="760">
+        </div>
+        <div class="form-col form-col-end">
+          <button type="button" class="btn-admin-action" id="btnTestAutoNhanh">
+            <i class="fa-solid fa-key"></i> Đăng Nhập &amp; Kiểm Tra Số Dư Xu
+          </button>
+        </div>
+      </div>
+
+      <div class="card-header section-gap-top">
+        <h3><i class="fa-solid fa-tags text-cyan"></i> Bảng Giá Gói Sự Kiện Chung Sức</h3>
+      </div>
+
+      <div class="quick-adjust-bar">
+        <div>
+          <strong class="text-accent"><i class="fa-solid fa-percent"></i> Điều chỉnh giá nhanh toàn bộ gói theo %</strong>
+          <p class="card-subtitle">Tăng hoặc giảm giá đồng loạt cho tất cả gói Chung Sức bên dưới</p>
+        </div>
+        <div class="quick-adjust-actions">
+          <button type="button" class="btn-admin-action btn-cs-adjust" data-pct="10">+10%</button>
+          <button type="button" class="btn-admin-action btn-cs-adjust" data-pct="20">+20%</button>
+          <button type="button" class="btn-admin-action btn-cs-adjust" data-pct="-10">-10%</button>
+          <button type="button" class="btn-admin-action btn-cs-adjust" data-pct="-20">-20%</button>
+        </div>
+      </div>
+
+      <div id="csPackagesEditor" class="packages-editor-list"></div>
+
+      <div class="form-actions">
+        <button type="submit" id="btnSaveCsConfig" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Chung Sức
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/chungsuc.js') }}"></script>
+{% endblock %}

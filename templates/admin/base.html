@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{% block title %}Quản Trị Hệ Thống{% endblock %} - DTH Portal</title>
+  <meta name="theme-color" content="#0f172a">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#0f172a' : '#2563eb');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  {% set current_page = active_page | default('dashboard') %}
+  <div class="admin-layout" id="adminLayout" data-admin-page="{{ current_page }}">
+    <!-- Sidebar -->
+    <aside class="admin-sidebar" id="adminSidebar" aria-label="Menu quản trị">
+      <div class="sidebar-header-row">
+        <a href="/admin" class="sidebar-brand">
+          <i class="fa-solid fa-bolt-lightning text-gold"></i>
+          <span>DTH PORTAL</span>
+        </a>
+        <button type="button" class="sidebar-close-btn" id="btnSidebarClose" aria-label="Đóng Menu">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/admin" class="sidebar-tab {{ 'active' if current_page == 'dashboard' else '' }}">
+          <i class="fa-solid fa-chart-pie"></i>
+          <span>Tổng Quan</span>
+        </a>
+
+        <div class="sidebar-heading">DỊCH VỤ &amp; ĐƠN HÀNG</div>
+
+        <a href="/admin/chungsuc" class="sidebar-tab {{ 'active' if current_page == 'chungsuc' else '' }}">
+          <i class="fa-solid fa-gamepad text-gold"></i>
+          <span>Chung Sức LQ</span>
+          <span class="badge-count" id="badgeCountCs">0</span>
+        </a>
+
+        <a href="/admin/hotlike" class="sidebar-tab {{ 'active' if current_page == 'hotlike' else '' }}">
+          <i class="fa-solid fa-fire text-warning"></i>
+          <span>Tăng Hot</span>
+          <span class="badge-count" id="badgeCountHl">0</span>
+        </a>
+
+        <a href="/admin/locket" class="sidebar-tab {{ 'active' if current_page == 'locket' else '' }}">
+          <i class="fa-solid fa-heart text-pink"></i>
+          <span>Locket Gold</span>
+          <span class="badge-count" id="badgeCountLk">0</span>
+        </a>
+
+        <a href="/admin/mxh" class="sidebar-tab {{ 'active' if current_page == 'mxh' else '' }}">
+          <i class="fa-solid fa-rocket text-cyan"></i>
+          <span>Mạng Xã Hội</span>
+          <span class="badge-count" id="badgeCountMxh">0</span>
+        </a>
+
+        <a href="/admin/premium" class="sidebar-tab {{ 'active' if current_page == 'premium' else '' }}">
+          <i class="fa-solid fa-crown text-gold"></i>
+          <span>Chợ Premium</span>
+          <span class="badge-count" id="badgeCountPr">0</span>
+        </a>
+
+        <div class="sidebar-heading">TÀI CHÍNH &amp; HỆ THỐNG</div>
+
+        <a href="/admin/vouchers" class="sidebar-tab {{ 'active' if current_page == 'vouchers' else '' }}">
+          <i class="fa-solid fa-ticket text-emerald"></i>
+          <span>Mã Hoàn Tiền</span>
+        </a>
+
+        <a href="/admin/settings" class="sidebar-tab {{ 'active' if current_page == 'settings' else '' }}">
+          <i class="fa-solid fa-gears"></i>
+          <span>Cài Đặt Hệ Thống</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/" target="_blank" rel="noopener" class="sidebar-link-btn">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          <span>Xem Trang Web</span>
+        </a>
+        <button type="button" class="sidebar-link-btn text-danger js-admin-logout">
+          <i class="fa-solid fa-right-from-bracket"></i>
+          <span>Đăng Xuất</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Main Workspace -->
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn-hamburger" id="btnSidebarToggle" aria-label="Mở menu quản trị">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+          <div class="topbar-title">
+            <h2 id="adminPageTitle">{% block page_title %}Bảng Điều Khiển Tổng Quan{% endblock %}</h2>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn-topbar-action btn-theme-toggle" id="btnThemeToggle" aria-label="Chuyển giao diện sáng/tối" title="Chuyển giao diện sáng/tối">
+            <i class="fa-solid fa-moon"></i>
+          </button>
+          <button type="button" class="btn-topbar-action btn-scan-bank" id="btnQuickScanBank" title="Quét ngân hàng ngay">
+            <i class="fa-solid fa-building-columns"></i>
+            <span class="hide-mobile">Quét Bank</span>
+          </button>
+          <button type="button" class="btn-topbar-action" id="btnReloadPage" title="Làm mới dữ liệu trang">
+            <i class="fa-solid fa-rotate"></i>
+            <span class="hide-mobile">Làm Mới</span>
+          </button>
+          <button type="button" class="btn-topbar-action btn-topbar-logout" id="btnAdminLogout" title="Đăng xuất">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span class="hide-mobile">Đăng Xuất</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="admin-content-area">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Sticky Bottom Navigation -->
+  <nav class="admin-mobile-bottom-nav" aria-label="Điều hướng nhanh trên di động">
+    <a href="/admin" class="admin-mobile-nav-btn {{ 'active' if current_page == 'dashboard' else '' }}">
+      <i class="fa-solid fa-chart-pie"></i>
+      <span>Tổng Quan</span>
+    </a>
+    <a href="/admin/chungsuc" class="admin-mobile-nav-btn {{ 'active' if current_page == 'chungsuc' else '' }}">
+      <i class="fa-solid fa-gamepad text-gold"></i>
+      <span>Chung Sức</span>
+    </a>
+    <a href="/admin/hotlike" class="admin-mobile-nav-btn {{ 'active' if current_page == 'hotlike' else '' }}">
+      <i class="fa-solid fa-fire text-warning"></i>
+      <span>Tăng Hot</span>
+    </a>
+    <a href="/admin/locket" class="admin-mobile-nav-btn {{ 'active' if current_page == 'locket' else '' }}">
+      <i class="fa-solid fa-heart text-pink"></i>
+      <span>Locket</span>
+    </a>
+    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'premium', 'vouchers', 'settings'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
+      <i class="fa-solid fa-bars"></i>
+      <span>Thêm</span>
+    </button>
+  </nav>
+
+  <!-- Shared Log Detail Modal -->
+  <div class="modal-backdrop" id="adminLogModal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="adminLogModalTitle">
+    <div class="modal-card admin-log-modal-card">
+      <div class="modal-header">
+        <h3 id="adminLogModalTitle"><i class="fa-solid fa-terminal text-cyan"></i> Nhật Ký Xử Lý</h3>
+        <button type="button" class="modal-close-btn" id="btnCloseAdminLogModal" aria-label="Đóng hộp thoại">&times;</button>
+      </div>
+      <div class="modal-body" id="adminLogModalBody">
+        <pre id="adminLogModalContent" class="admin-log-pre"></pre>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-admin-action" id="btnCopyAdminLog">
+          <i class="fa-regular fa-copy"></i> Sao Chép Log
+        </button>
+        <button type="button" class="btn-admin-secondary" id="btnCloseAdminLogModalFooter">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Toast Container -->
+  <div class="toast-container" id="adminToastContainer" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/admin_core.js') }}"></script>
+  {% block page_scripts %}{% endblock %}
+</body>
+</html>

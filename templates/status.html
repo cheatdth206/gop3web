@@ -5,118 +5,204 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Trạng Thái Hệ Thống • DTH Services</title>
   <meta name="description" content="Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTH Services.">
-  <link rel="icon" type="image/png" href="/static/favicon.png">
-  <meta name="theme-color" content="#2563eb">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#f6f8fc">
   <script>
     (function () {
       try {
         var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
-        document.documentElement.setAttribute("data-theme", t);
+        var root = document.documentElement;
+        root.setAttribute("data-theme", t);
+        root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#080c15" : "#2563eb");
+        if (m) m.setAttribute("content", t === "dark" ? "#070b14" : "#f6f8fc");
       } catch (e) {}
     })();
   </script>
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_neo">
+  <link rel="shortcut icon" href="/static/favicon.ico?v=20261205_neo">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="/static/js/theme.js?v=20261205_neo" defer></script>
   <style>
     :root {
-      --bg-page: #f5f7fc;
-      --bg-accent: rgba(37, 99, 235, 0.08);
-      --surface-card: #ffffff;
-      --surface-subtle: #eff4fb;
-      --border-subtle: #dbe4f3;
-      --border-strong: #93c5fd;
-      --text-main: #0f172a;
-      --text-sub: #334155;
+      color-scheme: light;
+      --bg-canvas: #f6f8fc;
+      --bg-surface: #ffffff;
+      --bg-surface-2: #f1f5fb;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
       --text-muted: #475569;
+      --border-subtle: rgba(15, 23, 42, 0.07);
+      --border-strong: rgba(14, 165, 233, 0.35);
+
+      --bg-tint-blue: rgba(14, 165, 233, 0.10);
+      --border-tint-blue: rgba(14, 165, 233, 0.24);
+      --text-tint-blue: #0369a1;
+
+      --bg-tint-gold: rgba(245, 158, 11, 0.12);
+      --border-tint-gold: rgba(217, 119, 6, 0.28);
+      --text-tint-gold: #92400e;
+
+      --bg-tint-emerald: rgba(16, 185, 129, 0.11);
+      --border-tint-emerald: rgba(5, 150, 105, 0.26);
+      --text-tint-emerald: #047857;
+
+      --bg-tint-rose: rgba(244, 63, 94, 0.10);
+      --border-tint-rose: rgba(225, 29, 72, 0.24);
+      --text-tint-rose: #be123c;
+
+      --bg-tint-violet: rgba(139, 92, 246, 0.10);
+      --border-tint-violet: rgba(124, 58, 237, 0.24);
+      --text-tint-violet: #6d28d9;
+
       --dot-green: #10b981;
       --dot-yellow: #f59e0b;
-      --dot-red: #ef4444;
-      --badge-green-bg: #dcfce7;
-      --badge-green-text: #166534;
-      --badge-yellow-bg: #fef3c7;
-      --badge-yellow-text: #92400e;
-      --badge-red-bg: #fee2e2;
-      --badge-red-text: #991b1b;
-      --btn-primary-bg: #1d4ed8;
-      --btn-primary-text: #ffffff;
-      --shadow-card: 0 12px 32px -12px rgba(15, 23, 42, 0.12);
-      --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --font-display: "Plus Jakarta Sans", "Be Vietnam Pro", sans-serif;
-      --font-mono: "JetBrains Mono", monospace;
+      --dot-red: #f43f5e;
+
+      --btn-primary-bg: #0f172a;
+      --btn-primary-hover: #1e293b;
+      --btn-primary-text: #f8fafc;
+
+      --shadow-bento: 0 1px 2px rgba(15, 23, 42, 0.04), 0 14px 34px -14px rgba(14, 165, 233, 0.14);
+      --shadow-bento-hover: 0 8px 24px -8px rgba(14, 165, 233, 0.22), 0 2px 6px rgba(15, 23, 42, 0.04);
+      --card-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      --glass-blur: none;
+
+      --font-display: "Plus Jakarta Sans", "Outfit", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
     [data-theme="dark"] {
-      --bg-page: #080c15;
-      --bg-accent: rgba(0, 242, 254, 0.08);
-      --surface-card: #0f172a;
-      --surface-subtle: #1e293b;
-      --border-subtle: rgba(148, 163, 184, 0.2);
-      --border-strong: rgba(56, 189, 248, 0.55);
-      --text-main: #f8fafc;
-      --text-sub: #e2e8f0;
-      --text-muted: #cbd5e1;
-      --badge-green-bg: rgba(16, 185, 129, 0.2);
-      --badge-green-text: #6ee7b7;
-      --badge-yellow-bg: rgba(245, 158, 11, 0.2);
-      --badge-yellow-text: #fcd34d;
-      --badge-red-bg: rgba(239, 68, 68, 0.22);
-      --badge-red-text: #fca5a5;
-      --btn-primary-bg: #2563eb;
-      --btn-primary-text: #ffffff;
-      --shadow-card: 0 18px 44px -14px rgba(0, 0, 0, 0.65);
+      color-scheme: dark;
+      --bg-canvas: #070b14;
+      --bg-surface: rgba(16, 23, 38, 0.84);
+      --bg-surface-2: rgba(24, 34, 56, 0.72);
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --border-subtle: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(56, 189, 248, 0.42);
+
+      --bg-tint-blue: rgba(56, 189, 248, 0.14);
+      --border-tint-blue: rgba(56, 189, 248, 0.30);
+      --text-tint-blue: #7dd3fc;
+
+      --bg-tint-gold: rgba(251, 191, 36, 0.14);
+      --border-tint-gold: rgba(251, 191, 36, 0.30);
+      --text-tint-gold: #fcd34d;
+
+      --bg-tint-emerald: rgba(52, 211, 153, 0.14);
+      --border-tint-emerald: rgba(52, 211, 153, 0.30);
+      --text-tint-emerald: #6ee7b7;
+
+      --bg-tint-rose: rgba(251, 113, 133, 0.14);
+      --border-tint-rose: rgba(251, 113, 133, 0.30);
+      --text-tint-rose: #fda4af;
+
+      --bg-tint-violet: rgba(167, 139, 250, 0.15);
+      --border-tint-violet: rgba(167, 139, 250, 0.32);
+      --text-tint-violet: #c4b5fd;
+
+      --btn-primary-bg: #38bdf8;
+      --btn-primary-hover: #7dd3fc;
+      --btn-primary-text: #070b14;
+
+      --shadow-bento: 0 18px 44px -18px rgba(0, 0, 0, 0.72);
+      --shadow-bento-hover: 0 20px 48px -14px rgba(14, 165, 233, 0.22);
+      --card-specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      --glass-blur: blur(20px);
     }
 
-    * {
+    *, *::before, *::after {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
     }
 
+    html {
+      scroll-behavior: smooth;
+    }
+
     body {
       font-family: var(--font-sans);
-      background-color: var(--bg-page);
-      background-image: radial-gradient(circle at 50% 0%, var(--bg-accent) 0%, transparent 55%);
-      color: var(--text-main);
+      background-color: var(--bg-canvas);
+      background-image:
+        radial-gradient(ellipse 68% 48% at 12% 0%, rgba(14, 165, 233, 0.08) 0%, transparent 65%),
+        radial-gradient(ellipse 56% 42% at 88% 4%, rgba(244, 63, 94, 0.06) 0%, transparent 62%),
+        radial-gradient(ellipse 60% 45% at 50% 10%, rgba(139, 92, 246, 0.07) 0%, transparent 68%);
+      background-attachment: fixed;
+      color: var(--text-primary);
       min-height: 100vh;
-      line-height: 1.5;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    [data-theme="dark"] body {
+      background-image:
+        radial-gradient(ellipse 62% 46% at 15% -4%, rgba(56, 189, 248, 0.14) 0%, transparent 64%),
+        radial-gradient(ellipse 54% 40% at 86% -2%, rgba(139, 92, 246, 0.13) 0%, transparent 62%),
+        radial-gradient(ellipse 50% 38% at 50% 12%, rgba(16, 185, 129, 0.07) 0%, transparent 68%);
     }
 
     .page-shell {
-      max-width: 960px;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 22px 18px 48px;
+      padding: 20px 16px 56px;
       display: flex;
       flex-direction: column;
       gap: 20px;
     }
 
+    /* Top Navigation Bar */
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
+      padding: 10px 14px;
+      border-radius: 20px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-bento), var(--card-specular);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     .nav-btn {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 8px;
-      padding: 9px 15px;
-      border-radius: 9999px;
+      min-height: 40px;
+      padding: 8px 14px;
+      border-radius: 12px;
       border: 1px solid var(--border-subtle);
-      background: var(--surface-card);
-      color: var(--text-main);
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
       font-family: inherit;
-      font-size: 0.88rem;
+      font-size: 0.875rem;
       font-weight: 700;
       text-decoration: none;
       cursor: pointer;
-      transition: transform 0.16s ease, border-color 0.16s ease;
+      transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
     }
 
     .nav-btn:hover {
@@ -124,129 +210,418 @@
       transform: translateY(-1px);
     }
 
-    .hero-card {
-      background: var(--surface-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 22px;
-      padding: 24px;
-      box-shadow: var(--shadow-card);
-      display: flex;
+    .nav-btn:focus-visible,
+    .btn-refresh:focus-visible {
+      outline: 2px solid var(--text-tint-blue);
+      outline-offset: 2px;
+    }
+
+    .brand-tag {
+      display: inline-flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 18px;
-      flex-wrap: wrap;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 10px;
+      background: var(--bg-tint-blue);
+      border: 1px solid var(--border-tint-blue);
+      color: var(--text-tint-blue);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .theme-cluster {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .theme-mode-chip {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .theme-mode-chip:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .theme-toggle-btn {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: 12px;
+    }
+
+    .sr-only-control {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Hero Bento Banner */
+    .hero-card {
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 24px;
+      padding: 26px;
+      box-shadow: var(--shadow-bento), var(--card-specular);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .hero-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--dot-green), var(--text-tint-blue), var(--text-tint-violet));
+      opacity: 0.72;
+      pointer-events: none;
+    }
+
+    .hero-card[data-overall="yellow"]::before {
+      background: linear-gradient(90deg, var(--dot-yellow), var(--text-tint-gold), var(--text-tint-rose));
+    }
+
+    .hero-card[data-overall="red"]::before {
+      background: linear-gradient(90deg, var(--dot-red), var(--text-tint-rose), var(--text-tint-gold));
     }
 
     .hero-left {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .hero-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      align-self: flex-start;
+      padding: 6px 13px;
+      border-radius: 9999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      background: var(--bg-tint-emerald);
+      border: 1px solid var(--border-tint-emerald);
+      color: var(--text-tint-emerald);
+    }
+
+    .hero-card[data-overall="yellow"] .hero-status-pill {
+      background: var(--bg-tint-gold);
+      border-color: var(--border-tint-gold);
+      color: var(--text-tint-gold);
+    }
+
+    .hero-card[data-overall="red"] .hero-status-pill {
+      background: var(--bg-tint-rose);
+      border-color: var(--border-tint-rose);
+      color: var(--text-tint-rose);
     }
 
     .hero-kicker {
+      color: var(--text-muted);
       font-size: 0.78rem;
-      font-weight: 800;
+      font-weight: 700;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: var(--text-muted);
     }
 
     .hero-title {
       font-family: var(--font-display);
-      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      font-size: clamp(1.4rem, 3vw, 2.05rem);
       font-weight: 800;
-      letter-spacing: -0.02em;
-      color: var(--text-main);
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--text-primary);
+      text-wrap: balance;
     }
 
-    .hero-meta {
-      font-size: 0.9rem;
-      color: var(--text-muted);
+    .hero-summary-line {
+      font-size: 0.94rem;
+      color: var(--text-secondary);
+      text-wrap: pretty;
+    }
+
+    .hero-telemetry {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
+      margin-top: 2px;
+    }
+
+    .telemetry-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 10px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .telemetry-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
     }
 
     .btn-refresh {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 11px 18px;
+      justify-content: center;
+      gap: 9px;
+      padding: 12px 20px;
       border-radius: 14px;
-      border: none;
+      border: 1px solid transparent;
       background: var(--btn-primary-bg);
       color: var(--btn-primary-text);
       font-family: inherit;
       font-size: 0.9rem;
       font-weight: 700;
       cursor: pointer;
-      transition: opacity 0.16s ease, transform 0.16s ease;
+      white-space: nowrap;
+      transition: transform 0.16s ease, background-color 0.16s ease, opacity 0.16s ease, box-shadow 0.16s ease;
     }
 
     .btn-refresh:hover:not(:disabled) {
+      background: var(--btn-primary-hover);
       transform: translateY(-1px);
+      box-shadow: 0 10px 24px -10px rgba(14, 165, 233, 0.45);
     }
 
     .btn-refresh:disabled {
-      opacity: 0.6;
+      opacity: 0.65;
       cursor: not-allowed;
     }
 
+    .refresh-hint {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    /* Pulse Dot */
+    .pulse-dot {
+      position: relative;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--dot-green);
+      flex-shrink: 0;
+    }
+
+    .pulse-dot::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      opacity: 0.45;
+      animation: pulseRing 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    .pulse-dot.green { background: var(--dot-green); color: var(--dot-green); }
+    .pulse-dot.yellow { background: var(--dot-yellow); color: var(--dot-yellow); }
+    .pulse-dot.red { background: var(--dot-red); color: var(--dot-red); }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.75); opacity: 0.65; }
+      75%, 100% { transform: scale(1.75); opacity: 0; }
+    }
+
+    /* Error Banner */
+    .error-banner {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-tint-rose);
+      border: 1px solid var(--border-tint-rose);
+      color: var(--text-tint-rose);
+      padding: 13px 16px;
+      border-radius: 16px;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .error-banner.is-visible {
+      display: flex;
+    }
+
+    /* Bento Grid for Services */
     .services-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: 1fr;
       gap: 16px;
     }
 
+    @media (min-width: 640px) {
+      .services-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .services-grid > .service-card:last-child:nth-child(odd) {
+        grid-column: span 2;
+      }
+    }
+
+    @media (min-width: 960px) {
+      .services-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+      .services-grid > .service-card:nth-child(1),
+      .services-grid > .service-card:nth-child(2) {
+        grid-column: span 3;
+      }
+      .services-grid > .service-card:nth-child(n + 3) {
+        grid-column: span 2;
+      }
+      .services-grid:has(> .service-card:nth-child(6)) > .service-card {
+        grid-column: span 2;
+      }
+    }
+
+    /* Service Card */
     .service-card {
-      background: var(--surface-card);
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-surface);
       border: 1px solid var(--border-subtle);
-      border-radius: 20px;
+      border-radius: 22px;
       padding: 20px;
-      box-shadow: var(--shadow-card);
+      box-shadow: var(--shadow-bento), var(--card-specular);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
       display: flex;
       flex-direction: column;
-      gap: 14px;
-      transition: border-color 0.16s ease, transform 0.16s ease;
+      justify-content: space-between;
+      gap: 15px;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
     }
 
     .service-card:hover {
-      border-color: var(--border-strong);
       transform: translateY(-2px);
+      border-color: var(--svc-border, var(--border-strong));
+      box-shadow: var(--shadow-bento-hover), var(--card-specular);
+    }
+
+    .service-card[data-service="chungsuc"] {
+      --svc-bg: var(--bg-tint-blue);
+      --svc-border: var(--border-tint-blue);
+      --svc-text: var(--text-tint-blue);
+    }
+
+    .service-card[data-service="hotlike"] {
+      --svc-bg: var(--bg-tint-rose);
+      --svc-border: var(--border-tint-rose);
+      --svc-text: var(--text-tint-rose);
+    }
+
+    .service-card[data-service="locket"] {
+      --svc-bg: var(--bg-tint-gold);
+      --svc-border: var(--border-tint-gold);
+      --svc-text: var(--text-tint-gold);
+    }
+
+    .service-card[data-service="mxh"],
+    .service-card[data-service="premium"] {
+      --svc-bg: var(--bg-tint-violet);
+      --svc-border: var(--border-tint-violet);
+      --svc-text: var(--text-tint-violet);
+    }
+
+    .service-card[data-service="autobank"] {
+      --svc-bg: var(--bg-tint-emerald);
+      --svc-border: var(--border-tint-emerald);
+      --svc-text: var(--text-tint-emerald);
     }
 
     .card-head {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
     }
 
     .service-title-wrap {
       display: flex;
       align-items: center;
-      gap: 11px;
+      gap: 12px;
+      min-width: 0;
     }
 
     .service-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-main);
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: var(--svc-bg, var(--bg-tint-blue));
+      border: 1px solid var(--svc-border, var(--border-tint-blue));
+      color: var(--svc-text, var(--text-tint-blue));
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
     }
 
+    .service-identity {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .service-code {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--svc-text, var(--text-muted));
+    }
+
     .service-name {
       font-family: var(--font-display);
-      font-size: 1.05rem;
+      font-size: 1.08rem;
       font-weight: 800;
-      color: var(--text-main);
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      line-height: 1.25;
     }
 
     .status-badge {
@@ -255,14 +630,30 @@
       gap: 7px;
       padding: 5px 11px;
       border-radius: 9999px;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 700;
       white-space: nowrap;
+      border: 1px solid transparent;
+      flex-shrink: 0;
     }
 
-    .status-badge.green { background: var(--badge-green-bg); color: var(--badge-green-text); }
-    .status-badge.yellow { background: var(--badge-yellow-bg); color: var(--badge-yellow-text); }
-    .status-badge.red { background: var(--badge-red-bg); color: var(--badge-red-text); }
+    .status-badge.green {
+      background: var(--bg-tint-emerald);
+      border-color: var(--border-tint-emerald);
+      color: var(--text-tint-emerald);
+    }
+
+    .status-badge.yellow {
+      background: var(--bg-tint-gold);
+      border-color: var(--border-tint-gold);
+      color: var(--text-tint-gold);
+    }
+
+    .status-badge.red {
+      background: var(--bg-tint-rose);
+      border-color: var(--border-tint-rose);
+      color: var(--text-tint-rose);
+    }
 
     .status-dot {
       width: 8px;
@@ -276,7 +667,7 @@
     .status-dot.red { background: var(--dot-red); box-shadow: 0 0 8px var(--dot-red); }
 
     .metric-row {
-      background: var(--surface-subtle);
+      background: var(--bg-surface-2);
       border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 12px 14px;
@@ -287,32 +678,79 @@
     }
 
     .metric-label {
-      font-size: 0.83rem;
+      font-size: 0.82rem;
       font-weight: 600;
       color: var(--text-muted);
     }
 
     .metric-val {
       font-family: var(--font-mono);
-      font-size: 0.94rem;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.92rem;
       font-weight: 700;
-      color: var(--text-main);
+      color: var(--text-primary);
     }
 
     .service-note {
-      font-size: 0.84rem;
-      color: var(--text-muted);
+      font-size: 0.85rem;
+      color: var(--text-secondary);
       text-wrap: pretty;
     }
 
-    .error-banner {
-      background: var(--badge-red-bg);
-      color: var(--badge-red-text);
-      padding: 12px 16px;
-      border-radius: 14px;
-      font-size: 0.9rem;
-      font-weight: 700;
-      display: none;
+    /* Skeleton Card */
+    .skeleton-line {
+      height: 14px;
+      border-radius: 8px;
+      background: var(--bg-surface-2);
+      animation: shimmer 1.4s ease-in-out infinite;
+    }
+
+    .skeleton-line.w-40 { width: 42%; }
+    .skeleton-line.w-70 { width: 72%; }
+    .skeleton-line.h-44 { height: 44px; border-radius: 14px; }
+
+    @keyframes shimmer {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 0.95; }
+    }
+
+    /* Legend Footer */
+    .legend-bar {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 14px 18px;
+      box-shadow: var(--shadow-bento), var(--card-specular);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .legend-items {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .legend-source {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.76rem;
+      color: var(--text-muted);
     }
 
     .spin {
@@ -322,48 +760,113 @@
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+
+    @media (max-width: 720px) {
+      .hero-card {
+        grid-template-columns: 1fr;
+        padding: 20px;
+      }
+      .hero-actions {
+        align-items: stretch;
+      }
+      .btn-refresh {
+        width: 100%;
+      }
+      .refresh-hint {
+        text-align: center;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .page-shell {
+        padding: 14px 12px 42px;
+        gap: 14px;
+      }
+      .topbar {
+        padding: 10px 12px;
+      }
+      .theme-mode-chip {
+        display: none;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="page-shell" data-screen-label="system-status-screen">
-    <header class="topbar">
-      <a href="/" class="nav-btn" aria-label="Quay về trang chủ">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M19 12H5"></path>
-          <polyline points="12 19 5 12 12 5"></polyline>
-        </svg>
-        <span>Quay về trang chủ</span>
-      </a>
-      <button type="button" class="nav-btn" id="btnStatusThemeToggle" aria-label="Đổi giao diện sáng tối">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4"></circle>
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-        </svg>
-        <span id="statusThemeLabel">Giao diện</span>
-      </button>
-    </header>
-
-    <section class="hero-card">
-      <div class="hero-left">
-        <span class="hero-kicker">Giám sát vận hành trực tiếp</span>
-        <h1 class="hero-title">Trạng Thái Hệ Thống DTH Services</h1>
-        <div class="hero-meta">
-          <span>Cập nhật gần nhất:</span>
-          <strong id="lastUpdatedText" style="font-family: var(--font-mono);">Đang tải...</strong>
+    <header class="topbar" data-screen-label="status-topbar">
+      <div class="topbar-left">
+        <a href="/" class="nav-btn" aria-label="Quay về trang chủ">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5"></path>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+          <span>Quay về trang chủ</span>
+        </a>
+        <span class="brand-tag">DTH // TELEMETRY</span>
+      </div>
+      <div class="topbar-right">
+        <div class="theme-cluster">
+          <span class="theme-mode-chip" id="statusThemeLabel" role="button" tabindex="0" aria-label="Trạng thái chế độ giao diện">Chế độ sáng</span>
+          <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển đổi giao diện sáng tối"></button>
+          <button type="button" id="btnStatusThemeToggle" class="sr-only-control" aria-hidden="true" tabindex="-1">Đổi giao diện</button>
         </div>
       </div>
-      <button type="button" id="btnRefreshStatus" class="btn-refresh">
-        <svg id="refreshIconSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="23 4 23 10 17 10"></polyline>
-          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-        </svg>
-        <span>Làm mới</span>
-      </button>
+    </header>
+
+    <section class="hero-card" id="heroStatusCard" data-overall="green" data-screen-label="status-hero">
+      <div class="hero-left">
+        <div class="hero-status-pill" id="overallStatusPill">
+          <span class="pulse-dot green" id="overallPulseDot" aria-hidden="true"></span>
+          <span id="overallStatusBadgeText">Đang kiểm tra hệ thống</span>
+        </div>
+        <span class="hero-kicker">Giám sát vận hành trực tiếp</span>
+        <h1 class="hero-title">Trạng Thái Hệ Thống DTH Services</h1>
+        <p class="hero-summary-line" id="overallSummaryText">Đang đồng bộ dữ liệu vận hành theo thời gian thực trong 1 giờ gần nhất.</p>
+        <div class="hero-telemetry">
+          <div class="telemetry-chip">
+            <span>Cập nhật:</span>
+            <strong id="lastUpdatedText" class="telemetry-val">Đang tải...</strong>
+          </div>
+          <div class="telemetry-chip">
+            <span>Khả dụng:</span>
+            <strong id="operationalCountText" class="telemetry-val">-- / 5</strong>
+          </div>
+          <div class="telemetry-chip">
+            <span>TB hệ thống (1h):</span>
+            <strong id="avgLatencyText" class="telemetry-val">--</strong>
+          </div>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button type="button" id="btnRefreshStatus" class="btn-refresh">
+          <svg id="refreshIconSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          </svg>
+          <span>Làm mới</span>
+        </button>
+        <span class="refresh-hint">Cửa sổ đo: 60 phút</span>
+      </div>
     </section>
 
     <div id="statusErrorBanner" class="error-banner" role="alert"></div>
 
-    <section class="services-grid" id="servicesGrid" aria-label="Danh sách trạng thái dịch vụ"></section>
+    <section class="services-grid" id="servicesGrid" data-screen-label="status-services-grid" aria-label="Danh sách trạng thái dịch vụ">
+      <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
+      <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
+      <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
+      <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
+      <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
+    </section>
+
+    <footer class="legend-bar" data-screen-label="status-legend">
+      <div class="legend-items">
+        <span class="legend-item"><span class="status-dot green" aria-hidden="true"></span><span>Hoạt động bình thường</span></span>
+        <span class="legend-item"><span class="status-dot yellow" aria-hidden="true"></span><span>Xử lý chậm / Bảo trì 1 phần</span></span>
+        <span class="legend-item"><span class="status-dot red" aria-hidden="true"></span><span>Đang bảo trì</span></span>
+      </div>
+      <span class="legend-source">ENDPOINT: /api/system/status</span>
+    </footer>
   </div>
 
   <script>
@@ -371,30 +874,35 @@
       const SERVICE_DEFS = [
         {
           key: "chungsuc",
+          code: "CHUNGSUC",
           aliases: ["chungsuc", "chung_suc", "chung suc"],
           label: "Chung Sức",
           icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>'
         },
         {
           key: "hotlike",
+          code: "HOTLIKE",
           aliases: ["hotlike", "hot_like", "followhot", "tanghot"],
           label: "Hotlike",
           icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>'
         },
         {
           key: "locket",
+          code: "LOCKET",
           aliases: ["locket", "locket_gold", "locket gold"],
           label: "Locket Gold",
           icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20l-2-11-4 4-4-6-4 6-4-4z"></path></svg>'
         },
         {
           key: "mxh",
+          code: "MXH",
           aliases: ["mxh", "social", "mang_xa_hoi", "mạng xã hội"],
           label: "Mạng Xã Hội",
           icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>'
         },
         {
           key: "autobank",
+          code: "AUTOBANK",
           aliases: ["autobank", "auto_bank", "auto bank", "payment", "vietqr"],
           label: "Auto Bank",
           icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>'
@@ -406,35 +914,65 @@
       const btnRefresh = document.getElementById("btnRefreshStatus");
       const refreshIcon = document.getElementById("refreshIconSvg");
       const errBanner = document.getElementById("statusErrorBanner");
+      const heroCard = document.getElementById("heroStatusCard");
+      const overallPulseDot = document.getElementById("overallPulseDot");
+      const overallBadgeText = document.getElementById("overallStatusBadgeText");
+      const overallSummaryText = document.getElementById("overallSummaryText");
+      const operationalCountEl = document.getElementById("operationalCountText");
+      const avgLatencyEl = document.getElementById("avgLatencyText");
 
       function syncThemeUi() {
         const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        document.documentElement.style.colorScheme = theme;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute("content", theme === "dark" ? "#070b14" : "#f6f8fc");
+        }
         const label = document.getElementById("statusThemeLabel");
-        if (label) label.textContent = theme === "dark" ? "Chế độ sáng" : "Chế độ tối";
+        if (label) {
+          label.textContent = theme === "dark" ? "Chế độ tối" : "Chế độ sáng";
+        }
       }
 
-      document.getElementById("btnStatusThemeToggle")?.addEventListener("click", () => {
-        const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-        const next = current === "dark" ? "light" : "dark";
-        document.documentElement.setAttribute("data-theme", next);
-        try { localStorage.setItem("dth_theme", next); } catch (e) {}
+      const themeObserver = new MutationObserver(syncThemeUi);
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+      function triggerThemeToggle() {
+        if (window.DTHTheme && typeof window.DTHTheme.toggleTheme === "function") {
+          window.DTHTheme.toggleTheme();
+        } else {
+          const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+          const next = current === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          try { localStorage.setItem("dth_theme", next); } catch (e) {}
+        }
         syncThemeUi();
+      }
+
+      document.getElementById("btnStatusThemeToggle")?.addEventListener("click", triggerThemeToggle);
+      const themeLabelChip = document.getElementById("statusThemeLabel");
+      themeLabelChip?.addEventListener("click", triggerThemeToggle);
+      themeLabelChip?.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          triggerThemeToggle();
+        }
       });
       syncThemeUi();
 
       function normalizeState(item) {
         if (!item) return { tone: "green", label: "Hoạt động" };
         if (item.is_maintenance === true || item.enabled === false) {
-          return { tone: "red", label: "Bảo trì" };
+          return { tone: "red", label: item.label || "Bảo trì" };
         }
         const raw = String(item.status || item.state || item.health || "online").trim().toLowerCase();
         if (["maintenance", "down", "offline", "error", "disabled", "baotri", "bảo trì"].includes(raw)) {
-          return { tone: "red", label: "Bảo trì" };
+          return { tone: "red", label: item.label || "Bảo trì" };
         }
         if (["slow", "degraded", "warning", "delayed", "cham", "chậm"].includes(raw)) {
-          return { tone: "yellow", label: "Chậm" };
+          return { tone: "yellow", label: item.label || "Chậm" };
         }
-        return { tone: "green", label: "Hoạt động" };
+        return { tone: "green", label: item.label || "Hoạt động" };
       }
 
       function formatAvgSeconds(val) {
@@ -471,36 +1009,103 @@
         return null;
       }
 
+      function updateOverallBanner(states, avgValues) {
+        const totalCount = states.length;
+        const greenCount = states.filter((s) => s.tone === "green").length;
+        const redCount = states.filter((s) => s.tone === "red").length;
+        const yellowCount = states.filter((s) => s.tone === "yellow").length;
+
+        let overallTone = "green";
+        let badgeLabel = "Tất cả hệ thống ổn định";
+        let summaryLabel = "Toàn bộ 5 nhóm dịch vụ đều đang vận hành bình thường.";
+
+        if (redCount > 0 && greenCount === 0) {
+          overallTone = "red";
+          badgeLabel = "Hệ thống đang bảo trì";
+          summaryLabel = "Tất cả dịch vụ hiện đang tạm bảo trì hoặc gián đoạn.";
+        } else if (redCount > 0) {
+          overallTone = "red";
+          badgeLabel = "Có dịch vụ bảo trì";
+          summaryLabel = `${redCount} nhóm dịch vụ đang bảo trì, ${greenCount}/${totalCount} nhóm hoạt động bình thường.`;
+        } else if (yellowCount > 0) {
+          overallTone = "yellow";
+          badgeLabel = "Một số dịch vụ chậm";
+          summaryLabel = `${yellowCount} nhóm dịch vụ đang có thời gian xử lý cao hơn mức thường lệ.`;
+        }
+
+        heroCard.setAttribute("data-overall", overallTone);
+        overallPulseDot.className = `pulse-dot ${overallTone}`;
+        overallBadgeText.textContent = badgeLabel;
+        overallSummaryText.textContent = summaryLabel;
+        operationalCountEl.textContent = `${greenCount} / ${totalCount}`;
+
+        if (avgValues.length > 0) {
+          const mean = avgValues.reduce((acc, n) => acc + n, 0) / avgValues.length;
+          avgLatencyEl.textContent = formatAvgSeconds(mean);
+        } else {
+          avgLatencyEl.textContent = "Chưa có dữ liệu";
+        }
+      }
+
       function renderServices(payload) {
         gridEl.innerHTML = "";
+        const states = [];
+        const avgValues = [];
+
         SERVICE_DEFS.forEach((def) => {
           const entry = findServiceEntry(payload, def) || {};
           const st = normalizeState(entry);
+          states.push(st);
+
           const avgSec = entry.avg_seconds_1h ?? entry.avg_seconds ?? null;
-          const noteText = entry.note || entry.reason || entry.message || (st.tone === "green" ? "Vận hành ổn định trong 1 giờ qua." : st.tone === "yellow" ? "Thời gian xử lý đang cao hơn bình thường." : "Hệ thống đang tạm bảo trì hoặc gián đoạn.");
+          if (avgSec !== null && avgSec !== undefined && avgSec !== "") {
+            const parsedAvg = Number(avgSec);
+            if (Number.isFinite(parsedAvg) && parsedAvg >= 0) {
+              avgValues.push(parsedAvg);
+            }
+          }
+
+          const noteText = entry.note || entry.reason || entry.message || (
+            st.tone === "green"
+              ? "Vận hành ổn định trong 1 giờ qua."
+              : st.tone === "yellow"
+                ? "Thời gian xử lý đang cao hơn bình thường."
+                : "Hệ thống đang tạm bảo trì hoặc gián đoạn."
+          );
 
           const card = document.createElement("article");
           card.className = "service-card";
+          card.setAttribute("data-service", def.key);
+          card.setAttribute("data-tone", st.tone);
           card.innerHTML = `
             <div class="card-head">
               <div class="service-title-wrap">
                 <div class="service-icon" aria-hidden="true">${def.icon}</div>
-                <h2 class="service-name">${entry.name || def.label}</h2>
+                <div class="service-identity">
+                  <span class="service-code"></span>
+                  <h2 class="service-name"></h2>
+                </div>
               </div>
               <span class="status-badge ${st.tone}">
                 <span class="status-dot ${st.tone}" aria-hidden="true"></span>
-                <span>${st.label}</span>
+                <span class="status-label-text"></span>
               </span>
             </div>
             <div class="metric-row">
               <span class="metric-label">Xử lý trung bình (1h)</span>
-              <span class="metric-val">${formatAvgSeconds(avgSec)}</span>
+              <span class="metric-val"></span>
             </div>
             <p class="service-note"></p>
           `;
+          card.querySelector(".service-code").textContent = String(entry.code || def.code).toUpperCase();
+          card.querySelector(".service-name").textContent = entry.name || def.label;
+          card.querySelector(".status-label-text").textContent = st.label;
+          card.querySelector(".metric-val").textContent = formatAvgSeconds(avgSec);
           card.querySelector(".service-note").textContent = noteText;
           gridEl.appendChild(card);
         });
+
+        updateOverallBanner(states, avgValues);
 
         const updatedVal = payload.updated_at || payload.checked_at || "";
         if (updatedVal) {
@@ -514,7 +1119,7 @@
       async function fetchStatus() {
         btnRefresh.disabled = true;
         refreshIcon.classList.add("spin");
-        errBanner.style.display = "none";
+        errBanner.classList.remove("is-visible");
         try {
           const res = await fetch("/api/system/status", { cache: "no-store" });
           const data = await res.json();
@@ -524,7 +1129,7 @@
           renderServices(data);
         } catch (err) {
           errBanner.textContent = err.message || "Lỗi kết nối máy chủ khi tải trạng thái.";
-          errBanner.style.display = "block";
+          errBanner.classList.add("is-visible");
         } finally {
           btnRefresh.disabled = false;
           refreshIcon.classList.remove("spin");

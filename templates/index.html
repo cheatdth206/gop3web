@@ -1,17 +1,17 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  {% set static_asset_version = asset_version or "hotlike-sync-5" %}
+  {% set static_asset_version = '20261205_neo' %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>{{ cfg.site_title or 'DTH Services - Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' }}</title>
   
   <meta name="description" content="Tăng hot Liên Quân theo UID với số lượng tùy chọn từ 2.000 like. Nâng cấp Locket Gold và dịch vụ mạng xã hội uy tín.">
-  <link rel="icon" type="image/png" href="/static/favicon.png">
-  <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
-  <link rel="apple-touch-icon" href="/static/favicon.png">
-  <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#2563eb">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_neo">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=20261205_neo">
+  <link rel="apple-touch-icon" href="/static/favicon.png?v=20261205_neo">
+  <link rel="manifest" href="/manifest.json?v=20261205_neo">
+  <meta name="theme-color" content="#f6f8fc">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="DTH Services">
@@ -30,18 +30,36 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
   
-  <!-- Inline anti-FOUC theme init before stylesheets -->
-  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#0f172a':'#2563eb');}catch(e){}})();</script>
+  <!-- Inline anti-FOUC theme & active tab init before stylesheets -->
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#070b14' : '#f6f8fc');
+        var validTabs = { chungsuc: 1, locket: 1, mxh: 1, premium: 1, tools: 1, lookup: 1 };
+        var params = new URLSearchParams(window.location.search || '');
+        var qTab = (params.get('tab') || '').toLowerCase();
+        var hTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+        var activeTab = validTabs[qTab] ? qTab : (validTabs[hTab] ? hTab : 'chungsuc');
+        root.setAttribute('data-active-tab', activeTab);
+      } catch (e) {}
+    })();
+  </script>
 
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-  <script src="{{ url_for('static', filename='js/theme.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_neo') }}" defer></script>
   
-  <!-- Main Stylesheet (Blue - White - Black Theme) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=static_asset_version) }}">
+  <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026) -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='20261205_neo') }}">
 </head>
 <body>
+  <div class="neo-aurora-bg" aria-hidden="true"></div>
 
   <!-- In-App Browser Warning (Zalo / TikTok / Messenger) -->
   <div id="inAppBrowserWarning" class="in-app-banner hidden">
@@ -52,7 +70,7 @@
   </div>
 
   <!-- Header -->
-  <header class="site-header">
+  <header class="site-header" data-screen-label="Header Điều Hướng Chính">
     <div class="container header-container">
       <div class="brand-wrapper">
         <a href="/" class="brand-link">
@@ -73,7 +91,7 @@
           </svg>
           <span>Trạng thái</span>
         </a>
-        <button type="button" class="action-btn lookup-header-btn" onclick="switchTab('lookup'); setTimeout(() => document.getElementById('lookupInput')?.focus(), 80);" aria-label="Tra cứu đơn hàng" style="background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: none;">
+        <button type="button" class="action-btn lookup-header-btn" onclick="switchTab('lookup'); setTimeout(() => document.getElementById('lookupInput')?.focus(), 80);" aria-label="Tra cứu đơn hàng">
           <i class="fa-solid fa-magnifying-glass"></i> <span>Tra cứu đơn</span>
         </button>
         <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer" class="action-btn zalo-btn" aria-label="Liên hệ hỗ trợ qua Zalo">
@@ -83,7 +101,7 @@
           <i class="fa-brands fa-telegram"></i> <span>Telegram</span>
         </a>
         <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" class="action-btn locket-header-btn" title="Kết bạn Locket với chủ shop nha <3" aria-label="Kết bạn Locket với chủ shop">
-          <i class="fa-solid fa-heart" style="color: #ff3366; animation: heartbeat 1.5s infinite; display: inline-block;"></i> <span>Locket Chủ Shop</span>
+          <i class="fa-solid fa-heart" style="color: var(--text-tint-rose); animation: heartbeat 1.5s infinite; display: inline-block;"></i> <span>Locket Chủ Shop</span>
         </a>
         <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
           <i class="fa-solid fa-moon"></i>
@@ -106,7 +124,7 @@
   <main class="main-content container">
 
     <!-- Top Service Navigation Tabs -->
-    <nav class="service-nav-bar" id="mainServiceNav" aria-label="Thanh điều hướng dịch vụ chính" role="tablist">
+    <nav class="service-nav-bar" id="mainServiceNav" aria-label="Thanh điều hướng dịch vụ chính" role="tablist" data-screen-label="Thanh Chọn Dịch Vụ">
       {% if services_enabled.get('chungsuc', True) %}
       <button type="button" class="service-tab-btn active" id="tab-chungsuc" data-tab="chungsuc" onclick="switchTab('chungsuc')" role="tab" aria-selected="true" aria-controls="panel-chungsuc" aria-label="Dịch vụ Tăng Hot Liên Quân">
         <i class="fa-solid fa-fire-flame-curved"></i> <span>Tăng Hot Liên Quân</span>{% if hotlike_service_status.is_maintenance %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
@@ -144,7 +162,7 @@
     <!-- TAB 1: TĂNG HOT (LIKE) LIÊN QUÂN           -->
     <!-- ========================================== -->
     {% if services_enabled.get('chungsuc', True) %}
-    <section class="tab-content-panel active" id="panel-chungsuc" role="tabpanel" aria-labelledby="tab-chungsuc">
+    <section class="tab-content-panel active" id="panel-chungsuc" data-brand-theme="chungsuc" data-screen-label="Màn Hình Tăng Hot Liên Quân" role="tabpanel" aria-labelledby="tab-chungsuc">
       <div class="hero-section hero-hotlike">
         <div class="hero-badge"><i class="fa-solid fa-fire-flame-curved"></i> TĂNG HOT (LIKE) LIÊN QUÂN</div>
         <h1 class="hero-title">Tăng Hot Nhanh Theo UID</h1>
@@ -169,7 +187,7 @@
           <p id="hotLikeStatus" class="hotlike-status" role="status" aria-live="polite">
             Nhập UID và bấm Check UID để xem tên nhân vật, số Hot hiện tại và trạng thái Online/Offline.
           </p>
-          <div id="hotLikeUidResult" style="display: none; margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 0.86rem;"></div>
+          <div id="hotLikeUidResult" style="display: none; margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--border-subtle); background: var(--bg-surface-2); color: var(--text-primary); font-size: 0.86rem;"></div>
 
           <div class="hotlike-quantity-picker">
             <div class="hotlike-step-heading">
@@ -307,14 +325,14 @@
     <!-- TAB 2: NÂNG CẤP LOCKET GOLD VĨNH VIỄN      -->
     <!-- ========================================== -->
     {% if services_enabled.get('locket', True) %}
-<section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) %}active{% endif %}" id="panel-locket" role="tabpanel" aria-labelledby="mainServiceNav">
+<section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) %}active{% endif %}" id="panel-locket" data-brand-theme="locket" data-screen-label="Màn Hình Nâng Cấp Locket Gold" role="tabpanel" aria-labelledby="mainServiceNav">
       <div class="hero-section hero-locket">
         <div class="hero-badge gold-badge"><i class="fa-solid fa-crown"></i> LOCKET GOLD UNLOCKER</div>
         <h2 class="hero-title">Nâng Cấp Locket Gold Vĩnh Viễn</h2>
         <p class="hero-desc">Kích hoạt Locket Gold chính chủ trên iOS tiện lợi qua 1-chạm Safari hoặc tích hợp cấu hình Shadowrocket (Module VIP <code>dth.sgmodule</code> & File DNS Profile chống quét trọn đời) – Mở khóa full tính năng Gold đặc quyền!</p>
         <div class="locket-friend-cta" style="margin: 16px 0; text-align: center;">
           <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" class="btn-locket-friend">
-            <i class="fa-solid fa-heart" style="color: #ff3366; animation: heartbeat 1.5s infinite; display: inline-block;"></i> 
+            <i class="fa-solid fa-heart" style="color: var(--text-tint-rose); animation: heartbeat 1.5s infinite; display: inline-block;"></i> 
             <span>Kết bạn Locket với chủ shop nha &lt;3</span>
           </a>
         </div>
@@ -477,14 +495,14 @@
               <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Bảo Hành Trọn Đời:</strong> Hỗ trợ giữ Gold vĩnh viễn không lo mất.</li>
             </ul>
             <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border-subtle);">
-              <button type="button" class="btn-vip-video" onclick="openVideoGuideModal('shadowrocket')" style="width: 100%; justify-content: center; background: #eff6ff; border: 1.5px solid #93c5fd; color: #1d4ed8; padding: 10px; border-radius: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px;">
+              <button type="button" class="btn-vip-video" onclick="openVideoGuideModal('shadowrocket')" style="width: 100%; justify-content: center; background: var(--bg-tint-blue); border: 1.5px solid var(--border-tint-blue); color: var(--text-tint-blue); padding: 10px; border-radius: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px;">
                 <i class="fa-solid fa-circle-play text-blue" style="font-size: 1.15rem;"></i>
                 <span>Xem 2 Video Hướng Dẫn Cài Đặt (VIP)</span>
               </button>
             </div>
             <div class="locket-friend-cta" style="margin-top: 12px; text-align: center;">
               <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" class="btn-locket-friend" style="width: 100%; box-sizing: border-box;">
-                <i class="fa-solid fa-heart" style="color: #ff3366; animation: heartbeat 1.5s infinite; display: inline-block;"></i> 
+                <i class="fa-solid fa-heart" style="color: var(--text-tint-rose); animation: heartbeat 1.5s infinite; display: inline-block;"></i> 
                 <span>Kết bạn Locket với chủ shop nha &lt;3</span>
               </a>
             </div>
@@ -498,7 +516,7 @@
     <!-- TAB 3: DỊCH VỤ MẠNG XÃ HỘI (MXH VIP)       -->
     <!-- ========================================== -->
     {% if services_enabled.get('mxh', True) %}
-<section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) %}active{% endif %}" id="panel-mxh" role="tabpanel" aria-labelledby="mainServiceNav">
+<section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) %}active{% endif %}" id="panel-mxh" data-brand-theme="mxh" data-screen-label="Màn Hình Dịch Vụ Mạng Xã Hội" role="tabpanel" aria-labelledby="mainServiceNav">
       <div class="hero-section hero-mxh">
         <div class="hero-badge blue-badge"><i class="fa-solid fa-rocket"></i> DỊCH VỤ MẠNG XÃ HỘI 24/7</div>
         <h2 class="hero-title">Tăng Tương Tác TikTok • Facebook • Instagram</h2>
@@ -511,7 +529,7 @@
         <div>
           <i class="fa-solid fa-fire"></i> <strong>FLASH SALE GIẢM GIÁ ĐẾN {{ sale_pct }}%!</strong> Áp dụng tự động cho toàn bộ dịch vụ MXH.
         </div>
-        <div style="background: var(--blue-primary); color: #fff; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: 800;">Đang Áp Dụng</div>
+        <div class="dth-sale-active-pill">Đang Áp Dụng</div>
       </div>
       {% endif %}
 
@@ -616,21 +634,21 @@
                 <button type="button" class="btn-paste" id="btnPasteMXH" aria-label="Dán link bài viết hoặc video"><i class="fa-regular fa-paste"></i> Dán</button>
               </div>
               <small id="mxhGiftTargetHint" class="hotlike-field-hint" style="display: none; font-weight: 600;">Đang chọn gửi quà tặng: bạn có thể bỏ trống tài khoản/link nhận — người nhận sẽ tự nhập khi mở quà.</small>
-              <div id="mxhDetectedUidBadge" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--blue-primary); font-weight: 700; background: rgba(37, 99, 235, 0.08); padding: 5px 12px; border-radius: 8px;">
+              <div id="mxhDetectedUidBadge" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-blue); font-weight: 700; background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); padding: 5px 12px; border-radius: 8px;">
                 <i class="fa-solid fa-id-card"></i> Object ID/UID: <code id="mxhDetectedUidText" class="font-mono"></code>
               </div>
-              <div id="mxhPublicWarning" style="display: none; margin-top: 6px; font-size: 0.84rem; color: #ef4444; font-weight: 700; background: rgba(239, 68, 68, 0.1); padding: 7px 12px; border-radius: 8px;">
+              <div id="mxhPublicWarning" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-rose); font-weight: 700; background: var(--bg-tint-rose); border: 1px solid var(--border-tint-rose); padding: 7px 12px; border-radius: 8px;">
                 <i class="fa-solid fa-triangle-exclamation"></i> Link này đang ở chế độ Riêng tư (Private) hoặc không tồn tại! Vui lòng mở công khai trước khi tạo đơn.
               </div>
             </div>
 
             <!-- Comment Input Box (Tự động hiển thị khi chọn dịch vụ bình luận) -->
             <div class="form-group" id="mxhCommentGroup" style="display: none; margin-top: 14px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <label for="mxhCommentsInput" style="margin: 0; font-weight: 700; color: #0f172a;">
-                  <span class="step-num"><i class="fa-solid fa-comments"></i></span> Nội dung bình luận: <strong id="mxhCommentCount" style="color: var(--blue-primary); font-size: 1.05rem;">0</strong>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+                <label for="mxhCommentsInput" style="margin: 0; font-weight: 700; color: var(--text-primary);">
+                  <span class="step-num"><i class="fa-solid fa-comments"></i></span> Nội dung bình luận: <strong id="mxhCommentCount" style="color: var(--text-tint-blue); font-size: 1.05rem;">0</strong>
                 </label>
-                <button type="button" class="btn-ai-comments" id="btnOpenAiComments" onclick="openAiCommentsPicker()" style="background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%); color: #fff; border: none; padding: 4px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(139, 92, 246, 0.3);">
+                <button type="button" class="btn-ai-comments" id="btnOpenAiComments" onclick="openAiCommentsPicker()">
                   <i class="fa-solid fa-wand-magic-sparkles"></i> Tạo Comment Tự Nhiên Bằng AI
                 </button>
                 <span style="font-size: 0.8rem; color: var(--text-muted);">(Nhập nội dung bình luận mỗi dòng 1 bình luận)</span>
@@ -741,30 +759,30 @@
         <!-- Info Column -->
         <div class="order-info-column">
           <!-- LƯU Ý TRƯỚC KHI MUA HÀNG -->
-          <div class="info-card" style="border: 1.5px solid #fecaca; background: var(--bg-card);">
-            <h3 class="info-card-title" style="color: #dc2626; margin-bottom: 14px;">
-              <i class="fa-solid fa-triangle-exclamation" style="color: #ef4444;"></i> LƯU Ý TRƯỚC KHI MUA HÀNG
+          <div class="info-card" style="border: 1.5px solid var(--border-tint-rose); background: var(--bg-surface);">
+            <h3 class="info-card-title" style="color: var(--text-tint-rose); margin-bottom: 14px;">
+              <i class="fa-solid fa-triangle-exclamation" style="color: var(--text-tint-rose);"></i> LƯU Ý TRƯỚC KHI MUA HÀNG
             </h3>
             <div style="display: flex; flex-direction: column; gap: 10px; font-size: 0.85rem; line-height: 1.55;">
-              <div style="background: #fef2f2; border: 1px solid #fee2e2; border-radius: 8px; padding: 10px 12px;">
-                <div style="font-weight: 800; color: #b91c1c; display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
+              <div style="background: var(--bg-tint-rose); border: 1px solid var(--border-tint-rose); border-radius: 10px; padding: 10px 12px;">
+                <div style="font-weight: 800; color: var(--text-tint-rose); display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
                   <i class="fa-solid fa-ban"></i> Cảnh báo
                 </div>
-                <div style="color: #7f1d1d;">Nghiêm cấm hành vi vi phạm pháp luật</div>
+                <div style="color: var(--text-secondary);">Nghiêm cấm hành vi vi phạm pháp luật</div>
               </div>
 
-              <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px;">
-                <div style="font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
+              <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px;">
+                <div style="font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
                   <i class="fa-solid fa-earth-americas text-blue"></i> Chế độ công khai
                 </div>
-                <div style="color: var(--text-sub);">Bài viết hoặc tài khoản phải ở chế độ Công khai (Public). Hệ thống báo lỗi nếu không quét được.</div>
+                <div style="color: var(--text-secondary);">Bài viết hoặc tài khoản phải ở chế độ Công khai (Public). Hệ thống báo lỗi nếu không quét được.</div>
               </div>
 
-              <div style="background: #fffbeb; border: 1px solid #fef3c7; border-radius: 8px; padding: 10px 12px;">
-                <div style="font-weight: 800; color: #92400e; display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
+              <div style="background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); border-radius: 10px; padding: 10px 12px;">
+                <div style="font-weight: 800; color: var(--text-tint-gold); display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
                   <i class="fa-solid fa-layer-group text-gold"></i> Không mua đè đơn kể cả ở server khác hay web khác
                 </div>
-                <div style="color: #78350f; font-size: 0.83rem;">
+                <div style="color: var(--text-secondary); font-size: 0.83rem;">
                   • Không đặt nhiều đơn và đè cùng link khi đơn cũ chưa hoàn thành.<br>
                   • Không mua thêm ở web khác khi đơn ở web chúng tôi chưa hoàn thành.<br>
                   • Các trường hợp mua đè đơn ở web khác và server khác khi đơn chưa hoàn thành chúng tôi có quyền không hỗ trợ vì đã vi phạm quy tắc.<br>
@@ -772,18 +790,18 @@
                 </div>
               </div>
 
-              <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px;">
-                <div style="font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
+              <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px;">
+                <div style="font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
                   <i class="fa-solid fa-link text-blue"></i> Đúng định dạng link
                 </div>
-                <div style="color: var(--text-sub);">Sai link vẫn bị trừ tiền và không hoàn lại — kiểm tra kỹ trước khi gửi.</div>
+                <div style="color: var(--text-secondary);">Sai link vẫn bị trừ tiền và không hoàn lại — kiểm tra kỹ trước khi gửi.</div>
               </div>
 
-              <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px;">
-                <div style="font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
+              <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px;">
+                <div style="font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
                   <i class="fa-solid fa-clock text-blue"></i> Thời gian xử lý
                 </div>
-                <div style="color: var(--text-sub);">Tốc độ phụ thuộc máy chủ và hệ thống, có thể chênh lệch so với ước tính.</div>
+                <div style="color: var(--text-secondary);">Tốc độ phụ thuộc máy chủ và hệ thống, có thể chênh lệch so với ước tính.</div>
               </div>
             </div>
           </div>
@@ -799,68 +817,68 @@
           </div>
         
           <!-- KHUNG GIỜ VÀNG FYP & BỘ HASHTAG THỊNH HÀNH -->
-          <div class="info-card fyp-hashtag-widget" style="border: 1.5px solid #e0e7ff; background: var(--bg-card); border-radius: var(--radius-md); padding: 18px; margin-top: 14px;">
-            <h3 class="info-card-title" style="color: var(--blue-primary); margin-bottom: 12px; font-size: 0.98rem; display: flex; align-items: center; gap: 8px;">
+          <div class="info-card fyp-hashtag-widget" style="border: 1.5px solid var(--border-tint-blue); background: var(--bg-surface); border-radius: var(--radius-md); padding: 18px; margin-top: 14px;">
+            <h3 class="info-card-title" style="color: var(--text-tint-blue); margin-bottom: 12px; font-size: 0.98rem; display: flex; align-items: center; gap: 8px;">
               <i class="fa-solid fa-clock-rotate-left text-gold"></i> KHUNG GIỜ VÀNG FYP & BỘ HASHTAG XU HƯỚNG
             </h3>
 
             <!-- Giờ Vàng FYP -->
             <div style="margin-bottom: 14px;">
-              <div style="font-size: 0.82rem; font-weight: 800; color: #475569; margin-bottom: 8px; text-transform: uppercase;">
+              <div style="font-size: 0.82rem; font-weight: 800; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase;">
                 <i class="fa-solid fa-fire text-pink"></i> 3 Khung Giờ Vàng Đăng Bài Dễ Lên Xu Hướng:
               </div>
               <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 0.8rem; text-align: center;">
-                <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; padding: 6px 4px;">
-                  <div style="font-weight: 800; color: #d97706;">Trưa</div>
-                  <div style="font-weight: 700; color: #0f172a;">11h30 - 13h30</div>
+                <div style="background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); border-radius: 10px; padding: 6px 4px;">
+                  <div style="font-weight: 800; color: var(--text-tint-gold);">Trưa</div>
+                  <div style="font-weight: 700; color: var(--text-primary);">11h30 - 13h30</div>
                 </div>
-                <div style="background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px; padding: 6px 4px;">
-                  <div style="font-weight: 800; color: #2563eb;">Tối</div>
-                  <div style="font-weight: 700; color: #0f172a;">18h00 - 20h30</div>
+                <div style="background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); border-radius: 10px; padding: 6px 4px;">
+                  <div style="font-weight: 800; color: var(--text-tint-blue);">Tối</div>
+                  <div style="font-weight: 700; color: var(--text-primary);">18h00 - 20h30</div>
                 </div>
-                <div style="background: rgba(168, 85, 247, 0.1); border: 1px solid rgba(168, 85, 247, 0.3); border-radius: 8px; padding: 6px 4px;">
-                  <div style="font-weight: 800; color: #9333ea;">Đêm</div>
-                  <div style="font-weight: 700; color: #0f172a;">22h00 - 00h00</div>
+                <div style="background: var(--bg-tint-violet); border: 1px solid var(--border-tint-violet); border-radius: 10px; padding: 6px 4px;">
+                  <div style="font-weight: 800; color: var(--text-tint-violet);">Đêm</div>
+                  <div style="font-weight: 700; color: var(--text-primary);">22h00 - 00h00</div>
                 </div>
               </div>
             </div>
 
             <!-- Hashtag Collection -->
             <div>
-              <div style="font-size: 0.82rem; font-weight: 800; color: #475569; margin-bottom: 8px; text-transform: uppercase;">
+              <div style="font-size: 0.82rem; font-weight: 800; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase;">
                 <i class="fa-solid fa-hashtag text-cyan"></i> Bộ Hashtag Thịnh Hành Theo Chủ Đề:
               </div>
               <div style="display: flex; flex-direction: column; gap: 8px; font-size: 0.82rem;">
-                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center;">
+                <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                   <div>
-                    <strong style="color: #0f172a;">😂 Hài hước:</strong>
-                    <span style="color: #64748b; margin-left: 4px;">#xuhuong #fyp #haihuoc #giaitri</span>
+                    <strong style="color: var(--text-primary);">😂 Hài hước:</strong>
+                    <span style="color: var(--text-muted); margin-left: 4px;">#xuhuong #fyp #haihuoc #giaitri</span>
                   </div>
-                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#xuhuong #fyp #haihuoc #giaitri #trending #videovui')" style="padding: 4px 10px; font-size: 0.76rem; border: none; background: #e2e8f0; border-radius: 6px; cursor: pointer; font-weight: 700;"><i class="fa-regular fa-copy"></i> Copy</button>
+                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#xuhuong #fyp #haihuoc #giaitri #trending #videovui')" style="padding: 4px 10px; font-size: 0.76rem; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: 6px; cursor: pointer; font-weight: 700; flex-shrink: 0;"><i class="fa-regular fa-copy"></i> Copy</button>
                 </div>
 
-                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center;">
+                <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                   <div>
-                    <strong style="color: #0f172a;">🛍️ Bán hàng:</strong>
-                    <span style="color: #64748b; margin-left: 4px;">#xuhuong #sanphamhot #review #dealhot</span>
+                    <strong style="color: var(--text-primary);">🛍️ Bán hàng:</strong>
+                    <span style="color: var(--text-muted); margin-left: 4px;">#xuhuong #sanphamhot #review #dealhot</span>
                   </div>
-                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#xuhuong #sanphamhot #muasamthongminh #review #giare #dealhot')" style="padding: 4px 10px; font-size: 0.76rem; border: none; background: #e2e8f0; border-radius: 6px; cursor: pointer; font-weight: 700;"><i class="fa-regular fa-copy"></i> Copy</button>
+                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#xuhuong #sanphamhot #muasamthongminh #review #giare #dealhot')" style="padding: 4px 10px; font-size: 0.76rem; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: 6px; cursor: pointer; font-weight: 700; flex-shrink: 0;"><i class="fa-regular fa-copy"></i> Copy</button>
                 </div>
 
-                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center;">
+                <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                   <div>
-                    <strong style="color: #0f172a;">💭 Tâm trạng:</strong>
-                    <span style="color: #64748b; margin-left: 4px;">#tamtrang #buon #chill #xuhuongtiktok #stt</span>
+                    <strong style="color: var(--text-primary);">💭 Tâm trạng:</strong>
+                    <span style="color: var(--text-muted); margin-left: 4px;">#tamtrang #buon #chill #xuhuongtiktok #stt</span>
                   </div>
-                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#tamtrang #buon #chill #xuhuongtiktok #stt #lofi')" style="padding: 4px 10px; font-size: 0.76rem; border: none; background: #e2e8f0; border-radius: 6px; cursor: pointer; font-weight: 700;"><i class="fa-regular fa-copy"></i> Copy</button>
+                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#tamtrang #buon #chill #xuhuongtiktok #stt #lofi')" style="padding: 4px 10px; font-size: 0.76rem; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: 6px; cursor: pointer; font-weight: 700; flex-shrink: 0;"><i class="fa-regular fa-copy"></i> Copy</button>
                 </div>
 
-                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center;">
+                <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                   <div>
-                    <strong style="color: #0f172a;">🔥 Trend mới:</strong>
-                    <span style="color: #64748b; margin-left: 4px;">#viral #trendmoi #foryou #thinhhanh #capcut</span>
+                    <strong style="color: var(--text-primary);">🔥 Trend mới:</strong>
+                    <span style="color: var(--text-muted); margin-left: 4px;">#viral #trendmoi #foryou #thinhhanh #capcut</span>
                   </div>
-                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#viral #trendmoi #foryou #hotnews #thinhhanh #capcut')" style="padding: 4px 10px; font-size: 0.76rem; border: none; background: #e2e8f0; border-radius: 6px; cursor: pointer; font-weight: 700;"><i class="fa-regular fa-copy"></i> Copy</button>
+                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#viral #trendmoi #foryou #hotnews #thinhhanh #capcut')" style="padding: 4px 10px; font-size: 0.76rem; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: 6px; cursor: pointer; font-weight: 700; flex-shrink: 0;"><i class="fa-regular fa-copy"></i> Copy</button>
                 </div>
               </div>
             </div>
@@ -877,7 +895,7 @@
     <!-- ========================================== -->
     <!-- TAB: CHỢ ỨNG DỤNG & TÀI KHOẢN PREMIUM       -->
     <!-- ========================================== -->
-    <section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}active{% endif %}" id="panel-premium" role="tabpanel" aria-labelledby="mainServiceNav">
+    <section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}active{% endif %}" id="panel-premium" data-brand-theme="premium" data-screen-label="Màn Hình Chợ Dịch Vụ Premium" role="tabpanel" aria-labelledby="mainServiceNav">
       <div class="hero-section hero-premium">
         <div class="hero-badge gold-badge"><i class="fa-solid fa-crown"></i> CHỢ ỨNG DỤNG BẢN QUYỀN 24/7</div>
         <h2 class="hero-title">Mua Bản Quyền YouTube • Spotify • Netflix • AI</h2>
@@ -1014,7 +1032,7 @@
       </div>
     </section>
     {% else %}
-    <section class="tab-content-panel" id="panel-premium-maintenance" role="tabpanel" aria-labelledby="mainServiceNav">
+    <section class="tab-content-panel" id="panel-premium-maintenance" data-brand-theme="premium" data-screen-label="Màn Hình Bảo Trì Chợ Premium" role="tabpanel" aria-labelledby="mainServiceNav">
       <div class="hero-section hero-premium">
         <div class="hero-badge gold-badge"><i class="fa-solid fa-store-slash"></i> TẠM NGƯNG DỊCH VỤ</div>
         <h2 class="hero-title">Chợ Dịch Vụ Premium Tạm Đóng</h2>
@@ -1031,7 +1049,7 @@
     <!-- ========================================== -->
     <!-- TAB 4: TRA CỨU ĐƠN HÀNG HỢP NHẤT            -->
     <!-- ========================================== -->
-    <section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) and not services_enabled.get('premium', True) %}active{% endif %}" id="panel-lookup" role="tabpanel" aria-labelledby="mainServiceNav">
+    <section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) and not services_enabled.get('premium', True) %}active{% endif %}" id="panel-lookup" data-brand-theme="lookup" data-screen-label="Màn Hình Tra Cứu Đơn Hàng" role="tabpanel" aria-labelledby="mainServiceNav">
       <div class="hero-section hero-lookup">
         <div class="hero-badge purple-badge"><i class="fa-solid fa-magnifying-glass"></i> TRA CỨU ĐƠN HÀNG</div>
         <h2 class="hero-title">Kiểm Tra Tiến Độ Đơn Hàng</h2>
@@ -1074,23 +1092,23 @@
     <!-- ========================================== -->
     <!-- TAB 6: FREE CREATOR TOOLS SECTION          -->
     <!-- ========================================== -->
-    <section class="tab-content-panel" id="panel-tools" role="tabpanel" aria-labelledby="mainServiceNav">
-      <div class="hero-section" style="background: linear-gradient(135deg, rgba(37,99,235,0.08) 0%, rgba(139,92,246,0.08) 100%);">
-        <div class="hero-badge" style="background: rgba(139, 92, 246, 0.15); color: #8b5cf6;"><i class="fa-solid fa-wand-magic-sparkles"></i> TIỆN ÍCH MIỄN PHÍ 100% CHO CREATOR</div>
+    <section class="tab-content-panel" id="panel-tools" data-brand-theme="tools" data-screen-label="Màn Hình Công Cụ Sáng Tạo Miễn Phí" role="tabpanel" aria-labelledby="mainServiceNav">
+      <div class="hero-section hero-tools" style="background: var(--bg-tint-violet); border-color: var(--border-tint-violet);">
+        <div class="hero-badge" style="background: var(--bg-tint-violet); color: var(--text-tint-violet); border: 1px solid var(--border-tint-violet);"><i class="fa-solid fa-wand-magic-sparkles"></i> TIỆN ÍCH MIỄN PHÍ 100% CHO CREATOR</div>
         <h2 class="hero-title">Bộ Công Cụ Sáng Tạo Nội Dung & Mạng Xã Hội</h2>
         <p class="hero-desc">Trích xuất UID Facebook/TikTok, Tải video TikTok không logo và Tạo mã QR cá nhân tốc độ cao.</p>
       </div>
 
-      <div style="max-width: 900px; margin: 0 auto; background: var(--bg-card); border: 1.5px solid var(--border-subtle, #e2e8f0); border-radius: 20px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.05);">
+      <div style="max-width: 900px; margin: 0 auto; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); border-radius: 20px; padding: 24px; box-shadow: var(--shadow-card);">
         <!-- Free Tools Nav -->
         <div class="free-tools-nav" style="display: flex; gap: 8px; justify-content: center; margin-bottom: 24px; flex-wrap: wrap;">
-          <button type="button" class="btn-tool-tab active" data-tool="uid" onclick="switchFreeToolTab('uid')" style="padding: 10px 18px; border-radius: 12px; border: 1.5px solid var(--border-blue); background: var(--blue-primary); color: #fff; font-weight: 700; font-size: 0.88rem; cursor: pointer;">
+          <button type="button" class="btn-tool-tab active" data-tool="uid" onclick="switchFreeToolTab('uid')">
             <i class="fa-solid fa-id-card"></i> 1. Lấy UID / Object ID
           </button>
-          <button type="button" class="btn-tool-tab" data-tool="tiktok" onclick="switchFreeToolTab('tiktok')" style="padding: 10px 18px; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #f8fafc; color: #475569; font-weight: 700; font-size: 0.88rem; cursor: pointer;">
+          <button type="button" class="btn-tool-tab" data-tool="tiktok" onclick="switchFreeToolTab('tiktok')">
             <i class="fa-brands fa-tiktok"></i> 2. Tải Video TikTok Không Logo & MP3
           </button>
-          <button type="button" class="btn-tool-tab" data-tool="qr" onclick="switchFreeToolTab('qr')" style="padding: 10px 18px; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #f8fafc; color: #475569; font-weight: 700; font-size: 0.88rem; cursor: pointer;">
+          <button type="button" class="btn-tool-tab" data-tool="qr" onclick="switchFreeToolTab('qr')">
             <i class="fa-solid fa-qrcode"></i> 3. Tạo Mã QR Cá Nhân Tùy Chỉnh
           </button>
         </div>
@@ -1106,12 +1124,12 @@
               </button>
             </div>
           </form>
-          <div id="toolUidResult" class="hidden" hidden style="display: none; margin-top: 16px; background: rgba(37, 99, 235, 0.05); border: 1.5px solid var(--border-blue); border-radius: 12px; padding: 16px;">
+          <div id="toolUidResult" class="hidden" hidden style="display: none; margin-top: 16px; background: var(--bg-tint-blue); border: 1.5px solid var(--border-tint-blue); border-radius: 12px; padding: 16px;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
               <div>
                 <div style="font-size: 0.8rem; color: var(--text-muted); font-weight: 700;">KẾT QUẢ TRÍCH XUẤT:</div>
-                <div style="font-size: 1.25rem; font-weight: 800; color: var(--blue-primary); margin-top: 2px;" id="toolUidVal">---</div>
-                <div style="font-size: 0.82rem; color: #64748b; margin-top: 2px;" id="toolUidMeta">Nền tảng: Facebook • Loại: Profile UID</div>
+                <div style="font-size: 1.25rem; font-weight: 800; color: var(--text-tint-blue); margin-top: 2px;" id="toolUidVal">---</div>
+                <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 2px;" id="toolUidMeta">Nền tảng: Facebook • Loại: Profile UID</div>
               </div>
               <button type="button" class="btn-copy" onclick="copyToolUidResult()" style="padding: 8px 16px; font-size: 0.88rem;">
                 <i class="fa-regular fa-copy"></i> Sao Chép UID
@@ -1126,26 +1144,26 @@
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <label for="toolTiktokInput" class="sr-only">Link video TikTok</label>
               <input type="url" id="toolTiktokInput" class="form-input" placeholder="Dán link video TikTok (vd: https://vt.tiktok.com/... hoặc tiktok.com/@user/video/...)..." style="flex: 1; min-width: 260px;" aria-label="Đường dẫn video TikTok cần tải không logo" required>
-              <button type="submit" class="btn-primary-gradient" id="btnToolGetTiktok" style="padding: 12px 24px; font-weight: 700; white-space: nowrap; background: linear-gradient(135deg, #000000 0%, #2563eb 100%);">
+              <button type="submit" class="btn-primary-gradient" id="btnToolGetTiktok" style="padding: 12px 24px; font-weight: 700; white-space: nowrap;">
                 <i class="fa-solid fa-cloud-arrow-down"></i> Tải Video HD
               </button>
             </div>
           </form>
           <div id="toolTiktokLoading" class="hidden" hidden style="display: none; text-align: center; padding: 20px;">
-            <i class="fa-solid fa-spinner fa-spin" style="font-size: 2rem; color: var(--blue-primary);"></i>
+            <i class="fa-solid fa-spinner fa-spin" style="font-size: 2rem; color: var(--text-tint-blue);"></i>
             <p style="margin-top: 8px; color: var(--text-muted); font-size: 0.9rem;">Đang bóc tách video HD không logo & trích xuất MP3...</p>
           </div>
-          <div id="toolTiktokResult" class="hidden" hidden style="display: none; margin-top: 16px; background: rgba(16, 185, 129, 0.05); border: 1.5px solid rgba(16, 185, 129, 0.3); border-radius: 12px; padding: 16px;">
+          <div id="toolTiktokResult" class="hidden" hidden style="display: none; margin-top: 16px; background: var(--bg-tint-emerald); border: 1.5px solid var(--border-tint-emerald); border-radius: 12px; padding: 16px;">
             <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
               <img id="toolTiktokCover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Video Cover" style="width: 80px; height: 110px; object-fit: cover; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);" width="80" height="110" loading="lazy">
               <div style="flex: 1; min-width: 200px;">
-                <h4 id="toolTiktokTitle" style="margin: 0 0 6px 0; font-size: 0.95rem; font-weight: 800; color: #0f172a;">Tiêu đề video</h4>
-                <p id="toolTiktokAuthor" style="margin: 0 0 12px 0; font-size: 0.84rem; color: #64748b;">@author</p>
+                <h4 id="toolTiktokTitle" style="margin: 0 0 6px 0; font-size: 0.95rem; font-weight: 800; color: var(--text-primary);">Tiêu đề video</h4>
+                <p id="toolTiktokAuthor" style="margin: 0 0 12px 0; font-size: 0.84rem; color: var(--text-muted);">@author</p>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                   <button type="button" id="btn-download-video" class="btn-primary-gradient" style="padding: 8px 16px; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; border: none; cursor: pointer; border-radius: 8px;">
                     <i class="fa-solid fa-video"></i> Tải Video Không Logo
                   </button>
-                  <button type="button" id="btn-download-audio" class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cbd5e1; background: var(--surface); cursor: pointer; border-radius: 8px;">
+                  <button type="button" id="btn-download-audio" class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); cursor: pointer; border-radius: 8px;">
                     <i class="fa-solid fa-music"></i> Tải Nhạc MP3
                   </button>
                 </div>
@@ -1176,7 +1194,7 @@
             </div>
           </form>
           <div id="toolQrResult" class="hidden" style="display: none; margin-top: 20px; text-align: center;">
-            <div style="display: inline-block; background: var(--surface); padding: 16px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); border: 1px solid #e2e8f0;">
+            <div class="qr-scan-frame" style="display: inline-block; padding: 16px; border-radius: 14px; border: 1px solid var(--border-subtle);">
               <img id="toolQrImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="lazy">
             </div>
             <div style="margin-top: 12px;">
@@ -1197,7 +1215,7 @@
       <!-- ======================================================= -->
   <!-- 📢 TECH-CUTE CYBER-KAWAII POPUP ANNOUNCEMENT MODAL      -->
   <!-- ======================================================= -->
-  <div class="modal-backdrop announcement-backdrop" id="popupAnnouncementModal" style="display: {% if popup_announcement.enabled and popup_announcement.content %}flex{% else %}none{% endif %};" role="dialog" aria-modal="true" aria-labelledby="announcementModalTitle">
+  <div class="modal-backdrop announcement-backdrop" id="popupAnnouncementModal" style="display: {% if popup_announcement.enabled and popup_announcement.content %}flex{% else %}none{% endif %};" data-screen-label="Modal Thông Báo Hệ Thống" role="dialog" aria-modal="true" aria-labelledby="announcementModalTitle">
     <div class="modal-card announcement-card">
       <button type="button" class="modal-close-btn" onclick="closePopupAnnouncement()" aria-label="Đóng thông báo">&times;</button>
       
@@ -1244,24 +1262,24 @@
   </script>
 
   <!-- Modal Thông Báo Khách Cũ Locket Gold -->
-  <div class="modal-backdrop" id="modalExistingCustomerLocket" style="display: none;">
+  <div class="modal-backdrop" id="modalExistingCustomerLocket" data-screen-label="Modal Thông Báo Khách Cũ Locket" style="display: none;">
     <div class="modal-card" style="max-width: 480px; text-align: center; border-radius: 20px; padding: 28px 22px;">
       <button type="button" class="modal-close-btn" onclick="closeExistingCustomerModal()" aria-label="Đóng thông báo khách cũ">&times;</button>
       
-      <div style="width: 68px; height: 68px; border-radius: 50%; background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(217, 119, 6, 0.2)); color: #f59e0b; display: inline-flex; align-items: center; justify-content: center; font-size: 2.2rem; margin-bottom: 16px; border: 2px solid rgba(245, 158, 11, 0.4); box-shadow: 0 6px 18px rgba(245, 158, 11, 0.25);">
+      <div style="width: 68px; height: 68px; border-radius: 50%; background: var(--bg-tint-gold); color: var(--text-tint-gold); display: inline-flex; align-items: center; justify-content: center; font-size: 2.2rem; margin-bottom: 16px; border: 2px solid var(--border-tint-gold); box-shadow: 0 6px 18px rgba(245, 158, 11, 0.25);">
         <i class="fa-solid fa-crown text-gold"></i>
       </div>
 
-      <div class="modal-badge" style="background: rgba(245, 158, 11, 0.15); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.3); margin-bottom: 10px; display: inline-flex;">
+      <div class="modal-badge" style="background: var(--bg-tint-gold); color: var(--text-tint-gold); border: 1px solid var(--border-tint-gold); margin-bottom: 10px; display: inline-flex;">
         <i class="fa-solid fa-star"></i> TÀI KHOẢN ĐÃ CÓ TRÊN HỆ THỐNG
       </div>
 
-      <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-main); margin-bottom: 10px; line-height: 1.4;">
+      <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-primary); margin-bottom: 10px; line-height: 1.4;">
         Bạn Đã Từng Nâng Locket Gold!
       </h3>
 
-      <p style="font-size: 0.94rem; color: var(--text-sub); line-height: 1.65; margin-bottom: 16px;">
-        Tài khoản <strong>@<span id="existingCustUsername" style="color: #d97706;"></span></strong> của bạn đã từng được kích hoạt thành công trên hệ thống DTH.
+      <p style="font-size: 0.94rem; color: var(--text-secondary); line-height: 1.65; margin-bottom: 16px;">
+        Tài khoản <strong>@<span id="existingCustUsername" style="color: var(--text-tint-gold);"></span></strong> của bạn đã từng được kích hoạt thành công trên hệ thống DTH.
         <span id="existingCustOrderIdWrapper" style="display: none;">
           <i class="fa-solid fa-receipt"></i> Mã đơn hàng: <span id="existingCustOrderId" style="font-family: monospace; font-size: 1.05rem; letter-spacing: 0.5px;"></span>
         </span>
@@ -1280,17 +1298,17 @@
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 10px;">
-        <button type="button" class="btn-primary-gradient" id="btnGoToLookupExisting" style="display: none; padding: 13px; font-size: 0.96rem; justify-content: center; font-weight: 800; border-radius: 12px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35);">
+        <button type="button" class="btn-primary-gradient btn-gold" id="btnGoToLookupExisting" style="display: none; padding: 13px; font-size: 0.96rem; justify-content: center; font-weight: 800; border-radius: 12px;">
           <i class="fa-solid fa-magnifying-glass"></i> Sang Trang Tra Cứu Đơn Hàng
         </button>
-        <button type="button" class="btn-action-outline" id="btnForceBuyNewLocket" style="padding: 10px; font-size: 0.85rem; justify-content: center; color: var(--text-muted); border: 1px solid var(--border); border-radius: 10px; font-weight: 600;">
+        <button type="button" class="btn-action-outline" id="btnForceBuyNewLocket" style="padding: 10px; font-size: 0.85rem; justify-content: center; color: var(--text-muted); border: 1px solid var(--border-subtle); border-radius: 10px; font-weight: 600;">
           Tôi vẫn muốn mua đơn hàng mới
         </button>
       </div>
     </div>
   </div>
 
-  <div class="modal-backdrop" id="paymentModal" style="display: none;">
+  <div class="modal-backdrop" id="paymentModal" data-screen-label="Modal Thanh Toán VietQR" style="display: none;">
     <div class="modal-card">
       <button type="button" class="modal-close-btn" id="btnCloseModal" aria-label="Đóng cửa sổ modal">&times;</button>
       
@@ -1303,7 +1321,9 @@
       <div class="modal-body">
         <!-- QR Code Column -->
         <div class="qr-code-wrapper">
-          <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" style="width: 240px; height: 240px; max-width: 100%; aspect-ratio: 1/1; object-fit: contain;">
+          <div class="qr-scan-frame">
+            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" style="width: 240px; height: 240px; max-width: 100%; aspect-ratio: 1/1; object-fit: contain;">
+          </div>
           <button type="button" class="btn-download-qr" id="btnDownloadQr" onclick="downloadQrImage()" aria-label="Tải ảnh QR chuyển khoản về máy">
             <i class="fa-solid fa-download"></i> Tải ảnh QR
           </button>
@@ -1345,7 +1365,7 @@
             <div class="field-val-row">
               <strong id="payModalBankName">{{ cfg.payment.bank_name or 'Ngân Hàng Bản Việt (BVBank - ZaloPay)' }}</strong>
             </div>
-            <div class="bank-note-bvbank" style="font-size: 0.82rem; color: #f59e0b; margin-top: 4px; font-weight: 600; line-height: 1.4;">
+            <div class="bank-note-bvbank" style="font-size: 0.82rem; color: var(--text-tint-gold); margin-top: 4px; font-weight: 600; line-height: 1.4;">
               <i class="fa-solid fa-circle-exclamation"></i> <em>Lưu ý: Nếu chuyển khoản thủ công, vui lòng chọn <strong>Ngân hàng Bản Việt (BVBank)</strong> — Không tìm chữ ZaloPay trong danh sách ngân hàng</em>
             </div>
           </div>
@@ -1385,31 +1405,31 @@
             <i class="fa-solid fa-triangle-exclamation"></i> Vui lòng giữ nguyên <strong>Nội dung chuyển khoản</strong> để hệ thống tự động nhận diện và xử lý đơn trong 10 - 30 giây!
           </div>
           <!-- VietQR Deep-Link Banking App Picker -->
-          <div class="banking-app-picker" style="background: rgba(37, 99, 235, 0.05); border: 1.5px dashed var(--border-blue); border-radius: var(--radius-md); padding: 12px; margin-top: 14px;">
-            <div style="font-size: 0.84rem; font-weight: 800; color: var(--blue-primary); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
+          <div class="banking-app-picker" style="background: var(--bg-tint-blue); border: 1.5px dashed var(--border-tint-blue); border-radius: var(--radius-md); padding: 12px; margin-top: 14px;">
+            <div style="font-size: 0.84rem; font-weight: 800; color: var(--text-tint-blue); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px;">
               <span><i class="fa-solid fa-mobile-screen-button"></i> MỞ THẲNG APP NGÂN HÀNG (1-CLICK VIETQR):</span>
               <span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">(Tự điền STK & Nội dung)</span>
             </div>
             <div class="banking-apps-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;">
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('MBBank')" title="Mở MB Bank" style="border: 1px solid #cbd5e1; background: var(--surface); padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
-                <span style="background: #18008f; color: #fff; font-weight: 900; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; display: inline-block;">MB</span>
-                <span style="font-size: 0.74rem; font-weight: 700; color: #1e293b; margin-top: 3px; display: block;">MB Bank</span>
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('MBBank')" title="Mở MB Bank">
+                <span class="dth-bank-pill dth-bank-pill--mb">MB</span>
+                <span class="dth-bank-label">MB Bank</span>
               </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('Vietcombank')" title="Mở Vietcombank" style="border: 1px solid #cbd5e1; background: var(--surface); padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
-                <span style="background: #005a36; color: #fff; font-weight: 900; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; display: inline-block;">VCB</span>
-                <span style="font-size: 0.74rem; font-weight: 700; color: #1e293b; margin-top: 3px; display: block;">Vietcom</span>
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('Vietcombank')" title="Mở Vietcombank">
+                <span class="dth-bank-pill dth-bank-pill--vcb">VCB</span>
+                <span class="dth-bank-label">Vietcom</span>
               </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('Techcombank')" title="Mở Techcombank" style="border: 1px solid #cbd5e1; background: var(--surface); padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
-                <span style="background: #e11b22; color: #fff; font-weight: 900; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; display: inline-block;">TCB</span>
-                <span style="font-size: 0.74rem; font-weight: 700; color: #1e293b; margin-top: 3px; display: block;">Techcom</span>
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('Techcombank')" title="Mở Techcombank">
+                <span class="dth-bank-pill dth-bank-pill--tcb">TCB</span>
+                <span class="dth-bank-label">Techcom</span>
               </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('ZaloPay')" title="Mở ZaloPay" style="border: 1px solid #cbd5e1; background: var(--surface); padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
-                <span style="background: #008fe5; color: #fff; font-weight: 900; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; display: inline-block;">ZP</span>
-                <span style="font-size: 0.74rem; font-weight: 700; color: #1e293b; margin-top: 3px; display: block;">ZaloPay</span>
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('ZaloPay')" title="Mở ZaloPay">
+                <span class="dth-bank-pill dth-bank-pill--zp">ZP</span>
+                <span class="dth-bank-label">ZaloPay</span>
               </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('MoMo')" title="Mở MoMo" style="border: 1px solid #cbd5e1; background: var(--surface); padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
-                <span style="background: #a50064; color: #fff; font-weight: 900; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; display: inline-block;">MOMO</span>
-                <span style="font-size: 0.74rem; font-weight: 700; color: #1e293b; margin-top: 3px; display: block;">Ví MoMo</span>
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('MoMo')" title="Mở MoMo">
+                <span class="dth-bank-pill dth-bank-pill--momo">MOMO</span>
+                <span class="dth-bank-label">Ví MoMo</span>
               </button>
             </div>
           </div>
@@ -1425,7 +1445,7 @@
   </div>
 
   <!-- Video Guide Modal (2 Video Hướng Dẫn Shadowrocket & Module VIP - Bảo Vệ Paid Only) -->
-  <div class="modal-backdrop" id="videoModal" style="display: none;">
+  <div class="modal-backdrop" id="videoModal" data-screen-label="Modal Video Hướng Dẫn VIP" style="display: none;">
     <div class="modal-card video-modal-card">
       <button type="button" class="modal-close-btn" onclick="closeVideoGuideModal()" aria-label="Đóng video hướng dẫn">&times;</button>
       
@@ -1439,31 +1459,31 @@
         </button>
       </div>
 
-      <h3 id="videoModalTitle" class="modal-title" style="margin-bottom: 12px; color: var(--text-main); font-size: 1.05rem; display: flex; align-items: center; gap: 8px;">
+      <h3 id="videoModalTitle" class="modal-title" style="margin-bottom: 12px; color: var(--text-primary); font-size: 1.05rem; display: flex; align-items: center; gap: 8px;">
         <i class="fa-solid fa-circle-play text-blue"></i> Video 1: Cài Đặt Shadowrocket
       </h3>
 
-      <div class="video-player-container" style="background: #000; border-radius: 12px; overflow: hidden; margin-bottom: 14px; position: relative; min-height: 240px; display: flex; align-items: center; justify-content: center;">
+      <div class="video-player-container" style="border-radius: 12px; overflow: hidden; margin-bottom: 14px; position: relative; min-height: 240px; display: flex; align-items: center; justify-content: center;">
         
         <!-- Video Player (Chỉ hiển thị cho khách VIP đã thanh toán) -->
-        <video id="guideVideoPlayer" controls playsinline preload="none" style="width: 100%; max-height: 480px; display: none; object-fit: contain; background: #000;">
+        <video id="guideVideoPlayer" controls playsinline preload="none" style="width: 100%; max-height: 480px; display: none; object-fit: contain;">
           Trình duyệt của bạn không hỗ trợ thẻ video HTML5.
         </video>
 
         <!-- VIP Lock Overlay (Khi khách vãng lai hoặc đơn chưa thanh toán) -->
-        <div id="videoLockOverlay" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 28px 20px; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(8px); width: 100%; min-height: 240px; color: #fff;">
-          <div style="width: 56px; height: 56px; border-radius: 50%; background: rgba(245, 158, 11, 0.2); border: 2px solid #f59e0b; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; color: #f59e0b; margin-bottom: 12px; box-shadow: 0 0 18px rgba(245, 158, 11, 0.35);">
+        <div id="videoLockOverlay" class="dth-video-lock-overlay">
+          <div class="dth-video-lock-icon">
             <i class="fa-solid fa-lock"></i>
           </div>
-          <h4 style="font-size: 1.05rem; font-weight: 800; color: #fef08a; margin-bottom: 8px;">Nội Dung Dành Riêng Cho Khách Hàng VIP</h4>
-          <p style="font-size: 0.88rem; color: #cbd5e1; max-width: 440px; line-height: 1.55; margin-bottom: 16px;">
+          <h4 class="dth-video-lock-title">Nội Dung Dành Riêng Cho Khách Hàng VIP</h4>
+          <p class="dth-video-lock-desc">
             Video hướng dẫn cài đặt chỉ khả dụng cho khách hàng đã thanh toán thành công đơn hàng Locket Gold. Vui lòng thanh toán hoặc tra cứu đơn hàng để mở khóa!
           </p>
           <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
-            <button type="button" class="btn-primary" onclick="closeVideoGuideModal(); switchTab('locket');" style="padding: 9px 18px; font-size: 0.85rem; font-weight: 700; border-radius: 8px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #fff; border: none; cursor: pointer; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);">
+            <button type="button" class="btn-primary dth-video-lock-btn-buy" onclick="closeVideoGuideModal(); switchTab('locket');">
               <i class="fa-solid fa-cart-shopping"></i> Mua Locket Gold Ngay
             </button>
-            <button type="button" class="btn-secondary" onclick="closeVideoGuideModal(); switchTab('lookup');" style="padding: 9px 18px; font-size: 0.85rem; font-weight: 700; border-radius: 8px; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.25); color: #fff; cursor: pointer;">
+            <button type="button" class="btn-secondary dth-video-lock-btn-lookup" onclick="closeVideoGuideModal(); switchTab('lookup');">
               <i class="fa-solid fa-magnifying-glass"></i> Tra Cứu Đơn Đã Mua
             </button>
           </div>
@@ -1509,8 +1529,8 @@
         </ul>
       </div>
 
-      <div class="locket-friend-reminder" style="margin-top: 14px; padding: 10px 14px; background: rgba(245, 158, 11, 0.1); border: 1px dashed rgba(245, 158, 11, 0.4); border-radius: 10px; text-align: center; font-size: 0.88rem;">
-        💛 <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" style="color: #d97706; font-weight: 700; text-decoration: underline;">Nhấn vào đây để kết bạn Locket cùng chủ shop nha: locket.cam/dth206</a>
+      <div class="locket-friend-reminder" style="margin-top: 14px; padding: 10px 14px; background: var(--bg-tint-gold); border: 1px dashed var(--border-tint-gold); border-radius: 10px; text-align: center; font-size: 0.88rem;">
+        💛 <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" style="color: var(--text-tint-gold); font-weight: 700; text-decoration: underline;">Nhấn vào đây để kết bạn Locket cùng chủ shop nha: locket.cam/dth206</a>
       </div>
     </div>
   </div>
@@ -1528,7 +1548,7 @@
   </div>
 
   <!-- Footer -->
-  <footer class="site-footer">
+  <footer class="site-footer" data-screen-label="Chân Trang Thông Tin Liên Hệ">
     <div class="container footer-content">
       <div class="footer-brand">
         <div class="footer-title">{{ cfg.site_name or 'DTH Services' }}</div>
@@ -1537,7 +1557,7 @@
       <div class="footer-links">
         <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-comment-dots"></i> Zalo: {{ cfg.shop_info.support_phone or '0899195660' }}</a>
         <a href="{{ cfg.shop_info.support_telegram or 'https://t.me/dth260106' }}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-telegram"></i> Telegram: @dth260106</a>
-        <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-heart" style="color: #ff3366;"></i> Locket: locket.cam/dth206</a>
+        <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-heart" style="color: var(--text-tint-rose);"></i> Locket: locket.cam/dth206</a>
       </div>
     </div>
     <div class="footer-bottom">
@@ -1546,7 +1566,7 @@
   </footer>
 
     <!-- Mobile Sticky Bottom Navigation -->
-  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Thanh điều hướng di động" role="tablist">
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Thanh điều hướng di động" role="tablist" data-screen-label="Thanh Điều Hướng Di Động">
     {% if services_enabled.get('chungsuc', True) %}
     <button type="button" class="mobile-bottom-nav-btn active" id="mobile-tab-chungsuc" data-tab="chungsuc" onclick="switchTab('chungsuc')" role="tab" aria-selected="true" aria-controls="panel-chungsuc" aria-label="Dịch vụ Tăng Hot Liên Quân">
       <i class="fa-solid fa-fire-flame-curved"></i>
@@ -1591,10 +1611,10 @@
     window.gTelegramBotUsername = {{ (telegram_bot_username or 'dthlixi_bot') | tojson }};
   </script>
   <!-- Frontend Logic -->
-  <script src="{{ url_for('static', filename='js/app.js', v=static_asset_version) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='20261205_neo') }}" defer></script>
 
   <!-- Receipt Card Modal (Biên lai điện tử) -->
-  <div class="modal-backdrop" id="receiptModal" style="display: none;">
+  <div class="modal-backdrop" id="receiptModal" data-screen-label="Modal Biên Lai Điện Tử" style="display: none;">
     <div class="modal-card receipt-modal-card" style="max-width: 480px; text-align: center; border-radius: 20px;">
       <button type="button" class="modal-close-btn" onclick="closeReceiptModal()">&times;</button>
       <div class="modal-header">
@@ -1609,7 +1629,7 @@
         <button type="button" class="btn-primary-gradient" onclick="downloadReceiptImage()" style="flex: 1; padding: 12px 18px; font-weight: 700; border-radius: 12px; cursor: pointer;">
           <i class="fa-solid fa-download"></i> Tải Ảnh Về Máy
         </button>
-        <button type="button" class="btn-secondary" onclick="shareReceipt()" style="padding: 12px 18px; font-weight: 700; border-radius: 12px; border: 1px solid var(--border-subtle); background: var(--bg-subtle); cursor: pointer;">
+        <button type="button" class="btn-secondary" onclick="shareReceipt()" style="padding: 12px 18px; font-weight: 700; border-radius: 12px; border: 1px solid var(--border-subtle); background: var(--bg-surface-2); color: var(--text-primary); cursor: pointer;">
           <i class="fa-solid fa-share-nodes"></i> Chia Sẻ
         </button>
       </div>
@@ -1617,11 +1637,11 @@
   </div>
 
   <!-- AI Comments Picker Modal -->
-  <div class="modal-backdrop" id="aiCommentModal" style="display: none;">
+  <div class="modal-backdrop" id="aiCommentModal" data-screen-label="Modal Tạo Bình Luận AI" style="display: none;">
     <div class="modal-card" style="max-width: 520px; border-radius: 20px;">
       <button type="button" class="modal-close-btn" onclick="closeAiCommentsModal()">&times;</button>
       <div class="modal-header">
-        <div class="modal-badge" style="background: rgba(139, 92, 246, 0.15); color: #8b5cf6;"><i class="fa-solid fa-wand-magic-sparkles"></i> AI SMART SEEDING</div>
+        <div class="modal-badge" style="background: var(--bg-tint-violet); color: var(--text-tint-violet); border: 1px solid var(--border-tint-violet);"><i class="fa-solid fa-wand-magic-sparkles"></i> AI SMART SEEDING</div>
         <h3 class="modal-title" style="margin-top: 6px;">Tạo Bình Luận Tự Nhiên Bằng AI</h3>
         <p style="color: var(--text-muted); font-size: 0.85rem;">Sinh 10-20 comment tiếng Việt tự nhiên, phù hợp mạng xã hội.</p>
       </div>
@@ -1653,12 +1673,12 @@
           </select>
         </div>
         <div style="margin-top: 14px;">
-          <button type="button" class="btn-primary-gradient" onclick="generateAiComments()" style="width: 100%; padding: 11px; font-weight: 800; background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%);" aria-label="Tạo bình luận seeding ngay">
+          <button type="button" class="btn-primary-gradient dth-btn-violet" onclick="generateAiComments()" style="width: 100%; padding: 11px; font-weight: 800;" aria-label="Tạo bình luận seeding ngay">
             <i class="fa-solid fa-sparkles"></i> Tạo Bình Luận Ngay
           </button>
         </div>
         <div id="aiCommentPreviewBox" style="display: none; margin-top: 14px;">
-          <label for="aiCommentPreviewText" style="font-weight: 700; font-size: 0.84rem; color: #475569;">Bản xem trước bình luận:</label>
+          <label for="aiCommentPreviewText" style="font-weight: 700; font-size: 0.84rem; color: var(--text-secondary);">Bản xem trước bình luận:</label>
           <textarea id="aiCommentPreviewText" class="form-input" rows="6" style="margin-top: 4px; font-size: 0.85rem; line-height: 1.5;" aria-label="Bản xem trước danh sách bình luận AI"></textarea>
         </div>
       </div>
@@ -1671,12 +1691,156 @@
   </div>
 
   <style>
+    .header-actions .lookup-header-btn {
+      background: var(--tab-gradient, linear-gradient(135deg, #2563eb, #1d4ed8));
+      color: #ffffff;
+      border: 1px solid var(--tab-border, transparent);
+      box-shadow: 0 6px 18px -4px var(--tab-glow, rgba(37, 99, 235, 0.28));
+    }
+    .dth-sale-active-pill {
+      background: var(--tab-gradient, linear-gradient(135deg, #2563eb, #1d4ed8));
+      color: #ffffff;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      border: 1px solid var(--tab-border, transparent);
+    }
+    .btn-ai-comments,
+    .dth-btn-violet {
+      background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%);
+      color: #ffffff;
+      border: 1px solid var(--border-tint-violet, rgba(139, 92, 246, 0.35));
+      box-shadow: 0 4px 14px rgba(139, 92, 246, 0.28);
+    }
+    .btn-ai-comments {
+      padding: 4px 12px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-tool-tab {
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+      color: var(--text-secondary);
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-tool-tab.active {
+      background: var(--tab-gradient, linear-gradient(135deg, #2563eb, #1d4ed8));
+      color: #ffffff;
+      border-color: var(--tab-border, transparent);
+      box-shadow: 0 6px 18px -4px var(--tab-glow, rgba(37, 99, 235, 0.28));
+    }
+    .btn-bank-app {
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      padding: 6px 4px;
+      border-radius: 8px;
+      cursor: pointer;
+      text-align: center;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-bank-app:hover {
+      transform: translateY(-1px);
+      border-color: var(--border-strong);
+    }
+    .dth-bank-pill {
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 0.72rem;
+      padding: 3px 6px;
+      border-radius: 4px;
+      display: inline-block;
+    }
+    .dth-bank-pill--mb { background: #18008f; }
+    .dth-bank-pill--vcb { background: #005a36; }
+    .dth-bank-pill--tcb { background: #e11b22; }
+    .dth-bank-pill--zp { background: #008fe5; }
+    .dth-bank-pill--momo { background: #a50064; }
+    .dth-bank-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-top: 3px;
+      display: block;
+    }
+    .dth-video-lock-overlay {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 28px 20px;
+      background: rgba(7, 11, 20, 0.94);
+      backdrop-filter: blur(20px);
+      width: 100%;
+      min-height: 240px;
+      color: #f8fafc;
+    }
+    .dth-video-lock-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--bg-tint-gold);
+      border: 2px solid var(--border-tint-gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      color: var(--text-tint-gold);
+      margin-bottom: 12px;
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.35);
+    }
+    .dth-video-lock-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #fde68a;
+      margin-bottom: 8px;
+    }
+    .dth-video-lock-desc {
+      font-size: 0.88rem;
+      color: #cbd5e1;
+      max-width: 440px;
+      line-height: 1.55;
+      margin-bottom: 16px;
+    }
+    .dth-video-lock-btn-buy {
+      padding: 9px 18px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: #ffffff;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+    }
+    .dth-video-lock-btn-lookup {
+      padding: 9px 18px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      cursor: pointer;
+    }
     .dth-gift-option-card {
       margin: 12px 0;
       padding: 12px 14px;
       border-radius: var(--radius-md, 14px);
       border: 1px solid var(--border-subtle);
-      background: var(--bg-subtle);
+      background: var(--bg-surface-2);
+      backdrop-filter: blur(20px);
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -1687,14 +1851,14 @@
       gap: 8px;
       font-size: 0.9rem;
       font-weight: 700;
-      color: var(--text-main);
+      color: var(--text-primary);
       cursor: pointer;
       margin: 0;
     }
     .dth-gift-toggle input[type="checkbox"] {
       width: 17px;
       height: 17px;
-      accent-color: var(--accent, #2563eb);
+      accent-color: var(--tab-accent, #2563eb);
       cursor: pointer;
     }
     .dth-gift-fields {
@@ -1728,32 +1892,29 @@
       min-height: 46px;
       padding: 0 16px;
       border-radius: var(--radius-md, 14px);
-      border: 1.5px solid rgba(59, 130, 246, 0.45);
-      background: rgba(59, 130, 246, 0.12);
-      color: var(--accent, #2563eb);
+      border: 1.5px solid var(--border-tint-blue);
+      background: var(--bg-tint-blue);
+      color: var(--text-tint-blue);
       font-family: inherit;
       font-size: 0.9rem;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
-      transition: transform 0.15s ease, background-color 0.15s ease;
-    }
-    [data-theme="dark"] .dth-btn-cart-add {
-      background: rgba(59, 130, 246, 0.16);
-      color: #93c5fd;
-      border-color: rgba(59, 130, 246, 0.4);
+      backdrop-filter: blur(20px);
+      transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .dth-btn-cart-add:hover {
       transform: translateY(-1px);
-      background: rgba(59, 130, 246, 0.22);
+      border-color: var(--border-strong);
+      box-shadow: 0 6px 18px -4px var(--tab-glow, rgba(37, 99, 235, 0.28));
     }
     .dth-pay-gift-box {
       width: 100%;
       margin-top: 12px;
       padding: 12px 14px;
       border-radius: 14px;
-      border: 1px dashed #db2777;
-      background: rgba(219, 39, 119, 0.08);
+      border: 1px dashed var(--border-tint-rose);
+      background: var(--bg-tint-rose);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -1764,10 +1925,7 @@
       gap: 8px;
       font-size: 0.85rem;
       font-weight: 800;
-      color: #be185d;
-    }
-    [data-theme="dark"] .dth-pay-gift-head {
-      color: #f9a8d4;
+      color: var(--text-tint-rose);
     }
     .dth-pay-gift-row {
       display: flex;
@@ -1789,15 +1947,16 @@
       gap: 8px;
       padding: 12px 16px;
       border-radius: 9999px;
-      border: 1px solid var(--border-card, rgba(37, 99, 235, 0.3));
-      background: #1d4ed8;
+      border: 1px solid var(--tab-border, transparent);
+      background: var(--tab-gradient, linear-gradient(135deg, #2563eb, #1d4ed8));
       color: #ffffff;
       font-family: inherit;
       font-size: 0.9rem;
       font-weight: 800;
-      box-shadow: 0 12px 28px -6px rgba(29, 78, 216, 0.45);
+      box-shadow: 0 12px 28px -6px var(--tab-glow, rgba(37, 99, 235, 0.35));
+      backdrop-filter: blur(20px);
       cursor: pointer;
-      transition: transform 0.16s ease;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
     }
     .dth-cart-fab:hover {
       transform: translateY(-2px);
@@ -1807,8 +1966,9 @@
       height: 22px;
       padding: 0 6px;
       border-radius: 9999px;
-      background: #fbbf24;
-      color: #0f172a;
+      background: var(--bg-surface-solid);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
       font-size: 0.78rem;
       font-weight: 800;
       display: inline-flex;
@@ -1830,7 +1990,8 @@
       padding: 12px;
       border-radius: 12px;
       border: 1px solid var(--border-subtle);
-      background: var(--bg-subtle);
+      background: var(--bg-surface-2);
+      backdrop-filter: blur(20px);
     }
     .dth-cart-item-info {
       display: flex;
@@ -1841,7 +2002,7 @@
     .dth-cart-item-title {
       font-size: 0.9rem;
       font-weight: 700;
-      color: var(--text-main);
+      color: var(--text-primary);
     }
     .dth-cart-item-meta {
       font-size: 0.8rem;
@@ -1851,15 +2012,12 @@
     .dth-cart-item-price {
       font-size: 0.86rem;
       font-weight: 800;
-      color: #d97706;
-    }
-    [data-theme="dark"] .dth-cart-item-price {
-      color: #fbbf24;
+      color: var(--text-tint-gold);
     }
     .dth-cart-remove-btn {
-      border: 1px solid var(--border-subtle);
-      background: var(--bg-surface);
-      color: #dc2626;
+      border: 1px solid var(--border-tint-rose);
+      background: var(--bg-tint-rose);
+      color: var(--text-tint-rose);
       border-radius: 8px;
       padding: 6px 9px;
       font-size: 0.8rem;
@@ -1867,21 +2025,26 @@
       cursor: pointer;
       flex-shrink: 0;
     }
-    [data-theme="dark"] .dth-cart-remove-btn {
-      color: #fca5a5;
-    }
     .dth-cart-summary {
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 12px 14px;
       border-radius: 12px;
-      background: var(--bg-subtle);
+      background: var(--bg-surface-2);
       border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(20px);
       margin-top: 12px;
       font-size: 0.94rem;
       font-weight: 700;
-      color: var(--text-main);
+      color: var(--text-primary);
+    }
+    [data-theme="dark"] .dth-gift-option-card,
+    [data-theme="dark"] .dth-cart-item,
+    [data-theme="dark"] .dth-cart-summary,
+    [data-theme="dark"] .btn-bank-app {
+      background: var(--bg-surface);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
     }
   </style>
 
@@ -1897,7 +2060,7 @@
   </button>
 
   <!-- Cart Batch Checkout Modal -->
-  <div class="modal-backdrop" id="cartModal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="cartModalTitle">
+  <div class="modal-backdrop" id="cartModal" data-screen-label="Modal Giỏ Hàng Thanh Toán Gộp" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="cartModalTitle">
     <div class="modal-card" style="max-width: 540px; border-radius: 20px;">
       <button type="button" class="modal-close-btn" onclick="closeCartModal()" aria-label="Đóng giỏ hàng">&times;</button>
       <div class="modal-header">
@@ -1913,7 +2076,7 @@
         </div>
         <div class="dth-cart-summary">
           <span>Tổng thanh toán gộp:</span>
-          <strong id="cartModalTotal" style="color: #d97706;">0đ</strong>
+          <strong id="cartModalTotal" style="color: var(--text-tint-gold);">0đ</strong>
         </div>
         <div class="form-group" style="margin-bottom: 0;">
           <label for="cartZaloInput" style="font-weight: 700; font-size: 0.86rem;">Số Zalo liên hệ nhận hỗ trợ <span class="req">*</span></label>

@@ -359,6 +359,9 @@ function switchTab(tabId) {
     const tabKey = normalizeTabKey(tabId);
     if (!tabKey) return;
 
+    document.documentElement.setAttribute("data-active-tab", tabKey);
+    if (document.body) document.body.setAttribute("data-active-tab", tabKey);
+
     // 1. Quản lý hiển thị Panels an toàn tuyệt đối
     const panels = document.querySelectorAll(".tab-content-panel");
     let targetPanel = document.getElementById(`panel-${tabKey}`);
@@ -432,6 +435,14 @@ window.switchTab = switchTab;
 function initTabs() {
   try {
     const tabBtns = document.querySelectorAll(".service-tab-btn, .mobile-bottom-nav-btn, [role='tab'][data-tab]");
+    const activeBtn = document.querySelector(".service-tab-btn.active, .mobile-bottom-nav-btn.active");
+    if (activeBtn) {
+      const initKey = normalizeTabKey(activeBtn.dataset.tab || activeBtn.getAttribute("data-tab") || "");
+      if (initKey) {
+        document.documentElement.setAttribute("data-active-tab", initKey);
+        if (document.body) document.body.setAttribute("data-active-tab", initKey);
+      }
+    }
     tabBtns.forEach(btn => {
       if (btn.classList.contains("btn-video-tab") || btn.classList.contains("btn-tool-tab")) return;
       btn.addEventListener("click", (e) => {
@@ -725,10 +736,10 @@ function initHotLikeUi() {
           <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:${warns.length ? "10px" : "0"};">
             <div><span style="color:var(--text-muted);font-size:0.76rem;display:block;">Nhân vật</span><strong>${data.player_name}</strong></div>
             <div><span style="color:var(--text-muted);font-size:0.76rem;display:block;">Hot hiện tại</span><strong>${data.current_hot !== null && data.current_hot !== undefined ? Number(data.current_hot).toLocaleString("vi-VN") : "—"}</strong></div>
-            <div><span style="color:var(--text-muted);font-size:0.76rem;display:block;">Trạng thái</span><strong style="color:${data.is_online ? "#d97706" : "#059669"};">${data.is_online ? "Đang Online" : "Offline"}</strong></div>
+            <div><span style="color:var(--text-muted);font-size:0.76rem;display:block;">Trạng thái</span><strong style="color:${data.is_online ? "var(--text-tint-gold)" : "var(--text-tint-emerald)"};">${data.is_online ? "Đang Online" : "Offline"}</strong></div>
             <div><span style="color:var(--text-muted);font-size:0.76rem;display:block;">Số bài viết</span><strong>${data.post_count !== null && data.post_count !== undefined ? data.post_count : "—"}</strong></div>
           </div>
-          ${warns.length ? `<div style="padding:8px 10px;border-radius:8px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);color:#b45309;font-weight:600;line-height:1.45;"><i class="fa-solid fa-triangle-exclamation"></i> ${warns.join("<br>")}</div>` : ""}
+          ${warns.length ? `<div style="padding:8px 10px;border-radius:8px;background:var(--bg-tint-gold);border:1px solid var(--border-tint-gold);color:var(--text-tint-gold);font-weight:600;line-height:1.45;"><i class="fa-solid fa-triangle-exclamation"></i> ${warns.join("<br>")}</div>` : ""}
         `;
       }
     } catch (err) {
@@ -1152,10 +1163,10 @@ function renderLocketUserPreview(user) {
 
   if (user.has_gold) {
     badge.className = "locket-badge gold";
-    badge.innerHTML = '<i class="fa-solid fa-crown" style="color: #f59e0b;"></i> Đã có Gold (Nâng gia hạn / Giữ vĩnh viễn)';
+    badge.innerHTML = '<i class="fa-solid fa-crown" style="color: var(--text-tint-gold);"></i> Đã có Gold (Nâng gia hạn / Giữ vĩnh viễn)';
   } else {
     badge.className = "locket-badge free";
-    badge.innerHTML = '<i class="fa-solid fa-user-check" style="color: #3b82f6;"></i> Tài khoản Free (Chưa có Gold)';
+    badge.innerHTML = '<i class="fa-solid fa-user-check" style="color: var(--text-tint-blue);"></i> Tài khoản Free (Chưa có Gold)';
   }
 
   box.style.display = "flex";
@@ -1793,7 +1804,7 @@ function selectMxhService(service) {
   if (isCmt) {
     if (cmtGroup) cmtGroup.style.display = "block";
     qtyInput.readOnly = true;
-    qtyInput.style.background = "#f1f5f9";
+    qtyInput.style.background = "var(--bg-surface-2)";
     qtyInput.style.cursor = "not-allowed";
     const curLines = cmtInput ? cmtInput.value.split("\n").map(l => l.trim()).filter(l => l.length > 0) : [];
     const count = curLines.length;
@@ -1803,7 +1814,7 @@ function selectMxhService(service) {
   } else {
     if (cmtGroup) cmtGroup.style.display = "none";
     qtyInput.readOnly = false;
-    qtyInput.style.background = "var(--surface-2)";
+    qtyInput.style.background = "var(--bg-input)";
     qtyInput.style.cursor = "text";
     if (!qtyInput.value || parseInt(qtyInput.value) < minQ) {
       qtyInput.value = service.default_qty || minQ;
@@ -1853,8 +1864,8 @@ function selectMxhService(service) {
 
   if (service.description) {
     let cleanDesc = (service.description || "")
-      .replace(/color\s*:\s*(#ffffff|#fff|white|#f8fafc|#f1f5f9|#e2e8f0|#cbd5e1)/gi, "color: #1e293b")
-      .replace(/<b([^>]*)>/gi, '<b$1 style="color: #0f172a !important; font-weight: 700;">');
+      .replace(/color\s*:\s*(#ffffff|#fff|white|#f8fafc|#f1f5f9|#e2e8f0|#cbd5e1)/gi, "color: var(--text-primary)")
+      .replace(/<b([^>]*)>/gi, '<b$1 style="color: var(--text-primary) !important; font-weight: 700;">');
     descElem.innerHTML = cleanDesc;
     detailBox.style.display = "block";
   } else {
@@ -2256,7 +2267,7 @@ function renderLookupResults(orders) {
     const isPremium = o.service_type === "premium" || (o.order_id && o.order_id.startsWith("PR"));
 
     if (o.needs_customer_update) {
-      statusHtml = `<span class="status-pill failed" style="background:#fff7ed;color:#ea580c;border:1.5px solid #fdba74;font-weight:700;"><i class="fa-solid fa-triangle-exclamation"></i> Cần Đổi ${o.customer_update_type === 'code' ? 'Mã' : 'Link'} Mới</span>`;
+      statusHtml = `<span class="status-pill failed" style="background:var(--bg-tint-gold);color:var(--text-tint-gold);border:1.5px solid var(--border-tint-gold);font-weight:700;"><i class="fa-solid fa-triangle-exclamation"></i> Cần Đổi ${o.customer_update_type === 'code' ? 'Mã' : 'Link'} Mới</span>`;
     } else if (st === "COMPLETED") {
       statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
     } else if (st === "PROCESSING" || st === "PAID") {
@@ -2296,15 +2307,15 @@ function renderLookupResults(orders) {
             .replace(/'/g, "&#39;")
         : "";
       const deliveryBox = o.delivery_info ? `
-        <div style="margin-top: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;">
-          <div style="font-weight: 800; font-size: 0.88rem; color: #9a3412; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
+        <div style="margin-top: 10px; background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px;">
+          <div style="font-weight: 800; font-size: 0.88rem; color: var(--text-tint-gold); margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
             <span><i class="fa-solid fa-key text-gold"></i> THÔNG TIN BÀN GIAO TÀI KHOẢN:</span>
             <button type="button" class="btn-copy" onclick="copyToClipboard('${deliveryElId}', 'Đã sao chép thông tin tài khoản!')"><i class="fa-regular fa-copy"></i> Sao chép</button>
           </div>
-          <div id="${deliveryElId}" style="font-family: monospace; font-size: 0.9rem; color: #0f172a; white-space: pre-wrap; word-break: break-all; background: #fffbeb; padding: 10px; border-radius: 6px;">${safeDeliveryHtml}</div>
+          <div id="${deliveryElId}" style="font-family: monospace; font-size: 0.9rem; color: var(--text-primary); white-space: pre-wrap; word-break: break-all; background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); padding: 10px; border-radius: 6px;">${safeDeliveryHtml}</div>
         </div>
       ` : `
-        <div style="margin-top: 10px; padding: 10px 12px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; font-size: 0.85rem; color: #166534;">
+        <div style="margin-top: 10px; padding: 10px 12px; background: var(--bg-tint-emerald); border: 1px solid var(--border-tint-emerald); border-radius: 8px; font-size: 0.85rem; color: var(--text-tint-emerald);">
           <i class="fa-solid fa-circle-check text-green"></i> Đơn hàng đã được Admin phê duyệt & hoàn tất! Vui lòng thực hiện theo hướng dẫn bên dưới.
         </div>
       `;
@@ -2312,15 +2323,15 @@ function renderLookupResults(orders) {
       vipPremiumHtml = `
         <div class="vip-premium-box">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
-            <div style="font-weight: 800; font-size: 0.95rem; color: #b45309; display: flex; align-items: center; gap: 8px;">
+            <div style="font-weight: 800; font-size: 0.95rem; color: var(--text-tint-gold); display: flex; align-items: center; gap: 8px;">
               <i class="fa-solid fa-crown text-gold"></i> BÀN GIAO BẢN QUYỀN ${o.platform_name || "PREMIUM"}
             </div>
-            <span style="font-size: 0.75rem; background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 3px 10px; border-radius: 20px; font-weight: 700;">
+            <span style="font-size: 0.75rem; background: var(--bg-tint-emerald); color: var(--text-tint-emerald); border: 1px solid var(--border-tint-emerald); padding: 3px 10px; border-radius: 20px; font-weight: 700;">
               <i class="fa-solid fa-circle-check"></i> ĐÃ HOÀN TẤT
             </span>
           </div>
           ${deliveryBox}
-          <div style="margin-top: 10px; font-size: 0.84rem; color: #78350f; line-height: 1.5; background: rgba(254, 243, 199, 0.6); padding: 10px 12px; border-radius: 8px;">
+          <div style="margin-top: 10px; font-size: 0.84rem; color: var(--text-tint-gold); line-height: 1.5; background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); padding: 10px 12px; border-radius: 8px;">
             <strong><i class="fa-solid fa-lightbulb text-gold"></i> Hướng dẫn kích hoạt:</strong> ${guideStep}
           </div>
           <div style="margin-top: 10px;">
@@ -2342,14 +2353,14 @@ function renderLookupResults(orders) {
       vipDownloadHtml = `
         <div class="vip-gold-box">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
-            <div style="font-weight: 800; font-size: 0.95rem; color: #1e40af; display: flex; align-items: center; gap: 8px;">
+            <div style="font-weight: 800; font-size: 0.95rem; color: var(--text-tint-blue); display: flex; align-items: center; gap: 8px;">
               <i class="fa-solid fa-crown text-blue"></i> CẤU HÌNH & MODULE SHADOWROCKET GIỮ GOLD VIP (iOS)
             </div>
-            <span style="font-size: 0.75rem; background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 3px 10px; border-radius: 20px; font-weight: 700;">
+            <span style="font-size: 0.75rem; background: var(--bg-tint-emerald); color: var(--text-tint-emerald); border: 1px solid var(--border-tint-emerald); padding: 3px 10px; border-radius: 20px; font-weight: 700;">
               <i class="fa-solid fa-circle-check"></i> ĐÃ KÍCH HOẠT
             </span>
           </div>
-          <p style="font-size: 0.85rem; color: var(--text-sub); margin-bottom: 12px; line-height: 1.5;">
+          <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px; line-height: 1.5;">
             Đơn hàng Locket Gold đã kích hoạt thành công! Cài đặt ngay Module Shadowrocket All-in-One độc quyền (dth.sgmodule) để mở khóa Gold vĩnh viễn, video dài 60s và khung Widget VIP:
           </p>
           <div style="display: flex; flex-direction: column; gap: 10px;">
@@ -2389,8 +2400,8 @@ function renderLookupResults(orders) {
               <i class="fa-solid fa-circle-play text-blue"></i> Xem Video Hướng Dẫn Cài Shadowrocket & DNS (30 Giây)
             </button>
 
-            <div style="margin-top: 10px; text-align: center; padding: 10px 14px; background: rgba(254, 240, 138, 0.25); border-radius: 8px; border: 1px dashed #f59e0b;">
-              <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" style="color: #b45309; font-weight: 700; text-decoration: none; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 6px;">
+            <div style="margin-top: 10px; text-align: center; padding: 10px 14px; background: var(--bg-tint-gold); border-radius: 8px; border: 1px dashed var(--border-tint-gold);">
+              <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" style="color: var(--text-tint-gold); font-weight: 700; text-decoration: none; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 6px;">
                 <i class="fa-solid fa-heart" style="color: #ff3366; animation: heartbeat 1.5s infinite; display: inline-block;"></i>
                 <span>💛 Nhấn vào đây để kết bạn Locket cùng chủ shop nha: <strong>locket.cam/dth206</strong></span>
               </a>
@@ -2413,15 +2424,15 @@ function renderLookupResults(orders) {
     if (isMxh || qty > 0) {
       const barColor = (st === "COMPLETED") ? "#10b981" : "#007BFF";
       const refreshBtn = (st === "PROCESSING" || st === "PAID") ? `
-        <button type="button" onclick="runOrderLookup('${o.order_id}')" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;padding:3px 8px;border-radius:6px;font-size:0.75rem;cursor:pointer;font-weight:700;">
+        <button type="button" onclick="runOrderLookup('${o.order_id}')" style="background:var(--bg-tint-blue);border:1px solid var(--border-tint-blue);color:var(--text-tint-blue);padding:3px 8px;border-radius:6px;font-size:0.75rem;cursor:pointer;font-weight:700;">
           <i class="fa-solid fa-arrows-rotate"></i> Cập nhật
         </button>
       ` : "";
 
       progressHtml = `
-        <div class="lookup-progress-box" style="margin-top: 14px; padding: 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; color: var(--text);">
+        <div class="lookup-progress-box" style="margin-top: 14px; padding: 14px; background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 12px; color: var(--text-primary);">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-            <span style="font-weight: 800; font-size: 0.9rem; color: var(--text); display: flex; align-items: center; gap: 7px;">
+            <span style="font-weight: 800; font-size: 0.9rem; color: var(--text-primary); display: flex; align-items: center; gap: 7px;">
               <i class="fa-solid fa-chart-line" style="color: ${barColor}"></i> Tiến độ buff thực tế:
             </span>
             <div style="display: flex; align-items: center; gap: 8px;">
@@ -2432,26 +2443,26 @@ function renderLookupResults(orders) {
             </div>
           </div>
 
-          <div style="height: 10px; width: 100%; background: var(--border); border-radius: 999px; overflow: hidden; margin-bottom: 12px;">
+          <div style="height: 10px; width: 100%; background: var(--border-strong); border-radius: 999px; overflow: hidden; margin-bottom: 12px;">
             <div style="height: 100%; width: ${progressPct}%; background: linear-gradient(90deg, #007BFF 0%, ${barColor} 100%); border-radius: 999px; transition: width 0.5s ease;"></div>
           </div>
 
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; text-align: center;">
-            <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 6px;">
+            <div style="background: var(--bg-surface-solid); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px 6px;">
               <div style="color: var(--text-muted); font-size: 0.75rem; font-weight: 600; margin-bottom: 2px;">Gốc ban đầu</div>
-              <div style="font-weight: 800; font-size: 1rem; color: var(--text); font-variant-numeric: tabular-nums;">${startCount != null ? startCount.toLocaleString('vi-VN') : '-'}</div>
+              <div style="font-weight: 800; font-size: 1rem; color: var(--text-primary); font-variant-numeric: tabular-nums;">${startCount != null ? startCount.toLocaleString('vi-VN') : '-'}</div>
             </div>
-            <div style="background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px; padding: 8px 6px;">
-              <div style="color: var(--accent); font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Đã tăng</div>
-              <div style="font-weight: 800; font-size: 1rem; color: var(--accent); font-variant-numeric: tabular-nums;">+${delivered.toLocaleString('vi-VN')}</div>
+            <div style="background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); border-radius: 8px; padding: 8px 6px;">
+              <div style="color: var(--text-tint-blue); font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Đã tăng</div>
+              <div style="font-weight: 800; font-size: 1rem; color: var(--text-tint-blue); font-variant-numeric: tabular-nums;">+${delivered.toLocaleString('vi-VN')}</div>
             </div>
-            <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 8px 6px;">
-              <div style="color: #10b981; font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Hiện tại</div>
-              <div style="font-weight: 800; font-size: 1rem; color: #10b981; font-variant-numeric: tabular-nums;">${currentCount != null ? currentCount.toLocaleString('vi-VN') : '-'}</div>
+            <div style="background: var(--bg-tint-emerald); border: 1px solid var(--border-tint-emerald); border-radius: 8px; padding: 8px 6px;">
+              <div style="color: var(--text-tint-emerald); font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Hiện tại</div>
+              <div style="font-weight: 800; font-size: 1rem; color: var(--text-tint-emerald); font-variant-numeric: tabular-nums;">${currentCount != null ? currentCount.toLocaleString('vi-VN') : '-'}</div>
             </div>
-            <div style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; padding: 8px 6px;">
-              <div style="color: #f59e0b; font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Còn lại / Mua</div>
-              <div style="font-weight: 800; font-size: 1rem; color: #f59e0b; font-variant-numeric: tabular-nums;">${remains.toLocaleString('vi-VN')} / ${qty.toLocaleString('vi-VN')}</div>
+            <div style="background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); border-radius: 8px; padding: 8px 6px;">
+              <div style="color: var(--text-tint-gold); font-size: 0.75rem; font-weight: 700; margin-bottom: 2px;">Còn lại / Mua</div>
+              <div style="font-weight: 800; font-size: 1rem; color: var(--text-tint-gold); font-variant-numeric: tabular-nums;">${remains.toLocaleString('vi-VN')} / ${qty.toLocaleString('vi-VN')}</div>
             </div>
           </div>
         </div>
@@ -2465,16 +2476,16 @@ function renderLookupResults(orders) {
       const label = isCode ? "mã mời Liên Quân" : "link bài viết mạng xã hội";
 
       updateActionHtml = `
-        <div class="lookup-fix-box" style="margin-top: 14px; padding: 14px; background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); border: 2px solid #f97316; border-radius: 12px; box-shadow: 0 4px 14px rgba(249, 115, 22, 0.15);">
+        <div class="lookup-fix-box" style="margin-top: 14px; padding: 14px; background: var(--bg-tint-gold); border: 2px solid var(--border-tint-gold); border-radius: 12px; box-shadow: 0 4px 14px rgba(249, 115, 22, 0.15);">
           <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-            <i class="fa-solid fa-triangle-exclamation" style="color: #ea580c; font-size: 1.15rem;"></i>
-            <span style="font-weight: 800; font-size: 0.95rem; color: #9a3412;">YÊU CẦU ĐIỀN LẠI ${isCode ? 'MÃ MỜI' : 'LINK'} MỚI</span>
+            <i class="fa-solid fa-triangle-exclamation" style="color: var(--text-tint-gold); font-size: 1.15rem;"></i>
+            <span style="font-weight: 800; font-size: 0.95rem; color: var(--text-tint-gold);">YÊU CẦU ĐIỀN LẠI ${isCode ? 'MÃ MỜI' : 'LINK'} MỚI</span>
           </div>
-          <p style="font-size: 0.85rem; color: #7c2d12; line-height: 1.5; margin-bottom: 12px;">
+          <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 12px;">
             ${o.customer_error_msg || `Hệ thống kiểm tra thấy ${label} bạn cung cấp không hợp lệ hoặc đã hết hạn. Vui lòng nhập link hoặc mã mới bên dưới để hệ thống tiếp tục xử lý tự động!` }
           </p>
           <div style="display: flex; gap: 8px; flex-direction: column;">
-            <input type="text" id="inputUpdateTarget_${o.order_id}" class="form-input" placeholder="${placeholder}" aria-label="Cập nhật link hoặc thông tin đơn hàng mới" style="width: 100%; padding: 11px 14px; font-size: 0.9rem; border: 1.5px solid #fdba74; border-radius: 8px; background: #ffffff; color: #0f172a; box-sizing: border-box;" />
+            <input type="text" id="inputUpdateTarget_${o.order_id}" class="form-input" placeholder="${placeholder}" aria-label="Cập nhật link hoặc thông tin đơn hàng mới" style="width: 100%; padding: 11px 14px; font-size: 0.9rem; border: 1.5px solid var(--border-tint-gold); border-radius: 8px; background: var(--bg-input); color: var(--text-primary); box-sizing: border-box;" />
             <button type="button" class="btn-primary-gradient" id="btnUpdateTarget_${o.order_id}" onclick="submitCustomerTargetUpdate('${o.order_id}', '${isCode ? 'code' : 'link'}')" style="padding: 11px 16px; font-size: 0.9rem; font-weight: 700; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; background: linear-gradient(135deg, #ea580c 0%, #f97316 100%); cursor: pointer; border: none; border-radius: 8px; color: #fff;">
               <i class="fa-solid fa-paper-plane"></i>
               <span>Cập Nhật & Xử Lý Lại Ngay</span>
@@ -2487,14 +2498,14 @@ function renderLookupResults(orders) {
     let processingNote = "";
     if (st === "COMPLETED") {
       processingNote = `
-        <div style="font-size: 0.86rem; color: #166534; font-weight: 700; margin-top: 12px; padding: 10px 14px; background: #f0fdf4; border-radius: 10px; border: 1.5px solid #86efac; display: flex; align-items: center; gap: 8px;">
+        <div style="font-size: 0.86rem; color: var(--text-tint-emerald); font-weight: 700; margin-top: 12px; padding: 10px 14px; background: var(--bg-tint-emerald); border-radius: 10px; border: 1.5px solid var(--border-tint-emerald); display: flex; align-items: center; gap: 8px;">
           <i class="fa-solid fa-circle-check text-green" style="font-size: 1.15rem;"></i>
           <span>Đơn hàng đã hoàn thành 100%! Cảm ơn bạn đã tin dùng dịch vụ.</span>
         </div>
       `;
     } else if (!o.needs_customer_update && (st === "PROCESSING" || st === "PAID")) {
       processingNote = `
-        <div style="font-size: 0.84rem; color: #1e40af; margin-top: 12px; padding: 10px 14px; background: #eff6ff; border-radius: 10px; border: 1.5px solid #bfdbfe; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+        <div style="font-size: 0.84rem; color: var(--text-tint-blue); margin-top: 12px; padding: 10px 14px; background: var(--bg-tint-blue); border-radius: 10px; border: 1.5px solid var(--border-tint-blue); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
           <div style="display: flex; align-items: center; gap: 8px;">
             <i class="fa-solid fa-bolt text-blue"></i>
             <span>Đơn hàng đang chạy tự động. Bấm <strong>Cập nhật</strong> để kiểm tra tiến độ mới nhất!</span>
@@ -2527,7 +2538,7 @@ function renderLookupResults(orders) {
         ${o.username ? `<div class="lookup-row"><span>Username Locket:</span> <code>@${o.username}</code></div>` : ""}
         ${o.link ? `<div class="lookup-row"><span>Link MXH:</span> <span class="lookup-link" title="${o.link}">${o.link}</span></div>` : ""}
         ${o.paid_at ? `<div class="lookup-row"><span>Thanh toán lúc:</span> <span class="text-green">${o.paid_at}</span></div>` : ""}
-        ${!o.is_summary ? `<div class="lookup-row"><span>Link theo dõi:</span> <a href="/track/${encodeURIComponent(o.order_code || o.order_id)}" target="_blank" style="color:#2563eb;font-weight:700;text-decoration:none;">/track/${o.order_code || o.order_id} &rarr;</a></div>` : ""}
+        ${!o.is_summary ? `<div class="lookup-row"><span>Link theo dõi:</span> <a href="/track/${encodeURIComponent(o.order_code || o.order_id)}" target="_blank" style="color:var(--text-tint-blue);font-weight:700;text-decoration:none;">/track/${o.order_code || o.order_id} &rarr;</a></div>` : ""}
         ${!o.is_summary ? renderOrderNotifyActions(o.order_code || o.order_id, window.gTelegramBotUsername || "") : ""}
         ${progressHtml}
         ${updateActionHtml}
@@ -3061,7 +3072,7 @@ function handlePaymentSuccess(order) {
           <div style="width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; font-size: 2.2rem; margin-bottom: 12px; box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);">
             <i class="fa-solid fa-circle-check"></i>
           </div>
-          <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">Thanh Toán Giỏ Hàng Thành Công!</h3>
+          <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--text-primary); margin-bottom: 6px;">Thanh Toán Giỏ Hàng Thành Công!</h3>
           <p style="font-size: 0.92rem; color: var(--text-muted);">
             Mã gộp: <strong class="text-gold">#${order.order_id}</strong> • Hệ thống đã kích hoạt tất cả ${batchItems.length || "các"} đơn trong giỏ.
           </p>
@@ -3079,24 +3090,24 @@ function handlePaymentSuccess(order) {
           <div style="width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; font-size: 2.2rem; margin-bottom: 12px; box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);">
             <i class="fa-solid fa-circle-check"></i>
           </div>
-          <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">Thanh Toán & Kích Hoạt Thành Công!</h3>
+          <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--text-primary); margin-bottom: 6px;">Thanh Toán & Kích Hoạt Thành Công!</h3>
           <p style="font-size: 0.92rem; color: var(--text-muted);">
-            Mã đơn: <strong class="text-gold">#${order.order_id}</strong> • Tài khoản: <strong style="color: var(--blue-primary);">@${cleanUser}</strong>
+            Mã đơn: <strong class="text-gold">#${order.order_id}</strong> • Tài khoản: <strong style="color: var(--text-tint-blue);">@${cleanUser}</strong>
           </p>
         </div>
 
-        <div class="vip-gold-box" style="background: var(--blue-subtle); border: 1.5px solid var(--border-blue); border-radius: var(--radius-md); padding: 20px; margin-top: 10px;">
+        <div class="vip-gold-box" style="background: var(--bg-tint-blue); border: 1.5px solid var(--border-tint-blue); border-radius: var(--radius-md); padding: 20px; margin-top: 10px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-            <div style="display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--blue-primary); font-size: 0.95rem;">
-              <i class="fa-solid fa-crown" style="color: #f59e0b;"></i>
+            <div style="display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--text-tint-blue); font-size: 0.95rem;">
+              <i class="fa-solid fa-crown" style="color: var(--text-tint-gold);"></i>
               <span>CẤU HÌNH & MODULE SHADOWROCKET GIỮ GOLD VIP (IOS)</span>
             </div>
-            <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #059669; font-weight: 700; padding: 4px 10px; border-radius: 20px;">
+            <span class="badge" style="background: var(--bg-tint-emerald); border: 1px solid var(--border-tint-emerald); color: var(--text-tint-emerald); font-weight: 700; padding: 4px 10px; border-radius: 20px;">
               <i class="fa-solid fa-circle-check"></i> ĐÃ KÍCH HOẠT
             </span>
           </div>
 
-          <p style="font-size: 0.88rem; color: var(--text-sub); margin-bottom: 16px; line-height: 1.55;">
+          <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.55;">
             Đơn hàng Locket Gold đã kích hoạt thành công! Cài đặt ngay Module Shadowrocket All-in-One độc quyền (dth.sgmodule) để mở khóa Gold vĩnh viễn, video dài 60s và khung Widget VIP:
           </p>
 
@@ -3134,12 +3145,12 @@ function handlePaymentSuccess(order) {
             </a>
 
             <button type="button" class="btn-vip-video" onclick="openVideoGuideModal('${order.order_id}', '${order.token || order.video_token || ''}')" style="">
-              <i class="fa-solid fa-circle-play" style="color: #2563eb; font-size: 1.15rem;"></i>
+              <i class="fa-solid fa-circle-play" style="color: var(--text-tint-blue); font-size: 1.15rem;"></i>
               <span>Xem Video Hướng Dẫn Cài Shadowrocket & DNS (30 Giây)</span>
             </button>
 
-            <div style="margin-top: 12px; text-align: center; padding: 10px 14px; background: rgba(254, 240, 138, 0.25); border-radius: 8px; border: 1px dashed #f59e0b;">
-              <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" style="color: #b45309; font-weight: 700; text-decoration: none; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 6px;">
+            <div style="margin-top: 12px; text-align: center; padding: 10px 14px; background: var(--bg-tint-gold); border-radius: 8px; border: 1px dashed var(--border-tint-gold);">
+              <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" style="color: var(--text-tint-gold); font-weight: 700; text-decoration: none; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 6px;">
                 <i class="fa-solid fa-heart" style="color: #ff3366; animation: heartbeat 1.5s infinite; display: inline-block;"></i>
                 <span>💛 Nhấn vào đây để kết bạn Locket cùng chủ shop nha: <strong>locket.cam/dth206</strong></span>
               </a>
@@ -3148,11 +3159,11 @@ function handlePaymentSuccess(order) {
         </div>
 
         <div style="margin-top: 18px; display: flex; gap: 10px; justify-content: center;">
-          <button type="button" class="btn-secondary" onclick="closePaymentModal(); switchTab('lookup'); document.getElementById('lookupInput').value='${order.order_id}'; performLookup();" style="padding: 10px 20px; font-weight: 700; border-radius: 10px; border: 1px solid var(--border-subtle); background: #f8fafc; color: var(--text-main); cursor: pointer;">
+          <button type="button" class="btn-secondary" onclick="closePaymentModal(); switchTab('lookup'); document.getElementById('lookupInput').value='${order.order_id}'; performLookup();" style="padding: 10px 20px; font-weight: 700; border-radius: 10px; border: 1px solid var(--border-subtle); background: var(--bg-surface-2); color: var(--text-primary); cursor: pointer;">
             <i class="fa-solid fa-magnifying-glass"></i> Mở Trong Trang Tra Cứu Đơn
           </button>
 
-          <button type="button" class="btn-secondary" onclick="openReceiptModal(gCurrentOrder || window.__lastPaidOrder)" style="padding: 10px 18px; font-weight: 700; border-radius: 10px; border: 1.5px solid #2563eb; background: #ffffff; color: #2563eb; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+          <button type="button" class="btn-secondary" onclick="openReceiptModal(gCurrentOrder || window.__lastPaidOrder)" style="padding: 10px 18px; font-weight: 700; border-radius: 10px; border: 1.5px solid var(--border-tint-blue); background: var(--bg-tint-blue); color: var(--text-tint-blue); cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
             <i class="fa-solid fa-receipt"></i> <span>Tạo Biên Lai / Hóa Đơn Điện Tử</span>
           </button>
 
@@ -3168,17 +3179,17 @@ function handlePaymentSuccess(order) {
           <div style="width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; font-size: 2.2rem; margin-bottom: 12px; box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);">
             <i class="fa-solid fa-circle-check"></i>
           </div>
-          <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">Thanh Toán Thành Công!</h3>
+          <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--text-primary); margin-bottom: 6px;">Thanh Toán Thành Công!</h3>
           <p style="font-size: 0.92rem; color: var(--text-muted);">
-            Mã đơn: <strong class="text-gold">#${order.order_id}</strong> • Trạng thái: <strong style="color: #059669;">Đã chuyển đơn sang hệ thống tự động - Đang tăng Hot</strong>
+            Mã đơn: <strong class="text-gold">#${order.order_id}</strong> • Trạng thái: <strong style="color: var(--text-tint-emerald);">Đã chuyển đơn sang hệ thống tự động - Đang tăng Hot</strong>
           </p>
         </div>
         ${giftBannerHtml}
-        <div style="background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 16px; margin-bottom: 16px; font-size: 0.9rem; line-height: 1.75; text-align: left;">
+        <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 16px; margin-bottom: 16px; font-size: 0.9rem; line-height: 1.75; text-align: left;">
           <div><strong>Tên gói:</strong> ${pkgText}</div>
           <div><strong>Link / ID mục tiêu:</strong> <code>${targetId}</code></div>
           <div><strong>Số lượng:</strong> ${qtyText}</div>
-          <div><strong>Tiến độ:</strong> <span style="color: #059669; font-weight: 700;">Đã chuyển đơn sang hệ thống tự động - Đang tăng Hot</span></div>
+          <div><strong>Tiến độ:</strong> <span style="color: var(--text-tint-emerald); font-weight: 700;">Đã chuyển đơn sang hệ thống tự động - Đang tăng Hot</span></div>
         </div>
         <div style="text-align: center;">
           <button type="button" class="btn-primary-gradient" onclick="closePaymentModal(); switchTab('lookup'); document.getElementById('lookupInput').value='${order.order_id}'; performLookup();" style="padding: 12px 24px; font-weight: 700; border-radius: 10px; cursor: pointer;">
@@ -3532,11 +3543,11 @@ function applyMarketEnabledState(isEnabled) {
         closedBanner.className = "hero-section hero-premium";
         closedBanner.style.cssText = "margin-top: 10px; text-align: center;";
         closedBanner.innerHTML = `
-          <div class="hero-badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.85rem;">
+          <div class="hero-badge" style="background: var(--bg-tint-rose); color: var(--text-tint-rose); border: 1px solid var(--border-tint-rose); display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.85rem;">
             <i class="fa-solid fa-store-slash"></i> TẠM NGƯNG DỊCH VỤ
           </div>
-          <h1 class="hero-title" style="margin-top: 12px; font-size: 1.85rem; font-weight: 900; color: #0f172a;">Chợ Dịch Vụ Premium Tạm Đóng</h1>
-          <p class="hero-desc" style="max-width: 580px; margin: 10px auto 0; font-size: 0.95rem; color: #64748b; line-height: 1.6;">
+          <h1 class="hero-title" style="margin-top: 12px; font-size: 1.85rem; font-weight: 900; color: var(--text-primary);">Chợ Dịch Vụ Premium Tạm Đóng</h1>
+          <p class="hero-desc" style="max-width: 580px; margin: 10px auto 0; font-size: 0.95rem; color: var(--text-muted); line-height: 1.6;">
             Hệ thống đang bảo trì và cập nhật kho tài khoản. Quý khách vui lòng quay lại sau ít phút hoặc nhắn tin Zalo hỗ trợ!
           </p>
         `;
@@ -3628,10 +3639,10 @@ function renderPremiumPlatforms() {
 
   if (sids.length === 0) {
     filterWrap.innerHTML = `
-      <div style="text-align: center; width: 100%; padding: 26px 16px; background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 14px; margin-bottom: 20px;">
-        <i class="fa-solid fa-box-open text-muted" style="font-size: 2rem; margin-bottom: 8px; display: block; color: #94a3b8;"></i>
-        <div style="font-weight: 700; color: #334155; font-size: 1rem;">Hiện tại các dịch vụ trong chợ đang tạm ngưng nhận đơn mới.</div>
-        <div style="font-size: 0.85rem; color: #94a3b8; margin-top: 4px;">Quý khách vui lòng quay lại sau hoặc liên hệ Zalo hỗ trợ!</div>
+      <div style="text-align: center; width: 100%; padding: 26px 16px; background: var(--bg-surface-2); border: 1.5px dashed var(--border-strong); border-radius: 14px; margin-bottom: 20px;">
+        <i class="fa-solid fa-box-open text-muted" style="font-size: 2rem; margin-bottom: 8px; display: block; color: var(--text-muted);"></i>
+        <div style="font-weight: 700; color: var(--text-primary); font-size: 1rem;">Hiện tại các dịch vụ trong chợ đang tạm ngưng nhận đơn mới.</div>
+        <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Quý khách vui lòng quay lại sau hoặc liên hệ Zalo hỗ trợ!</div>
       </div>
     `;
     if (orderGrid) orderGrid.style.setProperty("display", "none", "important");
@@ -3737,7 +3748,7 @@ function selectPremiumPlatform(sid) {
       </div>
       <div class="pkg-price">${formattedPrice}</div>
       <div class="pkg-name">${p.name || ""}</div>
-      ${p.desc ? `<div class="pkg-desc" style="font-size: 0.8rem; color: #64748b; margin-top: 4px; line-height: 1.3;">${p.desc}</div>` : ""}
+      ${p.desc ? `<div class="pkg-desc" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; line-height: 1.3;">${p.desc}</div>` : ""}
     `;
     card.addEventListener("click", () => selectPremiumPackage(k));
     pkgGrid.appendChild(card);
@@ -4276,12 +4287,12 @@ function openBankingApp(appName) {
 function renderOrderNotifyActions(orderCode, botUsername) {
   const bot = String(botUsername || window.gTelegramBotUsername || "dthlixi_bot").replace(/^@/, "");
   const telegramLink = bot
-    ? `<a href="https://t.me/${bot}?start=order_${encodeURIComponent(orderCode)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:7px 12px;border-radius:8px;font-size:0.8rem;font-weight:700;text-decoration:none;border:1px solid var(--border-subtle);background:var(--bg-surface,#f8fafc);color:var(--text-main);display:inline-flex;align-items:center;gap:6px;"><i class="fa-brands fa-telegram text-blue"></i> Nhận báo tiến độ qua Telegram</a>`
+    ? `<a href="https://t.me/${bot}?start=order_${encodeURIComponent(orderCode)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:7px 12px;border-radius:8px;font-size:0.8rem;font-weight:700;text-decoration:none;border:1px solid var(--border-subtle);background:var(--bg-surface-2);color:var(--text-primary);display:inline-flex;align-items:center;gap:6px;"><i class="fa-brands fa-telegram text-blue"></i> Nhận báo tiến độ qua Telegram</a>`
     : "";
   return `
     <div class="notify-actions" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;justify-content:center;">
       ${telegramLink}
-      <button type="button" class="btn-secondary" onclick="enableBrowserNotify('${orderCode}')" style="padding:7px 12px;border-radius:8px;font-size:0.8rem;font-weight:700;border:1px solid var(--border-subtle);background:var(--bg-surface,#f8fafc);color:var(--text-main);cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+      <button type="button" class="btn-secondary" onclick="enableBrowserNotify('${orderCode}')" style="padding:7px 12px;border-radius:8px;font-size:0.8rem;font-weight:700;border:1px solid var(--border-subtle);background:var(--bg-surface-2);color:var(--text-primary);cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
         <i class="fa-regular fa-bell"></i> Bật thông báo trình duyệt
       </button>
     </div>
@@ -4382,7 +4393,7 @@ async function checkPhoneVipTier(value, badgeId, param = "phone") {
         ? ` • Cần thêm ${data.next_tier_needed_formatted} để lên ${data.next_tier_name}`
         : "";
       badgeEl.innerHTML = `
-        <div style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 20px; font-size: 0.82rem; font-weight: 800; background: ${isGold ? 'rgba(245, 158, 11, 0.15)' : 'rgba(148, 163, 184, 0.2)'}; color: ${isGold ? '#b45309' : 'var(--text-main, #334155)'}; border: 1px solid ${data.badge_color};">
+        <div style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 20px; font-size: 0.82rem; font-weight: 800; background: ${isGold ? 'var(--bg-tint-gold)' : 'var(--bg-surface-2)'}; color: ${isGold ? 'var(--text-tint-gold)' : 'var(--text-primary)'}; border: 1px solid ${data.badge_color || 'var(--border-strong)'};">
           <i class="fa-solid fa-crown" style="color: ${data.badge_color};"></i>
           <span>${data.tier_label}${pct > 0 ? ` (Giảm ${pct}%)` : ""}${nextHint}</span>
         </div>
@@ -4543,9 +4554,9 @@ function switchFreeToolTab(tool) {
   btns.forEach(b => {
     const isAct = b.dataset.tool === tool;
     b.classList.toggle("active", isAct);
-    b.style.background = isAct ? "var(--blue-primary)" : "#f8fafc";
-    b.style.color = isAct ? "#ffffff" : "#475569";
-    b.style.borderColor = isAct ? "var(--border-blue)" : "#cbd5e1";
+    b.style.background = isAct ? "var(--blue-primary)" : "var(--bg-surface-2)";
+    b.style.color = isAct ? "#ffffff" : "var(--text-secondary)";
+    b.style.borderColor = isAct ? "var(--border-blue)" : "var(--border-subtle)";
   });
 
   Object.keys(panes).forEach(k => {

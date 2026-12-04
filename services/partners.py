@@ -1,16 +1,19 @@
 import os
 import re
+import json
 import math
 import time
 import uuid
 import queue
 import secrets
 import threading
+import unicodedata
 import requests
 import logging
 from html import escape
 from html.parser import HTMLParser
 from datetime import datetime
+from urllib.parse import urlparse
 from config_manager import config_manager
 from locket_api import LocketAPI
 from services.telegram_bot import send_telegram_msg, notify_locket_gold_activated
@@ -112,6 +115,19 @@ def _autonanh_headers(an_cfg, force_login=False):
     if force_login or not bearer or bearer.startswith("autn_"):
         bearer, err = autonhanh_login()
         if not bearer:
+            env_cookie = str(
+                os.environ.get("AUTONHANH_COOKIE")
+                or os.environ.get("AUTONHANH_WEB_COOKIE")
+                or os.environ.get("MOTHER_SITE_COOKIE")
+                or an_cfg.get("web_cookie")
+                or ""
+            ).strip()
+            if env_cookie:
+                return {
+                    "Cookie": env_cookie,
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                }, "cookie", None
             return None, "bearer", err
 
     return {
@@ -119,6 +135,54 @@ def _autonanh_headers(an_cfg, force_login=False):
         "Content-Type": "application/json",
         "Accept": "application/json"
     }, "bearer", None
+
+
+def _autonanh_service_item_is_maintenance(service):
+    """Evaluate a single /api/services entry using live AutoNhanh flags (isActive + shopManaged.available + packages)."""
+    if not isinstance(service, dict):
+        return True, "Không đọc được thông tin dịch vụ."
+
+    maintenance_packages = _autonanh_service_package_maintenance(service)
+    service_maintenance_flag = any(
+        service.get(key) is True
+        for key in ("is_maintenance", "isMaintenance", "maintenance")
+    )
+    shop_managed = service.get("shopManaged")
+    shop_unavailable = (
+        isinstance(shop_managed, dict)
+        and shop_managed.get("available") is False
+    )
+    is_maint = (
+        not service.get("isActive", False)
+        or shop_unavailable
+        or service_maintenance_flag
+        or bool(maintenance_packages)
+    )
+    if not is_maint:
+        return False, ""
+
+    code = str(service.get("code") or "").strip().upper()
+    reason = str(
+        service.get("maintenanceReason")
+        or service.get("maintenance_reason")
+        or service.get("maintenanceMessage")
+        or service.get("message")
+        or ""
+    ).strip()
+    if not reason and maintenance_packages:
+        package_names = [
+            str(package.get("name") or package.get("code") or "").strip()
+            for package in maintenance_packages
+        ]
+        package_names = [name for name in package_names if name]
+        reason = (
+            f"Gói {', '.join(package_names)} của {code} đang bảo trì trên AutoNhanh."
+            if package_names
+            else f"Một hoặc nhiều gói {code} đang bảo trì trên AutoNhanh."
+        )
+    elif not reason:
+        reason = f"Dịch vụ {code} đang bảo trì trên AutoNhanh."
+    return True, reason
 
 
 def _autonanh_service_package_maintenance(service):
@@ -143,33 +207,130 @@ def _autonanh_service_package_maintenance(service):
     return maintenance_packages
 
 
+def _strip_vietnamese_accents(text):
+    raw = str(text or "").replace("đ", "d").replace("Đ", "D")
+    decomposed = unicodedata.normalize("NFD", raw)
+    without_marks = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    return " ".join(without_marks.lower().split())
+
+
+def _has_maintenance_marker(text):
+    norm = _strip_vietnamese_accents(text)
+    return ("bao tri" in norm) or ("maintenance" in norm)
+
+
+def _is_placeholder_option(opt):
+    txt = str(opt.get("text") or "").strip()
+    if _has_maintenance_marker(txt):
+        return False
+    val = str(opt.get("value") or "").strip()
+    if not val:
+        return True
+    norm = _strip_vietnamese_accents(txt)
+    return norm in ("-- chon goi --", "chon goi", "-- select --", "select package")
+
+
+def _json_pkg_is_maintenance(pkg):
+    if any(
+        pkg.get(k) is True
+        for k in ("is_maintenance", "isMaintenance", "maintenance", "disabled", "is_disabled", "isDisabled")
+    ):
+        return True
+    for active_key in ("isActive", "is_active", "active"):
+        if active_key in pkg and pkg.get(active_key) is False:
+            return True
+    st = str(pkg.get("status") or "").strip().lower()
+    if st in ("maintenance", "disabled", "inactive", "off"):
+        return True
+    label = " ".join(
+        str(pkg.get(k) or "")
+        for k in ("name", "title", "label", "text", "status_text", "description")
+    )
+    return _has_maintenance_marker(label)
+
+
+def _evaluate_hotlike_packages_json(payload, allow_empty_list=False):
+    if isinstance(payload, dict):
+        if any(
+            payload.get(k) is True
+            for k in ("is_maintenance", "isMaintenance", "maintenance", "disabled")
+        ):
+            return "maintenance"
+        packages = None
+        for key in ("packages", "data", "services", "items"):
+            if key in payload:
+                packages = payload.get(key)
+                break
+        if isinstance(packages, dict):
+            packages = list(packages.values())
+        if isinstance(packages, list):
+            if not packages:
+                return "maintenance" if allow_empty_list else None
+            pkg_dicts = [p for p in packages if isinstance(p, dict)]
+            if not pkg_dicts:
+                return None
+            available = sum(1 for p in pkg_dicts if not _json_pkg_is_maintenance(p))
+            return "maintenance" if available == 0 else "active"
+        return None
+    if isinstance(payload, list):
+        if not payload:
+            return "maintenance" if allow_empty_list else None
+        pkg_dicts = [p for p in payload if isinstance(p, dict)]
+        if not pkg_dicts:
+            return None
+        available = sum(1 for p in pkg_dicts if not _json_pkg_is_maintenance(p))
+        return "maintenance" if available == 0 else "active"
+    return None
+
+
 class _HotPackagesHTMLParser(HTMLParser):
-    """Parse select#hot-packages and its option tags from mother-site HTML."""
+    """Parse package <select> elements, data-service-packages JSON, and login forms from mother HTML."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.found_select = False
-        self.select_disabled = False
-        self.options = []
-        self._in_target_select = False
+        self.selects = []
+        self.data_package_blobs = []
+        self.has_login_form = False
+        self._current_select = None
         self._select_depth = 0
         self._in_option = False
         self._current_option_disabled = False
         self._current_option_value = ""
         self._current_option_text = []
 
+    @property
+    def found_select(self):
+        return bool(self.selects)
+
+    @property
+    def select_disabled(self):
+        return any(s.get("disabled") for s in self.selects)
+
+    @property
+    def options(self):
+        return self.selects[0]["options"] if self.selects else []
+
     def handle_starttag(self, tag, attrs):
         tag_lower = tag.lower()
         attr_map = {str(k).lower(): v for k, v in attrs}
+        if "data-service-packages" in attr_map and attr_map["data-service-packages"]:
+            self.data_package_blobs.append(str(attr_map["data-service-packages"]).strip())
+        if tag_lower == "input" and str(attr_map.get("type") or "").strip().lower() == "password":
+            self.has_login_form = True
         if tag_lower == "select":
-            if not self.found_select and str(attr_map.get("id") or "").strip() == "hot-packages":
-                self.found_select = True
-                self.select_disabled = "disabled" in attr_map
-                self._in_target_select = True
+            if self._current_select is None:
+                self._current_select = {
+                    "id": str(attr_map.get("id") or "").strip(),
+                    "name": str(attr_map.get("name") or "").strip(),
+                    "disabled": "disabled" in attr_map,
+                    "has_data_attr": "data-service-packages" in attr_map,
+                    "data_service_packages": str(attr_map.get("data-service-packages") or "").strip(),
+                    "options": [],
+                }
                 self._select_depth = 1
-            elif self._in_target_select:
+            else:
                 self._select_depth += 1
-        elif self._in_target_select and tag_lower == "option":
+        elif self._current_select is not None and tag_lower == "option":
             self._in_option = True
             self._current_option_disabled = "disabled" in attr_map
             self._current_option_value = str(attr_map.get("value") or "").strip()
@@ -177,19 +338,20 @@ class _HotPackagesHTMLParser(HTMLParser):
 
     def handle_endtag(self, tag):
         tag_lower = tag.lower()
-        if self._in_target_select and tag_lower == "option" and self._in_option:
+        if self._current_select is not None and tag_lower == "option" and self._in_option:
             text = " ".join("".join(self._current_option_text).split())
-            self.options.append({
+            self._current_select["options"].append({
                 "value": self._current_option_value,
                 "disabled": self._current_option_disabled,
                 "text": text,
             })
             self._in_option = False
             self._current_option_text = []
-        elif self._in_target_select and tag_lower == "select":
+        elif self._current_select is not None and tag_lower == "select":
             self._select_depth -= 1
             if self._select_depth <= 0:
-                self._in_target_select = False
+                self.selects.append(self._current_select)
+                self._current_select = None
                 self._in_option = False
 
     def handle_data(self, data):
@@ -197,60 +359,336 @@ class _HotPackagesHTMLParser(HTMLParser):
             self._current_option_text.append(data)
 
 
+def _select_is_hotlike_candidate(sel):
+    if str(sel.get("id") or "").strip().lower() == "hot-packages":
+        return True
+    if sel.get("has_data_attr"):
+        return True
+    sel_ident = _strip_vietnamese_accents(f"{sel.get('id', '')} {sel.get('name', '')}")
+    if any(k in sel_ident for k in ("hot", "package", "goi", "like")):
+        return True
+    for opt in sel.get("options") or []:
+        if _is_placeholder_option(opt):
+            continue
+        norm = _strip_vietnamese_accents(opt.get("text") or "")
+        if any(k in norm for k in ("hot", "like", "xu", "khoanh khac", "bao tri", "maintenance")):
+            return True
+    return False
+
+
 def parse_hotlike_packages_html(html_text):
-    """Determine maintenance/active/unknown status from select#hot-packages HTML."""
+    """Determine maintenance/active/unknown status from mother-site HTML or JSON payload."""
+    maint_result = {
+        "status": "maintenance",
+        "is_maintenance": True,
+        "reason": "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì trên hệ thống.",
+    }
+    active_result = {
+        "status": "active",
+        "is_maintenance": False,
+        "reason": "",
+    }
+    unknown_result = {
+        "status": "unknown",
+        "is_maintenance": None,
+        "reason": "",
+    }
+
     if not html_text or not isinstance(html_text, str):
-        return {
-            "status": "unknown",
-            "is_maintenance": None,
-            "reason": "",
-        }
+        return unknown_result
+
+    stripped = html_text.strip()
+    if stripped.startswith("{") or stripped.startswith("["):
+        try:
+            payload = json.loads(stripped)
+            verdict = _evaluate_hotlike_packages_json(payload, allow_empty_list=True)
+            if verdict == "maintenance":
+                return maint_result
+            if verdict == "active":
+                return active_result
+            return unknown_result
+        except (ValueError, TypeError):
+            pass
+
     parser = _HotPackagesHTMLParser()
     try:
         parser.feed(html_text)
         parser.close()
     except Exception:
-        return {
-            "status": "unknown",
-            "is_maintenance": None,
-            "reason": "",
-        }
+        return unknown_result
 
-    if not parser.found_select or not parser.options:
-        return {
-            "status": "unknown",
-            "is_maintenance": None,
-            "reason": "",
-        }
+    # Close unclosed <select> defensively if HTML fragment omitted </select>
+    if parser._current_select is not None:
+        parser.selects.append(parser._current_select)
+        parser._current_select = None
 
-    def _opt_is_maintenance(opt):
-        return bool(opt.get("disabled")) or ("bảo trì" in str(opt.get("text") or "").lower())
+    exact_select = next(
+        (s for s in parser.selects if str(s.get("id") or "").strip().lower() == "hot-packages"),
+        None,
+    )
+    target_select = exact_select or next(
+        (s for s in parser.selects if _select_is_hotlike_candidate(s)),
+        None,
+    )
 
-    if parser.select_disabled or all(_opt_is_maintenance(opt) for opt in parser.options):
-        return {
-            "status": "maintenance",
-            "is_maintenance": True,
-            "reason": "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì trên hệ thống.",
-        }
+    if parser.has_login_form and target_select is None:
+        return unknown_result
 
-    return {
-        "status": "active",
-        "is_maintenance": False,
-        "reason": "",
-    }
+    if target_select is not None:
+        if target_select.get("disabled"):
+            return maint_result
+
+        json_blob = str(target_select.get("data_service_packages") or "").strip()
+        json_verdict = None
+        if json_blob and json_blob != "[]":
+            try:
+                json_verdict = _evaluate_hotlike_packages_json(json.loads(json_blob), allow_empty_list=False)
+            except (ValueError, TypeError):
+                json_verdict = None
+        if json_verdict == "maintenance":
+            return maint_result
+
+        real_options = [opt for opt in (target_select.get("options") or []) if not _is_placeholder_option(opt)]
+        if real_options:
+            all_maint = all(
+                bool(opt.get("disabled")) or _has_maintenance_marker(opt.get("text"))
+                for opt in real_options
+            )
+            return maint_result if all_maint else active_result
+
+        if json_verdict == "active":
+            return active_result
+        return unknown_result
+
+    for blob in parser.data_package_blobs:
+        if blob and blob != "[]":
+            try:
+                verdict = _evaluate_hotlike_packages_json(json.loads(blob), allow_empty_list=False)
+                if verdict == "maintenance":
+                    return maint_result
+                if verdict == "active":
+                    return active_result
+            except (ValueError, TypeError):
+                continue
+
+    return unknown_result
 
 
 def _resolve_unknown_hotlike_status(service_code, cached):
-    if cached and isinstance(cached.get("status"), dict):
-        preserved = dict(cached["status"])
-        preserved["status"] = "unknown"
-        return preserved
+    db_state = {
+        "fire_maintenance": False,
+        "moment_maintenance": False,
+        "fire_status": "UNKNOWN",
+        "moment_status": "UNKNOWN",
+        "checked_at": None,
+        "raw_reason": "",
+    }
+    try:
+        loaded = models.get_hotlike_maintenance_state()
+        if isinstance(loaded, dict):
+            db_state.update(loaded)
+    except Exception as exc:
+        logger.warning("get_hotlike_maintenance_state failed: %s", exc)
+
+    cached_status = cached.get("status") if (cached and isinstance(cached.get("status"), dict)) else {}
+    cached_maint = bool(cached_status.get("is_maintenance"))
+    fire_maint = bool(db_state.get("fire_maintenance"))
+    moment_maint = bool(db_state.get("moment_maintenance"))
+    is_maint = fire_maint or moment_maint or cached_maint
+
+    reason = ""
+    if is_maint:
+        reason = str(
+            db_state.get("raw_reason")
+            or cached_status.get("reason")
+            or "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì trên hệ thống."
+        ).strip()
+
     return {
         "service_code": service_code,
         "status": "unknown",
-        "is_maintenance": False,
-        "reason": "",
+        "status_label": "Không xác định / Hết cookie",
+        "is_maintenance": is_maint,
+        "fire_maintenance": fire_maint,
+        "moment_maintenance": moment_maint,
+        "fire_status": str(db_state.get("fire_status") or "UNKNOWN"),
+        "moment_status": str(db_state.get("moment_status") or "UNKNOWN"),
+        "checked_at": db_state.get("checked_at"),
+        "reason": reason,
     }
+
+
+def _build_hotlike_web_headers(an_cfg):
+    ua = str(
+        os.environ.get("MOTHER_SITE_UA")
+        or an_cfg.get("web_ua")
+        or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ).strip()
+    page_headers = {
+        "Accept": "text/html,application/xhtml+xml",
+        "User-Agent": ua,
+    }
+    cookie = str(
+        os.environ.get("MOTHER_SITE_COOKIE")
+        or os.environ.get("AUTONHANH_WEB_COOKIE")
+        or an_cfg.get("web_cookie")
+        or ""
+    ).strip()
+    if cookie:
+        page_headers["Cookie"] = cookie
+    return page_headers
+
+
+def _resolve_hotlike_page_urls(an_cfg):
+    fire_url = str(
+        an_cfg.get("hotlike_fire_page_url")
+        or os.environ.get("AUTONHANH_FIRE_PAGE_URL")
+        or an_cfg.get("hotlike_page_url")
+        or os.environ.get("AUTONHANH_HOTLIKE_PAGE_URL")
+        or ""
+    ).strip()
+    moment_url = str(
+        an_cfg.get("hotlike_moment_page_url")
+        or os.environ.get("AUTONHANH_MOMENT_PAGE_URL")
+        or ""
+    ).strip()
+    if not moment_url and fire_url:
+        parsed_fire = urlparse(fire_url)
+        if parsed_fire.path.rstrip("/") == "/tang-hot-like":
+            moment_url = parsed_fire._replace(
+                path="/tang-hot-like-khoanh-khac", query="", fragment=""
+            ).geturl()
+    return fire_url, moment_url
+
+
+def _fetch_hotlike_page_status(url, page_headers):
+    try:
+        page_resp = requests.get(
+            url,
+            headers=page_headers,
+            timeout=8,
+            allow_redirects=False,
+        )
+    except requests.RequestException:
+        return {"status": "unknown", "is_maintenance": None, "reason": ""}
+
+    if page_resp.status_code in (301, 302, 303, 307, 308, 401, 403) or page_resp.status_code >= 400:
+        return {"status": "unknown", "is_maintenance": None, "reason": ""}
+
+    return parse_hotlike_packages_html(page_resp.text)
+
+
+def _parsed_to_db_tuple(parsed_res):
+    st = str((parsed_res or {}).get("status") or "unknown").lower()
+    if st == "maintenance":
+        return "MAINTENANCE", True
+    if st == "active":
+        return "ACTIVE", False
+    return "UNKNOWN", None
+
+
+def sync_hotlike_dual_maintenance(force_refresh=False) -> dict:
+    """Fetch fire & moment mother pages independently, persist to DB, and return dual status."""
+    cfg = config_manager.load_config()
+    an_cfg = cfg.get("autonhanh", {}) if isinstance(cfg, dict) else {}
+    fire_url, moment_url = _resolve_hotlike_page_urls(an_cfg)
+    page_headers = _build_hotlike_web_headers(an_cfg)
+
+    if not fire_url and not moment_url:
+        return _resolve_unknown_hotlike_status("FOLLOWHOT", None)
+
+    single_source = False
+    if fire_url and moment_url and moment_url != fire_url:
+        fire_res = _fetch_hotlike_page_status(fire_url, page_headers)
+        moment_res = _fetch_hotlike_page_status(moment_url, page_headers)
+    elif fire_url:
+        fire_res = _fetch_hotlike_page_status(fire_url, page_headers)
+        moment_res = dict(fire_res)
+        single_source = True
+    else:
+        moment_res = _fetch_hotlike_page_status(moment_url, page_headers)
+        fire_res = {"status": "unknown", "is_maintenance": None, "reason": ""}
+
+    fire_st, fire_maint_arg = _parsed_to_db_tuple(fire_res)
+    moment_st, moment_maint_arg = _parsed_to_db_tuple(moment_res)
+
+    if fire_st == "MAINTENANCE" or moment_st == "MAINTENANCE":
+        if single_source or (fire_st == "MAINTENANCE" and moment_st == "MAINTENANCE"):
+            raw_reason_arg = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì trên hệ thống."
+        elif fire_st == "MAINTENANCE":
+            raw_reason_arg = "Dịch vụ Hot lửa (FOLLOWHOT) hiện đang bảo trì trên hệ thống."
+        else:
+            raw_reason_arg = "Dịch vụ Hot like khoảnh khắc (FOLLOWHOT) hiện đang bảo trì trên hệ thống."
+    elif (
+        (fire_url and fire_st == "ACTIVE" and (not moment_url or moment_st == "ACTIVE"))
+        or (not fire_url and moment_url and moment_st == "ACTIVE")
+    ):
+        raw_reason_arg = ""
+    else:
+        raw_reason_arg = None
+
+    db_state = {
+        "fire_maintenance": bool(fire_maint_arg) if fire_maint_arg is not None else False,
+        "moment_maintenance": bool(moment_maint_arg) if moment_maint_arg is not None else False,
+        "fire_status": fire_st,
+        "moment_status": moment_st,
+        "checked_at": None,
+        "raw_reason": raw_reason_arg or "",
+    }
+    try:
+        saved = models.save_hotlike_maintenance_state(
+            fire_maintenance=fire_maint_arg,
+            moment_maintenance=moment_maint_arg,
+            fire_status=fire_st,
+            moment_status=moment_st,
+            raw_reason=raw_reason_arg,
+        )
+        if isinstance(saved, dict):
+            db_state = saved
+    except Exception as exc:
+        logger.warning("save_hotlike_maintenance_state failed: %s", exc)
+
+    fire_maint = bool(db_state.get("fire_maintenance"))
+    moment_maint = bool(db_state.get("moment_maintenance"))
+    overall_maint = fire_maint or moment_maint
+
+    has_fresh_maint = (fire_st == "MAINTENANCE") or (moment_st == "MAINTENANCE")
+    has_unknown = (fire_url and fire_st == "UNKNOWN") or (moment_url and moment_st == "UNKNOWN")
+
+    if has_fresh_maint:
+        overall_status = "maintenance"
+        status_label = "Bảo trì"
+        reason = raw_reason_arg
+    elif has_unknown:
+        overall_status = "unknown"
+        status_label = "Không xác định / Hết cookie"
+        reason = str(db_state.get("raw_reason") or "") if overall_maint else ""
+        if overall_maint and not reason:
+            reason = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì trên hệ thống."
+    else:
+        overall_status = "active"
+        status_label = "Đang hoạt động"
+        reason = ""
+
+    result = {
+        "service_code": "FOLLOWHOT",
+        "status": overall_status,
+        "status_label": status_label,
+        "is_maintenance": overall_maint,
+        "fire_maintenance": fire_maint,
+        "moment_maintenance": moment_maint,
+        "fire_status": str(db_state.get("fire_status") or fire_st),
+        "moment_status": str(db_state.get("moment_status") or moment_st),
+        "checked_at": db_state.get("checked_at"),
+        "reason": reason,
+    }
+    if overall_status in ("active", "maintenance"):
+        with _autonanh_service_status_lock:
+            _autonanh_service_status_cache["FOLLOWHOT"] = {
+                "cached_at": time.monotonic(),
+                "status": dict(result),
+            }
+    return result
 
 
 def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
@@ -266,60 +704,13 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
 
     cfg = config_manager.load_config()
     an_cfg = cfg.get("autonhanh", {}) if isinstance(cfg, dict) else {}
-    hotlike_page_url = str(
-        an_cfg.get("hotlike_page_url")
-        or os.environ.get("AUTONHANH_HOTLIKE_PAGE_URL")
-        or ""
-    ).strip()
+    fire_url, moment_url = _resolve_hotlike_page_urls(an_cfg)
 
-    if hotlike_page_url and service_code.upper() == "FOLLOWHOT":
-        ua = str(
-            os.environ.get("MOTHER_SITE_UA")
-            or an_cfg.get("web_ua")
-            or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-        ).strip()
-        page_headers = {
-            "Accept": "text/html,application/xhtml+xml",
-            "User-Agent": ua,
-        }
-        cookie = str(
-            os.environ.get("MOTHER_SITE_COOKIE")
-            or os.environ.get("AUTONHANH_WEB_COOKIE")
-            or an_cfg.get("web_cookie")
-            or ""
-        ).strip()
-        if cookie:
-            page_headers["Cookie"] = cookie
-        try:
-            page_resp = requests.get(
-                hotlike_page_url,
-                headers=page_headers,
-                timeout=8,
-                allow_redirects=False,
-            )
-        except requests.RequestException:
+    if (fire_url or moment_url) and service_code.upper() == "FOLLOWHOT":
+        synced = sync_hotlike_dual_maintenance(force_refresh=force_refresh)
+        if synced.get("status") == "unknown":
             return _resolve_unknown_hotlike_status(service_code, cached)
-
-        if page_resp.status_code in (301, 302, 303, 307, 308, 401, 403) or page_resp.status_code >= 400:
-            return _resolve_unknown_hotlike_status(service_code, cached)
-
-        parsed = parse_hotlike_packages_html(page_resp.text)
-        if parsed["status"] == "unknown":
-            return _resolve_unknown_hotlike_status(service_code, cached)
-
-        status = {
-            "service_code": service_code,
-            "status": parsed["status"],
-            "status_label": "Bảo trì" if parsed["is_maintenance"] else "Đang hoạt động",
-            "is_maintenance": bool(parsed["is_maintenance"]),
-            "reason": parsed["reason"],
-        }
-        with _autonanh_service_status_lock:
-            _autonanh_service_status_cache[service_code] = {
-                "cached_at": time.monotonic(),
-                "status": status,
-            }
-        return dict(status)
+        return dict(synced)
 
     headers, auth_mode, auth_err = _autonanh_headers(an_cfg)
     if not headers:
@@ -327,7 +718,7 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
 
     url = f"{AUTONHANH_API_BASE}/services"
     response = requests.get(url, headers=headers, timeout=12)
-    if response.status_code == 401 and auth_mode == "api_token":
+    if response.status_code == 401 and auth_mode in ("api_token", "bearer", "cookie"):
         headers, _, auth_err = _autonanh_headers(an_cfg, force_login=True)
         if not headers:
             raise RuntimeError(f"Không thể xác thực AutoNhanh: {auth_err}")
@@ -352,49 +743,16 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
     else:
         services = []
 
-    service = next(
-        (
-            item for item in services
-            if isinstance(item, dict)
-            and str(item.get("code") or "").strip().upper() == service_code.upper()
-        ),
-        None
-    )
+    by_code = {
+        str(item.get("code") or "").strip().upper(): item
+        for item in services
+        if isinstance(item, dict) and item.get("code")
+    }
+    service = by_code.get(service_code.upper())
     if not service:
         raise RuntimeError(f"AutoNhanh không trả về dịch vụ {service_code} trong /api/services.")
 
-    maintenance_packages = _autonanh_service_package_maintenance(service)
-    service_maintenance_flag = any(
-        service.get(key) is True
-        for key in ("is_maintenance", "isMaintenance", "maintenance")
-    )
-    is_maintenance = (
-        not service.get("isActive", False)
-        or service_maintenance_flag
-        or bool(maintenance_packages)
-    )
-    reason = ""
-    if is_maintenance:
-        reason = str(
-            service.get("maintenanceReason")
-            or service.get("maintenance_reason")
-            or service.get("maintenanceMessage")
-            or service.get("message")
-            or ""
-        ).strip()
-        if not reason and maintenance_packages:
-            package_names = [
-                str(package.get("name") or package.get("code") or "").strip()
-                for package in maintenance_packages
-            ]
-            package_names = [name for name in package_names if name]
-            reason = (
-                f"Gói {', '.join(package_names)} của {service_code} đang bảo trì trên AutoNhanh."
-                if package_names
-                else f"Một hoặc nhiều gói {service_code} đang bảo trì trên AutoNhanh."
-            )
-        elif not reason:
-            reason = f"Dịch vụ {service_code} đang bảo trì trên AutoNhanh."
+    is_maintenance, reason = _autonanh_service_item_is_maintenance(service)
 
     status = {
         "service_code": service_code,
@@ -403,6 +761,59 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
         "is_maintenance": bool(is_maintenance),
         "reason": reason
     }
+
+    # Synchronize all 3 real AutoNhanh services (CHUNGSUC, FOLLOWHOT=fire, POSTLIKE=moment) into DB
+    if service_code.upper() == "FOLLOWHOT":
+        fire_maint, fire_reason = is_maintenance, reason
+        postlike_item = by_code.get("POSTLIKE")
+        if postlike_item is not None:
+            moment_maint, moment_reason = _autonanh_service_item_is_maintenance(postlike_item)
+        else:
+            moment_maint, moment_reason = fire_maint, fire_reason
+
+        cs_item = by_code.get("CHUNGSUC")
+        if cs_item is not None:
+            cs_maint, cs_reason = _autonanh_service_item_is_maintenance(cs_item)
+            cs_st = "MAINTENANCE" if cs_maint else "ACTIVE"
+        else:
+            cs_maint, cs_reason, cs_st = None, "", None
+
+        detail_parts = [r for r in (fire_reason, moment_reason, cs_reason) if r]
+        detail_str = " | ".join(dict.fromkeys(detail_parts))
+        saved_db = {}
+        try:
+            saved_db = models.save_hotlike_maintenance_state(
+                chung_suc_maintenance=cs_maint,
+                fire_maintenance=fire_maint,
+                moment_maintenance=moment_maint,
+                chung_suc_status=cs_st,
+                fire_status="MAINTENANCE" if fire_maint else "ACTIVE",
+                moment_status="MAINTENANCE" if moment_maint else "ACTIVE",
+                raw_reason=detail_str,
+            )
+        except Exception as db_err:
+            logger.warning("Failed to persist AutoNhanh maintenance state: %s", db_err)
+
+        status.update({
+            "fire_maintenance": bool(fire_maint),
+            "moment_maintenance": bool(moment_maint),
+            "chung_suc_maintenance": bool(saved_db.get("chung_suc_maintenance", cs_maint or False)),
+            "fire_status": "MAINTENANCE" if fire_maint else "ACTIVE",
+            "moment_status": "MAINTENANCE" if moment_maint else "ACTIVE",
+            "chung_suc_status": str(saved_db.get("chung_suc_status") or cs_st or "UNKNOWN"),
+            "checked_at": saved_db.get("checked_at"),
+            "detail": detail_str,
+            "is_maintenance": bool(fire_maint and moment_maint),
+        })
+        if status["is_maintenance"]:
+            status["status"] = "maintenance"
+            status["status_label"] = "Bảo trì"
+            status["reason"] = reason or detail_str
+        elif fire_maint or moment_maint:
+            status["status"] = "partial_maintenance"
+            status["status_label"] = "Bảo trì 1 phần"
+            status["reason"] = detail_str
+
     with _autonanh_service_status_lock:
         _autonanh_service_status_cache[service_code] = {
             "cached_at": time.monotonic(),

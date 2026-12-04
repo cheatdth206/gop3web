@@ -2589,12 +2589,73 @@ def _get_local_hotlike_maintenance_status(cfg=None):
         return {
             "service_code": "FOLLOWHOT",
             "is_maintenance": True,
+            "fire_maintenance": True,
+            "moment_maintenance": True,
             "status": "maintenance",
             "status_label": "Bảo trì",
             "reason": reason,
             "source": "admin"
         }
     return None
+
+
+def _read_models_hotlike_maintenance_state():
+    fn = getattr(models, "get_hotlike_maintenance_state", None)
+    if not callable(fn):
+        return {}
+    try:
+        state = fn()
+        return state if isinstance(state, dict) else {}
+    except Exception as exc:
+        logger.warning("Could not read models.get_hotlike_maintenance_state(): %s", exc)
+        return {}
+
+
+def _resolve_hotlike_maintenance_flags(upstream_status=None, include_model_state=True):
+    up = upstream_status if isinstance(upstream_status, dict) else {}
+    up_has_split = ("fire_maintenance" in up) or ("moment_maintenance" in up)
+    if up_has_split:
+        up_fire = bool(up.get("fire_maintenance"))
+        up_moment = bool(up.get("moment_maintenance"))
+    else:
+        up_all = bool(up.get("is_maintenance"))
+        up_fire = up_all
+        up_moment = up_all
+
+    mod = _read_models_hotlike_maintenance_state() if include_model_state else {}
+    mod_has_split = ("fire_maintenance" in mod) or ("moment_maintenance" in mod)
+    if mod_has_split:
+        mod_fire = bool(mod.get("fire_maintenance"))
+        mod_moment = bool(mod.get("moment_maintenance"))
+    else:
+        mod_all = bool(mod.get("is_maintenance"))
+        mod_fire = mod_all
+        mod_moment = mod_all
+
+    fire_maint = up_fire or mod_fire
+    moment_maint = up_moment or mod_moment
+    reasons = {}
+    for key in ("fire", "moment"):
+        is_m = fire_maint if key == "fire" else moment_maint
+        if is_m:
+            reasons[key] = str(
+                up.get(f"{key}_reason")
+                or mod.get(f"{key}_reason")
+                or up.get("reason")
+                or mod.get("reason")
+                or ""
+            ).strip()
+        else:
+            reasons[key] = ""
+
+    return {
+        "fire_maintenance": fire_maint,
+        "moment_maintenance": moment_maint,
+        "all_maintenance": fire_maint and moment_maint,
+        "any_maintenance": fire_maint or moment_maint,
+        "reasons": reasons,
+        "model_state": mod,
+    }
 
 
 def _get_public_hotlike_service_status(force_refresh=False):
@@ -2606,16 +2667,29 @@ def _get_public_hotlike_service_status(force_refresh=False):
         status = get_autonanh_service_status("FOLLOWHOT", force_refresh=force_refresh)
         merged = dict(status) if isinstance(status, dict) else {}
         merged.setdefault("service_code", "FOLLOWHOT")
-        if merged.get("is_maintenance"):
-            reason = str(merged.get("reason") or "").strip()
+        flags = _resolve_hotlike_maintenance_flags(merged, include_model_state=True)
+        merged["fire_maintenance"] = flags["fire_maintenance"]
+        merged["moment_maintenance"] = flags["moment_maintenance"]
+
+        if flags["all_maintenance"]:
+            reason = str(merged.get("reason") or flags["reasons"]["fire"] or flags["reasons"]["moment"] or "").strip()
             base_reason = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
             if reason and base_reason not in reason:
                 merged["reason"] = f"{base_reason} {reason}"
             else:
                 merged["reason"] = reason or base_reason
-            merged["source"] = "upstream"
-            merged.setdefault("status", "maintenance")
+            merged["is_maintenance"] = True
+            merged.setdefault("source", "upstream")
+            merged["status"] = "maintenance"
             merged["status_label"] = "Bảo trì"
+        elif flags["any_maintenance"]:
+            partial_reason = flags["reasons"]["fire"] or flags["reasons"]["moment"] or str(merged.get("reason") or "").strip()
+            merged["is_maintenance"] = False
+            merged["partial_maintenance"] = True
+            merged["reason"] = partial_reason
+            merged.setdefault("source", "admin" if flags["model_state"] else "upstream")
+            merged["status"] = "partial_maintenance"
+            merged["status_label"] = "Bảo trì 1 phần"
         else:
             merged["is_maintenance"] = False
             merged["reason"] = str(merged.get("reason") or "").strip()
@@ -2625,10 +2699,13 @@ def _get_public_hotlike_service_status(force_refresh=False):
         return merged
     except Exception as exc:
         logger.warning("Could not check AutoNhanh FOLLOWHOT status: %s", exc)
+        flags = _resolve_hotlike_maintenance_flags({}, include_model_state=True)
         return {
             "service_code": "FOLLOWHOT",
-            "is_maintenance": False,
-            "reason": "",
+            "is_maintenance": flags["all_maintenance"],
+            "fire_maintenance": flags["fire_maintenance"],
+            "moment_maintenance": flags["moment_maintenance"],
+            "reason": flags["reasons"]["fire"] or flags["reasons"]["moment"] or "",
             "source": "upstream",
             "status_error": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
         }
@@ -2639,8 +2716,7 @@ def build_hotlike_public_services(cfg, upstream_status=None):
     if not isinstance(settings, dict):
         settings = {}
     upstream_status = upstream_status if isinstance(upstream_status, dict) else {}
-    is_maintenance = bool(upstream_status.get("is_maintenance"))
-    maintenance_reason = str(upstream_status.get("reason") or "").strip()
+    flags = _resolve_hotlike_maintenance_flags(upstream_status, include_model_state=True)
     status_error = str(upstream_status.get("status_error") or "").strip()
     service_labels = {
         "fire": {
@@ -2693,10 +2769,14 @@ def build_hotlike_public_services(cfg, upstream_status=None):
             "sale_total_price": sale_total,
             "sale_price_per_thousand": sale_price
         }] if mother_price > 0 else []
+        svc_is_maintenance = bool(
+            flags["fire_maintenance"] if service_id == "fire" else flags["moment_maintenance"]
+        )
+        svc_maintenance_reason = flags["reasons"].get(service_id, "") if svc_is_maintenance else ""
         available = (
             service.get("enabled") is True
             and mother_price > 0
-            and not is_maintenance
+            and not svc_is_maintenance
             and not status_error
         )
         public_services.append({
@@ -2708,8 +2788,8 @@ def build_hotlike_public_services(cfg, upstream_status=None):
             "sale_price_per_thousand": sale_price,
             "sale_price_formatted": format_currency_vnd(sale_price) if sale_price else "",
             "available": available,
-            "is_maintenance": is_maintenance,
-            "maintenance_reason": maintenance_reason,
+            "is_maintenance": svc_is_maintenance,
+            "maintenance_reason": svc_maintenance_reason,
             "status_error": status_error
         })
 
@@ -3062,6 +3142,16 @@ def create_hotlike_order():
             "msg": local_hotlike_status["reason"]
         }), 400
 
+    model_flags = _resolve_hotlike_maintenance_flags(None, include_model_state=True)
+    if service_key in ("fire", "moment") and model_flags.get(f"{service_key}_maintenance"):
+        reason = model_flags["reasons"].get(service_key) or "Gói dịch vụ Tăng Hot này hiện đang bảo trì."
+        return jsonify({
+            "success": False,
+            "is_maintenance": True,
+            "source": "admin",
+            "msg": reason
+        }), 400
+
     try:
         hotlike_service_status = get_autonanh_service_status("FOLLOWHOT", force_refresh=True)
     except Exception as exc:
@@ -3071,8 +3161,16 @@ def create_hotlike_order():
             "msg": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
         }), 503
 
-    if hotlike_service_status.get("is_maintenance"):
-        reason = str(hotlike_service_status.get("reason") or "").strip()
+    up_flags = _resolve_hotlike_maintenance_flags(hotlike_service_status, include_model_state=True)
+    if service_key == "fire":
+        pkg_is_maintenance = up_flags["fire_maintenance"]
+    elif service_key == "moment":
+        pkg_is_maintenance = up_flags["moment_maintenance"]
+    else:
+        pkg_is_maintenance = bool(hotlike_service_status.get("is_maintenance"))
+
+    if pkg_is_maintenance:
+        reason = up_flags["reasons"].get(service_key) or str(hotlike_service_status.get("reason") or "").strip()
         message = "Dịch vụ Tăng Hot (FOLLOWHOT) hiện đang bảo trì từ nhà cung cấp."
         if reason and message not in reason:
             message = f"{message} {reason}"
@@ -3087,6 +3185,12 @@ def create_hotlike_order():
     svc = next((s for s in hl_services if s.get("id") == service_key), None)
     if not svc:
         return jsonify({"success": False, "msg": "Dịch vụ Tăng Hot không khả dụng."}), 400
+    if svc.get("is_maintenance"):
+        return jsonify({
+            "success": False,
+            "is_maintenance": True,
+            "msg": svc.get("maintenance_reason") or "Gói dịch vụ Tăng Hot hiện đang bảo trì."
+        }), 400
     if not svc.get("available"):
         return jsonify({"success": False, "msg": "Dịch vụ Tăng Hot hiện đang tạm đóng."}), 400
 

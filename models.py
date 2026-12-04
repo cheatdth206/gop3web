@@ -251,6 +251,34 @@ class ServiceConfig(Base):
         }
 
 
+class HotlikeMaintenanceState(Base):
+    __tablename__ = "hotlike_maintenance_state"
+
+    id = Column(Integer, primary_key=True, default=1)
+    chung_suc_maintenance = Column(Boolean, default=False, nullable=False)
+    fire_maintenance = Column(Boolean, default=False, nullable=False)
+    moment_maintenance = Column(Boolean, default=False, nullable=False)
+    chung_suc_status = Column(String(32), default="UNKNOWN", nullable=False)
+    fire_status = Column(String(32), default="UNKNOWN", nullable=False)
+    moment_status = Column(String(32), default="UNKNOWN", nullable=False)
+    checked_at = Column(DateTime(timezone=True), nullable=True)
+    raw_reason = Column(Text, nullable=True)
+
+    def to_dict(self):
+        reason_txt = str(self.raw_reason or "")
+        return {
+            "chung_suc_maintenance": bool(getattr(self, "chung_suc_maintenance", False)),
+            "fire_maintenance": bool(self.fire_maintenance),
+            "moment_maintenance": bool(self.moment_maintenance),
+            "chung_suc_status": str(getattr(self, "chung_suc_status", None) or "UNKNOWN"),
+            "fire_status": str(self.fire_status or "UNKNOWN"),
+            "moment_status": str(self.moment_status or "UNKNOWN"),
+            "checked_at": _dt_to_iso(self.checked_at),
+            "raw_reason": reason_txt,
+            "detail": reason_txt,
+        }
+
+
 class ActivationLog(Base):
     __tablename__ = "activation_logs"
 
@@ -576,6 +604,8 @@ def init_db():
         "ALTER TABLE refund_vouchers ADD COLUMN bound_target VARCHAR(128)",
         "ALTER TABLE refund_vouchers ADD COLUMN used_order_code VARCHAR(32)",
         "ALTER TABLE refund_vouchers ADD COLUMN note TEXT",
+        "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_maintenance BOOLEAN DEFAULT 0",
+        "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_status VARCHAR(32) DEFAULT 'UNKNOWN'",
         "CREATE INDEX IF NOT EXISTS ix_refund_vouchers_order_code ON refund_vouchers (order_code)",
     ]
     with engine.connect() as conn:
@@ -2213,6 +2243,227 @@ def get_daily_digest_summary(conn=None) -> dict:
             "top_service": top_service,
             "top_count": top_count,
         }
+    finally:
+        if own_session:
+            db.close()
+
+
+def _coerce_db_bool(val, default=False):
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    if isinstance(val, str):
+        return val.strip().lower() not in ("", "0", "false", "no", "off")
+    return bool(val)
+
+
+def get_hotlike_maintenance_state(conn=None) -> dict:
+    """Read persistent AutoNhanh (Chung Sức / Fire / Moment) maintenance state (SQLite/Postgres/SA)."""
+    default_state = {
+        "chung_suc_maintenance": False,
+        "fire_maintenance": False,
+        "moment_maintenance": False,
+        "chung_suc_status": "UNKNOWN",
+        "fire_status": "UNKNOWN",
+        "moment_status": "UNKNOWN",
+        "checked_at": None,
+        "raw_reason": "",
+        "detail": "",
+    }
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        if _is_sa_session(db):
+            row = db.query(HotlikeMaintenanceState).filter_by(id=1).first()
+            return row.to_dict() if row else dict(default_state)
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute(
+                f"SELECT fire_maintenance, moment_maintenance, fire_status, moment_status, "
+                f"checked_at, raw_reason, chung_suc_maintenance, chung_suc_status "
+                f"FROM hotlike_maintenance_state WHERE id = {ph}",
+                (1,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return dict(default_state)
+            reason_txt = str(_row_val(row, 5, "raw_reason") or "")
+            return {
+                "fire_maintenance": _coerce_db_bool(_row_val(row, 0, "fire_maintenance"), False),
+                "moment_maintenance": _coerce_db_bool(_row_val(row, 1, "moment_maintenance"), False),
+                "fire_status": str(_row_val(row, 2, "fire_status") or "UNKNOWN"),
+                "moment_status": str(_row_val(row, 3, "moment_status") or "UNKNOWN"),
+                "checked_at": _dt_to_iso(_row_val(row, 4, "checked_at")),
+                "raw_reason": reason_txt,
+                "detail": reason_txt,
+                "chung_suc_maintenance": _coerce_db_bool(_row_val(row, 6, "chung_suc_maintenance"), False),
+                "chung_suc_status": str(_row_val(row, 7, "chung_suc_status") or "UNKNOWN"),
+            }
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+    finally:
+        if own_session:
+            db.close()
+
+
+def save_hotlike_maintenance_state(
+    conn=None,
+    fire_maintenance=None,
+    moment_maintenance=None,
+    fire_status=None,
+    moment_status=None,
+    raw_reason=None,
+    chung_suc_maintenance=None,
+    chung_suc_status=None,
+    detail=None,
+) -> dict:
+    """Upsert row id=1 in hotlike_maintenance_state, preserving booleans when status is UNKNOWN."""
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    now_dt = now_gmt7()
+    effective_reason = detail if raw_reason is None and detail is not None else raw_reason
+
+    def _compute_next(
+        existing_cs_m, existing_fire_m, existing_moment_m,
+        existing_cs_st, existing_fire_st, existing_moment_st, existing_reason
+    ):
+        next_cs_st = (
+            str(chung_suc_status).strip().upper() if chung_suc_status is not None else existing_cs_st
+        ) or existing_cs_st or "UNKNOWN"
+        if chung_suc_status is not None and next_cs_st == "UNKNOWN":
+            next_cs_m = existing_cs_m
+        elif chung_suc_maintenance is not None:
+            next_cs_m = bool(chung_suc_maintenance)
+        else:
+            next_cs_m = existing_cs_m
+
+        next_fire_st = (
+            str(fire_status).strip().upper() if fire_status is not None else existing_fire_st
+        ) or existing_fire_st or "UNKNOWN"
+        if fire_status is not None and next_fire_st == "UNKNOWN":
+            next_fire_m = existing_fire_m
+        elif fire_maintenance is not None:
+            next_fire_m = bool(fire_maintenance)
+        else:
+            next_fire_m = existing_fire_m
+
+        next_moment_st = (
+            str(moment_status).strip().upper() if moment_status is not None else existing_moment_st
+        ) or existing_moment_st or "UNKNOWN"
+        if moment_status is not None and next_moment_st == "UNKNOWN":
+            next_moment_m = existing_moment_m
+        elif moment_maintenance is not None:
+            next_moment_m = bool(moment_maintenance)
+        else:
+            next_moment_m = existing_moment_m
+
+        next_reason = str(effective_reason) if effective_reason is not None else existing_reason
+        return next_cs_m, next_fire_m, next_moment_m, next_cs_st, next_fire_st, next_moment_st, next_reason
+
+    try:
+        if _is_sa_session(db):
+            row = db.query(HotlikeMaintenanceState).filter_by(id=1).first()
+            if row:
+                next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, next_rr = _compute_next(
+                    bool(getattr(row, "chung_suc_maintenance", False)),
+                    bool(row.fire_maintenance),
+                    bool(row.moment_maintenance),
+                    str(getattr(row, "chung_suc_status", None) or "UNKNOWN"),
+                    str(row.fire_status or "UNKNOWN"),
+                    str(row.moment_status or "UNKNOWN"),
+                    row.raw_reason,
+                )
+                row.chung_suc_maintenance = next_cm
+                row.fire_maintenance = next_fm
+                row.moment_maintenance = next_mm
+                row.chung_suc_status = next_cs
+                row.fire_status = next_fs
+                row.moment_status = next_ms
+                row.checked_at = now_dt
+                row.raw_reason = next_rr
+            else:
+                next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, next_rr = _compute_next(
+                    False, False, False, "UNKNOWN", "UNKNOWN", "UNKNOWN", None
+                )
+                row = HotlikeMaintenanceState(
+                    id=1,
+                    chung_suc_maintenance=next_cm,
+                    fire_maintenance=next_fm,
+                    moment_maintenance=next_mm,
+                    chung_suc_status=next_cs,
+                    fire_status=next_fs,
+                    moment_status=next_ms,
+                    checked_at=now_dt,
+                    raw_reason=next_rr,
+                )
+                db.add(row)
+            db.commit()
+            return row.to_dict()
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            cur.execute(
+                f"SELECT chung_suc_maintenance, fire_maintenance, moment_maintenance, "
+                f"chung_suc_status, fire_status, moment_status, raw_reason "
+                f"FROM hotlike_maintenance_state WHERE id = {ph}",
+                (1,),
+            )
+            existing = cur.fetchone()
+            if existing:
+                next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, next_rr = _compute_next(
+                    _coerce_db_bool(_row_val(existing, 0, "chung_suc_maintenance"), False),
+                    _coerce_db_bool(_row_val(existing, 1, "fire_maintenance"), False),
+                    _coerce_db_bool(_row_val(existing, 2, "moment_maintenance"), False),
+                    str(_row_val(existing, 3, "chung_suc_status") or "UNKNOWN"),
+                    str(_row_val(existing, 4, "fire_status") or "UNKNOWN"),
+                    str(_row_val(existing, 5, "moment_status") or "UNKNOWN"),
+                    _row_val(existing, 6, "raw_reason"),
+                )
+                cur.execute(
+                    f"UPDATE hotlike_maintenance_state "
+                    f"SET chung_suc_maintenance = {ph}, fire_maintenance = {ph}, moment_maintenance = {ph}, "
+                    f"chung_suc_status = {ph}, fire_status = {ph}, moment_status = {ph}, "
+                    f"checked_at = {ph}, raw_reason = {ph} "
+                    f"WHERE id = {ph}",
+                    (next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, now_dt, next_rr, 1),
+                )
+            else:
+                next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, next_rr = _compute_next(
+                    False, False, False, "UNKNOWN", "UNKNOWN", "UNKNOWN", None
+                )
+                cur.execute(
+                    f"INSERT INTO hotlike_maintenance_state "
+                    f"(id, chung_suc_maintenance, fire_maintenance, moment_maintenance, "
+                    f"chung_suc_status, fire_status, moment_status, checked_at, raw_reason) "
+                    f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
+                    (1, next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, now_dt, next_rr),
+                )
+            db.commit()
+            return {
+                "chung_suc_maintenance": bool(next_cm),
+                "fire_maintenance": bool(next_fm),
+                "moment_maintenance": bool(next_mm),
+                "chung_suc_status": str(next_cs),
+                "fire_status": str(next_fs),
+                "moment_status": str(next_ms),
+                "checked_at": _dt_to_iso(now_dt),
+                "raw_reason": str(next_rr or ""),
+                "detail": str(next_rr or ""),
+            }
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
     finally:
         if own_session:
             db.close()

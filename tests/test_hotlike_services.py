@@ -1236,3 +1236,161 @@ def test_hotlike_check_uid_returns_warnings_caches_and_hides_mother_url(monkeypa
     assert r2.get_json()["player_name"] == "KrixiPro"
     assert len(calls) == 1
     orders_routes._UID_CHECK_CACHE.clear()
+
+
+def test_hotlike_dual_maintenance_detects_option_text_and_preserves_db_on_cookie_expiry(monkeypatch):
+    import models
+    import services.partners as partners
+
+    partners._autonanh_service_status_cache.clear()
+
+    html_fire_active = """
+    <div class="sidebar"><span>Tăng Hot</span></div>
+    <select id="hot-packages">
+      <option value="">-- Chọn gói --</option>
+      <option value="2000">2000 hot(like) = (1600 Xu)</option>
+    </select>
+    <button type="submit">Mua ngay</button>
+    """
+    html_moment_maint = """
+    <div class="sidebar"><span>Tăng Hot Khoảnh Khắc</span></div>
+    <select id="hot-packages">
+      <option value="">-- Chọn gói --</option>
+      <option value="100">100 hot(like) = (80 Xu) · Bảo trì</option>
+    </select>
+    <button type="submit">Mua ngay</button>
+    """
+    html_login_expired = """
+    <html><body><form action="/login"><input type="password" name="password"></form></body></html>
+    """
+
+    class FakeResp:
+        def __init__(self, status_code, text):
+            self.status_code = status_code
+            self.text = text
+
+    monkeypatch.setattr(
+        partners.config_manager,
+        "load_config",
+        lambda: {
+            "autonhanh": {
+                "hotlike_fire_page_url": "https://autonhanh.com/tang-hot-like",
+                "hotlike_moment_page_url": "https://autonhanh.com/tang-hot-like-khoanh-khac",
+            }
+        },
+    )
+
+    try:
+        # 1. Fire active, Moment has "100 hot(like) = (80 Xu) · Bảo trì" inside option -> moment_maintenance = True
+        def fake_get_maint(url, **kw):
+            if "khoanh-khac" in url:
+                return FakeResp(200, html_moment_maint)
+            return FakeResp(200, html_fire_active)
+
+        monkeypatch.setattr(partners.requests, "get", fake_get_maint)
+        res1 = partners.sync_hotlike_dual_maintenance(force_refresh=True)
+        assert res1["fire_maintenance"] is False
+        assert res1["moment_maintenance"] is True
+        assert res1["moment_status"] == "MAINTENANCE"
+
+        db_state = models.get_hotlike_maintenance_state()
+        assert db_state["fire_maintenance"] is False
+        assert db_state["moment_maintenance"] is True
+
+        # 2. Cookie expired / redirect to login -> status UNKNOWN, MUST preserve moment_maintenance = True (not fake active)
+        monkeypatch.setattr(
+            partners.requests,
+            "get",
+            lambda url, **kw: FakeResp(302, html_login_expired),
+        )
+        res2 = partners.sync_hotlike_dual_maintenance(force_refresh=True)
+        assert res2["moment_status"] == "UNKNOWN"
+        assert res2["moment_maintenance"] is True
+        assert models.get_hotlike_maintenance_state()["moment_maintenance"] is True
+    finally:
+        models.save_hotlike_maintenance_state(
+            fire_maintenance=False,
+            moment_maintenance=False,
+            fire_status="ACTIVE",
+            moment_status="ACTIVE",
+            raw_reason="",
+        )
+        partners._autonanh_service_status_cache.clear()
+
+
+def test_autonhanh_live_api_services_contract_detects_postlike_shop_managed_maintenance(monkeypatch):
+    import models
+    import services.partners as partners
+
+    partners._autonanh_service_status_cache.clear()
+
+    # Exact sanitized structure observed from live GET https://autonhanh.com/api/services
+    live_services_payload = [
+        {
+            "code": "CHUNGSUC",
+            "name": "chung sức",
+            "isActive": False,
+            "shopManaged": {"enabled": True, "available": False},
+        },
+        {
+            "code": "FOLLOWHOT",
+            "name": "Tăng hot (like lửa) không tụt",
+            "isActive": True,
+            "shopManaged": {"enabled": True, "serviceCode": "FOLLOWHOT", "available": True},
+        },
+        {
+            "code": "POSTLIKE",
+            "name": "Tăng Hot(like khoảnh khắc)",
+            "isActive": True,
+            "shopManaged": {"enabled": True, "serviceCode": "POSTLIKE", "available": False},
+        },
+    ]
+
+    class FakeResp:
+        status_code = 200
+
+        def json(self):
+            return live_services_payload
+
+    monkeypatch.setattr(partners.config_manager, "load_config", lambda: {"autonhanh": {}})
+    monkeypatch.setattr(partners, "_autonanh_headers", lambda cfg, force_login=False: ({"Authorization": "Bearer red"}, "bearer", None))
+    monkeypatch.setattr(partners.requests, "get", lambda *a, **kw: FakeResp())
+
+    try:
+        st = partners.get_autonanh_service_status("FOLLOWHOT", force_refresh=True)
+        assert st["fire_maintenance"] is False
+        assert st["fire_status"] == "ACTIVE"
+        assert st["moment_maintenance"] is True
+        assert st["moment_status"] == "MAINTENANCE"
+        assert st["chung_suc_maintenance"] is True
+        assert st["chung_suc_status"] == "MAINTENANCE"
+
+        db_state = models.get_hotlike_maintenance_state()
+        assert db_state["fire_maintenance"] is False
+        assert db_state["moment_maintenance"] is True
+        assert db_state["chung_suc_maintenance"] is True
+
+        # Public hotlike services: fire remains available, moment is locked as maintenance
+        cfg_sample = {
+            "hotlike_services": {
+                "fire": {"enabled": True, "min_quantity": 2000, "mother_price_per_thousand": 1000, "markup_percent": 200},
+                "moment": {"enabled": True, "min_quantity": 2000, "mother_price_per_thousand": 800, "markup_percent": 200},
+            }
+        }
+        pub_services, _ = app_module.build_hotlike_public_services(cfg_sample, st)
+        by_id = {s["id"]: s for s in pub_services}
+        assert by_id["fire"]["is_maintenance"] is False
+        assert by_id["fire"]["available"] is True
+        assert by_id["moment"]["is_maintenance"] is True
+        assert by_id["moment"]["available"] is False
+    finally:
+        models.save_hotlike_maintenance_state(
+            chung_suc_maintenance=False,
+            fire_maintenance=False,
+            moment_maintenance=False,
+            chung_suc_status="ACTIVE",
+            fire_status="ACTIVE",
+            moment_status="ACTIVE",
+            raw_reason="",
+        )
+        partners._autonanh_service_status_cache.clear()

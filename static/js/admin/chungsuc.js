@@ -36,6 +36,7 @@
   function renderOrders() {
     const tbody = getTbody();
     if (!tbody) return;
+    C.clearBulkSelection();
 
     const statusVal = getStatusFilter();
     const q = getSearchQuery();
@@ -51,7 +52,7 @@
     });
 
     if (filtered.length === 0) {
-      C.renderEmptyRow(tbody, 9, "Không có đơn Chung Sức nào khớp bộ lọc.");
+      C.renderEmptyRow(tbody, 10, "Không có đơn Chung Sức nào khớp bộ lọc.");
       return;
     }
 
@@ -76,6 +77,7 @@
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
+            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
             <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
             <td data-label="Mã Mời">${codeHtml}</td>
             <td data-label="Gói Đơn"><strong>${C.escapeHtml(o.package_name || "Buff Lượt LQ")}</strong></td>
@@ -105,14 +107,15 @@
 
   async function loadOrders() {
     const tbody = getTbody();
-    if (tbody) C.renderSkeletonRows(tbody, 9, 4);
+    C.clearBulkSelection();
+    if (tbody) C.renderSkeletonRows(tbody, 10, 4);
     try {
       const data = await C.adminFetch(`/api/admin/orders?service=chungsuc&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       renderOrders();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
-        C.renderEmptyRow(tbody, 9, err.message || "Không thể tải danh sách đơn Chung Sức.");
+        C.renderEmptyRow(tbody, 10, err.message || "Không thể tải danh sách đơn Chung Sức.");
       }
     }
   }
@@ -305,6 +308,7 @@
     });
 
     window.addEventListener("admin:data-refresh", loadOrders);
+    C.registerOrdersReloader(loadOrders);
     C.registerReloadHandler(() => Promise.all([loadOrders(), loadConfig()]));
     Promise.all([loadOrders(), loadConfig()]);
   }

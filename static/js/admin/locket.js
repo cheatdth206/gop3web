@@ -28,6 +28,7 @@
   function renderOrders() {
     const tbody = getTbody();
     if (!tbody) return;
+    C.clearBulkSelection();
 
     const statusVal = (document.getElementById("filterLkStatus")?.value || "ALL").toUpperCase();
     const q = (document.getElementById("searchLkInput")?.value || "").trim().toLowerCase();
@@ -43,7 +44,7 @@
     });
 
     if (filtered.length === 0) {
-      C.renderEmptyRow(tbody, 9, "Không có đơn Locket Gold nào khớp bộ lọc.");
+      C.renderEmptyRow(tbody, 10, "Không có đơn Locket Gold nào khớp bộ lọc.");
       return;
     }
 
@@ -66,6 +67,7 @@
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
+            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
             <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
             <td data-label="Khách Hàng">
               <div style="display:flex;align-items:center;gap:8px;">
@@ -107,14 +109,15 @@
 
   async function loadOrders() {
     const tbody = getTbody();
-    if (tbody) C.renderSkeletonRows(tbody, 9, 4);
+    C.clearBulkSelection();
+    if (tbody) C.renderSkeletonRows(tbody, 10, 4);
     try {
       const data = await C.adminFetch(`/api/admin/orders?service=locket&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       renderOrders();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
-        C.renderEmptyRow(tbody, 9, err.message || "Không thể tải đơn Locket Gold.");
+        C.renderEmptyRow(tbody, 10, err.message || "Không thể tải đơn Locket Gold.");
       }
     }
   }
@@ -629,6 +632,7 @@
     window.openAddTokenModal = () => C.openModal("addTokenModal");
     window.closeAddTokenModal = () => C.closeModal("addTokenModal");
     window.addEventListener("admin:data-refresh", loadOrders);
+    C.registerOrdersReloader(loadOrders);
     C.registerReloadHandler(() => Promise.all([loadOrders(), loadConfig(), loadTokens()]));
     Promise.all([loadOrders(), loadConfig(), loadTokens()]);
   }

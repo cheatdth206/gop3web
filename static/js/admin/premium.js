@@ -20,6 +20,7 @@
   function renderOrders() {
     const tbody = getOrdersTbody();
     if (!tbody) return;
+    C.clearBulkSelection();
 
     const statusVal = (document.getElementById("filterStatusPremium")?.value || "ALL").toUpperCase();
     const q = (document.getElementById("searchOrdersPremium")?.value || "").trim().toLowerCase();
@@ -35,7 +36,7 @@
     });
 
     if (filtered.length === 0) {
-      C.renderEmptyRow(tbody, 10, "Không có đơn Chợ Premium nào khớp bộ lọc.");
+      C.renderEmptyRow(tbody, 11, "Không có đơn Chợ Premium nào khớp bộ lọc.");
       return;
     }
 
@@ -63,6 +64,7 @@
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
+            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
             <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
             <td data-label="Nền Tảng"><span class="admin-badge badge-blue">${C.escapeHtml(pName)}</span></td>
             <td data-label="Gói Mua"><strong>${C.escapeHtml(o.package_name || "-")}</strong>${o.duration ? `<br><small class="text-cyan">${C.escapeHtml(o.duration)}</small>` : ""}</td>
@@ -102,14 +104,15 @@
 
   async function loadOrders() {
     const tbody = getOrdersTbody();
-    if (tbody) C.renderSkeletonRows(tbody, 10, 4);
+    C.clearBulkSelection();
+    if (tbody) C.renderSkeletonRows(tbody, 11, 4);
     try {
       const data = await C.adminFetch(`/api/admin/orders?service=premium&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       renderOrders();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
-        C.renderEmptyRow(tbody, 10, err.message || "Không thể tải đơn Chợ Premium.");
+        C.renderEmptyRow(tbody, 11, err.message || "Không thể tải đơn Chợ Premium.");
       }
     }
   }
@@ -564,6 +567,7 @@
     window.closeAddServiceModal = () => C.closeModal("modalAddPremiumService");
     window.closeAddPackageModal = () => C.closeModal("modalAddPremiumPackage");
     window.addEventListener("admin:data-refresh", loadOrders);
+    C.registerOrdersReloader(loadOrders);
     C.registerReloadHandler(() => Promise.all([loadOrders(), loadPremiumConfig()]));
     Promise.all([loadOrders(), loadPremiumConfig()]);
   }

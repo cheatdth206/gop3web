@@ -2779,13 +2779,40 @@ def build_system_status_payload(conn=None) -> dict:
         if own_session:
             db.close()
 
-    autonhanh_hotlike_maint = False
+    hl_fire_maint = False
+    hl_moment_maint = False
+    cs_upstream_maint = False
     try:
         hl_upstream = get_autonanh_service_status("FOLLOWHOT", force_refresh=False)
-        if isinstance(hl_upstream, dict) and hl_upstream.get("is_maintenance") is True:
-            autonhanh_hotlike_maint = True
+        if isinstance(hl_upstream, dict):
+            if "fire_maintenance" in hl_upstream or "moment_maintenance" in hl_upstream:
+                hl_fire_maint = bool(hl_upstream.get("fire_maintenance"))
+                hl_moment_maint = bool(hl_upstream.get("moment_maintenance"))
+            elif hl_upstream.get("is_maintenance") is True:
+                hl_fire_maint = True
+                hl_moment_maint = True
+            if hl_upstream.get("chung_suc_maintenance") is True:
+                cs_upstream_maint = True
     except Exception:
         pass
+
+    try:
+        hl_state_fn = getattr(models, "get_hotlike_maintenance_state", None)
+        hl_model_state = hl_state_fn() if callable(hl_state_fn) else None
+        if isinstance(hl_model_state, dict):
+            if "fire_maintenance" in hl_model_state or "moment_maintenance" in hl_model_state:
+                hl_fire_maint = hl_fire_maint or bool(hl_model_state.get("fire_maintenance"))
+                hl_moment_maint = hl_moment_maint or bool(hl_model_state.get("moment_maintenance"))
+            elif hl_model_state.get("is_maintenance") is True:
+                hl_fire_maint = True
+                hl_moment_maint = True
+            if hl_model_state.get("chung_suc_maintenance") is True:
+                cs_upstream_maint = True
+    except Exception:
+        pass
+
+    autonhanh_hotlike_maint = hl_fire_maint and hl_moment_maint
+    hotlike_partial_maint = (hl_fire_maint or hl_moment_maint) and not autonhanh_hotlike_maint
 
     autobank_degraded = False
     try:
@@ -2863,10 +2890,17 @@ def build_system_status_payload(conn=None) -> dict:
 
             db_maint = bool(sc_row and (not sc_row.is_active or str(sc_row.status_state or "").upper() == "MAINTENANCE"))
             db_degraded = bool(sc_row and str(sc_row.status_state or "").upper() == "DEGRADED")
-            is_maint = (enabled_flag is False) or db_maint or (svc_key == "hotlike" and autonhanh_hotlike_maint)
+            is_maint = (
+                (enabled_flag is False)
+                or db_maint
+                or (svc_key == "hotlike" and autonhanh_hotlike_maint)
+                or (svc_key == "chungsuc" and cs_upstream_maint)
+            )
 
             if is_maint:
                 state, label = "MAINTENANCE", "Bảo trì"
+            elif svc_key == "hotlike" and hotlike_partial_maint:
+                state, label = "DEGRADED", "Bảo trì 1 phần"
             elif db_degraded or (total >= 2 and err_rate >= 0.3) or (avg_sec is not None and avg_sec > 300):
                 state, label = "DEGRADED", "Chậm"
             else:

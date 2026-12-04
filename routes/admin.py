@@ -1607,6 +1607,158 @@ def admin_bulk_delete_orders_bp():
     return jsonify({"success": True, "deleted_count": deleted})
 
 
+@admin_bp.route("/api/admin/orders/bulk", methods=["POST"])
+@admin_required
+def admin_bulk_orders_bp():
+    from sqlalchemy import or_
+
+    data = request.get_json(silent=True) or {}
+    action = str(data.get("action") or "").strip().lower()
+    if action not in ("push", "delete"):
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Hành động không hợp lệ (chỉ hỗ trợ push hoặc delete).",
+            "msg": "Hành động không hợp lệ (chỉ hỗ trợ push hoặc delete).",
+        }), 400
+
+    raw_codes = data.get("order_codes")
+    if raw_codes is None:
+        raw_codes = data.get("order_ids")
+    if not isinstance(raw_codes, (list, tuple)):
+        raw_codes = []
+
+    order_codes = list(dict.fromkeys(
+        str(c).strip().upper()
+        for c in raw_codes
+        if c is not None and str(c).strip()
+    ))
+    if not order_codes:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Danh sách mã đơn không được để trống.",
+            "msg": "Danh sách mã đơn không được để trống.",
+        }), 400
+    if len(order_codes) > 50:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Chỉ xử lý tối đa 50 đơn mỗi lần.",
+            "msg": "Chỉ xử lý tối đa 50 đơn mỗi lần.",
+        }), 400
+
+    if action == "delete":
+        db = models.SessionLocal()
+        deleted_codes = []
+        locket_targets = []
+        deleted_count = 0
+        try:
+            existing_orders = (
+                db.query(models.Order)
+                .filter(models.Order.order_id.in_(order_codes))
+                .all()
+            )
+            existing_map = {}
+            for ord_obj in existing_orders:
+                oid_up = str(ord_obj.order_id or "").strip().upper()
+                existing_map[oid_up] = ord_obj
+                if ord_obj.service_type == "locket" or oid_up.startswith(("LK", "DIRECT")):
+                    locket_targets.append((ord_obj.username, ord_obj.uid))
+
+            deleted_codes = [code for code in order_codes if code in existing_map]
+
+            db.query(models.GiftLink).filter(
+                models.GiftLink.order_code.in_(order_codes)
+            ).delete(synchronize_session=False)
+            db.query(models.RefundVoucher).filter(
+                or_(
+                    models.RefundVoucher.order_id.in_(order_codes),
+                    models.RefundVoucher.order_code.in_(order_codes),
+                )
+            ).delete(synchronize_session=False)
+            db.query(models.ActivationLog).filter(
+                models.ActivationLog.order_id.in_(order_codes)
+            ).delete(synchronize_session=False)
+
+            deleted_count = (
+                db.query(models.Order)
+                .filter(models.Order.order_id.in_(order_codes))
+                .delete(synchronize_session=False)
+            )
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": str(exc),
+                "msg": str(exc),
+            }), 500
+        finally:
+            db.close()
+
+        try:
+            from app import (
+                add_deleted_order_id,
+                load_orders,
+                save_orders,
+                sync_file_to_github_async,
+                sync_file_to_github_now,
+                clean_locket_account_cache,
+            )
+            for code in order_codes:
+                add_deleted_order_id(code)
+            for u, uid in locket_targets:
+                clean_locket_account_cache(u, uid)
+            legacy_orders = load_orders()
+            legacy_changed = False
+            for code in order_codes:
+                if code in legacy_orders:
+                    del legacy_orders[code]
+                    legacy_changed = True
+            if legacy_changed:
+                save_orders(legacy_orders)
+                sync_file_to_github_now("orders.json")
+            sync_file_to_github_async("deleted_orders.json")
+        except Exception:
+            pass
+
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "action": "delete",
+            "deleted": int(deleted_count or 0),
+            "succeeded": deleted_codes,
+            "failed": [],
+        }), 200
+
+    succeeded = []
+    failed = []
+    for code in order_codes:
+        try:
+            res, status_code = approve_admin_order_in_db(code)
+            if isinstance(res, dict) and res.get("ok") and int(status_code) < 400:
+                succeeded.append(code)
+            else:
+                err_msg = (
+                    (res.get("error") or res.get("msg"))
+                    if isinstance(res, dict)
+                    else None
+                ) or "Không thể đẩy đơn"
+                failed.append({"order_code": code, "error": err_msg})
+        except Exception as exc:
+            failed.append({"order_code": code, "error": str(exc) or "Không thể đẩy đơn"})
+
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "action": "push",
+        "succeeded": succeeded,
+        "failed": failed,
+    }), 200
+
+
 
 @admin_bp.route("/api/admin/github-sync", methods=["POST"])
 @admin_bp.route("/api/admin/config/github", methods=["POST"])

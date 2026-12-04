@@ -39,6 +39,7 @@
   function renderOrders() {
     const tbody = getOrdersTbody();
     if (!tbody) return;
+    C.clearBulkSelection();
 
     const platVal = (document.getElementById("filterMxhPlatform")?.value || "all").toLowerCase();
     const statusVal = (document.getElementById("filterMxhStatus")?.value || "ALL").toUpperCase();
@@ -59,7 +60,7 @@
     });
 
     if (filtered.length === 0) {
-      C.renderEmptyRow(tbody, 9, "Không có đơn MXH nào khớp bộ lọc.");
+      C.renderEmptyRow(tbody, 10, "Không có đơn MXH nào khớp bộ lọc.");
       return;
     }
 
@@ -85,6 +86,7 @@
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
+            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
             <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
             <td data-label="Dịch Vụ">${detectPlatformBadge(o)}<br><strong>${C.escapeHtml(o.package_name || o.service_name || "Dịch vụ MXH")}</strong></td>
             <td data-label="Link / Zalo">${linkHtml}<br><small class="text-dim">Zalo: ${C.escapeHtml(o.zalo || "N/A")}</small></td>
@@ -114,14 +116,15 @@
 
   async function loadOrders() {
     const tbody = getOrdersTbody();
-    if (tbody) C.renderSkeletonRows(tbody, 9, 4);
+    C.clearBulkSelection();
+    if (tbody) C.renderSkeletonRows(tbody, 10, 4);
     try {
       const data = await C.adminFetch(`/api/admin/orders?service=mxh&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       renderOrders();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
-        C.renderEmptyRow(tbody, 9, err.message || "Không thể tải danh sách đơn MXH.");
+        C.renderEmptyRow(tbody, 10, err.message || "Không thể tải danh sách đơn MXH.");
       }
     }
   }
@@ -475,6 +478,7 @@
     });
 
     window.addEventListener("admin:data-refresh", loadOrders);
+    C.registerOrdersReloader(loadOrders);
     C.registerReloadHandler(() => Promise.all([loadOrders(), loadConfig(), loadServices()]));
     Promise.all([loadOrders(), loadConfig(), loadServices()]);
   }

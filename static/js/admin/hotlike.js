@@ -58,6 +58,7 @@
   function renderOrders() {
     const tbody = getTbody();
     if (!tbody) return;
+    C.clearBulkSelection();
 
     const statusVal = (getStatusSelect()?.value || "ALL").toUpperCase();
     const q = (getSearchInput()?.value || "").trim().toLowerCase();
@@ -73,7 +74,7 @@
     });
 
     if (filtered.length === 0) {
-      C.renderEmptyRow(tbody, 9, "Không có đơn Tăng Hot nào khớp bộ lọc.");
+      C.renderEmptyRow(tbody, 10, "Không có đơn Tăng Hot nào khớp bộ lọc.");
       return;
     }
 
@@ -95,6 +96,7 @@
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
+            <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb" data-order-code="${C.escapeHtml(oid)}"></td>
             <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
             <td data-label="UID / Mục Tiêu"><code>${C.escapeHtml(target || "N/A")}</code></td>
             <td data-label="Gói Dịch Vụ"><strong>${C.escapeHtml(o.package_name || o.hotlike_type || "Tăng Hot")}</strong></td>
@@ -123,16 +125,92 @@
 
   async function loadOrders() {
     const tbody = getTbody();
-    if (tbody) C.renderSkeletonRows(tbody, 9, 4);
+    C.clearBulkSelection();
+    if (tbody) C.renderSkeletonRows(tbody, 10, 4);
     try {
       const data = await C.adminFetch(`/api/admin/orders?service=hotlike&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       renderOrders();
     } catch (err) {
       if (!err.isAuthRedirect && tbody) {
-        C.renderEmptyRow(tbody, 9, err.message || "Không thể tải đơn Tăng Hot.");
+        C.renderEmptyRow(tbody, 10, err.message || "Không thể tải đơn Tăng Hot.");
       }
     }
+  }
+
+  function resolveHotlikeEntryState(statusObj, key) {
+    const svc = statusObj[key] && typeof statusObj[key] === "object" ? statusObj[key] : {};
+    const rawStatus = statusObj[`${key}_status`] ?? svc.status ?? statusObj.status;
+    const normStatus = String(rawStatus ?? "").trim().toUpperCase();
+
+    const maintKey = `${key}_maintenance`;
+    const maintFlag =
+      statusObj[maintKey] !== undefined
+        ? statusObj[maintKey]
+        : svc.is_maintenance !== undefined
+        ? svc.is_maintenance
+        : svc.maintenance !== undefined
+        ? svc.maintenance
+        : statusObj.is_maintenance;
+    const availFlag = svc.available;
+    const detailMsg = String(
+      statusObj[`${key}_reason`] ||
+        statusObj[`${key}_message`] ||
+        svc.message ||
+        svc.reason ||
+        statusObj.reason ||
+        statusObj.status_error ||
+        ""
+    ).trim();
+
+    if (normStatus === "UNKNOWN" || normStatus === "ERROR" || normStatus === "COOKIE_EXPIRED") {
+      return {
+        pillClass: "status-pending",
+        text: "Không xác định / Hết cookie",
+        detail: detailMsg,
+      };
+    }
+
+    if (
+      maintFlag === true ||
+      availFlag === false ||
+      normStatus === "MAINTENANCE" ||
+      normStatus === "OFF" ||
+      normStatus === "DISABLED" ||
+      normStatus === "INACTIVE"
+    ) {
+      return {
+        pillClass: "status-failed",
+        text: "Đang bảo trì",
+        detail: detailMsg,
+      };
+    }
+
+    if (statusObj.status_error && !["ACTIVE", "OK", "AVAILABLE", "ONLINE", "NORMAL"].includes(normStatus)) {
+      return {
+        pillClass: "status-pending",
+        text: "Không xác định / Hết cookie",
+        detail: detailMsg,
+      };
+    }
+
+    if (
+      ["ACTIVE", "OK", "AVAILABLE", "ONLINE", "NORMAL"].includes(normStatus) ||
+      maintFlag === false ||
+      availFlag === true
+    ) {
+      return {
+        pillClass: "status-completed",
+        text: "Hoạt động bình thường",
+        detail: detailMsg,
+      };
+    }
+
+    return {
+      pillClass: "status-pending",
+      text: "Không xác định / Hết cookie",
+      detail: detailMsg,
+    };
   }
 
   function renderStatusBanner(statusObj) {
@@ -140,26 +218,39 @@
       document.getElementById("hotlikeStatusBanner") || document.getElementById("hlStatusBanner");
     if (!banner) return;
     if (!statusObj || typeof statusObj !== "object") {
-      banner.innerHTML = '<span class="text-dim">Chưa có dữ liệu trạng thái từ AutoNhanh.</span>';
+      banner.innerHTML =
+        '<span class="admin-status-pill status-pending">Chưa có dữ liệu trạng thái / Không xác định</span>';
       return;
     }
 
-    const keys = ["fire", "moment"];
-    const badges = keys
-      .map((k) => {
-        const svc = statusObj[k] || {};
-        const label = k === "fire" ? "Tăng Hỏa (Fire)" : "Khoảnh Khắc (Moment)";
-        const isOk = svc.available !== false && svc.maintenance !== true;
-        const msg = svc.message || svc.reason || (isOk ? "Hoạt động bình thường" : "Đang bảo trì");
+    const entries = [
+      { key: "fire", label: "Lửa (Fire)" },
+      { key: "moment", label: "Khoảnh Khắc (Moment)" },
+    ];
+
+    const badges = entries
+      .map(({ key, label }) => {
+        const state = resolveHotlikeEntryState(statusObj, key);
+        const titleAttr = state.detail ? ` title="${C.escapeHtml(state.detail)}"` : "";
         return `
-          <span class="admin-status-pill ${isOk ? "status-completed" : "status-failed"}" style="margin-right:8px;">
-            ${C.escapeHtml(label)}: ${C.escapeHtml(msg)}
+          <span class="admin-status-pill ${state.pillClass}" style="margin-right:8px;"${titleAttr}>
+            ${C.escapeHtml(label)}: ${C.escapeHtml(state.text)}
           </span>
         `;
       })
       .join("");
 
-    banner.innerHTML = badges || '<span class="text-dim">Đã đồng bộ trạng thái.</span>';
+    const checkedAt =
+      statusObj.checked_at ||
+      statusObj.fire_checked_at ||
+      statusObj.moment_checked_at ||
+      statusObj.updated_at ||
+      "";
+    const checkedHtml = checkedAt
+      ? `<span class="text-dim" style="font-size:0.82rem;margin-left:4px;"><i class="fa-regular fa-clock"></i> Kiểm tra lúc: ${C.escapeHtml(C.formatTimeVN(checkedAt))}</span>`
+      : "";
+
+    banner.innerHTML = `${badges}${checkedHtml}`;
   }
 
   async function refreshHotlikeStatus() {
@@ -173,7 +264,7 @@
     }
     try {
       const data = await C.adminFetch("/api/admin/hotlike/refresh-status", { method: "POST" });
-      renderStatusBanner(data.hotlike_service_status);
+      renderStatusBanner(data.hotlike_service_status || data);
       C.showToast("Đã đồng bộ trạng thái dịch vụ Tăng Hot từ Web Mẹ!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi đồng bộ trạng thái Tăng Hot.", "error");
@@ -498,6 +589,7 @@
     if (btnRunMg) btnRunMg.addEventListener("click", runMarginGuardNow);
 
     window.addEventListener("admin:data-refresh", loadOrders);
+    C.registerOrdersReloader(loadOrders);
     C.registerReloadHandler(() => Promise.all([loadOrders(), loadConfig(), loadMarginGuard()]));
     Promise.all([loadOrders(), loadConfig(), loadMarginGuard()]);
   }

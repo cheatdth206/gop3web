@@ -7,6 +7,9 @@
   const PAGE_REGISTRY = {};
   const IN_FLIGHT_APPROVES = new Set();
   const IN_FLIGHT_DELETES = new Set();
+  const selectedOrders = new Set();
+  let ordersReloadCallback = null;
+  let isBulkActionRunning = false;
   let gRedirecting = false;
   let gReloadHandler = null;
   let gToastSeq = 0;
@@ -435,6 +438,9 @@
         document.querySelector(`tr[data-order-id="${cleanCode}"]`) ||
         document.querySelector(`tr[data-order-id="${orderCode}"]`);
       if (row) row.remove();
+      if (selectedOrders.delete(cleanCode) || selectedOrders.delete(orderCode)) {
+        syncBulkBar();
+      }
       showToast(data.msg || `Đã xóa vĩnh viễn đơn #${cleanCode}.`, "success");
       emitRefresh("delete-order", { orderCode: cleanCode, data });
       return true;
@@ -526,6 +532,120 @@
     } catch (err) {
       if (!err.isAuthRedirect) showToast(err.message || "Cập nhật thất bại.", "error");
       return false;
+    }
+  }
+
+  function registerOrdersReloader(fn) {
+    ordersReloadCallback = typeof fn === "function" ? fn : null;
+  }
+
+  function syncBulkBar() {
+    const countEl = document.getElementById("bulkSelectedCount");
+    if (countEl) countEl.textContent = String(selectedOrders.size);
+    const bar = document.getElementById("bulkOrderBar");
+    if (bar) bar.hidden = selectedOrders.size === 0;
+  }
+
+  function clearBulkSelection() {
+    selectedOrders.clear();
+    const selectAll = document.getElementById("selectAllOrders");
+    if (selectAll) selectAll.checked = false;
+    document.querySelectorAll(".order-select-cb").forEach((cb) => {
+      cb.checked = false;
+    });
+    syncBulkBar();
+  }
+
+  async function runBulkOrderAction(action) {
+    const act = String(action || "").trim().toLowerCase();
+    if (act !== "push" && act !== "delete") return false;
+    if (isBulkActionRunning) return false;
+
+    const orderIds = Array.from(selectedOrders).filter(Boolean);
+    if (orderIds.length === 0) {
+      showToast("Vui lòng chọn ít nhất 1 đơn hàng.", "warning");
+      syncBulkBar();
+      return false;
+    }
+
+    const confirmMsg =
+      act === "delete"
+        ? `Bạn có chắc chắn muốn XÓA VĨNH VIỄN ${orderIds.length} đơn hàng đã chọn?\nHành động này không thể hoàn tác.`
+        : `Xác nhận ĐẨY HÀNG LOẠT ${orderIds.length} đơn hàng đã chọn qua đối tác xử lý?`;
+    if (!confirm(confirmMsg)) {
+      return false;
+    }
+
+    const bar = document.getElementById("bulkOrderBar");
+    const barButtons = bar ? Array.from(bar.querySelectorAll("button")) : [];
+    isBulkActionRunning = true;
+    barButtons.forEach((btn) => {
+      btn.disabled = true;
+    });
+
+    try {
+      const data = await adminFetch("/api/admin/orders/bulk", {
+        method: "POST",
+        body: JSON.stringify({ action: act, order_codes: orderIds }),
+      });
+
+      const failedList = Array.isArray(data.failed) ? data.failed : [];
+      const failCount =
+        typeof data.failed_count === "number" ? data.failed_count : failedList.length;
+      const okCount =
+        typeof data.success_count === "number"
+          ? data.success_count
+          : Array.isArray(data.succeeded)
+          ? data.succeeded.length
+          : typeof data.deleted_count === "number"
+          ? data.deleted_count
+          : typeof data.pushed_count === "number"
+          ? data.pushed_count
+          : typeof data.count === "number"
+          ? data.count
+          : Math.max(0, orderIds.length - failCount);
+
+      const failedItems = failedList
+        .map((item) => {
+          if (typeof item === "string") return item;
+          if (item && typeof item === "object") {
+            const id = item.order_id || item.id || item.code || "";
+            const reason = item.error || item.msg || item.reason || "";
+            return id ? (reason ? `${id} (${reason})` : id) : reason;
+          }
+          return "";
+        })
+        .filter(Boolean);
+
+      const actionLabel = act === "delete" ? "xóa" : "đẩy";
+      const totalFailed = failCount || failedItems.length;
+      let toastMsg = `Đã ${actionLabel} thành công ${okCount} đơn, lỗi ${totalFailed} đơn.`;
+      if (failedItems.length > 0) {
+        const preview =
+          failedItems.length > 5
+            ? `${failedItems.slice(0, 5).join(", ")} (+${failedItems.length - 5} đơn khác)`
+            : failedItems.join(", ");
+        toastMsg = `Đã ${actionLabel} thành công ${okCount} đơn, lỗi ${totalFailed} đơn: ${preview}`;
+      }
+      showToast(toastMsg, totalFailed > 0 ? "warning" : "success");
+
+      clearBulkSelection();
+      if (typeof ordersReloadCallback === "function") {
+        await ordersReloadCallback();
+      } else {
+        emitRefresh(`bulk-${act}`, { orderIds, data });
+      }
+      return true;
+    } catch (err) {
+      if (!err.isAuthRedirect) {
+        showToast(err.message || "Lỗi xử lý hàng loạt đơn hàng.", "error");
+      }
+      return false;
+    } finally {
+      isBulkActionRunning = false;
+      barButtons.forEach((btn) => {
+        if (btn && btn.isConnected) btn.disabled = false;
+      });
     }
   }
 
@@ -648,6 +768,24 @@
         }
       });
     }
+
+    const btnBulkPush = document.getElementById("btnBulkPush");
+    if (btnBulkPush && btnBulkPush.dataset.bound !== "1") {
+      btnBulkPush.dataset.bound = "1";
+      btnBulkPush.addEventListener("click", () => runBulkOrderAction("push"));
+    }
+
+    const btnBulkDelete = document.getElementById("btnBulkDelete");
+    if (btnBulkDelete && btnBulkDelete.dataset.bound !== "1") {
+      btnBulkDelete.dataset.bound = "1";
+      btnBulkDelete.addEventListener("click", () => runBulkOrderAction("delete"));
+    }
+
+    const btnBulkClear = document.getElementById("btnBulkClear");
+    if (btnBulkClear && btnBulkClear.dataset.bound !== "1") {
+      btnBulkClear.dataset.bound = "1";
+      btnBulkClear.addEventListener("click", () => clearBulkSelection());
+    }
   }
 
   function initDelegatedEvents() {
@@ -725,6 +863,39 @@
         if (code) editOrderTarget(code, val, type);
       }
     });
+
+    document.addEventListener("change", (e) => {
+      const target = e.target;
+      if (!target) return;
+
+      if (target.id === "selectAllOrders") {
+        const checked = Boolean(target.checked);
+        document.querySelectorAll(".order-select-cb").forEach((cb) => {
+          cb.checked = checked;
+          const code = String(cb.getAttribute("data-order-code") || "").trim();
+          if (!code) return;
+          if (checked) selectedOrders.add(code);
+          else selectedOrders.delete(code);
+        });
+        syncBulkBar();
+        return;
+      }
+
+      const cb = target.closest ? target.closest(".order-select-cb") : null;
+      if (cb) {
+        const code = String(cb.getAttribute("data-order-code") || "").trim();
+        if (code) {
+          if (cb.checked) selectedOrders.add(code);
+          else selectedOrders.delete(code);
+        }
+        const selectAll = document.getElementById("selectAllOrders");
+        if (selectAll) {
+          const allCbs = Array.from(document.querySelectorAll(".order-select-cb"));
+          selectAll.checked = allCbs.length > 0 && allCbs.every((item) => item.checked);
+        }
+        syncBulkBar();
+      }
+    });
   }
 
   function getActiveAdminPage() {
@@ -791,6 +962,10 @@
     bindStatusFilterSync,
     registerPage,
     registerReloadHandler,
+    registerOrdersReloader,
+    clearBulkSelection,
+    syncBulkBar,
+    runBulkOrderAction,
     getActiveAdminPage,
   };
 
@@ -816,4 +991,5 @@
   global.adminEditTarget = editOrderTarget;
   global.statusBadgeHtml = statusBadgeHtml;
   global.shortLogPreview = shortLogPreview;
+  global.runBulkOrderAction = runBulkOrderAction;
 })(window);

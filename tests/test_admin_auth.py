@@ -222,3 +222,86 @@ def test_modular_admin_pages_require_auth_and_render_200_with_core_elements():
     r_root = authed.get("/admin")
     assert r_root.status_code == 200
     assert 'data-admin-page="dashboard"' in r_root.get_data(as_text=True)
+
+
+def test_admin_bulk_orders_auth_push_partial_failure_and_delete(monkeypatch):
+    import secrets
+    import models
+    import services.partners as partners
+
+    # 1. Unauthenticated -> 401 JSON
+    r_anon = app.test_client().post(
+        "/api/admin/orders/bulk",
+        json={"action": "delete", "order_codes": ["HLNONE01"]},
+    )
+    assert r_anon.status_code == 401
+    assert r_anon.is_json
+
+    client = app.test_client()
+    with client.session_transaction() as sess:
+        sess["is_admin"] = True
+        sess["admin_expires_at"] = time.time() + 3600
+
+    oid_ok = f"HLBLK1{secrets.token_hex(2).upper()}"
+    oid_del = f"HLBLK2{secrets.token_hex(2).upper()}"
+    oid_missing = "HLBLK_NOT_FOUND_999"
+
+    monkeypatch.setattr(
+        partners,
+        "autonhanh_process_order",
+        lambda o, force=False: (True, {"id": "AN-BULK-OK"}),
+    )
+
+    db = models.SessionLocal()
+    try:
+        for oid in (oid_ok, oid_del):
+            db.add(
+                models.Order(
+                    order_id=oid,
+                    service_type="hotlike",
+                    package_id="fire",
+                    package_name="Hot lửa",
+                    uid="1122334455",
+                    zalo="0911223344",
+                    amount=20000,
+                    status="PENDING",
+                    partner_status="WAITING",
+                    token=f"tok_{secrets.token_hex(6)}",
+                    created_at=models.now_gmt7(),
+                )
+            )
+        db.commit()
+
+        # 2. Bulk push: 1 valid + 1 missing does NOT crash batch
+        r_push = client.post(
+            "/api/admin/orders/bulk",
+            json={"action": "push", "order_codes": [oid_ok, oid_missing]},
+        )
+        assert r_push.status_code == 200
+        d_push = r_push.get_json()
+        assert d_push["ok"] is True
+        assert oid_ok in d_push["succeeded"]
+        assert any(f["order_code"] == oid_missing for f in d_push["failed"])
+
+        db.expire_all()
+        assert db.get(models.Order, oid_ok).status in ("PAID", "PROCESSING", "COMPLETED")
+
+        # 3. Bulk delete removes both orders cleanly
+        r_del = client.post(
+            "/api/admin/orders/bulk",
+            json={"action": "delete", "order_codes": [oid_ok, oid_del]},
+        )
+        assert r_del.status_code == 200
+        d_del = r_del.get_json()
+        assert d_del["ok"] is True
+        assert d_del["deleted"] == 2
+        db.expire_all()
+        assert db.get(models.Order, oid_ok) is None
+        assert db.get(models.Order, oid_del) is None
+    finally:
+        for oid in (oid_ok, oid_del):
+            row = db.get(models.Order, oid)
+            if row:
+                db.delete(row)
+        db.commit()
+        db.close()

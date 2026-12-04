@@ -1,0 +1,291 @@
+{% extends "admin/base.html" %}
+{% set active_page = "premium" %}
+
+{% block title %}Chợ Dịch Vụ Premium{% endblock %}
+{% block page_title %}Chợ Dịch Vụ Premium{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-premium" data-screen-label="admin-premium">
+  <!-- Premium Orders Card -->
+  <div class="admin-card">
+    <div class="card-header flex-between">
+      <h3><i class="fa-solid fa-crown text-gold"></i> Danh Sách Đơn Hàng Chợ Premium</h3>
+      <button type="button" class="btn-admin-secondary" id="btnRefreshPremiumOrders">
+        <i class="fa-solid fa-rotate"></i> Làm Mới
+      </button>
+    </div>
+
+    <div class="orders-filter-bar">
+      <div class="filter-group filter-search">
+        <label for="searchOrdersPremium" class="sr-only">Tìm đơn Chợ Premium</label>
+        <input type="text" id="searchOrdersPremium" class="admin-input" placeholder="Tìm theo Mã đơn (PRxxxx) hoặc SĐT Zalo...">
+      </div>
+      <div class="filter-group">
+        <label for="filterStatusPremium" class="sr-only">Trạng thái đơn hàng</label>
+        <select id="filterStatusPremium" class="admin-select">
+          <option value="all">Tất Cả Trạng Thái</option>
+          <option value="PENDING">Chờ Thanh Toán</option>
+          <option value="PAID">Đã Thanh Toán</option>
+          <option value="PROCESSING">Đang Xử Lý</option>
+          <option value="COMPLETED">Đã Hoàn Tất</option>
+          <option value="FAILED">Thất Bại / Hủy</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive">
+      <table class="admin-table" id="ordersPremiumTable">
+        <thead>
+          <tr>
+            <th data-label="Mã Đơn">Mã Đơn</th>
+            <th data-label="Thời Gian">Thời Gian</th>
+            <th data-label="Dịch Vụ">Dịch Vụ</th>
+            <th data-label="Gói Mua">Gói Mua</th>
+            <th data-label="Tài Khoản / Email">Tài Khoản / Email</th>
+            <th data-label="Zalo">Zalo</th>
+            <th data-label="Số Tiền">Số Tiền</th>
+            <th data-label="Trạng Thái">Trạng Thái</th>
+            <th data-label="Thao Tác">Thao Tác</th>
+          </tr>
+        </thead>
+        <tbody id="tbodyOrdersPremium">
+          <tr>
+            <td colspan="9" class="text-center" data-label="Trạng thái">Không có đơn hàng nào</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Premium Catalog & Market Config Card -->
+  <div class="admin-card section-gap-top">
+    <div class="market-toggle-card flex-between">
+      <div>
+        <div class="inline-action-row">
+          <i class="fa-solid fa-store text-gold"></i>
+          <strong>BẬT / TẮT CHỢ DỊCH VỤ PREMIUM:</strong>
+          <span id="adminMarketStatusBadge" class="badge-status badge-green">ĐANG BẬT</span>
+        </div>
+        <p class="card-subtitle">Khi tắt chợ, khách hàng trên web sẽ thấy thông báo tạm đóng và không thể gửi đơn hàng mới.</p>
+      </div>
+      <div>
+        <label class="switch-toggle" aria-label="Bật hoặc tắt Chợ Premium">
+          <input type="checkbox" id="adminMarketToggleInput" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="card-header flex-between section-gap-top">
+      <div>
+        <h3><i class="fa-solid fa-layer-group text-gold"></i> Quản Lý Dịch Vụ &amp; Bảng Giá Gói</h3>
+        <p class="card-subtitle">Thêm dịch vụ mới (ChatGPT, Canva, CapCut...) và tạo các gói thời hạn tùy ý.</p>
+      </div>
+      <div class="quick-adjust-actions">
+        <button type="button" class="btn-admin-secondary" id="btnOpenAddServiceModal">
+          <i class="fa-solid fa-plus-circle"></i> Thêm Dịch Vụ Mới
+        </button>
+        <button type="button" class="btn-admin-primary" id="btnSaveAllPremiumPkgs">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu Toàn Bộ Cấu Hình
+        </button>
+      </div>
+    </div>
+
+    <div id="adminPremiumServicesList">
+      <div class="text-center text-muted">
+        <i class="fa-solid fa-circle-notch fa-spin text-gold"></i>
+        <p>Đang tải danh sách dịch vụ...</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Modal 1: Thêm Dịch Vụ Mới Cho Chợ Premium -->
+<div class="modal-backdrop" id="modalAddPremiumService" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalAddSvcTitle">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 id="modalAddSvcTitle" class="text-emerald"><i class="fa-solid fa-plus-circle"></i> Thêm Dịch Vụ Mới Vào Chợ Premium</h3>
+      <button type="button" class="modal-close-btn" id="btnCloseAddServiceModal" aria-label="Đóng">&times;</button>
+    </div>
+
+    <div class="modal-body admin-form">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="addSvcId">Mã Dịch Vụ (ID): <span class="text-danger">*</span></label>
+          <input type="text" id="addSvcId" class="admin-input" placeholder="vd: chatgpt, canva, capcut...">
+          <small class="text-muted">Chữ cái thường không dấu, không dấu cách</small>
+        </div>
+        <div class="form-col">
+          <label for="addSvcName">Tên Dịch Vụ: <span class="text-danger">*</span></label>
+          <input type="text" id="addSvcName" class="admin-input" placeholder="vd: ChatGPT Plus, Canva Pro...">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="addSvcIcon">Icon FontAwesome:</label>
+          <input type="text" id="addSvcIcon" class="admin-input" value="fa-solid fa-robot" placeholder="vd: fa-solid fa-robot...">
+        </div>
+        <div class="form-col">
+          <label for="addSvcColor">Màu Sắc Đại Diện:</label>
+          <div class="inline-action-row">
+            <input type="color" id="addSvcColorPicker" value="#10a37f" aria-label="Chọn màu đại diện">
+            <input type="text" id="addSvcColor" class="admin-input" value="#10a37f">
+          </div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="addSvcBadge">Huy Hiệu (Badge):</label>
+          <input type="text" id="addSvcBadge" class="admin-input" value="Chính Chủ GPT-4o" placeholder="vd: Bán Chạy, VIP...">
+        </div>
+        <div class="form-col">
+          <label for="addSvcTagline">Khẩu Hiệu (Tagline):</label>
+          <input type="text" id="addSvcTagline" class="admin-input" placeholder="Mô tả ngắn gọn về dịch vụ...">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="addSvcInputLabel">Nhãn Ô Nhập Thông Tin Khách Hàng:</label>
+        <input type="text" id="addSvcInputLabel" class="admin-input" value="Email tài khoản OpenAI cần nâng cấp">
+      </div>
+
+      <div class="form-group">
+        <label for="addSvcGuideNote">Ghi Chú Hướng Dẫn / Bảo Mật:</label>
+        <input type="text" id="addSvcGuideNote" class="admin-input" value="Nâng cấp chính chủ trực tiếp trên tài khoản của bạn, an toàn 100%.">
+      </div>
+
+      <div class="admin-subcard">
+        <strong class="text-gold">Gói Mặc Định Đầu Tiên:</strong>
+        <div class="form-row">
+          <div class="form-col">
+            <label for="addSvcPkgName">Tên Gói:</label>
+            <input type="text" id="addSvcPkgName" class="admin-input" value="Gói 1 Tháng">
+          </div>
+          <div class="form-col">
+            <label for="addSvcPkgDuration">Thời Hạn:</label>
+            <input type="text" id="addSvcPkgDuration" class="admin-input" value="1 Tháng">
+          </div>
+          <div class="form-col">
+            <label for="addSvcPkgPrice">Giá (VNĐ):</label>
+            <input type="number" id="addSvcPkgPrice" class="admin-input" value="199000" step="1000">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-admin-secondary" id="btnCancelAddServiceModal">Hủy</button>
+      <button type="button" class="btn-admin-primary" id="btnSubmitAddSvc">
+        <i class="fa-solid fa-plus-circle"></i> Tạo Dịch Vụ Ngay
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 2: Thêm Gói Mới Cho Dịch Vụ -->
+<div class="modal-backdrop" id="modalAddPremiumPackage" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalAddPkgTitle">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 id="modalAddPkgTitle" class="text-gold"><i class="fa-solid fa-box-open"></i> Thêm Gói Mới (<span id="addPkgTargetSvcName">...</span>)</h3>
+      <button type="button" class="modal-close-btn" id="btnCloseAddPackageModal" aria-label="Đóng">&times;</button>
+    </div>
+
+    <div class="modal-body admin-form">
+      <input type="hidden" id="addPkgTargetSvcId">
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="addPkgId">Mã Gói (ID): <span class="text-danger">*</span></label>
+          <input type="text" id="addPkgId" class="admin-input" maxlength="64" placeholder="vd: yt_3y, nf_vinhvien...">
+        </div>
+        <div class="form-col">
+          <label for="addPkgDuration">Thời Hạn: <span class="text-danger">*</span></label>
+          <input type="text" id="addPkgDuration" class="admin-input" placeholder="vd: 3 Tháng, 1 Năm...">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="addPkgName">Tên Gói Hiển Thị: <span class="text-danger">*</span></label>
+        <input type="text" id="addPkgName" class="admin-input" placeholder="vd: Gói Tiết Kiệm 6 Tháng...">
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="addPkgPrice">Giá Bán (VNĐ): <span class="text-danger">*</span></label>
+          <input type="number" id="addPkgPrice" class="admin-input" placeholder="vd: 149000" step="1000">
+        </div>
+        <div class="form-col">
+          <label for="addPkgBadge">Huy Hiệu (Badge):</label>
+          <input type="text" id="addPkgBadge" class="admin-input" placeholder="vd: Hot, Tiết Kiệm...">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="addPkgDesc">Mô Tả Gói:</label>
+        <textarea id="addPkgDesc" class="admin-input" maxlength="500" rows="3" placeholder="Ghi chú riêng cho gói, hiển thị ở trang đặt hàng..."></textarea>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-admin-secondary" id="btnCancelAddPackageModal">Hủy</button>
+      <button type="button" class="btn-admin-primary" id="btnSubmitAddPkg">
+        <i class="fa-solid fa-plus-circle"></i> Thêm Gói Ngay
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 3: Bàn Giao Bản Quyền / Tài Khoản Khách Hàng -->
+<div class="modal-backdrop" id="modalDeliveryInfo" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalDeliveryTitle">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 id="modalDeliveryTitle" class="text-gold"><i class="fa-solid fa-crown"></i> Bàn Giao Bản Quyền: <span id="delivModalOid" class="text-cyan">#PR00000</span></h3>
+      <button type="button" class="modal-close-btn" id="btnCloseDeliveryModal" aria-label="Đóng">&times;</button>
+    </div>
+
+    <div class="modal-body admin-form">
+      <div class="admin-subcard delivery-summary-card">
+        <div class="flex-between">
+          <span class="text-muted">Dịch vụ:</span>
+          <strong id="delivModalPlat" class="text-gold">YouTube Premium</strong>
+        </div>
+        <div class="flex-between">
+          <span class="text-muted">Gói đăng ký:</span>
+          <strong id="delivModalPkg">Gói 1 Năm</strong>
+        </div>
+        <div class="flex-between">
+          <span class="text-muted">Tài khoản nhận:</span>
+          <strong id="delivModalTarget" class="text-cyan">test@gmail.com</strong>
+        </div>
+      </div>
+
+      <div class="flex-between">
+        <label for="delivModalContent">Nội Dung Bàn Giao / Tài Khoản / Key:</label>
+        <div class="quick-adjust-actions">
+          <button type="button" class="admin-badge badge-red btn-delivery-tpl" data-tpl="yt">Mẫu YT</button>
+          <button type="button" class="admin-badge badge-green btn-delivery-tpl" data-tpl="sp">Mẫu Spotify</button>
+          <button type="button" class="admin-badge badge-yellow btn-delivery-tpl" data-tpl="nf">Mẫu Netflix</button>
+        </div>
+      </div>
+
+      <textarea id="delivModalContent" class="admin-input font-mono" rows="6" placeholder="Nhập thông tin tài khoản, mật khẩu, link kích hoạt hoặc thông báo bàn giao cho khách..."></textarea>
+      <small class="text-muted">
+        <i class="fa-solid fa-circle-info text-cyan"></i> Nội dung này sẽ hiển thị khi khách tra cứu đơn hàng và gửi thông báo qua Zalo/Telegram.
+      </small>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-admin-secondary" id="btnCancelDeliveryModal">Đóng</button>
+      <button type="button" class="btn-admin-primary" id="btnSubmitDelivery">
+        <i class="fa-solid fa-paper-plane"></i> Lưu &amp; Bàn Giao Cho Khách
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/premium.js') }}"></script>
+{% endblock %}

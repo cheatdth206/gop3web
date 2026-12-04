@@ -650,7 +650,7 @@ def test_hotlike_package_api_exposes_upstream_maintenance(monkeypatch):
 
 
 def test_admin_page_exposes_hotlike_settings():
-    response = admin_client().get("/admin")
+    response = admin_client().get("/admin/hotlike")
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)

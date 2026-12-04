@@ -1,0 +1,444 @@
+{% extends "admin/base.html" %}
+{% set active_page = "settings" %}
+
+{% block title %}Cài Đặt Hệ Thống{% endblock %}
+{% block page_title %}Cài Đặt Hệ Thống{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-settings" data-screen-label="admin-settings">
+  <!-- 1. Bank & VietQR Auto Scan Config -->
+  <div class="admin-card">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-building-columns text-green"></i> Cài Đặt Ngân Hàng Nhận Tiền &amp; Auto Quét</h3>
+    </div>
+
+    <form id="paymentConfigForm" class="admin-form" onsubmit="return false;">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="bankId">Mã Ngân Hàng (BIN VietQR):</label>
+          <input type="text" id="bankId" class="admin-input" value="970454" placeholder="vd: 970454 (Bản Việt / ZaloPay)">
+        </div>
+        <div class="form-col">
+          <label for="bankName">Tên Ngân Hàng:</label>
+          <input type="text" id="bankName" class="admin-input" value="Ngân Hàng Bản Việt (BVBank - ZaloPay)">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="accountNumber">Số Tài Khoản Nhận:</label>
+          <input type="text" id="accountNumber" class="admin-input" value="99ZP24261M43061759">
+        </div>
+        <div class="form-col">
+          <label for="accountName">Tên Chủ Tài Khoản:</label>
+          <input type="text" id="accountName" class="admin-input" value="ZALOPAY_DINH TUAN HUNG">
+        </div>
+      </div>
+
+      <div class="card-header section-gap-top">
+        <h3><i class="fa-solid fa-key text-gold"></i> Cổng Tự Động ThueAPIBank (ZaloPay)</h3>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="thueapiToken">Token ThueAPIBank:</label>
+          <input type="text" id="thueapiToken" class="admin-input" placeholder="Nhập token ThueAPIBank...">
+        </div>
+        <div class="form-col">
+          <label for="thueapiPhone">Số Điện Thoại ZaloPay:</label>
+          <input type="text" id="thueapiPhone" class="admin-input" value="0353680869">
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" id="btnSavePaymentConfig" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Ngân Hàng
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 2. Ngưỡng Số Dư Web Mẹ -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-wallet text-gold"></i> Ngưỡng Cảnh Báo Số Dư Web Mẹ (AutoNhanh)</h3>
+        <p class="card-subtitle">Tự động cảnh báo qua Telegram khi số dư xu AutoNhanh xuống dưới ngưỡng thiết lập.</p>
+      </div>
+    </div>
+
+    <div class="admin-form">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="dashMotherMinBalance">Ngưỡng cảnh báo số dư (Xu):</label>
+          <input type="number" id="dashMotherMinBalance" class="admin-input" min="0" step="100" value="2000">
+        </div>
+        <div class="form-col form-col-end">
+          <button type="button" class="btn-admin-action" id="btnRefreshMotherBalance">
+            <i class="fa-solid fa-arrows-rotate"></i> Lưu Ngưỡng &amp; Kiểm Tra Số Dư
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Margin Guard -->
+  <div class="admin-card section-gap-top" id="marginGuardCard">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-shield-halved text-cyan"></i> Chống Lỗ Ngược (Margin Guard)</h3>
+    </div>
+    <p class="card-subtitle">Tự động bảo vệ biên lợi nhuận khi giá Web Mẹ tăng vượt ngưỡng an toàn.</p>
+
+    <form id="marginGuardForm" class="admin-form" onsubmit="return false;">
+      <div class="form-group">
+        <label class="checkbox-inline">
+          <input type="checkbox" id="mgEnabled"> Bật tự động chống lỗ
+        </label>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="mgMinMarginPct">% lãi tối thiểu</label>
+          <input type="number" id="mgMinMarginPct" class="admin-input" min="0" max="500" step="0.1" value="20" required>
+        </div>
+        <div class="form-col">
+          <label for="mgActionMode">Hành động khi chạm ngưỡng lỗ</label>
+          <select id="mgActionMode" class="admin-input">
+            <option value="auto_raise">Tự nâng giá bán</option>
+            <option value="auto_pause">Tự khóa gói</option>
+          </select>
+        </div>
+        <div class="form-col">
+          <label for="mgRoundStep">Bước làm tròn VND</label>
+          <input type="number" id="mgRoundStep" class="admin-input" min="100" step="1" value="500" required>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" id="btnSaveMarginGuard" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu cấu hình Chống lỗ ngược
+        </button>
+        <button type="button" id="btnRunMarginGuard" class="btn-admin-action">
+          <i class="fa-solid fa-bolt"></i> Kiểm tra &amp; Áp dụng ngay
+        </button>
+      </div>
+    </form>
+
+    <div id="mgRunResult" class="mg-run-result" aria-live="polite"></div>
+  </div>
+
+  <!-- 4. Bật / Tắt Hiển Thị Dịch Vụ Trên Trang Chủ -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3 class="text-blue"><i class="fa-solid fa-power-off"></i> Bật / Tắt Hiển Thị Dịch Vụ Trên Trang Chủ</h3>
+        <p class="card-subtitle">Quản lý trực tiếp các mục dịch vụ hiển thị trên trang chủ khách hàng.</p>
+      </div>
+      <button type="button" class="btn-admin-primary" id="btnSaveServicesToggle">
+        <i class="fa-solid fa-floppy-disk"></i> Lưu Trạng Thái Dịch Vụ
+      </button>
+    </div>
+
+    <div class="services-toggle-grid">
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-revenue"><i class="fa-solid fa-gamepad"></i></div>
+          <div>
+            <strong>Chung Sức Liên Quân</strong>
+            <small class="text-muted">Mở rương SS &amp; SSS AutoNhanh</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Chung Sức Liên Quân">
+          <input type="checkbox" id="toggleServiceChungSuc" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-pending"><i class="fa-solid fa-heart"></i></div>
+          <div>
+            <strong>Nâng Cấp Locket Gold</strong>
+            <small class="text-muted">Kích hoạt Gold &amp; DNS VIP</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Nâng Cấp Locket Gold">
+          <input type="checkbox" id="toggleServiceLocket" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-orders"><i class="fa-solid fa-rocket"></i></div>
+          <div>
+            <strong>Dịch Vụ Mạng Xã Hội</strong>
+            <small class="text-muted">TangTim API TikTok, FB, IG, YT</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Dịch Vụ Mạng Xã Hội">
+          <input type="checkbox" id="toggleServiceMxh" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+
+      <div class="service-toggle-item">
+        <div class="service-toggle-info">
+          <div class="stat-icon icon-today"><i class="fa-solid fa-crown"></i></div>
+          <div>
+            <strong>Chợ Ứng Dụng Premium</strong>
+            <small class="text-muted">Tài khoản VIP, ChatGPT, Netflix...</small>
+          </div>
+        </div>
+        <label class="switch-toggle" aria-label="Bật tắt Chợ Ứng Dụng Premium">
+          <input type="checkbox" id="toggleServicePremium" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Mốc VIP (VIP Tiers) -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-gem text-gold"></i> Cấu Hình Mốc VIP &amp; Chiết Khấu Khách Hàng</h3>
+    </div>
+    <p class="card-subtitle">Thiết lập mức chi tiêu tích lũy và tỷ lệ giảm giá tự động cho khách hàng thân thiết.</p>
+
+    <form id="vipTiersForm" class="admin-form" onsubmit="return false;">
+      <div id="vipTiersEditor" class="packages-editor-list"></div>
+      <div class="form-actions">
+        <button type="submit" id="btnSaveVipTiers" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Mốc VIP
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 6. Blacklist UID / IP -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-ban text-danger"></i> Danh Sách Chặn (Blacklist UID / IP / SĐT)</h3>
+    </div>
+    <p class="card-subtitle">Chặn các UID, địa chỉ IP hoặc số Zalo spam, phá hoại đơn hàng.</p>
+
+    <form id="blacklistForm" class="admin-form" onsubmit="return false;">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="blType">Loại đối tượng:</label>
+          <select id="blType" class="admin-select">
+            <option value="uid">UID / Tài khoản / Link</option>
+            <option value="ip">Địa chỉ IP</option>
+            <option value="phone">Số Zalo / SĐT</option>
+          </select>
+        </div>
+        <div class="form-col">
+          <label for="blValue">Giá trị cần chặn: <span class="text-danger">*</span></label>
+          <input type="text" id="blValue" class="admin-input" placeholder="Nhập UID, IP hoặc SĐT..." required>
+        </div>
+        <div class="form-col">
+          <label for="blReason">Lý do chặn:</label>
+          <input type="text" id="blReason" class="admin-input" placeholder="Spam đơn, gian lận...">
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" id="btnAddBlacklist" class="btn-admin-primary">
+          <i class="fa-solid fa-shield-halved"></i> Thêm Vào Blacklist
+        </button>
+      </div>
+    </form>
+
+    <div class="admin-table-responsive section-gap-top">
+      <table class="admin-table" id="blacklistTable">
+        <thead>
+          <tr>
+            <th data-label="Loại">Loại</th>
+            <th data-label="Giá Trị">Giá Trị</th>
+            <th data-label="Lý Do">Lý Do</th>
+            <th data-label="Thời Gian">Thời Gian</th>
+            <th data-label="Hành Động">Hành Động</th>
+          </tr>
+        </thead>
+        <tbody id="blacklistTableBody">
+          <tr>
+            <td colspan="5" class="text-center text-muted" data-label="Trạng thái">Chưa có mục nào trong Blacklist</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 7. Telegram Config -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-brands fa-telegram text-blue"></i> Cài Đặt Telegram Bot Thông Báo</h3>
+    </div>
+
+    <form id="telegramConfigForm" class="admin-form" onsubmit="return false;">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="tgBotToken">Telegram Bot Token:</label>
+          <input type="text" id="tgBotToken" class="admin-input">
+        </div>
+        <div class="form-col">
+          <label for="tgChatId">Telegram Chat ID:</label>
+          <input type="text" id="tgChatId" class="admin-input">
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" id="btnSaveTgConfig" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu Telegram
+        </button>
+        <button type="button" class="btn-admin-action" id="btnTestTg">
+          <i class="fa-solid fa-paper-plane"></i> Gửi Tin Nhắn Test
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 8. Đổi Mật Khẩu Admin -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-lock text-warning"></i> Đổi Mật Khẩu Quản Trị Viên</h3>
+    </div>
+
+    <div class="admin-form">
+      <div class="form-group">
+        <label for="newAdminPassword">Mật Khẩu Mới:</label>
+        <input type="password" id="newAdminPassword" class="admin-input" placeholder="Nhập mật khẩu mới..." autocomplete="new-password">
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn-admin-primary" id="btnSaveAdminPassword">
+          <i class="fa-solid fa-shield"></i> Cập Nhật Mật Khẩu
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9. GitHub Auto Backup -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-brands fa-github"></i> Cài Đặt Đồng Bộ Sao Lưu GitHub</h3>
+    </div>
+
+    <div class="admin-form">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="ghRepo">GitHub Repository:</label>
+          <input type="text" id="ghRepo" class="admin-input" value="cheatdth206/chungsuclienquan">
+        </div>
+        <div class="form-col">
+          <label for="ghToken">GitHub Personal Access Token:</label>
+          <input type="password" id="ghToken" class="admin-input">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn-admin-primary" id="btnSaveGhConfig">
+          <i class="fa-solid fa-cloud-arrow-up"></i> Lưu &amp; Test Sync GitHub
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10. Popup Thông Báo Toàn Website -->
+  <div class="admin-card section-gap-top" id="admin-popup-panel">
+    <div class="card-header flex-between">
+      <div>
+        <h3 class="text-gold"><i class="fa-solid fa-bullhorn text-warning"></i> Cài Đặt Popup Thông Báo Toàn Website</h3>
+        <p class="card-subtitle">Hiển thị modal thông báo khi khách ghé thăm web. Đồng bộ 2 chiều Web Admin &amp; Telegram Bot.</p>
+      </div>
+      <div class="inline-action-row">
+        <strong>Bật Popup:</strong>
+        <label class="switch-toggle" aria-label="Bật hoặc tắt popup thông báo">
+          <input type="checkbox" id="togglePopupAnnouncement" checked>
+          <input type="checkbox" id="popup-active" class="sr-only" checked>
+          <span class="slider round"></span>
+        </label>
+        <span id="popupStatusBadge" class="badge-status badge-green">ĐANG BẬT</span>
+      </div>
+    </div>
+
+    <div class="popup-settings-grid">
+      <div class="admin-subcard">
+        <h4><i class="fa-solid fa-sliders"></i> Soạn Thảo Cấu Hình</h4>
+        <form id="popupAnnouncementForm" class="admin-form" onsubmit="return false;">
+          <div class="form-group">
+            <label for="popupTitleInput"><i class="fa-solid fa-heading text-gold"></i> Tiêu Đề Popup:</label>
+            <input type="text" id="popupTitleInput" class="admin-input" placeholder="THÔNG BÁO TỪ HỆ THỐNG">
+            <input type="hidden" id="popup-title" value="">
+          </div>
+
+          <div class="form-group">
+            <label for="popupContentInput"><i class="fa-solid fa-pen-nib text-cyan"></i> Nội Dung Popup:</label>
+            <textarea id="popupContentInput" class="admin-input" rows="6" placeholder="Nhập nội dung thông báo gửi đến khách hàng..."></textarea>
+            <textarea id="popup-content" class="hidden" aria-hidden="true"></textarea>
+            <div class="flex-between text-muted">
+              <span><i class="fa-regular fa-clock"></i> Cập nhật: <strong id="popupLastUpdated">Chưa cập nhật</strong></span>
+              <span><i class="fa-brands fa-telegram text-blue"></i> Lệnh bot: <code>/popup &lt;nội dung&gt;</code></span>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn-admin-primary" id="btnSavePopupAnnouncement">
+              <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình
+            </button>
+            <button type="button" class="btn-admin-action" id="btnPreviewPopupAnnouncement">
+              <i class="fa-solid fa-eye text-cyan"></i> Xem Thử
+            </button>
+            <button type="button" class="btn-admin-action btn-delete" id="btnClearPopupAnnouncement">
+              <i class="fa-solid fa-trash-can"></i> Xóa Sạch &amp; Tắt
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="admin-subcard">
+        <div class="flex-between">
+          <h4 class="text-gold"><i class="fa-solid fa-desktop"></i> Khung Xem Trước Trực Quan</h4>
+          <span class="badge badge-yellow">LIVE PREVIEW</span>
+        </div>
+
+        <div class="announcement-preview-box">
+          <div class="announcement-icon-badge"><i class="fa-solid fa-bullhorn"></i></div>
+          <div class="announcement-pill-tag">THÔNG BÁO TỪ HỆ THỐNG</div>
+          <h3 class="announcement-title" id="panelLivePreviewTitle">THÔNG BÁO TỪ HỆ THỐNG</h3>
+          <div class="announcement-content-box" id="panelLivePreviewContent">
+            Chào mừng bạn đến với DTH Services! Chúc bạn một ngày tốt lành.
+          </div>
+          <div class="announcement-footer">
+            <button type="button" class="btn-admin-primary" disabled>Đã Hiểu / Đóng</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Admin Live Preview Modal for Announcement -->
+<div class="modal-backdrop announcement-backdrop" id="modalAdminPopupPreview" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="adminPreviewTitle">
+  <div class="modal-card announcement-card">
+    <button type="button" class="modal-close-btn" id="btnCloseAdminPopupPreview" aria-label="Đóng xem trước">&times;</button>
+    <div class="announcement-header">
+      <div class="announcement-icon-badge">
+        <i class="fa-solid fa-bullhorn"></i>
+      </div>
+      <div class="announcement-pill-tag">XEM TRƯỚC GIAO DIỆN KHÁCH HÀNG</div>
+      <h3 class="announcement-title" id="adminPreviewTitle">THÔNG BÁO TỪ HỆ THỐNG</h3>
+    </div>
+    <div class="announcement-body">
+      <div class="announcement-content-box" id="adminPreviewContent">Nội dung xem trước...</div>
+    </div>
+    <div class="announcement-footer">
+      <button type="button" class="btn-admin-primary" id="btnCloseAdminPopupPreviewFooter">
+        Đã Hiểu / Đóng (Xem trước)
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/settings.js') }}"></script>
+{% endblock %}

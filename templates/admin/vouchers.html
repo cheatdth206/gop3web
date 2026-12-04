@@ -1,0 +1,132 @@
+{% extends "admin/base.html" %}
+{% set active_page = "vouchers" %}
+
+{% block title %}Quản Lý Mã Hoàn Tiền{% endblock %}
+{% block page_title %}Mã Hoàn Tiền (Vouchers){% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-vouchers" data-screen-label="admin-vouchers">
+  <!-- 3 Summary Stat Cards -->
+  <div class="stats-cards-grid">
+    <div class="stat-card">
+      <div class="stat-icon icon-today"><i class="fa-solid fa-ticket"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Số mã khả dụng</span>
+        <strong class="stat-value text-emerald" id="voucherStatActiveCount">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-revenue"><i class="fa-solid fa-wallet"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tổng tiền đang chờ dùng</span>
+        <strong class="stat-value text-gold" id="voucherStatActiveAmount">0đ</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-orders"><i class="fa-solid fa-circle-check"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Số mã đã dùng</span>
+        <strong class="stat-value text-cyan" id="voucherStatUsedCount">0</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Manual Voucher Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-plus-circle text-emerald"></i> Tạo Nhanh Mã Hoàn Tiền Thủ Công</h3>
+    </div>
+
+    <form id="voucherCreateForm" class="admin-form" onsubmit="return false;">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="voucherAmount">Số tiền (VNĐ) <span class="text-danger">*</span></label>
+          <input type="number" id="voucherAmount" class="admin-input" min="1000" step="1000" placeholder="VD: 20000" required>
+        </div>
+        <div class="form-col">
+          <label for="voucherCode">Mã voucher (tùy chọn)</label>
+          <input type="text" id="voucherCode" class="admin-input" maxlength="32" placeholder="Để trống tự sinh RF...">
+        </div>
+        <div class="form-col">
+          <label for="voucherOrderCode">Mã đơn gốc</label>
+          <input type="text" id="voucherOrderCode" class="admin-input" maxlength="32" placeholder="VD: CS123456">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="voucherBoundTarget">Ràng buộc SĐT/UID</label>
+          <input type="text" id="voucherBoundTarget" class="admin-input" maxlength="128" placeholder="SĐT Zalo hoặc UID/Link (tùy chọn)">
+        </div>
+        <div class="form-col">
+          <label for="voucherNote">Ghi chú</label>
+          <input type="text" id="voucherNote" class="admin-input" maxlength="255" placeholder="Lý do hoàn tiền hoặc ghi chú nội bộ">
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" id="btnCreateVoucher" class="btn-admin-primary">
+          <i class="fa-solid fa-ticket"></i> Tạo mã
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Filter & Vouchers List Table -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header">
+      <h3><i class="fa-solid fa-list-ul text-cyan"></i> Danh Sách Mã Hoàn Tiền</h3>
+    </div>
+
+    <div class="orders-filter-bar">
+      <div class="filter-group">
+        <label for="voucherFilterStatus">Trạng thái:</label>
+        <select id="voucherFilterStatus" class="admin-select">
+          <option value="ALL">Tất cả</option>
+          <option value="ACTIVE">Khả dụng (ACTIVE)</option>
+          <option value="USED">Đã dùng (USED)</option>
+          <option value="REVOKED">Đã thu hồi (REVOKED)</option>
+        </select>
+      </div>
+
+      <div class="filter-group filter-search">
+        <label for="voucherSearchInput">Tìm kiếm:</label>
+        <input type="text" id="voucherSearchInput" class="admin-input" placeholder="Mã voucher, mã đơn gốc, SĐT/UID, ghi chú...">
+      </div>
+
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-action" id="btnReloadVouchers">
+          <i class="fa-solid fa-rotate"></i> Tải lại
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive">
+      <table class="admin-table" id="vouchersTable">
+        <thead>
+          <tr>
+            <th data-label="Mã Voucher">Mã Voucher</th>
+            <th data-label="Giá trị">Giá trị</th>
+            <th data-label="Đơn gốc">Đơn gốc</th>
+            <th data-label="Ràng buộc SĐT/UID">Ràng buộc SĐT/UID</th>
+            <th data-label="Trạng thái">Trạng thái</th>
+            <th data-label="Thời gian">Thời gian</th>
+            <th data-label="Hành động">Hành động</th>
+          </tr>
+        </thead>
+        <tbody id="vouchersTableBody">
+          <tr>
+            <td colspan="7" class="text-center text-muted" data-label="Trạng thái">Đang tải danh sách mã hoàn tiền...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/vouchers.js') }}"></script>
+{% endblock %}

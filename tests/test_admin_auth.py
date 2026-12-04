@@ -184,3 +184,41 @@ def test_admin_approve_order_allows_pending_expired_failed_blocks_done_and_handl
             db.commit()
         finally:
             db.close()
+
+
+def test_modular_admin_pages_require_auth_and_render_200_with_core_elements():
+    subpages = [
+        ("/admin/dashboard", "statTodayRev", "dashboard.js"),
+        ("/admin/chungsuc", "csConfigForm", "chungsuc.js"),
+        ("/admin/hotlike", "hotlikeConfigForm", "hotlike.js"),
+        ("/admin/locket", "locketTokensTableBody", "locket.js"),
+        ("/admin/mxh", "mxhConfigForm", "mxh.js"),
+        ("/admin/premium", "adminPremiumServicesList", "premium.js"),
+        ("/admin/vouchers", "vouchersTableBody", "vouchers.js"),
+        ("/admin/settings", "blacklistForm", "settings.js"),
+    ]
+
+    anon = app.test_client()
+    for path, _, _ in subpages:
+        r_anon = anon.get(path)
+        assert r_anon.status_code == 302
+        assert "/admin/login" in (r_anon.headers.get("Location") or "")
+
+    authed = app.test_client()
+    with authed.session_transaction() as sess:
+        sess["is_admin"] = True
+        sess["admin_expires_at"] = time.time() + 3600
+
+    for path, expected_id, expected_js in subpages:
+        r_ok = authed.get(path)
+        assert r_ok.status_code == 200
+        html = r_ok.get_data(as_text=True)
+        assert 'id="adminLayout"' in html
+        assert expected_id in html
+        assert "admin_core.js" in html
+        assert expected_js in html
+
+    # /admin renders dashboard when authenticated
+    r_root = authed.get("/admin")
+    assert r_root.status_code == 200
+    assert 'data-admin-page="dashboard"' in r_root.get_data(as_text=True)

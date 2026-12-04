@@ -1,0 +1,257 @@
+{% extends "admin/base.html" %}
+{% set active_page = "mxh" %}
+{% set current_margin = cfg.get('tangtim', {}).get('margin_percent', 50) if cfg is defined and cfg else 50 %}
+
+{% block title %}Dịch Vụ Mạng Xã Hội{% endblock %}
+{% block page_title %}Mạng Xã Hội (TangTim){% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-mxh" data-screen-label="admin-mxh">
+  <!-- MXH Orders Card -->
+  <div class="admin-card">
+    <div class="card-header">
+      <h3 class="text-cyan"><i class="fa-solid fa-rocket"></i> Quản Lý Đơn Mạng Xã Hội (TangTim API)</h3>
+    </div>
+
+    <div class="orders-filter-bar">
+      <div class="filter-group">
+        <label for="filterMxhPlatform">Nền Tảng:</label>
+        <select id="filterMxhPlatform" class="admin-select">
+          <option value="all">Tất Cả Nền Tảng</option>
+          <option value="tiktok">TikTok</option>
+          <option value="facebook">FaceBook</option>
+          <option value="instagram">Instagram</option>
+          <option value="youtube">YouTube</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="filterMxhStatus">Trạng Thái:</label>
+        <select id="filterMxhStatus" class="admin-select">
+          <option value="all">Tất Cả Trạng Thái</option>
+          <option value="PENDING">Chờ Thanh Toán</option>
+          <option value="PAID">Đã Thanh Toán</option>
+          <option value="PROCESSING">Đang Tăng</option>
+          <option value="COMPLETED">Hoàn Thành</option>
+          <option value="FAILED">Thất Bại</option>
+        </select>
+      </div>
+
+      <div class="filter-group filter-search">
+        <label for="searchMxhInput">Tìm Kiếm:</label>
+        <input type="text" id="searchMxhInput" class="admin-input" placeholder="Tìm mã đơn TT..., Link bài viết / video, SĐT Zalo...">
+      </div>
+
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-action" id="btnRefreshMxhOrders">
+          <i class="fa-solid fa-rotate"></i> Tải Lại
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive">
+      <table class="admin-table" id="mxhOrdersTable">
+        <thead>
+          <tr>
+            <th data-label="Mã Đơn">Mã Đơn</th>
+            <th data-label="Nền Tảng &amp; Dịch Vụ">Nền Tảng &amp; Dịch Vụ</th>
+            <th data-label="Link Bài Viết">Link Bài Viết / Trang</th>
+            <th data-label="Số Lượng">Số Lượng</th>
+            <th data-label="Số Tiền">Số Tiền</th>
+            <th data-label="Trạng Thái">Trạng Thái</th>
+            <th data-label="Thời Gian">Thời Gian</th>
+            <th data-label="Mã TangTim">Mã TangTim</th>
+            <th data-label="Hành Động">Hành Động</th>
+          </tr>
+        </thead>
+        <tbody id="mxhOrdersTableBody">
+          <tr>
+            <td colspan="9" class="text-center" data-label="Trạng thái">
+              <i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách đơn hàng...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Margin % Configuration Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3 class="text-gold"><i class="fa-solid fa-percent"></i> Cài Đặt % Chênh Lệch Giá Bán (Margin / Lợi Nhuận)</h3>
+        <p class="card-subtitle">
+          Tự động tính lại giá bán cho toàn bộ dịch vụ MXH theo công thức:
+          <code>Giá bán = Giá gốc TangTim &times; (1 + % Chênh lệch / 100)</code>
+        </p>
+      </div>
+      <span class="badge badge-yellow" id="badgeCurrentMargin">Hiện tại: +{{ current_margin }}%</span>
+    </div>
+
+    <div class="admin-form">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="setTtMargin">% Chênh Lệch Lợi Nhuận (%):</label>
+          <input type="number" id="setTtMargin" class="admin-input" value="{{ current_margin }}" min="0" max="1000" step="1">
+        </div>
+        <div class="form-col">
+          <label>Chọn nhanh mức % chênh lệch:</label>
+          <div class="quick-adjust-actions">
+            <button type="button" class="btn-admin-action btn-quick-margin" data-margin="20">+20%</button>
+            <button type="button" class="btn-admin-action btn-quick-margin" data-margin="30">+30%</button>
+            <button type="button" class="btn-admin-action btn-quick-margin" data-margin="50">+50%</button>
+            <button type="button" class="btn-admin-action btn-quick-margin" data-margin="100">+100%</button>
+            <button type="button" class="btn-admin-action btn-quick-margin" data-margin="150">+150%</button>
+            <button type="button" class="btn-admin-action btn-quick-margin" data-margin="200">+200%</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" id="btnSaveMarginPercent" class="btn-admin-primary">
+          <i class="fa-solid fa-calculator"></i> Áp Dụng &amp; Tính Lại Giá Bán Toàn Bộ Dịch Vụ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TangTim API & Flash Sale Config Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <h3><i class="fa-solid fa-server text-blue"></i> Cấu Hình TangTim API (Máy Chủ MXH)</h3>
+      <div class="quick-adjust-actions">
+        <button type="button" class="btn-admin-action" id="btnCheckTangTimBal">
+          <i class="fa-solid fa-wallet text-gold"></i> Kiểm Tra Số Dư TangTim
+        </button>
+        <button type="button" class="btn-admin-action" id="btnSyncMaintenance">
+          <i class="fa-solid fa-shield-halved text-cyan"></i> Quét Bảo Trì Máy Chủ
+        </button>
+        <button type="button" class="btn-admin-action" id="btnSyncMxhServices">
+          <i class="fa-solid fa-cloud-arrow-down"></i> Đồng Bộ Danh Mục Từ TangTim
+        </button>
+      </div>
+    </div>
+
+    <form id="mxhConfigForm" class="admin-form" onsubmit="return false;">
+      <div class="form-row">
+        <div class="form-col">
+          <label for="ttApiKey">API Key TangTim:</label>
+          <input type="password" id="ttApiKey" class="admin-input" autocomplete="new-password" placeholder="Nhập TangTim API Key">
+          <small class="text-muted">API Key đã lưu không hiển thị lại. Để giữ key hiện tại, hãy để trống.</small>
+        </div>
+        <div class="form-col">
+          <label for="ttApiUrl">API URL:</label>
+          <input type="text" id="ttApiUrl" class="admin-input" value="https://tangtim.vn/api/v2">
+        </div>
+      </div>
+
+      <div class="card-header section-gap-top">
+        <h3><i class="fa-solid fa-fire text-pink"></i> Cài Đặt Flash Sale Giảm Giá</h3>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="saleEnabled">Bật Chiến Dịch Sale:</label>
+          <select id="saleEnabled" class="admin-select">
+            <option value="true">Bật Khuyến Mãi</option>
+            <option value="false">Tắt Khuyến Mãi</option>
+          </select>
+        </div>
+        <div class="form-col">
+          <label for="salePercent">% Giảm Giá (Discount %):</label>
+          <input type="number" id="salePercent" class="admin-input" value="25" min="0" max="90">
+        </div>
+        <div class="form-col">
+          <label for="saleDurationDays">Thời Gian Chạy (Ngày):</label>
+          <input type="number" id="saleDurationDays" class="admin-input" value="5" min="1" max="30">
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" id="btnSaveMxhConfig" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình MXH &amp; Flash Sale
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MXH Services Catalog Management Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3 class="text-cyan"><i class="fa-solid fa-list-check"></i> Quản Lý Danh Mục Gói Dịch Vụ MXH (<span id="mxhTotalServicesCount">--</span> Gói)</h3>
+        <p class="card-subtitle">Lọc nhanh theo Tài Nguyên Việt / Tây hoặc Nền tảng, bật/tắt từng gói để hiển thị cho khách.</p>
+      </div>
+      <div class="quick-adjust-actions">
+        <button type="button" class="btn-admin-action btn-accept" id="btnAdminBatchEnableAll">
+          <i class="fa-solid fa-check-double"></i> Bật Các Gói Đang Lọc
+        </button>
+        <button type="button" class="btn-admin-action btn-delete" id="btnAdminBatchDisableAll">
+          <i class="fa-solid fa-ban"></i> Tắt Các Gói Đang Lọc
+        </button>
+      </div>
+    </div>
+
+    <div class="orders-filter-bar">
+      <div class="filter-group">
+        <label for="adminMxhPlatformFilter">Nền Tảng:</label>
+        <select id="adminMxhPlatformFilter" class="admin-select">
+          <option value="all">-- Tất Cả Nền Tảng --</option>
+          <option value="tiktok">TikTok</option>
+          <option value="facebook">FaceBook</option>
+          <option value="instagram">Instagram</option>
+          <option value="youtube">YouTube</option>
+          <option value="telegram">Telegram</option>
+          <option value="twitter">X / Twitter</option>
+          <option value="shopee">Shopee</option>
+          <option value="threads">Threads</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="adminMxhOriginFilter">Nguồn Tài Nguyên:</label>
+        <select id="adminMxhOriginFilter" class="admin-select">
+          <option value="all">-- Tất Cả (Việt &amp; Tây) --</option>
+          <option value="viet">Tài Nguyên Việt</option>
+          <option value="tay">Quốc Tế (Tây)</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="adminMxhStatusFilter">Trạng Thái:</label>
+        <select id="adminMxhStatusFilter" class="admin-select">
+          <option value="all">-- Tất Cả Trạng Thái --</option>
+          <option value="active">Đang Bật (Hiện khách)</option>
+          <option value="inactive">Đang Tắt (Ẩn khách)</option>
+        </select>
+      </div>
+
+      <div class="filter-group filter-search">
+        <label for="adminMxhSearchInput">Tìm Kiếm Nhanh:</label>
+        <input type="text" id="adminMxhSearchInput" class="admin-input" placeholder="Tìm theo tên dịch vụ, ID máy chủ...">
+      </div>
+    </div>
+
+    <div class="admin-table-responsive admin-table-scroll-y">
+      <table class="admin-table" id="adminMxhServicesTable">
+        <thead>
+          <tr>
+            <th data-label="ID">ID</th>
+            <th data-label="Tên Gói Dịch Vụ">Tên Gói Dịch Vụ &amp; Danh Mục</th>
+            <th data-label="Nền Tảng">Nền Tảng</th>
+            <th data-label="Nguồn">Nguồn</th>
+            <th data-label="Đơn Giá Bán">Đơn Giá Bán</th>
+            <th data-label="Min / Max">Min / Max</th>
+            <th data-label="Trạng Thái">Trạng Thái</th>
+          </tr>
+        </thead>
+        <tbody id="adminMxhServicesTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/mxh.js') }}"></script>
+{% endblock %}

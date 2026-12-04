@@ -1,0 +1,506 @@
+/* ==========================================================================
+   DTH ADMIN - Tăng Hot / Hotlike Module
+   ========================================================================== */
+(function () {
+  "use strict";
+
+  const C = window.AdminCore;
+  if (!C) return;
+
+  let gOrders = [];
+  let gConfig = {};
+  let gSearchTimer = null;
+
+  function getTbody() {
+    return document.getElementById("hlOrdersTableBody") || document.getElementById("hotlikeOrdersTableBody");
+  }
+
+  function getStatusSelect() {
+    return document.getElementById("filterHlStatus") || document.getElementById("filterHotlikeStatus");
+  }
+
+  function getSearchInput() {
+    return document.getElementById("searchHlInput") || document.getElementById("searchHotlikeInput");
+  }
+
+  function getHotlikeMotherPrice(service) {
+    const raw = service?.mother_price_per_thousand;
+    const configured = Number(raw);
+    if (raw !== null && raw !== undefined && Number.isFinite(configured) && configured >= 0) {
+      return configured;
+    }
+    const legacyTier = Array.isArray(service?.price_tiers)
+      ? service.price_tiers
+          .filter((t) => Number(t.quantity) > 0 && Number(t.provider_cost) > 0)
+          .sort((a, b) => Number(a.quantity) - Number(b.quantity))[0]
+      : null;
+    if (!legacyTier) return 0;
+    return Math.ceil((Number(legacyTier.provider_cost) * 1000) / Number(legacyTier.quantity));
+  }
+
+  function buildOrderLogText(o) {
+    const parts = [];
+    if (o.hotlike_type) parts.push(`Loại: ${o.hotlike_type}`);
+    if (o.autonhanh_batch_id) parts.push(`Batch #${o.autonhanh_batch_id}`);
+    if (o.autonhanh_status) parts.push(`Trạng thái: ${o.autonhanh_status}`);
+    if (o.autonhanh_error || o.autonanh_error) parts.push(`Lỗi: ${o.autonhanh_error || o.autonanh_error}`);
+    if (o.hotlike_progress && typeof o.hotlike_progress === "object") {
+      const hp = o.hotlike_progress;
+      if (hp.delivered !== undefined && hp.target !== undefined) {
+        parts.push(`Tiến độ: ${hp.delivered}/${hp.target}`);
+      }
+      if (hp.message) parts.push(hp.message);
+    }
+    if (o.partner_log) parts.push(String(o.partner_log));
+    return parts.join(" | ");
+  }
+
+  function renderOrders() {
+    const tbody = getTbody();
+    if (!tbody) return;
+
+    const statusVal = (getStatusSelect()?.value || "ALL").toUpperCase();
+    const q = (getSearchInput()?.value || "").trim().toLowerCase();
+
+    const filtered = gOrders.filter((o) => {
+      const st = String(o.status || "PENDING").toUpperCase();
+      if (statusVal !== "ALL" && st !== statusVal) return false;
+      if (!q) return true;
+      const hay = [o.order_id, o.code, o.uid, o.zalo, o.package_name, o.hotlike_type]
+        .map((x) => String(x || "").toLowerCase())
+        .join(" ");
+      return hay.includes(q);
+    });
+
+    if (filtered.length === 0) {
+      C.renderEmptyRow(tbody, 9, "Không có đơn Tăng Hot nào khớp bộ lọc.");
+      return;
+    }
+
+    const canApprove = new Set([
+      "PENDING",
+      "WAITING_PAYMENT",
+      "EXPIRED",
+      "MANUAL_REVIEW",
+      "FAILED",
+      "PARTIAL_PAID",
+    ]);
+
+    tbody.innerHTML = filtered
+      .map((o) => {
+        const oid = String(o.order_id || "");
+        const st = String(o.status || "PENDING").toUpperCase();
+        const target = String(o.code || o.uid || "");
+        const rawLog = buildOrderLogText(o);
+
+        return `
+          <tr data-order-id="${C.escapeHtml(oid)}">
+            <td data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
+            <td data-label="UID / Mục Tiêu"><code>${C.escapeHtml(target || "N/A")}</code></td>
+            <td data-label="Gói Dịch Vụ"><strong>${C.escapeHtml(o.package_name || o.hotlike_type || "Tăng Hot")}</strong></td>
+            <td data-label="Số Lượng"><strong class="text-cyan">${Number(o.quantity || o.count || 0).toLocaleString("vi-VN")}</strong></td>
+            <td data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
+            <td data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
+            <td data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
+            <td data-label="Log Đối Tác">${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</td>
+            <td data-label="Thao Tác">
+              <div class="action-buttons-cell">
+                ${
+                  canApprove.has(st)
+                    ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-check"></i> Duyệt</button>`
+                    : ""
+                }
+                <button type="button" class="btn-sm btn-push" data-action="push-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-paper-plane"></i> Đẩy</button>
+                <button type="button" class="btn-sm btn-complete" data-action="complete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-circle-check"></i> Xong</button>
+                <button type="button" class="btn-sm btn-delete" data-action="delete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-trash"></i> Xóa</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  async function loadOrders() {
+    const tbody = getTbody();
+    if (tbody) C.renderSkeletonRows(tbody, 9, 4);
+    try {
+      const data = await C.adminFetch(`/api/admin/orders?service=hotlike&t=${Date.now()}`);
+      gOrders = Array.isArray(data.orders) ? data.orders : [];
+      renderOrders();
+    } catch (err) {
+      if (!err.isAuthRedirect && tbody) {
+        C.renderEmptyRow(tbody, 9, err.message || "Không thể tải đơn Tăng Hot.");
+      }
+    }
+  }
+
+  function renderStatusBanner(statusObj) {
+    const banner =
+      document.getElementById("hotlikeStatusBanner") || document.getElementById("hlStatusBanner");
+    if (!banner) return;
+    if (!statusObj || typeof statusObj !== "object") {
+      banner.innerHTML = '<span class="text-dim">Chưa có dữ liệu trạng thái từ AutoNhanh.</span>';
+      return;
+    }
+
+    const keys = ["fire", "moment"];
+    const badges = keys
+      .map((k) => {
+        const svc = statusObj[k] || {};
+        const label = k === "fire" ? "Tăng Hỏa (Fire)" : "Khoảnh Khắc (Moment)";
+        const isOk = svc.available !== false && svc.maintenance !== true;
+        const msg = svc.message || svc.reason || (isOk ? "Hoạt động bình thường" : "Đang bảo trì");
+        return `
+          <span class="admin-status-pill ${isOk ? "status-completed" : "status-failed"}" style="margin-right:8px;">
+            ${C.escapeHtml(label)}: ${C.escapeHtml(msg)}
+          </span>
+        `;
+      })
+      .join("");
+
+    banner.innerHTML = badges || '<span class="text-dim">Đã đồng bộ trạng thái.</span>';
+  }
+
+  async function refreshHotlikeStatus() {
+    const btn =
+      document.getElementById("btnRefreshHotlikeStatus") ||
+      document.getElementById("btnSyncHotlikeStatus");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang đồng bộ...';
+    }
+    try {
+      const data = await C.adminFetch("/api/admin/hotlike/refresh-status", { method: "POST" });
+      renderStatusBanner(data.hotlike_service_status);
+      C.showToast("Đã đồng bộ trạng thái dịch vụ Tăng Hot từ Web Mẹ!", "success");
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi đồng bộ trạng thái Tăng Hot.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml || '<i class="fa-solid fa-rotate"></i> Đồng bộ ngay';
+      }
+    }
+  }
+
+  function applyConfigToForm(cfg, statusObj) {
+    const an = cfg.autonhanh || {};
+    const hotlike = cfg.hotlike_services || {};
+    const fire = hotlike.fire || {};
+    const moment = hotlike.moment || {};
+
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.value = v;
+    };
+    const setChecked = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(v);
+    };
+
+    setVal("hotlikeAnUsername", an.username || "dth206");
+    const pwdEl = document.getElementById("hotlikeAnPassword");
+    if (pwdEl) {
+      pwdEl.value = "";
+      pwdEl.placeholder = an.password_configured ? "••••••••" : "Nhập mật khẩu AutoNhanh";
+    }
+
+    setChecked("hotLikeFireEnabled", fire.enabled === true);
+    setVal("hotLikeFireMinimum", fire.min_quantity || 2000);
+    setVal("hotLikeFireMotherPrice", getHotlikeMotherPrice(fire));
+    setVal("hotLikeFireMarkup", fire.markup_percent ?? 200);
+
+    setChecked("hotLikeMomentEnabled", moment.enabled === true);
+    setVal("hotLikeMomentMinimum", moment.min_quantity || 2000);
+    setVal("hotLikeMomentMotherPrice", getHotlikeMotherPrice(moment));
+    setVal("hotLikeMomentMarkup", moment.markup_percent ?? 200);
+
+    setVal("hotLikeBalanceThreshold", hotlike.balance_alert_threshold ?? 2000);
+    renderStatusBanner(statusObj || cfg.hotlike_service_status);
+  }
+
+  async function loadConfig() {
+    try {
+      const data = await C.adminFetch(`/api/admin/config?t=${Date.now()}`);
+      gConfig = data.config || {};
+      applyConfigToForm(gConfig, data.hotlike_service_status);
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải cấu hình Tăng Hot.", "error");
+    }
+  }
+
+  async function saveHotlikeConfig() {
+    const form = document.getElementById("hotlikeConfigForm");
+    if (form && !form.checkValidity()) {
+      form.reportValidity();
+      return;
+    }
+
+    const hotlikeAnUser = (document.getElementById("hotlikeAnUsername")?.value || "").trim();
+    const hotlikeAnPwd = (document.getElementById("hotlikeAnPassword")?.value || "").trim();
+
+    const readService = (prefix) => ({
+      enabled: Boolean(document.getElementById(`hotLike${prefix}Enabled`)?.checked),
+      min_quantity: Math.round(Number(document.getElementById(`hotLike${prefix}Minimum`)?.value || 2000)),
+      mother_price_per_thousand: Math.round(Number(document.getElementById(`hotLike${prefix}MotherPrice`)?.value || 0)),
+      markup_percent: Math.round(Number(document.getElementById(`hotLike${prefix}Markup`)?.value || 0)),
+    });
+
+    const payload = {
+      autonhanh: {
+        username: hotlikeAnUser,
+        password: hotlikeAnPwd,
+      },
+      services: {
+        fire: readService("Fire"),
+        moment: readService("Moment"),
+      },
+      balance_alert_threshold: Math.round(Number(document.getElementById("hotLikeBalanceThreshold")?.value || 0)),
+    };
+
+    const btn = document.getElementById("btnSaveHotlikeConfig");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
+
+    try {
+      const data = await C.adminFetch("/api/admin/hotlike/config", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      const pwdEl = document.getElementById("hotlikeAnPassword");
+      if (pwdEl && hotlikeAnPwd) {
+        pwdEl.value = "";
+        pwdEl.placeholder = "••••••••";
+      }
+      C.showToast(data.msg || "Đã lưu cấu hình Tăng Hot.", "success");
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể lưu cấu hình Tăng Hot.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml || '<i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Tăng Hot';
+      }
+    }
+  }
+
+  function applyMarginGuardForm(mg = {}) {
+    const en = document.getElementById("mgEnabled");
+    const minM = document.getElementById("mgMinMarginPct");
+    const mode = document.getElementById("mgActionMode");
+    const step = document.getElementById("mgRoundStep");
+    if (en) en.checked = Boolean(mg.enabled);
+    if (minM) minM.value = mg.min_margin_pct ?? 20;
+    if (mode) mode.value = mg.action_mode === "auto_pause" ? "auto_pause" : "auto_raise";
+    if (step) step.value = mg.round_step ?? 500;
+  }
+
+  async function loadMarginGuard() {
+    try {
+      const data = await C.adminFetch("/api/admin/margin-guard");
+      applyMarginGuardForm(data.config || data.margin_guard || data);
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải cấu hình Chống lỗ ngược.", "error");
+    }
+  }
+
+  async function saveMarginGuard() {
+    const form = document.getElementById("marginGuardForm");
+    if (form && !form.checkValidity()) {
+      form.reportValidity();
+      return;
+    }
+
+    const minMarginPct = Number(document.getElementById("mgMinMarginPct")?.value ?? 20);
+    const roundStep = Number(document.getElementById("mgRoundStep")?.value ?? 500);
+    if (!Number.isFinite(minMarginPct) || minMarginPct < 0 || minMarginPct > 500) {
+      C.showToast("Vui lòng nhập % lãi tối thiểu hợp lệ (0 - 500%).", "error");
+      return;
+    }
+    if (!Number.isFinite(roundStep) || roundStep < 100) {
+      C.showToast("Vui lòng nhập bước làm tròn VND hợp lệ (>= 100).", "error");
+      return;
+    }
+
+    const payload = {
+      enabled: Boolean(document.getElementById("mgEnabled")?.checked),
+      min_margin_pct: minMarginPct,
+      action_mode: document.getElementById("mgActionMode")?.value === "auto_pause" ? "auto_pause" : "auto_raise",
+      round_step: Math.round(roundStep),
+    };
+
+    const btn = document.getElementById("btnSaveMarginGuard");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
+    try {
+      const data = await C.adminFetch("/api/admin/margin-guard", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      applyMarginGuardForm(data.config || data.margin_guard || payload);
+      C.showToast(data.msg || "Đã lưu cấu hình Chống lỗ ngược!", "success");
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể lưu Chống lỗ ngược.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml || "Lưu cấu hình Chống lỗ ngược";
+      }
+    }
+  }
+
+  function renderMarginGuardResult(data) {
+    const box = document.getElementById("mgRunResult");
+    if (!box) return;
+    box.style.display = "block";
+    const result = (data && (data.result || data.summary || data)) || {};
+    if (result.skipped || result.enabled === false) {
+      box.innerHTML = '<div class="text-dim">Chống lỗ ngược đang tắt. Hãy bật và lưu cấu hình trước khi chạy.</div>';
+      return;
+    }
+
+    const items = [];
+    const resultsMap = result.results && typeof result.results === "object" ? result.results : {};
+    Object.entries(resultsMap).forEach(([svcKey, guard]) => {
+      if (!guard || !guard.triggered) return;
+      items.push({
+        service: guard.service_key || guard.service || svcKey,
+        paused: Boolean(guard.paused || guard.action === "auto_pause"),
+        salePrice: guard.sale_price ?? guard.new_sale_price,
+        reason: guard.reason || "",
+      });
+    });
+
+    if (items.length === 0) {
+      box.innerHTML = '<div style="color:#34d399;"><i class="fa-solid fa-circle-check"></i> Tất cả gói đều đang ở mức lãi an toàn.</div>';
+      return;
+    }
+
+    box.innerHTML = `
+      <div><strong>Đã xử lý ${items.length} gói chạm ngưỡng lỗ:</strong></div>
+      <ul class="mg-run-result-list">
+        ${items
+          .map(
+            (i) => `<li class="mg-run-result-item">
+              <strong>${C.escapeHtml(i.service)}</strong> —
+              ${i.paused ? '<span class="admin-status-pill status-failed">Tạm khóa gói</span>' : `<span class="admin-status-pill status-completed">Nâng giá → ${C.formatVND(i.salePrice || 0)}</span>`}
+              ${i.reason ? `<small class="text-dim"> (${C.escapeHtml(i.reason)})</small>` : ""}
+            </li>`
+          )
+          .join("")}
+      </ul>
+    `;
+  }
+
+  async function runMarginGuardNow() {
+    const btn = document.getElementById("btnRunMarginGuard");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
+    }
+    try {
+      const data = await C.adminFetch("/api/admin/margin-guard/run", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      renderMarginGuardResult(data);
+      C.showToast(data.msg || "Đã chạy kiểm tra Chống lỗ ngược!", "success");
+      if (data.result?.updated) loadConfig();
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể chạy Chống lỗ ngược.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml || "Kiểm tra & Áp dụng ngay";
+      }
+    }
+  }
+
+  async function checkAutoNhanhBalance() {
+    const btn = document.getElementById("btnTestHotlikeAutoNhanh");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
+    }
+    try {
+      const data = await C.adminFetch("/api/admin/autonhanh/balance");
+      C.showToast(`AutoNhanh sẵn sàng! Số dư: ${Number(data.balance || 0).toLocaleString("vi-VN")} Xu`, "success");
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể kiểm tra AutoNhanh.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  function init() {
+    C.bindStatusFilterSync({
+      selectEl: getStatusSelect(),
+      pillContainer:
+        document.querySelector('[data-filter-group="hotlike-status"]') ||
+        document.getElementById("hotlikeStatusPills"),
+      onChange: renderOrders,
+    });
+
+    const searchInp = getSearchInput();
+    if (searchInp) {
+      searchInp.addEventListener("input", () => {
+        clearTimeout(gSearchTimer);
+        gSearchTimer = setTimeout(renderOrders, 200);
+      });
+    }
+
+    const btnRefreshOrders =
+      document.getElementById("btnRefreshHlOrders") ||
+      document.getElementById("btnRefreshHotlikeOrders");
+    if (btnRefreshOrders) btnRefreshOrders.addEventListener("click", loadOrders);
+
+    const btnSyncStatus =
+      document.getElementById("btnRefreshHotlikeStatus") ||
+      document.getElementById("btnSyncHotlikeStatus");
+    if (btnSyncStatus) btnSyncStatus.addEventListener("click", refreshHotlikeStatus);
+
+    const btnTestAn = document.getElementById("btnTestHotlikeAutoNhanh");
+    if (btnTestAn) btnTestAn.addEventListener("click", checkAutoNhanhBalance);
+
+    const form = document.getElementById("hotlikeConfigForm");
+    if (form) {
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        saveHotlikeConfig();
+      });
+    }
+    const btnSave = document.getElementById("btnSaveHotlikeConfig");
+    if (btnSave) btnSave.addEventListener("click", saveHotlikeConfig);
+
+    const mgForm = document.getElementById("marginGuardForm");
+    if (mgForm) {
+      mgForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        saveMarginGuard();
+      });
+    }
+    const btnSaveMg = document.getElementById("btnSaveMarginGuard");
+    if (btnSaveMg) btnSaveMg.addEventListener("click", saveMarginGuard);
+
+    const btnRunMg = document.getElementById("btnRunMarginGuard");
+    if (btnRunMg) btnRunMg.addEventListener("click", runMarginGuardNow);
+
+    window.addEventListener("admin:data-refresh", loadOrders);
+    C.registerReloadHandler(() => Promise.all([loadOrders(), loadConfig(), loadMarginGuard()]));
+    Promise.all([loadOrders(), loadConfig(), loadMarginGuard()]);
+  }
+
+  C.registerPage("hotlike", init);
+})();

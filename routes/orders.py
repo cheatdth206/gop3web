@@ -7,7 +7,8 @@ import json
 import secrets
 import urllib.parse
 import threading
-from datetime import timedelta
+from datetime import timedelta, timezone
+VN_TZ = timezone(timedelta(hours=7))
 import requests
 from flask import Blueprint, request, jsonify, make_response, send_file, current_app, render_template
 from config_manager import config_manager

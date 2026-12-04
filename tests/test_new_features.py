@@ -65,7 +65,7 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
 
         client = app.test_client()
 
-        # Admin callbacks work without webhook secrets but remain sender-authenticated.
+        # Unauthorized sender -> HTTP 200 ignored (no Telegram retry loop) and order stays PENDING
         r_bad_user = client.post(
             "/api/telegram/webhook",
             json={
@@ -77,7 +77,10 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
                 }
             },
         )
-        assert r_bad_user.status_code == 403
+        assert r_bad_user.status_code == 200
+        assert r_bad_user.get_json().get("ignored") is True
+        db.expire_all()
+        assert db.get(models.Order, oid).status == "PENDING"
 
         # Admin refund callback -> issues voucher into refund_vouchers.
         r_ref = client.post(
@@ -2354,7 +2357,10 @@ def test_telegram_webhook_admin_approve_locket_uses_config_chat_id_and_no_revenu
                 }
             },
         )
-        assert r_unauth.status_code == 403
+        assert r_unauth.status_code == 200
+        assert r_unauth.get_json().get("ignored") is True
+        db.expire_all()
+        assert db.get(models.Order, oid1).status == "PENDING"
 
         r_adm = client.post(
             "/api/telegram/webhook",

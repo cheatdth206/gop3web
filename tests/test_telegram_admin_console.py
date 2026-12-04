@@ -71,19 +71,24 @@ def test_webhook_secret_token_and_admin_sender_auth(monkeypatch):
 
     client = app.test_client()
 
-    # 1. Missing or invalid X-Telegram-Bot-Api-Secret-Token -> 403
+    # 1. Missing or invalid X-Telegram-Bot-Api-Secret-Token -> HTTP 200 ignored (stops Telegram retry storm) & zero admin actions
     r_no_hdr = client.post(
         "/api/telegram/webhook",
         json={"message": {"from": {"id": 900111222}, "chat": {"id": 900111222}, "text": "/admin"}},
     )
-    assert r_no_hdr.status_code == 403
+    assert r_no_hdr.status_code == 200
+    assert r_no_hdr.get_json().get("ignored") is True
+    assert not any(m in ("sendMessage", "sendMessage_app", "editMessageText") for m, _, _ in api_calls)
 
+    api_calls.clear()
     r_bad_hdr = client.post(
         "/api/telegram/webhook",
         headers={"X-Telegram-Bot-Api-Secret-Token": "wrong-secret"},
         json={"message": {"from": {"id": 900111222}, "chat": {"id": 900111222}, "text": "/admin"}},
     )
-    assert r_bad_hdr.status_code == 403
+    assert r_bad_hdr.status_code == 200
+    assert r_bad_hdr.get_json().get("ignored") is True
+    assert not any(m in ("sendMessage", "sendMessage_app", "editMessageText") for m, _, _ in api_calls)
 
     # 2. Valid secret + unauthorized sender -> rejected, no console opened
     api_calls.clear()

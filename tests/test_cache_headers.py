@@ -52,11 +52,12 @@ def test_static_assets_are_cached_and_apis_are_no_store():
         assert "no-cache" in response.headers["Cache-Control"], path
         assert "no-store" in response.headers["Cache-Control"], path
 
-    # Public read endpoints allow Vercel Edge CDN caching
+    # Public read endpoints allow Vercel Edge CDN caching with zero Vary / Set-Cookie
     for path in (
         "/api/packages",
         "/api/public/recent-history",
         "/api/public/config",
+        "/api/public/leaderboard",
         "/api/announcement",
         "/api/chungsuc/packages",
         "/api/mxh/services",
@@ -64,7 +65,9 @@ def test_static_assets_are_cached_and_apis_are_no_store():
     ):
         response = client.get(path)
         cc = response.headers["Cache-Control"]
-        assert "public" in cc and "s-maxage=30" in cc and "stale-while-revalidate=60" in cc, path
+        assert "public" in cc and "max-age=30" in cc and "s-maxage=60" in cc and "stale-while-revalidate=180" in cc, path
+        assert "Vary" not in response.headers, path
+        assert "Set-Cookie" not in response.headers, path
 
 
 def test_vercel_edge_caching_headers():
@@ -87,11 +90,12 @@ def test_vercel_edge_caching_headers():
     assert "/static/(.*)" in headers_map
     assert headers_map["/static/(.*)"]["cache-control"] == STATIC_IMMUTABLE
 
-    public_source = "/api/(public/recent-history|public/config|announcement|packages|chungsuc/packages|mxh/services|premium/services)"
+    public_source = "/api/(public/recent-history|public/config|public/leaderboard|announcement|packages|chungsuc/packages|mxh/services|premium/services)"
     assert public_source in headers_map
     public_cc = headers_map[public_source]["cache-control"]
-    assert "s-maxage=30" in public_cc
-    assert "stale-while-revalidate=60" in public_cc
+    assert "max-age=30" in public_cc
+    assert "s-maxage=60" in public_cc
+    assert "stale-while-revalidate=180" in public_cc
 
     assert "/api/(.*)" in headers_map
     assert "no-store" in headers_map["/api/(.*)"]["cache-control"]

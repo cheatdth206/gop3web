@@ -405,6 +405,7 @@ class GiftLink(Base):
     claim_status = Column(String(32), default="WAITING_PAYMENT", nullable=False)
     claimed_target = Column(String(255), nullable=True)
     claimed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
 
 
 class CartBatch(Base):
@@ -469,7 +470,6 @@ class CartBatch(Base):
             "server_time": srv_ms,
             "server_time_ms": srv_ms,
         }
-    created_at = Column(DateTime(timezone=True), default=now_gmt7)
 
 
 # Database Engine Setup

@@ -332,6 +332,8 @@ def block_direct_video_access():
     if request.path.startswith("/static/videos/"):
         return jsonify({"error": "Chỉ khách hàng đã thanh toán thành công mới có quyền xem video này!"}), 403
 
+from flask.sessions import SecureCookieSessionInterface
+
 _PUBLIC_CACHEABLE_PATHS = (
     "/api/public/recent-history",
     "/api/public/config",
@@ -343,6 +345,26 @@ _PUBLIC_CACHEABLE_PATHS = (
     "/api/premium/services",
 )
 _PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=60, stale-while-revalidate=180"
+
+
+class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
+    """Prevent Flask from emitting Vary: Cookie or Set-Cookie on public Edge-cacheable GET APIs."""
+
+    def save_session(self, app_obj, sess, response):
+        if (
+            request.method == "GET"
+            and request.path in _PUBLIC_CACHEABLE_PATHS
+            and response.status_code == 200
+            and not _has_nocache_query()
+            and "no-store" not in response.headers.get("Cache-Control", "")
+        ):
+            response.headers.pop("Vary", None)
+            response.headers.pop("Set-Cookie", None)
+            return
+        return super().save_session(app_obj, sess, response)
+
+
+app.session_interface = _EdgeSafeSessionInterface()
 
 _RAM_CACHE = {}
 _RAM_CACHE_LOCK = threading.Lock()
@@ -426,10 +448,6 @@ def add_cache_headers(response):
         and "no-store" not in response.headers.get("Cache-Control", "")
     ):
         # Cho phép Vercel Edge CDN đệm triệt để các GET công khai (xóa Vary & Set-Cookie, không chạm session)
-        try:
-            session.modified = False
-        except Exception:
-            pass
         response.headers.pop("Vary", None)
         response.headers.pop("Set-Cookie", None)
         response.headers["Cache-Control"] = _PUBLIC_EDGE_CACHE

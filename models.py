@@ -430,8 +430,8 @@ SessionLocal = scoped_session(sessionmaker(autocommit=False, autoflush=False, bi
 
 
 def link_telegram_chat_to_order(order_code, chat_id, conn=None):
-    """Attach a Telegram chat to one order or every child in a cart batch."""
-    code = str(order_code or "").strip().upper()
+    """Attach a Telegram chat to one order or every child in a cart batch (SQLAlchemy, SQLite ? & Postgres %s)."""
+    code = str(order_code or "").strip().lstrip("#").upper()
     telegram_chat_id = str(chat_id or "").strip()
     if not code or not telegram_chat_id:
         return []
@@ -439,36 +439,88 @@ def link_telegram_chat_to_order(order_code, chat_id, conn=None):
     own_session = conn is None
     db = SessionLocal() if own_session else conn
     try:
-        if code.startswith("CART"):
-            orders = (
-                db.query(Order)
-                .filter(Order.batch_code == code)
-                .order_by(Order.created_at.asc(), Order.order_id.asc())
-                .all()
-            )
-        else:
-            order = db.query(Order).filter(Order.order_id == code).first()
-            orders = [order] if order else []
+        if _is_sa_session(db):
+            from sqlalchemy import func
+            if code.startswith("CART"):
+                orders = (
+                    db.query(Order)
+                    .filter(func.upper(Order.batch_code) == code)
+                    .order_by(Order.created_at.asc(), Order.order_id.asc())
+                    .all()
+                )
+            else:
+                order = db.query(Order).filter(func.upper(Order.order_id) == code).first()
+                orders = [order] if order else []
 
-        if not orders:
-            return []
+            if not orders:
+                return []
 
-        for order in orders:
-            order.telegram_chat_id = telegram_chat_id
-        db.commit()
+            for order in orders:
+                order.telegram_chat_id = telegram_chat_id
+            db.commit()
 
-        return [
-            {
-                "order_id": order.order_id,
-                "service_type": order.service_type,
-                "status": order.status,
-                "quantity": int(order.quantity or 0),
-                "delivered": int(order.delivered or 0),
-            }
-            for order in orders
-        ]
+            return [
+                {
+                    "order_id": order.order_id,
+                    "service_type": order.service_type,
+                    "status": order.status,
+                    "quantity": int(order.quantity or 0),
+                    "delivered": int(order.delivered or 0),
+                }
+                for order in orders
+            ]
+
+        ph = _db_ph(db)
+        cur = db.cursor()
+        try:
+            if code.startswith("CART"):
+                cur.execute(
+                    f"SELECT order_id, service_type, status, quantity, delivered FROM orders "
+                    f"WHERE UPPER(batch_code) = {ph} ORDER BY created_at ASC, order_id ASC",
+                    (code,),
+                )
+            else:
+                cur.execute(
+                    f"SELECT order_id, service_type, status, quantity, delivered FROM orders "
+                    f"WHERE UPPER(order_id) = {ph} LIMIT 1",
+                    (code,),
+                )
+            rows = cur.fetchall() or []
+            if not rows:
+                return []
+
+            if code.startswith("CART"):
+                cur.execute(
+                    f"UPDATE orders SET telegram_chat_id = {ph} WHERE UPPER(batch_code) = {ph}",
+                    (telegram_chat_id, code),
+                )
+            else:
+                cur.execute(
+                    f"UPDATE orders SET telegram_chat_id = {ph} WHERE UPPER(order_id) = {ph}",
+                    (telegram_chat_id, code),
+                )
+            db.commit()
+
+            return [
+                {
+                    "order_id": _row_val(r, 0, "order_id"),
+                    "service_type": _row_val(r, 1, "service_type"),
+                    "status": _row_val(r, 2, "status"),
+                    "quantity": int(_row_val(r, 3, "quantity") or 0),
+                    "delivered": int(_row_val(r, 4, "delivered") or 0),
+                }
+                for r in rows
+            ]
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
     except Exception:
-        db.rollback()
+        try:
+            db.rollback()
+        except Exception:
+            pass
         raise
     finally:
         if own_session:

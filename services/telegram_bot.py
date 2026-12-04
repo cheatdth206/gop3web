@@ -102,9 +102,21 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=3):
 
     try:
         r = requests.post(url, json=payload, timeout=timeout)
-        data = r.json() if r.status_code == 200 else {}
-        return data.get("ok", False), data.get("description", r.text)
+        try:
+            data = r.json()
+        except ValueError:
+            data = {}
+        ok = r.status_code == 200 and bool(data.get("ok", False))
+        if not ok:
+            _logger.error(
+                "[Telegram sendMessage failed] status=%s chat_id=%s body=%s",
+                r.status_code,
+                target_chat,
+                (r.text or "")[:500],
+            )
+        return ok, str(data.get("description") or r.text)
     except Exception as e:
+        _logger.exception("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat, e)
         return False, str(e)
 
 def notify_new_order(order):
@@ -197,10 +209,35 @@ def notify_popup_updated(title, content, enabled):
 def extract_telegram_order_code(text: str) -> str:
     """Extract a supported order code from a bot deep link, tracking URL, or plain message."""
     raw_text = str(text or "").strip()
-    for pattern in (_START_ORDER_RE, _TRACK_LINK_RE, _DIRECT_ORDER_RE):
-        match = pattern.search(raw_text)
-        if match:
-            return match.group(1).lstrip("#").upper()
+    if not raw_text:
+        return ""
+
+    # Strip /start deep-link prefix first so "_" in "order_LKIYG7J2" never breaks \b word boundary
+    has_start_order_prefix = bool(
+        re.match(r"^/start(?:@\w+)?\s+order[_-]", raw_text, re.IGNORECASE)
+    )
+    cleaned = re.sub(
+        r"^/start(?:@\w+)?\s+(?:order[_-]?)?",
+        "",
+        raw_text,
+        flags=re.IGNORECASE,
+    ).strip()
+
+    for candidate in (cleaned, raw_text):
+        track_match = _TRACK_LINK_RE.search(candidate)
+        if track_match:
+            return track_match.group(1).lstrip("#").upper()
+
+    direct_source = re.sub(r"\border[_-](?=[A-Za-z0-9])", "", cleaned, flags=re.IGNORECASE)
+    direct_match = _DIRECT_ORDER_RE.search(direct_source)
+    if direct_match:
+        return direct_match.group(1).lstrip("#").upper()
+
+    if has_start_order_prefix:
+        any_match = re.match(rf"^#?({_ANY_ORDER_CODE})\b", cleaned, re.IGNORECASE)
+        if any_match:
+            return any_match.group(1).lstrip("#").upper()
+
     return ""
 
 

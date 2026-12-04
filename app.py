@@ -751,30 +751,36 @@ _telegram_msg_debounce_cache = {}
 def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40):
     cfg = load_config()
     tg = cfg.get("telegram", {})
-    if not tg.get("enabled", True):
+    is_direct_reply = chat_id is not None and str(chat_id).strip() != ""
+    if not is_direct_reply and not tg.get("enabled", True):
         return False
     bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    target_chat_id = chat_id or tg.get("chat_id")
+    target_chat_id = chat_id if is_direct_reply else tg.get("chat_id")
     if not bot_token or not target_chat_id:
+        logger.warning(
+            "[Telegram sendMessage skipped] missing_token=%s missing_chat_id=%s",
+            not bool(bot_token),
+            not bool(target_chat_id),
+        )
         return False
 
-    # Debounce check to prevent duplicate telegram spamming
-    try:
-        import hashlib
-        now_time = time.time()
-        # Clean expired hashes
-        for k in list(_telegram_msg_debounce_cache.keys()):
-            if now_time - _telegram_msg_debounce_cache[k] > 600:
-                _telegram_msg_debounce_cache.pop(k, None)
+    # Debounce check only for automated admin broadcasts (never suppress direct customer/webhook replies)
+    if not is_direct_reply and debounce_sec and debounce_sec > 0:
+        try:
+            import hashlib
+            now_time = time.time()
+            for k in list(_telegram_msg_debounce_cache.keys()):
+                if now_time - _telegram_msg_debounce_cache[k] > 600:
+                    _telegram_msg_debounce_cache.pop(k, None)
 
-        norm_text = re.sub(r"\s+", " ", str(msg_text)).strip()
-        msg_hash = hashlib.md5(f"{target_chat_id}:{norm_text}".encode("utf-8")).hexdigest()
-        if (now_time - _telegram_msg_debounce_cache.get(msg_hash, 0)) < debounce_sec:
-            safe_print(f"[Telegram Debounce] Skipped duplicate message within {debounce_sec}s")
-            return True
-        _telegram_msg_debounce_cache[msg_hash] = now_time
-    except Exception as ex_db:
-        safe_print(f"[Telegram Debounce Error] {ex_db}")
+            norm_text = re.sub(r"\s+", " ", str(msg_text)).strip()
+            msg_hash = hashlib.md5(f"{target_chat_id}:{norm_text}".encode("utf-8")).hexdigest()
+            if (now_time - _telegram_msg_debounce_cache.get(msg_hash, 0)) < debounce_sec:
+                safe_print(f"[Telegram Debounce] Skipped duplicate message within {debounce_sec}s")
+                return True
+            _telegram_msg_debounce_cache[msg_hash] = now_time
+        except Exception as ex_db:
+            safe_print(f"[Telegram Debounce Error] {ex_db}")
 
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     payload = {
@@ -788,9 +794,21 @@ def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40
 
     try:
         r = requests.post(url, json=payload, timeout=6)
-        return r.status_code == 200
+        try:
+            data = r.json()
+        except ValueError:
+            data = {}
+        ok = r.status_code == 200 and (data.get("ok", True) if isinstance(data, dict) else True)
+        if not ok:
+            logger.error(
+                "[Telegram sendMessage failed] status=%s chat_id=%s body=%s",
+                r.status_code,
+                target_chat_id,
+                (r.text or "")[:500],
+            )
+        return ok
     except Exception as e:
-        print(f"[Telegram Error] {e}")
+        logger.exception("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat_id, e)
         return False
 
 def notify_new_order(order):
@@ -4781,6 +4799,7 @@ def telegram_webhook():
     admin_chat_id = admin_user_id or str(tg.get("chat_id") or "")
 
     if not bot_token:
+        logger.warning("[Telegram Webhook] TELEGRAM_BOT_TOKEN is not configured; skipping update.")
         return jsonify({"ok": True})
 
     # 1. Xử lý Callback Query (Nút bấm Inline)
@@ -4973,9 +4992,10 @@ def telegram_webhook():
     is_admin_sender = bool(admin_user_id and from_id == admin_user_id)
     is_start_command = bool(re.match(r"^/start(?:@\w+)?(?:\s|$)", text, re.IGNORECASE))
     from services.telegram_bot import extract_telegram_order_code, handle_telegram_start
-    has_order_code = bool(extract_telegram_order_code(text))
+    extracted_order_code = extract_telegram_order_code(text)
 
-    if has_order_code and (is_start_command or not text.startswith("/")):
+    # Always check & link extracted order code BEFORE bare /start greeting or admin menu
+    if extracted_order_code and (is_start_command or not text.startswith("/")):
         reply = handle_telegram_start(None, chat_id, text)
         send_telegram_msg(reply, chat_id=chat_id)
         return jsonify({"ok": True})

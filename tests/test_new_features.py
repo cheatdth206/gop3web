@@ -1614,3 +1614,134 @@ def test_telegram_webhook_unknown_code_and_empty_start_replies(monkeypatch):
         "Chào bạn! Hãy gửi trực tiếp mã đơn hàng (VD: HL..., LK..., CS...) "
         "vào đây để bot tự động theo dõi và báo tiến độ cho bạn."
     )
+
+
+
+def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, caplog):
+    """
+    Verify /api/telegram/webhook handles:
+      - "/start order_LKIYG7J2" (even repeated & without webhook secret) -> links telegram_chat_id & confirms tracking
+      - "/start@dthlixi_bot order_LKIYG7J2" -> links & confirms
+      - "/start" -> returns usage hint
+      - Non-200 Telegram sendMessage response logs status + body instead of failing silently
+    """
+    import logging
+    from services.telegram_bot import extract_telegram_order_code
+
+    assert extract_telegram_order_code("/start order_LKIYG7J2") == "LKIYG7J2"
+    assert extract_telegram_order_code("/start@dthlixi_bot order_LKIYG7J2") == "LKIYG7J2"
+    assert extract_telegram_order_code("order_LKIYG7J2") == "LKIYG7J2"
+    assert extract_telegram_order_code("#lkiyg7j2") == "LKIYG7J2"
+    assert extract_telegram_order_code("https://dth206.vercel.app/track/LKIYG7J2") == "LKIYG7J2"
+    assert extract_telegram_order_code("/start") == ""
+
+    oid = "LKIYG7J2"
+    bot_token = secrets.token_urlsafe(24)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("TELEGRAM_ADMIN_CHAT_ID", raising=False)
+    monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {"enabled": False}})
+
+    http_calls = []
+
+    class FakeResp:
+        def __init__(self, status_code=200, payload=None, text="ok"):
+            self.status_code = status_code
+            self._payload = payload if payload is not None else {"ok": status_code == 200}
+            self.text = text
+
+        def json(self):
+            return self._payload
+
+    def fake_post(url, json=None, timeout=6):
+        http_calls.append((url, json))
+        return FakeResp(200, {"ok": True}, '{"ok": true}')
+
+    monkeypatch.setattr(app_module.requests, "post", fake_post)
+
+    db = models.SessionLocal()
+    try:
+        old = db.get(models.Order, oid)
+        if old:
+            db.delete(old)
+            db.commit()
+
+        db.add(
+            models.Order(
+                order_id=oid,
+                service_type="hotlike",
+                package_name="Hot lửa (2.000 hot)",
+                uid="9988776655",
+                amount=12000,
+                status="PROCESSING",
+                token=f"tg_{secrets.token_hex(8)}",
+                quantity=2000,
+                delivered=500,
+                created_at=models.now_gmt7(),
+            )
+        )
+        db.commit()
+
+        client = app.test_client()
+
+        # 1. "/start order_LKIYG7J2" -> links chat_id and sends confirmation (NOT bare /start hint)
+        r1 = client.post(
+            "/api/telegram/webhook",
+            json={"message": {"from": {"id": 80112233}, "chat": {"id": 80112233}, "text": "/start order_LKIYG7J2"}},
+        )
+        assert r1.status_code == 200
+        db.expire_all()
+        o1 = db.get(models.Order, oid)
+        assert o1.telegram_chat_id == "80112233"
+        assert len(http_calls) == 1
+        assert bot_token in http_calls[-1][0]
+        reply1 = http_calls[-1][1]["text"]
+        assert oid in reply1
+        assert "Đã liên kết theo dõi" in reply1
+        assert "Hãy gửi trực tiếp mã đơn hàng" not in reply1
+
+        # 2. "/start@dthlixi_bot order_LKIYG7J2" -> immediately sends confirmation (not debounced!)
+        r2 = client.post(
+            "/api/telegram/webhook",
+            json={
+                "message": {
+                    "from": {"id": 80445566},
+                    "chat": {"id": 80445566},
+                    "text": "/start@dthlixi_bot order_LKIYG7J2",
+                }
+            },
+        )
+        assert r2.status_code == 200
+        db.expire_all()
+        o2 = db.get(models.Order, oid)
+        assert o2.telegram_chat_id == "80445566"
+        assert len(http_calls) == 2
+        assert oid in http_calls[-1][1]["text"]
+        assert "Đã liên kết theo dõi" in http_calls[-1][1]["text"]
+
+        # 3. Bare "/start" -> replies with guidance hint
+        r3 = client.post(
+            "/api/telegram/webhook",
+            json={"message": {"from": {"id": 80778899}, "chat": {"id": 80778899}, "text": "/start"}},
+        )
+        assert r3.status_code == 200
+        assert len(http_calls) == 3
+        assert "Hãy gửi trực tiếp mã đơn hàng" in http_calls[-1][1]["text"]
+
+        # 4. Telegram error response logs HTTP status + body cleanly
+        monkeypatch.setattr(
+            app_module.requests,
+            "post",
+            lambda url, json=None, timeout=6: FakeResp(400, {"ok": False, "description": "Bad Request: chat not found"}, '{"ok":false,"description":"Bad Request: chat not found"}'),
+        )
+        with caplog.at_level(logging.ERROR):
+            ok_err = app_module.send_telegram_msg("test fail log", chat_id="99999999")
+        assert ok_err is False
+        assert "400" in caplog.text and "chat not found" in caplog.text
+    finally:
+        db.rollback()
+        o = db.get(models.Order, oid)
+        if o:
+            db.delete(o)
+        db.commit()
+        db.close()

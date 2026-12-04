@@ -9,7 +9,14 @@ from datetime import datetime, timedelta, timezone
 
 VN_TZ = timezone(timedelta(hours=7))
 
-HMAC_SECRET_KEY = os.environ.get("HMAC_SECRET_KEY") or "DTH_HMAC_SECRET_KEY_VIP_2026"
+HMAC_SECRET_KEY = os.environ.get("HMAC_SECRET_KEY", "").strip()
+
+
+def _hmac_secret_bytes():
+    secret = str(os.environ.get("HMAC_SECRET_KEY") or HMAC_SECRET_KEY or "").strip()
+    if len(secret.encode("utf-8")) < 32:
+        raise RuntimeError("HMAC_SECRET_KEY must be configured with at least 32 characters.")
+    return secret.encode("utf-8")
 
 def now_gmt7():
     return datetime.now(VN_TZ)
@@ -17,6 +24,16 @@ def now_gmt7():
 
 def now_utc_ms() -> int:
     return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
+def format_datetime_vn(value):
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=VN_TZ)
+    else:
+        value = value.astimezone(VN_TZ)
+    return value.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def to_unix_ms(value, assume_vn_if_naive=True):
@@ -230,7 +247,7 @@ def generate_signed_url(file_type, uid, client_ip, expires_in_seconds=600):
     Token = hmac.new(SECRET_KEY, f"{uid}:{expires}:{client_ip}".encode(), hashlib.sha256).hexdigest()
     Hạn sử dụng mặc định: 10 phút (600s).
     """
-    secret = HMAC_SECRET_KEY.encode()
+    secret = _hmac_secret_bytes()
     expires = int(time.time()) + int(expires_in_seconds)
     ip_str = str(client_ip or "0.0.0.0").strip()
     uid_str = str(uid or "VIP").strip()
@@ -262,7 +279,10 @@ def verify_hmac_download_token(uid, expires, client_ip, token):
         return False, "Link tải đã hết hạn (hạn sử dụng 10 phút). Vui lòng tra cứu lại đơn để nhận link mới!"
 
     # 2. HMAC Signature Check
-    secret = HMAC_SECRET_KEY.encode()
+    try:
+        secret = _hmac_secret_bytes()
+    except RuntimeError as exc:
+        return False, str(exc)
     ip_str = str(client_ip or "0.0.0.0").strip()
     uid_str = str(uid).strip()
 
@@ -287,7 +307,7 @@ def verify_hmac_download_token(uid, expires, client_ip, token):
 
 
 def generate_hmac_video_token(order_id):
-    secret = HMAC_SECRET_KEY.encode()
+    secret = _hmac_secret_bytes()
     oid = str(order_id or '').strip().upper()
     return hmac.new(secret, f'video:{oid}'.encode(), hashlib.sha256).hexdigest()
 
@@ -297,7 +317,10 @@ def verify_hmac_video_token(order_id, token, order_token=None):
     tok_clean = str(token).strip()
     if order_token and hmac.compare_digest(tok_clean, str(order_token).strip()):
         return True
-    secret = HMAC_SECRET_KEY.encode()
+    try:
+        secret = _hmac_secret_bytes()
+    except RuntimeError:
+        return False
     oid = str(order_id).strip().upper()
     expected1 = hmac.new(secret, f'video:{oid}'.encode(), hashlib.sha256).hexdigest()
     if hmac.compare_digest(tok_clean, expected1):

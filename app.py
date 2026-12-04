@@ -3664,17 +3664,23 @@ def get_locket_user_info():
 def create_locket_order():
     data = request.get_json(silent=True) or {}
     val = (data.get("username") or "").strip()
+    is_gift = bool(data.get("is_gift"))
+    sender_name = str(data.get("sender_name") or "").strip()[:80]
+    wish_message = str(data.get("wish_message") or "").strip()[:300]
     pkg_type = (data.get("package_type") or "with_dns").strip()
     zalo = (data.get("zalo") or data.get("phone") or "").strip()
     uid = (data.get("uid") or "").strip()
     avatar = (data.get("avatar") or "").strip()
 
-    username = clean_locket_username(val)
-    if not username:
-        return jsonify({"success": False, "msg": "Vui lòng nhập Username Locket."}), 400
+    if is_gift and not val:
+        username = "GIFT_PENDING"
+    else:
+        username = clean_locket_username(val)
+        if not username:
+            return jsonify({"success": False, "msg": "Vui lòng nhập Username Locket."}), 400
 
     force_new = bool(data.get("force_new", False))
-    if not force_new:
+    if not is_gift and not force_new:
         already_purchased, existing_oid = check_locket_already_purchased(username, uid)
         if already_purchased:
             return jsonify({
@@ -3701,25 +3707,26 @@ def create_locket_order():
     orders = load_orders()
     now_ts = int(time.time())
     # Chống trùng đơn Locket: nếu cùng username và đơn cũ vẫn PENDING trong 15 phút, tái sử dụng đơn cũ
-    for existing_oid, existing_order in list(orders.items()):
-        if (
-            existing_order.get("service_type") == "locket"
-            and str(existing_order.get("username", "")).lower() == username.lower()
-            and existing_order.get("status") == "PENDING"
-            and (now_ts - int(existing_order.get("created_at") or 0)) < 900
-        ):
-            if zalo and not existing_order.get("zalo"):
-                existing_order["zalo"] = zalo
-            if uid and not existing_order.get("uid"):
-                existing_order["uid"] = uid
-            save_orders(orders)
-            return jsonify({
-                "success": True,
-                "order_id": existing_oid,
-                "amount_formatted": existing_order.get("amount_formatted"),
-                "order": existing_order,
-                "reused": True
-            })
+    if not is_gift:
+        for existing_oid, existing_order in list(orders.items()):
+            if (
+                existing_order.get("service_type") == "locket"
+                and str(existing_order.get("username", "")).lower() == username.lower()
+                and existing_order.get("status") == "PENDING"
+                and (now_ts - int(existing_order.get("created_at") or 0)) < 900
+            ):
+                if zalo and not existing_order.get("zalo"):
+                    existing_order["zalo"] = zalo
+                if uid and not existing_order.get("uid"):
+                    existing_order["uid"] = uid
+                save_orders(orders)
+                return jsonify({
+                    "success": True,
+                    "order_id": existing_oid,
+                    "amount_formatted": existing_order.get("amount_formatted"),
+                    "order": existing_order,
+                    "reused": True
+                })
 
     order_id = generate_order_id("LK")
     payment_info = _build_order_payment_details(cfg, order_id, amount)
@@ -3753,14 +3760,22 @@ def create_locket_order():
         "paid_at": None,
         "gold_status": None
     }
+    if is_gift:
+        order["is_gift"] = True
+        order["sender_name"] = sender_name
+        order["wish_message"] = wish_message
 
     orders = load_orders()
     orders[order_id] = order
     save_orders(orders)
 
     # Sync into Database (Single Source of Truth)
+    gift_token = None
+    lk_created = models.now_gmt7()
+    lk_expires = lk_created + timedelta(minutes=15)
     db = models.SessionLocal()
     try:
+        extra_payload = {"is_gift": True, "sender_name": sender_name, "wish_message": wish_message} if is_gift else None
         db_order = models.Order(
             order_id=order_id,
             service_type="locket",
@@ -3777,11 +3792,19 @@ def create_locket_order():
             zalo=zalo,
             token=secrets.token_hex(16),
             qr_url=qr_url,
-            created_at=(lk_created := models.now_gmt7()),
-            expires_at=(lk_expires := lk_created + timedelta(minutes=15))
+            extra_data=json.dumps(extra_payload) if extra_payload else None,
+            created_at=lk_created,
+            expires_at=lk_expires,
         )
         db.merge(db_order)
         db.commit()
+        if is_gift:
+            gift_token = models.create_gift_record(
+                db, order_id, "locket", 1, sender_name, wish_message, package_name=pkg_name
+            )
+            if gift_token:
+                order["gift_token"] = gift_token
+                order["gift_url"] = f"/gift/{gift_token}"
     finally:
         db.close()
 
@@ -3791,7 +3814,7 @@ def create_locket_order():
     order["expires_at_ms"] = lk_exp_ms
     order["server_time"] = lk_srv_ms
     notify_new_order(order)
-    return jsonify({
+    resp_payload = {
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
@@ -3810,7 +3833,11 @@ def create_locket_order():
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
         "order": order
-    })
+    }
+    if gift_token:
+        resp_payload["gift_token"] = gift_token
+        resp_payload["gift_url"] = f"/gift/{gift_token}"
+    return jsonify(resp_payload)
 
 @app.route("/api/restore", methods=["POST"])
 def restore_locket_purchase():
@@ -3964,11 +3991,16 @@ def create_mxh_order():
     data = request.get_json(silent=True) or {}
     service_id = data.get("service_id")
     link = (data.get("link") or "").strip()
+    is_gift = bool(data.get("is_gift"))
+    sender_name = str(data.get("sender_name") or "").strip()[:80]
+    wish_message = str(data.get("wish_message") or "").strip()[:300]
     quantity = int(data.get("quantity") or 1000)
     comments = (data.get("comments") or "").strip()
     zalo = (data.get("zalo") or "").strip()
 
-    if not link:
+    if is_gift and not link:
+        link = "GIFT_PENDING"
+    elif not is_gift and not link:
         return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng cần tăng tương tác."}), 400
 
     cfg = load_config()
@@ -4037,24 +4069,25 @@ def create_mxh_order():
     orders = load_orders()
     now_ts = int(time.time())
     # Chống trùng đơn MXH: nếu cùng link và dịch vụ vẫn PENDING trong 15 phút, tái sử dụng
-    for existing_oid, existing_order in list(orders.items()):
-        if (
-            existing_order.get("service_type") == "mxh"
-            and str(existing_order.get("link", "")).lower() == link.lower()
-            and str(existing_order.get("service_id", "")) == str(service_id)
-            and existing_order.get("status") == "PENDING"
-            and (now_ts - int(existing_order.get("created_at") or 0)) < 900
-        ):
-            if zalo and not existing_order.get("zalo"):
-                existing_order["zalo"] = zalo
-            save_orders(orders)
-            return jsonify({
-                "success": True,
-                "order_id": existing_oid,
-                "amount_formatted": existing_order.get("amount_formatted"),
-                "order": existing_order,
-                "reused": True
-            })
+    if not is_gift:
+        for existing_oid, existing_order in list(orders.items()):
+            if (
+                existing_order.get("service_type") == "mxh"
+                and str(existing_order.get("link", "")).lower() == link.lower()
+                and str(existing_order.get("service_id", "")) == str(service_id)
+                and existing_order.get("status") == "PENDING"
+                and (now_ts - int(existing_order.get("created_at") or 0)) < 900
+            ):
+                if zalo and not existing_order.get("zalo"):
+                    existing_order["zalo"] = zalo
+                save_orders(orders)
+                return jsonify({
+                    "success": True,
+                    "order_id": existing_oid,
+                    "amount_formatted": existing_order.get("amount_formatted"),
+                    "order": existing_order,
+                    "reused": True
+                })
 
     order_id = generate_order_id("TT")
     payment_info = _build_order_payment_details(cfg, order_id, total_amount)
@@ -4062,12 +4095,13 @@ def create_mxh_order():
     bank_name = payment_info["bank_name"]
     acc_no = payment_info["account_number"]
     acc_name = payment_info["account_name"]
+    pkg_name = s_target.get("name", "Dịch vụ MXH")
 
     order = {
         "order_id": order_id,
         "service_type": "mxh",
         "service_id": service_id,
-        "package_name": s_target.get("name", "Dịch vụ MXH"),
+        "package_name": pkg_name,
         "platform": s_target.get("platform", "other"),
         "link": link,
         "quantity": quantity,
@@ -4091,19 +4125,27 @@ def create_mxh_order():
         "tangtim_status": None,
         "tangtim_order_id": None
     }
+    if is_gift:
+        order["is_gift"] = True
+        order["sender_name"] = sender_name
+        order["wish_message"] = wish_message
 
     orders = load_orders()
     orders[order_id] = order
     save_orders(orders)
 
     # Sync into Database (Single Source of Truth)
+    gift_token = None
+    mxh_created = models.now_gmt7()
+    mxh_expires = mxh_created + timedelta(minutes=15)
     db = models.SessionLocal()
     try:
+        extra_payload = {"is_gift": True, "sender_name": sender_name, "wish_message": wish_message} if is_gift else None
         db_order = models.Order(
             order_id=order_id,
             service_type="mxh",
             package_id=str(service_id),
-            package_name=s_target.get("name", "Dịch vụ MXH"),
+            package_name=pkg_name,
             amount=total_amount,
             amount_formatted=format_currency_vnd(total_amount),
             status="PENDING",
@@ -4115,11 +4157,19 @@ def create_mxh_order():
             zalo=zalo,
             token=secrets.token_hex(16),
             qr_url=qr_url,
-            created_at=(mxh_created := models.now_gmt7()),
-            expires_at=(mxh_expires := mxh_created + timedelta(minutes=15))
+            extra_data=json.dumps(extra_payload) if extra_payload else None,
+            created_at=mxh_created,
+            expires_at=mxh_expires,
         )
         db.merge(db_order)
         db.commit()
+        if is_gift:
+            gift_token = models.create_gift_record(
+                db, order_id, "mxh", quantity, sender_name, wish_message, package_name=pkg_name
+            )
+            if gift_token:
+                order["gift_token"] = gift_token
+                order["gift_url"] = f"/gift/{gift_token}"
     finally:
         db.close()
 
@@ -4129,7 +4179,7 @@ def create_mxh_order():
     order["expires_at_ms"] = mxh_exp_ms
     order["server_time"] = mxh_srv_ms
     notify_new_order(order)
-    return jsonify({
+    resp_payload = {
         "success": True,
         "order_id": order_id,
         "order_code": order_id,
@@ -4148,7 +4198,11 @@ def create_mxh_order():
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
         "order": order
-    })
+    }
+    if gift_token:
+        resp_payload["gift_token"] = gift_token
+        resp_payload["gift_url"] = f"/gift/{gift_token}"
+    return jsonify(resp_payload)
 
 # ==========================================
 # CHỢ PREMIUM ROUTES (YOUTUBE, SPOTIFY, NETFLIX)
@@ -4639,10 +4693,13 @@ def telegram_webhook():
     cfg = load_config()
     tg = cfg.get("telegram", {})
     webhook_secret = str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or tg.get("webhook_secret") or "").strip()
-    if webhook_secret:
-        header_secret = str(request.headers.get("X-Telegram-Bot-Api-Secret-Token") or "")
-        if not hmac.compare_digest(header_secret.encode("utf-8"), webhook_secret.encode("utf-8")):
-            return jsonify({"ok": False, "error": "Invalid webhook secret"}), 403
+    if not webhook_secret:
+        logger.error("Telegram webhook rejected because TELEGRAM_WEBHOOK_SECRET is not configured.")
+        return jsonify({"ok": False, "error": "Webhook secret is not configured"}), 503
+
+    header_secret = str(request.headers.get("X-Telegram-Bot-Api-Secret-Token") or "")
+    if not hmac.compare_digest(header_secret.encode("utf-8"), webhook_secret.encode("utf-8")):
+        return jsonify({"ok": False, "error": "Invalid webhook secret"}), 403
 
     update = request.get_json(silent=True) or {}
     bot_token = tg.get("bot_token")

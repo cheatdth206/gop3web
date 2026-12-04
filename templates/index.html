@@ -350,8 +350,8 @@
             </div>
 
             <div class="dth-gift-option-card">
-              <label class="dth-gift-toggle" for="mxhIsGift">
-                <input type="checkbox" id="mxhIsGift" onchange="toggleGiftFields('mxh')">
+              <label class="dth-gift-toggle" for="locketIsGift">
+                <input type="checkbox" id="locketIsGift" onchange="toggleGiftFields('locket')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="20 12 20 22 4 22 4 12"></polyline>
                   <rect x="2" y="7" width="20" height="5" rx="1"></rect>
@@ -361,9 +361,9 @@
                 </svg>
                 <span>Gửi làm quà tặng ẩn danh</span>
               </label>
-              <div id="mxhGiftFields" class="dth-gift-fields" style="display: none;">
-                <input type="text" id="mxhSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng MXH">
-                <input type="text" id="mxhWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng MXH">
+              <div id="locketGiftFields" class="dth-gift-fields" style="display: none;">
+                <input type="text" id="locketSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng Locket">
+                <input type="text" id="locketWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng Locket">
               </div>
             </div>
 
@@ -661,7 +661,7 @@
         <!-- Info Column -->
         <div class="order-info-column">
           <!-- LƯU Ý TRƯỚC KHI MUA HÀNG -->
-          <div class="info-card" style="border: 1.5px solid #fecaca; background: #ffffff;">
+          <div class="info-card" style="border: 1.5px solid #fecaca; background: var(--bg-card);">
             <h3 class="info-card-title" style="color: #dc2626; margin-bottom: 14px;">
               <i class="fa-solid fa-triangle-exclamation" style="color: #ef4444;"></i> LƯU Ý TRƯỚC KHI MUA HÀNG
             </h3>
@@ -719,7 +719,7 @@
           </div>
         
           <!-- KHUNG GIỜ VÀNG FYP & BỘ HASHTAG THỊNH HÀNH -->
-          <div class="info-card fyp-hashtag-widget" style="border: 1.5px solid #e0e7ff; background: #ffffff; border-radius: var(--radius-md); padding: 18px; margin-top: 14px;">
+          <div class="info-card fyp-hashtag-widget" style="border: 1.5px solid #e0e7ff; background: var(--bg-card); border-radius: var(--radius-md); padding: 18px; margin-top: 14px;">
             <h3 class="info-card-title" style="color: var(--blue-primary); margin-bottom: 12px; font-size: 0.98rem; display: flex; align-items: center; gap: 8px;">
               <i class="fa-solid fa-clock-rotate-left text-gold"></i> KHUNG GIỜ VÀNG FYP & BỘ HASHTAG XU HƯỚNG
             </h3>
@@ -978,7 +978,7 @@
         <p class="hero-desc">Trích xuất UID Facebook/TikTok, Tải video TikTok không logo và Tạo mã QR cá nhân tốc độ cao.</p>
       </div>
 
-      <div style="max-width: 900px; margin: 0 auto; background: var(--card-bg, #ffffff); border: 1.5px solid var(--border-subtle, #e2e8f0); border-radius: 20px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.05);">
+      <div style="max-width: 900px; margin: 0 auto; background: var(--bg-card); border: 1.5px solid var(--border-subtle, #e2e8f0); border-radius: 20px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.05);">
         <!-- Free Tools Nav -->
         <div class="free-tools-nav" style="display: flex; gap: 8px; justify-content: center; margin-bottom: 24px; flex-wrap: wrap;">
           <button type="button" class="btn-tool-tab active" data-tool="uid" onclick="switchFreeToolTab('uid')" style="padding: 10px 18px; border-radius: 12px; border: 1.5px solid var(--border-blue); background: var(--blue-primary); color: #fff; font-weight: 700; font-size: 0.88rem; cursor: pointer;">
@@ -1042,7 +1042,7 @@
                   <button type="button" id="btn-download-video" class="btn-primary-gradient" style="padding: 8px 16px; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; border: none; cursor: pointer; border-radius: 8px;">
                     <i class="fa-solid fa-video"></i> Tải Video Không Logo
                   </button>
-                  <button type="button" id="btn-download-audio" class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; border-radius: 8px;">
+                  <button type="button" id="btn-download-audio" class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cbd5e1; background: var(--surface); cursor: pointer; border-radius: 8px;">
                     <i class="fa-solid fa-music"></i> Tải Nhạc MP3
                   </button>
                 </div>
@@ -1073,7 +1073,7 @@
             </div>
           </form>
           <div id="toolQrResult" class="hidden" style="display: none; margin-top: 20px; text-align: center;">
-            <div style="display: inline-block; background: #ffffff; padding: 16px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); border: 1px solid #e2e8f0;">
+            <div style="display: inline-block; background: var(--surface); padding: 16px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); border: 1px solid #e2e8f0;">
               <img id="toolQrImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="lazy">
             </div>
             <div style="margin-top: 12px;">
@@ -1277,23 +1277,23 @@
               <span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">(Tự điền STK & Nội dung)</span>
             </div>
             <div class="banking-apps-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;">
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('MBBank')" title="Mở MB Bank" style="border: 1px solid #cbd5e1; background: #fff; padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('MBBank')" title="Mở MB Bank" style="border: 1px solid #cbd5e1; background: var(--surface); padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
                 <span style="background: #18008f; color: #fff; font-weight: 900; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; display: inline-block;">MB</span>
                 <span style="font-size: 0.74rem; font-weight: 700; color: #1e293b; margin-top: 3px; display: block;">MB Bank</span>
               </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('Vietcombank')" title="Mở Vietcombank" style="border: 1px solid #cbd5e1; background: #fff; padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('Vietcombank')" title="Mở Vietcombank" style="border: 1px solid #cbd5e1; background: var(--surface); padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
                 <span style="background: #005a36; color: #fff; font-weight: 900; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; display: inline-block;">VCB</span>
                 <span style="font-size: 0.74rem; font-weight: 700; color: #1e293b; margin-top: 3px; display: block;">Vietcom</span>
               </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('Techcombank')" title="Mở Techcombank" style="border: 1px solid #cbd5e1; background: #fff; padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('Techcombank')" title="Mở Techcombank" style="border: 1px solid #cbd5e1; background: var(--surface); padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
                 <span style="background: #e11b22; color: #fff; font-weight: 900; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; display: inline-block;">TCB</span>
                 <span style="font-size: 0.74rem; font-weight: 700; color: #1e293b; margin-top: 3px; display: block;">Techcom</span>
               </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('ZaloPay')" title="Mở ZaloPay" style="border: 1px solid #cbd5e1; background: #fff; padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('ZaloPay')" title="Mở ZaloPay" style="border: 1px solid #cbd5e1; background: var(--surface); padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
                 <span style="background: #008fe5; color: #fff; font-weight: 900; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; display: inline-block;">ZP</span>
                 <span style="font-size: 0.74rem; font-weight: 700; color: #1e293b; margin-top: 3px; display: block;">ZaloPay</span>
               </button>
-              <button type="button" class="btn-bank-app" onclick="openBankingApp('MoMo')" title="Mở MoMo" style="border: 1px solid #cbd5e1; background: #fff; padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
+              <button type="button" class="btn-bank-app" onclick="openBankingApp('MoMo')" title="Mở MoMo" style="border: 1px solid #cbd5e1; background: var(--surface); padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;">
                 <span style="background: #a50064; color: #fff; font-weight: 900; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; display: inline-block;">MOMO</span>
                 <span style="font-size: 0.74rem; font-weight: 700; color: #1e293b; margin-top: 3px; display: block;">Ví MoMo</span>
               </button>
@@ -1595,7 +1595,7 @@
       padding: 12px 16px;
       border-radius: var(--radius-md, 14px);
       border: 1.5px solid var(--border-blue, #2563eb);
-      background: var(--bg-surface, #ffffff);
+      background: var(--bg-surface);
       color: var(--text-main, #0f172a);
       font-family: inherit;
       font-size: 0.9rem;

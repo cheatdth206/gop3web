@@ -129,6 +129,19 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
         db.close()
 
 
+def test_telegram_webhook_fails_closed_without_secret(monkeypatch):
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
+    monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {"bot_token": "test-token", "chat_id": "777888999"}})
+
+    response = app.test_client().post(
+        "/api/telegram/webhook",
+        json={"callback_query": {"id": "cb", "from": {"id": 777888999}, "data": "adm:approve:ORDER"}},
+    )
+
+    assert response.status_code == 503
+    assert response.get_json()["ok"] is False
+
+
 def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypatch):
     import config_manager
     import routes.orders as orders_routes
@@ -224,6 +237,128 @@ def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypa
             db.close()
 
 
+def test_cart_gift_is_created_waiting_for_payment_and_becomes_ready(monkeypatch):
+    import routes.orders as orders_routes
+    import services.partners as partners
+    import services.telegram_bot as tg_bot
+
+    cfg = {
+        "payment": {"bank_id": "970454", "bank_name": "BVBank", "account_number": "9999", "account_name": "SHOP"},
+        "locket_packages": {"no_dns": {"name": "Không Giữ Gold", "price": 10000}},
+        "hotlike_services": {
+            "fire": {
+                "enabled": True,
+                "min_quantity": 2000,
+                "mother_price_per_thousand": 1000,
+                "markup_percent": 200,
+            }
+        },
+        "services": [{"service_id": "mxh-1", "name": "Likes", "min": 10, "max": 1000, "price_per_unit": 10}],
+        "services_enabled": {"locket": True},
+    }
+    monkeypatch.setattr(orders_routes.config_manager, "load_config", lambda: cfg)
+    monkeypatch.setattr(
+        orders_routes,
+        "_create_payment_qr_details",
+        lambda amount, order_id, *args: {
+            "qr_url": "https://example.test/qr",
+            "bank_name": "BVBank",
+            "bank_number": "9999",
+            "bank_holder_name": "SHOP",
+        },
+    )
+    monkeypatch.setattr(orders_routes, "verify_turnstile", lambda token, ip: True)
+    monkeypatch.setattr(orders_routes, "check_order_rate_limit", lambda ip: True)
+    monkeypatch.setattr(tg_bot, "send_telegram_msg", lambda *args, **kwargs: (True, "ok"))
+    pushed = []
+    monkeypatch.setattr(partners, "autonhanh_process_order", lambda order, **kwargs: pushed.append(order["order_id"]) or (True, {}))
+    monkeypatch.setattr(partners, "tangtim_process_order", lambda order: pushed.append(order["order_id"]) or (True, {}))
+    monkeypatch.setattr(partners.queue_manager, "add_to_queue", lambda username, package_type, order_id=None: pushed.append(order_id))
+
+    client = app.test_client()
+    order_ids = []
+    gift_tokens = []
+    try:
+        response = client.post(
+            "/api/cart/checkout",
+            json={
+                "zalo": "0933445566",
+                "items": [
+                    {"service_type": "hotlike", "service_key": "fire", "quantity": 2000, "is_gift": True},
+                    {"service_type": "locket", "package_type": "no_dns", "is_gift": True},
+                    {"service_type": "mxh", "service_id": "mxh-1", "quantity": 100, "is_gift": True},
+                ],
+            },
+        )
+        assert response.status_code == 200
+        gift_orders = response.get_json()["orders"]
+        order_ids = [gift_order["order_id"] for gift_order in gift_orders]
+        gift_tokens = [gift_order["gift_token"] for gift_order in gift_orders]
+        assert all(gift_order["gift_url"] == f"/gift/{gift_order['gift_token']}" for gift_order in gift_orders)
+        assert all(gift_order["target"] == "GIFT_PENDING" for gift_order in gift_orders)
+
+        db = models.SessionLocal()
+        try:
+            for order_id, gift_token in zip(order_ids, gift_tokens):
+                order = db.get(models.Order, order_id)
+                assert order.status == "PENDING"
+                assert models.get_public_gift_info(db, gift_token)["claim_status"] == "WAITING_PAYMENT"
+                order.status = "PAID"
+            db.commit()
+            for order_id in order_ids:
+                order = db.get(models.Order, order_id)
+                assert models.mark_gift_ready_by_order(db, order_id)
+                assert models.is_gift_order(db, order)
+        finally:
+            db.close()
+
+        for order_id in order_ids:
+            paid_status = client.get(f"/api/orders/{order_id}/status").get_json()
+            client_order = paid_status["order"]
+            assert client_order["dns_link"] is None
+            assert client_order["module_link"] is None
+            assert "signed_module_url" not in client_order
+            assert "shadowrocket_install_url" not in client_order
+
+        batch_code = response.get_json()["batch_code"]
+        paid_response = client.post("/api/order/confirm-paid", json={"order_id": batch_code})
+        assert paid_response.status_code == 200
+        assert pushed == []
+
+        for gift_token, gift_order in zip(gift_tokens, gift_orders):
+            claim = client.post(
+                f"/api/gift/{gift_token}/claim",
+                json={"target": "recipient_account"},
+            )
+            assert claim.status_code == 200
+            assert claim.get_json()["success"] is True
+            if gift_order["service_type"] == "locket":
+                assert claim.get_json().get("dns_link") is None
+                assert claim.get_json().get("module_link") is None
+        assert set(pushed) == set(order_ids)
+
+        locket_claim = client.post(
+            f"/api/gift/{gift_tokens[1]}/claim",
+            json={"target": "another_recipient"},
+        )
+        assert locket_claim.status_code == 409
+        assert client.get(f"/api/gift/{gift_tokens[1]}").get_json()["claim_status"] == "CLAIMED"
+    finally:
+        db = models.SessionLocal()
+        try:
+            for gift_token in gift_tokens:
+                gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+                if gift:
+                    db.delete(gift)
+            for order_id in order_ids:
+                order = db.get(models.Order, order_id)
+                if order:
+                    db.delete(order)
+            db.commit()
+        finally:
+            db.close()
+
+
 def test_gift_link_hides_price_and_blocks_double_claim(monkeypatch):
     import routes.orders as orders_routes
     import services.partners as partners
@@ -290,10 +425,18 @@ def test_gift_link_hides_price_and_blocks_double_claim(monkeypatch):
         finally:
             db.close()
 
+        paid_status = client.get(f"/api/orders/{oid}/status").get_json()
+        assert paid_status["order"]["dns_link"] is None
+        assert paid_status["order"]["module_link"] is None
+        assert "signed_module_url" not in paid_status["order"]
+        assert "shadowrocket_install_url" not in paid_status["order"]
+
         # First claim succeeds
         r_claim1 = client.post(f"/api/gift/{gift_token}/claim", json={"username": "alice_locket"})
         assert r_claim1.status_code == 200
         assert r_claim1.get_json()["success"] is True
+        assert r_claim1.get_json()["dns_link"]
+        assert r_claim1.get_json()["module_link"]
         assert ("alice_locket", oid) in queued
 
         # Second claim blocked -> 409

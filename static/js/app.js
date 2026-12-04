@@ -5030,10 +5030,13 @@ function addToCart(type) {
       return;
     }
     const link = (document.getElementById("mxhLinkInput")?.value || "").trim();
+    const isGift = Boolean(document.getElementById("mxhIsGift")?.checked);
+    const senderName = (document.getElementById("mxhSenderName")?.value || "").trim();
+    const wishMessage = (document.getElementById("mxhWishMessage")?.value || "").trim();
     const qty = parseInt(document.getElementById("mxhQtyInput")?.value || "0", 10) || 0;
     const minQ = gMxhSelectedService.min || gMxhSelectedService.min_qty || 10;
     const maxQ = gMxhSelectedService.max || gMxhSelectedService.max_qty || 10000000;
-    if (!link) {
+    if (!isGift && !link) {
       showToast("Vui lòng nhập Link hoặc Tên người dùng MXH.", "error");
       document.getElementById("mxhLinkInput")?.focus();
       return;
@@ -5058,12 +5061,15 @@ function addToCart(type) {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       service_type: "mxh",
       title: `${gMxhSelectedService.name || "Dịch vụ MXH"} (${qty.toLocaleString("vi-VN")})`,
-      target: link,
+      target: link || (isGift ? "Người nhận nhập sau" : ""),
       link: link,
       service_id: gMxhSelectedService.service_id,
       quantity: qty,
       comments: commentsStr,
-      amount: parsedTotal
+      amount: parsedTotal,
+      is_gift: isGift,
+      sender_name: senderName,
+      wish_message: wishMessage
     };
   }
 

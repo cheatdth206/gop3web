@@ -2,6 +2,20 @@ import pytest
 import models
 from utils import generate_order_id, clean_locket_username, extract_invite_code, format_currency_vnd
 
+
+def test_raw_database_placeholders_match_sqlite_and_postgres_drivers():
+    import sqlite3
+
+    sqlite_connection = sqlite3.connect(":memory:")
+    try:
+        assert models._db_ph(sqlite_connection) == "?"
+    finally:
+        sqlite_connection.close()
+
+    postgres_connection = type("PostgresConnection", (), {"__module__": "pg8000.dbapi"})()
+    assert models._db_ph(postgres_connection) == "%s"
+
+
 def test_order_id_generation():
     oid1 = generate_order_id("LK")
     oid2 = generate_order_id("LK")

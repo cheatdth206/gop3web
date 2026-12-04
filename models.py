@@ -11,7 +11,7 @@ from sqlalchemy import (
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session
 from sqlalchemy.pool import NullPool
-from utils import format_currency_vnd, to_unix_ms, now_utc_ms
+from utils import format_currency_vnd, format_datetime_vn, to_unix_ms, now_utc_ms
 
 # GMT+7 Timezone (Asia/Ho_Chi_Minh)
 VN_TZ = timezone(timedelta(hours=7))
@@ -156,19 +156,21 @@ class Order(Base):
             "partner_order_id": getattr(self, "partner_order_id", None) or self.get_extra("partner_order_id"),
             "rating": self.rating,
             "review_comment": self.review_comment,
-            "created_at": self.created_at.strftime("%Y-%m-%d %H:%M:%S") if self.created_at else None,
-            "updated_at": self.updated_at.strftime("%Y-%m-%d %H:%M:%S") if getattr(self, "updated_at", None) else None,
+            "created_at": format_datetime_vn(self.created_at),
+            "updated_at": format_datetime_vn(getattr(self, "updated_at", None)),
             "cancel_reason": getattr(self, "cancel_reason", None),
-            "expires_at": exp_dt.strftime("%Y-%m-%d %H:%M:%S") if exp_dt else None,
+            "expires_at": format_datetime_vn(exp_dt),
             "expires_at_ms": exp_ms,
             "server_time": srv_ms,
             "server_time_ms": srv_ms,
-            "paid_at": self.paid_at.strftime("%Y-%m-%d %H:%M:%S") if self.paid_at else None,
-            "completed_at": self.completed_at.strftime("%Y-%m-%d %H:%M:%S") if self.completed_at else None,
+            "paid_at": format_datetime_vn(self.paid_at),
+            "completed_at": format_datetime_vn(self.completed_at),
         }
 
     def sanitize_for_client(self, exact_match=False, token_match=False):
         d = self.to_dict()
+        package_type = str(self.package_type or self.package_id or "").strip().lower()
+        has_locket_dns = self.service_type == "locket" and package_type == "with_dns"
         # Mask sensitive info if not exact match or token verified
         zalo_str = str(self.zalo or "")
         if len(zalo_str) >= 8:
@@ -179,9 +181,14 @@ class Order(Base):
         if not (exact_match or token_match):
             d["zalo"] = d["zalo_masked"]
             # Hide private assets for non-verified inquiries
-            if self.status not in ("PAID", "COMPLETED"):
-                d["dns_link"] = None
-                d["module_link"] = None
+        is_unclaimed_gift = (
+            has_locket_dns
+            and self.status in ("PAID", "COMPLETED")
+            and is_gift_order(None, self)
+        )
+        if self.status not in ("PAID", "COMPLETED") or not has_locket_dns or is_unclaimed_gift:
+            d["dns_link"] = None
+            d["module_link"] = None
 
         # Clean upstream references
         forbidden = ["autonhanh", "tangtim", "batch", "token", "password", "secret", "upstream"]
@@ -1355,7 +1362,16 @@ def _is_sa_session(conn) -> bool:
 
 def _db_ph(conn) -> str:
     """Return parameter placeholder for raw DBAPI connection."""
-    return "%s" if getattr(conn, "is_postgres", False) else "?"
+    if getattr(conn, "is_postgres", False):
+        return "%s"
+
+    dialect = getattr(getattr(conn, "dialect", None), "name", "")
+    driver_module = type(conn).__module__.lower()
+    if dialect in ("postgres", "postgresql") or any(
+        name in driver_module for name in ("pg8000", "psycopg")
+    ):
+        return "%s"
+    return "?"
 
 
 def _row_val(row, idx, key):

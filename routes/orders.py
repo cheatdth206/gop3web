@@ -16,7 +16,7 @@ from utils import (
     now_gmt7, format_currency_vnd, round_price_vnd, generate_order_id,
     clean_locket_username, extract_invite_code, clean_mxh_link, mask_phone,
     extract_social_uid, generate_signed_url, verify_hmac_download_token,
-    generate_hmac_video_token, verify_hmac_video_token, HMAC_SECRET_KEY
+    generate_hmac_video_token, verify_hmac_video_token, format_datetime_vn
 )
 from services.telegram_bot import notify_new_order
 from services.bank import create_zalopay_qr, fetch_and_sync_zalopay_bank
@@ -753,7 +753,10 @@ def create_order():
 def enrich_order_with_signed_links(order_obj, client_ip):
     """Bổ sung HMAC Signed Links và Shadowrocket 1-click install link cho đơn đã thanh toán."""
     d = order_obj.sanitize_for_client(exact_match=True)
-    if order_obj.status in ("PAID", "PROCESSING", "COMPLETED"):
+    package_type = str(order_obj.package_type or order_obj.package_id or "").strip().lower()
+    has_locket_dns = order_obj.service_type == "locket" and package_type == "with_dns"
+    is_unclaimed_gift = has_locket_dns and models.is_gift_order(None, order_obj)
+    if has_locket_dns and not is_unclaimed_gift and order_obj.status in ("PAID", "PROCESSING", "COMPLETED"):
         uid_val = order_obj.uid or order_obj.username or order_obj.order_id
         signed_module = generate_signed_url("module", uid_val, client_ip)
         signed_config = generate_signed_url("config", uid_val, client_ip)
@@ -824,7 +827,7 @@ def check_order_status(order_id=None):
                 "qr_url": order.qr_url,
                 "amount": order.amount,
                 "content": order.order_id,
-                "paid_at": order.paid_at.strftime("%Y-%m-%d %H:%M:%S") if order.paid_at else None,
+                "paid_at": format_datetime_vn(order.paid_at),
                 "order": client_order
             })
             res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -913,7 +916,7 @@ def check_order_status(order_id=None):
             "qr_url": order.qr_url,
             "amount": order.amount,
             "content": order.order_id,
-            "paid_at": order.paid_at.strftime("%Y-%m-%d %H:%M:%S") if order.paid_at else None,
+            "paid_at": format_datetime_vn(order.paid_at),
             "order": client_order
         })
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -1969,7 +1972,8 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
         if svc.get("enabled") is False:
             raise ValueError(f"Dịch vụ Tăng Hot ({service_key}) hiện đang tạm đóng.")
 
-        uid = str(item.get("uid") or item.get("target") or item.get("code") or "").strip()
+        is_gift = bool(item.get("is_gift"))
+        uid = "GIFT_PENDING" if is_gift else str(item.get("uid") or item.get("target") or item.get("code") or "").strip()
         if not uid or len(uid) < 4:
             raise ValueError("Vui lòng nhập UID Liên Quân hợp lệ.")
 
@@ -2034,12 +2038,20 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
             "link": None,
             "target": uid,
             "avatar_url": None,
-            "extra_fields": {"hotlike_type": service_key},
+            "extra_fields": {
+                "hotlike_type": service_key,
+                **({
+                    "is_gift": True,
+                    "sender_name": str(item.get("sender_name") or "").strip()[:80],
+                    "wish_message": str(item.get("wish_message") or "").strip()[:500],
+                } if is_gift else {}),
+            },
         }
 
     if stype == "locket":
+        is_gift = bool(item.get("is_gift"))
         val = str(item.get("username") or item.get("target_user") or item.get("target") or "").strip()
-        username = clean_locket_username(val)
+        username = "GIFT_PENDING" if is_gift else clean_locket_username(val)
         if not username:
             raise ValueError("Vui lòng nhập Username Locket hợp lệ.")
         pkg_type = str(item.get("package_type") or item.get("package_id") or "with_dns").strip()
@@ -2077,13 +2089,18 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
             "link": None,
             "target": username,
             "avatar_url": str(item.get("avatar") or "").strip() or None,
-            "extra_fields": {},
+            "extra_fields": {
+                "is_gift": True,
+                "sender_name": str(item.get("sender_name") or "").strip()[:80],
+                "wish_message": str(item.get("wish_message") or "").strip()[:500],
+            } if is_gift else {},
         }
 
     if stype == "mxh":
+        is_gift = bool(item.get("is_gift"))
         service_id = item.get("service_id") or item.get("package_id")
-        raw_link = str(item.get("link") or item.get("target") or "").strip()
-        link = clean_mxh_link(raw_link)
+        raw_link = "" if is_gift else str(item.get("link") or item.get("target") or "").strip()
+        link = "GIFT_PENDING" if is_gift else clean_mxh_link(raw_link)
         if not link:
             raise ValueError("Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ.")
         try:
@@ -2143,7 +2160,14 @@ def calculate_cart_item_server(cfg, item, vip_pct=0) -> dict:
             "link": link,
             "target": link,
             "avatar_url": None,
-            "extra_fields": {"comments": item.get("comments")},
+            "extra_fields": {
+                "comments": item.get("comments"),
+                **({
+                    "is_gift": True,
+                    "sender_name": str(item.get("sender_name") or "").strip()[:80],
+                    "wish_message": str(item.get("wish_message") or "").strip()[:500],
+                } if is_gift else {}),
+            },
         }
 
     # Premium
@@ -2215,7 +2239,7 @@ def _query_batch_orders(db, batch_code: str):
     return q.order_by(models.Order.order_id.asc()).all()
 
 
-def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name, vip_info=None, reused=False):
+def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name, vip_info=None, reused=False, db=None):
     first = batch_orders[0] if batch_orders else None
     total_amount = sum(int(o.amount or 0) for o in batch_orders)
     qr_url = first.qr_url if first else ""
@@ -2232,6 +2256,13 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
         od["batch_code"] = batch_code
         od["expires_at_ms"] = exp_ms
         od["server_time_ms"] = server_ms
+        gift = db.query(models.GiftLink).filter_by(order_code=o.order_id).first() if db else None
+        if gift:
+            od.update({
+                "is_gift": True,
+                "gift_token": gift.gift_token,
+                "gift_url": f"/gift/{gift.gift_token}",
+            })
         serialized_orders.append(od)
 
     payload = {
@@ -2288,7 +2319,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                     or (existing_idem.order_id.rsplit("-", 1)[0] if "-" in str(existing_idem.order_id) else existing_idem.order_id)
                 ).strip().upper()
                 existing_batch = _query_batch_orders(db, existing_bcode) or [existing_idem]
-                return _format_batch_response(existing_batch, existing_bcode, bank_name, acc_no, acc_name, reused=True)
+                return _format_batch_response(existing_batch, existing_bcode, bank_name, acc_no, acc_name, reused=True, db=db)
 
         vip_info = models.get_vip_discount(db, phone=cleaned_zalo)
         vip_pct = int(vip_info.get("discount_pct", 0))
@@ -2352,6 +2383,20 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             db_order = models.Order(**order_kwargs)
             db.add(db_order)
             created_orders.append(db_order)
+            extra_fields = c.get("extra_fields") or {}
+            if extra_fields.get("is_gift"):
+                gift_token = secrets.token_urlsafe(18)
+                db.add(models.GiftLink(
+                    gift_token=gift_token,
+                    order_code=order_id,
+                    service_code=c["service_type"],
+                    package_name=c["package_name"],
+                    quantity=int(c["quantity"] or 1),
+                    sender_name=str(extra_fields.get("sender_name") or ""),
+                    wish_message=str(extra_fields.get("wish_message") or ""),
+                    claim_status="WAITING_PAYMENT",
+                    created_at=created_dt,
+                ))
 
         from sqlalchemy.exc import IntegrityError
         try:
@@ -2367,7 +2412,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                         or (existing_race.order_id.rsplit("-", 1)[0] if "-" in str(existing_race.order_id) else existing_race.order_id)
                     ).strip().upper()
                     existing_batch = _query_batch_orders(db, existing_bcode) or [existing_race]
-                    return _format_batch_response(existing_batch, existing_bcode, resolved_bank_name, resolved_acc_no, resolved_acc_name, vip_info=vip_info, reused=True)
+                    return _format_batch_response(existing_batch, existing_bcode, resolved_bank_name, resolved_acc_no, resolved_acc_name, vip_info=vip_info, reused=True, db=db)
             raise
 
         for o in created_orders:
@@ -2381,6 +2426,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             resolved_acc_name,
             vip_info=vip_info,
             reused=False,
+            db=db,
         )
     finally:
         if own_session:
@@ -2588,141 +2634,181 @@ def api_get_gift_info(gift_token):
 
 @orders_bp.route("/api/gift/<gift_token>/claim", methods=["POST"])
 def api_claim_gift(gift_token):
-    data = request.get_json(silent=True) or {}
-    raw_target = str(
-        data.get("target")
-        or data.get("uid")
-        or data.get("username")
-        or data.get("link")
-        or data.get("code")
-        or ""
-    ).strip()
-    if not raw_target:
-        return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập tài khoản / UID / link nhận quà."}), 400
-
-    public_info = models.get_public_gift_info(None, gift_token)
-    if not public_info:
-        return jsonify({"ok": False, "success": False, "msg": "Link quà tặng không tồn tại."}), 404
-
-    svc_type = str(public_info.get("service_code") or "").strip().lower()
-    if svc_type == "locket":
-        clean_target = clean_locket_username(raw_target)
-    elif svc_type == "chungsuc":
-        clean_target = extract_invite_code(raw_target)
-    elif svc_type == "mxh":
-        clean_target = clean_mxh_link(raw_target)
-    else:
-        clean_target = raw_target
-
-    if not clean_target:
-        return jsonify({"ok": False, "success": False, "msg": "Thông tin tài khoản nhận quà không hợp lệ."}), 400
-
-    db = models.SessionLocal()
     try:
-        claim_res = models.claim_gift_record(db, gift_token, clean_target)
-        if not claim_res.get("ok"):
-            err_msg = str(claim_res.get("error") or "Không thể nhận quà.")
-            lower_err = err_msg.lower()
-            if "đã được nhận" in lower_err or "claimed" in lower_err:
-                return jsonify({"ok": False, "success": False, "msg": err_msg}), 409
-            if "không tồn tại" in lower_err:
-                return jsonify({"ok": False, "success": False, "msg": err_msg}), 404
-            return jsonify({"ok": False, "success": False, "msg": err_msg}), 400
+        data = request.get_json(silent=True) or {}
+        raw_target = str(
+            data.get("target")
+            or data.get("uid")
+            or data.get("username")
+            or data.get("link")
+            or data.get("code")
+            or ""
+        ).strip()
+        if not raw_target:
+            return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập tài khoản / UID / link nhận quà."}), 400
 
-        order_code = claim_res.get("order_code")
-        service_code = str(claim_res.get("service_code") or svc_type).strip().lower()
-        order = db.query(models.Order).filter_by(order_id=order_code).first() if order_code else None
+        public_info = models.get_public_gift_info(None, gift_token)
+        if not public_info:
+            return jsonify({"ok": False, "success": False, "msg": "Link quà tặng không tồn tại."}), 404
 
-        resp_extra = {}
-        if order:
-            order_status_final = "PROCESSING"
-            if service_code == "locket":
-                from services.partners import queue_manager, LOCKET_SHADOW_MODULE_URL
-                clean_u = clean_locket_username(clean_target) or "VIP"
-                dns_link = f"/download-config?u={clean_u}"
-                module_link = LOCKET_SHADOW_MODULE_URL
-                order.username = clean_target
-                order.target = clean_target
-                order.dns_link = dns_link
-                order.module_link = module_link
-                order.status = "COMPLETED"
-                order.partner_status = "SUCCESS"
-                order.completed_at = now_gmt7()
-                db.commit()
-                queue_manager.add_to_queue(clean_target, order.package_type or "with_dns", order_id=order_code)
-                order_status_final = "COMPLETED"
-                resp_extra.update({
-                    "username": clean_target,
-                    "dns_link": dns_link,
-                    "dns_url": dns_link,
-                    "module_link": module_link,
-                    "shadowrocket_install_url": f"shadowrocket://install?module={urllib.parse.quote(module_link)}",
-                    "shadowrocket_add_url": f"shadowrocket://add/module?url={urllib.parse.quote(module_link)}",
-                })
-            elif service_code in ("chungsuc", "hotlike"):
-                from services.partners import autonhanh_process_order
-                if service_code == "chungsuc":
-                    order.code = clean_target
-                    order.raw_code = raw_target
+        svc_type = str(public_info.get("service_code") or "").strip().lower()
+        if svc_type == "locket":
+            clean_target = clean_locket_username(raw_target)
+        elif svc_type == "chungsuc":
+            clean_target = extract_invite_code(raw_target)
+        elif svc_type == "mxh":
+            clean_target = clean_mxh_link(raw_target)
+        else:
+            clean_target = raw_target
+
+        if not clean_target:
+            return jsonify({"ok": False, "success": False, "msg": "Thông tin tài khoản nhận quà không hợp lệ."}), 400
+
+        if svc_type == "mxh":
+            has_space = any(ch.isspace() for ch in clean_target)
+            lower_target = clean_target.lower()
+            if has_space or len(clean_target) < 4:
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "msg": "Link hoặc tài khoản MXH không hợp lệ. Vui lòng nhập URL (http://, https://) hoặc domain/handle từ 4 ký tự trở lên và không chứa khoảng trắng."
+                }), 400
+            if "://" in lower_target:
+                if not (lower_target.startswith("http://") or lower_target.startswith("https://")):
+                    return jsonify({
+                        "ok": False,
+                        "success": False,
+                        "msg": "Đường dẫn MXH không hợp lệ. URL phải bắt đầu bằng http:// hoặc https://."
+                    }), 400
+                url_rest = lower_target.split("://", 1)[1].strip("/")
+                if not url_rest or "." not in url_rest.split("/", 1)[0]:
+                    return jsonify({
+                        "ok": False,
+                        "success": False,
+                        "msg": "Đường dẫn MXH không hợp lệ. Vui lòng nhập đầy đủ URL (ví dụ: https://...)."
+                    }), 400
+
+        db = models.SessionLocal()
+        try:
+            claim_res = models.claim_gift_record(db, gift_token, clean_target)
+            if not claim_res.get("ok"):
+                err_msg = str(claim_res.get("error") or "Không thể nhận quà.")
+                lower_err = err_msg.lower()
+                if "đã được nhận" in lower_err or "claimed" in lower_err:
+                    return jsonify({"ok": False, "success": False, "msg": err_msg}), 409
+                if "không tồn tại" in lower_err:
+                    return jsonify({"ok": False, "success": False, "msg": err_msg}), 404
+                return jsonify({"ok": False, "success": False, "msg": err_msg}), 400
+
+            order_code = claim_res.get("order_code")
+            service_code = str(claim_res.get("service_code") or svc_type).strip().lower()
+            order = db.query(models.Order).filter_by(order_id=order_code).first() if order_code else None
+
+            resp_extra = {}
+            if order:
+                order_status_final = "PROCESSING"
+                if service_code == "locket":
+                    from services.partners import queue_manager, LOCKET_SHADOW_MODULE_URL
+                    clean_u = clean_locket_username(clean_target) or "VIP"
+                    order.username = clean_target
+                    order.target = clean_target
+                    package_type = str(order.package_type or order.package_id or "").strip().lower()
+                    has_dns_assets = package_type == "with_dns"
+                    dns_link = f"/download-config?u={clean_u}" if has_dns_assets else None
+                    module_link = LOCKET_SHADOW_MODULE_URL if has_dns_assets else None
+                    order.dns_link = dns_link
+                    order.module_link = module_link
+                    order.status = "COMPLETED"
+                    order.partner_status = "SUCCESS"
+                    order.completed_at = now_gmt7()
+                    db.commit()
+                    queue_manager.add_to_queue(clean_target, order.package_type or "with_dns", order_id=order_code)
+                    order_status_final = "COMPLETED"
+                    resp_extra["username"] = clean_target
+                    if has_dns_assets:
+                        resp_extra.update({
+                            "dns_link": dns_link,
+                            "dns_url": dns_link,
+                            "module_link": module_link,
+                            "shadowrocket_install_url": f"shadowrocket://install?module={urllib.parse.quote(module_link)}",
+                            "shadowrocket_add_url": f"shadowrocket://add/module?url={urllib.parse.quote(module_link)}",
+                        })
+                elif service_code in ("chungsuc", "hotlike"):
+                    from services.partners import autonhanh_process_order
+                    if service_code == "chungsuc":
+                        order.code = clean_target
+                        order.raw_code = raw_target
+                    else:
+                        order.uid = clean_target
+                        order.code = clean_target
+                    order.target = clean_target
+                    order.status = "PROCESSING"
+                    order.partner_status = "PROCESSING"
+                    db.commit()
+                    ok_p, _ = autonhanh_process_order(order.to_dict())
+                    if ok_p:
+                        db.expire_all()
+                        order = db.query(models.Order).filter_by(order_id=order_code).first()
+                        if order and order.status not in ("PROCESSING", "COMPLETED"):
+                            order.status = "PROCESSING"
+                            order.partner_status = "PROCESSING"
+                            db.commit()
+                    order_status_final = order.status if order else "PROCESSING"
+                elif service_code == "mxh":
+                    from services.partners import tangtim_process_order
+                    order.link = clean_target
+                    order.target = clean_target
+                    order.status = "PROCESSING"
+                    order.partner_status = "PROCESSING"
+                    db.commit()
+                    ok_p, _ = tangtim_process_order(order.to_dict())
+                    if ok_p:
+                        db.expire_all()
+                        order = db.query(models.Order).filter_by(order_id=order_code).first()
+                        if order and order.status not in ("PROCESSING", "COMPLETED"):
+                            order.status = "PROCESSING"
+                            order.partner_status = "PROCESSING"
+                            db.commit()
+                    order_status_final = order.status if order else "PROCESSING"
                 else:
-                    order.uid = clean_target
-                    order.code = clean_target
-                order.target = clean_target
-                order.status = "PROCESSING"
-                order.partner_status = "PROCESSING"
-                db.commit()
-                ok_p, _ = autonhanh_process_order(order.to_dict())
-                if ok_p:
-                    db.refresh(order)
-                    if order.status not in ("PROCESSING", "COMPLETED"):
-                        order.status = "PROCESSING"
-                        order.partner_status = "PROCESSING"
-                        db.commit()
-                order_status_final = order.status
-            elif service_code == "mxh":
-                from services.partners import tangtim_process_order
-                order.link = clean_target
-                order.target = clean_target
-                order.status = "PROCESSING"
-                order.partner_status = "PROCESSING"
-                db.commit()
-                ok_p, _ = tangtim_process_order(order.to_dict())
-                if ok_p:
-                    db.refresh(order)
-                    if order.status not in ("PROCESSING", "COMPLETED"):
-                        order.status = "PROCESSING"
-                        order.partner_status = "PROCESSING"
-                        db.commit()
-                order_status_final = order.status
-            else:
-                order.target = clean_target
-                order.status = "PROCESSING"
-                order.partner_status = "PROCESSING"
-                db.commit()
-                try:
-                    from services.telegram_bot import send_telegram_msg
-                    send_telegram_msg(
-                        f"🎁 <b>[QUÀ TẶNG ĐÃ ĐƯỢC NHẬN: #{order.order_id}]</b>\n"
-                        f"• Dịch vụ: <b>{order.package_name or service_code}</b>\n"
-                        f"• Tài khoản nhận: <code>{clean_target}</code>"
-                    )
-                except Exception:
-                    pass
-                order_status_final = order.status
-            resp_extra["status"] = order_status_final
+                    order.target = clean_target
+                    order.status = "PROCESSING"
+                    order.partner_status = "PROCESSING"
+                    db.commit()
+                    try:
+                        from services.telegram_bot import send_telegram_msg
+                        send_telegram_msg(
+                            f"🎁 <b>[QUÀ TẶNG ĐÃ ĐƯỢC NHẬN: #{order.order_id}]</b>\n"
+                            f"• Dịch vụ: <b>{order.package_name or service_code}</b>\n"
+                            f"• Tài khoản nhận: <code>{clean_target}</code>"
+                        )
+                    except Exception:
+                        pass
+                    order_status_final = order.status
+                resp_extra["status"] = order_status_final
 
+            return jsonify({
+                "ok": True,
+                "success": True,
+                "claim_status": "CLAIMED",
+                "service_code": service_code,
+                "service_type": service_code,
+                "target": clean_target,
+                "msg": "Nhận quà thành công! Hệ thống đang kích hoạt dịch vụ cho bạn.",
+                **resp_extra,
+            }), 200
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+    except Exception as exc:
+        current_app.logger.exception("api_claim_gift failed for token %s: %s", gift_token, exc)
         return jsonify({
-            "ok": True,
-            "success": True,
-            "claim_status": "CLAIMED",
-            "service_code": service_code,
-            "service_type": service_code,
-            "target": clean_target,
-            "msg": "Nhận quà thành công! Hệ thống đang kích hoạt dịch vụ cho bạn.",
-            **resp_extra,
-        }), 200
-    finally:
-        db.close()
+            "ok": False,
+            "success": False,
+            "msg": "Có lỗi xảy ra trong quá trình nhận quà. Vui lòng thử lại sau."
+        }), 500
 
 
 # ========================================================

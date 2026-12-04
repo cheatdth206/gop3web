@@ -2642,17 +2642,17 @@ def _is_followhot_service_item(item):
 def _get_local_hotlike_maintenance_status(cfg=None):
     cfg = cfg if isinstance(cfg, dict) else load_config()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
-    local_disabled = services_enabled.get("chungsuc", True) is False
+    local_disabled = services_enabled.get("hotlike", True) is False
     status_state = ""
     maintenance_msg = ""
     db = models.SessionLocal()
     try:
-        sc = db.query(models.ServiceConfig).filter_by(service_key="chungsuc").first()
+        sc = db.query(models.ServiceConfig).filter_by(service_key="hotlike").first()
         if sc is not None:
             status_state = str(getattr(sc, "status_state", "") or "").strip().upper()
             maintenance_msg = str(getattr(sc, "maintenance_msg", "") or "").strip()
     except Exception as exc:
-        logger.warning("Could not query local ServiceConfig for chungsuc: %s", exc)
+        logger.warning("Could not query local ServiceConfig for hotlike: %s", exc)
     finally:
         db.close()
 
@@ -3770,6 +3770,9 @@ def create_chungsuc_order():
         return jsonify({"success": False, "msg": "Vui lòng nhập đúng mã mời hoặc link chia sẻ Chung Sức Liên Quân."}), 400
 
     cfg = load_config()
+    services_enabled = get_services_enabled(cfg.get("services_enabled"))
+    if services_enabled.get("chungsuc", True) is False:
+        return jsonify({"success": False, "msg": "Dịch vụ Chung Sức Liên Quân hiện đang tạm ngưng nhận đơn."}), 503
     pkgs = cfg.get("chungsuc_packages", {})
     if package_id not in pkgs:
         return jsonify({"success": False, "msg": "Gói sự kiện không hợp lệ."}), 400

@@ -148,6 +148,10 @@ def notify_new_order(order):
     if stype == "chungsuc":
         svc_name = f"Chung Sức Liên Quân ({order.get('package_name')})"
         target_info = f"Mã mời: <code>{order.get('code') or order.get('raw_code')}</code>"
+    elif stype == "hotlike":
+        svc_name = f"Tăng Hot Liên Quân ({order.get('package_name')})"
+        qty_val = int(order.get("quantity") or 0)
+        target_info = f"UID: <code>{order.get('uid') or order.get('code') or 'N/A'}</code> | SL: <b>{qty_val:,}</b>"
     elif stype == "locket":
         svc_name = f"Locket Gold ({order.get('package_name')})"
         target_info = f"Username: <b>@{order.get('username')}</b>"
@@ -197,6 +201,8 @@ def notify_payment_success(order, trans_id=None):
 
     if stype == "chungsuc":
         svc_name = f"Chung Sức - {order.get('package_name')}"
+    elif stype == "hotlike":
+        svc_name = f"Tăng Hot Liên Quân - {order.get('package_name')}"
     elif stype == "locket":
         svc_name = f"Locket Gold - {order.get('package_name')} (@{order.get('username')})"
     elif stype == "premium":

@@ -185,6 +185,18 @@ html.dark {
 }
 
 /* Dynamic Per-Service Brand Tokens */
+html[data-active-tab="hotlike"],
+#panel-hotlike,
+.service-tab-btn[data-tab="hotlike"],
+.tab-btn[data-tab="hotlike"],
+.mobile-bottom-nav-btn[data-tab="hotlike"],
+.mobile-nav-btn[data-tab="hotlike"] {
+  --tab-accent: #f97316;
+  --tab-accent-2: #ef4444;
+  --tab-gradient: linear-gradient(135deg, #f97316 0%, #ef4444 100%);
+  --tab-glow: rgba(249, 115, 22, 0.30);
+}
+
 html[data-active-tab="chungsuc"],
 #panel-chungsuc,
 .service-tab-btn[data-tab="chungsuc"],
@@ -195,6 +207,18 @@ html[data-active-tab="chungsuc"],
   --tab-accent-2: #06b6d4;
   --tab-gradient: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%);
   --tab-glow: rgba(37, 99, 235, 0.28);
+}
+
+html[data-active-tab="top"],
+#panel-top,
+.service-tab-btn[data-tab="top"],
+.tab-btn[data-tab="top"],
+.mobile-bottom-nav-btn[data-tab="top"],
+.mobile-nav-btn[data-tab="top"] {
+  --tab-accent: #f59e0b;
+  --tab-accent-2: #eab308;
+  --tab-gradient: linear-gradient(135deg, #f59e0b 0%, #eab308 100%);
+  --tab-glow: rgba(245, 158, 11, 0.32);
 }
 
 html[data-active-tab="locket"],
@@ -3630,13 +3654,20 @@ body.hotlike-tab-active #liveTickerToast {
     padding: 6px;
     gap: 4px;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border: 1px solid var(--border-subtle);
     border-radius: 20px;
     box-shadow: var(--shadow-bento);
+  }
+
+  .mobile-bottom-nav::-webkit-scrollbar {
+    display: none;
   }
 
   [data-theme="dark"] .mobile-bottom-nav {
@@ -3647,21 +3678,22 @@ body.hotlike-tab-active #liveTickerToast {
 
   .mobile-bottom-nav-btn,
   .mobile-nav-btn {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 0 auto;
+    min-width: 60px;
     min-height: 52px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 3px;
-    padding: 5px 2px;
+    padding: 5px 8px;
     border: none;
     border-radius: 12px;
     background: transparent;
     color: var(--text-muted);
-    font-size: clamp(0.64rem, 2.6vw, 0.74rem);
+    font-size: clamp(0.64rem, 2.5vw, 0.74rem);
     font-weight: 700;
+    white-space: nowrap;
     cursor: pointer;
   }
 
@@ -3823,5 +3855,533 @@ body.hotlike-tab-active #liveTickerToast {
   .btn-locket-friend i {
     animation: none !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   13. CHUNG SỨC PANEL, TOP ĐẠI GIA LEADERBOARD & CART BATCH LOOKUP (2026)
+   ========================================================================== */
+.cs-detected-badge {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-tint-emerald);
+  border: 1px solid var(--border-tint-emerald);
+  color: var(--text-tint-emerald);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.cs-custom-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.cs-custom-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.cs-custom-turns-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-tint-cyan);
+  border: 1px solid var(--border-tint-cyan);
+  color: var(--text-tint-cyan);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.cs-stepper-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-cs-step {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-cs-step:hover {
+  border-color: var(--tab-accent);
+  transform: translateY(-1px);
+}
+
+.cs-custom-qty-input {
+  max-width: 110px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.pkg-turns {
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-top: 4px;
+}
+
+.pkg-refund-note {
+  margin-top: 8px;
+  font-size: 0.76rem;
+  color: var(--text-tint-emerald);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+/* --- TOP ĐẠI GIA LEADERBOARD (NEO-BENTO) --- */
+.lb-shell {
+  max-width: 980px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.lb-period-tabs {
+  display: inline-flex;
+  align-self: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.lb-period-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lb-period-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface-2);
+}
+
+.lb-period-btn.active {
+  background: linear-gradient(135deg, #f59e0b 0%, #eab308 100%);
+  color: #111827;
+  box-shadow: 0 8px 20px -4px rgba(245, 158, 11, 0.42);
+}
+
+.lb-period-meta {
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.lb-podium-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 16px;
+}
+
+.lb-podium-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 24px 18px 22px;
+  border-radius: 22px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-subtle);
+  box-shadow: var(--shadow-bento);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.lb-podium-card:hover {
+  transform: translateY(-4px);
+}
+
+.lb-podium-card.rank-1 {
+  order: 2;
+  padding-top: 34px;
+  padding-bottom: 28px;
+  border-color: rgba(245, 158, 11, 0.55);
+  background: linear-gradient(180deg, var(--bg-tint-gold) 0%, var(--bg-surface) 58%);
+  box-shadow: 0 18px 40px -12px rgba(245, 158, 11, 0.30);
+}
+
+.lb-podium-card.rank-2 {
+  order: 1;
+  border-color: rgba(148, 163, 184, 0.48);
+  background: linear-gradient(180deg, rgba(148, 163, 184, 0.14) 0%, var(--bg-surface) 56%);
+}
+
+.lb-podium-card.rank-3 {
+  order: 3;
+  border-color: rgba(217, 119, 6, 0.45);
+  background: linear-gradient(180deg, rgba(217, 119, 6, 0.14) 0%, var(--bg-surface) 56%);
+}
+
+.lb-podium-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.rank-1 .lb-podium-rank-badge {
+  background: linear-gradient(135deg, #f59e0b 0%, #eab308 100%);
+  color: #111827;
+}
+
+.rank-2 .lb-podium-rank-badge {
+  background: linear-gradient(135deg, #94a3b8 0%, #cbd5e1 100%);
+  color: #0f172a;
+}
+
+.rank-3 .lb-podium-rank-badge {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  color: #ffffff;
+}
+
+.lb-podium-avatar {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.55rem;
+  background: var(--bg-surface-2);
+  border: 2px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.rank-1 .lb-podium-avatar {
+  width: 74px;
+  height: 74px;
+  font-size: 1.9rem;
+  border-color: #f59e0b;
+  color: #f59e0b;
+  box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.14);
+}
+
+.lb-podium-phone {
+  font-family: var(--font-mono);
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.lb-podium-amount {
+  font-family: var(--font-mono);
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--text-tint-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-podium-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.lb-vip-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  background: var(--bg-tint-gold);
+  border: 1px solid var(--border-tint-gold);
+  color: var(--text-tint-gold);
+}
+
+.lb-list-card {
+  border-radius: 22px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.lb-list-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface-2);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lb-list-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background 0.16s ease;
+}
+
+.lb-list-row:last-child {
+  border-bottom: none;
+}
+
+.lb-list-row:hover {
+  background: var(--bg-surface-2);
+}
+
+.lb-list-rank {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.88rem;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.lb-list-user {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.lb-list-phone {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.94rem;
+  color: var(--text-primary);
+}
+
+.lb-list-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.lb-list-spent {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: var(--text-tint-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-personal-card {
+  padding: 22px;
+  border-radius: 22px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-subtle);
+  box-shadow: var(--shadow-bento);
+}
+
+.lb-personal-header h3 {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.lb-personal-header p {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+  line-height: 1.5;
+}
+
+.lb-lookup-row .btn-primary-gradient {
+  width: auto;
+  white-space: nowrap;
+  padding: 12px 22px;
+}
+
+.lb-personal-result {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.lb-personal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.lb-personal-stat {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.lb-personal-stat-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.lb-personal-stat-val {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.lb-progress-track {
+  height: 10px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--border-subtle);
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.lb-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b 0%, #eab308 100%);
+  transition: width 0.45s ease;
+}
+
+.lb-next-hint {
+  margin-top: 8px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* --- LOOKUP CART BATCH CARD (CARTxxxxxx) --- */
+.lookup-batch-card {
+  border-color: var(--border-tint-violet);
+}
+
+.lookup-batch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-tint-violet);
+  border: 1px solid var(--border-tint-violet);
+  color: var(--text-tint-violet);
+  font-size: 0.76rem;
+  font-weight: 800;
+  margin-right: 8px;
+}
+
+.lookup-batch-items {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lookup-batch-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.85rem;
+}
+
+.lookup-batch-item-title {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.lookup-batch-item-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+@media (max-width: 768px) {
+  .lb-podium-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lb-podium-card.rank-1 {
+    order: 1;
+  }
+
+  .lb-podium-card.rank-2 {
+    order: 2;
+  }
+
+  .lb-podium-card.rank-3 {
+    order: 3;
+  }
+
+  .lb-list-row {
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
+
+  .lb-list-spent {
+    grid-column: 2;
+    text-align: left;
   }
 }

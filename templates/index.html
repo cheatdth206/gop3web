@@ -116,53 +116,70 @@
     <div class="container announcement-content">
       <div class="announcement-icon"><i class="fa-solid fa-bullhorn"></i></div>
       <div class="announcement-marquee">
-        <span id="announcementText">{% if cfg.shop_info.announcement %}{{ cfg.shop_info.announcement }}{% elif services_enabled.get('chungsuc', True) %}🔥 Khuyến mãi hôm nay: Tăng Hot Liên Quân, Tăng Tim TikTok, Follow Facebook & Locket Gold siêu tốc 24/7!{% else %}🔥 Khuyến mãi hôm nay: Tăng Tim TikTok, Follow Facebook & Nâng Cấp Locket Gold iOS siêu tốc 24/7!{% endif %}</span>
+        <span id="announcementText">{% if cfg.shop_info.announcement %}{{ cfg.shop_info.announcement }}{% elif services_enabled.get('hotlike', True) or services_enabled.get('chungsuc', True) %}🔥 Khuyến mãi hôm nay: Tăng Hot Liên Quân, Chung Sức Liên Quân, Tăng Tim TikTok, Follow Facebook & Locket Gold siêu tốc 24/7!{% else %}🔥 Khuyến mãi hôm nay: Tăng Tim TikTok, Follow Facebook & Nâng Cấp Locket Gold iOS siêu tốc 24/7!{% endif %}</span>
       </div>
     </div>
   </div>
 
   <main class="main-content container">
 
+    {% set en_hotlike = services_enabled.get('hotlike', True) %}
+    {% set en_chungsuc = services_enabled.get('chungsuc', True) %}
+    {% set en_locket = services_enabled.get('locket', True) %}
+    {% set en_mxh = services_enabled.get('mxh', True) %}
+    {% set en_premium = services_enabled.get('premium', True) %}
+    {% set first_tab = 'hotlike' if en_hotlike else ('chungsuc' if en_chungsuc else ('locket' if en_locket else ('mxh' if en_mxh else ('premium' if en_premium else 'lookup')))) %}
+
     <!-- Top Service Navigation Tabs -->
     <nav class="service-nav-bar" id="mainServiceNav" aria-label="Thanh điều hướng dịch vụ chính" role="tablist" data-screen-label="Thanh Chọn Dịch Vụ">
-      {% if services_enabled.get('chungsuc', True) %}
-      <button type="button" class="service-tab-btn active" id="tab-chungsuc" data-tab="chungsuc" onclick="switchTab('chungsuc')" role="tab" aria-selected="true" aria-controls="panel-chungsuc" aria-label="Dịch vụ Tăng Hot Liên Quân">
+      {% if en_hotlike %}
+      <button type="button" class="service-tab-btn tab-hotlike {% if first_tab == 'hotlike' %}active{% endif %}" id="tab-hotlike" data-tab="hotlike" onclick="switchTab('hotlike')" role="tab" aria-selected="{% if first_tab == 'hotlike' %}true{% else %}false{% endif %}" aria-controls="panel-hotlike" aria-label="Dịch vụ Tăng Hot Liên Quân">
         <i class="fa-solid fa-fire-flame-curved"></i> <span>Tăng Hot Liên Quân</span>{% if hotlike_service_status.is_maintenance %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
       </button>
       {% endif %}
 
-      {% if services_enabled.get('locket', True) %}
-      <button type="button" class="service-tab-btn tab-locket {% if not services_enabled.get('chungsuc', True) %}active{% endif %}" id="tab-locket" data-tab="locket" onclick="switchTab('locket')" role="tab" aria-selected="{% if not services_enabled.get('chungsuc', True) %}true{% else %}false{% endif %}" aria-controls="panel-locket" aria-label="Dịch vụ Nâng Cấp Locket Gold">
+      {% if en_chungsuc %}
+      <button type="button" class="service-tab-btn tab-chungsuc {% if first_tab == 'chungsuc' %}active{% endif %}" id="tab-chungsuc" data-tab="chungsuc" onclick="switchTab('chungsuc')" role="tab" aria-selected="{% if first_tab == 'chungsuc' %}true{% else %}false{% endif %}" aria-controls="panel-chungsuc" aria-label="Dịch vụ Chung Sức Liên Quân">
+        <i class="fa-solid fa-people-group"></i> <span>Chung Sức Liên Quân</span>
+      </button>
+      {% endif %}
+
+      {% if en_locket %}
+      <button type="button" class="service-tab-btn tab-locket {% if first_tab == 'locket' %}active{% endif %}" id="tab-locket" data-tab="locket" onclick="switchTab('locket')" role="tab" aria-selected="{% if first_tab == 'locket' %}true{% else %}false{% endif %}" aria-controls="panel-locket" aria-label="Dịch vụ Nâng Cấp Locket Gold">
         <i class="fa-solid fa-heart"></i> <span>Nâng Cấp Locket Gold</span>
       </button>
       {% endif %}
 
-      {% if services_enabled.get('mxh', True) %}
-      <button type="button" class="service-tab-btn tab-mxh {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) %}active{% endif %}" id="tab-mxh" data-tab="mxh" onclick="switchTab('mxh')" role="tab" aria-selected="{% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) %}true{% else %}false{% endif %}" aria-controls="panel-mxh" aria-label="Dịch vụ Mạng Xã Hội">
+      {% if en_mxh %}
+      <button type="button" class="service-tab-btn tab-mxh {% if first_tab == 'mxh' %}active{% endif %}" id="tab-mxh" data-tab="mxh" onclick="switchTab('mxh')" role="tab" aria-selected="{% if first_tab == 'mxh' %}true{% else %}false{% endif %}" aria-controls="panel-mxh" aria-label="Dịch vụ Mạng Xã Hội">
         <i class="fa-solid fa-chart-line"></i> <span>Mạng Xã Hội (MXH)</span>
       </button>
       {% endif %}
 
-      {% if services_enabled.get('premium', True) %}
-      <button type="button" class="service-tab-btn tab-premium {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}active{% endif %}" id="tab-premium" data-tab="premium" onclick="switchTab('premium')" role="tab" aria-selected="{% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
+      {% if en_premium %}
+      <button type="button" class="service-tab-btn tab-premium {% if first_tab == 'premium' %}active{% endif %}" id="tab-premium" data-tab="premium" onclick="switchTab('premium')" role="tab" aria-selected="{% if first_tab == 'premium' %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
         <i class="fa-solid fa-crown text-gold"></i> <span>Chợ Premium</span>
       </button>
       {% endif %}
+
+      <button type="button" class="service-tab-btn tab-top" id="tab-top" data-tab="top" onclick="switchTab('top')" role="tab" aria-selected="false" aria-controls="panel-top" aria-label="Bảng Xếp Hạng Top Đại Gia">
+        <i class="fa-solid fa-trophy text-gold"></i> <span>Top Đại Gia</span>
+      </button>
 
       <button type="button" class="service-tab-btn tab-tools" id="tab-tools" data-tab="tools" onclick="switchTab('tools')" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
         <i class="fa-solid fa-wand-magic-sparkles text-pink"></i>
         <span>Free Tools</span>
       </button>
-      <button type="button" class="service-tab-btn tab-lookup {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) and not services_enabled.get('premium', True) %}active{% endif %}" id="tab-lookup" data-tab="lookup" onclick="switchTab('lookup')" role="tab" aria-selected="{% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) and not services_enabled.get('premium', True) %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
+      <button type="button" class="service-tab-btn tab-lookup {% if first_tab == 'lookup' %}active{% endif %}" id="tab-lookup" data-tab="lookup" onclick="switchTab('lookup')" role="tab" aria-selected="{% if first_tab == 'lookup' %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
         <i class="fa-solid fa-magnifying-glass"></i> <span>Tra Cứu Đơn</span>
       </button>
     </nav>
 
     <!-- ========================================== -->
-    <!-- TAB 1: TĂNG HOT (LIKE) LIÊN QUÂN           -->
+    <!-- TAB 1A: TĂNG HOT (LIKE) LIÊN QUÂN          -->
     <!-- ========================================== -->
-    {% if services_enabled.get('chungsuc', True) %}
-    <section class="tab-content-panel active" id="panel-chungsuc" data-brand-theme="chungsuc" data-screen-label="Màn Hình Tăng Hot Liên Quân" role="tabpanel" aria-labelledby="tab-chungsuc">
+    {% if en_hotlike %}
+    <section class="tab-content-panel {% if first_tab == 'hotlike' %}active{% endif %}" id="panel-hotlike" data-brand-theme="hotlike" data-screen-label="Màn Hình Tăng Hot Liên Quân" role="tabpanel" aria-labelledby="tab-hotlike">
       <div class="hero-section hero-hotlike">
         <div class="hero-badge"><i class="fa-solid fa-fire-flame-curved"></i> TĂNG HOT (LIKE) LIÊN QUÂN</div>
         <h1 class="hero-title">Tăng Hot Nhanh Theo UID</h1>
@@ -322,10 +339,105 @@
 {% endif %}
 
     <!-- ========================================== -->
+    <!-- TAB 1B: CHUNG SỨC LIÊN QUÂN                -->
+    <!-- ========================================== -->
+    {% if en_chungsuc %}
+    <section class="tab-content-panel {% if first_tab == 'chungsuc' %}active{% endif %}" id="panel-chungsuc" data-brand-theme="chungsuc" data-screen-label="Màn Hình Chung Sức Liên Quân" role="tabpanel" aria-labelledby="tab-chungsuc">
+      <div class="hero-section hero-chungsuc">
+        <div class="hero-badge blue-badge"><i class="fa-solid fa-people-group"></i> CHUNG SỨC LIÊN QUÂN TỰ ĐỘNG</div>
+        <h2 class="hero-title">Buff Chung Sức Mở Rương SSS Siêu Tốc</h2>
+        <p class="hero-desc">Dán link chia sẻ hoặc mã mời sự kiện Chung Sức Liên Quân — hệ thống tự động tách mã, buff lượt 24/7 và bảo hiểm hoàn tiền minh bạch.</p>
+      </div>
+
+      <div class="hotlike-layout">
+        <div class="order-form-card">
+          <h2 class="card-title"><i class="fa-solid fa-people-group text-cyan"></i> Đặt Đơn Chung Sức Liên Quân</h2>
+
+          <form id="csOrderForm" onsubmit="return false;">
+            <div class="form-group">
+              <label for="csCodeInput"><span class="step-num">1</span> Link hoặc Mã Mời Chung Sức <span class="req">*</span></label>
+              <div class="input-with-action">
+                <input type="text" id="csCodeInput" class="form-input" autocomplete="off" placeholder="Dán nguyên tin nhắn hoặc mã mời (VD: --LQ98A7B6--)..." aria-label="Link hoặc mã mời Chung Sức Liên Quân" required>
+                <button type="button" class="btn-paste" id="btnPasteCS" aria-label="Dán mã mời Chung Sức từ bộ nhớ tạm">
+                  <i class="fa-regular fa-paste"></i> Dán
+                </button>
+              </div>
+              <div id="csDetectedBadge" class="cs-detected-badge" style="display: none;">
+                <i class="fa-solid fa-circle-check text-green"></i> Mã mời nhận diện: <strong id="csCleanCodeText">---</strong>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label><span class="step-num">2</span> Chọn Gói Buff Chung Sức <span class="req">*</span></label>
+              <div class="packages-grid" id="csPackagesList">
+                <!-- Rendered dynamically by initChungSuc() -->
+              </div>
+
+              <div id="csCustomPackBox" class="cs-custom-box" style="display: none;">
+                <div class="cs-custom-header">
+                  <strong>Số gói tùy chọn (tối thiểu 4 gói)</strong>
+                  <span class="cs-custom-turns-pill">Tổng nhận: <strong id="csCustomTurns">152</strong> lượt</span>
+                </div>
+                <div class="cs-stepper-row">
+                  <button type="button" id="btnCsMinus" class="btn-cs-step" aria-label="Giảm số gói"><i class="fa-solid fa-minus"></i></button>
+                  <input type="number" id="csCustomQty" class="form-input cs-custom-qty-input" min="4" step="1" value="4" inputmode="numeric" aria-label="Số gói Chung Sức tùy chọn">
+                  <button type="button" id="btnCsPlus" class="btn-cs-step" aria-label="Tăng số gói"><i class="fa-solid fa-plus"></i></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="csZaloInput"><span class="step-num">3</span> Số Điện Thoại Zalo Hỗ Trợ &amp; Bảo Hiểm <span class="req">*</span></label>
+              <input type="tel" id="csZaloInput" class="form-input" inputmode="tel" autocomplete="tel" placeholder="Nhập số Zalo để theo dõi đơn &amp; bảo hiểm hoàn tiền..." aria-label="Số điện thoại Zalo cho đơn Chung Sức" maxlength="20" required>
+            </div>
+
+            <div class="order-summary-box">
+              <div class="summary-row">
+                <span>Gói đã chọn:</span>
+                <strong id="csSummaryPkgName">Đang tải...</strong>
+              </div>
+              <div class="summary-row">
+                <span>Tổng số lượt buff:</span>
+                <strong id="csSummaryTurns" class="text-cyan">—</strong>
+              </div>
+              <div class="summary-row total-row">
+                <span>Tổng thanh toán:</span>
+                <strong id="csSummaryTotal" class="text-gold">—</strong>
+              </div>
+            </div>
+
+            <button type="button" id="btnSubmitCS" class="btn-primary-gradient">
+              <i class="fa-solid fa-bolt"></i> <span>Thanh Toán &amp; Buff Chung Sức Ngay</span>
+            </button>
+          </form>
+        </div>
+
+        <aside class="hotlike-info-column">
+          <div class="info-card hotlike-info-card">
+            <h3 class="info-card-title"><i class="fa-solid fa-circle-info"></i> Hướng dẫn Chung Sức</h3>
+            <div class="hotlike-info-item">
+              <span class="hotlike-info-icon"><i class="fa-solid fa-copy"></i></span>
+              <div><strong>Copy mã mời trong game</strong><p>Vào sự kiện Chung Sức Liên Quân ➔ Chọn <em>Chia sẻ mã mời</em> rồi dán trực tiếp vào ô trên.</p></div>
+            </div>
+            <div class="hotlike-info-item">
+              <span class="hotlike-info-icon"><i class="fa-solid fa-bolt"></i></span>
+              <div><strong>Tự động xử lý 24/7</strong><p>Quét VietQR xong hệ thống tự động đẩy lượt ngay trong vài giây, không cần gửi bill.</p></div>
+            </div>
+            <div class="hotlike-info-item">
+              <span class="hotlike-info-icon"><i class="fa-solid fa-shield-halved"></i></span>
+              <div><strong>Bảo mật &amp; Bảo hiểm</strong><p>Chỉ dùng mã mời sự kiện, tuyệt đối không yêu cầu tài khoản hay mật khẩu Garena.</p></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- ========================================== -->
     <!-- TAB 2: NÂNG CẤP LOCKET GOLD VĨNH VIỄN      -->
     <!-- ========================================== -->
-    {% if services_enabled.get('locket', True) %}
-<section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) %}active{% endif %}" id="panel-locket" data-brand-theme="locket" data-screen-label="Màn Hình Nâng Cấp Locket Gold" role="tabpanel" aria-labelledby="mainServiceNav">
+    {% if en_locket %}
+<section class="tab-content-panel {% if first_tab == 'locket' %}active{% endif %}" id="panel-locket" data-brand-theme="locket" data-screen-label="Màn Hình Nâng Cấp Locket Gold" role="tabpanel" aria-labelledby="tab-locket">
       <div class="hero-section hero-locket">
         <div class="hero-badge gold-badge"><i class="fa-solid fa-crown"></i> LOCKET GOLD UNLOCKER</div>
         <h2 class="hero-title">Nâng Cấp Locket Gold Vĩnh Viễn</h2>
@@ -515,8 +627,8 @@
     <!-- ========================================== -->
     <!-- TAB 3: DỊCH VỤ MẠNG XÃ HỘI (MXH VIP)       -->
     <!-- ========================================== -->
-    {% if services_enabled.get('mxh', True) %}
-<section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) %}active{% endif %}" id="panel-mxh" data-brand-theme="mxh" data-screen-label="Màn Hình Dịch Vụ Mạng Xã Hội" role="tabpanel" aria-labelledby="mainServiceNav">
+    {% if en_mxh %}
+<section class="tab-content-panel {% if first_tab == 'mxh' %}active{% endif %}" id="panel-mxh" data-brand-theme="mxh" data-screen-label="Màn Hình Dịch Vụ Mạng Xã Hội" role="tabpanel" aria-labelledby="tab-mxh">
       <div class="hero-section hero-mxh">
         <div class="hero-badge blue-badge"><i class="fa-solid fa-rocket"></i> DỊCH VỤ MẠNG XÃ HỘI 24/7</div>
         <h2 class="hero-title">Tăng Tương Tác TikTok • Facebook • Instagram</h2>
@@ -891,11 +1003,11 @@
     <!-- ========================================== -->
     <!-- TAB: CHỢ PREMIUM (YOUTUBE, SPOTIFY, NETFLIX)-->
     <!-- ========================================== -->
-        {% if services_enabled.get('premium', True) %}
+        {% if en_premium %}
     <!-- ========================================== -->
     <!-- TAB: CHỢ ỨNG DỤNG & TÀI KHOẢN PREMIUM       -->
     <!-- ========================================== -->
-    <section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}active{% endif %}" id="panel-premium" data-brand-theme="premium" data-screen-label="Màn Hình Chợ Dịch Vụ Premium" role="tabpanel" aria-labelledby="mainServiceNav">
+    <section class="tab-content-panel {% if first_tab == 'premium' %}active{% endif %}" id="panel-premium" data-brand-theme="premium" data-screen-label="Màn Hình Chợ Dịch Vụ Premium" role="tabpanel" aria-labelledby="tab-premium">
       <div class="hero-section hero-premium">
         <div class="hero-badge gold-badge"><i class="fa-solid fa-crown"></i> CHỢ ỨNG DỤNG BẢN QUYỀN 24/7</div>
         <h2 class="hero-title">Mua Bản Quyền YouTube • Spotify • Netflix • AI</h2>
@@ -1047,20 +1159,73 @@
     {% endif %}
 
     <!-- ========================================== -->
+    <!-- TAB: BẢNG XẾP HẠNG TOP ĐẠI GIA             -->
+    <!-- ========================================== -->
+    <section class="tab-content-panel" id="panel-top" data-brand-theme="top" data-screen-label="Bảng Xếp Hạng Top Đại Gia" role="tabpanel" aria-labelledby="tab-top">
+      <div class="hero-section hero-top">
+        <div class="hero-badge gold-badge"><i class="fa-solid fa-trophy"></i> VINH DANH ĐẠI GIA DTH PORTAL</div>
+        <h2 class="hero-title">Bảng Xếp Hạng Top Đại Gia</h2>
+        <p class="hero-desc">Vinh danh các khách hàng có tổng chi tiêu cao nhất từ đơn hàng thành công. Số điện thoại được ẩn bảo mật tuyệt đối tại máy chủ.</p>
+      </div>
+
+      <div class="lb-shell">
+        <div class="lb-period-tabs" role="tablist" aria-label="Chọn kỳ xếp hạng">
+          <button type="button" id="btnLbPeriodMonth" class="lb-period-btn active" data-period="month" onclick="switchLeaderboardPeriod('month')" role="tab" aria-selected="true">
+            <i class="fa-solid fa-fire"></i> <span>Đua Top Tháng Này</span>
+          </button>
+          <button type="button" id="btnLbPeriodAll" class="lb-period-btn" data-period="all_time" onclick="switchLeaderboardPeriod('all_time')" role="tab" aria-selected="false">
+            <i class="fa-solid fa-crown"></i> <span>Toàn Thời Gian</span>
+          </button>
+        </div>
+
+        <div id="lbPeriodMeta" class="lb-period-meta"></div>
+
+        <!-- Podium Top 1 - 2 - 3 -->
+        <div id="lbPodium" class="lb-podium-grid" aria-live="polite">
+          <div class="empty-state">
+            <i class="fa-solid fa-trophy text-gold"></i>
+            <p>Đang tải bảng xếp hạng Top Đại Gia...</p>
+          </div>
+        </div>
+
+        <!-- Rank 4 - 10 List -->
+        <div id="lbList" class="lb-list-card" style="display: none;"></div>
+
+        <!-- Personal Rank & VIP Progress Lookup -->
+        <div class="lb-personal-card">
+          <div class="lb-personal-header">
+            <div>
+              <h3><i class="fa-solid fa-medal text-gold"></i> Tra Cứu Hạng VIP &amp; Thứ Hạng Của Bạn</h3>
+              <p>Nhập số Zalo từng đặt hàng để xem tổng chi tiêu tích lũy, hạng VIP hiện tại và số tiền cần thêm để lên hạng tiếp theo.</p>
+            </div>
+          </div>
+          <div class="input-with-action lb-lookup-row">
+            <label for="lbLookupPhone" class="sr-only">Số Zalo tra cứu hạng VIP</label>
+            <input type="tel" id="lbLookupPhone" class="form-input" inputmode="tel" placeholder="Nhập số Zalo của bạn (VD: 0987xxxxxx)..." aria-label="Số Zalo tra cứu thứ hạng Top Đại Gia">
+            <button type="button" id="btnLbLookup" class="btn-primary-gradient" onclick="lookupMyLeaderboardRank()">
+              <i class="fa-solid fa-magnifying-glass"></i> <span>Xem Hạng</span>
+            </button>
+          </div>
+          <div id="lbPersonalResult" class="lb-personal-result" style="display: none;" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
     <!-- TAB 4: TRA CỨU ĐƠN HÀNG HỢP NHẤT            -->
     <!-- ========================================== -->
-    <section class="tab-content-panel {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) and not services_enabled.get('premium', True) %}active{% endif %}" id="panel-lookup" data-brand-theme="lookup" data-screen-label="Màn Hình Tra Cứu Đơn Hàng" role="tabpanel" aria-labelledby="mainServiceNav">
+    <section class="tab-content-panel {% if first_tab == 'lookup' %}active{% endif %}" id="panel-lookup" data-brand-theme="lookup" data-screen-label="Màn Hình Tra Cứu Đơn Hàng" role="tabpanel" aria-labelledby="tab-lookup">
       <div class="hero-section hero-lookup">
         <div class="hero-badge purple-badge"><i class="fa-solid fa-magnifying-glass"></i> TRA CỨU ĐƠN HÀNG</div>
         <h2 class="hero-title">Kiểm Tra Tiến Độ Đơn Hàng</h2>
-        <p class="hero-desc">Tra cứu tình trạng đơn hàng Chung Sức (CS), Locket Gold (LK), Mạng Xã Hội (TT) hoặc Chợ Premium (PR) dễ dàng bằng Mã Đơn hoặc Số Zalo.</p>
+        <p class="hero-desc">Tra cứu tình trạng đơn Tăng Hot (HL), Chung Sức (CS), Giỏ Hàng Gộp (CART), Locket Gold (LK), Mạng Xã Hội (TT) hoặc Chợ Premium (PR) bằng Mã Đơn hoặc Số Zalo.</p>
       </div>
 
       <div class="lookup-card-wrapper">
         <div class="lookup-search-box">
           <div class="input-with-action">
             <label for="lookupInput" class="sr-only">Mã đơn hàng hoặc Số Zalo</label>
-            <input type="text" id="lookupInput" class="form-input" placeholder="Nhập Mã đơn hàng (vd: HL12345, CS12345, LK98765), UID, mã mời, link hoặc Số Zalo..." aria-label="Mã đơn hàng, UID hoặc số điện thoại Zalo cần tra cứu">
+            <input type="text" id="lookupInput" class="form-input" placeholder="Nhập Mã đơn (VD: CART..., HL..., CS..., LK..., TT..., PR...), UID, mã mời hoặc Số Zalo..." aria-label="Mã đơn hàng, UID hoặc số điện thoại Zalo cần tra cứu">
             <button type="button" class="btn-primary-gradient" id="btnLookup">
               <i class="fa-solid fa-magnifying-glass"></i> Tra Cứu
             </button>
@@ -1567,39 +1732,50 @@
 
     <!-- Mobile Sticky Bottom Navigation -->
   <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Thanh điều hướng di động" role="tablist" data-screen-label="Thanh Điều Hướng Di Động">
-    {% if services_enabled.get('chungsuc', True) %}
-    <button type="button" class="mobile-bottom-nav-btn active" id="mobile-tab-chungsuc" data-tab="chungsuc" onclick="switchTab('chungsuc')" role="tab" aria-selected="true" aria-controls="panel-chungsuc" aria-label="Dịch vụ Tăng Hot Liên Quân">
+    {% if en_hotlike %}
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'hotlike' %}active{% endif %}" id="mobile-tab-hotlike" data-tab="hotlike" onclick="switchTab('hotlike')" role="tab" aria-selected="{% if first_tab == 'hotlike' %}true{% else %}false{% endif %}" aria-controls="panel-hotlike" aria-label="Dịch vụ Tăng Hot Liên Quân">
       <i class="fa-solid fa-fire-flame-curved"></i>
       <span>Tăng Hot</span>
     </button>
     {% endif %}
 
-    {% if services_enabled.get('locket', True) %}
-    <button type="button" class="mobile-bottom-nav-btn {% if not services_enabled.get('chungsuc', True) %}active{% endif %}" id="mobile-tab-locket" data-tab="locket" onclick="switchTab('locket')" role="tab" aria-selected="{% if not services_enabled.get('chungsuc', True) %}true{% else %}false{% endif %}" aria-controls="panel-locket" aria-label="Dịch vụ Nâng Cấp Locket Gold">
+    {% if en_chungsuc %}
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'chungsuc' %}active{% endif %}" id="mobile-tab-chungsuc" data-tab="chungsuc" onclick="switchTab('chungsuc')" role="tab" aria-selected="{% if first_tab == 'chungsuc' %}true{% else %}false{% endif %}" aria-controls="panel-chungsuc" aria-label="Dịch vụ Chung Sức Liên Quân">
+      <i class="fa-solid fa-people-group"></i>
+      <span>Chung Sức</span>
+    </button>
+    {% endif %}
+
+    {% if en_locket %}
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'locket' %}active{% endif %}" id="mobile-tab-locket" data-tab="locket" onclick="switchTab('locket')" role="tab" aria-selected="{% if first_tab == 'locket' %}true{% else %}false{% endif %}" aria-controls="panel-locket" aria-label="Dịch vụ Nâng Cấp Locket Gold">
       <i class="fa-solid fa-heart"></i>
       <span>Locket</span>
     </button>
     {% endif %}
 
-    {% if services_enabled.get('mxh', True) %}
-    <button type="button" class="mobile-bottom-nav-btn {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) %}active{% endif %}" id="mobile-tab-mxh" data-tab="mxh" onclick="switchTab('mxh')" role="tab" aria-selected="{% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) %}true{% else %}false{% endif %}" aria-controls="panel-mxh" aria-label="Dịch vụ Mạng Xã Hội">
+    {% if en_mxh %}
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'mxh' %}active{% endif %}" id="mobile-tab-mxh" data-tab="mxh" onclick="switchTab('mxh')" role="tab" aria-selected="{% if first_tab == 'mxh' %}true{% else %}false{% endif %}" aria-controls="panel-mxh" aria-label="Dịch vụ Mạng Xã Hội">
       <i class="fa-solid fa-chart-line"></i>
       <span>MXH</span>
     </button>
     {% endif %}
 
-    {% if services_enabled.get('premium', True) %}
-    <button type="button" class="mobile-bottom-nav-btn {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}active{% endif %}" id="mobile-tab-premium" data-tab="premium" onclick="switchTab('premium')" role="tab" aria-selected="{% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
+    {% if en_premium %}
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'premium' %}active{% endif %}" id="mobile-tab-premium" data-tab="premium" onclick="switchTab('premium')" role="tab" aria-selected="{% if first_tab == 'premium' %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
       <i class="fa-solid fa-crown"></i>
       <span>Premium</span>
     </button>
     {% endif %}
 
+    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-top" data-tab="top" onclick="switchTab('top')" role="tab" aria-selected="false" aria-controls="panel-top" aria-label="Bảng Xếp Hạng Top Đại Gia">
+      <i class="fa-solid fa-trophy text-gold"></i>
+      <span>Top VIP</span>
+    </button>
     <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-tools" data-tab="tools" onclick="switchTab('tools')" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
       <i class="fa-solid fa-wand-magic-sparkles text-pink"></i>
       <span>Tools</span>
     </button>
-    <button type="button" class="mobile-bottom-nav-btn {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) and not services_enabled.get('premium', True) %}active{% endif %}" id="mobile-tab-lookup" data-tab="lookup" onclick="switchTab('lookup')" role="tab" aria-selected="{% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'lookup' %}active{% endif %}" id="mobile-tab-lookup" data-tab="lookup" onclick="switchTab('lookup')" role="tab" aria-selected="{% if first_tab == 'lookup' %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
       <i class="fa-solid fa-magnifying-glass"></i>
       <span>Tra Cứu</span>
     </button>

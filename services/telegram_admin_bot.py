@@ -2356,8 +2356,13 @@ def _render_vouchers_screen(page: int = 1) -> tuple[str, dict]:
             lines.append(
                 f"{st_icon} <code>{_esc(code)}</code> | <b>{_esc(_fmt_vnd(rem))} / {_esc(_fmt_vnd(init_amt))}</b> [{_esc(st)}]{bound}"
             )
+            row_btns = [
+                {"text": f"🔍 {code}", "callback_data": _safe_cb("v:dt:", code)},
+                {"text": "➕ Cộng Thêm Tiền", "callback_data": _safe_cb("v:tp:", code)},
+            ]
             if st == "ACTIVE":
-                kb_rows.append([{"text": f"🚫 Thu Hồi {code}", "callback_data": _safe_cb("v:rv:", code)}])
+                row_btns.append({"text": "🚫 Thu Hồi", "callback_data": _safe_cb("v:rv:", code)})
+            kb_rows.append(row_btns)
 
     nav = []
     if pg > 1:
@@ -2368,6 +2373,160 @@ def _render_vouchers_screen(page: int = 1) -> tuple[str, dict]:
     kb_rows.append(nav)
     kb_rows.append([{"text": "🔄 Làm Mới", "callback_data": "m:vch"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}])
     return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _render_voucher_detail_screen(code: str, banner: str = "") -> tuple[str, dict]:
+    import models
+    clean_code = str(code or "").strip().upper()
+    v = models.get_refund_voucher_by_code(None, clean_code)
+    if not v:
+        return (
+            f"❌ Không tìm thấy mã voucher <code>{_esc(clean_code)}</code>.",
+            {"inline_keyboard": [[{"text": "🔙 DS Voucher", "callback_data": "m:vch"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]},
+        )
+
+    st = str(v.get("status") or "ACTIVE").upper()
+    rem = int(v.get("remaining_amount") if v.get("remaining_amount") is not None else (v.get("amount") or 0))
+    init_amt = int(v.get("initial_amount") if v.get("initial_amount") is not None else (v.get("amount") or rem))
+    used_amt = int(v.get("used_amount") if v.get("used_amount") is not None else max(0, init_amt - rem))
+    st_icon = "🟢" if st == "ACTIVE" else ("✅" if st == "USED" else "🚫")
+    bound = str(v.get("bound_target") or "").strip() or "Không ràng buộc"
+    origin_order = str(v.get("order_code") or v.get("order_id") or "").strip() or "Tạo thủ công"
+    note = str(v.get("note") or "").strip()
+    history = v.get("usage_history") if isinstance(v.get("usage_history"), list) else []
+
+    lines = []
+    if banner:
+        lines.append(banner)
+        lines.append("━━━━━━━━━━━━━━━━━━")
+    lines.extend([
+        f"🎟 <b>CHI TIẾT VOUCHER <code>{_esc(v.get('code') or clean_code)}</code></b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"• Trạng thái: {st_icon} <b>{_esc(st)}</b>",
+        f"• Số dư còn lại: <b>{_esc(_fmt_vnd(rem))} / {_esc(_fmt_vnd(init_amt))}</b>",
+        f"• Đã sử dụng: <b>{_esc(_fmt_vnd(used_amt))}</b>",
+        f"• Đơn gốc: <code>{_esc(origin_order)}</code>",
+        f"• Ràng buộc: <code>{_esc(bound)}</code>",
+    ])
+    if note:
+        lines.append(f"• Ghi chú: <i>{_esc(note[:220])}</i>")
+
+    if history:
+        lines.append("\n📜 <b>Lịch sử gần nhất:</b>")
+        for h in history[-6:]:
+            if not isinstance(h, dict):
+                continue
+            htype = str(h.get("type") or "").upper()
+            if htype == "TOPUP":
+                h_amt = int(h.get("amount") or 0)
+                h_note = str(h.get("note") or "").strip()
+                extra = f" — {_esc(h_note[:60])}" if h_note else ""
+                lines.append(f"  🟢 <b>+{_esc(_fmt_vnd(h_amt))}</b> nạp thêm{extra}")
+            else:
+                h_oid = str(h.get("order_id") or h.get("order_code") or "Đơn hàng").strip()
+                h_ded = int(h.get("deducted_amount") or h.get("deducted") or h.get("amount") or 0)
+                lines.append(f"  🔹 Trừ <code>#{_esc(h_oid)}</code> (-{_esc(_fmt_vnd(h_ded))})")
+
+    vcode = str(v.get("code") or clean_code)
+    kb_rows = [
+        [{"text": "➕ Cộng Thêm Tiền", "callback_data": _safe_cb("v:tp:", vcode)}],
+    ]
+    if st == "ACTIVE":
+        kb_rows.append([{"text": "🚫 Thu Hồi Mã", "callback_data": _safe_cb("v:rv:", vcode)}])
+    kb_rows.append([
+        {"text": "🔙 DS Voucher", "callback_data": "m:vch"},
+        {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+    ])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _render_voucher_topup_menu(code: str, banner: str = "") -> tuple[str, dict]:
+    import models
+    clean_code = str(code or "").strip().upper()
+    v = models.get_refund_voucher_by_code(None, clean_code)
+    if not v:
+        return (
+            f"❌ Không tìm thấy mã voucher <code>{_esc(clean_code)}</code>.",
+            {"inline_keyboard": [[{"text": "🔙 DS Voucher", "callback_data": "m:vch"}]]},
+        )
+    vcode = str(v.get("code") or clean_code)
+    st = str(v.get("status") or "ACTIVE").upper()
+    rem = int(v.get("remaining_amount") if v.get("remaining_amount") is not None else (v.get("amount") or 0))
+    init_amt = int(v.get("initial_amount") if v.get("initial_amount") is not None else (v.get("amount") or rem))
+
+    lines = []
+    if banner:
+        lines.append(banner)
+        lines.append("━━━━━━━━━━━━━━━━━━")
+    lines.extend([
+        f"➕ <b>CỘNG THÊM TIỀN CHO VOUCHER <code>{_esc(vcode)}</code></b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"• Số dư hiện tại: <b>{_esc(_fmt_vnd(rem))} / {_esc(_fmt_vnd(init_amt))}</b>",
+        f"• Trạng thái: <b>{_esc(st)}</b>",
+    ])
+    if st != "ACTIVE":
+        lines.append("⚡ <i>Cộng tiền thành công sẽ tự động kích hoạt lại mã về ACTIVE.</i>")
+    lines.append("\nChọn nhanh mệnh giá cộng thêm hoặc nhập số tiền tùy ý:")
+
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "➕ +10.000đ", "callback_data": _safe_cb("v:tpa:", f"{vcode}:10000")},
+                {"text": "➕ +20.000đ", "callback_data": _safe_cb("v:tpa:", f"{vcode}:20000")},
+            ],
+            [
+                {"text": "➕ +50.000đ", "callback_data": _safe_cb("v:tpa:", f"{vcode}:50000")},
+                {"text": "➕ +100.000đ", "callback_data": _safe_cb("v:tpa:", f"{vcode}:100000")},
+            ],
+            [
+                {"text": "✍️ Nhập Số Tiền Tùy Ý", "callback_data": _safe_cb("v:tpc:", vcode)},
+            ],
+            [
+                {"text": "🔍 Chi Tiết Mã", "callback_data": _safe_cb("v:dt:", vcode)},
+                {"text": "🔙 DS Voucher", "callback_data": "m:vch"},
+            ],
+        ]
+    }
+    return "\n".join(lines), kb
+
+
+def _action_topup_voucher(code: str, amount, note: str = "") -> tuple[bool, str]:
+    import models
+    clean_code = str(code or "").strip().upper()
+    try:
+        res = models.topup_refund_voucher(
+            None,
+            clean_code,
+            amount,
+            note=(str(note or "").strip() or "Cộng tiền từ Telegram Admin Console"),
+        )
+        if not isinstance(res, dict) or not res.get("ok"):
+            return False, str((res or {}).get("error") or "Không thể cộng tiền vào mã voucher.")
+        try:
+            import app as app_mod
+            inv = getattr(app_mod, "invalidate_runtime_caches", None)
+            if callable(inv):
+                inv()
+        except Exception:
+            pass
+
+        v = res.get("voucher") or {}
+        added = int(res.get("added_amount") or 0)
+        rem = int(v.get("remaining_amount", v.get("amount", 0)) or 0)
+        init_amt = int(v.get("initial_amount", rem) or rem)
+        reactivated_line = (
+            "\n⚡ <b>Đã tự động kích hoạt lại mã về ACTIVE!</b>"
+            if res.get("reactivated")
+            else ""
+        )
+        return True, (
+            f"✅ <b>ĐÃ CỘNG TIỀN VOUCHER <code>{_esc(v.get('code') or clean_code)}</code></b>\n"
+            f"• Cộng thêm: <b>+{_esc(_fmt_vnd(added))}</b>\n"
+            f"• Số dư mới: <b>{_esc(_fmt_vnd(rem))} / {_esc(_fmt_vnd(init_amt))}</b>"
+            f"{reactivated_line}"
+        )
+    except Exception as exc:
+        return False, f"Lỗi cộng tiền voucher: {exc}"
 
 
 def _render_voucher_new_menu() -> tuple[str, dict]:
@@ -3191,6 +3350,48 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
         )
         return {"ok": True}
 
+    if cb_data.startswith("v:dt:"):
+        code = cb_data.split(":", 2)[2].strip().upper()
+        tg_answer_callback(cb_id)
+        text, kb = _render_voucher_detail_screen(code)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("v:tp:"):
+        code = cb_data.split(":", 2)[2].strip().upper()
+        tg_answer_callback(cb_id)
+        text, kb = _render_voucher_topup_menu(code)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("v:tpa:"):
+        rest = cb_data.split(":", 2)[2].strip()
+        if ":" in rest:
+            code_part, amt_part = rest.rsplit(":", 1)
+        else:
+            code_part, amt_part = rest, ""
+        code = code_part.strip().upper()
+        ok, msg = _action_topup_voucher(code, amt_part.strip())
+        tg_answer_callback(cb_id, "✅ Đã cộng tiền voucher!" if ok else msg[:200], show_alert=not ok)
+        text, kb = _render_voucher_detail_screen(code, banner=msg)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": ok}
+
+    if cb_data.startswith("v:tpc:"):
+        code = cb_data.split(":", 2)[2].strip().upper()
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            f"VOUCHER_TOPUP:{code}",
+            f"➕ <b>CỘNG THÊM TIỀN CHO VOUCHER <code>{_esc(code)}</code></b>\n"
+            f"Reply theo cú pháp:\n"
+            f"<code>Số tiền | Ghi chú (tuỳ chọn)</code>\n"
+            f"<i>VD: 50000 | Bù lỗi đơn hàng</i>\n"
+            f"<i>(Số nguyên VNĐ tối thiểu 1.000đ)</i>",
+            placeholder="Số tiền | Ghi chú (tuỳ chọn)",
+        )
+        return {"ok": True}
+
     if cb_data.startswith("v:rv:"):
         code = cb_data.split(":", 2)[2].strip()
         import models
@@ -3452,6 +3653,23 @@ def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -
         resp_text, kb = _render_vouchers_screen(1)
         tg_send_message(chat_id, f"{msg}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
         return {"ok": ok}
+
+    if act == "VOUCHER_TOPUP":
+        code = action_parts[1].strip().upper() if len(action_parts) > 1 else ""
+        if not code:
+            tg_send_message(chat_id, "❌ Thiếu mã voucher cần cộng thêm tiền.")
+            return {"ok": False}
+        segs = [s.strip() for s in text.split("|", 1)]
+        raw_amt = segs[0] if segs else ""
+        note = segs[1] if len(segs) > 1 else ""
+        ok, msg = _action_topup_voucher(code, raw_amt, note=note)
+        if not ok:
+            resp_text, kb = _render_voucher_topup_menu(code, banner=f"❌ {_esc(msg)}")
+            tg_send_message(chat_id, resp_text, reply_markup=kb)
+            return {"ok": False}
+        resp_text, kb = _render_voucher_detail_screen(code, banner=msg)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True}
 
     if act == "POPUP":
         from config_manager import config_manager

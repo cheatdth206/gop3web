@@ -168,7 +168,7 @@
           <tr>
             <th class="col-nowrap" data-label="Mã Voucher">Mã Voucher</th>
             <th class="col-nowrap" data-label="Giá trị">Giá trị</th>
-            <th class="col-nowrap" data-label="Đơn gốc">Đơn gốc</th>
+            <th class="col-nowrap" data-label="Đơn gốc / Lịch sử">Đơn gốc / Lịch sử</th>
             <th data-label="Ràng buộc SĐT/UID">Ràng buộc SĐT/UID</th>
             <th class="col-nowrap" data-label="Trạng thái">Trạng thái</th>
             <th class="col-nowrap" data-label="Thời gian">Thời gian</th>
@@ -181,6 +181,90 @@
           </tr>
         </tbody>
       </table>
+    </div>
+  </div>
+
+  <!-- Modal Cộng Thêm Tiền Voucher -->
+  <div class="modal-backdrop" id="modalTopupVoucher" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalTopupVoucherTitle">
+    <div class="modal-card voucher-topup-modal-card">
+      <div class="modal-header">
+        <h3 id="modalTopupVoucherTitle">
+          <i class="fa-solid fa-circle-plus text-emerald"></i> Cộng Thêm Tiền Voucher
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal="modalTopupVoucher" aria-label="Đóng hộp thoại">&times;</button>
+      </div>
+
+      <form id="voucherTopupForm" class="admin-form" novalidate>
+        <input type="hidden" id="topupVoucherCodeInput" value="">
+        <div class="modal-body">
+          <div class="topup-voucher-summary">
+            <div class="topup-summary-row">
+              <span class="topup-summary-label">Mã Voucher</span>
+              <div class="topup-summary-code-wrap">
+                <code class="voucher-code-pill" id="topupVoucherCodeDisplay">—</code>
+                <span id="topupVoucherStatusBadge"></span>
+              </div>
+            </div>
+            <div class="topup-summary-row">
+              <span class="topup-summary-label">Số dư hiện tại (Còn lại / Tổng gốc)</span>
+              <strong class="font-mono text-gold" id="topupVoucherCurrentBalance">0đ / 0đ</strong>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 14px;">
+            <div class="flex-between">
+              <label for="topupVoucherAmount">Số tiền cộng thêm (VNĐ) <span class="text-danger">*</span></label>
+              <small class="text-emerald font-mono" id="topupAmountLiveHint"></small>
+            </div>
+            <input
+              type="number"
+              id="topupVoucherAmount"
+              class="admin-input font-mono"
+              min="1000"
+              step="1000"
+              inputmode="numeric"
+              placeholder="Nhập số tiền cộng thêm (VD: 50000)"
+              required
+            >
+            <div class="voucher-preset-strip" aria-label="Chọn nhanh số tiền cộng thêm">
+              <button type="button" class="btn-voucher-chip btn-topup-preset" data-amount="10000">+10.000đ</button>
+              <button type="button" class="btn-voucher-chip btn-topup-preset" data-amount="20000">+20.000đ</button>
+              <button type="button" class="btn-voucher-chip btn-topup-preset" data-amount="50000">+50.000đ</button>
+              <button type="button" class="btn-voucher-chip btn-topup-preset" data-amount="100000">+100.000đ</button>
+              <button type="button" class="btn-voucher-chip btn-topup-preset" data-amount="200000">+200.000đ</button>
+            </div>
+          </div>
+
+          <div class="topup-preview-box" id="topupVoucherPreviewBox" aria-live="polite">
+            <div class="topup-preview-row">
+              <span>Số dư mới sau khi cộng:</span>
+              <strong class="font-mono topup-preview-value" id="topupVoucherNewBalance">0đ / 0đ</strong>
+            </div>
+            <div class="topup-reactivate-notice" id="topupReactivateBadge" hidden>
+              <i class="fa-solid fa-bolt"></i>
+              <span>Mã sẽ tự động kích hoạt lại sang Khả dụng</span>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 14px;">
+            <label for="topupVoucherNote">Ghi chú lý do cộng thêm (tùy chọn)</label>
+            <input
+              type="text"
+              id="topupVoucherNote"
+              class="admin-input"
+              maxlength="255"
+              placeholder="VD: Bù lỗi đơn hàng, hoàn thêm chênh lệch chuyển khoản..."
+            >
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-admin-secondary" data-close-modal="modalTopupVoucher">Hủy</button>
+          <button type="submit" id="btnConfirmTopupVoucher" class="btn-admin-primary">
+            <i class="fa-solid fa-circle-plus"></i> Cộng Tiền Ngay
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 </section>

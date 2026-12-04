@@ -1241,6 +1241,54 @@ def admin_margin_guard_run():
     })
 
 
+def _invalidate_runtime_caches_safe():
+    """Best-effort RAM cache invalidation so customers & workers see updated voucher balances immediately."""
+    try:
+        import app as app_mod
+        inv = getattr(app_mod, "invalidate_runtime_caches", None)
+        if callable(inv):
+            inv()
+    except Exception:
+        pass
+
+
+def _parse_strict_admin_int(raw_amount, min_val: int = 1):
+    """Strictly parse positive integer VNĐ amount, rejecting bool/NaN/inf/decimals/negatives/non-numeric strings."""
+    if isinstance(raw_amount, bool) or raw_amount is None:
+        return False, 0, "Số tiền voucher không hợp lệ."
+    if isinstance(raw_amount, float):
+        if not math.isfinite(raw_amount) or not raw_amount.is_integer():
+            return False, 0, "Số tiền voucher phải là số nguyên VNĐ."
+        val = int(raw_amount)
+    elif isinstance(raw_amount, int):
+        val = int(raw_amount)
+    elif isinstance(raw_amount, str):
+        s = raw_amount.strip()
+        if not s or not s.lstrip("+").isdigit() or s.startswith("-"):
+            return False, 0, "Số tiền voucher phải là số nguyên dương."
+        val = int(s)
+    else:
+        return False, 0, "Số tiền voucher không hợp lệ."
+
+    if val <= 0:
+        return False, 0, "Số tiền voucher phải lớn hơn 0."
+    if val < min_val:
+        return False, 0, f"Số tiền cộng thêm tối thiểu là {format_currency_vnd(min_val)}."
+    return True, val, ""
+
+
+def _build_topup_success_msg(code: str, added: int, voucher: dict, reactivated: bool) -> str:
+    rem_amt = int((voucher or {}).get("remaining_amount", (voucher or {}).get("amount", 0)) or 0)
+    init_amt = int((voucher or {}).get("initial_amount", rem_amt) or rem_amt)
+    base = (
+        f"Đã cộng thêm +{format_currency_vnd(added)} vào mã {code} "
+        f"(Số dư mới: {format_currency_vnd(rem_amt)} / {format_currency_vnd(init_amt)})."
+    )
+    if reactivated:
+        base += " Mã đã tự động kích hoạt lại sang Khả dụng!"
+    return base
+
+
 @admin_bp.route("/api/admin/refund-vouchers", methods=["GET"])
 @admin_required
 def admin_list_refund_vouchers():
@@ -1256,24 +1304,46 @@ def admin_list_refund_vouchers():
 @admin_required
 def admin_create_refund_voucher():
     data = request.get_json(silent=True) or {}
-    raw_amount = data.get("amount")
-    if isinstance(raw_amount, bool):
-        return jsonify({"ok": False, "success": False, "error": "Số tiền voucher không hợp lệ."}), 400
-    try:
-        if isinstance(raw_amount, float) and not raw_amount.is_integer():
-            raise ValueError("not int")
-        if isinstance(raw_amount, str) and "." in raw_amount:
-            raise ValueError("not int")
-        amount = int(raw_amount)
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "success": False, "error": "Số tiền voucher phải là số nguyên dương."}), 400
-    if amount <= 0:
-        return jsonify({"ok": False, "success": False, "error": "Số tiền voucher phải lớn hơn 0."}), 400
+    ok_amt, amount, amt_err = _parse_strict_admin_int(data.get("amount"), min_val=1)
+    if not ok_amt:
+        return jsonify({"ok": False, "success": False, "error": amt_err, "msg": amt_err}), 400
 
-    code = str(data.get("code") or "").strip() or None
-    order_code = str(data.get("order_code") or "").strip() or None
+    code = str(data.get("code") or "").strip().upper() or None
+    order_code = str(data.get("order_code") or data.get("order_id") or "").strip() or None
     bound_target = str(data.get("bound_target") or "").strip() or None
     note = str(data.get("note") or "").strip() or None
+    topup_if_exists = bool(data.get("topup_if_exists"))
+
+    if code and topup_if_exists:
+        existing = models.get_refund_voucher_by_code(None, code)
+        if existing:
+            if amount < 1000:
+                err_min = "Số tiền cộng thêm vào mã đã tồn tại tối thiểu là 1.000đ."
+                return jsonify({"ok": False, "success": False, "error": err_min, "msg": err_min}), 400
+            tp_res = models.topup_refund_voucher(None, code, amount, note=note)
+            if not tp_res.get("ok"):
+                err_msg = str(tp_res.get("error") or "Không thể cộng tiền vào mã voucher.")
+                return jsonify({"ok": False, "success": False, "error": err_msg, "msg": err_msg}), int(tp_res.get("status_code") or 400)
+            _invalidate_runtime_caches_safe()
+            voucher = tp_res.get("voucher") or {}
+            stats = (models.list_refund_vouchers(None, status="ALL") or {}).get("stats")
+            msg = _build_topup_success_msg(
+                str(voucher.get("code") or code),
+                amount,
+                voucher,
+                bool(tp_res.get("reactivated")),
+            )
+            return jsonify({
+                "ok": True,
+                "success": True,
+                "topped_up": True,
+                "added_amount": amount,
+                "reactivated": bool(tp_res.get("reactivated")),
+                "code": voucher.get("code") or code,
+                "voucher": _json_safe(voucher),
+                "stats": _json_safe(stats),
+                "msg": msg,
+            }), 200
 
     try:
         res = models.create_refund_voucher_manual(
@@ -1296,28 +1366,86 @@ def admin_create_refund_voucher():
             or "tồn tại" in low
             or "conflict" in low
         ):
-            return jsonify({"ok": False, "success": False, "error": msg}), 409
+            existing_v = models.get_refund_voucher_by_code(None, code) if code else None
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "duplicate": True,
+                "existing_voucher": _json_safe(existing_v) if existing_v else None,
+                "error": msg,
+                "msg": msg,
+            }), 409
         if getattr(exc, "status_code", None) == 400 or "invalid" in low or "không hợp lệ" in low:
-            return jsonify({"ok": False, "success": False, "error": msg}), 400
-        return jsonify({"ok": False, "success": False, "error": msg}), 500
+            return jsonify({"ok": False, "success": False, "error": msg, "msg": msg}), 400
+        return jsonify({"ok": False, "success": False, "error": msg, "msg": msg}), 500
 
     if isinstance(res, dict) and (res.get("ok") is False or res.get("error")):
         err_msg = str(res.get("error") or "Không thể tạo voucher hoàn tiền.")
         low = err_msg.lower()
         sc = res.get("status_code")
+        is_dup = bool(res.get("duplicate") or res.get("conflict") or "trùng" in low or "tồn tại" in low or "duplicate" in low or "exists" in low)
         if not isinstance(sc, int):
-            if res.get("duplicate") or res.get("conflict") or "trùng" in low or "tồn tại" in low or "duplicate" in low or "exists" in low:
-                sc = 409
-            else:
-                sc = 400
-        return jsonify({"ok": False, "success": False, "error": err_msg}), sc
+            sc = 409 if is_dup else 400
+        existing_v = models.get_refund_voucher_by_code(None, code) if (is_dup and code) else None
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "duplicate": is_dup,
+            "existing_voucher": _json_safe(existing_v) if existing_v else None,
+            "error": err_msg,
+            "msg": err_msg,
+        }), sc
 
+    _invalidate_runtime_caches_safe()
     voucher = res.get("voucher") if isinstance(res, dict) and isinstance(res.get("voucher"), dict) else res
     return jsonify({
         "ok": True,
         "success": True,
         "voucher": _json_safe(voucher),
     }), 201
+
+
+@admin_bp.route("/api/admin/refund-vouchers/<code>/topup", methods=["POST"])
+@admin_required
+def admin_topup_refund_voucher(code):
+    clean_code = str(code or "").strip().upper()
+    if not clean_code:
+        return jsonify({"ok": False, "success": False, "error": "Thiếu mã voucher.", "msg": "Thiếu mã voucher."}), 400
+
+    data = request.get_json(silent=True) or {}
+    ok_amt, added, amt_err = _parse_strict_admin_int(data.get("amount"), min_val=1000)
+    if not ok_amt:
+        return jsonify({"ok": False, "success": False, "error": amt_err, "msg": amt_err}), 400
+
+    note = str(data.get("note") or "").strip()[:255] or None
+    res = models.topup_refund_voucher(None, clean_code, added, note=note)
+    if not isinstance(res, dict) or not res.get("ok"):
+        err_msg = str((res or {}).get("error") or "Không thể cộng tiền vào voucher.")
+        sc = int((res or {}).get("status_code") or 400)
+        return jsonify({"ok": False, "success": False, "error": err_msg, "msg": err_msg}), sc
+
+    _invalidate_runtime_caches_safe()
+    voucher = res.get("voucher") or {}
+    stats = (models.list_refund_vouchers(None, status="ALL") or {}).get("stats")
+    msg = _build_topup_success_msg(
+        str(voucher.get("code") or clean_code),
+        added,
+        voucher,
+        bool(res.get("reactivated")),
+    )
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "code": voucher.get("code") or clean_code,
+        "added_amount": added,
+        "previous_remaining": res.get("previous_remaining"),
+        "previous_initial": res.get("previous_initial"),
+        "previous_status": res.get("previous_status"),
+        "reactivated": bool(res.get("reactivated")),
+        "voucher": _json_safe(voucher),
+        "stats": _json_safe(stats),
+        "msg": msg,
+    }), 200
 
 
 @admin_bp.route("/api/admin/refund-vouchers/<code>/revoke", methods=["POST"])
@@ -1341,6 +1469,8 @@ def admin_revoke_refund_voucher(code):
                 status_code = 409
             else:
                 status_code = 400
+    if status_code == 200:
+        _invalidate_runtime_caches_safe()
     payload = {
         "ok": bool(res.get("ok", status_code == 200)),
         "success": bool(res.get("success", res.get("ok", status_code == 200))),

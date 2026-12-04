@@ -8,6 +8,15 @@
   if (!C) return;
 
   let gSearchTimer = null;
+  let gVouchersByCode = new Map();
+  let gActiveTopupVoucher = null;
+
+  function parseStrictPositiveInt(rawVal) {
+    const rawStr = String(rawVal ?? "").trim();
+    if (!rawStr || !/^\d+$/.test(rawStr)) return NaN;
+    const parsed = Number.parseInt(rawStr, 10);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : NaN;
+  }
 
   function setText(id, val) {
     const el = document.getElementById(id);
@@ -110,8 +119,22 @@
 
         const historyItemsHtml = history
           .map((h) => {
-            const hOrder = String(h?.order_id || h?.order_code || h?.batch_code || "").trim();
-            const hDed = Math.max(0, Math.round(Number(h?.deducted ?? h?.discount ?? h?.amount ?? 0)));
+            if (!h || typeof h !== "object") return "";
+            const hType = String(h.type || "").trim().toUpperCase();
+            if (hType === "TOPUP") {
+              const hAdded = Math.max(0, Math.round(Number(h.amount ?? 0)));
+              if (hAdded <= 0) return "";
+              const hNote = String(h.note || "").trim();
+              const noteHtml = hNote
+                ? ` <span class="voucher-topup-note" title="${C.escapeHtml(hNote)}">(${C.escapeHtml(hNote)})</span>`
+                : "";
+              return `<div class="voucher-usage-item is-topup"><i class="fa-solid fa-circle-plus"></i> <strong>+${C.escapeHtml(C.formatVND(hAdded))}</strong> nạp thêm${noteHtml}</div>`;
+            }
+            const hOrder = String(h.order_id || h.order_code || h.batch_code || "").trim();
+            const hDed = Math.max(
+              0,
+              Math.round(Number(h.deducted_amount ?? h.deducted ?? h.discount ?? h.amount ?? 0))
+            );
             if (!hOrder && hDed <= 0) return "";
             const orderLabel = hOrder ? `#${C.escapeHtml(hOrder)}` : "Đơn hàng";
             const dedLabel = hDed > 0 ? ` (-${C.escapeHtml(C.formatVND(hDed))})` : "";
@@ -171,16 +194,21 @@
               <div class="voucher-mini-bar"><div class="voucher-mini-fill ${barClass}" style="width: ${pct}%;"></div></div>
               <div class="voucher-used-caption">Đã dùng: ${C.escapeHtml(usedFormatted)}</div>
             </td>
-            <td data-label="Đơn Nguồn">${orderCell}</td>
+            <td data-label="Đơn gốc / Lịch sử">${orderCell}</td>
             <td data-label="Ràng Buộc / Ghi Chú">${boundCell}</td>
             <td data-label="Trạng Thái">${statusBadgeHtml}</td>
             <td data-label="Thời Gian">${timeCell}</td>
-            <td data-label="Thao Tác">
-              ${
-                st === "ACTIVE"
-                  ? `<button type="button" class="btn-sm btn-delete" data-action="revoke-voucher" data-code="${C.escapeHtml(code)}"><i class="fa-solid fa-ban"></i> Thu hồi</button>`
-                  : '<span class="text-dim">—</span>'
-              }
+            <td data-label="Hành động" class="action-buttons-cell">
+              <div class="voucher-action-group">
+                <button type="button" class="btn-sm btn-accept" data-action="topup-voucher" data-code="${C.escapeHtml(code)}" title="Cộng thêm tiền vào mã ${C.escapeHtml(code)}">
+                  <i class="fa-solid fa-circle-plus"></i> + Cộng tiền
+                </button>
+                ${
+                  st === "ACTIVE"
+                    ? `<button type="button" class="btn-sm btn-delete" data-action="revoke-voucher" data-code="${C.escapeHtml(code)}" title="Thu hồi mã ${C.escapeHtml(code)}"><i class="fa-solid fa-ban"></i> Thu hồi</button>`
+                    : ""
+                }
+              </div>
             </td>
           </tr>
         `;
@@ -219,6 +247,12 @@
         ? data.data
         : [];
 
+      gVouchersByCode = new Map();
+      rawItems.forEach((v) => {
+        const key = String(v?.code || "").trim().toUpperCase();
+        if (key) gVouchersByCode.set(key, v);
+      });
+
       const statsObj = data.stats || data.summary || null;
       if (statsObj || (statusVal === "ALL" && !queryVal)) {
         renderSummary(rawItems, statsObj);
@@ -234,7 +268,7 @@
         if (!qLow) return true;
         const histCodes = Array.isArray(item.usage_history)
           ? item.usage_history
-              .map((h) => [h?.order_id, h?.order_code, h?.batch_code].filter(Boolean).join(" "))
+              .map((h) => [h?.order_id, h?.order_code, h?.batch_code, h?.note, h?.type].filter(Boolean).join(" "))
               .join(" ")
           : "";
         const hay = [
@@ -273,14 +307,14 @@
       return;
     }
 
-    const amountVal = Number(document.getElementById("voucherAmount")?.value || 0);
+    const amountVal = parseStrictPositiveInt(document.getElementById("voucherAmount")?.value);
     const codeVal = (document.getElementById("voucherCode")?.value || "").trim().toUpperCase();
     const orderCodeVal = (document.getElementById("voucherOrderCode")?.value || "").trim().replace(/^#+/, "").toUpperCase();
     const boundTargetVal = (document.getElementById("voucherBoundTarget")?.value || "").trim();
     const noteVal = (document.getElementById("voucherNote")?.value || "").trim();
 
-    if (!Number.isFinite(amountVal) || amountVal < 1000) {
-      C.showToast("Số tiền hoàn phải từ 1.000đ trở lên.", "error");
+    if (!Number.isInteger(amountVal) || amountVal < 1000) {
+      C.showToast("Số tiền hoàn phải là số nguyên từ 1.000đ trở lên.", "error");
       return;
     }
 
@@ -291,17 +325,19 @@
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tạo...';
     }
 
+    const payload = {
+      amount: amountVal,
+      code: codeVal,
+      order_id: orderCodeVal,
+      order_code: orderCodeVal,
+      bound_target: boundTargetVal,
+      note: noteVal,
+    };
+
     try {
       const data = await C.adminFetch("/api/admin/refund-vouchers", {
         method: "POST",
-        body: JSON.stringify({
-          amount: Math.round(amountVal),
-          code: codeVal,
-          order_id: orderCodeVal,
-          order_code: orderCodeVal,
-          bound_target: boundTargetVal,
-          note: noteVal,
-        }),
+        body: JSON.stringify(payload),
       });
       if (form) form.reset();
       updateAmountHint();
@@ -316,7 +352,161 @@
       }
       await loadVouchers();
     } catch (err) {
+      if (!err.isAuthRedirect && err.status === 409 && codeVal && err.data?.duplicate) {
+        const ex = err.data?.existing_voucher || null;
+        const exRem = ex ? C.formatVND(ex.remaining_amount ?? ex.amount ?? 0) : "";
+        const promptMsg = exRem
+          ? `Mã ${codeVal} đã tồn tại (số dư hiện tại: ${exRem}).\nBạn có muốn cộng dồn +${C.formatVND(amountVal)} thẳng vào mã ${codeVal} không?`
+          : `Mã ${codeVal} đã tồn tại.\nBạn có muốn cộng dồn +${C.formatVND(amountVal)} thẳng vào mã ${codeVal} không?`;
+        if (confirm(promptMsg)) {
+          try {
+            const topupData = await C.adminFetch("/api/admin/refund-vouchers", {
+              method: "POST",
+              body: JSON.stringify({ ...payload, topup_if_exists: true }),
+            });
+            if (form) form.reset();
+            updateAmountHint();
+            if (topupData.stats) renderSummary(null, topupData.stats);
+            C.showToast(topupData.msg || `Đã cộng dồn +${C.formatVND(amountVal)} vào mã ${codeVal}!`, "success");
+            await loadVouchers();
+            return;
+          } catch (topupErr) {
+            if (!topupErr.isAuthRedirect) {
+              C.showToast(topupErr.message || "Không thể cộng dồn vào mã voucher.", "error");
+            }
+            return;
+          }
+        }
+      }
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tạo mã hoàn tiền.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  function getTopupStatusBadgeHtml(st, remAmt) {
+    if (st === "REVOKED") {
+      return '<span class="voucher-status-pill is-revoked">Đã thu hồi</span>';
+    }
+    if (st === "USED" || remAmt <= 0) {
+      return '<span class="voucher-status-pill is-used">Đã dùng hết (0đ)</span>';
+    }
+    return '<span class="voucher-status-pill is-full">Đang khả dụng</span>';
+  }
+
+  function updateTopupPreview() {
+    if (!gActiveTopupVoucher) return;
+    const amtInp = document.getElementById("topupVoucherAmount");
+    const hintEl = document.getElementById("topupAmountLiveHint");
+    const newBalEl = document.getElementById("topupVoucherNewBalance");
+    const previewBox = document.getElementById("topupVoucherPreviewBox");
+
+    const curRem = Math.max(0, Math.round(Number(gActiveTopupVoucher.remaining_amount ?? gActiveTopupVoucher.amount ?? 0)));
+    const curInit = Math.max(curRem, Math.round(Number(gActiveTopupVoucher.initial_amount ?? gActiveTopupVoucher.amount ?? curRem)));
+
+    const added = parseStrictPositiveInt(amtInp?.value);
+    const isValidAdd = Number.isInteger(added) && added >= 1000;
+
+    if (hintEl) {
+      hintEl.textContent = isValidAdd ? `+${C.formatVND(added)}` : "";
+    }
+
+    document.querySelectorAll("#modalTopupVoucher .btn-topup-preset").forEach((chip) => {
+      chip.classList.toggle("is-selected", isValidAdd && Number(chip.dataset.amount) === added);
+    });
+
+    const nextRem = isValidAdd ? curRem + added : curRem;
+    const nextInit = isValidAdd ? curInit + added : curInit;
+    if (newBalEl) {
+      newBalEl.textContent = `${C.formatVND(nextRem)} / ${C.formatVND(nextInit)}`;
+    }
+    if (previewBox) {
+      previewBox.classList.toggle("has-valid-topup", isValidAdd);
+    }
+  }
+
+  function openTopupModal(code) {
+    const cleanCode = String(code || "").trim().toUpperCase();
+    const v = gVouchersByCode.get(cleanCode);
+    if (!v) {
+      C.showToast(`Không tìm thấy thông tin mã voucher ${cleanCode}.`, "error");
+      return;
+    }
+    gActiveTopupVoucher = v;
+
+    const st = String(v.status || "ACTIVE").toUpperCase();
+    const curRem = Math.max(0, Math.round(Number(v.remaining_amount ?? v.amount ?? 0)));
+    const curInit = Math.max(curRem, Math.round(Number(v.initial_amount ?? v.amount ?? curRem)));
+
+    const codeInp = document.getElementById("topupVoucherCodeInput");
+    const amtInp = document.getElementById("topupVoucherAmount");
+    const noteInp = document.getElementById("topupVoucherNote");
+    const statusBadge = document.getElementById("topupVoucherStatusBadge");
+    const reactivateBadge = document.getElementById("topupReactivateBadge");
+
+    if (codeInp) codeInp.value = v.code || cleanCode;
+    setText("topupVoucherCodeDisplay", v.code || cleanCode);
+    setText("topupVoucherCurrentBalance", `${C.formatVND(curRem)} / ${C.formatVND(curInit)}`);
+    if (statusBadge) statusBadge.innerHTML = getTopupStatusBadgeHtml(st, curRem);
+    if (reactivateBadge) {
+      reactivateBadge.hidden = !(st === "USED" || st === "REVOKED" || curRem <= 0);
+    }
+    if (amtInp) amtInp.value = "";
+    if (noteInp) noteInp.value = "";
+
+    updateTopupPreview();
+    C.openModal("modalTopupVoucher");
+    setTimeout(() => amtInp?.focus(), 40);
+  }
+
+  async function submitTopupVoucher() {
+    const code = String(document.getElementById("topupVoucherCodeInput")?.value || "").trim().toUpperCase();
+    const amtInp = document.getElementById("topupVoucherAmount");
+    const noteInp = document.getElementById("topupVoucherNote");
+    const btn = document.getElementById("btnConfirmTopupVoucher");
+
+    if (!code) {
+      C.showToast("Thiếu mã voucher cần cộng tiền.", "error");
+      return;
+    }
+
+    const amountVal = parseStrictPositiveInt(amtInp?.value);
+    if (!Number.isInteger(amountVal) || amountVal < 1000) {
+      C.showToast("Số tiền cộng thêm phải là số nguyên từ 1.000đ trở lên.", "error");
+      amtInp?.focus();
+      amtInp?.select();
+      return;
+    }
+
+    const noteVal = String(noteInp?.value || "").trim();
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang cộng tiền...';
+    }
+
+    try {
+      const data = await C.adminFetch(`/api/admin/refund-vouchers/${encodeURIComponent(code)}/topup`, {
+        method: "POST",
+        body: JSON.stringify({
+          amount: amountVal,
+          note: noteVal,
+        }),
+      });
+      C.closeModal("modalTopupVoucher");
+      gActiveTopupVoucher = null;
+      if (data.stats) {
+        renderSummary(null, data.stats);
+      }
+      C.showToast(data.msg || `Đã cộng thêm +${C.formatVND(amountVal)} vào mã ${code}!`, "success");
+      await loadVouchers();
+    } catch (err) {
+      if (!err.isAuthRedirect) {
+        C.showToast(err.message || `Không thể cộng tiền vào mã ${code}.`, "error");
+      }
     } finally {
       if (btn && btn.isConnected) {
         btn.disabled = false;
@@ -424,6 +614,24 @@
     document.getElementById("btnClearVoucherFilter")?.addEventListener("click", clearFilters);
     document.getElementById("btnReloadVouchers")?.addEventListener("click", loadVouchers);
 
+    document.getElementById("topupVoucherAmount")?.addEventListener("input", updateTopupPreview);
+
+    document.querySelectorAll("#modalTopupVoucher .btn-topup-preset").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const amtInp = document.getElementById("topupVoucherAmount");
+        if (amtInp && chip.dataset.amount) {
+          amtInp.value = chip.dataset.amount;
+          updateTopupPreview();
+          amtInp.focus();
+        }
+      });
+    });
+
+    document.getElementById("voucherTopupForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitTopupVoucher();
+    });
+
     document.getElementById("vouchersTableBody")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn || btn.disabled) return;
@@ -438,6 +646,8 @@
         const balText = init && init !== rem ? `${rem} / ${init}` : rem;
         const msg = `Mã hoàn tiền DTH của bạn là: ${code} (Số dư khả dụng: ${balText}). Bạn nhập mã này vào ô "Mã giảm giá / Voucher hoàn tiền" khi tạo đơn để được trừ tiền trực tiếp — mã có thể dùng nhiều lần cho đến khi hết số dư nhé!`;
         C.copyText(msg, `Đã sao chép mẫu tin nhắn gửi khách (${code})!`);
+      } else if (action === "topup-voucher") {
+        openTopupModal(code);
       } else if (action === "revoke-voucher") {
         revokeVoucher(code, btn);
       }

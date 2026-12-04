@@ -2502,6 +2502,118 @@ textarea.admin-input {
   background: var(--admin-surface-elevated);
   border: 1px solid var(--admin-card-border);
   width: fit-content;
+  flex-wrap: wrap;
+}
+
+.voucher-usage-item.is-topup {
+  color: var(--status-completed);
+  background: var(--status-completed-bg);
+  border-color: var(--status-completed-border);
+}
+
+.voucher-topup-note {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  opacity: 0.9;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voucher-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Top-up Voucher Modal (Light & Dark Mode Sync) */
+.voucher-topup-modal-card {
+  width: min(500px, calc(100vw - 24px));
+}
+
+.topup-voucher-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--admin-surface-elevated);
+  border: 1px solid var(--admin-card-border);
+}
+
+.topup-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.topup-summary-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--admin-muted);
+}
+
+.topup-summary-code-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.topup-preview-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--admin-surface-elevated);
+  border: 1px dashed var(--admin-card-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.topup-preview-box.has-valid-topup {
+  background: var(--status-completed-bg);
+  border-style: solid;
+  border-color: var(--status-completed-border);
+}
+
+.topup-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--admin-text);
+}
+
+.topup-preview-value {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--status-completed);
+}
+
+.topup-reactivate-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--status-pending-bg);
+  border: 1px solid var(--status-pending-border);
+  color: var(--status-pending);
+}
+
+.topup-reactivate-notice[hidden] {
+  display: none !important;
 }
 
 .voucher-status-pill {

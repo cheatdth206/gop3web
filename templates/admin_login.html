@@ -21,6 +21,50 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+  <style>
+    body.admin-login-page {
+      background-image:
+        radial-gradient(circle at 20% 20%, rgba(37, 99, 235, 0.14), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(6, 182, 212, 0.12), transparent 45%);
+    }
+    .login-card {
+      position: relative;
+      overflow: hidden;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-radius: 22px;
+      box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.25);
+    }
+    .login-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: linear-gradient(90deg, #2563eb, #06b6d4, #10b981);
+    }
+    .login-brand-badge {
+      box-shadow: 0 10px 26px -6px rgba(37, 99, 235, 0.5);
+    }
+    .login-security-note {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--admin-muted, #64748b);
+    }
+    @keyframes shakeX {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .login-card.is-shake {
+      animation: shakeX 0.36s ease;
+    }
+  </style>
 </head>
 <body class="admin-login-page">
   <header class="login-topbar">
@@ -33,7 +77,7 @@
     </button>
   </header>
 
-  <main class="login-card">
+  <main class="login-card" id="loginCard">
     <div class="login-brand-badge" aria-hidden="true">
       <i class="fa-solid fa-bolt-lightning"></i>
     </div>
@@ -61,11 +105,17 @@
         <span>Đăng Nhập Hệ Thống</span>
       </button>
     </form>
+
+    <div class="login-security-note">
+      <i class="fa-solid fa-shield-halved text-emerald"></i>
+      <span>Phiên quản trị bảo mật • Tự động hết hạn sau 8 giờ</span>
+    </div>
   </main>
 
   <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
   <script>
     (function () {
+      const card = document.getElementById("loginCard");
       const pwInput = document.getElementById("adminPassword");
       const toggleBtn = document.getElementById("btnToggleLoginPw");
       const capsWarning = document.getElementById("capsWarning");
@@ -95,6 +145,7 @@
         button.disabled = true;
         button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang xác thực...</span>';
         error.textContent = "";
+        card?.classList.remove("is-shake");
         try {
           const response = await fetch("/api/admin/login", {
             method: "POST",
@@ -106,6 +157,7 @@
           window.location.replace("/admin");
         } catch (err) {
           error.textContent = err.message || "Không thể kết nối máy chủ.";
+          card?.classList.add("is-shake");
           button.disabled = false;
           button.innerHTML = origHtml;
           pwInput.focus();

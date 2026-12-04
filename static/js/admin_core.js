@@ -9,6 +9,8 @@
   const IN_FLIGHT_DELETES = new Set();
   const selectedOrders = new Set();
   const AUTO_REFRESH_KEY = "dth_admin_autorefresh";
+  const SIDEBAR_COLLAPSE_KEY = "dth_admin_sidebar_collapsed";
+  const ALERT_SOUND_KEY = "dth_admin_alert_sound";
 
   let ordersReloadCallback = null;
   let isBulkActionRunning = false;
@@ -18,6 +20,7 @@
   let gLastCheckedIndex = -1;
   let gAutoRefreshTimer = null;
   let gCmdSelectedIndex = 0;
+  let gLastPendingCount = null;
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -61,6 +64,37 @@
       });
     }
     return raw;
+  }
+
+  function playNotifyBeep() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const playTone = (freq, start, dur) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
+        gain.gain.setValueAtTime(0.001, ctx.currentTime + start);
+        gain.gain.linearRampToValueAtTime(0.16, ctx.currentTime + start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + start);
+        osc.stop(ctx.currentTime + start + dur);
+      };
+      playTone(659.25, 0, 0.2);
+      playTone(987.77, 0.1, 0.35);
+    } catch (_) {}
+  }
+
+  function isAlertSoundEnabled() {
+    try {
+      return localStorage.getItem(ALERT_SOUND_KEY) === "1";
+    } catch (_) {
+      return false;
+    }
   }
 
   function ensureToastContainer() {
@@ -303,6 +337,129 @@
     openModal(modal);
   }
 
+  function openOrderDetailModal(order, extraLog = "") {
+    const modal = document.getElementById("adminOrderDetailModal");
+    if (!modal || !order) return;
+    const oid = String(order.order_id || order.order_code || "").trim();
+    const st = String(order.status || "PENDING").toUpperCase();
+    const target = String(
+      order.claimed_target || order.username || order.code || order.uid || order.link || order.target || "N/A"
+    );
+    const titleEl = document.getElementById("orderDetailTitle");
+    const bodyEl = document.getElementById("orderDetailBody");
+    const footerEl = document.getElementById("orderDetailFooter");
+
+    if (titleEl) {
+      titleEl.innerHTML = `<i class="fa-solid fa-receipt text-cyan"></i> Chi Tiết Đơn #${escapeHtml(oid)}`;
+    }
+
+    const canApprove = new Set(["PENDING", "WAITING_PAYMENT", "EXPIRED", "MANUAL_REVIEW", "FAILED", "PARTIAL_PAID"]).has(st);
+
+    if (bodyEl) {
+      bodyEl.innerHTML = `
+        <div class="order-detail-grid">
+          <div class="order-detail-item">
+            <span class="order-detail-label">Mã Đơn &amp; Trạng Thái</span>
+            <div class="order-detail-value" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <code class="font-mono">#${escapeHtml(oid)}</code>
+              ${statusBadgeHtml(st)}
+            </div>
+          </div>
+          <div class="order-detail-item">
+            <span class="order-detail-label">Số Tiền</span>
+            <div class="order-detail-value text-gold">${escapeHtml(order.amount_formatted || formatVND(order.amount || 0))}</div>
+          </div>
+          <div class="order-detail-item">
+            <span class="order-detail-label">Dịch Vụ / Gói</span>
+            <div class="order-detail-value">${escapeHtml(order.package_name || order.service_name || order.service_type || "Dịch vụ")}</div>
+          </div>
+          <div class="order-detail-item">
+            <span class="order-detail-label">Số Zalo Khách</span>
+            <div class="order-detail-value">${zaloCellHtml(order.zalo)}</div>
+          </div>
+          <div class="order-detail-item full">
+            <span class="order-detail-label">Mục Tiêu / UID / Link</span>
+            <div class="order-detail-value" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <code style="word-break:break-all;">${escapeHtml(target)}</code>
+              <button type="button" class="btn-sm btn-push" data-copy-text="${escapeHtml(target)}" data-copy-msg="Đã sao chép mục tiêu!">Copy</button>
+            </div>
+          </div>
+          <div class="order-detail-item">
+            <span class="order-detail-label">Tạo Lúc</span>
+            <div class="order-detail-value">${escapeHtml(formatTimeVN(order.created_time || order.created_at))}</div>
+          </div>
+          <div class="order-detail-item">
+            <span class="order-detail-label">Thanh Toán / Hoàn Thành</span>
+            <div class="order-detail-value">${escapeHtml(formatTimeVN(order.completed_at || order.paid_at))}</div>
+          </div>
+          ${
+            extraLog
+              ? `<div class="order-detail-item full">
+                  <span class="order-detail-label">Nhật Ký Đối Tác / Ghi Chú</span>
+                  <pre class="admin-log-pre" style="margin:4px 0 0;max-height:140px;">${escapeHtml(extraLog)}</pre>
+                </div>`
+              : ""
+          }
+        </div>
+      `;
+    }
+
+    if (footerEl) {
+      footerEl.innerHTML = `
+        <a href="/track/${encodeURIComponent(oid)}" target="_blank" rel="noopener noreferrer" class="btn-admin-action">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> Trang Theo Dõi
+        </a>
+        ${
+          canApprove
+            ? `<button type="button" class="btn-admin-primary" data-action="approve-order" data-order-code="${escapeHtml(oid)}" data-close-modal="adminOrderDetailModal"><i class="fa-solid fa-check"></i> Duyệt Đơn</button>`
+            : ""
+        }
+        <button type="button" class="btn-admin-action" data-action="push-order" data-order-code="${escapeHtml(oid)}"><i class="fa-solid fa-paper-plane"></i> Đẩy Web Mẹ</button>
+        <button type="button" class="btn-admin-secondary" data-close-modal="adminOrderDetailModal">Đóng</button>
+      `;
+    }
+
+    openModal(modal);
+  }
+
+  function exportTableToCsv(tableSelector, filename = "export.csv") {
+    const table = typeof tableSelector === "string" ? document.querySelector(tableSelector) : tableSelector;
+    if (!table) {
+      showToast("Không tìm thấy bảng dữ liệu để xuất CSV.", "warning");
+      return;
+    }
+    const rows = Array.from(table.querySelectorAll("tr"));
+    const csvLines = [];
+    rows.forEach((tr) => {
+      if (tr.classList.contains("admin-empty-row") || tr.classList.contains("admin-skeleton-row")) return;
+      const cells = Array.from(tr.querySelectorAll("th, td")).filter(
+        (c) => !c.classList.contains("col-checkbox") && !c.classList.contains("action-buttons-cell") && c.getAttribute("data-label") !== "Hành Động" && c.getAttribute("data-label") !== "Thao Tác"
+      );
+      if (!cells.length) return;
+      const line = cells
+        .map((c) => {
+          const text = String(c.innerText || c.textContent || "").replace(/\s+/g, " ").trim();
+          return `"${text.replace(/"/g, '""')}"`;
+        })
+        .join(",");
+      csvLines.push(line);
+    });
+    if (csvLines.length <= 1) {
+      showToast("Không có dòng dữ liệu nào đang hiển thị để xuất.", "warning");
+      return;
+    }
+    const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Đã xuất ${csvLines.length - 1} dòng ra ${filename}!`, "success");
+  }
+
   function statusBadgeHtml(status) {
     const st = String(status || "PENDING").trim().toUpperCase();
     let cls = "status-pending";
@@ -383,6 +540,7 @@
     try {
       const data = await adminFetch("/api/admin/check-bank", { method: "POST" });
       if (Array.isArray(data.matched) && data.matched.length > 0) {
+        if (isAlertSoundEnabled()) playNotifyBeep();
         showToast(`Khớp thành công ${data.matched.length} đơn: ${data.matched.join(", ")}`, "success");
       } else {
         showToast(data.msg || "Đã quét ngân hàng. Chưa có giao dịch mới khớp.", "info");
@@ -651,13 +809,17 @@
       setB("badgeCountGifts", c.gifts ?? c.gift ?? 0);
 
       const pendingNum = Number(stCounts.PENDING ?? 0);
+      if (gLastPendingCount !== null && pendingNum > gLastPendingCount && isAlertSoundEnabled()) {
+        playNotifyBeep();
+        showToast(`Có ${pendingNum - gLastPendingCount} đơn chờ thanh toán mới!`, "info");
+      }
+      gLastPendingCount = pendingNum;
+
       const pendingBadge = document.getElementById("topbarPendingBadge");
       const pendingCountEl = document.getElementById("topbarPendingCount");
       if (pendingCountEl) pendingCountEl.textContent = String(pendingNum);
       if (pendingBadge) pendingBadge.classList.toggle("has-pending", pendingNum > 0);
-    } catch (_) {
-      // Ignore silent sidebar refresh errors
-    }
+    } catch (_) {}
   }
 
   async function runBulkOrderAction(action) {
@@ -772,7 +934,7 @@
       let badge = btn.querySelector(".pill-count");
       if (!badge) {
         badge = document.createElement("span");
-        badge.className = "pill-count";
+        badge.className = "pill-count tabular-nums";
         btn.appendChild(badge);
       }
       badge.textContent = String(counts[key] ?? 0);
@@ -858,6 +1020,43 @@
     }
   }
 
+  // ---------- Alert Sound Toggle ----------
+  function syncAlertSoundUI(enabled) {
+    const btn = document.getElementById("btnAlertSoundToggle");
+    if (!btn) return;
+    btn.classList.toggle("is-active", enabled);
+    const icon = btn.querySelector("i");
+    if (icon) icon.className = enabled ? "fa-solid fa-bell" : "fa-solid fa-bell-slash";
+    btn.title = enabled ? "Chuông báo đơn mới: ĐANG BẬT" : "Chuông báo đơn mới: ĐANG TẮT";
+  }
+
+  function toggleAlertSound() {
+    const next = !isAlertSoundEnabled();
+    try {
+      localStorage.setItem(ALERT_SOUND_KEY, next ? "1" : "0");
+    } catch (_) {}
+    syncAlertSoundUI(next);
+    if (next) playNotifyBeep();
+    showToast(next ? "Đã bật chuông báo khi có đơn mới!" : "Đã tắt chuông báo.", "info");
+  }
+
+  // ---------- Desktop Sidebar Collapse ----------
+  function setSidebarCollapsed(collapsed) {
+    const layout = document.getElementById("adminLayout");
+    if (!layout) return;
+    document.documentElement.classList.remove("sidebar-collapsed-init");
+    layout.classList.toggle("sidebar-collapsed", Boolean(collapsed));
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? "1" : "0");
+    } catch (_) {}
+  }
+
+  function toggleSidebarCollapsed() {
+    const layout = document.getElementById("adminLayout");
+    if (!layout) return;
+    setSidebarCollapsed(!layout.classList.contains("sidebar-collapsed"));
+  }
+
   // ---------- Command Palette (Ctrl + K) ----------
   function getCommandItems() {
     return [
@@ -872,7 +1071,10 @@
       { label: "Cài Đặt Hệ Thống (Bank, VIP, Blacklist, Popup)", tag: "Hệ thống", icon: "fa-solid fa-gears", href: "/admin/settings" },
       { label: "Quét Giao Dịch Ngân Hàng Ngay", tag: "Thao tác", icon: "fa-solid fa-building-columns text-emerald", run: () => triggerBankScan() },
       { label: "Đồng Bộ Tất Cả Đơn MXH Từ Web Mẹ", tag: "Thao tác", icon: "fa-solid fa-arrows-rotate text-cyan", run: () => syncAllMxhOrders() },
+      { label: "Xuất Bảng Đang Lọc Ra CSV", tag: "Báo cáo", icon: "fa-solid fa-table text-blue", run: () => exportTableToCsv(".admin-table", `dth_${getActiveAdminPage() || "data"}_${Date.now()}.csv`) },
       { label: "Xuất Toàn Bộ Đơn Hàng Ra File CSV", tag: "Báo cáo", icon: "fa-solid fa-file-csv text-emerald", href: "/api/admin/export-csv" },
+      { label: "Bật / Tắt Chuông Báo Đơn Mới", tag: "Tiện ích", icon: "fa-solid fa-bell text-gold", run: () => toggleAlertSound() },
+      { label: "Thu Gọn / Mở Rộng Thanh Menu", tag: "Giao diện", icon: "fa-solid fa-bars-staggered", run: () => toggleSidebarCollapsed() },
       {
         label: "Chuyển Đổi Giao Diện Sáng / Tối",
         tag: "Giao diện",
@@ -978,14 +1180,10 @@
         return;
       }
 
-      // Press "/" to focus current page's search input
-      if (
-        e.key === "/" &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "")
-      ) {
+      const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "");
+      if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === "/") {
         const searchInp = document.querySelector(
           ".orders-filter-bar input[type='text'], #unmatchedSearchInput"
         );
@@ -993,6 +1191,17 @@
           e.preventDefault();
           searchInp.focus();
           searchInp.select();
+        }
+      } else if (e.key.toLowerCase() === "r") {
+        const reloadBtn = document.getElementById("btnReloadPage");
+        if (reloadBtn) {
+          e.preventDefault();
+          reloadBtn.click();
+        }
+      } else if (e.key === "[") {
+        if (window.innerWidth >= 1024) {
+          e.preventDefault();
+          toggleSidebarCollapsed();
         }
       }
     });
@@ -1004,6 +1213,13 @@
     const btnToggle = document.getElementById("btnSidebarToggle");
     const btnBottomMenu = document.getElementById("btnBottomNavMenu");
     const btnClose = document.getElementById("btnSidebarClose");
+    const btnDesktopCollapse = document.getElementById("btnDesktopCollapse");
+
+    try {
+      setSidebarCollapsed(localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1");
+    } catch (_) {}
+
+    btnDesktopCollapse?.addEventListener("click", toggleSidebarCollapsed);
 
     const openDrawer = () => {
       if (sidebar) sidebar.classList.add("open", "mobile-open", "active");
@@ -1048,7 +1264,6 @@
     try {
       await adminFetch("/api/admin/logout", { method: "POST" });
     } catch (_) {
-      // Redirect regardless
     } finally {
       window.location.href = "/admin/login";
     }
@@ -1100,6 +1315,13 @@
       });
     }
 
+    const btnAlert = document.getElementById("btnAlertSoundToggle");
+    if (btnAlert && btnAlert.dataset.bound !== "1") {
+      btnAlert.dataset.bound = "1";
+      syncAlertSoundUI(isAlertSoundEnabled());
+      btnAlert.addEventListener("click", toggleAlertSound);
+    }
+
     const btnAuto = document.getElementById("btnAutoRefreshToggle");
     if (btnAuto && btnAuto.dataset.bound !== "1") {
       btnAuto.dataset.bound = "1";
@@ -1130,7 +1352,6 @@
 
   function initDelegatedEvents() {
     document.addEventListener("click", (e) => {
-      // Shift + Click range selection on order checkboxes
       const clickedCb = e.target.closest?.(".order-select-cb, .order-checkbox");
       if (clickedCb) {
         const allCbs = getRowCheckboxes();
@@ -1155,7 +1376,7 @@
       }
 
       const closeBtn = e.target.closest("[data-close-modal]");
-      if (closeBtn) {
+      if (closeBtn && !closeBtn.hasAttribute("data-action")) {
         e.preventDefault();
         closeModal(closeBtn.getAttribute("data-close-modal"));
         return;
@@ -1163,6 +1384,16 @@
 
       if (e.target.classList && e.target.classList.contains("modal-backdrop")) {
         closeModal(e.target);
+        return;
+      }
+
+      const exportBtn = e.target.closest("[data-export-table]");
+      if (exportBtn) {
+        e.preventDefault();
+        exportTableToCsv(
+          exportBtn.getAttribute("data-export-table"),
+          exportBtn.getAttribute("data-export-filename") || "export.csv"
+        );
         return;
       }
 
@@ -1190,7 +1421,12 @@
       if (approveBtn) {
         e.preventDefault();
         const code = approveBtn.getAttribute("data-order-code");
-        if (code && !approveBtn.disabled) approveOrder(code, approveBtn);
+        const modalToClose = approveBtn.getAttribute("data-close-modal");
+        if (code && !approveBtn.disabled) {
+          approveOrder(code, approveBtn).then((ok) => {
+            if (ok && modalToClose) closeModal(modalToClose);
+          });
+        }
         return;
       }
 
@@ -1380,9 +1616,12 @@
     formatTimeVN,
     copyText,
     showToast,
+    playNotifyBeep,
     renderSkeletonRows,
     renderEmptyRow,
     openLogModal,
+    openOrderDetailModal,
+    exportTableToCsv,
     openModal,
     closeModal,
     triggerBankScan,
@@ -1423,6 +1662,7 @@
   global.renderSkeletonRows = renderSkeletonRows;
   global.renderEmptyRow = renderEmptyRow;
   global.openLogModal = openLogModal;
+  global.openOrderDetailModal = openOrderDetailModal;
   global.openModal = openModal;
   global.closeModal = closeModal;
   global.triggerBankScan = triggerBankScan;

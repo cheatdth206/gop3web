@@ -119,6 +119,25 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=3):
         _logger.exception("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat, e)
         return False, str(e)
 
+def _send_msg_with_optional_markup(sender_fn, text, reply_markup=None, chat_id=None):
+    """Call sender_fn with optional reply_markup/chat_id, falling back cleanly for 1-arg test mocks."""
+    kwargs = {}
+    if reply_markup is not None:
+        kwargs["reply_markup"] = reply_markup
+    if chat_id is not None:
+        kwargs["chat_id"] = chat_id
+    if kwargs:
+        try:
+            return sender_fn(text, **kwargs)
+        except TypeError:
+            if "reply_markup" in kwargs and "chat_id" in kwargs:
+                try:
+                    return sender_fn(text, chat_id=chat_id)
+                except TypeError:
+                    pass
+            return sender_fn(text)
+    return sender_fn(text)
+
 def notify_new_order(order):
     oid = order.get("order_id")
     stype = order.get("service_type")
@@ -145,7 +164,13 @@ def notify_new_order(order):
         f"• Zalo: <code>{order.get('zalo') or 'N/A'}</code>\n"
         f"⏳ <i>Đang chờ khách thanh toán VietQR...</i>"
     )
-    send_telegram_msg(msg)
+    kb = None
+    try:
+        from services.telegram_admin_bot import build_order_alert_keyboard
+        kb = build_order_alert_keyboard(oid, stype, status=order.get("status") or "PENDING")
+    except Exception:
+        kb = None
+    _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=kb)
 
 def notify_payment_success(order, trans_id=None):
     if not order:
@@ -183,7 +208,13 @@ def notify_payment_success(order, trans_id=None):
         f"• Zalo: <code>{order.get('zalo') or 'N/A'}</code> | GD: <code>{trans_id or 'Auto VietQR'}</code>\n"
         f"⚡ <i>Hệ thống đang tự động xử lý bàn giao...</i>"
     )
-    send_telegram_msg(msg)
+    kb = None
+    try:
+        from services.telegram_admin_bot import build_order_alert_keyboard
+        kb = build_order_alert_keyboard(oid, stype, status=order.get("status") or "PAID")
+    except Exception:
+        kb = None
+    _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=kb)
 
 def notify_locket_gold_activated(order_id, username, uid):
     msg = (
@@ -370,14 +401,15 @@ def send_admin_order_alert(order_code: str, title: str, detail: str, target: str
 
 
 def get_allowed_telegram_admin_ids(cfg=None) -> set:
-    """Return allowed admin Telegram chat/user IDs from env TELEGRAM_ADMIN_CHAT_ID and Admin config."""
+    """Return allowed admin Telegram chat/user IDs from env TELEGRAM_ADMIN_CHAT_ID, ADMIN_TELEGRAM_IDS and Admin config."""
     allowed = set()
-    env_val = os.getenv("TELEGRAM_ADMIN_CHAT_ID")
-    if env_val:
-        for part in str(env_val).split(","):
-            s = part.strip()
-            if s:
-                allowed.add(s)
+    for env_key in ("TELEGRAM_ADMIN_CHAT_ID", "ADMIN_TELEGRAM_IDS"):
+        env_val = os.getenv(env_key)
+        if env_val:
+            for part in str(env_val).split(","):
+                s = part.strip()
+                if s:
+                    allowed.add(s)
 
     try:
         if cfg is None:
@@ -626,7 +658,7 @@ def build_partner_topup_qr(partner_cfg: dict = None, suggested_amount: int = Non
     return f"{base_url}?{qs}" if qs else base_url
 
 
-def send_telegram_photo(photo_url: str, caption: str, chat_id=None, timeout=8):
+def send_telegram_photo(photo_url: str, caption: str, chat_id=None, timeout=8, reply_markup=None):
     """Gửi ảnh kèm caption HTML qua Telegram Bot API sendPhoto."""
     bot_token, default_chat_id = get_telegram_config()
     admin_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
@@ -641,6 +673,8 @@ def send_telegram_photo(photo_url: str, caption: str, chat_id=None, timeout=8):
         "caption": caption,
         "parse_mode": "HTML",
     }
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
     try:
         r = requests.post(url, json=payload, timeout=timeout)
         data = r.json() if r.status_code == 200 else {}
@@ -727,8 +761,18 @@ def send_low_balance_alert_with_qr(
     admin_chat = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip() or None
 
     msg_sender = send_msg_fn if callable(send_msg_fn) else send_telegram_msg
+    kb = None
+    try:
+        from services.telegram_admin_bot import build_low_balance_keyboard
+        kb = build_low_balance_keyboard(pkey)
+    except Exception:
+        kb = None
+
     if qr_url:
-        ok, detail = send_telegram_photo(qr_url, caption, chat_id=admin_chat)
+        try:
+            ok, detail = send_telegram_photo(qr_url, caption, chat_id=admin_chat, reply_markup=kb)
+        except TypeError:
+            ok, detail = send_telegram_photo(qr_url, caption, chat_id=admin_chat)
         if ok:
             return {
                 "ok": True,
@@ -738,7 +782,12 @@ def send_low_balance_alert_with_qr(
                 "detail": detail,
             }
         # Fallback to sendMessage if sendPhoto failed
-        ok_msg, msg_detail = msg_sender(caption + f"\n🔗 QR nạp: {html.escape(qr_url)}", chat_id=admin_chat)
+        ok_msg, msg_detail = _send_msg_with_optional_markup(
+            msg_sender,
+            caption + f"\n🔗 QR nạp: {html.escape(qr_url)}",
+            reply_markup=kb,
+            chat_id=admin_chat,
+        )
         return {
             "ok": bool(ok_msg),
             "skipped_cooldown": False,
@@ -748,7 +797,12 @@ def send_low_balance_alert_with_qr(
         }
 
     fallback_text = caption + "\nℹ️ <i>Chưa cấu hình QR nạp web mẹ trong Admin → Cài đặt hệ thống.</i>"
-    ok_msg, msg_detail = msg_sender(fallback_text, chat_id=admin_chat)
+    ok_msg, msg_detail = _send_msg_with_optional_markup(
+        msg_sender,
+        fallback_text,
+        reply_markup=kb,
+        chat_id=admin_chat,
+    )
     return {
         "ok": bool(ok_msg),
         "skipped_cooldown": False,
@@ -756,3 +810,34 @@ def send_low_balance_alert_with_qr(
         "qr_url": None,
         "detail": msg_detail,
     }
+
+
+def notify_unmatched_transaction(trans_id: str, amount: int, description: str, bank_name: str = ""):
+    """Gửi cảnh báo Telegram kèm nút [🔗 Gán Vào Mã Đơn] khi phát hiện giao dịch chưa khớp lệnh."""
+    s_tid = str(trans_id or "").strip()
+    try:
+        amt_val = int(amount or 0)
+    except (TypeError, ValueError):
+        amt_val = 0
+    amt_str = format_currency_vnd(amt_val)
+    desc_safe = html.escape(str(description or "").strip()[:300] or "(Trống)")
+    bank_safe = html.escape(str(bank_name or "").strip() or "Ngân hàng")
+    tid_safe = html.escape(s_tid or "N/A")
+
+    msg = (
+        f"🔔 <b>[GIAO DỊCH CHƯA KHỚP LỆNH]</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"• Số tiền: <b>+{amt_str}</b>\n"
+        f"• Mã GD: <code>{tid_safe}</code>\n"
+        f"• Ngân hàng: <b>{bank_safe}</b>\n"
+        f"• Nội dung CK: <code>{desc_safe}</code>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"👉 Bấm nút bên dưới để gán nhanh giao dịch vào mã đơn hàng!"
+    )
+    kb = None
+    try:
+        from services.telegram_admin_bot import build_unmatched_alert_keyboard
+        kb = build_unmatched_alert_keyboard(s_tid)
+    except Exception:
+        kb = None
+    return _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=kb)

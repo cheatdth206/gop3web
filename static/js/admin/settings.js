@@ -732,6 +732,105 @@
     }
   }
 
+  function renderTelegramWebhookStatus(data) {
+    const info = data || {};
+    const badgeEl = document.getElementById("tgWebhookStatusBadge");
+    const urlEl = document.getElementById("tgWebhookUrlText");
+
+    if (badgeEl) {
+      if (!info.token_configured) {
+        badgeEl.className = "badge badge-yellow";
+        badgeEl.textContent = "Chưa có Bot Token";
+      } else if (info.active && info.matches_current_host) {
+        badgeEl.className = "badge badge-green";
+        badgeEl.textContent = "Đang hoạt động • Bảo mật Secret";
+      } else if (info.active && !info.matches_current_host) {
+        badgeEl.className = "badge badge-yellow";
+        badgeEl.textContent = "Đang trỏ domain khác";
+      } else {
+        badgeEl.className = "badge";
+        badgeEl.textContent = "Chưa kích hoạt Webhook";
+      }
+    }
+
+    if (urlEl) {
+      const webhookUrl = info.url || info.webhook_url || "";
+      const rawUser = (info.bot_username || "").trim();
+      const botHandle = rawUser ? (rawUser.startsWith("@") ? rawUser : `@${rawUser}`) : "";
+      const pendingCount = Number(info.pending_update_count ?? 0);
+      const hasSecret = info.secret_configured ?? info.has_secret ?? info.has_secret_token ?? info.secret_enabled;
+      const secretText =
+        hasSecret === true
+          ? "Secret Token: Đã bật"
+          : hasSecret === false
+            ? "Secret Token: Chưa bật"
+            : `Secret Token: ${info.active ? "Đang áp dụng" : "Chờ kích hoạt"}`;
+
+      const parts = [
+        `URL: ${C.escapeHtml(webhookUrl || "Chưa thiết lập")}`,
+        botHandle ? `Bot: ${C.escapeHtml(botHandle)}` : null,
+        C.escapeHtml(secretText),
+        `Pending: ${Number.isFinite(pendingCount) ? pendingCount : 0}`,
+      ].filter(Boolean);
+
+      let html = `<div>${parts.join(" &bull; ")}</div>`;
+      if (info.last_error_message) {
+        html += `<div class="text-danger" style="margin-top: 4px;"><i class="fa-solid fa-triangle-exclamation"></i> Cảnh báo Telegram: ${C.escapeHtml(info.last_error_message)}</div>`;
+      }
+      urlEl.innerHTML = html;
+    }
+  }
+
+  async function loadTelegramWebhookStatus() {
+    const checkBtn = document.getElementById("btnCheckTgWebhookStatus");
+    const checkIcon = checkBtn ? checkBtn.querySelector("i") : null;
+    if (checkBtn) checkBtn.disabled = true;
+    if (checkIcon) checkIcon.classList.add("fa-spin");
+
+    try {
+      const data = await C.adminFetch(`/api/admin/telegram/webhook-status?t=${Date.now()}`);
+      renderTelegramWebhookStatus(data || {});
+    } catch (err) {
+      if (!err.isAuthRedirect) {
+        const badgeEl = document.getElementById("tgWebhookStatusBadge");
+        const urlEl = document.getElementById("tgWebhookUrlText");
+        if (badgeEl) {
+          badgeEl.className = "badge badge-yellow";
+          badgeEl.textContent = "Không thể kiểm tra";
+        }
+        if (urlEl) {
+          urlEl.innerHTML = `<span class="text-danger">${C.escapeHtml(err.message || "Không thể tải trạng thái Webhook Telegram.")}</span>`;
+        }
+      }
+    } finally {
+      if (checkBtn && checkBtn.isConnected) checkBtn.disabled = false;
+      if (checkIcon && checkIcon.isConnected) checkIcon.classList.remove("fa-spin");
+    }
+  }
+
+  async function setupTelegramWebhook() {
+    const btn = document.getElementById("btnSetupTgWebhook");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang đăng ký Webhook & Menu Lệnh...';
+    }
+    try {
+      const data = await C.adminFetch("/api/admin/telegram/setup-webhook", { method: "POST" });
+      C.showToast(data.msg || "Đã kích hoạt Bot Điều Hành 2 Chiều thành công!", "success");
+      await loadTelegramWebhookStatus();
+    } catch (err) {
+      if (!err.isAuthRedirect) {
+        C.showToast(err.message || "Lỗi kích hoạt Bot Điều Hành 2 Chiều.", "error");
+      }
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
   async function changePassword() {
     const pwd = (document.getElementById("newAdminPassword")?.value || "").trim();
     if (!pwd) {
@@ -913,6 +1012,7 @@
       loadBlacklist(),
       loadMarginGuard(),
       loadAnnouncement(),
+      loadTelegramWebhookStatus(),
     ]).finally(() => {
       gReloadAllPromise = null;
     });
@@ -1072,6 +1172,8 @@
       saveTelegram();
     });
     document.getElementById("btnTestTg")?.addEventListener("click", testTelegram);
+    document.getElementById("btnSetupTgWebhook")?.addEventListener("click", setupTelegramWebhook);
+    document.getElementById("btnCheckTgWebhookStatus")?.addEventListener("click", loadTelegramWebhookStatus);
     document.getElementById("btnSaveAdminPassword")?.addEventListener("click", changePassword);
     document.getElementById("btnSaveGhConfig")?.addEventListener("click", saveGithubSync);
 

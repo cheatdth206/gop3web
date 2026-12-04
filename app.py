@@ -875,6 +875,25 @@ def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40
         logger.exception("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat_id, e)
         return False
 
+
+def _build_order_alert_kb_safe(order_id, service_type="", status="", fallback_kb=None):
+    if not order_id:
+        return fallback_kb
+    try:
+        from services.telegram_admin_bot import build_order_alert_keyboard
+        kb = build_order_alert_keyboard(str(order_id), str(service_type or ""), status=str(status or ""))
+        return kb or fallback_kb
+    except Exception:
+        return fallback_kb
+
+
+def _send_telegram_alert_safe(msg_text, order_id=None, service_type="", status="", fallback_kb=None):
+    kb = _build_order_alert_kb_safe(order_id, service_type=service_type, status=status, fallback_kb=fallback_kb)
+    try:
+        return send_telegram_msg(msg_text, reply_markup=kb)
+    except TypeError:
+        return send_telegram_msg(msg_text)
+
 def notify_new_order(order):
     stype = order.get("service_type")
     oid = order.get("order_id")
@@ -1200,7 +1219,12 @@ def autonhanh_process_order(order, force=False):
         orders = load_orders()
         orders[order.get("order_id")] = order
         save_orders(orders)
-        send_telegram_msg(f"⚠️ <b>[CẢNH BÁO AUTONHANH HẾT XU]</b>\nĐơn #{order.get('order_id')}: {err_msg}")
+        _send_telegram_alert_safe(
+            f"⚠️ <b>[CẢNH BÁO AUTONHANH HẾT XU]</b>\nĐơn #{order.get('order_id')}: {err_msg}",
+            order_id=order.get("order_id"),
+            service_type=order.get("service_type") or "chungsuc",
+            status="OUT_OF_BALANCE",
+        )
         return False, err_msg
 
     url = f"{AUTONHANH_API_BASE}/batches"
@@ -1280,7 +1304,7 @@ def autonhanh_process_order(order, force=False):
                     ]
                 ]
             }
-            send_telegram_msg(
+            _send_telegram_alert_safe(
                 f"⚠️ <b>[ĐƠN CHUNG SỨC: LỖI MÃ MỜI]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
                 f"• Đơn hàng: <b>#{oid}</b>\n"
@@ -1292,7 +1316,10 @@ def autonhanh_process_order(order, force=False):
                 f"━━━━━━━━━━━━━━━━━━\n"
                 f"👉 Admin sửa ngay bằng lệnh: <code>/sua {oid} &lt;mã_mới&gt;</code>\n"
                 f"<i>(Khách hàng cũng đã nhận được thông báo yêu cầu dán mã mới trên web)</i>",
-                reply_markup=reply_kb
+                order_id=oid,
+                service_type=order.get("service_type") or "chungsuc",
+                status="FAILED",
+                fallback_kb=reply_kb,
             )
             return False, err
     except Exception as e:
@@ -1688,7 +1715,7 @@ def tangtim_process_order(order):
                     ]
                 ]
             }
-            send_telegram_msg(
+            _send_telegram_alert_safe(
                 f"⚠️ <b>[ĐƠN MXH: LỖI LINK BÀI VIẾT]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
                 f"• Đơn hàng: <b>#{oid}</b>\n"
@@ -1700,7 +1727,10 @@ def tangtim_process_order(order):
                 f"━━━━━━━━━━━━━━━━━━\n"
                 f"👉 Admin sửa ngay bằng lệnh: <code>/sua {oid} &lt;link_mới&gt;</code>\n"
                 f"<i>(Khách hàng cũng đã nhận được thông báo yêu cầu dán link mới trên web)</i>",
-                reply_markup=reply_kb
+                order_id=oid,
+                service_type=order.get("service_type") or "mxh",
+                status="FAILED",
+                fallback_kb=reply_kb,
             )
             return False, err
     except Exception as e:
@@ -2021,11 +2051,14 @@ def check_web_me_orders_status():
                 elif st == "FAILED":
                     o["autonhanh_status"] = "FAILED"
                     changed = True
-                    send_telegram_msg(
+                    _send_telegram_alert_safe(
                         f"⚠️ <b>[CẢNH BÁO BATCH AUTONHANH THẤT BẠI]</b>\n"
                         f"• Mã đơn: <b>#{oid}</b>\n"
                         f"• Batch ID: <code>{batch_id}</code>\n"
-                        f"• Trạng thái máy chủ: FAILED"
+                        f"• Trạng thái máy chủ: FAILED",
+                        order_id=oid,
+                        service_type=o.get("service_type") or "chungsuc",
+                        status="FAILED",
                     )
 
     # 2. KIỂM TRA TANGTIM (MẠNG XÃ HỘI)
@@ -2102,22 +2135,28 @@ def check_web_me_orders_status():
                 o["completed_at"] = now_str
                 changed = True
                 completed_orders.append(oid)
-                send_telegram_msg(
+                _send_telegram_alert_safe(
                     f"⚠️ <b>[ĐƠN MXH HOÀN THÀNH 1 PHẦN - TANGTIM]</b>\n"
                     f"• Mã đơn: <b>#{oid}</b>\n"
                     f"• Dịch vụ: {o.get('package_name')}\n"
                     f"• Đã giao: <b>{o.get('delivered', 0):,}/{qty:,}</b>\n"
-                    f"• Còn lại: {o.get('remains', 0):,}"
+                    f"• Còn lại: {o.get('remains', 0):,}",
+                    order_id=oid,
+                    service_type=o.get("service_type") or "mxh",
+                    status="PARTIAL",
                 )
             elif tt_st in ("canceled", "cancelled", "refunded", "hủy", "đã hủy"):
                 o["status"] = "CANCELED"
                 o["tangtim_status"] = "Canceled"
                 changed = True
-                send_telegram_msg(
+                _send_telegram_alert_safe(
                     f"❌ <b>[ĐƠN MXH ĐÃ BỊ HỦY BỞI TANGTIM]</b>\n"
                     f"• Mã đơn: <b>#{oid}</b>\n"
                     f"• Dịch vụ: {o.get('package_name')}\n"
-                    f"• Order ID máy chủ: <code>{tt_id}</code>"
+                    f"• Order ID máy chủ: <code>{tt_id}</code>",
+                    order_id=oid,
+                    service_type=o.get("service_type") or "mxh",
+                    status="CANCELED",
                 )
             elif tt_st in ("in progress", "processing", "đang chạy"):
                 if o.get("tangtim_status") != "In progress" or o.get("status") != "PROCESSING":
@@ -5089,6 +5128,21 @@ def telegram_webhook():
         logger.warning("[Telegram Webhook] TELEGRAM_BOT_TOKEN is not configured; skipping update.")
         return jsonify({"ok": True})
 
+    from services.telegram_admin_bot import (
+        CONSOLE_CALLBACK_PREFIXES,
+        verify_telegram_webhook_secret,
+        process_telegram_callback,
+        process_telegram_message,
+        parse_force_reply_action,
+    )
+    if not verify_telegram_webhook_secret(request.headers, bot_token, cfg):
+        logger.warning("[Telegram Webhook] Rejected invalid X-Telegram-Bot-Api-Secret-Token.")
+        return jsonify({"ok": False, "error": "Unauthorized webhook secret"}), 403
+
+    proto = str(request.headers.get("X-Forwarded-Proto") or request.scheme or "https").split(",")[0].strip() or "https"
+    host = str(request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+    base_url = f"{proto}://{host}" if host else ""
+
     # 1. Xử lý Callback Query (Nút bấm Inline)
     if "callback_query" in update:
         cb = update["callback_query"]
@@ -5147,6 +5201,10 @@ def telegram_webhook():
                     "show_alert": True
                 }, timeout=5)
             except Exception: pass
+            return jsonify({"ok": True})
+
+        if cb_data.startswith(CONSOLE_CALLBACK_PREFIXES):
+            process_telegram_callback(cb, base_url=base_url, cfg=cfg)
             return jsonify({"ok": True})
 
         try:
@@ -5273,13 +5331,19 @@ def telegram_webhook():
     from_id = str((message.get("from") or {}).get("id") or "")
     chat_id = message.get("chat", {}).get("id") or admin_chat_id
 
-    if not text:
+    if not text and not message.get("document"):
         return jsonify({"ok": True})
 
     is_admin_sender = is_telegram_admin_user(from_id, cfg)
     is_start_command = bool(re.match(r"^/start(?:@\w+)?(?:\s|$)", text, re.IGNORECASE))
     from services.telegram_bot import extract_telegram_order_code, handle_telegram_start
     extracted_order_code = extract_telegram_order_code(text)
+
+    # Admin ForceReply (e.g. replying an order code to [#ACTION:MATCH:...]) takes priority over customer tracking
+    if is_admin_sender and parse_force_reply_action(message):
+        res_fr = process_telegram_message(message, base_url=base_url, cfg=cfg)
+        if isinstance(res_fr, dict) and res_fr.get("handled"):
+            return jsonify({"ok": True})
 
     # Always check & link extracted order code BEFORE bare /start greeting or admin menu
     if extracted_order_code and (is_start_command or not text.startswith("/")):
@@ -5297,6 +5361,12 @@ def telegram_webhook():
             "vào đây để bot tự động theo dõi và báo tiến độ cho bạn.",
             chat_id=chat_id,
         )
+        return jsonify({"ok": True})
+
+    console_res = process_telegram_message(message, base_url=base_url, cfg=cfg)
+    if (isinstance(console_res, dict) and console_res.get("handled")) or (console_res is True):
+        return jsonify({"ok": True})
+    if not text:
         return jsonify({"ok": True})
 
     parts = text.split()
@@ -5465,16 +5535,19 @@ def telegram_set_webhook():
     if not bot_token:
         return jsonify({"success": False, "msg": "Chưa cấu hình Telegram Bot Token"}), 400
 
-    host = request.host
-    webhook_url = f"https://{host}/api/telegram/webhook"
-    tg_url = f"https://api.telegram.org/bot{bot_token}/setWebhook"
+    proto = str(request.headers.get("X-Forwarded-Proto") or request.scheme or "https").split(",")[0].strip() or "https"
+    host = str(request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+    base_url = f"{proto}://{host}" if host else ""
     try:
-        r = requests.post(tg_url, json={"url": webhook_url, "drop_pending_updates": False}, timeout=10)
+        from services.telegram_admin_bot import setup_telegram_webhook_and_commands
+        res = setup_telegram_webhook_and_commands(base_url) or {}
+        ok = bool(res.get("ok"))
         return jsonify({
-            "success": r.status_code == 200,
-            "webhook_url": webhook_url,
-            "telegram_response": r.json() if r.status_code == 200 else r.text
-        })
+            "success": ok,
+            "ok": ok,
+            "webhook_url": res.get("webhook_url") or (f"{base_url}/api/telegram/webhook" if base_url else ""),
+            "telegram_response": res,
+        }), (200 if ok else 400)
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
 

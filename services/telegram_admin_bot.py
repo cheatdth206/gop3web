@@ -1,0 +1,3640 @@
+import csv
+import hashlib
+import hmac
+import html
+import io
+import json
+import logging
+import os
+import re
+import time
+import urllib.parse
+from datetime import datetime
+
+import requests
+
+logger = logging.getLogger(__name__)
+
+CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:")
+
+_SERVICE_LABELS = {
+    "chungsuc": "Chung Sức",
+    "hotlike": "Tăng Hot",
+    "locket": "Locket Gold",
+    "mxh": "Mạng Xã Hội",
+    "premium": "Chợ Premium",
+    "all": "Tất Cả",
+    "gf": "Đơn Quà Tặng",
+}
+
+_SVC_FILTER_MAP = {
+    "all": "all",
+    "cs": "chungsuc",
+    "chungsuc": "chungsuc",
+    "hl": "hotlike",
+    "hotlike": "hotlike",
+    "lk": "locket",
+    "locket": "locket",
+    "mxh": "mxh",
+    "pr": "premium",
+    "premium": "premium",
+    "gf": "gf",
+    "gift": "gf",
+}
+
+_STATUS_SHORT_MAP = {
+    "A": "ALL",
+    "P": "PENDING",
+    "R": "RUNNING",
+    "C": "COMPLETED",
+    "F": "FAILED",
+    "G": "GIFT",
+}
+
+_DELIVERY_TEMPLATES = {
+    "yt": (
+        "YouTube Premium",
+        "🎬 Tài khoản / Link kích hoạt YouTube Premium:\n"
+        "• Email/Link: Đã gửi lời mời Family qua email đặt hàng\n"
+        "• Lưu ý: Vui lòng kiểm tra hộp thư đến / Spam và bấm Chấp nhận lời mời. Bảo hành trọn gói!",
+    ),
+    "sp": (
+        "Spotify Premium",
+        "🎵 Thông tin bàn giao Spotify Premium:\n"
+        "• Trạng thái: Đã nâng cấp gói Premium chính chủ\n"
+        "• Lưu ý: Đăng xuất và đăng nhập lại app Spotify để cập nhật Premium. Bảo hành trọn gói!",
+    ),
+    "nf": (
+        "Netflix Premium",
+        "🍿 Thông tin tài khoản Netflix 4K:\n"
+        "• Tài khoản: (Xem thông tin được cấp)\n"
+        "• Lưu ý: Vui lòng sử dụng đúng Profile được chỉ định, không đổi mật khẩu tài khoản dùng chung.",
+    ),
+    "gpt": (
+        "ChatGPT Plus",
+        "🤖 Thông tin bàn giao ChatGPT Plus:\n"
+        "• Trạng thái: Tài khoản đã kích hoạt gói Plus thành công\n"
+        "• Lưu ý: Đăng nhập và sử dụng bình thường, liên hệ Zalo Shop nếu cần hỗ trợ bảo hành.",
+    ),
+    "cv": (
+        "Canva Pro",
+        "🎨 Thông tin bàn giao Canva Pro:\n"
+        "• Trạng thái: Đã mời vào Team Canva Pro bản quyền\n"
+        "• Lưu ý: Kiểm tra Email để chấp nhận lời mời và chuyển sang Team Pro ở góc trên bên trái.",
+    ),
+}
+
+
+# ==============================================================================
+# SECURITY & WEBHOOK CONFIGURATION
+# ==============================================================================
+
+def compute_telegram_webhook_secret(bot_token: str) -> str:
+    env_secret = str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip()
+    if env_secret:
+        return env_secret
+    token = str(bot_token or "").strip()
+    return hashlib.sha256(f"dth-tg-webhook:{token}".encode("utf-8")).hexdigest()[:48]
+
+
+def _extract_header_case_insensitive(headers, name: str) -> str:
+    if not headers:
+        return ""
+    val = None
+    try:
+        val = headers.get(name)
+    except Exception:
+        val = None
+    if val:
+        return str(val).strip()
+    target_low = name.lower()
+    if hasattr(headers, "items"):
+        try:
+            for k, v in headers.items():
+                if str(k).lower() == target_low and v:
+                    return str(v).strip()
+        except Exception:
+            pass
+    return ""
+
+
+def verify_telegram_webhook_secret(headers, bot_token: str, cfg: dict = None) -> bool:
+    expected = compute_telegram_webhook_secret(bot_token)
+    tg_cfg = (cfg or {}).get("telegram") if isinstance(cfg, dict) else {}
+    if not isinstance(tg_cfg, dict):
+        tg_cfg = {}
+    enforced = (
+        os.getenv("VERCEL") == "1"
+        or bool(str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip())
+        or bool(tg_cfg.get("webhook_secret_enabled"))
+    )
+    if not enforced:
+        return True
+    incoming = _extract_header_case_insensitive(headers, "X-Telegram-Bot-Api-Secret-Token")
+    return bool(incoming) and hmac.compare_digest(incoming, expected)
+
+
+# ==============================================================================
+# CONFIG & TELEGRAM REST HELPERS (STATELESS SERVERLESS)
+# ==============================================================================
+
+def _get_bot_token() -> str:
+    return str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+
+
+def _get_cfg() -> dict:
+    try:
+        import app as app_mod
+        cfg = app_mod.load_config()
+        if isinstance(cfg, dict):
+            return cfg
+    except Exception:
+        pass
+    try:
+        from config_manager import config_manager
+        cfg = config_manager.load()
+        if isinstance(cfg, dict):
+            return cfg
+    except Exception:
+        pass
+    return {}
+
+
+def _save_cfg(cfg: dict, sync_github: bool = True) -> bool:
+    try:
+        import app as app_mod
+        return bool(app_mod.save_config(cfg, sync_github=sync_github))
+    except Exception:
+        pass
+    try:
+        from config_manager import config_manager
+        return bool(config_manager.save_config(cfg))
+    except Exception:
+        return False
+
+
+def _esc(val) -> str:
+    return html.escape(str(val if val is not None else ""))
+
+
+def _fmt_vnd(amount) -> str:
+    try:
+        return f"{int(round(float(amount or 0))):,}".replace(",", ".") + "đ"
+    except Exception:
+        return f"{amount}đ"
+
+
+def _safe_cb(prefix: str, value: str = "", max_bytes: int = 64) -> str:
+    p_bytes = prefix.encode("utf-8")
+    rem = max(0, max_bytes - len(p_bytes))
+    v_str = str(value or "")
+    out = []
+    used = 0
+    for ch in v_str:
+        cb = ch.encode("utf-8")
+        if used + len(cb) > rem:
+            break
+        out.append(ch)
+        used += len(cb)
+    return prefix + "".join(out)
+
+
+def _resolve_site_base_url(site_base_url: str = "", cfg: dict = None) -> str:
+    raw = str(site_base_url or "").strip().rstrip("/")
+    if raw:
+        return raw
+    env_url = str(os.getenv("PUBLIC_BASE_URL") or os.getenv("SITE_URL") or "").strip().rstrip("/")
+    if env_url:
+        if not env_url.startswith(("http://", "https://")):
+            env_url = f"https://{env_url}"
+        return env_url
+    tg = (cfg or {}).get("telegram") if isinstance(cfg, dict) else {}
+    if isinstance(tg, dict):
+        wh = str(tg.get("webhook_url") or "").strip()
+        if wh.startswith(("http://", "https://")):
+            parsed = urllib.parse.urlparse(wh)
+            if parsed.scheme and parsed.netloc:
+                return f"{parsed.scheme}://{parsed.netloc}"
+    vercel_url = str(os.getenv("VERCEL_URL") or "").strip().rstrip("/")
+    if vercel_url:
+        if not vercel_url.startswith(("http://", "https://")):
+            vercel_url = f"https://{vercel_url}"
+        return vercel_url
+    return ""
+
+
+def _clear_status_cache():
+    try:
+        import routes.orders as orders_mod
+        orders_mod._STATUS_CACHE["ts"] = 0.0
+        orders_mod._STATUS_CACHE["data"] = None
+    except Exception:
+        pass
+
+
+def tg_api_call(method: str, payload=None, files=None, timeout: int = 8) -> dict:
+    bot_token = _get_bot_token()
+    if not bot_token:
+        return {"ok": False, "description": "Thiếu TELEGRAM_BOT_TOKEN"}
+    url = f"https://api.telegram.org/bot{bot_token}/{method.lstrip('/')}"
+    try:
+        if files:
+            data_fields = {}
+            if isinstance(payload, dict):
+                for k, v in payload.items():
+                    if v is None:
+                        continue
+                    data_fields[k] = json.dumps(v) if isinstance(v, (dict, list)) else str(v)
+            resp = requests.post(url, data=data_fields, files=files, timeout=timeout)
+        else:
+            resp = requests.post(url, json=(payload or {}), timeout=timeout)
+        try:
+            data = resp.json()
+        except ValueError:
+            data = {"ok": False, "description": (resp.text or "")[:300]}
+        if not isinstance(data, dict):
+            data = {"ok": False, "description": str(data)}
+        if not data.get("ok"):
+            logger.warning("[tg_api_call %s] status=%s desc=%s", method, resp.status_code, data.get("description"))
+        return data
+    except Exception as exc:
+        logger.warning("[tg_api_call %s] exception=%s", method, exc)
+        return {"ok": False, "description": str(exc)}
+
+
+def tg_send_message(chat_id, text: str, reply_markup=None) -> dict:
+    payload = {
+        "chat_id": chat_id,
+        "text": str(text or "")[:4090],
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
+    return tg_api_call("sendMessage", payload=payload, timeout=8)
+
+
+def tg_edit_message(chat_id, message_id, text: str, reply_markup=None) -> dict:
+    if not chat_id or not message_id:
+        return tg_send_message(chat_id, text, reply_markup=reply_markup)
+    payload = {
+        "chat_id": chat_id,
+        "message_id": int(message_id),
+        "text": str(text or "")[:4090],
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
+    res = tg_api_call("editMessageText", payload=payload, timeout=8)
+    if res.get("ok"):
+        return res
+    desc = str(res.get("description") or "").lower()
+    if "message is not modified" in desc:
+        return {"ok": True, "not_modified": True}
+    return tg_send_message(chat_id, text, reply_markup=reply_markup)
+
+
+def tg_answer_callback(cb_id, text: str = "", show_alert: bool = False) -> dict:
+    if not cb_id:
+        return {"ok": False}
+    return tg_api_call(
+        "answerCallbackQuery",
+        payload={
+            "callback_query_id": str(cb_id),
+            "text": str(text or "")[:200],
+            "show_alert": bool(show_alert),
+        },
+        timeout=5,
+    )
+
+
+def tg_send_document(chat_id, filename: str, file_bytes: bytes, caption: str = "", reply_markup=None) -> dict:
+    payload = {"chat_id": chat_id}
+    if caption:
+        payload["caption"] = str(caption)[:1020]
+        payload["parse_mode"] = "HTML"
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
+    files = {"document": (filename, file_bytes)}
+    return tg_api_call("sendDocument", payload=payload, files=files, timeout=12)
+
+
+def tg_send_photo(chat_id, photo_url: str, caption: str = "", reply_markup=None) -> dict:
+    payload = {
+        "chat_id": chat_id,
+        "photo": photo_url,
+        "parse_mode": "HTML",
+    }
+    if caption:
+        payload["caption"] = str(caption)[:1020]
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
+    return tg_api_call("sendPhoto", payload=payload, timeout=8)
+
+
+def tg_download_file_text(file_id: str) -> str:
+    bot_token = _get_bot_token()
+    if not bot_token or not file_id:
+        return ""
+    res = tg_api_call("getFile", payload={"file_id": str(file_id)}, timeout=8)
+    if not res.get("ok"):
+        return ""
+    file_path = str((res.get("result") or {}).get("file_path") or "").strip()
+    if not file_path:
+        return ""
+    dl_url = f"https://api.telegram.org/file/bot{bot_token}/{file_path}"
+    try:
+        r = requests.get(dl_url, timeout=10)
+        if r.status_code == 200:
+            return r.content.decode("utf-8", errors="replace")
+    except Exception as exc:
+        logger.warning("[tg_download_file_text] err=%s", exc)
+    return ""
+
+
+def tg_send_force_reply(chat_id, action_tag: str, prompt_text: str, placeholder: str = "") -> dict:
+    msg_text = f"<code>[#ACTION:{_esc(action_tag)}]</code>\n\n{prompt_text}"
+    reply_markup = {
+        "force_reply": True,
+        "selective": True,
+    }
+    if placeholder:
+        reply_markup["input_field_placeholder"] = str(placeholder)[:64]
+    return tg_send_message(chat_id, msg_text, reply_markup=reply_markup)
+
+
+def parse_force_reply_action(message: dict):
+    if not isinstance(message, dict):
+        return None
+    reply_msg = message.get("reply_to_message")
+    if not isinstance(reply_msg, dict):
+        return None
+    raw_text = str(reply_msg.get("text") or reply_msg.get("caption") or "")
+    m = re.search(r"\[#ACTION:([^\]]+)\]", raw_text)
+    if not m:
+        return None
+    return m.group(1).strip().split(":")
+
+
+# ==============================================================================
+# WEBHOOK & BOT COMMANDS REGISTRATION
+# ==============================================================================
+
+def _normalize_webhook_base_url(base_url: str) -> tuple[str, bool]:
+    raw = str(base_url or "").strip().rstrip("/")
+    if not raw:
+        return "", False
+    if not raw.startswith(("http://", "https://")):
+        is_local = raw.startswith(("localhost", "127.0.0.1"))
+        raw = f"http://{raw}" if is_local else f"https://{raw}"
+    parsed = urllib.parse.urlparse(raw)
+    host_only = (parsed.hostname or "").lower()
+    is_local = host_only in ("localhost", "127.0.0.1", "0.0.0.0")
+    if parsed.scheme == "http" and not is_local:
+        raw = "https://" + raw[len("http://"):]
+    return raw.rstrip("/"), is_local
+
+
+def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict:
+    bot_token = _get_bot_token()
+    if not bot_token:
+        return {
+            "ok": False,
+            "success": False,
+            "msg": "Chưa cấu hình biến môi trường TELEGRAM_BOT_TOKEN.",
+        }
+
+    base, is_local = _normalize_webhook_base_url(base_url)
+    if not base:
+        return {
+            "ok": False,
+            "success": False,
+            "msg": "Thiếu domain / base_url hợp lệ để đăng ký Webhook.",
+        }
+
+    webhook_url = f"{base}/api/telegram/webhook"
+    secret_token = compute_telegram_webhook_secret(bot_token)
+
+    wh_res = tg_api_call(
+        "setWebhook",
+        payload={
+            "url": webhook_url,
+            "secret_token": secret_token,
+            "allowed_updates": ["message", "callback_query"],
+            "drop_pending_updates": False,
+        },
+        timeout=10,
+    )
+    if not wh_res.get("ok"):
+        desc = str(wh_res.get("description") or "Telegram từ chối setWebhook")
+        if is_local:
+            desc += " (Lưu ý: Telegram yêu cầu domain HTTPS công khai, không hỗ trợ localhost)"
+        return {
+            "ok": False,
+            "success": False,
+            "webhook_url": webhook_url,
+            "msg": f"Đăng ký Webhook thất bại: {desc}",
+        }
+
+    commands_list = [
+        {"command": "admin", "description": "Mở Bảng Điều Khiển Admin"},
+        {"command": "start", "description": "Menu chính / Tra cứu đơn"},
+        {"command": "tim", "description": "Tìm đơn theo mã, Zalo, UID"},
+        {"command": "stats", "description": "Tổng quan doanh thu & dòng tiền"},
+        {"command": "orders", "description": "Quản lý đơn hàng 6 mảng"},
+        {"command": "services", "description": "Bật/tắt dịch vụ & bảng giá"},
+        {"command": "vouchers", "description": "Quản lý & tạo mã hoàn tiền"},
+        {"command": "bank", "description": "Quét ngân hàng ngay"},
+        {"command": "popup", "description": "Quản lý popup thông báo"},
+        {"command": "system", "description": "Hệ thống & sao lưu GitHub"},
+    ]
+    cmd_res = tg_api_call("setMyCommands", payload={"commands": commands_list}, timeout=8)
+    commands_set = bool(cmd_res.get("ok"))
+
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    tg_block = active_cfg.setdefault("telegram", {})
+    tg_block["webhook_url"] = webhook_url
+    tg_block["webhook_secret_enabled"] = True
+    try:
+        import models
+        tg_block["webhook_updated_at"] = models.format_datetime_vn(models.now_gmt7())
+    except Exception:
+        tg_block["webhook_updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    _save_cfg(active_cfg, sync_github=False)
+
+    bot_username = ""
+    try:
+        from services.telegram_bot import get_telegram_bot_username
+        bot_username = get_telegram_bot_username() or ""
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "success": True,
+        "webhook_url": webhook_url,
+        "secret_active": True,
+        "commands_set": commands_set,
+        "bot_username": bot_username,
+        "msg": f"Đã kích hoạt Webhook ({webhook_url}) & đồng bộ menu lệnh thành công!",
+    }
+
+
+def get_telegram_webhook_status(current_base_url: str = "", cfg: dict = None) -> dict:
+    bot_token = _get_bot_token()
+    if not bot_token:
+        return {
+            "ok": True,
+            "token_configured": False,
+            "active": False,
+            "msg": "Chưa cấu hình TELEGRAM_BOT_TOKEN",
+        }
+
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    tg = active_cfg.get("telegram") if isinstance(active_cfg.get("telegram"), dict) else {}
+
+    info_res = tg_api_call("getWebhookInfo", payload={}, timeout=6)
+    info = info_res.get("result") if isinstance(info_res.get("result"), dict) else {}
+    url = str(info.get("url") or "").strip()
+
+    expected_url = ""
+    if current_base_url:
+        norm_base, _ = _normalize_webhook_base_url(current_base_url)
+        if norm_base:
+            expected_url = f"{norm_base}/api/telegram/webhook"
+    elif tg.get("webhook_url"):
+        expected_url = str(tg.get("webhook_url") or "").strip()
+
+    bot_username = ""
+    try:
+        from services.telegram_bot import get_telegram_bot_username
+        bot_username = get_telegram_bot_username() or ""
+    except Exception:
+        pass
+
+    secret_active = bool(
+        tg.get("webhook_secret_enabled")
+        or os.getenv("VERCEL") == "1"
+        or str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip()
+    )
+
+    return {
+        "ok": True,
+        "token_configured": True,
+        "active": bool(url),
+        "webhook_url": url,
+        "expected_url": expected_url,
+        "matches_current_host": bool(url and expected_url and url == expected_url),
+        "pending_update_count": int(info.get("pending_update_count") or 0),
+        "last_error_message": str(info.get("last_error_message") or ""),
+        "secret_active": secret_active,
+        "bot_username": bot_username,
+        "updated_at": str(tg.get("webhook_updated_at") or ""),
+    }
+
+
+# ==============================================================================
+# INLINE KEYBOARDS FOR ALERTS
+# ==============================================================================
+
+def build_order_alert_keyboard(order_id: str, service_type: str = "", status: str = "", is_gift: bool = False) -> dict:
+    oid = str(order_id or "").strip().upper()[:32]
+    stype = str(service_type or "").strip().lower()
+    is_prem = (stype == "premium") or oid.startswith("PR")
+
+    rows = [
+        [
+            {"text": "✅ Duyệt & Chạy", "callback_data": _safe_cb("o:ap:", oid)},
+            {"text": "🚀 Đẩy Lại API", "callback_data": _safe_cb("o:rt:", oid)},
+        ]
+    ]
+    if is_prem:
+        rows.append([
+            {"text": "🔑 Bàn Giao TK", "callback_data": _safe_cb("o:dl:", oid)},
+            {"text": "✏️ Sửa Đích", "callback_data": _safe_cb("o:ed:", oid)},
+        ])
+        rows.append([
+            {"text": "🎟 Hoàn Voucher", "callback_data": _safe_cb("o:rf:", oid)},
+            {"text": "✔️ Hoàn Tất", "callback_data": _safe_cb("o:dn:", oid)},
+            {"text": "🗑 Xóa Đơn", "callback_data": _safe_cb("o:rm:", oid)},
+        ])
+    else:
+        rows.append([
+            {"text": "✏️ Sửa Đích/UID/Link", "callback_data": _safe_cb("o:ed:", oid)},
+            {"text": "🎟 Hoàn Voucher", "callback_data": _safe_cb("o:rf:", oid)},
+        ])
+        rows.append([
+            {"text": "✔️ Hoàn Tất", "callback_data": _safe_cb("o:dn:", oid)},
+            {"text": "🗑 Xóa Đơn", "callback_data": _safe_cb("o:rm:", oid)},
+        ])
+
+    rows.append([
+        {"text": "📋 Chi Tiết", "callback_data": _safe_cb("o:v:", oid)},
+        {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+    ])
+    return {"inline_keyboard": rows}
+
+
+def build_unmatched_alert_keyboard(trans_id: str) -> dict:
+    tid = str(trans_id or "").strip()
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "🔗 Gán Vào Mã Đơn", "callback_data": _safe_cb("u:m:", tid[:48])},
+                {"text": "⚠️ DS Dòng Tiền Lệch", "callback_data": "d:unm"},
+            ]
+        ]
+    }
+
+
+def build_low_balance_keyboard(partner: str = "autonhanh") -> dict:
+    pkey = str(partner or "autonhanh").strip().lower()[:12] or "autonhanh"
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "🔄 Kiểm Tra Lại Số Dư", "callback_data": _safe_cb("d:bal:", pkey)},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ]
+        ]
+    }
+
+
+# ==============================================================================
+# DATA HELPERS (DB-FIRST + CONFIG SYNC)
+# ==============================================================================
+
+def _to_vn_dt(dt_val):
+    if dt_val is None:
+        return None
+    import models
+    if dt_val.tzinfo is None:
+        return dt_val.replace(tzinfo=models.VN_TZ)
+    return dt_val.astimezone(models.VN_TZ)
+
+
+def _get_locket_tokens_list(cfg: dict = None) -> list:
+    tokens = []
+    seen = set()
+
+    def _add_lines(raw_items):
+        for item in raw_items or []:
+            s = str(item or "").strip()
+            if s and not s.startswith("#") and s not in seen:
+                seen.add(s)
+                tokens.append(s)
+
+    try:
+        import models
+        db = models.SessionLocal()
+        try:
+            row = db.query(models.AppConfig).filter_by(key="locket_tokens").first()
+            if row and row.value:
+                parsed = json.loads(row.value)
+                if isinstance(parsed, list):
+                    _add_lines(parsed)
+        finally:
+            db.close()
+    except Exception:
+        pass
+
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    cfg_toks = active_cfg.get("locket_tokens")
+    if isinstance(cfg_toks, list):
+        _add_lines(cfg_toks)
+    elif isinstance(cfg_toks, str):
+        _add_lines(cfg_toks.splitlines())
+
+    tokens_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tokens.txt")
+    if os.path.exists(tokens_file):
+        try:
+            with open(tokens_file, "r", encoding="utf-8", errors="replace") as f:
+                _add_lines(f.read().splitlines())
+        except Exception:
+            pass
+    return tokens
+
+
+def _save_locket_tokens_list(new_tokens: list) -> tuple[int, int]:
+    existing = _get_locket_tokens_list()
+    seen = set(existing)
+    added = 0
+    merged = list(existing)
+    for raw in new_tokens or []:
+        t = str(raw or "").strip()
+        if not t or t.startswith("#"):
+            continue
+        if t not in seen:
+            seen.add(t)
+            merged.append(t)
+            added += 1
+
+    try:
+        import models
+        db = models.SessionLocal()
+        try:
+            payload = json.dumps(merged, ensure_ascii=False)
+            row = db.query(models.AppConfig).filter_by(key="locket_tokens").first()
+            if row:
+                row.value = payload
+            else:
+                db.add(models.AppConfig(key="locket_tokens", value=payload))
+            db.commit()
+        finally:
+            db.close()
+    except Exception as exc:
+        logger.warning("[_save_locket_tokens_list DB] %s", exc)
+
+    cfg = _get_cfg()
+    cfg["locket_tokens"] = merged
+    _save_cfg(cfg, sync_github=False)
+
+    if os.getenv("VERCEL") != "1":
+        tokens_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tokens.txt")
+        try:
+            with open(tokens_file, "w", encoding="utf-8") as f:
+                f.write("\n".join(merged) + ("\n" if merged else ""))
+        except Exception:
+            pass
+    return added, len(merged)
+
+
+def _toggle_service_flag(key: str, new_state: bool = None) -> tuple[bool, bool, str]:
+    try:
+        from routes import admin as admin_routes
+        fn = getattr(admin_routes, "toggle_service_flag_core", None)
+        if callable(fn):
+            res = fn(key, new_state)
+            if isinstance(res, dict):
+                return bool(res.get("ok", True)), bool(res.get("enabled")), str(res.get("msg") or "")
+    except Exception:
+        pass
+
+    import models
+    norm_key = str(key or "").strip().lower()
+    if norm_key not in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+        return False, True, f"Dịch vụ không hợp lệ: {norm_key}"
+
+    cfg = _get_cfg()
+    se = cfg.setdefault("services_enabled", {})
+    current = se.get(norm_key, True) is not False
+
+    db = models.SessionLocal()
+    try:
+        row = db.query(models.ServiceConfig).filter_by(service_key=norm_key).first()
+        if row:
+            current = bool(row.is_active)
+        target_state = (not current) if new_state is None else bool(new_state)
+        if not row:
+            row = models.ServiceConfig(service_key=norm_key)
+            db.add(row)
+        row.is_active = target_state
+        row.status_state = "OPERATIONAL" if target_state else "MAINTENANCE"
+        row.reopen_at = None
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        return False, current, str(exc)
+    finally:
+        db.close()
+
+    se[norm_key] = target_state
+    if norm_key == "premium":
+        cfg["market_enabled"] = target_state
+        try:
+            import app as app_mod
+            app_mod._persist_premium_state_to_db(market_enabled=target_state)
+        except Exception:
+            pass
+    _save_cfg(cfg, sync_github=False)
+    _clear_status_cache()
+    state_label = "ĐANG BẬT 🟢" if target_state else "ĐÃ TẮT 🔴"
+    return True, target_state, f"Đã chuyển {_SERVICE_LABELS.get(norm_key, norm_key)} sang {state_label}"
+
+
+def _manual_match_transaction(tid_or_prefix: str, order_id: str) -> tuple[bool, str]:
+    tid = str(tid_or_prefix or "").strip()
+    oid = str(order_id or "").strip().upper()
+    if not tid or not oid:
+        return False, "Thiếu mã giao dịch hoặc mã đơn hàng."
+
+    import models
+    # Resolve full trans_id if truncated in callback_data
+    db = models.SessionLocal()
+    try:
+        unm = db.query(models.UnmatchedTransaction).filter_by(trans_id=tid).first()
+        if not unm and len(tid) >= 8:
+            unm = (
+                db.query(models.UnmatchedTransaction)
+                .filter(models.UnmatchedTransaction.trans_id.like(f"{tid}%"))
+                .order_by(models.UnmatchedTransaction.trans_time.desc())
+                .first()
+            )
+        if unm:
+            tid = unm.trans_id
+    finally:
+        db.close()
+
+    try:
+        from routes import admin as admin_routes
+        fn = getattr(admin_routes, "manual_match_transaction_core", None)
+        if callable(fn):
+            res = fn(tid, oid)
+            if isinstance(res, tuple):
+                payload, sc = res
+                ok = bool(payload.get("ok")) and int(sc) < 400
+                return ok, str(payload.get("msg") or payload.get("error") or "")
+            if isinstance(res, dict):
+                return bool(res.get("ok")), str(res.get("msg") or res.get("error") or "")
+    except Exception:
+        pass
+
+    from services.telegram_bot import notify_payment_success
+    from services.partners import autonhanh_process_order, tangtim_process_order, LOCKET_SHADOW_MODULE_URL
+
+    db = models.SessionLocal()
+    try:
+        unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=tid).first()
+        order = db.query(models.Order).filter_by(order_id=oid).first()
+        if not order:
+            return False, f"Không tìm thấy đơn hàng #{oid}."
+
+        order.status = "PAID"
+        order.is_notified = True
+        order.bank_trans_id = tid
+        order.paid_at = models.now_gmt7()
+        if unmatched:
+            unmatched.status = "MATCHED"
+            unmatched.matched_order_id = oid
+        if not db.query(models.ProcessedTransaction).filter_by(transaction_id=tid).first():
+            db.add(models.ProcessedTransaction(
+                transaction_id=tid,
+                amount=unmatched.amount if unmatched else order.amount,
+                description=unmatched.description if unmatched else f"Manual match {oid}",
+                bank_name="BVBank - ZaloPay",
+                matched_order_id=oid,
+            ))
+        db.commit()
+        models.mark_gift_ready_by_order(db, oid)
+        order_dict = order.to_dict()
+        try:
+            notify_payment_success(order_dict, tid)
+        except Exception:
+            pass
+
+        if models.is_gift_order(db, order):
+            order.partner_status = "GIFT_READY"
+            db.commit()
+            return True, f"Đã gán GD <code>{_esc(tid)}</code> vào đơn quà tặng <b>#{_esc(oid)}</b>!"
+
+        stype = str(order.service_type or "").strip().lower()
+        if stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL")):
+            autonhanh_process_order(order_dict, force=True)
+        elif stype == "locket" or oid.startswith("LK"):
+            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
+            pkg_type = str(order.package_type or order.package_id or "").strip().lower()
+            order.status = "COMPLETED"
+            order.partner_status = "SUCCESS"
+            if pkg_type != "no_dns":
+                order.dns_link = f"/download-config?u={clean_u}&order_id={oid}"
+                order.module_link = LOCKET_SHADOW_MODULE_URL
+            order.completed_at = models.now_gmt7()
+            db.commit()
+        elif stype == "mxh" or oid.startswith("TT"):
+            tangtim_process_order(order_dict)
+        return True, f"Đã khớp GD <code>{_esc(tid)}</code> vào đơn <b>#{_esc(oid)}</b> và kích hoạt xử lý!"
+    except Exception as exc:
+        db.rollback()
+        return False, f"Lỗi khớp lệnh: {exc}"
+    finally:
+        db.close()
+
+
+def _build_orders_csv_bytes() -> bytes:
+    try:
+        from routes import admin as admin_routes
+        fn = getattr(admin_routes, "build_orders_csv_bytes", None)
+        if callable(fn):
+            raw = fn()
+            if isinstance(raw, (bytes, bytearray)):
+                return bytes(raw)
+    except Exception:
+        pass
+
+    import models
+    db = models.SessionLocal()
+    try:
+        orders = db.query(models.Order).order_by(models.Order.created_at.desc()).all()
+        output = io.StringIO()
+        writer = csv.writer(output, delimiter=",", quoting=csv.QUOTE_MINIMAL)
+        writer.writerow(["Mã Đơn", "Dịch Vụ", "Tên Gói", "Số Tiền", "Trạng Thái", "Zalo", "Đích/Username/Code", "Mã GD Bank", "Thời Gian"])
+        for o in orders:
+            writer.writerow([
+                o.order_id,
+                o.service_type,
+                o.package_name or "",
+                o.amount or 0,
+                o.status or "",
+                o.zalo or "",
+                o.username or o.code or o.uid or o.link or o.target or "",
+                o.bank_trans_id or "",
+                models.format_datetime_vn(o.created_at) or "",
+            ])
+        return output.getvalue().encode("utf-8-sig")
+    finally:
+        db.close()
+
+
+def _sync_order_json_mirror(order_id: str, updates: dict):
+    try:
+        import app as app_mod
+        orders = app_mod.load_orders()
+        if order_id in orders and isinstance(orders[order_id], dict):
+            orders[order_id].update(updates)
+            app_mod.save_orders(orders, sync_github=False)
+    except Exception:
+        pass
+
+
+def _load_premium_services_live(cfg: dict = None) -> dict:
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    fallback = active_cfg.get("premium_services") if isinstance(active_cfg.get("premium_services"), dict) else {}
+    try:
+        import app as app_mod
+        res = app_mod._load_premium_services_from_db(fallback)
+        if isinstance(res, dict):
+            return res
+    except Exception:
+        pass
+    return dict(fallback)
+
+
+def _save_premium_services_live(services: dict, cfg: dict = None):
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    active_cfg["premium_services"] = services
+    try:
+        import app as app_mod
+        app_mod._persist_premium_state_to_db(premium_services=services)
+    except Exception:
+        pass
+    _save_cfg(active_cfg, sync_github=False)
+    _clear_status_cache()
+
+
+# ==============================================================================
+# HOME SCREEN
+# ==============================================================================
+
+def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str, dict]:
+    import models
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    base_url = _resolve_site_base_url(site_base_url, active_cfg)
+
+    db = models.SessionLocal()
+    try:
+        profit_info = models.get_profit_summary(db)
+        today_blk = profit_info.get("today") or {}
+        today_rev = int(today_blk.get("revenue") or 0)
+        today_profit = int(today_blk.get("profit") or 0)
+        pending_cnt = db.query(models.Order).filter(models.Order.status == "PENDING").count()
+        running_cnt = db.query(models.Order).filter(models.Order.status.in_(["PAID", "PROCESSING"])).count()
+        failed_cnt = db.query(models.Order).filter(models.Order.status == "FAILED").count()
+        unmatched_cnt = db.query(models.UnmatchedTransaction).filter(models.UnmatchedTransaction.status == "PENDING").count()
+    finally:
+        db.close()
+
+    now_str = models.format_datetime_vn(models.now_gmt7()) or ""
+    lines = [
+        "🎛 <b>DTH TELEGRAM ADMIN CONSOLE</b>",
+        f"🕒 <i>{_esc(now_str)} (GMT+7)</i>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"💰 Doanh thu hôm nay: <b>{_esc(_fmt_vnd(today_rev))}</b>",
+        f"📈 Lãi ròng hôm nay: <b>{_esc(_fmt_vnd(today_profit))}</b>",
+        f"⏳ Đơn chờ TT: <b>{pending_cnt}</b> | ⚙️ Đang chạy: <b>{running_cnt}</b> | ❌ Lỗi: <b>{failed_cnt}</b>",
+        f"⚠️ Dòng tiền chưa khớp: <b>{unmatched_cnt}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        "👇 <i>Chọn phân khu điều hành bên dưới:</i>",
+    ]
+
+    rows = []
+    if base_url.startswith("https://"):
+        rows.append([{"text": "🖥 Mở Web Admin Trong Tele", "web_app": {"url": f"{base_url}/admin"}}])
+    elif base_url.startswith("http://"):
+        rows.append([{"text": "🖥 Mở Web Admin Trong Tele", "url": f"{base_url}/admin"}])
+
+    rows.extend([
+        [
+            {"text": "📊 Tổng Quan & Dòng Tiền", "callback_data": "m:dash"},
+            {"text": "📦 Quản Lý Đơn Hàng", "callback_data": "m:ord"},
+        ],
+        [
+            {"text": "🎛 Dịch Vụ & Bảng Giá", "callback_data": "m:svc"},
+            {"text": "🎟 Mã Hoàn Tiền (Vouchers)", "callback_data": "m:vch"},
+        ],
+        [
+            {"text": "📢 Popup & Khách (VIP/Ban)", "callback_data": "m:pop"},
+            {"text": "⚙️ Hệ Thống & Sao Lưu", "callback_data": "m:sys"},
+        ],
+        [
+            {"text": "🔄 Làm Mới", "callback_data": "m:home"},
+        ],
+    ])
+    return "\n".join(lines), {"inline_keyboard": rows}
+
+
+# ==============================================================================
+# PHÂN KHU 1: TỔNG QUAN & DÒNG TIỀN (m:dash, d:*)
+# ==============================================================================
+
+def _render_dash_screen() -> tuple[str, dict]:
+    import models
+    db = models.SessionLocal()
+    try:
+        profit = models.get_profit_summary(db)
+        paid_orders = db.query(models.Order).filter(
+            models.Order.status.in_(["PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"])
+        ).all()
+        total_rev = 0
+        total_cost = 0
+        svc_rev = {k: 0 for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")}
+        svc_cnt = {k: 0 for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")}
+        for o in paid_orders:
+            amt = int(o.amount or 0)
+            cost = int(getattr(o, "cost_amount", 0) or 0)
+            total_rev += amt
+            total_cost += cost
+            st = str(o.service_type or "").strip().lower()
+            if st in svc_rev:
+                svc_rev[st] += amt
+                svc_cnt[st] += 1
+        unmatched_cnt = db.query(models.UnmatchedTransaction).filter(models.UnmatchedTransaction.status == "PENDING").count()
+    finally:
+        db.close()
+
+    today_b = profit.get("today") or {}
+    month_b = profit.get("month") or {}
+    total_profit = total_rev - total_cost
+
+    lines = [
+        "📊 <b>TỔNG QUAN DOANH THU & DÒNG TIỀN</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"📅 <b>Hôm nay:</b> DT <b>{_esc(_fmt_vnd(today_b.get('revenue', 0)))}</b> | Lãi <b>{_esc(_fmt_vnd(today_b.get('profit', 0)))}</b>",
+        f"🗓 <b>Tháng này:</b> DT <b>{_esc(_fmt_vnd(month_b.get('revenue', 0)))}</b> | Lãi <b>{_esc(_fmt_vnd(month_b.get('profit', 0)))}</b>",
+        f"🏦 <b>Lũy kế:</b> DT <b>{_esc(_fmt_vnd(total_rev))}</b> | Lãi <b>{_esc(_fmt_vnd(total_profit))}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        "📦 <b>Tỷ trọng 5 mảng dịch vụ:</b>",
+    ]
+    for k in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+        rev_val = svc_rev[k]
+        pct = round((rev_val * 100.0 / total_rev), 1) if total_rev > 0 else 0.0
+        lines.append(
+            f"• {_esc(_SERVICE_LABELS[k])}: <b>{_esc(_fmt_vnd(rev_val))}</b> ({svc_cnt[k]} đơn • {pct}%)"
+        )
+    lines.append(f"\n⚠️ Giao dịch chưa khớp đang chờ: <b>{unmatched_cnt}</b>")
+
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "🏦 Quét Ngân Hàng Ngay", "callback_data": "d:bank"},
+                {"text": "🔄 Đồng Bộ Đơn MXH", "callback_data": "d:sync"},
+            ],
+            [
+                {"text": "💰 Kiểm Tra Ví AutoNhanh & TangTim", "callback_data": "d:bal:all"},
+            ],
+            [
+                {"text": f"⚠️ Dòng Tiền Chưa Khớp ({unmatched_cnt})", "callback_data": "d:unm"},
+                {"text": "📥 Xuất File CSV Đơn Hàng", "callback_data": "d:csv"},
+            ],
+            [
+                {"text": "🔄 Làm Mới", "callback_data": "m:dash"},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ],
+        ]
+    }
+    return "\n".join(lines), kb
+
+
+def _action_bank_scan() -> str:
+    try:
+        import app as app_mod
+        res = app_mod.check_and_process_zalopay_history(force=True) or {}
+        matched = res.get("matched") or []
+        if matched:
+            codes = ", ".join(f"#{_esc(m)}" for m in matched)
+            return f"🎉 <b>Quét ngân hàng thành công!</b>\n• Đã khớp: <b>{len(matched)} đơn</b> ({codes})"
+        status = str(res.get("status") or "")
+        msg = str(res.get("msg") or "Không có giao dịch mới khớp mã đơn.")
+        return f"🏦 <b>Quét Ngân Hàng ({_esc(status or 'OK')})</b>\n• {_esc(msg)}"
+    except Exception as exc:
+        return f"❌ Lỗi quét ngân hàng: {_esc(exc)}"
+
+
+def _action_sync_mxh() -> str:
+    try:
+        import app as app_mod
+        res = app_mod.check_web_me_orders_status() or {}
+        completed = res.get("completed_orders") or []
+        checked = int(res.get("checked_count") or 0)
+        if completed:
+            codes = ", ".join(f"#{_esc(c)}" for c in completed)
+            return f"✅ <b>Đồng bộ MXH & AutoNhanh hoàn tất!</b>\n• Đã kiểm tra: <b>{checked}</b> đơn\n• Mới hoàn thành: <b>{len(completed)}</b> ({codes})"
+        return f"🔄 <b>Đã đồng bộ đơn MXH & Web Mẹ</b>\n• Đã kiểm tra: <b>{checked}</b> đơn đang chạy\n• Chưa có đơn mới chuyển hoàn thành."
+    except Exception as exc:
+        return f"❌ Lỗi đồng bộ đơn MXH: {_esc(exc)}"
+
+
+def _action_check_balances(chat_id, target_partner: str = "all") -> tuple[str, dict]:
+    cfg = _get_cfg()
+    hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+    an_thresh = int(hl_cfg.get("balance_alert_threshold") or cfg.get("min_mother_balance") or 2000)
+    tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
+    tt_thresh = int(tt_cfg.get("balance_alert_threshold_vnd") or 50000)
+
+    lines = ["💰 <b>KIỂM TRA SỐ DƯ VÍ WEB MẸ</b>", "━━━━━━━━━━━━━━━━━━"]
+
+    if target_partner in ("all", "autonhanh"):
+        an_bal = None
+        an_err = None
+        try:
+            from services.partners import autonhanh_fetch_balance
+            an_bal, an_err = autonhanh_fetch_balance()
+        except Exception as exc:
+            an_err = str(exc)
+
+        if an_bal is not None:
+            lines.append(f"• <b>AutoNhanh:</b> <code>{int(an_bal):,} Xu</code> (Ngưỡng: {an_thresh:,} Xu)")
+            if int(an_bal) < an_thresh:
+                lines.append("  ⚠️ <i>Thấp hơn ngưỡng — đã gửi kèm QR nạp AutoNhanh!</i>")
+                try:
+                    from services.telegram_bot import send_low_balance_alert_with_qr
+                    send_low_balance_alert_with_qr(
+                        partner="autonhanh",
+                        balance=an_bal,
+                        threshold=an_thresh,
+                        reason="Kiểm tra ví từ Telegram Admin Console",
+                        force=True,
+                    )
+                except Exception:
+                    pass
+        else:
+            lines.append(f"• <b>AutoNhanh:</b> ❌ {_esc(an_err or 'Không lấy được số dư')}")
+
+    if target_partner in ("all", "tangtim"):
+        tt_vnd = None
+        tt_usd = None
+        try:
+            import app as app_mod
+            tt_vnd, _, tt_usd = app_mod.tangtim_fetch_balance()
+        except Exception:
+            pass
+        if tt_vnd is not None:
+            lines.append(f"• <b>TangTim MXH:</b> <code>{_esc(_fmt_vnd(tt_vnd))}</code> (~{float(tt_usd or 0):.2f}$)")
+            if int(tt_vnd) < tt_thresh:
+                lines.append("  ⚠️ <i>Thấp hơn ngưỡng — đã gửi kèm QR nạp TangTim!</i>")
+                try:
+                    from services.telegram_bot import send_low_balance_alert_with_qr
+                    send_low_balance_alert_with_qr(
+                        partner="tangtim",
+                        balance=tt_vnd,
+                        threshold=tt_thresh,
+                        reason="Kiểm tra ví TangTim từ Telegram Admin Console",
+                        force=True,
+                    )
+                except Exception:
+                    pass
+        else:
+            lines.append("• <b>TangTim MXH:</b> ❌ Chưa cấu hình API Key hoặc lỗi kết nối")
+
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "🔄 Kiểm Tra Lại", "callback_data": _safe_cb("d:bal:", target_partner[:12])},
+                {"text": "📱 QR Nạp AutoNhanh", "callback_data": "y:qr:autonhanh"},
+            ],
+            [
+                {"text": "📊 Tổng Quan", "callback_data": "m:dash"},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ],
+        ]
+    }
+    return "\n".join(lines), kb
+
+
+def _render_unmatched_screen() -> tuple[str, dict]:
+    import models
+    db = models.SessionLocal()
+    try:
+        items = (
+            db.query(models.UnmatchedTransaction)
+            .filter(models.UnmatchedTransaction.status == "PENDING")
+            .order_by(models.UnmatchedTransaction.trans_time.desc())
+            .limit(8)
+            .all()
+        )
+        rows_data = [i.to_dict() for i in items]
+    finally:
+        db.close()
+
+    if not rows_data:
+        return (
+            "✅ <b>KHÔNG CÓ DÒNG TIỀN LỆCH CHỜ XỬ LÝ</b>\nMọi giao dịch ngân hàng đều đã khớp hoặc xử lý xong.",
+            {"inline_keyboard": [[{"text": "🏦 Quét Bank", "callback_data": "d:bank"}, {"text": "📊 Tổng Quan", "callback_data": "m:dash"}], [{"text": "🏠 Menu Admin", "callback_data": "m:home"}]]},
+        )
+
+    lines = [f"⚠️ <b>DÒNG TIỀN CHƯA KHỚP ({len(rows_data)} GD gần nhất)</b>", "━━━━━━━━━━━━━━━━━━"]
+    kb_rows = []
+    for item in rows_data:
+        tid = str(item.get("trans_id") or "")
+        short_tid = tid[:12] + ("…" if len(tid) > 12 else "")
+        amt_fmt = item.get("amount_formatted") or _fmt_vnd(item.get("amount", 0))
+        desc = str(item.get("description") or "").strip()
+        if len(desc) > 45:
+            desc = desc[:42] + "..."
+        t_str = str(item.get("trans_time") or "")
+        lines.append(
+            f"• <code>{_esc(short_tid)}</code> | <b>+{_esc(amt_fmt)}</b>\n"
+            f"  ND: <i>{_esc(desc or 'Trống')}</i> ({_esc(t_str)})"
+        )
+        kb_rows.append([{"text": f"🔗 Gán {short_tid} ({amt_fmt})", "callback_data": _safe_cb("u:m:", tid[:48])}])
+
+    kb_rows.append([
+        {"text": "🔄 Làm Mới", "callback_data": "d:unm"},
+        {"text": "📊 Tổng Quan", "callback_data": "m:dash"},
+        {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+    ])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+# ==============================================================================
+# PHÂN KHU 2: QUẢN LÝ ĐƠN HÀNG (m:ord, ol:*, o:*, /tim)
+# ==============================================================================
+
+def _render_orders_hub() -> tuple[str, dict]:
+    import models
+    db = models.SessionLocal()
+    try:
+        all_cnt = db.query(models.Order).count()
+        counts = {}
+        for k in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+            counts[k] = db.query(models.Order).filter(models.Order.service_type == k).count()
+        gift_cnt = db.query(models.GiftLink).count()
+    finally:
+        db.close()
+
+    text = (
+        "📦 <b>QUẢN LÝ ĐƠN HÀNG 6 MẢNG</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"• Tổng đơn trong DB: <b>{all_cnt:,}</b>\n"
+        f"• Chung Sức: <b>{counts['chungsuc']}</b> | Tăng Hot: <b>{counts['hotlike']}</b>\n"
+        f"• Locket Gold: <b>{counts['locket']}</b> | MXH: <b>{counts['mxh']}</b>\n"
+        f"• Chợ Premium: <b>{counts['premium']}</b> | Quà Tặng: <b>{gift_cnt}</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "👇 <i>Chọn mảng dịch vụ hoặc tìm nhanh đơn hàng:</i>"
+    )
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": f"🎮 Chung Sức ({counts['chungsuc']})", "callback_data": "ol:cs:A:1"},
+                {"text": f"🔥 Tăng Hot ({counts['hotlike']})", "callback_data": "ol:hl:A:1"},
+            ],
+            [
+                {"text": f"💛 Locket Gold ({counts['locket']})", "callback_data": "ol:lk:A:1"},
+                {"text": f"🚀 MXH ({counts['mxh']})", "callback_data": "ol:mxh:A:1"},
+            ],
+            [
+                {"text": f"💎 Chợ Premium ({counts['premium']})", "callback_data": "ol:pr:A:1"},
+                {"text": f"🎁 Đơn Quà Tặng ({gift_cnt})", "callback_data": "ol:gf:A:1"},
+            ],
+            [
+                {"text": f"📋 Tất Cả ({all_cnt})", "callback_data": "ol:all:A:1"},
+                {"text": "🔍 Tìm Đơn (/tim)", "callback_data": "o:find"},
+            ],
+            [
+                {"text": "⚡ Đẩy/Xóa Hàng Loạt", "callback_data": "o:bulk"},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ],
+        ]
+    }
+    return text, kb
+
+
+def _order_target_display(order) -> str:
+    stype = str(getattr(order, "service_type", "") or "").lower()
+    if stype == "chungsuc":
+        return str(order.code or order.raw_code or order.target or "")
+    if stype == "locket":
+        return str(order.username or order.uid or order.target or "")
+    if stype == "mxh":
+        return str(order.link or order.target or order.uid or "")
+    if stype == "hotlike":
+        return str(order.uid or order.target or order.code or "")
+    return str(order.target or order.username or order.zalo or order.code or order.link or "")
+
+
+def _status_icon(st: str) -> str:
+    s = str(st or "").upper()
+    if s in ("COMPLETED", "DONE", "SUCCESS"):
+        return "✅"
+    if s in ("PAID", "PROCESSING"):
+        return "⚙️"
+    if s == "FAILED":
+        return "❌"
+    if s in ("CANCELLED", "EXPIRED"):
+        return "🗑"
+    return "⏳"
+
+
+def _render_orders_list(svc: str = "all", st: str = "A", page: int = 1) -> tuple[str, dict]:
+    import models
+    svc_code = str(svc or "all").lower()
+    st_code = str(st or "A").upper()
+    if st_code not in _STATUS_SHORT_MAP:
+        st_code = "A"
+    pg = max(1, int(page or 1))
+    per_page = 5
+
+    mapped_svc = _SVC_FILTER_MAP.get(svc_code, "all")
+    db = models.SessionLocal()
+    try:
+        q = db.query(models.Order)
+        gift_order_ids = {
+            str(r[0] or "").strip().upper()
+            for r in db.query(models.GiftLink.order_code).all()
+            if r and r[0]
+        }
+
+        if mapped_svc == "gf":
+            from sqlalchemy import or_
+            conds = [models.Order.partner_status == "GIFT_READY", models.Order.target == "GIFT_PENDING"]
+            if gift_order_ids:
+                conds.append(models.Order.order_id.in_(list(gift_order_ids)))
+            q = q.filter(or_(*conds))
+        elif mapped_svc != "all":
+            q = q.filter(models.Order.service_type == mapped_svc)
+
+        if st_code == "P":
+            q = q.filter(models.Order.status.in_(["PENDING", "WAITING_PAYMENT", "PARTIAL_PAID"]))
+        elif st_code == "R":
+            q = q.filter(models.Order.status.in_(["PAID", "PROCESSING"]))
+        elif st_code == "C":
+            q = q.filter(models.Order.status.in_(["COMPLETED", "DONE", "SUCCESS"]))
+        elif st_code == "F":
+            q = q.filter(models.Order.status == "FAILED")
+        elif st_code == "G":
+            from sqlalchemy import or_
+            conds = [models.Order.partner_status == "GIFT_READY", models.Order.target == "GIFT_PENDING"]
+            if gift_order_ids:
+                conds.append(models.Order.order_id.in_(list(gift_order_ids)))
+            q = q.filter(or_(*conds))
+
+        total = q.count()
+        total_pages = max(1, (total + per_page - 1) // per_page)
+        if pg > total_pages:
+            pg = total_pages
+        items = (
+            q.order_by(models.Order.created_at.desc())
+            .offset((pg - 1) * per_page)
+            .limit(per_page)
+            .all()
+        )
+    finally:
+        db.close()
+
+    svc_title = _SERVICE_LABELS.get(mapped_svc, "Tất Cả")
+    lines = [
+        f"📦 <b>ĐƠN HÀNG: {_esc(svc_title.upper())}</b> (Trang {pg}/{total_pages} • {total} đơn)",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+    kb_rows = [
+        [
+            {"text": ("• Tất cả •" if st_code == "A" else "Tất cả"), "callback_data": f"ol:{svc_code}:A:1"},
+            {"text": ("• Chờ TT •" if st_code == "P" else "Chờ TT"), "callback_data": f"ol:{svc_code}:P:1"},
+            {"text": ("• Đang chạy •" if st_code == "R" else "Đang chạy"), "callback_data": f"ol:{svc_code}:R:1"},
+        ],
+        [
+            {"text": ("• Hoàn tất •" if st_code == "C" else "Hoàn tất"), "callback_data": f"ol:{svc_code}:C:1"},
+            {"text": ("• Thất bại •" if st_code == "F" else "Thất bại"), "callback_data": f"ol:{svc_code}:F:1"},
+            {"text": ("• Quà tặng •" if st_code == "G" else "Quà tặng"), "callback_data": f"ol:{svc_code}:G:1"},
+        ],
+    ]
+
+    if not items:
+        lines.append("<i>Không có đơn hàng nào khớp bộ lọc này.</i>")
+    else:
+        for o in items:
+            oid = o.order_id
+            st_str = str(o.status or "PENDING").upper()
+            amt = o.amount_formatted or _fmt_vnd(o.amount)
+            tgt = _order_target_display(o)
+            if len(tgt) > 24:
+                tgt = tgt[:21] + "..."
+            lines.append(
+                f"{_status_icon(st_str)} <b>#{_esc(oid)}</b> [{_esc(st_str)}] • <b>{_esc(amt)}</b>\n"
+                f"   {_esc(o.package_name or o.service_type)} | <code>{_esc(tgt or 'N/A')}</code>"
+            )
+            kb_rows.append([
+                {"text": f"{_status_icon(st_str)} #{oid} • {amt}", "callback_data": _safe_cb("o:v:", oid)}
+            ])
+
+    nav_row = []
+    if pg > 1:
+        nav_row.append({"text": "⬅️ Trước", "callback_data": f"ol:{svc_code}:{st_code}:{pg - 1}"})
+    nav_row.append({"text": f"📄 {pg}/{total_pages}", "callback_data": f"ol:{svc_code}:{st_code}:{pg}"})
+    if pg < total_pages:
+        nav_row.append({"text": "Sau ➡️", "callback_data": f"ol:{svc_code}:{st_code}:{pg + 1}"})
+    kb_rows.append(nav_row)
+
+    kb_rows.append([
+        {"text": "🔙 Chọn Mảng", "callback_data": "m:ord"},
+        {"text": "🔍 Tìm Đơn", "callback_data": "o:find"},
+        {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+    ])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _render_order_detail(order_id: str, banner: str = "") -> tuple[str, dict]:
+    import models
+    oid = str(order_id or "").strip().upper()
+    db = models.SessionLocal()
+    try:
+        o = db.query(models.Order).filter_by(order_id=oid).first()
+        if not o:
+            return (
+                f"❌ Không tìm thấy đơn hàng <b>#{_esc(oid)}</b>.",
+                {"inline_keyboard": [[{"text": "📦 Danh Sách Đơn", "callback_data": "m:ord"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]},
+            )
+        is_gift = models.is_gift_order(db, o)
+        d = o.to_dict()
+        deliv_info = o.get_extra("delivery_info") if hasattr(o, "get_extra") else None
+        stype = str(o.service_type or "").lower()
+        tgt = _order_target_display(o)
+    finally:
+        db.close()
+
+    lines = []
+    if banner:
+        lines.append(banner)
+        lines.append("━━━━━━━━━━━━━━━━━━")
+    lines.extend([
+        f"📋 <b>CHI TIẾT ĐƠN #{_esc(oid)}</b>" + (" 🎁" if is_gift else ""),
+        "━━━━━━━━━━━━━━━━━━",
+        f"• Dịch vụ: <b>{_esc(_SERVICE_LABELS.get(stype, stype))}</b> — {_esc(d.get('package_name') or 'N/A')}",
+        f"• Số tiền: <b>{_esc(d.get('amount_formatted') or _fmt_vnd(d.get('amount')))}</b>",
+        f"• Trạng thái: {_status_icon(d.get('status'))} <b>{_esc(d.get('status'))}</b> (Web mẹ: {_esc(d.get('partner_status') or 'N/A')})",
+        f"• Đích/UID/Link: <code>{_esc(tgt or 'N/A')}</code>",
+        f"• Zalo: <code>{_esc(d.get('zalo') or 'N/A')}</code>",
+    ])
+    if d.get("quantity"):
+        lines.append(f"• Tiến độ: <b>{int(d.get('delivered') or 0):,}/{int(d.get('quantity') or 0):,}</b>")
+    if d.get("voucher_code"):
+        lines.append(f"• Voucher: <code>{_esc(d.get('voucher_code'))}</code> (-{_esc(_fmt_vnd(d.get('voucher_discount')))})")
+    if deliv_info:
+        lines.append(f"• Bàn giao TK:\n<blockquote>{_esc(deliv_info)}</blockquote>")
+    lines.append(f"• Tạo lúc: <code>{_esc(d.get('created_at') or 'N/A')}</code>")
+    if d.get("paid_at"):
+        lines.append(f"• Thanh toán: <code>{_esc(d.get('paid_at'))}</code>")
+
+    kb = build_order_alert_keyboard(oid, service_type=stype, status=str(d.get("status") or ""), is_gift=is_gift)
+    # Insert row for status switcher and back button cleanly
+    kb["inline_keyboard"].insert(
+        -1,
+        [{"text": "🔄 Đổi Trạng Thái", "callback_data": _safe_cb("o:st:", oid)}, {"text": "📦 Danh Sách Đơn", "callback_data": "m:ord"}],
+    )
+    return "\n".join(lines), kb
+
+
+def _action_order_approve(oid: str) -> tuple[bool, str]:
+    from routes.admin import approve_admin_order_in_db
+    payload, sc = approve_admin_order_in_db(oid)
+    ok = bool(payload.get("ok")) and int(sc) < 400
+    msg = str(payload.get("msg") or payload.get("error") or f"Đã duyệt đơn #{oid}.")
+    return ok, msg
+
+
+def _action_order_retry(oid: str) -> tuple[bool, str]:
+    import models
+    from services.partners import autonhanh_process_order, tangtim_process_order, LOCKET_SHADOW_MODULE_URL
+
+    oid = str(oid or "").strip().upper()
+    db = models.SessionLocal()
+    try:
+        o = db.query(models.Order).filter_by(order_id=oid).first()
+        if not o:
+            return False, f"Không tìm thấy đơn #{oid}."
+        stype = str(o.service_type or "").strip().lower()
+        order_dict = o.to_dict()
+
+        if stype == "locket" or oid.startswith("LK"):
+            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(o.username or "").lstrip("@")) or "VIP"
+            pkg_type = str(o.package_type or o.package_id or "").strip().lower()
+            o.status = "COMPLETED"
+            o.partner_status = "SUCCESS"
+            if pkg_type != "no_dns":
+                o.dns_link = o.dns_link or f"/download-config?u={clean_u}&order_id={oid}"
+                o.module_link = o.module_link or LOCKET_SHADOW_MODULE_URL
+            o.completed_at = models.now_gmt7()
+            db.commit()
+            _sync_order_json_mirror(oid, {"status": "COMPLETED", "partner_status": "SUCCESS", "dns_link": o.dns_link, "module_link": o.module_link})
+            return True, f"Đã cấp DNS/Module Locket Gold cho đơn #{oid}."
+
+        if stype == "premium" or oid.startswith("PR"):
+            return True, f"Đơn Premium #{oid} cần dùng nút '🔑 Bàn Giao TK' để giao tài khoản."
+
+        if stype == "mxh" or oid.startswith("TT"):
+            ok_p, res_p = tangtim_process_order(order_dict)
+            if ok_p:
+                return True, f"Đã đẩy lại TangTim đơn #{oid}: {res_p}"
+            return False, f"Đẩy TangTim thất bại: {res_p}"
+
+        ok_p, res_p = autonhanh_process_order(order_dict, force=True)
+        if ok_p:
+            return True, f"Đã đẩy lại AutoNhanh đơn #{oid}: {res_p}"
+        return False, f"Đẩy AutoNhanh thất bại: {res_p}"
+    except Exception as exc:
+        return False, f"Lỗi đẩy lại API: {exc}"
+    finally:
+        db.close()
+
+
+def _render_delivery_menu(oid: str) -> tuple[str, dict]:
+    oid = str(oid or "").strip().upper()
+    text = (
+        f"🔑 <b>BÀN GIAO TÀI KHOẢN — #{_esc(oid)}</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Chọn mẫu bàn giao nhanh hoặc tự nhập nội dung tài khoản gửi cho khách:"
+    )
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "🎬 YouTube", "callback_data": _safe_cb(f"o:dt:{oid}:", "yt")},
+                {"text": "🎵 Spotify", "callback_data": _safe_cb(f"o:dt:{oid}:", "sp")},
+                {"text": "🍿 Netflix", "callback_data": _safe_cb(f"o:dt:{oid}:", "nf")},
+            ],
+            [
+                {"text": "🤖 ChatGPT", "callback_data": _safe_cb(f"o:dt:{oid}:", "gpt")},
+                {"text": "🎨 Canva Pro", "callback_data": _safe_cb(f"o:dt:{oid}:", "cv")},
+            ],
+            [
+                {"text": "✍️ Tự Nhập Nội Dung", "callback_data": _safe_cb("o:dli:", oid)},
+            ],
+            [
+                {"text": "🔙 Chi Tiết Đơn", "callback_data": _safe_cb("o:v:", oid)},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ],
+        ]
+    }
+    return text, kb
+
+
+def _action_order_deliver(oid: str, delivery_info: str) -> tuple[bool, str]:
+    import models
+    oid = str(oid or "").strip().upper()
+    info = str(delivery_info or "").strip()
+    if not info:
+        return False, "Nội dung bàn giao không được để trống."
+    db = models.SessionLocal()
+    try:
+        o = db.query(models.Order).filter_by(order_id=oid).first()
+        if not o:
+            return False, f"Không tìm thấy đơn #{oid}."
+        now_dt = models.now_gmt7()
+        o.set_extra("delivery_info", info)
+        o.status = "COMPLETED"
+        o.partner_status = "SUCCESS"
+        o.completed_at = o.completed_at or now_dt
+        if hasattr(o, "updated_at"):
+            o.updated_at = now_dt
+        db.commit()
+        _sync_order_json_mirror(oid, {
+            "delivery_info": info,
+            "status": "COMPLETED",
+            "partner_status": "SUCCESS",
+            "completed_at": models.format_datetime_vn(o.completed_at),
+        })
+        try:
+            from services.telegram_bot import notify_customer_order_event
+            notify_customer_order_event(None, oid, "DONE", message=f"Đơn #{oid} đã hoàn tất bàn giao:\n{info}")
+        except Exception:
+            pass
+        return True, f"Đã bàn giao & hoàn tất đơn #{oid}!"
+    except Exception as exc:
+        db.rollback()
+        return False, f"Lỗi bàn giao: {exc}"
+    finally:
+        db.close()
+
+
+def _action_order_edit_target(oid: str, new_val: str) -> tuple[bool, str]:
+    import models
+    from utils import extract_invite_code, clean_locket_username, clean_mxh_link
+    from services.partners import autonhanh_process_order, tangtim_process_order
+
+    oid = str(oid or "").strip().upper()
+    raw_val = str(new_val or "").strip()
+    if not raw_val:
+        return False, "Giá trị mới không được để trống."
+
+    db = models.SessionLocal()
+    try:
+        o = db.query(models.Order).filter_by(order_id=oid).first()
+        if not o:
+            return False, f"Không tìm thấy đơn #{oid}."
+        stype = str(o.service_type or "").strip().lower()
+        cur_st = str(o.status or "PENDING").upper()
+        mirror_upd = {}
+        retry_note = ""
+
+        if stype == "chungsuc" or oid.startswith("CS"):
+            clean_code = extract_invite_code(raw_val)
+            if not clean_code or len(clean_code) < 4:
+                return False, f"Mã mời Liên Quân không hợp lệ: {raw_val}"
+            o.code = clean_code
+            o.raw_code = raw_val
+            o.target = clean_code
+            mirror_upd = {"code": clean_code, "raw_code": raw_val, "target": clean_code}
+            if cur_st in ("PAID", "PROCESSING", "FAILED"):
+                o.partner_status = "RETRYING"
+                db.commit()
+                ok_p, res_p = autonhanh_process_order(o.to_dict(), force=True)
+                retry_note = f" | Đẩy AutoNhanh: {'✅ OK' if ok_p else '❌ ' + str(res_p)}"
+            else:
+                db.commit()
+            _sync_order_json_mirror(oid, mirror_upd)
+            return True, f"Đã sửa mã mời #{oid} thành <code>{_esc(clean_code)}</code>{retry_note}"
+
+        if stype == "hotlike" or oid.startswith("HL"):
+            clean_uid = re.sub(r"\s+", "", raw_val)
+            o.uid = clean_uid
+            o.target = clean_uid
+            mirror_upd = {"uid": clean_uid, "target": clean_uid}
+            if cur_st in ("PAID", "PROCESSING", "FAILED"):
+                o.partner_status = "RETRYING"
+                db.commit()
+                ok_p, res_p = autonhanh_process_order(o.to_dict(), force=True)
+                retry_note = f" | Đẩy AutoNhanh: {'✅ OK' if ok_p else '❌ ' + str(res_p)}"
+            else:
+                db.commit()
+            _sync_order_json_mirror(oid, mirror_upd)
+            return True, f"Đã sửa UID #{oid} thành <code>{_esc(clean_uid)}</code>{retry_note}"
+
+        if stype == "locket" or oid.startswith("LK"):
+            clean_u = clean_locket_username(raw_val) or raw_val.lstrip("@")
+            o.username = clean_u
+            o.target = clean_u
+            db.commit()
+            _sync_order_json_mirror(oid, {"username": clean_u, "target": clean_u})
+            return True, f"Đã sửa username Locket #{oid} thành <b>@{_esc(clean_u)}</b>"
+
+        if stype == "mxh" or oid.startswith("TT"):
+            clean_lk = clean_mxh_link(raw_val)
+            o.link = clean_lk
+            o.target = clean_lk
+            mirror_upd = {"link": clean_lk, "target": clean_lk}
+            if cur_st in ("PAID", "PROCESSING", "FAILED"):
+                o.partner_status = "RETRYING"
+                db.commit()
+                ok_p, res_p = tangtim_process_order(o.to_dict())
+                retry_note = f" | Đẩy TangTim: {'✅ OK' if ok_p else '❌ ' + str(res_p)}"
+            else:
+                db.commit()
+            _sync_order_json_mirror(oid, mirror_upd)
+            return True, f"Đã sửa link MXH #{oid} thành <code>{_esc(clean_lk)}</code>{retry_note}"
+
+        o.target = raw_val
+        db.commit()
+        _sync_order_json_mirror(oid, {"target": raw_val})
+        return True, f"Đã cập nhật đích đơn #{oid} thành <code>{_esc(raw_val)}</code>"
+    except Exception as exc:
+        db.rollback()
+        return False, f"Lỗi sửa đích đơn: {exc}"
+    finally:
+        db.close()
+
+
+def _render_order_status_menu(oid: str) -> tuple[str, dict]:
+    oid = str(oid or "").strip().upper()
+    text = f"🔄 <b>ĐỔI TRẠNG THÁI ĐƠN #{_esc(oid)}</b>\nChọn trạng thái mới:"
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "💰 PAID", "callback_data": _safe_cb(f"o:ss:{oid}:", "P")},
+                {"text": "⚙️ PROCESSING", "callback_data": _safe_cb(f"o:ss:{oid}:", "R")},
+            ],
+            [
+                {"text": "✅ COMPLETED", "callback_data": _safe_cb(f"o:ss:{oid}:", "C")},
+                {"text": "❌ FAILED", "callback_data": _safe_cb(f"o:ss:{oid}:", "F")},
+            ],
+            [
+                {"text": "🚫 CANCELLED", "callback_data": _safe_cb(f"o:ss:{oid}:", "X")},
+                {"text": "🔙 Chi Tiết", "callback_data": _safe_cb("o:v:", oid)},
+            ],
+        ]
+    }
+    return text, kb
+
+
+def _action_order_set_status(oid: str, st_code: str) -> tuple[bool, str]:
+    import models
+    status_map = {
+        "P": "PAID",
+        "R": "PROCESSING",
+        "C": "COMPLETED",
+        "F": "FAILED",
+        "X": "CANCELLED",
+    }
+    target_st = status_map.get(str(st_code or "").upper())
+    if not target_st:
+        return False, "Trạng thái không hợp lệ."
+
+    oid = str(oid or "").strip().upper()
+    db = models.SessionLocal()
+    try:
+        o = db.query(models.Order).filter_by(order_id=oid).first()
+        if not o:
+            return False, f"Không tìm thấy đơn #{oid}."
+        prev_st = str(o.status or "PENDING").upper()
+        now_dt = models.now_gmt7()
+        if target_st == "CANCELLED" and prev_st == "PENDING":
+            models.release_refund_voucher_for_order(db, oid)
+            bcode = getattr(o, "batch_code", None) or (o.get_extra("batch_code") if hasattr(o, "get_extra") else None)
+            if bcode:
+                models.release_refund_voucher_for_order(db, bcode)
+        o.status = target_st
+        if target_st == "COMPLETED":
+            o.partner_status = "SUCCESS"
+            o.completed_at = o.completed_at or now_dt
+        elif target_st == "PAID":
+            o.paid_at = o.paid_at or now_dt
+        if hasattr(o, "updated_at"):
+            o.updated_at = now_dt
+        db.commit()
+        _sync_order_json_mirror(oid, {"status": target_st})
+        return True, f"Đã đổi trạng thái đơn #{oid}: {prev_st} → {target_st}"
+    except Exception as exc:
+        db.rollback()
+        return False, f"Lỗi đổi trạng thái: {exc}"
+    finally:
+        db.close()
+
+
+def _action_order_refund(oid: str) -> tuple[bool, str]:
+    import models
+    oid = str(oid or "").strip().upper()
+    try:
+        voucher = models.issue_refund_voucher_internal(None, oid)
+        if not isinstance(voucher, dict) or not voucher.get("code"):
+            return False, f"Không thể cấp voucher hoàn tiền cho đơn #{oid}."
+        code = voucher["code"]
+        amt = int(voucher.get("amount") or 0)
+        return True, f"🎟 Đã cấp voucher hoàn tiền cho #{oid}: <code>{_esc(code)}</code> (<b>{_esc(_fmt_vnd(amt))}</b>)"
+    except Exception as exc:
+        return False, f"Lỗi cấp voucher: {exc}"
+
+
+def _render_bulk_menu() -> tuple[str, dict]:
+    import models
+    db = models.SessionLocal()
+    try:
+        failed_cnt = db.query(models.Order).filter(models.Order.status == "FAILED").count()
+        expired_cnt = db.query(models.Order).filter(models.Order.status == "EXPIRED").count()
+    finally:
+        db.close()
+
+    text = (
+        "⚡ <b>XỬ LÝ ĐƠN HÀNG HÀNG LOẠT</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"• Đơn đang lỗi (FAILED): <b>{failed_cnt}</b>\n"
+        f"• Đơn quá hạn QR (EXPIRED): <b>{expired_cnt}</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Chọn thao tác hàng loạt bên dưới:"
+    )
+    kb = {
+        "inline_keyboard": [
+            [{"text": f"🚀 Đẩy Lại Tất Cả Đơn Lỗi ({min(failed_cnt, 15)})", "callback_data": "o:b_rt"}],
+            [{"text": f"🗑 Xóa Đơn Quá Hạn / Chờ Cũ ({expired_cnt})", "callback_data": "o:b_cl"}],
+            [{"text": "🔙 Quản Lý Đơn", "callback_data": "m:ord"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}],
+        ]
+    }
+    return text, kb
+
+
+def _action_bulk_retry() -> tuple[str, dict]:
+    import models
+    db = models.SessionLocal()
+    try:
+        failed_orders = (
+            db.query(models.Order)
+            .filter(models.Order.status == "FAILED")
+            .order_by(models.Order.created_at.desc())
+            .limit(15)
+            .all()
+        )
+        oids = [o.order_id for o in failed_orders]
+    finally:
+        db.close()
+
+    if not oids:
+        return "✅ Hiện không có đơn FAILED nào cần đẩy lại.", {"inline_keyboard": [[{"text": "🔙 Hàng Loạt", "callback_data": "o:bulk"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
+
+    ok_list, err_list = [], []
+    for oid in oids:
+        ok, msg = _action_order_retry(oid)
+        if ok:
+            ok_list.append(oid)
+        else:
+            err_list.append(f"#{oid}: {msg[:40]}")
+
+    lines = [
+        f"🚀 <b>KẾT QUẢ ĐẨY LẠI {len(oids)} ĐƠN LỖI</b>",
+        f"• Thành công: <b>{len(ok_list)}</b> | Thất bại: <b>{len(err_list)}</b>",
+    ]
+    if ok_list:
+        lines.append("• Đã đẩy: " + ", ".join(f"<code>#{_esc(x)}</code>" for x in ok_list))
+    if err_list:
+        lines.append("• Lỗi:\n" + "\n".join(f"  - {_esc(e)}" for e in err_list[:6]))
+    return "\n".join(lines), {"inline_keyboard": [[{"text": "🔙 Hàng Loạt", "callback_data": "o:bulk"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
+
+
+def _action_bulk_clean_expired() -> tuple[str, dict]:
+    import models
+    from routes.admin import _execute_bulk_delete_orders
+
+    db = models.SessionLocal()
+    try:
+        exp_orders = (
+            db.query(models.Order.order_id)
+            .filter(models.Order.status == "EXPIRED")
+            .order_by(models.Order.created_at.asc())
+            .limit(100)
+            .all()
+        )
+        oids = [r[0] for r in exp_orders if r and r[0]]
+    finally:
+        db.close()
+
+    if not oids:
+        return "✅ Không có đơn EXPIRED nào cần dọn dẹp.", {"inline_keyboard": [[{"text": "🔙 Hàng Loạt", "callback_data": "o:bulk"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
+
+    res_body, _ = _execute_bulk_delete_orders(oids)
+    deleted = int(res_body.get("deleted") or 0)
+    return (
+        f"🗑 <b>ĐÃ DỌN DẸP {deleted} ĐƠN QUÁ HẠN (EXPIRED)</b>",
+        {"inline_keyboard": [[{"text": "🔙 Hàng Loạt", "callback_data": "o:bulk"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]},
+    )
+
+
+def _action_find_orders(query_str: str) -> tuple[str, dict]:
+    import models
+    from sqlalchemy import or_, func
+    q_clean = str(query_str or "").strip()
+    if not q_clean:
+        return "⚠️ Vui lòng nhập từ khóa tìm kiếm (Mã đơn, SĐT Zalo, UID, Username).", {"inline_keyboard": [[{"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
+
+    like_pat = f"%{q_clean.lower()}%"
+    db = models.SessionLocal()
+    try:
+        rows = (
+            db.query(models.Order)
+            .filter(
+                or_(
+                    func.lower(func.coalesce(models.Order.order_id, "")).like(like_pat),
+                    func.lower(func.coalesce(models.Order.zalo, "")).like(like_pat),
+                    func.lower(func.coalesce(models.Order.uid, "")).like(like_pat),
+                    func.lower(func.coalesce(models.Order.username, "")).like(like_pat),
+                    func.lower(func.coalesce(models.Order.code, "")).like(like_pat),
+                    func.lower(func.coalesce(models.Order.link, "")).like(like_pat),
+                    func.lower(func.coalesce(models.Order.target, "")).like(like_pat),
+                )
+            )
+            .order_by(models.Order.created_at.desc())
+            .limit(8)
+            .all()
+        )
+    finally:
+        db.close()
+
+    if not rows:
+        return (
+            f"🔍 Không tìm thấy đơn hàng nào khớp <code>{_esc(q_clean)}</code>.",
+            {"inline_keyboard": [[{"text": "🔍 Tìm Lại", "callback_data": "o:find"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]},
+        )
+    if len(rows) == 1:
+        return _render_order_detail(rows[0].order_id, banner=f"🔍 Kết quả tìm kiếm cho <code>{_esc(q_clean)}</code>")
+
+    lines = [f"🔍 <b>KẾT QUẢ TÌM KIẾM: <code>{_esc(q_clean)}</code> ({len(rows)} đơn)</b>", "━━━━━━━━━━━━━━━━━━"]
+    kb_rows = []
+    for o in rows:
+        amt = o.amount_formatted or _fmt_vnd(o.amount)
+        tgt = _order_target_display(o)
+        if len(tgt) > 22:
+            tgt = tgt[:19] + "..."
+        lines.append(f"{_status_icon(o.status)} <b>#{_esc(o.order_id)}</b> [{_esc(o.status)}] • {_esc(amt)} | <code>{_esc(tgt or 'N/A')}</code>")
+        kb_rows.append([{"text": f"{_status_icon(o.status)} #{o.order_id} • {amt}", "callback_data": _safe_cb("o:v:", o.order_id)}])
+    kb_rows.append([{"text": "🔍 Tìm Lại", "callback_data": "o:find"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+# ==============================================================================
+# PHÂN KHU 3: DỊCH VỤ & BẢNG GIÁ (m:svc, s:*)
+# ==============================================================================
+
+def _get_live_services_enabled(cfg: dict = None) -> dict:
+    try:
+        from routes.admin import get_services_enabled
+        active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+        se = get_services_enabled(active_cfg.get("services_enabled"))
+        if isinstance(se, dict):
+            return se
+    except Exception:
+        pass
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    se = active_cfg.get("services_enabled") if isinstance(active_cfg.get("services_enabled"), dict) else {}
+    return {k: (se.get(k, True) is not False) for k in ("chungsuc", "hotlike", "locket", "mxh", "premium")}
+
+
+def _render_services_hub() -> tuple[str, dict]:
+    cfg = _get_cfg()
+    se = _get_live_services_enabled(cfg)
+    hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+    if "hotlike" not in se:
+        se["hotlike"] = bool((hl_cfg.get("fire") or {}).get("enabled", True) or (hl_cfg.get("moment") or {}).get("enabled", True))
+
+    def _badge(val):
+        return "🟢 BẬT" if val else "🔴 TẮT"
+
+    text = (
+        "🎛 <b>DỊCH VỤ & BẢNG GIÁ</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Bấm công tắc bên dưới để Bật/Tắt nhanh từng mảng (đồng bộ tức thì lên Web & DB):\n"
+        f"• Chung Sức: <b>{_badge(se.get('chungsuc', True))}</b>\n"
+        f"• Tăng Hot: <b>{_badge(se.get('hotlike', True))}</b>\n"
+        f"• Locket Gold: <b>{_badge(se.get('locket', True))}</b>\n"
+        f"• Mạng Xã Hội: <b>{_badge(se.get('mxh', True))}</b>\n"
+        f"• Chợ Premium: <b>{_badge(se.get('premium', True))}</b>"
+    )
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": f"{'🟢' if se.get('chungsuc', True) else '🔴'} Chung Sức", "callback_data": "s:tg:chungsuc"},
+                {"text": f"{'🟢' if se.get('hotlike', True) else '🔴'} Tăng Hot", "callback_data": "s:tg:hotlike"},
+            ],
+            [
+                {"text": f"{'🟢' if se.get('locket', True) else '🔴'} Locket Gold", "callback_data": "s:tg:locket"},
+                {"text": f"{'🟢' if se.get('mxh', True) else '🔴'} MXH", "callback_data": "s:tg:mxh"},
+            ],
+            [
+                {"text": f"{'🟢' if se.get('premium', True) else '🔴'} Chợ Premium", "callback_data": "s:tg:premium"},
+            ],
+            [
+                {"text": "🎮 Giá Chung Sức & Hot", "callback_data": "s:cs"},
+                {"text": "💛 Locket & Token", "callback_data": "s:lk"},
+            ],
+            [
+                {"text": "🚀 Giá & Nền Tảng MXH", "callback_data": "s:mxh"},
+                {"text": "💎 Quản Lý Chợ Premium", "callback_data": "s:pr"},
+            ],
+            [
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ],
+        ]
+    }
+    return text, kb
+
+
+def _render_chungsuc_hotlike_screen() -> tuple[str, dict]:
+    cfg = _get_cfg()
+    pkgs = cfg.get("chungsuc_packages") if isinstance(cfg.get("chungsuc_packages"), dict) else {}
+    hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+    mg_cfg = cfg.get("margin_guard") if isinstance(cfg.get("margin_guard"), dict) else {}
+    mg_on = mg_cfg.get("enabled", True) is not False
+
+    lines = ["🎮 <b>BẢNG GIÁ CHUNG SỨC & TĂNG HOT</b>", "━━━━━━━━━━━━━━━━━━"]
+    edit_btns = []
+    if pkgs:
+        lines.append("<b>1. Các gói Chung Sức:</b>")
+        for k, p in pkgs.items():
+            if not isinstance(p, dict):
+                continue
+            pname = str(p.get("name") or k)
+            price = int(p.get("price") or 0)
+            lines.append(f"• {_esc(pname)} (<code>{_esc(k)}</code>): <b>{_esc(_fmt_vnd(price))}</b>")
+            cb = _safe_cb("s:cse:", k)
+            if len(edit_btns) < 6:
+                edit_btns.append({"text": f"✏️ {pname[:14]}", "callback_data": cb})
+    else:
+        lines.append("<i>Chưa có gói Chung Sức trong config.</i>")
+
+    lines.append("\n<b>2. Tăng Hot (/1.000):</b>")
+    for hl_key, hl_name in (("fire", "Hot Lửa"), ("moment", "Hot Khoảnh Khắc")):
+        sc = hl_cfg.get(hl_key) if isinstance(hl_cfg.get(hl_key), dict) else {}
+        mother = int(sc.get("mother_price_per_thousand") or 0)
+        markup = int(sc.get("markup_percent") or 200)
+        sale_p = int(sc.get("sale_price_per_thousand") or ((mother * markup + 99) // 100 if mother else 0))
+        lines.append(f"• {hl_name}: Bán <b>{_esc(_fmt_vnd(sale_p))}/1k</b> (Gốc {_esc(_fmt_vnd(mother))} • Markup {markup}%)")
+
+    lines.append(f"\n🛡 <b>Margin Guard:</b> {'🟢 BẬT' if mg_on else '🔴 TẮT'} (Lãi min {mg_cfg.get('min_margin_pct', 20)}%)")
+
+    kb_rows = [
+        [
+            {"text": "-10% CS", "callback_data": "s:csp:-10"},
+            {"text": "-5% CS", "callback_data": "s:csp:-5"},
+            {"text": "+5% CS", "callback_data": "s:csp:5"},
+            {"text": "+10% CS", "callback_data": "s:csp:10"},
+        ],
+    ]
+    for i in range(0, len(edit_btns), 2):
+        kb_rows.append(edit_btns[i:i + 2])
+    kb_rows.append([
+        {"text": "✏️ Giá Hot Lửa", "callback_data": "s:cse:hl_fire"},
+        {"text": "✏️ Giá Hot Khoảnh Khắc", "callback_data": "s:cse:hl_moment"},
+    ])
+    kb_rows.append([
+        {"text": "🔄 Refresh Hotlike", "callback_data": "s:hlref"},
+        {"text": f"🛡 {'Tắt' if mg_on else 'Bật'} Margin Guard", "callback_data": "s:mgtg"},
+    ])
+    kb_rows.append([
+        {"text": "⚡ Chạy Margin Guard", "callback_data": "s:mgrun"},
+        {"text": "🔙 Dịch Vụ", "callback_data": "m:svc"},
+        {"text": "🏠 Menu", "callback_data": "m:home"},
+    ])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _action_chungsuc_percent(pct: float) -> tuple[bool, str]:
+    cfg = _get_cfg()
+    pkgs = cfg.get("chungsuc_packages")
+    if not isinstance(pkgs, dict) or not pkgs:
+        return False, "Chưa có gói Chung Sức để điều chỉnh."
+    mult = 1.0 + (pct / 100.0)
+    for _, p in pkgs.items():
+        if isinstance(p, dict):
+            old_p = int(p.get("price") or 0)
+            new_p = max(1000, int(round((old_p * mult) / 1000.0) * 1000))
+            p["price"] = new_p
+            p["price_formatted"] = _fmt_vnd(new_p)
+    _save_cfg(cfg, sync_github=False)
+    sign = "+" if pct > 0 else ""
+    return True, f"Đã điều chỉnh giá Chung Sức {sign}{pct:g}%!"
+
+
+def _action_chungsuc_or_hotlike_price(key: str, raw_input: str) -> tuple[bool, str]:
+    txt = str(raw_input or "").strip()
+    is_pct = txt.endswith("%")
+    num_str = re.sub(r"[^0-9]", "", txt)
+    if not num_str:
+        return False, "Vui lòng nhập số tiền hợp lệ (VD: 25000 hoặc 180%)."
+    val = int(num_str)
+    if val <= 0:
+        return False, "Giá trị phải lớn hơn 0."
+
+    cfg = _get_cfg()
+    if key in ("hl_fire", "hl_moment"):
+        hl_key = "fire" if key == "hl_fire" else "moment"
+        hl_cfg = cfg.setdefault("hotlike_services", {})
+        svc = hl_cfg.setdefault(hl_key, {"enabled": True, "min_quantity": 2000})
+        mother = int(svc.get("mother_price_per_thousand") or 0)
+        if is_pct:
+            svc["markup_percent"] = max(0, min(1000, val))
+            if mother > 0:
+                svc["sale_price_per_thousand"] = (mother * svc["markup_percent"] + 99) // 100
+        else:
+            svc["sale_price_per_thousand"] = val
+            if mother > 0:
+                svc["markup_percent"] = max(0, min(1000, int(round(val * 100.0 / mother))))
+        _save_cfg(cfg, sync_github=False)
+        return True, f"Đã cập nhật giá Tăng Hot ({hl_key}): {val:,}{'%' if is_pct else 'đ/1k'}"
+
+    pkgs = cfg.get("chungsuc_packages") if isinstance(cfg.get("chungsuc_packages"), dict) else {}
+    if key not in pkgs or not isinstance(pkgs[key], dict):
+        return False, f"Không tìm thấy gói Chung Sức '{key}'."
+    pkgs[key]["price"] = val
+    pkgs[key]["price_formatted"] = _fmt_vnd(val)
+    _save_cfg(cfg, sync_github=False)
+    return True, f"Đã cập nhật gói {pkgs[key].get('name', key)} → {_fmt_vnd(val)}"
+
+
+def _render_locket_screen() -> tuple[str, dict]:
+    cfg = _get_cfg()
+    pay = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
+    l_pkgs = cfg.get("locket_packages") or pay.get("locket_packages") or pay.get("packages") or {}
+    with_dns = l_pkgs.get("with_dns") if isinstance(l_pkgs.get("with_dns"), dict) else {}
+    no_dns = l_pkgs.get("no_dns") if isinstance(l_pkgs.get("no_dns"), dict) else {}
+    price_with = int(with_dns.get("price") or 30000)
+    price_no = int(no_dns.get("price") or 10000)
+    toks = _get_locket_tokens_list(cfg)
+
+    text = (
+        "💛 <b>LOCKET GOLD & KHO TOKEN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"• <b>Giữ Gold (with_dns):</b> {_esc(_fmt_vnd(price_with))}\n"
+        f"• <b>Không Giữ Gold (no_dns):</b> {_esc(_fmt_vnd(price_no))}\n"
+        f"• <b>Token Locket khả dụng:</b> <code>{len(toks)}</code> token\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "<i>Bấm 'Nạp Token Locket' rồi dán danh sách token hoặc gửi file .txt trực tiếp!</i>"
+    )
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "✏️ Sửa Giá Giữ Gold", "callback_data": "s:lkp:with_dns"},
+                {"text": "✏️ Sửa Giá Không Giữ", "callback_data": "s:lkp:no_dns"},
+            ],
+            [
+                {"text": "🔑 Nạp Token Locket (.txt / dán)", "callback_data": "s:lktok"},
+            ],
+            [
+                {"text": "🔙 Dịch Vụ", "callback_data": "m:svc"},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ],
+        ]
+    }
+    return text, kb
+
+
+def _action_locket_price(pkg_id: str, raw_price: str) -> tuple[bool, str]:
+    digits = re.sub(r"[^0-9]", "", str(raw_price or ""))
+    if not digits:
+        return False, "Giá tiền phải là số nguyên dương."
+    price = int(digits)
+    if price <= 0:
+        return False, "Giá tiền phải lớn hơn 0."
+
+    cfg = _get_cfg()
+    l_pkgs = cfg.setdefault("locket_packages", {})
+    if pkg_id not in l_pkgs or not isinstance(l_pkgs[pkg_id], dict):
+        l_pkgs[pkg_id] = {
+            "id": pkg_id,
+            "name": "Giữ Gold (Vĩnh Viễn)" if pkg_id == "with_dns" else "Không Giữ Gold",
+        }
+    l_pkgs[pkg_id]["price"] = price
+    l_pkgs[pkg_id]["price_formatted"] = _fmt_vnd(price)
+
+    pay_pkgs = cfg.get("payment", {}).get("packages")
+    if isinstance(pay_pkgs, dict) and isinstance(pay_pkgs.get(pkg_id), dict):
+        pay_pkgs[pkg_id]["price"] = price
+        pay_pkgs[pkg_id]["price_formatted"] = _fmt_vnd(price)
+
+    _save_cfg(cfg, sync_github=False)
+    return True, f"Đã cập nhật giá Locket ({pkg_id}) → {_fmt_vnd(price)}"
+
+
+def _render_mxh_screen() -> tuple[str, dict]:
+    cfg = _get_cfg()
+    tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
+    margin_pct = float(tt_cfg.get("margin_percent", 50))
+    services = cfg.get("services") if isinstance(cfg.get("services"), list) else []
+
+    plat_stats = {}
+    active_total = 0
+    for s in services:
+        if not isinstance(s, dict):
+            continue
+        plat = str(s.get("platform") or "other").strip().lower()
+        is_act = bool(s.get("active", True))
+        if is_act:
+            active_total += 1
+        bucket = plat_stats.setdefault(plat, {"total": 0, "active": 0})
+        bucket["total"] += 1
+        if is_act:
+            bucket["active"] += 1
+
+    lines = [
+        "🚀 <b>DỊCH VỤ MẠNG XÃ HỘI (TANGTIM)</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"• Biên lợi nhuận hiện tại: <b>+{margin_pct:g}%</b>",
+        f"• Dịch vụ MXH đang bật: <b>{active_total}/{len(services)}</b>",
+    ]
+    plat_btns = []
+    for plat, st in sorted(plat_stats.items()):
+        icon = "🟢" if st["active"] > 0 else "🔴"
+        lines.append(f"  {icon} <b>{_esc(plat.upper())}</b>: {st['active']}/{st['total']} đang bật")
+        plat_btns.append({"text": f"{icon} {plat.title()} ({st['active']}/{st['total']})", "callback_data": _safe_cb("s:mxhpl:", plat)})
+
+    kb_rows = [
+        [
+            {"text": "✏️ Sửa % Biên Lợi Nhuận", "callback_data": "s:mxhmk"},
+            {"text": "🔄 Đồng Bộ Giá TangTim", "callback_data": "s:mxhsync"},
+        ]
+    ]
+    for i in range(0, len(plat_btns), 2):
+        kb_rows.append(plat_btns[i:i + 2])
+    kb_rows.append([{"text": "🔙 Dịch Vụ", "callback_data": "m:svc"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _action_mxh_margin(raw_val: str) -> tuple[bool, str]:
+    try:
+        pct = float(str(raw_val or "").replace("%", "").strip())
+    except ValueError:
+        return False, "Tỷ lệ % không hợp lệ (VD: 50)."
+    if pct < 0 or pct > 1000:
+        return False, "Tỷ lệ % phải từ 0 đến 1000."
+    cfg = _get_cfg()
+    cfg.setdefault("tangtim", {})["margin_percent"] = pct
+    try:
+        import app as app_mod
+        cfg = app_mod.recalculate_service_prices(cfg)
+    except Exception:
+        pass
+    _save_cfg(cfg, sync_github=False)
+    return True, f"Đã cập nhật biên lợi nhuận MXH thành +{pct:g}%!"
+
+
+def _action_mxh_sync() -> tuple[bool, str]:
+    try:
+        import app as app_mod
+        raw_services = app_mod.tangtim_fetch_all_services()
+        if not raw_services or not isinstance(raw_services, list):
+            return False, "Không thể kết nối máy chủ TangTim."
+        cfg = _get_cfg()
+        tt_cfg = cfg.get("tangtim", {})
+        margin_percent = float(tt_cfg.get("margin_percent", 50))
+        multiplier = 1.0 + (margin_percent / 100.0)
+        usd_rate = float(tt_cfg.get("usd_rate", 25500))
+        existing = {str(s.get("id") or s.get("service_id")): s for s in cfg.get("services", []) if isinstance(s, dict)}
+        updated_cnt = 0
+        for rs in raw_services:
+            sid = str(rs.get("service") or rs.get("service_id") or "")
+            if sid in existing:
+                rate_usd = float(rs.get("rate") or 0)
+                base_p = round(rate_usd * usd_rate / 1000.0, 4)
+                sell_p = max(0.01, round(base_p * multiplier, 2))
+                existing[sid]["base_price"] = base_p
+                existing[sid]["price_per_unit"] = sell_p
+                existing[sid]["is_maintenance"] = bool(rs.get("is_maintenance", False))
+                updated_cnt += 1
+        _save_cfg(cfg, sync_github=False)
+        return True, f"Đã đồng bộ giá & bảo trì {updated_cnt} dịch vụ từ TangTim!"
+    except Exception as exc:
+        return False, f"Lỗi đồng bộ TangTim: {exc}"
+
+
+def _action_mxh_platform_toggle(plat: str) -> tuple[bool, str]:
+    target = str(plat or "").strip().lower()
+    cfg = _get_cfg()
+    services = cfg.get("services") if isinstance(cfg.get("services"), list) else []
+    matching = [s for s in services if isinstance(s, dict) and str(s.get("platform") or "other").strip().lower() == target]
+    if not matching:
+        return False, f"Không có dịch vụ thuộc nền tảng {target}."
+    any_active = any(bool(s.get("active", True)) for s in matching)
+    new_state = not any_active
+    for s in matching:
+        s["active"] = new_state
+    _save_cfg(cfg, sync_github=False)
+    return True, f"Đã {'BẬT' if new_state else 'TẮT'} {len(matching)} dịch vụ {target.upper()}!"
+
+
+def _render_premium_screen() -> tuple[str, dict]:
+    cfg = _get_cfg()
+    se = _get_live_services_enabled(cfg)
+    market_on = se.get("premium", True)
+    prem = _load_premium_services_live(cfg)
+
+    lines = [
+        "💎 <b>QUẢN LÝ CHỢ PREMIUM</b>",
+        f"• Công tắc tổng Chợ Premium: <b>{'🟢 ĐANG BẬT' if market_on else '🔴 ĐÃ TẮT'}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+    kb_rows = [
+        [{"text": f"{'🔴 Tắt' if market_on else '🟢 Bật'} Tổng Chợ Premium", "callback_data": "s:tg:premium"}]
+    ]
+    if not prem:
+        lines.append("<i>Chưa có dịch vụ nào trong Chợ Premium.</i>")
+    else:
+        for sid, svc in prem.items():
+            if not isinstance(svc, dict):
+                continue
+            active = svc.get("active", True) is not False
+            sname = str(svc.get("name") or sid)
+            pkg_cnt = len(svc.get("packages") or {})
+            lines.append(f"{'🟢' if active else '🔴'} <b>{_esc(sname)}</b> (<code>{_esc(sid)}</code> • {pkg_cnt} gói)")
+            kb_rows.append([
+                {"text": f"{'🟢' if active else '🔴'} {sname[:16]}", "callback_data": _safe_cb("s:prt:", sid)},
+                {"text": f"📦 Xem Gói ({pkg_cnt})", "callback_data": _safe_cb("s:prv:", sid)},
+            ])
+
+    kb_rows.append([{"text": "🔙 Dịch Vụ", "callback_data": "m:svc"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _render_premium_service_detail(sid: str) -> tuple[str, dict]:
+    cfg = _get_cfg()
+    prem = _load_premium_services_live(cfg)
+    svc = prem.get(sid)
+    if not isinstance(svc, dict):
+        return f"❌ Không tìm thấy dịch vụ Premium '{_esc(sid)}'.", {"inline_keyboard": [[{"text": "🔙 Chợ Premium", "callback_data": "s:pr"}]]}
+
+    sname = str(svc.get("name") or sid)
+    pkgs = svc.get("packages") if isinstance(svc.get("packages"), dict) else {}
+    lines = [
+        f"💎 <b>DỊCH VỤ: {_esc(sname)}</b> (<code>{_esc(sid)}</code>)",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+    kb_rows = []
+    svc_keys = list(prem.keys())
+    svc_idx = svc_keys.index(sid) if sid in svc_keys else 0
+    for idx, (pid, pkg) in enumerate(pkgs.items()):
+        if not isinstance(pkg, dict):
+            continue
+        active = pkg.get("active", True) is not False
+        pname = str(pkg.get("name") or pid)
+        price = int(pkg.get("price") or 0)
+        dur = str(pkg.get("duration") or "")
+        lines.append(f"{'🟢' if active else '🔴'} <b>{_esc(pname)}</b> ({_esc(dur)}) — <b>{_esc(_fmt_vnd(price))}</b>")
+        cb_tog = f"s:prpt:{sid}:{pid}"
+        if len(cb_tog.encode("utf-8")) > 64:
+            cb_tog = f"s:prpi:{svc_idx}:{idx}"
+        cb_ed = f"s:prpe:{sid}:{pid}"
+        if len(cb_ed.encode("utf-8")) > 64:
+            cb_ed = f"s:prpi:{svc_idx}:{idx}:e"
+        kb_rows.append([
+            {"text": f"{'🟢' if active else '🔴'} {pname[:15]}", "callback_data": cb_tog},
+            {"text": f"✏️ {_fmt_vnd(price)}", "callback_data": cb_ed},
+        ])
+
+    kb_rows.append([{"text": "➕ Thêm Gói Mới", "callback_data": _safe_cb("s:prpa:", sid)}])
+    kb_rows.append([{"text": "🔙 Chợ Premium", "callback_data": "s:pr"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _resolve_prem_pkg_by_idx(prem: dict, svc_idx: int, pkg_idx: int) -> tuple[str, str]:
+    s_keys = list(prem.keys())
+    if 0 <= svc_idx < len(s_keys):
+        sid = s_keys[svc_idx]
+        pkgs = (prem.get(sid) or {}).get("packages") or {}
+        p_keys = list(pkgs.keys())
+        if 0 <= pkg_idx < len(p_keys):
+            return sid, p_keys[pkg_idx]
+    return "", ""
+
+
+# ==============================================================================
+# PHÂN KHU 4: MÃ HOÀN TIỀN / VOUCHERS (m:vch, v:*)
+# ==============================================================================
+
+def _render_vouchers_screen(page: int = 1) -> tuple[str, dict]:
+    import models
+    res = models.list_refund_vouchers(None, status="ALL") or {}
+    vouchers = res.get("vouchers") or []
+    stats = res.get("stats") or {}
+
+    pg = max(1, int(page or 1))
+    per_page = 6
+    total = len(vouchers)
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    if pg > total_pages:
+        pg = total_pages
+    page_items = vouchers[(pg - 1) * per_page: pg * per_page]
+
+    active_cnt = int(stats.get("active_count") or 0)
+    active_rem = int(stats.get("active_remaining_amount") or stats.get("active_amount") or 0)
+
+    lines = [
+        f"🎟 <b>QUẢN LÝ MÃ HOÀN TIỀN (Trang {pg}/{total_pages})</b>",
+        f"• Tổng mã: <b>{total}</b> | Đang khả dụng: <b>{active_cnt}</b> (Tổng dư: <b>{_esc(_fmt_vnd(active_rem))}</b>)",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+    kb_rows = [[{"text": "➕ Tạo Voucher Mới", "callback_data": "v:new"}]]
+
+    if not page_items:
+        lines.append("<i>Chưa có mã hoàn tiền nào.</i>")
+    else:
+        for v in page_items:
+            code = str(v.get("code") or "")
+            st = str(v.get("status") or "").upper()
+            rem = int(v.get("remaining_amount") if v.get("remaining_amount") is not None else (v.get("amount") or 0))
+            init_amt = int(v.get("initial_amount") if v.get("initial_amount") is not None else (v.get("amount") or rem))
+            st_icon = "🟢" if st == "ACTIVE" else ("✅" if st == "USED" else "🚫")
+            bound = f" • SĐT: <code>{_esc(v.get('bound_target'))}</code>" if v.get("bound_target") else ""
+            lines.append(
+                f"{st_icon} <code>{_esc(code)}</code> | <b>{_esc(_fmt_vnd(rem))} / {_esc(_fmt_vnd(init_amt))}</b> [{_esc(st)}]{bound}"
+            )
+            if st == "ACTIVE":
+                kb_rows.append([{"text": f"🚫 Thu Hồi {code}", "callback_data": _safe_cb("v:rv:", code)}])
+
+    nav = []
+    if pg > 1:
+        nav.append({"text": "⬅️ Trước", "callback_data": f"v:ls:{pg - 1}"})
+    nav.append({"text": f"📄 {pg}/{total_pages}", "callback_data": f"v:ls:{pg}"})
+    if pg < total_pages:
+        nav.append({"text": "Sau ➡️", "callback_data": f"v:ls:{pg + 1}"})
+    kb_rows.append(nav)
+    kb_rows.append([{"text": "🔄 Làm Mới", "callback_data": "m:vch"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _render_voucher_new_menu() -> tuple[str, dict]:
+    text = (
+        "➕ <b>TẠO MÃ VOUCHER HOÀN TIỀN NHANH</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Chọn mệnh giá tạo tức thì hoặc chọn Tùy Chỉnh để gắn SĐT & ghi chú:"
+    )
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "💵 10.000đ", "callback_data": "v:mk:10000"},
+                {"text": "💵 20.000đ", "callback_data": "v:mk:20000"},
+            ],
+            [
+                {"text": "💵 50.000đ", "callback_data": "v:mk:50000"},
+                {"text": "💵 100.000đ", "callback_data": "v:mk:100000"},
+            ],
+            [
+                {"text": "✍️ Tùy Chỉnh (Số tiền | SĐT | Ghi chú)", "callback_data": "v:mkc"},
+            ],
+            [
+                {"text": "🔙 DS Voucher", "callback_data": "m:vch"},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ],
+        ]
+    }
+    return text, kb
+
+
+def _action_create_voucher(amount: int, bound_target: str = "", note: str = "") -> tuple[bool, str]:
+    import models
+    try:
+        res = models.create_refund_voucher_manual(
+            None,
+            amount=int(amount),
+            bound_target=(bound_target.strip() or None),
+            note=(note.strip() or "Tạo từ Telegram Admin Console"),
+        )
+        v = res.get("voucher") if isinstance(res, dict) and isinstance(res.get("voucher"), dict) else res
+        code = str((v or {}).get("code") or "")
+        amt = int((v or {}).get("initial_amount") or (v or {}).get("amount") or amount)
+        if not code:
+            return False, "Không tạo được mã voucher."
+        extra = f"\n• Gắn khách: <code>{_esc(bound_target)}</code>" if bound_target else ""
+        return True, (
+            f"✅ <b>ĐÃ TẠO VOUCHER HOÀN TIỀN</b>\n"
+            f"• Mã (chạm để copy): <code>{_esc(code)}</code>\n"
+            f"• Giá trị: <b>{_esc(_fmt_vnd(amt))}</b>{extra}"
+        )
+    except Exception as exc:
+        return False, f"Lỗi tạo voucher: {exc}"
+
+
+# ==============================================================================
+# PHÂN KHU 5: POPUP & KHÁCH HÀNG (m:pop, p:*)
+# ==============================================================================
+
+def _render_popup_screen() -> tuple[str, dict]:
+    from config_manager import config_manager
+    ann = config_manager.get_popup_announcement() or {}
+    enabled = bool(ann.get("enabled", True))
+    title = str(ann.get("title") or "(Chưa có tiêu đề)")
+    content = str(ann.get("content") or "(Chưa có nội dung)")
+    text = (
+        "📢 <b>POPUP THÔNG BÁO & KHÁCH HÀNG</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"• Trạng thái Popup: <b>{'🟢 ĐANG BẬT' if enabled else '🔴 ĐÃ TẮT'}</b>\n"
+        f"• Tiêu đề: <b>{_esc(title)}</b>\n"
+        f"• Nội dung:\n<blockquote>{_esc(content)}</blockquote>"
+    )
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "🔄 Bật/Tắt Popup", "callback_data": "p:tg"},
+                {"text": "✏️ Sửa Tiêu Đề & Nội Dung", "callback_data": "p:ed"},
+            ],
+            [
+                {"text": "🗑 Xóa Nội Dung", "callback_data": "p:cl"},
+            ],
+            [
+                {"text": "🚫 Danh Sách Đen (Blacklist)", "callback_data": "p:bl"},
+                {"text": "👑 Chương Trình VIP", "callback_data": "p:vip"},
+            ],
+            [
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ],
+        ]
+    }
+    return text, kb
+
+
+def _render_blacklist_screen() -> tuple[str, dict]:
+    import models
+    db = models.SessionLocal()
+    try:
+        items = (
+            db.query(models.Blacklist)
+            .order_by(models.Blacklist.created_at.desc(), models.Blacklist.id.desc())
+            .limit(8)
+            .all()
+        )
+        rows = [i.to_dict() for i in items]
+    finally:
+        db.close()
+
+    lines = [f"🚫 <b>DANH SÁCH ĐEN ({len(rows)} mục mới nhất)</b>", "━━━━━━━━━━━━━━━━━━"]
+    kb_rows = [[{"text": "➕ Thêm Chặn (IP/Phone/UID)", "callback_data": "p:bla"}]]
+    if not rows:
+        lines.append("<i>Danh sách đen hiện đang trống.</i>")
+    else:
+        for r in rows:
+            eid = r.get("id")
+            btype = str(r.get("type") or "").upper()
+            val = str(r.get("value") or "")
+            reason = str(r.get("reason") or "")
+            lines.append(f"• <b>#{eid}</b> [{_esc(btype)}] <code>{_esc(val)}</code> — <i>{_esc(reason)}</i>")
+            kb_rows.append([{"text": f"🔓 Gỡ #{eid} ({val[:18]})", "callback_data": f"p:bld:{eid}"}])
+
+    kb_rows.append([{"text": "🔙 Popup & Khách", "callback_data": "m:pop"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _render_vip_screen() -> tuple[str, dict]:
+    import models
+    cfg = _get_cfg()
+    vip_enabled = cfg.get("vip_enabled", True) is not False
+    tiers = models._load_vip_tiers() or []
+
+    lines = [
+        "👑 <b>CHƯƠNG TRÌNH KHÁCH HÀNG VIP</b>",
+        f"• Trạng thái: <b>{'🟢 ĐANG BẬT' if vip_enabled else '🔴 ĐÃ TẮT'}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+    for t in tiers:
+        if not isinstance(t, dict):
+            continue
+        lines.append(
+            f"• <b>{_esc(t.get('name'))}</b> ({_esc(t.get('tier', ''))}): "
+            f"Chi tiêu ≥ <b>{_esc(_fmt_vnd(t.get('min_spent', 0)))}</b> → Giảm <b>{int(t.get('discount_pct') or 0)}%</b>"
+        )
+    kb = {
+        "inline_keyboard": [
+            [{"text": f"🔄 {'Tắt' if vip_enabled else 'Bật'} Chương Trình VIP", "callback_data": "p:viptg"}],
+            [{"text": "🔙 Popup & Khách", "callback_data": "m:pop"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}],
+        ]
+    }
+    return "\n".join(lines), kb
+
+
+# ==============================================================================
+# PHÂN KHU 6: HỆ THỐNG & SAO LƯU (m:sys, y:*)
+# ==============================================================================
+
+def _render_system_screen(site_base_url: str = "") -> tuple[str, dict]:
+    cfg = _get_cfg()
+    pay = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
+    thueapi = pay.get("thueapibank") if isinstance(pay.get("thueapibank"), dict) else {}
+    bank_on = thueapi.get("enabled", True) is not False
+    gh = cfg.get("github") if isinstance(cfg.get("github"), dict) else {}
+    repo = str(gh.get("repo") or cfg.get("github_repo") or os.getenv("GITHUB_REPO") or "Chưa cấu hình")
+    wh_status = get_telegram_webhook_status(site_base_url, cfg)
+
+    db_engine = "SQLite"
+    try:
+        import models
+        db_url = str(getattr(models, "DATABASE_URL", "") or os.getenv("DATABASE_URL") or "").lower()
+        if "postgres" in db_url:
+            db_engine = "PostgreSQL (Neon/Cloud)"
+    except Exception:
+        pass
+
+    text = (
+        "⚙️ <b>HỆ THỐNG & SAO LƯU</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"• Bank / ThueAPIBank: <b>{'🟢 ĐANG BẬT' if bank_on else '🔴 ĐÃ TẮT'}</b>\n"
+        f"• Telegram Webhook: <b>{'🟢 ACTIVE' if wh_status.get('active') else '🔴 CHƯA BẬT'}</b>"
+        f" (Secret: {'🔒' if wh_status.get('secret_active') else '🔓'})\n"
+        f"• Pending updates: <b>{int(wh_status.get('pending_update_count') or 0)}</b>\n"
+        f"• GitHub Repo: <code>{_esc(repo)}</code>\n"
+        f"• DB Engine: <b>{_esc(db_engine)}</b>"
+    )
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "📱 Lấy QR Nạp AutoNhanh", "callback_data": "y:qr:autonhanh"},
+                {"text": "📱 Lấy QR Nạp TangTim", "callback_data": "y:qr:tangtim"},
+            ],
+            [
+                {"text": "☁️ Đồng Bộ GitHub Ngay", "callback_data": "y:gh"},
+                {"text": "🩺 Kiểm Tra Sức Khỏe", "callback_data": "y:hlth"},
+            ],
+            [
+                {"text": "🔄 Làm Mới", "callback_data": "m:sys"},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ],
+        ]
+    }
+    return text, kb
+
+
+def _action_send_partner_qr(chat_id, partner: str) -> tuple[bool, str]:
+    pkey = "tangtim" if str(partner).strip().lower() == "tangtim" else "autonhanh"
+    cfg = _get_cfg()
+    all_topup = cfg.get("partner_topup") if isinstance(cfg.get("partner_topup"), dict) else {}
+    pcfg = all_topup.get(pkey) if isinstance(all_topup.get(pkey), dict) else {}
+    from services.telegram_bot import build_partner_topup_qr
+    qr_url = build_partner_topup_qr(pcfg)
+    title = "AutoNhanh" if pkey == "autonhanh" else "TangTim"
+    if not qr_url:
+        return False, f"Chưa cấu hình STK/QR nạp cho {title} trong Cài đặt hệ thống."
+
+    amt = int(pcfg.get("topup_amount_vnd") or 100000)
+    caption = (
+        f"📱 <b>QR NẠP TIỀN WEB MẸ — {_esc(title)}</b>\n"
+        f"• Số tiền gợi ý: <b>{_esc(_fmt_vnd(amt))}</b>\n"
+        f"• STK: <code>{_esc(pcfg.get('account_no') or 'N/A')}</code> (BIN: {_esc(pcfg.get('bank_bin') or 'N/A')})\n"
+        f"• Chủ TK: <b>{_esc(pcfg.get('account_name') or 'N/A')}</b>\n"
+        f"• Nội dung CK: <code>{_esc(pcfg.get('transfer_memo') or '')}</code>"
+    )
+    res = tg_send_photo(chat_id, qr_url, caption=caption, reply_markup=build_low_balance_keyboard(pkey))
+    if res.get("ok"):
+        return True, f"Đã gửi ảnh QR nạp {title}!"
+    return False, f"Gửi ảnh QR thất bại: {res.get('description')}"
+
+
+def _action_github_sync() -> tuple[bool, str]:
+    try:
+        import app as app_mod
+        ok1, msg1 = app_mod.sync_file_to_github_now("config.json")
+        ok2, msg2 = app_mod.sync_file_to_github_now("orders.json")
+        if ok1 or ok2:
+            return True, f"☁️ Đã đồng bộ lên GitHub!\n• config.json: {'✅' if ok1 else '⚠️ ' + str(msg1)}\n• orders.json: {'✅' if ok2 else '⚠️ ' + str(msg2)}"
+        return False, f"Đồng bộ GitHub thất bại: {msg1}"
+    except Exception as exc:
+        return False, f"Lỗi đồng bộ GitHub: {exc}"
+
+
+def _action_health_check() -> tuple[str, dict]:
+    try:
+        from routes.orders import build_system_status_payload
+        payload = build_system_status_payload() or {}
+        svcs = payload.get("services") or []
+        lines = ["🩺 <b>KIỂM TRA SỨC KHỎE HỆ THỐNG (1H GẦN NHẤT)</b>", "━━━━━━━━━━━━━━━━━━"]
+        for s in svcs:
+            if not isinstance(s, dict):
+                continue
+            state = str(s.get("state") or "OPERATIONAL").upper()
+            icon = "🟢" if state == "OPERATIONAL" else ("🟡" if state == "DEGRADED" else "🔴")
+            lines.append(
+                f"{icon} <b>{_esc(s.get('name') or s.get('code'))}</b>: {_esc(s.get('label') or state)}"
+                + (f" • TB {s.get('avg_seconds')}s" if s.get("avg_seconds") is not None else "")
+            )
+        if not svcs:
+            lines.append("• Hệ thống đang hoạt động bình thường.")
+        return "\n".join(lines), {"inline_keyboard": [[{"text": "🔙 Hệ Thống", "callback_data": "m:sys"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
+    except Exception as exc:
+        return f"❌ Lỗi kiểm tra sức khỏe: {_esc(exc)}", {"inline_keyboard": [[{"text": "🔙 Hệ Thống", "callback_data": "m:sys"}]]}
+
+
+# ==============================================================================
+# MAIN CALLBACK & MESSAGE DISPATCHERS
+# ==============================================================================
+
+def _is_admin(sender_id, cfg: dict = None) -> bool:
+    try:
+        from services.telegram_bot import is_telegram_admin_user
+        return bool(is_telegram_admin_user(sender_id, cfg))
+    except Exception:
+        return False
+
+
+def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
+    if not isinstance(cb, dict):
+        return {"ok": False, "text": "Invalid callback"}
+    site_base_url = site_base_url or base_url
+
+    cb_id = cb.get("id")
+    cb_data = str(cb.get("data") or "").strip()
+    from_id = str((cb.get("from") or {}).get("id") or "").strip()
+    msg_obj = cb.get("message") or {}
+    chat_id = (msg_obj.get("chat") or {}).get("id")
+    message_id = msg_obj.get("message_id")
+
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    if not _is_admin(from_id, active_cfg):
+        tg_answer_callback(cb_id, "⚠️ Bạn không có quyền quản trị!", show_alert=True)
+        return {"ok": False, "forbidden": True, "text": "Không có quyền thao tác."}
+
+    if cb_data.startswith("adm:"):
+        from services.telegram_bot import handle_admin_callback
+        res = handle_admin_callback(None, cb) or {}
+        tg_answer_callback(cb_id, str(res.get("text") or ""), show_alert=not bool(res.get("ok")))
+        return res
+
+    # ---- Navigation Menus (m:*) ----
+    if cb_data == "m:home":
+        tg_answer_callback(cb_id)
+        text, kb = _render_home_screen(active_cfg, site_base_url)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "m:dash":
+        tg_answer_callback(cb_id)
+        text, kb = _render_dash_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "m:ord":
+        tg_answer_callback(cb_id)
+        text, kb = _render_orders_hub()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "m:svc":
+        tg_answer_callback(cb_id)
+        text, kb = _render_services_hub()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "m:vch":
+        tg_answer_callback(cb_id)
+        text, kb = _render_vouchers_screen(1)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "m:pop":
+        tg_answer_callback(cb_id)
+        text, kb = _render_popup_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "m:sys":
+        tg_answer_callback(cb_id)
+        text, kb = _render_system_screen(site_base_url)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    # ---- Dashboard & Cashflow (d:*) ----
+    if cb_data == "d:bank":
+        tg_answer_callback(cb_id, "🏦 Đang quét ngân hàng...")
+        banner = _action_bank_scan()
+        text, kb = _render_dash_screen()
+        tg_edit_message(chat_id, message_id, f"{banner}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "d:sync":
+        tg_answer_callback(cb_id, "🔄 Đang đồng bộ đơn MXH...")
+        banner = _action_sync_mxh()
+        text, kb = _render_dash_screen()
+        tg_edit_message(chat_id, message_id, f"{banner}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("d:bal:"):
+        partner = cb_data.split(":", 2)[2] or "all"
+        tg_answer_callback(cb_id, "💰 Đang kiểm tra số dư ví...")
+        text, kb = _action_check_balances(chat_id, partner)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "d:unm":
+        tg_answer_callback(cb_id)
+        text, kb = _render_unmatched_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "d:csv":
+        tg_answer_callback(cb_id, "📥 Đang xuất file CSV...")
+        csv_bytes = _build_orders_csv_bytes()
+        fname = f"dth_orders_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+        tg_send_document(chat_id, fname, csv_bytes, caption="📥 <b>Xuất toàn bộ đơn hàng DTH Portal</b>")
+        return {"ok": True}
+
+    # ---- Unmatched Transaction ForceReply (u:*) ----
+    if cb_data.startswith("u:m:"):
+        tid = cb_data[4:].strip()
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            f"MATCH:{tid}",
+            f"🔗 <b>GÁN GIAO DỊCH <code>{_esc(tid)}</code></b>\nHãy reply tin nhắn này kèm <b>Mã Đơn Hàng</b> (VD: <code>CS12AB34</code>):",
+            placeholder="Nhập mã đơn hàng (VD: CS12AB34)",
+        )
+        return {"ok": True}
+
+    # ---- Paginated Orders List (ol:<svc>:<st>:<pg>) ----
+    if cb_data.startswith("ol:"):
+        parts = cb_data.split(":")
+        svc = parts[1] if len(parts) > 1 else "all"
+        st = parts[2] if len(parts) > 2 else "A"
+        try:
+            pg = int(parts[3]) if len(parts) > 3 else 1
+        except ValueError:
+            pg = 1
+        tg_answer_callback(cb_id)
+        text, kb = _render_orders_list(svc, st, pg)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    # ---- Orders Actions (o:*) ----
+    if cb_data == "o:find":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "FIND",
+            "🔍 <b>TÌM KIẾM ĐƠN HÀNG</b>\nReply tin nhắn này kèm <b>Mã đơn, SĐT Zalo, UID hoặc Username</b>:",
+            placeholder="VD: CS12AB34 hoặc 0987654321",
+        )
+        return {"ok": True}
+
+    if cb_data == "o:bulk":
+        tg_answer_callback(cb_id)
+        text, kb = _render_bulk_menu()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "o:b_rt":
+        tg_answer_callback(cb_id, "🚀 Đang đẩy lại các đơn lỗi...")
+        text, kb = _action_bulk_retry()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "o:b_cl":
+        tg_answer_callback(cb_id, "🗑 Đang dọn dẹp đơn quá hạn...")
+        text, kb = _action_bulk_clean_expired()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("o:"):
+        parts = cb_data.split(":")
+        act = parts[1] if len(parts) > 1 else ""
+        oid = parts[2].strip().upper() if len(parts) > 2 else ""
+
+        if act == "v" and oid:
+            tg_answer_callback(cb_id)
+            text, kb = _render_order_detail(oid)
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": True}
+
+        if act == "ap" and oid:
+            ok, msg = _action_order_approve(oid)
+            tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+            text, kb = _render_order_detail(oid, banner=f"{'✅' if ok else '❌'} {_esc(msg)}")
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": ok}
+
+        if act == "rt" and oid:
+            ok, msg = _action_order_retry(oid)
+            tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+            text, kb = _render_order_detail(oid, banner=f"{'🚀' if ok else '❌'} {_esc(msg)}")
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": ok}
+
+        if act == "dl" and oid:
+            tg_answer_callback(cb_id)
+            text, kb = _render_delivery_menu(oid)
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": True}
+
+        if act == "dt" and oid and len(parts) > 3:
+            tpl_key = parts[3].strip().lower()
+            tpl = _DELIVERY_TEMPLATES.get(tpl_key)
+            if not tpl:
+                tg_answer_callback(cb_id, "Mẫu không tồn tại", show_alert=True)
+                return {"ok": False}
+            ok, msg = _action_order_deliver(oid, tpl[1])
+            tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+            text, kb = _render_order_detail(oid, banner=f"{'🔑' if ok else '❌'} {_esc(msg)}")
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": ok}
+
+        if act == "dli" and oid:
+            tg_answer_callback(cb_id)
+            tg_send_force_reply(
+                chat_id,
+                f"DELIV:{oid}",
+                f"🔑 <b>BÀN GIAO TÀI KHOẢN CHO ĐƠN #{_esc(oid)}</b>\nReply tin nhắn này kèm thông tin tài khoản / hướng dẫn bàn giao cho khách:",
+                placeholder="Email | Pass hoặc link kích hoạt...",
+            )
+            return {"ok": True}
+
+        if act == "ed" and oid:
+            tg_answer_callback(cb_id)
+            tg_send_force_reply(
+                chat_id,
+                f"EDIT:{oid}",
+                f"✏️ <b>SỬA ĐÍCH / MÃ MỜI / UID / LINK CHO ĐƠN #{_esc(oid)}</b>\nReply tin nhắn này kèm giá trị mới:",
+                placeholder="Nhập mã mời / UID / username / link mới",
+            )
+            return {"ok": True}
+
+        if act == "st" and oid:
+            tg_answer_callback(cb_id)
+            text, kb = _render_order_status_menu(oid)
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": True}
+
+        if act == "ss" and oid and len(parts) > 3:
+            ok, msg = _action_order_set_status(oid, parts[3])
+            tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+            text, kb = _render_order_detail(oid, banner=f"{'🔄' if ok else '❌'} {_esc(msg)}")
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": ok}
+
+        if act == "rf" and oid:
+            ok, msg = _action_order_refund(oid)
+            tg_answer_callback(cb_id, "✅ Đã xử lý hoàn voucher" if ok else msg[:200], show_alert=not ok)
+            text, kb = _render_order_detail(oid, banner=msg)
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": ok}
+
+        if act == "dn" and oid:
+            ok, msg = _action_order_set_status(oid, "C")
+            tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+            text, kb = _render_order_detail(oid, banner=f"{'✔️' if ok else '❌'} {_esc(msg)}")
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": ok}
+
+        if act == "rm" and oid:
+            tg_answer_callback(cb_id)
+            text = f"⚠️ <b>XÁC NHẬN XÓA VĨNH VIỄN ĐƠN #{_esc(oid)}?</b>\nHành động này sẽ xóa đơn khỏi DB và không thể hoàn tác."
+            kb = {
+                "inline_keyboard": [
+                    [
+                        {"text": "🗑 XÁC NHẬN XÓA", "callback_data": _safe_cb("o:rmc:", oid)},
+                        {"text": "🔙 Hủy Bỏ", "callback_data": _safe_cb("o:v:", oid)},
+                    ]
+                ]
+            }
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": True}
+
+        if act == "rmc" and oid:
+            from routes.admin import _execute_bulk_delete_orders
+            res_body, sc = _execute_bulk_delete_orders([oid])
+            ok = bool(res_body.get("ok")) and int(sc) < 400
+            msg = str(res_body.get("msg") or f"Đã xóa đơn #{oid}")
+            tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+            text, kb = _render_orders_hub()
+            tg_edit_message(chat_id, message_id, f"🗑 <b>{_esc(msg)}</b>\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+            return {"ok": ok}
+
+    # ---- Services & Pricing (s:*) ----
+    if cb_data.startswith("s:tg:"):
+        skey = cb_data.split(":", 2)[2].strip().lower()
+        ok, _, msg = _toggle_service_flag(skey)
+        tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+        text, kb = _render_services_hub()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": ok}
+
+    if cb_data == "s:cs":
+        tg_answer_callback(cb_id)
+        text, kb = _render_chungsuc_hotlike_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("s:csp:"):
+        try:
+            pct = float(cb_data.split(":", 2)[2])
+        except ValueError:
+            pct = 0
+        ok, msg = _action_chungsuc_percent(pct)
+        tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+        text, kb = _render_chungsuc_hotlike_screen()
+        tg_edit_message(chat_id, message_id, f"{'✅' if ok else '❌'} {_esc(msg)}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+        return {"ok": ok}
+
+    if cb_data.startswith("s:cse:"):
+        key = cb_data.split(":", 2)[2]
+        tg_answer_callback(cb_id)
+        hint = "Nhập giá bán /1.000 mới (VD: 10000) hoặc % markup (VD: 150%)" if key.startswith("hl_") else "Nhập giá mới bằng VNĐ (VD: 25000)"
+        tg_send_force_reply(
+            chat_id,
+            f"CSPRICE:{key}",
+            f"✏️ <b>SỬA GIÁ GÓI <code>{_esc(key)}</code></b>\n{hint}:",
+            placeholder="VD: 25000",
+        )
+        return {"ok": True}
+
+    if cb_data == "s:hlref":
+        tg_answer_callback(cb_id, "🔄 Đang kiểm tra trạng thái Hotlike...")
+        banner = "🔄 Đã làm mới trạng thái Hotlike."
+        try:
+            from services.partners import sync_hotlike_dual_maintenance
+            st = sync_hotlike_dual_maintenance(force_refresh=True) or {}
+            banner = f"🔄 Hotlike: Fire={'Bảo trì' if st.get('fire_maintenance') else 'OK'} | Moment={'Bảo trì' if st.get('moment_maintenance') else 'OK'}"
+        except Exception as exc:
+            banner = f"⚠️ Không thể kiểm tra Hotlike: {exc}"
+        text, kb = _render_chungsuc_hotlike_screen()
+        tg_edit_message(chat_id, message_id, f"{_esc(banner)}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "s:mgtg":
+        cur_cfg = _get_cfg()
+        mg = cur_cfg.setdefault("margin_guard", {"enabled": True, "min_margin_pct": 20, "action_mode": "auto_raise", "round_step": 500})
+        mg["enabled"] = not bool(mg.get("enabled", True))
+        _save_cfg(cur_cfg, sync_github=False)
+        msg = f"🛡 Margin Guard: {'🟢 ĐÃ BẬT' if mg['enabled'] else '🔴 ĐÃ TẮT'}"
+        tg_answer_callback(cb_id, msg)
+        text, kb = _render_chungsuc_hotlike_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "s:mgrun":
+        tg_answer_callback(cb_id, "⚡ Đang chạy Margin Guard...")
+        cur_cfg = _get_cfg()
+        hl_cfg = cur_cfg.get("hotlike_services") if isinstance(cur_cfg.get("hotlike_services"), dict) else {}
+        try:
+            from services.partners import _resolve_hotlike_mother_cost, enforce_hotlike_margin_guard
+            mother_prices = {}
+            for k, sc in hl_cfg.items():
+                if isinstance(sc, dict):
+                    c = _resolve_hotlike_mother_cost(sc)
+                    if c > 0:
+                        mother_prices[k] = c
+            run_cfg = json.loads(json.dumps(cur_cfg))
+            run_cfg.setdefault("margin_guard", {})["enabled"] = True
+            res = enforce_hotlike_margin_guard(mother_prices, cfg=run_cfg) or {}
+            if isinstance(run_cfg.get("hotlike_services"), dict):
+                cur_cfg["hotlike_services"] = run_cfg["hotlike_services"]
+                _save_cfg(cur_cfg, sync_github=False)
+            trig = int(res.get("triggered_count") or 0)
+            banner = f"⚡ Margin Guard xong: {trig} gói được điều chỉnh/bảo vệ."
+        except Exception as exc:
+            banner = f"❌ Lỗi Margin Guard: {exc}"
+        text, kb = _render_chungsuc_hotlike_screen()
+        tg_edit_message(chat_id, message_id, f"{_esc(banner)}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "s:lk":
+        tg_answer_callback(cb_id)
+        text, kb = _render_locket_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("s:lkp:"):
+        pkg_id = cb_data.split(":", 2)[2]
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            f"LKPRICE:{pkg_id}",
+            f"✏️ <b>SỬA GIÁ LOCKET GOLD (<code>{_esc(pkg_id)}</code>)</b>\nReply tin nhắn này kèm giá mới (VNĐ):",
+            placeholder="VD: 30000",
+        )
+        return {"ok": True}
+
+    if cb_data == "s:lktok":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "LKTOK",
+            "🔑 <b>NẠP TOKEN LOCKET</b>\nReply tin nhắn này bằng cách:\n• Dán danh sách token (mỗi token 1 dòng), HOẶC\n• Đính kèm gửi thẳng file <code>.txt</code> chứa token!",
+            placeholder="Dán token hoặc gửi file .txt...",
+        )
+        return {"ok": True}
+
+    if cb_data == "s:mxh":
+        tg_answer_callback(cb_id)
+        text, kb = _render_mxh_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "s:mxhmk":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "MXHMK",
+            "✏️ <b>SỬA % BIÊN LỢI NHUẬN MXH</b>\nReply tin nhắn này kèm % lợi nhuận mới (VD: <code>50</code> cho +50%):",
+            placeholder="VD: 50",
+        )
+        return {"ok": True}
+
+    if cb_data == "s:mxhsync":
+        tg_answer_callback(cb_id, "🔄 Đang đồng bộ giá TangTim...")
+        ok, msg = _action_mxh_sync()
+        text, kb = _render_mxh_screen()
+        tg_edit_message(chat_id, message_id, f"{'✅' if ok else '❌'} {_esc(msg)}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+        return {"ok": ok}
+
+    if cb_data.startswith("s:mxhpl:"):
+        plat = cb_data.split(":", 2)[2]
+        ok, msg = _action_mxh_platform_toggle(plat)
+        tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+        text, kb = _render_mxh_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": ok}
+
+    if cb_data == "s:pr":
+        tg_answer_callback(cb_id)
+        text, kb = _render_premium_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("s:prt:"):
+        sid = cb_data.split(":", 2)[2]
+        prem = _load_premium_services_live(active_cfg)
+        if sid not in prem:
+            tg_answer_callback(cb_id, "Không tìm thấy dịch vụ", show_alert=True)
+            return {"ok": False}
+        cur = prem[sid].get("active", True) is not False
+        prem[sid]["active"] = not cur
+        _save_premium_services_live(prem, active_cfg)
+        tg_answer_callback(cb_id, f"Đã {'BẬT' if not cur else 'TẮT'} {prem[sid].get('name', sid)}")
+        text, kb = _render_premium_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("s:prv:"):
+        sid = cb_data.split(":", 2)[2]
+        tg_answer_callback(cb_id)
+        text, kb = _render_premium_service_detail(sid)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("s:prpt:"):
+        parts = cb_data.split(":", 3)
+        sid = parts[2] if len(parts) > 2 else ""
+        pid = parts[3] if len(parts) > 3 else ""
+        prem = _load_premium_services_live(active_cfg)
+        pkg = ((prem.get(sid) or {}).get("packages") or {}).get(pid)
+        if not isinstance(pkg, dict):
+            tg_answer_callback(cb_id, "Không tìm thấy gói", show_alert=True)
+            return {"ok": False}
+        pkg["active"] = not (pkg.get("active", True) is not False)
+        _save_premium_services_live(prem, active_cfg)
+        tg_answer_callback(cb_id, f"Đã {'BẬT' if pkg['active'] else 'TẮT'} {pkg.get('name', pid)}")
+        text, kb = _render_premium_service_detail(sid)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("s:prpi:"):
+        parts = cb_data.split(":")
+        try:
+            s_idx, p_idx = int(parts[2]), int(parts[3])
+        except (IndexError, ValueError):
+            tg_answer_callback(cb_id, "Dữ liệu không hợp lệ", show_alert=True)
+            return {"ok": False}
+        is_edit = len(parts) > 4 and parts[4] == "e"
+        prem = _load_premium_services_live(active_cfg)
+        sid, pid = _resolve_prem_pkg_by_idx(prem, s_idx, p_idx)
+        if not sid or not pid:
+            tg_answer_callback(cb_id, "Không tìm thấy gói", show_alert=True)
+            return {"ok": False}
+        if is_edit:
+            tg_answer_callback(cb_id)
+            tg_send_force_reply(
+                chat_id,
+                f"PRPRICE:{sid}:{pid}",
+                f"✏️ <b>SỬA GIÁ GÓI <code>{_esc(pid)}</code> ({_esc(sid)})</b>\nReply tin nhắn này kèm giá mới (VNĐ):",
+                placeholder="VD: 49000",
+            )
+            return {"ok": True}
+        pkg = prem[sid]["packages"][pid]
+        pkg["active"] = not (pkg.get("active", True) is not False)
+        _save_premium_services_live(prem, active_cfg)
+        tg_answer_callback(cb_id, f"Đã {'BẬT' if pkg['active'] else 'TẮT'} {pkg.get('name', pid)}")
+        text, kb = _render_premium_service_detail(sid)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("s:prpe:"):
+        parts = cb_data.split(":", 3)
+        sid = parts[2] if len(parts) > 2 else ""
+        pid = parts[3] if len(parts) > 3 else ""
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            f"PRPRICE:{sid}:{pid}",
+            f"✏️ <b>SỬA GIÁ GÓI <code>{_esc(pid)}</code> ({_esc(sid)})</b>\nReply tin nhắn này kèm giá mới (VNĐ):",
+            placeholder="VD: 49000",
+        )
+        return {"ok": True}
+
+    if cb_data.startswith("s:prpa:"):
+        sid = cb_data.split(":", 2)[2]
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            f"PRADD:{sid}",
+            f"➕ <b>THÊM GÓI MỚI VÀO <code>{_esc(sid)}</code></b>\nReply theo đúng cú pháp:\n<code>Tên gói | Thời hạn | Giá</code>\n<i>VD: YouTube 6 Tháng | 6 Tháng | 180000</i>",
+            placeholder="Tên gói | Thời hạn | Giá",
+        )
+        return {"ok": True}
+
+    # ---- Vouchers (v:*) ----
+    if cb_data.startswith("v:ls:"):
+        try:
+            pg = int(cb_data.split(":", 2)[2])
+        except ValueError:
+            pg = 1
+        tg_answer_callback(cb_id)
+        text, kb = _render_vouchers_screen(pg)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "v:new":
+        tg_answer_callback(cb_id)
+        text, kb = _render_voucher_new_menu()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("v:mk:"):
+        try:
+            amt = int(cb_data.split(":", 2)[2])
+        except ValueError:
+            amt = 0
+        ok, msg = _action_create_voucher(amt)
+        tg_answer_callback(cb_id, "✅ Đã tạo voucher!" if ok else msg[:200], show_alert=not ok)
+        text, kb = _render_vouchers_screen(1)
+        tg_edit_message(chat_id, message_id, f"{msg}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+        return {"ok": ok}
+
+    if cb_data == "v:mkc":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "VCHNEW",
+            "🎟 <b>TẠO VOUCHER TÙY CHỈNH</b>\nReply theo cú pháp:\n<code>Số tiền | SĐT Zalo (tuỳ chọn) | Ghi chú</code>\n<i>VD: 35000 | 0987654321 | Hoàn lỗi đơn CS</i>",
+            placeholder="Số tiền | SĐT | Ghi chú",
+        )
+        return {"ok": True}
+
+    if cb_data.startswith("v:rv:"):
+        code = cb_data.split(":", 2)[2].strip()
+        import models
+        res = models.revoke_refund_voucher(None, code) or {}
+        ok = bool(res.get("ok", True))
+        msg = str(res.get("error") or f"Đã thu hồi mã {code}!")
+        tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+        text, kb = _render_vouchers_screen(1)
+        tg_edit_message(chat_id, message_id, f"{'🚫' if ok else '❌'} {_esc(msg)}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+        return {"ok": ok}
+
+    # ---- Popup, Blacklist, VIP (p:*) ----
+    if cb_data == "p:tg":
+        from config_manager import config_manager
+        ann = config_manager.update_popup_announcement(action="toggle")
+        tg_answer_callback(cb_id, f"Popup: {'🟢 BẬT' if ann.get('enabled') else '🔴 TẮT'}")
+        text, kb = _render_popup_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "p:ed":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "POPUP",
+            "📢 <b>CẬP NHẬT POPUP THÔNG BÁO</b>\nReply theo cú pháp:\n<code>Tiêu đề | Nội dung thông báo</code>\n<i>(Hoặc chỉ nhập nội dung để giữ tiêu đề hiện tại)</i>",
+            placeholder="Tiêu đề | Nội dung thông báo...",
+        )
+        return {"ok": True}
+
+    if cb_data == "p:cl":
+        from config_manager import config_manager
+        config_manager.update_popup_announcement(action="clear")
+        tg_answer_callback(cb_id, "🗑 Đã xóa sạch nội dung popup!")
+        text, kb = _render_popup_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "p:bl":
+        tg_answer_callback(cb_id)
+        text, kb = _render_blacklist_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "p:bla":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "BLADD",
+            "🚫 <b>THÊM VÀO DANH SÁCH ĐEN</b>\nReply theo cú pháp:\n<code>ip|phone|uid | giá_trị | lý_do</code>\n<i>VD: phone | 0987654321 | Spam đơn ảo</i>",
+            placeholder="ip|phone|uid | giá_trị | lý_do",
+        )
+        return {"ok": True}
+
+    if cb_data.startswith("p:bld:"):
+        try:
+            eid = int(cb_data.split(":", 2)[2])
+        except ValueError:
+            eid = 0
+        import models
+        db = models.SessionLocal()
+        try:
+            entry = db.query(models.Blacklist).filter_by(id=eid).first()
+            if entry:
+                pair = (entry.type, entry.value)
+                db.delete(entry)
+                db.commit()
+                try:
+                    from routes.admin import _remove_blacklist_from_json_mirror
+                    _remove_blacklist_from_json_mirror([pair])
+                except Exception:
+                    pass
+                msg = f"🔓 Đã gỡ #{eid} ({pair[1]}) khỏi blacklist!"
+                ok = True
+            else:
+                msg = f"Không tìm thấy mục #{eid}."
+                ok = False
+        finally:
+            db.close()
+        tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+        text, kb = _render_blacklist_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": ok}
+
+    if cb_data == "p:vip":
+        tg_answer_callback(cb_id)
+        text, kb = _render_vip_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "p:viptg":
+        cur_cfg = _get_cfg()
+        cur_state = cur_cfg.get("vip_enabled", True) is not False
+        cur_cfg["vip_enabled"] = not cur_state
+        _save_cfg(cur_cfg, sync_github=False)
+        tg_answer_callback(cb_id, f"👑 VIP: {'🟢 BẬT' if not cur_state else '🔴 TẮT'}")
+        text, kb = _render_vip_screen()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    # ---- System & Backup (y:*) ----
+    if cb_data.startswith("y:qr:"):
+        partner = cb_data.split(":", 2)[2]
+        ok, msg = _action_send_partner_qr(chat_id, partner)
+        tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
+        return {"ok": ok}
+
+    if cb_data == "y:gh":
+        tg_answer_callback(cb_id, "☁️ Đang đồng bộ GitHub...")
+        ok, msg = _action_github_sync()
+        text, kb = _render_system_screen(site_base_url)
+        tg_edit_message(chat_id, message_id, f"{msg}\n━━━━━━━━━━━━━━━━━━\n{text}", reply_markup=kb)
+        return {"ok": ok}
+
+    if cb_data == "y:hlth":
+        tg_answer_callback(cb_id, "🩺 Đang kiểm tra sức khỏe...")
+        text, kb = _action_health_check()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    tg_answer_callback(cb_id, "Lệnh không được hỗ trợ.", show_alert=False)
+    return {"ok": False, "text": f"Unsupported callback: {cb_data}"}
+
+
+# ==============================================================================
+# FORCE REPLY & ADMIN COMMAND MESSAGE HANDLER
+# ==============================================================================
+
+def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -> dict:
+    act = str(action_parts[0] if action_parts else "").upper()
+    text = str(message.get("text") or message.get("caption") or "").strip()
+
+    if act == "MATCH":
+        tid = ":".join(action_parts[1:]) if len(action_parts) > 1 else ""
+        ok, msg = _manual_match_transaction(tid, text)
+        kb = {"inline_keyboard": [[{"text": "⚠️ DS Dòng Tiền Lệch", "callback_data": "d:unm"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
+        tg_send_message(chat_id, f"{'✅' if ok else '❌'} {msg}", reply_markup=kb)
+        return {"ok": ok}
+
+    if act == "FIND":
+        resp_text, kb = _action_find_orders(text)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True}
+
+    if act == "DELIV":
+        oid = action_parts[1] if len(action_parts) > 1 else ""
+        ok, msg = _action_order_deliver(oid, text)
+        resp_text, kb = _render_order_detail(oid, banner=f"{'🔑' if ok else '❌'} {_esc(msg)}")
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": ok}
+
+    if act == "EDIT":
+        oid = action_parts[1] if len(action_parts) > 1 else ""
+        ok, msg = _action_order_edit_target(oid, text)
+        resp_text, kb = _render_order_detail(oid, banner=f"{'✏️' if ok else '❌'} {msg}")
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": ok}
+
+    if act == "CSPRICE":
+        key = action_parts[1] if len(action_parts) > 1 else ""
+        ok, msg = _action_chungsuc_or_hotlike_price(key, text)
+        resp_text, kb = _render_chungsuc_hotlike_screen()
+        tg_send_message(chat_id, f"{'✅' if ok else '❌'} {_esc(msg)}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": ok}
+
+    if act == "LKPRICE":
+        pkg_id = action_parts[1] if len(action_parts) > 1 else ""
+        ok, msg = _action_locket_price(pkg_id, text)
+        resp_text, kb = _render_locket_screen()
+        tg_send_message(chat_id, f"{'✅' if ok else '❌'} {_esc(msg)}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": ok}
+
+    if act == "LKTOK":
+        doc = message.get("document") or {}
+        raw_content = text
+        if isinstance(doc, dict) and doc.get("file_id"):
+            file_txt = tg_download_file_text(doc["file_id"])
+            if file_txt:
+                raw_content = f"{raw_content}\n{file_txt}".strip()
+        lines = [ln.strip() for ln in raw_content.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+        if not lines:
+            tg_send_message(chat_id, "❌ Không tìm thấy token nào trong tin nhắn hoặc file gửi lên.")
+            return {"ok": False}
+        added, total = _save_locket_tokens_list(lines)
+        resp_text, kb = _render_locket_screen()
+        tg_send_message(chat_id, f"✅ Đã nạp thêm <b>{added}</b> token mới (Tổng kho: <b>{total}</b>)!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True}
+
+    if act == "MXHMK":
+        ok, msg = _action_mxh_margin(text)
+        resp_text, kb = _render_mxh_screen()
+        tg_send_message(chat_id, f"{'✅' if ok else '❌'} {_esc(msg)}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": ok}
+
+    if act == "PRPRICE":
+        sid = action_parts[1] if len(action_parts) > 1 else ""
+        pid = action_parts[2] if len(action_parts) > 2 else ""
+        digits = re.sub(r"[^0-9]", "", text)
+        if not digits or int(digits) <= 0:
+            tg_send_message(chat_id, "❌ Giá gói phải là số nguyên dương.")
+            return {"ok": False}
+        price = int(digits)
+        cfg = _get_cfg()
+        prem = _load_premium_services_live(cfg)
+        pkg = ((prem.get(sid) or {}).get("packages") or {}).get(pid)
+        if not isinstance(pkg, dict):
+            tg_send_message(chat_id, f"❌ Không tìm thấy gói '{_esc(pid)}' trong '{_esc(sid)}'.")
+            return {"ok": False}
+        pkg["price"] = price
+        pkg["price_formatted"] = _fmt_vnd(price)
+        _save_premium_services_live(prem, cfg)
+        resp_text, kb = _render_premium_service_detail(sid)
+        tg_send_message(chat_id, f"✅ Đã cập nhật giá <b>{_esc(pkg.get('name', pid))}</b> → <b>{_esc(_fmt_vnd(price))}</b>!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True}
+
+    if act == "PRADD":
+        sid = action_parts[1] if len(action_parts) > 1 else ""
+        segs = [s.strip() for s in text.split("|")]
+        if len(segs) < 3:
+            tg_send_message(chat_id, "❌ Sai cú pháp! Nhập: <code>Tên gói | Thời hạn | Giá</code>")
+            return {"ok": False}
+        pname, dur, raw_p = segs[0], segs[1] or "1 Tháng", segs[2]
+        digits = re.sub(r"[^0-9]", "", raw_p)
+        if not pname or not digits or int(digits) <= 0:
+            tg_send_message(chat_id, "❌ Tên gói hoặc giá tiền không hợp lệ.")
+            return {"ok": False}
+        price = int(digits)
+        cfg = _get_cfg()
+        prem = _load_premium_services_live(cfg)
+        if sid not in prem or not isinstance(prem[sid], dict):
+            tg_send_message(chat_id, f"❌ Không tìm thấy dịch vụ '{_esc(sid)}'.")
+            return {"ok": False}
+        slug = re.sub(r"[^a-z0-9]+", "_", pname.lower()).strip("_")[:24] or "pkg"
+        pid = f"{sid}_{slug}_{int(time.time()) % 1000}"
+        prem[sid].setdefault("packages", {})[pid] = {
+            "id": pid,
+            "name": pname,
+            "duration": dur,
+            "price": price,
+            "price_formatted": _fmt_vnd(price),
+            "badge": "",
+            "desc": f"{pname} ({dur})",
+            "active": True,
+        }
+        _save_premium_services_live(prem, cfg)
+        resp_text, kb = _render_premium_service_detail(sid)
+        tg_send_message(chat_id, f"✅ Đã thêm gói <b>{_esc(pname)}</b> ({_esc(_fmt_vnd(price))})!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True}
+
+    if act == "VCHNEW":
+        segs = [s.strip() for s in text.split("|")]
+        digits = re.sub(r"[^0-9]", "", segs[0] if segs else "")
+        if not digits or int(digits) <= 0:
+            tg_send_message(chat_id, "❌ Số tiền voucher phải là số nguyên dương.")
+            return {"ok": False}
+        bound = segs[1] if len(segs) > 1 else ""
+        note = segs[2] if len(segs) > 2 else ""
+        ok, msg = _action_create_voucher(int(digits), bound_target=bound, note=note)
+        resp_text, kb = _render_vouchers_screen(1)
+        tg_send_message(chat_id, f"{msg}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": ok}
+
+    if act == "POPUP":
+        from config_manager import config_manager
+        if "|" in text:
+            t_part, c_part = [p.strip() for p in text.split("|", 1)]
+            config_manager.update_popup_announcement(enabled=True, title=(t_part or None), content=c_part)
+        else:
+            config_manager.update_popup_announcement(enabled=True, content=text)
+        resp_text, kb = _render_popup_screen()
+        tg_send_message(chat_id, f"✅ Đã lưu & bật Popup!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True}
+
+    if act == "BLADD":
+        segs = [s.strip() for s in text.split("|")]
+        if len(segs) < 2:
+            tg_send_message(chat_id, "❌ Sai cú pháp! Nhập: <code>ip|phone|uid | giá_trị | lý_do</code>")
+            return {"ok": False}
+        b_type = segs[0].lower()
+        val = segs[1]
+        reason = segs[2] if len(segs) > 2 and segs[2] else "Chặn từ Telegram Admin"
+        if b_type not in ("ip", "phone", "uid") or not val:
+            tg_send_message(chat_id, "❌ Loại phải là <code>ip</code>, <code>phone</code> hoặc <code>uid</code> và giá trị không được trống.")
+            return {"ok": False}
+        import models
+        models.add_to_blacklist(b_type, val, reason)
+        resp_text, kb = _render_blacklist_screen()
+        tg_send_message(chat_id, f"✅ Đã thêm [{_esc(b_type.upper())}] <code>{_esc(val)}</code> vào Blacklist!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True}
+
+    return {"ok": False, "text": f"Unknown ForceReply action: {act}"}
+
+
+def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
+    if not isinstance(message, dict):
+        return {"ok": False, "handled": False}
+    site_base_url = site_base_url or base_url
+
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    from_id = str((message.get("from") or {}).get("id") or "").strip()
+    chat_id = (message.get("chat") or {}).get("id")
+    if not chat_id:
+        return {"ok": False, "handled": False}
+
+    if not _is_admin(from_id, active_cfg):
+        return {"ok": False, "handled": False, "is_admin": False}
+
+    # 1. Check stateless ForceReply action first
+    action_parts = parse_force_reply_action(message)
+    if action_parts:
+        res = _handle_force_reply_submission(action_parts, message, chat_id)
+        return {**res, "handled": True, "is_admin": True}
+
+    # 2. Check standalone .txt file upload for Locket tokens
+    doc = message.get("document")
+    caption = str(message.get("caption") or "").strip()
+    if isinstance(doc, dict) and doc.get("file_id"):
+        fname = str(doc.get("file_name") or "").lower()
+        if fname.endswith(".txt") or "token" in caption.lower() or "locket" in caption.lower():
+            file_txt = tg_download_file_text(doc["file_id"])
+            lines = [ln.strip() for ln in file_txt.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+            if lines:
+                added, total = _save_locket_tokens_list(lines)
+                resp_text, kb = _render_locket_screen()
+                tg_send_message(chat_id, f"✅ Đã nạp <b>{added}</b> token Locket từ file <code>{_esc(doc.get('file_name'))}</code> (Tổng: <b>{total}</b>)!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+                return {"ok": True, "handled": True, "is_admin": True}
+
+    text = str(message.get("text") or "").strip()
+    if not text:
+        return {"ok": True, "handled": False, "is_admin": True}
+
+    # If customer-style order code is sent without slash, let caller or detail view handle;
+    # Wait: if admin sends /start order_XYZ, let caller handle tracking if needed, else bare /start opens console.
+    if re.match(r"^/start(?:@\w+)?\s+order[_-]", text, re.IGNORECASE):
+        return {"ok": False, "handled": False, "is_admin": True}
+
+    parts = text.split(None, 1)
+    raw_cmd = parts[0].lower()
+    cmd = raw_cmd.split("@", 1)[0]
+    arg = parts[1].strip() if len(parts) > 1 else ""
+
+    if cmd in ("/admin", "/start", "/menu", "/help"):
+        resp_text, kb = _render_home_screen(active_cfg, site_base_url)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/tim", "/find"):
+        if not arg:
+            tg_send_force_reply(
+                chat_id,
+                "FIND",
+                "🔍 <b>TÌM KIẾM ĐƠN HÀNG</b>\nNhập Mã đơn, SĐT Zalo, UID hoặc Username cần tìm:",
+                placeholder="VD: CS12AB34 hoặc 0987654321",
+            )
+        else:
+            resp_text, kb = _action_find_orders(arg)
+            tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/stats", "/thongke"):
+        resp_text, kb = _render_dash_screen()
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/orders", "/don", "/pending"):
+        resp_text, kb = _render_orders_hub()
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/services", "/dichvu"):
+        resp_text, kb = _render_services_hub()
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/vouchers", "/voucher"):
+        resp_text, kb = _render_vouchers_screen(1)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/bank", "/quet"):
+        banner = _action_bank_scan()
+        resp_text, kb = _render_dash_screen()
+        tg_send_message(chat_id, f"{banner}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/check", "/checkweb", "/sync"):
+        banner = _action_sync_mxh()
+        resp_text, kb = _render_dash_screen()
+        tg_send_message(chat_id, f"{banner}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/popup", "/thongbao"):
+        if arg:
+            from config_manager import config_manager
+            config_manager.update_popup_announcement(enabled=True, content=arg)
+        resp_text, kb = _render_popup_screen()
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/system", "/hethong"):
+        resp_text, kb = _render_system_screen(site_base_url)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/duyet", "/accept") and arg:
+        ok, msg = _action_order_approve(arg.upper())
+        resp_text, kb = _render_order_detail(arg.upper(), banner=f"{'✅' if ok else '❌'} {_esc(msg)}")
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": ok, "handled": True, "is_admin": True}
+
+    if cmd in ("/day", "/push") and arg:
+        ok, msg = _action_order_retry(arg.upper())
+        resp_text, kb = _render_order_detail(arg.upper(), banner=f"{'🚀' if ok else '❌'} {_esc(msg)}")
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": ok, "handled": True, "is_admin": True}
+
+    if cmd in ("/sua", "/update", "/doima", "/doilink") and arg:
+        sub = arg.split(None, 1)
+        if len(sub) == 2:
+            ok, msg = _action_order_edit_target(sub[0].upper(), sub[1])
+            resp_text, kb = _render_order_detail(sub[0].upper(), banner=f"{'✏️' if ok else '❌'} {msg}")
+            tg_send_message(chat_id, resp_text, reply_markup=kb)
+            return {"ok": ok, "handled": True, "is_admin": True}
+
+    if cmd in ("/hoanthanh", "/done") and arg:
+        ok, msg = _action_order_set_status(arg.upper(), "C")
+        resp_text, kb = _render_order_detail(arg.upper(), banner=f"{'✔️' if ok else '❌'} {_esc(msg)}")
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": ok, "handled": True, "is_admin": True}
+
+    if cmd in ("/huy", "/cancel") and arg:
+        ok, msg = _action_order_set_status(arg.upper(), "X")
+        resp_text, kb = _render_order_detail(arg.upper(), banner=f"{'🚫' if ok else '❌'} {_esc(msg)}")
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": ok, "handled": True, "is_admin": True}
+
+    if cmd in ("/xoa", "/delete") and arg:
+        from routes.admin import _execute_bulk_delete_orders
+        res_body, sc = _execute_bulk_delete_orders([arg.upper()])
+        ok = bool(res_body.get("ok")) and int(sc) < 400
+        tg_send_message(chat_id, f"🗑 {_esc(res_body.get('msg') or '')}")
+        return {"ok": ok, "handled": True, "is_admin": True}
+
+    # Direct order code sent by admin -> open detail card or hand back if unknown
+    if not text.startswith("/"):
+        from services.telegram_bot import extract_telegram_order_code
+        extracted = extract_telegram_order_code(text)
+        if extracted:
+            resp_text, kb = _render_order_detail(extracted)
+            tg_send_message(chat_id, resp_text, reply_markup=kb)
+            return {"ok": True, "handled": True, "is_admin": True}
+
+    resp_text, kb = _render_home_screen(active_cfg, site_base_url)
+    tg_send_message(chat_id, f"❓ Lệnh: <code>{_esc(text)}</code>\n\n{resp_text}", reply_markup=kb)
+    return {"ok": True, "handled": True, "is_admin": True}

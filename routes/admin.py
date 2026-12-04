@@ -335,6 +335,64 @@ def get_services_enabled(config_fallback=None):
         db.close()
 
 
+def toggle_service_flag_core(service_key: str, enabled: bool) -> dict:
+    """Shared DRY helper to toggle a service flag in DB, config, and status cache."""
+    key = normalize_service_key(service_key)
+    if key not in ("chungsuc", "locket", "mxh", "premium"):
+        return {"ok": False, "error": f"Dịch vụ không hợp lệ: {service_key}"}
+
+    flag = bool(enabled)
+    db = models.SessionLocal()
+    try:
+        cfg_row = db.query(models.ServiceConfig).filter_by(service_key=key).first()
+        if not cfg_row:
+            cfg_row = models.ServiceConfig(service_key=key)
+            db.add(cfg_row)
+        cfg_row.is_active = flag
+        cfg_row.status_state = "OPERATIONAL" if flag else "MAINTENANCE"
+        cfg_row.reopen_at = None
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+    cfg = _load_admin_cfg()
+    se_map = cfg.get("services_enabled")
+    if not isinstance(se_map, dict):
+        se_map = {}
+    se_map[key] = flag
+    cfg["services_enabled"] = se_map
+
+    if key == "premium":
+        cfg["market_enabled"] = flag
+        try:
+            import app as app_module
+            persist_prem = getattr(app_module, "_persist_premium_state_to_db", None)
+            if callable(persist_prem):
+                persist_prem(market_enabled=flag)
+        except Exception:
+            pass
+    _save_admin_cfg(cfg)
+
+    try:
+        import routes.orders as orders_routes
+        cache = getattr(orders_routes, "_STATUS_CACHE", None)
+        if isinstance(cache, dict):
+            cache["ts"] = 0.0
+            cache["data"] = None
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "service_key": key,
+        "enabled": flag,
+        "services_enabled": get_services_enabled(cfg.get("services_enabled")),
+    }
+
+
 @admin_bp.route("/api/admin/feature-flags", methods=["POST"])
 @admin_required
 def update_feature_flags():
@@ -1001,63 +1059,43 @@ def admin_revoke_refund_voucher(code):
     return jsonify(payload), status_code
 
 
+def build_orders_csv_bytes() -> tuple[str, bytes]:
+    """Build UTF-8 BOM CSV export of all orders for Web Admin & Telegram Bot."""
+    db = models.SessionLocal()
+    try:
+        orders = db.query(models.Order).order_by(models.Order.created_at.desc()).all()
+        output = io.StringIO()
+        writer = csv.writer(output, delimiter=",", quoting=csv.QUOTE_MINIMAL)
+        writer.writerow(["Mã Đơn", "Dịch Vụ", "Tên Gói", "Số Tiền", "Trạng Thái", "Zalo", "Username/Code", "Mã GD Bank", "Thời Gian"])
+
+        for o in orders:
+            writer.writerow([
+                o.order_id,
+                o.service_type,
+                o.package_name,
+                o.amount,
+                o.status,
+                o.zalo or "",
+                o.username or o.code or o.link or "",
+                o.bank_trans_id or "",
+                o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else "",
+            ])
+
+        filename = f"dth_orders_{now_gmt7().strftime('%Y%m%d_%H%M%S')}.csv"
+        return filename, output.getvalue().encode("utf-8-sig")
+    finally:
+        db.close()
+
+
 @admin_bp.route("/api/admin/export-csv", methods=["GET"])
 
 @admin_required
 
 def export_orders_csv():
-
-    db = models.SessionLocal()
-
-    try:
-
-        orders = db.query(models.Order).order_by(models.Order.created_at.desc()).all()
-
-        
-
-        output = io.StringIO()
-
-        writer = csv.writer(output, delimiter=",", quoting=csv.QUOTE_MINIMAL)
-
-        writer.writerow(["Mã Đơn", "Dịch Vụ", "Tên Gói", "Số Tiền", "Trạng Thái", "Zalo", "Username/Code", "Mã GD Bank", "Thời Gian"])
-
-
-
-        for o in orders:
-
-            writer.writerow([
-
-                o.order_id,
-
-                o.service_type,
-
-                o.package_name,
-
-                o.amount,
-
-                o.status,
-
-                o.zalo or "",
-
-                o.username or o.code or o.link or "",
-
-                o.bank_trans_id or "",
-
-                o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
-
-            ])
-
-
-
-        response = Response(output.getvalue(), mimetype="text/csv")
-
-        response.headers["Content-Disposition"] = f"attachment; filename=dth_orders_{now_gmt7().strftime('%Y%m%d_%H%M%S')}.csv"
-
-        return response
-
-    finally:
-
-        db.close()
+    filename, csv_bytes = build_orders_csv_bytes()
+    response = Response(csv_bytes, mimetype="text/csv; charset=utf-8")
+    response.headers["Content-Disposition"] = f"attachment; filename={filename}"
+    return response
 
 
 
@@ -1080,91 +1118,100 @@ def get_unmatched_transactions():
 
 
 
-@admin_bp.route("/api/admin/match-transaction", methods=["POST"])
-@admin_required
-def admin_manual_match_transaction():
-    """Gán giao dịch chưa khớp vào đơn hàng cụ thể và kích hoạt trả hàng tự động 1-click."""
+def manual_match_transaction_core(trans_id: str, order_id: str) -> tuple[dict, int]:
+    """Shared DRY core to match an unmatched bank transaction to an order and trigger fulfillment."""
     import re
     from services.telegram_bot import notify_payment_success
     from services.partners import autonhanh_process_order, tangtim_process_order, LOCKET_SHADOW_MODULE_URL
 
-    data = request.get_json(silent=True) or {}
-    trans_id = str(data.get("trans_id") or "").strip()
-    order_id = str(data.get("order_id") or "").strip().upper()
+    s_trans_id = str(trans_id or "").strip()
+    s_order_id = str(order_id or "").strip().upper()
 
-    if not trans_id or not order_id:
-        return jsonify({"ok": False, "success": False, "msg": "Thiếu trans_id hoặc order_id."}), 400
+    if not s_trans_id or not s_order_id:
+        return {"ok": False, "success": False, "msg": "Thiếu trans_id hoặc order_id."}, 400
 
     db = models.SessionLocal()
     try:
-        unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=trans_id).first()
-        order = db.query(models.Order).filter_by(order_id=order_id).first()
+        unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
+        order = db.query(models.Order).filter_by(order_id=s_order_id).first()
 
         if not order:
-            return jsonify({"ok": False, "success": False, "msg": f"Không tìm thấy đơn hàng {order_id}."}), 404
+            return {"ok": False, "success": False, "msg": f"Không tìm thấy đơn hàng {s_order_id}."}, 404
 
         order.status = "PAID"
         order.is_notified = True
-        order.bank_trans_id = trans_id
+        order.bank_trans_id = s_trans_id
         order.paid_at = models.now_gmt7()
 
         if unmatched:
             unmatched.status = "MATCHED"
-            unmatched.matched_order_id = order_id
+            unmatched.matched_order_id = s_order_id
 
-        p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=trans_id).first()
+        p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
         if not p_tx:
             db.add(models.ProcessedTransaction(
-                transaction_id=trans_id,
+                transaction_id=s_trans_id,
                 amount=unmatched.amount if unmatched else order.amount,
-                description=unmatched.description if unmatched else f"Manual match to {order_id}",
+                description=unmatched.description if unmatched else f"Manual match to {s_order_id}",
                 bank_name="BVBank - ZaloPay",
-                matched_order_id=order_id
+                matched_order_id=s_order_id
             ))
 
         db.commit()
-        models.mark_gift_ready_by_order(db, order_id)
+        models.mark_gift_ready_by_order(db, s_order_id)
 
         order_dict = order.to_dict()
-        notify_payment_success(order_dict, trans_id)
+        notify_payment_success(order_dict, s_trans_id)
 
         if models.is_gift_order(db, order):
             order.partner_status = "GIFT_READY"
             db.commit()
-            return jsonify({
+            return {
                 "ok": True,
                 "success": True,
-                "msg": f"Đã gán thành công giao dịch {trans_id} vào đơn quà tặng {order_id}. Đang chờ người nhận mở quà!"
-            })
+                "msg": f"Đã gán thành công giao dịch {s_trans_id} vào đơn quà tặng {s_order_id}. Đang chờ người nhận mở quà!"
+            }, 200
 
         stype = str(order.service_type or "").strip().lower()
-        if stype in ("chungsuc", "hotlike") or order_id.startswith(("CS", "HL")):
+        if stype in ("chungsuc", "hotlike") or s_order_id.startswith(("CS", "HL")):
             autonhanh_process_order(order_dict, force=True)
-        elif stype == "locket" or order_id.startswith("LK"):
+        elif stype == "locket" or s_order_id.startswith("LK"):
             clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
             pkg_type = str(order.package_type or order.package_id or "").strip().lower()
             order.status = "COMPLETED"
             order.partner_status = "SUCCESS"
             if pkg_type != "no_dns":
-                order.dns_link = f"/download-config?u={clean_u}&order_id={order_id}"
+                order.dns_link = f"/download-config?u={clean_u}&order_id={s_order_id}"
                 order.module_link = LOCKET_SHADOW_MODULE_URL
             order.completed_at = models.now_gmt7()
             db.commit()
-        elif stype == "mxh" or order_id.startswith("TT"):
+        elif stype == "mxh" or s_order_id.startswith("TT"):
             tangtim_process_order(order_dict)
 
-        order = db.get(models.Order, order_id) or order
-        return jsonify({
+        order = db.get(models.Order, s_order_id) or order
+        return {
             "ok": True,
             "success": True,
-            "msg": f"Đã gán thành công giao dịch {trans_id} vào đơn {order_id} và kích hoạt trả hàng tự động!",
+            "msg": f"Đã gán thành công giao dịch {s_trans_id} vào đơn {s_order_id} và kích hoạt trả hàng tự động!",
             "order": _json_safe(order.to_dict())
-        })
+        }, 200
     except Exception as e:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
+        return {"ok": False, "success": False, "error": str(e), "msg": str(e)}, 500
     finally:
         db.close()
+
+
+@admin_bp.route("/api/admin/match-transaction", methods=["POST"])
+@admin_required
+def admin_manual_match_transaction():
+    """Gán giao dịch chưa khớp vào đơn hàng cụ thể và kích hoạt trả hàng tự động 1-click."""
+    data = request.get_json(silent=True) or {}
+    payload, status_code = manual_match_transaction_core(
+        data.get("trans_id"),
+        data.get("order_id"),
+    )
+    return jsonify(payload), status_code
 
 
 
@@ -2353,3 +2400,30 @@ def admin_vip_tiers():
         "vip_tiers": cleaned,
         "tiers": cleaned,
     })
+
+
+def _resolve_request_base_url() -> str:
+    proto = str(request.headers.get("X-Forwarded-Proto") or request.scheme or "https").split(",")[0].strip() or "https"
+    host = str(request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+    return f"{proto}://{host}" if host else ""
+
+
+@admin_bp.route("/api/admin/telegram/setup-webhook", methods=["POST"])
+@admin_required
+def admin_telegram_setup_webhook():
+    """Đăng ký Telegram Webhook + secret_token + Bot Commands Menu đồng bộ từ Web Admin."""
+    base_url = _resolve_request_base_url()
+    from services.telegram_admin_bot import setup_telegram_webhook_and_commands
+    res = setup_telegram_webhook_and_commands(base_url) or {}
+    status_code = 200 if res.get("ok") else 400
+    return jsonify(res), status_code
+
+
+@admin_bp.route("/api/admin/telegram/webhook-status", methods=["GET"])
+@admin_required
+def admin_telegram_webhook_status():
+    """Kiểm tra trạng thái Telegram Webhook hiện tại so với domain đang chạy."""
+    base_url = _resolve_request_base_url()
+    from services.telegram_admin_bot import get_telegram_webhook_status
+    res = get_telegram_webhook_status(current_base_url=base_url) or {}
+    return jsonify(res), 200

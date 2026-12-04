@@ -422,12 +422,20 @@ def match_and_process_transactions(trans_list):
                         break
 
                     elif 0 < amount < batch_total:
-                        from services.telegram_bot import send_telegram_msg
-                        send_telegram_msg(
+                        from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
+                        kb = None
+                        try:
+                            from services.telegram_admin_bot import build_unmatched_alert_keyboard
+                            kb = build_unmatched_alert_keyboard(s_trans_id)
+                        except Exception:
+                            kb = None
+                        _send_msg_with_optional_markup(
+                            send_telegram_msg,
                             f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN GIỎ HÀNG #{bc}]</b>\n"
                             f"• Số tiền cần chuyển: <b>{batch_total:,}đ</b>\n"
                             f"• Số tiền ĐÃ chuyển: <b>{amount:,}đ</b> (Thiếu: {batch_total - amount:,}đ)\n"
-                            f"• Mã giao dịch: <code>{s_trans_id}</code>"
+                            f"• Mã giao dịch: <code>{s_trans_id}</code>",
+                            reply_markup=kb,
                         )
                         break
 
@@ -497,8 +505,15 @@ def match_and_process_transactions(trans_list):
                             ))
                             db.commit()
 
-                        from services.telegram_bot import send_telegram_msg
-                        send_telegram_msg(
+                        from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
+                        kb_late = None
+                        try:
+                            from services.telegram_admin_bot import build_unmatched_alert_keyboard
+                            kb_late = build_unmatched_alert_keyboard(s_trans_id)
+                        except Exception:
+                            kb_late = None
+                        _send_msg_with_optional_markup(
+                            send_telegram_msg,
                             f"⚠️ <b>[THANH TOÁN QUÁ HẠN 15 PHÚT - CẦN ADMIN KIỂM TRA/HOÀN TIỀN]</b>\n"
                             f"━━━━━━━━━━━━━━━━━━\n"
                             f"• Mã đơn: <b>#{oid}</b> (Đã EXPIRED)\n"
@@ -507,7 +522,8 @@ def match_and_process_transactions(trans_list):
                             f"• Số Zalo khách: <code>{order.zalo or 'Không có'}</code>\n"
                             f"• Mã giao dịch: <code>{s_trans_id}</code>\n"
                             f"━━━━━━━━━━━━━━━━━━\n"
-                            f"🛑 Hệ thống KHÔNG tự kích hoạt đơn quá hạn. Vui lòng kiểm tra & hoàn tiền/xử lý thủ công!"
+                            f"🛑 Hệ thống KHÔNG tự kích hoạt đơn quá hạn. Vui lòng kiểm tra & hoàn tiền/xử lý thủ công!",
+                            reply_markup=kb_late,
                         )
                         try:
                             from services.telegram_bot import send_admin_order_alert
@@ -567,8 +583,15 @@ def match_and_process_transactions(trans_list):
                         order = db.get(models.Order, oid)
                         if not order:
                             continue
-                        from services.telegram_bot import send_telegram_msg
-                        send_telegram_msg(
+                        from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
+                        kb_partial = None
+                        try:
+                            from services.telegram_admin_bot import build_order_alert_keyboard
+                            kb_partial = build_order_alert_keyboard(oid, getattr(order, "service_type", ""), status="PARTIAL_PAID")
+                        except Exception:
+                            kb_partial = None
+                        _send_msg_with_optional_markup(
+                            send_telegram_msg,
                             f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN]</b>\n"
                             f"━━━━━━━━━━━━━━━━━━\n"
                             f"• Mã đơn: <b>#{oid}</b>\n"
@@ -579,7 +602,8 @@ def match_and_process_transactions(trans_list):
                             f"• Mã giao dịch: <code>{s_trans_id}</code>\n"
                             f"• Nội dung: <i>{raw_desc[:200]}</i>\n"
                             f"━━━━━━━━━━━━━━━━━━\n"
-                            f"👉 Vui lòng liên hệ khách hoặc xử lý thủ công!"
+                            f"👉 Vui lòng liên hệ khách hoặc xử lý thủ công!",
+                            reply_markup=kb_partial,
                         )
 
             if not matched_this_item and amount > 0:
@@ -594,6 +618,11 @@ def match_and_process_transactions(trans_list):
                         status="PENDING"
                     ))
                     db.commit()
+                    try:
+                        from services.telegram_bot import notify_unmatched_transaction
+                        notify_unmatched_transaction(s_trans_id, amount, raw_desc, "BVBank - ZaloPay")
+                    except Exception:
+                        pass
 
         # Check for expired pending orders (> 15 minutes)
         models.expire_stale_qr_orders()

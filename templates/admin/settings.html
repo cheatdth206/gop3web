@@ -428,6 +428,28 @@
             <i class="fa-solid fa-paper-plane"></i> Gửi Tin Nhắn Test
           </button>
         </div>
+
+        <div class="section-gap-top" style="padding-top: 14px; border-top: 1px solid var(--admin-card-border); display: flex; flex-direction: column; gap: 10px;">
+          <div id="tgWebhookStatusBox" style="background: var(--admin-surface); border: 1px solid var(--admin-card-border); border-radius: var(--radius-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 0.84rem; font-weight: 600; color: var(--admin-text);">Trạng thái Bot Điều Hành 2 Chiều:</span>
+                <span id="tgWebhookStatusBadge" class="badge">Đang kiểm tra...</span>
+              </div>
+              <button type="button" id="btnCheckTgWebhookStatus" class="btn-admin-action btn-sm" title="Kiểm tra lại trạng thái Webhook">
+                <i class="fa-solid fa-rotate"></i>
+              </button>
+            </div>
+            <div id="tgWebhookUrlText" class="font-mono" style="font-size: 0.78rem; color: var(--admin-muted); line-height: 1.5; word-break: break-word;">
+              Đang tải thông tin Webhook...
+            </div>
+          </div>
+          <div class="form-actions" style="margin-top: 2px;">
+            <button type="button" id="btnSetupTgWebhook" class="btn-admin-primary">
+              <i class="fa-solid fa-link"></i> Kích Hoạt Bot Điều Hành 2 Chiều (Webhook)
+            </button>
+          </div>
+        </div>
       </form>
     </div>
 

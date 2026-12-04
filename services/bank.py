@@ -354,6 +354,7 @@ def match_and_process_transactions(trans_list):
                             "bank_trans_id": s_trans_id,
                         }, synchronize_session=False)
                         db.commit()
+                        db.expire_all()
                         models.record_processed_transaction(
                             trans_id=s_trans_id,
                             amount=amount,
@@ -387,6 +388,7 @@ def match_and_process_transactions(trans_list):
                             "paid_at": now_gmt7(),
                         }, synchronize_session=False)
                         db.commit()
+                        db.expire_all()
 
                         models.record_processed_transaction(
                             trans_id=s_trans_id,
@@ -483,6 +485,7 @@ def match_and_process_transactions(trans_list):
                             "bank_trans_id": s_trans_id,
                         }, synchronize_session=False)
                         db.commit()
+                        db.expire_all()
 
                         models.record_processed_transaction(
                             trans_id=s_trans_id,
@@ -555,6 +558,7 @@ def match_and_process_transactions(trans_list):
 
                         # Ghi nhận ngay transaction_id đã xử lý bất kể affected (idempotent lock)
                         db.commit()
+                        db.expire_all()
                         models.record_processed_transaction(
                             trans_id=s_trans_id,
                             amount=amount,
@@ -582,6 +586,7 @@ def match_and_process_transactions(trans_list):
                             "paid_at": now_gmt7()
                         }, synchronize_session=False)
                         db.commit()
+                        db.expire_all()
                         order = db.get(models.Order, oid)
                         if not order:
                             continue

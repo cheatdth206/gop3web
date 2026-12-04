@@ -14,7 +14,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 def test_session_expire_on_commit_false_and_detached_order_safe():
     """SessionLocal uses expire_on_commit=False and detached Order serialization never raises DetachedInstanceError."""
     models.init_db()
-    assert models.SessionLocal.kw.get("expire_on_commit") is False
+    assert models.SessionLocal.session_factory.kw.get("expire_on_commit") is False
 
     oid = f"LKDET{secrets.token_hex(3).upper()}"
     db = models.SessionLocal()

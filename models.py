@@ -3062,6 +3062,7 @@ def claim_gift_record(conn, token, claimed_target) -> dict:
                 )
             )
             db.commit()
+            db.expire_all()
             gift = db.query(GiftLink).filter(GiftLink.gift_token == tok).first()
             if updated and updated > 0 and gift:
                 return {

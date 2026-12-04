@@ -570,22 +570,39 @@ def admin_toggle_service():
 def admin_get_stats():
     db = models.SessionLocal()
     try:
-        total_orders = db.query(models.Order).count()
-        paid_orders = db.query(models.Order).filter(
-            models.Order.status.in_(["PAID", "PROCESSING", "COMPLETED"])
-        ).all()
-
-        total_revenue = sum((o.amount or 0) for o in paid_orders)
+        all_orders = db.query(models.Order).all()
+        total_orders = len(all_orders)
         service_keys = ("chungsuc", "hotlike", "locket", "mxh", "premium")
-        all_orders_light = db.query(models.Order).all()
+        status_keys = ("PENDING", "PAID", "PROCESSING", "COMPLETED", "FAILED")
+
         gift_order_codes = {
             str(r[0] or "").strip().upper()
             for r in db.query(models.GiftLink.order_code).all()
             if r and r[0]
         }
+
+        paid_statuses = {"PAID", "PROCESSING", "COMPLETED"}
+        paid_orders_count = 0
+        total_revenue = 0
+        today_revenue = 0
         gift_count = 0
-        for o in all_orders_light:
+        svc_counts = {service: 0 for service in service_keys}
+        rev_by_type = {service: 0 for service in service_keys}
+        by_service = {service: 0 for service in service_keys}
+        status_counts = {status: 0 for status in status_keys}
+        today = now_gmt7().date()
+
+        for o in all_orders:
             oid_up = str(o.order_id or "").strip().upper()
+            stype = str(o.service_type or "").strip().lower()
+            st = str(o.status or "PENDING").strip().upper()
+            amt = int(o.amount or 0)
+
+            if stype in svc_counts:
+                svc_counts[stype] += 1
+            if st in status_counts:
+                status_counts[st] += 1
+
             is_g = (
                 oid_up in gift_order_codes
                 or str(o.partner_status or "").strip().upper() == "GIFT_READY"
@@ -598,45 +615,40 @@ def admin_get_stats():
             if is_g:
                 gift_count += 1
 
+            if st in paid_statuses:
+                paid_orders_count += 1
+                total_revenue += amt
+                if stype in rev_by_type:
+                    rev_by_type[stype] += amt
+                    by_service[stype] += 1
+                if o.created_at:
+                    dt_vn = (
+                        o.created_at.replace(tzinfo=models.VN_TZ)
+                        if o.created_at.tzinfo is None
+                        else o.created_at.astimezone(models.VN_TZ)
+                    )
+                    if dt_vn.date() == today:
+                        today_revenue += amt
+
         counts = {
             "all": total_orders,
-            **{
-                service: db.query(models.Order).filter_by(service_type=service).count()
-                for service in service_keys
-            },
+            **svc_counts,
             "gifts": gift_count,
             "gift": gift_count,
-        }
-        rev_by_type = {
-            service: sum((o.amount or 0) for o in paid_orders if o.service_type == service)
-            for service in service_keys
-        }
-        status_keys = ("PENDING", "PAID", "PROCESSING", "COMPLETED", "FAILED")
-        status_counts = {
-            status: db.query(models.Order).filter_by(status=status).count()
-            for status in status_keys
-        }
-        today = now_gmt7().date()
-        today_revenue = sum(
-            (o.amount or 0) for o in paid_orders
-            if o.created_at and o.created_at.date() == today
-        )
-        by_service = {
-            service: sum(1 for o in paid_orders if o.service_type == service)
-            for service in service_keys
         }
 
         profit_summary = models.get_profit_summary(db)
         cfg = config_manager.load_config() or {}
         an_cfg = cfg.get("autonhanh") if isinstance(cfg.get("autonhanh"), dict) else {}
         hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+        tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
         mother_threshold = int(hl_cfg.get("balance_alert_threshold") or cfg.get("min_mother_balance") or 2000)
 
         return jsonify({
             "ok": True,
             "success": True,
             "total_orders": total_orders,
-            "paid_orders_count": len(paid_orders),
+            "paid_orders_count": paid_orders_count,
             "total_revenue": total_revenue,
             "total_revenue_formatted": format_currency_vnd(total_revenue),
             "today_revenue": today_revenue,
@@ -646,6 +658,10 @@ def admin_get_stats():
                 "balance": an_cfg.get("last_balance"),
                 "threshold": mother_threshold,
                 "last_check_time": an_cfg.get("last_check_time"),
+            },
+            "tangtim_balance": {
+                "balance": tt_cfg.get("last_balance_vnd"),
+                "last_check_time": tt_cfg.get("last_check_time"),
             },
             "counts": counts,
             "status_counts": status_counts,
@@ -858,15 +874,22 @@ def admin_margin_guard_run():
     triggered_count = guard_res.get("triggered_count")
     if triggered_count is None:
         triggered_count = len(adjusted) + len(paused)
+    triggered_count = int(triggered_count)
 
     return jsonify({
         "ok": True,
         "success": True,
-        "triggered_count": int(triggered_count),
+        "msg": f"Đã kiểm tra Chống lỗ ngược ({triggered_count} gói chạm ngưỡng)." if triggered_count else "Tất cả gói đang ở mức lãi an toàn.",
+        "triggered_count": triggered_count,
         "adjusted": adjusted,
         "paused": paused,
         "alerts": alerts,
         "results": results,
+        "result": {
+            "updated": triggered_count > 0,
+            "triggered_count": triggered_count,
+            "results": results,
+        },
     })
 
 
@@ -1058,146 +1081,89 @@ def get_unmatched_transactions():
 
 
 @admin_bp.route("/api/admin/match-transaction", methods=["POST"])
-
 @admin_required
-
 def admin_manual_match_transaction():
-
     """Gán giao dịch chưa khớp vào đơn hàng cụ thể và kích hoạt trả hàng tự động 1-click."""
-
     import re
-
     from services.telegram_bot import notify_payment_success
-
-    from services.partners import autonhanh_process_order, tangtim_process_order
-
-
+    from services.partners import autonhanh_process_order, tangtim_process_order, LOCKET_SHADOW_MODULE_URL
 
     data = request.get_json(silent=True) or {}
-
     trans_id = str(data.get("trans_id") or "").strip()
-
     order_id = str(data.get("order_id") or "").strip().upper()
 
-
-
     if not trans_id or not order_id:
-
-        return jsonify({"success": False, "msg": "Thiếu trans_id hoặc order_id."}), 400
-
-
+        return jsonify({"ok": False, "success": False, "msg": "Thiếu trans_id hoặc order_id."}), 400
 
     db = models.SessionLocal()
-
     try:
-
         unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=trans_id).first()
-
         order = db.query(models.Order).filter_by(order_id=order_id).first()
 
-
-
         if not order:
-
-            return jsonify({"success": False, "msg": f"Không tìm thấy đơn hàng {order_id}."}), 404
-
-
+            return jsonify({"ok": False, "success": False, "msg": f"Không tìm thấy đơn hàng {order_id}."}), 404
 
         order.status = "PAID"
-
         order.is_notified = True
-
         order.bank_trans_id = trans_id
-
         order.paid_at = models.now_gmt7()
 
-
-
         if unmatched:
-
             unmatched.status = "MATCHED"
-
             unmatched.matched_order_id = order_id
 
-
-
         p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=trans_id).first()
-
         if not p_tx:
-
             db.add(models.ProcessedTransaction(
-
                 transaction_id=trans_id,
-
                 amount=unmatched.amount if unmatched else order.amount,
-
                 description=unmatched.description if unmatched else f"Manual match to {order_id}",
-
                 bank_name="BVBank - ZaloPay",
-
                 matched_order_id=order_id
-
             ))
-
-
 
         db.commit()
         models.mark_gift_ready_by_order(db, order_id)
 
         order_dict = order.to_dict()
-
         notify_payment_success(order_dict, trans_id)
 
         if models.is_gift_order(db, order):
             order.partner_status = "GIFT_READY"
             db.commit()
             return jsonify({
+                "ok": True,
                 "success": True,
                 "msg": f"Đã gán thành công giao dịch {trans_id} vào đơn quà tặng {order_id}. Đang chờ người nhận mở quà!"
             })
 
-        # Trigger partner fulfillment
-
-        stype = order.service_type
-
-        if stype == "chungsuc" or order_id.startswith("CS"):
-
-            autonhanh_process_order(order_dict)
-
+        stype = str(order.service_type or "").strip().lower()
+        if stype in ("chungsuc", "hotlike") or order_id.startswith(("CS", "HL")):
+            autonhanh_process_order(order_dict, force=True)
         elif stype == "locket" or order_id.startswith("LK"):
-
             clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
-
+            pkg_type = str(order.package_type or order.package_id or "").strip().lower()
             order.status = "COMPLETED"
-
             order.partner_status = "SUCCESS"
-
-            order.dns_link = f"/download-config?u={clean_u}"
-
-            order.module_link = "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule"
-
+            if pkg_type != "no_dns":
+                order.dns_link = f"/download-config?u={clean_u}&order_id={order_id}"
+                order.module_link = LOCKET_SHADOW_MODULE_URL
             order.completed_at = models.now_gmt7()
-
             db.commit()
-
         elif stype == "mxh" or order_id.startswith("TT"):
-
             tangtim_process_order(order_dict)
 
-
-
+        order = db.get(models.Order, order_id) or order
         return jsonify({
-
+            "ok": True,
             "success": True,
-
             "msg": f"Đã gán thành công giao dịch {trans_id} vào đơn {order_id} và kích hoạt trả hàng tự động!",
-
-            "order": order.to_dict()
-
+            "order": _json_safe(order.to_dict())
         })
-
+    except Exception as e:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
-
         db.close()
 
 
@@ -1412,7 +1378,6 @@ def approve_admin_order_in_db(order_id):
     try:
         order = db.query(models.Order).filter_by(order_id=oid).first()
         if not order:
-            # Fallback import if order exists only in legacy orders.json
             try:
                 from app import load_orders
                 legacy = load_orders().get(oid)
@@ -1421,7 +1386,7 @@ def approve_admin_order_in_db(order_id):
             if legacy:
                 order = models.Order(
                     order_id=oid,
-                    service_type=legacy.get("service_type") or ("hl" if oid.startswith("HL") else "chungsuc"),
+                    service_type=legacy.get("service_type") or ("hotlike" if oid.startswith("HL") else "chungsuc"),
                     package_id=legacy.get("package_id") or legacy.get("hotlike_type"),
                     package_name=legacy.get("package_name"),
                     amount=int(legacy.get("amount") or 0),
@@ -1485,10 +1450,12 @@ def approve_admin_order_in_db(order_id):
                 import re as _re
                 from services.partners import LOCKET_SHADOW_MODULE_URL
                 clean_u = _re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
+                pkg_type = str(order.package_type or order.package_id or "").strip().lower()
                 order.status = "COMPLETED"
                 order.partner_status = "SUCCESS"
-                order.dns_link = f"/download-config?u={clean_u}"
-                order.module_link = LOCKET_SHADOW_MODULE_URL
+                if pkg_type != "no_dns":
+                    order.dns_link = f"/download-config?u={clean_u}&order_id={oid}"
+                    order.module_link = LOCKET_SHADOW_MODULE_URL
                 order.completed_at = now_dt
                 db.commit()
             elif stype == "mxh" or oid.startswith("TT"):
@@ -1499,7 +1466,6 @@ def approve_admin_order_in_db(order_id):
         except Exception as partner_exc:
             partner_warning = f"Lỗi đẩy đối tác ({partner_exc}); đơn vẫn đã lưu trạng thái PAID/APPROVED."
 
-        # Best-effort sync back to legacy orders.json (re-query fresh instance after partner session work)
         order = db.get(models.Order, oid) or order
         try:
             from app import load_orders, save_orders
@@ -1549,126 +1515,87 @@ def admin_approve_order_bp(order_id=None):
 
 
 @admin_bp.route("/api/admin/order/delete", methods=["POST"])
-
 @admin_required
-
 def admin_delete_order_bp():
-
+    from sqlalchemy import or_, func
     from utils import clean_locket_username
-
-    from app import get_deleted_order_ids, add_deleted_order_id, load_orders, save_orders, sync_file_to_github_async, clean_locket_account_cache
+    from app import (
+        get_deleted_order_ids,
+        add_deleted_order_id,
+        load_orders,
+        save_orders,
+        sync_file_to_github_async,
+        clean_locket_account_cache,
+    )
 
     data = request.get_json(silent=True) or {}
-
-    oid = (data.get("order_id") or "").strip().upper()
-
+    oid = (data.get("order_id") or data.get("order_code") or "").strip().upper()
     if not oid:
-
-        return jsonify({"success": False, "msg": "Thiếu mã đơn cần xóa"}), 400
-
-
+        return jsonify({"ok": False, "success": False, "msg": "Thiếu mã đơn cần xóa"}), 400
 
     add_deleted_order_id(oid)
 
-
-
-    # 1. Xóa trong Database (Single Source of Truth)
-
     db = models.SessionLocal()
-
     deleted_username = None
-
     deleted_uid = None
-
     deleted_service = None
-
     try:
-
-        db_order = db.query(models.Order).filter(models.Order.order_id == oid).first()
-
+        db_order = db.query(models.Order).filter(func.upper(models.Order.order_id) == oid).first()
         if db_order:
-
             deleted_username = db_order.username
-
             deleted_uid = db_order.uid
-
             deleted_service = db_order.service_type
-
             db.delete(db_order)
 
-            db.commit()
+        db.query(models.GiftLink).filter(
+            func.upper(models.GiftLink.order_code) == oid
+        ).delete(synchronize_session=False)
+        db.query(models.RefundVoucher).filter(
+            or_(
+                func.upper(models.RefundVoucher.order_id) == oid,
+                func.upper(models.RefundVoucher.order_code) == oid,
+            )
+        ).delete(synchronize_session=False)
+        db.query(models.ActivationLog).filter(
+            func.upper(models.ActivationLog.order_id) == oid
+        ).delete(synchronize_session=False)
+        db.commit()
 
-
-
-        # 2. Dọn dẹp cache Locket nếu không còn đơn COMPLETED nào khác
-
-        if deleted_service == "locket" or oid.startswith("LK") or oid.startswith("DIRECT"):
-
+        if deleted_service == "locket" or oid.startswith(("LK", "DIRECT")):
             clean_u = clean_locket_username(deleted_username).lower() if deleted_username else ""
-
             has_other_completed = False
-
             if clean_u or deleted_uid:
-
-                from sqlalchemy import or_, func
-
                 q = db.query(models.Order).filter(
-
-                    (models.Order.service_type == "locket") | 
-
-                    (models.Order.order_id.like("LK%")) | 
-
-                    (models.Order.order_id.like("DIRECT%")),
-
-                    models.Order.status == "COMPLETED"
-
+                    (models.Order.service_type == "locket")
+                    | (models.Order.order_id.like("LK%"))
+                    | (models.Order.order_id.like("DIRECT%")),
+                    models.Order.status == "COMPLETED",
                 )
-
                 conds = []
-
                 if clean_u:
-
                     conds.append(func.lower(models.Order.username) == clean_u)
-
                 if deleted_uid:
-
                     conds.append(models.Order.uid == deleted_uid)
-
                 q = q.filter(or_(*conds))
-
                 deleted_ids = get_deleted_order_ids()
-
                 for rem_o in q.all():
-
                     if str(rem_o.order_id).strip().upper() not in deleted_ids:
-
                         has_other_completed = True
-
                         break
-
             if not has_other_completed:
-
                 clean_locket_account_cache(deleted_username, deleted_uid)
-
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
     finally:
-
         db.close()
 
-
-
-    # 3. Xóa trong orders.json
-
     orders = load_orders()
-
     if oid in orders:
-
         del orders[oid]
-
     save_orders(orders, sync_github=True)
-
     sync_file_to_github_async("deleted_orders.json")
-
-    return jsonify({"success": True, "msg": f"Đã xóa vĩnh viễn đơn #{oid}"})
+    return jsonify({"ok": True, "success": True, "msg": f"Đã xóa vĩnh viễn đơn #{oid}"})
 
 
 

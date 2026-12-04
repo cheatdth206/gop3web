@@ -242,8 +242,8 @@
         const color = s.color || "#2563eb";
         const icon = s.icon || "fa-solid fa-gem";
         return `
-          <div class="admin-service-block" data-service-id="${C.escapeHtml(sid)}" style="margin-bottom:20px;background:rgba(15,23,42,0.5);border:1.5px solid ${C.escapeHtml(color)}44;border-radius:16px;padding:18px;">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.08);">
+          <div class="admin-service-block" data-service-id="${C.escapeHtml(sid)}" style="margin-bottom:20px;background:var(--admin-card, var(--surface, rgba(15,23,42,0.5)));border:1.5px solid ${C.escapeHtml(color)}44;border-radius:16px;padding:18px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--admin-border, var(--admin-card-border, rgba(148,163,184,0.2)));">
               <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:260px;">
                 <div style="width:40px;height:40px;border-radius:10px;background:${C.escapeHtml(color)}22;color:${C.escapeHtml(color)};display:flex;align-items:center;justify-content:center;font-size:1.2rem;"><i class="${C.escapeHtml(icon)}"></i></div>
                 <div style="flex:1;">
@@ -268,7 +268,7 @@
               <input type="text" class="admin-input svc-input-tagline" value="${C.escapeHtml(s.tagline || "")}" placeholder="Khẩu hiệu (Tagline)">
               <input type="text" class="admin-input svc-input-label" value="${C.escapeHtml(s.input_label || "Tài khoản / Email")}" placeholder="Nhãn input khách hàng">
             </div>
-            <div class="admin-table-responsive">
+            <div class="admin-table-responsive table-responsive">
               <table class="admin-table">
                 <thead><tr><th>Mã Gói</th><th>Tên Gói</th><th>Thời Hạn</th><th>Ghi Chú</th><th>Huy Hiệu</th><th>Giá Bán</th><th>Bật</th><th>Xóa</th></tr></thead>
                 <tbody class="svc-packages-tbody">${renderPackagesRows(sid, s.packages || {})}</tbody>

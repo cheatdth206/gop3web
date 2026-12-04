@@ -2044,7 +2044,7 @@ async function performLookup() {
 async function enableOrderTracking() {
   const input = document.getElementById("lookupInput");
   const orderId = input.value.trim().toUpperCase();
-  if (!/^(CS|LK|TT|PR)[A-Z0-9]{4,12}$/.test(orderId)) {
+  if (!/^(CS|HL|LK|TT|PR)[A-Z0-9]{4,12}$/.test(orderId)) {
     showToast("Vui lòng nhập chính xác mã đơn hàng để bật theo dõi.", "error");
     input.focus();
     return;
@@ -2073,7 +2073,7 @@ function restoreOrderTracking() {
   try {
     const saved = JSON.parse(localStorage.getItem("dthTrackedOrder") || "null");
     if (!saved || typeof saved.orderId !== "string") return;
-    if (!/^(CS|LK|TT|PR)[A-Z0-9]{4,12}$/.test(saved.orderId)) return;
+    if (!/^(CS|HL|LK|TT|PR)[A-Z0-9]{4,12}$/.test(saved.orderId)) return;
 
     document.getElementById("lookupInput").value = saved.orderId;
     startOrderTracking(saved.orderId, saved.status || "");
@@ -2231,13 +2231,22 @@ function renderLookupResults(orders) {
         guideStep = "Mở app <strong>Netflix</strong> trên TV, Điện thoại hoặc Web ➔ Đăng nhập bằng thông tin tài khoản bên dưới, chọn đúng Profile và nhập Mã PIN riêng của bạn để xem phim 4K UHD!";
       }
 
+      const deliveryElId = "premDelivery_" + String(o.order_id || "item").replace(/[^a-zA-Z0-9_-]/g, "");
+      const safeDeliveryHtml = o.delivery_info
+        ? String(o.delivery_info)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;")
+        : "";
       const deliveryBox = o.delivery_info ? `
         <div style="margin-top: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;">
           <div style="font-weight: 800; font-size: 0.88rem; color: #9a3412; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
             <span><i class="fa-solid fa-key text-gold"></i> THÔNG TIN BÀN GIAO TÀI KHOẢN:</span>
-            <button type="button" class="btn-copy" onclick="copyToClipboard('${o.delivery_info.replace(/'/g, "\\'")}', 'Đã sao chép thông tin tài khoản!')"><i class="fa-regular fa-copy"></i> Sao chép</button>
+            <button type="button" class="btn-copy" onclick="copyToClipboard('${deliveryElId}', 'Đã sao chép thông tin tài khoản!')"><i class="fa-regular fa-copy"></i> Sao chép</button>
           </div>
-          <div style="font-family: monospace; font-size: 0.9rem; color: #0f172a; white-space: pre-wrap; word-break: break-all; background: #fffbeb; padding: 10px; border-radius: 6px;">${o.delivery_info}</div>
+          <div id="${deliveryElId}" style="font-family: monospace; font-size: 0.9rem; color: #0f172a; white-space: pre-wrap; word-break: break-all; background: #fffbeb; padding: 10px; border-radius: 6px;">${safeDeliveryHtml}</div>
         </div>
       ` : `
         <div style="margin-top: 10px; padding: 10px 12px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; font-size: 0.85rem; color: #166534;">
@@ -2988,6 +2997,7 @@ function handlePaymentSuccess(order) {
   const dnsDownloadHref = order.signed_config_url || order.dns_link || `/download-config?u=${encodeURIComponent(cleanUser)}&order_id=${encodeURIComponent(order.order_id)}`;
 
   if (succBox) {
+    window.__lastPaidOrder = order || window.__lastPaidOrder || null;
     succBox.style.display = "block";
     if (isCartBatch) {
       const batchItems = Array.isArray(order.items) ? order.items : [];
@@ -3087,7 +3097,7 @@ function handlePaymentSuccess(order) {
             <i class="fa-solid fa-magnifying-glass"></i> Mở Trong Trang Tra Cứu Đơn
           </button>
 
-          <button type="button" class="btn-secondary" onclick="openReceiptModal(gCurrentOrder || order)" style="padding: 10px 18px; font-weight: 700; border-radius: 10px; border: 1.5px solid #2563eb; background: #ffffff; color: #2563eb; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+          <button type="button" class="btn-secondary" onclick="openReceiptModal(gCurrentOrder || window.__lastPaidOrder)" style="padding: 10px 18px; font-weight: 700; border-radius: 10px; border: 1.5px solid #2563eb; background: #ffffff; color: #2563eb; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
             <i class="fa-solid fa-receipt"></i> <span>Tạo Biên Lai / Hóa Đơn Điện Tử</span>
           </button>
 
@@ -3701,7 +3711,7 @@ function selectPremiumPackage(pkgId) {
 
   gSelectedPremPkg = pkgId;
 
-  document.querySelectorAll("#premPackagesGrid .pkg-card prem-pkg-card").forEach(card => {
+  document.querySelectorAll("#premPackagesGrid .pkg-card.prem-pkg-card").forEach(card => {
     card.classList.toggle("active", card.dataset.pkgId === pkgId);
   });
 
@@ -4415,7 +4425,7 @@ function applyAiCommentsToOrder() {
     if (commentCountEl) commentCountEl.textContent = lines.length;
     if (qtyInput && lines.length > 0) {
       qtyInput.value = Math.max(lines.length, parseInt(qtyInput.value, 10) || lines.length);
-      calculateMxhPrice();
+      updateMxhSummary();
     }
     closeAiCommentsModal();
     showToast(`Đã điền ${lines.length} bình luận vào đơn hàng!`, "success");
@@ -4671,19 +4681,7 @@ function downloadQRImage() {
     });
 }
 
-// ========================================================
-// 14. AUTO INIT HOOK (Safe Fault-Tolerant)
-// ========================================================
-function initSecondaryHooks() {
-  try { initVipTierCheckers(); } catch (e) {}
-  try { initSmmSmartTools(); } catch (e) {}
-  try { initFreeTools(); } catch (e) {}
-}
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initSecondaryHooks);
-} else {
-  initSecondaryHooks();
-}
+// Secondary tools (VIP checkers, SMM smart tools, Free tools) are initialized once in bootstrapApp().
 
 // Tự động kiểm tra và cập nhật thời gian đếm ngược khi quay lại Safari từ App Ngân Hàng
 function recheckPaymentOnForeground() {

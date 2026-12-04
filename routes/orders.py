@@ -763,10 +763,10 @@ def create_order():
 is_locket_vip_order = models.is_locket_vip_order
 
 
-def enrich_order_with_signed_links(order_obj, client_ip):
+def enrich_order_with_signed_links(order_obj, client_ip, db=None):
     """Bổ sung HMAC Signed Links và Shadowrocket 1-click install link CHỈ cho đơn Locket Gold VIP (Giữ Gold) đã thanh toán."""
     d = order_obj.sanitize_for_client(exact_match=True)
-    show_vip = is_locket_vip_order(order_obj)
+    show_vip = is_locket_vip_order(order_obj, db)
     d["show_locket_vip_config"] = bool(show_vip)
     if show_vip:
         uid_val = order_obj.uid or order_obj.username or order_obj.order_id
@@ -1886,7 +1886,30 @@ def generate_daily_financial_report():
 
 @orders_bp.route("/api/cron/daily-financial-digest", methods=["GET", "POST"])
 def cron_daily_financial_digest():
-    """Endpoint kích hoạt báo cáo tài chính cuối ngày qua Telegram."""
+    """Endpoint kích hoạt báo cáo tài chính cuối ngày qua Telegram (yêu cầu CRON_SECRET hoặc phiên Admin)."""
+    from routes.admin import is_admin_authenticated
+
+    if not is_admin_authenticated():
+        expected_secret = str(
+            os.environ.get("CRON_SECRET")
+            or os.environ.get("CRON_SECRET_KEY")
+            or ""
+        ).strip()
+        auth_header = str(request.headers.get("Authorization") or "").strip()
+        bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+        provided_secret = str(
+            request.headers.get("X-Cron-Secret")
+            or bearer_secret
+            or request.args.get("secret")
+            or request.args.get("key")
+            or ""
+        ).strip()
+        if not expected_secret or not provided_secret or not hmac.compare_digest(
+            provided_secret.encode("utf-8"),
+            expected_secret.encode("utf-8"),
+        ):
+            return jsonify({"ok": False, "success": False, "msg": "Unauthorized"}), 401
+
     report = generate_daily_financial_report()
     return jsonify(report)
 
@@ -2787,17 +2810,23 @@ def get_cart_batch_status(batch_code):
             db.commit()
             batch_orders = _query_batch_orders(db, bcode)
 
-        # Auto-push any PAID child orders not yet submitted to partner
         for o in batch_orders:
-            if o.status == "PAID" and not _is_gift_pending_order_obj(o):
+            if o.status in ("PAID", "PROCESSING", "COMPLETED"):
+                models.mark_gift_ready_by_order(db, o.order_id)
+                if _is_gift_pending_order_obj(o, db):
+                    if str(o.partner_status or "").upper() != "GIFT_READY":
+                        o.partner_status = "GIFT_READY"
+                        db.commit()
+                    continue
+            if o.status == "PAID" and not _is_gift_pending_order_obj(o, db):
                 pstat = str(o.partner_status or "").upper()
-                if (o.service_type in ("chungsuc", "hotlike") or o.order_id.startswith(("CS", "HL"))) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR"):
+                if (o.service_type in ("chungsuc", "hotlike") or o.order_id.startswith(("CS", "HL"))) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "GIFT_READY"):
                     try:
                         from services.partners import autonhanh_process_order
                         autonhanh_process_order(o.to_dict())
                     except Exception:
                         pass
-                elif (o.service_type == "mxh" or o.order_id.startswith("TT")) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR"):
+                elif (o.service_type == "mxh" or o.order_id.startswith("TT")) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "GIFT_READY"):
                     try:
                         from services.partners import tangtim_process_order
                         tangtim_process_order(o.to_dict())
@@ -2822,7 +2851,7 @@ def get_cart_batch_status(batch_code):
         final_srv_ms = int(time.time() * 1000)
         child_list = []
         for o in batch_orders:
-            item_d = enrich_order_with_signed_links(o, client_ip)
+            item_d = enrich_order_with_signed_links(o, client_ip, db=db)
             item_d["batch_code"] = bcode
             item_d["expires_at_ms"] = exp_ms
             item_d["server_time_ms"] = final_srv_ms
@@ -2878,6 +2907,27 @@ def api_get_gift_info(gift_token):
         full_mod = mod_link if mod_link.startswith(("http://", "https://")) else f"{host_base}{mod_link if mod_link.startswith('/') else '/' + mod_link}"
         safe_info.setdefault("shadowrocket_install_url", f"shadowrocket://install?module={urllib.parse.quote(full_mod)}")
         safe_info.setdefault("shadowrocket_add_url", f"shadowrocket://add/module?url={urllib.parse.quote(full_mod)}")
+
+    if str(safe_info.get("claim_status") or "").upper() == "CLAIMED" and (
+        mod_link or safe_info.get("show_locket_vip_config") or safe_info.get("has_dns_assets")
+    ):
+        vid_sr = (
+            safe_info.get("video_shadowrocket_url")
+            or safe_info.get("video_guide_shadowrocket_url")
+            or f"/api/video/guide?type=shadowrocket&gift_token={gift_token}"
+        )
+        vid_mod = (
+            safe_info.get("video_module_url")
+            or safe_info.get("video_guide_module_url")
+            or f"/api/video/guide?type=module&gift_token={gift_token}"
+        )
+        safe_info["video_shadowrocket_url"] = vid_sr
+        safe_info["video_module_url"] = vid_mod
+        safe_info["video_guide_shadowrocket_url"] = vid_sr
+        safe_info["video_guide_module_url"] = vid_mod
+        safe_info["show_locket_vip_config"] = True
+        safe_info["has_dns_assets"] = True
+
     resp = make_response(jsonify({
         "ok": True,
         "success": True,

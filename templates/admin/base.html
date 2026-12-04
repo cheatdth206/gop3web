@@ -11,7 +11,7 @@
         var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
         document.documentElement.setAttribute('data-theme', t);
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#09090b' : '#f8fafc');
+        if (m) m.setAttribute('content', t === 'dark' ? '#090b10' : '#f4f6fb');
       } catch (e) {}
     })();
   </script>
@@ -32,8 +32,13 @@
     <aside class="admin-sidebar" id="adminSidebar" aria-label="Menu quản trị">
       <div class="sidebar-header-row">
         <a href="/admin" class="sidebar-brand">
-          <i class="fa-solid fa-bolt-lightning text-gold"></i>
-          <span>DTH PORTAL</span>
+          <span class="sidebar-brand-icon" aria-hidden="true">
+            <i class="fa-solid fa-bolt-lightning"></i>
+          </span>
+          <span class="sidebar-brand-meta">
+            <span>DTH PORTAL</span>
+            <small class="sidebar-brand-sub">Admin Console</small>
+          </span>
         </a>
         <button type="button" class="sidebar-close-btn" id="btnSidebarClose" aria-label="Đóng Menu">
           <i class="fa-solid fa-xmark"></i>
@@ -98,9 +103,13 @@
       </nav>
 
       <div class="sidebar-footer">
+        <a href="/api/admin/export-csv" class="sidebar-link-btn" title="Tải toàn bộ đơn hàng ra file CSV">
+          <i class="fa-solid fa-file-csv text-emerald"></i>
+          <span>Xuất Đơn Hàng CSV</span>
+        </a>
         <a href="/" target="_blank" rel="noopener" class="sidebar-link-btn">
           <i class="fa-solid fa-arrow-up-right-from-square"></i>
-          <span>Xem Trang Web</span>
+          <span>Xem Trang Khách</span>
         </a>
         <button type="button" class="sidebar-link-btn text-danger js-admin-logout">
           <i class="fa-solid fa-right-from-bracket"></i>
@@ -120,14 +129,27 @@
           </button>
           <div class="topbar-title">
             <h2 id="adminPageTitle">{% block page_title %}Bảng Điều Khiển Tổng Quan{% endblock %}</h2>
+            <a href="/admin" id="topbarPendingBadge" class="topbar-pending-pill" title="Số đơn đang chờ thanh toán">
+              <i class="fa-regular fa-clock"></i>
+              <span>Chờ TT: <strong id="topbarPendingCount">0</strong></span>
+            </a>
           </div>
         </div>
 
         <div class="topbar-actions">
+          <button type="button" class="btn-cmd-trigger hide-mobile" id="btnOpenCmdPalette" title="Mở bảng lệnh nhanh (Ctrl + K)">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <span>Lệnh nhanh...</span>
+            <kbd class="kbd-hint">Ctrl K</kbd>
+          </button>
+          <button type="button" class="btn-topbar-action btn-autorefresh hide-mobile" id="btnAutoRefreshToggle" title="Bật/Tắt tự động làm mới mỗi 30 giây">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+            <span id="autoRefreshLabel">Auto 30s</span>
+          </button>
           <button type="button" class="btn-topbar-action btn-theme-toggle" id="btnThemeToggle" aria-label="Chuyển giao diện sáng/tối" title="Chuyển giao diện sáng/tối">
             <i class="fa-solid fa-moon"></i>
           </button>
-          <button type="button" class="btn-topbar-action btn-scan-bank" id="btnQuickScanBank" title="Quét ngân hàng ngay">
+          <button type="button" class="btn-topbar-action btn-scan-bank" id="btnQuickScanBank" title="Quét giao dịch ngân hàng ngay">
             <i class="fa-solid fa-building-columns"></i>
             <span class="hide-mobile">Quét Bank</span>
           </button>
@@ -137,7 +159,7 @@
           </button>
           <button type="button" class="btn-topbar-action btn-topbar-logout" id="btnAdminLogout" title="Đăng xuất">
             <i class="fa-solid fa-right-from-bracket"></i>
-            <span class="hide-mobile">Đăng Xuất</span>
+            <span class="hide-mobile">Thoát</span>
           </button>
         </div>
       </header>
@@ -172,12 +194,24 @@
     </button>
   </nav>
 
+  <!-- Quick Command Palette Modal (Ctrl + K) -->
+  <div class="modal-backdrop" id="adminCmdPalette" style="display: none;" role="dialog" aria-modal="true" aria-label="Bảng lệnh nhanh">
+    <div class="modal-card cmd-palette-card">
+      <div class="cmd-input-row">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="cmdPaletteInput" class="cmd-input" placeholder="Tìm trang quản trị hoặc thao tác nhanh (Quét Bank, Xuất CSV, Đồng bộ)..." autocomplete="off">
+        <kbd class="kbd-hint">ESC</kbd>
+      </div>
+      <div class="cmd-list" id="cmdPaletteList" role="listbox"></div>
+    </div>
+  </div>
+
   <!-- Shared Log Detail Modal -->
   <div class="modal-backdrop" id="adminLogModal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="adminLogModalTitle">
     <div class="modal-card admin-log-modal-card">
       <div class="modal-header">
         <h3 id="adminLogModalTitle"><i class="fa-solid fa-terminal text-cyan"></i> Nhật Ký Xử Lý</h3>
-        <button type="button" class="modal-close-btn" id="btnCloseAdminLogModal" aria-label="Đóng hộp thoại">&times;</button>
+        <button type="button" class="modal-close-btn" id="btnCloseAdminLogModal" data-close-modal="adminLogModal" aria-label="Đóng hộp thoại">&times;</button>
       </div>
       <div class="modal-body" id="adminLogModalBody">
         <pre id="adminLogModalContent" class="admin-log-pre"></pre>
@@ -186,14 +220,18 @@
         <button type="button" class="btn-admin-action" id="btnCopyAdminLog">
           <i class="fa-regular fa-copy"></i> Sao Chép Log
         </button>
-        <button type="button" class="btn-admin-secondary" id="btnCloseAdminLogModalFooter">Đóng</button>
+        <button type="button" class="btn-admin-secondary" id="btnCloseAdminLogModalFooter" data-close-modal="adminLogModal">Đóng</button>
       </div>
     </div>
   </div>
 
   <!-- Bulk Order Action Bar -->
   <div id="bulkOrderBar" class="bulk-order-bar" hidden aria-live="polite">
-    <div class="bulk-order-info">Đã chọn <strong id="bulkSelectedCount" class="tabular-nums">0</strong> đơn</div>
+    <div class="bulk-order-info">
+      <i class="fa-solid fa-check-double text-blue"></i>
+      Đã chọn <strong id="bulkSelectedCount" class="tabular-nums">0</strong> đơn
+      <small class="text-muted hide-mobile" style="margin-left: 6px;">(Giữ Shift để chọn nhanh nhiều dòng)</small>
+    </div>
     <div class="bulk-order-actions">
       <button type="button" id="btnBulkPush" class="btn-admin-primary"><i class="fa-solid fa-paper-plane"></i> Đẩy đơn đã chọn</button>
       <button type="button" id="btnBulkDelete" class="btn-admin-danger"><i class="fa-solid fa-trash"></i> Xóa hàng loạt</button>
@@ -202,7 +240,7 @@
   </div>
 
   <!-- Shared Toast Container -->
-  <div class="toast-container" id="adminToastContainer" aria-live="polite"></div>
+  <div class="admin-toast-container toast-container" id="adminToastContainer" aria-live="polite"></div>
 
   <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
   <script src="{{ url_for('static', filename='js/admin_core.js') }}"></script>

@@ -7,6 +7,12 @@
   const C = window.AdminCore;
   if (!C) return;
 
+  const PACK_MULTIPLIER_HINTS = {
+    ruong_1: 1,
+    ruong_2: 4,
+    full_3_ruong: 9,
+  };
+
   let gOrders = [];
   let gConfig = {};
   let gSearchTimer = null;
@@ -26,8 +32,12 @@
 
   function buildOrderLogText(o) {
     const parts = [];
-    if (o.autonhanh_batch_id) parts.push(`AutoNhanh Batch #${o.autonhanh_batch_id}`);
-    if (o.autonhanh_status) parts.push(`Trạng thái đối tác: ${o.autonhanh_status}`);
+    if (o.autonhanh_batch_id || o.partner_order_id) {
+      parts.push(`Batch #${o.autonhanh_batch_id || o.partner_order_id}`);
+    }
+    if (o.autonhanh_status || o.partner_status) {
+      parts.push(`Đối tác: ${o.autonhanh_status || o.partner_status}`);
+    }
     if (o.autonhanh_error) parts.push(`Lỗi: ${o.autonhanh_error}`);
     if (o.partner_log) parts.push(String(o.partner_log));
     if (o.cancel_reason) parts.push(`Lý do hủy: ${o.cancel_reason}`);
@@ -46,7 +56,15 @@
       const st = String(o.status || "PENDING").toUpperCase();
       if (statusVal !== "ALL" && st !== statusVal) return false;
       if (!q) return true;
-      const hay = [o.order_id, o.code, o.zalo, o.package_name, o.autonhanh_batch_id]
+      const hay = [
+        o.order_id,
+        o.code,
+        o.claimed_target,
+        o.zalo,
+        o.package_name,
+        o.autonhanh_batch_id,
+        o.partner_order_id,
+      ]
         .map((x) => String(x || "").toLowerCase())
         .join(" ");
       return hay.includes(q);
@@ -74,17 +92,27 @@
         const rawLog = buildOrderLogText(o);
         const targetVal = String(o.claimed_target || o.code || o.target || "");
         const codeHtml = targetVal
-          ? `<code style="color:#facc15;">${C.escapeHtml(targetVal)}</code> <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(targetVal)}" data-copy-msg="Đã copy mã mời!"><i class="fa-solid fa-copy"></i></button>`
+          ? `
+            <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <code class="text-gold">${C.escapeHtml(targetVal)}</code>
+              <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(targetVal)}" data-copy-msg="Đã sao chép mã mời ${C.escapeHtml(targetVal)}!" title="Sao chép mã mời">
+                <i class="fa-regular fa-copy"></i>
+              </button>
+            </div>
+          `
           : '<span class="text-dim">Không có</span>';
         const giftMetaHtml = C.renderGiftMetaHtml(o);
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
+            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid)}</td>
             <td class="col-target" data-label="Mã Mời">${codeHtml}${giftMetaHtml}</td>
-            <td data-label="Gói Đơn"><strong>${C.escapeHtml(o.package_name || "Buff Lượt LQ")}</strong></td>
-            <td class="col-nowrap" data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
+            <td data-label="Gói Đơn">
+              <strong>${C.escapeHtml(o.package_name || "Buff Lượt LQ")}</strong>
+              ${o.quantity ? `<div><small class="text-cyan">${Number(o.quantity).toLocaleString("vi-VN")} lượt</small></div>` : ""}
+            </td>
+            <td class="col-nowrap" data-label="Số Zalo">${C.zaloCellHtml(o.zalo)}</td>
             <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
@@ -116,6 +144,7 @@
       const data = await C.adminFetch(`/api/admin/orders?service=chungsuc&order_type=${encodeURIComponent(gOrderType)}&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       C.updateOrderTypeCounts("#csOrderTypeTabs", data.counts);
+      C.updateStatusPillCounts("#csStatusPills", gOrders);
       renderOrders();
       C.refreshSidebarCounts && C.refreshSidebarCounts();
     } catch (err) {
@@ -123,6 +152,26 @@
         C.renderEmptyRow(tbody, 10, err.message || "Không thể tải danh sách đơn Chung Sức.");
       }
     }
+  }
+
+  function updatePackageHints() {
+    const xuPerPack = Number(document.getElementById("anPriceXu")?.value || 760);
+    document.querySelectorAll(".pkg-edit-row[data-pkg-key]").forEach((row) => {
+      const key = row.getAttribute("data-pkg-key") || "";
+      const priceVal = Number(row.querySelector(".cs-price-input")?.value || 0);
+      const turnsVal = Number(row.querySelector(".cs-turns-input")?.value || 0);
+      const hintEl = row.querySelector(".pkg-live-hint");
+      if (!hintEl) return;
+
+      const packs = PACK_MULTIPLIER_HINTS[key];
+      const parts = [`Hiển thị: ${C.formatVND(priceVal)}`];
+      if (turnsVal > 0) parts.push(`${turnsVal.toLocaleString("vi-VN")} lượt`);
+      if (packs && xuPerPack > 0) {
+        const xuCost = packs * xuPerPack;
+        parts.push(`Tiêu tốn: ~${xuCost.toLocaleString("vi-VN")} Xu (${packs} gói)`);
+      }
+      hintEl.textContent = parts.join(" • ");
+    });
   }
 
   function renderCsPackagesEditor(pkgs) {
@@ -140,7 +189,11 @@
         return `
           <div class="pkg-edit-row" data-pkg-key="${C.escapeHtml(key)}">
             <div class="pkg-edit-info">
-              <strong>${C.escapeHtml(p.name || key)}</strong> <code>(${C.escapeHtml(key)})</code>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong>${C.escapeHtml(p.name || key)}</strong>
+                <code>${C.escapeHtml(key)}</code>
+              </div>
+              <small class="text-muted pkg-live-hint" style="display:block;margin-top:4px;"></small>
             </div>
             <div class="pkg-edit-inputs">
               <label>Giá (VNĐ):</label>
@@ -152,6 +205,8 @@
         `;
       })
       .join("");
+
+    updatePackageHints();
   }
 
   async function loadConfig() {
@@ -164,13 +219,17 @@
       const userEl = document.getElementById("anUsername");
       const pwdEl = document.getElementById("anPassword");
       const xuEl = document.getElementById("anPriceXu");
+      const balQuick = document.getElementById("csBalanceQuickText");
 
       if (userEl) userEl.value = an.username || "";
       if (pwdEl) {
         pwdEl.value = "";
-        pwdEl.placeholder = an.password_configured ? "••••••••" : "Nhập mật khẩu AutoNhanh";
+        pwdEl.placeholder = an.password_configured ? "•••••••• (Đã lưu)" : "Nhập mật khẩu AutoNhanh";
       }
       if (xuEl) xuEl.value = an.price_per_pack_xu || 760;
+      if (balQuick && an.last_balance !== null && an.last_balance !== undefined) {
+        balQuick.textContent = `${Number(an.last_balance).toLocaleString("vi-VN")} Xu`;
+      }
 
       renderCsPackagesEditor(cfg.chungsuc_packages || {});
     } catch (err) {
@@ -191,7 +250,10 @@
       const pwd = (document.getElementById("anPassword")?.value || "").trim();
       const priceXu = parseInt(document.getElementById("anPriceXu")?.value || "760", 10) || 760;
 
-      const pkgs = structuredClone ? structuredClone(gConfig.chungsuc_packages || {}) : JSON.parse(JSON.stringify(gConfig.chungsuc_packages || {}));
+      const pkgs = structuredClone
+        ? structuredClone(gConfig.chungsuc_packages || {})
+        : JSON.parse(JSON.stringify(gConfig.chungsuc_packages || {}));
+
       document.querySelectorAll(".cs-price-input").forEach((inp) => {
         const id = inp.dataset.id;
         if (pkgs[id]) {
@@ -217,15 +279,16 @@
       const pwdEl = document.getElementById("anPassword");
       if (pwdEl && pwd) {
         pwdEl.value = "";
-        pwdEl.placeholder = "••••••••";
+        pwdEl.placeholder = "•••••••• (Đã lưu)";
       }
+      updatePackageHints();
       C.showToast(data.msg || "Đã lưu cấu hình Chung Sức thành công!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu cấu hình Chung Sức.", "error");
     } finally {
       if (btn && btn.isConnected) {
         btn.disabled = false;
-        btn.innerHTML = origHtml || '<i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình';
+        btn.innerHTML = origHtml || '<i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Chung Sức';
       }
     }
   }
@@ -240,7 +303,9 @@
     try {
       const data = await C.adminFetch("/api/admin/autonhanh/balance");
       const bal = data.balance;
+      const balQuick = document.getElementById("csBalanceQuickText");
       if (bal !== null && bal !== undefined) {
+        if (balQuick) balQuick.textContent = `${Number(bal).toLocaleString("vi-VN")} Xu`;
         C.showToast(`AutoNhanh sẵn sàng! Số dư: ${Number(bal).toLocaleString("vi-VN")} Xu`, "success");
       } else {
         C.showToast(data.msg || "Đã kết nối AutoNhanh.", "info");
@@ -250,7 +315,7 @@
     } finally {
       if (btn && btn.isConnected) {
         btn.disabled = false;
-        btn.innerHTML = origHtml || '<i class="fa-solid fa-key"></i> Kiểm Tra Số Dư Xu';
+        btn.innerHTML = origHtml || '<i class="fa-solid fa-key text-gold"></i> Đăng Nhập & Kiểm Tra Xu';
       }
     }
   }
@@ -273,7 +338,24 @@
     }
   }
 
+  function initPasswordToggles() {
+    document.querySelectorAll("#panel-chungsuc .btn-toggle-pw").forEach((btn) => {
+      if (btn.dataset.bound === "1") return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById(btn.dataset.target);
+        if (!inp) return;
+        const isPw = inp.type === "password";
+        inp.type = isPw ? "text" : "password";
+        const icon = btn.querySelector("i");
+        if (icon) icon.className = isPw ? "fa-regular fa-eye-slash" : "fa-regular fa-eye";
+      });
+    });
+  }
+
   function init() {
+    initPasswordToggles();
+
     document.querySelectorAll("#csOrderTypeTabs .order-type-tab").forEach((el) => {
       const isActive = String(el.dataset.orderType || "").toLowerCase() === gOrderType;
       el.classList.toggle("active", isActive);
@@ -287,34 +369,26 @@
 
     C.bindStatusFilterSync({
       selectEl: "filterCsStatus",
-      pillContainer: document.querySelector(".status-pills-row") || document.querySelector('[data-filter-group="cs-status"]') || document.getElementById("csStatusPills"),
+      pillContainer: document.getElementById("csStatusPills") || document.querySelector(".status-pills-row"),
       onChange: renderOrders,
     });
 
-    const searchInp = document.getElementById("searchCsInput");
-    if (searchInp) {
-      searchInp.addEventListener("input", () => {
-        clearTimeout(gSearchTimer);
-        gSearchTimer = setTimeout(renderOrders, 200);
-      });
-    }
+    document.getElementById("searchCsInput")?.addEventListener("input", () => {
+      clearTimeout(gSearchTimer);
+      gSearchTimer = setTimeout(renderOrders, 180);
+    });
 
-    const btnRefresh = document.getElementById("btnRefreshCsOrders");
-    if (btnRefresh) btnRefresh.addEventListener("click", loadOrders);
+    document.getElementById("btnRefreshCsOrders")?.addEventListener("click", loadOrders);
 
-    const form = document.getElementById("csConfigForm");
-    if (form) {
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        saveConfig();
-      });
-    }
+    document.getElementById("csConfigForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveConfig();
+    });
 
-    const btnSave = document.getElementById("btnSaveCsConfig");
-    if (btnSave) btnSave.addEventListener("click", saveConfig);
+    document.getElementById("csPackagesEditor")?.addEventListener("input", updatePackageHints);
+    document.getElementById("anPriceXu")?.addEventListener("input", updatePackageHints);
 
-    const btnTest = document.getElementById("btnTestAutoNhanh");
-    if (btnTest) btnTest.addEventListener("click", checkAutoNhanhBalance);
+    document.getElementById("btnTestAutoNhanh")?.addEventListener("click", checkAutoNhanhBalance);
 
     document.querySelectorAll(".btn-cs-adjust").forEach((btn) => {
       btn.addEventListener("click", () => {

@@ -39,11 +39,40 @@
     return Math.ceil((Number(legacyTier.provider_cost) * 1000) / Number(legacyTier.quantity));
   }
 
+  function updateLiveTierPreview(prefix, previewId) {
+    const box = document.getElementById(previewId);
+    if (!box) return;
+    const motherCost = Math.max(0, Number(document.getElementById(`hotLike${prefix}MotherPrice`)?.value || 0));
+    const markup = Math.max(0, Number(document.getElementById(`hotLike${prefix}Markup`)?.value || 0));
+    if (motherCost <= 0) {
+      box.innerHTML = '<span class="text-muted">Nhập giá web mẹ để xem giá bán dự kiến.</span>';
+      return;
+    }
+    const salePer1k = Math.floor((motherCost * markup + 99) / 100);
+    const profitPer1k = salePer1k - motherCost;
+    const profitTone = profitPer1k >= 0 ? "text-emerald" : "text-danger";
+    const sign = profitPer1k >= 0 ? "+" : "";
+    box.innerHTML = `
+      <span>Giá bán: <strong class="text-gold">${C.formatVND(salePer1k)} / 1k</strong></span>
+      <span>•</span>
+      <span>Lãi gộp: <strong class="${profitTone}">${sign}${C.formatVND(profitPer1k)} / 1k</strong></span>
+    `;
+  }
+
+  function refreshAllTierPreviews() {
+    updateLiveTierPreview("Fire", "fireLiveSalePreview");
+    updateLiveTierPreview("Moment", "momentLiveSalePreview");
+  }
+
   function buildOrderLogText(o) {
     const parts = [];
     if (o.hotlike_type) parts.push(`Loại: ${o.hotlike_type}`);
-    if (o.autonhanh_batch_id) parts.push(`Batch #${o.autonhanh_batch_id}`);
-    if (o.autonhanh_status) parts.push(`Trạng thái: ${o.autonhanh_status}`);
+    if (o.autonhanh_batch_id || o.partner_order_id) {
+      parts.push(`Batch #${o.autonhanh_batch_id || o.partner_order_id}`);
+    }
+    if (o.autonhanh_status || o.partner_status) {
+      parts.push(`Trạng thái: ${o.autonhanh_status || o.partner_status}`);
+    }
     if (o.autonhanh_error || o.autonanh_error) parts.push(`Lỗi: ${o.autonhanh_error || o.autonanh_error}`);
     if (o.hotlike_progress && typeof o.hotlike_progress === "object") {
       const hp = o.hotlike_progress;
@@ -68,7 +97,15 @@
       const st = String(o.status || "PENDING").toUpperCase();
       if (statusVal !== "ALL" && st !== statusVal) return false;
       if (!q) return true;
-      const hay = [o.order_id, o.code, o.uid, o.zalo, o.package_name, o.hotlike_type]
+      const hay = [
+        o.order_id,
+        o.code,
+        o.uid,
+        o.claimed_target,
+        o.zalo,
+        o.package_name,
+        o.hotlike_type,
+      ]
         .map((x) => String(x || "").toLowerCase())
         .join(" ");
       return hay.includes(q);
@@ -95,15 +132,28 @@
         const target = String(o.claimed_target || o.code || o.uid || o.target || "");
         const rawLog = buildOrderLogText(o);
         const giftMetaHtml = C.renderGiftMetaHtml(o);
+        const targetHtml = target
+          ? `
+            <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <code>${C.escapeHtml(target)}</code>
+              <button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(target)}" data-copy-msg="Đã sao chép UID ${C.escapeHtml(target)}!" title="Sao chép UID">
+                <i class="fa-regular fa-copy"></i>
+              </button>
+            </div>
+          `
+          : '<span class="text-dim">N/A</span>';
 
         return `
           <tr data-order-id="${C.escapeHtml(oid)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
-            <td class="col-nowrap" data-label="Mã Đơn"><strong>#${C.escapeHtml(oid)}</strong></td>
-            <td data-label="Loại Dịch Vụ"><strong>${C.escapeHtml(o.package_name || o.hotlike_type || "Tăng Hot")}</strong>${rawLog ? `<div>${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</div>` : ""}</td>
-            <td class="col-target" data-label="Link / UID"><code>${C.escapeHtml(target || "N/A")}</code>${giftMetaHtml}</td>
+            <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid)}</td>
+            <td data-label="Loại Dịch Vụ">
+              <strong>${C.escapeHtml(o.package_name || o.hotlike_type || "Tăng Hot")}</strong>
+              ${rawLog ? `<div style="margin-top:4px;">${C.shortLogPreview(rawLog, `Log đơn #${oid}`)}</div>` : ""}
+            </td>
+            <td class="col-target" data-label="UID Mục Tiêu">${targetHtml}${giftMetaHtml}</td>
             <td class="col-nowrap" data-label="Số Lượng"><strong class="text-cyan">${Number(o.quantity || o.count || 0).toLocaleString("vi-VN")}</strong></td>
-            <td class="col-nowrap" data-label="Số Zalo"><code>${C.escapeHtml(o.zalo || "N/A")}</code></td>
+            <td class="col-nowrap" data-label="Số Zalo">${C.zaloCellHtml(o.zalo)}</td>
             <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(o.amount_formatted || C.formatVND(o.amount || 0))}</strong></td>
             <td class="col-nowrap" data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
             <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(o.created_time || o.created_at))}</small></td>
@@ -133,6 +183,7 @@
       const data = await C.adminFetch(`/api/admin/orders?service=hotlike&order_type=${encodeURIComponent(gOrderType)}&t=${Date.now()}`);
       gOrders = Array.isArray(data.orders) ? data.orders : [];
       C.updateOrderTypeCounts("#hlOrderTypeTabs", data.counts);
+      C.updateStatusPillCounts("#hotlikeStatusPills", gOrders);
       renderOrders();
       C.refreshSidebarCounts && C.refreshSidebarCounts();
     } catch (err) {
@@ -228,7 +279,7 @@
     }
 
     const entries = [
-      { key: "fire", label: "Lửa (Fire)" },
+      { key: "fire", label: "Hot Lửa (Fire)" },
       { key: "moment", label: "Khoảnh Khắc (Moment)" },
     ];
 
@@ -237,7 +288,7 @@
         const state = resolveHotlikeEntryState(statusObj, key);
         const titleAttr = state.detail ? ` title="${C.escapeHtml(state.detail)}"` : "";
         return `
-          <span class="admin-status-pill ${state.pillClass}" style="margin-right:8px;"${titleAttr}>
+          <span class="admin-status-pill ${state.pillClass}"${titleAttr}>
             ${C.escapeHtml(label)}: ${C.escapeHtml(state.text)}
           </span>
         `;
@@ -251,7 +302,7 @@
       statusObj.updated_at ||
       "";
     const checkedHtml = checkedAt
-      ? `<span class="text-dim" style="font-size:0.82rem;margin-left:4px;"><i class="fa-regular fa-clock"></i> Kiểm tra lúc: ${C.escapeHtml(C.formatTimeVN(checkedAt))}</span>`
+      ? `<span class="text-dim" style="font-size:0.8rem;margin-left:auto;"><i class="fa-regular fa-clock"></i> Kiểm tra: ${C.escapeHtml(C.formatTimeVN(checkedAt))}</span>`
       : "";
 
     banner.innerHTML = `${badges}${checkedHtml}`;
@@ -275,7 +326,7 @@
     } finally {
       if (btn && btn.isConnected) {
         btn.disabled = false;
-        btn.innerHTML = origHtml || '<i class="fa-solid fa-rotate"></i> Đồng bộ ngay';
+        btn.innerHTML = origHtml || '<i class="fa-solid fa-arrows-rotate"></i> Đồng bộ trạng thái FOLLOWHOT';
       }
     }
   }
@@ -299,7 +350,17 @@
     const pwdEl = document.getElementById("hotlikeAnPassword");
     if (pwdEl) {
       pwdEl.value = "";
-      pwdEl.placeholder = an.password_configured ? "••••••••" : "Nhập mật khẩu AutoNhanh";
+      pwdEl.placeholder = an.password_configured ? "•••••••• (Đã lưu)" : "Nhập mật khẩu AutoNhanh";
+    }
+    const tokEl = document.getElementById("hotlikeAnApiToken");
+    if (tokEl) {
+      tokEl.value = "";
+      tokEl.placeholder = an.api_token_configured ? "•••••••• (Đã lưu)" : "Nhập API Token (autn_...)";
+    }
+
+    const balQuick = document.getElementById("hlBalanceQuickText");
+    if (balQuick && an.last_balance !== null && an.last_balance !== undefined) {
+      balQuick.textContent = `${Number(an.last_balance).toLocaleString("vi-VN")} Xu`;
     }
 
     setChecked("hotLikeFireEnabled", fire.enabled === true);
@@ -314,6 +375,7 @@
 
     setVal("hotLikeBalanceThreshold", hotlike.balance_alert_threshold ?? 2000);
     renderStatusBanner(statusObj || cfg.hotlike_service_status);
+    refreshAllTierPreviews();
   }
 
   async function loadConfig() {
@@ -335,6 +397,7 @@
 
     const hotlikeAnUser = (document.getElementById("hotlikeAnUsername")?.value || "").trim();
     const hotlikeAnPwd = (document.getElementById("hotlikeAnPassword")?.value || "").trim();
+    const hotlikeAnToken = (document.getElementById("hotlikeAnApiToken")?.value || "").trim();
 
     const readService = (prefix) => ({
       enabled: Boolean(document.getElementById(`hotLike${prefix}Enabled`)?.checked),
@@ -343,11 +406,14 @@
       markup_percent: Math.round(Number(document.getElementById(`hotLike${prefix}Markup`)?.value || 0)),
     });
 
+    const autonhanhPayload = {
+      username: hotlikeAnUser,
+      password: hotlikeAnPwd,
+    };
+    if (hotlikeAnToken) autonhanhPayload.api_token = hotlikeAnToken;
+
     const payload = {
-      autonhanh: {
-        username: hotlikeAnUser,
-        password: hotlikeAnPwd,
-      },
+      autonhanh: autonhanhPayload,
       services: {
         fire: readService("Fire"),
         moment: readService("Moment"),
@@ -370,7 +436,12 @@
       const pwdEl = document.getElementById("hotlikeAnPassword");
       if (pwdEl && hotlikeAnPwd) {
         pwdEl.value = "";
-        pwdEl.placeholder = "••••••••";
+        pwdEl.placeholder = "•••••••• (Đã lưu)";
+      }
+      const tokEl = document.getElementById("hotlikeAnApiToken");
+      if (tokEl && hotlikeAnToken) {
+        tokEl.value = "";
+        tokEl.placeholder = "•••••••• (Đã lưu)";
       }
       C.showToast(data.msg || "Đã lưu cấu hình Tăng Hot.", "success");
     } catch (err) {
@@ -446,7 +517,7 @@
     } finally {
       if (btn && btn.isConnected) {
         btn.disabled = false;
-        btn.innerHTML = origHtml || "Lưu cấu hình Chống lỗ ngược";
+        btn.innerHTML = origHtml || '<i class="fa-solid fa-floppy-disk"></i> Lưu cấu hình Chống lỗ ngược';
       }
     }
   }
@@ -474,7 +545,7 @@
     });
 
     if (items.length === 0) {
-      box.innerHTML = '<div style="color:#34d399;"><i class="fa-solid fa-circle-check"></i> Tất cả gói đều đang ở mức lãi an toàn.</div>';
+      box.innerHTML = '<div class="text-emerald"><i class="fa-solid fa-circle-check"></i> Tất cả gói đều đang ở mức lãi an toàn.</div>';
       return;
     }
 
@@ -484,9 +555,11 @@
         ${items
           .map(
             (i) => `<li class="mg-run-result-item">
-              <strong>${C.escapeHtml(i.service)}</strong> —
-              ${i.paused ? '<span class="admin-status-pill status-failed">Tạm khóa gói</span>' : `<span class="admin-status-pill status-completed">Nâng giá → ${C.formatVND(i.salePrice || 0)}</span>`}
-              ${i.reason ? `<small class="text-dim"> (${C.escapeHtml(i.reason)})</small>` : ""}
+              <strong>${C.escapeHtml(i.service)}</strong>
+              <span>
+                ${i.paused ? '<span class="admin-status-pill status-failed">Tạm khóa gói</span>' : `<span class="admin-status-pill status-completed">Nâng giá → ${C.formatVND(i.salePrice || 0)}</span>`}
+                ${i.reason ? `<small class="text-dim"> (${C.escapeHtml(i.reason)})</small>` : ""}
+              </span>
             </li>`
           )
           .join("")}
@@ -514,7 +587,7 @@
     } finally {
       if (btn && btn.isConnected) {
         btn.disabled = false;
-        btn.innerHTML = origHtml || "Kiểm tra & Áp dụng ngay";
+        btn.innerHTML = origHtml || '<i class="fa-solid fa-bolt"></i> Kiểm tra & Áp dụng ngay';
       }
     }
   }
@@ -528,6 +601,10 @@
     }
     try {
       const data = await C.adminFetch("/api/admin/autonhanh/balance");
+      const balQuick = document.getElementById("hlBalanceQuickText");
+      if (balQuick && data.balance !== null && data.balance !== undefined) {
+        balQuick.textContent = `${Number(data.balance).toLocaleString("vi-VN")} Xu`;
+      }
       C.showToast(`AutoNhanh sẵn sàng! Số dư: ${Number(data.balance || 0).toLocaleString("vi-VN")} Xu`, "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể kiểm tra AutoNhanh.", "error");
@@ -539,58 +616,70 @@
     }
   }
 
+  function initPasswordToggles() {
+    document.querySelectorAll("#panel-hotlike .btn-toggle-pw").forEach((btn) => {
+      if (btn.dataset.bound === "1") return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById(btn.dataset.target);
+        if (!inp) return;
+        const isPw = inp.type === "password";
+        inp.type = isPw ? "text" : "password";
+        const icon = btn.querySelector("i");
+        if (icon) icon.className = isPw ? "fa-regular fa-eye-slash" : "fa-regular fa-eye";
+      });
+    });
+  }
+
   function init() {
+    initPasswordToggles();
+
     C.bindStatusFilterSync({
       selectEl: getStatusSelect(),
       pillContainer:
-        document.querySelector('[data-filter-group="hotlike-status"]') ||
-        document.getElementById("hotlikeStatusPills"),
+        document.getElementById("hotlikeStatusPills") ||
+        document.querySelector('[data-filter-group="hotlike-status"]'),
       onChange: renderOrders,
     });
 
-    const searchInp = getSearchInput();
-    if (searchInp) {
-      searchInp.addEventListener("input", () => {
-        clearTimeout(gSearchTimer);
-        gSearchTimer = setTimeout(renderOrders, 200);
-      });
-    }
+    getSearchInput()?.addEventListener("input", () => {
+      clearTimeout(gSearchTimer);
+      gSearchTimer = setTimeout(renderOrders, 180);
+    });
+
+    [
+      "hotLikeFireMotherPrice",
+      "hotLikeFireMarkup",
+      "hotLikeMomentMotherPrice",
+      "hotLikeMomentMarkup",
+    ].forEach((id) => {
+      document.getElementById(id)?.addEventListener("input", refreshAllTierPreviews);
+    });
 
     const btnRefreshOrders =
       document.getElementById("btnRefreshHlOrders") ||
       document.getElementById("btnRefreshHotlikeOrders");
-    if (btnRefreshOrders) btnRefreshOrders.addEventListener("click", loadOrders);
+    btnRefreshOrders?.addEventListener("click", loadOrders);
 
     const btnSyncStatus =
       document.getElementById("btnRefreshHotlikeStatus") ||
       document.getElementById("btnSyncHotlikeStatus");
-    if (btnSyncStatus) btnSyncStatus.addEventListener("click", refreshHotlikeStatus);
+    btnSyncStatus?.addEventListener("click", refreshHotlikeStatus);
 
-    const btnTestAn = document.getElementById("btnTestHotlikeAutoNhanh");
-    if (btnTestAn) btnTestAn.addEventListener("click", checkAutoNhanhBalance);
+    document.getElementById("btnTestHotlikeAutoNhanh")?.addEventListener("click", checkAutoNhanhBalance);
 
-    const form = document.getElementById("hotlikeConfigForm");
-    if (form) {
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        saveHotlikeConfig();
-      });
-    }
-    const btnSave = document.getElementById("btnSaveHotlikeConfig");
-    if (btnSave) btnSave.addEventListener("click", saveHotlikeConfig);
+    document.getElementById("hotlikeConfigForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveHotlikeConfig();
+    });
+    document.getElementById("btnSaveHotlikeConfig")?.addEventListener("click", saveHotlikeConfig);
 
-    const mgForm = document.getElementById("marginGuardForm");
-    if (mgForm) {
-      mgForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        saveMarginGuard();
-      });
-    }
-    const btnSaveMg = document.getElementById("btnSaveMarginGuard");
-    if (btnSaveMg) btnSaveMg.addEventListener("click", saveMarginGuard);
-
-    const btnRunMg = document.getElementById("btnRunMarginGuard");
-    if (btnRunMg) btnRunMg.addEventListener("click", runMarginGuardNow);
+    document.getElementById("marginGuardForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveMarginGuard();
+    });
+    document.getElementById("btnSaveMarginGuard")?.addEventListener("click", saveMarginGuard);
+    document.getElementById("btnRunMarginGuard")?.addEventListener("click", runMarginGuardNow);
 
     window.addEventListener("admin:data-refresh", loadOrders);
     document.querySelectorAll("#hlOrderTypeTabs .order-type-tab").forEach((el) => {

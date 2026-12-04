@@ -1,11 +1,13 @@
 import os
 import hmac
+from datetime import timedelta
 from flask import Blueprint, request, jsonify
 from config_manager import config_manager
 import models
 from services.bank import match_and_process_transactions, fetch_and_sync_zalopay_bank
 
 payments_bp = Blueprint("payments_bp", __name__)
+
 
 @payments_bp.route("/api/webhook/bank", methods=["POST"])
 @payments_bp.route("/api/webhook/zalopay", methods=["POST"])
@@ -29,7 +31,7 @@ def webhook_bank_receiver():
         provided_secret = authorization[7:].strip()
     if not provided_secret or not hmac.compare_digest(
         provided_secret.encode("utf-8"),
-        expected_secret.encode("utf-8")
+        expected_secret.encode("utf-8"),
     ):
         return jsonify({"success": False, "msg": "Unauthorized bank webhook."}), 403
 
@@ -50,7 +52,6 @@ def webhook_bank_receiver():
     if not trans_list:
         return jsonify({"success": False, "msg": "Webhook payload must include bank transactions."}), 400
 
-    # Kiểm tra Idempotency tuyệt đối: Lọc bỏ ngay toàn bộ transaction_id đã xử lý
     from services.bank import extract_transaction_details
     valid_trans = []
     for t in trans_list:
@@ -70,7 +71,7 @@ def webhook_bank_receiver():
         "matched": matched_ids,
         "matched_orders": matched_ids,
         "count": len(matched_ids),
-        "received": len(valid_trans)
+        "received": len(valid_trans),
     })
 
 
@@ -79,10 +80,8 @@ def execute_unified_cron(force_bank=False):
     Unified Cron 24/7 đối soát ngân hàng và đồng bộ hệ thống:
     Đọc ghi thống nhất qua models.SessionLocal() (Database Single Source of Truth).
     """
-    # 1. Quét ngân hàng tự động (ZaloPay BVBank via ThueAPIBank)
     bank_res = fetch_and_sync_zalopay_bank(force=force_bank)
 
-    # 2. Tự động đẩy các đơn đủ điều kiện sang web mẹ
     pushed = []
     db = models.SessionLocal()
     try:
@@ -104,26 +103,27 @@ def execute_unified_cron(force_bank=False):
                     db.commit()
                 continue
             oid = order.order_id
-            stype = order.service_type
+            stype = str(order.service_type or "").strip().lower()
             if (stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL"))) and not order.partner_order_id:
-                ok, res = autonhanh_process_order(order.to_dict())
+                ok, _ = autonhanh_process_order(order.to_dict())
                 if ok:
                     pushed.append(oid)
             elif (stype == "mxh" or oid.startswith("TT")) and not order.partner_order_id:
-                ok, res = tangtim_process_order(order.to_dict())
+                ok, _ = tangtim_process_order(order.to_dict())
                 if ok:
                     pushed.append(oid)
             elif (stype == "locket" or oid.startswith("LK")) and order.status != "COMPLETED":
                 clean_u = clean_locket_username(order.username) or "VIP"
+                pkg_type = str(order.package_type or order.package_id or "").strip().lower()
                 order.status = "COMPLETED"
                 order.partner_status = "SUCCESS"
-                order.dns_link = f"/download-config?u={clean_u}"
-                order.module_link = LOCKET_SHADOW_MODULE_URL
+                if pkg_type != "no_dns":
+                    order.dns_link = f"/download-config?u={clean_u}&order_id={oid}"
+                    order.module_link = LOCKET_SHADOW_MODULE_URL
                 order.completed_at = models.now_gmt7()
                 db.commit()
                 pushed.append(oid)
 
-        # 3. Thống kê tổng hợp trực tiếp từ DB
         total = db.query(models.Order).count()
         completed = db.query(models.Order).filter_by(status="COMPLETED").count()
         processing = db.query(models.Order).filter_by(status="PROCESSING").count()
@@ -146,8 +146,8 @@ def execute_unified_cron(force_bank=False):
             "completed": completed,
             "processing": processing,
             "pending": pending,
-            "paid": paid
-        }
+            "paid": paid,
+        },
     }
 
 
@@ -162,17 +162,27 @@ def execute_unified_cron(force_bank=False):
 def cron_bank_sync():
     """
     Cron đối soát ngân hàng ngầm có Cooldown an toàn.
-    Bắt buộc xác thực bằng CRON_SECRET (header X-Cron-Secret hoặc ?key=) để chặn bot/ping lạ.
+    Bắt buộc xác thực bằng CRON_SECRET (header X-Cron-Secret, Bearer hoặc ?key=/?secret=).
     """
-    # Ưu tiên env (CRON_SECRET_KEY / CRON_SECRET); fallback sang config.json để không làm gãy cron đang chạy
-    expected_secret = (
+    expected_secret = str(
         os.environ.get("CRON_SECRET_KEY")
         or os.environ.get("CRON_SECRET")
         or config_manager.get_data().get("cron_secret_key")
         or ""
-    )
-    provided = request.headers.get("X-Cron-Secret") or request.args.get("key") or ""
-    if not expected_secret or provided != expected_secret:
+    ).strip()
+    auth_header = str(request.headers.get("Authorization") or "").strip()
+    bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+    provided = str(
+        request.headers.get("X-Cron-Secret")
+        or bearer_secret
+        or request.args.get("key")
+        or request.args.get("secret")
+        or ""
+    ).strip()
+    if not expected_secret or not provided or not hmac.compare_digest(
+        provided.encode("utf-8"),
+        expected_secret.encode("utf-8"),
+    ):
         return jsonify({"success": False, "msg": "Unauthorized cron access."}), 403
 
     result = execute_unified_cron(force_bank=True)
@@ -183,24 +193,26 @@ def cron_bank_sync():
 @payments_bp.route("/api/payment/confirm", methods=["POST"])
 def client_confirm_paid():
     """
-    Nút '🔄 Tôi đã chuyển khoản - Kiểm tra ngay' (có cooldown 5s từ client).
+    Nút 'Tôi đã chuyển khoản - Kiểm tra ngay' (có cooldown từ client).
     Đọc ghi thống nhất qua models.SessionLocal() (Database Single Source of Truth).
     """
+    from routes.orders import enrich_order_with_signed_links, get_client_ip
+
     data = request.get_json(silent=True) or {}
     order_id = str(data.get("order_id") or data.get("batch_code") or "").strip().upper()
+    client_ip = get_client_ip()
 
     try:
         models.Base.metadata.create_all(bind=models.engine)
     except Exception:
         pass
 
-    def _is_gift_pending(ord_obj):
-        return models.is_gift_order(db, ord_obj)
-
     db = models.SessionLocal()
     try:
+        def _is_gift_pending(ord_obj):
+            return models.is_gift_order(db, ord_obj)
+
         if order_id.startswith("CART") and "-" not in order_id:
-            from datetime import timedelta
             from sqlalchemy import or_
 
             def _fetch_batch():
@@ -241,9 +253,12 @@ def client_confirm_paid():
             for o in batch_orders:
                 if o.status in ("PAID", "PROCESSING", "COMPLETED"):
                     models.mark_gift_ready_by_order(db, o.order_id)
+                    if _is_gift_pending(o) and str(o.partner_status or "").upper() != "GIFT_READY":
+                        o.partner_status = "GIFT_READY"
+                        db.commit()
                 if o.status == "PAID" and not _is_gift_pending(o):
                     pstat = str(o.partner_status or "").upper()
-                    if (o.service_type in ("chungsuc", "hotlike") or str(o.order_id or "").startswith(("CS", "HL"))) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR"):
+                    if (o.service_type in ("chungsuc", "hotlike") or str(o.order_id or "").startswith(("CS", "HL"))) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY"):
                         try:
                             from services.partners import autonhanh_process_order
                             autonhanh_process_order(o.to_dict())
@@ -265,7 +280,7 @@ def client_confirm_paid():
                 "expires_at_ms": exp_ms,
                 "server_time": server_ms,
                 "server_time_ms": server_ms,
-                "orders": [o.sanitize_for_client(exact_match=True) for o in batch_orders],
+                "orders": [enrich_order_with_signed_links(o, client_ip, db=db) for o in batch_orders],
             })
 
         order = db.query(models.Order).filter_by(order_id=order_id).first()
@@ -281,10 +296,9 @@ def client_confirm_paid():
                 "success": True,
                 "is_paid": True,
                 "status": order.status,
-                "order": order.sanitize_for_client(exact_match=True)
+                "order": enrich_order_with_signed_links(order, client_ip, db=db),
             })
 
-        # Trigger quick bank sync (force=True khi khách bấm trực tiếp)
         try:
             fetch_and_sync_zalopay_bank(force=True)
         except Exception as sync_err:
@@ -324,7 +338,7 @@ def client_confirm_paid():
             )
             if not order:
                 return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
-        from datetime import timedelta
+
         exp_dt = order.expires_at or (
             order.created_at + timedelta(minutes=15) if order.created_at else None
         )
@@ -343,7 +357,7 @@ def client_confirm_paid():
             "expires_at_ms": exp_ms,
             "server_time": server_ms,
             "server_time_ms": server_ms,
-            "order": order.sanitize_for_client(exact_match=True)
+            "order": enrich_order_with_signed_links(order, client_ip, db=db),
         })
     except Exception as e:
         print(f"[confirm-paid error] {e}")

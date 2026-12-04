@@ -2,58 +2,117 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Đăng nhập quản trị - DTH Portal</title>
   <meta name="theme-color" content="#0f172a">
-  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#0f172a':'#2563eb');}catch(e){}})();</script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#090b10' : '#f4f6fb');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style>
-    body { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: #090e1a; color: #f8fafc; font-family: "Be Vietnam Pro", sans-serif; }
-    .login-card { width: min(100%, 420px); padding: 32px; border: 1px solid rgba(255,255,255,.1); border-radius: 20px; background: #131d35; box-shadow: 0 24px 80px rgba(0,0,0,.35); }
-    .login-card h1 { margin: 0 0 8px; font-size: 1.4rem; }
-    .login-card p { margin: 0 0 24px; color: #94a3b8; }
-    .login-card label { display: block; margin-bottom: 8px; font-weight: 700; }
-    .login-card input { width: 100%; margin-bottom: 16px; }
-    .login-card button { width: 100%; justify-content: center; }
-    #loginError { min-height: 1.4em; margin: 0 0 12px; color: #f87171; }
-  </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
 </head>
-<body>
+<body class="admin-login-page">
+  <header class="login-topbar">
+    <a href="/" class="btn-topbar-action">
+      <i class="fa-solid fa-arrow-left"></i>
+      <span>Trang khách hàng</span>
+    </a>
+    <button type="button" class="btn-topbar-action" id="btnThemeToggle" aria-label="Chuyển giao diện sáng/tối">
+      <i class="fa-solid fa-moon"></i>
+    </button>
+  </header>
+
   <main class="login-card">
+    <div class="login-brand-badge" aria-hidden="true">
+      <i class="fa-solid fa-bolt-lightning"></i>
+    </div>
     <h1>DTH PORTAL ADMIN</h1>
-    <p>Hệ Thống Quản Trị Hợp Nhất 4-in-1</p>
-    <form id="adminLoginForm">
-      <label for="adminPassword">Mật khẩu quản trị</label>
-      <input class="admin-input" type="password" id="adminPassword" name="password" autocomplete="current-password" required autofocus>
-      <p id="loginError" role="alert" aria-live="polite"></p>
-      <button class="btn-admin-primary" type="submit" id="loginButton">
-        <i class="fa-solid fa-key"></i> Đăng Nhập
+    <p class="login-subtitle">Trung tâm vận hành &amp; đối soát tự động 24/7</p>
+
+    <form id="adminLoginForm" class="admin-form">
+      <div class="form-group">
+        <label for="adminPassword">Mật khẩu quản trị viên</label>
+        <div class="password-toggle-wrap">
+          <input class="admin-input" type="password" id="adminPassword" name="password" placeholder="Nhập mật khẩu quản trị..." autocomplete="current-password" required autofocus>
+          <button type="button" class="btn-toggle-pw" id="btnToggleLoginPw" aria-label="Hiện hoặc ẩn mật khẩu">
+            <i class="fa-regular fa-eye"></i>
+          </button>
+        </div>
+        <span id="capsWarning" class="caps-warning" aria-live="polite">
+          <i class="fa-solid fa-triangle-exclamation"></i> Đang bật phím Caps Lock
+        </span>
+      </div>
+
+      <p id="loginError" class="text-danger" style="min-height: 1.35em; font-size: 0.84rem; font-weight: 600;" role="alert" aria-live="polite"></p>
+
+      <button class="btn-admin-primary" type="submit" id="loginButton" style="width: 100%;">
+        <i class="fa-solid fa-right-to-bracket"></i>
+        <span>Đăng Nhập Hệ Thống</span>
       </button>
     </form>
   </main>
+
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
   <script>
-    document.getElementById("adminLoginForm").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const button = document.getElementById("loginButton");
-      const error = document.getElementById("loginError");
-      button.disabled = true;
-      error.textContent = "";
-      try {
-        const response = await fetch("/api/admin/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password: document.getElementById("adminPassword").value })
+    (function () {
+      const pwInput = document.getElementById("adminPassword");
+      const toggleBtn = document.getElementById("btnToggleLoginPw");
+      const capsWarning = document.getElementById("capsWarning");
+
+      if (toggleBtn && pwInput) {
+        toggleBtn.addEventListener("click", () => {
+          const isPw = pwInput.type === "password";
+          pwInput.type = isPw ? "text" : "password";
+          const icon = toggleBtn.querySelector("i");
+          if (icon) icon.className = isPw ? "fa-regular fa-eye-slash" : "fa-regular fa-eye";
+          pwInput.focus();
         });
-        const data = await response.json();
-        if (!response.ok || !data.success) throw new Error(data.msg || "Đăng nhập thất bại.");
-        window.location.replace("/admin");
-      } catch (err) {
-        error.textContent = err.message || "Không thể kết nối máy chủ.";
-      } finally {
-        button.disabled = false;
       }
-    });
+
+      const checkCaps = (e) => {
+        if (!capsWarning || typeof e.getModifierState !== "function") return;
+        capsWarning.classList.toggle("show", e.getModifierState("CapsLock"));
+      };
+      pwInput?.addEventListener("keydown", checkCaps);
+      pwInput?.addEventListener("keyup", checkCaps);
+
+      document.getElementById("adminLoginForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = document.getElementById("loginButton");
+        const error = document.getElementById("loginError");
+        const origHtml = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang xác thực...</span>';
+        error.textContent = "";
+        try {
+          const response = await fetch("/api/admin/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password: pwInput.value })
+          });
+          const data = await response.json();
+          if (!response.ok || !data.success) throw new Error(data.msg || "Đăng nhập thất bại.");
+          window.location.replace("/admin");
+        } catch (err) {
+          error.textContent = err.message || "Không thể kết nối máy chủ.";
+          button.disabled = false;
+          button.innerHTML = origHtml;
+          pwInput.focus();
+          pwInput.select();
+        }
+      });
+    })();
   </script>
 </body>
 </html>

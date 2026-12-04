@@ -302,6 +302,7 @@
                   <i class="fa-solid fa-magnifying-glass"></i> Kiểm Tra
                 </button>
               </div>
+              <small id="locketGiftTargetHint" class="hotlike-field-hint" style="display: none; font-weight: 600;">Đang chọn gửi quà tặng: bạn có thể bỏ trống tài khoản/link nhận — người nhận sẽ tự nhập khi mở quà.</small>
             </div>
 
             <!-- Profile Preview Box (Auto loaded) -->
@@ -349,8 +350,8 @@
             </div>
 
             <div class="dth-gift-option-card">
-              <label class="dth-gift-toggle" for="locketIsGift">
-                <input type="checkbox" id="locketIsGift" onchange="toggleGiftFields('locket')">
+              <label class="dth-gift-toggle" for="mxhIsGift">
+                <input type="checkbox" id="mxhIsGift" onchange="toggleGiftFields('mxh')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="20 12 20 22 4 22 4 12"></polyline>
                   <rect x="2" y="7" width="20" height="5" rx="1"></rect>
@@ -360,9 +361,9 @@
                 </svg>
                 <span>Gửi làm quà tặng ẩn danh</span>
               </label>
-              <div id="locketGiftFields" class="dth-gift-fields" style="display: none;">
-                <input type="text" id="locketSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng Locket">
-                <input type="text" id="locketWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng Locket">
+              <div id="mxhGiftFields" class="dth-gift-fields" style="display: none;">
+                <input type="text" id="mxhSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng MXH">
+                <input type="text" id="mxhWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng MXH">
               </div>
             </div>
 
@@ -557,6 +558,7 @@
                 <input type="url" id="mxhLinkInput" class="form-input" placeholder="Dán link video TikTok, bài viết FB, kênh YouTube..." aria-label="Đường dẫn liên kết mạng xã hội cần tăng tương tác" required>
                 <button type="button" class="btn-paste" id="btnPasteMXH" aria-label="Dán link bài viết hoặc video"><i class="fa-regular fa-paste"></i> Dán</button>
               </div>
+              <small id="mxhGiftTargetHint" class="hotlike-field-hint" style="display: none; font-weight: 600;">Đang chọn gửi quà tặng: bạn có thể bỏ trống tài khoản/link nhận — người nhận sẽ tự nhập khi mở quà.</small>
               <div id="mxhDetectedUidBadge" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--blue-primary); font-weight: 700; background: rgba(37, 99, 235, 0.08); padding: 5px 12px; border-radius: 8px;">
                 <i class="fa-solid fa-id-card"></i> Object ID/UID: <code id="mxhDetectedUidText" class="font-mono"></code>
               </div>
@@ -598,8 +600,8 @@
             </div>
 
             <div class="dth-gift-option-card">
-              <label class="dth-gift-toggle" for="locketIsGift">
-                <input type="checkbox" id="locketIsGift" onchange="toggleGiftFields('locket')">
+              <label class="dth-gift-toggle" for="mxhIsGift">
+                <input type="checkbox" id="mxhIsGift" onchange="toggleGiftFields('mxh')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="20 12 20 22 4 22 4 12"></polyline>
                   <rect x="2" y="7" width="20" height="5" rx="1"></rect>
@@ -609,9 +611,9 @@
                 </svg>
                 <span>Gửi làm quà tặng ẩn danh</span>
               </label>
-              <div id="locketGiftFields" class="dth-gift-fields" style="display: none;">
-                <input type="text" id="locketSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng Locket">
-                <input type="text" id="locketWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng Locket">
+              <div id="mxhGiftFields" class="dth-gift-fields" style="display: none;">
+                <input type="text" id="mxhSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng MXH">
+                <input type="text" id="mxhWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng MXH">
               </div>
             </div>
 

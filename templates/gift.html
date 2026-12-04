@@ -643,6 +643,9 @@
         } else if (serviceType === "hotlike" || serviceType === "chungsuc") {
           targetLabel.textContent = "UID Liên Quân nhận quà";
           targetInput.placeholder = "Nhập UID nhân vật Liên Quân của bạn";
+        } else if (serviceType === "mxh") {
+          targetLabel.textContent = "Link Bài Viết / Video / Trang Cá Nhân nhận quà";
+          targetInput.placeholder = "Dán link TikTok, Facebook, Instagram, YouTube...";
         } else {
           targetLabel.textContent = "UID / Username Locket / Link đích nhận quà";
           targetInput.placeholder = "Nhập UID, Username Locket hoặc Link đích...";
@@ -717,6 +720,16 @@
           showInlineAlert("Vui lòng nhập UID, Username Locket hoặc Link đích để nhận quà.");
           targetInput.focus();
           return;
+        }
+        const currentServiceType = String((currentGift && currentGift.service_type) || "").toLowerCase();
+        if (currentServiceType === "mxh") {
+          const hasProtocolOrHandle = /https?:\/\//i.test(target) || target.includes(".") || target.includes("@");
+          const hasWhitespace = /\s/.test(target);
+          if (target.length < 4 || !hasProtocolOrHandle || hasWhitespace) {
+            showInlineAlert("Vui lòng nhập link bài viết/video/trang cá nhân MXH hợp lệ (tối thiểu 4 ký tự, chứa http://, https://, '.' hoặc '@' và không chứa khoảng trắng).");
+            targetInput.focus();
+            return;
+          }
         }
         showInlineAlert("");
         btnClaim.disabled = true;

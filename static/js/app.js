@@ -994,6 +994,8 @@ async function handleCsSubmit() {
       saveRecentOrder(data.order);
       openPaymentModal({
         ...data.order,
+        gift_url: data.gift_url || data.order?.gift_url || "",
+        gift_token: data.gift_token || data.order?.gift_token || "",
         expires_at: data.expires_at ?? data.order?.expires_at_ms ?? data.order?.expires_at,
         server_time: data.server_time ?? data.order?.server_time,
         reused: Boolean(data.reused)
@@ -1760,11 +1762,14 @@ async function handleMxhSubmit() {
   const link = linkInput.value.trim();
   const qty = parseInt(qtyInput.value) || 0;
   const zalo = zaloInput.value.trim();
+  const isGift = Boolean(document.getElementById("mxhIsGift")?.checked);
+  const senderName = (document.getElementById("mxhSenderName")?.value || "").trim();
+  const wishMessage = (document.getElementById("mxhWishMessage")?.value || "").trim();
 
   const minQ = gMxhSelectedService.min || gMxhSelectedService.min_qty || 10;
   const maxQ = gMxhSelectedService.max || gMxhSelectedService.max_qty || 10000000;
 
-  if (!link) {
+  if (!isGift && !link) {
     showToast("Vui lòng nhập Link hoặc Tên người dùng!", "error");
     linkInput.focus();
     return;
@@ -1797,7 +1802,10 @@ async function handleMxhSubmit() {
     link: link,
     quantity: qty,
     zalo: zalo,
-    comments: commentsStr
+    comments: commentsStr,
+    is_gift: isGift,
+    sender_name: senderName,
+    wish_message: wishMessage
   };
 
   if (isSubmittingOrder) return;
@@ -1825,6 +1833,8 @@ async function handleMxhSubmit() {
       saveRecentOrder(data.order);
       openPaymentModal({
         ...data.order,
+        gift_url: data.gift_url || data.order?.gift_url || "",
+        gift_token: data.gift_token || data.order?.gift_token || "",
         expires_at: data.expires_at ?? data.order?.expires_at_ms ?? data.order?.expires_at,
         server_time: data.server_time ?? data.order?.server_time,
         reused: Boolean(data.reused)
@@ -3686,6 +3696,8 @@ async function submitPremiumOrder() {
       saveRecentOrder(data.order);
       openPaymentModal({
         ...data.order,
+        gift_url: data.gift_url || data.order?.gift_url || "",
+        gift_token: data.gift_token || data.order?.gift_token || "",
         expires_at: data.expires_at ?? data.order?.expires_at_ms ?? data.order?.expires_at,
         server_time: data.server_time ?? data.order?.server_time,
         reused: Boolean(data.reused)
@@ -4831,11 +4843,50 @@ const DTH_CART_STORAGE_KEY = "dth_cart_items";
 const DTH_CART_MAX_ITEMS = 10;
 
 function toggleGiftFields(scope) {
-  const isHotlike = scope === "hotlike" || scope === "chungsuc";
-  const checkbox = document.getElementById(isHotlike ? "hotlikeIsGift" : "locketIsGift");
-  const fields = document.getElementById(isHotlike ? "hotlikeGiftFields" : "locketGiftFields");
+  const scopeConfig = {
+    hotlike: {
+      checkboxId: "hotlikeIsGift",
+      fieldsId: "hotlikeGiftFields"
+    },
+    chungsuc: {
+      checkboxId: "hotlikeIsGift",
+      fieldsId: "hotlikeGiftFields"
+    },
+    locket: {
+      checkboxId: "locketIsGift",
+      fieldsId: "locketGiftFields",
+      hintId: "locketGiftTargetHint",
+      targetId: "locketUserInput"
+    },
+    mxh: {
+      checkboxId: "mxhIsGift",
+      fieldsId: "mxhGiftFields",
+      hintId: "mxhGiftTargetHint",
+      targetId: "mxhLinkInput"
+    }
+  };
+  const cfg = scopeConfig[scope] || scopeConfig.locket;
+  const checkbox = document.getElementById(cfg.checkboxId);
+  const isChecked = Boolean(checkbox && checkbox.checked);
+  const fields = document.getElementById(cfg.fieldsId);
   if (fields) {
-    fields.style.display = checkbox && checkbox.checked ? "flex" : "none";
+    fields.style.display = isChecked ? "flex" : "none";
+  }
+  if (cfg.hintId) {
+    const hint = document.getElementById(cfg.hintId);
+    if (hint) {
+      hint.style.display = isChecked ? "block" : "none";
+    }
+  }
+  if (cfg.targetId) {
+    const targetInput = document.getElementById(cfg.targetId);
+    if (targetInput) {
+      if (isChecked) {
+        targetInput.removeAttribute("required");
+      } else {
+        targetInput.setAttribute("required", "required");
+      }
+    }
   }
 }
 

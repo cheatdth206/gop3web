@@ -445,7 +445,7 @@ function switchTab(tabId) {
 
     ensureTabDataLoaded(tabKey);
     if (window.TrafficBeacon && typeof window.TrafficBeacon.track === "function") {
-      window.TrafficBeacon.track(tabKey);
+      window.TrafficBeacon.track(tabKey, true);
     }
 
     // 2. Quản lý Buttons (Cả Desktop Navbar lẫn Mobile Bottom Nav)
@@ -8018,13 +8018,16 @@ function transferToolUidToMxh() {
 }
 
 // ============================================================================
-// NO-COOKIE TRAFFIC ANALYTICS BEACON (localStorage dth_vid + 120s Throttle)
+// NO-COOKIE TRAFFIC ANALYTICS BEACON (Anti-Duplicate Lock + 180s Tab Throttle)
 // ============================================================================
 const TrafficBeacon = (() => {
   const VID_KEY = "dth_vid";
   const SID_KEY = "dth_sid";
-  const LAST_TS_KEY = "dth_visit_last_ts";
-  const THROTTLE_MS = 120000; // Giãn cách tối thiểu 120 giây, không setInterval ngầm
+  const LAST_TS_KEY = "dth_last_visit_ts";
+  const LAST_TAB_KEY = "dth_last_visit_tab";
+  const THROTTLE_MS = 180000; // Tối thiểu 180 giây (3 phút) và chỉ gửi lại khi đổi sang tab khác
+  let gVisitInFlight = false;
+  let gPageLoadVisitSent = false;
 
   function genUuid() {
     try {
@@ -8076,6 +8079,7 @@ const TrafficBeacon = (() => {
       if (navigator && typeof navigator.sendBeacon === "function") {
         const blob = new Blob([body], { type: "application/json" });
         if (navigator.sendBeacon("/api/public/visit", blob)) {
+          gVisitInFlight = false;
           return true;
         }
       }
@@ -8087,17 +8091,24 @@ const TrafficBeacon = (() => {
         body,
         keepalive: true,
         credentials: "same-origin",
-      }).catch(() => {});
+      })
+        .catch(() => {})
+        .finally(() => {
+          gVisitInFlight = false;
+        });
       return true;
     } catch (_) {
+      gVisitInFlight = false;
       return false;
     }
   }
 
-  function track(explicitTab) {
-    if (document.hidden) return false;
+  function track(explicitTab, isTabSwitch = false) {
+    if (document.hidden || gVisitInFlight) return false;
     const now = Date.now();
+    const currentTab = String(explicitTab || getActiveTabKey() || "hotlike").toLowerCase();
     let isNewSession = false;
+
     try {
       let sid = sessionStorage.getItem(SID_KEY);
       if (!sid) {
@@ -8106,16 +8117,39 @@ const TrafficBeacon = (() => {
         isNewSession = true;
       }
       const lastTs = Number(sessionStorage.getItem(LAST_TS_KEY) || 0);
-      if (!isNewSession && lastTs > 0 && now - lastTs < THROTTLE_MS) {
-        return false;
+      const lastTab = String(sessionStorage.getItem(LAST_TAB_KEY) || "").toLowerCase();
+
+      if (isTabSwitch) {
+        // Chỉ gửi lại khi khách CHỦ ĐỘNG đổi sang tab khác VÀ đã qua tối thiểu 180s (3 phút)
+        if (!gPageLoadVisitSent && lastTs === 0) {
+          // Trường hợp switchTab() chạy ngay lúc khởi tạo trước DOMContentLoaded: dùng chính nó làm beacon duy nhất của page load
+        } else if (currentTab === lastTab || (lastTs > 0 && now - lastTs < THROTTLE_MS)) {
+          return false;
+        }
+      } else {
+        // Trong 1 lần tải trang, chỉ gửi tối đa 1 beacon duy nhất
+        if (gPageLoadVisitSent) return false;
+        if (!isNewSession && lastTs > 0 && now - lastTs < THROTTLE_MS) {
+          gPageLoadVisitSent = true;
+          return false;
+        }
       }
+
+      // Khóa đồng bộ & ghi sessionStorage TRƯỚC KHI gọi sendBeacon / fetch để chống bắn đúp
+      gVisitInFlight = true;
+      gPageLoadVisitSent = true;
       sessionStorage.setItem(LAST_TS_KEY, String(now));
-    } catch (_) {}
+      sessionStorage.setItem(LAST_TAB_KEY, currentTab);
+    } catch (_) {
+      if (gPageLoadVisitSent && !isTabSwitch) return false;
+      gVisitInFlight = true;
+      gPageLoadVisitSent = true;
+    }
 
     const payload = {
       vid: getOrCreateVid(),
       is_new_session: isNewSession,
-      tab: String(explicitTab || getActiveTabKey() || "hotlike").toLowerCase(),
+      tab: currentTab,
       ref: String(document.referrer || "").slice(0, 500),
       qs: String(window.location.search || "").slice(0, 500),
       device: detectDevice(),

@@ -249,12 +249,15 @@ def test_client_beacon_no_cookie_and_css_balance():
     dash_js = (ROOT_DIR / "static" / "js" / "admin" / "dashboard.js").read_text(encoding="utf-8")
     admin_css = (ROOT_DIR / "static" / "css" / "admin.css").read_text(encoding="utf-8")
 
-    # Client beacon requirements: dth_vid, dth_sid, 120s throttle, sendBeacon + keepalive, no setInterval
+    # Client beacon requirements: dth_vid, dth_sid, 180s throttle, anti-duplicate lock, sendBeacon + keepalive, no setInterval
     beacon_idx = app_js.index("const TrafficBeacon")
     beacon_src = app_js[beacon_idx:]
     assert '"dth_vid"' in beacon_src
     assert '"dth_sid"' in beacon_src
-    assert "120000" in beacon_src
+    assert '"dth_last_visit_ts"' in beacon_src
+    assert '"dth_last_visit_tab"' in beacon_src
+    assert "gVisitInFlight" in beacon_src
+    assert "180000" in beacon_src
     assert 'sendBeacon("/api/public/visit"' in beacon_src
     assert "keepalive: true" in beacon_src
     assert "document.cookie" not in beacon_src

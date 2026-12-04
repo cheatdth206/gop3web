@@ -1145,14 +1145,18 @@ def admin_margin_guard_config():
     cur_mg = cfg.get("margin_guard") if isinstance(cfg.get("margin_guard"), dict) else {}
 
     if request.method == "GET":
+        # Đọc thuần cấu hình từ DB/cache (< 50ms), tuyệt đối không gọi autonhanh.com khi GET.
+        # Kết nối sang AutoNhanh chỉ chạy khi Admin bấm POST /api/admin/margin-guard/run.
         mg = _build_margin_guard_payload(cfg)
-        return jsonify({
+        res_mg = jsonify({
             "ok": True,
             "success": True,
             "margin_guard": mg,
             "config": mg,
             **mg,
         })
+        res_mg.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res_mg
 
     data = request.get_json(silent=True) or {}
     src = data.get("margin_guard") if isinstance(data.get("margin_guard"), dict) else data
@@ -3768,13 +3772,20 @@ def admin_bootstrap():
     cfg_copy["services_enabled"] = services_enabled
     cfg_copy["market_enabled"] = services_enabled.get("premium", True)
 
+    live_mode = str(request.args.get("live") or "").strip().lower() in ("1", "true", "yes")
     try:
         import app as app_module
         load_prem = getattr(app_module, "_load_premium_services_from_db", None)
         if callable(load_prem):
             cfg_copy["premium_services"] = load_prem(cfg_copy.get("premium_services", {}))
         hotlike_fn = getattr(app_module, "_get_public_hotlike_service_status", None)
-        hotlike_status = hotlike_fn() if callable(hotlike_fn) else {}
+        if callable(hotlike_fn):
+            try:
+                hotlike_status = hotlike_fn(force_refresh=live_mode, allow_remote=live_mode)
+            except TypeError:
+                hotlike_status = hotlike_fn()
+        else:
+            hotlike_status = {}
     except Exception:
         hotlike_status = {}
     cfg_copy["hotlike_service_status"] = hotlike_status

@@ -89,12 +89,16 @@
   let gToastSeq = 0;
   let gLastCheckedIndex = -1;
   let gAutoRefreshTimer = null;
+  let gLastHumanActivityAt = Date.now();
+  let gHumanActivityBound = false;
   let gCmdSelectedIndex = 0;
   let gLastPendingCount = null;
   let gSidebarCountsPromise = null;
   let gSidebarCountsData = null;
   let gSidebarCountsLastTs = 0;
   const SIDEBAR_COUNTS_THROTTLE_MS = 4000;
+  const AUTO_REFRESH_IDLE_LIMIT_MS = 5 * 60 * 1000; // Tự ngắt Auto sau 5 phút không thao tác
+  const NON_REALTIME_ADMIN_PAGES = new Set(["settings", "vouchers", "customers"]);
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -1229,15 +1233,47 @@
     if (sel) setActivePill(sel.value);
   }
 
-  // ---------- Auto-Refresh 60s ----------
+  // ---------- Auto-Refresh (Default OFF + 5-min Human Idle Auto-Shutoff) ----------
+  function bindHumanActivityTracker() {
+    if (gHumanActivityBound) return;
+    gHumanActivityBound = true;
+    const markActive = () => {
+      gLastHumanActivityAt = Date.now();
+    };
+    ["pointerdown", "keydown", "scroll", "touchstart"].forEach((evt) => {
+      window.addEventListener(evt, markActive, { passive: true });
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && gAutoRefreshTimer) {
+        clearInterval(gAutoRefreshTimer);
+        gAutoRefreshTimer = null;
+        try {
+          localStorage.setItem(AUTO_REFRESH_KEY, "0");
+        } catch (_) {}
+        syncAutoRefreshUI(false);
+        showToast(
+          "Đã tự động tạm dừng làm mới tự động do không có thao tác để tiết kiệm tài nguyên Vercel",
+          "info"
+        );
+      } else if (!document.hidden) {
+        gLastHumanActivityAt = Date.now();
+      }
+    });
+  }
+
   function syncAutoRefreshUI(enabled) {
     const btn = document.getElementById("btnAutoRefreshToggle");
     const label = document.getElementById("autoRefreshLabel");
+    const isNonRealtime = NON_REALTIME_ADMIN_PAGES.has(getActiveAdminPage());
     if (btn) {
-      btn.classList.toggle("is-active", enabled);
-      btn.title = "Bật/Tắt tự động làm mới mỗi 60 giây";
+      btn.classList.toggle("is-active", Boolean(enabled) && !isNonRealtime);
+      btn.title = isNonRealtime
+        ? "Trang cấu hình/quản trị tắt tự động làm mới định kỳ để tiết kiệm CPU Vercel"
+        : "Bật/Tắt tự động làm mới định kỳ (tự ngắt sau 5 phút không thao tác)";
     }
-    if (label) label.textContent = enabled ? "Auto 60s: BẬT" : "Auto 60s";
+    if (label) {
+      label.textContent = Boolean(enabled) && !isNonRealtime ? "Auto: BẬT" : "Auto: TẮT";
+    }
   }
 
   function setAutoRefresh(enabled, notify = false) {
@@ -1245,14 +1281,51 @@
       clearInterval(gAutoRefreshTimer);
       gAutoRefreshTimer = null;
     }
-    try {
-      localStorage.setItem(AUTO_REFRESH_KEY, enabled ? "1" : "0");
-    } catch (_) {}
-    syncAutoRefreshUI(enabled);
 
-    if (enabled) {
+    const activePage = getActiveAdminPage();
+    if (enabled && NON_REALTIME_ADMIN_PAGES.has(activePage)) {
+      try {
+        localStorage.setItem(AUTO_REFRESH_KEY, "0");
+      } catch (_) {}
+      syncAutoRefreshUI(false);
+      if (notify) {
+        showToast(
+          "Trang cấu hình/quản trị không tự động làm mới định kỳ để tiết kiệm tài nguyên Vercel.",
+          "info"
+        );
+      }
+      return;
+    }
+
+    const nextState = Boolean(enabled);
+    try {
+      localStorage.setItem(AUTO_REFRESH_KEY, nextState ? "1" : "0");
+    } catch (_) {}
+    syncAutoRefreshUI(nextState);
+
+    if (nextState) {
+      bindHumanActivityTracker();
+      gLastHumanActivityAt = Date.now();
       gAutoRefreshTimer = setInterval(() => {
-        if (document.hidden || selectedOrders.size > 0) return;
+        if (NON_REALTIME_ADMIN_PAGES.has(getActiveAdminPage())) {
+          setAutoRefresh(false, false);
+          return;
+        }
+        const idleMs = Date.now() - gLastHumanActivityAt;
+        if (document.hidden || idleMs > AUTO_REFRESH_IDLE_LIMIT_MS) {
+          clearInterval(gAutoRefreshTimer);
+          gAutoRefreshTimer = null;
+          try {
+            localStorage.setItem(AUTO_REFRESH_KEY, "0");
+          } catch (_) {}
+          syncAutoRefreshUI(false);
+          showToast(
+            "Đã tự động tạm dừng làm mới tự động do không có thao tác để tiết kiệm tài nguyên Vercel",
+            "info"
+          );
+          return;
+        }
+        if (selectedOrders.size > 0) return;
         refreshSidebarCounts();
         if (typeof gReloadHandler === "function") {
           gReloadHandler();
@@ -1261,9 +1334,9 @@
     }
     if (notify) {
       showToast(
-        enabled
-          ? "Đã bật tự động làm mới dữ liệu mỗi 60 giây (tạm dừng khi bạn đang tích chọn đơn)."
-          : "Đã tắt tự động làm mới 60 giây.",
+        nextState
+          ? "Đã bật làm mới tự động (tự động ngắt sau 5 phút không thao tác hoặc khi ẩn tab)."
+          : "Đã tắt làm mới tự động.",
         "info"
       );
     }
@@ -1577,11 +1650,9 @@
     const btnAuto = document.getElementById("btnAutoRefreshToggle");
     if (btnAuto && btnAuto.dataset.bound !== "1") {
       btnAuto.dataset.bound = "1";
-      let savedAuto = false;
-      try {
-        savedAuto = localStorage.getItem(AUTO_REFRESH_KEY) === "1";
-      } catch (_) {}
-      setAutoRefresh(savedAuto, false);
+      // Mặc định luôn TẮT Auto mỗi khi tải lại trang / mở phiên mới (không tự khôi phục từ localStorage)
+      bindHumanActivityTracker();
+      setAutoRefresh(false, false);
       btnAuto.addEventListener("click", () => {
         const isCurrentlyOn = Boolean(gAutoRefreshTimer);
         setAutoRefresh(!isCurrentlyOn, true);

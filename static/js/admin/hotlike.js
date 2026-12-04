@@ -796,7 +796,8 @@
       loadOrders();
     });
     C.registerOrdersReloader(loadOrders);
-    C.registerReloadHandler(() => Promise.all([loadOrders(), loadConfig(), loadMarginGuard()]));
+    // Chỉ reload danh sách đơn khi Auto-refresh được bật (không lặp gọi config/margin-guard)
+    C.registerReloadHandler(() => loadOrders());
     Promise.all([loadOrders(), loadConfig(), loadMarginGuard()]);
   }
 

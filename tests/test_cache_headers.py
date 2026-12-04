@@ -115,16 +115,23 @@ def test_vercel_edge_caching_headers():
     assert header_sources.index("/api/(.*)") < header_sources.index(public_source)
     assert header_sources.index(public_source) < header_sources.index("/api/admin/(.*)")
 
-    # Rewrites: /static/videos/* protected by Lambda, other /static/* excluded from catch-all
+    # Functions bundle optimization: static/** & *.mp4 excluded from Python Function, templates/ preserved
+    excl = str(vercel_config["functions"]["api/index.py"].get("excludeFiles") or "")
+    assert "static/**" in excl
+    assert "**/*.mp4" in excl
+    assert "tests/**" in excl
+    assert "templates/**" not in excl
+
+    # Rewrites: ALL /static/* (including videos) offloaded directly to Edge CDN (0ms Python CPU)
     rewrites = vercel_config["rewrites"]
-    assert any(r["source"] == "/static/videos/(.*)" and r["destination"] == "/api/index.py" for r in rewrites)
+    assert not any(r["source"] == "/static/videos/(.*)" and r["destination"] == "/api/index.py" for r in rewrites)
 
     catch_all = rewrites[-1]
     assert catch_all["destination"] == "/api/index.py"
     catch_all_pattern = re.compile(rf"^{catch_all['source']}$")
     assert catch_all_pattern.match("/") is not None
     assert catch_all_pattern.match("/api/packages") is not None
-    assert catch_all_pattern.match("/static/videos/sample.mp4") is not None
+    assert catch_all_pattern.match("/static/videos/sample.mp4") is None
     assert catch_all_pattern.match("/static/css/style.css") is None
     assert catch_all_pattern.match("/static/js/app.js") is None
     assert catch_all_pattern.match("/favicon.ico") is None

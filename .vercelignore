@@ -14,10 +14,14 @@ __pycache__/
 .github/
 .claude/
 .agents/
+.cursor/
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db
 AGENTS.md
 GEMINI.md
+scripts/
 
 # Dependencies & dev requirements
 node_modules/
@@ -62,6 +66,11 @@ deleted_orders.json
 # Windows batch files & local tools
 *.bat
 
-# Sensitive local config & data
+# Sensitive local config & data / local drafts
 config.json
+config.example.json
 data/activation_logs.json
+marketing_fb_*.jpg
+marketing_fb_*.png
+*.zip
+*.mov

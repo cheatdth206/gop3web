@@ -1393,7 +1393,8 @@
       if (e.target === previewModal) C.closeModal(previewModal);
     });
 
-    C.registerReloadHandler(reloadAll);
+    // Trang cấu hình chỉ tải 1 lần khi mở trang hoặc khi Admin chủ động bấm làm mới
+    // (không chạy auto-polling qua đêm và không ghi đè form khi Admin đang gõ).
     reloadAll();
   }
 

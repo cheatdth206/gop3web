@@ -10,7 +10,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 VN_TZ = timezone(timedelta(hours=7))
 import requests
-from flask import Blueprint, request, jsonify, make_response, send_file, current_app, render_template
+from flask import Blueprint, request, jsonify, make_response, send_file, current_app, render_template, redirect
 from config_manager import config_manager
 import models
 from utils import (
@@ -1653,6 +1653,10 @@ def download_hmac_signed_config():
     if os.path.exists(template_path):
         with open(template_path, "r", encoding="utf-8") as f:
             content = f.read()
+    elif os.environ.get("VERCEL") == "1":
+        resp_red = redirect("/static/LocketGold_DNS.mobileconfig", code=302)
+        resp_red.headers["Cache-Control"] = "private, no-store"
+        return resp_red
     else:
         content = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict></dict></plist>"
 
@@ -1696,6 +1700,8 @@ def download_vip_sgmodule():
         static_module = os.path.join(base_dir, "static", "dth.sgmodule")
         if os.path.exists(static_module):
             return send_file(static_module, mimetype="text/plain", as_attachment=False)
+        if os.environ.get("VERCEL") == "1":
+            return redirect("/static/dth.sgmodule", code=302)
         return "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule", 200, {"Content-Type": "text/plain"}
     finally:
         db.close()
@@ -1751,15 +1757,20 @@ def stream_vip_guide_video():
         else:
             return jsonify({"error": "Loại video không hợp lệ (shadowrocket hoặc module)."}), 400
 
+        cdn_video_url = f"/static/videos/{target_filename}"
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         video_path = os.path.join(base_dir, "static", "videos", target_filename)
 
-        if not os.path.exists(video_path):
+        # On Vercel Serverless (static/** & **/*.mp4 excluded from Python Function bundle),
+        # redirect authorized VIP customers directly to Edge CDN (0ms Python streaming CPU).
+        if os.environ.get("VERCEL") == "1" or not os.path.exists(video_path):
             alt_path = os.path.join(base_dir, "static", target_filename)
-            if os.path.exists(alt_path):
+            if os.environ.get("VERCEL") != "1" and os.path.exists(alt_path):
                 video_path = alt_path
             else:
-                return jsonify({"error": "Video hiện đang được cập nhật, vui lòng thử lại sau ít phút!"}), 404
+                resp = redirect(cdn_video_url, code=302)
+                resp.headers["Cache-Control"] = "private, max-age=3600"
+                return resp
 
         resp = make_response(send_file(video_path, mimetype="video/mp4", conditional=True, as_attachment=False))
         resp.headers["Accept-Ranges"] = "bytes"
@@ -1813,6 +1824,10 @@ def download_dns_config():
     if os.path.exists(template_path):
         with open(template_path, "r", encoding="utf-8") as f:
             content = f.read()
+    elif os.environ.get("VERCEL") == "1":
+        resp_red = redirect("/static/LocketGold_DNS.mobileconfig", code=302)
+        resp_red.headers["Cache-Control"] = "private, no-store"
+        return resp_red
     else:
         content = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict></dict></plist>"
 

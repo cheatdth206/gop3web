@@ -803,10 +803,11 @@ def load_config():
 
 _config_db_engine = None
 _config_db_url = None
+_config_table_ensured = False
 
 
 def _get_config_db_engine():
-    global _config_db_engine, _config_db_url
+    global _config_db_engine, _config_db_url, _config_table_ensured
     raw_url = (os.environ.get("DATABASE_URL") or "").strip()
     if not raw_url:
         return None
@@ -834,22 +835,34 @@ def _get_config_db_engine():
                 _config_db_engine.dispose()
             except Exception:
                 pass
-        _config_db_engine = create_engine(db_url, poolclass=NullPool, connect_args=connect_args)
+        _config_db_engine = create_engine(
+            db_url,
+            poolclass=NullPool,
+            pool_pre_ping=True,
+            connect_args=connect_args,
+        )
         _config_db_url = raw_url
+        _config_table_ensured = False
     return _config_db_engine
 
 
 def _load_config_from_postgres():
+    global _config_table_ensured
     from sqlalchemy import text
     engine = _get_config_db_engine()
     if engine is None:
         return None
     with engine.begin() as connection:
-        connection.execute(text(
-            "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-            "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-            "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
-        ))
+        if not _config_table_ensured:
+            try:
+                connection.execute(text(
+                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                    "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+                ))
+            except Exception:
+                pass
+            _config_table_ensured = True
         row = connection.execute(
             text("SELECT config_json FROM dth_portal_config WHERE config_key = :key"),
             {"key": "site"}
@@ -3277,7 +3290,10 @@ def public_recent_history():
 def get_chungsuc_packages():
     cfg = load_config()
     pkgs = cfg.get("chungsuc_packages", {})
-    hotlike_service_status = _get_public_hotlike_service_status()
+    try:
+        hotlike_service_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
+    except TypeError:
+        hotlike_service_status = _get_public_hotlike_service_status()
     hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
     return jsonify({
         "success": True,
@@ -4450,6 +4466,8 @@ def serve_mobileconfig(user_target=None):
         resp = make_response(send_file(path, mimetype="application/x-apple-aspen-config"))
         resp.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
         return resp
+    if os.environ.get("VERCEL") == "1":
+        return redirect("/static/LocketGold_DNS.mobileconfig", code=302)
     return "Profile not found", 404
 
 @app.route("/dth.sgmodule")
@@ -6453,7 +6471,11 @@ def admin_get_config():
     cfg_copy["services_enabled"] = services_enabled
     cfg_copy["market_enabled"] = services_enabled.get("premium", True)
     cfg_copy["premium_services"] = _load_premium_services_from_db(cfg_copy.get("premium_services", {}))
-    hotlike_status = _get_public_hotlike_service_status()
+    live_mode = str(request.args.get("live") or "").strip().lower() in ("1", "true", "yes")
+    try:
+        hotlike_status = _get_public_hotlike_service_status(force_refresh=live_mode, allow_remote=live_mode)
+    except TypeError:
+        hotlike_status = _get_public_hotlike_service_status()
     cfg_copy["hotlike_service_status"] = hotlike_status
     # Mask passwords & tokens slightly for safety
     return jsonify({

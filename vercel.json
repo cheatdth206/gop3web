@@ -2,7 +2,8 @@
   "version": 2,
   "functions": {
     "api/index.py": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "excludeFiles": "{static/**,**/*.mp4,**/*.mov,**/*.zip,**/*.sqlite*,**/*.db,tests/**,docs/**,scripts/**,backups/**,**/__pycache__/**,.git/**}"
     }
   },
   "headers": [
@@ -75,10 +76,6 @@
       "destination": "/static/Locket_15s.sgmodule"
     },
     {
-      "source": "/static/videos/(.*)",
-      "destination": "/api/index.py"
-    },
-    {
       "source": "/static/(.*)",
       "destination": "/static/$1"
     },
@@ -87,7 +84,7 @@
       "destination": "/static/$1"
     },
     {
-      "source": "/((?!static/(?!videos/)|favicon\\.ico|favicon\\.png|apple-touch-icon\\.png|manifest\\.json|robots\\.txt).*)",
+      "source": "/((?!static/|favicon\\.ico|favicon\\.png|apple-touch-icon\\.png|manifest\\.json|robots\\.txt).*)",
       "destination": "/api/index.py"
     }
   ],

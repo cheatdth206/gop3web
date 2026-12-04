@@ -1107,6 +1107,7 @@ def test_profit_summary_and_mother_balance_alert_cooldown(monkeypatch):
 
 
 def test_telegram_customer_deeplink_and_progress_notifications(monkeypatch):
+    import secrets
     import models
     import services.partners as partners
     import services.telegram_bot as tg_bot
@@ -1145,9 +1146,9 @@ def test_telegram_customer_deeplink_and_progress_notifications(monkeypatch):
         monkeypatch.setattr(
             app_module,
             "load_config",
-            lambda: {"telegram": {"bot_token": "config-token-must-not-be-used", "chat_id": "999999"}},
+            lambda: {"telegram": {"bot_token": secrets.token_urlsafe(24), "chat_id": "999999"}},
         )
-        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-bot-token")
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
 
         # Customers can link their chat without webhook secrets.
         wh = app.test_client().post(

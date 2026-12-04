@@ -2812,7 +2812,7 @@ def inject_asset_version():
         except OSError:
             pass
     from services.telegram_bot import get_telegram_bot_username
-    bot_username = get_telegram_bot_username()
+    bot_username = get_telegram_bot_username() or "dthlixi_bot"
     return {"asset_version": h.hexdigest()[:12], "telegram_bot_username": bot_username}
 
 
@@ -4882,15 +4882,26 @@ def telegram_webhook():
     if not text:
         return jsonify({"ok": True})
 
-    # Khách hàng có thể bấm /start order_<MÃ_ĐƠN> để liên kết nhận thông báo tiến độ
-    if text.lower().startswith("/start order_"):
-        from services.telegram_bot import handle_telegram_start
+    is_admin_sender = bool(admin_user_id and from_id == admin_user_id)
+    is_start_command = bool(re.match(r"^/start(?:@\w+)?(?:\s|$)", text, re.IGNORECASE))
+    from services.telegram_bot import extract_telegram_order_code, handle_telegram_start
+    has_order_code = bool(extract_telegram_order_code(text))
+
+    if has_order_code and (is_start_command or not text.startswith("/")):
         reply = handle_telegram_start(None, chat_id, text)
         send_telegram_msg(reply, chat_id=chat_id)
         return jsonify({"ok": True})
 
-    if not admin_user_id or from_id != admin_user_id:
-        send_telegram_msg("⚠️ Bạn không có quyền truy cập hệ thống DTH Admin Bot.", chat_id=chat_id)
+    if is_start_command and not is_admin_sender:
+        send_telegram_msg(handle_telegram_start(None, chat_id, text), chat_id=chat_id)
+        return jsonify({"ok": True})
+
+    if not is_admin_sender:
+        send_telegram_msg(
+            "Chào bạn! Hãy gửi trực tiếp mã đơn hàng (VD: HL..., LK..., CS...) "
+            "vào đây để bot tự động theo dõi và báo tiến độ cho bạn.",
+            chat_id=chat_id,
+        )
         return jsonify({"ok": True})
 
     parts = text.split()

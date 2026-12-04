@@ -4090,7 +4090,7 @@ function openBankingApp(appName) {
 }
 
 function renderOrderNotifyActions(orderCode, botUsername) {
-  const bot = String(botUsername || window.gTelegramBotUsername || "").replace(/^@/, "");
+  const bot = String(botUsername || window.gTelegramBotUsername || "dthlixi_bot").replace(/^@/, "");
   const telegramLink = bot
     ? `<a href="https://t.me/${bot}?start=order_${encodeURIComponent(orderCode)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="padding:7px 12px;border-radius:8px;font-size:0.8rem;font-weight:700;text-decoration:none;border:1px solid var(--border-subtle);background:var(--bg-surface,#f8fafc);color:var(--text-main);display:inline-flex;align-items:center;gap:6px;"><i class="fa-brands fa-telegram text-blue"></i> Nhận báo tiến độ qua Telegram</a>`
     : "";

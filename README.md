@@ -77,7 +77,7 @@ gop3web/
 - **Hạng VIP tích lũy** (`/api/vip/check`): Tự động cộng dồn chi tiêu theo số điện thoại để mở khóa ưu đãi theo cấp bậc.
 - **Margin Guard** (`/api/admin/margin-guard`): Tự động kiểm tra và bảo vệ biên lợi nhuận khi giá vốn từ đối tác thay đổi.
 - **Quản lý Mã hoàn tiền** (`/api/admin/refund-vouchers`): Tạo mã hoàn tiền, áp dụng giảm trừ đơn mới và thu hồi khi cần.
-- **Telegram Bot 2 chiều** (`/api/telegram/webhook`): Khách hàng liên kết nhận tiến độ qua `/start order_<MÃ_ĐƠN>`; Admin duyệt, hủy, đồng bộ đơn từ xa bằng `/duyet`, `/huy`, `/orders`, `/check`.
+- **Telegram Bot 2 chiều** (`/api/telegram/webhook`): Khách hàng liên kết nhận tiến độ qua `/start order_<MÃ_ĐƠN>`, gửi mã đơn trực tiếp hoặc dán link tra cứu; Admin duyệt, hủy, đồng bộ đơn từ xa bằng `/duyet`, `/huy`, `/orders`, `/check`.
 - **Daily Digest 23:59 VN & Cron 5p GitHub Actions**:
   - `vercel.json` cấu hình Vercel Cron (`59 16 * * *` UTC = 23:59 giờ Việt Nam) gọi `/api/cron/daily-digest` gửi báo cáo tổng kết cuối ngày qua Telegram.
   - `.github/workflows/expire_qr_orders.yml` chạy mỗi 5 phút (`*/5 * * * *`) gọi `POST /api/cron/expire-orders` để chuyển trạng thái đơn QR hết hạn.

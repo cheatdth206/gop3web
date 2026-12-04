@@ -1,6 +1,9 @@
 import os
 import hmac
+import html
 import json
+import logging
+import re
 import threading
 import time
 import requests
@@ -9,6 +12,23 @@ from utils import format_currency_vnd
 
 _bot_username_cache = {"token": "", "username": "", "expires_at": 0.0}
 _bot_username_lock = threading.Lock()
+_logger = logging.getLogger(__name__)
+_ORDER_CODE = r"(?:CART|MXH|HL|LK|CS|TT|PR)[A-Z0-9-]{4,20}"
+_ANY_ORDER_CODE = r"[A-Z0-9-]{4,32}"
+_START_ORDER_RE = re.compile(rf"(?:^|\s)/start(?:@\w+)?\s+order_({_ANY_ORDER_CODE})\b", re.IGNORECASE)
+_TRACK_LINK_RE = re.compile(rf"/track/({_ANY_ORDER_CODE})(?=$|[/?#\s])", re.IGNORECASE)
+_DIRECT_ORDER_RE = re.compile(rf"#?\b({_ORDER_CODE})\b", re.IGNORECASE)
+_TELEGRAM_TRACKING_HELP = (
+    "Chào bạn! Hãy gửi trực tiếp mã đơn hàng "
+    "(VD: HL..., LK..., CS...) vào đây để bot tự động theo dõi và báo tiến độ cho bạn."
+)
+_SERVICE_LABELS = {
+    "hotlike": "Tăng Hot",
+    "locket": "Locket Gold",
+    "chungsuc": "Chung Sức Liên Quân",
+    "mxh": "Dịch vụ MXH",
+    "premium": "Chợ Premium",
+}
 
 
 def get_telegram_config():
@@ -157,32 +177,54 @@ def notify_popup_updated(title, content, enabled):
     send_telegram_msg(msg)
 
 
+def extract_telegram_order_code(text: str) -> str:
+    """Extract a supported order code from a bot deep link, tracking URL, or plain message."""
+    raw_text = str(text or "").strip()
+    for pattern in (_START_ORDER_RE, _TRACK_LINK_RE, _DIRECT_ORDER_RE):
+        match = pattern.search(raw_text)
+        if match:
+            return match.group(1).lstrip("#").upper()
+    return ""
+
+
 def handle_telegram_start(conn=None, chat_id: str = "", text: str = "") -> str:
-    """Link customer Telegram chat_id to an order via /start order_<ORDER_CODE>."""
-    parts = (text or "").strip().split()
-    if len(parts) >= 2 and parts[1].startswith("order_"):
-        order_code = parts[1][len("order_"):].strip().upper()
-        if order_code:
-            import models
-            own_session = conn is None
-            db = models.SessionLocal() if own_session else conn
-            try:
-                order = db.query(models.Order).filter_by(order_id=order_code).first()
-                if order:
-                    order.telegram_chat_id = str(chat_id).strip()
-                    db.commit()
-                    return (
-                        f"✅ Đã bật thông báo tự động cho đơn <b>#{order_code}</b>.\n"
-                        f"Bot sẽ báo ngay khi đơn hoàn thành, gặp lỗi hoặc tạm dừng do UID online."
-                    )
-                return f"⚠️ Không tìm thấy đơn hàng #{order_code} để liên kết thông báo."
-            except Exception as exc:
-                db.rollback()
-                return f"⚠️ Không thể liên kết đơn #{order_code}: {exc}"
-            finally:
-                if own_session:
-                    db.close()
-    return "Xin chào! Bấm nút 'Nhận báo tiến độ qua Telegram' tại trang tra cứu đơn để theo dõi tiến độ tự động."
+    """Register Telegram tracking from a deep link or a directly sent order code."""
+    order_code = extract_telegram_order_code(text)
+    if not order_code:
+        return _TELEGRAM_TRACKING_HELP
+
+    import models
+    try:
+        tracked_orders = models.link_telegram_chat_to_order(order_code, chat_id, conn=conn)
+    except Exception:
+        _logger.exception("Could not link Telegram chat to order %s", order_code)
+        return f"Không thể bật theo dõi mã đơn {order_code} lúc này. Vui lòng thử lại sau."
+
+    if not tracked_orders:
+        return (
+            f"Không tìm thấy mã đơn {order_code}. Vui lòng kiểm tra lại mã đơn "
+            "(VD: HL..., LK..., CS...) và gửi lại."
+        )
+
+    confirmations = []
+    for order in tracked_orders:
+        order_id = html.escape(str(order["order_id"]))
+        service_name = _SERVICE_LABELS.get(order["service_type"], "Dịch vụ")
+        status = html.escape(str(order["status"] or "Không xác định"))
+        detail = (
+            f"• <b>#{order_id}</b> — {service_name} — Trạng thái: {status}"
+        )
+        quantity = order["quantity"]
+        if quantity > 0:
+            delivered = order["delivered"]
+            detail += f" — Tiến độ: {delivered:,}/{quantity:,}".replace(",", ".")
+        confirmations.append(detail)
+
+    return (
+        "✅ Đã liên kết theo dõi:\n"
+        + "\n".join(confirmations)
+        + "\nBot đã bật theo dõi tự động. Mọi thay đổi trạng thái sẽ được báo ngay tại đây."
+    )
 
 
 def notify_customer_order_event(conn, order_code: str, event_type: str, message: str = None) -> bool:

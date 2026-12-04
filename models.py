@@ -433,6 +433,53 @@ else:
 
 SessionLocal = scoped_session(sessionmaker(autocommit=False, autoflush=False, bind=engine))
 
+
+def link_telegram_chat_to_order(order_code, chat_id, conn=None):
+    """Attach a Telegram chat to one order or every child in a cart batch."""
+    code = str(order_code or "").strip().upper()
+    telegram_chat_id = str(chat_id or "").strip()
+    if not code or not telegram_chat_id:
+        return []
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        if code.startswith("CART"):
+            orders = (
+                db.query(Order)
+                .filter(Order.batch_code == code)
+                .order_by(Order.created_at.asc(), Order.order_id.asc())
+                .all()
+            )
+        else:
+            order = db.query(Order).filter(Order.order_id == code).first()
+            orders = [order] if order else []
+
+        if not orders:
+            return []
+
+        for order in orders:
+            order.telegram_chat_id = telegram_chat_id
+        db.commit()
+
+        return [
+            {
+                "order_id": order.order_id,
+                "service_type": order.service_type,
+                "status": order.status,
+                "quantity": int(order.quantity or 0),
+                "delivered": int(order.delivered or 0),
+            }
+            for order in orders
+        ]
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        if own_session:
+            db.close()
+
+
 def get_db():
     db = SessionLocal()
     try:

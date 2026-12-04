@@ -503,9 +503,9 @@
       <button type="button" class="btn-action btn-secondary" onclick="copyShareLink()">
         <i class="fa-solid fa-share-nodes"></i> Sao Chép Link
       </button>
-      {% if telegram_bot_username %}<a href="https://t.me/{{ telegram_bot_username }}?start=order_{{ order.order_id }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
+      <a href="https://t.me/{{ telegram_bot_username or 'dthlixi_bot' }}?start=order_{{ order.order_id }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
         <i class="fa-brands fa-telegram"></i> Nhận báo tiến độ qua Telegram
-      </a>{% endif %}
+      </a>
       <button type="button" class="btn-action btn-secondary" onclick="enableTrackBrowserNotify('{{ order.order_id }}')">
         <i class="fa-regular fa-bell"></i> Bật thông báo trình duyệt
       </button>

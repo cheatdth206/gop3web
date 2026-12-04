@@ -32,14 +32,15 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
         )
         db.commit()
 
-        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "bot-test-token")
+        bot_token = secrets.token_urlsafe(24)
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
         monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "777888999")
         monkeypatch.setattr(
             app_module,
             "load_config",
             lambda: {
                 "telegram": {
-                    "bot_token": "config-token-must-not-be-used",
+                    "bot_token": secrets.token_urlsafe(24),
                     "chat_id": "777888999",
                 }
             },
@@ -60,7 +61,7 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
 
         tg_bot.send_admin_order_alert(oid, "TEST ALERT", "Chi tiết đơn")
         assert any("sendMessage" in u and "adm:approve:" in str(k) for u, k in tg_calls)
-        assert all("bot-test-token" in u for u, _ in tg_calls)
+        assert all(bot_token in u for u, _ in tg_calls)
 
         client = app.test_client()
 
@@ -126,11 +127,11 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
 
 def test_telegram_webhook_accepts_customer_start_without_webhook_secret(monkeypatch):
     sent = []
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "only-env-token")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
     monkeypatch.setattr(
         app_module,
         "load_config",
-        lambda: {"telegram": {"bot_token": "config-token-must-not-be-used", "chat_id": "777888999"}},
+        lambda: {"telegram": {"bot_token": secrets.token_urlsafe(24), "chat_id": "777888999"}},
     )
     monkeypatch.setattr(app_module, "send_telegram_msg", lambda text, chat_id=None: sent.append((text, chat_id)) or True)
 
@@ -145,13 +146,186 @@ def test_telegram_webhook_accepts_customer_start_without_webhook_secret(monkeypa
     assert sent and sent[0][1] == 55443322
 
 
+def test_telegram_webhook_tracks_direct_order_codes_and_cart_children(monkeypatch):
+    from services.telegram_bot import extract_telegram_order_code
+
+    assert extract_telegram_order_code("/start order_lkz35dnq") == "LKZ35DNQ"
+    assert extract_telegram_order_code("https://example.test/track/hl12345") == "HL12345"
+
+    sent = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
+    monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {}})
+    monkeypatch.setattr(
+        app_module,
+        "send_telegram_msg",
+        lambda text, chat_id=None: sent.append((str(text), str(chat_id))) or True,
+    )
+
+    orders = [
+        models.Order(
+            order_id="LKZ35DNQ",
+            service_type="locket",
+            package_name="Locket Gold",
+            amount=20000,
+            status="PAID",
+            token=f"tg_{secrets.token_hex(8)}",
+            quantity=1,
+            delivered=1,
+            created_at=models.now_gmt7(),
+        ),
+        models.Order(
+            order_id="HL12345",
+            service_type="hotlike",
+            package_name="Hotlike",
+            amount=10000,
+            status="PROCESSING",
+            token=f"tg_{secrets.token_hex(8)}",
+            quantity=1000,
+            delivered=250,
+            created_at=models.now_gmt7(),
+        ),
+        models.Order(
+            order_id="CSBATCH01",
+            service_type="chungsuc",
+            package_name="Chung Sức",
+            amount=10000,
+            status="PENDING",
+            token=f"tg_{secrets.token_hex(8)}",
+            quantity=1,
+            delivered=0,
+            batch_code="CARTAB12345",
+            created_at=models.now_gmt7(),
+        ),
+        models.Order(
+            order_id="MXHBATCH01",
+            service_type="mxh",
+            package_name="MXH",
+            amount=10000,
+            status="PENDING",
+            token=f"tg_{secrets.token_hex(8)}",
+            quantity=100,
+            delivered=0,
+            batch_code="CARTAB12345",
+            created_at=models.now_gmt7(),
+        ),
+    ]
+    order_ids = [order.order_id for order in orders]
+    db = models.SessionLocal()
+    try:
+        for order_id in order_ids:
+            existing = db.get(models.Order, order_id)
+            if existing:
+                db.delete(existing)
+        db.commit()
+        db.add_all(orders)
+        db.commit()
+
+        client = app.test_client()
+        for order_code, chat_id in (("#LKZ35DNQ", 55443322), ("hl12345", 66554433)):
+            response = client.post(
+                "/api/telegram/webhook",
+                json={
+                    "message": {
+                        "from": {"id": chat_id},
+                        "chat": {"id": chat_id},
+                        "text": order_code,
+                    }
+                },
+            )
+            assert response.status_code == 200
+            order = db.get(models.Order, order_code.lstrip("#").upper())
+            assert order.telegram_chat_id == str(chat_id)
+            reply = sent[-1][0]
+            assert order.order_id in reply
+            assert order.status in reply
+            assert "Tiến độ:" in reply
+            assert "Bot đã bật theo dõi tự động." in reply
+
+        cart_response = client.post(
+            "/api/telegram/webhook",
+            json={
+                "message": {
+                    "from": {"id": 77665544},
+                    "chat": {"id": 77665544},
+                    "text": "CARTAB12345",
+                }
+            },
+        )
+        assert cart_response.status_code == 200
+        db.expire_all()
+        cart_orders = db.query(models.Order).filter_by(batch_code="CARTAB12345").all()
+        assert len(cart_orders) == 2
+        assert all(order.telegram_chat_id == "77665544" for order in cart_orders)
+        assert "CSBATCH01" in sent[-1][0]
+        assert "MXHBATCH01" in sent[-1][0]
+
+    finally:
+        db.rollback()
+        for order_id in order_ids:
+            existing = db.get(models.Order, order_id)
+            if existing:
+                db.delete(existing)
+        db.commit()
+        db.close()
+
+
+def test_telegram_webhook_reports_unknown_order_without_crashing(monkeypatch):
+    sent = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
+    monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {}})
+    monkeypatch.setattr(app_module, "send_telegram_msg", lambda text, chat_id=None: sent.append(text) or True)
+
+    response = app.test_client().post(
+        "/api/telegram/webhook",
+        json={
+            "message": {
+                "from": {"id": 55443322},
+                "chat": {"id": 55443322},
+                "text": "HLNOTFOUND",
+            }
+        },
+    )
+
+    assert response.status_code == 200
+    assert sent[-1] == (
+        "Không tìm thấy mã đơn HLNOTFOUND. Vui lòng kiểm tra lại mã đơn "
+        "(VD: HL..., LK..., CS...) và gửi lại."
+    )
+
+
+def test_telegram_webhook_guides_customer_on_empty_start(monkeypatch):
+    sent = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
+    monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {}})
+    monkeypatch.setattr(
+        app_module, "send_telegram_msg", lambda text, chat_id=None: sent.append(text) or True
+    )
+
+    response = app.test_client().post(
+        "/api/telegram/webhook",
+        json={
+            "message": {
+                "from": {"id": 55443322},
+                "chat": {"id": 55443322},
+                "text": "/start",
+            }
+        },
+    )
+
+    assert response.status_code == 200
+    assert sent[-1] == (
+        "Chào bạn! Hãy gửi trực tiếp mã đơn hàng "
+        "(VD: HL..., LK..., CS...) vào đây để bot tự động theo dõi và báo tiến độ cho bạn."
+    )
+
+
 def test_telegram_admin_button_requires_admin_sender_not_admin_chat(monkeypatch):
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "only-env-token")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
     monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "777888999")
     monkeypatch.setattr(
         app_module,
         "load_config",
-        lambda: {"telegram": {"bot_token": "config-token-must-not-be-used", "chat_id": "777888999"}},
+        lambda: {"telegram": {"bot_token": secrets.token_urlsafe(24), "chat_id": "777888999"}},
     )
     monkeypatch.setattr(
         app_module.requests,
@@ -188,7 +362,8 @@ def test_telegram_bot_username_is_resolved_and_cached_from_env_token(monkeypatch
     import services.telegram_bot as tg_bot
 
     calls = []
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "getme-env-token")
+    bot_token = secrets.token_urlsafe(24)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
     monkeypatch.setattr(
         tg_bot.requests,
         "get",
@@ -199,7 +374,7 @@ def test_telegram_bot_username_is_resolved_and_cached_from_env_token(monkeypatch
     assert tg_bot.get_telegram_bot_username() == "actual_bot"
     assert tg_bot.get_telegram_bot_username() == "actual_bot"
     assert len(calls) == 1
-    assert calls[0][0] == "https://api.telegram.org/botgetme-env-token/getMe"
+    assert calls[0][0] == f"https://api.telegram.org/bot{bot_token}/getMe"
 
 
 def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypatch):

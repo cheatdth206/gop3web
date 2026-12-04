@@ -990,6 +990,12 @@ def admin_get_stats():
 
         cfg = config_manager.load_config() or {}
         profit_summary = models.get_profit_summary(db, orders=all_orders, cfg=cfg)
+        traffic_month = str(request.args.get("traffic_month") or "").strip() or None
+        traffic_summary = models.get_traffic_analytics_summary(
+            db,
+            orders=all_orders,
+            traffic_month=traffic_month,
+        )
         an_cfg = cfg.get("autonhanh") if isinstance(cfg.get("autonhanh"), dict) else {}
         hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
         tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
@@ -1010,6 +1016,7 @@ def admin_get_stats():
             "today_revenue": today_revenue,
             "today_revenue_formatted": format_currency_vnd(today_revenue),
             "profit_summary": profit_summary,
+            "traffic": traffic_summary,
             "low_balance_alert_enabled": cfg.get("low_balance_alert_enabled", True) is not False,
             "mother_balance": {
                 "balance": an_bal,

@@ -973,6 +973,7 @@
   async function fetchAdminStatsShared(maxAgeMsOrOptions = SIDEBAR_COUNTS_THROTTLE_MS) {
     let force = false;
     let maxAgeMs = SIDEBAR_COUNTS_THROTTLE_MS;
+    let trafficMonth = "";
     if (typeof maxAgeMsOrOptions === "number" && Number.isFinite(maxAgeMsOrOptions)) {
       maxAgeMs = Math.max(0, maxAgeMsOrOptions);
       force = maxAgeMs === 0;
@@ -981,6 +982,17 @@
       if (typeof maxAgeMsOrOptions.maxAgeMs === "number") {
         maxAgeMs = Math.max(0, maxAgeMsOrOptions.maxAgeMs);
       }
+      if (typeof maxAgeMsOrOptions.trafficMonth === "string") {
+        trafficMonth = maxAgeMsOrOptions.trafficMonth.trim();
+      }
+    }
+
+    if (trafficMonth) {
+      const qs = new URLSearchParams({ traffic_month: trafficMonth, t: String(Date.now()) });
+      const data = await adminFetch(`/api/admin/stats?${qs.toString()}`);
+      gSidebarCountsData = data;
+      gSidebarCountsLastTs = Date.now();
+      return data;
     }
 
     if (gSidebarCountsPromise) {

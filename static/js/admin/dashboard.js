@@ -12,6 +12,9 @@
   let gUnmatchedFilter = "ALL";
   let gLastStatsPayload = null;
   let gActiveProfitPeriod = "today";
+  let gActiveTrafficRange = "30d";
+  let gActiveSourceScope = "month";
+  let gSelectedTrafficMonth = "";
 
   function setText(ids, value) {
     const list = Array.isArray(ids) ? ids : [ids];
@@ -263,11 +266,258 @@
     }
   }
 
+  function formatTrafficTooltipLine(pt) {
+    if (!pt) return "Rê chuột hoặc chạm vào từng cột để xem chi tiết ngày";
+    const u = Number(pt.unique || 0).toLocaleString("vi-VN");
+    const v = Number(pt.views || 0).toLocaleString("vi-VN");
+    const o = Number(pt.paid_orders || 0).toLocaleString("vi-VN");
+    const tag = pt.is_today ? " (Hôm nay)" : (pt.is_peak ? " (Cao điểm)" : "");
+    return `Ngày ${pt.label}${tag} • ${u} người truy cập • ${v} lượt xem • ${o} đơn thành công`;
+  }
+
+  function renderTrafficAnalytics(data) {
+    const tr = (data && data.traffic) || {};
+    const m = tr.monthly || {};
+    const todayInfo = tr.today || {};
+
+    const onlineNow = Number(tr.online_now || 0);
+    const monthUnique = Number(m.month_true_unique || 0);
+    const rolling30dUnique = Number(m.rolling_30d_unique || 0);
+    const todayUnique = Number(todayInfo.unique || 0);
+    const monthViews = Number(m.month_views || 0);
+    const growthPct = Number(m.prev_month_growth_pct || 0);
+    const monthLabel = String(m.month_label || "Tháng hiện tại");
+
+    // 1. Prominent Top Monthly Visitors Hero Card + Online Now
+    setText("statOnlineNow", onlineNow.toLocaleString("vi-VN"));
+    setText("statMonthUniqueVisitors", monthUnique.toLocaleString("vi-VN"));
+    setText("statRolling30dUnique", rolling30dUnique.toLocaleString("vi-VN"));
+    setText("statTodayUnique", todayUnique.toLocaleString("vi-VN"));
+    setText("statMonthViews", monthViews.toLocaleString("vi-VN"));
+    setText("trafficSelectedMonthLabel", monthLabel);
+
+    const growthEl = document.getElementById("statMonthGrowthBadge");
+    if (growthEl) {
+      const sign = growthPct > 0 ? "+" : "";
+      growthEl.textContent = `${sign}${growthPct.toFixed(1)}% so với tháng trước`;
+      growthEl.classList.toggle("is-up", growthPct > 0);
+      growthEl.classList.toggle("is-down", growthPct < 0);
+    }
+
+    // 2. Historical Month Selector (populate cleanly without resetting user's choice)
+    const monthSel = document.getElementById("trafficMonthSelect");
+    if (monthSel && Array.isArray(m.available_months) && m.available_months.length > 0) {
+      const activeYm = String(m.selected_month || gSelectedTrafficMonth || m.available_months[0]);
+      const currentOptions = Array.from(monthSel.options).map((o) => o.value).join(",");
+      const nextOptions = m.available_months.join(",");
+      if (currentOptions !== nextOptions) {
+        monthSel.innerHTML = m.available_months
+          .map((ym) => {
+            const parts = String(ym).split("-");
+            const lbl = parts.length === 2 ? `Tháng ${parts[1]}/${parts[0]}` : ym;
+            return `<option value="${C.escapeHtml(ym)}">${C.escapeHtml(lbl)}</option>`;
+          })
+          .join("");
+      }
+      monthSel.value = activeYm;
+    }
+
+    // Sync active range pills
+    document.querySelectorAll("#dashTrafficRangeTabs [data-traffic-range]").forEach((btn) => {
+      const active = btn.getAttribute("data-traffic-range") === gActiveTrafficRange;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+
+    // 3. 4 Monthly Deep Sub-Metrics (adapt avg/peak/conversion cleanly to 30d vs month)
+    const is30d = gActiveTrafficRange === "30d";
+    const avgVal = is30d ? Number(m.avg_daily_30d ?? m.avg_daily_visitors ?? 0) : Number(m.avg_daily_visitors || 0);
+    setText("trMetricAvgDaily", `${avgVal.toLocaleString("vi-VN")} khách`);
+    setText("trMetricAvgSub", is30d ? "trung bình 30 ngày gần nhất" : `trung bình ngày trong ${monthLabel}`);
+
+    const peakObj = is30d ? (m.peak_day_30d || m.peak_day || {}) : (m.peak_day || {});
+    if (peakObj && Number(peakObj.unique || 0) > 0) {
+      setText("trMetricPeakDay", `${Number(peakObj.unique).toLocaleString("vi-VN")} khách`);
+      setText("trMetricPeakSub", `Ngày ${peakObj.label} • ${Number(peakObj.views || 0).toLocaleString("vi-VN")} lượt xem`);
+    } else {
+      setText("trMetricPeakDay", "0 khách");
+      setText("trMetricPeakSub", "Chưa có dữ liệu đỉnh");
+    }
+
+    const retPct = Number(m.returning_visitors_pct || 0);
+    const retCount = Number(m.returning_visitors_count || 0);
+    setText("trMetricReturningPct", `${retPct.toFixed(1)}%`);
+    setText("trMetricReturningSub", `${retCount.toLocaleString("vi-VN")} khách vào từ 2 ngày trở lên`);
+
+    const convRate = is30d
+      ? Number(m.rolling_30d_conversion_rate ?? m.month_conversion_rate ?? 0)
+      : Number(m.month_conversion_rate || 0);
+    const convOrders = is30d ? Number(m.rolling_30d_paid_orders ?? m.month_paid_orders ?? 0) : Number(m.month_paid_orders || 0);
+    const convVisitors = is30d ? rolling30dUnique : monthUnique;
+    setText("trMetricConversionRate", `${convRate.toFixed(1)}%`);
+    setText(
+      "trMetricConversionSub",
+      `${convOrders.toLocaleString("vi-VN")} đơn đã thanh toán / ${convVisitors.toLocaleString("vi-VN")} khách`
+    );
+
+    // 4. Pure CSS Flexbox Bar Chart (30d / Month / 7d)
+    const chartEl = document.getElementById("traffic30dChart");
+    const tooltipEl = document.getElementById("trafficChartTooltip");
+    if (chartEl) {
+      let series = [];
+      if (gActiveTrafficRange === "month" && Array.isArray(m.selected_month_days)) {
+        series = m.selected_month_days;
+      } else if (gActiveTrafficRange === "7d" && Array.isArray(m.last_30_days)) {
+        series = m.last_30_days.slice(-7);
+      } else if (Array.isArray(m.last_30_days)) {
+        series = m.last_30_days;
+      }
+
+      if (!series.length) {
+        chartEl.innerHTML = '<div class="traffic-chart-empty">Chưa có dữ liệu lưu lượng cho khung thời gian này.</div>';
+      } else {
+        const maxVal = Math.max(1, ...series.map((d) => Number(d.unique || 0)));
+        const n = series.length;
+        const tickStep = n <= 7 ? 1 : (n <= 15 ? 2 : 5);
+        chartEl.classList.toggle("is-compact-7d", n <= 7);
+
+        chartEl.innerHTML = series
+          .map((pt, idx) => {
+            const u = Number(pt.unique || 0);
+            const pctH = u > 0 ? Math.max(6, Math.round((u * 100) / maxVal)) : 2;
+            const showTick = idx === 0 || idx === n - 1 || idx % tickStep === 0;
+            const cls = [
+              "traffic-bar-col",
+              pt.is_peak ? "is-peak" : "",
+              pt.is_today ? "is-today" : "",
+              pt.is_future ? "is-future" : "",
+              u === 0 ? "is-zero" : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            const tip = formatTrafficTooltipLine(pt);
+            const directVal = (pt.is_peak || pt.is_today || n <= 7) && u > 0 ? `<span class="traffic-bar-val">${u}</span>` : "";
+            return `
+              <button type="button" class="${cls}" data-bar-idx="${idx}" data-tip="${C.escapeHtml(tip)}" aria-label="${C.escapeHtml(tip)}" title="${C.escapeHtml(tip)}">
+                <span class="traffic-bar-track">
+                  ${directVal}
+                  <span class="traffic-bar-fill" style="height:${pctH}%;"></span>
+                </span>
+                <span class="traffic-bar-tick${showTick ? "" : " is-hidden"}">${C.escapeHtml(pt.label || "")}</span>
+              </button>
+            `;
+          })
+          .join("");
+
+        const defaultHighlight = series.find((d) => d.is_today) || series.find((d) => d.is_peak) || series[series.length - 1];
+        if (tooltipEl) {
+          tooltipEl.textContent = formatTrafficTooltipLine(defaultHighlight);
+        }
+      }
+    }
+
+    // 5. Traffic Sources (1 Month vs Today)
+    document.querySelectorAll("#dashTrafficSourceTabs [data-source-scope]").forEach((btn) => {
+      const active = btn.getAttribute("data-source-scope") === gActiveSourceScope;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+
+    const srcListEl = document.getElementById("trafficSourcesList");
+    if (srcListEl) {
+      let srcArr = [];
+      if (gActiveSourceScope === "today") {
+        srcArr = Array.isArray(m.sources_today) ? m.sources_today : [];
+      } else if (gActiveTrafficRange === "month") {
+        srcArr = Array.isArray(m.sources_month) ? m.sources_month : [];
+      } else {
+        srcArr = Array.isArray(m.sources_30d) ? m.sources_30d : [];
+      }
+
+      const totalSrc = srcArr.reduce((acc, it) => acc + Number(it.count || 0), 0);
+      if (!srcArr.length) {
+        srcListEl.innerHTML = '<div class="text-muted" style="font-size:0.82rem;">Chưa có dữ liệu nguồn truy cập.</div>';
+      } else {
+        srcListEl.innerHTML = srcArr
+          .map((item) => {
+            const cnt = Number(item.count || 0);
+            const pct = Number(item.pct || 0);
+            const barW = totalSrc > 0 && cnt > 0 ? Math.max(3, pct) : 0;
+            return `
+              <div class="traffic-source-row" data-source-key="${C.escapeHtml(item.key || "direct")}">
+                <div class="traffic-source-head">
+                  <span class="traffic-source-name">
+                    <span class="traffic-source-emoji" aria-hidden="true">${C.escapeHtml(item.emoji || "🌐")}</span>
+                    ${C.escapeHtml(item.label || item.name || "Trực tiếp")}
+                  </span>
+                  <span class="traffic-source-meta font-mono">
+                    <strong>${cnt.toLocaleString("vi-VN")}</strong>
+                    <span class="text-muted">(${pct.toFixed(1)}%)</span>
+                  </span>
+                </div>
+                <div class="traffic-source-track">
+                  <div class="traffic-source-fill src-fill-${C.escapeHtml(item.key || "direct")}" style="width:${Math.min(100, barW).toFixed(1)}%;"></div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+    }
+
+    // 6. Top Viewed Services & Mobile/Desktop Ratio
+    const devObj = gActiveTrafficRange === "month" ? (m.device_split_month || m.device_split_30d || {}) : (m.device_split_30d || {});
+    setText(
+      "trafficDeviceSplit",
+      `📱 ${Number(devObj.mobile_pct || 0).toFixed(0)}% • 💻 ${Number(devObj.desktop_pct || 0).toFixed(0)}%`
+    );
+
+    const tabsEl = document.getElementById("trafficTopTabsList");
+    if (tabsEl) {
+      const topTabs =
+        gActiveTrafficRange === "month"
+          ? (Array.isArray(m.top_tabs_month) ? m.top_tabs_month : [])
+          : (Array.isArray(m.top_tabs_30d) ? m.top_tabs_30d : []);
+      if (!topTabs.length) {
+        tabsEl.innerHTML = '<div class="text-muted" style="font-size:0.82rem;">Chưa có dữ liệu lượt xem theo dịch vụ trong khung này.</div>';
+      } else {
+        tabsEl.innerHTML = topTabs
+          .slice(0, 6)
+          .map((t, idx) => {
+            const views = Number(t.views || 0);
+            const pct = Number(t.pct || 0);
+            return `
+              <div class="traffic-tab-row">
+                <div class="traffic-source-head">
+                  <span class="traffic-tab-name">
+                    <span class="traffic-rank-pill">#${idx + 1}</span>
+                    ${C.escapeHtml(t.label || t.key || "Dịch vụ")}
+                  </span>
+                  <span class="traffic-source-meta font-mono">
+                    <strong>${views.toLocaleString("vi-VN")}</strong>
+                    <span class="text-muted">lượt (${pct.toFixed(1)}%)</span>
+                  </span>
+                </div>
+                <div class="traffic-source-track">
+                  <div class="traffic-source-fill src-fill-tab" style="width:${Math.min(100, Math.max(4, pct)).toFixed(1)}%;"></div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+    }
+  }
+
   async function loadStats(options = {}) {
     try {
+      const reqOpts = { ...options };
+      if (gSelectedTrafficMonth) {
+        reqOpts.trafficMonth = gSelectedTrafficMonth;
+      }
       const data = typeof C.getSharedStats === "function"
-        ? await C.getSharedStats(options)
-        : await C.refreshSidebarCounts(options);
+        ? await C.getSharedStats(reqOpts)
+        : await C.refreshSidebarCounts(reqOpts);
       if (!data || typeof data !== "object") return;
       gLastStatsPayload = data;
       const counts = data.counts || {};
@@ -283,6 +533,7 @@
       setText(["statTotalOrders", "dashTotalOrders"], String(totalOrdersNum));
       setText(["statPendingOrders", "dashPendingOrders"], String(statusCounts.PENDING ?? 0));
 
+      renderTrafficAnalytics(data);
       renderProfitPeriodView(data, gActiveProfitPeriod);
       renderWalletWatchdogState(data);
 
@@ -638,6 +889,57 @@
     document.getElementById("btnBannerRecheckBalances")?.addEventListener("click", async () => {
       await Promise.all([refreshMotherBalance(), checkTangTimQuick()]);
     });
+
+    // Traffic Range Switcher (30d / month / 7d)
+    const trafficRangeTabs = document.getElementById("dashTrafficRangeTabs");
+    if (trafficRangeTabs) {
+      trafficRangeTabs.addEventListener("click", (e) => {
+        const pill = e.target.closest("[data-traffic-range]");
+        if (!pill) return;
+        gActiveTrafficRange = pill.getAttribute("data-traffic-range") || "30d";
+        if (gLastStatsPayload) renderTrafficAnalytics(gLastStatsPayload);
+      });
+    }
+
+    // Traffic Source Scope Toggle (1 Month vs Today)
+    const trafficSourceTabs = document.getElementById("dashTrafficSourceTabs");
+    if (trafficSourceTabs) {
+      trafficSourceTabs.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-source-scope]");
+        if (!btn) return;
+        gActiveSourceScope = btn.getAttribute("data-source-scope") || "month";
+        if (gLastStatsPayload) renderTrafficAnalytics(gLastStatsPayload);
+      });
+    }
+
+    // Historical Traffic Month Dropdown (?traffic_month=YYYY-MM)
+    const trafficMonthSelect = document.getElementById("trafficMonthSelect");
+    if (trafficMonthSelect) {
+      trafficMonthSelect.addEventListener("change", async () => {
+        gSelectedTrafficMonth = String(trafficMonthSelect.value || "").trim();
+        gActiveTrafficRange = "month";
+        await loadStats({ force: true, trafficMonth: gSelectedTrafficMonth });
+      });
+    }
+
+    // Interactive Hover / Focus / Tap Tooltip for 30-Day Bar Chart
+    const trafficChart = document.getElementById("traffic30dChart");
+    if (trafficChart) {
+      const updateTipFromEvent = (e) => {
+        const bar = e.target.closest(".traffic-bar-col");
+        if (!bar) return;
+        const tip = bar.getAttribute("data-tip");
+        const tipEl = document.getElementById("trafficChartTooltip");
+        if (tipEl && tip) tipEl.textContent = tip;
+        trafficChart.querySelectorAll(".traffic-bar-col.is-active").forEach((el) => {
+          if (el !== bar) el.classList.remove("is-active");
+        });
+        bar.classList.add("is-active");
+      };
+      trafficChart.addEventListener("mouseover", updateTipFromEvent);
+      trafficChart.addEventListener("focusin", updateTipFromEvent);
+      trafficChart.addEventListener("click", updateTipFromEvent);
+    }
 
     const pillRow = document.getElementById("unmatchedStatusPills");
     if (pillRow) {

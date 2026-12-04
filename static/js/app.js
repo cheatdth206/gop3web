@@ -444,6 +444,9 @@ function switchTab(tabId) {
     });
 
     ensureTabDataLoaded(tabKey);
+    if (window.TrafficBeacon && typeof window.TrafficBeacon.track === "function") {
+      window.TrafficBeacon.track(tabKey);
+    }
 
     // 2. Quản lý Buttons (Cả Desktop Navbar lẫn Mobile Bottom Nav)
     const allBtns = document.querySelectorAll(".service-tab-btn, .mobile-bottom-nav-btn, [role='tab'][data-tab]");
@@ -8014,12 +8017,126 @@ function transferToolUidToMxh() {
   showToast(`Đã chuyển sang Buff MXH (${targetPlat.toUpperCase()}) và điền sẵn liên kết!`, "success");
 }
 
+// ============================================================================
+// NO-COOKIE TRAFFIC ANALYTICS BEACON (localStorage dth_vid + 120s Throttle)
+// ============================================================================
+const TrafficBeacon = (() => {
+  const VID_KEY = "dth_vid";
+  const SID_KEY = "dth_sid";
+  const LAST_TS_KEY = "dth_visit_last_ts";
+  const THROTTLE_MS = 120000; // Giãn cách tối thiểu 120 giây, không setInterval ngầm
+
+  function genUuid() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID();
+      }
+    } catch (_) {}
+    const rnd = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).slice(1);
+    return `${rnd()}${rnd()}-${rnd()}-4${rnd().slice(1)}-${rnd()}-${rnd()}${rnd()}${rnd()}`;
+  }
+
+  function getOrCreateVid() {
+    try {
+      let vid = String(localStorage.getItem(VID_KEY) || "").trim();
+      if (!/^[A-Za-z0-9_-]{8,64}$/.test(vid)) {
+        vid = genUuid();
+        localStorage.setItem(VID_KEY, vid);
+      }
+      return vid;
+    } catch (_) {
+      return genUuid();
+    }
+  }
+
+  function detectDevice() {
+    try {
+      const ua = navigator.userAgent || "";
+      if (/Mobi|Android|iPhone|iPad|iPod/i.test(ua)) return "mobile";
+      if (window.innerWidth && window.innerWidth <= 768) return "mobile";
+    } catch (_) {}
+    return "desktop";
+  }
+
+  function getActiveTabKey() {
+    try {
+      return (
+        document.documentElement.getAttribute("data-active-tab") ||
+        new URLSearchParams(window.location.search || "").get("tab") ||
+        "hotlike"
+      ).toLowerCase();
+    } catch (_) {
+      return "hotlike";
+    }
+  }
+
+  function sendPayload(payloadObj) {
+    const body = JSON.stringify(payloadObj);
+    try {
+      if (navigator && typeof navigator.sendBeacon === "function") {
+        const blob = new Blob([body], { type: "application/json" });
+        if (navigator.sendBeacon("/api/public/visit", blob)) {
+          return true;
+        }
+      }
+    } catch (_) {}
+    try {
+      fetch("/api/public/visit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        keepalive: true,
+        credentials: "same-origin",
+      }).catch(() => {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function track(explicitTab) {
+    if (document.hidden) return false;
+    const now = Date.now();
+    let isNewSession = false;
+    try {
+      let sid = sessionStorage.getItem(SID_KEY);
+      if (!sid) {
+        sid = genUuid();
+        sessionStorage.setItem(SID_KEY, sid);
+        isNewSession = true;
+      }
+      const lastTs = Number(sessionStorage.getItem(LAST_TS_KEY) || 0);
+      if (!isNewSession && lastTs > 0 && now - lastTs < THROTTLE_MS) {
+        return false;
+      }
+      sessionStorage.setItem(LAST_TS_KEY, String(now));
+    } catch (_) {}
+
+    const payload = {
+      vid: getOrCreateVid(),
+      is_new_session: isNewSession,
+      tab: String(explicitTab || getActiveTabKey() || "hotlike").toLowerCase(),
+      ref: String(document.referrer || "").slice(0, 500),
+      qs: String(window.location.search || "").slice(0, 500),
+      device: detectDevice(),
+    };
+    return sendPayload(payload);
+  }
+
+  return { track };
+})();
+
+window.TrafficBeacon = TrafficBeacon;
 window.reorderLookupItem = reorderLookupItem;
 window.reorderLookupBatch = reorderLookupBatch;
 window.transferToolUidToMxh = transferToolUidToMxh;
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => SmartTargetMemory.init());
+  document.addEventListener("DOMContentLoaded", () => {
+    SmartTargetMemory.init();
+    TrafficBeacon.track();
+  });
 } else {
   SmartTargetMemory.init();
+  TrafficBeacon.track();
 }

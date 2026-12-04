@@ -4544,6 +4544,13 @@ def cron_daily_digest():
     msg = format_daily_digest(digest_input, mother_balance_str)
     ok_tg, tg_desc = send_telegram_msg(msg)
 
+    # Dọn dữ liệu traffic dedup quá 65 ngày & presence quá 3 ngày giữ DB < 2MB
+    traffic_cleanup = {"ok": True, "deleted_dedup": 0, "deleted_presence": 0}
+    try:
+        traffic_cleanup = models.cleanup_old_traffic_records(dedup_days=65, presence_days=3)
+    except Exception:
+        pass
+
     return jsonify({
         "ok": True,
         "success": True,
@@ -4551,4 +4558,77 @@ def cron_daily_digest():
         "telegram_response": tg_desc,
         "mother_balance": mother_balance_val,
         "summary": summary,
+        "traffic_cleanup": traffic_cleanup,
     }), 200
+
+
+# ========================================================
+# 5. NO-COOKIE PUBLIC VISIT ANALYTICS BEACON (POST /api/public/visit)
+# ========================================================
+_BOT_UA_RE = re.compile(
+    r"(?i)(bot|spider|crawler|vercel-|headless|curl/|python-requests|python-urllib|"
+    r"facebookexternalhit|facebot|telegrambot|whatsapp|slurp|lighthouse|pagespeed|"
+    r"bingpreview|bytespider|gptbot|ahrefs|semrush|wget/|httpclient|postman|insomnia|"
+    r"prerender|phantomjs|selenium|playwright|puppeteer|uptime|monitoring|pingdom)"
+)
+
+
+@orders_bp.route("/api/public/visit", methods=["POST"])
+def record_public_visit_beacon():
+    """
+    Ghi nhận truy cập không Cookie từ trình duyệt khách hàng.
+    - Trả 204 No Content ngay nếu là Bot/Crawler hoặc phiên đang đăng nhập Admin.
+    - Không gọi API ngoài, siêu nhẹ cho Vercel Serverless Hobby.
+    """
+    resp_204 = make_response("", 204)
+    resp_204.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+
+    ua = str(request.headers.get("User-Agent") or "").strip()
+    if not ua or _BOT_UA_RE.search(ua):
+        return resp_204
+
+    try:
+        from routes.admin import is_admin_authenticated
+        if is_admin_authenticated():
+            return resp_204
+    except Exception:
+        pass
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raw_txt = request.get_data(as_text=True) or ""
+        if raw_txt:
+            try:
+                parsed = json.loads(raw_txt)
+                data = parsed if isinstance(parsed, dict) else {}
+            except Exception:
+                data = {}
+        else:
+            data = {}
+
+    vid = str(data.get("vid") or "").strip()
+    if not vid:
+        return resp_204
+
+    is_new_session = bool(data.get("is_new_session"))
+    tab = str(data.get("tab") or "hotlike").strip()
+    ref = str(data.get("ref") or request.headers.get("Referer") or "").strip()[:500]
+    qs = str(data.get("qs") or "").strip()[:500]
+    device = str(data.get("device") or "").strip().lower()
+    if device not in ("mobile", "desktop"):
+        device = "mobile" if re.search(r"(?i)mobi|android|iphone|ipad|ipod", ua) else "desktop"
+
+    try:
+        models.record_public_visit(
+            vid,
+            is_new_session=is_new_session,
+            tab=tab,
+            ref=ref,
+            qs=qs,
+            device=device,
+            ua=ua,
+        )
+    except Exception:
+        pass
+
+    return resp_204

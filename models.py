@@ -7,9 +7,10 @@ import secrets
 import ssl
 import threading
 import logging
-from datetime import datetime, timedelta, timezone
+import calendar
+from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import (
-    create_engine, Column, String, Integer, Boolean, Text, DateTime, ForeignKey, Index, desc, text, func, or_, inspect as sa_inspect
+    create_engine, Column, String, Integer, Boolean, Text, DateTime, ForeignKey, Index, UniqueConstraint, desc, text, func, or_, inspect as sa_inspect
 )
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
@@ -588,6 +589,50 @@ class CustomerNoteVip(Base):
         }
 
 
+class DailyTrafficStat(Base):
+    """Tổng hợp lưu lượng truy cập theo từng ngày giờ Việt Nam (YYYY-MM-DD)."""
+    __tablename__ = "daily_traffic_stats"
+
+    stat_date = Column(String(10), primary_key=True)  # YYYY-MM-DD (GMT+7)
+    unique_visitors = Column(Integer, default=0, nullable=False)
+    total_pageviews = Column(Integer, default=0, nullable=False)
+    mobile_views = Column(Integer, default=0, nullable=False)
+    desktop_views = Column(Integer, default=0, nullable=False)
+    sources_json = Column(Text, default="{}", nullable=False)
+    tabs_json = Column(Text, default="{}", nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
+
+
+class MonthlyVisitorDedup(Base):
+    """Khử trùng lặp khách duy nhất theo từng tháng lịch (YYYY-MM) & theo dõi tỷ lệ quay lại."""
+    __tablename__ = "monthly_visitor_dedup"
+    __table_args__ = (
+        UniqueConstraint("visitor_id", "year_month", name="uq_monthly_visitor_dedup_vid_ym"),
+        Index("ix_monthly_visitor_dedup_ym_lastdate", "year_month", "last_visit_date"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    visitor_id = Column(String(64), nullable=False, index=True)
+    year_month = Column(String(7), nullable=False, index=True)  # YYYY-MM
+    first_visit_date = Column(String(10), nullable=False)       # YYYY-MM-DD
+    last_visit_date = Column(String(10), nullable=False, index=True)
+    visit_days_count = Column(Integer, default=1, nullable=False)
+    last_source = Column(String(32), default="Trực tiếp", nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
+
+
+class VisitorPresence(Base):
+    """Theo dõi khách đang hoạt động gần đây để tính Online Now (5 phút gần nhất)."""
+    __tablename__ = "visitor_presences"
+
+    visitor_id = Column(String(64), primary_key=True)
+    last_seen_at = Column(DateTime(timezone=True), default=now_gmt7, index=True, nullable=False)
+    last_tab = Column(String(32), nullable=True)
+    last_source = Column(String(32), nullable=True)
+    device = Column(String(16), nullable=True)
+
+
 # Database Engine Setup
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -967,6 +1012,8 @@ def init_db(force: bool = False):
             "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_maintenance BOOLEAN DEFAULT 0",
             "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_status VARCHAR(32) DEFAULT 'UNKNOWN'",
             "CREATE INDEX IF NOT EXISTS ix_refund_vouchers_order_code ON refund_vouchers (order_code)",
+            "CREATE INDEX IF NOT EXISTS ix_monthly_visitor_dedup_last_date ON monthly_visitor_dedup (last_visit_date)",
+            "CREATE INDEX IF NOT EXISTS ix_visitor_presences_last_seen ON visitor_presences (last_seen_at)",
         ]
 
         should_run_seed = True
@@ -5057,4 +5104,735 @@ def save_hotlike_maintenance_state(
                 pass
     finally:
         if own_session:
+            db.close()
+
+
+
+# ==============================================================================
+# WEB TRAFFIC ANALYTICS (NO-COOKIE MONTHLY UNIQUE, 30D TREND, ONLINE NOW & SOURCES)
+# ==============================================================================
+
+TRAFFIC_SOURCES_ORDER = (
+    "Facebook",
+    "Zalo",
+    "TikTok",
+    "Telegram",
+    "Tìm kiếm",
+    "Trực tiếp",
+)
+
+TRAFFIC_SOURCE_META = {
+    "Facebook": {"key": "facebook", "label": "Facebook", "emoji": "📘"},
+    "Zalo": {"key": "zalo", "label": "Zalo", "emoji": "💬"},
+    "TikTok": {"key": "tiktok", "label": "TikTok", "emoji": "🎵"},
+    "Telegram": {"key": "telegram", "label": "Telegram", "emoji": "✈️"},
+    "Tìm kiếm": {"key": "search", "label": "Tìm kiếm", "emoji": "🔍"},
+    "Trực tiếp": {"key": "direct", "label": "Trực tiếp", "emoji": "🌐"},
+}
+
+TRAFFIC_TAB_LABELS = {
+    "hotlike": "Tăng Hot LQ",
+    "chungsuc": "Chung Sức LQ",
+    "locket": "Locket Gold",
+    "mxh": "Mạng Xã Hội",
+    "premium": "Chợ Premium",
+    "top": "Top Đại Gia",
+    "tools": "Tiện Ích Free",
+    "lookup": "Tra Cứu Đơn",
+}
+
+_VALID_VID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+_VALID_YM_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+def classify_traffic_source(ref: str = "", qs: str = "", ua: str = "") -> str:
+    """Bóc tách nguồn khách từ referrer, query string và User-Agent."""
+    q_low = str(qs or "").strip().lower()
+    r_low = str(ref or "").strip().lower()
+    u_low = str(ua or "").strip().lower()
+
+    if (
+        "fbclid=" in q_low
+        or "utm_source=fb" in q_low
+        or "utm_source=facebook" in q_low
+        or "facebook.com" in r_low
+        or "fb.com" in r_low
+        or "fb.me" in r_low
+        or "fban/" in u_low
+        or "fbav/" in u_low
+    ):
+        return "Facebook"
+
+    if (
+        "zarsrc=" in q_low
+        or "utm_source=zalo" in q_low
+        or "zalo.me" in r_low
+        or "zaloapp.com" in r_low
+        or "chat.zalo" in r_low
+        or "zalo" in u_low
+    ):
+        return "Zalo"
+
+    if (
+        "ttclid=" in q_low
+        or "utm_source=tiktok" in q_low
+        or "tiktok.com" in r_low
+        or "tiktok" in u_low
+        or "bytedance" in u_low
+        or "musical_ly" in u_low
+    ):
+        return "TikTok"
+
+    if (
+        "tgwebapp" in q_low
+        or "utm_source=telegram" in q_low
+        or "t.me" in r_low
+        or "telegram.me" in r_low
+        or "telegram.org" in r_low
+    ):
+        return "Telegram"
+
+    if (
+        "gclid=" in q_low
+        or "google." in r_low
+        or "coccoc.com" in r_low
+        or "bing.com" in r_low
+        or "yahoo.com" in r_low
+        or "duckduckgo.com" in r_low
+    ):
+        return "Tìm kiếm"
+
+    return "Trực tiếp"
+
+
+def _normalize_traffic_tab(raw_tab: str) -> str:
+    t = str(raw_tab or "").strip().lower()
+    aliases = {
+        "hot": "hotlike",
+        "followhot": "hotlike",
+        "cs": "chungsuc",
+        "lk": "locket",
+        "smm": "mxh",
+        "pr": "premium",
+        "leaderboard": "top",
+        "tool": "tools",
+        "track": "lookup",
+    }
+    t = aliases.get(t, t)
+    return t if t in TRAFFIC_TAB_LABELS else "hotlike"
+
+
+def _safe_json_dict(raw_text) -> dict:
+    if isinstance(raw_text, dict):
+        return dict(raw_text)
+    if not raw_text:
+        return {}
+    try:
+        parsed = json.loads(raw_text)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def record_public_visit(
+    vid: str,
+    *,
+    is_new_session: bool = False,
+    tab: str = "hotlike",
+    ref: str = "",
+    qs: str = "",
+    device: str = "desktop",
+    ua: str = "",
+    visit_dt: datetime = None,
+) -> dict:
+    """
+    Ghi nhận 1 lượt truy cập hợp lệ (không Cookie):
+    - Khử trùng lặp khách duy nhất theo tháng (monthly_visitor_dedup) & theo ngày (last_visit_date).
+    - Tăng số ngày quay lại trong tháng (visit_days_count) nếu khách quay lại vào ngày khác.
+    - Cập nhật DailyTrafficStat + VisitorPresence (đếm Online Now 5 phút gần nhất).
+    """
+    clean_vid = str(vid or "").strip()[:64]
+    if not clean_vid or not _VALID_VID_RE.match(clean_vid):
+        return {"ok": False, "skipped": True, "reason": "invalid_vid"}
+
+    now_vn = visit_dt if visit_dt is not None else now_gmt7()
+    if now_vn.tzinfo is None:
+        now_vn = now_vn.replace(tzinfo=VN_TZ)
+    else:
+        now_vn = now_vn.astimezone(VN_TZ)
+
+    today_str = now_vn.strftime("%Y-%m-%d")
+    ym_str = now_vn.strftime("%Y-%m")
+    norm_tab = _normalize_traffic_tab(tab)
+    dev_str = "mobile" if str(device or "").strip().lower() == "mobile" else "desktop"
+    source = classify_traffic_source(ref=ref, qs=qs, ua=ua)
+
+    db = SessionLocal()
+    try:
+        is_new_monthly = False
+        is_new_daily = False
+
+        dedup = (
+            db.query(MonthlyVisitorDedup)
+            .filter(
+                MonthlyVisitorDedup.visitor_id == clean_vid,
+                MonthlyVisitorDedup.year_month == ym_str,
+            )
+            .first()
+        )
+        if dedup is None:
+            try:
+                dedup = MonthlyVisitorDedup(
+                    visitor_id=clean_vid,
+                    year_month=ym_str,
+                    first_visit_date=today_str,
+                    last_visit_date=today_str,
+                    visit_days_count=1,
+                    last_source=source,
+                    created_at=now_vn,
+                    updated_at=now_vn,
+                )
+                db.add(dedup)
+                db.flush()
+                is_new_monthly = True
+                is_new_daily = True
+            except IntegrityError:
+                db.rollback()
+                dedup = (
+                    db.query(MonthlyVisitorDedup)
+                    .filter(
+                        MonthlyVisitorDedup.visitor_id == clean_vid,
+                        MonthlyVisitorDedup.year_month == ym_str,
+                    )
+                    .first()
+                )
+                if dedup is not None and dedup.last_visit_date != today_str:
+                    dedup.last_visit_date = today_str
+                    dedup.visit_days_count = int(dedup.visit_days_count or 1) + 1
+                    dedup.last_source = source
+                    dedup.updated_at = now_vn
+                    is_new_daily = True
+        else:
+            if dedup.last_visit_date != today_str:
+                dedup.last_visit_date = today_str
+                dedup.visit_days_count = int(dedup.visit_days_count or 1) + 1
+                is_new_daily = True
+            if source != "Trực tiếp" or not dedup.last_source:
+                dedup.last_source = source
+            dedup.updated_at = now_vn
+
+        daily = db.get(DailyTrafficStat, today_str)
+        if daily is None:
+            try:
+                daily = DailyTrafficStat(
+                    stat_date=today_str,
+                    unique_visitors=0,
+                    total_pageviews=0,
+                    mobile_views=0,
+                    desktop_views=0,
+                    sources_json="{}",
+                    tabs_json="{}",
+                    updated_at=now_vn,
+                )
+                db.add(daily)
+                db.flush()
+            except IntegrityError:
+                db.rollback()
+                daily = db.get(DailyTrafficStat, today_str)
+                if daily is None:
+                    daily = DailyTrafficStat(
+                        stat_date=today_str,
+                        unique_visitors=0,
+                        total_pageviews=0,
+                        mobile_views=0,
+                        desktop_views=0,
+                        sources_json="{}",
+                        tabs_json="{}",
+                        updated_at=now_vn,
+                    )
+                    db.add(daily)
+                    db.flush()
+
+        if is_new_daily:
+            daily.unique_visitors = int(daily.unique_visitors or 0) + 1
+        daily.total_pageviews = int(daily.total_pageviews or 0) + 1
+        if dev_str == "mobile":
+            daily.mobile_views = int(daily.mobile_views or 0) + 1
+        else:
+            daily.desktop_views = int(daily.desktop_views or 0) + 1
+
+        if is_new_daily or is_new_session:
+            src_map = _safe_json_dict(daily.sources_json)
+            src_map[source] = int(src_map.get(source) or 0) + 1
+            daily.sources_json = json.dumps(src_map, ensure_ascii=False)
+
+        tab_map = _safe_json_dict(daily.tabs_json)
+        tab_map[norm_tab] = int(tab_map.get(norm_tab) or 0) + 1
+        daily.tabs_json = json.dumps(tab_map, ensure_ascii=False)
+        daily.updated_at = now_vn
+
+        pres = db.get(VisitorPresence, clean_vid)
+        if pres is None:
+            try:
+                db.add(
+                    VisitorPresence(
+                        visitor_id=clean_vid,
+                        last_seen_at=now_vn,
+                        last_tab=norm_tab,
+                        last_source=source,
+                        device=dev_str,
+                    )
+                )
+                db.flush()
+            except IntegrityError:
+                db.rollback()
+                pres = db.get(VisitorPresence, clean_vid)
+                if pres is not None:
+                    pres.last_seen_at = now_vn
+                    pres.last_tab = norm_tab
+                    pres.last_source = source
+                    pres.device = dev_str
+        else:
+            pres.last_seen_at = now_vn
+            pres.last_tab = norm_tab
+            pres.last_source = source
+            pres.device = dev_str
+
+        db.commit()
+        return {
+            "ok": True,
+            "date": today_str,
+            "year_month": ym_str,
+            "source": source,
+            "tab": norm_tab,
+            "device": dev_str,
+            "is_new_daily": is_new_daily,
+            "is_new_monthly": is_new_monthly,
+        }
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        _db_logger.debug("[record_public_visit warning] %s", exc)
+        return {"ok": False, "error": str(exc)}
+    finally:
+        db.close()
+
+
+def _prev_year_month(ym: str) -> str:
+    y, m = int(ym[:4]), int(ym[5:7])
+    if m == 1:
+        return f"{y - 1:04d}-12"
+    return f"{y:04d}-{m - 1:02d}"
+
+
+def _format_sources_breakdown(src_counts: dict) -> list:
+    total = sum(max(0, int(src_counts.get(s) or 0)) for s in TRAFFIC_SOURCES_ORDER)
+    items = []
+    for s in TRAFFIC_SOURCES_ORDER:
+        cnt = max(0, int(src_counts.get(s) or 0))
+        meta = TRAFFIC_SOURCE_META[s]
+        pct = round((cnt * 100.0) / total, 1) if total > 0 else 0.0
+        items.append({
+            "name": s,
+            "key": meta["key"],
+            "label": meta["label"],
+            "emoji": meta["emoji"],
+            "count": cnt,
+            "pct": pct,
+        })
+    items.sort(key=lambda x: (-x["count"], TRAFFIC_SOURCES_ORDER.index(x["name"])))
+    return items
+
+
+def _format_top_tabs(tab_counts: dict) -> list:
+    total = sum(max(0, int(v or 0)) for v in tab_counts.values())
+    rows = []
+    for k, label in TRAFFIC_TAB_LABELS.items():
+        cnt = max(0, int(tab_counts.get(k) or 0))
+        if cnt <= 0:
+            continue
+        pct = round((cnt * 100.0) / total, 1) if total > 0 else 0.0
+        rows.append({
+            "key": k,
+            "label": label,
+            "views": cnt,
+            "pct": pct,
+        })
+    rows.sort(key=lambda x: (-x["views"], x["label"]))
+    return rows
+
+
+def get_traffic_analytics_summary(conn=None, orders=None, traffic_month: str = None) -> dict:
+    """
+    Tổng hợp toàn bộ thống kê lưu lượng truy cập 1 Tháng (Tháng lịch & 30 ngày trượt),
+    Online Now (5 phút gần nhất), Tỷ lệ quay lại, Tỷ lệ chốt đơn & Nguồn khách.
+    Tái sử dụng danh sách `orders` từ admin_get_stats (0 extra query vào bảng orders!).
+    """
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        now_vn = now_gmt7()
+        today_date = now_vn.date()
+        today_str = today_date.strftime("%Y-%m-%d")
+        current_ym = today_date.strftime("%Y-%m")
+
+        selected_ym = str(traffic_month or "").strip()
+        if not _VALID_YM_RE.match(selected_ym):
+            selected_ym = current_ym
+
+        prev_ym = _prev_year_month(selected_ym)
+        sel_year, sel_month = int(selected_ym[:4]), int(selected_ym[5:7])
+        sel_days_in_month = calendar.monthrange(sel_year, sel_month)[1]
+        month_label = f"Tháng {sel_month:02d}/{sel_year}"
+
+        # 1. Online now (active within last 5 minutes)
+        online_cutoff = now_vn - timedelta(minutes=5)
+        online_now = 0
+        try:
+            pres_rows = db.query(VisitorPresence).all()
+            for pr in pres_rows:
+                ls = pr.last_seen_at
+                if not ls:
+                    continue
+                ls_vn = ls.replace(tzinfo=VN_TZ) if ls.tzinfo is None else ls.astimezone(VN_TZ)
+                if ls_vn >= online_cutoff:
+                    online_now += 1
+        except Exception:
+            online_now = 0
+
+        # 2. Load daily_traffic_stats rows (small table: ~365 rows/year)
+        daily_by_date = {}
+        available_ym_set = {current_ym, _prev_year_month(current_ym)}
+        try:
+            daily_rows = db.query(DailyTrafficStat).all()
+            for row in daily_rows:
+                d_str = str(row.stat_date or "").strip()
+                if len(d_str) == 10:
+                    daily_by_date[d_str] = row
+                    available_ym_set.add(d_str[:7])
+        except Exception:
+            daily_by_date = {}
+
+        # 3. Load paid order counts grouped by YYYY-MM-DD (GMT+7) from existing orders list
+        paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
+        if orders is None:
+            try:
+                orders_list = db.query(Order).filter(Order.status.in_(list(paid_statuses))).all()
+            except Exception:
+                orders_list = []
+        else:
+            orders_list = orders
+
+        paid_orders_by_date = {}
+        for o in orders_list:
+            st = str(getattr(o, "status", "") or "").strip().upper()
+            if st not in paid_statuses:
+                continue
+            dt = getattr(o, "paid_at", None) or getattr(o, "created_at", None)
+            if not dt:
+                continue
+            dt_vn = dt.replace(tzinfo=VN_TZ) if dt.tzinfo is None else dt.astimezone(VN_TZ)
+            d_key = dt_vn.strftime("%Y-%m-%d")
+            paid_orders_by_date[d_key] = paid_orders_by_date.get(d_key, 0) + 1
+
+        # 4. Monthly dedup rows for selected_ym, prev_ym, and rolling 30d
+        start_30d_date = today_date - timedelta(days=29)
+        start_30d_str = start_30d_date.strftime("%Y-%m-%d")
+
+        month_true_unique = 0
+        returning_visitors_count = 0
+        prev_month_unique = 0
+        rolling_30d_vids = set()
+
+        try:
+            dedup_rows = db.query(MonthlyVisitorDedup).all()
+            for r in dedup_rows:
+                r_ym = str(r.year_month or "").strip()
+                if _VALID_YM_RE.match(r_ym):
+                    available_ym_set.add(r_ym)
+                if r_ym == selected_ym:
+                    month_true_unique += 1
+                    if int(r.visit_days_count or 1) >= 2:
+                        returning_visitors_count += 1
+                elif r_ym == prev_ym:
+                    prev_month_unique += 1
+
+                if str(r.last_visit_date or "") >= start_30d_str:
+                    rolling_30d_vids.add(str(r.visitor_id or ""))
+        except Exception:
+            pass
+
+        # 5. Build 30-day rolling series + aggregations
+        last_30_days = []
+        rolling_30d_views = 0
+        rolling_30d_daily_unique_sum = 0
+        rolling_30d_paid_orders = 0
+        sources_30d_raw = {s: 0 for s in TRAFFIC_SOURCES_ORDER}
+        tabs_30d_raw = {}
+        mobile_30d = 0
+        desktop_30d = 0
+
+        peak_30d_idx = -1
+        peak_30d_val = 0
+
+        for idx in range(30):
+            cur_d = start_30d_date + timedelta(days=idx)
+            d_str = cur_d.strftime("%Y-%m-%d")
+            d_row = daily_by_date.get(d_str)
+            u_cnt = int(d_row.unique_visitors or 0) if d_row else 0
+            v_cnt = int(d_row.total_pageviews or 0) if d_row else 0
+            p_cnt = int(paid_orders_by_date.get(d_str, 0))
+
+            rolling_30d_daily_unique_sum += u_cnt
+            rolling_30d_views += v_cnt
+            rolling_30d_paid_orders += p_cnt
+
+            if d_row:
+                mobile_30d += int(d_row.mobile_views or 0)
+                desktop_30d += int(d_row.desktop_views or 0)
+                for sk, sv in _safe_json_dict(d_row.sources_json).items():
+                    if sk in sources_30d_raw:
+                        sources_30d_raw[sk] += int(sv or 0)
+                for tk, tv in _safe_json_dict(d_row.tabs_json).items():
+                    tabs_30d_raw[tk] = int(tabs_30d_raw.get(tk) or 0) + int(tv or 0)
+
+            if u_cnt > peak_30d_val:
+                peak_30d_val = u_cnt
+                peak_30d_idx = idx
+
+            last_30_days.append({
+                "date": d_str,
+                "label": cur_d.strftime("%d/%m"),
+                "unique": u_cnt,
+                "views": v_cnt,
+                "paid_orders": p_cnt,
+                "is_today": d_str == today_str,
+                "is_peak": False,
+            })
+
+        if peak_30d_idx >= 0 and peak_30d_val > 0:
+            last_30_days[peak_30d_idx]["is_peak"] = True
+            peak_day_30d = dict(last_30_days[peak_30d_idx])
+        else:
+            peak_day_30d = {"date": today_str, "label": today_date.strftime("%d/%m"), "unique": 0, "views": 0, "paid_orders": 0}
+
+        rolling_30d_unique = len(rolling_30d_vids)
+        if rolling_30d_unique == 0 and rolling_30d_daily_unique_sum > 0:
+            rolling_30d_unique = rolling_30d_daily_unique_sum
+
+        # 6. Build selected calendar month series + aggregations
+        selected_month_days = []
+        month_views = 0
+        month_daily_unique_sum = 0
+        month_paid_orders = 0
+        sources_month_raw = {s: 0 for s in TRAFFIC_SOURCES_ORDER}
+        tabs_month_raw = {}
+        mobile_month = 0
+        desktop_month = 0
+        peak_m_idx = -1
+        peak_m_val = 0
+
+        for day_num in range(1, sel_days_in_month + 1):
+            cur_d = date(sel_year, sel_month, day_num)
+            d_str = cur_d.strftime("%Y-%m-%d")
+            d_row = daily_by_date.get(d_str)
+            u_cnt = int(d_row.unique_visitors or 0) if d_row else 0
+            v_cnt = int(d_row.total_pageviews or 0) if d_row else 0
+            p_cnt = int(paid_orders_by_date.get(d_str, 0))
+
+            month_daily_unique_sum += u_cnt
+            month_views += v_cnt
+            month_paid_orders += p_cnt
+
+            if d_row:
+                mobile_month += int(d_row.mobile_views or 0)
+                desktop_month += int(d_row.desktop_views or 0)
+                for sk, sv in _safe_json_dict(d_row.sources_json).items():
+                    if sk in sources_month_raw:
+                        sources_month_raw[sk] += int(sv or 0)
+                for tk, tv in _safe_json_dict(d_row.tabs_json).items():
+                    tabs_month_raw[tk] = int(tabs_month_raw.get(tk) or 0) + int(tv or 0)
+
+            if u_cnt > peak_m_val:
+                peak_m_val = u_cnt
+                peak_m_idx = day_num - 1
+
+            selected_month_days.append({
+                "date": d_str,
+                "label": cur_d.strftime("%d/%m"),
+                "unique": u_cnt,
+                "views": v_cnt,
+                "paid_orders": p_cnt,
+                "is_today": d_str == today_str,
+                "is_peak": False,
+                "is_future": cur_d > today_date,
+            })
+
+        if peak_m_idx >= 0 and peak_m_val > 0:
+            selected_month_days[peak_m_idx]["is_peak"] = True
+            peak_day_month = dict(selected_month_days[peak_m_idx])
+        else:
+            peak_day_month = {"date": today_str, "label": today_date.strftime("%d/%m"), "unique": 0, "views": 0, "paid_orders": 0}
+
+        # Fallback for historical months (> 65d) where dedup rows were pruned
+        if month_true_unique == 0 and month_daily_unique_sum > 0:
+            month_true_unique = month_daily_unique_sum
+        if prev_month_unique == 0:
+            prev_daily_sum = sum(
+                int(r.unique_visitors or 0)
+                for ds, r in daily_by_date.items()
+                if ds.startswith(prev_ym)
+            )
+            if prev_daily_sum > 0:
+                prev_month_unique = prev_daily_sum
+
+        elapsed_days_in_month = (
+            max(1, today_date.day)
+            if selected_ym == current_ym
+            else sel_days_in_month
+        )
+        avg_daily_visitors = round(month_daily_unique_sum / float(elapsed_days_in_month), 1)
+        avg_daily_30d = round(rolling_30d_daily_unique_sum / 30.0, 1)
+
+        returning_visitors_pct = (
+            round((returning_visitors_count * 100.0) / month_true_unique, 1)
+            if month_true_unique > 0
+            else 0.0
+        )
+
+        if prev_month_unique > 0:
+            prev_month_growth_pct = round(((month_true_unique - prev_month_unique) * 100.0) / prev_month_unique, 1)
+        elif month_true_unique > 0:
+            prev_month_growth_pct = 100.0
+        else:
+            prev_month_growth_pct = 0.0
+
+        month_conversion_rate = (
+            round((month_paid_orders * 100.0) / max(1, month_true_unique), 1)
+            if (month_true_unique > 0 or month_paid_orders > 0)
+            else 0.0
+        )
+        rolling_30d_conversion_rate = (
+            round((rolling_30d_paid_orders * 100.0) / max(1, rolling_30d_unique), 1)
+            if (rolling_30d_unique > 0 or rolling_30d_paid_orders > 0)
+            else 0.0
+        )
+
+        # 7. Today stats
+        today_row = daily_by_date.get(today_str)
+        today_unique = int(today_row.unique_visitors or 0) if today_row else 0
+        today_views = int(today_row.total_pageviews or 0) if today_row else 0
+        today_paid = int(paid_orders_by_date.get(today_str, 0))
+        today_sources_raw = {s: 0 for s in TRAFFIC_SOURCES_ORDER}
+        if today_row:
+            for sk, sv in _safe_json_dict(today_row.sources_json).items():
+                if sk in today_sources_raw:
+                    today_sources_raw[sk] += int(sv or 0)
+
+        dev_30d_total = mobile_30d + desktop_30d
+        device_split_30d = {
+            "mobile": mobile_30d,
+            "desktop": desktop_30d,
+            "mobile_pct": round((mobile_30d * 100.0) / dev_30d_total, 1) if dev_30d_total > 0 else 0.0,
+            "desktop_pct": round((desktop_30d * 100.0) / dev_30d_total, 1) if dev_30d_total > 0 else 0.0,
+        }
+        dev_m_total = mobile_month + desktop_month
+        device_split_month = {
+            "mobile": mobile_month,
+            "desktop": desktop_month,
+            "mobile_pct": round((mobile_month * 100.0) / dev_m_total, 1) if dev_m_total > 0 else 0.0,
+            "desktop_pct": round((desktop_month * 100.0) / dev_m_total, 1) if dev_m_total > 0 else 0.0,
+        }
+
+        available_months = sorted(
+            [m for m in available_ym_set if _VALID_YM_RE.match(m)],
+            reverse=True,
+        )
+
+        return {
+            "online_now": online_now,
+            "today": {
+                "date": today_str,
+                "label": today_date.strftime("%d/%m"),
+                "unique": today_unique,
+                "views": today_views,
+                "paid_orders": today_paid,
+            },
+            "monthly": {
+                "selected_month": selected_ym,
+                "month_label": month_label,
+                "available_months": available_months,
+                "month_true_unique": month_true_unique,
+                "rolling_30d_unique": rolling_30d_unique,
+                "rolling_30d_views": rolling_30d_views,
+                "rolling_30d_paid_orders": rolling_30d_paid_orders,
+                "month_views": month_views,
+                "month_paid_orders": month_paid_orders,
+                "avg_daily_visitors": avg_daily_visitors,
+                "avg_daily_30d": avg_daily_30d,
+                "peak_day": peak_day_month,
+                "peak_day_30d": peak_day_30d,
+                "returning_visitors_count": returning_visitors_count,
+                "returning_visitors_pct": returning_visitors_pct,
+                "prev_month": prev_ym,
+                "prev_month_unique": prev_month_unique,
+                "prev_month_growth_pct": prev_month_growth_pct,
+                "month_conversion_rate": month_conversion_rate,
+                "rolling_30d_conversion_rate": rolling_30d_conversion_rate,
+                "last_30_days": last_30_days,
+                "selected_month_days": selected_month_days,
+                "sources_30d": _format_sources_breakdown(sources_30d_raw),
+                "sources_month": _format_sources_breakdown(sources_month_raw),
+                "sources_today": _format_sources_breakdown(today_sources_raw),
+                "top_tabs_30d": _format_top_tabs(tabs_30d_raw),
+                "top_tabs_month": _format_top_tabs(tabs_month_raw),
+                "device_split_30d": device_split_30d,
+                "device_split_month": device_split_month,
+            },
+        }
+    finally:
+        if own_session and db is not None:
+            db.close()
+
+
+def cleanup_old_traffic_records(conn=None, dedup_days: int = 65, presence_days: int = 3) -> dict:
+    """
+    Tự động dọn bản ghi monthly_visitor_dedup cũ quá 65 ngày & visitor_presences cũ quá 3 ngày
+    để DB luôn gọn nhẹ dưới 2 MB trên Vercel Serverless.
+    """
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        now_vn = now_gmt7()
+        dedup_cutoff_str = (now_vn.date() - timedelta(days=max(31, int(dedup_days)))).strftime("%Y-%m-%d")
+        presence_cutoff_dt = now_vn - timedelta(days=max(1, int(presence_days)))
+
+        deleted_dedup = (
+            db.query(MonthlyVisitorDedup)
+            .filter(MonthlyVisitorDedup.last_visit_date < dedup_cutoff_str)
+            .delete(synchronize_session=False)
+        )
+        deleted_presence = (
+            db.query(VisitorPresence)
+            .filter(VisitorPresence.last_seen_at < presence_cutoff_dt)
+            .delete(synchronize_session=False)
+        )
+        db.commit()
+        return {
+            "ok": True,
+            "deleted_dedup": int(deleted_dedup or 0),
+            "deleted_presence": int(deleted_presence or 0),
+            "dedup_cutoff_date": dedup_cutoff_str,
+        }
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        _db_logger.debug("[cleanup_old_traffic_records warning] %s", exc)
+        return {"ok": False, "error": str(exc), "deleted_dedup": 0, "deleted_presence": 0}
+    finally:
+        if own_session and db is not None:
             db.close()

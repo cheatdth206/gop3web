@@ -58,6 +58,39 @@
     </div>
   </div>
 
+  <!-- Prominent Monthly Visitors & Real-Time Online Hero Strip -->
+  <div class="traffic-hero-kpi-card" id="dashTrafficHeroCard">
+    <div class="traffic-hero-main">
+      <div class="stat-icon icon-orders traffic-hero-icon"><i class="fa-solid fa-users-line"></i></div>
+      <div class="traffic-hero-data">
+        <div class="traffic-hero-label-row">
+          <span class="stat-label" id="statMonthTrafficLabel">👥 Người Truy Cập Tháng Này / 30 Ngày</span>
+          <span class="traffic-growth-badge" id="statMonthGrowthBadge" title="Tăng/giảm lượng khách duy nhất so với tháng trước">0% so với tháng trước</span>
+          <span class="traffic-online-pill" id="dashOnlineNowBadge" title="Số khách đang truy cập trang trong 5 phút gần nhất">
+            <span class="online-pulse-dot" aria-hidden="true"></span>
+            Đang online: <strong id="statOnlineNow">0</strong> khách
+          </span>
+        </div>
+        <div class="traffic-hero-value-row">
+          <strong class="stat-value text-cyan font-mono" id="statMonthUniqueVisitors">0</strong>
+          <span class="traffic-hero-unit">người truy cập duy nhất thực trong tháng</span>
+        </div>
+        <div class="traffic-hero-sub-row" id="statMonthTrafficSub">
+          <span>30 ngày qua: <strong id="statRolling30dUnique">0</strong> người</span>
+          <span class="traffic-sub-dot">•</span>
+          <span>Hôm nay: <strong id="statTodayUnique">0</strong> người</span>
+          <span class="traffic-sub-dot">•</span>
+          <span>Tổng lượt xem tháng: <strong id="statMonthViews">0</strong></span>
+        </div>
+      </div>
+    </div>
+    <div class="traffic-hero-actions">
+      <a href="#dashTrafficCard" class="btn-admin-action btn-sm" id="btnJumpTrafficChart">
+        <i class="fa-solid fa-chart-column text-cyan"></i> Xem biểu đồ 30 ngày
+      </a>
+    </div>
+  </div>
+
   <!-- Financial Period Switcher (0 extra API calls) -->
   <div class="dash-period-bar">
     <div class="dash-period-label">
@@ -156,6 +189,100 @@
           </button>
         </div>
         <small class="text-dim" id="balTangTimNote">Cảnh báo Telegram khi dưới ngưỡng</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- 30-Day / Monthly Web Traffic Analytics Card (Linear/Vercel Style, Pure CSS Flexbox) -->
+  <div class="admin-card section-gap-top traffic-analytics-card" id="dashTrafficCard">
+    <div class="card-header traffic-card-header">
+      <div>
+        <h3>
+          <i class="fa-solid fa-chart-column text-cyan"></i>
+          Phân Tích Lưu Lượng Truy Cập 30 Ngày (1 Tháng)
+          <span class="traffic-month-pill" id="trafficSelectedMonthLabel">Tháng hiện tại</span>
+        </h3>
+        <p class="card-subtitle">Đếm chuẩn khách duy nhất thực (đã khử trùng lặp cả tháng, lọc sạch bot &amp; Admin), xu hướng 30 ngày liên tục và nguồn khách hàng.</p>
+      </div>
+      <div class="traffic-controls-row">
+        <div class="status-pills-row" id="dashTrafficRangeTabs" role="tablist" aria-label="Chọn khung hiển thị biểu đồ truy cập">
+          <button type="button" class="status-pill active" data-traffic-range="30d" role="tab" aria-selected="true">30 Ngày Qua (1 Tháng)</button>
+          <button type="button" class="status-pill" data-traffic-range="month" role="tab" aria-selected="false">Tháng Này</button>
+          <button type="button" class="status-pill" data-traffic-range="7d" role="tab" aria-selected="false">7 Ngày</button>
+        </div>
+        <label for="trafficMonthSelect" class="sr-only">Chọn tháng lịch sử</label>
+        <select id="trafficMonthSelect" class="admin-select traffic-month-select" aria-label="Chọn tháng xem thống kê lưu lượng">
+          <option value="">Tháng hiện tại</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- 4 Monthly Deep Sub-Metrics -->
+    <div class="traffic-metrics-4grid">
+      <div class="traffic-mini-metric">
+        <span class="traffic-mini-label"><i class="fa-solid fa-chart-line text-cyan"></i> Trung bình / ngày</span>
+        <strong class="traffic-mini-value font-mono" id="trMetricAvgDaily">0</strong>
+        <small class="traffic-mini-sub" id="trMetricAvgSub">khách duy nhất mỗi ngày</small>
+      </div>
+      <div class="traffic-mini-metric">
+        <span class="traffic-mini-label"><i class="fa-solid fa-trophy text-gold"></i> Ngày cao điểm nhất</span>
+        <strong class="traffic-mini-value font-mono text-gold" id="trMetricPeakDay">—</strong>
+        <small class="traffic-mini-sub" id="trMetricPeakSub">Chưa có dữ liệu đỉnh</small>
+      </div>
+      <div class="traffic-mini-metric">
+        <span class="traffic-mini-label"><i class="fa-solid fa-repeat text-emerald"></i> Khách quay lại (%)</span>
+        <strong class="traffic-mini-value font-mono text-emerald" id="trMetricReturningPct">0%</strong>
+        <small class="traffic-mini-sub" id="trMetricReturningSub">0 khách vào từ 2 ngày trở lên</small>
+      </div>
+      <div class="traffic-mini-metric">
+        <span class="traffic-mini-label"><i class="fa-solid fa-bullseye text-pink"></i> 🎯 Tỷ lệ chốt đơn tháng</span>
+        <strong class="traffic-mini-value font-mono text-cyan" id="trMetricConversionRate">0%</strong>
+        <small class="traffic-mini-sub" id="trMetricConversionSub">0 đơn thanh toán / 0 khách</small>
+      </div>
+    </div>
+
+    <!-- 30-Day Pure CSS Flexbox Bar Chart -->
+    <div class="traffic-chart-wrap">
+      <div class="traffic-chart-topbar">
+        <div class="traffic-chart-legend" aria-label="Chú thích biểu đồ">
+          <span class="traffic-legend-item"><i class="traffic-legend-dot is-normal"></i> Khách duy nhất/ngày</span>
+          <span class="traffic-legend-item"><i class="traffic-legend-dot is-peak"></i> Ngày cao điểm</span>
+          <span class="traffic-legend-item"><i class="traffic-legend-dot is-today"></i> Hôm nay</span>
+        </div>
+        <div class="traffic-chart-live-tooltip" id="trafficChartTooltip" aria-live="polite">
+          Rê chuột hoặc chạm vào từng cột để xem chi tiết ngày
+        </div>
+      </div>
+      <div class="traffic-chart-scroll">
+        <div class="traffic-30d-chart" id="traffic30dChart" role="img" aria-label="Biểu đồ xu hướng người truy cập 30 ngày">
+          <div class="traffic-chart-empty">Đang tải biểu đồ lưu lượng 30 ngày...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Traffic Sources & Top Viewed Services -->
+    <div class="traffic-bottom-grid">
+      <div class="traffic-subpanel">
+        <div class="traffic-subpanel-head">
+          <h4><i class="fa-solid fa-share-nodes text-cyan"></i> Nguồn Khách Hàng</h4>
+          <div class="traffic-mini-tabs" id="dashTrafficSourceTabs" role="tablist" aria-label="Chọn phạm vi nguồn truy cập">
+            <button type="button" class="traffic-mini-tab active" data-source-scope="month" role="tab" aria-selected="true">Trong 1 tháng</button>
+            <button type="button" class="traffic-mini-tab" data-source-scope="today" role="tab" aria-selected="false">Hôm nay</button>
+          </div>
+        </div>
+        <div class="traffic-sources-list" id="trafficSourcesList">
+          <div class="text-muted" style="font-size:0.82rem;">Chưa có dữ liệu nguồn truy cập.</div>
+        </div>
+      </div>
+
+      <div class="traffic-subpanel">
+        <div class="traffic-subpanel-head">
+          <h4><i class="fa-solid fa-fire text-gold"></i> Top Dịch Vụ Xem Nhiều Nhất Tháng</h4>
+          <span class="traffic-device-badge" id="trafficDeviceSplit">📱 0% • 💻 0%</span>
+        </div>
+        <div class="traffic-top-tabs-list" id="trafficTopTabsList">
+          <div class="text-muted" style="font-size:0.82rem;">Chưa có dữ liệu lượt xem dịch vụ.</div>
+        </div>
       </div>
     </div>
   </div>

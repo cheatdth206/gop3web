@@ -6406,3 +6406,308 @@ window.removeCartItem = removeCartItem;
 window.openCartModal = openCartModal;
 window.closeCartModal = closeCartModal;
 window.checkoutCartBatch = checkoutCartBatch;
+
+// ==========================================
+// 9. BẢNG XẾP HẠNG TOP ĐẠI GIA (LAZY-LOADED + 60s CACHE)
+// ==========================================
+const LEADERBOARD_CACHE_DATA_KEY = "dth_leaderboard_data";
+const LEADERBOARD_CACHE_TS_KEY = "dth_leaderboard_ts";
+const LEADERBOARD_CACHE_TTL_MS = 60000;
+let gLeaderboardPeriod = "month";
+let gLeaderboardData = null;
+let gLeaderboardLoading = false;
+
+function lbEscapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getCachedLeaderboardData() {
+  try {
+    const ts = Number(sessionStorage.getItem(LEADERBOARD_CACHE_TS_KEY) || 0);
+    if (!Number.isFinite(ts) || ts <= 0 || (Date.now() - ts) >= LEADERBOARD_CACHE_TTL_MS) {
+      return null;
+    }
+    const raw = sessionStorage.getItem(LEADERBOARD_CACHE_DATA_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function initLeaderboardUi() {
+  const phoneInput = document.getElementById("lbLookupPhone");
+  if (phoneInput) {
+    if (!phoneInput.value.trim()) {
+      try {
+        const savedZalo = localStorage.getItem("dth_last_zalo") || "";
+        if (savedZalo) phoneInput.value = savedZalo;
+      } catch (_) {}
+    }
+    phoneInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        lookupMyLeaderboardRank();
+      }
+    });
+  }
+}
+
+async function loadLeaderboardIfNeeded(force = false) {
+  const podiumEl = document.getElementById("lbPodium");
+  if (!podiumEl) return;
+
+  if (!force) {
+    if (gLeaderboardData) {
+      renderLeaderboard(gLeaderboardData);
+      return;
+    }
+    const cached = getCachedLeaderboardData();
+    if (cached) {
+      gLeaderboardData = cached;
+      renderLeaderboard(cached);
+      return;
+    }
+  }
+
+  if (gLeaderboardLoading) return;
+  gLeaderboardLoading = true;
+  podiumEl.innerHTML = `
+    <div class="empty-state" style="grid-column: 1 / -1;">
+      <i class="fa-solid fa-spinner fa-spin text-gold"></i>
+      <p>Đang tải bảng xếp hạng Top Đại Gia...</p>
+    </div>
+  `;
+
+  try {
+    const { res, data } = await safeFetchJson("/api/public/leaderboard");
+    if (!res.ok || !data || data.success === false) {
+      throw new Error((data && data.msg) || "Không thể tải bảng xếp hạng lúc này.");
+    }
+    gLeaderboardData = data;
+    try {
+      sessionStorage.setItem(LEADERBOARD_CACHE_DATA_KEY, JSON.stringify(data));
+      sessionStorage.setItem(LEADERBOARD_CACHE_TS_KEY, String(Date.now()));
+    } catch (_) {}
+    renderLeaderboard(data);
+  } catch (err) {
+    podiumEl.innerHTML = `
+      <div class="empty-state" style="grid-column: 1 / -1;">
+        <i class="fa-solid fa-triangle-exclamation text-pink"></i>
+        <p>${lbEscapeHtml(err.message || "Không thể tải bảng xếp hạng lúc này.")}</p>
+      </div>
+    `;
+  } finally {
+    gLeaderboardLoading = false;
+  }
+}
+
+function switchLeaderboardPeriod(period) {
+  const next = period === "all_time" ? "all_time" : "month";
+  gLeaderboardPeriod = next;
+
+  const btnMonth = document.getElementById("btnLbPeriodMonth");
+  const btnAll = document.getElementById("btnLbPeriodAll");
+  if (btnMonth) {
+    btnMonth.classList.toggle("active", next === "month");
+    btnMonth.setAttribute("aria-selected", next === "month" ? "true" : "false");
+  }
+  if (btnAll) {
+    btnAll.classList.toggle("active", next === "all_time");
+    btnAll.setAttribute("aria-selected", next === "all_time" ? "true" : "false");
+  }
+
+  if (gLeaderboardData) {
+    renderLeaderboard(gLeaderboardData);
+  } else {
+    loadLeaderboardIfNeeded(false);
+  }
+}
+
+function renderLeaderboard(data) {
+  const podiumEl = document.getElementById("lbPodium");
+  const listEl = document.getElementById("lbList");
+  const metaEl = document.getElementById("lbPeriodMeta");
+  if (!podiumEl || !listEl) return;
+
+  const entries = gLeaderboardPeriod === "all_time"
+    ? (Array.isArray(data.all_time) ? data.all_time : [])
+    : (Array.isArray(data.month) ? data.month : []);
+
+  if (metaEl) {
+    const label = gLeaderboardPeriod === "all_time"
+      ? "Tổng chi tiêu tích lũy toàn thời gian từ các đơn hàng thành công"
+      : `Bảng đua Top ${data.month_label || "tháng hiện tại"} • Cập nhật từ đơn hàng thành công`;
+    metaEl.textContent = label;
+  }
+
+  if (!entries.length) {
+    podiumEl.innerHTML = `
+      <div class="empty-state" style="grid-column: 1 / -1;">
+        <i class="fa-solid fa-trophy text-gold"></i>
+        <p>Chưa có dữ liệu xếp hạng trong kỳ này. Hãy là người đầu tiên lên bảng vàng!</p>
+      </div>
+    `;
+    listEl.style.display = "none";
+    listEl.innerHTML = "";
+    return;
+  }
+
+  const top3 = entries.slice(0, 3);
+  const rankMeta = {
+    1: { label: "TOP 1 • QUÁN QUÂN", icon: "fa-crown" },
+    2: { label: "TOP 2 • Á QUÂN", icon: "fa-medal" },
+    3: { label: "TOP 3 • HẠNG BA", icon: "fa-award" }
+  };
+
+  podiumEl.innerHTML = top3.map((item) => {
+    const rk = Number(item.rank) || 1;
+    const rm = rankMeta[rk] || { label: `TOP ${rk}`, icon: "fa-star" };
+    const spentFmt = item.total_spent_formatted || (Number(item.total_spent || 0).toLocaleString("vi-VN") + "đ");
+    const ordersCnt = Number(item.order_count || 0);
+    const vipName = item.vip_tier || "Thành Viên";
+    const vipPct = Number(item.vip_discount_pct || 0);
+    return `
+      <div class="lb-podium-card rank-${rk}">
+        <div class="lb-podium-rank-badge"><i class="fa-solid ${rm.icon}"></i> ${rm.label}</div>
+        <div class="lb-podium-avatar"><i class="fa-solid ${rm.icon}"></i></div>
+        <div class="lb-podium-phone">${lbEscapeHtml(item.masked_phone || "***")}</div>
+        <div class="lb-podium-amount">${lbEscapeHtml(spentFmt)}</div>
+        <div class="lb-podium-meta">${ordersCnt} đơn thành công</div>
+        <div class="lb-vip-chip">
+          <i class="fa-solid fa-gem"></i>
+          <span>${lbEscapeHtml(vipName)}${vipPct > 0 ? ` (-${vipPct}%)` : ""}</span>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  const rest = entries.slice(3, 10);
+  if (rest.length > 0) {
+    listEl.style.display = "block";
+    listEl.innerHTML = `
+      <div class="lb-list-header">
+        <span><i class="fa-solid fa-ranking-star text-gold"></i> Top 4 – Top 10 Đại Gia</span>
+        <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">${rest.length} hạng</span>
+      </div>
+      ${rest.map((item) => {
+        const spentFmt = item.total_spent_formatted || (Number(item.total_spent || 0).toLocaleString("vi-VN") + "đ");
+        const vipName = item.vip_tier || "Thành Viên";
+        const vipPct = Number(item.vip_discount_pct || 0);
+        return `
+          <div class="lb-list-row">
+            <div class="lb-list-rank">#${Number(item.rank || 0)}</div>
+            <div class="lb-list-user">
+              <div class="lb-list-phone">${lbEscapeHtml(item.masked_phone || "***")}</div>
+              <div class="lb-list-sub">
+                <span>${Number(item.order_count || 0)} đơn</span>
+                <span>•</span>
+                <span class="lb-vip-chip">${lbEscapeHtml(vipName)}${vipPct > 0 ? ` (-${vipPct}%)` : ""}</span>
+              </div>
+            </div>
+            <div class="lb-list-spent">${lbEscapeHtml(spentFmt)}</div>
+          </div>
+        `;
+      }).join("")}
+    `;
+  } else {
+    listEl.style.display = "none";
+    listEl.innerHTML = "";
+  }
+}
+
+async function lookupMyLeaderboardRank() {
+  const input = document.getElementById("lbLookupPhone");
+  const resultEl = document.getElementById("lbPersonalResult");
+  const btn = document.getElementById("btnLbLookup");
+  if (!input || !resultEl) return;
+
+  const phone = input.value.trim();
+  const digits = phone.replace(/\D+/g, "");
+  if (digits.length < 9) {
+    showToast("Vui lòng nhập số Zalo hợp lệ (từ 9 chữ số) để tra cứu hạng!", "warning");
+    input.focus();
+    return;
+  }
+
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang tra...</span>';
+  }
+  resultEl.style.display = "block";
+  resultEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:0.88rem;"><i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra thứ hạng VIP của bạn...</div>`;
+
+  try {
+    const { res, data } = await safeFetchJson(`/api/public/leaderboard?phone=${encodeURIComponent(phone)}`);
+    if (!res.ok || !data || !data.me) {
+      throw new Error((data && data.msg) || "Không thể tra cứu thứ hạng lúc này.");
+    }
+    const me = data.me;
+    const mRank = me.month && me.month.rank ? `#${me.month.rank}` : "Chưa vào BXH";
+    const aRank = me.all_time && me.all_time.rank ? `#${me.all_time.rank}` : "Chưa vào BXH";
+    const aSpent = (me.all_time && me.all_time.total_spent_formatted) || "0đ";
+    const mSpent = (me.month && me.month.total_spent_formatted) || "0đ";
+    const pct = Math.min(100, Math.max(0, Number(me.progress_pct || 0)));
+    const nextHint = me.next_tier_name
+      ? `Cần thêm <strong>${lbEscapeHtml(me.next_tier_needed_formatted || "0đ")}</strong> để đạt hạng <strong>${lbEscapeHtml(me.next_tier_name)}</strong>.`
+      : `Bạn đã đạt hạng VIP cao nhất của hệ thống! 🎉`;
+
+    resultEl.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <div style="font-weight:800;color:var(--text-primary);font-size:0.95rem;">
+          <i class="fa-solid fa-user-shield text-gold"></i> Tài khoản: <code>${lbEscapeHtml(me.masked_phone || "***")}</code>
+        </div>
+        <span class="lb-vip-chip">
+          <i class="fa-solid fa-gem"></i>
+          <span>${lbEscapeHtml(me.vip_tier || "Thành Viên")}${Number(me.vip_discount_pct || 0) > 0 ? ` (Giảm ${Number(me.vip_discount_pct)}%)` : ""}</span>
+        </span>
+      </div>
+      <div class="lb-personal-grid">
+        <div class="lb-personal-stat">
+          <div class="lb-personal-stat-label">Hạng Tháng Này</div>
+          <div class="lb-personal-stat-val text-gold">${lbEscapeHtml(mRank)}</div>
+        </div>
+        <div class="lb-personal-stat">
+          <div class="lb-personal-stat-label">Chi Tiêu Tháng Này</div>
+          <div class="lb-personal-stat-val">${lbEscapeHtml(mSpent)}</div>
+        </div>
+        <div class="lb-personal-stat">
+          <div class="lb-personal-stat-label">Hạng Toàn Thời Gian</div>
+          <div class="lb-personal-stat-val text-cyan">${lbEscapeHtml(aRank)}</div>
+        </div>
+        <div class="lb-personal-stat">
+          <div class="lb-personal-stat-label">Tổng Chi Tiêu Tích Lũy</div>
+          <div class="lb-personal-stat-val text-gold">${lbEscapeHtml(aSpent)}</div>
+        </div>
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:0.8rem;font-weight:700;color:var(--text-secondary);">
+          <span>Tiến độ lên hạng VIP</span>
+          <span>${pct}%</span>
+        </div>
+        <div class="lb-progress-track">
+          <div class="lb-progress-fill" style="width:${pct}%;"></div>
+        </div>
+        <div class="lb-next-hint">${nextHint}</div>
+      </div>
+    `;
+  } catch (err) {
+    resultEl.innerHTML = `<div style="color:var(--text-tint-rose);font-size:0.88rem;font-weight:700;"><i class="fa-solid fa-circle-exclamation"></i> ${lbEscapeHtml(err.message || "Lỗi tra cứu thứ hạng.")}</div>`;
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
+window.loadLeaderboardIfNeeded = loadLeaderboardIfNeeded;
+window.switchLeaderboardPeriod = switchLeaderboardPeriod;
+window.lookupMyLeaderboardRank = lookupMyLeaderboardRank;

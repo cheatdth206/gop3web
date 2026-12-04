@@ -883,6 +883,9 @@ function initHotLikeUi() {
 
     resultBox.style.display = "block";
     resultBox.innerHTML = `${heroHtml}${metaGridHtml}${noteHtml}${warnHtml}`;
+    if (uid && window.SmartTargetMemory) {
+      window.SmartTargetMemory.remember("lq_uids", { value: uid, label: rawName || "" });
+    }
   };
 
   const runHotlikeUidCheck = async ({ auto = false } = {}) => {
@@ -1373,6 +1376,14 @@ function initLocket() {
         gLocketUser = data.user;
         renderLocketUserPreview(data.user);
         updateLocketSummary();
+        if (window.SmartTargetMemory) {
+          const lkHandle = cleanLocketUser(data.user.username || val) || val;
+          const lkDisplay = String(data.user.display_name || data.user.first_name || "").trim();
+          window.SmartTargetMemory.remember("locket_users", { value: lkHandle, label: lkDisplay });
+          if (zaloVal && zaloVal.length >= 9) {
+            window.SmartTargetMemory.remember("zalo_phones", { value: zaloVal, label: zaloVal });
+          }
+        }
         const isPurchased = Boolean(data.exists || data.alreadyPurchased || data.is_existing_customer || (data.user && (data.user.alreadyPurchased || data.user.is_existing_customer)));
         const isVerified = Boolean(data.verified || (data.user && data.user.verified));
         const orderCode = isVerified ? (data.order_code || data.orderCode || data.existing_order_id || (data.user && (data.user.orderCode || data.user.existing_order_id)) || "") : "";
@@ -2726,6 +2737,13 @@ function sanitizeClientDisplayNote(rawNote) {
 function renderLookupResults(orders) {
   const container = document.getElementById("lookupResultsContainer");
   container.innerHTML = "";
+  window._dthLookupOrderStore = new Map();
+  let lookupSeq = 0;
+  const registerLookupOrder = (obj) => {
+    const key = `lk_${++lookupSeq}`;
+    window._dthLookupOrderStore.set(key, obj);
+    return key;
+  };
 
   const esc = (v) => String(v ?? "")
     .replace(/&/g, "&amp;")
@@ -2806,6 +2824,18 @@ function renderLookupResults(orders) {
           }
         }
 
+        const childStoreKey = registerLookupOrder({
+          ...it,
+          zalo: it.zalo || o.zalo || "",
+          target: targetText || it.target || "",
+        });
+        const childCanReorder = ["hotlike", "chungsuc", "locket", "mxh", "premium"].includes(
+          String(it.service_type || "").trim().toLowerCase()
+        );
+        const childReorderBtn = childCanReorder
+          ? `<button type="button" class="btn-reorder-mini" onclick="reorderLookupItem('${childStoreKey}')" title="Đặt lại món này trong 1 chạm"><i class="fa-solid fa-cart-plus"></i> Đặt lại</button>`
+          : "";
+
         return `
           <div class="lookup-batch-item">
             <div class="lookup-batch-item-main">
@@ -2817,10 +2847,17 @@ function renderLookupResults(orders) {
               </div>
               ${itemNoteHtml}
             </div>
-            <div class="lookup-batch-item-status">${cBadge}</div>
+            <div class="lookup-batch-item-status">${cBadge}${childReorderBtn}</div>
           </div>
         `;
       }).join("");
+
+      const batchStoreKey = registerLookupOrder({ ...o, items: childItems });
+      const batchReorderBtnHtml = childItems.length > 0 ? `
+        <button type="button" class="btn-reorder-order" onclick="reorderLookupBatch('${batchStoreKey}')">
+          <i class="fa-solid fa-cart-plus"></i> 🛒 Đặt Lại Cả Giỏ (${childItems.length} món)
+        </button>
+      ` : "";
 
       const batchModalPayload = {
         ...o,
@@ -2856,7 +2893,7 @@ function renderLookupResults(orders) {
           ${itemsHtml ? `<div class="lookup-batch-items">${itemsHtml}</div>` : ""}
           ${batchLocketVipBoxesHtml}
         </div>
-        ${reopenQrBtnHtml ? `<div class="lookup-card-footer">${reopenQrBtnHtml}</div>` : ""}
+        ${(reopenQrBtnHtml || batchReorderBtnHtml) ? `<div class="lookup-card-footer">${reopenQrBtnHtml}${batchReorderBtnHtml}</div>` : ""}
       `;
       container.appendChild(card);
       return;
@@ -3072,6 +3109,16 @@ function renderLookupResults(orders) {
       `;
     }
 
+    const singleStoreKey = registerLookupOrder(o);
+    const singleCanReorder = ["hotlike", "chungsuc", "locket", "mxh", "premium"].includes(
+      String(o.service_type || "").trim().toLowerCase()
+    );
+    const singleReorderBtnHtml = singleCanReorder ? `
+      <button type="button" class="btn-reorder-order" onclick="reorderLookupItem('${singleStoreKey}')">
+        <i class="fa-solid fa-cart-plus"></i> 🛒 Đặt Lại Đơn Này
+      </button>
+    ` : "";
+
     card.innerHTML = `
       <div class="lookup-card-header">
         <div>
@@ -3102,7 +3149,7 @@ function renderLookupResults(orders) {
         ${vipDownloadHtml}
         ${vipPremiumHtml}
       </div>
-      ${payBtnHtml ? `<div class="lookup-card-footer">${payBtnHtml}</div>` : ""}
+      ${(payBtnHtml || singleReorderBtnHtml) ? `<div class="lookup-card-footer">${payBtnHtml}${singleReorderBtnHtml}</div>` : ""}
     `;
 
     container.appendChild(card);
@@ -5339,6 +5386,12 @@ async function handleGetUID(e) {
     const res = await fetch(`/api/smm/extract-id?url=${encodeURIComponent(val)}`);
     const data = await res.json();
     if (data.success && data.object_id) {
+      window._dthLastExtractedUid = {
+        url: val,
+        object_id: String(data.object_id || "").trim(),
+        platform: String(data.platform || "").trim().toLowerCase(),
+        type: String(data.type || "").trim(),
+      };
       if (resBox && valEl && metaEl) {
         resBox.hidden = false;
         resBox.classList.remove("hidden");
@@ -5781,6 +5834,10 @@ async function createHotlikeOrder() {
   }
   if (zalo && zaloDigits.length >= 9) {
     try { localStorage.setItem("dth_last_zalo", zalo); } catch (e) {}
+  if (window.SmartTargetMemory) {
+    window.SmartTargetMemory.remember("zalo_phones", { value: zalo, label: zalo });
+    items.forEach((it) => window.SmartTargetMemory.captureFromCartItem(it));
+  }
   }
   if (!Number.isSafeInteger(quantity) || quantity < minimum) {
     if (typeof Swal !== "undefined") {
@@ -6198,6 +6255,9 @@ function addToCart(type) {
   delete newItem._dupLocketWarn;
   items.push(newItem);
   saveCartItems(items);
+  if (window.SmartTargetMemory) {
+    window.SmartTargetMemory.captureFromCartItem(newItem);
+  }
   if (typeof renderCartBadge === "function") renderCartBadge();
   if (window.gAppliedVouchers?.cart && typeof renderCartModalBody === "function") {
     renderCartModalBody();
@@ -6381,6 +6441,10 @@ async function checkoutCartBatch() {
     return;
   }
   try { localStorage.setItem("dth_last_zalo", zalo); } catch (e) {}
+  if (window.SmartTargetMemory) {
+    window.SmartTargetMemory.remember("zalo_phones", { value: zalo, label: zalo });
+    items.forEach((it) => window.SmartTargetMemory.captureFromCartItem(it));
+  }
 
   const btn = document.getElementById("btnCheckoutCartBatch");
   const origHtml = btn ? btn.innerHTML : "";
@@ -7396,3 +7460,566 @@ async function lookupMyLeaderboardRank() {
 window.loadLeaderboardIfNeeded = loadLeaderboardIfNeeded;
 window.switchLeaderboardPeriod = switchLeaderboardPeriod;
 window.lookupMyLeaderboardRank = lookupMyLeaderboardRank;
+
+// ==========================================================================
+// STRATEGIC PART 1: SMART TARGET MEMORY (0 API), 1-CLICK REORDER & TOOLS CTA
+// ==========================================================================
+const SmartTargetMemory = (function () {
+  const STORAGE_KEY = "dth_smart_targets_v1";
+  const MAX_PER_BUCKET = 5;
+  const BUCKETS = ["lq_uids", "locket_users", "mxh_links", "zalo_phones"];
+
+  function readStore() {
+    const empty = { lq_uids: [], locket_users: [], mxh_links: [], zalo_phones: [] };
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return empty;
+      BUCKETS.forEach((b) => {
+        empty[b] = Array.isArray(parsed[b])
+          ? parsed[b].filter((x) => x && typeof x === "object" && String(x.value || "").trim()).slice(0, MAX_PER_BUCKET)
+          : [];
+      });
+      return empty;
+    } catch (_) {
+      return empty;
+    }
+  }
+
+  function writeStore(store) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    } catch (_) {}
+  }
+
+  function detectMxhPlatformMeta(linkVal, hintPlat) {
+    const raw = `${hintPlat || ""} ${linkVal || ""}`.toLowerCase();
+    if (raw.includes("tiktok")) return { key: "tiktok", icon: "🎵", short: "TikTok" };
+    if (raw.includes("facebook") || raw.includes("fb.") || raw.includes("fb.com")) return { key: "facebook", icon: "📘", short: "FB" };
+    if (raw.includes("instagram") || raw.includes("instagr.am")) return { key: "instagram", icon: "📸", short: "IG" };
+    if (raw.includes("youtube") || raw.includes("youtu.be")) return { key: "youtube", icon: "▶️", short: "YT" };
+    if (raw.includes("telegram") || raw.includes("t.me")) return { key: "telegram", icon: "✈️", short: "TG" };
+    if (raw.includes("threads")) return { key: "threads", icon: "🧵", short: "Threads" };
+    return { key: "mxh", icon: "🔗", short: "MXH" };
+  }
+
+  function formatMxhShortLabel(urlStr) {
+    const clean = String(urlStr || "").trim().replace(/^https?:\/\/(?:www\.|m\.|vm\.|vt\.)?/i, "");
+    const parts = clean.split("/").filter(Boolean);
+    const tail = parts.length >= 2 ? parts[1] : (parts[0] || clean);
+    const trimmed = tail.split("?")[0];
+    return trimmed.length > 22 ? `${trimmed.slice(0, 20)}…` : trimmed;
+  }
+
+  function remember(bucket, entry) {
+    if (!BUCKETS.includes(bucket) || !entry) return;
+    let val = String(entry.value || "").trim();
+    if (!val || val.toUpperCase() === "GIFT_PENDING") return;
+    if (bucket === "zalo_phones") {
+      val = val.replace(/[^\d+]/g, "");
+      if (val.length < 9 || val.length > 15) return;
+    } else if (bucket === "lq_uids") {
+      if (!/^\d{6,22}$/.test(val)) return;
+    } else if (bucket === "locket_users") {
+      val = val.replace(/^@+/, "").trim();
+      if (!val) return;
+    }
+    const store = readStore();
+    const list = store[bucket] || [];
+    const normKey = val.toLowerCase();
+    const existing = list.find((it) => String(it.value || "").trim().toLowerCase() === normKey);
+    const mergedLabel = String(entry.label || (existing && existing.label) || "").trim().slice(0, 48);
+    const mergedPlat = String(entry.platform || (existing && existing.platform) || "").trim().toLowerCase();
+    const nextItem = {
+      value: val,
+      label: mergedLabel,
+      platform: mergedPlat,
+      ts: Date.now(),
+    };
+    store[bucket] = [nextItem, ...list.filter((it) => String(it.value || "").trim().toLowerCase() !== normKey)].slice(0, MAX_PER_BUCKET);
+    writeStore(store);
+    renderBucket(bucket);
+  }
+
+  function remove(bucket, value) {
+    if (!BUCKETS.includes(bucket)) return;
+    const normKey = String(value || "").trim().toLowerCase();
+    const store = readStore();
+    store[bucket] = (store[bucket] || []).filter((it) => String(it.value || "").trim().toLowerCase() !== normKey);
+    writeStore(store);
+    renderBucket(bucket);
+  }
+
+  function clearBucket(bucket) {
+    if (!BUCKETS.includes(bucket)) return;
+    const store = readStore();
+    store[bucket] = [];
+    writeStore(store);
+    renderBucket(bucket);
+  }
+
+  function captureFromCartItem(item) {
+    if (!item || typeof item !== "object" || item.is_gift) return;
+    const svc = String(item.service_type || "").toLowerCase();
+    if (svc === "hotlike" && item.uid) {
+      remember("lq_uids", { value: item.uid, label: item.player_name || "" });
+    } else if (svc === "locket" && (item.username || item.target)) {
+      remember("locket_users", { value: item.username || item.target, label: item.display_name || "" });
+    } else if (svc === "mxh" && (item.link || item.target)) {
+      const linkVal = item.link || item.target;
+      remember("mxh_links", { value: linkVal, label: formatMxhShortLabel(linkVal), platform: item.platform || "" });
+    }
+    const curZalo =
+      (document.getElementById("hotLikeZalo")?.value || "").trim() ||
+      (document.getElementById("csZaloInput")?.value || "").trim() ||
+      (document.getElementById("locketZaloInput")?.value || "").trim() ||
+      (document.getElementById("mxhZaloInput")?.value || "").trim() ||
+      (document.getElementById("premZaloInput")?.value || "").trim() ||
+      (document.getElementById("cartZaloInput")?.value || "").trim();
+    if (curZalo && curZalo.length >= 9) {
+      remember("zalo_phones", { value: curZalo, label: curZalo });
+    }
+  }
+
+  function ensureChipContainer(inputEl, bucket) {
+    if (!inputEl) return null;
+    const cid = `smartChips_${bucket}_${inputEl.id}`;
+    let box = document.getElementById(cid);
+    if (box) return box;
+    box = document.createElement("div");
+    box.id = cid;
+    box.className = "smart-target-chips";
+    box.setAttribute("data-smart-bucket", bucket);
+    box.setAttribute("data-target-input", inputEl.id);
+    const anchor = inputEl.closest(".input-with-action") || inputEl;
+    if (anchor.parentNode) {
+      anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    }
+    return box;
+  }
+
+  function applyChipToInput(inputEl, bucket, item) {
+    if (!inputEl || !item) return;
+    inputEl.value = item.value;
+    inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+    inputEl.dispatchEvent(new Event("change", { bubbles: true }));
+
+    if (bucket === "lq_uids" && inputEl.id === "hotLikeUid" && item.label) {
+      const resBox = document.getElementById("hotLikeUidResult");
+      if (resBox) {
+        const esc = typeof escapeHtmlSafe === "function" ? escapeHtmlSafe : (v) => String(v ?? "");
+        resBox.style.display = "block";
+        resBox.innerHTML = `
+          <div class="hotlike-uid-hero">
+            <div class="hotlike-uid-avatar-badge"><i class="fa-solid fa-gamepad"></i></div>
+            <div>
+              <div class="hotlike-uid-player-name">${esc(item.label)}</div>
+              <div class="hotlike-uid-sub">UID: <code>${esc(item.value)}</code> • Đã điền từ bộ nhớ nhanh</div>
+            </div>
+          </div>
+        `;
+      }
+    } else if (bucket === "zalo_phones") {
+      inputEl.dispatchEvent(new Event("blur", { bubbles: true }));
+      if (typeof checkVipForInput === "function") {
+        try { checkVipForInput(inputEl); } catch (_) {}
+      }
+    }
+    inputEl.focus();
+  }
+
+  function formatChipText(bucket, item) {
+    if (bucket === "lq_uids") {
+      return item.label ? `🎮 ${item.label} (${item.value})` : `🎮 ${item.value}`;
+    }
+    if (bucket === "locket_users") {
+      const handle = `@${String(item.value || "").replace(/^@+/, "")}`;
+      return item.label && item.label.toLowerCase() !== String(item.value || "").toLowerCase()
+        ? `💛 ${handle} (${item.label})`
+        : `💛 ${handle}`;
+    }
+    if (bucket === "mxh_links") {
+      const meta = detectMxhPlatformMeta(item.value, item.platform);
+      const shortLbl = item.label || formatMxhShortLabel(item.value);
+      return `${meta.icon} ${meta.short} • ${shortLbl}`;
+    }
+    return `📱 ${item.value}`;
+  }
+
+  const BUCKET_TARGETS = {
+    lq_uids: ["hotLikeUid"],
+    locket_users: ["locketUserInput"],
+    mxh_links: ["mxhLinkInput"],
+    zalo_phones: [
+      "hotLikeZalo",
+      "csZaloInput",
+      "locketZaloInput",
+      "mxhZaloInput",
+      "premZaloInput",
+      "cartZaloInput",
+      "lbLookupPhone",
+    ],
+  };
+
+  function renderBucket(bucket) {
+    const inputIds = BUCKET_TARGETS[bucket] || [];
+    const items = readStore()[bucket] || [];
+    inputIds.forEach((id) => {
+      const inputEl = document.getElementById(id);
+      if (!inputEl) return;
+      const box = ensureChipContainer(inputEl, bucket);
+      if (!box) return;
+      if (items.length === 0) {
+        box.innerHTML = "";
+        box.hidden = true;
+        return;
+      }
+      box.hidden = false;
+      box.innerHTML = "";
+      items.forEach((item) => {
+        const chip = document.createElement("span");
+        chip.className = "smart-target-chip";
+
+        const mainBtn = document.createElement("button");
+        mainBtn.type = "button";
+        mainBtn.className = "smart-target-chip-main";
+        mainBtn.textContent = formatChipText(bucket, item);
+        mainBtn.title = `Điền nhanh ${item.value}`;
+        mainBtn.addEventListener("click", () => applyChipToInput(inputEl, bucket, item));
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "smart-target-chip-del";
+        delBtn.setAttribute("aria-label", "Xóa gợi ý");
+        delBtn.title = "Xóa gợi ý này";
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          remove(bucket, item.value);
+        });
+
+        chip.append(mainBtn, delBtn);
+        box.appendChild(chip);
+      });
+
+      if (items.length >= 2) {
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.className = "smart-target-clear-btn";
+        clearBtn.textContent = "Xóa lịch sử lưu";
+        clearBtn.addEventListener("click", () => clearBucket(bucket));
+        box.appendChild(clearBtn);
+      }
+    });
+  }
+
+  function renderAll() {
+    BUCKETS.forEach(renderBucket);
+  }
+
+  function init() {
+    try {
+      const legacyZalo = localStorage.getItem("dth_last_zalo");
+      if (legacyZalo && legacyZalo.trim().length >= 9 && readStore().zalo_phones.length === 0) {
+        remember("zalo_phones", { value: legacyZalo.trim(), label: legacyZalo.trim() });
+      }
+    } catch (_) {}
+    renderAll();
+
+    // Capture Zalo phones smoothly when user submits any single-order form
+    BUCKET_TARGETS.zalo_phones.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && el.dataset.smartBound !== "1") {
+        el.dataset.smartBound = "1";
+        el.addEventListener("change", () => {
+          const v = String(el.value || "").trim();
+          if (/^0\d{8,11}$/.test(v.replace(/\s+/g, ""))) {
+            remember("zalo_phones", { value: v.replace(/\s+/g, ""), label: v.replace(/\s+/g, "") });
+          }
+        });
+      }
+    });
+  }
+
+  return {
+    STORAGE_KEY,
+    readStore,
+    remember,
+    remove,
+    clearBucket,
+    captureFromCartItem,
+    renderBucket,
+    renderAll,
+    init,
+  };
+})();
+
+window.SmartTargetMemory = SmartTargetMemory;
+
+function buildCartItemFromLookupOrder(o) {
+  if (!o || typeof o !== "object") return { ok: false, fallbackTab: "hotlike", reason: "Không đủ thông tin đơn hàng." };
+  const svc = String(o.service_type || "").trim().toLowerCase();
+  const enabledMap = window.gServicesEnabled || {};
+  if (enabledMap[svc] === false) {
+    return { ok: false, fallbackTab: "lookup", reason: "Dịch vụ này hiện đang tạm bảo trì." };
+  }
+
+  const rawTarget = String(o.uid || o.username || o.link || o.code || o.target || "").trim();
+  const qty = Math.max(1, Number(o.quantity || 1));
+  const estAmt = Number(o.item_amount || o.amount || 0);
+
+  if (svc === "hotlike") {
+    const svcKey = String(o.hotlike_type || o.package_id || o.package_type || "fire").trim().toLowerCase();
+    const radio = document.querySelector(`input[name="hotLikeService"][value="${svcKey}"]`);
+    if (!radio || radio.dataset.maintenance === "true") {
+      return { ok: false, fallbackTab: "hotlike", target: rawTarget, quantity: qty, reason: "Gói Tăng Hot cũ tạm ngưng hoặc đang bảo trì — hãy chọn gói thay thế!" };
+    }
+    const minQ = Number(radio.dataset.minimum || 2000);
+    const finalQty = Math.max(minQ, qty);
+    const price = typeof computeHotlikeCartEstimate === "function" ? computeHotlikeCartEstimate(radio, finalQty) : estAmt;
+    return {
+      ok: true,
+      item: {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        service_type: "hotlike",
+        title: `${radio.dataset.name || o.package_name || "Tăng Hot Liên Quân"} (${finalQty.toLocaleString("vi-VN")} like)`,
+        target: rawTarget,
+        uid: rawTarget,
+        service_key: svcKey,
+        quantity: finalQty,
+        amount: price || estAmt,
+      },
+    };
+  }
+
+  if (svc === "chungsuc") {
+    const pkgKey = String(o.package_id || o.package_type || "full_3_ruong").trim();
+    const pkg = (typeof gChungSucPackages === "object" && gChungSucPackages) ? gChungSucPackages[pkgKey] : null;
+    if (!pkg) {
+      return { ok: false, fallbackTab: "chungsuc", target: rawTarget, quantity: qty, reason: "Gói Chung Sức cũ đã thay đổi — hãy chọn gói hiện hành!" };
+    }
+    return {
+      ok: true,
+      item: {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        service_type: "chungsuc",
+        title: pkg.name || o.package_name || "Chung Sức Liên Quân",
+        target: rawTarget,
+        code: rawTarget,
+        invite_code: rawTarget,
+        package_id: pkgKey,
+        quantity: qty,
+        amount: Number(pkg.price || estAmt || 20000),
+      },
+    };
+  }
+
+  if (svc === "locket") {
+    const pkgType = String(o.package_type || o.package_id || "with_dns").trim().toLowerCase() === "no_dns" ? "no_dns" : "with_dns";
+    const card = document.querySelector(`.locket-pkg-item[data-pkg="${pkgType}"]`);
+    const cleanU = typeof cleanLocketUser === "function" ? (cleanLocketUser(rawTarget) || rawTarget) : rawTarget;
+    return {
+      ok: true,
+      item: {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        service_type: "locket",
+        title: `Locket Gold - ${card?.dataset.name || o.package_name || (pkgType === "with_dns" ? "Giữ Gold (Vĩnh Viễn)" : "Không Giữ Gold")}`,
+        target: cleanU,
+        username: cleanU,
+        package_type: pkgType,
+        quantity: 1,
+        amount: Number(card?.dataset.price || estAmt || (pkgType === "with_dns" ? 30000 : 10000)),
+      },
+    };
+  }
+
+  if (svc === "mxh") {
+    const sid = String(o.service_id || o.package_id || "").trim();
+    const allMxh = Array.isArray(window.gMxhServices) ? window.gMxhServices : (typeof gMxhServices !== "undefined" && Array.isArray(gMxhServices) ? gMxhServices : []);
+    const matched = sid ? allMxh.find((s) => String(s.service_id || s.id) === sid && s.active !== false) : null;
+    if (allMxh.length > 0 && (!sid || !matched)) {
+      return { ok: false, fallbackTab: "mxh", target: rawTarget, quantity: qty, reason: "Gói MXH cũ đã ngưng bán — đã điền sẵn Link & số lượng để bạn chọn gói thay thế!" };
+    }
+    const unitRate = matched ? Number(matched.sale_price_per_1k || matched.price_per_1k || 0) : 0;
+    const calcAmt = unitRate > 0 ? Math.max(1000, Math.round((unitRate * qty) / 1000)) : estAmt;
+    return {
+      ok: true,
+      item: {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        service_type: "mxh",
+        title: `${(matched && matched.name) || o.package_name || "Dịch vụ MXH"} (${qty.toLocaleString("vi-VN")})`,
+        target: rawTarget,
+        link: rawTarget,
+        service_id: sid || (matched && matched.service_id) || "",
+        quantity: qty,
+        amount: calcAmt,
+      },
+    };
+  }
+
+  if (svc === "premium") {
+    const plat = String(o.platform || "").trim().toLowerCase();
+    const pkgId = String(o.package_id || "").trim();
+    const premMap = (typeof gPremiumServices === "object" && gPremiumServices) ? gPremiumServices : {};
+    const svcObj = plat ? premMap[plat] : null;
+    const pkgObj = svcObj && svcObj.packages && pkgId ? svcObj.packages[pkgId] : null;
+    if (!svcObj || svcObj.active === false || !pkgObj || pkgObj.active === false) {
+      return { ok: false, fallbackTab: "premium", target: rawTarget, quantity: 1, reason: "Gói Premium cũ hiện ngưng bán — mời bạn chọn gói thay thế trong Chợ Premium!" };
+    }
+    return {
+      ok: true,
+      item: {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        service_type: "premium",
+        title: `${svcObj.name || plat} - ${pkgObj.name || pkgId}`,
+        target: rawTarget,
+        platform: plat,
+        package_id: pkgId,
+        quantity: 1,
+        amount: Number(pkgObj.price || estAmt || 0),
+      },
+    };
+  }
+
+  return { ok: false, fallbackTab: "hotlike", reason: "Không hỗ trợ đặt lại loại đơn này." };
+}
+
+function redirectReorderFallback(built) {
+  const tab = built.fallbackTab || "hotlike";
+  if (typeof switchTab === "function") switchTab(tab);
+  if (tab === "hotlike" && built.target) {
+    const el = document.getElementById("hotLikeUid");
+    if (el) { el.value = built.target; el.dispatchEvent(new Event("input", { bubbles: true })); }
+    const qEl = document.getElementById("hotLikeQuantity");
+    if (qEl && built.quantity) { qEl.value = String(built.quantity); qEl.dispatchEvent(new Event("input", { bubbles: true })); }
+  } else if (tab === "chungsuc" && built.target) {
+    const el = document.getElementById("csCodeInput");
+    if (el) { el.value = built.target; el.dispatchEvent(new Event("input", { bubbles: true })); }
+  } else if (tab === "locket" && built.target) {
+    const el = document.getElementById("locketUserInput");
+    if (el) { el.value = built.target; el.dispatchEvent(new Event("input", { bubbles: true })); }
+  } else if (tab === "mxh" && built.target) {
+    const el = document.getElementById("mxhLinkInput");
+    if (el) { el.value = built.target; el.dispatchEvent(new Event("input", { bubbles: true })); }
+    const qEl = document.getElementById("mxhQtyInput");
+    if (qEl && built.quantity) { qEl.value = String(built.quantity); qEl.dispatchEvent(new Event("input", { bubbles: true })); }
+  } else if (tab === "premium" && built.target) {
+    const el = document.getElementById("premTargetInput");
+    if (el) { el.value = built.target; el.dispatchEvent(new Event("input", { bubbles: true })); }
+  }
+  showToast(built.reason || "Gói cũ đã thay đổi, vui lòng chọn gói thay thế!", "warning");
+}
+
+function reorderLookupItem(storeKey) {
+  const o = window._dthLookupOrderStore ? window._dthLookupOrderStore.get(storeKey) : null;
+  if (!o) {
+    showToast("Không tìm thấy dữ liệu đơn hàng để đặt lại.", "error");
+    return;
+  }
+  const built = buildCartItemFromLookupOrder(o);
+  if (!built.ok) {
+    redirectReorderFallback(built);
+    return;
+  }
+  const items = getCartItems();
+  if (items.length >= DTH_CART_MAX_ITEMS) {
+    showToast(`Giỏ hàng đã đạt tối đa ${DTH_CART_MAX_ITEMS} món.`, "warning");
+    openCartModal();
+    return;
+  }
+  items.push(built.item);
+  saveCartItems(items);
+  SmartTargetMemory.captureFromCartItem(built.item);
+  if (typeof renderCartBadge === "function") renderCartBadge();
+  openCartModal();
+  showToast(`Đã nạp "${built.item.title}" vào giỏ hàng — thanh toán ngay trong 1 chạm!`, "success");
+}
+
+function reorderLookupBatch(storeKey) {
+  const batchObj = window._dthLookupOrderStore ? window._dthLookupOrderStore.get(storeKey) : null;
+  const childItems = batchObj && Array.isArray(batchObj.items) ? batchObj.items : [];
+  if (!childItems.length) {
+    showToast("Không tìm thấy danh sách món trong giỏ hàng này.", "error");
+    return;
+  }
+  const items = getCartItems();
+  let added = 0;
+  let skipped = 0;
+  let firstFallback = null;
+  for (const child of childItems) {
+    if (items.length >= DTH_CART_MAX_ITEMS) break;
+    const built = buildCartItemFromLookupOrder(child);
+    if (built.ok) {
+      items.push(built.item);
+      SmartTargetMemory.captureFromCartItem(built.item);
+      added += 1;
+    } else {
+      skipped += 1;
+      if (!firstFallback) firstFallback = built;
+    }
+  }
+  if (added > 0) {
+    saveCartItems(items);
+    if (typeof renderCartBadge === "function") renderCartBadge();
+    openCartModal();
+    showToast(
+      skipped > 0
+        ? `Đã nạp ${added} món vào giỏ (${skipped} món cũ đã ngưng bán).`
+        : `Đã nạp toàn bộ ${added} món của giỏ cũ vào giỏ hàng!`,
+      "success"
+    );
+  } else if (firstFallback) {
+    redirectReorderFallback(firstFallback);
+  }
+}
+
+function transferToolUidToMxh() {
+  const info = window._dthLastExtractedUid || {};
+  const fallbackVal = (document.getElementById("toolUidInput")?.value || "").trim() || (document.getElementById("toolUidVal")?.textContent || "").trim();
+  const targetLink = String(info.url || fallbackVal || info.object_id || "").trim();
+  if (!targetLink) {
+    showToast("Vui lòng trích xuất UID trước khi chuyển sang dịch vụ MXH.", "warning");
+    return;
+  }
+
+  let targetPlat = String(info.platform || "").toLowerCase();
+  const lowLink = targetLink.toLowerCase();
+  if (!targetPlat || !["facebook", "tiktok", "instagram", "youtube", "telegram"].includes(targetPlat)) {
+    if (lowLink.includes("facebook") || lowLink.includes("fb.")) targetPlat = "facebook";
+    else if (lowLink.includes("tiktok")) targetPlat = "tiktok";
+    else if (lowLink.includes("instagram") || lowLink.includes("instagr.am")) targetPlat = "instagram";
+    else if (lowLink.includes("youtube") || lowLink.includes("youtu.be")) targetPlat = "youtube";
+    else if (lowLink.includes("telegram") || lowLink.includes("t.me")) targetPlat = "telegram";
+    else targetPlat = "facebook";
+  }
+
+  if (typeof switchTab === "function") switchTab("mxh");
+  const platBtn = document.querySelector(`#mxhPlatformFilter .platform-pill[data-platform="${targetPlat}"]`);
+  if (platBtn) platBtn.click();
+
+  const mxhInput = document.getElementById("mxhLinkInput");
+  if (mxhInput) {
+    mxhInput.value = targetLink;
+    mxhInput.dispatchEvent(new Event("input", { bubbles: true }));
+    SmartTargetMemory.remember("mxh_links", { value: targetLink, platform: targetPlat });
+  }
+  setTimeout(() => {
+    const mxhPanel = document.getElementById("panel-mxh");
+    if (mxhPanel && typeof mxhPanel.scrollIntoView === "function") {
+      mxhPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    mxhInput?.focus();
+  }, 120);
+  showToast(`Đã chuyển sang Buff MXH (${targetPlat.toUpperCase()}) và điền sẵn liên kết!`, "success");
+}
+
+window.reorderLookupItem = reorderLookupItem;
+window.reorderLookupBatch = reorderLookupBatch;
+window.transferToolUidToMxh = transferToolUidToMxh;
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => SmartTargetMemory.init());
+} else {
+  SmartTargetMemory.init();
+}

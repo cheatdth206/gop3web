@@ -793,8 +793,8 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
         else:
             cs_maint, cs_reason, cs_st = None, "", None
 
-        detail_parts = [r for r in (fire_reason, moment_reason, cs_reason) if r]
-        detail_str = " | ".join(dict.fromkeys(detail_parts))
+        hotlike_detail_parts = [r for r in (fire_reason, moment_reason) if r and not re.search(r"(?i)chung\s*s[ưuứ]c|chungsuc", r)]
+        detail_str = " | ".join(dict.fromkeys(hotlike_detail_parts))
         saved_db = {}
         try:
             saved_db = models.save_hotlike_maintenance_state(
@@ -828,6 +828,8 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
             status["status"] = "partial_maintenance"
             status["status_label"] = "Bảo trì 1 phần"
             status["reason"] = detail_str
+        else:
+            status["reason"] = ""
 
     with _autonanh_service_status_lock:
         _autonanh_service_status_cache[service_code] = {

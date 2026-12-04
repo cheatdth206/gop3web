@@ -201,6 +201,10 @@
       pwInput?.addEventListener("keyup", checkCaps);
 
       async function tryAutoAuthenticate() {
+        const curPath = String(window.location.pathname || "");
+        if (curPath !== "/admin" && !curPath.startsWith("/admin/")) {
+          return;
+        }
         let isLoggedOut = false;
         try {
           isLoggedOut = new URLSearchParams(window.location.search || "").get("logged_out") === "1";

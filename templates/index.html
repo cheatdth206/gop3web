@@ -214,7 +214,9 @@
                 <p id="hotLikeQuantityPolicy">Tối thiểu {{ hotlike_default_service.min_quantity if hotlike_default_service else 2000 }} like.</p>
               </div>
             </div>
-            <p id="hotLikeMaintenanceNotice" class="hotlike-maintenance-notice" role="status" aria-live="polite" {% if not hotlike_service_status.is_maintenance and not hotlike_service_status.partial_maintenance and not hotlike_service_status.status_error %}hidden{% endif %}>{{ hotlike_service_status.reason or hotlike_service_status.status_error or ("Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau." if hotlike_service_status.is_maintenance else "") }}</p>
+            {% set hl_raw_notice = hotlike_service_status.reason or hotlike_service_status.status_error or ("Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau." if hotlike_service_status.is_maintenance else "") %}
+            {% set hl_clean_notice = "" if ("chung sức" in (hl_raw_notice|lower) or "chungsuc" in (hl_raw_notice|lower)) else hl_raw_notice %}
+            <p id="hotLikeMaintenanceNotice" class="hotlike-maintenance-notice" role="status" aria-live="polite" {% if not hl_clean_notice or (not hotlike_service_status.is_maintenance and not hotlike_service_status.partial_maintenance and not hotlike_service_status.status_error) %}hidden{% endif %}>{{ hl_clean_notice }}</p>
             <div class="hotlike-service-options" role="radiogroup" aria-label="Loại hot Liên Quân">
               {% for service in hotlike_services %}
               {% set svc_maintenance = service.is_maintenance or hotlike_service_status.is_maintenance %}
@@ -603,12 +605,6 @@
                 <span>Xem 2 Video Hướng Dẫn Cài Đặt (VIP)</span>
               </button>
             </div>
-            <div class="locket-friend-cta" style="margin-top: 12px;">
-              <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" class="btn-locket-friend" style="width: 100%; box-sizing: border-box;">
-                <i class="fa-solid fa-heart locket-heart-icon" aria-hidden="true"></i>
-                <span>Kết bạn Locket với chủ shop nha &lt;3</span>
-              </a>
-            </div>
           </div>
         </div>
       </div>
@@ -719,6 +715,7 @@
               <div id="mxhMaintenanceBadgeWrap" style="margin-bottom: 6px;" hidden>
                 <span id="mxhMaintenanceBadge" class="badge-maintenance">[Bảo trì]</span>
               </div>
+              <div class="service-detail-title" id="mxhServiceTitle"></div>
               <div class="service-detail-desc" id="mxhServiceDesc">---</div>
               <div class="service-detail-meta">
                 <span>Tối thiểu: <strong id="mxhMinQty" class="text-cyan">1.000</strong></span>
@@ -1208,21 +1205,44 @@
     <!-- TAB 4: TRA CỨU ĐƠN HÀNG HỢP NHẤT            -->
     <!-- ========================================== -->
     <section class="tab-content-panel {% if first_tab == 'lookup' %}active{% endif %}" id="panel-lookup" data-brand-theme="lookup" data-screen-label="Màn Hình Tra Cứu Đơn Hàng" role="tabpanel" aria-labelledby="tab-lookup">
+      {% set lookup_svc_labels = [] %}
+      {% set lookup_code_examples = ['CART...'] %}
+      {% if en_hotlike %}
+        {% set _ = lookup_svc_labels.append('Tăng Hot (HL)') %}
+        {% set _ = lookup_code_examples.append('HL...') %}
+      {% endif %}
+      {% if en_chungsuc %}
+        {% set _ = lookup_svc_labels.append('Chung Sức (CS)') %}
+        {% set _ = lookup_code_examples.append('CS...') %}
+      {% endif %}
+      {% set _ = lookup_svc_labels.append('Giỏ Hàng Gộp (CART)') %}
+      {% if en_locket %}
+        {% set _ = lookup_svc_labels.append('Locket Gold (LK)') %}
+        {% set _ = lookup_code_examples.append('LK...') %}
+      {% endif %}
+      {% if en_mxh %}
+        {% set _ = lookup_svc_labels.append('Mạng Xã Hội (TT)') %}
+        {% set _ = lookup_code_examples.append('TT...') %}
+      {% endif %}
+      {% if en_premium %}
+        {% set _ = lookup_svc_labels.append('Chợ Premium (PR)') %}
+        {% set _ = lookup_code_examples.append('PR...') %}
+      {% endif %}
       <div class="hero-section hero-lookup">
         <div class="hero-badge purple-badge"><i class="fa-solid fa-magnifying-glass"></i> TRA CỨU ĐƠN HÀNG</div>
         <h2 class="hero-title">Kiểm Tra Tiến Độ Đơn Hàng</h2>
-        <p class="hero-desc">Tra cứu tình trạng đơn Tăng Hot (HL), Chung Sức (CS), Giỏ Hàng Gộp (CART), Locket Gold (LK), Mạng Xã Hội (TT) hoặc Chợ Premium (PR) bằng Mã Đơn hoặc Số Zalo.</p>
+        <p class="hero-desc" id="lookupHeroDesc">Tra cứu tình trạng đơn {{ lookup_svc_labels | join(', ') }} bằng Mã Đơn hoặc Số Zalo.</p>
       </div>
 
       <div class="lookup-card-wrapper">
         <div class="lookup-search-box">
-          <div class="input-with-action">
+          <form id="lookupSearchForm" class="input-with-action" onsubmit="event.preventDefault(); performLookup(); return false;">
             <label for="lookupInput" class="sr-only">Mã đơn hàng hoặc Số Zalo</label>
-            <input type="text" id="lookupInput" class="form-input" placeholder="Nhập Mã đơn (VD: CART..., HL..., CS..., LK..., TT..., PR...), UID, mã mời hoặc Số Zalo..." aria-label="Mã đơn hàng, UID hoặc số điện thoại Zalo cần tra cứu">
-            <button type="button" class="btn-primary-gradient" id="btnLookup">
+            <input type="text" id="lookupInput" class="form-input" autocomplete="off" placeholder="Nhập Mã đơn (VD: {{ lookup_code_examples | join(', ') }}), UID hoặc Số Zalo rồi nhấn Enter..." aria-label="Mã đơn hàng, UID hoặc số điện thoại Zalo cần tra cứu">
+            <button type="submit" class="btn-primary-gradient" id="btnLookup">
               <i class="fa-solid fa-magnifying-glass"></i> Tra Cứu
             </button>
-          </div>
+          </form>
           <div id="lookupRecentOrdersBox" style="margin-top: 12px; display: none;"></div>
           <div id="orderTrackingWrapper" style="margin-top: 12px; display: none;">
             <button type="button" class="btn-primary-gradient" id="btnTrackOrder" aria-label="Theo dõi đơn hàng" style="width: auto; padding: 10px 18px;">
@@ -1333,20 +1353,26 @@
         <!-- Tool 3: QR Generator -->
         <div class="tool-content-pane" id="toolPaneQr" style="display: none;">
           <form onsubmit="handleGenerateQR(event); return false;">
-            <div style="display: grid; grid-template-columns: 1fr 140px 140px auto; gap: 10px; align-items: end;">
+            <div class="qr-tool-form-grid">
               <div class="form-group" style="margin: 0;">
                 <label for="toolQrContent" style="font-size: 0.82rem; font-weight: 700; margin-bottom: 4px;">Nội dung mã QR (Văn bản / Link):</label>
                 <input type="text" id="toolQrContent" class="form-input" placeholder="Nhập link website, số tài khoản, Zalo..." aria-label="Nội dung mã QR cần tạo" required>
               </div>
               <div class="form-group" style="margin: 0;">
                 <label for="toolQrColor" style="font-size: 0.82rem; font-weight: 700; margin-bottom: 4px;">Màu mã QR:</label>
-                <input type="color" id="toolQrColor" class="form-input" value="#0f172a" style="padding: 4px; height: 44px; cursor: pointer;" aria-label="Màu sắc mã QR">
+                <div class="qr-color-picker-wrap">
+                  <input type="color" id="toolQrColor" class="qr-color-swatch" value="#000000" aria-label="Chọn màu sắc mã QR">
+                  <input type="text" id="toolQrColorHex" class="form-input qr-color-hex-input" value="#000000" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Mã màu Hex của mã QR">
+                </div>
               </div>
               <div class="form-group" style="margin: 0;">
                 <label for="toolQrBgColor" style="font-size: 0.82rem; font-weight: 700; margin-bottom: 4px;">Màu nền QR:</label>
-                <input type="color" id="toolQrBgColor" class="form-input" value="#ffffff" style="padding: 4px; height: 44px; cursor: pointer;" aria-label="Màu nền mã QR">
+                <div class="qr-color-picker-wrap">
+                  <input type="color" id="toolQrBgColor" class="qr-color-swatch" value="#ffffff" aria-label="Chọn màu nền mã QR">
+                  <input type="text" id="toolQrBgColorHex" class="form-input qr-color-hex-input" value="#FFFFFF" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Mã màu Hex của nền QR">
+                </div>
               </div>
-              <button type="submit" class="btn-primary-gradient" id="btnToolGenQr" style="height: 44px; padding: 0 20px; font-weight: 700;">
+              <button type="submit" class="btn-primary-gradient" id="btnToolGenQr" style="height: 44px; padding: 0 20px; font-weight: 700; white-space: nowrap;">
                 <i class="fa-solid fa-qrcode"></i> Tạo QR
               </button>
             </div>
@@ -2108,37 +2134,45 @@
     }
     .dth-cart-fab {
       position: fixed;
-      right: 18px;
-      bottom: 84px;
+      right: 16px;
+      bottom: 20px;
       z-index: 9500;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 12px 16px;
+      gap: 7px;
+      padding: 10px 15px;
       border-radius: 9999px;
       border: 1px solid var(--tab-border, transparent);
       background: var(--tab-gradient, linear-gradient(135deg, #2563eb, #1d4ed8));
       color: #ffffff;
       font-family: inherit;
-      font-size: 0.9rem;
+      font-size: 0.86rem;
       font-weight: 800;
-      box-shadow: 0 12px 28px -6px var(--tab-glow, rgba(37, 99, 235, 0.35));
+      box-shadow: 0 10px 24px -6px var(--tab-glow, rgba(37, 99, 235, 0.35));
       backdrop-filter: blur(20px);
       cursor: pointer;
       transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    @media (max-width: 960px) {
+      .dth-cart-fab {
+        right: 14px;
+        bottom: 84px;
+        padding: 9px 14px;
+        font-size: 0.84rem;
+      }
     }
     .dth-cart-fab:hover {
       transform: translateY(-2px);
     }
     .dth-cart-badge {
-      min-width: 22px;
-      height: 22px;
+      min-width: 20px;
+      height: 20px;
       padding: 0 6px;
       border-radius: 9999px;
       background: var(--bg-surface-solid);
       color: var(--text-primary);
       border: 1px solid var(--border-subtle);
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-weight: 800;
       display: inline-flex;
       align-items: center;
@@ -2148,8 +2182,21 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      width: 100%;
+      grid-column: 1 / -1;
       max-height: 290px;
       overflow-y: auto;
+    }
+    .dth-empty-cart-box {
+      width: 100%;
+      grid-column: 1 / -1;
+      text-align: center;
+      margin: 0 auto;
+      padding: 28px 18px;
+      background: var(--bg-surface-2);
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 14px;
+      box-sizing: border-box;
     }
     .dth-cart-item {
       display: flex;

@@ -551,6 +551,7 @@ function bootstrapApp() {
   try { initVoucherSystem(); } catch (e) { console.error("initVoucherSystem error:", e); }
   try { initSmmSmartTools(); } catch (e) { console.error("initSmmSmartTools error:", e); }
   try { initFreeTools(); } catch (e) { console.error("initFreeTools error:", e); }
+  try { initQrColorSync(); } catch (e) { console.error("initQrColorSync error:", e); }
   try { checkAndShowAnnouncement(); } catch (e) { console.error("checkAndShowAnnouncement error:", e); }
   try { renderCartBadge(); } catch (e) { console.error("renderCartBadge error:", e); }
 
@@ -825,7 +826,7 @@ function initHotLikeUi() {
           <span class="hotlike-uid-hero-icon" aria-hidden="true"><i class="fa-solid fa-gamepad"></i></span>
           <div class="hotlike-uid-hero-body">
             <span class="hotlike-uid-hero-label">Tên nhân vật trong game</span>
-            <strong class="hotlike-uid-name">Tên nhân vật: ${safeName}</strong>
+            <strong class="hotlike-uid-name">${safeName}</strong>
           </div>
         </div>
       `;
@@ -2145,15 +2146,23 @@ function selectMxhService(service) {
     }
   }
 
+  const titleElem = document.getElementById("mxhServiceTitle");
+  if (titleElem) {
+    titleElem.textContent = service.name || "";
+    titleElem.style.display = service.name ? "block" : "none";
+  }
+
   if (service.description) {
     let cleanDesc = (service.description || "")
       .replace(/color\s*:\s*(#ffffff|#fff|white|#f8fafc|#f1f5f9|#e2e8f0|#cbd5e1)/gi, "color: var(--text-primary)")
       .replace(/<b([^>]*)>/gi, '<b$1 style="color: var(--text-primary) !important; font-weight: 700;">');
     descElem.innerHTML = cleanDesc;
+    descElem.style.display = "block";
     detailBox.style.display = "block";
   } else {
     descElem.textContent = isMaint ? "Dịch vụ đang tạm bảo trì." : "";
-    detailBox.style.display = isMaint ? "block" : "none";
+    descElem.style.display = isMaint ? "block" : "none";
+    detailBox.style.display = (service.name || isMaint) ? "block" : "none";
   }
 
   updateMxhSummary();
@@ -2196,6 +2205,12 @@ function updateMxhSummary() {
   finalAmount = Math.max(2000, finalAmount);
   window.gMxhSubtotalAfterSale = finalAmount;
 
+  const activeRate = (gMxhSelectedService.has_sale && gMxhSelectedService.sale_price)
+    ? parseFloat(gMxhSelectedService.sale_price)
+    : baseRate;
+  const maxQtyLimit = Number(gMxhSelectedService.max || gMxhSelectedService.max_qty || 0);
+  const cannotIncreaseTo2k = maxQtyLimit > 0 && (Math.round(maxQtyLimit * activeRate) < 2000 || qty >= maxQtyLimit);
+
   const totalRow = summaryTotal ? (summaryTotal.closest(".summary-row") || summaryTotal.parentElement) : null;
   let minQrHint = document.getElementById("mxhMinQrHintBadge");
   if (qty > 0 && rawAmount > 0 && rawAmount < 2000) {
@@ -2204,10 +2219,14 @@ function updateMxhSummary() {
       minQrHint.id = "mxhMinQrHintBadge";
       minQrHint.className = "mxh-min-qr-hint";
       minQrHint.style.cssText = "margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); color: var(--text-tint-gold); font-size: 0.8rem; line-height: 1.45; display: flex; align-items: flex-start; gap: 8px;";
-      minQrHint.innerHTML = `<i class="fa-solid fa-circle-info" style="margin-top: 2px; flex-shrink: 0;"></i><span>Áp dụng mức quét VietQR tối thiểu <strong>2.000đ</strong> — tăng thêm số lượng để tối ưu đơn giá!</span>`;
       totalRow.insertAdjacentElement("afterend", minQrHint);
     }
-    if (minQrHint) minQrHint.style.display = "flex";
+    if (minQrHint) {
+      minQrHint.innerHTML = cannotIncreaseTo2k
+        ? `<i class="fa-solid fa-circle-info" style="margin-top: 2px; flex-shrink: 0;"></i><span>Áp dụng mức quét VietQR tối thiểu <strong>2.000đ</strong> — mẹo: bấm <strong>Thêm vào giỏ</strong> để gộp cùng đơn khác tiết kiệm hơn!</span>`
+        : `<i class="fa-solid fa-circle-info" style="margin-top: 2px; flex-shrink: 0;"></i><span>Áp dụng mức quét VietQR tối thiểu <strong>2.000đ</strong> — tăng thêm số lượng để tối ưu đơn giá!</span>`;
+      minQrHint.style.display = "flex";
+    }
   } else if (minQrHint) {
     minQrHint.style.display = "none";
   }
@@ -2353,45 +2372,61 @@ async function handleMxhSubmit() {
 // ==========================================
 // 4. ORDER LOOKUP
 // ==========================================
-function syncLookupPremiumDescription(isEnabled) {
-  const panel = document.getElementById("panel-lookup");
-  if (!panel) return;
-  const descEls = panel.querySelectorAll(".hero-desc, .section-desc, .card-desc, p");
-  descEls.forEach((el) => {
-    if (!el.dataset.origHtml && /Chợ\s*Premium\s*\(PR\)/i.test(el.textContent || "")) {
-      el.dataset.origHtml = el.innerHTML;
-    }
-    if (!el.dataset.origHtml) return;
-    if (isEnabled) {
-      el.innerHTML = el.dataset.origHtml;
-    } else {
-      const cleaned = el.dataset.origHtml
-        .replace(/(?:\s*(?:,|hoặc|và))?\s*Chợ\s*Premium\s*\(PR\)/gi, "")
-        .replace(/\s*,\s*,+/g, ",")
-        .replace(/\s+([.,])/g, "$1")
-        .replace(/\s{2,}/g, " ")
-        .trim();
-      el.innerHTML = cleaned;
-    }
-  });
+function syncLookupServiceDescriptions(servicesEnabled) {
+  const se = servicesEnabled || window.gServicesEnabled || {};
+  const enHotlike = se.hotlike !== false;
+  const enChungsuc = se.chungsuc !== false;
+  const enLocket = se.locket !== false;
+  const enMxh = se.mxh !== false;
+  const enPremium = se.premium !== false;
+
+  const labels = [];
+  const codes = ["CART..."];
+  if (enHotlike) { labels.push("Tăng Hot (HL)"); codes.push("HL..."); }
+  if (enChungsuc) { labels.push("Chung Sức (CS)"); codes.push("CS..."); }
+  labels.push("Giỏ Hàng Gộp (CART)");
+  if (enLocket) { labels.push("Locket Gold (LK)"); codes.push("LK..."); }
+  if (enMxh) { labels.push("Mạng Xã Hội (TT)"); codes.push("TT..."); }
+  if (enPremium) { labels.push("Chợ Premium (PR)"); codes.push("PR..."); }
+
+  const descEl = document.getElementById("lookupHeroDesc") || document.querySelector("#panel-lookup .hero-desc");
+  if (descEl) {
+    descEl.textContent = `Tra cứu tình trạng đơn ${labels.join(", ")} bằng Mã Đơn hoặc Số Zalo.`;
+  }
+  const input = document.getElementById("lookupInput");
+  if (input) {
+    input.placeholder = `Nhập Mã đơn (VD: ${codes.join(", ")}), UID hoặc Số Zalo rồi nhấn Enter...`;
+  }
 }
+
+function syncLookupPremiumDescription(isEnabled) {
+  const se = Object.assign({}, window.gServicesEnabled || {}, { premium: Boolean(isEnabled) });
+  syncLookupServiceDescriptions(se);
+}
+
+let gLookupEnterDelegated = false;
 
 function initLookup() {
   const input = document.getElementById("lookupInput");
   const btn = document.getElementById("btnLookup");
+  const form = document.getElementById("lookupSearchForm");
   const trackBtn = document.getElementById("btnTrackOrder");
   if (!input || !btn) return;
 
-  input.placeholder = "Nhập mã đơn (CS..., HL..., LK..., TT...), UID hoặc SĐT rồi nhấn Enter...";
-  syncLookupPremiumDescription(!(window.gServicesEnabled && window.gServicesEnabled.premium === false));
+  syncLookupServiceDescriptions(window.gServicesEnabled || {});
 
-  btn.addEventListener("click", performLookup);
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      performLookup();
-    }
-  });
+  if (!form) {
+    btn.addEventListener("click", performLookup);
+  }
+  if (!gLookupEnterDelegated) {
+    gLookupEnterDelegated = true;
+    document.addEventListener("keydown", (e) => {
+      if (e.target && e.target.id === "lookupInput" && e.key === "Enter") {
+        e.preventDefault();
+        performLookup();
+      }
+    });
+  }
   if (trackBtn) {
     trackBtn.addEventListener("click", () => {
       const s = document.getElementById("order-tracking-status") || document.getElementById("orderTrackingStatus");
@@ -2659,7 +2694,7 @@ function buildLocketVipBoxHtml(o, customTitle = "") {
   `;
 }
 
-function truncateDisplayTarget(rawText, maxLen = 55) {
+function truncateDisplayTarget(rawText, maxLen = 50) {
   const s = String(rawText ?? "").trim();
   if (!s) return "";
   let display = s;
@@ -2746,7 +2781,7 @@ function renderLookupResults(orders) {
                   ? `<span class="status-pill pending"><i class="fa-solid fa-triangle-exclamation"></i> Cần Cập Nhật</span>`
                   : `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
         const targetText = String(it.target || it.uid || it.username || it.link || it.code || "").trim();
-        const targetDisplay = truncateDisplayTarget(targetText, 55);
+        const targetDisplay = truncateDisplayTarget(targetText, 50);
         const realItemAmt = Number(it.item_amount || 0) || (Number(it.amount || 0) + Number(it.voucher_discount || 0));
         const itemPrice = realItemAmt > 0
           ? (it.item_amount_formatted || (realItemAmt.toLocaleString("vi-VN") + "đ"))
@@ -2817,7 +2852,7 @@ function renderLookupResults(orders) {
           <div class="lookup-row"><span>Loại đơn:</span> <strong>📦 Giỏ Hàng Gộp #${esc(batchCode)} (${childItems.length || o.item_count || 0} món)</strong></div>
           <div class="lookup-row"><span>Tổng thanh toán:</span> <strong class="text-gold">${esc(totalFormatted)}</strong></div>
           ${o.zalo ? `<div class="lookup-row"><span>Zalo:</span> <code>${esc(o.zalo)}</code></div>` : ""}
-          ${typeof buildVoucherReceiptBannerHtml === "function" ? buildVoucherReceiptBannerHtml(o) : ""}
+          ${typeof buildVoucherReceiptBannerHtml === "function" ? buildVoucherReceiptBannerHtml(o, { isPublicLookup: true }) : ""}
           ${itemsHtml ? `<div class="lookup-batch-items">${itemsHtml}</div>` : ""}
           ${batchLocketVipBoxesHtml}
         </div>
@@ -3056,9 +3091,9 @@ function renderLookupResults(orders) {
         ${o.zalo ? `<div class="lookup-row"><span>Zalo:</span> <code>${o.zalo}</code></div>` : ""}
         ${(o.code || (isHotlikeOrder && o.uid)) ? `<div class="lookup-row"><span>Mã Liên Quân:</span> <code>${o.code || o.uid}</code></div>` : ""}
         ${o.username ? `<div class="lookup-row"><span>Username Locket:</span> <code>@${o.username}</code></div>` : ""}
-        ${o.link ? `<div class="lookup-row"><span>Link MXH:</span> <span class="lookup-link" title="${esc(o.link)}">${esc(truncateDisplayTarget(o.link, 55))}</span></div>` : ""}
+        ${o.link ? `<div class="lookup-row"><span>Link MXH:</span> <span class="lookup-link" title="${esc(o.link)}">${esc(truncateDisplayTarget(o.link, 50))}</span></div>` : ""}
         ${o.paid_at ? `<div class="lookup-row"><span>Thanh toán lúc:</span> <span class="text-green">${o.paid_at}</span></div>` : ""}
-        ${typeof buildVoucherReceiptBannerHtml === "function" ? buildVoucherReceiptBannerHtml(o) : ""}
+        ${typeof buildVoucherReceiptBannerHtml === "function" ? buildVoucherReceiptBannerHtml(o, { isPublicLookup: true }) : ""}
         ${!o.is_summary ? `<div class="lookup-row"><span>Link theo dõi:</span> <a href="/track/${encodeURIComponent(o.order_code || o.order_id)}" target="_blank" style="color:var(--text-tint-blue);font-weight:700;text-decoration:none;">/track/${o.order_code || o.order_id} &rarr;</a></div>` : ""}
         ${!o.is_summary ? renderOrderNotifyActions(o.order_code || o.order_id, window.gTelegramBotUsername || "") : ""}
         ${progressHtml}
@@ -5454,11 +5489,54 @@ async function handleGetTikTokNoWatermark(e) {
   }
 }
 
+function normalizeHexColorInput(val, fallback) {
+  let s = String(val || "").trim().toUpperCase();
+  if (!s) return fallback;
+  if (!s.startsWith("#")) s = "#" + s;
+  if (/^#[0-9A-F]{6}$/.test(s)) return s;
+  if (/^#[0-9A-F]{3}$/.test(s)) {
+    return "#" + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+  }
+  return null;
+}
+
+function initQrColorSync() {
+  const pairs = [
+    ["toolQrColor", "toolQrColorHex", "#000000"],
+    ["toolQrBgColor", "toolQrBgColorHex", "#FFFFFF"],
+  ];
+  pairs.forEach(([pickerId, hexId, defHex]) => {
+    const picker = document.getElementById(pickerId);
+    const hexInput = document.getElementById(hexId);
+    if (!picker || !hexInput || picker.dataset.hexBound === "1") return;
+    picker.dataset.hexBound = "1";
+    hexInput.value = String(picker.value || defHex).toUpperCase();
+    picker.addEventListener("input", () => {
+      hexInput.value = String(picker.value || defHex).toUpperCase();
+    });
+    hexInput.addEventListener("input", () => {
+      const norm = normalizeHexColorInput(hexInput.value, null);
+      if (norm) picker.value = norm.toLowerCase();
+    });
+    hexInput.addEventListener("blur", () => {
+      const norm = normalizeHexColorInput(hexInput.value, defHex);
+      if (norm) {
+        picker.value = norm.toLowerCase();
+        hexInput.value = norm;
+      } else {
+        hexInput.value = String(picker.value || defHex).toUpperCase();
+      }
+    });
+  });
+}
+
 function handleGenerateQR(e) {
   if (e && e.preventDefault) e.preventDefault();
   const content = document.getElementById("toolQrContent")?.value.trim() || "";
-  const color = document.getElementById("toolQrColor")?.value || "#0f172a";
-  const bgcolor = document.getElementById("toolQrBgColor")?.value || "#ffffff";
+  const colorHexInput = document.getElementById("toolQrColorHex")?.value;
+  const bgHexInput = document.getElementById("toolQrBgColorHex")?.value;
+  const color = normalizeHexColorInput(colorHexInput, null) || document.getElementById("toolQrColor")?.value || "#000000";
+  const bgcolor = normalizeHexColorInput(bgHexInput, null) || document.getElementById("toolQrBgColor")?.value || "#ffffff";
 
   if (!content) return;
 
@@ -5617,8 +5695,15 @@ function showHotlikeMaintenanceNotice(message) {
   const notice = document.getElementById("hotLikeMaintenanceNotice");
   const options = document.querySelectorAll('input[name="hotLikeService"]');
   const button = document.getElementById("btnBuyHotlike");
+  if (message && /chung\s*s[ưuứ]c|chungsuc/i.test(String(message))) {
+    if (notice) {
+      notice.textContent = "";
+      notice.hidden = true;
+    }
+    return;
+  }
   const cleanMsg =
-    message && !/autonhanh|postlike|chungsuc|followhot/i.test(message)
+    message && !/autonhanh|postlike|chungsuc|chung\s*s[ưuứ]c|followhot/i.test(message)
       ? message
       : "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau.";
   if (notice) {
@@ -6157,7 +6242,7 @@ function renderCartModalBody() {
     if (typeof renderVoucherSummaryRow === "function") renderVoucherSummaryRow("cart", 0);
     if (totalEl) totalEl.textContent = "0đ";
     listEl.innerHTML = `
-      <div style="text-align: center; padding: 28px 18px; background: var(--bg-surface-2); border: 1.5px dashed var(--border-strong); border-radius: 14px;">
+      <div class="dth-empty-cart-box">
         <div style="width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 50%; background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); color: var(--text-tint-blue); display: inline-flex; align-items: center; justify-content: center; font-size: 1.5rem;">
           <i class="fa-solid fa-bag-shopping"></i>
         </div>
@@ -6479,21 +6564,34 @@ function computeVoucherPreview(scope, subtotal) {
   };
 }
 
-function buildVoucherReceiptBannerHtml(order) {
+function maskVoucherCodeDisplay(rawCode) {
+  const s = String(rawCode || "").trim().toUpperCase();
+  if (!s) return "";
+  if (s.includes("****")) return s;
+  if (s.length >= 5) return `${s.slice(0, 2)}****${s.slice(-2)}`;
+  if (s.length >= 3) return `${s[0]}***${s.slice(-1)}`;
+  return "****";
+}
+
+function buildVoucherReceiptBannerHtml(order, options = {}) {
   const vCode = String(order?.voucher_code || "").trim();
   const vDisc = Math.max(0, Math.round(Number(order?.voucher_discount || 0)));
   if (!vCode || vDisc <= 0) return "";
+  const isPublicLookup = Boolean(
+    options?.isPublicLookup || order?.is_public_lookup || order?.voucher_code_masked || vCode.includes("****")
+  );
   const rawInit = Number(order?.voucher_initial_amount || 0);
   const hasInit = Number.isFinite(rawInit) && rawInit > 0;
   const vInit = hasInit ? Math.max(vDisc, Math.round(rawInit)) : 0;
   const hasRem = order?.voucher_remaining_after !== undefined && order?.voucher_remaining_after !== null && order?.voucher_remaining_after !== "";
   const vRem = hasRem ? Math.max(0, Math.round(Number(order.voucher_remaining_after))) : null;
   const fmt = (n) => `${Math.max(0, Math.round(Number(n) || 0)).toLocaleString("vi-VN")}đ`;
-  const safeCode = escapeVoucherText(vCode);
+  const displayCode = isPublicLookup ? maskVoucherCodeDisplay(vCode) : vCode;
+  const safeCode = escapeVoucherText(displayCode);
   const remHtml = vRem !== null
     ? ` • Số dư còn lại: <strong class="font-mono">${fmt(vRem)}</strong>${hasInit && vInit > 0 ? ` / <span class="font-mono">${fmt(vInit)}</span>` : ""}`
     : "";
-  const copyBtnHtml = vRem !== null && vRem > 0
+  const copyBtnHtml = (!isPublicLookup && vRem !== null && vRem > 0)
     ? `<button type="button" class="dth-voucher-copy-btn" onclick="copyToClipboard('${safeCode}', 'Đã sao chép mã voucher ${safeCode} để dùng tiếp lần sau!')" style="display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border-tint-emerald); background: var(--bg-surface); color: var(--text-tint-emerald); font-size: 0.78rem; font-weight: 700; cursor: pointer; flex-shrink: 0;"><i class="fa-regular fa-copy"></i> Copy mã ${safeCode}</button>`
     : "";
   return `
@@ -7101,20 +7199,30 @@ function renderLeaderboard(data) {
 
   const top3 = entries.slice(0, 3);
   const rankMeta = {
-    1: { label: "TOP 1 • QUÁN QUÂN", icon: "fa-crown" },
-    2: { label: "TOP 2 • Á QUÂN", icon: "fa-medal" },
-    3: { label: "TOP 3 • HẠNG BA", icon: "fa-award" }
+    1: { label: "TOP 1 • QUÁN QUÂN", icon: "fa-crown", medal: "🥇" },
+    2: { label: "TOP 2 • Á QUÂN", icon: "fa-medal", medal: "🥈" },
+    3: { label: "TOP 3 • HẠNG BA", icon: "fa-award", medal: "🥉" }
   };
 
-  podiumEl.innerHTML = top3.map((item) => {
-    const rk = Number(item.rank) || 1;
-    const rm = rankMeta[rk] || { label: `TOP ${rk}`, icon: "fa-star" };
+  const podiumSlots = [1, 2, 3].map((slotRank) => {
+    const item = top3.find((e) => Number(e.rank) === slotRank) || top3[slotRank - 1] || null;
+    const rm = rankMeta[slotRank] || { label: `TOP ${slotRank}`, icon: "fa-star", medal: "🏅" };
+    if (!item) {
+      return `
+        <div class="lb-podium-card rank-${slotRank} is-placeholder" aria-label="Top ${slotRank} đang trống">
+          <div class="lb-podium-rank-badge"><i class="fa-solid ${rm.icon}"></i> ${rm.label}</div>
+          <div class="lb-podium-avatar"><i class="fa-solid ${rm.icon}"></i></div>
+          <div class="lb-podium-placeholder-title">${rm.medal} Top ${slotRank}</div>
+          <div class="lb-podium-placeholder-desc">Vị trí đang chờ chủ nhân tiếp theo!</div>
+        </div>
+      `;
+    }
     const spentFmt = item.total_spent_formatted || (Number(item.total_spent || 0).toLocaleString("vi-VN") + "đ");
     const ordersCnt = Number(item.order_count || 0);
     const vipName = item.vip_tier || "Thành Viên";
     const vipPct = Number(item.vip_discount_pct || 0);
     return `
-      <div class="lb-podium-card rank-${rk}">
+      <div class="lb-podium-card rank-${slotRank}">
         <div class="lb-podium-rank-badge"><i class="fa-solid ${rm.icon}"></i> ${rm.label}</div>
         <div class="lb-podium-avatar"><i class="fa-solid ${rm.icon}"></i></div>
         <div class="lb-podium-phone">${lbEscapeHtml(item.masked_phone || "***")}</div>
@@ -7126,7 +7234,8 @@ function renderLeaderboard(data) {
         </div>
       </div>
     `;
-  }).join("");
+  });
+  podiumEl.innerHTML = podiumSlots.join("");
 
   const rest = entries.slice(3, 10);
   if (rest.length > 0) {

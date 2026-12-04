@@ -1280,11 +1280,12 @@ def lookup_orders():
                     ).order_by(models.Order.created_at.desc()).limit(10).all()
 
         if matched_batch_payload is not None:
+            safe_batch_payload = models.mask_public_lookup_payload(matched_batch_payload)
             res = jsonify({
                 "ok": True,
                 "success": True,
-                "orders": [matched_batch_payload],
-                "results": [matched_batch_payload],
+                "orders": [safe_batch_payload],
+                "results": [safe_batch_payload],
                 "is_cart_batch": True,
             })
             res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -1359,7 +1360,7 @@ def lookup_orders():
                     "order_id": masked_id,
                     "order_code": masked_id,
                     "content": masked_id,
-                    "zalo": models.mask_sensitive_target(o.zalo, is_phone=True),
+                    "zalo": models.mask_phone_public(o.zalo),
                     "token": None,
                     "qr_url": None,
                     "dns_link": None,
@@ -1369,7 +1370,7 @@ def lookup_orders():
                     "requires_full_id": True,
                     "note": "Nhập chính xác Mã đơn hàng đầy đủ để xem chi tiết tiến độ và tài nguyên đơn hàng!",
                 })
-                summary_results.append(item)
+                summary_results.append(models.mask_public_lookup_payload(item))
             res = jsonify({
                 "ok": True,
                 "success": True,
@@ -1397,8 +1398,7 @@ def lookup_orders():
                             merged[k] = signed_part[k]
                 merged["show_locket_vip_config"] = bool(signed_part.get("show_locket_vip_config"))
                 item = merged
-            else:
-                item["zalo"] = models.mask_sensitive_target(o.zalo, is_phone=True)
+            item = models.mask_public_lookup_payload(item)
             results.append(item)
 
         res = jsonify({"ok": True, "success": True, "orders": results, "results": results})
@@ -3987,6 +3987,17 @@ def build_system_status_payload(conn=None) -> dict:
             else:
                 state, label = "OPERATIONAL", "Hoạt động"
 
+        if state == "MAINTENANCE":
+            svc_note = "Hệ thống đang tạm bảo trì hoặc gián đoạn."
+        elif svc_key == "hotlike" and hotlike_partial_maint:
+            svc_note = "Một gói Tăng Hot đang tạm bảo trì, các gói còn lại hoạt động bình thường."
+        elif avg_sec is None:
+            svc_note = "Hệ thống hoạt động ổn định, sẵn sàng nhận đơn."
+        elif state == "DEGRADED":
+            svc_note = "Thời gian xử lý đang cao hơn bình thường."
+        else:
+            svc_note = "Vận hành ổn định trong 1 giờ qua."
+
         result_services.append({
             "code": code,
             "service": svc_key,
@@ -3994,6 +4005,7 @@ def build_system_status_payload(conn=None) -> dict:
             "state": state,
             "label": label,
             "avg_seconds_1h": avg_sec,
+            "note": svc_note,
         })
 
     _, _, _, prem_avg_sec = _compute_service_stats("premium")
@@ -4009,6 +4021,11 @@ def build_system_status_payload(conn=None) -> dict:
         "state": "OPERATIONAL" if prem_enabled else "MAINTENANCE",
         "label": "Hoạt động" if prem_enabled else "Bảo trì",
         "avg_seconds_1h": prem_avg_sec,
+        "note": (
+            "Hệ thống hoạt động ổn định, sẵn sàng nhận đơn."
+            if (prem_enabled and prem_avg_sec is None)
+            else ("Vận hành ổn định trong 1 giờ qua." if prem_enabled else "Hệ thống đang tạm bảo trì hoặc gián đoạn.")
+        ),
     }
 
     return {
@@ -4037,7 +4054,8 @@ def api_system_status():
 
 @orders_bp.route("/status", methods=["GET"])
 def system_status_page():
-    return render_template("status.html")
+    # Đồng bộ số lượng thẻ skeleton đúng với số dịch vụ thực tế /api/system/status trả về (5 nhóm chính + Chợ Premium = 6)
+    return render_template("status.html", expected_service_count=6)
 
 
 def _parse_order_datetime_vn(ts_val):

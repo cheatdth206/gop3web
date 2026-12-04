@@ -803,8 +803,8 @@
       </div>
       <div class="topbar-right">
         <div class="theme-cluster">
-          <span class="theme-mode-chip" id="statusThemeLabel" role="button" tabindex="0" aria-label="Trạng thái chế độ giao diện">Chế độ sáng</span>
-          <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển đổi giao diện sáng tối">
+          <span class="theme-mode-chip" id="statusThemeLabel" role="button" tabindex="0" aria-label="Chuyển đổi giao diện sáng tối">🌙 Giao diện tối</span>
+          <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang giao diện tối">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
           </button>
           <button type="button" id="btnStatusThemeToggle" class="sr-only-control" aria-hidden="true" tabindex="-1">Đổi giao diện</button>
@@ -828,7 +828,7 @@
           </div>
           <div class="telemetry-chip">
             <span>Khả dụng:</span>
-            <strong id="operationalCountText" class="telemetry-val">-- / 5</strong>
+            <strong id="operationalCountText" class="telemetry-val">-- / {{ expected_service_count|default(6) }}</strong>
           </div>
           <div class="telemetry-chip">
             <span>TB hệ thống (1h):</span>
@@ -851,11 +851,9 @@
     <div id="statusErrorBanner" class="error-banner" role="alert"></div>
 
     <section class="services-grid" id="servicesGrid" data-screen-label="status-services-grid" aria-label="Danh sách trạng thái dịch vụ">
+      {% for _ in range(expected_service_count|default(6)) %}
       <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
-      <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
-      <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
-      <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
-      <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
+      {% endfor %}
     </section>
 
     <footer class="legend-bar" data-screen-label="status-legend">
@@ -937,7 +935,8 @@
         }
         const label = document.getElementById("statusThemeLabel");
         if (label) {
-          label.textContent = theme === "dark" ? "Chế độ tối" : "Chế độ sáng";
+          label.textContent = theme === "dark" ? "☀️ Giao diện sáng" : "🌙 Giao diện tối";
+          label.setAttribute("aria-label", theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối");
         }
       }
 
@@ -946,7 +945,7 @@
 
       function triggerThemeToggle() {
         if (window.DTHTheme && typeof window.DTHTheme.toggleTheme === "function") {
-          window.DTHTheme.toggleTheme();
+          window.DTHTheme.toggleTheme({ animate: false });
         } else {
           const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
           const next = current === "dark" ? "light" : "dark";
@@ -1085,12 +1084,18 @@
             }
           }
 
-          const noteText = entry.note || entry.reason || entry.message || (
-            st.tone === "green"
-              ? "Vận hành ổn định trong 1 giờ qua."
-              : st.tone === "yellow"
-                ? "Thời gian xử lý đang cao hơn bình thường."
-                : "Hệ thống đang tạm bảo trì hoặc gián đoạn."
+          const hasAvgData = avgSec !== null && avgSec !== undefined && avgSec !== "" && Number.isFinite(Number(avgSec)) && Number(avgSec) >= 0;
+          const rawEntryNote = entry.note || entry.reason || entry.message || "";
+          const noteText = rawEntryNote || (
+            st.tone === "red"
+              ? "Hệ thống đang tạm bảo trì hoặc gián đoạn."
+              : !hasAvgData
+                ? (String(st.label || "").toLowerCase().includes("1 phần")
+                  ? "Một phần dịch vụ đang tạm bảo trì, các gói còn lại hoạt động bình thường."
+                  : "Hệ thống hoạt động ổn định, sẵn sàng nhận đơn.")
+                : st.tone === "yellow"
+                  ? "Thời gian xử lý đang cao hơn bình thường."
+                  : "Vận hành ổn định trong 1 giờ qua."
           );
 
           const dotHtml = st.tone === "green"

@@ -67,22 +67,7 @@
   }
 
   function runSmoothTransition() {
-    const root = document.documentElement;
-    if (!root) return;
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return;
-    }
-
-    ensureTransitionStyles();
-    root.classList.add(TRANSITION_CLASS);
-
-    if (transitionTimer) {
-      clearTimeout(transitionTimer);
-    }
-    transitionTimer = setTimeout(() => {
-      root.classList.remove(TRANSITION_CLASS);
-      transitionTimer = null;
-    }, TRANSITION_DURATION_MS);
+    // Instant crisp Light/Dark switching (no sluggish 260ms universal transition lag)
   }
 
   function syncThemeColorMeta(theme) {
@@ -100,8 +85,8 @@
 
   function syncSingleToggleButton(button, mode) {
     const isDark = mode === "dark";
-    const actionLabel = isDark ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối";
-    const statusLabel = isDark ? "Chế độ tối" : "Chế độ sáng";
+    const actionLabel = isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối";
+    const actionButtonText = isDark ? "☀️ Giao diện sáng" : "🌙 Giao diện tối";
 
     const iconSlot = button.querySelector("[data-theme-icon]");
     const labelSlot = button.querySelector("[data-theme-label]");
@@ -113,7 +98,7 @@
       const customText = isDark
         ? labelSlot.dataset.themeLabelDark
         : labelSlot.dataset.themeLabelLight;
-      labelSlot.textContent = customText || statusLabel;
+      labelSlot.textContent = customText || actionButtonText;
     }
     if (!iconSlot && !labelSlot) {
       button.innerHTML = isDark ? ICONS.sun : ICONS.moon;

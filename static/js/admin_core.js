@@ -36,6 +36,8 @@
 
   function hydrateAdminTokenFromUrl() {
     try {
+      const curPath = String(window.location.pathname || "");
+      if (curPath !== "/admin" && !curPath.startsWith("/admin/")) return;
       const urlObj = new URL(window.location.href);
       const at = String(urlObj.searchParams.get("at") || "").trim();
       if (at) {

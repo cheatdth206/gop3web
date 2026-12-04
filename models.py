@@ -1126,6 +1126,70 @@ def expire_stale_qr_orders():
         db.close()
 
 
+def mask_phone_public(phone) -> str:
+    """Mask phone number for public lookup (e.g. 0899195660 -> 0899***660)."""
+    s = str(phone or "").strip()
+    if not s:
+        return ""
+    if "***" in s:
+        return s
+    digits = re.sub(r"\D+", "", s)
+    if digits.startswith("84") and len(digits) in (11, 12):
+        digits = "0" + digits[2:]
+    if len(digits) >= 10:
+        return f"{digits[:4]}***{digits[-3:]}"
+    if len(digits) >= 7:
+        return f"{digits[:3]}***{digits[-3:]}"
+    if len(s) >= 6:
+        return f"{s[:2]}***{s[-2:]}"
+    return "***"
+
+
+def mask_voucher_code_public(code) -> str | None:
+    """Mask refund/discount voucher code for public lookup (e.g. RF1234PF -> RF****PF) so strangers cannot steal balance."""
+    s = str(code or "").strip().upper()
+    if not s:
+        return None
+    if "****" in s:
+        return s
+    if len(s) >= 5:
+        return f"{s[:2]}****{s[-2:]}"
+    if len(s) >= 3:
+        return f"{s[0]}***{s[-1]}"
+    return "****"
+
+
+def mask_public_lookup_payload(payload: dict) -> dict:
+    """
+    Strictly mask customer Zalo phone (0899***660) and Voucher code (RF****PF) across public
+    GET /api/orders/lookup responses (including every child item of Cart Batches).
+    """
+    if not isinstance(payload, dict):
+        return payload
+    d = dict(payload)
+    raw_zalo = d.get("zalo")
+    if raw_zalo:
+        masked_z = mask_phone_public(raw_zalo)
+        d["zalo"] = masked_z
+        d["zalo_masked"] = masked_z
+    elif d.get("zalo_masked"):
+        d["zalo_masked"] = mask_phone_public(d["zalo_masked"])
+
+    raw_vc = d.get("voucher_code")
+    if raw_vc:
+        d["voucher_code"] = mask_voucher_code_public(raw_vc)
+        d["voucher_code_masked"] = True
+    d["is_public_lookup"] = True
+
+    for list_key in ("items", "orders", "sub_orders"):
+        if isinstance(d.get(list_key), list):
+            d[list_key] = [
+                mask_public_lookup_payload(it) if isinstance(it, dict) else it
+                for it in d[list_key]
+            ]
+    return d
+
+
 def mask_sensitive_target(value, is_phone=False):
     """Mask sensitive customer target/phone while keeping enough prefix/suffix for recognition."""
     s = str(value or "").strip()

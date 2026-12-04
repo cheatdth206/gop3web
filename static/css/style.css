@@ -491,28 +491,7 @@ pre {
   opacity: 0.42;
 }
 
-.dth-theme-transition,
-.dth-theme-transition body,
-.dth-theme-transition .site-header,
-.dth-theme-transition .announcement-bar,
-.dth-theme-transition .service-nav-bar,
-.dth-theme-transition .order-form-card,
-.dth-theme-transition .info-card,
-.dth-theme-transition .lookup-card,
-.dth-theme-transition .lookup-order-card,
-.dth-theme-transition .modal-card,
-.dth-theme-transition .pkg-card,
-.dth-theme-transition .prem-pkg-card,
-.dth-theme-transition .hotlike-service-option,
-.dth-theme-transition .order-summary-box,
-.dth-theme-transition .mobile-bottom-nav,
-.dth-theme-transition .site-footer {
-  transition:
-    background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    color 0.20s ease,
-    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-}
+/* Instant crisp Light/Dark switching (no sluggish color-transition overlay) */
 
 .container,
 .main-content.container {
@@ -520,6 +499,10 @@ pre {
   width: 100%;
   margin: 0 auto;
   padding: 0 20px;
+}
+
+.main-content.container {
+  padding-bottom: 104px;
 }
 
 /* ==========================================================================
@@ -964,6 +947,7 @@ pre {
 /* Fast Crisp Tab Panel Switch (0.15s, no ghosting) */
 .tab-content-panel {
   display: none;
+  padding-bottom: 24px;
 }
 
 .tab-content-panel.active {
@@ -2120,6 +2104,16 @@ textarea::placeholder {
   margin-bottom: 18px;
 }
 
+.service-detail-title {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.45;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .service-detail-desc,
 .service-detail-desc * {
   font-size: 0.9rem;
@@ -2281,17 +2275,25 @@ textarea::placeholder {
 
 .summary-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   font-size: 0.9rem;
   color: var(--text-secondary);
 }
 
+.summary-row > span:first-child {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .summary-row strong {
   color: var(--text-primary);
   font-weight: 700;
   text-align: right;
+  max-width: 68%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .summary-row.total-row {
@@ -3302,6 +3304,19 @@ a.btn-ig-shadowrocket:active {
 #aiCommentModal .modal-body {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+}
+
+#cartModal #cartItemsList {
+  width: 100%;
+  grid-column: 1 / -1;
+}
+
+.dth-empty-cart-box {
+  width: 100%;
+  grid-column: 1 / -1;
+  text-align: center;
+  margin: 0 auto;
 }
 
 .qr-code-wrapper,
@@ -3918,6 +3933,10 @@ body.hotlike-tab-active #liveTickerToast {
     padding: 0 14px;
   }
 
+  .main-content.container {
+    padding-bottom: 104px;
+  }
+
   .header-container {
     padding: 10px 14px;
     gap: 10px;
@@ -4270,6 +4289,74 @@ body.hotlike-tab-active #liveTickerToast {
   order: 3;
   border-color: rgba(217, 119, 6, 0.45);
   background: linear-gradient(180deg, rgba(217, 119, 6, 0.14) 0%, var(--bg-surface) 56%);
+}
+
+.lb-podium-card.is-placeholder {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: var(--bg-surface-2);
+  box-shadow: none;
+  opacity: 0.88;
+  justify-content: center;
+  min-height: 224px;
+}
+
+.lb-podium-placeholder-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.lb-podium-placeholder-desc {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+  max-width: 210px;
+}
+
+.qr-tool-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 168px 168px auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.qr-color-picker-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qr-color-swatch {
+  width: 44px;
+  height: 44px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-input);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.qr-color-hex-input {
+  height: 44px;
+  padding: 0 10px;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  min-width: 0;
+}
+
+@media (max-width: 768px) {
+  .qr-tool-form-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .qr-tool-form-grid > .form-group:first-child,
+  .qr-tool-form-grid > #btnToolGenQr {
+    grid-column: 1 / -1;
+  }
 }
 
 .lb-podium-rank-badge {

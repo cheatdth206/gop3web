@@ -367,6 +367,9 @@ app.register_blueprint(admin_bp)
 
 @app.before_request
 def require_admin_authentication():
+    # Trang chủ khách hàng "/" tuyệt đối không bao giờ bị chặn hay chuyển hướng sang /admin
+    if request.path == "/":
+        return None
     if request.path in {"/admin", "/admin/"} and not is_admin_authenticated():
         return render_template("admin_login.html")
     if request.path.startswith("/api/admin/") and request.path not in {
@@ -2870,7 +2873,7 @@ def _get_public_hotlike_service_status(force_refresh=False):
 
         def _clean_public_reason(txt, fallback):
             s = str(txt or "").strip()
-            if not s or re.search(r"(?i)autonhanh|postlike|chungsuc|followhot", s):
+            if not s or re.search(r"(?i)autonhanh|postlike|chungsuc|chung\s*s[ưuứ]c|followhot", s):
                 return fallback
             return s
 

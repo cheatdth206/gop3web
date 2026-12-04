@@ -58,52 +58,45 @@ function renderRecentOrdersSuggestion() {
   const input = document.getElementById("lookupInput");
   const recent = getStoredMyOrders();
 
+  // Keep only 1 unified recent-orders block (clear legacy chip container to prevent duplication)
   if (recentBox) {
-    if (recent.length === 0) {
-      recentBox.style.display = "none";
-      recentBox.innerHTML = "";
-    } else {
-      recentBox.style.display = "block";
-      recentBox.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-          <span style="font-size:0.82rem;font-weight:700;color:var(--text-muted);"><i class="fa-solid fa-clock-rotate-left text-blue"></i> Đơn gần đây của bạn:</span>
-          <button type="button" onclick="localStorage.removeItem('dth_my_orders'); localStorage.removeItem('dth_recent_orders'); renderRecentOrdersSuggestion();" style="border:none;background:none;color:#94a3b8;font-size:0.75rem;cursor:pointer;">Xóa lịch sử</button>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          ${recent.map(r => {
-            const oid = r.order_code || r.order_id;
-            return `<button type="button" class="btn-secondary" onclick="runOrderLookup('${oid}')" style="padding:6px 12px;border-radius:999px;font-size:0.8rem;font-weight:700;border:1px solid var(--border-subtle);background:var(--bg-surface,#f8fafc);color:var(--text-main);cursor:pointer;">#${oid}</button>`;
-          }).join("")}
-        </div>
-      `;
-    }
+    recentBox.style.display = "none";
+    recentBox.innerHTML = "";
   }
 
   if (!container || !input) return;
   if (input.value.trim() !== "") return;
 
   try {
-    if (!recent || recent.length === 0) return;
+    if (!recent || recent.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <i class="fa-solid fa-receipt"></i>
+          <p>Vui lòng nhập Mã đơn hàng hoặc Số Zalo để kiểm tra trạng thái đơn hàng của bạn.</p>
+        </div>
+      `;
+      return;
+    }
 
     let html = `
-      <div style="margin-bottom: 20px; padding: 14px 16px; background: var(--bg-surface, #f8fafc); border: 1.5px solid var(--border-subtle, #e2e8f0); border-radius: 12px;">
-        <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-main, #334155); margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;">
-          <span><i class="fa-solid fa-clock-rotate-left text-blue"></i> Đơn hàng gần đây của bạn:</span>
-          <button type="button" onclick="localStorage.removeItem('dth_my_orders'); localStorage.removeItem('dth_recent_orders'); renderRecentOrdersSuggestion();" style="border:none;background:none;color:#94a3b8;font-size:0.75rem;cursor:pointer;">Xóa lịch sử</button>
+      <div class="recent-orders-card">
+        <div class="recent-orders-header">
+          <span><i class="fa-solid fa-clock-rotate-left text-blue"></i> Đơn hàng gần đây của bạn</span>
+          <button type="button" class="recent-orders-clear-btn" onclick="localStorage.removeItem('dth_my_orders'); localStorage.removeItem('dth_recent_orders'); renderRecentOrdersSuggestion();">Xóa lịch sử</button>
         </div>
-        <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div class="recent-orders-list">
     `;
     recent.forEach(r => {
       const oid = r.order_code || r.order_id;
       html += `
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; background: var(--card-bg, #ffffff); border: 1px solid var(--border-subtle, #cbd5e1); border-radius: 8px; cursor: pointer; transition: all 0.2s;" onclick="runOrderLookup('${oid}')">
-          <div>
-            <span style="font-weight: 800; color: #2563eb; font-size: 0.9rem;">${oid}</span>
-            <span style="color: var(--text-muted, #64748b); font-size: 0.8rem; margin-left: 8px;">${r.package_name || "Dịch vụ"}</span>
+        <div class="recent-order-row" onclick="runOrderLookup('${oid}')">
+          <div class="recent-order-meta">
+            <span class="recent-order-id">#${oid}</span>
+            <span class="recent-order-pkg">${r.package_name || "Dịch vụ"}</span>
           </div>
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-weight: 700; color: #d97706; font-size: 0.85rem;">${r.amount_formatted || ""}</span>
-            <span style="background: #2563eb; color: #fff; padding: 3px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 600;">Xem</span>
+          <div class="recent-order-right">
+            <span class="recent-order-amount">${r.amount_formatted || ""}</span>
+            <span class="recent-order-view-btn">Xem</span>
           </div>
         </div>
       `;
@@ -1641,7 +1634,7 @@ function selectMxhService(service) {
   } else {
     if (cmtGroup) cmtGroup.style.display = "none";
     qtyInput.readOnly = false;
-    qtyInput.style.background = "#ffffff";
+    qtyInput.style.background = "var(--surface-2)";
     qtyInput.style.cursor = "text";
     if (!qtyInput.value || parseInt(qtyInput.value) < minQ) {
       qtyInput.value = service.default_qty || minQ;
@@ -2127,7 +2120,7 @@ function renderLookupResults(orders) {
       }
 
       const deliveryBox = o.delivery_info ? `
-        <div style="margin-top: 10px; background: #ffffff; border: 1.5px solid #fed7aa; border-radius: 10px; padding: 12px 14px;">
+        <div style="margin-top: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;">
           <div style="font-weight: 800; font-size: 0.88rem; color: #9a3412; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
             <span><i class="fa-solid fa-key text-gold"></i> THÔNG TIN BÀN GIAO TÀI KHOẢN:</span>
             <button type="button" class="btn-copy" onclick="copyToClipboard('${o.delivery_info.replace(/'/g, "\\'")}', 'Đã sao chép thông tin tài khoản!')"><i class="fa-regular fa-copy"></i> Sao chép</button>

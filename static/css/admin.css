@@ -2020,3 +2020,126 @@ textarea,
     grid-column: 1 / -1;
   }
 }
+
+/* ==========================================================================
+   BULK ORDER SELECTION & FLOATING ACTION BAR
+   ========================================================================== */
+.col-checkbox {
+  width: 42px;
+  min-width: 42px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.col-checkbox input[type="checkbox"],
+.order-select-cb {
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+  accent-color: var(--admin-primary);
+  vertical-align: middle;
+  border-radius: 4px;
+}
+
+.btn-admin-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 16px;
+  min-height: 38px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--status-cancelled);
+  color: var(--admin-on-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.btn-admin-danger:hover {
+  opacity: 0.9;
+}
+
+.btn-admin-danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.bulk-order-bar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 10px 16px;
+  background: var(--admin-card);
+  border: 1px solid var(--admin-card-border);
+  border-radius: 12px;
+  color: var(--admin-text);
+  box-shadow: var(--admin-toast-shadow);
+}
+
+.bulk-order-bar[hidden] {
+  display: none;
+}
+
+.bulk-order-info {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--admin-text);
+  white-space: nowrap;
+}
+
+.bulk-order-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 767px) {
+  .bulk-order-bar {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    bottom: 72px;
+    padding: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .bulk-order-info {
+    text-align: center;
+  }
+
+  .bulk-order-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .bulk-order-actions button {
+    min-height: 40px;
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+  }
+
+  .bulk-order-actions #btnBulkClear {
+    grid-column: 1 / -1;
+  }
+
+  .order-select-cb {
+    width: 20px;
+    height: 20px;
+  }
+}

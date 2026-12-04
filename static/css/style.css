@@ -26,16 +26,25 @@
 @import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=Outfit:wght@600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap');
 
 :root {
+  /* Unified Light Mode Tokens */
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --accent: #2563eb;
+
   /* ==========================================
      1. TÔNG MÀU NỀN & THẺ (CYBER-KAWAII 2026)
      ========================================== */
-  --bg-deep: #F8FAFF;           /* Nền ngọc trai mát dịu */
-  --bg-surface: rgba(255, 255, 255, 0.88); /* Nền glassmorphism cho Header, dock */
-  --bg-card: rgba(255, 255, 255, 0.85);    /* Thẻ Card Glassmorphism trong suốt */
-  --bg-card-hover: rgba(255, 255, 255, 0.95); /* Thẻ khi di chuột */
-  --bg-input: rgba(255, 255, 255, 0.92);   /* Nền ô nhập liệu viên thuốc */
-  --bg-subtle: #f0f4fc;         /* Nền xám nhạt phụ trợ */
-  --bg-blue-tint: #EAF3FF;      /* Nền xanh nhạt box-content */
+  --bg-deep: var(--bg);
+  --bg-surface: var(--surface);
+  --bg-card: var(--surface);
+  --bg-card-hover: var(--surface);
+  --bg-input: var(--surface);
+  --bg-subtle: var(--surface-2);
+  --bg-blue-tint: #EAF3FF;
 
   /* Cyber-Kawaii 2026 Neon Tokens */
   --neon-cyan: #00f2fe;         /* Cyan neon công nghệ cao */
@@ -1353,8 +1362,9 @@ label {
    FOOTER (Tông Trắng Sáng Thanh Lịch)
    ======================================================= */
 .site-footer {
-  background: #ffffff;
-  border-top: 1px solid var(--border-subtle);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
   padding: 40px 0 24px;
   margin-top: 60px;
 }
@@ -1404,8 +1414,8 @@ label {
 .footer-bottom {
   text-align: center;
   font-size: 0.78rem;
-  color: var(--text-dim);
-  border-top: 1px solid #f1f5f9;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
   padding-top: 20px;
 }
 
@@ -2727,21 +2737,28 @@ input, select, textarea {
 
 /* Dark Mode Theme Variables */
 [data-theme="dark"] {
-  --bg-deep: #080c15;
-  --bg-surface: rgba(12, 18, 32, 0.85);
-  --bg-card: rgba(15, 23, 42, 0.78);
-  --bg-card-hover: rgba(24, 34, 58, 0.85);
-  --bg-input: rgba(9, 14, 25, 0.88);
-  --bg-subtle: rgba(30, 41, 59, 0.75);
-  --bg-blue-tint: rgba(0, 242, 254, 0.08);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-card: rgba(0, 242, 254, 0.24);
-  --border-blue: rgba(0, 242, 254, 0.45);
-  --text-main: #f8fafc;
-  --text-sub: #cbd5e1;
+  --bg: #090d16;
+  --surface: #111827;
+  --surface-2: #182235;
+  --border: rgba(148, 163, 184, 0.16);
+  --text: #f1f5f9;
   --text-muted: #94a3b8;
+  --accent: #3b82f6;
+
+  --bg-deep: var(--bg);
+  --bg-surface: var(--surface);
+  --bg-card: var(--surface);
+  --bg-card-hover: var(--surface-2);
+  --bg-input: var(--surface-2);
+  --bg-subtle: var(--surface-2);
+  --bg-blue-tint: rgba(59, 130, 246, 0.12);
+  --border-subtle: var(--border);
+  --border-card: var(--border);
+  --border-blue: rgba(59, 130, 246, 0.45);
+  --text-main: var(--text);
+  --text-sub: #cbd5e1;
   --text-dim: #64748b;
-  --shadow-card: 0 12px 35px -5px rgba(0, 0, 0, 0.65), 0 0 20px -3px rgba(0, 242, 254, 0.14);
+  --shadow-card: 0 12px 32px -6px rgba(0, 0, 0, 0.55);
 }
 
 /* System Health Banner */
@@ -4127,5 +4144,325 @@ body.hotlike-tab-active #liveTickerToast {
     grid-template-columns: 1fr;
     gap: 16px;
     margin-bottom: 32px;
+  }
+}
+
+/* =======================================================
+   UNIFIED LAYOUT, HEADER NO-WRAP, DARK MODE & LOOKUP POLISH
+   ======================================================= */
+body {
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+.container,
+.header-container,
+.main-content.container {
+  max-width: 1120px;
+}
+
+.site-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.header-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: nowrap;
+}
+
+.brand-wrapper,
+.brand-link,
+.brand-text,
+.brand-title,
+.brand-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.header-actions .action-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 13px;
+  font-size: 0.83rem;
+}
+
+[data-theme="dark"] .header-actions .action-btn:not(.lookup-header-btn) {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .header-actions .action-btn:not(.lookup-header-btn):hover {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.service-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+  width: fit-content;
+  margin: 24px auto 28px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.service-tab-btn {
+  padding: 10px 18px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 9999px;
+}
+
+.order-form-card,
+.info-card,
+.lookup-card,
+.lookup-order-card {
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+[data-theme="dark"] .site-footer,
+[data-theme="dark"] footer {
+  background: var(--surface) !important;
+  border-top: 1px solid var(--border) !important;
+  color: var(--text-muted) !important;
+}
+
+[data-theme="dark"] .site-footer .footer-title {
+  color: var(--text);
+}
+
+[data-theme="dark"] .site-footer a,
+[data-theme="dark"] footer a {
+  color: var(--text);
+}
+
+[data-theme="dark"] .site-footer a:hover,
+[data-theme="dark"] footer a:hover {
+  color: var(--accent);
+}
+
+/* Lookup Search Box & Single Recent Orders Block */
+.lookup-search-box .input-with-action {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.lookup-search-box .input-with-action .form-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+}
+
+#btnLookup {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  padding: 0 20px !important;
+  height: 44px !important;
+  width: auto !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.recent-orders-card {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.recent-orders-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.recent-orders-clear-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.recent-orders-clear-btn:hover {
+  color: var(--accent);
+}
+
+.recent-orders-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recent-order-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.recent-order-row:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.recent-order-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.recent-order-id {
+  font-family: var(--font-mono, monospace);
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: var(--accent);
+}
+
+.recent-order-pkg {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.recent-order-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.recent-order-amount {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #f59e0b;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-order-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Keep VietQR frame solid white for reliable bank app scanning in Dark Mode */
+#qrImage,
+.qr-img {
+  background: #ffffff !important;
+  padding: 12px !important;
+  border-radius: 12px !important;
+  box-sizing: border-box;
+}
+
+/* Floating Cart FAB & Live Ticker Positioning */
+.dth-cart-fab {
+  right: 20px !important;
+  bottom: 24px !important;
+}
+
+#liveTickerToast {
+  left: 20px;
+  bottom: 24px;
+  right: auto;
+  max-width: 300px;
+}
+
+@media (max-width: 768px) {
+  .header-container {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+  }
+
+  .header-actions {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .header-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .service-nav-bar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    width: 100%;
+    scrollbar-width: none;
+    border-radius: 14px;
+    margin: 16px auto 20px;
+  }
+
+  .service-nav-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dth-cart-fab {
+    right: 14px !important;
+    bottom: 78px !important;
+    padding: 10px 14px !important;
+    font-size: 0.84rem !important;
+  }
+
+  #liveTickerToast {
+    left: 12px !important;
+    bottom: 78px !important;
+    max-width: calc(100vw - 150px) !important;
+  }
+
+  .site-footer {
+    padding-bottom: 92px;
   }
 }

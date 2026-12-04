@@ -185,6 +185,16 @@
     </div>
   </div>
 
+  <!-- Bulk Order Action Bar -->
+  <div id="bulkOrderBar" class="bulk-order-bar" hidden aria-live="polite">
+    <div class="bulk-order-info">Đã chọn <strong id="bulkSelectedCount" class="tabular-nums">0</strong> đơn</div>
+    <div class="bulk-order-actions">
+      <button type="button" id="btnBulkPush" class="btn-admin-primary"><i class="fa-solid fa-paper-plane"></i> Đẩy đơn đã chọn</button>
+      <button type="button" id="btnBulkDelete" class="btn-admin-danger"><i class="fa-solid fa-trash"></i> Xóa đã chọn</button>
+      <button type="button" id="btnBulkClear" class="btn-admin-secondary">Bỏ chọn</button>
+    </div>
+  </div>
+
   <!-- Shared Toast Container -->
   <div class="toast-container" id="adminToastContainer" aria-live="polite"></div>
 

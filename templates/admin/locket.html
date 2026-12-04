@@ -41,6 +41,7 @@
       <table class="admin-table" id="lkOrdersTable">
         <thead>
           <tr>
+            <th class="col-checkbox" data-label="Chọn"><input type="checkbox" id="selectAllOrders" aria-label="Chọn tất cả đơn hàng"></th>
             <th data-label="Mã Đơn">Mã Đơn</th>
             <th data-label="Tài Khoản Locket">Tài Khoản Locket</th>
             <th data-label="Gói Kích Hoạt">Gói Kích Hoạt</th>
@@ -54,7 +55,7 @@
         </thead>
         <tbody id="lkOrdersTableBody">
           <tr>
-            <td colspan="9" class="text-center" data-label="Trạng thái">
+            <td colspan="10" class="text-center" data-label="Trạng thái">
               <i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách đơn hàng...
             </td>
           </tr>

@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Nhận Quà Tặng Ẩn Danh • DTH Services</title>
   <meta name="description" content="Mở hộp quà tặng ẩn danh từ bạn bè trên hệ thống DTH Services.">
-  <link rel="icon" type="image/png" href="/static/favicon.png">
-  <meta name="theme-color" content="#2563eb">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_restyle">
+  <link rel="shortcut icon" href="/static/favicon.ico?v=20261205_restyle">
+  <meta name="theme-color" content="#f5f8ff">
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,15 +17,19 @@
     (function () {
       try {
         var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
-        document.documentElement.setAttribute("data-theme", t);
+        var root = document.documentElement;
+        root.setAttribute("data-theme", t);
+        root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#080c15" : "#2563eb");
+        if (m) m.setAttribute("content", t === "dark" ? "#070b14" : "#f5f8ff");
       } catch (e) {}
     })();
   </script>
+  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_restyle') }}" defer></script>
   <style>
     :root {
-      --bg-page: #f4f7ff;
+      color-scheme: light;
+      --bg-page: #f5f8ff;
       --bg-mesh-1: rgba(37, 99, 235, 0.12);
       --bg-mesh-2: rgba(236, 72, 153, 0.11);
       --surface-card: rgba(255, 255, 255, 0.94);
@@ -54,10 +59,11 @@
     }
 
     [data-theme="dark"] {
-      --bg-page: #080c15;
+      color-scheme: dark;
+      --bg-page: #070b14;
       --bg-mesh-1: rgba(0, 242, 254, 0.10);
       --bg-mesh-2: rgba(255, 75, 139, 0.10);
-      --surface-card: rgba(15, 23, 42, 0.92);
+      --surface-card: rgba(16, 23, 38, 0.90);
       --surface-subtle: rgba(30, 41, 59, 0.85);
       --surface-input: #0b1220;
       --border-subtle: rgba(148, 163, 184, 0.22);
@@ -303,6 +309,7 @@
     a.btn-secondary,
     a.btn-ig-shadowrocket,
     .locket-actions a {
+      color: inherit;
       text-decoration: none !important;
       -webkit-text-decoration: none !important;
     }
@@ -317,7 +324,7 @@
       padding: 13px 16px;
       border: 1px solid rgba(255, 255, 255, 0.24);
       border-radius: 14px;
-      background: linear-gradient(135deg, #f58529 0%, #dd2a7b 52%, #8134af 100%);
+      background: linear-gradient(135deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
       color: #ffffff !important;
       font-family: inherit;
       font-size: 0.94rem;
@@ -335,17 +342,17 @@
       text-decoration: none !important;
       -webkit-text-decoration: none !important;
       text-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
-      box-shadow: 0 8px 20px rgba(221, 42, 123, 0.34);
+      box-shadow: 0 8px 20px rgba(220, 39, 67, 0.34);
       transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
     }
 
     .btn-ig-shadowrocket:hover,
     a.btn-ig-shadowrocket:hover {
-      background: linear-gradient(135deg, #f58529 0%, #dd2a7b 52%, #8134af 100%);
+      background: linear-gradient(135deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
       filter: brightness(0.95);
       color: #ffffff !important;
       text-decoration: none !important;
-      box-shadow: 0 10px 24px rgba(221, 42, 123, 0.44);
+      box-shadow: 0 10px 24px rgba(220, 39, 67, 0.44);
       transform: translateY(-1px);
     }
 
@@ -743,15 +750,22 @@
 
       function syncThemeUi() {
         const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        document.documentElement.style.colorScheme = theme;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "dark" ? "#070b14" : "#f5f8ff");
         const label = document.getElementById("giftThemeLabel");
         if (label) label.textContent = theme === "dark" ? "Chế độ sáng" : "Chế độ tối";
       }
 
       document.getElementById("btnGiftThemeToggle")?.addEventListener("click", () => {
-        const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-        const next = current === "dark" ? "light" : "dark";
-        document.documentElement.setAttribute("data-theme", next);
-        try { localStorage.setItem("dth_theme", next); } catch (e) {}
+        if (window.DTHTheme && typeof window.DTHTheme.toggleTheme === "function") {
+          window.DTHTheme.toggleTheme();
+        } else {
+          const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+          const next = current === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          try { localStorage.setItem("dth_theme", next); } catch (e) {}
+        }
         syncThemeUi();
       });
       syncThemeUi();
@@ -876,7 +890,8 @@
 
       function renderLocketDnsSection(payload) {
         const st = String(payload.service_type || "").toLowerCase();
-        if (["hotlike", "chungsuc", "chung_suc", "mxh"].includes(st)) {
+        const claimSt = String(payload.claim_status || "").toUpperCase();
+        if ((claimSt && claimSt !== "CLAIMED") || ["hotlike", "chungsuc", "chung_suc", "mxh"].includes(st)) {
           locketLinksEl.innerHTML = "";
           locketLinksEl.style.display = "none";
           return;

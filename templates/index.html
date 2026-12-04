@@ -1,16 +1,16 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  {% set static_asset_version = '20261205_neo' %}
+  {% set static_asset_version = '20261205_restyle' %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>{{ cfg.site_title or 'DTH Services - Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' }}</title>
   
   <meta name="description" content="Tăng hot Liên Quân theo UID với số lượng tùy chọn từ 2.000 like. Nâng cấp Locket Gold và dịch vụ mạng xã hội uy tín.">
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_neo">
-  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=20261205_neo">
-  <link rel="apple-touch-icon" href="/static/favicon.png?v=20261205_neo">
-  <link rel="manifest" href="/manifest.json?v=20261205_neo">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_restyle">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=20261205_restyle">
+  <link rel="apple-touch-icon" href="/static/favicon.png?v=20261205_restyle">
+  <link rel="manifest" href="/manifest.json?v=20261205_restyle">
   <meta name="theme-color" content="#f6f8fc">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -53,10 +53,10 @@
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_neo') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_restyle') }}" defer></script>
   
   <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026) -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='20261205_neo') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='20261205_restyle') }}">
 </head>
 <body>
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -101,7 +101,7 @@
           <i class="fa-brands fa-telegram"></i> <span>Telegram</span>
         </a>
         <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" class="action-btn locket-header-btn" title="Kết bạn Locket với chủ shop nha <3" aria-label="Kết bạn Locket với chủ shop">
-          <i class="fa-solid fa-heart" style="color: var(--text-tint-rose); animation: heartbeat 1.5s infinite; display: inline-block;"></i> <span>Locket Chủ Shop</span>
+          <i class="fa-solid fa-heart" style="animation: heartbeat 1.5s infinite; display: inline-block;"></i> <span>Locket Chủ Shop</span>
         </a>
         <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối">
           <i class="fa-solid fa-moon"></i>
@@ -145,7 +145,7 @@
 
       {% if services_enabled.get('premium', True) %}
       <button type="button" class="service-tab-btn tab-premium {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}active{% endif %}" id="tab-premium" data-tab="premium" onclick="switchTab('premium')" role="tab" aria-selected="{% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
-        <i class="fa-solid fa-crown text-gold"></i> <span>Chợ Premium</span> <span class="badge-maintenance">Bảo trì</span>
+        <i class="fa-solid fa-crown text-gold"></i> <span>Chợ Premium</span>
       </button>
       {% endif %}
 
@@ -330,9 +330,9 @@
         <div class="hero-badge gold-badge"><i class="fa-solid fa-crown"></i> LOCKET GOLD UNLOCKER</div>
         <h2 class="hero-title">Nâng Cấp Locket Gold Vĩnh Viễn</h2>
         <p class="hero-desc">Kích hoạt Locket Gold chính chủ trên iOS tiện lợi qua 1-chạm Safari hoặc tích hợp cấu hình Shadowrocket (Module VIP <code>dth.sgmodule</code> & File DNS Profile chống quét trọn đời) – Mở khóa full tính năng Gold đặc quyền!</p>
-        <div class="locket-friend-cta" style="margin: 16px 0; text-align: center;">
+        <div class="locket-friend-cta">
           <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" class="btn-locket-friend">
-            <i class="fa-solid fa-heart" style="color: var(--text-tint-rose); animation: heartbeat 1.5s infinite; display: inline-block;"></i> 
+            <i class="fa-solid fa-heart locket-heart-icon" aria-hidden="true"></i>
             <span>Kết bạn Locket với chủ shop nha &lt;3</span>
           </a>
         </div>
@@ -495,14 +495,14 @@
               <li><i class="fa-solid fa-circle-check text-green"></i> <strong>Bảo Hành Trọn Đời:</strong> Hỗ trợ giữ Gold vĩnh viễn không lo mất.</li>
             </ul>
             <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border-subtle);">
-              <button type="button" class="btn-vip-video" onclick="openVideoGuideModal('shadowrocket')" style="width: 100%; justify-content: center; background: var(--bg-tint-blue); border: 1.5px solid var(--border-tint-blue); color: var(--text-tint-blue); padding: 10px; border-radius: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px;">
+              <button type="button" class="btn-vip-video" onclick="openVideoGuideModal('shadowrocket')">
                 <i class="fa-solid fa-circle-play text-blue" style="font-size: 1.15rem;"></i>
                 <span>Xem 2 Video Hướng Dẫn Cài Đặt (VIP)</span>
               </button>
             </div>
-            <div class="locket-friend-cta" style="margin-top: 12px; text-align: center;">
+            <div class="locket-friend-cta" style="margin-top: 12px;">
               <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" class="btn-locket-friend" style="width: 100%; box-sizing: border-box;">
-                <i class="fa-solid fa-heart" style="color: var(--text-tint-rose); animation: heartbeat 1.5s infinite; display: inline-block;"></i> 
+                <i class="fa-solid fa-heart locket-heart-icon" aria-hidden="true"></i>
                 <span>Kết bạn Locket với chủ shop nha &lt;3</span>
               </a>
             </div>
@@ -1225,7 +1225,7 @@
           <i class="fa-solid fa-bullhorn announcement-bell-icon"></i>
         </div>
         <div class="announcement-pill-tag">
-          <span class="pulse-dot"></span> THÔNG BÁO TỪ HỆ THỐNG
+          <span class="pulse-dot" aria-hidden="true"></span> BẢN TIN DTH
         </div>
         <h3 class="announcement-title" id="announcementModalTitle">
           {{ popup_announcement.title or '🎉 THÔNG BÁO TỪ HỆ THỐNG' }}
@@ -1591,7 +1591,7 @@
     {% if services_enabled.get('premium', True) %}
     <button type="button" class="mobile-bottom-nav-btn {% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}active{% endif %}" id="mobile-tab-premium" data-tab="premium" onclick="switchTab('premium')" role="tab" aria-selected="{% if not services_enabled.get('chungsuc', True) and not services_enabled.get('locket', True) and not services_enabled.get('mxh', True) %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
       <i class="fa-solid fa-crown"></i>
-      <span>Premium</span> <span class="badge-maintenance">Bảo trì</span>
+      <span>Premium</span>
     </button>
     {% endif %}
 
@@ -1611,7 +1611,7 @@
     window.gTelegramBotUsername = {{ (telegram_bot_username or 'dthlixi_bot') | tojson }};
   </script>
   <!-- Frontend Logic -->
-  <script src="{{ url_for('static', filename='js/app.js', v='20261205_neo') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='20261205_restyle') }}" defer></script>
 
   <!-- Receipt Card Modal (Biên lai điện tử) -->
   <div class="modal-backdrop" id="receiptModal" data-screen-label="Modal Biên Lai Điện Tử" style="display: none;">

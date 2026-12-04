@@ -201,9 +201,95 @@ def test_hotlike_order_saves_zalo_and_full_cover_voucher_marks_paid(monkeypatch)
             assert o.amount == 0
             assert o.status == "PAID"
             v = db.query(models.RefundVoucher).filter(models.RefundVoucher.code == code).first()
-            assert v.status == "USED"
+            assert v.status == "ACTIVE"
+            assert v.initial_amount == 20000
+            assert v.remaining_amount == 10000
+            assert v.amount == 10000
+            assert v.used_amount == 10000
             assert v.used_order_code == oid
+            assert data["voucher_initial_amount"] == 20000
+            assert data["voucher_remaining_after"] == 10000
         finally:
             db.close()
     finally:
         _cleanup_test_records(voucher_codes=[code], order_ids=created_oids)
+
+
+def test_multi_use_voucher_partial_deduction_vietqr_min_and_release():
+    client = app.test_client()
+    code_multi = f"RFMU{secrets.token_hex(3).upper()}"
+    code_min = f"RFMN{secrets.token_hex(3).upper()}"
+
+    try:
+        # 1. Create 100k voucher -> preview 30k -> consume 30k (leaves 70k ACTIVE) -> consume 70k (leaves 0 USED)
+        models.create_refund_voucher_manual(None, amount=100000, code=code_multi, note="multi-use test")
+
+        r_chk = client.post("/api/voucher/check", json={"code": code_multi, "amount": 30000})
+        assert r_chk.status_code == 200
+        chk = r_chk.get_json()
+        assert chk["initial_amount"] == 100000
+        assert chk["remaining_amount"] == 100000
+        assert chk["deducted_preview"] == 30000
+        assert chk["remaining_after_preview"] == 70000
+        assert chk["final_amount"] == 0
+        assert chk["covers_full"] is True
+
+        c1 = models.consume_refund_voucher(None, code=code_multi, order_id="LK_M1", order_amount=30000)
+        assert c1["ok"] is True
+        assert c1["discount_amount"] == 30000
+        assert c1["remaining_after"] == 70000
+        assert c1["status"] == "ACTIVE"
+
+        c2 = models.consume_refund_voucher(None, code=code_multi, order_id="LK_M2", order_amount=70000)
+        assert c2["ok"] is True
+        assert c2["discount_amount"] == 70000
+        assert c2["remaining_after"] == 0
+        assert c2["status"] == "USED"
+
+        # 3rd consume fails when exhausted
+        c3 = models.consume_refund_voucher(None, code=code_multi, order_id="LK_M3", order_amount=10000)
+        assert c3["ok"] is False
+
+        # Release LK_M2 restores exact 70k and is idempotent on double release
+        assert models.release_refund_voucher_for_order(None, "LK_M2") is True
+        assert models.release_refund_voucher_for_order(None, "LK_M2") is False
+
+        v_chk = models.validate_refund_voucher(None, code=code_multi, order_amount=50000)
+        assert v_chk["ok"] is True
+        assert v_chk["initial_amount"] == 100000
+        assert v_chk["remaining_amount"] == 70000
+        assert v_chk["used_amount"] == 30000
+        assert v_chk["remaining_after_preview"] == 20000
+        assert len(v_chk["usage_history"]) == 1
+        assert v_chk["usage_history"][0]["order_id"] == "LK_M1"
+
+        # 2. VietQR 2,000 VND minimum protection: 30k order with 29k voucher -> deduct 28k, pay 2k, keep 1k
+        models.create_refund_voucher_manual(None, amount=29000, code=code_min, note="vietqr min test")
+        r_min = client.post("/api/voucher/check", json={"code": code_min, "amount": 30000})
+        assert r_min.status_code == 200
+        d_min = r_min.get_json()
+        assert d_min["deducted_preview"] == 28000
+        assert d_min["final_amount"] == 2000
+        assert d_min["remaining_after_preview"] == 1000
+    finally:
+        _cleanup_test_records(voucher_codes=[code_multi, code_min])
+
+
+def test_premium_tab_clean_and_ig_shadowrocket_handle(monkeypatch):
+    monkeypatch.setattr(
+        app_mod,
+        "get_services_enabled",
+        lambda *_a, **_kw: {"chungsuc": True, "hotlike": True, "locket": True, "mxh": True, "premium": True},
+    )
+    html = app.test_client().get("/").get_data(as_text=True)
+    assert 'href="/static/css/style.css?v=20261205_restyle"' in html
+    assert 'src="/static/js/app.js?v=20261205_restyle"' in html
+    assert "https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" in html
+    assert "dth206._" not in html
+
+    # Tab premium desktop & mobile must not contain badge-maintenance
+    import re
+    m_desk = re.search(r'id="tab-premium".*?</button>', html, flags=re.S)
+    m_mob = re.search(r'id="mobile-tab-premium".*?</button>', html, flags=re.S)
+    assert m_desk is not None and "badge-maintenance" not in m_desk.group(0)
+    assert m_mob is not None and "badge-maintenance" not in m_mob.group(0)

@@ -91,7 +91,7 @@ def test_admin_pages_version_static_ui_assets(monkeypatch):
     login_theme = re.search(r'src="/static/js/theme\.js\?v=([^"]+)"', login_html)
     assert login_css is not None
     assert login_theme is not None
-    assert login_css.group(1) == login_theme.group(1) == "20261205_neo"
+    assert login_css.group(1) == login_theme.group(1) == "20261205_restyle"
     assert '<style id="dthAdminProTheme"' not in login_html
 
     res = client.post("/api/admin/login", json={"password": "test-cache-admin-pw"})
@@ -115,5 +115,5 @@ def test_admin_pages_version_static_ui_assets(monkeypatch):
         assert css_m is not None, route
         assert core_m is not None, route
         assert page_m is not None, route
-        assert css_m.group(1) == core_m.group(1) == page_m.group(1) == "20261205_neo", route
+        assert css_m.group(1) == core_m.group(1) == page_m.group(1) == "20261205_restyle", route
         assert '<style id="dthAdminProTheme"' not in html, route

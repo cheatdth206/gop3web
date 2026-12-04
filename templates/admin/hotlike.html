@@ -31,7 +31,7 @@
 
   <!-- FollowHot Status Card -->
   <div class="admin-card">
-    <div class="card-header flex-between" style="margin-bottom: 10px;">
+    <div class="card-header flex-between header-compact">
       <h3><i class="fa-solid fa-signal text-cyan"></i> Trạng Thái Hệ Thống FOLLOWHOT (Web Mẹ)</h3>
       <span class="admin-badge badge-blue">
         <i class="fa-solid fa-coins text-gold"></i> Ví Xu: <strong id="hlBalanceQuickText">Chưa kiểm tra</strong>
@@ -49,7 +49,7 @@
         <h3><i class="fa-solid fa-fire text-gold"></i> Quản Lý Đơn Hàng Tăng Hot</h3>
         <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để lọc nhanh mã đơn HL..., UID Liên Quân hoặc SĐT Zalo. Bấm <i class="fa-regular fa-eye"></i> để xem nhanh toàn bộ chi tiết đơn.</p>
       </div>
-      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="filter-actions">
         <button type="button" class="btn-admin-action" id="btnExportHlCsv" data-export-table="#hlOrdersTable" data-export-filename="don_tanghot.csv" title="Xuất danh sách đơn đang lọc ra CSV">
           <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
         </button>
@@ -194,7 +194,7 @@
             <button type="button" class="btn-hl-markup-preset" data-target="hotLikeFireMarkup" data-val="300">300% (x3)</button>
           </div>
 
-          <div class="status-banner" id="fireLiveSalePreview" style="padding: 8px 12px; font-size: 0.8rem;">
+          <div class="status-banner status-banner-compact" id="fireLiveSalePreview">
             Giá bán dự kiến: <strong>—</strong>
           </div>
         </div>
@@ -223,7 +223,7 @@
             <button type="button" class="btn-hl-markup-preset" data-target="hotLikeMomentMarkup" data-val="300">300% (x3)</button>
           </div>
 
-          <div class="status-banner" id="momentLiveSalePreview" style="padding: 8px 12px; font-size: 0.8rem;">
+          <div class="status-banner status-banner-compact" id="momentLiveSalePreview">
             Giá bán dự kiến: <strong>—</strong>
           </div>
         </div>
@@ -293,5 +293,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/hotlike.js', v='20261205_neo') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/hotlike.js', v='20261205_restyle') }}"></script>
 {% endblock %}

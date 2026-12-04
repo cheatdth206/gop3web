@@ -55,7 +55,7 @@
         <div class="form-col">
           <div class="flex-between">
             <label for="voucherAmount">Số tiền (VNĐ) <span class="text-danger">*</span></label>
-            <small class="text-gold" id="voucherAmountLiveHint" style="font-weight:700;"></small>
+            <small class="text-gold" id="voucherAmountLiveHint"></small>
           </div>
           <input type="number" id="voucherAmount" class="admin-input" min="1000" step="1000" placeholder="VD: 20000" required>
           <div class="voucher-preset-strip" aria-label="Mệnh giá nhanh">
@@ -117,7 +117,7 @@
         <h3><i class="fa-solid fa-list-ul text-cyan"></i> Danh Sách Mã Hoàn Tiền</h3>
         <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tra cứu nhanh mã voucher, mã đơn gốc, SĐT ràng buộc hoặc ghi chú.</p>
       </div>
-      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="filter-actions">
         <button type="button" class="btn-admin-action" id="btnExportVouchersCsv" data-export-table="#vouchersTable" data-export-filename="ma_hoan_tien.csv" title="Xuất danh sách mã hoàn tiền đang lọc ra CSV">
           <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
         </button>
@@ -187,5 +187,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/vouchers.js', v='20261205_neo') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/vouchers.js', v='20261205_restyle') }}"></script>
 {% endblock %}

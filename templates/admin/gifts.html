@@ -7,7 +7,7 @@
 {% block content %}
 <section class="admin-panel active" id="panel-gifts" data-screen-label="admin-gifts">
   <!-- 4 Gift Overview KPI Cards -->
-  <div class="stats-cards-grid" style="margin-bottom: 18px;">
+  <div class="stats-cards-grid stats-grid-gap">
     <div class="stat-card">
       <div class="stat-icon icon-pending"><i class="fa-solid fa-gifts"></i></div>
       <div class="stat-data">
@@ -46,11 +46,11 @@
       <div>
         <h3 class="text-pink">
           <i class="fa-solid fa-gift"></i> Quản Lý Toàn Bộ Đơn Quà Tặng (Gift Links)
-          <span class="badge-status badge-pink" id="giftTotalCountPill" style="margin-left:8px;">0 đơn quà</span>
+          <span class="badge-status badge-pink inline-badge-offset" id="giftTotalCountPill">0 đơn quà</span>
         </h3>
         <p class="card-subtitle">Theo dõi trạng thái thanh toán, trạng thái mở hộp quà, người gửi/lời chúc và sao chép nhanh Link nhận quà cho khách.</p>
       </div>
-      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="filter-actions">
         <button type="button" class="btn-admin-action" id="btnExportGiftCsv" data-export-table="#giftOrdersTable" data-export-filename="don_qua_tang.csv" title="Xuất danh sách đơn quà tặng đang lọc ra CSV">
           <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
         </button>
@@ -148,5 +148,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/gifts.js', v='20261205_neo') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/gifts.js', v='20261205_restyle') }}"></script>
 {% endblock %}

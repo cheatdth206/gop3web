@@ -244,9 +244,14 @@ def client_confirm_paid():
             server_ms = models.now_utc_ms()
 
             if any(o.status == "PENDING" for o in batch_orders) and exp_ms and server_ms >= exp_ms:
+                expired_any = False
                 for o in batch_orders:
                     if o.status == "PENDING":
                         o.status = "EXPIRED"
+                        models.release_refund_voucher_for_order(db, o.order_id)
+                        expired_any = True
+                if expired_any:
+                    models.release_refund_voucher_for_order(db, order_id)
                 db.commit()
                 batch_orders = _fetch_batch()
 
@@ -346,6 +351,10 @@ def client_confirm_paid():
         server_ms = models.now_utc_ms()
         if order.status == "PENDING" and exp_ms and server_ms >= exp_ms:
             order.status = "EXPIRED"
+            models.release_refund_voucher_for_order(db, order.order_id)
+            bcode = getattr(order, "batch_code", None) or order.get_extra("batch_code")
+            if bcode:
+                models.release_refund_voucher_for_order(db, bcode)
             db.commit()
 
         return jsonify({

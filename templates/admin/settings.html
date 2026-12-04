@@ -107,9 +107,9 @@
       </div>
 
       <div class="admin-subcard section-gap-top">
-        <div class="flex-between" style="margin-bottom:12px;">
+        <div class="flex-between header-compact">
           <h4><i class="fa-solid fa-qrcode text-cyan"></i> Cấu Hình Ảnh QR Nạp Tiền Web Mẹ</h4>
-          <select id="topupPartnerSelect" class="admin-select" style="width:auto;min-width:170px;" aria-label="Chọn đối tác nạp tiền">
+          <select id="topupPartnerSelect" class="admin-select inline-select-auto" aria-label="Chọn đối tác nạp tiền">
             <option value="autonhanh">AutoNhanh (Xu)</option>
             <option value="tangtim">TangTim (MXH)</option>
           </select>
@@ -339,12 +339,12 @@
       <div>
         <h3>
           <i class="fa-solid fa-ban text-danger"></i> Danh Sách Chặn (Blacklist UID / IP / SĐT)
-          <span class="admin-badge badge-red" id="blacklistCountBadge" style="margin-left:8px;">0 mục</span>
+          <span class="admin-badge badge-red inline-badge-offset" id="blacklistCountBadge">0 mục</span>
         </h3>
         <p class="card-subtitle">Chặn các UID, địa chỉ IP hoặc số Zalo spam, phá hoại đơn hàng.</p>
       </div>
       <div class="inline-action-row">
-        <input type="text" id="blacklistSearchInput" class="admin-input" placeholder="Lọc nhanh UID / IP / SĐT..." style="min-width:210px;">
+        <input type="text" id="blacklistSearchInput" class="admin-input blacklist-search-input" placeholder="Lọc nhanh UID / IP / SĐT...">
         <button type="button" class="btn-admin-action" data-export-table="#blacklistTable" data-export-filename="blacklist_dth.csv" title="Xuất danh sách chặn ra CSV">
           <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
         </button>
@@ -518,7 +518,7 @@
             </div>
             <textarea id="popupContentInput" class="admin-input" rows="6" placeholder="Nhập nội dung thông báo gửi đến khách hàng..."></textarea>
             <textarea id="popup-content" class="hidden" aria-hidden="true"></textarea>
-            <div class="flex-between text-muted" style="margin-top:4px;flex-wrap:wrap;gap:6px;">
+            <div class="flex-between text-muted meta-row-compact">
               <span><i class="fa-regular fa-clock"></i> Cập nhật: <strong id="popupLastUpdated">Chưa cập nhật</strong></span>
               <span><i class="fa-brands fa-telegram text-blue"></i> Lệnh bot: <code>/popup &lt;nội dung&gt;</code></span>
             </div>
@@ -584,5 +584,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/settings.js', v='20261205_neo') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/settings.js', v='20261205_restyle') }}"></script>
 {% endblock %}

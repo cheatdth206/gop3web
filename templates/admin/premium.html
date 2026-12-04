@@ -30,7 +30,7 @@
         <h3><i class="fa-solid fa-crown text-gold"></i> Danh Sách Đơn Hàng Chợ Premium</h3>
         <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tìm nhanh Mã đơn PR..., Email khách hoặc SĐT Zalo. Bấm <strong>Bàn Giao</strong> để gửi tài khoản/key kích hoạt.</p>
       </div>
-      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="filter-actions">
         <button type="button" class="btn-admin-action" id="btnExportPrCsv" data-export-table="#ordersPremiumTable" data-export-filename="don_premium.csv" title="Xuất danh sách đơn Chợ Premium đang lọc ra CSV">
           <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
         </button>
@@ -131,13 +131,13 @@
       </div>
     </div>
 
-    <div class="card-header flex-between section-gap-top" style="flex-wrap:wrap;gap:12px;">
+    <div class="card-header flex-between section-gap-top">
       <div>
         <h3><i class="fa-solid fa-layer-group text-gold"></i> Quản Lý Dịch Vụ &amp; Bảng Giá Gói</h3>
         <p class="card-subtitle">Thêm dịch vụ mới (ChatGPT, Canva, CapCut...) và tạo các gói thời hạn tùy ý.</p>
       </div>
-      <div class="quick-adjust-actions" style="align-items:center;">
-        <input type="text" id="searchPremiumCatalogInput" class="admin-input" placeholder="Lọc nhanh dịch vụ (VD: youtube, chatgpt...)" style="min-width:240px;">
+      <div class="quick-adjust-actions">
+        <input type="text" id="searchPremiumCatalogInput" class="admin-input catalog-search-input" placeholder="Lọc nhanh dịch vụ (VD: youtube, chatgpt...)">
         <button type="button" class="btn-admin-secondary" id="btnOpenAddServiceModal">
           <i class="fa-solid fa-plus-circle"></i> Thêm Dịch Vụ Mới
         </button>
@@ -317,7 +317,7 @@
         </div>
       </div>
 
-      <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
+      <div class="flex-between">
         <label for="delivModalContent">Nội Dung Bàn Giao / Tài Khoản / Key:</label>
         <div class="quick-adjust-actions">
           <button type="button" class="admin-badge badge-red btn-delivery-tpl" data-tpl="yt" data-delivery-template="yt">Mẫu YT</button>
@@ -345,5 +345,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/premium.js', v='20261205_neo') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/premium.js', v='20261205_restyle') }}"></script>
 {% endblock %}

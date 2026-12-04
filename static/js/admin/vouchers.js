@@ -43,7 +43,7 @@
 
     if (stats && typeof stats === "object" && stats.active_count !== undefined) {
       activeCount = Number(stats.active_count || 0);
-      activeAmount = Number(stats.active_amount || 0);
+      activeAmount = Number(stats.active_total_amount ?? stats.active_amount ?? 0);
       usedCount = Number(stats.used_count || 0);
       revokedCount = Number(stats.revoked_count ?? 0);
       if (stats.revoked_count === undefined && Array.isArray(vouchers)) {
@@ -56,7 +56,7 @@
         const st = String(v.status || "").toUpperCase();
         if (st === "ACTIVE") {
           activeCount += 1;
-          activeAmount += Number(v.amount || 0);
+          activeAmount += Number(v.remaining_amount ?? v.amount ?? 0);
         } else if (st === "USED") {
           usedCount += 1;
         } else if (st === "REVOKED") {
@@ -72,7 +72,7 @@
   }
 
   function updateFilteredSummary(filtered, statusVal, queryVal) {
-    const sumAmount = filtered.reduce((acc, v) => acc + Number(v.amount || 0), 0);
+    const sumAmount = filtered.reduce((acc, v) => acc + Number(v.remaining_amount ?? v.amount ?? 0), 0);
     setText("voucherFilteredCount", filtered.length.toLocaleString("vi-VN"));
     setText("voucherFilteredSum", C.formatVND(sumAmount));
     const clearBtn = document.getElementById("btnClearVoucherFilter");
@@ -93,21 +93,61 @@
       .map((v) => {
         const code = String(v.code || "");
         const st = String(v.status || "").toUpperCase();
-        const amountFormatted = C.formatVND(v.amount);
+        const remAmt = Math.max(0, Math.round(Number(v.remaining_amount ?? v.amount ?? 0)));
+        const initAmt = Math.max(remAmt, Math.round(Number(v.initial_amount ?? v.amount ?? remAmt)));
+        const usedAmt = Math.max(0, Math.round(Number(v.used_amount ?? Math.max(0, initAmt - remAmt))));
+        const pct = initAmt > 0 ? Math.min(100, Math.max(0, Math.round((remAmt * 100) / initAmt))) : 0;
+        const barClass = pct === 100 ? "is-full" : pct > 0 ? "is-partial" : "is-empty";
+        const history = Array.isArray(v.usage_history) ? v.usage_history : [];
+
+        const remFormatted = C.formatVND(remAmt);
+        const initFormatted = C.formatVND(initAmt);
+        const usedFormatted = C.formatVND(usedAmt);
         const orderCode = String(v.order_id || v.order_code || "");
         const usedOrder = String(v.used_order_id || v.used_order_code || "");
         const boundTarget = String(v.bound_target || v.target || "");
         const note = String(v.note || "");
 
-        const orderCell = orderCode
-          ? `${C.orderIdCellHtml(orderCode)}${usedOrder ? `<div style="margin-top:3px;"><small class="text-dim">Dùng cho #${C.escapeHtml(usedOrder)}</small></div>` : ""}`
+        const historyItemsHtml = history
+          .map((h) => {
+            const hOrder = String(h?.order_id || h?.order_code || h?.batch_code || "").trim();
+            const hDed = Math.max(0, Math.round(Number(h?.deducted ?? h?.discount ?? h?.amount ?? 0)));
+            if (!hOrder && hDed <= 0) return "";
+            const orderLabel = hOrder ? `#${C.escapeHtml(hOrder)}` : "Đơn hàng";
+            const dedLabel = hDed > 0 ? ` (-${C.escapeHtml(C.formatVND(hDed))})` : "";
+            return `<div class="voucher-usage-item">Đã dùng cho: <strong>${orderLabel}</strong>${dedLabel}</div>`;
+          })
+          .filter(Boolean)
+          .join("");
+
+        const usageListHtml = historyItemsHtml
+          ? `<div class="voucher-usage-list">${historyItemsHtml}</div>`
           : usedOrder
-          ? `<small class="text-dim">Dùng cho #${C.escapeHtml(usedOrder)}</small>`
+          ? `<div class="voucher-usage-list"><div class="voucher-usage-item">Đã dùng cho: <strong>#${C.escapeHtml(usedOrder)}</strong></div></div>`
+          : "";
+
+        const orderCell = orderCode
+          ? `${C.orderIdCellHtml(orderCode)}${usageListHtml}`
+          : usageListHtml
+          ? usageListHtml
           : '<span class="text-dim">Tạo thủ công</span>';
 
         const boundCell = boundTarget
           ? `<code>${C.escapeHtml(boundTarget)}</code>${note ? `<br><small class="text-dim">${C.escapeHtml(note)}</small>` : ""}`
           : `<span class="text-dim">Không ràng buộc</span>${note ? `<br><small class="text-dim">${C.escapeHtml(note)}</small>` : ""}`;
+
+        let statusBadgeHtml = "";
+        if (st === "REVOKED") {
+          statusBadgeHtml = '<span class="voucher-status-pill is-revoked">Đã thu hồi</span>';
+        } else if (st === "USED" || remAmt <= 0) {
+          statusBadgeHtml = '<span class="voucher-status-pill is-used">Đã dùng hết (0đ)</span>';
+        } else if (st === "ACTIVE" && usedAmt > 0) {
+          statusBadgeHtml = `<span class="voucher-status-pill is-partial">Đang dùng dở (Còn ${C.escapeHtml(remFormatted)})</span>`;
+        } else if (st === "ACTIVE" && usedAmt === 0) {
+          statusBadgeHtml = '<span class="voucher-status-pill is-full">Khả dụng 100%</span>';
+        } else {
+          statusBadgeHtml = C.statusBadgeHtml(st);
+        }
 
         const timeCell = `<small>${C.escapeHtml(C.formatTimeVN(v.created_at))}</small>${
           v.used_at ? `<br><small class="text-dim">Dùng: ${C.escapeHtml(C.formatTimeVN(v.used_at))}</small>` : ""
@@ -121,15 +161,19 @@
                 <button type="button" class="btn-sm btn-push" data-action="copy-voucher" data-code="${C.escapeHtml(code)}" title="Sao chép mã voucher">
                   <i class="fa-regular fa-copy"></i> Copy
                 </button>
-                <button type="button" class="btn-sm btn-secondary" data-action="copy-voucher-msg" data-code="${C.escapeHtml(code)}" data-amount="${C.escapeHtml(amountFormatted)}" title="Sao chép mẫu tin nhắn hoàn tiền gửi khách">
+                <button type="button" class="btn-sm btn-secondary" data-action="copy-voucher-msg" data-code="${C.escapeHtml(code)}" data-amount="${C.escapeHtml(remFormatted)}" data-remaining="${C.escapeHtml(remFormatted)}" data-initial="${C.escapeHtml(initFormatted)}" title="Sao chép mẫu tin nhắn hoàn tiền gửi khách">
                   <i class="fa-regular fa-comment-dots"></i> Mẫu gửi khách
                 </button>
               </div>
             </td>
-            <td data-label="Giá Trị"><strong class="text-gold">${C.escapeHtml(amountFormatted)}</strong></td>
+            <td data-label="Giá Trị">
+              <div class="voucher-balance-ratio font-mono">${C.escapeHtml(remFormatted)} / ${C.escapeHtml(initFormatted)}</div>
+              <div class="voucher-mini-bar"><div class="voucher-mini-fill ${barClass}" style="width: ${pct}%;"></div></div>
+              <div class="voucher-used-caption">Đã dùng: ${C.escapeHtml(usedFormatted)}</div>
+            </td>
             <td data-label="Đơn Nguồn">${orderCell}</td>
             <td data-label="Ràng Buộc / Ghi Chú">${boundCell}</td>
-            <td data-label="Trạng Thái">${C.statusBadgeHtml(st)}</td>
+            <td data-label="Trạng Thái">${statusBadgeHtml}</td>
             <td data-label="Thời Gian">${timeCell}</td>
             <td data-label="Thao Tác">
               ${
@@ -188,11 +232,17 @@
         const st = String(item.status || "").toUpperCase();
         if (statusVal !== "ALL" && st !== statusVal) return false;
         if (!qLow) return true;
+        const histCodes = Array.isArray(item.usage_history)
+          ? item.usage_history
+              .map((h) => [h?.order_id, h?.order_code, h?.batch_code].filter(Boolean).join(" "))
+              .join(" ")
+          : "";
         const hay = [
           item.code,
           item.order_id,
           item.order_code,
           item.used_order_id,
+          histCodes,
           item.bound_target,
           item.target,
           item.note,
@@ -383,8 +433,10 @@
       if (action === "copy-voucher") {
         C.copyText(code, `Đã sao chép mã ${code}`);
       } else if (action === "copy-voucher-msg") {
-        const amt = btn.dataset.amount || "";
-        const msg = `Mã hoàn tiền DTH của bạn là: ${code} (Trị giá: ${amt}). Bạn nhập mã này vào ô "Mã Hoàn Tiền / Voucher" khi tạo đơn tiếp theo để được trừ tiền trực tiếp nhé!`;
+        const rem = btn.dataset.remaining || btn.dataset.amount || "";
+        const init = btn.dataset.initial || rem;
+        const balText = init && init !== rem ? `${rem} / ${init}` : rem;
+        const msg = `Mã hoàn tiền DTH của bạn là: ${code} (Số dư khả dụng: ${balText}). Bạn nhập mã này vào ô "Mã giảm giá / Voucher hoàn tiền" khi tạo đơn để được trừ tiền trực tiếp — mã có thể dùng nhiều lần cho đến khi hết số dư nhé!`;
         C.copyText(msg, `Đã sao chép mẫu tin nhắn gửi khách (${code})!`);
       } else if (action === "revoke-voucher") {
         revokeVoucher(code, btn);

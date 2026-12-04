@@ -40,7 +40,7 @@
         <h3 class="text-cyan"><i class="fa-solid fa-rocket"></i> Quản Lý Đơn Mạng Xã Hội (TangTim API)</h3>
         <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tìm nhanh mã đơn TT..., Link bài viết, Mã TangTim hoặc SĐT Zalo.</p>
       </div>
-      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="filter-actions">
         <button type="button" class="btn-admin-action" id="btnExportMxhCsv" data-export-table="#mxhOrdersTable" data-export-filename="don_mxh.csv" title="Xuất danh sách đơn MXH đang lọc ra CSV">
           <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
         </button>
@@ -156,7 +156,7 @@
         <div class="form-col">
           <label for="setTtMargin">% Chênh Lệch Lợi Nhuận (%):</label>
           <input type="number" id="setTtMargin" class="admin-input" value="{{ current_margin }}" min="0" max="1000" step="1">
-          <small class="text-muted" id="mxhMarginLiveHint" style="display:block;margin-top:4px;">Ví dụ: Gốc 10.000đ &rarr; Bán {{ (10000 * (1 + (current_margin | float) / 100)) | round | int }}đ</small>
+          <small class="text-muted hint-block-sm" id="mxhMarginLiveHint">Ví dụ: Gốc 10.000đ &rarr; Bán {{ (10000 * (1 + (current_margin | float) / 100)) | round | int }}đ</small>
         </div>
         <div class="form-col">
           <label>Chọn nhanh mức % chênh lệch:</label>
@@ -333,5 +333,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/mxh.js', v='20261205_neo') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/mxh.js', v='20261205_restyle') }}"></script>
 {% endblock %}

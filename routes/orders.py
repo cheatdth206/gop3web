@@ -714,6 +714,8 @@ def create_order():
                 extra_obj = {}
             extra_obj["voucher_code"] = vres["code"]
             extra_obj["voucher_discount"] = int(vres["discount_amount"])
+            extra_obj["voucher_initial_amount"] = int(vres.get("initial_amount") or 0)
+            extra_obj["voucher_remaining_after"] = int(vres.get("remaining_after", vres.get("remaining_amount", 0)))
             if vres.get("covers_full") or db_order.amount == 0:
                 paid_by_voucher = True
                 extra_obj["paid_by_voucher"] = True
@@ -799,6 +801,8 @@ def create_order():
     if vres:
         client_res["voucher_code"] = vres["code"]
         client_res["voucher_discount"] = int(vres["discount_amount"])
+        client_res["voucher_initial_amount"] = int(vres.get("initial_amount") or 0)
+        client_res["voucher_remaining_after"] = int(vres.get("remaining_after", vres.get("remaining_amount", 0)))
         if paid_by_voucher:
             client_res["paid_by_voucher"] = True
     if gift_token:
@@ -830,6 +834,8 @@ def create_order():
     if vres:
         resp_payload["voucher_code"] = vres["code"]
         resp_payload["voucher_discount"] = int(vres["discount_amount"])
+        resp_payload["voucher_initial_amount"] = int(vres.get("initial_amount") or 0)
+        resp_payload["voucher_remaining_after"] = int(vres.get("remaining_after", vres.get("remaining_amount", 0)))
         if paid_by_voucher:
             resp_payload["paid_by_voucher"] = True
     if gift_token:
@@ -951,6 +957,10 @@ def check_order_status(order_id=None):
         # Lazy expire check BEFORE bank sync so expired orders are never processed
         if order.status == "PENDING" and exp_ms and server_ms >= exp_ms:
             order.status = "EXPIRED"
+            models.release_refund_voucher_for_order(db, order.order_id)
+            bcode_lazy = getattr(order, "batch_code", None) or order.get_extra("batch_code")
+            if bcode_lazy:
+                models.release_refund_voucher_for_order(db, bcode_lazy)
             db.commit()
             order = db.get(models.Order, oid)
             if not order:
@@ -983,6 +993,10 @@ def check_order_status(order_id=None):
         # Re-check lazy expire after sync
         if order.status == "PENDING" and exp_ms and int(time.time() * 1000) >= exp_ms:
             order.status = "EXPIRED"
+            models.release_refund_voucher_for_order(db, order.order_id)
+            bcode_lazy2 = getattr(order, "batch_code", None) or order.get_extra("batch_code")
+            if bcode_lazy2:
+                models.release_refund_voucher_for_order(db, bcode_lazy2)
             db.commit()
             order = db.get(models.Order, oid)
             if not order:
@@ -1884,13 +1898,24 @@ def check_public_voucher():
         "ok": True,
         "success": True,
         "code": res["code"],
+        "initial_amount": res["initial_amount"],
+        "initial_amount_formatted": format_currency_vnd(res["initial_amount"]),
+        "remaining_amount": res["remaining_amount"],
+        "remaining_amount_formatted": format_currency_vnd(res["remaining_amount"]),
+        "used_amount": res["used_amount"],
+        "used_amount_formatted": format_currency_vnd(res["used_amount"]),
         "voucher_amount": res["voucher_amount"],
         "voucher_amount_formatted": format_currency_vnd(res["voucher_amount"]),
         "discount_amount": res["discount_amount"],
         "discount_formatted": format_currency_vnd(res["discount_amount"]),
+        "deducted_preview": res["deducted_preview"],
+        "deducted_preview_formatted": format_currency_vnd(res["deducted_preview"]),
+        "remaining_after_preview": res["remaining_after_preview"],
+        "remaining_after_preview_formatted": format_currency_vnd(res["remaining_after_preview"]),
         "final_amount": res["final_amount"],
         "final_amount_formatted": format_currency_vnd(res["final_amount"]),
         "covers_full": res["covers_full"],
+        "usage_history": res.get("usage_history", []),
         "msg": (
             f"Áp dụng mã {res['code']} thành công — Thanh toán 100% đơn hàng (0đ)!"
             if res["covers_full"]
@@ -2782,6 +2807,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 extra_obj["voucher_code"] = vres["code"]
                 extra_obj["voucher_discount"] = int(c.get("voucher_discount") or 0)
                 extra_obj["batch_voucher_discount"] = int(vres["discount_amount"])
+                extra_obj["voucher_initial_amount"] = int(vres.get("initial_amount") or 0)
+                extra_obj["voucher_remaining_after"] = int(vres.get("remaining_after", vres.get("remaining_amount", 0)))
                 if paid_by_voucher:
                     extra_obj["paid_by_voucher"] = True
 
@@ -2898,6 +2925,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
         if vres:
             batch_resp["voucher_code"] = vres["code"]
             batch_resp["voucher_discount"] = int(vres["discount_amount"])
+            batch_resp["voucher_initial_amount"] = int(vres.get("initial_amount") or 0)
+            batch_resp["voucher_remaining_after"] = int(vres.get("remaining_after", vres.get("remaining_amount", 0)))
             if paid_by_voucher:
                 batch_resp["paid_by_voucher"] = True
                 batch_resp["status"] = "PAID"
@@ -2986,9 +3015,14 @@ def get_cart_batch_status(batch_code):
 
         has_pending = any(o.status in ("PENDING", "PARTIAL_PAID") for o in batch_orders)
         if has_pending and exp_ms and server_ms >= exp_ms:
+            expired_any = False
             for o in batch_orders:
                 if o.status == "PENDING":
                     o.status = "EXPIRED"
+                    models.release_refund_voucher_for_order(db, o.order_id)
+                    expired_any = True
+            if expired_any:
+                models.release_refund_voucher_for_order(db, bcode)
             db.commit()
             batch_orders = _query_batch_orders(db, bcode)
             has_pending = any(o.status in ("PENDING", "PARTIAL_PAID") for o in batch_orders)
@@ -3016,9 +3050,14 @@ def get_cart_batch_status(batch_code):
                     _payment_check_sync_lock.release()
 
         if any(o.status == "PENDING" for o in batch_orders) and exp_ms and int(time.time() * 1000) >= exp_ms:
+            expired_any2 = False
             for o in batch_orders:
                 if o.status == "PENDING":
                     o.status = "EXPIRED"
+                    models.release_refund_voucher_for_order(db, o.order_id)
+                    expired_any2 = True
+            if expired_any2:
+                models.release_refund_voucher_for_order(db, bcode)
             db.commit()
             batch_orders = _query_batch_orders(db, bcode)
 
@@ -3552,12 +3591,28 @@ def build_system_status_payload(conn=None) -> dict:
             "avg_seconds_1h": avg_sec,
         })
 
+    _, _, _, prem_avg_sec = _compute_service_stats("premium")
+    prem_sc = svc_configs.get("premium")
+    prem_enabled_flag = services_enabled.get("premium", True)
+    prem_db_maint = bool(prem_sc and (not prem_sc.is_active or str(prem_sc.status_state or "").upper() == "MAINTENANCE"))
+    prem_enabled = (prem_enabled_flag is not False) and (not prem_db_maint)
+    premium_status = {
+        "code": "PREMIUM",
+        "service": "premium",
+        "name": "Chợ Premium",
+        "enabled": prem_enabled,
+        "state": "OPERATIONAL" if prem_enabled else "MAINTENANCE",
+        "label": "Hoạt động" if prem_enabled else "Bảo trì",
+        "avg_seconds_1h": prem_avg_sec,
+    }
+
     return {
         "ok": True,
         "success": True,
         "updated_at_ms": int(time.time() * 1000),
         "updated_at": now_vn.isoformat(),
         "services": result_services,
+        "premium": premium_status,
     }
 
 

@@ -2469,8 +2469,16 @@ def background_auto_expire_loop():
                 models.Order.created_at < cutoff
             ).all()
             if expired:
+                released_keys = set()
                 for o in expired:
                     o.status = "EXPIRED"
+                    if o.order_id and o.order_id not in released_keys:
+                        models.release_refund_voucher_for_order(db, o.order_id)
+                        released_keys.add(o.order_id)
+                    bcode = getattr(o, "batch_code", None) or (o.get_extra("batch_code") if hasattr(o, "get_extra") else None)
+                    if bcode and bcode not in released_keys:
+                        models.release_refund_voucher_for_order(db, bcode)
+                        released_keys.add(bcode)
                 db.commit()
                 print(f"[AutoExpireWorker] Đã tự động hủy {len(expired)} đơn quá hạn 15 phút.")
             db.close()
@@ -2780,15 +2788,11 @@ def _compute_asset_version(cache_slot, rel_paths):
 @app.context_processor
 def inject_asset_version():
     """Dynamic content-hash asset version so browser/CDN never keeps stale assets."""
-    asset_version = _compute_asset_version(
-        "public",
-        ("static/css/style.css", "static/js/app.js"),
-    )
     from services.telegram_bot import get_telegram_bot_username
     bot_username = get_telegram_bot_username() or "dthlixi_bot"
     return {
-        "asset_version": asset_version,
-        "admin_asset_version": "20261205",
+        "asset_version": "20261205_restyle",
+        "admin_asset_version": "20261205_restyle",
         "telegram_bot_username": bot_username,
     }
 
@@ -3050,6 +3054,8 @@ def _apply_voucher_for_app_order(voucher_code, order_id, base_amount, candidates
             "applied": False,
             "voucher_code": None,
             "voucher_discount": 0,
+            "voucher_initial_amount": 0,
+            "voucher_remaining_after": 0,
             "final_amount": amt,
             "covers_full": False,
         }
@@ -3072,6 +3078,8 @@ def _apply_voucher_for_app_order(voucher_code, order_id, base_amount, candidates
         "applied": True,
         "voucher_code": vres["code"],
         "voucher_discount": int(vres["discount_amount"]),
+        "voucher_initial_amount": int(vres.get("initial_amount") or 0),
+        "voucher_remaining_after": int(vres.get("remaining_after", vres.get("remaining_amount", 0))),
         "final_amount": final_amt,
         "covers_full": bool(vres.get("covers_full") or final_amt == 0),
     }
@@ -3430,6 +3438,8 @@ def create_hotlike_order():
     if v_res.get("applied"):
         order["voucher_code"] = v_res["voucher_code"]
         order["voucher_discount"] = v_res["voucher_discount"]
+        order["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+        order["voucher_remaining_after"] = v_res["voucher_remaining_after"]
         order["paid_by_voucher"] = paid_by_voucher
     if is_gift:
         order["is_gift"] = True
@@ -3450,6 +3460,8 @@ def create_hotlike_order():
             if v_res.get("applied"):
                 extra_payload["voucher_code"] = v_res["voucher_code"]
                 extra_payload["voucher_discount"] = v_res["voucher_discount"]
+                extra_payload["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+                extra_payload["voucher_remaining_after"] = v_res["voucher_remaining_after"]
                 if paid_by_voucher:
                     extra_payload["paid_by_voucher"] = True
             if is_gift:
@@ -3586,6 +3598,8 @@ def create_hotlike_order():
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
         resp_payload["voucher_discount"] = v_res["voucher_discount"]
+        resp_payload["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+        resp_payload["voucher_remaining_after"] = v_res["voucher_remaining_after"]
         if paid_by_voucher:
             resp_payload["paid_by_voucher"] = True
     if gift_token:
@@ -3975,6 +3989,8 @@ def create_locket_order():
     if v_res.get("applied"):
         order["voucher_code"] = v_res["voucher_code"]
         order["voucher_discount"] = v_res["voucher_discount"]
+        order["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+        order["voucher_remaining_after"] = v_res["voucher_remaining_after"]
         order["paid_by_voucher"] = paid_by_voucher
     if is_gift:
         order["is_gift"] = True
@@ -3995,6 +4011,8 @@ def create_locket_order():
         if v_res.get("applied"):
             extra_payload["voucher_code"] = v_res["voucher_code"]
             extra_payload["voucher_discount"] = v_res["voucher_discount"]
+            extra_payload["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+            extra_payload["voucher_remaining_after"] = v_res["voucher_remaining_after"]
             if paid_by_voucher:
                 extra_payload["paid_by_voucher"] = True
         db_order = models.Order(
@@ -4063,6 +4081,8 @@ def create_locket_order():
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
         resp_payload["voucher_discount"] = v_res["voucher_discount"]
+        resp_payload["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+        resp_payload["voucher_remaining_after"] = v_res["voucher_remaining_after"]
         if paid_by_voucher:
             resp_payload["paid_by_voucher"] = True
     if gift_token:
@@ -4369,6 +4389,8 @@ def create_mxh_order():
     if v_res.get("applied"):
         order["voucher_code"] = v_res["voucher_code"]
         order["voucher_discount"] = v_res["voucher_discount"]
+        order["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+        order["voucher_remaining_after"] = v_res["voucher_remaining_after"]
         order["paid_by_voucher"] = paid_by_voucher
     if is_gift:
         order["is_gift"] = True
@@ -4389,6 +4411,8 @@ def create_mxh_order():
         if v_res.get("applied"):
             extra_payload["voucher_code"] = v_res["voucher_code"]
             extra_payload["voucher_discount"] = v_res["voucher_discount"]
+            extra_payload["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+            extra_payload["voucher_remaining_after"] = v_res["voucher_remaining_after"]
             if paid_by_voucher:
                 extra_payload["paid_by_voucher"] = True
         db_order = models.Order(
@@ -4457,6 +4481,8 @@ def create_mxh_order():
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
         resp_payload["voucher_discount"] = v_res["voucher_discount"]
+        resp_payload["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+        resp_payload["voucher_remaining_after"] = v_res["voucher_remaining_after"]
         if paid_by_voucher:
             resp_payload["paid_by_voucher"] = True
     if gift_token:
@@ -4653,6 +4679,8 @@ def create_premium_order():
     if v_res.get("applied"):
         order["voucher_code"] = v_res["voucher_code"]
         order["voucher_discount"] = v_res["voucher_discount"]
+        order["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+        order["voucher_remaining_after"] = v_res["voucher_remaining_after"]
         order["paid_by_voucher"] = paid_by_voucher
 
     pr_created = models.now_gmt7()
@@ -4694,6 +4722,8 @@ def create_premium_order():
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
         resp_payload["voucher_discount"] = v_res["voucher_discount"]
+        resp_payload["voucher_initial_amount"] = v_res["voucher_initial_amount"]
+        resp_payload["voucher_remaining_after"] = v_res["voucher_remaining_after"]
         if paid_by_voucher:
             resp_payload["paid_by_voucher"] = True
     return jsonify(resp_payload)
@@ -5599,6 +5629,12 @@ def admin_toggle_premium_market():
     cfg = load_config()
     cfg.setdefault("services_enabled", {})["premium"] = enabled
     save_config(cfg)
+    try:
+        import routes.orders as orders_mod
+        orders_mod._STATUS_CACHE["ts"] = 0.0
+        orders_mod._STATUS_CACHE["data"] = None
+    except Exception:
+        pass
     status_str = "BẬT" if enabled else "TẮT"
     res = jsonify({
         "success": True,
@@ -5702,6 +5738,12 @@ def admin_save_all_premium_services():
     cfg["premium_services"] = merged_services
     cfg.setdefault("services_enabled", {})["premium"] = resolved_enabled
     save_config(cfg)
+    try:
+        import routes.orders as orders_mod
+        orders_mod._STATUS_CACHE["ts"] = 0.0
+        orders_mod._STATUS_CACHE["data"] = None
+    except Exception:
+        pass
     res = jsonify({
         "success": True,
         "ok": True,

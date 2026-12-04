@@ -33,7 +33,7 @@
         <h3><i class="fa-solid fa-gamepad text-gold"></i> Quản Lý Đơn Chung Sức Liên Quân</h3>
         <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tìm nhanh mã đơn, mã mời hoặc SĐT Zalo. Bấm trực tiếp vào Mã đơn / Số Zalo để sao chép hoặc nút <i class="fa-regular fa-eye"></i> để xem chi tiết.</p>
       </div>
-      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="filter-actions">
         <button type="button" class="btn-admin-action" id="btnExportCsCsv" data-export-table="#csOrdersTable" data-export-filename="don_chungsuc.csv" title="Xuất danh sách đơn đang lọc ra CSV">
           <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
         </button>
@@ -182,5 +182,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/chungsuc.js', v='20261205_neo') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/chungsuc.js', v='20261205_restyle') }}"></script>
 {% endblock %}

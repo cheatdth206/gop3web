@@ -31,7 +31,7 @@
         <h3 class="text-pink"><i class="fa-solid fa-heart"></i> Quản Lý Đơn Nâng Cấp Locket Gold iOS</h3>
         <p class="card-subtitle">Nhấn phím <kbd class="kbd-hint">/</kbd> để tìm nhanh mã đơn LK..., Username Locket, UID hoặc SĐT Zalo. Bấm trực tiếp vào Mã đơn / Username / Số Zalo để sao chép.</p>
       </div>
-      <div class="filter-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="filter-actions">
         <button type="button" class="btn-admin-action" id="btnExportLkCsv" data-export-table="#lkOrdersTable" data-export-filename="don_locket_gold.csv" title="Xuất danh sách đơn Locket đang lọc ra CSV">
           <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
         </button>
@@ -229,5 +229,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/locket.js', v='20261205_neo') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/locket.js', v='20261205_restyle') }}"></script>
 {% endblock %}

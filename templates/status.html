@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Trạng Thái Hệ Thống • DTH Services</title>
   <meta name="description" content="Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTH Services.">
-  <meta name="theme-color" content="#f6f8fc">
+  <meta name="theme-color" content="#f5f8ff">
   <script>
     (function () {
       try {
@@ -14,26 +14,26 @@
         root.setAttribute("data-theme", t);
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#070b14" : "#f6f8fc");
+        if (m) m.setAttribute("content", t === "dark" ? "#070b14" : "#f5f8ff");
       } catch (e) {}
     })();
   </script>
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_neo">
-  <link rel="shortcut icon" href="/static/favicon.ico?v=20261205_neo">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_restyle">
+  <link rel="shortcut icon" href="/static/favicon.ico?v=20261205_restyle">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <script src="/static/js/theme.js?v=20261205_neo" defer></script>
+  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_restyle') }}" defer></script>
   <style>
     :root {
       color-scheme: light;
-      --bg-canvas: #f6f8fc;
+      --bg-canvas: #f5f8ff;
       --bg-surface: #ffffff;
       --bg-surface-2: #f1f5fb;
       --text-primary: #0f172a;
       --text-secondary: #334155;
       --text-muted: #475569;
-      --border-subtle: rgba(15, 23, 42, 0.07);
+      --border-subtle: rgba(15, 23, 42, 0.08);
       --border-strong: rgba(14, 165, 233, 0.35);
 
       --bg-tint-blue: rgba(14, 165, 233, 0.10);
@@ -77,8 +77,8 @@
     [data-theme="dark"] {
       color-scheme: dark;
       --bg-canvas: #070b14;
-      --bg-surface: rgba(16, 23, 38, 0.84);
-      --bg-surface-2: rgba(24, 34, 56, 0.72);
+      --bg-surface: rgba(16, 23, 38, 0.88);
+      --bg-surface-2: rgba(23, 33, 54, 0.80);
       --text-primary: #f8fafc;
       --text-secondary: #cbd5e1;
       --text-muted: #94a3b8;
@@ -123,6 +123,12 @@
 
     html {
       scroll-behavior: smooth;
+    }
+
+    a,
+    a:visited {
+      color: inherit;
+      text-decoration: none;
     }
 
     body {
@@ -495,25 +501,14 @@
     @media (min-width: 640px) {
       .services-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-      .services-grid > .service-card:last-child:nth-child(odd) {
-        grid-column: span 2;
+        align-items: stretch;
       }
     }
 
     @media (min-width: 960px) {
       .services-grid {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-      }
-      .services-grid > .service-card:nth-child(1),
-      .services-grid > .service-card:nth-child(2) {
-        grid-column: span 3;
-      }
-      .services-grid > .service-card:nth-child(n + 3) {
-        grid-column: span 2;
-      }
-      .services-grid:has(> .service-card:nth-child(6)) > .service-card {
-        grid-column: span 2;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: stretch;
       }
     }
 
@@ -521,6 +516,7 @@
     .service-card {
       position: relative;
       overflow: hidden;
+      height: 100%;
       background: var(--bg-surface);
       border: 1px solid var(--border-subtle);
       border-radius: 22px;
@@ -559,13 +555,13 @@
       --svc-text: var(--text-tint-gold);
     }
 
-    .service-card[data-service="mxh"],
-    .service-card[data-service="premium"] {
+    .service-card[data-service="mxh"] {
       --svc-bg: var(--bg-tint-violet);
       --svc-border: var(--border-tint-violet);
       --svc-text: var(--text-tint-violet);
     }
 
+    .service-card[data-service="premium"],
     .service-card[data-service="autobank"] {
       --svc-bg: var(--bg-tint-emerald);
       --svc-border: var(--border-tint-emerald);
@@ -622,6 +618,7 @@
       letter-spacing: -0.015em;
       color: var(--text-primary);
       line-height: 1.25;
+      white-space: nowrap;
     }
 
     .status-badge {
@@ -807,7 +804,9 @@
       <div class="topbar-right">
         <div class="theme-cluster">
           <span class="theme-mode-chip" id="statusThemeLabel" role="button" tabindex="0" aria-label="Trạng thái chế độ giao diện">Chế độ sáng</span>
-          <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển đổi giao diện sáng tối"></button>
+          <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển đổi giao diện sáng tối">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
           <button type="button" id="btnStatusThemeToggle" class="sr-only-control" aria-hidden="true" tabindex="-1">Đổi giao diện</button>
         </div>
       </div>
@@ -909,6 +908,14 @@
         }
       ];
 
+      const PREMIUM_SERVICE_DEF = {
+        key: "premium",
+        code: "PREMIUM",
+        aliases: ["premium", "cho_premium", "chợ premium"],
+        label: "Chợ Premium",
+        icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20l-2-11-4 4-4-6-4 6-4-4z"></path></svg>'
+      };
+
       const gridEl = document.getElementById("servicesGrid");
       const lastUpdatedEl = document.getElementById("lastUpdatedText");
       const btnRefresh = document.getElementById("btnRefreshStatus");
@@ -926,7 +933,7 @@
         document.documentElement.style.colorScheme = theme;
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) {
-          meta.setAttribute("content", theme === "dark" ? "#070b14" : "#f6f8fc");
+          meta.setAttribute("content", theme === "dark" ? "#070b14" : "#f5f8ff");
         }
         const label = document.getElementById("statusThemeLabel");
         if (label) {
@@ -987,6 +994,13 @@
       }
 
       function findServiceEntry(payload, def) {
+        if (payload && typeof payload === "object") {
+          for (const alias of def.aliases) {
+            if (payload[alias] && typeof payload[alias] === "object") {
+              return payload[alias];
+            }
+          }
+        }
         const rawServices = payload.services || payload.data || payload;
         if (Array.isArray(rawServices)) {
           return rawServices.find((entry) => {
@@ -1017,7 +1031,7 @@
 
         let overallTone = "green";
         let badgeLabel = "Tất cả hệ thống ổn định";
-        let summaryLabel = "Toàn bộ 5 nhóm dịch vụ đều đang vận hành bình thường.";
+        let summaryLabel = `Toàn bộ ${totalCount} nhóm dịch vụ đều đang vận hành bình thường.`;
 
         if (redCount > 0 && greenCount === 0) {
           overallTone = "red";
@@ -1052,7 +1066,13 @@
         const states = [];
         const avgValues = [];
 
-        SERVICE_DEFS.forEach((def) => {
+        const activeDefs = [...SERVICE_DEFS];
+        const premiumEntry = findServiceEntry(payload, PREMIUM_SERVICE_DEF);
+        if (premiumEntry || (payload && payload.premium && typeof payload.premium === "object")) {
+          activeDefs.splice(4, 0, PREMIUM_SERVICE_DEF);
+        }
+
+        activeDefs.forEach((def) => {
           const entry = findServiceEntry(payload, def) || {};
           const st = normalizeState(entry);
           states.push(st);
@@ -1073,6 +1093,10 @@
                 : "Hệ thống đang tạm bảo trì hoặc gián đoạn."
           );
 
+          const dotHtml = st.tone === "green"
+            ? '<span class="pulse-dot green" aria-hidden="true"></span>'
+            : `<span class="status-dot ${st.tone}" aria-hidden="true"></span>`;
+
           const card = document.createElement("article");
           card.className = "service-card";
           card.setAttribute("data-service", def.key);
@@ -1087,7 +1111,7 @@
                 </div>
               </div>
               <span class="status-badge ${st.tone}">
-                <span class="status-dot ${st.tone}" aria-hidden="true"></span>
+                ${dotHtml}
                 <span class="status-label-text"></span>
               </span>
             </div>

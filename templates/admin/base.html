@@ -14,19 +14,20 @@
           document.documentElement.classList.add('sidebar-collapsed-init');
         }
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#090b10' : '#f4f6fb');
+        if (m) m.setAttribute('content', t === 'dark' ? '#070b14' : '#f5f8ff');
       } catch (e) {}
     })();
   </script>
 
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_neo">
-  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=20261205_neo">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261205_restyle">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v=20261205_restyle">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v='20261205_neo') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v='20261205_restyle') }}">
   <style>
+    html, html[data-theme="light"] { color-scheme: light; }
     html[data-theme="dark"] { color-scheme: dark; }
     a, a:visited { color: inherit; text-decoration: none; }
   </style>
@@ -274,8 +275,8 @@
   <!-- Shared Toast Container -->
   <div class="admin-toast-container toast-container" id="adminToastContainer" aria-live="polite"></div>
 
-  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_neo') }}"></script>
-  <script src="{{ url_for('static', filename='js/admin_core.js', v='20261205_neo') }}"></script>
+  <script src="{{ url_for('static', filename='js/theme.js', v='20261205_restyle') }}"></script>
+  <script src="{{ url_for('static', filename='js/admin_core.js', v='20261205_restyle') }}"></script>
   {% block page_scripts %}{% endblock %}
 </body>
 </html>

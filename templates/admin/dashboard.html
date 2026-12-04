@@ -44,7 +44,7 @@
     <div class="stat-card">
       <div class="stat-icon icon-today"><i class="fa-solid fa-sack-dollar"></i></div>
       <div class="stat-data">
-        <div class="flex-between" style="gap: 6px;">
+        <div class="stat-label-row">
           <span class="stat-label">Doanh Thu Hôm Nay</span>
           <span class="kpi-badge-inline" id="statAvgOrderBadge" title="Giá trị đơn trung bình toàn hệ thống">TB: 0đ/đơn</span>
         </div>
@@ -59,7 +59,7 @@
     <div class="stat-card">
       <div class="stat-icon icon-revenue"><i class="fa-solid fa-chart-line"></i></div>
       <div class="stat-data">
-        <div class="flex-between" style="gap: 6px;">
+        <div class="stat-label-row">
           <span class="stat-label">Lãi Ròng Thực Tế</span>
           <span class="kpi-badge-inline" id="statTodayMarginPct" title="Tỷ suất lợi nhuận ròng hôm nay">Biên lãi: 0%</span>
         </div>
@@ -74,7 +74,7 @@
     <div class="stat-card">
       <div class="stat-icon icon-orders"><i class="fa-solid fa-receipt"></i></div>
       <div class="stat-data">
-        <div class="flex-between" style="gap: 6px;">
+        <div class="stat-label-row">
           <span class="stat-label">Tổng Đơn Hàng</span>
           <span class="kpi-badge-inline" id="statMonthMarginPct" title="Tỷ suất lợi nhuận ròng trong tháng">Lãi tháng: 0%</span>
         </div>
@@ -95,9 +95,9 @@
             <span>AutoNhanh:</span>
             <strong class="text-gold" id="balAutoNhanh">-</strong>
           </div>
-          <div class="partner-mini-item" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <div class="partner-mini-item">
             <span>TangTim:</span>
-            <span style="display:inline-flex;align-items:center;gap:6px;">
+            <span class="partner-bal-wrap">
               <strong class="text-cyan" id="balTangTim">-</strong>
               <button type="button" class="partner-bal-btn" id="btnQuickCheckTangTim" title="Kiểm tra số dư TangTim ngay">
                 <i class="fa-solid fa-bolt text-cyan"></i> Check
@@ -220,7 +220,7 @@
         <button type="button" class="status-pill" data-unmatched-filter="UNMATCHED">Chưa gán <span class="pill-count" id="unmatchedCountPending">0</span></button>
         <button type="button" class="status-pill" data-unmatched-filter="MATCHED">Đã gán <span class="pill-count" id="unmatchedCountMatched">0</span></button>
       </div>
-      <div style="flex: 1; min-width: 240px; max-width: 360px;">
+      <div class="unmatched-search-wrap">
         <label for="unmatchedSearchInput" class="sr-only">Tìm giao dịch chưa khớp</label>
         <input type="text" id="unmatchedSearchInput" class="admin-input" placeholder="Lọc mã GD, nội dung CK, số tiền, mã đơn... (/)">
       </div>
@@ -250,5 +250,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin/dashboard.js', v='20261205_neo') }}"></script>
+<script src="{{ url_for('static', filename='js/admin/dashboard.js', v='20261205_restyle') }}"></script>
 {% endblock %}

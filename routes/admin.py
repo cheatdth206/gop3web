@@ -1545,6 +1545,11 @@ def admin_delete_order_bp():
             deleted_username = db_order.username
             deleted_uid = db_order.uid
             deleted_service = db_order.service_type
+            if str(db_order.status or "").strip().upper() == "PENDING":
+                models.release_refund_voucher_for_order(db, db_order.order_id)
+                bcode = getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code")
+                if bcode:
+                    models.release_refund_voucher_for_order(db, bcode)
             db.delete(db_order)
 
         db.query(models.GiftLink).filter(
@@ -1631,6 +1636,11 @@ def _execute_bulk_delete_orders(order_codes):
             oid_up = str(ord_obj.order_id or "").strip().upper()
             existing_map[oid_up] = ord_obj
             real_ids.append(ord_obj.order_id)
+            if str(ord_obj.status or "").strip().upper() == "PENDING":
+                models.release_refund_voucher_for_order(db, ord_obj.order_id)
+                bcode = getattr(ord_obj, "batch_code", None) or ord_obj.get_extra("batch_code")
+                if bcode:
+                    models.release_refund_voucher_for_order(db, bcode)
             if ord_obj.service_type == "locket" or oid_up.startswith(("LK", "DIRECT")):
                 locket_targets.append((ord_obj.username, ord_obj.uid))
 

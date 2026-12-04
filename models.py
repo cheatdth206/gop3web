@@ -165,6 +165,11 @@ class Order(Base):
             "server_time_ms": srv_ms,
             "paid_at": format_datetime_vn(self.paid_at),
             "completed_at": format_datetime_vn(self.completed_at),
+            "voucher_code": self.get_extra("voucher_code"),
+            "voucher_discount": int(self.get_extra("voucher_discount") or 0),
+            "voucher_initial_amount": int(self.get_extra("voucher_initial_amount") or 0),
+            "voucher_remaining_after": self.get_extra("voucher_remaining_after"),
+            "paid_by_voucher": bool(self.get_extra("paid_by_voucher")),
         }
 
     def sanitize_for_client(self, exact_match=False, token_match=False):
@@ -345,6 +350,10 @@ class RefundVoucher(Base):
     order_id = Column(String(32), nullable=True, index=True)
     order_code = Column(String(32), nullable=True, index=True)
     amount = Column(Integer, default=0, nullable=False)
+    initial_amount = Column(Integer, nullable=True)
+    remaining_amount = Column(Integer, nullable=True)
+    used_amount = Column(Integer, default=0, nullable=False)
+    usage_history = Column(Text, nullable=True)
     bound_target = Column(String(128), nullable=True)
     status = Column(String(20), default="ACTIVE", nullable=False)
     used_order_id = Column(String(32), nullable=True)
@@ -354,10 +363,23 @@ class RefundVoucher(Base):
     used_at = Column(DateTime(timezone=True), nullable=True)
 
     def to_dict(self):
+        init_amt, rem_amt, used_amt, hist = _resolve_voucher_balances(
+            self.amount,
+            getattr(self, "initial_amount", None),
+            getattr(self, "remaining_amount", None),
+            getattr(self, "used_amount", 0),
+            self.status,
+            getattr(self, "usage_history", None),
+        )
+        active_hist = [h for h in hist if not h.get("released")]
         return {
             "id": self.id,
             "code": self.code,
-            "amount": int(self.amount or 0),
+            "amount": rem_amt,
+            "initial_amount": init_amt,
+            "remaining_amount": rem_amt,
+            "used_amount": used_amt,
+            "usage_history": active_hist,
             "order_code": self.order_code or self.order_id,
             "order_id": self.order_id or self.order_code,
             "bound_target": self.bound_target,
@@ -705,6 +727,10 @@ def init_db():
         "ALTER TABLE refund_vouchers ADD COLUMN bound_target VARCHAR(128)",
         "ALTER TABLE refund_vouchers ADD COLUMN used_order_code VARCHAR(32)",
         "ALTER TABLE refund_vouchers ADD COLUMN note TEXT",
+        "ALTER TABLE refund_vouchers ADD COLUMN initial_amount INTEGER",
+        "ALTER TABLE refund_vouchers ADD COLUMN remaining_amount INTEGER",
+        "ALTER TABLE refund_vouchers ADD COLUMN used_amount INTEGER DEFAULT 0",
+        "ALTER TABLE refund_vouchers ADD COLUMN usage_history TEXT",
         "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_maintenance BOOLEAN DEFAULT 0",
         "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_status VARCHAR(32) DEFAULT 'UNKNOWN'",
         "CREATE INDEX IF NOT EXISTS ix_refund_vouchers_order_code ON refund_vouchers (order_code)",
@@ -925,13 +951,25 @@ def expire_stale_qr_orders():
         now = now_gmt7()
         cutoff = now - timedelta(minutes=15)
         from sqlalchemy import or_, and_
-        affected = db.query(Order).filter(
+        stale_cond = and_(
             Order.status == "PENDING",
             or_(
                 and_(Order.expires_at.isnot(None), Order.expires_at < now),
                 and_(Order.expires_at.is_(None), Order.created_at < cutoff),
             ),
-        ).update({"status": "EXPIRED"}, synchronize_session=False)
+        )
+        stale_rows = db.query(Order.order_id, Order.batch_code).filter(stale_cond).all()
+        if not stale_rows:
+            return 0
+        affected = db.query(Order).filter(stale_cond).update({"status": "EXPIRED"}, synchronize_session=False)
+        released_keys = set()
+        for oid, bcode in stale_rows:
+            if oid and oid not in released_keys:
+                release_refund_voucher_for_order(db, oid)
+                released_keys.add(oid)
+            if bcode and bcode not in released_keys:
+                release_refund_voucher_for_order(db, bcode)
+                released_keys.add(bcode)
         db.commit()
         return int(affected or 0)
     except Exception as e:
@@ -1637,20 +1675,76 @@ def _generate_unique_refund_code(exists_fn) -> str:
     return "RF" + secrets.token_hex(4).upper()
 
 
+def _parse_voucher_usage_history(raw) -> list:
+    """Safely parse refund voucher usage_history JSON into a list of dicts."""
+    if not raw:
+        return []
+    if isinstance(raw, list):
+        return [dict(item) for item in raw if isinstance(item, dict)]
+    try:
+        parsed = json.loads(str(raw))
+        if isinstance(parsed, list):
+            return [dict(item) for item in parsed if isinstance(item, dict)]
+    except Exception:
+        pass
+    return []
+
+
+def _resolve_voucher_balances(amount, initial_amount, remaining_amount, used_amount, status, usage_history):
+    """Normalize legacy and multi-use voucher balances into (init_amt, rem_amt, used_amt, history)."""
+    st = str(status or "ACTIVE").strip().upper()
+    hist = _parse_voucher_usage_history(usage_history)
+    hist_used = sum(max(0, int(h.get("deducted_amount") or 0)) for h in hist if not h.get("released"))
+    if initial_amount is None or int(initial_amount or 0) <= 0:
+        if st == "USED":
+            init_amt = max(int(amount or 0), hist_used, int(used_amount or 0))
+            rem_amt = 0
+            used_amt = init_amt
+        else:
+            rem_val = int(remaining_amount) if remaining_amount is not None else int(amount or 0)
+            rem_amt = max(0, rem_val)
+            used_val = max(int(used_amount or 0), hist_used)
+            init_amt = max(rem_amt + used_val, int(amount or 0))
+            used_amt = max(0, init_amt - rem_amt)
+    else:
+        init_amt = max(0, int(initial_amount))
+        if st == "USED" and remaining_amount is None:
+            rem_amt = 0
+        else:
+            rem_raw = int(remaining_amount) if remaining_amount is not None else int(amount or 0)
+            rem_amt = max(0, min(init_amt, rem_raw))
+        used_amt = max(0, init_amt - rem_amt)
+    return init_amt, rem_amt, used_amt, hist
+
+
 def _refund_voucher_row_to_dict(row) -> dict:
     """Convert a raw DBAPI refund_vouchers row into the canonical dict representation."""
     order_id = _row_val(row, 2, "order_id")
     order_code = _row_val(row, 3, "order_code")
     used_order_id = _row_val(row, 7, "used_order_id")
     used_order_code = _row_val(row, 8, "used_order_code")
+    status = _row_val(row, 6, "status")
+    init_amt, rem_amt, used_amt, hist = _resolve_voucher_balances(
+        _row_val(row, 4, "amount"),
+        _row_val(row, 12, "initial_amount"),
+        _row_val(row, 13, "remaining_amount"),
+        _row_val(row, 14, "used_amount"),
+        status,
+        _row_val(row, 15, "usage_history"),
+    )
+    active_hist = [h for h in hist if not h.get("released")]
     return {
         "id": _row_val(row, 0, "id"),
         "code": _row_val(row, 1, "code"),
-        "amount": int(_row_val(row, 4, "amount") or 0),
+        "amount": rem_amt,
+        "initial_amount": init_amt,
+        "remaining_amount": rem_amt,
+        "used_amount": used_amt,
+        "usage_history": active_hist,
         "order_code": order_code or order_id,
         "order_id": order_id or order_code,
         "bound_target": _row_val(row, 5, "bound_target"),
-        "status": _row_val(row, 6, "status"),
+        "status": status,
         "used_order_code": used_order_code or used_order_id,
         "note": _row_val(row, 9, "note"),
         "created_at": _dt_to_iso(_row_val(row, 10, "created_at")),
@@ -1677,7 +1771,15 @@ def issue_refund_voucher_internal(conn, order_code) -> dict:
                     .first()
                 )
                 if existing:
-                    return {"code": existing.code, "amount": int(existing.amount or 0)}
+                    _, rem_amt, _, _ = _resolve_voucher_balances(
+                        existing.amount,
+                        getattr(existing, "initial_amount", None),
+                        getattr(existing, "remaining_amount", None),
+                        getattr(existing, "used_amount", 0),
+                        existing.status,
+                        getattr(existing, "usage_history", None),
+                    )
+                    return {"code": existing.code, "amount": rem_amt}
             order = db.query(Order).filter(Order.order_id == oc).first() if oc else None
             amount = int(order.amount or 0) if order else 0
 
@@ -1690,6 +1792,10 @@ def issue_refund_voucher_internal(conn, order_code) -> dict:
                 order_id=oc or None,
                 order_code=oc or None,
                 amount=amount,
+                initial_amount=amount,
+                remaining_amount=amount,
+                used_amount=0,
+                usage_history="[]",
                 status="ACTIVE",
                 note=note_val,
                 created_at=now_gmt7(),
@@ -1703,14 +1809,23 @@ def issue_refund_voucher_internal(conn, order_code) -> dict:
         try:
             if oc:
                 cur.execute(
-                    f"SELECT code, amount FROM refund_vouchers WHERE (order_id = {ph} OR order_code = {ph}) AND status = {ph} LIMIT 1",
+                    f"SELECT code, amount, initial_amount, remaining_amount, used_amount, status, usage_history "
+                    f"FROM refund_vouchers WHERE (order_id = {ph} OR order_code = {ph}) AND status = {ph} LIMIT 1",
                     (oc, oc, "ACTIVE"),
                 )
                 existing_row = cur.fetchone()
                 if existing_row:
+                    _, rem_amt, _, _ = _resolve_voucher_balances(
+                        _row_val(existing_row, 1, "amount"),
+                        _row_val(existing_row, 2, "initial_amount"),
+                        _row_val(existing_row, 3, "remaining_amount"),
+                        _row_val(existing_row, 4, "used_amount"),
+                        _row_val(existing_row, 5, "status"),
+                        _row_val(existing_row, 6, "usage_history"),
+                    )
                     return {
                         "code": _row_val(existing_row, 0, "code"),
-                        "amount": int(_row_val(existing_row, 1, "amount") or 0),
+                        "amount": rem_amt,
                     }
 
             amount = 0
@@ -1727,9 +1842,10 @@ def issue_refund_voucher_internal(conn, order_code) -> dict:
             voucher_code = _generate_unique_refund_code(_raw_exists)
 
             cur.execute(
-                f"INSERT INTO refund_vouchers (code, order_id, order_code, amount, status, note, created_at) "
-                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
-                (voucher_code, oc or None, oc or None, amount, "ACTIVE", note_val, now_gmt7()),
+                f"INSERT INTO refund_vouchers "
+                f"(code, order_id, order_code, amount, initial_amount, remaining_amount, used_amount, usage_history, status, note, created_at) "
+                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
+                (voucher_code, oc or None, oc or None, amount, amount, amount, 0, "[]", "ACTIVE", note_val, now_gmt7()),
             )
             db.commit()
             return {"code": voucher_code, "amount": amount}
@@ -1744,20 +1860,27 @@ def issue_refund_voucher_internal(conn, order_code) -> dict:
 
 
 def _compute_refund_voucher_stats(status_amount_rows) -> dict:
-    """Aggregate global refund_vouchers statistics from (status, amount) pairs."""
+    """Aggregate global refund_vouchers statistics from voucher balance rows."""
     active_count = 0
     active_total_amount = 0
     used_count = 0
     revoked_count = 0
     total_count = 0
 
-    for status_val, amount_val in status_amount_rows:
+    for row in status_amount_rows:
         total_count += 1
+        if len(row) >= 6:
+            status_val, amount_val, init_val, rem_val, used_val, hist_val = row[:6]
+            _, rem_amt, _, _ = _resolve_voucher_balances(
+                amount_val, init_val, rem_val, used_val, status_val, hist_val
+            )
+        else:
+            status_val, amount_val = row[0], row[1]
+            rem_amt = max(0, int(amount_val or 0))
         st = str(status_val or "").strip().upper()
-        amt = int(amount_val or 0)
         if st == "ACTIVE":
             active_count += 1
-            active_total_amount += amt
+            active_total_amount += rem_amt
         elif st == "USED":
             used_count += 1
         elif st == "REVOKED":
@@ -1766,6 +1889,7 @@ def _compute_refund_voucher_stats(status_amount_rows) -> dict:
     return {
         "active_count": active_count,
         "active_total_amount": active_total_amount,
+        "active_amount": active_total_amount,
         "used_count": used_count,
         "revoked_count": revoked_count,
         "total_count": total_count,
@@ -1784,8 +1908,15 @@ def list_refund_vouchers(conn=None, status="ALL", query_str="") -> dict:
 
     try:
         if _is_sa_session(db):
-            stat_rows = db.query(RefundVoucher.status, RefundVoucher.amount).all()
-            stats = _compute_refund_voucher_stats((r[0], r[1]) for r in stat_rows)
+            stat_rows = db.query(
+                RefundVoucher.status,
+                RefundVoucher.amount,
+                RefundVoucher.initial_amount,
+                RefundVoucher.remaining_amount,
+                RefundVoucher.used_amount,
+                RefundVoucher.usage_history,
+            ).all()
+            stats = _compute_refund_voucher_stats(stat_rows)
 
             q = db.query(RefundVoucher)
             if status_filter != "ALL":
@@ -1797,6 +1928,8 @@ def list_refund_vouchers(conn=None, status="ALL", query_str="") -> dict:
                         func.lower(func.coalesce(RefundVoucher.code, "")).like(like_pat),
                         func.lower(func.coalesce(RefundVoucher.order_code, "")).like(like_pat),
                         func.lower(func.coalesce(RefundVoucher.order_id, "")).like(like_pat),
+                        func.lower(func.coalesce(RefundVoucher.used_order_code, "")).like(like_pat),
+                        func.lower(func.coalesce(RefundVoucher.usage_history, "")).like(like_pat),
                         func.lower(func.coalesce(RefundVoucher.bound_target, "")).like(like_pat),
                         func.lower(func.coalesce(RefundVoucher.note, "")).like(like_pat),
                     )
@@ -1810,15 +1943,24 @@ def list_refund_vouchers(conn=None, status="ALL", query_str="") -> dict:
         ph = _db_ph(db)
         cur = db.cursor()
         try:
-            cur.execute("SELECT status, amount FROM refund_vouchers")
+            cur.execute("SELECT status, amount, initial_amount, remaining_amount, used_amount, usage_history FROM refund_vouchers")
             raw_stat_rows = cur.fetchall()
             stats = _compute_refund_voucher_stats(
-                (_row_val(r, 0, "status"), _row_val(r, 1, "amount")) for r in raw_stat_rows
+                (
+                    _row_val(r, 0, "status"),
+                    _row_val(r, 1, "amount"),
+                    _row_val(r, 2, "initial_amount"),
+                    _row_val(r, 3, "remaining_amount"),
+                    _row_val(r, 4, "used_amount"),
+                    _row_val(r, 5, "usage_history"),
+                )
+                for r in raw_stat_rows
             )
 
             sql = (
                 "SELECT id, code, order_id, order_code, amount, bound_target, status, "
-                "used_order_id, used_order_code, note, created_at, used_at "
+                "used_order_id, used_order_code, note, created_at, used_at, "
+                "initial_amount, remaining_amount, used_amount, usage_history "
                 "FROM refund_vouchers"
             )
             where_clauses = []
@@ -1832,10 +1974,12 @@ def list_refund_vouchers(conn=None, status="ALL", query_str="") -> dict:
                     f"(LOWER(COALESCE(code, '')) LIKE {ph} "
                     f"OR LOWER(COALESCE(order_code, '')) LIKE {ph} "
                     f"OR LOWER(COALESCE(order_id, '')) LIKE {ph} "
+                    f"OR LOWER(COALESCE(used_order_code, '')) LIKE {ph} "
+                    f"OR LOWER(COALESCE(usage_history, '')) LIKE {ph} "
                     f"OR LOWER(COALESCE(bound_target, '')) LIKE {ph} "
                     f"OR LOWER(COALESCE(note, '')) LIKE {ph})"
                 )
-                params.extend([like_pat, like_pat, like_pat, like_pat, like_pat])
+                params.extend([like_pat, like_pat, like_pat, like_pat, like_pat, like_pat, like_pat])
 
             if where_clauses:
                 sql += " WHERE " + " AND ".join(where_clauses)
@@ -1902,6 +2046,10 @@ def create_refund_voucher_manual(
                 order_id=oc,
                 order_code=oc,
                 amount=amt,
+                initial_amount=amt,
+                remaining_amount=amt,
+                used_amount=0,
+                usage_history="[]",
                 bound_target=target_val,
                 status="ACTIVE",
                 note=note_val,
@@ -1928,15 +2076,17 @@ def create_refund_voucher_manual(
 
             created_ts = now_gmt7()
             cur.execute(
-                f"INSERT INTO refund_vouchers (code, order_id, order_code, amount, bound_target, status, note, created_at) "
-                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
-                (final_code, oc, oc, amt, target_val, "ACTIVE", note_val, created_ts),
+                f"INSERT INTO refund_vouchers "
+                f"(code, order_id, order_code, amount, initial_amount, remaining_amount, used_amount, usage_history, bound_target, status, note, created_at) "
+                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
+                (final_code, oc, oc, amt, amt, amt, 0, "[]", target_val, "ACTIVE", note_val, created_ts),
             )
             db.commit()
 
             cur.execute(
                 f"SELECT id, code, order_id, order_code, amount, bound_target, status, "
-                f"used_order_id, used_order_code, note, created_at, used_at "
+                f"used_order_id, used_order_code, note, created_at, used_at, "
+                f"initial_amount, remaining_amount, used_amount, usage_history "
                 f"FROM refund_vouchers WHERE code = {ph} LIMIT 1",
                 (final_code,),
             )
@@ -2087,16 +2237,20 @@ def validate_refund_voucher(conn=None, code: str = "", order_amount: int = 0, ca
             return {"ok": False, "error": "Mã giảm giá / voucher không tồn tại."}
 
         st = str(v.status or "").upper()
-        if st == "USED":
-            return {"ok": False, "error": "Mã voucher này đã được sử dụng."}
+        init_amt, rem_amt, used_amt, hist = _resolve_voucher_balances(
+            v.amount,
+            getattr(v, "initial_amount", None),
+            getattr(v, "remaining_amount", None),
+            getattr(v, "used_amount", 0),
+            v.status,
+            getattr(v, "usage_history", None),
+        )
         if st == "REVOKED":
             return {"ok": False, "error": "Mã voucher này đã bị thu hồi."}
+        if st == "USED" or rem_amt <= 0:
+            return {"ok": False, "error": "Mã voucher này đã được sử dụng hết số dư."}
         if st != "ACTIVE":
             return {"ok": False, "error": f"Mã voucher không khả dụng ({st})."}
-
-        voucher_amount = int(v.amount or 0)
-        if voucher_amount <= 0:
-            return {"ok": False, "error": "Giá trị mã voucher không hợp lệ."}
 
         if str(v.bound_target or "").strip():
             cands = [
@@ -2116,17 +2270,36 @@ def validate_refund_voucher(conn=None, code: str = "", order_amount: int = 0, ca
                 }
 
         amt = max(0, int(order_amount or 0))
-        discount_amount = min(amt, voucher_amount) if amt > 0 else voucher_amount
-        final_amount = max(0, amt - discount_amount) if amt > 0 else 0
-        covers_full = bool(amt > 0 and final_amount == 0)
+        if amt > 0:
+            deducted = min(amt, rem_amt)
+            final_amount = amt - deducted
+            if amt >= 2000 and 0 < final_amount < 2000:
+                deducted = max(0, amt - 2000)
+                final_amount = amt - deducted
+            remaining_after = max(0, rem_amt - deducted)
+            covers_full = (final_amount == 0)
+            deducted_preview = deducted
+        else:
+            deducted = rem_amt
+            deducted_preview = 0
+            remaining_after = rem_amt
+            final_amount = 0
+            covers_full = False
 
+        active_hist = [h for h in hist if not h.get("released")]
         return {
             "ok": True,
             "code": v.code,
-            "voucher_amount": voucher_amount,
-            "discount_amount": discount_amount,
+            "initial_amount": init_amt,
+            "remaining_amount": rem_amt,
+            "used_amount": used_amt,
+            "voucher_amount": rem_amt,
+            "discount_amount": deducted,
+            "deducted_preview": deducted_preview,
+            "remaining_after_preview": remaining_after,
             "final_amount": final_amount,
             "covers_full": covers_full,
+            "usage_history": active_hist,
             "voucher": v.to_dict(),
         }
     finally:
@@ -2135,46 +2308,103 @@ def validate_refund_voucher(conn=None, code: str = "", order_amount: int = 0, ca
 
 
 def consume_refund_voucher(conn=None, code: str = "", order_id: str = "", order_amount: int = 0, candidates=None) -> dict:
-    """Validate and atomically mark a refund voucher as USED for an order."""
+    """Validate and atomically deduct balance from a refund voucher (multi-use partial-balance CAS)."""
     owns_db = not (conn is not None and hasattr(conn, "query"))
     db = conn if not owns_db else SessionLocal()
     try:
-        val = validate_refund_voucher(db, code=code, order_amount=order_amount, candidates=candidates)
-        if not val.get("ok"):
-            return val
-
-        clean_code = str(val["code"]).upper()
         oc = str(order_id or "").strip().upper()[:32] or None
-        updated = (
-            db.query(RefundVoucher)
-            .filter(func.upper(RefundVoucher.code) == clean_code, RefundVoucher.status == "ACTIVE")
-            .update(
-                {
-                    "status": "USED",
-                    "used_order_id": oc,
-                    "used_order_code": oc,
-                    "used_at": now_gmt7(),
-                },
-                synchronize_session=False,
+        for _attempt in range(3):
+            val = validate_refund_voucher(db, code=code, order_amount=order_amount, candidates=candidates)
+            if not val.get("ok"):
+                return val
+
+            clean_code = str(val["code"]).upper()
+            init_amt = int(val["initial_amount"])
+            rem_amt = int(val["remaining_amount"])
+            deducted = int(val["discount_amount"])
+            if deducted <= 0 or deducted > rem_amt:
+                return {"ok": False, "error": "Số tiền khấu trừ voucher không hợp lệ."}
+
+            new_remaining = rem_amt - deducted
+            new_used = max(0, init_amt - new_remaining)
+            new_status = "USED" if new_remaining <= 0 else "ACTIVE"
+            now_ts = now_gmt7()
+
+            v_row = db.query(RefundVoucher).filter(func.upper(RefundVoucher.code) == clean_code).first()
+            raw_hist = _parse_voucher_usage_history(getattr(v_row, "usage_history", None) if v_row else None)
+            new_entry = {
+                "order_id": oc or "",
+                "deducted_amount": deducted,
+                "remaining_after": new_remaining,
+                "used_at": _dt_to_iso(now_ts),
+            }
+            new_hist_all = raw_hist + [new_entry]
+            active_hist = [h for h in new_hist_all if not h.get("released")]
+
+            effective_rem = func.coalesce(RefundVoucher.remaining_amount, RefundVoucher.amount)
+            updated = (
+                db.query(RefundVoucher)
+                .filter(
+                    func.upper(RefundVoucher.code) == clean_code,
+                    RefundVoucher.status == "ACTIVE",
+                    effective_rem == rem_amt,
+                    effective_rem >= deducted,
+                )
+                .update(
+                    {
+                        "initial_amount": init_amt,
+                        "remaining_amount": new_remaining,
+                        "amount": new_remaining,
+                        "used_amount": new_used,
+                        "status": new_status,
+                        "used_order_id": oc,
+                        "used_order_code": oc,
+                        "used_at": now_ts,
+                        "usage_history": json.dumps(new_hist_all, ensure_ascii=False),
+                    },
+                    synchronize_session=False,
+                )
             )
-        )
-        if updated != 1:
-            if owns_db:
-                db.rollback()
-            return {"ok": False, "error": "Mã voucher vừa được sử dụng hoặc không còn khả dụng."}
+            if updated == 1:
+                if owns_db:
+                    db.commit()
+                else:
+                    db.flush()
+                val["remaining_amount"] = new_remaining
+                val["remaining_after"] = new_remaining
+                val["voucher_amount"] = new_remaining
+                val["used_amount"] = new_used
+                val["deducted_amount"] = deducted
+                val["discount_amount"] = deducted
+                val["status"] = new_status
+                val["usage_history"] = active_hist
+                if isinstance(val.get("voucher"), dict):
+                    val["voucher"]["amount"] = new_remaining
+                    val["voucher"]["initial_amount"] = init_amt
+                    val["voucher"]["remaining_amount"] = new_remaining
+                    val["voucher"]["used_amount"] = new_used
+                    val["voucher"]["status"] = new_status
+                    val["voucher"]["used_order_code"] = oc
+                    val["voucher"]["used_at"] = _dt_to_iso(now_ts)
+                    val["voucher"]["usage_history"] = active_hist
+                return val
+
+            if v_row is not None:
+                try:
+                    db.expire(v_row)
+                except Exception:
+                    pass
 
         if owns_db:
-            db.commit()
-        else:
-            db.flush()
-        return val
+            db.rollback()
+        return {"ok": False, "error": "Mã voucher vừa được sử dụng hoặc không còn khả dụng."}
     finally:
         if owns_db:
             db.close()
 
 
 def release_refund_voucher_for_order(conn=None, order_id: str = "") -> bool:
-    """Release USED refund voucher(s) back to ACTIVE if order creation rolls back or fails."""
+    """Release deducted refund voucher balance back to ACTIVE if an order expires/cancels/rolls back."""
     oc = str(order_id or "").strip().upper()[:32]
     if not oc:
         return False
@@ -2182,30 +2412,97 @@ def release_refund_voucher_for_order(conn=None, order_id: str = "") -> bool:
     owns_db = not (conn is not None and hasattr(conn, "query"))
     db = conn if not owns_db else SessionLocal()
     try:
-        updated = (
+        candidates = (
             db.query(RefundVoucher)
             .filter(
+                RefundVoucher.status != "REVOKED",
                 or_(
-                    func.upper(RefundVoucher.used_order_code) == oc,
-                    func.upper(RefundVoucher.used_order_id) == oc,
+                    func.upper(func.coalesce(RefundVoucher.used_order_code, "")) == oc,
+                    func.upper(func.coalesce(RefundVoucher.used_order_id, "")) == oc,
+                    func.upper(func.coalesce(RefundVoucher.usage_history, "")).like(f"%{oc}%"),
                 ),
-                RefundVoucher.status == "USED",
             )
-            .update(
-                {
-                    "status": "ACTIVE",
-                    "used_order_id": None,
-                    "used_order_code": None,
-                    "used_at": None,
-                },
-                synchronize_session=False,
-            )
+            .all()
         )
-        if owns_db:
-            db.commit()
-        else:
-            db.flush()
-        return updated > 0
+        changed = False
+        now_iso = _dt_to_iso(now_gmt7())
+        for v in candidates:
+            st = str(v.status or "").strip().upper()
+            if st == "REVOKED":
+                continue
+            init_amt, rem_amt, _used_amt, hist = _resolve_voucher_balances(
+                v.amount,
+                getattr(v, "initial_amount", None),
+                getattr(v, "remaining_amount", None),
+                getattr(v, "used_amount", 0),
+                v.status,
+                getattr(v, "usage_history", None),
+            )
+            matching_active = [
+                h for h in hist
+                if not h.get("released") and str(h.get("order_id") or "").strip().upper() == oc
+            ]
+            if matching_active:
+                refund_amt = sum(max(0, int(h.get("deducted_amount") or 0)) for h in matching_active)
+                new_hist = []
+                for h in hist:
+                    if not h.get("released") and str(h.get("order_id") or "").strip().upper() == oc:
+                        h_copy = dict(h)
+                        h_copy["released"] = True
+                        h_copy["released_at"] = now_iso
+                        new_hist.append(h_copy)
+                    else:
+                        new_hist.append(h)
+                active_hist = [h for h in new_hist if not h.get("released")]
+                new_rem = min(init_amt, rem_amt + refund_amt)
+                new_used = max(0, init_amt - new_rem)
+                last_active = active_hist[-1] if active_hist else None
+                last_order_id = (
+                    str(last_active.get("order_id") or "").strip().upper()[:32] or None
+                    if last_active else None
+                )
+                last_dt = _parse_dt_vn(last_active.get("used_at")) if last_active else None
+
+                v.initial_amount = init_amt
+                v.remaining_amount = new_rem
+                v.amount = new_rem
+                v.used_amount = new_used
+                v.status = "ACTIVE" if new_rem > 0 else "USED"
+                v.used_order_code = last_order_id
+                v.used_order_id = last_order_id
+                v.used_at = last_dt
+                v.usage_history = json.dumps(new_hist, ensure_ascii=False)
+                changed = True
+            else:
+                already_released = any(
+                    h.get("released") and str(h.get("order_id") or "").strip().upper() == oc
+                    for h in hist
+                )
+                if (
+                    not already_released
+                    and not hist
+                    and st == "USED"
+                    and (
+                        str(v.used_order_code or "").strip().upper() == oc
+                        or str(v.used_order_id or "").strip().upper() == oc
+                    )
+                ):
+                    v.initial_amount = init_amt
+                    v.remaining_amount = init_amt
+                    v.amount = init_amt
+                    v.used_amount = 0
+                    v.status = "ACTIVE"
+                    v.used_order_id = None
+                    v.used_order_code = None
+                    v.used_at = None
+                    changed = True
+
+        if changed:
+            if owns_db:
+                db.commit()
+            else:
+                db.flush()
+        return changed
     finally:
         if owns_db:
             db.close()

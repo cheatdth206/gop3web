@@ -2164,6 +2164,14 @@ function renderLookupResults(orders) {
             Đơn hàng Locket Gold đã kích hoạt thành công! Cài đặt ngay Module Shadowrocket All-in-One độc quyền (dth.sgmodule) để mở khóa Gold vĩnh viễn, video dài 60s và khung Widget VIP:
           </p>
           <div style="display: flex; flex-direction: column; gap: 10px;">
+            <a href="https://www.instagram.com/dth206._/" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket">
+              <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                <i class="fa-brands fa-instagram" style="font-size: 1.25rem; flex-shrink: 0;"></i>
+                <span>Inbox IG @dth206._ lấy App Store tải Shadowrocket</span>
+              </span>
+              <i class="fa-solid fa-arrow-up-right-from-square" style="flex-shrink: 0;"></i>
+            </a>
+
             <a href="${shadowScheme}" class="vip-dl-btn btn-vip-module" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #fff;">
               <span style="display: flex; align-items: center; gap: 10px;">
                 <i class="fa-solid fa-bolt text-warning" style="font-size: 1.25rem;"></i>
@@ -2903,6 +2911,14 @@ function handlePaymentSuccess(order) {
           </p>
 
           <div style="display: flex; flex-direction: column; gap: 12px;">
+            <a href="https://www.instagram.com/dth206._/" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket">
+              <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                <i class="fa-brands fa-instagram" style="font-size: 1.25rem; flex-shrink: 0;"></i>
+                <span>Inbox IG @dth206._ lấy App Store tải Shadowrocket</span>
+              </span>
+              <i class="fa-solid fa-arrow-up-right-from-square" style="flex-shrink: 0;"></i>
+            </a>
+
             <a href="${shadowScheme}" class="vip-dl-btn btn-vip-module" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important; color: #ffffff !important; text-decoration: none;">
               <span style="display: flex; align-items: center; gap: 10px; color: #ffffff !important;">
                 <i class="fa-solid fa-bolt" style="color: #fef08a !important; font-size: 1.25rem;"></i>
@@ -3140,13 +3156,16 @@ function switchVideoGuideTab(tab) {
   }
 
   const vipOrder = getActiveVipOrder();
+  const igWrap = document.getElementById("videoModalIgWrap");
   if (vipOrder && (vipOrder.token || vipOrder.video_token)) {
     // Unlocked VIP player mode
     if (lockOverlay) lockOverlay.style.display = "none";
+    if (igWrap) igWrap.style.display = "block";
     if (player) {
       player.style.display = "block";
       player.onerror = () => {
         if (lockOverlay) lockOverlay.style.display = "flex";
+        if (igWrap) igWrap.style.display = "none";
         player.style.display = "none";
         showToast("Quyền truy cập video bị từ chối hoặc video chưa sẵn sàng.", "error");
       };
@@ -3163,6 +3182,7 @@ function switchVideoGuideTab(tab) {
     }
   } else {
     // Locked VIP mode for non-paid guests
+    if (igWrap) igWrap.style.display = "none";
     if (player) {
       player.pause();
       player.removeAttribute("src");

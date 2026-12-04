@@ -551,6 +551,30 @@ class CartBatch(Base):
         return payload
 
 
+class CustomerNoteVip(Base):
+    """Hồ sơ CRM khách hàng theo SĐT Zalo (biệt danh, đặc cách VIP, ghi chú nội bộ Admin)."""
+    __tablename__ = "customer_notes_vip"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    zalo_phone = Column(String(32), unique=True, index=True, nullable=False)
+    display_alias = Column(String(128), nullable=True)
+    vip_override_tier = Column(String(64), nullable=True)
+    vip_override_discount_pct = Column(Integer, nullable=True)
+    admin_note = Column(Text, nullable=True)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "zalo_phone": self.zalo_phone,
+            "display_alias": self.display_alias or "",
+            "vip_override_tier": self.vip_override_tier or "",
+            "vip_override_discount_pct": self.vip_override_discount_pct,
+            "admin_note": self.admin_note or "",
+            "updated_at": format_datetime_vn(self.updated_at),
+        }
+
+
 # Database Engine Setup
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -1311,6 +1335,10 @@ _CLIENT_FORBIDDEN_EXACT_KEYS = {
     "upstream",
     "cancel_reason",
     "cost_amount",
+    "partner_cost_amount",
+    "admin_note",
+    "vip_override_tier",
+    "vip_override_discount_pct",
     "fail_alert_sent",
     "dispatch_started_at",
     "needs_sync_verify",
@@ -1932,6 +1960,16 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
             or_(*match_conds),
         ).all()
         total_spent = sum(int(o.amount or 0) for o in paid_orders)
+        override_row = None
+        if norm_phone:
+            try:
+                override_row = (
+                    db.query(CustomerNoteVip)
+                    .filter(CustomerNoteVip.zalo_phone == norm_phone)
+                    .first()
+                )
+            except Exception:
+                override_row = None
     finally:
         if own_session:
             db.close()
@@ -1945,17 +1983,64 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
         else:
             next_tier = t
 
+    auto_tier_key = matched_tier["tier"] if matched_tier else "STANDARD"
+    auto_tier_label = matched_tier["name"] if matched_tier else "Thành viên"
+    auto_pct = int(matched_tier["discount_pct"]) if matched_tier else 0
+    auto_color = matched_tier["badge_color"] if matched_tier else "#64748b"
+
+    # Apply CRM VIP Override (if configured for this Zalo phone) — take higher discount!
+    ov_tier = str(getattr(override_row, "vip_override_tier", "") or "").strip() if override_row else ""
+    ov_pct_raw = getattr(override_row, "vip_override_discount_pct", None) if override_row else None
+    has_override = bool(ov_tier or ov_pct_raw is not None)
+    if has_override:
+        ov_pct = 0
+        if ov_pct_raw is not None:
+            try:
+                ov_pct = max(0, min(50, int(ov_pct_raw)))
+            except (TypeError, ValueError):
+                ov_pct = 0
+        elif ov_tier:
+            for t in tiers:
+                if str(t.get("tier") or "").strip().upper() == ov_tier.upper() or str(t.get("name") or "").strip().lower() == ov_tier.lower():
+                    ov_pct = int(t.get("discount_pct") or 0)
+                    break
+
+        if ov_pct >= auto_pct and (ov_pct > 0 or ov_tier):
+            final_pct = max(auto_pct, ov_pct)
+            final_label = ov_tier or f"VIP Đặc Cách ({final_pct}%)"
+            final_tier_key = "CUSTOM_VIP"
+            final_color = "#f59e0b" if final_pct >= 10 else "#38bdf8"
+            for t in tiers:
+                if str(t.get("tier") or "").strip().upper() == ov_tier.upper() or str(t.get("name") or "").strip().lower() == ov_tier.lower():
+                    final_tier_key = str(t.get("tier") or final_tier_key)
+                    final_label = str(t.get("name") or final_label)
+                    final_color = str(t.get("badge_color") or final_color)
+                    break
+            return {
+                "tier": final_tier_key,
+                "tier_label": final_label,
+                "discount_pct": final_pct,
+                "discount_percent": final_pct,
+                "total_spent": total_spent,
+                "next_tier_name": next_tier["name"] if next_tier else None,
+                "next_tier_needed": max(0, next_tier["min_spent"] - total_spent) if next_tier else 0,
+                "badge_color": final_color,
+                "is_vip": final_pct > 0,
+                "is_vip_override": True,
+            }
+
     if matched_tier:
         return {
-            "tier": matched_tier["tier"],
-            "tier_label": matched_tier["name"],
-            "discount_pct": matched_tier["discount_pct"],
-            "discount_percent": matched_tier["discount_pct"],
+            "tier": auto_tier_key,
+            "tier_label": auto_tier_label,
+            "discount_pct": auto_pct,
+            "discount_percent": auto_pct,
             "total_spent": total_spent,
             "next_tier_name": next_tier["name"] if next_tier else None,
             "next_tier_needed": max(0, next_tier["min_spent"] - total_spent) if next_tier else 0,
-            "badge_color": matched_tier["badge_color"],
-            "is_vip": matched_tier["discount_pct"] > 0,
+            "badge_color": auto_color,
+            "is_vip": auto_pct > 0,
+            "is_vip_override": False,
         }
 
     return {
@@ -1968,53 +2053,286 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
         "next_tier_needed": max(0, (next_tier["min_spent"] if next_tier else lowest_tier["min_spent"]) - total_spent),
         "badge_color": "#64748b",
         "is_vip": False,
+        "is_vip_override": False,
     }
 
 
-def get_profit_summary(conn=None) -> dict:
-    """Tính Doanh thu - Giá vốn = Lợi nhuận ròng cho hôm nay & tháng hiện tại (GMT+7)."""
-    own_session = conn is None
+def _parse_order_extra_safe(order_obj) -> dict:
+    raw = getattr(order_obj, "extra_data", None)
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+    return {}
+
+
+def estimate_order_partner_cost(order_obj, cfg: dict = None, extra: dict = None) -> int:
+    """Resolve explicit partner_cost_amount/cost_amount or interpolate accurately from live config."""
+    ex = extra if isinstance(extra, dict) else _parse_order_extra_safe(order_obj)
+    explicit_extra = ex.get("partner_cost_amount")
+    if explicit_extra is not None:
+        try:
+            v = int(round(float(explicit_extra)))
+            if v >= 0:
+                return v
+        except (TypeError, ValueError):
+            pass
+
+    direct_cost = int(getattr(order_obj, "cost_amount", 0) or 0)
+    if direct_cost > 0:
+        return direct_cost
+
+    cfg_map = cfg if isinstance(cfg, dict) else {}
+    stype = str(getattr(order_obj, "service_type", "") or "").strip().lower()
+    pkg_id = str(getattr(order_obj, "package_id", "") or "").strip()
+    pkg_type = str(getattr(order_obj, "package_type", "") or "").strip().lower()
+    qty = max(0, int(getattr(order_obj, "quantity", 0) or 0))
+
+    if stype == "chungsuc":
+        an_cfg = cfg_map.get("autonhanh") if isinstance(cfg_map.get("autonhanh"), dict) else {}
+        xu_per_pack = max(0, int(an_cfg.get("price_per_pack_xu") or 760))
+        pack_map = {"ruong_1": 1, "ruong_2": 4, "full_3_ruong": 9}
+        packs = pack_map.get(pkg_id.lower()) or pack_map.get(pkg_type)
+        if not packs:
+            packs = max(1, int(ex.get("packs") or ex.get("custom_packs") or (qty if 0 < qty <= 50 else 1)))
+        return packs * xu_per_pack
+
+    if stype == "hotlike":
+        hl_cfg = cfg_map.get("hotlike_services") if isinstance(cfg_map.get("hotlike_services"), dict) else {}
+        hl_key = str(ex.get("hotlike_type") or pkg_id or pkg_type or "fire").strip().lower()
+        svc_cfg = hl_cfg.get(hl_key) if isinstance(hl_cfg.get(hl_key), dict) else {}
+        mother_per_1k = int(svc_cfg.get("mother_price_per_thousand") or 0)
+        if mother_per_1k <= 0:
+            tiers = svc_cfg.get("price_tiers") if isinstance(svc_cfg.get("price_tiers"), list) else []
+            for t in tiers:
+                if isinstance(t, dict) and int(t.get("quantity") or 0) > 0 and int(t.get("provider_cost") or 0) > 0:
+                    mother_per_1k = int(round((int(t["provider_cost"]) * 1000) / int(t["quantity"])))
+                    break
+        if mother_per_1k <= 0:
+            mother_per_1k = 1000
+        eff_qty = qty or int(ex.get("quantity") or 0)
+        return int(round((eff_qty * mother_per_1k) / 1000.0)) if eff_qty > 0 else 0
+
+    if stype == "mxh":
+        tt_cfg = cfg_map.get("tangtim") if isinstance(cfg_map.get("tangtim"), dict) else {}
+        margin_pct = float(tt_cfg.get("margin_percent") if tt_cfg.get("margin_percent") is not None else 50.0)
+        sid = str(ex.get("service_id") or pkg_id or "").strip()
+        mxh_list = cfg_map.get("mxh_services") if isinstance(cfg_map.get("mxh_services"), list) else []
+        rate_cost_1k = 0.0
+        for s in mxh_list:
+            if not isinstance(s, dict):
+                continue
+            if str(s.get("service_id") or s.get("id") or "").strip() == sid:
+                if s.get("cost_vnd_per_1k") or s.get("provider_rate_vnd") or s.get("rate_vnd"):
+                    rate_cost_1k = float(s.get("cost_vnd_per_1k") or s.get("provider_rate_vnd") or s.get("rate_vnd") or 0)
+                elif s.get("price_per_1k") or s.get("sale_price_per_1k"):
+                    sale_1k = float(s.get("price_per_1k") or s.get("sale_price_per_1k") or 0)
+                    rate_cost_1k = sale_1k / (1.0 + max(0.0, margin_pct) / 100.0)
+                break
+        if rate_cost_1k > 0 and qty > 0:
+            return int(round((rate_cost_1k * qty) / 1000.0))
+        gross_est = int(getattr(order_obj, "amount", 0) or 0) + int(ex.get("voucher_discount") or 0)
+        if gross_est > 0 and margin_pct > 0:
+            return int(round(gross_est / (1.0 + margin_pct / 100.0)))
+        return 0
+
+    if stype == "locket":
+        lk_pkgs = cfg_map.get("locket_packages") if isinstance(cfg_map.get("locket_packages"), dict) else {}
+        p_cfg = lk_pkgs.get(pkg_type or pkg_id) if isinstance(lk_pkgs.get(pkg_type or pkg_id), dict) else {}
+        return max(0, int(p_cfg.get("cost") or 0))
+
+    if stype == "premium":
+        prem_svcs = cfg_map.get("premium_services") if isinstance(cfg_map.get("premium_services"), dict) else {}
+        plat = str(ex.get("platform") or "").strip().lower()
+        p_svc = prem_svcs.get(plat) if isinstance(prem_svcs.get(plat), dict) else {}
+        p_pkgs = p_svc.get("packages") if isinstance(p_svc.get("packages"), dict) else {}
+        p_pkg = p_pkgs.get(pkg_id) if isinstance(p_pkgs.get(pkg_id), dict) else {}
+        return max(0, int(p_pkg.get("cost") or 0))
+
+    return 0
+
+
+def extract_order_financials(order_obj, cfg: dict = None) -> dict:
+    """Decompose an order into gross_amount, voucher_used_amount, cash_paid_amount, partner_cost_amount, real_net_profit."""
+    ex = _parse_order_extra_safe(order_obj)
+    raw_cash = ex.get("cash_paid_amount")
+    cash_paid = max(0, int(raw_cash if raw_cash is not None else (getattr(order_obj, "amount", 0) or 0)))
+
+    raw_vouch = ex.get("voucher_used_amount")
+    if raw_vouch is None:
+        raw_vouch = ex.get("voucher_discount")
+    voucher_used = max(0, int(raw_vouch or 0))
+
+    raw_gross = ex.get("gross_amount")
+    if raw_gross is None:
+        raw_gross = ex.get("item_amount")
+    gross = max(cash_paid + voucher_used, int(raw_gross or 0))
+
+    partner_cost = estimate_order_partner_cost(order_obj, cfg=cfg, extra=ex)
+    net_profit = cash_paid - partner_cost
+    return {
+        "gross_amount": gross,
+        "voucher_used_amount": voucher_used,
+        "cash_paid_amount": cash_paid,
+        "partner_cost_amount": partner_cost,
+        "real_net_profit": net_profit,
+    }
+
+
+def _make_empty_profit_bucket():
+    svcs = ("chungsuc", "hotlike", "locket", "mxh", "premium")
+    return {
+        "cash_revenue": 0,
+        "voucher_revenue": 0,
+        "gross_revenue": 0,
+        "cost": 0,
+        "paid_orders": 0,
+        "voucher_orders_count": 0,
+        "by_service": {
+            s: {
+                "service": s,
+                "orders": 0,
+                "cash_revenue": 0,
+                "voucher_revenue": 0,
+                "gross_revenue": 0,
+                "cost": 0,
+            }
+            for s in svcs
+        },
+    }
+
+
+def _finalize_profit_bucket(bucket: dict) -> dict:
+    cash_rev = int(bucket["cash_revenue"])
+    vouch_rev = int(bucket["voucher_revenue"])
+    gross_rev = int(bucket["gross_revenue"])
+    cost = int(bucket["cost"])
+    net_profit = cash_rev - cost
+    margin_pct = round((net_profit * 100.0) / gross_rev, 1) if gross_rev > 0 else 0.0
+
+    svc_out = {}
+    top_svc = None
+    top_profit = 0
+    for sk, sb in bucket["by_service"].items():
+        s_cash = int(sb["cash_revenue"])
+        s_vouch = int(sb["voucher_revenue"])
+        s_gross = int(sb["gross_revenue"])
+        s_cost = int(sb["cost"])
+        s_profit = s_cash - s_cost
+        s_margin = round((s_profit * 100.0) / s_gross, 1) if s_gross > 0 else 0.0
+        if s_profit > top_profit and sb["orders"] > 0:
+            top_profit = s_profit
+            top_svc = sk
+        svc_out[sk] = {
+            "service": sk,
+            "orders": int(sb["orders"]),
+            "cash_revenue": s_cash,
+            "voucher_revenue": s_vouch,
+            "gross_revenue": s_gross,
+            "cost": s_cost,
+            "real_net_profit": s_profit,
+            "profit_margin_pct": s_margin,
+            "cash_revenue_formatted": format_currency_vnd(s_cash),
+            "cost_formatted": format_currency_vnd(s_cost),
+            "profit_formatted": format_currency_vnd(s_profit),
+            "is_top_profit": False,
+        }
+    if top_svc and top_svc in svc_out:
+        svc_out[top_svc]["is_top_profit"] = True
+
+    return {
+        "revenue": cash_rev,
+        "cash_revenue": cash_rev,
+        "voucher_revenue": vouch_rev,
+        "gross_revenue": gross_rev,
+        "cost": cost,
+        "profit": net_profit,
+        "real_net_profit": net_profit,
+        "profit_margin_pct": margin_pct,
+        "paid_orders": int(bucket["paid_orders"]),
+        "voucher_orders_count": int(bucket["voucher_orders_count"]),
+        "cash_revenue_formatted": format_currency_vnd(cash_rev),
+        "voucher_revenue_formatted": format_currency_vnd(vouch_rev),
+        "gross_revenue_formatted": format_currency_vnd(gross_rev),
+        "cost_formatted": format_currency_vnd(cost),
+        "profit_formatted": format_currency_vnd(net_profit),
+        "by_service": svc_out,
+    }
+
+
+def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
+    """Tính đầy đủ 3 dòng tiền (Thực thu VietQR, Voucher, Lãi ròng thực sau giá vốn) cho Hôm nay / Tháng này / Toàn thời gian & 5 mảng dịch vụ."""
+    own_session = conn is None and orders is None
     db = SessionLocal() if own_session else conn
     try:
+        if cfg is None:
+            try:
+                from config_manager import config_manager
+                cfg = config_manager.load_config() or {}
+            except Exception:
+                cfg = {}
+
         now_vn = now_gmt7()
         today_date = now_vn.date()
         month_ym = (now_vn.year, now_vn.month)
-        paid_orders = db.query(Order).filter(
-            Order.status.in_(["PAID", "PROCESSING", "COMPLETED", "DONE"])
-        ).all()
-        rev_today = cost_today = rev_month = cost_month = 0
+        paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
+
+        if orders is not None:
+            paid_orders = [
+                o for o in orders
+                if str(getattr(o, "status", "") or "").strip().upper() in paid_statuses
+            ]
+        else:
+            paid_orders = db.query(Order).filter(
+                Order.status.in_(list(paid_statuses))
+            ).all()
+
+        b_today = _make_empty_profit_bucket()
+        b_month = _make_empty_profit_bucket()
+        b_all = _make_empty_profit_bucket()
+
+        def _add_to_bucket(bucket: dict, stype: str, fin: dict):
+            bucket["cash_revenue"] += fin["cash_paid_amount"]
+            bucket["voucher_revenue"] += fin["voucher_used_amount"]
+            bucket["gross_revenue"] += fin["gross_amount"]
+            bucket["cost"] += fin["partner_cost_amount"]
+            bucket["paid_orders"] += 1
+            if fin["voucher_used_amount"] > 0:
+                bucket["voucher_orders_count"] += 1
+            if stype in bucket["by_service"]:
+                sb = bucket["by_service"][stype]
+                sb["orders"] += 1
+                sb["cash_revenue"] += fin["cash_paid_amount"]
+                sb["voucher_revenue"] += fin["voucher_used_amount"]
+                sb["gross_revenue"] += fin["gross_amount"]
+                sb["cost"] += fin["partner_cost_amount"]
+
         for o in paid_orders:
-            dt = o.created_at
+            stype = str(getattr(o, "service_type", "") or "").strip().lower()
+            fin = extract_order_financials(o, cfg=cfg)
+            _add_to_bucket(b_all, stype, fin)
+
+            dt = getattr(o, "paid_at", None) or getattr(o, "created_at", None)
             if not dt:
                 continue
-            if dt.tzinfo is not None:
-                dt_vn = dt.astimezone(VN_TZ)
-            else:
-                dt_vn = dt
-            amt = int(o.amount or 0)
-            cost = int(getattr(o, "cost_amount", 0) or 0)
+            dt_vn = dt.astimezone(VN_TZ) if dt.tzinfo is not None else dt.replace(tzinfo=VN_TZ)
             if (dt_vn.year, dt_vn.month) == month_ym:
-                rev_month += amt
-                cost_month += cost
+                _add_to_bucket(b_month, stype, fin)
                 if dt_vn.date() == today_date:
-                    rev_today += amt
-                    cost_today += cost
+                    _add_to_bucket(b_today, stype, fin)
+
         return {
-            "today": {
-                "revenue": rev_today,
-                "cost": cost_today,
-                "profit": rev_today - cost_today,
-                "profit_formatted": format_currency_vnd(rev_today - cost_today),
-            },
-            "month": {
-                "revenue": rev_month,
-                "cost": cost_month,
-                "profit": rev_month - cost_month,
-                "profit_formatted": format_currency_vnd(rev_month - cost_month),
-            },
+            "today": _finalize_profit_bucket(b_today),
+            "month": _finalize_profit_bucket(b_month),
+            "all_time": _finalize_profit_bucket(b_all),
         }
     finally:
-        if own_session:
+        if own_session and db is not None:
             db.close()
 
 

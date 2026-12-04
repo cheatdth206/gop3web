@@ -14,7 +14,7 @@ from utils import format_currency_vnd
 
 _bot_username_cache = {"token": "", "username": "", "expires_at": 0.0}
 _bot_username_lock = threading.Lock()
-_LOW_BALANCE_QR_COOLDOWN = 1800
+_LOW_BALANCE_QR_COOLDOWN = 1200  # 20 phút chống lặp spam mức cảnh báo thường
 _low_balance_qr_last_sent = {}
 _low_balance_qr_lock = threading.Lock()
 _logger = logging.getLogger(__name__)
@@ -719,6 +719,21 @@ def send_low_balance_alert_with_qr(
     Fallback sang sendMessage nếu chưa cấu hình thông tin QR nạp. Giữ cooldown 30 phút.
     """
     pkey = str(partner or "autonhanh").strip().lower() or "autonhanh"
+    cfg = {}
+    try:
+        cfg = config_manager.load_config() or {}
+    except Exception:
+        cfg = {}
+
+    if not force and cfg.get("low_balance_alert_enabled") is False:
+        return {
+            "ok": True,
+            "skipped_disabled": True,
+            "method": "disabled",
+            "qr_url": None,
+            "detail": "Cảnh báo cạn vốn tự động đang tắt trong cài đặt.",
+        }
+
     now_mono = time.monotonic()
     with _low_balance_qr_lock:
         last_ts = _low_balance_qr_last_sent.get(pkey, 0.0)
@@ -728,15 +743,9 @@ def send_low_balance_alert_with_qr(
                 "skipped_cooldown": True,
                 "method": "cooldown",
                 "qr_url": None,
-                "detail": "Đang trong thời gian cooldown 30 phút.",
+                "detail": "Đang trong thời gian cooldown 20 phút.",
             }
         _low_balance_qr_last_sent[pkey] = now_mono
-
-    cfg = {}
-    try:
-        cfg = config_manager.load_config() or {}
-    except Exception:
-        cfg = {}
 
     if partner_cfg is None:
         all_topup = cfg.get("partner_topup") if isinstance(cfg.get("partner_topup"), dict) else {}

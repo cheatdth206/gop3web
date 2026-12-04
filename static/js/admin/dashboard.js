@@ -10,6 +10,8 @@
   let gUnmatchedItems = [];
   let gUnmatchedSearchTimer = null;
   let gUnmatchedFilter = "ALL";
+  let gLastStatsPayload = null;
+  let gActiveProfitPeriod = "today";
 
   function setText(ids, value) {
     const list = Array.isArray(ids) ? ids : [ids];
@@ -78,74 +80,211 @@
     return match ? match[1] : "";
   }
 
+  function renderProfitPeriodView(data, periodKey) {
+    if (!data || typeof data !== "object") return;
+    const period = ["today", "month", "all_time"].includes(periodKey) ? periodKey : "today";
+    gActiveProfitPeriod = period;
+
+    document.querySelectorAll("#dashProfitPeriodTabs [data-profit-period]").forEach((btn) => {
+      const active = btn.getAttribute("data-profit-period") === period;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+
+    const profit = data.profit_summary || {};
+    const bucket = profit[period] || profit.today || {};
+    const monthP = profit.month || {};
+
+    const cashRev = Number(bucket.cash_revenue ?? bucket.revenue ?? 0);
+    const vouchRev = Number(bucket.voucher_revenue ?? 0);
+    const grossRev = Number(bucket.gross_revenue ?? (cashRev + vouchRev));
+    const costVal = Number(bucket.cost ?? 0);
+    const netProfit = Number(bucket.real_net_profit ?? bucket.profit ?? (cashRev - costVal));
+    const marginPct = Number.isFinite(Number(bucket.profit_margin_pct))
+      ? Number(bucket.profit_margin_pct)
+      : (grossRev > 0 ? Number(((netProfit * 100) / grossRev).toFixed(1)) : 0);
+    const paidOrders = Number(bucket.paid_orders || 0);
+    const vouchOrders = Number(bucket.voucher_orders_count || 0);
+
+    setText(["statCashRev", "statTodayRev", "dashTodayRevenue"], bucket.cash_revenue_formatted || C.formatVND(cashRev));
+    setText("statGrossRev", bucket.gross_revenue_formatted || C.formatVND(grossRev));
+    setText("statVoucherRev", bucket.voucher_revenue_formatted || C.formatVND(vouchRev));
+    setText("statVoucherOrdersBadge", `${vouchOrders.toLocaleString("vi-VN")} đơn áp mã`);
+
+    const profitSign = netProfit > 0 ? "+" : "";
+    const profitText = `${profitSign}${C.formatVND(netProfit)}`;
+    const profitEl = document.getElementById("statTodayProfit");
+    if (profitEl) {
+      profitEl.textContent = profitText;
+      profitEl.classList.toggle("text-danger", netProfit < 0);
+      profitEl.classList.toggle("text-green", netProfit >= 0);
+    }
+    setText("dashTodayProfit", profitText);
+    setText(["statTodayCost", "dashTodayCost"], bucket.cost_formatted || C.formatVND(costVal));
+    setText(["statMonthCost", "dashMonthCost"], monthP.cost_formatted || C.formatVND(monthP.cost || 0));
+    setText(["statMonthRev", "dashMonthRevenue"], monthP.cash_revenue_formatted || C.formatVND(monthP.cash_revenue ?? monthP.revenue ?? 0));
+
+    const monthProfitVal = Number(monthP.real_net_profit ?? monthP.profit ?? 0);
+    const monthEl = document.getElementById("statMonthProfit");
+    if (monthEl) monthEl.textContent = `Tháng này: ${monthProfitVal > 0 ? "+" : ""}${C.formatVND(monthProfitVal)}`;
+
+    const avgOrderVal = paidOrders > 0 ? Math.round(grossRev / paidOrders) : 0;
+    setText("statAvgOrderBadge", `TB: ${C.formatVND(avgOrderVal)}/đơn`);
+
+    const marginBadge = document.getElementById("statTodayMarginPct");
+    if (marginBadge) {
+      marginBadge.textContent = `Biên lãi: ${marginPct > 0 ? "+" : ""}${marginPct.toFixed(1)}%`;
+      marginBadge.classList.toggle("is-negative", marginPct < 0);
+    }
+    formatMarginBadge("statMonthMarginPct", monthProfitVal, monthP.gross_revenue ?? monthP.revenue ?? 0, "Lãi tháng");
+
+    // 5-Service Profitability Matrix
+    const svcMap = bucket.by_service || {};
+    const svcDefs = [
+      { key: "chungsuc", prefix: "Cs" },
+      { key: "hotlike", prefix: "Hl" },
+      { key: "locket", prefix: "Lk" },
+      { key: "mxh", prefix: "Mxh" },
+      { key: "premium", prefix: "Pr" },
+    ];
+    svcDefs.forEach(({ key, prefix }) => {
+      const s = svcMap[key] || {};
+      const sOrders = Number(s.orders || 0);
+      const sCash = Number(s.cash_revenue || 0);
+      const sCost = Number(s.cost || 0);
+      const sGross = Number(s.gross_revenue || sCash);
+      const sProfit = Number(s.real_net_profit ?? (sCash - sCost));
+      const sMargin = Number.isFinite(Number(s.profit_margin_pct))
+        ? Number(s.profit_margin_pct)
+        : (sGross > 0 ? Number(((sProfit * 100) / sGross).toFixed(1)) : 0);
+      const sAvg = sOrders > 0 ? Math.round(sGross / sOrders) : 0;
+
+      setText(`bd${prefix}Orders`, `${sOrders.toLocaleString("vi-VN")} đơn`);
+      setText(`bd${prefix}Rev`, C.formatVND(sCash));
+      setText(`bd${prefix}Cost`, C.formatVND(sCost));
+
+      const pEl = document.getElementById(`bd${prefix}Profit`);
+      if (pEl) {
+        pEl.textContent = `${sProfit > 0 ? "+" : ""}${C.formatVND(sProfit)}`;
+        pEl.classList.toggle("text-danger", sProfit < 0);
+        pEl.classList.toggle("text-emerald", sProfit >= 0);
+      }
+
+      const barEl = document.getElementById(`bd${prefix}Bar`);
+      if (barEl) {
+        barEl.style.width = `${Math.min(100, Math.max(0, sMargin)).toFixed(1)}%`;
+      }
+      setText(`bd${prefix}Share`, `Biên lãi: ${sMargin > 0 ? "+" : ""}${sMargin.toFixed(1)}%`);
+      setText(`bd${prefix}Avg`, `TB: ${C.formatVND(sAvg)}`);
+
+      const topBadge = document.getElementById(`bd${prefix}TopBadge`);
+      if (topBadge) topBadge.hidden = !Boolean(s.is_top_profit);
+      const cardEl = document.querySelector(`.breakdown-box[data-profit-service="${key}"]`);
+      if (cardEl) cardEl.classList.toggle("is-top-profit", Boolean(s.is_top_profit));
+    });
+  }
+
+  function renderWalletWatchdogState(data) {
+    const mother = data.mother_balance || {};
+    const tangtim = data.tangtim_balance || {};
+    const alerts = [];
+
+    if (mother.balance !== null && mother.balance !== undefined) {
+      setText(["balAutoNhanh", "dashMotherBalance"], `${Number(mother.balance).toLocaleString("vi-VN")} Xu`);
+    }
+    if (mother.threshold !== undefined) {
+      setVal(["dashMotherMinBalance", "motherMinBalanceInput"], mother.threshold);
+    }
+    if (mother.last_check_time) {
+      setText(["dashMotherLastCheck", "balAutoNhanhNote"], `Cập nhật: ${C.formatTimeVN(mother.last_check_time)}`);
+    }
+    const anLow = Boolean(
+      mother.low_balance ||
+      (mother.balance !== null && mother.balance !== undefined && mother.threshold !== undefined && Number(mother.balance) < Number(mother.threshold))
+    );
+    const anPill = document.getElementById("anWalletStatusPill");
+    if (anPill) {
+      if (mother.balance === null || mother.balance === undefined) {
+        anPill.textContent = "Chưa kiểm tra";
+        anPill.className = "partner-wallet-status-pill";
+      } else if (anLow) {
+        anPill.textContent = "⚠️ Dưới ngưỡng";
+        anPill.className = "partner-wallet-status-pill is-low";
+      } else {
+        anPill.textContent = "✅ Ổn định";
+        anPill.className = "partner-wallet-status-pill is-ok";
+      }
+    }
+    document.getElementById("walletBoxAutoNhanh")?.classList.toggle("is-low", anLow);
+    if (anLow) {
+      alerts.push(`AutoNhanh còn ${Number(mother.balance).toLocaleString("vi-VN")} Xu (ngưỡng ${Number(mother.threshold || 0).toLocaleString("vi-VN")} Xu)`);
+    }
+
+    if (tangtim.balance !== null && tangtim.balance !== undefined) {
+      setText("balTangTim", C.formatVND(tangtim.balance));
+    }
+    if (tangtim.threshold !== undefined) {
+      setVal("dashTangTimMinBalance", tangtim.threshold);
+    }
+    if (tangtim.last_check_time) {
+      setText("balTangTimNote", `Cập nhật: ${C.formatTimeVN(tangtim.last_check_time)}`);
+    }
+    const ttLow = Boolean(
+      tangtim.low_balance ||
+      (tangtim.balance !== null && tangtim.balance !== undefined && tangtim.threshold !== undefined && Number(tangtim.balance) < Number(tangtim.threshold))
+    );
+    const ttPill = document.getElementById("ttWalletStatusPill");
+    if (ttPill) {
+      if (tangtim.balance === null || tangtim.balance === undefined) {
+        ttPill.textContent = "Chưa kiểm tra";
+        ttPill.className = "partner-wallet-status-pill";
+      } else if (ttLow) {
+        ttPill.textContent = "⚠️ Dưới ngưỡng";
+        ttPill.className = "partner-wallet-status-pill is-low";
+      } else {
+        ttPill.textContent = "✅ Ổn định";
+        ttPill.className = "partner-wallet-status-pill is-ok";
+      }
+    }
+    document.getElementById("walletBoxTangTim")?.classList.toggle("is-low", ttLow);
+    if (ttLow) {
+      alerts.push(`TangTim còn ${C.formatVND(tangtim.balance)} (ngưỡng ${C.formatVND(tangtim.threshold || 50000)})`);
+    }
+
+    const banner = document.getElementById("dashLowBalanceBanner");
+    const bannerText = document.getElementById("dashLowBalanceBannerText");
+    if (banner && bannerText) {
+      if (alerts.length > 0) {
+        banner.hidden = false;
+        bannerText.innerHTML = `<strong>⚠️ Cảnh báo cạn vốn Web Mẹ:</strong> ${alerts.map((a) => C.escapeHtml(a)).join(" • ")}. Vui lòng nạp vốn ngay để tránh kẹt đơn!`;
+      } else {
+        banner.hidden = true;
+      }
+    }
+  }
+
   async function loadStats(options = {}) {
     try {
       const data = typeof C.getSharedStats === "function"
         ? await C.getSharedStats(options)
         : await C.refreshSidebarCounts(options);
       if (!data || typeof data !== "object") return;
+      gLastStatsPayload = data;
       const counts = data.counts || {};
       const statusCounts = data.status_counts || {};
-      const revByType = data.rev_by_type || {};
-      const profit = data.profit_summary || {};
-      const todayP = profit.today || {};
-      const monthP = profit.month || {};
-      const mother = data.mother_balance || {};
 
       const totalRevRaw = Number(data.total_revenue || 0);
-      const todayRevRaw = Number(data.today_revenue ?? todayP.revenue ?? 0);
       const totalOrdersNum = Number(counts.all ?? data.total_orders ?? 0);
-
       const totalRevFormatted = data.total_revenue_formatted || C.formatVND(totalRevRaw);
+
       const statTotalRevEl = document.getElementById("statTotalRev");
       if (statTotalRevEl) statTotalRevEl.textContent = `Tổng: ${totalRevFormatted}`;
       setText("dashTotalRevenue", totalRevFormatted);
-
-      setText(["statTodayRev", "dashTodayRevenue"], data.today_revenue_formatted || C.formatVND(todayRevRaw));
       setText(["statTotalOrders", "dashTotalOrders"], String(totalOrdersNum));
       setText(["statPendingOrders", "dashPendingOrders"], String(statusCounts.PENDING ?? 0));
 
-      setText(["statTodayCost", "dashTodayCost"], C.formatVND(todayP.cost || 0));
-      setText(["statMonthCost", "dashMonthCost"], C.formatVND(monthP.cost || 0));
-      setText(["statMonthRev", "dashMonthRevenue"], C.formatVND(monthP.revenue || 0));
-
-      setText(["statTodayProfit", "dashTodayProfit"], todayP.profit_formatted || C.formatVND(todayP.profit || 0));
-      const monthProfitFormatted = monthP.profit_formatted || C.formatVND(monthP.profit || 0);
-      const monthEl = document.getElementById("statMonthProfit");
-      if (monthEl) monthEl.textContent = `Tháng này: ${monthProfitFormatted}`;
-      const dashMonthEl = document.getElementById("dashMonthProfit");
-      if (dashMonthEl) dashMonthEl.textContent = monthProfitFormatted;
-
-      // Margin & AOV badges
-      const avgOrderVal = totalOrdersNum > 0 ? Math.round(totalRevRaw / totalOrdersNum) : 0;
-      setText("statAvgOrderBadge", `TB: ${C.formatVND(avgOrderVal)}/đơn`);
-      formatMarginBadge("statTodayMarginPct", todayP.profit || 0, todayP.revenue ?? todayRevRaw, "Biên lãi");
-      formatMarginBadge("statMonthMarginPct", monthP.profit || 0, monthP.revenue || 0, "Lãi tháng");
-
-      // Breakdown by service
-      const csRev = Number(revByType.chungsuc || 0);
-      const hlRev = Number(revByType.hotlike || 0);
-      const lkRev = Number(revByType.locket || 0);
-      const mxhRev = Number(revByType.mxh || 0);
-      const prRev = Number(revByType.premium || 0);
-      const sumServiceRev = csRev + hlRev + lkRev + mxhRev + prRev;
-
-      setText("bdCsOrders", `${counts.chungsuc || 0} đơn`);
-      setText("bdCsRev", C.formatVND(csRev));
-      setText("bdLkOrders", `${counts.locket || 0} đơn`);
-      setText("bdLkRev", C.formatVND(lkRev));
-      setText("bdMxhOrders", `${counts.mxh || 0} đơn`);
-      setText("bdMxhRev", C.formatVND(mxhRev));
-      setText("bdPrOrders", `${counts.premium || 0} đơn`);
-      setText("bdPrRev", C.formatVND(prRev));
-      setText("bdHlOrders", `${counts.hotlike || 0} đơn`);
-      setText("bdHlRev", C.formatVND(hlRev));
-
-      updateBreakdownShare("Cs", csRev, counts.chungsuc || 0, sumServiceRev);
-      updateBreakdownShare("Hl", hlRev, counts.hotlike || 0, sumServiceRev);
-      updateBreakdownShare("Lk", lkRev, counts.locket || 0, sumServiceRev);
-      updateBreakdownShare("Mxh", mxhRev, counts.mxh || 0, sumServiceRev);
-      updateBreakdownShare("Pr", prRev, counts.premium || 0, sumServiceRev);
+      renderProfitPeriodView(data, gActiveProfitPeriod);
+      renderWalletWatchdogState(data);
 
       // Sidebar & Topbar badges
       setText("badgeCountCs", String(counts.chungsuc || 0));
@@ -160,16 +299,6 @@
       const topbarPendingCount = document.getElementById("topbarPendingCount");
       if (topbarPendingCount) topbarPendingCount.textContent = String(pendingCount);
       if (topbarPendingBadge) topbarPendingBadge.classList.toggle("has-pending", pendingCount > 0);
-
-      if (mother.balance !== null && mother.balance !== undefined) {
-        setText(["balAutoNhanh", "dashMotherBalance"], `${Number(mother.balance).toLocaleString("vi-VN")} Xu`);
-      }
-      if (mother.threshold !== undefined) {
-        setVal(["dashMotherMinBalance", "motherMinBalanceInput"], mother.threshold);
-      }
-      if (mother.last_check_time) {
-        setText(["dashMotherLastCheck", "balAutoNhanhNote"], `Cập nhật: ${C.formatTimeVN(mother.last_check_time)}`);
-      }
 
       updateSyncTimestamp();
     } catch (err) {
@@ -219,15 +348,42 @@
   async function checkTangTimQuick() {
     const el = document.getElementById("balTangTim");
     const quickBtn = document.getElementById("btnQuickCheckTangTim");
+    const threshEl = document.getElementById("dashTangTimMinBalance");
     if (!el || el.dataset.loading === "1") return;
     el.dataset.loading = "1";
     const prev = el.textContent;
     el.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
     if (quickBtn) quickBtn.disabled = true;
     try {
-      const data = await C.adminFetch("/api/admin/tangtim/balance");
-      el.textContent = data.balance_formatted || `${data.balance_usd ?? 0}$`;
-      C.showToast(`Số dư TangTim: ${el.textContent}`, "success");
+      const ttThresh = threshEl ? Number(threshEl.value) : NaN;
+      const data = await C.adminFetch("/api/admin/mother-balance/refresh", {
+        method: "POST",
+        body: JSON.stringify({
+          partner: "tangtim",
+          ...(Number.isFinite(ttThresh) ? { min_tangtim_balance: ttThresh } : {}),
+        }),
+      });
+      const balVnd = data.balance ?? data.balance_vnd;
+      el.textContent = balVnd !== null && balVnd !== undefined
+        ? C.formatVND(balVnd)
+        : (data.balance_formatted || `${data.balance_usd ?? 0}$`);
+      setText("balTangTimNote", `Cập nhật: ${C.formatTimeVN(Date.now())}`);
+      if (gLastStatsPayload) {
+        gLastStatsPayload.tangtim_balance = {
+          ...(gLastStatsPayload.tangtim_balance || {}),
+          balance: balVnd,
+          threshold: data.threshold ?? ttThresh,
+          low_balance: Boolean(data.low_balance),
+          last_check_time: new Date().toISOString(),
+        };
+        renderWalletWatchdogState(gLastStatsPayload);
+      }
+      C.showToast(
+        data.low_balance
+          ? `Cảnh báo: Số dư TangTim (${el.textContent}) dưới ngưỡng ${C.formatVND(data.threshold || ttThresh || 50000)}!`
+          : `Số dư TangTim: ${el.textContent}`,
+        data.low_balance ? "warning" : "success"
+      );
     } catch (err) {
       el.textContent = prev || "-";
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể kiểm tra số dư TangTim.", "error");
@@ -465,6 +621,22 @@
     ["btnRefreshUnmatchedTrans", "btnRefreshUnmatched"].forEach((id) => {
       const btn = document.getElementById(id);
       if (btn) btn.addEventListener("click", () => refreshUnmatchedWithButton(btn));
+    });
+
+    const periodTabs = document.getElementById("dashProfitPeriodTabs");
+    if (periodTabs) {
+      periodTabs.addEventListener("click", (e) => {
+        const pill = e.target.closest("[data-profit-period]");
+        if (!pill) return;
+        const pKey = pill.getAttribute("data-profit-period") || "today";
+        if (gLastStatsPayload) {
+          renderProfitPeriodView(gLastStatsPayload, pKey);
+        }
+      });
+    }
+
+    document.getElementById("btnBannerRecheckBalances")?.addEventListener("click", async () => {
+      await Promise.all([refreshMotherBalance(), checkTangTimQuick()]);
     });
 
     const pillRow = document.getElementById("unmatchedStatusPills");

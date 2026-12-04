@@ -860,9 +860,203 @@ get_autonhanh_service_status = get_autonanh_service_status
 mark_autonhanh_service_maintenance = mark_autonanh_service_maintenance
 
 
-_MOTHER_BALANCE_ALERT_COOLDOWN = 1800
+_MOTHER_BALANCE_ALERT_COOLDOWN = 1200  # 20 phút
 _last_mother_balance_alert_ts = 0.0
 _mother_balance_alert_lock = threading.Lock()
+_last_tangtim_balance_alert_ts = 0.0
+_tangtim_balance_alert_lock = threading.Lock()
+
+
+def fetch_tangtim_balance_and_alert(force=False, order_id="", batch_code="", reason="", timeout=(3, 4)):
+    """Fetch TangTim wallet balance safely (short timeout) and alert Telegram Admin with 20m cooldown if below threshold."""
+    global _last_tangtim_balance_alert_ts
+    cfg = config_manager.load_config() or {}
+    tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
+    threshold = int(
+        tt_cfg.get("balance_alert_threshold")
+        or cfg.get("min_tangtim_balance")
+        or 50000
+    )
+    api_url = str(tt_cfg.get("api_url") or "https://tangtim.vn/api/v2").strip()
+    api_key = str(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
+    usd_rate = float(tt_cfg.get("usd_rate") or 25500)
+
+    if not api_key:
+        return {
+            "ok": False,
+            "partner": "tangtim",
+            "balance": None,
+            "balance_vnd": None,
+            "threshold": threshold,
+            "low_balance": False,
+            "alert_sent": False,
+            "error": "Chưa cấu hình TangTim API Key",
+        }
+
+    balance_vnd = None
+    balance_usd = None
+    currency = "USD"
+    try:
+        res = pooled_post(
+            api_url,
+            data={"key": api_key, "action": "balance"},
+            requests_mod=requests,
+            timeout=timeout,
+        )
+        data = res.json() if res.status_code == 200 else {}
+        if isinstance(data, dict) and data.get("balance") is not None and not data.get("error"):
+            raw_bal = float(data.get("balance") or 0)
+            currency = str(data.get("currency") or "USD").strip().upper()
+            if currency == "VND":
+                balance_vnd = int(round(raw_bal))
+                balance_usd = round(raw_bal / usd_rate, 4) if usd_rate > 0 else 0.0
+            else:
+                balance_usd = round(raw_bal, 4)
+                balance_vnd = int(round(raw_bal * usd_rate))
+    except Exception as exc:
+        return {
+            "ok": False,
+            "partner": "tangtim",
+            "balance": None,
+            "balance_vnd": None,
+            "threshold": threshold,
+            "low_balance": False,
+            "alert_sent": False,
+            "error": str(exc)[:180],
+        }
+
+    if balance_vnd is None:
+        return {
+            "ok": False,
+            "partner": "tangtim",
+            "balance": None,
+            "balance_vnd": None,
+            "threshold": threshold,
+            "low_balance": False,
+            "alert_sent": False,
+            "error": "Không lấy được số dư TangTim",
+        }
+
+    try:
+        tt_store = cfg.setdefault("tangtim", {})
+        tt_store["last_balance_vnd"] = int(balance_vnd)
+        tt_store["last_balance_usd"] = balance_usd
+        tt_store["last_check_time"] = now_gmt7().strftime("%Y-%m-%d %H:%M:%S")
+        config_manager.save_config(cfg)
+    except Exception:
+        pass
+
+    low_balance = int(balance_vnd) < threshold
+    alert_enabled = cfg.get("low_balance_alert_enabled", True) is not False
+    alert_sent = False
+    if low_balance and (force or alert_enabled):
+        now_mono = time.monotonic()
+        should_send = False
+        with _tangtim_balance_alert_lock:
+            if force or (_last_tangtim_balance_alert_ts == 0.0) or (now_mono - _last_tangtim_balance_alert_ts >= _MOTHER_BALANCE_ALERT_COOLDOWN):
+                _last_tangtim_balance_alert_ts = now_mono
+                should_send = True
+        if should_send:
+            try:
+                from services.telegram_bot import send_low_balance_alert_with_qr
+                partner_topup_all = cfg.get("partner_topup") if isinstance(cfg.get("partner_topup"), dict) else {}
+                tg_res = send_low_balance_alert_with_qr(
+                    partner="tangtim",
+                    balance=int(balance_vnd),
+                    threshold=threshold,
+                    reason=reason or ("Số dư ví TangTim xuống dưới ngưỡng an toàn." if not reason else reason),
+                    force=True,
+                    partner_cfg=partner_topup_all.get("tangtim") if isinstance(partner_topup_all.get("tangtim"), dict) else {},
+                    send_msg_fn=send_telegram_msg,
+                    order_id=order_id,
+                    batch_code=batch_code,
+                )
+                alert_sent = bool(tg_res.get("ok"))
+            except Exception:
+                alert_sent = False
+
+    return {
+        "ok": True,
+        "partner": "tangtim",
+        "balance": int(balance_vnd),
+        "balance_vnd": int(balance_vnd),
+        "balance_usd": balance_usd,
+        "balance_formatted": format_currency_vnd(int(balance_vnd)),
+        "currency": currency,
+        "threshold": threshold,
+        "low_balance": low_balance,
+        "alert_sent": alert_sent,
+    }
+
+
+def post_dispatch_balance_watchdog(
+    partner: str = "autonhanh",
+    response_data=None,
+    order_id: str = "",
+    batch_code: str = "",
+    is_low_balance_error: bool = False,
+    error_text: str = "",
+):
+    """Non-blocking watchdog checked right after dispatching an order to AutoNhanh or TangTim."""
+    pkey = str(partner or "autonhanh").strip().lower()
+    try:
+        cfg = config_manager.load_config() or {}
+    except Exception:
+        cfg = {}
+    if not is_low_balance_error and cfg.get("low_balance_alert_enabled") is False:
+        return {"ok": True, "skipped_disabled": True}
+
+    if pkey == "tangtim":
+        if is_low_balance_error:
+            try:
+                from services.telegram_bot import send_low_balance_alert_with_qr
+                tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
+                threshold = int(tt_cfg.get("balance_alert_threshold") or cfg.get("min_tangtim_balance") or 50000)
+                last_bal = tt_cfg.get("last_balance_vnd")
+                return send_low_balance_alert_with_qr(
+                    partner="tangtim",
+                    balance=int(last_bal) if last_bal is not None else None,
+                    threshold=threshold,
+                    reason=error_text or "TangTim báo không đủ số dư để chạy đơn MXH!",
+                    force=True,
+                    send_msg_fn=send_telegram_msg,
+                    order_id=order_id,
+                    batch_code=batch_code,
+                )
+            except Exception:
+                return {"ok": False}
+        return fetch_tangtim_balance_and_alert(force=False, order_id=order_id, batch_code=batch_code, timeout=(3, 4))
+
+    # AutoNhanh watchdog
+    if isinstance(response_data, dict):
+        for bal_key in ("balance", "walletBalance", "userBalance", "remainingBalance", "wallet_balance"):
+            raw_b = response_data.get(bal_key)
+            if raw_b is not None:
+                try:
+                    bal_int = int(round(float(raw_b)))
+                    an_cfg = cfg.setdefault("autonhanh", {})
+                    an_cfg["last_balance"] = bal_int
+                    an_cfg["last_check_time"] = now_gmt7().strftime("%Y-%m-%d %H:%M:%S")
+                    config_manager.save_config(cfg)
+                    hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+                    threshold = int(hl_cfg.get("balance_alert_threshold") or cfg.get("min_mother_balance") or 2000)
+                    if bal_int < threshold or is_low_balance_error:
+                        from services.telegram_bot import send_low_balance_alert_with_qr
+                        return send_low_balance_alert_with_qr(
+                            partner="autonhanh",
+                            balance=bal_int,
+                            threshold=threshold,
+                            reason=error_text or "Số dư ví AutoNhanh xuống dưới ngưỡng an toàn sau khi đẩy đơn.",
+                            force=bool(is_low_balance_error),
+                            send_msg_fn=send_telegram_msg,
+                            order_id=order_id,
+                            batch_code=batch_code,
+                        )
+                    return {"ok": True, "balance": bal_int, "low_balance": False}
+                except Exception:
+                    break
+
+    return fetch_mother_balance_and_alert(force=bool(is_low_balance_error))
 
 
 def fetch_mother_balance_and_alert(force=False):
@@ -1799,6 +1993,16 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                     finally:
                         db.close()
                     ok, result = True, response_data
+                    try:
+                        post_dispatch_balance_watchdog(
+                            partner="autonhanh",
+                            response_data=response_data,
+                            order_id=order_id,
+                            batch_code=str(order.get("batch_code") or ""),
+                            is_low_balance_error=False,
+                        )
+                    except Exception:
+                        pass
                 else:
                     ok, result = False, _autonanh_http_error(post_url, r)
             except requests.exceptions.ReadTimeout as e:
@@ -2005,7 +2209,19 @@ def autonhanh_process_order(order, force=False):
             finally:
                 db.close()
             return True, batch_id
-        return False, _autonanh_http_error(url, r)
+        err_cs = _autonanh_http_error(url, r)
+        if _is_low_balance_error_text(err_cs):
+            try:
+                post_dispatch_balance_watchdog(
+                    partner="autonhanh",
+                    order_id=oid_cs,
+                    batch_code=str(order.get("batch_code") or ""),
+                    is_low_balance_error=True,
+                    error_text=err_cs,
+                )
+            except Exception:
+                pass
+        return False, err_cs
     except requests.exceptions.ReadTimeout as e:
         if oid_cs:
             db = models.SessionLocal()
@@ -2072,8 +2288,30 @@ def tangtim_process_order(order):
                     db.commit()
             finally:
                 db.close()
+            try:
+                post_dispatch_balance_watchdog(
+                    partner="tangtim",
+                    response_data=res_data,
+                    order_id=str(order.get("order_id") or ""),
+                    batch_code=str(order.get("batch_code") or ""),
+                    is_low_balance_error=False,
+                )
+            except Exception:
+                pass
             return True, tt_order_id
-        return False, res_data.get("error") or "Không thể khởi tạo tiến trình MXH"
+        err_msg = str(res_data.get("error") or "Không thể khởi tạo tiến trình MXH")
+        if _is_low_balance_error_text(err_msg):
+            try:
+                post_dispatch_balance_watchdog(
+                    partner="tangtim",
+                    order_id=str(order.get("order_id") or ""),
+                    batch_code=str(order.get("batch_code") or ""),
+                    is_low_balance_error=True,
+                    error_text=err_msg,
+                )
+            except Exception:
+                pass
+        return False, err_msg
     except Exception as e:
         return False, str(e)
 

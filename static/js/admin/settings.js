@@ -55,6 +55,7 @@
     setVal("ghRepo", gh.repo || "");
     setVal("ghToken", gh.token || "");
 
+    const tt = cfg.tangtim || {};
     if (an.last_balance !== null && an.last_balance !== undefined) {
       const balText = `${Number(an.last_balance).toLocaleString("vi-VN")} Xu`;
       ["balAutoNhanh", "settingsMotherBalance"].forEach((id) => {
@@ -62,9 +63,24 @@
         if (el) el.textContent = balText;
       });
     }
+    if (tt.last_balance_vnd !== null && tt.last_balance_vnd !== undefined) {
+      const ttText = C.formatVND(tt.last_balance_vnd);
+      ["balTangTim", "settingsTangTimBalance"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = ttText;
+      });
+    }
     const threshEl = document.getElementById("dashMotherMinBalance") || document.getElementById("settingsMotherMinBalance");
     if (threshEl) {
       threshEl.value = cfg.hotlike_services?.balance_alert_threshold ?? cfg.min_mother_balance ?? 2000;
+    }
+    const ttThreshEl = document.getElementById("dashTangTimMinBalance");
+    if (ttThreshEl) {
+      ttThreshEl.value = tt.balance_alert_threshold ?? cfg.min_tangtim_balance ?? 50000;
+    }
+    const alertToggleEl = document.getElementById("toggleLowBalanceAlerts");
+    if (alertToggleEl) {
+      alertToggleEl.checked = cfg.low_balance_alert_enabled !== false;
     }
   }
 
@@ -727,33 +743,59 @@
     }
   }
 
-  async function refreshMotherBalance() {
-    const btn = document.getElementById("btnRefreshMotherBalance");
+  async function refreshMotherBalance(partner = "autonhanh") {
+    const isTt = partner === "tangtim";
+    const btn = document.getElementById(isTt ? "btnRefreshTangTimBalance" : "btnRefreshMotherBalance");
     const origHtml = btn ? btn.innerHTML : "";
     if (btn) {
       btn.disabled = true;
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
     }
     const threshEl = document.getElementById("dashMotherMinBalance") || document.getElementById("settingsMotherMinBalance");
+    const ttThreshEl = document.getElementById("dashTangTimMinBalance");
+    const alertToggleEl = document.getElementById("toggleLowBalanceAlerts");
     const threshold = threshEl ? Number(threshEl.value) : undefined;
+    const ttThreshold = ttThreshEl ? Number(ttThreshEl.value) : undefined;
+    const payload = {
+      partner: isTt ? "tangtim" : "autonhanh",
+      low_balance_alert_enabled: alertToggleEl ? Boolean(alertToggleEl.checked) : true,
+    };
+    if (Number.isFinite(threshold)) payload.min_mother_balance = threshold;
+    if (Number.isFinite(ttThreshold)) payload.min_tangtim_balance = ttThreshold;
     try {
       const data = await C.adminFetch("/api/admin/mother-balance/refresh", {
         method: "POST",
-        body: JSON.stringify(Number.isFinite(threshold) ? { min_mother_balance: threshold } : {}),
+        body: JSON.stringify(payload),
       });
-      if (data.balance !== null && data.balance !== undefined) {
-        const balText = `${Number(data.balance).toLocaleString("vi-VN")} Xu`;
-        ["balAutoNhanh", "settingsMotherBalance"].forEach((id) => {
-          const el = document.getElementById(id);
-          if (el) el.textContent = balText;
-        });
+      if (isTt) {
+        if (data.balance !== null && data.balance !== undefined) {
+          const ttText = C.formatVND(data.balance);
+          ["balTangTim", "settingsTangTimBalance"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = ttText;
+          });
+        }
+        C.showToast(
+          data.low_balance
+            ? `Cảnh báo: Số dư TangTim (${C.formatVND(data.balance || 0)}) dưới ngưỡng!`
+            : `Số dư TangTim: ${C.formatVND(data.balance || 0)}`,
+          data.low_balance ? "warning" : "success"
+        );
+      } else {
+        if (data.balance !== null && data.balance !== undefined) {
+          const balText = `${Number(data.balance).toLocaleString("vi-VN")} Xu`;
+          ["balAutoNhanh", "settingsMotherBalance"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = balText;
+          });
+        }
+        C.showToast(
+          data.low_balance
+            ? `Cảnh báo: Số dư AutoNhanh (${Number(data.balance).toLocaleString("vi-VN")} Xu) dưới ngưỡng!`
+            : `Số dư AutoNhanh: ${Number(data.balance || 0).toLocaleString("vi-VN")} Xu`,
+          data.low_balance ? "warning" : "success"
+        );
       }
-      C.showToast(
-        data.low_balance
-          ? `Cảnh báo: Số dư Web Mẹ (${Number(data.balance).toLocaleString("vi-VN")} Xu) dưới ngưỡng!`
-          : `Số dư Web Mẹ: ${Number(data.balance || 0).toLocaleString("vi-VN")} Xu`,
-        data.low_balance ? "warning" : "success"
-      );
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi kiểm tra số dư Web Mẹ.", "error");
     } finally {
@@ -1315,7 +1357,8 @@
       saveMarginGuard();
     });
     document.getElementById("btnRunMarginGuard")?.addEventListener("click", runMarginGuard);
-    document.getElementById("btnRefreshMotherBalance")?.addEventListener("click", refreshMotherBalance);
+    document.getElementById("btnRefreshMotherBalance")?.addEventListener("click", () => refreshMotherBalance("autonhanh"));
+    document.getElementById("btnRefreshTangTimBalance")?.addEventListener("click", () => refreshMotherBalance("tangtim"));
 
     document.getElementById("telegramConfigForm")?.addEventListener("submit", (e) => {
       e.preventDefault();

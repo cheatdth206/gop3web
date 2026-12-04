@@ -1,0 +1,252 @@
+{% extends "admin/base.html" %}
+{% set active_page = "customers" %}
+
+{% block title %}Khách Hàng VIP (CRM){% endblock %}
+{% block page_title %}Hồ Sơ Khách Hàng Thân Thiết (CRM){% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-customers" data-screen-label="admin-customers">
+  <!-- 4 CRM KPI Cards -->
+  <div class="stats-cards-grid">
+    <div class="stat-card">
+      <div class="stat-icon icon-orders"><i class="fa-solid fa-users-viewfinder"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tổng Khách Định Danh</span>
+        <strong class="stat-value text-cyan" id="crmStatTotalCustomers">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-revenue"><i class="fa-solid fa-crown"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Khách Hàng VIP &amp; Đặc Cách</span>
+        <strong class="stat-value text-gold" id="crmStatVipCount">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-today"><i class="fa-solid fa-repeat"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tỷ Lệ Mua Lặp Lại (2+ đơn)</span>
+        <strong class="stat-value text-emerald" id="crmStatRepeatRate">0%</strong>
+        <small class="voucher-issued-sub" id="crmStatRepeatCount">0 khách mua từ 2 đơn</small>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-pending"><i class="fa-solid fa-sack-dollar"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tổng Thực Nạp Nhóm Khách Quen</span>
+        <strong class="stat-value text-green" id="crmStatRepeatCash">0đ</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- CRM Table Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-address-book text-cyan"></i> Danh Bạ Khách Hàng Theo Số Zalo</h3>
+        <p class="card-subtitle">Tra cứu lịch sử 360°, đặc cách nâng hạng VIP tức thì và gửi Voucher tri ân thẳng qua Zalo trong 1 cú nhấp.</p>
+      </div>
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-action" id="btnExportCrmCsv" data-export-table="#crmCustomersTable" data-export-filename="khach_hang_crm.csv">
+          <i class="fa-solid fa-file-csv text-emerald"></i> Xuất CSV
+        </button>
+        <button type="button" class="btn-admin-action" id="btnReloadCrm">
+          <i class="fa-solid fa-rotate"></i> Tải lại
+        </button>
+      </div>
+    </div>
+
+    <div class="orders-filter-bar">
+      <div class="filter-group filter-search">
+        <label for="crmSearchInput" class="sr-only">Tìm khách hàng</label>
+        <input type="text" id="crmSearchInput" class="admin-input" placeholder="Tìm SĐT Zalo, biệt danh, UID Liên Quân, @locket, ghi chú... (/)">
+      </div>
+
+      <div class="filter-group">
+        <label for="crmSortSelect" class="sr-only">Sắp xếp theo</label>
+        <select id="crmSortSelect" class="admin-select" aria-label="Sắp xếp khách hàng">
+          <option value="cash_desc">Thực nạp cao nhất</option>
+          <option value="recent_desc">Mới mua gần nhất</option>
+          <option value="orders_desc">Số đơn nhiều nhất</option>
+        </select>
+      </div>
+
+      <div class="status-pills-row" id="crmSegmentPills" role="tablist" aria-label="Lọc phân khúc khách hàng">
+        <button type="button" class="status-pill active" data-crm-segment="all">Tất cả</button>
+        <button type="button" class="status-pill" data-crm-segment="loyal">Khách Ruột (&ge; 3 đơn)</button>
+        <button type="button" class="status-pill" data-crm-segment="vip">Đang có VIP</button>
+        <button type="button" class="status-pill" data-crm-segment="override">Đặc cách VIP</button>
+        <button type="button" class="status-pill" data-crm-segment="failed">Có đơn lỗi cần chăm sóc</button>
+      </div>
+    </div>
+
+    <div class="orders-live-summary">
+      <div class="orders-live-metrics">
+        <span>Đang hiển thị: <strong id="crmFilteredCount">0</strong> khách hàng</span>
+        <span class="orders-live-divider">|</span>
+        <span>Tổng thực nạp nhóm lọc: <strong class="text-gold" id="crmFilteredCashSum">0đ</strong></span>
+      </div>
+      <button type="button" class="btn-sm btn-secondary" id="btnClearCrmFilter" style="display: none;">
+        <i class="fa-solid fa-xmark"></i> Xóa bộ lọc
+      </button>
+    </div>
+
+    <div class="admin-table-responsive table-responsive">
+      <table class="admin-table" id="crmCustomersTable">
+        <thead>
+          <tr>
+            <th class="col-nowrap" data-label="Khách hàng / Zalo">Khách Hàng / Zalo</th>
+            <th class="col-nowrap" data-label="Hạng VIP">Hạng VIP</th>
+            <th class="col-nowrap" data-label="Thực nạp & Voucher">Thực Nạp / Voucher</th>
+            <th class="col-nowrap" data-label="Đơn hàng">Đơn Hàng</th>
+            <th data-label="Tài khoản mục tiêu">Tài Khoản Mục Tiêu</th>
+            <th class="col-nowrap" data-label="Mua gần nhất">Mua Gần Nhất</th>
+            <th class="col-nowrap" data-label="Thao tác">Thao Tác</th>
+          </tr>
+        </thead>
+        <tbody id="crmCustomersTableBody">
+          <tr>
+            <td colspan="7" class="text-center text-muted" data-label="Trạng thái">Đang tải danh sách khách hàng...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal 1: Hồ sơ 360° -->
+  <div class="modal-backdrop" id="modalCustomerDetail" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalCustomerDetailTitle">
+    <div class="modal-card crm-modal-wide">
+      <div class="modal-header">
+        <h3 id="modalCustomerDetailTitle">
+          <i class="fa-solid fa-address-card text-cyan"></i> Hồ Sơ Khách Hàng 360°
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal="modalCustomerDetail" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body" id="crmDetailBody">
+        <div class="text-center text-muted" style="padding: 20px;">Đang tải hồ sơ 360°...</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-admin-secondary" data-close-modal="modalCustomerDetail">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Đặc cách VIP -->
+  <div class="modal-backdrop" id="modalCustomerVipOverride" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalCustomerVipTitle">
+    <div class="modal-card voucher-topup-modal-card">
+      <div class="modal-header">
+        <h3 id="modalCustomerVipTitle">
+          <i class="fa-solid fa-crown text-gold"></i> Đặc Cách Hạng VIP &amp; Ghi Chú
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal="modalCustomerVipOverride" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="crmVipOverrideForm" class="admin-form" novalidate>
+        <input type="hidden" id="crmVipPhoneInput" value="">
+        <div class="modal-body">
+          <div class="topup-voucher-summary">
+            <div class="topup-summary-row">
+              <span class="topup-summary-label">Số Zalo Khách Hàng</span>
+              <code class="voucher-code-pill" id="crmVipPhoneDisplay">—</code>
+            </div>
+            <div class="topup-summary-row">
+              <span class="topup-summary-label">Thực nạp tích lũy</span>
+              <strong class="font-mono text-gold" id="crmVipCashDisplay">0đ</strong>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 14px;">
+            <label for="crmVipAliasInput">Biệt danh gợi nhớ (tùy chọn)</label>
+            <input type="text" id="crmVipAliasInput" class="admin-input" maxlength="128" placeholder="VD: Anh Hùng khách sỉ, Em Ly Locket...">
+          </div>
+
+          <div class="form-group">
+            <label for="crmVipModeSelect">Chế độ hạng VIP</label>
+            <select id="crmVipModeSelect" class="admin-select">
+              <option value="auto">Tự động theo chi tiêu tích lũy</option>
+              <option value="custom">Đặc cách % chiết khấu riêng (0% - 50%)</option>
+            </select>
+          </div>
+
+          <div id="crmVipCustomFields" class="form-row" hidden>
+            <div class="form-col">
+              <label for="crmVipTierNameInput">Tên hạng đặc cách</label>
+              <input type="text" id="crmVipTierNameInput" class="admin-input" maxlength="64" placeholder="VD: VIP Kim Cương / Khách Sỉ">
+            </div>
+            <div class="form-col">
+              <label for="crmVipDiscountPctInput">% Giảm giá (0-50%)</label>
+              <input type="number" id="crmVipDiscountPctInput" class="admin-input font-mono" min="0" max="50" step="1" placeholder="10">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="crmVipAdminNoteInput">Ghi chú nội bộ Admin</label>
+            <textarea id="crmVipAdminNoteInput" class="admin-input" rows="3" maxlength="1000" placeholder="Ghi chú riêng cho Admin (không bao giờ hiển thị cho khách)..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-admin-secondary" data-close-modal="modalCustomerVipOverride">Hủy</button>
+          <button type="submit" id="btnSaveCrmVipOverride" class="btn-admin-primary">
+            <i class="fa-solid fa-crown"></i> Lưu Đặc Cách VIP
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 3: Tặng Voucher & Gửi Zalo -->
+  <div class="modal-backdrop" id="modalCustomerGiftVoucher" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalCustomerGiftTitle">
+    <div class="modal-card voucher-topup-modal-card">
+      <div class="modal-header">
+        <h3 id="modalCustomerGiftTitle">
+          <i class="fa-solid fa-gift text-emerald"></i> Tặng Voucher Tri Ân &amp; Gửi Zalo
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal="modalCustomerGiftVoucher" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="crmGiftVoucherForm" class="admin-form" novalidate>
+        <input type="hidden" id="crmGiftPhoneInput" value="">
+        <div class="modal-body">
+          <div class="topup-voucher-summary">
+            <div class="topup-summary-row">
+              <span class="topup-summary-label">Gửi tặng SĐT Zalo</span>
+              <code class="voucher-code-pill" id="crmGiftPhoneDisplay">—</code>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 14px;">
+            <label for="crmGiftAmountInput">Mệnh giá Voucher tặng (VNĐ) <span class="text-danger">*</span></label>
+            <input type="number" id="crmGiftAmountInput" class="admin-input font-mono" min="1000" step="1000" value="20000" required>
+            <div class="voucher-preset-strip">
+              <button type="button" class="btn-voucher-chip btn-crm-gift-preset" data-amount="10000">10.000đ</button>
+              <button type="button" class="btn-voucher-chip btn-crm-gift-preset is-selected" data-amount="20000">20.000đ</button>
+              <button type="button" class="btn-voucher-chip btn-crm-gift-preset" data-amount="50000">50.000đ</button>
+              <button type="button" class="btn-voucher-chip btn-crm-gift-preset" data-amount="100000">100.000đ</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="crmGiftNoteInput">Ghi chú lý do tặng</label>
+            <input type="text" id="crmGiftNoteInput" class="admin-input" maxlength="200" value="Quà tri ân khách hàng thân thiết DTH Portal">
+          </div>
+
+          <div class="crm-zalo-preview-box">
+            <small class="text-muted"><i class="fa-solid fa-wand-magic-sparkles text-cyan"></i> Sau khi tạo mã, hệ thống sẽ tự động <strong>sao chép lời chúc kèm mã Voucher</strong> vào Clipboard và mở thẳng <strong>Zalo</strong> của khách để bạn bấm <code>Ctrl+V</code> gửi ngay!</small>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-admin-secondary" data-close-modal="modalCustomerGiftVoucher">Hủy</button>
+          <button type="submit" id="btnSubmitCrmGiftVoucher" class="btn-admin-primary">
+            <i class="fa-solid fa-paper-plane"></i> Tạo Mã, Copy &amp; Mở Zalo
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/customers.js', v=asset_ver) }}"></script>
+{% endblock %}

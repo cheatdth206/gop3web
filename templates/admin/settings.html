@@ -86,23 +86,40 @@
     <div class="card-header flex-between">
       <div>
         <h3><i class="fa-solid fa-wallet text-gold"></i> Ngưỡng Cảnh Báo Số Dư Web Mẹ &amp; QR Nạp Telegram</h3>
-        <p class="card-subtitle">Tự động gửi ảnh QR nạp tiền về Telegram Admin khi số dư xuống dưới ngưỡng hoặc thiếu Xu.</p>
+        <p class="card-subtitle">Tự động gửi ảnh QR nạp tiền về Telegram Admin cho cả AutoNhanh &amp; TangTim khi số dư xuống dưới ngưỡng hoặc phát sinh lỗi thiếu vốn.</p>
       </div>
-      <span class="admin-badge badge-blue">
-        <i class="fa-solid fa-coins text-gold"></i> Web Mẹ: <strong id="settingsMotherBalance">Chưa kiểm tra</strong>
-      </span>
+      <div class="inline-action-row">
+        <span class="admin-badge badge-blue">
+          <i class="fa-solid fa-coins text-gold"></i> AutoNhanh: <strong id="settingsMotherBalance">Chưa kiểm tra</strong>
+        </span>
+        <span class="admin-badge badge-blue">
+          <i class="fa-solid fa-rocket text-cyan"></i> TangTim: <strong id="settingsTangTimBalance">Chưa kiểm tra</strong>
+        </span>
+      </div>
     </div>
 
     <div class="admin-form">
       <div class="form-row">
         <div class="form-col">
-          <label for="dashMotherMinBalance">Ngưỡng cảnh báo số dư (Xu):</label>
-          <input type="number" id="dashMotherMinBalance" class="admin-input" min="0" step="100" value="2000">
+          <label for="dashMotherMinBalance">Ngưỡng cảnh báo AutoNhanh (Xu/VNĐ):</label>
+          <input type="number" id="dashMotherMinBalance" class="admin-input font-mono" min="0" step="100" value="2000">
+        </div>
+        <div class="form-col">
+          <label for="dashTangTimMinBalance">Ngưỡng cảnh báo TangTim MXH (VNĐ):</label>
+          <input type="number" id="dashTangTimMinBalance" class="admin-input font-mono" min="0" step="5000" value="50000">
         </div>
         <div class="form-col form-col-end">
-          <button type="button" class="btn-admin-action" id="btnRefreshMotherBalance">
-            <i class="fa-solid fa-arrows-rotate"></i> Lưu Ngưỡng &amp; Kiểm Tra Số Dư
-          </button>
+          <label class="checkbox-inline" style="margin-bottom: 8px;">
+            <input type="checkbox" id="toggleLowBalanceAlerts" checked> Bật cảnh báo cạn vốn Telegram tự động
+          </label>
+          <div class="inline-action-row">
+            <button type="button" class="btn-admin-action" id="btnRefreshMotherBalance">
+              <i class="fa-solid fa-arrows-rotate"></i> Lưu Ngưỡng &amp; Kiểm Tra AutoNhanh
+            </button>
+            <button type="button" class="btn-admin-action" id="btnRefreshTangTimBalance">
+              <i class="fa-solid fa-bolt text-cyan"></i> Kiểm Tra TangTim
+            </button>
+          </div>
         </div>
       </div>
 

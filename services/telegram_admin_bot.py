@@ -607,10 +607,86 @@ def build_low_balance_keyboard(partner: str = "autonhanh", order_id: str = "") -
             {"text": "📋 Chi Tiết Đơn", "callback_data": _safe_cb("o:v:", oid)},
         ])
     rows.append([
-        {"text": "🔄 Kiểm Tra Lại Số Dư", "callback_data": _safe_cb("d:bal:", pkey)},
+        {"text": "🚀 Đẩy lại toàn bộ đơn đang chờ vốn", "callback_data": _safe_cb("d:rall:", pkey)},
+    ])
+    rows.append([
+        {"text": "🔄 Kiểm tra lại số dư ngay", "callback_data": _safe_cb("d:bal:", pkey)},
         {"text": "🏠 Menu Admin", "callback_data": "m:home"},
     ])
     return {"inline_keyboard": rows}
+
+
+def _action_retry_pending_partner_orders(partner: str = "autonhanh") -> tuple[bool, str, dict]:
+    """Quét và đẩy bù hàng loạt các đơn đã thanh toán / lỗi thiếu vốn của đối tác tương ứng."""
+    import models
+    from services.partners import autonhanh_process_order, autonhanh_submit_hotlike_order, tangtim_process_order
+
+    pkey = str(partner or "autonhanh").strip().lower()
+    target_services = ("mxh",) if pkey == "tangtim" else ("chungsuc", "hotlike")
+    partner_title = "TangTim MXH" if pkey == "tangtim" else "AutoNhanh"
+
+    db = models.SessionLocal()
+    candidates = []
+    try:
+        rows = (
+            db.query(models.Order)
+            .filter(
+                models.Order.service_type.in_(list(target_services)),
+                models.Order.status.in_(["PAID", "FAILED", "MANUAL_REVIEW"]),
+            )
+            .order_by(models.Order.created_at.asc())
+            .limit(30)
+            .all()
+        )
+        for o in rows:
+            if o.partner_order_id:
+                continue
+            if models.is_gift_order(db, o) and str(o.partner_status or "").upper() == "GIFT_READY":
+                continue
+            candidates.append(o.to_dict())
+    finally:
+        db.close()
+
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "🔄 Kiểm tra lại số dư", "callback_data": _safe_cb("d:bal:", pkey[:12])},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ]
+        ]
+    }
+
+    if not candidates:
+        return True, f"ℹ️ Hiện không có đơn <b>{_esc(partner_title)}</b> nào đang chờ vốn để đẩy lại.", kb
+
+    succeeded = []
+    failed = []
+    for od in candidates:
+        oid = str(od.get("order_id") or "")
+        stype = str(od.get("service_type") or "").lower()
+        try:
+            if stype == "hotlike":
+                ok_p, res_p = autonhanh_submit_hotlike_order(od)
+            elif stype == "chungsuc":
+                ok_p, res_p = autonhanh_process_order(od, force=True)
+            else:
+                ok_p, res_p = tangtim_process_order(od)
+            if ok_p:
+                succeeded.append(oid)
+            else:
+                failed.append((oid, str(res_p)[:80]))
+        except Exception as exc:
+            failed.append((oid, str(exc)[:80]))
+
+    lines = [
+        f"🚀 <b>KẾT QUẢ ĐẨY BÙ ĐƠN CHỜ VỐN ({_esc(partner_title)})</b>",
+        f"• Tổng đơn quét: <b>{len(candidates)}</b>",
+        f"• Thành công: <b>{len(succeeded)}</b>" + (f" ({', '.join(succeeded[:8])})" if succeeded else ""),
+        f"• Còn lỗi: <b>{len(failed)}</b>",
+    ]
+    for fid, ferr in failed[:5]:
+        lines.append(f"  ❌ <code>{_esc(fid)}</code>: {_esc(ferr)}")
+    return len(succeeded) > 0, "\n".join(lines), kb
 
 
 # ==============================================================================
@@ -2971,8 +3047,17 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
         partner = cb_data.split(":", 2)[2] or "all"
         tg_answer_callback(cb_id, "💰 Đang kiểm tra số dư ví...")
         text, kb = _action_check_balances(chat_id, partner)
-        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        edit_res = tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        if not (isinstance(edit_res, dict) and edit_res.get("ok")):
+            tg_send_message(chat_id, text, reply_markup=kb)
         return {"ok": True}
+
+    if cb_data.startswith("d:rall:"):
+        partner = cb_data.split(":", 2)[2] or "autonhanh"
+        tg_answer_callback(cb_id, "🚀 Đang quét & đẩy lại các đơn chờ vốn...")
+        ok, text, kb = _action_retry_pending_partner_orders(partner)
+        tg_send_message(chat_id, text, reply_markup=kb)
+        return {"ok": ok}
 
     if cb_data == "d:unm":
         tg_answer_callback(cb_id)

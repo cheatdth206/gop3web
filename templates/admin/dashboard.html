@@ -6,6 +6,22 @@
 
 {% block content %}
 <section class="admin-panel active" id="panel-dashboard" data-screen-label="admin-dashboard">
+  <!-- Low-Balance Watchdog Alert Banner (AutoNhanh & TangTim) -->
+  <div class="low-balance-watchdog-banner" id="dashLowBalanceBanner" hidden role="alert">
+    <div class="watchdog-banner-left">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <div id="dashLowBalanceBannerText">Cảnh báo số dư ví đối tác đang xuống dưới ngưỡng an toàn!</div>
+    </div>
+    <div class="watchdog-banner-actions">
+      <button type="button" class="btn-sm btn-push" id="btnBannerRecheckBalances">
+        <i class="fa-solid fa-arrows-rotate"></i> Kiểm tra lại
+      </button>
+      <a href="/admin/settings#sec-balance" class="btn-sm btn-secondary">
+        <i class="fa-solid fa-qrcode"></i> Nạp / Cấu hình QR
+      </a>
+    </div>
+  </div>
+
   <!-- Quick Operations Toolbar -->
   <div class="quick-ops-strip">
     <div class="quick-ops-group">
@@ -27,6 +43,9 @@
         <i class="fa-regular fa-clock text-cyan"></i>
         <span id="dashLastUpdatedText">Đang đồng bộ...</span>
       </span>
+      <a href="/admin/customers" class="workspace-jump-pill">
+        <i class="fa-solid fa-users-viewfinder text-cyan"></i> Khách Hàng VIP (CRM)
+      </a>
       <a href="/admin/gifts" class="workspace-jump-pill">
         <i class="fa-solid fa-gift text-pink"></i> Đơn Quà Tặng
       </a>
@@ -39,155 +58,204 @@
     </div>
   </div>
 
-  <!-- 4 Core KPI Cards -->
-  <div class="stats-cards-grid">
-    <div class="stat-card">
-      <div class="stat-icon icon-today"><i class="fa-solid fa-sack-dollar"></i></div>
+  <!-- Financial Period Switcher (0 extra API calls) -->
+  <div class="dash-period-bar">
+    <div class="dash-period-label">
+      <i class="fa-solid fa-scale-balanced text-emerald"></i>
+      <span>Báo Cáo Dòng Tiền &amp; Lợi Nhuận Ròng Thực Tế</span>
+    </div>
+    <div class="status-pills-row" id="dashProfitPeriodTabs" role="tablist" aria-label="Chọn khung thời gian báo cáo tài chính">
+      <button type="button" class="status-pill active" data-profit-period="today" role="tab" aria-selected="true">Hôm nay</button>
+      <button type="button" class="status-pill" data-profit-period="month" role="tab" aria-selected="false">Tháng này</button>
+      <button type="button" class="status-pill" data-profit-period="all_time" role="tab" aria-selected="false">Toàn thời gian</button>
+    </div>
+  </div>
+
+  <!-- 3 Golden Financial Cards (Cash VietQR vs Voucher vs Real Net Profit) -->
+  <div class="profit-golden-grid">
+    <div class="stat-card stat-card-golden-cash">
+      <div class="stat-icon icon-today"><i class="fa-solid fa-money-bill-transfer"></i></div>
       <div class="stat-data">
         <div class="stat-label-row">
-          <span class="stat-label">Doanh Thu Hôm Nay</span>
+          <span class="stat-label">💵 Thực Thu Ngân Hàng (VietQR)</span>
           <span class="kpi-badge-inline" id="statAvgOrderBadge" title="Giá trị đơn trung bình toàn hệ thống">TB: 0đ/đơn</span>
         </div>
-        <strong class="stat-value text-green" id="statTodayRev">0đ</strong>
+        <strong class="stat-value text-emerald" id="statCashRev">0đ</strong>
+        <span class="sr-only" id="statTodayRev">0đ</span>
         <div class="stat-meta-row">
+          <span>Tổng gộp (có Voucher): <strong id="statGrossRev">0đ</strong></span>
           <span>Tháng: <strong id="statMonthRev">0đ</strong></span>
           <span id="statTotalRev">Tổng: 0đ</span>
         </div>
       </div>
     </div>
 
-    <div class="stat-card">
-      <div class="stat-icon icon-revenue"><i class="fa-solid fa-chart-line"></i></div>
+    <div class="stat-card stat-card-golden-voucher">
+      <div class="stat-icon icon-orders"><i class="fa-solid fa-ticket"></i></div>
       <div class="stat-data">
         <div class="stat-label-row">
-          <span class="stat-label">Lãi Ròng Thực Tế</span>
-          <span class="kpi-badge-inline" id="statTodayMarginPct" title="Tỷ suất lợi nhuận ròng hôm nay">Biên lãi: 0%</span>
+          <span class="stat-label">🎫 Tiêu Qua Voucher Hoàn Tiền</span>
+          <span class="kpi-badge-inline" id="statVoucherOrdersBadge">0 đơn áp mã</span>
+        </div>
+        <strong class="stat-value text-cyan" id="statVoucherRev">0đ</strong>
+        <div class="stat-meta-row">
+          <span>Tổng đơn hệ thống: <strong id="statTotalOrders">0</strong></span>
+          <span class="text-warning">Chờ TT: <strong id="statPendingOrders">0</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stat-card stat-card-golden-profit">
+      <div class="stat-icon icon-revenue"><i class="fa-solid fa-gem"></i></div>
+      <div class="stat-data">
+        <div class="stat-label-row">
+          <span class="stat-label">💎 Lợi Nhuận Ròng Thực Bỏ Túi</span>
+          <span class="kpi-badge-inline" id="statTodayMarginPct" title="Tỷ suất lợi nhuận ròng trên tổng giá trị giao dịch">Biên lãi: 0%</span>
         </div>
         <strong class="stat-value text-green" id="statTodayProfit">0đ</strong>
         <div class="stat-meta-row">
+          <span>Vốn đối tác: <strong id="statTodayCost">0đ</strong></span>
           <span id="statMonthProfit">Tháng này: 0đ</span>
-          <span>Vốn ngày: <strong id="statTodayCost">0đ</strong></span>
+          <span class="sr-only" id="statMonthCost">0đ</span>
+          <span class="sr-only" id="statMonthMarginPct">Lãi tháng: 0%</span>
         </div>
       </div>
     </div>
+  </div>
 
-    <div class="stat-card">
-      <div class="stat-icon icon-orders"><i class="fa-solid fa-receipt"></i></div>
-      <div class="stat-data">
-        <div class="stat-label-row">
-          <span class="stat-label">Tổng Đơn Hàng</span>
-          <span class="kpi-badge-inline" id="statMonthMarginPct" title="Tỷ suất lợi nhuận ròng trong tháng">Lãi tháng: 0%</span>
+  <!-- Partner Wallet Watchdog Strip -->
+  <div class="admin-card section-gap-top partner-watchdog-card">
+    <div class="partner-watchdog-grid">
+      <div class="partner-wallet-box" id="walletBoxAutoNhanh">
+        <div class="partner-wallet-head">
+          <span><i class="fa-solid fa-bolt text-gold"></i> <strong>Ví AutoNhanh (Xu)</strong></span>
+          <span class="partner-wallet-status-pill" id="anWalletStatusPill">Chưa kiểm tra</span>
         </div>
-        <strong class="stat-value text-cyan" id="statTotalOrders">0</strong>
-        <div class="stat-meta-row">
-          <span class="text-warning">Chờ TT: <strong id="statPendingOrders">0</strong></span>
-          <span>Vốn tháng: <strong id="statMonthCost">0đ</strong></span>
-        </div>
-      </div>
-    </div>
-
-    <div class="stat-card stat-card-balances">
-      <div class="stat-icon icon-pending"><i class="fa-solid fa-wallet"></i></div>
-      <div class="stat-data">
-        <span class="stat-label">Số Dư Ví Đối Tác</span>
-        <div class="partner-mini-rows">
-          <div class="partner-mini-item">
-            <span>AutoNhanh:</span>
-            <strong class="text-gold" id="balAutoNhanh">-</strong>
-          </div>
-          <div class="partner-mini-item">
-            <span>TangTim:</span>
-            <span class="partner-bal-wrap">
-              <strong class="text-cyan" id="balTangTim">-</strong>
-              <button type="button" class="partner-bal-btn" id="btnQuickCheckTangTim" title="Kiểm tra số dư TangTim ngay">
-                <i class="fa-solid fa-bolt text-cyan"></i> Check
-              </button>
-            </span>
-          </div>
-        </div>
+        <div class="partner-wallet-bal text-gold font-mono" id="balAutoNhanh">-</div>
         <div class="mother-balance-controls">
-          <label for="dashMotherMinBalance" class="sr-only">Ngưỡng cảnh báo số dư Web Mẹ</label>
-          <input type="number" id="dashMotherMinBalance" class="admin-input admin-input-sm" min="0" step="100" value="2000" title="Ngưỡng Xu báo Telegram">
+          <label for="dashMotherMinBalance" class="sr-only">Ngưỡng cảnh báo AutoNhanh</label>
+          <input type="number" id="dashMotherMinBalance" class="admin-input admin-input-sm" min="0" step="100" value="2000" title="Ngưỡng cảnh báo AutoNhanh (Xu)">
           <button type="button" class="btn-admin-action btn-sm" id="btnRefreshMotherBalance">
             <i class="fa-solid fa-arrows-rotate"></i> Kiểm tra
           </button>
         </div>
         <small class="text-dim" id="balAutoNhanhNote">Cảnh báo Telegram khi dưới ngưỡng</small>
       </div>
+
+      <div class="partner-wallet-box" id="walletBoxTangTim">
+        <div class="partner-wallet-head">
+          <span><i class="fa-solid fa-rocket text-cyan"></i> <strong>Ví TangTim MXH (VNĐ)</strong></span>
+          <span class="partner-wallet-status-pill" id="ttWalletStatusPill">Chưa kiểm tra</span>
+        </div>
+        <div class="partner-wallet-bal text-cyan font-mono" id="balTangTim">-</div>
+        <div class="mother-balance-controls">
+          <label for="dashTangTimMinBalance" class="sr-only">Ngưỡng cảnh báo TangTim</label>
+          <input type="number" id="dashTangTimMinBalance" class="admin-input admin-input-sm" min="0" step="5000" value="50000" title="Ngưỡng cảnh báo TangTim (VNĐ)">
+          <button type="button" class="btn-admin-action btn-sm" id="btnQuickCheckTangTim" title="Lưu ngưỡng & kiểm tra số dư TangTim ngay">
+            <i class="fa-solid fa-bolt text-cyan"></i> Kiểm tra
+          </button>
+        </div>
+        <small class="text-dim" id="balTangTimNote">Cảnh báo Telegram khi dưới ngưỡng</small>
+      </div>
     </div>
   </div>
 
-  <!-- 5 Service Revenue Breakdown Cards -->
+  <!-- 5 Service Profitability Matrix -->
   <div class="admin-card section-gap-top">
     <div class="card-header flex-between">
       <div>
-        <h3><i class="fa-solid fa-chart-bar text-cyan"></i> Doanh Thu &amp; Tỷ Trọng Theo Mảng Dịch Vụ</h3>
-        <p class="card-subtitle">Tỷ trọng doanh thu tính tự động theo thời gian thực. Bấm vào từng mảng để mở nhanh không gian xử lý đơn.</p>
+        <h3><i class="fa-solid fa-chart-bar text-cyan"></i> Ma Trận Tỷ Suất Sinh Lời Theo Mảng Dịch Vụ</h3>
+        <p class="card-subtitle">Phân tích Thực thu VietQR, Giá vốn Web Mẹ, Lãi ròng thực và % Tỷ suất sinh lời theo từng dịch vụ (tự đồng bộ theo khung thời gian phía trên).</p>
       </div>
       <small class="text-muted"><i class="fa-solid fa-arrow-pointer"></i> Chọn mảng để điều hướng</small>
     </div>
-    <div class="services-breakdown-grid">
-      <a href="/admin/chungsuc" class="breakdown-box" title="Xem đơn hàng & cấu hình Chung Sức">
+    <div class="services-breakdown-grid" id="serviceProfitMatrix">
+      <a href="/admin/chungsuc" class="breakdown-box" data-profit-service="chungsuc" title="Xem đơn hàng & cấu hình Chung Sức">
         <div class="breakdown-header">
           <span><i class="fa-solid fa-gamepad text-gold"></i> Chung Sức LQ</span>
           <span class="badge" id="bdCsOrders">0 đơn</span>
         </div>
-        <div class="breakdown-amount text-gold" id="bdCsRev">0đ</div>
+        <div class="bd-top-profit-badge" id="bdCsTopBadge" hidden>🔥 Lãi dày nhất</div>
+        <div class="breakdown-amount text-emerald" id="bdCsProfit">+0đ</div>
+        <div class="bd-fin-rows">
+          <span>Thực thu: <strong class="text-gold" id="bdCsRev">0đ</strong></span>
+          <span>Giá vốn: <strong id="bdCsCost">0đ</strong></span>
+        </div>
         <div class="bd-progress-track"><div class="bd-progress-fill bd-fill-gold" id="bdCsBar"></div></div>
         <div class="bd-submeta">
-          <span id="bdCsShare">0% tỷ trọng</span>
+          <span id="bdCsShare">Biên lãi: 0%</span>
           <span id="bdCsAvg">TB: 0đ</span>
         </div>
       </a>
 
-      <a href="/admin/hotlike" class="breakdown-box" title="Xem đơn hàng & cấu hình Tăng Hot">
+      <a href="/admin/hotlike" class="breakdown-box" data-profit-service="hotlike" title="Xem đơn hàng & cấu hình Tăng Hot">
         <div class="breakdown-header">
           <span><i class="fa-solid fa-fire text-warning"></i> Tăng Hot LQ</span>
           <span class="badge" id="bdHlOrders">0 đơn</span>
         </div>
-        <div class="breakdown-amount text-warning" id="bdHlRev">0đ</div>
+        <div class="bd-top-profit-badge" id="bdHlTopBadge" hidden>🔥 Lãi dày nhất</div>
+        <div class="breakdown-amount text-emerald" id="bdHlProfit">+0đ</div>
+        <div class="bd-fin-rows">
+          <span>Thực thu: <strong class="text-warning" id="bdHlRev">0đ</strong></span>
+          <span>Giá vốn: <strong id="bdHlCost">0đ</strong></span>
+        </div>
         <div class="bd-progress-track"><div class="bd-progress-fill bd-fill-warn" id="bdHlBar"></div></div>
         <div class="bd-submeta">
-          <span id="bdHlShare">0% tỷ trọng</span>
+          <span id="bdHlShare">Biên lãi: 0%</span>
           <span id="bdHlAvg">TB: 0đ</span>
         </div>
       </a>
 
-      <a href="/admin/locket" class="breakdown-box" title="Xem đơn hàng & cấu hình Locket Gold">
+      <a href="/admin/locket" class="breakdown-box" data-profit-service="locket" title="Xem đơn hàng & cấu hình Locket Gold">
         <div class="breakdown-header">
           <span><i class="fa-solid fa-heart text-pink"></i> Locket Gold</span>
           <span class="badge" id="bdLkOrders">0 đơn</span>
         </div>
-        <div class="breakdown-amount text-pink" id="bdLkRev">0đ</div>
+        <div class="bd-top-profit-badge" id="bdLkTopBadge" hidden>🔥 Lãi dày nhất</div>
+        <div class="breakdown-amount text-emerald" id="bdLkProfit">+0đ</div>
+        <div class="bd-fin-rows">
+          <span>Thực thu: <strong class="text-pink" id="bdLkRev">0đ</strong></span>
+          <span>Giá vốn: <strong id="bdLkCost">0đ</strong></span>
+        </div>
         <div class="bd-progress-track"><div class="bd-progress-fill bd-fill-pink" id="bdLkBar"></div></div>
         <div class="bd-submeta">
-          <span id="bdLkShare">0% tỷ trọng</span>
+          <span id="bdLkShare">Biên lãi: 0%</span>
           <span id="bdLkAvg">TB: 0đ</span>
         </div>
       </a>
 
-      <a href="/admin/mxh" class="breakdown-box" title="Xem đơn hàng & cấu hình Mạng Xã Hội">
+      <a href="/admin/mxh" class="breakdown-box" data-profit-service="mxh" title="Xem đơn hàng & cấu hình Mạng Xã Hội">
         <div class="breakdown-header">
           <span><i class="fa-solid fa-rocket text-cyan"></i> Mạng Xã Hội</span>
           <span class="badge" id="bdMxhOrders">0 đơn</span>
         </div>
-        <div class="breakdown-amount text-blue" id="bdMxhRev">0đ</div>
+        <div class="bd-top-profit-badge" id="bdMxhTopBadge" hidden>🔥 Lãi dày nhất</div>
+        <div class="breakdown-amount text-emerald" id="bdMxhProfit">+0đ</div>
+        <div class="bd-fin-rows">
+          <span>Thực thu: <strong class="text-blue" id="bdMxhRev">0đ</strong></span>
+          <span>Giá vốn: <strong id="bdMxhCost">0đ</strong></span>
+        </div>
         <div class="bd-progress-track"><div class="bd-progress-fill bd-fill-cyan" id="bdMxhBar"></div></div>
         <div class="bd-submeta">
-          <span id="bdMxhShare">0% tỷ trọng</span>
+          <span id="bdMxhShare">Biên lãi: 0%</span>
           <span id="bdMxhAvg">TB: 0đ</span>
         </div>
       </a>
 
-      <a href="/admin/premium" class="breakdown-box" title="Xem đơn hàng & cấu hình Chợ Premium">
+      <a href="/admin/premium" class="breakdown-box" data-profit-service="premium" title="Xem đơn hàng & cấu hình Chợ Premium">
         <div class="breakdown-header">
           <span><i class="fa-solid fa-crown text-gold"></i> Chợ Premium</span>
           <span class="badge" id="bdPrOrders">0 đơn</span>
         </div>
-        <div class="breakdown-amount text-emerald" id="bdPrRev">0đ</div>
+        <div class="bd-top-profit-badge" id="bdPrTopBadge" hidden>🔥 Lãi dày nhất</div>
+        <div class="breakdown-amount text-emerald" id="bdPrProfit">+0đ</div>
+        <div class="bd-fin-rows">
+          <span>Thực thu: <strong class="text-emerald" id="bdPrRev">0đ</strong></span>
+          <span>Giá vốn: <strong id="bdPrCost">0đ</strong></span>
+        </div>
         <div class="bd-progress-track"><div class="bd-progress-fill bd-fill-emerald" id="bdPrBar"></div></div>
         <div class="bd-submeta">
-          <span id="bdPrShare">0% tỷ trọng</span>
+          <span id="bdPrShare">Biên lãi: 0%</span>
           <span id="bdPrAvg">TB: 0đ</span>
         </div>
       </a>

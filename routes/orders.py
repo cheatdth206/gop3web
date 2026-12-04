@@ -3193,12 +3193,20 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 and not is_item_gift
                 and str(c.get("package_type") or c.get("package_id") or "").strip().lower() != "no_dns"
             )
+            item_voucher_disc = int(c.get("voucher_discount") or 0)
+            item_cash_paid = max(0, int(c["amount"] or 0))
+            item_gross_amt = max(item_cash_paid + item_voucher_disc, true_item_amt)
+            item_partner_cost = max(0, int(c.get("cost_amount") or 0))
             extra_obj = {
                 "ip": client_ip,
                 "vip": vip_info,
                 "batch_code": batch_code,
                 "item_amount": true_item_amt,
                 "item_amount_formatted": format_currency_vnd(true_item_amt),
+                "gross_amount": item_gross_amt,
+                "voucher_used_amount": item_voucher_disc,
+                "cash_paid_amount": item_cash_paid,
+                "partner_cost_amount": item_partner_cost,
                 "pkg_type": c.get("package_type") or c.get("package_id"),
                 "service_id": c.get("package_id"),
                 "show_locket_vip_config": bool(is_locket_keep_gold),
@@ -3277,7 +3285,13 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 {
                     "order_id": o.order_id,
                     "service_type": o.service_type,
+                    "package_id": o.package_id,
+                    "package_type": o.package_type,
                     "package_name": o.package_name,
+                    "quantity": int(o.quantity or 1),
+                    "hotlike_type": o.get_extra("hotlike_type") if hasattr(o, "get_extra") else None,
+                    "platform": o.get_extra("platform") if hasattr(o, "get_extra") else None,
+                    "item_amount": int(o.get_extra("item_amount") or o.amount or 0) if hasattr(o, "get_extra") else int(o.amount or 0),
                     "amount": int(o.amount or 0),
                     "amount_formatted": o.amount_formatted or format_currency_vnd(int(o.amount or 0)),
                     "status": o.status,

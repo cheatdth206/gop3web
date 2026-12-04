@@ -988,12 +988,17 @@ def admin_get_stats():
             "gift": gift_count,
         }
 
-        profit_summary = models.get_profit_summary(db)
         cfg = config_manager.load_config() or {}
+        profit_summary = models.get_profit_summary(db, orders=all_orders, cfg=cfg)
         an_cfg = cfg.get("autonhanh") if isinstance(cfg.get("autonhanh"), dict) else {}
         hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
         tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
         mother_threshold = int(hl_cfg.get("balance_alert_threshold") or cfg.get("min_mother_balance") or 2000)
+        tangtim_threshold = int(tt_cfg.get("balance_alert_threshold") or cfg.get("min_tangtim_balance") or 50000)
+        an_bal = an_cfg.get("last_balance")
+        tt_bal = tt_cfg.get("last_balance_vnd")
+        an_low = bool(an_bal is not None and int(an_bal) < mother_threshold)
+        tt_low = bool(tt_bal is not None and int(tt_bal) < tangtim_threshold)
 
         return jsonify({
             "ok": True,
@@ -1005,13 +1010,17 @@ def admin_get_stats():
             "today_revenue": today_revenue,
             "today_revenue_formatted": format_currency_vnd(today_revenue),
             "profit_summary": profit_summary,
+            "low_balance_alert_enabled": cfg.get("low_balance_alert_enabled", True) is not False,
             "mother_balance": {
-                "balance": an_cfg.get("last_balance"),
+                "balance": an_bal,
                 "threshold": mother_threshold,
+                "low_balance": an_low,
                 "last_check_time": an_cfg.get("last_check_time"),
             },
             "tangtim_balance": {
-                "balance": tt_cfg.get("last_balance_vnd"),
+                "balance": tt_bal,
+                "threshold": tangtim_threshold,
+                "low_balance": tt_low,
                 "last_check_time": tt_cfg.get("last_check_time"),
             },
             "counts": counts,
@@ -1030,18 +1039,41 @@ def admin_get_stats():
 @admin_required
 def admin_refresh_mother_balance():
     data = request.get_json(silent=True) or {}
+    partner = str(data.get("partner") or "autonhanh").strip().lower()
+    cfg = config_manager.load_config() or {}
+    cfg_changed = False
+
     if "min_mother_balance" in data or "balance_alert_threshold" in data:
         try:
             new_threshold = max(0, int(data.get("min_mother_balance") if "min_mother_balance" in data else data.get("balance_alert_threshold")))
-            cfg = config_manager.load_config() or {}
             cfg["min_mother_balance"] = new_threshold
             cfg.setdefault("hotlike_services", {})["balance_alert_threshold"] = new_threshold
-            config_manager.save_config(cfg)
+            cfg_changed = True
         except (TypeError, ValueError):
-            return jsonify({"ok": False, "success": False, "error": "Ngưỡng cảnh báo không hợp lệ."}), 400
+            return jsonify({"ok": False, "success": False, "error": "Ngưỡng cảnh báo AutoNhanh không hợp lệ."}), 400
 
-    from services.partners import fetch_mother_balance_and_alert
-    res = fetch_mother_balance_and_alert(force=True)
+    if "min_tangtim_balance" in data or "tangtim_balance_threshold" in data:
+        try:
+            new_tt_thresh = max(0, int(data.get("min_tangtim_balance") if "min_tangtim_balance" in data else data.get("tangtim_balance_threshold")))
+            cfg["min_tangtim_balance"] = new_tt_thresh
+            cfg.setdefault("tangtim", {})["balance_alert_threshold"] = new_tt_thresh
+            cfg_changed = True
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "success": False, "error": "Ngưỡng cảnh báo TangTim không hợp lệ."}), 400
+
+    if "low_balance_alert_enabled" in data:
+        cfg["low_balance_alert_enabled"] = bool(data.get("low_balance_alert_enabled"))
+        cfg_changed = True
+
+    if cfg_changed:
+        config_manager.save_config(cfg)
+
+    if partner == "tangtim":
+        from services.partners import fetch_tangtim_balance_and_alert
+        res = fetch_tangtim_balance_and_alert(force=True)
+    else:
+        from services.partners import fetch_mother_balance_and_alert
+        res = fetch_mother_balance_and_alert(force=True)
     status_code = 200 if res.get("ok") else 502
     return jsonify({"ok": res.get("ok", False), "success": res.get("ok", False), **res}), status_code
 
@@ -2737,6 +2769,11 @@ def admin_gifts_page():
     return _render_admin_subpage("admin/gifts.html", "gifts")
 
 
+@admin_bp.route("/admin/customers", methods=["GET"])
+def admin_customers_page():
+    return _render_admin_subpage("admin/customers.html", "customers")
+
+
 @admin_bp.route("/admin/vouchers", methods=["GET"])
 @admin_bp.route("/admin/refunds", methods=["GET"])
 def admin_vouchers_page():
@@ -2746,6 +2783,427 @@ def admin_vouchers_page():
 @admin_bp.route("/admin/settings", methods=["GET"])
 def admin_settings_page():
     return _render_admin_subpage("admin/settings.html", "settings")
+
+
+def _ensure_crm_table_ready():
+    try:
+        models.CustomerNoteVip.__table__.create(bind=models.engine, checkfirst=True)
+    except Exception:
+        pass
+
+
+def _crm_normalize_phone(raw_val) -> str:
+    norm = models.normalize_phone(raw_val)
+    digits = re.sub(r"\D+", "", str(norm or ""))
+    if digits.startswith("84") and 10 <= len(digits) <= 12:
+        digits = "0" + digits[2:]
+    return digits if len(digits) >= 8 else ""
+
+
+def _resolve_crm_vip(total_spent: int, override_row, tiers: list) -> dict:
+    matched = None
+    for t in tiers:
+        if total_spent >= int(t.get("min_spent") or 0):
+            if matched is None:
+                matched = t
+    auto_tier = str(matched.get("tier") or "STANDARD") if matched else "STANDARD"
+    auto_label = str(matched.get("name") or "Thành viên") if matched else "Thành viên"
+    auto_pct = int(matched.get("discount_pct") or 0) if matched else 0
+    auto_color = str(matched.get("badge_color") or "#64748b") if matched else "#64748b"
+
+    ov_tier = str(getattr(override_row, "vip_override_tier", "") or "").strip() if override_row else ""
+    ov_pct_raw = getattr(override_row, "vip_override_discount_pct", None) if override_row else None
+    has_override = bool(ov_tier or ov_pct_raw is not None)
+    if has_override:
+        ov_pct = 0
+        if ov_pct_raw is not None:
+            try:
+                ov_pct = max(0, min(50, int(ov_pct_raw)))
+            except (TypeError, ValueError):
+                ov_pct = 0
+        elif ov_tier:
+            for t in tiers:
+                if str(t.get("tier") or "").upper() == ov_tier.upper() or str(t.get("name") or "").lower() == ov_tier.lower():
+                    ov_pct = int(t.get("discount_pct") or 0)
+                    break
+        if ov_pct >= auto_pct and (ov_pct > 0 or ov_tier):
+            final_pct = max(auto_pct, ov_pct)
+            final_label = ov_tier or f"VIP Đặc Cách ({final_pct}%)"
+            final_color = "#f59e0b" if final_pct >= 10 else "#38bdf8"
+            for t in tiers:
+                if str(t.get("tier") or "").upper() == ov_tier.upper() or str(t.get("name") or "").lower() == ov_tier.lower():
+                    final_label = str(t.get("name") or final_label)
+                    final_color = str(t.get("badge_color") or final_color)
+                    break
+            return {
+                "vip_tier": ov_tier or "CUSTOM_VIP",
+                "vip_tier_label": final_label,
+                "vip_discount_pct": final_pct,
+                "badge_color": final_color,
+                "is_vip": final_pct > 0,
+                "is_vip_override": True,
+                "vip_override_tier": ov_tier,
+                "vip_override_discount_pct": ov_pct_raw,
+            }
+
+    return {
+        "vip_tier": auto_tier,
+        "vip_tier_label": auto_label,
+        "vip_discount_pct": auto_pct,
+        "badge_color": auto_color,
+        "is_vip": auto_pct > 0,
+        "is_vip_override": False,
+        "vip_override_tier": ov_tier,
+        "vip_override_discount_pct": ov_pct_raw,
+    }
+
+
+def _collect_customer_target(targets_map: dict, order_obj, extra: dict):
+    stype = str(getattr(order_obj, "service_type", "") or "").strip().lower()
+    if stype in ("hotlike", "chungsuc"):
+        uid_val = str(getattr(order_obj, "uid", "") or getattr(order_obj, "code", "") or "").strip()
+        if uid_val and uid_val.upper() != "GIFT_PENDING":
+            pname = str(extra.get("player_name") or extra.get("character_name") or "").strip()
+            existing = targets_map["lq"].get(uid_val)
+            if not existing or (pname and not existing.get("label")):
+                targets_map["lq"][uid_val] = {"type": "lq", "value": uid_val, "label": pname}
+    elif stype == "locket":
+        u_val = str(getattr(order_obj, "username", "") or getattr(order_obj, "target", "") or "").strip().lstrip("@")
+        if u_val and u_val.upper() != "GIFT_PENDING":
+            dname = str(extra.get("display_name") or "").strip()
+            existing = targets_map["locket"].get(u_val.lower())
+            if not existing or (dname and not existing.get("label")):
+                targets_map["locket"][u_val.lower()] = {"type": "locket", "value": u_val, "label": dname}
+    elif stype == "mxh":
+        l_val = str(getattr(order_obj, "link", "") or getattr(order_obj, "target", "") or "").strip()
+        if l_val and l_val.upper() != "GIFT_PENDING":
+            targets_map["mxh"].setdefault(l_val.lower(), {"type": "mxh", "value": l_val, "label": str(extra.get("platform") or "")})
+    elif stype == "premium":
+        t_val = str(getattr(order_obj, "target", "") or "").strip()
+        if t_val and t_val.upper() != "GIFT_PENDING":
+            targets_map["premium"].setdefault(t_val.lower(), {"type": "premium", "value": t_val, "label": str(extra.get("platform") or "")})
+
+
+@admin_bp.route("/api/admin/customers", methods=["GET"])
+@admin_required
+def admin_list_customers():
+    """CRM Khách Hàng Thân Thiết gom nhóm toàn bộ Order + RefundVoucher + CustomerNoteVip theo SĐT Zalo."""
+    _ensure_crm_table_ready()
+    db = models.SessionLocal()
+    try:
+        orders = db.query(models.Order).order_by(models.Order.created_at.desc()).all()
+        vouchers = db.query(models.RefundVoucher).all()
+        notes = db.query(models.CustomerNoteVip).all()
+        tiers = models._load_vip_tiers()
+        cfg = config_manager.load_config() or {}
+
+        notes_by_phone = {}
+        for n in notes:
+            np = _crm_normalize_phone(n.zalo_phone)
+            if np:
+                notes_by_phone[np] = n
+
+        paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
+        failed_statuses = {"FAILED", "MANUAL_REVIEW"}
+        pending_statuses = {"PENDING", "WAITING_PAYMENT", "PARTIAL_PAID"}
+
+        grouped = {}
+
+        def _ensure_bucket(phone: str):
+            b = grouped.get(phone)
+            if b is None:
+                b = {
+                    "zalo_phone": phone,
+                    "total_cash_paid": 0,
+                    "total_voucher_used": 0,
+                    "total_gross_spent": 0,
+                    "total_orders": 0,
+                    "success_orders": 0,
+                    "failed_orders": 0,
+                    "pending_orders": 0,
+                    "voucher_count": 0,
+                    "active_voucher_count": 0,
+                    "active_voucher_balance": 0,
+                    "last_order_dt": None,
+                    "targets": {"lq": {}, "locket": {}, "mxh": {}, "premium": {}},
+                }
+                grouped[phone] = b
+            return b
+
+        for o in orders:
+            phone = _crm_normalize_phone(o.zalo)
+            if not phone:
+                continue
+            b = _ensure_bucket(phone)
+            st = str(o.status or "PENDING").strip().upper()
+            ex = models._parse_order_extra_safe(o)
+            fin = models.extract_order_financials(o, cfg=cfg)
+
+            b["total_orders"] += 1
+            if st in paid_statuses:
+                b["success_orders"] += 1
+                b["total_cash_paid"] += fin["cash_paid_amount"]
+                b["total_voucher_used"] += fin["voucher_used_amount"]
+                b["total_gross_spent"] += fin["gross_amount"]
+            elif st in failed_statuses:
+                b["failed_orders"] += 1
+            elif st in pending_statuses:
+                b["pending_orders"] += 1
+
+            _collect_customer_target(b["targets"], o, ex)
+
+            dt = o.paid_at or o.created_at
+            if dt is not None:
+                dt_vn = dt.astimezone(models.VN_TZ) if dt.tzinfo is not None else dt.replace(tzinfo=models.VN_TZ)
+                if b["last_order_dt"] is None or dt_vn > b["last_order_dt"]:
+                    b["last_order_dt"] = dt_vn
+
+        for v in vouchers:
+            vd = v.to_dict()
+            bp = _crm_normalize_phone(vd.get("bound_target"))
+            if not bp:
+                continue
+            b = _ensure_bucket(bp)
+            b["voucher_count"] += 1
+            if str(vd.get("status") or "").upper() == "ACTIVE":
+                rem = max(0, int(vd.get("remaining_amount") or 0))
+                if rem > 0:
+                    b["active_voucher_count"] += 1
+                    b["active_voucher_balance"] += rem
+
+        for np in notes_by_phone.keys():
+            _ensure_bucket(np)
+
+        customers = []
+        vip_count = 0
+        repeat_count = 0
+        repeat_cash_total = 0
+
+        for phone, b in grouped.items():
+            note_row = notes_by_phone.get(phone)
+            vip_meta = _resolve_crm_vip(b["total_cash_paid"], note_row, tiers)
+            if vip_meta["is_vip"] or vip_meta["is_vip_override"]:
+                vip_count += 1
+            if b["success_orders"] >= 2 or b["total_orders"] >= 2:
+                repeat_count += 1
+                repeat_cash_total += b["total_cash_paid"]
+
+            flat_targets = (
+                list(b["targets"]["lq"].values())[:6]
+                + list(b["targets"]["locket"].values())[:6]
+                + list(b["targets"]["mxh"].values())[:5]
+                + list(b["targets"]["premium"].values())[:4]
+            )
+            last_dt = b["last_order_dt"]
+            customers.append({
+                "zalo_phone": phone,
+                "display_alias": (note_row.display_alias or "") if note_row else "",
+                "admin_note": (note_row.admin_note or "") if note_row else "",
+                "total_cash_paid": b["total_cash_paid"],
+                "total_cash_paid_formatted": format_currency_vnd(b["total_cash_paid"]),
+                "total_voucher_used": b["total_voucher_used"],
+                "total_voucher_used_formatted": format_currency_vnd(b["total_voucher_used"]),
+                "total_gross_spent": b["total_gross_spent"],
+                "total_orders": b["total_orders"],
+                "success_orders": b["success_orders"],
+                "failed_orders": b["failed_orders"],
+                "pending_orders": b["pending_orders"],
+                "voucher_count": b["voucher_count"],
+                "active_voucher_count": b["active_voucher_count"],
+                "active_voucher_balance": b["active_voucher_balance"],
+                "active_voucher_balance_formatted": format_currency_vnd(b["active_voucher_balance"]),
+                "targets": flat_targets,
+                "last_order_at": models.format_datetime_vn(last_dt) if last_dt else "",
+                "last_order_at_ts": int(last_dt.timestamp()) if last_dt else 0,
+                **vip_meta,
+            })
+
+        customers.sort(key=lambda c: (-c["total_cash_paid"], -c["total_orders"], -c["last_order_at_ts"]))
+        total_customers = len(customers)
+        repeat_rate_pct = round((repeat_count * 100.0) / total_customers, 1) if total_customers > 0 else 0.0
+
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "summary": {
+                "total_customers": total_customers,
+                "vip_customers_count": vip_count,
+                "repeat_customers_count": repeat_count,
+                "repeat_rate_pct": repeat_rate_pct,
+                "repeat_cash_total": repeat_cash_total,
+                "repeat_cash_total_formatted": format_currency_vnd(repeat_cash_total),
+            },
+            "vip_tiers": tiers,
+            "customers": _json_safe(customers),
+        }), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/customers/<phone>/detail", methods=["GET"])
+@admin_required
+def admin_customer_detail(phone):
+    """Hồ sơ 360° cho 1 khách hàng theo SĐT Zalo."""
+    _ensure_crm_table_ready()
+    norm_phone = _crm_normalize_phone(phone)
+    if not norm_phone:
+        return jsonify({"ok": False, "success": False, "error": "Số Zalo không hợp lệ.", "msg": "Số Zalo không hợp lệ."}), 400
+
+    db = models.SessionLocal()
+    try:
+        all_orders = db.query(models.Order).order_by(models.Order.created_at.desc()).all()
+        cust_orders = [o for o in all_orders if _crm_normalize_phone(o.zalo) == norm_phone]
+        cust_order_ids = {str(o.order_id or "").upper() for o in cust_orders}
+        cust_batch_codes = {
+            str(getattr(o, "batch_code", None) or (o.get_extra("batch_code") if hasattr(o, "get_extra") else "") or "").upper()
+            for o in cust_orders
+        }
+        cust_batch_codes.discard("")
+
+        all_vouchers = db.query(models.RefundVoucher).order_by(models.RefundVoucher.created_at.desc()).all()
+        cust_vouchers = []
+        for v in all_vouchers:
+            vd = v.to_dict()
+            bp = _crm_normalize_phone(vd.get("bound_target"))
+            origin = str(vd.get("order_code") or vd.get("order_id") or "").upper()
+            used_oid = str(vd.get("used_order_code") or "").upper()
+            hist_match = any(
+                str(h.get("order_id") or h.get("order_code") or "").upper() in (cust_order_ids | cust_batch_codes)
+                for h in (vd.get("usage_history") or [])
+                if isinstance(h, dict)
+            )
+            if bp == norm_phone or origin in cust_order_ids or used_oid in (cust_order_ids | cust_batch_codes) or hist_match:
+                cust_vouchers.append(vd)
+
+        note_row = db.query(models.CustomerNoteVip).filter(models.CustomerNoteVip.zalo_phone == norm_phone).first()
+        tiers = models._load_vip_tiers()
+        cfg = config_manager.load_config() or {}
+        paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
+
+        targets_map = {"lq": {}, "locket": {}, "mxh": {}, "premium": {}}
+        cash_total = 0
+        voucher_total = 0
+        orders_out = []
+        for o in cust_orders:
+            ex = models._parse_order_extra_safe(o)
+            fin = models.extract_order_financials(o, cfg=cfg)
+            st = str(o.status or "PENDING").upper()
+            if st in paid_statuses:
+                cash_total += fin["cash_paid_amount"]
+                voucher_total += fin["voucher_used_amount"]
+            _collect_customer_target(targets_map, o, ex)
+            od = o.to_dict()
+            od["cash_paid_amount"] = fin["cash_paid_amount"]
+            od["voucher_used_amount"] = fin["voucher_used_amount"]
+            od["partner_cost_amount"] = fin["partner_cost_amount"]
+            orders_out.append(od)
+
+        vip_meta = _resolve_crm_vip(cash_total, note_row, tiers)
+        flat_targets = (
+            list(targets_map["lq"].values())
+            + list(targets_map["locket"].values())
+            + list(targets_map["mxh"].values())
+            + list(targets_map["premium"].values())
+        )
+
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "customer": _json_safe({
+                "zalo_phone": norm_phone,
+                "display_alias": (note_row.display_alias or "") if note_row else "",
+                "admin_note": (note_row.admin_note or "") if note_row else "",
+                "total_cash_paid": cash_total,
+                "total_cash_paid_formatted": format_currency_vnd(cash_total),
+                "total_voucher_used": voucher_total,
+                "total_voucher_used_formatted": format_currency_vnd(voucher_total),
+                "total_orders": len(cust_orders),
+                "targets": flat_targets,
+                **vip_meta,
+            }),
+            "orders": _json_safe(orders_out),
+            "vouchers": _json_safe(cust_vouchers),
+        }), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/customers/<phone>/vip-override", methods=["POST"])
+@admin_required
+def admin_customer_vip_override(phone):
+    """Lưu hoặc gỡ hạng VIP đặc cách & ghi chú nội bộ CRM cho SĐT Zalo."""
+    _ensure_crm_table_ready()
+    norm_phone = _crm_normalize_phone(phone)
+    if not norm_phone:
+        return jsonify({"ok": False, "success": False, "error": "Số Zalo không hợp lệ.", "msg": "Số Zalo không hợp lệ."}), 400
+
+    data = request.get_json(silent=True) or {}
+    clear_override = bool(data.get("clear_override"))
+    has_tier = "vip_override_tier" in data
+    has_pct = "vip_override_discount_pct" in data
+    has_alias = "display_alias" in data
+    has_note = "admin_note" in data
+
+    parsed_pct = None
+    if not clear_override and has_pct:
+        raw_pct = data.get("vip_override_discount_pct")
+        if raw_pct is not None and str(raw_pct).strip() != "":
+            try:
+                parsed_pct = _parse_strict_int(raw_pct)
+                if parsed_pct < 0 or parsed_pct > 50:
+                    raise ValueError("out of range")
+            except (TypeError, ValueError):
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "error": "Phần trăm chiết khấu VIP đặc cách phải là số nguyên từ 0 đến 50.",
+                    "msg": "Phần trăm chiết khấu VIP đặc cách phải là số nguyên từ 0 đến 50.",
+                }), 400
+
+    db = models.SessionLocal()
+    try:
+        row = db.query(models.CustomerNoteVip).filter(models.CustomerNoteVip.zalo_phone == norm_phone).first()
+        if not row:
+            row = models.CustomerNoteVip(zalo_phone=norm_phone)
+            db.add(row)
+
+        if has_alias:
+            row.display_alias = str(data.get("display_alias") or "").strip()[:128] or None
+        if has_note:
+            row.admin_note = str(data.get("admin_note") or "").strip()[:1000] or None
+
+        if clear_override:
+            row.vip_override_tier = None
+            row.vip_override_discount_pct = None
+        else:
+            if has_tier:
+                row.vip_override_tier = str(data.get("vip_override_tier") or "").strip()[:64] or None
+            if has_pct:
+                row.vip_override_discount_pct = parsed_pct
+
+        row.updated_at = models.now_gmt7()
+        db.commit()
+        db.refresh(row)
+        profile_dict = row.to_dict()
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+    finally:
+        db.close()
+
+    _invalidate_runtime_caches_safe()
+    live_vip = models.get_vip_discount(None, phone=norm_phone)
+    return jsonify({
+        "ok": True,
+        "success": True,
+        "msg": f"Đã cập nhật hồ sơ CRM & VIP cho {norm_phone}!",
+        "profile": _json_safe(profile_dict),
+        "vip_info": _json_safe(live_vip),
+    }), 200
 
 
 def _remove_blacklist_from_json_mirror(entries):

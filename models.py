@@ -66,12 +66,14 @@ class Order(Base):
     start_count = Column(Integer, default=0, nullable=True)
     partner_order_id = Column(String(64), nullable=True)
     idempotency_key = Column(String(64), nullable=True)
+    cancel_reason = Column(Text, nullable=True)
     
     rating = Column(Integer, nullable=True)
     review_comment = Column(Text, nullable=True)
     extra_data = Column(Text, nullable=True) # JSON serialized data
     
     created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+    updated_at = Column(DateTime(timezone=True), nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=True)
     paid_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
@@ -145,6 +147,8 @@ class Order(Base):
             "rating": self.rating,
             "review_comment": self.review_comment,
             "created_at": self.created_at.strftime("%Y-%m-%d %H:%M:%S") if self.created_at else None,
+            "updated_at": self.updated_at.strftime("%Y-%m-%d %H:%M:%S") if getattr(self, "updated_at", None) else None,
+            "cancel_reason": getattr(self, "cancel_reason", None),
             "expires_at": exp_dt.strftime("%Y-%m-%d %H:%M:%S") if exp_dt else None,
             "expires_at_ms": exp_ms,
             "server_time": srv_ms,
@@ -473,39 +477,38 @@ def record_processed_transaction(trans_id: str, amount: int = 0, description: st
     return True
 
 
+def _safe_migrate_sql(conn, sql):
+    """Run DDL safely across SQLite and Postgres, rolling back on error to keep conn healthy."""
+    try:
+        conn.execute(text(sql))
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
     
-    # Check if reopen_at column exists in services_config (safe migration for SQLite/Postgres)
+    # Safe column/index migrations for SQLite and Postgres/Supabase
+    migrations = [
+        "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
+        "ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0",
+        "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",
+        "ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(64)",
+        "ALTER TABLE orders ADD COLUMN expires_at TIMESTAMP",
+        "ALTER TABLE orders ADD COLUMN cancel_reason TEXT",
+        "ALTER TABLE orders ADD COLUMN updated_at TIMESTAMP",
+        (
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key "
+            "ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL"
+        ),
+    ]
     with engine.connect() as conn:
-        try:
-            conn.execute(text("ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP"))
-            conn.commit()
-        except Exception:
-            pass
-        try:
-            conn.execute(text("ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0"))
-            conn.commit()
-        except Exception:
-            pass
-        try:
-            conn.execute(text("ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)"))
-            conn.commit()
-        except Exception:
-            pass
-        try:
-            conn.execute(text("ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(64)"))
-            conn.commit()
-        except Exception:
-            pass
-        try:
-            conn.execute(text(
-                "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key "
-                "ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL"
-            ))
-            conn.commit()
-        except Exception:
-            pass
+        for sql in migrations:
+            _safe_migrate_sql(conn, sql)
 
     # Initialize default services if not present
     db = SessionLocal()

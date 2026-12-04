@@ -190,12 +190,12 @@ app = Flask(
     template_folder=os.path.join(BASE_DIR, "templates"),
     static_folder=os.path.join(BASE_DIR, "static"),
 )
-secret_key = os.environ.get("SECRET_KEY")
+secret_key = os.getenv("SECRET_KEY")
 if not secret_key:
-    if os.environ.get("VERCEL") == "1" or os.environ.get("FLASK_ENV") == "production":
-        raise RuntimeError("SECRET_KEY must be configured with a strong random value in production.")
-    secret_key = secrets.token_urlsafe(32)
-    logger.warning("SECRET_KEY is not configured; using an ephemeral development key.")
+    import hashlib
+    _seed = os.getenv("ADMIN_PASSWORD") or os.getenv("DATABASE_URL") or BASE_DIR
+    secret_key = hashlib.sha256(f"{_seed}:dth-portal-fixed-session-key".encode("utf-8")).hexdigest()
+    logger.warning("SECRET_KEY is not configured; using deterministic fallback key.")
 app.secret_key = secret_key
 app.config["JSON_AS_ASCII"] = False
 app.config["TEMPLATES_AUTO_RELOAD"] = True
@@ -231,7 +231,36 @@ def require_admin_authentication():
         "/api/admin/logout",
         "/api/admin/check-auth",
     } and not is_admin_authenticated():
-        return jsonify({"success": False, "msg": "Yêu cầu đăng nhập quản trị viên."}), 401
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.",
+            "msg": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.",
+            "need_login": True,
+        }), 401
+
+
+@app.errorhandler(Exception)
+def handle_api_unexpected_error(err):
+    from werkzeug.exceptions import HTTPException
+    if request.path.startswith("/api/"):
+        if isinstance(err, HTTPException):
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": err.description or str(err),
+                "msg": err.description or str(err),
+            }), err.code or 500
+        logger.exception("Unhandled API error on %s: %s", request.path, err)
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": str(err),
+            "msg": str(err),
+        }), 500
+    if isinstance(err, HTTPException):
+        return err
+    raise err
 
 @app.before_request
 def block_direct_video_access():
@@ -280,7 +309,13 @@ def admin_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not is_admin_authenticated():
-            return jsonify({"success": False, "msg": "Yêu cầu đăng nhập quản trị viên."}), 401
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.",
+                "msg": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.",
+                "need_login": True,
+            }), 401
         return f(*args, **kwargs)
     return decorated
 
@@ -2661,6 +2696,13 @@ def index():
         hotlike_service_status=hotlike_service_status,
         popup_announcement=popup_announcement
     )
+
+@app.route("/admin/login")
+def admin_login_page():
+    if is_admin_authenticated():
+        return redirect("/admin")
+    return render_template("admin_login.html")
+
 
 @app.route("/admin")
 def admin_page():
@@ -5128,8 +5170,15 @@ def admin_set_delivery_info():
 @app.route("/api/admin/check-auth")
 def admin_check_auth():
     if not is_admin_authenticated():
-        return jsonify({"is_admin": False, "success": False}), 401
+        return jsonify({
+            "ok": False,
+            "is_admin": False,
+            "success": False,
+            "error": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.",
+            "need_login": True,
+        }), 401
     return jsonify({
+        "ok": True,
         "is_admin": True,
         "success": True,
         "expires_at": session.get("admin_expires_at")

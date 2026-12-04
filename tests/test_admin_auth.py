@@ -70,3 +70,41 @@ def test_admin_orders_returns_database_contract(monkeypatch):
     assert data["success"] is True
     assert isinstance(data["orders"], list)
     assert data["count"] == len(data["orders"])
+
+
+def test_admin_api_unauthenticated_returns_json_401_and_errors_return_json_500(monkeypatch):
+    client = app.test_client()
+
+    for path in ("/api/admin/orders", "/api/admin/stats", "/api/admin/check-auth"):
+        r = client.get(path)
+        assert r.status_code == 401
+        assert r.mimetype == "application/json"
+        payload = r.get_json()
+        assert payload["ok"] is False
+        assert payload["need_login"] is True
+        assert payload["error"]
+
+    # Authenticated DB error must return JSON 500 (never HTML error page)
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-password")
+    assert client.post("/api/admin/login", json={"password": "test-admin-password"}).status_code == 200
+
+    import models
+
+    class BrokenSession:
+        def query(self, *args, **kwargs):
+            raise RuntimeError("simulated db error")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(models, "SessionLocal", lambda: BrokenSession())
+    r_err = client.get("/api/admin/orders")
+    assert r_err.status_code == 500
+    assert r_err.mimetype == "application/json"
+    err_json = r_err.get_json()
+    assert err_json["ok"] is False
+    assert "simulated db error" in err_json["error"]
+
+    # Deterministic fallback secret_key when SECRET_KEY env var is unset
+    import app as app_module
+    assert isinstance(app_module.app.secret_key, str) and len(app_module.app.secret_key) >= 16

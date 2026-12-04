@@ -37,11 +37,31 @@ def get_admin_password():
     password = config_manager.get_data().get("admin_password")
     return password if isinstance(password, str) and password else None
 
+def _json_safe(val):
+    """Convert datetime/date/SQLAlchemy Row into JSON-serializable primitives."""
+    from datetime import date, datetime
+    if isinstance(val, (datetime, date)):
+        return val.isoformat()
+    if hasattr(val, "_mapping"):
+        return {k: _json_safe(v) for k, v in dict(val._mapping).items()}
+    if isinstance(val, dict):
+        return {k: _json_safe(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple)):
+        return [_json_safe(v) for v in val]
+    return val
+
+
 def admin_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not is_admin_authenticated():
-            return jsonify({"success": False, "msg": "Yêu cầu đăng nhập quản trị viên."}), 401
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.",
+                "msg": "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.",
+                "need_login": True,
+            }), 401
         return f(*args, **kwargs)
     return decorated
 
@@ -544,22 +564,16 @@ def admin_toggle_service():
 
 
 @admin_bp.route("/api/admin/stats", methods=["GET"])
-
 @admin_required
-
 def admin_get_stats():
-
     db = models.SessionLocal()
-
     try:
-
         total_orders = db.query(models.Order).count()
+        paid_orders = db.query(models.Order).filter(
+            models.Order.status.in_(["PAID", "PROCESSING", "COMPLETED"])
+        ).all()
 
-        paid_orders = db.query(models.Order).filter(models.Order.status.in_(["PAID", "PROCESSING", "COMPLETED"])).all()
-
-
-        total_revenue = sum(o.amount for o in paid_orders)
-
+        total_revenue = sum((o.amount or 0) for o in paid_orders)
         service_keys = ("chungsuc", "locket", "mxh", "premium")
         counts = {
             "all": total_orders,
@@ -569,7 +583,7 @@ def admin_get_stats():
             },
         }
         rev_by_type = {
-            service: sum(o.amount for o in paid_orders if o.service_type == service)
+            service: sum((o.amount or 0) for o in paid_orders if o.service_type == service)
             for service in service_keys
         }
         status_keys = ("PENDING", "PAID", "PROCESSING", "COMPLETED", "FAILED")
@@ -579,32 +593,21 @@ def admin_get_stats():
         }
         today = now_gmt7().date()
         today_revenue = sum(
-            o.amount for o in paid_orders
+            (o.amount or 0) for o in paid_orders
             if o.created_at and o.created_at.date() == today
         )
         by_service = {
-            "chungsuc": sum(1 for o in paid_orders if o.service_type == "chungsuc"),
-            "locket": sum(1 for o in paid_orders if o.service_type == "locket"),
-            "mxh": sum(1 for o in paid_orders if o.service_type == "mxh"),
-
-            "premium": sum(1 for o in paid_orders if o.service_type == "premium"),
-
+            service: sum(1 for o in paid_orders if o.service_type == service)
+            for service in service_keys
         }
 
-
-
         return jsonify({
-
+            "ok": True,
             "success": True,
-
             "total_orders": total_orders,
-
             "paid_orders_count": len(paid_orders),
-
             "total_revenue": total_revenue,
-
             "total_revenue_formatted": format_currency_vnd(total_revenue),
-
             "today_revenue": today_revenue,
             "today_revenue_formatted": format_currency_vnd(today_revenue),
             "counts": counts,
@@ -612,8 +615,9 @@ def admin_get_stats():
             "rev_by_type": rev_by_type,
             "by_service": by_service,
         })
+    except Exception as e:
+        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
-
         db.close()
 
 
@@ -679,29 +683,20 @@ def export_orders_csv():
 
 
 @admin_bp.route("/api/admin/unmatched-transactions", methods=["GET"])
-
 @admin_required
-
 def get_unmatched_transactions():
-
     """Lấy danh sách các giao dịch ngân hàng/ZaloPay chưa khớp lệnh."""
-
     db = models.SessionLocal()
-
     try:
-
         items = db.query(models.UnmatchedTransaction).order_by(models.UnmatchedTransaction.trans_time.desc()).limit(50).all()
-
         return jsonify({
-
+            "ok": True,
             "success": True,
-
-            "transactions": [i.to_dict() for i in items]
-
+            "transactions": [_json_safe(i.to_dict()) for i in items],
         })
-
+    except Exception as e:
+        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
-
         db.close()
 
 
@@ -847,131 +842,82 @@ def admin_manual_match_transaction():
 
 
 @admin_bp.route("/api/admin/orders", methods=["GET"])
-
 @admin_required
 def admin_get_orders():
     service_filter = (request.args.get("service") or "all").strip().lower()
-
     status_filter = (request.args.get("status") or "all").strip().upper()
-
     q = (request.args.get("query") or request.args.get("q") or "").strip().lower()
 
-
-
     db = models.SessionLocal()
-
     try:
-
         # Single source of truth: Đọc trực tiếp từ Database
-
         query = db.query(models.Order)
 
-
-
         if service_filter != "all":
-
             query = query.filter(models.Order.service_type == service_filter)
 
-
-
         if status_filter != "ALL":
-
             query = query.filter(models.Order.status == status_filter)
 
-
-
         if q:
-
             like_q = f"%{q}%"
-
             query = query.filter(
-
                 (models.Order.order_id.ilike(like_q)) |
-
                 (models.Order.zalo.ilike(like_q)) |
-
                 (models.Order.username.ilike(like_q)) |
-
                 (models.Order.code.ilike(like_q)) |
-
                 (models.Order.link.ilike(like_q)) |
-
                 (models.Order.package_name.ilike(like_q))
-
             )
 
-
-
-        # Bắt buộc sắp xếp đơn mới nhất lên đầu
-
         orders = query.order_by(models.Order.created_at.desc()).limit(500).all()
+        out = [_json_safe(o.to_dict()) for o in orders]
 
-        out = [o.to_dict() for o in orders]
-
-
-
-        res = jsonify({"success": True, "orders": out, "count": len(out)})
-
+        res = jsonify({"ok": True, "success": True, "orders": out, "count": len(out)})
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-
         res.headers["Pragma"] = "no-cache"
-
         return res
-
+    except Exception as e:
+        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
-
         db.close()
 
 
-
-
-
 @admin_bp.route("/api/admin/orders/sync-all", methods=["GET", "POST"])
-
 @admin_required
 def admin_sync_all_orders():
     """Đồng bộ tất cả đơn hàng từ Web Mẹ và orders.json vào Database."""
-
-    models.migrate_legacy_json_to_db()
-
-    db = models.SessionLocal()
-
-    synced = []
-
     try:
-
+        models.migrate_legacy_json_to_db()
+    except Exception:
+        pass
+    db = models.SessionLocal()
+    synced = []
+    try:
         from services.partners import sync_smm_order_live
-
         active_mxh = db.query(models.Order).filter(
-
             models.Order.service_type == "mxh",
-
             models.Order.status.in_(["PROCESSING", "PAID"])
-
         ).all()
-
         for o in active_mxh:
-
             try:
-
                 if sync_smm_order_live(o, db=db, force=True):
-
                     synced.append(o.order_id)
-
             except Exception:
-
                 pass
-
         db.commit()
-
-        res = jsonify({"success": True, "msg": f"Đã đồng bộ thành công {len(synced)} đơn MXH!", "synced": synced})
-
+        res = jsonify({
+            "ok": True,
+            "success": True,
+            "msg": f"Đã đồng bộ thành công {len(synced)} đơn MXH!",
+            "synced": synced,
+        })
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-
         return res
-
+    except Exception as e:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
-
         db.close()
 
 

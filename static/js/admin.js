@@ -67,8 +67,15 @@ document.addEventListener("DOMContentLoaded", () => {
 async function checkAuth() {
   try {
     const res = await fetch("/api/admin/check-auth");
-    const data = await res.json();
-    if (!res.ok || !data.is_admin) {
+    const rawText = await res.text();
+    let data = {};
+    try {
+      data = JSON.parse(rawText);
+    } catch (_) {
+      redirectToAdminLogin();
+      return;
+    }
+    if (res.status === 401 || data.need_login || !res.ok || !data.is_admin) {
       redirectToAdminLogin();
       return;
     }
@@ -90,7 +97,33 @@ function redirectToAdminLogin() {
   if (gAdminRedirecting) return;
   gAdminRedirecting = true;
   if (gAdminExpiryTimer) clearTimeout(gAdminExpiryTimer);
-  window.location.replace("/admin");
+  window.location.replace("/admin/login");
+}
+
+async function parseAdminApiResponse(res) {
+  const rawText = await res.text();
+  let data = null;
+  try {
+    data = rawText ? JSON.parse(rawText) : {};
+  } catch (_) {
+    data = null;
+  }
+  if (res.status === 401 || (data && data.need_login)) {
+    redirectToAdminLogin();
+    return { redirected: true, data: data || {} };
+  }
+  if (!data || typeof data !== "object") {
+    return {
+      redirected: false,
+      parseError: true,
+      data: {
+        ok: false,
+        success: false,
+        error: `Lỗi máy chủ (${res.status}): phản hồi không phải JSON.`
+      }
+    };
+  }
+  return { redirected: false, parseError: false, data };
 }
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
@@ -329,14 +362,14 @@ function initDashboard() {
 
 
 async function loadStats() {
-
   try {
-
     const res = await fetch("/api/admin/stats");
-
-    const data = await res.json();
-
-    if (!data.success) return;
+    const { redirected, parseError, data } = await parseAdminApiResponse(res);
+    if (redirected) return;
+    if (parseError || !res.ok || data.ok === false || !data.success) {
+      showToast(data.error || data.msg || `Không thể tải thống kê (${res.status}).`, "error");
+      return;
+    }
 
 
 
@@ -604,17 +637,15 @@ async function loadOrders(targetScope = null, forceSync = false) {
     }
 
     const res = await fetchWithTimeout("/api/admin/orders?service=all&status=all&t=" + Date.now());
-
-    let data;
-    try {
-      data = await res.json();
-    } catch (e) {
-      setOrdersTableMessage(targetScope, "Máy chủ trả về dữ liệu không hợp lệ.");
+    const { redirected, parseError, data } = await parseAdminApiResponse(res);
+    if (redirected) return;
+    if (parseError) {
+      setOrdersTableMessage(targetScope, data.error || "Máy chủ trả về dữ liệu không hợp lệ.");
       return;
     }
 
-    if (!res.ok || !data.success) {
-      setOrdersTableMessage(targetScope, data.msg || "Không thể tải đơn hàng. Vui lòng thử lại.");
+    if (!res.ok || data.ok === false || !data.success) {
+      setOrdersTableMessage(targetScope, data.error || data.msg || "Không thể tải đơn hàng. Vui lòng thử lại.");
       return;
     }
 

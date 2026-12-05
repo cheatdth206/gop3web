@@ -250,6 +250,13 @@ class Order(Base):
                 or partner_oid
             ),
             "fulfilled_at": self.get_extra("fulfilled_at"),
+            "delivery_info": self.get_extra("delivery_info"),
+            "platform_name": self.get_extra("platform_name"),
+            "duration": self.get_extra("duration"),
+            "has_dns": self.get_extra("has_dns"),
+            "is_giftcode": bool(self.get_extra("is_giftcode")) or str(oid or "").upper().startswith("GC"),
+            "giftcode": self.get_extra("giftcode"),
+            "track_url": f"/track/{oid}" if oid else None,
             "error_msg": self.get_extra("error_msg") or cancel_rsn,
             "note": self.get_extra("note") or self.get_extra("error_msg") or cancel_rsn,
         }
@@ -1943,7 +1950,8 @@ def is_locket_vip_order(order_obj, db=None) -> bool:
         return False
 
     pkg_name = str(_get("package_name", "") or "").strip().lower()
-    pkg_type = str(_get("package_type", "") or _get("package_id", "") or "").strip().lower()
+    pkg_type = str(_get("package_type", "") or "").strip().lower()
+    pkg_id = str(_get("package_id", "") or "").strip().lower()
 
     # Loại trừ tuyệt đối mọi đơn Tăng Hot / Chung Sức dù có bị gán sai
     for non_locket_kw in ("tăng hot", "tang hot", "hot like", "hot lửa", "hot lua", "hot tim", "chung sức", "chung suc", "liên quân", "lien quan"):
@@ -1955,12 +1963,27 @@ def is_locket_vip_order(order_obj, db=None) -> bool:
         return False
 
     # Loại trừ gói Không Giữ Gold
-    if pkg_type == "no_dns" or "không giữ gold" in pkg_name or "khong giu gold" in pkg_name or "no_dns" in pkg_name:
+    if (
+        pkg_type == "no_dns"
+        or pkg_id == "no_dns"
+        or "không giữ gold" in pkg_name
+        or "khong giu gold" in pkg_name
+        or "no_dns" in pkg_name
+    ):
         return False
 
+    has_dns_flag = False
+    if isinstance(order_obj, dict):
+        has_dns_flag = bool(order_obj.get("has_dns"))
+    elif hasattr(order_obj, "get_extra"):
+        has_dns_flag = bool(order_obj.get_extra("has_dns"))
+
     # Chỉ chấp nhận gói Giữ Gold (Vĩnh Viễn)
+    vip_pkg_ids = ("with_dns", "locket_gold_lifetime", "gold_vip", "vip", "giu_gold", "lifetime")
     is_keep_gold = (
-        pkg_type == "with_dns"
+        pkg_type in vip_pkg_ids
+        or pkg_id in vip_pkg_ids
+        or has_dns_flag
         or "giữ gold" in pkg_name
         or "giu gold" in pkg_name
         or "vĩnh viễn" in pkg_name
@@ -2056,6 +2079,11 @@ _CLIENT_SAFE_URL_KEYS = {
     "qr_url",
     "dns_link",
     "module_link",
+    "dns_url",
+    "module_url",
+    "shadowrocket_url",
+    "video_url",
+    "track_url",
     "signed_module_url",
     "signed_config_url",
     "shadowrocket_install_url",
@@ -2272,8 +2300,18 @@ def build_public_lookup_item(order):
         d["zalo"] = None
         d["zalo_masked"] = None
 
+    tg_start_param = ""
+    if oid_val:
+        try:
+            from services.telegram_bot import build_telegram_start_param
+            tg_start_param = build_telegram_start_param(oid_val)
+        except Exception:
+            tg_start_param = f"order_{oid_val}"
+
     d.update({
         "order_code": oid_val,
+        "track_url": f"/track/{oid_val}" if oid_val else None,
+        "telegram_start_param": tg_start_param or None,
         "service_label": service_labels.get(stype_val, "Dịch Vụ Số"),
         "target_masked": "" if (is_gift_flag and not raw_target) else mask_sensitive_target(raw_target, is_phone=(not is_gift_flag and raw_target == zalo_val)),
         "status_text": display_status_text,

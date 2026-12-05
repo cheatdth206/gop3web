@@ -1153,6 +1153,95 @@ def enrich_order_with_signed_links(order_obj, client_ip, db=None):
     return models.sanitize_client_payload_dict(d, preserve_vip_links=bool(show_vip))
 
 
+def serialize_full_lookup_order(order_obj, client_ip: str, db=None, include_signed_vip: bool = True) -> dict:
+    """
+    Canonical public lookup serializer shared identically by:
+    - GET/POST /api/orders/lookup (exact order_id match)
+    - POST /api/giftcode/redeem (`orders`)
+    - POST /api/giftcode/inspect (`redeemed_orders` when already_used_by_ip=True)
+    Ensures 100% field parity with ?tab=lookup (including masked Zalo, track_url,
+    telegram_start_param, delivery_info, progress fields, and freshly signed Locket VIP links).
+    """
+    item = models.build_public_lookup_item(order_obj)
+    if include_signed_vip:
+        signed_part = enrich_order_with_signed_links(order_obj, client_ip, db=db)
+        merged = dict(signed_part)
+        merged.update(item)
+        if signed_part.get("show_locket_vip_config"):
+            for k in (
+                "signed_module_url",
+                "signed_config_url",
+                "shadowrocket_install_url",
+                "shadowrocket_add_url",
+                "video_guide_shadowrocket_url",
+                "video_guide_module_url",
+                "video_token",
+                "token",
+                "dns_link",
+                "module_link",
+            ):
+                if signed_part.get(k) is not None:
+                    merged[k] = signed_part[k]
+        merged["show_locket_vip_config"] = bool(signed_part.get("show_locket_vip_config"))
+        item = merged
+
+    oid_val = str(item.get("order_id") or getattr(order_obj, "order_id", "") or "").strip()
+    if oid_val:
+        item.setdefault("order_code", oid_val)
+        item["track_url"] = f"/track/{oid_val}"
+        if not item.get("telegram_start_param"):
+            try:
+                from services.telegram_bot import build_telegram_start_param
+                item["telegram_start_param"] = build_telegram_start_param(oid_val)
+            except Exception:
+                item["telegram_start_param"] = f"order_{oid_val}"
+
+    if item.get("show_locket_vip_config"):
+        dns_u = item.get("signed_config_url") or item.get("dns_link")
+        mod_u = item.get("signed_module_url") or item.get("module_link")
+        sr_u = item.get("shadowrocket_install_url")
+        vid_sr = item.get("video_guide_shadowrocket_url")
+        vid_mod = item.get("video_guide_module_url")
+        item["dns_url"] = dns_u
+        item["module_url"] = mod_u
+        item["shadowrocket_url"] = sr_u
+        item["video_url"] = vid_sr
+        item["locket_vip"] = {
+            "enabled": True,
+            "dns_url": dns_u,
+            "module_url": mod_u,
+            "shadowrocket_url": sr_u,
+            "shadowrocket_add_url": item.get("shadowrocket_add_url"),
+            "dns_link": item.get("dns_link"),
+            "module_link": item.get("module_link"),
+            "video_url": vid_sr,
+            "video_guide_shadowrocket_url": vid_sr,
+            "video_guide_module_url": vid_mod,
+            "video_token": item.get("video_token") or item.get("token"),
+        }
+
+    return models.mask_public_lookup_payload(item)
+
+
+def _load_serialized_giftcode_orders(db, order_ids: list, raw_client_ip: str) -> list:
+    """Re-fetch GiftCode #GC... Order rows freshly from DB and serialize via the exact lookup serializer."""
+    serialized = []
+    seen = set()
+    for raw_oid in (order_ids or []):
+        oid = str(raw_oid or "").strip().upper()
+        if not oid or oid in seen:
+            continue
+        seen.add(oid)
+        o = db.get(models.Order, oid)
+        if o is not None:
+            try:
+                db.refresh(o)
+            except Exception:
+                pass
+            serialized.append(serialize_full_lookup_order(o, raw_client_ip, db=db, include_signed_vip=True))
+    return serialized
+
+
 def _is_gift_pending_order_obj(order_obj, db=None) -> bool:
     return models.is_gift_order(db, order_obj)
 
@@ -1647,6 +1736,8 @@ def lookup_orders():
                     "qr_url": None,
                     "dns_link": None,
                     "module_link": None,
+                    "track_url": None,
+                    "telegram_start_param": None,
                     "show_locket_vip_config": False,
                     "is_summary": True,
                     "requires_full_id": True,
@@ -1665,23 +1756,9 @@ def lookup_orders():
 
         results = []
         for o in matched[:10]:
-            item = models.build_public_lookup_item(o)
-            if is_exact_order_id:
-                signed_part = enrich_order_with_signed_links(o, client_ip)
-                merged = dict(signed_part)
-                merged.update(item)
-                if signed_part.get("show_locket_vip_config"):
-                    for k in (
-                        "signed_module_url", "signed_config_url", "shadowrocket_install_url",
-                        "shadowrocket_add_url", "video_guide_shadowrocket_url",
-                        "video_guide_module_url", "video_token", "token", "dns_link", "module_link"
-                    ):
-                        if signed_part.get(k) is not None:
-                            merged[k] = signed_part[k]
-                merged["show_locket_vip_config"] = bool(signed_part.get("show_locket_vip_config"))
-                item = merged
-            item = models.mask_public_lookup_payload(item)
-            results.append(item)
+            results.append(
+                serialize_full_lookup_order(o, client_ip, db=db, include_signed_vip=is_exact_order_id)
+            )
 
         res = jsonify({"ok": True, "success": True, "orders": results, "results": results})
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -5918,6 +5995,7 @@ def _estimate_giftcode_reward_cost(reward: dict, cfg: dict) -> int:
 @orders_bp.route("/api/giftcode/inspect", methods=["POST"])
 def inspect_public_giftcode():
     """Kiểm tra mã GiftCode công khai, trả về danh sách dịch vụ tặng & trạng thái IP hiện tại (không lộ allowed_targets)."""
+    raw_client_ip = get_client_ip()
     client_ip = _get_real_normalized_ip()
     if _is_giftcode_ip_rate_limited(client_ip):
         return jsonify({
@@ -5958,6 +6036,7 @@ def inspect_public_giftcode():
 
         already_used_by_ip = existing_ip is not None
         prev_order_ids = []
+        redeemed_orders = []
         if existing_ip:
             try:
                 parsed_oids = json.loads(existing_ip.created_order_ids_json or "[]")
@@ -5965,6 +6044,8 @@ def inspect_public_giftcode():
                     prev_order_ids = [str(x) for x in parsed_oids if x]
             except Exception:
                 prev_order_ids = []
+            if prev_order_ids:
+                redeemed_orders = _load_serialized_giftcode_orders(db, prev_order_ids, raw_client_ip)
 
         can_redeem = True
         unavailable_reason = ""
@@ -5987,6 +6068,7 @@ def inspect_public_giftcode():
             "giftcode": pub,
             "already_used_by_ip": already_used_by_ip,
             "previous_order_ids": prev_order_ids,
+            "redeemed_orders": redeemed_orders,
             "can_redeem": can_redeem,
             "unavailable_reason": unavailable_reason,
         })
@@ -6007,6 +6089,7 @@ def redeem_public_giftcode():
     from concurrent.futures import ThreadPoolExecutor
     from sqlalchemy.exc import IntegrityError
 
+    raw_client_ip = get_client_ip()
     client_ip = _get_real_normalized_ip()
     if _is_giftcode_ip_rate_limited(client_ip):
         return jsonify({
@@ -6139,11 +6222,13 @@ def redeem_public_giftcode():
                     prev_oids = json.loads(dup_ip.created_order_ids_json or "[]")
                 except Exception:
                     prev_oids = []
+                redeemed_orders = _load_serialized_giftcode_orders(db, prev_oids, raw_client_ip)
                 return jsonify({
                     "ok": False,
                     "success": False,
                     "already_used_by_ip": True,
                     "previous_order_ids": prev_oids,
+                    "redeemed_orders": redeemed_orders,
                     "msg": "⚠️ Địa chỉ mạng (IP) của bạn đã nhận GiftCode này trước đó (mỗi IP chỉ được nhận 1 lần).",
                 }), 409
 
@@ -6251,8 +6336,20 @@ def redeem_public_giftcode():
                 extra_obj["service_key"] = extra_obj["hotlike_type"]
             elif stype == "locket":
                 extra_obj["locket_username"] = target_val
-                extra_obj["has_dns"] = pkg_id in ("with_dns", "locket_gold_lifetime", "gold_vip", "vip")
-                extra_obj["package_id"] = "with_dns" if extra_obj["has_dns"] else (pkg_id or "no_dns")
+                pkg_id_low = pkg_id.lower()
+                pkg_name_low = pkg_name.lower()
+                extra_obj["has_dns"] = (
+                    pkg_id_low in ("with_dns", "locket_gold_lifetime", "gold_vip", "vip", "giu_gold", "lifetime")
+                    or (
+                        pkg_id_low != "no_dns"
+                        and "không giữ gold" not in pkg_name_low
+                        and "khong giu gold" not in pkg_name_low
+                        and any(k in pkg_name_low for k in ("giữ gold", "giu gold", "vĩnh viễn", "vinh vien", "with_dns", "vip"))
+                    )
+                )
+                resolved_locket_pkg = "with_dns" if extra_obj["has_dns"] else (pkg_id or "no_dns")
+                extra_obj["package_id"] = resolved_locket_pkg
+                extra_obj["package_type"] = resolved_locket_pkg
             elif stype == "mxh":
                 extra_obj["service_id"] = pkg_id
                 extra_obj["quantity"] = qty
@@ -6265,7 +6362,7 @@ def redeem_public_giftcode():
                 order_id=oid,
                 service_type=stype,
                 package_id=extra_obj.get("package_id") or pkg_id or stype,
-                package_type=pkg_id or stype,
+                package_type=extra_obj.get("package_type") or pkg_id or stype,
                 package_name=f"[GiftCode] {pkg_name}",
                 amount=0,
                 amount_formatted="0đ",
@@ -6326,14 +6423,10 @@ def redeem_public_giftcode():
             with ThreadPoolExecutor(max_workers=min(4, len(created_order_ids))) as pool:
                 list(pool.map(_fulfill_worker, created_order_ids))
 
-    # Reload sanitized order details (including Locket DNS/Shadowrocket install links if applicable!)
+    # Reload fresh DB rows post-fulfill & serialize via the exact canonical lookup serializer
     db_out = models.SessionLocal()
-    orders_payload = []
     try:
-        for oid in created_order_ids:
-            o = db_out.get(models.Order, oid)
-            if o:
-                orders_payload.append(enrich_order_with_signed_links(o, client_ip, db=db_out))
+        orders_payload = _load_serialized_giftcode_orders(db_out, created_order_ids, raw_client_ip)
     finally:
         db_out.close()
 

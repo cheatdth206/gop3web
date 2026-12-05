@@ -406,3 +406,146 @@ def resolve_trusted_public_base_url() -> str:
         except Exception:
             continue
     return ""
+
+
+ZALO_REQUIRED_ERROR_MSG = (
+    "Vui lòng nhập số điện thoại Zalo thật (10 số đầu 03, 05, 07, 08, 09) "
+    "để tạo đơn, tích điểm VIP và nhận bảo hành!"
+)
+
+_ZALO_JUNK_NUMBERS = frozenset({
+    "0000000000",
+    "0123456789",
+    "0987654321",
+})
+
+
+def validate_required_vn_zalo(raw_val) -> tuple[str | None, str | None]:
+    """
+    Strictly validate and normalize a mandatory 10-digit Vietnamese Zalo mobile number.
+    - Strips spaces, dots, hyphens, parentheses ('0899.195.660' -> '0899195660')
+    - Converts leading '+84' or 11-digit '84' to '0'
+    - Must match ^0[35789]\\d{8}$
+    - Rejects empty/None, non-strings (bool/int/list/dict), invalid prefixes, wrong length,
+      and obvious junk/fake numbers (0000000000, 0123456789, 0987654321, repeated single digit
+      like 0333333333 / 0999999999) while accepting normal phones like 0912345678 / 0899195660.
+    Returns (normalized_zalo, None) if valid, or (None, error_msg) if invalid.
+    """
+    if not isinstance(raw_val, str):
+        return None, ZALO_REQUIRED_ERROR_MSG
+    stripped = raw_val.strip()
+    if not stripped or len(stripped) > 32:
+        return None, ZALO_REQUIRED_ERROR_MSG
+
+    compact = re.sub(r"[\s.\-()]+", "", stripped)
+    if compact.startswith("+84"):
+        compact = "0" + compact[3:]
+    elif compact.startswith("84") and len(compact) == 11:
+        compact = "0" + compact[2:]
+
+    if not re.fullmatch(r"0[35789]\d{8}", compact):
+        return None, ZALO_REQUIRED_ERROR_MSG
+
+    if compact in _ZALO_JUNK_NUMBERS:
+        return None, ZALO_REQUIRED_ERROR_MSG
+
+    # Reject repeated single digit like 0333333333, 0555555555, 0777777777, 0888888888, 0999999999
+    if len(set(compact)) == 1 or len(set(compact[1:])) == 1:
+        return None, ZALO_REQUIRED_ERROR_MSG
+
+    return compact, None
+
+
+def build_zalo_error_payload(error_msg: str | None = None) -> dict:
+    msg = error_msg or ZALO_REQUIRED_ERROR_MSG
+    return {
+        "ok": False,
+        "success": False,
+        "field": "zalo",
+        "error": msg,
+        "msg": msg,
+    }
+
+
+_AVATAR_PROXY_EXACT_HOSTS = frozenset({
+    "firebasestorage.googleapis.com",
+    "lh3.googleusercontent.com",
+    "locketcamera.com",
+})
+
+_DNS_PREFIX_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+
+
+def is_safe_avatar_proxy_url(url: str) -> tuple[bool, str]:
+    """
+    Strict allowlist + SSRF validator for GET /api/tools/avatar-proxy:
+    - HTTPS ONLY
+    - No userinfo ('@' / username / password) and no non-443 port
+    - Strict hostname allowlist: firebasestorage.googleapis.com, lh3.googleusercontent.com,
+      locketcamera.com, *.locketcamera.com (prevents evil-locketcamera.com suffix tricks)
+    - Resolves DNS before connecting and blocks ANY private/loopback/link-local/reserved/
+      multicast/metadata/non-global IPv4 or IPv6 address.
+    """
+    if not isinstance(url, str):
+        return False, "URL ảnh đại diện không hợp lệ."
+    raw = url.strip()
+    if not raw or len(raw) > 2048 or any(ch.isspace() or ord(ch) < 32 for ch in raw):
+        return False, "URL ảnh đại diện không hợp lệ."
+
+    try:
+        parsed = urllib.parse.urlparse(raw)
+    except Exception:
+        return False, "URL ảnh đại diện không đúng định dạng."
+
+    if parsed.scheme.lower() != "https":
+        return False, "Chỉ hỗ trợ ảnh đại diện qua giao thức HTTPS."
+    if "@" in (parsed.netloc or "") or parsed.username is not None or parsed.password is not None:
+        return False, "URL không được chứa thông tin xác thực."
+
+    try:
+        port = parsed.port
+    except ValueError:
+        return False, "Cổng kết nối không hợp lệ."
+    if port is not None and port != 443:
+        return False, "Chỉ hỗ trợ cổng HTTPS tiêu chuẩn (443)."
+
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not host:
+        return False, "Thiếu tên miền trong URL ảnh đại diện."
+
+    # Reject explicit IP literals immediately
+    try:
+        ipaddress.ip_address(host)
+        return False, "Không cho phép truy cập trực tiếp bằng địa chỉ IP."
+    except ValueError:
+        pass
+
+    host_allowed = host in _AVATAR_PROXY_EXACT_HOSTS
+    if not host_allowed and host.endswith(".locketcamera.com"):
+        prefix = host[: -len(".locketcamera.com")]
+        if prefix and _DNS_PREFIX_RE.fullmatch(prefix):
+            host_allowed = True
+    if not host_allowed:
+        return False, "Tên miền ảnh đại diện không nằm trong danh sách được phép."
+
+    # Resolve DNS and verify EVERY returned IPv4/IPv6 record is strictly globally routable
+    try:
+        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        return False, "Không thể phân giải tên miền ảnh đại diện."
+
+    if not infos:
+        return False, "Không tìm thấy địa chỉ IP công khai cho tên miền."
+
+    for _family, _socktype, _proto, _canonname, sockaddr in infos:
+        ip_str = sockaddr[0]
+        try:
+            ip_obj = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return False, "Địa chỉ IP phân giải không hợp lệ."
+        if _is_ip_blocked(ip_obj):
+            return False, "Tên miền trỏ tới địa chỉ nội bộ không được phép truy cập."
+
+    return True, ""

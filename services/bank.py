@@ -377,6 +377,22 @@ def _is_gift_pending_order(db, order) -> bool:
     return gift_marked or ("GIFT_PENDING" in targets)
 
 
+def _award_affiliate_commission_safe(db, order):
+    """Safely trigger idempotent affiliate commission payout without disrupting bank reconciliation."""
+    if not order:
+        return None
+    try:
+        from services.fulfillment import award_affiliate_commission_if_eligible
+        return award_affiliate_commission_if_eligible(db, order)
+    except Exception as aff_err:
+        logger.warning(
+            "[affiliate commission hook Error] #%s: %s",
+            getattr(order, "order_id", "?"),
+            aff_err,
+        )
+        return None
+
+
 def _fulfill_paid_order(db, order, s_trans_id):
     oid = order.order_id.upper()
     # Critical #16: Call notify_payment_success() BEFORE setting is_notified=True in DB
@@ -622,6 +638,11 @@ def match_and_process_transactions(trans_list):
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             processed_db_ids.add(s_trans_id)
                             if confirmed_oids:
+                                for bo_oid in confirmed_oids:
+                                    child_order = db.get(models.Order, bo_oid)
+                                    if child_order:
+                                        _award_affiliate_commission_safe(db, child_order)
+                                db.expire_all()
                                 from services.fulfillment import fulfill_cart_batch
                                 fulfill_cart_batch(
                                     bc,
@@ -840,6 +861,7 @@ def match_and_process_transactions(trans_list):
                             matched_order_ids.append(oid)
                             order = db.get(models.Order, oid)
                             if order:
+                                _award_affiliate_commission_safe(db, order)
                                 # Critical #16: Notify Telegram first, then mark is_notified=True, then fulfill
                                 _fulfill_paid_order(db, order, s_trans_id)
 

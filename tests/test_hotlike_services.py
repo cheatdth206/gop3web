@@ -487,7 +487,7 @@ def test_hotlike_checkout_uses_bank_defaults_and_returns_complete_vietqr(monkeyp
 
     response = app.test_client().post(
         "/api/hotlike/create-order",
-        json={"uid": "4300808049198193", "service_key": "fire", "quantity": 2000}
+        json={"uid": "4300808049198193", "service_key": "fire", "quantity": 2000, "zalo": "0901234567"}
     )
 
     assert response.status_code == 200
@@ -530,7 +530,7 @@ def test_hotlike_order_rejects_maintenance_before_creating_payment(monkeypatch):
 
     response = app.test_client().post(
         "/api/hotlike/create-order",
-        json={"uid": "4300808049198193", "service_key": "fire", "quantity": 2000}
+        json={"uid": "4300808049198193", "service_key": "fire", "quantity": 2000, "zalo": "0901234567"}
     )
 
     assert response.status_code == 400

@@ -4,10 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>{% if order %}Tiến Độ Đơn Hàng #{{ order.order_id }} - DTH Services{% else %}Tra Cứu Đơn Hàng - DTH Services{% endif %}</title>
-  <meta name="theme-color" content="#f5f8ff">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <meta name="theme-color" content="#F4F6FB">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DTH VIP">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
-  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#070b14':'#f5f8ff');}catch(e){}})();</script>
+  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#080A0F':'#F4F6FB');}catch(e){}})();</script>
   
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">

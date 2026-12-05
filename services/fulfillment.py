@@ -14,19 +14,28 @@ from datetime import timedelta
 import html
 import json
 import logging
+import math
 import os
 import re
 import threading
 import time
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
+from sqlalchemy.exc import IntegrityError
 
 import models
-from utils import clean_locket_username, format_currency_vnd, now_gmt7
+from utils import clean_locket_username, format_currency_vnd, normalize_phone_vn, now_gmt7
 
 logger = logging.getLogger("fulfillment_service")
 
 LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule"
 STUCK_DISPATCHING_SECONDS = 180
+_AFFILIATE_ELIGIBLE_ORDER_STATUSES = frozenset({
+    "PAID",
+    "DISPATCHING",
+    "PROCESSING",
+    "COMPLETED",
+    "DONE",
+})
 
 
 def _new_independent_session():
@@ -35,6 +44,314 @@ def _new_independent_session():
     if callable(factory):
         return factory()
     return models.SessionLocal()
+
+
+def _resolve_affiliate_voucher_code(sess, affiliate, referrer_zalo_norm: str) -> str:
+    """Return existing reward_voucher_code for affiliate or deterministically derive a collision-free AFFxxxxxx code."""
+    existing_code = str(getattr(affiliate, "reward_voucher_code", None) or "").strip().upper()
+    if existing_code:
+        return existing_code
+
+    for salt in range(0, 8):
+        cand = str(models.generate_affiliate_voucher_code(referrer_zalo_norm, salt=salt) or "").strip().upper()
+        if not cand:
+            continue
+        other_aff = (
+            sess.query(models.AffiliateAccount.id)
+            .filter(
+                models.AffiliateAccount.reward_voucher_code == cand,
+                models.AffiliateAccount.id != affiliate.id,
+            )
+            .first()
+        )
+        if other_aff is not None:
+            continue
+        other_v = (
+            sess.query(models.RefundVoucher)
+            .filter(func.upper(models.RefundVoucher.code) == cand)
+            .first()
+        )
+        if other_v is not None:
+            bound_norm = normalize_phone_vn(getattr(other_v, "bound_target", None))
+            if bound_norm and bound_norm != referrer_zalo_norm:
+                continue
+        return cand
+
+    return str(models.generate_affiliate_voucher_code(referrer_zalo_norm) or "").strip().upper()
+
+
+def award_affiliate_commission_if_eligible(session, order) -> dict | None:
+    """
+    Idempotently award affiliate referral commission into the referrer's dedicated
+    RefundVoucher wallet (`AFFxxxxxx`) when an order is paid with real cash.
+
+    Enforces ALL 4 Anti-Fraud Gates:
+      1) Affiliate program enabled (`cfg["enabled"] is True`) & valid `ref_code` matching an `AffiliateAccount`.
+      2) Block self-referral: normalized buyer Zalo must be non-empty and != normalized referrer Zalo.
+      3) Real cash paid ONLY: excludes Voucher-paid portions, `paid_by_voucher`, and `#GC...` / `0đ` GiftCode orders;
+         requires `cash_paid_amount >= cfg["min_order_cash_amount"]` and `cash_paid_amount > 0`.
+      4) At-most-once idempotency via UNIQUE `AffiliateCommissionLog.order_id` inside a savepoint
+         (`session.begin_nested()`), catching `IntegrityError` -> `None`.
+
+    Never raises to callers so payment confirmation and order fulfillment are never disrupted.
+    Returns a payout summary dict on newly awarded commission, or `None` if ineligible/already rewarded.
+    """
+    if order is None:
+        return None
+
+    owns_session = session is None
+    sess = _new_independent_session() if owns_session else session
+    try:
+        if isinstance(order, str):
+            lookup_oid = order.strip().upper()
+            if not lookup_oid:
+                return None
+            order = sess.get(models.Order, lookup_oid)
+            if order is None:
+                return None
+
+        oid = str(getattr(order, "order_id", "") or "").strip().upper()
+        if not oid or oid.startswith("GC"):
+            return None
+
+        order_status = str(getattr(order, "status", "") or "").strip().upper()
+        if order_status not in _AFFILIATE_ELIGIBLE_ORDER_STATUSES:
+            return None
+
+        # Gate 1: Affiliate program enabled + valid ref_code matching existing AffiliateAccount
+        cfg = models.get_affiliate_config()
+        if not isinstance(cfg, dict) or cfg.get("enabled") is not True:
+            return None
+
+        ref_code = str(models.get_order_ref_code(order) or "").strip().upper()
+        if not ref_code:
+            return None
+
+        affiliate = (
+            sess.query(models.AffiliateAccount)
+            .filter(models.AffiliateAccount.ref_code == ref_code)
+            .first()
+        )
+        if affiliate is None:
+            return None
+
+        # Gate 2: Block self-referral & require non-empty normalized buyer Zalo
+        buyer_zalo_norm = normalize_phone_vn(getattr(order, "zalo", None))
+        referrer_zalo_raw = str(getattr(affiliate, "zalo_phone", "") or "").strip()
+        referrer_zalo_norm = normalize_phone_vn(referrer_zalo_raw)
+        if not buyer_zalo_norm or not referrer_zalo_norm:
+            return None
+        if buyer_zalo_norm == referrer_zalo_norm:
+            return None
+
+        # Gate 3: Real cash paid ONLY (strictly excludes voucher-paid / paid_by_voucher / #GC GiftCode / 0đ)
+        cash_paid_amount = int(models.get_order_cash_paid_amount(order) or 0)
+        min_cash_amount = max(0, int(cfg.get("min_order_cash_amount") or 0))
+        if cash_paid_amount <= 0 or cash_paid_amount < min_cash_amount:
+            return None
+
+        # Commission rate clamped strictly within [1.0, 30.0]
+        raw_rate = (
+            affiliate.custom_rate_pct
+            if getattr(affiliate, "custom_rate_pct", None) is not None
+            else cfg.get("default_commission_pct", 5.0)
+        )
+        try:
+            pct = float(raw_rate)
+            if not math.isfinite(pct):
+                pct = float(cfg.get("default_commission_pct", 5.0))
+        except (TypeError, ValueError):
+            pct = float(cfg.get("default_commission_pct", 5.0))
+        pct = round(max(1.0, min(30.0, pct)), 2)
+
+        commission = int(round(cash_paid_amount * pct / 100.0))
+        if commission <= 0:
+            return None
+
+        # Fast-path idempotency check before entering nested savepoint
+        existing_log = (
+            sess.query(models.AffiliateCommissionLog.id)
+            .filter(models.AffiliateCommissionLog.order_id == oid)
+            .first()
+        )
+        if existing_log is not None:
+            return None
+
+        vcode = _resolve_affiliate_voucher_code(sess, affiliate, referrer_zalo_norm)
+        if not vcode:
+            return None
+
+        fmt_amount = f"{commission:,}".replace(",", ".")
+        history_note = f"+{fmt_amount}đ hoa hồng giới thiệu đơn #{oid}"
+        buyer_zalo_masked = models.mask_phone_public(buyer_zalo_norm)
+        referrer_phone = referrer_zalo_raw or referrer_zalo_norm
+        aff_id = affiliate.id
+        aff_ref_code = str(affiliate.ref_code or ref_code).strip().upper()
+        now_dt = now_gmt7()
+        now_ts = int(now_dt.timestamp())
+        now_iso = models._dt_to_iso(now_dt) if hasattr(models, "_dt_to_iso") else now_dt.isoformat()
+
+        is_pg = bool(
+            getattr(sess, "bind", None) is not None
+            and getattr(getattr(sess.bind, "dialect", None), "name", "") == "postgresql"
+        )
+
+        # Gate 4: Atomic savepoint enforcing UNIQUE(AffiliateCommissionLog.order_id) lock
+        new_voucher_balance = commission
+        try:
+            with sess.begin_nested():
+                # Insert log FIRST and flush immediately so concurrent duplicates abort before touching voucher/stats
+                comm_log = models.AffiliateCommissionLog(
+                    order_id=oid,
+                    ref_code=aff_ref_code,
+                    referrer_zalo=referrer_phone,
+                    buyer_zalo_masked=buyer_zalo_masked,
+                    cash_paid_amount=cash_paid_amount,
+                    commission_pct=pct,
+                    commission_amount=commission,
+                    created_at=now_dt,
+                )
+                sess.add(comm_log)
+                sess.flush()
+
+                voucher_q = sess.query(models.RefundVoucher).filter(
+                    func.upper(models.RefundVoucher.code) == vcode
+                )
+                if is_pg:
+                    voucher_q = voucher_q.with_for_update()
+                voucher = voucher_q.first()
+
+                if voucher is None:
+                    hist_list = [
+                        {
+                            "type": "TOPUP",
+                            "source": "AFFILIATE",
+                            "order_id": oid,
+                            "amount": commission,
+                            "remaining_after": commission,
+                            "initial_after": commission,
+                            "note": history_note,
+                            "at": now_ts,
+                            "at_iso": now_iso,
+                        }
+                    ]
+                    voucher = models.RefundVoucher(
+                        code=vcode,
+                        order_id=oid,
+                        order_code=oid,
+                        amount=commission,
+                        initial_amount=commission,
+                        remaining_amount=commission,
+                        used_amount=0,
+                        usage_history=json.dumps(hist_list, ensure_ascii=False),
+                        bound_target=referrer_phone,
+                        status="ACTIVE",
+                        note=history_note,
+                        created_at=now_dt,
+                    )
+                    sess.add(voucher)
+                    new_voucher_balance = commission
+                else:
+                    old_init, old_rem, _old_used, raw_hist = models._resolve_voucher_balances(
+                        voucher.amount,
+                        getattr(voucher, "initial_amount", None),
+                        getattr(voucher, "remaining_amount", None),
+                        getattr(voucher, "used_amount", 0),
+                        voucher.status,
+                        getattr(voucher, "usage_history", None),
+                    )
+                    new_rem = old_rem + commission
+                    new_init = old_init + commission
+                    new_used = max(0, new_init - new_rem)
+                    topup_entry = {
+                        "type": "TOPUP",
+                        "source": "AFFILIATE",
+                        "order_id": oid,
+                        "amount": commission,
+                        "remaining_after": new_rem,
+                        "initial_after": new_init,
+                        "note": history_note,
+                        "at": now_ts,
+                        "at_iso": now_iso,
+                    }
+                    # Re-assign fresh copied list serialized to JSON so SQLAlchemy change tracking always persists it
+                    new_hist = list(raw_hist) + [topup_entry]
+                    voucher.amount = new_rem
+                    voucher.initial_amount = new_init
+                    voucher.remaining_amount = new_rem
+                    voucher.used_amount = new_used
+                    voucher.status = "ACTIVE"
+                    voucher.bound_target = referrer_phone
+                    voucher.usage_history = json.dumps(new_hist, ensure_ascii=False)
+                    existing_note = str(voucher.note or "").strip()
+                    updated_note = f"{existing_note} | {history_note}" if existing_note else history_note
+                    voucher.note = updated_note[-2000:]
+                    new_voucher_balance = new_rem
+
+                sess.query(models.AffiliateAccount).filter(
+                    models.AffiliateAccount.id == aff_id
+                ).update(
+                    {
+                        "reward_voucher_code": vcode,
+                        "referred_orders_count": func.coalesce(models.AffiliateAccount.referred_orders_count, 0) + 1,
+                        "total_commission_earned": func.coalesce(models.AffiliateAccount.total_commission_earned, 0) + commission,
+                    },
+                    synchronize_session=False,
+                )
+                sess.flush()
+        except IntegrityError:
+            logger.debug("[Affiliate Commission] Duplicate payout blocked idempotently for order #%s", oid)
+            return None
+
+        try:
+            sess.expire(affiliate)
+        except Exception:
+            pass
+
+        if not sess.in_nested_transaction():
+            sess.commit()
+
+        logger.info(
+            "[Affiliate Commission] Awarded +%sđ (%s%% of %sđ) to %s (voucher %s, balance=%sđ) for order #%s",
+            fmt_amount,
+            pct,
+            cash_paid_amount,
+            aff_ref_code,
+            vcode,
+            new_voucher_balance,
+            oid,
+        )
+        return {
+            "ok": True,
+            "order_id": oid,
+            "ref_code": aff_ref_code,
+            "referrer_zalo": referrer_phone,
+            "buyer_zalo_masked": buyer_zalo_masked,
+            "cash_paid_amount": cash_paid_amount,
+            "commission_pct": pct,
+            "commission_amount": commission,
+            "voucher_code": vcode,
+            "voucher_remaining_amount": new_voucher_balance,
+            "history_note": history_note,
+        }
+    except Exception as exc:
+        logger.warning(
+            "[award_affiliate_commission_if_eligible Error] order=%r: %s",
+            getattr(order, "order_id", order),
+            exc,
+        )
+        if owns_session or not getattr(sess, "is_active", True):
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+        return None
+    finally:
+        if owns_session:
+            try:
+                sess.close()
+            except Exception:
+                pass
 
 
 def _is_stale_dispatching(order_obj) -> bool:
@@ -350,6 +667,14 @@ def fulfill_single_order(
 
             cur_status = str(order.status or "").strip().upper()
             cur_pstat = str(order.partner_status or "").strip().upper()
+
+            # Idempotent affiliate commission hook for real-cash paid orders (bank-confirmed & admin-approved)
+            if cur_status in _AFFILIATE_ELIGIBLE_ORDER_STATUSES:
+                try:
+                    award_affiliate_commission_if_eligible(db, order)
+                except Exception as aff_err:
+                    logger.warning("[fulfill_single_order affiliate hook error] #%s: %s", oid, aff_err)
+
             stype = str(order.service_type or "").strip().lower()
             if not stype:
                 if oid.startswith("LK"):
@@ -618,6 +943,14 @@ def fulfill_single_order(
                 fresh.set_extra("error_msg", None)
                 fresh.set_extra("note", None)
                 db.commit()
+                if (
+                    cur_status not in _AFFILIATE_ELIGIBLE_ORDER_STATUSES
+                    and str(fresh.status or "").strip().upper() in _AFFILIATE_ELIGIBLE_ORDER_STATUSES
+                ):
+                    try:
+                        award_affiliate_commission_if_eligible(db, fresh)
+                    except Exception as aff_err:
+                        logger.warning("[fulfill_single_order post-retry affiliate hook error] #%s: %s", oid, aff_err)
                 return {
                     "ok": True,
                     "skipped": False,

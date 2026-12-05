@@ -9,12 +9,13 @@
   <meta name="description" content="Tăng hot Liên Quân theo UID với số lượng tùy chọn từ 2.000 like. Nâng cấp Locket Gold và dịch vụ mạng xã hội uy tín.">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
-  <link rel="apple-touch-icon" href="/static/favicon.png?v={{ asset_ver }}">
-  <link rel="manifest" href="/manifest.json?v={{ asset_ver }}">
-  <meta name="theme-color" content="#f6f8fc">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#F4F6FB">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="DTH Services">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DTH VIP">
 
   <!-- Open Graph Meta Tags -->
   <meta property="og:type" content="website">
@@ -39,7 +40,7 @@
         root.setAttribute('data-theme', t);
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#070b14' : '#f6f8fc');
+        if (m) m.setAttribute('content', t === 'dark' ? '#080A0F' : '#F4F6FB');
         var validTabs = { hotlike: 1, chungsuc: 1, locket: 1, mxh: 1, premium: 1, top: 1, giftcode: 1, tools: 1, lookup: 1 };
         var params = new URLSearchParams(window.location.search || '');
         var gcQuery = (params.get('giftcode') || params.get('gc') || '').trim();
@@ -252,9 +253,9 @@
           </div>
 
           <div class="form-group hotlike-zalo-group">
-            <label for="hotLikeZalo"><span class="step-num">3</span> Số Zalo Nhận Thông Báo &amp; Hỗ Trợ</label>
-            <input type="tel" id="hotLikeZalo" class="form-input" inputmode="tel" autocomplete="tel" placeholder="Nhập số Zalo để theo dõi đơn &amp; giảm giá VIP..." aria-label="Số Zalo nhận thông báo Tăng Hot" maxlength="20">
-            <small class="hotlike-field-hint">Giúp Shop hỗ trợ nhanh qua Zalo và tự động cộng chiết khấu hạng VIP (nếu có).</small>
+            <label for="hotLikeZalo"><span class="step-num">3</span> Số Zalo Nhận Thông Báo &amp; Hỗ Trợ <span class="req text-danger" aria-hidden="true">*</span></label>
+            <input type="tel" id="hotLikeZalo" class="form-input" inputmode="tel" autocomplete="tel" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số Zalo nhận thông báo Tăng Hot" maxlength="15" required>
+            <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
           </div>
 
           <div class="dth-gift-option-card">
@@ -397,8 +398,9 @@
             </div>
 
             <div class="form-group">
-              <label for="csZaloInput"><span class="step-num">3</span> Số Điện Thoại Zalo Hỗ Trợ &amp; Bảo Hiểm <span class="req">*</span></label>
-              <input type="tel" id="csZaloInput" class="form-input" inputmode="tel" autocomplete="tel" placeholder="Nhập số Zalo để theo dõi đơn &amp; bảo hiểm hoàn tiền..." aria-label="Số điện thoại Zalo cho đơn Chung Sức" maxlength="20" required>
+              <label for="csZaloInput"><span class="step-num">3</span> Số Điện Thoại Zalo Hỗ Trợ &amp; Bảo Hiểm <span class="req text-danger" aria-hidden="true">*</span></label>
+              <input type="tel" id="csZaloInput" class="form-input" inputmode="tel" autocomplete="tel" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo cho đơn Chung Sức" maxlength="15" required>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
             </div>
 
             <div class="order-summary-box">
@@ -518,9 +520,10 @@
             <!-- Zalo Phone -->
             <div class="form-group">
               <label for="locketZaloInput">
-                <span class="step-num">3</span> Số Zalo Nhận Hỗ Trợ Kích Hoạt <span class="req">*</span>
+                <span class="step-num">3</span> Số Zalo Nhận Hỗ Trợ Kích Hoạt <span class="req text-danger" aria-hidden="true">*</span>
               </label>
-              <input type="tel" id="locketZaloInput" class="form-input" placeholder="Nhập số Zalo nhận hỗ trợ cài đặt..." aria-label="Số điện thoại Zalo nhận hỗ trợ Locket Gold" required>
+              <input type="tel" id="locketZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận hỗ trợ Locket Gold" required>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
             </div>
 
             <div class="dth-gift-option-card">
@@ -709,12 +712,48 @@
           <h2 class="card-title"><i class="fa-solid fa-cart-plus text-cyan"></i> Đặt Đơn Tăng Tương Tác</h2>
 
           <form id="mxhForm" onsubmit="return false;">
-            <!-- Single Direct Service Selector -->
+            <!-- Single Direct Service Selector (sr-only synced select + 3-Tier MXH Smart Picker) -->
             <div class="form-group">
               <label for="mxhCatalogSelect"><span class="step-num">1</span> Chọn Dịch Vụ Cần Tăng <span class="req">*</span></label>
-              <select id="mxhCatalogSelect" class="form-input form-select" style="font-size: 0.95rem; font-weight: 600; padding: 12px 14px;" aria-label="Chọn dịch vụ Mạng Xã Hội cần tăng">
+              <select id="mxhCatalogSelect" class="sr-only" tabindex="-1" aria-label="Chọn dịch vụ Mạng Xã Hội cần tăng">
                 <option value="">-- Đang tải danh sách dịch vụ --</option>
               </select>
+
+              <div id="mxhSmartPicker" class="mxh-smart-picker" data-screen-label="Bộ Chọn Gói MXH Thông Minh 3 Tầng">
+                <!-- Collapsed Selected Package Summary -->
+                <div id="mxhSelectedSummary" class="mxh-selected-summary" hidden></div>
+
+                <!-- Expanded 3-Tier Picker Body -->
+                <div id="mxhPickerBody" class="mxh-picker-body">
+                  <!-- Tier 1: 3 One-Tap Quick Picks -->
+                  <div class="mxh-quick-picks-grid" id="mxhQuickPicksGrid" role="group" aria-label="Gợi ý nhanh 3 gói nổi bật"></div>
+
+                  <!-- Tier 2: Instant Search & Sort/Filter Pills -->
+                  <div class="mxh-picker-toolbar">
+                    <div class="mxh-picker-search">
+                      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                      <input type="search" id="mxhPickerSearchInput" class="form-input" placeholder="Tìm nhanh ID gói, Việt, Tây, Bảo hành..." autocomplete="off" aria-label="Tìm nhanh gói dịch vụ MXH">
+                    </div>
+                    <div class="mxh-picker-filters" id="mxhPickerFilterPills" role="group" aria-label="Lọc và sắp xếp gói dịch vụ">
+                      <button type="button" class="mxh-filter-pill active" data-picker-filter="all" aria-pressed="true">
+                        <i class="fa-solid fa-layer-group" aria-hidden="true"></i> <span>Tất cả</span>
+                      </button>
+                      <button type="button" class="mxh-filter-pill" data-picker-filter="cheapest" aria-pressed="false">
+                        <i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true"></i> <span>Giá thấp nhất</span>
+                      </button>
+                      <button type="button" class="mxh-filter-pill" data-picker-filter="fast" aria-pressed="false">
+                        <i class="fa-solid fa-bolt" aria-hidden="true"></i> <span>Lên ngay</span>
+                      </button>
+                      <button type="button" class="mxh-filter-pill" data-picker-filter="warranty" aria-pressed="false">
+                        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <span>Có bảo hành</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Tier 3: Visual Server Package Cards -->
+                  <div class="mxh-server-list" id="mxhServerList" role="listbox" aria-label="Danh sách gói dịch vụ Mạng Xã Hội"></div>
+                </div>
+              </div>
             </div>
 
             <p id="mxhMaintenanceNotice" class="hotlike-maintenance-notice" role="status" aria-live="polite" hidden></p>
@@ -742,6 +781,7 @@
                 <button type="button" class="btn-paste" id="btnPasteMXH" aria-label="Dán link bài viết hoặc video"><i class="fa-regular fa-paste"></i> Dán</button>
               </div>
               <small id="mxhGiftTargetHint" class="hotlike-field-hint" style="display: none; font-weight: 600;">Đang chọn gửi quà tặng: bạn có thể bỏ trống tài khoản/link nhận — người nhận sẽ tự nhập khi mở quà.</small>
+              <div id="mxhLinkDoctorBox" aria-live="polite" hidden></div>
               <div id="mxhDetectedUidBadge" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-blue); font-weight: 700; background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); padding: 5px 12px; border-radius: 8px;">
                 <i class="fa-solid fa-id-card"></i> Object ID/UID: <code id="mxhDetectedUidText" class="font-mono"></code>
               </div>
@@ -771,14 +811,23 @@
                 <span style="font-size:0.8rem; color:var(--text-muted);" id="mxhQtyHint">Tối thiểu: 1.000</span>
               </div>
               <input type="number" id="mxhQtyInput" class="form-input" value="1000" min="1000" step="100" aria-label="Số lượng tương tác cần tăng" required>
+              <div class="mxh-qty-presets" id="mxhQtyPresets" role="group" aria-label="Chọn nhanh số lượng phổ biến">
+                <button type="button" class="mxh-qty-chip" data-qty="100">100</button>
+                <button type="button" class="mxh-qty-chip" data-qty="500">500</button>
+                <button type="button" class="mxh-qty-chip active" data-qty="1000">1.000</button>
+                <button type="button" class="mxh-qty-chip" data-qty="2000">2.000</button>
+                <button type="button" class="mxh-qty-chip" data-qty="5000">5.000</button>
+                <button type="button" class="mxh-qty-chip" data-qty="10000">10.000</button>
+              </div>
             </div>
 
             <!-- Zalo Phone -->
             <div class="form-group">
               <label for="mxhZaloInput">
-                <span class="step-num">4</span> Số Zalo Nhận Thông Báo <span class="req">*</span>
+                <span class="step-num">4</span> Số Zalo Nhận Thông Báo <span class="req text-danger" aria-hidden="true">*</span>
               </label>
-              <input type="tel" id="mxhZaloInput" class="form-input" placeholder="Nhập số Zalo để theo dõi đơn..." aria-label="Số điện thoại Zalo nhận thông báo đơn hàng MXH" required>
+              <input type="tel" id="mxhZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông báo đơn hàng MXH" required>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
               <div id="mxhVipBadge" class="vip-tier-badge" style="display:none; margin-top:6px;"></div>
             </div>
 
@@ -1051,9 +1100,10 @@
             <!-- Step 3: Số Zalo Nhận Bàn Giao -->
             <div class="form-group">
               <label for="premZaloInput">
-                <span class="step-num">3</span> Số Điện Thoại Zalo Nhận Bàn Giao <span class="req">*</span>
+                <span class="step-num">3</span> Số Điện Thoại Zalo Nhận Bàn Giao <span class="req text-danger" aria-hidden="true">*</span>
               </label>
-              <input type="tel" id="premZaloInput" class="form-input" placeholder="Nhập số Zalo nhận thông tin bàn giao..." aria-label="Số điện thoại Zalo nhận thông tin bàn giao" required>
+              <input type="tel" id="premZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông tin bàn giao" required>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
             </div>
 
             <!-- Step 4: Ghi Chú Đơn Hàng (Nếu Có) -->
@@ -1207,6 +1257,74 @@
           </div>
           <div id="lbPersonalResult" class="lb-personal-result" style="display: none;" aria-live="polite"></div>
         </div>
+
+        <!-- Affiliate Referral Hub (Giới Thiệu Bạn Bè Nhận Hoa Hồng Voucher) -->
+        <div id="affiliateHubCard" class="affiliate-hub-card" data-screen-label="Trung Tâm Giới Thiệu Nhận Hoa Hồng">
+          <div class="affiliate-hub-head">
+            <div class="affiliate-hub-title-row">
+              <span class="affiliate-hub-kicker"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> AFFILIATE • GIỚI THIỆU NHẬN HOA HỒNG</span>
+              <span id="affiliateRateBadge" class="affiliate-rate-pill"><i class="fa-solid fa-percent" aria-hidden="true"></i> <span>Hoa hồng tự động vào Ví Voucher</span></span>
+            </div>
+            <h3><i class="fa-solid fa-hand-holding-dollar text-gold" aria-hidden="true"></i> Giới Thiệu Bạn Bè — Nhận Hoa Hồng Vĩnh Viễn</h3>
+            <p>Chia sẻ link giới thiệu cá nhân cho bạn bè đặt đơn thanh toán tiền mặt (VietQR). Hệ thống tự động cộng hoa hồng vào mã Voucher hoàn tiền riêng của bạn để trừ trực tiếp khi mua đơn.</p>
+          </div>
+
+          <form id="affiliateHubForm" class="affiliate-lookup-form" novalidate>
+            <label for="affiliateZaloInput" class="sr-only">Số Zalo nhận hoa hồng giới thiệu</label>
+            <div class="input-with-action lb-lookup-row">
+              <input type="tel" id="affiliateZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo của bạn (10 số, VD: 0912345678)..." aria-label="Số điện thoại Zalo lấy link giới thiệu Affiliate" required>
+              <button type="submit" id="btnAffiliateGetLink" class="btn-primary-gradient">
+                <i class="fa-solid fa-link" aria-hidden="true"></i> <span>Lấy Link Giới Thiệu</span>
+              </button>
+            </div>
+            <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đường dẫn giới thiệu dùng mã ẩn danh (không lộ SĐT Zalo của bạn). Hoa hồng tự động chống tự giới thiệu.</small>
+          </form>
+
+          <div id="affiliateHubStatus" class="affiliate-status-alert" role="status" aria-live="polite" hidden></div>
+
+          <div id="affiliateHubResult" class="affiliate-hub-result" hidden>
+            <div class="affiliate-link-box">
+              <div class="affiliate-box-label"><i class="fa-solid fa-globe" aria-hidden="true"></i> Link Giới Thiệu Cá Nhân Của Bạn</div>
+              <div class="affiliate-copy-row">
+                <input type="text" id="affiliatePersonalUrl" class="form-input font-mono" readonly aria-label="Đường dẫn giới thiệu cá nhân">
+                <button type="button" id="btnCopyAffiliateLink" class="btn-primary-gradient">
+                  <i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép link</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="affiliate-stats-grid" aria-label="Thống kê hiệu quả giới thiệu">
+              <div class="affiliate-stat-tile">
+                <span class="affiliate-stat-label"><i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i> Lượt bấm link</span>
+                <strong id="affStatClicks" class="affiliate-stat-value">0</strong>
+              </div>
+              <div class="affiliate-stat-tile">
+                <span class="affiliate-stat-label"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Đơn thành công</span>
+                <strong id="affStatOrders" class="affiliate-stat-value">0</strong>
+              </div>
+              <div class="affiliate-stat-tile">
+                <span class="affiliate-stat-label"><i class="fa-solid fa-coins" aria-hidden="true"></i> Tổng hoa hồng</span>
+                <strong id="affStatEarned" class="affiliate-stat-value">0đ</strong>
+              </div>
+            </div>
+
+            <div class="affiliate-voucher-box">
+              <div class="affiliate-voucher-info">
+                <div class="affiliate-box-label"><i class="fa-solid fa-ticket" aria-hidden="true"></i> Ví Voucher Hoa Hồng Của Bạn</div>
+                <div class="affiliate-voucher-meta">
+                  <code id="affVoucherCode" class="affiliate-voucher-code">Chưa phát sinh</code>
+                  <span id="affVoucherBalance" class="affiliate-voucher-balance">0đ</span>
+                  <span id="affVoucherStatus" class="affiliate-voucher-status" hidden></span>
+                </div>
+              </div>
+              <button type="button" id="btnCopyAffiliateVoucher" class="btn-outline-secondary" disabled>
+                <i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép mã</span>
+              </button>
+            </div>
+
+            <div id="affRecentLogsBox" class="affiliate-logs-box" hidden></div>
+          </div>
+        </div>
       </div>
     </section>
     {% endif %}
@@ -1332,9 +1450,10 @@
 
             <div class="gc-target-field">
               <label for="gcZaloInput" class="gc-field-label">
-                <i class="fa-solid fa-comment-dots"></i> Số Zalo nhận thông báo <span id="gcZaloReqHint" class="gc-opt-hint">(không bắt buộc)</span>
+                <i class="fa-solid fa-comment-dots"></i> Số Zalo nhận thông báo <span class="req text-danger" aria-hidden="true">*</span> <span id="gcZaloReqHint" class="gc-opt-hint"></span>
               </label>
-              <input type="tel" id="gcZaloInput" class="form-input" placeholder="Nhập SĐT Zalo (VD: 0912345678)" maxlength="20" autocomplete="tel">
+              <input type="tel" id="gcZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận quà GiftCode" required>
+              <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
             </div>
 
             <button type="submit" id="btnRedeemGiftCode" class="btn-primary gc-redeem-submit-btn">
@@ -1354,26 +1473,145 @@
     <section class="tab-content-panel" id="panel-tools" data-brand-theme="tools" data-screen-label="Màn Hình Công Cụ Sáng Tạo Miễn Phí" role="tabpanel" aria-labelledby="mainServiceNav">
       <div class="hero-section hero-tools" style="background: var(--bg-tint-violet); border-color: var(--border-tint-violet);">
         <div class="hero-badge" style="background: var(--bg-tint-violet); color: var(--text-tint-violet); border: 1px solid var(--border-tint-violet);"><i class="fa-solid fa-wand-magic-sparkles"></i> TIỆN ÍCH MIỄN PHÍ 100% CHO CREATOR</div>
-        <h2 class="hero-title">Bộ Công Cụ Sáng Tạo Nội Dung & Mạng Xã Hội</h2>
-        <p class="hero-desc">Trích xuất UID Facebook/TikTok, Tải video TikTok không logo và Tạo mã QR cá nhân tốc độ cao.</p>
+        <h2 class="hero-title">Bộ Công Cụ Sáng Tạo Nội Dung &amp; Share Card Studio</h2>
+        <p class="hero-desc">Tạo Thẻ Khoe Độ Hot Liên Quân &amp; Profile Locket lên Story siêu nét, lấy UID, tải TikTok không logo và tạo mã QR cá nhân.</p>
       </div>
 
-      <div style="max-width: 900px; margin: 0 auto; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); border-radius: 20px; padding: 24px; box-shadow: var(--shadow-card);">
+      <div style="max-width: 980px; margin: 0 auto; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); border-radius: 24px; padding: 24px; box-shadow: var(--shadow-card);">
         <!-- Free Tools Nav -->
         <div class="free-tools-nav" style="display: flex; gap: 8px; justify-content: center; margin-bottom: 24px; flex-wrap: wrap;">
-          <button type="button" class="btn-tool-tab active" data-tool="uid" onclick="switchFreeToolTab('uid')">
-            <i class="fa-solid fa-id-card"></i> 1. Lấy UID / Object ID
+          <button type="button" class="btn-tool-tab active" data-tool="sharecard" onclick="switchFreeToolTab('sharecard')">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> 1. Tạo Thẻ Khoe Story
+          </button>
+          <button type="button" class="btn-tool-tab" data-tool="uid" onclick="switchFreeToolTab('uid')">
+            <i class="fa-solid fa-id-card"></i> 2. Lấy UID / Object ID
           </button>
           <button type="button" class="btn-tool-tab" data-tool="tiktok" onclick="switchFreeToolTab('tiktok')">
-            <i class="fa-brands fa-tiktok"></i> 2. Tải Video TikTok Không Logo & MP3
+            <i class="fa-brands fa-tiktok"></i> 3. Tải Video TikTok &amp; MP3
           </button>
           <button type="button" class="btn-tool-tab" data-tool="qr" onclick="switchFreeToolTab('qr')">
-            <i class="fa-solid fa-qrcode"></i> 3. Tạo Mã QR Cá Nhân Tùy Chỉnh
+            <i class="fa-solid fa-qrcode"></i> 4. Tạo Mã QR Cá Nhân
+          </button>
+          <button type="button" class="btn-tool-tab" id="btnQuickJumpAffiliate" onclick="openAffiliateHub()">
+            <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Kiếm Hoa Hồng
           </button>
         </div>
 
+        <!-- Tool 0: Share Card Studio (Thẻ Khoe Độ Hot Liên Quân & Locket Gold Profile) -->
+        <div class="tool-content-pane" id="toolPaneShareCard">
+          <div class="share-card-workspace">
+            <div class="share-card-controls">
+              <div>
+                <h3 style="margin: 0 0 6px; font-size: 1.05rem; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                  <i class="fa-solid fa-sparkles" aria-hidden="true" style="color: var(--text-tint-violet);"></i>
+                  <span>Tạo Thẻ Khoe Độ Hot Liên Quân &amp; Profile Locket Lên Story</span>
+                </h3>
+                <p style="margin: 0; font-size: 0.84rem; color: var(--text-muted); line-height: 1.5;">
+                  Kết xuất ảnh HD trực tiếp trên thiết bị (1080×1920 Story hoặc 1080×1080 Vuông), sắc nét tuyệt đối, chia sẻ 1 chạm lên Story.
+                </p>
+              </div>
+
+              <!-- Mode Switch -->
+              <div>
+                <span style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px;">
+                  <i class="fa-solid fa-layer-group" aria-hidden="true"></i> Chọn Loại Thẻ
+                </span>
+                <div class="share-card-mode-switch" role="tablist" aria-label="Chọn loại thẻ khoe Story">
+                  <button type="button" class="share-card-mode-btn active" data-sc-mode="hotlike" role="tab" aria-selected="true">
+                    <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i>
+                    <span>Độ Hot Liên Quân</span>
+                  </button>
+                  <button type="button" class="share-card-mode-btn" data-sc-mode="locket" role="tab" aria-selected="false">
+                    <i class="fa-solid fa-crown" aria-hidden="true"></i>
+                    <span>Locket Gold Profile</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Lookup Form -->
+              <form id="shareCardLookupForm" novalidate>
+                <label for="shareCardTargetInput" id="shareCardTargetLabel" style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">
+                  <i class="fa-solid fa-gamepad" aria-hidden="true"></i> Nhập UID Liên Quân để lấy Độ Hot thật
+                </label>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <input type="text" id="shareCardTargetInput" class="form-input" inputmode="numeric" autocomplete="off" placeholder="Nhập UID Liên Quân (VD: 1234567890)..." aria-label="UID Liên Quân hoặc Username Locket để tạo thẻ" style="flex: 1; min-width: 190px;">
+                  <button type="submit" id="btnShareCardFetch" class="btn-primary-gradient" style="padding: 0 18px; min-height: 44px; font-weight: 700; white-space: nowrap; width: auto;">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span>Lấy Dữ Liệu</span>
+                  </button>
+                </div>
+                <p id="shareCardStatusHint" role="status" aria-live="polite" style="margin: 8px 0 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">
+                  Đang hiển thị mẫu xem trước HD. Nhập UID thật để cập nhật tên nhân vật, Độ Hot và danh hiệu tức thì.
+                </p>
+              </form>
+
+              <!-- 4 Card Skins -->
+              <div>
+                <span style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px;">
+                  <i class="fa-solid fa-palette" aria-hidden="true"></i> Chọn Giao Diện Thẻ (4 Skin Độc Quyền)
+                </span>
+                <div class="share-card-skin-grid" role="radiogroup" aria-label="Chọn giao diện thẻ Share Card">
+                  <button type="button" class="share-card-skin-btn active" data-sc-skin="pearl" aria-pressed="true">
+                    <span class="sc-swatch sc-swatch-pearl" aria-hidden="true"></span>
+                    <span>Holographic Pearl</span>
+                  </button>
+                  <button type="button" class="share-card-skin-btn" data-sc-skin="titanium" aria-pressed="false">
+                    <span class="sc-swatch sc-swatch-titanium" aria-hidden="true"></span>
+                    <span>Titanium Gold</span>
+                  </button>
+                  <button type="button" class="share-card-skin-btn" data-sc-skin="sakura" aria-pressed="false">
+                    <span class="sc-swatch sc-swatch-sakura" aria-hidden="true"></span>
+                    <span>Sakura Locket</span>
+                  </button>
+                  <button type="button" class="share-card-skin-btn" data-sc-skin="cyber" aria-pressed="false">
+                    <span class="sc-swatch sc-swatch-cyber" aria-hidden="true"></span>
+                    <span>Arena Cyber</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 2 Export Ratios -->
+              <div>
+                <span style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px;">
+                  <i class="fa-solid fa-crop-simple" aria-hidden="true"></i> Tỉ Lệ Khung Hình Xuất Ảnh HD
+                </span>
+                <div class="share-card-ratio-switch" role="radiogroup" aria-label="Chọn tỉ lệ ảnh xuất">
+                  <button type="button" class="share-card-ratio-btn active" data-sc-ratio="story" aria-pressed="true">
+                    <i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i>
+                    <span>Story 9:16 (1080×1920)</span>
+                  </button>
+                  <button type="button" class="share-card-ratio-btn" data-sc-ratio="square" aria-pressed="false">
+                    <i class="fa-regular fa-square" aria-hidden="true"></i>
+                    <span>Vuông 1:1 (1080×1080)</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live HD Preview Stage + 3 Actions -->
+            <div style="display: flex; flex-direction: column; gap: 14px; min-width: 0;">
+              <div class="share-card-preview-stage">
+                <canvas id="shareCardCanvas" width="1080" height="1920" aria-label="Bản xem trước thẻ khoe độ phân giải cao"></canvas>
+              </div>
+              <div class="share-card-actions">
+                <button type="button" id="btnShareCardDownload" class="btn-primary-gradient">
+                  <i class="fa-solid fa-download" aria-hidden="true"></i>
+                  <span>Tải Ảnh HD Về Máy</span>
+                </button>
+                <button type="button" id="btnShareCardNative" class="btn-secondary">
+                  <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+                  <span>Chia Sẻ Lên Story Ngay</span>
+                </button>
+                <button type="button" id="btnShareCardBoost" class="btn-primary-gradient">
+                  <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i>
+                  <span>Tăng Thêm Độ Hot</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Tool 1: Get UID -->
-        <div class="tool-content-pane" id="toolPaneUid">
+        <div class="tool-content-pane" id="toolPaneUid" style="display: none;">
           <form onsubmit="handleGetUID(event); return false;">
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <label for="toolUidInput" class="sr-only">Link cần lấy UID</label>
@@ -2395,8 +2633,9 @@
           <strong id="cartModalTotal" style="color: var(--text-tint-gold);">0đ</strong>
         </div>
         <div class="form-group" style="margin-bottom: 0;">
-          <label for="cartZaloInput" style="font-weight: 700; font-size: 0.86rem;">Số Zalo liên hệ nhận hỗ trợ <span class="req">*</span></label>
-          <input type="tel" id="cartZaloInput" class="form-input" placeholder="Nhập số Zalo của bạn..." aria-label="Số Zalo nhận hỗ trợ đơn gộp">
+          <label for="cartZaloInput" style="font-weight: 700; font-size: 0.86rem;">Số Zalo liên hệ nhận hỗ trợ <span class="req text-danger" aria-hidden="true">*</span></label>
+          <input type="tel" id="cartZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số Zalo nhận hỗ trợ đơn gộp" required>
+          <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
         </div>
         <div class="dth-voucher-box" data-voucher-scope="cart">
           <button type="button" id="btnToggleVoucher_cart" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('cart')" aria-expanded="false" aria-controls="voucherBody_cart">

@@ -444,6 +444,7 @@ def test_redeem_choose_one_anti_abuse_admin_unblock_and_accounting(client):
                     "code": code,
                     "selected_item_ids": ["rw_hot"],
                     "targets": {"rw_hot": uid_2},
+                    "zalo": "0901234567",
                 },
                 environ_base={"REMOTE_ADDR": ip6_2_same_subnet},
             )
@@ -469,6 +470,7 @@ def test_redeem_choose_one_anti_abuse_admin_unblock_and_accounting(client):
                     "code": code,
                     "selected_item_ids": ["rw_hot"],
                     "targets": {"rw_hot": uid_1},
+                    "zalo": "0901234567",
                 },
                 environ_base={"REMOTE_ADDR": ip_other},
             )
@@ -494,6 +496,7 @@ def test_redeem_choose_one_anti_abuse_admin_unblock_and_accounting(client):
                     "code": code,
                     "selected_item_ids": ["rw_hot"],
                     "targets": {"rw_hot": uid_2},
+                    "zalo": "0901234567",
                 },
                 environ_base={"REMOTE_ADDR": ip6_1},
             )
@@ -624,7 +627,7 @@ def test_expired_and_no_ip_lock_modes(client):
 
         r_red_exp = client.post(
             "/api/giftcode/redeem",
-            json={"code": exp_code, "target": "123456789"},
+            json={"code": exp_code, "target": "123456789", "zalo": "0901234567"},
             environ_base={"REMOTE_ADDR": same_ip},
         )
         assert r_red_exp.status_code == 400
@@ -648,7 +651,7 @@ def test_expired_and_no_ip_lock_modes(client):
             for idx in range(2):
                 r_r = client.post(
                     "/api/giftcode/redeem",
-                    json={"code": open_code, "target": f"user{idx}@example.com"},
+                    json={"code": open_code, "target": f"user{idx}@example.com", "zalo": "0901234567"},
                     environ_base={"REMOTE_ADDR": same_ip},
                 )
                 assert r_r.status_code == 200
@@ -656,7 +659,7 @@ def test_expired_and_no_ip_lock_modes(client):
 
             r_third = client.post(
                 "/api/giftcode/redeem",
-                json={"code": open_code, "target": "user3@example.com"},
+                json={"code": open_code, "target": "user3@example.com", "zalo": "0901234567"},
                 environ_base={"REMOTE_ADDR": same_ip},
             )
             assert r_third.status_code == 409

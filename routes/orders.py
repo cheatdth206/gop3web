@@ -1,16 +1,19 @@
 import os
 import re
+import html
 import hmac
 import math
 import time
 import json
+import socket
 import secrets
+import ipaddress
 import urllib.parse
 import threading
 from datetime import datetime, timedelta, timezone
 VN_TZ = timezone(timedelta(hours=7))
 import requests
-from flask import Blueprint, request, jsonify, make_response, send_file, current_app, render_template, redirect
+from flask import Blueprint, request, jsonify, make_response, send_file, current_app, render_template, redirect, Response
 from config_manager import config_manager
 import models
 from utils import (
@@ -28,6 +31,11 @@ from validation import (
     safe_float,
     safe_amount,
     is_safe_public_http_url,
+    _is_ip_blocked,
+    resolve_trusted_public_base_url,
+    validate_required_vn_zalo,
+    build_zalo_error_payload,
+    is_safe_avatar_proxy_url,
 )
 from services.telegram_bot import notify_new_order
 from services.bank import create_zalopay_qr, fetch_and_sync_zalopay_bank
@@ -295,10 +303,14 @@ def create_order():
     sender_name = safe_str(data.get("sender_name"), max_len=80)
     wish_message = safe_str(data.get("wish_message"), max_len=500)
     voucher_code = safe_str(data.get("voucher_code"), max_len=64).upper()
+    ref_code = models.normalize_affiliate_ref_code(
+        data.get("ref_code") or data.get("ref") or request.args.get("ref") or request.args.get("ref_code")
+    )
 
     # 4. Check Blacklist (IP & Phone)
-    zalo_raw = safe_str(data.get("zalo") or data.get("phone"), max_len=64)
-    is_blocked, block_reason = models.is_blacklisted(ip=client_ip, phone=zalo_raw)
+    raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
+    zalo_for_guard = safe_str(raw_zalo_input, max_len=64)
+    is_blocked, block_reason = models.is_blacklisted(ip=client_ip, phone=zalo_for_guard)
     if is_blocked:
         return jsonify({"success": False, "msg": f"Truy cập bị từ chối: {block_reason}"}), 403
 
@@ -322,7 +334,15 @@ def create_order():
     finally:
         db.close()
 
-    # 6. Check service enabled status in Database
+    # 6. Check service enabled status in Database & mandatory VN Zalo
+    is_active, msg = check_service_active(service_type)
+    if not is_active:
+        return jsonify({"success": False, "msg": msg}), 403
+
+    zalo_raw, zalo_err = validate_required_vn_zalo(raw_zalo_input)
+    if zalo_err:
+        return jsonify(build_zalo_error_payload(zalo_err)), 400
+
     req_service_type = safe_str(data.get("service_type"), max_len=32).lower()
     req_service_code = safe_str(data.get("service_code"), max_len=64).upper()
     req_package_id = safe_str(data.get("package_id"), max_len=64).lower()
@@ -349,10 +369,6 @@ def create_order():
                 "is_maintenance": True,
                 "msg": raw_r
             }), 400
-
-    is_active, msg = check_service_active(service_type)
-    if not is_active:
-        return jsonify({"success": False, "msg": msg}), 403
 
     cfg = config_manager.load_config() or {}
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
@@ -728,18 +744,29 @@ def create_order():
             unit_p = safe_float(s_target.get("price"), default=0.0, min_v=0.0) / max(1, safe_int(s_target.get("default_qty"), default=1000, min_v=1))
         if unit_p <= 0 and s_target.get("base_price"):
             margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-            unit_p = round(safe_float(s_target.get("base_price"), default=0.0, min_v=0.0) * (1 + margin_pct / 100.0), 3)
+            unit_p = safe_float(s_target.get("base_price"), default=0.0, min_v=0.0) * (1 + margin_pct / 100.0)
         elif unit_p <= 0 and s_target.get("rate"):
             usd_rate = safe_float(cfg.get("tangtim", {}).get("usd_rate", 25500), default=25500.0, min_v=1000.0)
             margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-            unit_p = round(safe_float(s_target.get("rate"), default=0.0, min_v=0.0) * usd_rate / 1000.0 * (1 + margin_pct / 100.0), 3)
+            unit_p = safe_float(s_target.get("rate"), default=0.0, min_v=0.0) * usd_rate / 1000.0 * (1 + margin_pct / 100.0)
+        if unit_p > 0:
+            unit_p = round(float(unit_p), 2)
+            if unit_p <= 0:
+                unit_p = 0.01
         if unit_p <= 0:
             return jsonify({"success": False, "msg": "Dịch vụ MXH này chưa được cấu hình đơn giá hợp lệ."}), 400
         raw_amt = quantity * unit_p
         amount = round_price_vnd(raw_amt, 1000)
         if amount <= 0:
             return jsonify({"success": False, "msg": "Giá trị đơn hàng MXH không hợp lệ."}), 400
-        pkg_name = f"{s_target.get('name', 'Tương tác MXH')} ({quantity:,})"
+        raw_s_name = str(s_target.get("name") or "Tương tác MXH").strip()
+        clean_s_name = re.sub(
+            r"^\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)?\s*(?:/\s*(?:lượt|luot|1k|1000|unit)?)?\s*\]\s*",
+            "",
+            raw_s_name,
+            flags=re.IGNORECASE,
+        ).strip() or "Tương tác MXH"
+        pkg_name = f"{clean_s_name} ({quantity:,})"
 
         # VIP Discount
         if vip_pct > 0:
@@ -875,9 +902,18 @@ def create_order():
             expires_at=now_gmt7() + timedelta(minutes=15)
         )
 
-    # 8b. Guard against zero/negative priced paid orders (Critical #14)
+    # 8b. Guard against zero/negative priced paid orders (Critical #14) & attach sanitized Affiliate ref_code
     if not db_order or int(db_order.amount or 0) <= 0:
         return jsonify({"success": False, "msg": "Giá trị đơn hàng không hợp lệ (<= 0đ)."}), 400
+    if ref_code:
+        try:
+            _ex_ref = json.loads(db_order.extra_data) if db_order.extra_data else {}
+            if not isinstance(_ex_ref, dict):
+                _ex_ref = {}
+        except Exception:
+            _ex_ref = {}
+        _ex_ref["ref_code"] = ref_code
+        db_order.extra_data = json.dumps(_ex_ref)
 
     # 9. Save to Database (with UNIQUE idempotency_key race-condition guard)
     from sqlalchemy.exc import IntegrityError
@@ -2152,6 +2188,674 @@ def smm_check_public():
         })
 
 
+# ========================================================
+# PRE-FLIGHT LINK DOCTOR (SSRF-HARDENED SOCIAL DIAGNOSTICS)
+# ========================================================
+_LINK_DOCTOR_ALLOWED_ROOTS = {
+    "tiktok.com": "tiktok",
+    "facebook.com": "facebook",
+    "fb.watch": "facebook",
+    "instagram.com": "instagram",
+    "youtube.com": "youtube",
+    "youtu.be": "youtube",
+    "threads.net": "threads",
+    "x.com": "twitter",
+    "twitter.com": "twitter",
+    "t.me": "telegram",
+    "shopee.vn": "shopee",
+}
+
+_LINK_DOCTOR_PLATFORM_ALIASES = {
+    "tiktok": "tiktok",
+    "tt": "tiktok",
+    "tik_tok": "tiktok",
+    "facebook": "facebook",
+    "fb": "facebook",
+    "face": "facebook",
+    "instagram": "instagram",
+    "ig": "instagram",
+    "insta": "instagram",
+    "youtube": "youtube",
+    "yt": "youtube",
+    "ytb": "youtube",
+    "threads": "threads",
+    "thread": "threads",
+    "twitter": "twitter",
+    "x": "twitter",
+    "tw": "twitter",
+    "telegram": "telegram",
+    "tg": "telegram",
+    "tele": "telegram",
+    "shopee": "shopee",
+    "sp": "shopee",
+}
+
+_LINK_DOCTOR_PLATFORM_LABELS = {
+    "tiktok": "TikTok",
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "youtube": "YouTube",
+    "threads": "Threads",
+    "twitter": "X (Twitter)",
+    "telegram": "Telegram",
+    "shopee": "Shopee",
+}
+
+_LINK_DOCTOR_CACHE = {}
+_LINK_DOCTOR_CACHE_LOCK = threading.Lock()
+_LINK_DOCTOR_CACHE_TTL_SEC = 120.0
+_LINK_DOCTOR_CACHE_MAX_SIZE = 512
+
+_AFFILIATE_CLICK_DEDUP = {}
+_AFFILIATE_CLICK_DEDUP_LOCK = threading.Lock()
+_AFFILIATE_CLICK_DEDUP_TTL_SEC = 1800.0
+_AFFILIATE_CLICK_DEDUP_MAX_SIZE = 4096
+
+
+def _ld_normalize_platform(val: str) -> str:
+    cleaned = safe_str(val, max_len=32).lower()
+    return _LINK_DOCTOR_PLATFORM_ALIASES.get(cleaned, "")
+
+
+def _ld_match_allowed_domain(host: str) -> str:
+    """Strictly match allowlisted social root domains and valid subdomains (blocks suffix tricks)."""
+    h = (host or "").strip().lower().rstrip(".")
+    if not h or ".." in h:
+        return ""
+    # Reject explicit IP literals
+    try:
+        ipaddress.ip_address(h)
+        return ""
+    except ValueError:
+        pass
+    if re.fullmatch(r"(?:0x[0-9a-f]+|\d+)", h):
+        return ""
+    for root, platform in _LINK_DOCTOR_ALLOWED_ROOTS.items():
+        if h == root:
+            return platform
+        if h.endswith("." + root):
+            prefix = h[: -(len(root) + 1)]
+            if prefix and all(re.fullmatch(r"[a-z0-9-]+", lbl) for lbl in prefix.split(".")):
+                return platform
+    return ""
+
+
+def _ld_prepare_and_validate_url(raw_url: str, check_dns: bool = True) -> dict:
+    """
+    Validate and normalize a social URL for Link Doctor with strict SSRF defense:
+    - Only https:// (upgrades http:// or bare allowlisted domains to https://; rejects file://, javascript:, data:, etc.)
+    - Strict social domain allowlist (blocks evil-tiktok.com, @ userinfo tricks, non-standard ports, IP literals)
+    - Pre-resolves DNS and blocks ALL private/loopback/link-local/reserved/multicast/metadata IPs (IPv4 & IPv6)
+    """
+    raw = str(raw_url or "").strip()
+    if not raw or len(raw) > 1000 or any(ch.isspace() for ch in raw):
+        return {"ok": False, "ssrf_blocked": True, "error": "Đường dẫn (URL) không hợp lệ hoặc chứa khoảng trắng."}
+
+    # Reject dangerous non-http(s) schemes immediately (including bare 'javascript:...', 'file:...', 'data:...')
+    lower_raw = raw.lower()
+    if re.match(r"^[a-z][a-z0-9+.-]*:", lower_raw):
+        if not (lower_raw.startswith("https://") or lower_raw.startswith("http://")):
+            return {"ok": False, "ssrf_blocked": True, "error": "Chỉ hỗ trợ đường dẫn https:// của mạng xã hội hợp lệ."}
+        normalized = "https://" + raw[7:] if lower_raw.startswith("http://") else raw
+    else:
+        if "/" not in raw and "." not in raw:
+            return {"ok": False, "ssrf_blocked": False, "error": "Vui lòng dán đầy đủ đường dẫn (URL) mạng xã hội (vd: https://www.tiktok.com/...)."}
+        normalized = "https://" + raw.lstrip("/")
+
+    try:
+        parsed = urllib.parse.urlparse(normalized)
+    except Exception:
+        return {"ok": False, "ssrf_blocked": True, "error": "Định dạng URL không hợp lệ."}
+
+    if parsed.scheme != "https":
+        return {"ok": False, "ssrf_blocked": True, "error": "Chỉ cho phép giao thức https://."}
+    if parsed.username or parsed.password or "@" in (parsed.netloc or ""):
+        return {"ok": False, "ssrf_blocked": True, "error": "URL chứa ký tự xác thực (@) không được phép."}
+
+    try:
+        port = parsed.port
+    except ValueError:
+        return {"ok": False, "ssrf_blocked": True, "error": "Cổng kết nối trong URL không hợp lệ."}
+    if port is not None and port not in (80, 443):
+        return {"ok": False, "ssrf_blocked": True, "error": "Cổng kết nối không được phép."}
+
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    platform = _ld_match_allowed_domain(host)
+    if not platform:
+        return {
+            "ok": False,
+            "ssrf_blocked": True,
+            "error": "Tên miền không nằm trong danh sách mạng xã hội được hỗ trợ (TikTok, Facebook, Instagram, YouTube, Threads, X, Telegram, Shopee).",
+        }
+
+    dns_offline = False
+    if check_dns:
+        try:
+            infos = socket.getaddrinfo(host, port or 443, type=socket.SOCK_STREAM)
+            if not infos:
+                dns_offline = True
+            else:
+                for _fam, _st, _pr, _cn, sockaddr in infos:
+                    ip_obj = ipaddress.ip_address(sockaddr[0])
+                    if _is_ip_blocked(ip_obj):
+                        return {
+                            "ok": False,
+                            "ssrf_blocked": True,
+                            "error": "Tên miền trỏ tới địa chỉ IP nội bộ không được phép truy cập.",
+                        }
+        except OSError:
+            dns_offline = True
+        except ValueError:
+            return {"ok": False, "ssrf_blocked": True, "error": "Địa chỉ IP phân giải không hợp lệ."}
+
+    return {
+        "ok": True,
+        "url": normalized,
+        "parsed": parsed,
+        "host": host,
+        "platform": platform,
+        "dns_offline": dns_offline,
+    }
+
+
+def _ld_classify_link_kind(platform: str, parsed_url) -> str:
+    host = (parsed_url.hostname or "").strip().lower().rstrip(".")
+    path = (parsed_url.path or "").strip()
+    path_lower = path.lower()
+    segments = [seg for seg in path.split("/") if seg]
+    qs = urllib.parse.parse_qs(parsed_url.query or "")
+
+    if platform == "tiktok":
+        if host in ("vm.tiktok.com", "vt.tiktok.com") or "/video/" in path_lower or path_lower.startswith("/t/"):
+            return "video"
+        if "/photo/" in path_lower:
+            return "post"
+        if segments and segments[0].startswith("@") and len(segments) == 1:
+            return "profile"
+        return "unknown"
+
+    if platform == "youtube":
+        if host == "youtu.be" and segments:
+            return "video"
+        if path_lower.startswith(("/watch", "/shorts/", "/live/", "/embed/")):
+            if path_lower.startswith("/watch") and not qs.get("v"):
+                return "unknown"
+            return "video"
+        if (segments and segments[0].startswith("@")) or path_lower.startswith(("/channel/", "/c/", "/user/")):
+            return "profile"
+        return "unknown"
+
+    if platform == "facebook":
+        if host == "fb.watch" or any(tok in path_lower for tok in ("/videos/", "/reel/", "/reels/", "/watch", "/share/v/", "/share/r/")):
+            return "video"
+        if any(tok in path_lower for tok in ("/posts/", "/permalink.php", "/story.php", "/photo", "/photos/", "/share/p/")) or qs.get("story_fbid") or qs.get("fbid"):
+            return "post"
+        if path_lower.startswith("/profile.php") or path_lower.startswith("/people/") or path_lower.startswith("/p/"):
+            return "profile"
+        if len(segments) == 1 and segments[0].lower() not in ("home.php", "login.php", "watch", "marketplace", "gaming", "groups", "events", "bookmarks", "notifications", "messages"):
+            return "profile"
+        return "unknown"
+
+    if platform == "instagram":
+        if any(path_lower.startswith(p) for p in ("/reel/", "/reels/", "/tv/")):
+            return "video"
+        if path_lower.startswith(("/p/", "/stories/")):
+            return "post"
+        if len(segments) == 1 and segments[0].lower() not in ("explore", "accounts", "direct", "reels", "p", "tv", "stories"):
+            return "profile"
+        return "unknown"
+
+    if platform == "threads":
+        if "/post/" in path_lower:
+            return "post"
+        if segments and segments[0].startswith("@") and len(segments) == 1:
+            return "profile"
+        return "unknown"
+
+    if platform == "twitter":
+        if "/status/" in path_lower:
+            return "post"
+        if len(segments) == 1 and segments[0].lower() not in ("home", "explore", "notifications", "messages", "i", "search", "settings", "compose"):
+            return "profile"
+        return "unknown"
+
+    if platform == "telegram":
+        if len(segments) >= 2 and segments[-1].isdigit():
+            return "post"
+        if len(segments) == 1 or (len(segments) == 2 and segments[0].lower() == "s"):
+            return "profile"
+        return "unknown"
+
+    if platform == "shopee":
+        if re.search(r"-i\.\d+\.\d+", path_lower) or path_lower.startswith("/product/"):
+            return "post"
+        if len(segments) == 1:
+            return "profile"
+        return "unknown"
+
+    return "unknown"
+
+
+def _ld_infer_expected_kind(service_type_hint: str, service_name: str, service_id: str) -> tuple[str, str]:
+    """
+    Infer expected link kind ('profile' | 'post_or_video' | '') and optional catalog platform
+    from service_type_hint, service_name, and catalog service_id.
+    """
+    parts = [safe_str(service_type_hint, max_len=160), safe_str(service_name, max_len=240)]
+    catalog_plat = ""
+    catalog_action = ""
+
+    if service_id:
+        try:
+            cfg = config_manager.load_config() or {}
+            for raw_list in (cfg.get("services"), cfg.get("featured_packages")):
+                if not isinstance(raw_list, list):
+                    continue
+                for item in raw_list:
+                    if not isinstance(item, dict):
+                        continue
+                    sid = str(item.get("service_id") or item.get("id") or item.get("service") or "").strip()
+                    if sid == str(service_id).strip():
+                        parts.append(str(item.get("name") or ""))
+                        parts.append(str(item.get("category") or ""))
+                        catalog_action = str(item.get("action") or "").strip().lower()
+                        catalog_plat = _ld_normalize_platform(str(item.get("platform") or ""))
+                        break
+        except Exception:
+            pass
+
+    blob = " ".join(p for p in parts if p).lower()
+    if catalog_action in ("follow", "sub", "subscribe", "member", "page_like"):
+        return "profile", catalog_plat
+    if catalog_action in ("like", "view", "comment", "share", "save", "livestream", "reaction"):
+        return "post_or_video", catalog_plat
+
+    if not blob:
+        return "", catalog_plat
+
+    profile_kw = (
+        "follow", "theo dõi", "theo doi", "sub", "đăng ký", "dang ky",
+        "member", "thành viên", "thanh vien", "like page", "thích trang",
+        "thich trang", "fanpage", "người theo dõi", "nguoi theo doi",
+    )
+    post_kw = (
+        "tim", "tym", "thả tim", "tha tim", "like bài", "like bai", "like ảnh",
+        "like anh", "like video", "like post", "view", "lượt xem", "luot xem",
+        "comment", "cmt", "bình luận", "binh luan", "share", "chia sẻ",
+        "chia se", "save", "lưu", "luu", "yêu thích", "yeu thich",
+        "mắt", "livestream", "cảm xúc", "cam xuc", "reaction", "like",
+    )
+    if any(kw in blob for kw in profile_kw):
+        return "profile", catalog_plat
+    if any(kw in blob for kw in post_kw):
+        return "post_or_video", catalog_plat
+    return "", catalog_plat
+
+
+def _ld_safe_fetch(url: str, max_hops: int = 3, max_bytes: int = 65536) -> dict:
+    """
+    SSRF-safe HTTP GET with manual redirect following (re-validates social allowlist & DNS IP on EVERY hop),
+    hard timeout=(1.5, 3.5), and bounded response read.
+    """
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
+    }
+    cur_url = url
+    for _hop in range(max_hops + 1):
+        v = _ld_prepare_and_validate_url(cur_url, check_dns=True)
+        if not v.get("ok"):
+            return {"ok": False, "ssrf_blocked": True, "error": v.get("error") or "URL chuyển hướng không được phép."}
+        if v.get("dns_offline"):
+            return {"ok": False, "timeout": True, "final_url": cur_url}
+        cur_url = v["url"]
+        try:
+            resp = requests.get(
+                cur_url,
+                headers=headers,
+                timeout=(1.5, 3.5),
+                allow_redirects=False,
+                stream=True,
+            )
+        except requests.Timeout:
+            return {"ok": False, "timeout": True, "final_url": cur_url}
+        except requests.RequestException:
+            return {"ok": False, "timeout": True, "final_url": cur_url}
+
+        status_code = int(resp.status_code or 0)
+        if status_code in (301, 302, 303, 307, 308):
+            loc = (resp.headers.get("Location") or "").strip()
+            resp.close()
+            if not loc:
+                return {"ok": True, "status_code": status_code, "final_url": cur_url, "body": "", "content_type": ""}
+            next_url = urllib.parse.urljoin(cur_url, loc)
+            next_lower = next_url.lower()
+            if any(tok in next_lower for tok in ("login.php", "/accounts/login", "/checkpoint", "/i/flow/login", "/login?")):
+                return {"ok": True, "status_code": status_code, "final_url": next_url, "login_redirect": True, "body": "", "content_type": ""}
+            cur_url = next_url
+            continue
+
+        content_type = str(resp.headers.get("Content-Type") or "").lower()
+        chunks = []
+        total = 0
+        try:
+            for chunk in resp.iter_content(chunk_size=8192):
+                if not chunk:
+                    break
+                remaining = max_bytes - total
+                if remaining <= 0:
+                    break
+                chunks.append(chunk[:remaining])
+                total += len(chunks[-1])
+                if total >= max_bytes:
+                    break
+        finally:
+            resp.close()
+        body = b"".join(chunks).decode("utf-8", errors="ignore")
+        return {
+            "ok": True,
+            "status_code": status_code,
+            "final_url": cur_url,
+            "body": body,
+            "content_type": content_type,
+        }
+
+    return {"ok": False, "timeout": True, "final_url": cur_url}
+
+
+def _ld_extract_og_preview(html_text: str) -> dict:
+    if not html_text:
+        return {"title": "", "author": "", "thumbnail": ""}
+    title = ""
+    thumb = ""
+    author = ""
+    for pat in (
+        r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:title["\']',
+        r'<title[^>]*>([^<]+)</title>',
+    ):
+        m = re.search(pat, html_text, flags=re.IGNORECASE)
+        if m and m.group(1).strip():
+            title = html.unescape(m.group(1).strip())[:180]
+            break
+    for pat in (
+        r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
+    ):
+        m = re.search(pat, html_text, flags=re.IGNORECASE)
+        if m and m.group(1).strip():
+            cand = html.unescape(m.group(1).strip())
+            if cand.startswith("https://") and len(cand) <= 600:
+                thumb = cand
+            break
+    for pat in (
+        r'<meta[^>]+name=["\']author["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+property=["\']og:site_name["\'][^>]+content=["\']([^"\']+)["\']',
+    ):
+        m = re.search(pat, html_text, flags=re.IGNORECASE)
+        if m and m.group(1).strip():
+            author = html.unescape(m.group(1).strip())[:100]
+            break
+    return {"title": title, "author": author, "thumbnail": thumb}
+
+
+def _ld_probe_live(url: str, platform: str, link_kind: str) -> dict:
+    """
+    Probe oEmbed (TikTok / YouTube) or safe OpenGraph with bounded TTL cache (120s, max 512 entries).
+    Never raises exceptions; degrades gracefully on timeout.
+    """
+    now_mono = time.monotonic()
+    with _LINK_DOCTOR_CACHE_LOCK:
+        cached = _LINK_DOCTOR_CACHE.get(url)
+        if cached and (now_mono - cached["ts"]) < _LINK_DOCTOR_CACHE_TTL_SEC:
+            return dict(cached["data"])
+
+    result = {
+        "probe_status": "PUBLIC",
+        "preview": {"title": "", "author": "", "thumbnail": ""},
+        "probe_warning": "",
+        "resolved_kind": link_kind,
+        "degraded": False,
+        "ssrf_blocked": False,
+    }
+
+    # 1. TikTok oEmbed (works on video/photo/shortlinks & profiles)
+    if platform == "tiktok":
+        oembed_url = f"https://www.tiktok.com/oembed?url={urllib.parse.quote(url, safe='')}"
+        res = _ld_safe_fetch(oembed_url, max_hops=2, max_bytes=32768)
+        if res.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": res.get("error") or "URL không hợp lệ."}
+        if res.get("timeout"):
+            result["degraded"] = True
+        elif res.get("ok"):
+            sc = int(res.get("status_code") or 0)
+            if sc == 200:
+                try:
+                    j = json.loads(res.get("body") or "{}")
+                    if isinstance(j, dict):
+                        thumb = str(j.get("thumbnail_url") or "").strip()
+                        if not thumb.startswith("https://"):
+                            thumb = ""
+                        result["preview"] = {
+                            "title": str(j.get("title") or "").strip()[:180],
+                            "author": str(j.get("author_name") or "").strip()[:100],
+                            "thumbnail": thumb[:600],
+                        }
+                        if str(j.get("type") or "").lower() == "video":
+                            result["resolved_kind"] = "video"
+                except Exception:
+                    pass
+            elif sc in (400, 401, 403, 404, 410):
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_warning"] = (
+                    "Video/Tài khoản TikTok này không tồn tại, đã bị xóa hoặc đang để chế độ Riêng tư. "
+                    "Hãy mở Công khai (Public) trước khi lên đơn!"
+                )
+
+    # 2. YouTube oEmbed (for videos/shorts/youtu.be)
+    elif platform == "youtube" and link_kind == "video":
+        oembed_url = f"https://www.youtube.com/oembed?url={urllib.parse.quote(url, safe='')}&format=json"
+        res = _ld_safe_fetch(oembed_url, max_hops=2, max_bytes=32768)
+        if res.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": res.get("error") or "URL không hợp lệ."}
+        if res.get("timeout"):
+            result["degraded"] = True
+        elif res.get("ok"):
+            sc = int(res.get("status_code") or 0)
+            if sc == 200:
+                try:
+                    j = json.loads(res.get("body") or "{}")
+                    if isinstance(j, dict):
+                        thumb = str(j.get("thumbnail_url") or "").strip()
+                        if not thumb.startswith("https://"):
+                            thumb = ""
+                        result["preview"] = {
+                            "title": str(j.get("title") or "").strip()[:180],
+                            "author": str(j.get("author_name") or "").strip()[:100],
+                            "thumbnail": thumb[:600],
+                        }
+                except Exception:
+                    pass
+            elif sc in (401, 403, 404, 410):
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_warning"] = (
+                    "Video YouTube này đang ở chế độ Riêng tư (Private) hoặc không tồn tại. "
+                    "Hãy chuyển sang Công khai (Public) trước khi thanh toán!"
+                )
+
+    # 3. Safe OpenGraph / redirect probe for other social platforms & YouTube profiles
+    else:
+        res = _ld_safe_fetch(url, max_hops=3, max_bytes=65536)
+        if res.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": res.get("error") or "URL chuyển hướng không hợp lệ."}
+        if res.get("timeout"):
+            result["degraded"] = True
+        elif res.get("ok"):
+            sc = int(res.get("status_code") or 0)
+            final_url = str(res.get("final_url") or url)
+            if res.get("login_redirect"):
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_warning"] = (
+                    "Nội dung này đang yêu cầu đăng nhập hoặc để chế độ Riêng tư (Private). "
+                    "Vui lòng mở Công khai (Public) trước khi đặt đơn!"
+                )
+            elif sc in (404, 410):
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_warning"] = (
+                    "Link không tồn tại hoặc đã bị gỡ bỏ (Lỗi 404/410). Vui lòng kiểm tra lại link!"
+                )
+            elif sc == 200:
+                if final_url != url:
+                    try:
+                        parsed_final = urllib.parse.urlparse(final_url)
+                        resolved_k = _ld_classify_link_kind(platform, parsed_final)
+                        if resolved_k != "unknown":
+                            result["resolved_kind"] = resolved_k
+                    except Exception:
+                        pass
+                body = res.get("body") or ""
+                if "text/html" in str(res.get("content_type") or "") or "<meta" in body[:4000].lower():
+                    result["preview"] = _ld_extract_og_preview(body)
+
+    if not result.get("degraded"):
+        with _LINK_DOCTOR_CACHE_LOCK:
+            if len(_LINK_DOCTOR_CACHE) >= _LINK_DOCTOR_CACHE_MAX_SIZE:
+                cutoff = now_mono - _LINK_DOCTOR_CACHE_TTL_SEC
+                stale = [k for k, v in _LINK_DOCTOR_CACHE.items() if v["ts"] < cutoff]
+                for k in stale:
+                    _LINK_DOCTOR_CACHE.pop(k, None)
+                if len(_LINK_DOCTOR_CACHE) >= _LINK_DOCTOR_CACHE_MAX_SIZE:
+                    oldest_key = min(_LINK_DOCTOR_CACHE, key=lambda k: _LINK_DOCTOR_CACHE[k]["ts"])
+                    _LINK_DOCTOR_CACHE.pop(oldest_key, None)
+            _LINK_DOCTOR_CACHE[url] = {"ts": now_mono, "data": dict(result)}
+
+    return result
+
+
+@orders_bp.route("/api/smm/link-doctor", methods=["POST"])
+def smm_link_doctor():
+    """
+    Pre-Flight Link Doctor: chẩn đoán link MXH trước khi thanh toán.
+    - SSRF-hardened: allowlist social roots ONLY + DNS pre-resolution blocking private/loopback/metadata IPs on every hop.
+    - Detect platform mismatch, post/video vs profile mismatch, and Private/404 content via oEmbed/OpenGraph.
+    - Degrades gracefully on upstream timeouts (never returns HTTP 500).
+    """
+    data = safe_json_dict(request)
+    raw_url = safe_str(data.get("url") or data.get("link"), max_len=1000)
+    selected_platform = _ld_normalize_platform(data.get("selected_platform") or data.get("platform") or "")
+    service_type_hint = safe_str(data.get("service_type_hint"), max_len=160)
+    service_name = safe_str(data.get("service_name"), max_len=240)
+    service_id = safe_str(data.get("service_id"), max_len=64)
+
+    empty_preview = {"title": "", "author": "", "thumbnail": ""}
+    if not raw_url:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "detected_platform": None,
+            "link_kind": "unknown",
+            "status": "INVALID",
+            "preview": empty_preview,
+            "warnings": ["Vui lòng dán đường dẫn (URL) mạng xã hội cần kiểm tra."],
+            "suggested_platform": None,
+            "msg": "Vui lòng dán đường dẫn (URL) mạng xã hội cần kiểm tra.",
+        }), 400
+
+    v = _ld_prepare_and_validate_url(raw_url, check_dns=True)
+    if not v.get("ok"):
+        err_msg = v.get("error") or "Đường dẫn không hợp lệ hoặc không được hỗ trợ."
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "detected_platform": None,
+            "link_kind": "unknown",
+            "status": "INVALID",
+            "preview": empty_preview,
+            "warnings": [err_msg],
+            "suggested_platform": None,
+            "msg": err_msg,
+        }), 400
+
+    norm_url = v["url"]
+    detected_platform = v["platform"]
+    link_kind = _ld_classify_link_kind(detected_platform, v["parsed"])
+    expected_kind, catalog_plat = _ld_infer_expected_kind(service_type_hint, service_name, service_id)
+    effective_selected_platform = selected_platform or catalog_plat
+
+    warnings = []
+    suggested_platform = None
+    has_mismatch = False
+
+    if effective_selected_platform and effective_selected_platform != detected_platform:
+        has_mismatch = True
+        suggested_platform = detected_platform
+        sel_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(effective_selected_platform, effective_selected_platform.title())
+        det_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(detected_platform, detected_platform.title())
+        warnings.append(
+            f"Bạn đang chọn mục {sel_lbl} nhưng vừa dán link {det_lbl}. Hãy chuyển sang mục {det_lbl} để chọn đúng gói!"
+        )
+
+    probe_res = {"probe_status": "PUBLIC", "preview": dict(empty_preview), "probe_warning": "", "resolved_kind": link_kind, "degraded": False}
+    if not v.get("dns_offline"):
+        try:
+            probe_res = _ld_probe_live(norm_url, detected_platform, link_kind)
+            if probe_res.get("ssrf_blocked"):
+                err_msg = probe_res.get("error") or "URL chuyển hướng không hợp lệ."
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "detected_platform": None,
+                    "link_kind": "unknown",
+                    "status": "INVALID",
+                    "preview": empty_preview,
+                    "warnings": [err_msg],
+                    "suggested_platform": None,
+                    "msg": err_msg,
+                }), 400
+            if probe_res.get("resolved_kind") and probe_res["resolved_kind"] != "unknown":
+                link_kind = probe_res["resolved_kind"]
+        except Exception:
+            probe_res["degraded"] = True
+    else:
+        probe_res["degraded"] = True
+
+    if expected_kind == "post_or_video" and link_kind == "profile":
+        has_mismatch = True
+        warnings.append(
+            "Gói dịch vụ bạn chọn cần link bài viết/video cụ thể, nhưng bạn đang dán link trang cá nhân (Profile). "
+            "Hãy mở bài viết/video rồi sao chép đúng link đó!"
+        )
+    elif expected_kind == "profile" and link_kind in ("post", "video"):
+        has_mismatch = True
+        warnings.append(
+            "Gói dịch vụ bạn chọn là tăng Follow/Đăng ký cho trang cá nhân hoặc kênh, nhưng bạn đang dán link bài viết/video lẻ. "
+            "Hãy dán link trang cá nhân (Profile)!"
+        )
+
+    if has_mismatch:
+        final_status = "MISMATCH"
+    elif probe_res.get("probe_status") == "PRIVATE_OR_LOCKED":
+        final_status = "PRIVATE_OR_LOCKED"
+        if probe_res.get("probe_warning"):
+            warnings.append(probe_res["probe_warning"])
+    else:
+        final_status = "PUBLIC"
+
+    res = jsonify({
+        "ok": True,
+        "success": True,
+        "detected_platform": detected_platform,
+        "link_kind": link_kind,
+        "status": final_status,
+        "preview": probe_res.get("preview") or empty_preview,
+        "warnings": warnings,
+        "suggested_platform": suggested_platform,
+        "degraded": bool(probe_res.get("degraded")),
+    })
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res, 200
+
+
 @orders_bp.route("/api/smm/generate-comments", methods=["GET", "POST"])
 def smm_generate_comments():
     """
@@ -2482,6 +3186,123 @@ def tiktok_download_tool():
     except Exception as exc:
         current_app.logger.warning("tiktok_download_tool upstream error: %s", exc)
         return jsonify({"success": False, "msg": "Không thể kết nối máy chủ tải video lúc này. Vui lòng thử lại sau!"}), 502
+
+
+# ========================================================
+# SAFE AVATAR PROXY FOR SHARE CARD CANVAS (SSRF-HARDENED)
+# ========================================================
+_AVATAR_PROXY_ALLOWED_MIMES = frozenset({
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/avif",
+})
+_AVATAR_PROXY_MAX_BYTES = 3 * 1024 * 1024  # 3 MB
+_AVATAR_PROXY_MAX_REDIRECTS = 2
+
+
+@orders_bp.route("/api/tools/avatar-proxy", methods=["GET"])
+def avatar_proxy_tool():
+    """
+    Proxy an toàn ảnh đại diện Locket cho Share Card HTML5 Canvas (tránh tainted canvas):
+    - Chỉ HTTPS + allowlist domain (firebasestorage.googleapis.com, lh3.googleusercontent.com,
+      locketcamera.com, *.locketcamera.com), chống userinfo '@' & suffix trick.
+    - Chặn SSRF DNS/IP (private/loopback/link-local/metadata/non-global IPv4 & IPv6) trên cả URL gốc lẫn redirect (<= 2 hop).
+    - Timeout 5s, stream tối đa 3MB, chỉ cho phép raster image MIME (chặn HTML/SVG).
+    """
+    raw_url = request.args.get("url")
+    if not isinstance(raw_url, str) or not raw_url.strip():
+        return jsonify({"ok": False, "success": False, "error": "Thiếu tham số url ảnh đại diện."}), 400
+
+    cur_url = raw_url.strip()
+    ok_u, err_u = is_safe_avatar_proxy_url(cur_url)
+    if not ok_u:
+        return jsonify({"ok": False, "success": False, "error": err_u}), 400
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; DTH-AvatarProxy/1.0)",
+        "Accept": "image/avif,image/webp,image/png,image/jpeg,image/gif;q=0.9,*/*;q=0.1",
+    }
+
+    resp = None
+    try:
+        for hop in range(_AVATAR_PROXY_MAX_REDIRECTS + 1):
+            resp = requests.get(
+                cur_url,
+                headers=headers,
+                timeout=5,
+                stream=True,
+                allow_redirects=False,
+            )
+            if resp.status_code in (301, 302, 303, 307, 308):
+                loc = str(resp.headers.get("Location") or "").strip()
+                resp.close()
+                resp = None
+                if hop >= _AVATAR_PROXY_MAX_REDIRECTS:
+                    return jsonify({"ok": False, "success": False, "error": "Quá số lần chuyển hướng cho phép."}), 400
+                if not loc:
+                    return jsonify({"ok": False, "success": False, "error": "URL chuyển hướng không hợp lệ."}), 400
+                next_url = urllib.parse.urljoin(cur_url, loc)
+                ok_next, err_next = is_safe_avatar_proxy_url(next_url)
+                if not ok_next:
+                    return jsonify({"ok": False, "success": False, "error": err_next}), 400
+                cur_url = next_url
+                continue
+            break
+
+        if resp is None:
+            return jsonify({"ok": False, "success": False, "error": "Không thể tải ảnh đại diện."}), 502
+
+        if resp.status_code != 200:
+            sc = 404 if resp.status_code == 404 else 502
+            return jsonify({"ok": False, "success": False, "error": "Không thể tải ảnh đại diện từ máy chủ nguồn."}), sc
+
+        raw_ct = str(resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if raw_ct not in _AVATAR_PROXY_ALLOWED_MIMES:
+            return jsonify({"ok": False, "success": False, "error": "Định dạng ảnh đại diện không được phép."}), 400
+        mime_type = "image/jpeg" if raw_ct == "image/jpg" else raw_ct
+
+        raw_cl = resp.headers.get("Content-Length")
+        if raw_cl is not None:
+            try:
+                if int(raw_cl) > _AVATAR_PROXY_MAX_BYTES:
+                    return jsonify({"ok": False, "success": False, "error": "Kích thước ảnh đại diện vượt quá 3MB."}), 413
+            except (TypeError, ValueError):
+                pass
+
+        buf = bytearray()
+        for chunk in resp.iter_content(chunk_size=65536):
+            if not chunk:
+                continue
+            buf.extend(chunk)
+            if len(buf) > _AVATAR_PROXY_MAX_BYTES:
+                return jsonify({"ok": False, "success": False, "error": "Kích thước ảnh đại diện vượt quá 3MB."}), 413
+
+        if not buf:
+            return jsonify({"ok": False, "success": False, "error": "Ảnh đại diện trống."}), 502
+
+        head_probe = bytes(buf[:64]).lstrip().lower()
+        if head_probe.startswith((b"<svg", b"<!doctype", b"<html", b"<?xml")):
+            return jsonify({"ok": False, "success": False, "error": "Nội dung ảnh không hợp lệ."}), 400
+
+        out = Response(bytes(buf), status=200, mimetype=mime_type)
+        out.headers["Access-Control-Allow-Origin"] = "*"
+        out.headers["Cache-Control"] = "public, max-age=86400, s-maxage=86400"
+        out.headers["X-Content-Type-Options"] = "nosniff"
+        return out
+    except requests.Timeout:
+        return jsonify({"ok": False, "success": False, "error": "Hết thời gian tải ảnh đại diện."}), 504
+    except Exception as exc:
+        current_app.logger.warning("avatar_proxy_tool error: %s", exc)
+        return jsonify({"ok": False, "success": False, "error": "Không thể tải ảnh đại diện lúc này."}), 502
+    finally:
+        if resp is not None:
+            try:
+                resp.close()
+            except Exception:
+                pass
 
 
 # ========================================================
@@ -3245,11 +4066,15 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             unit_p = safe_float(s_target.get("price"), default=0.0, min_v=0.0) / max(1, safe_int(s_target.get("default_qty"), default=1000, min_v=1))
         if unit_p <= 0 and s_target.get("base_price"):
             margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-            unit_p = round(safe_float(s_target.get("base_price"), default=0.0, min_v=0.0) * (1 + margin_pct / 100.0), 3)
+            unit_p = safe_float(s_target.get("base_price"), default=0.0, min_v=0.0) * (1 + margin_pct / 100.0)
         elif unit_p <= 0 and s_target.get("rate"):
             usd_rate = safe_float(cfg.get("tangtim", {}).get("usd_rate", 25500), default=25500.0, min_v=1000.0)
             margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-            unit_p = round(safe_float(s_target.get("rate"), default=0.0, min_v=0.0) * usd_rate / 1000.0 * (1 + margin_pct / 100.0), 3)
+            unit_p = safe_float(s_target.get("rate"), default=0.0, min_v=0.0) * usd_rate / 1000.0 * (1 + margin_pct / 100.0)
+        if unit_p > 0:
+            unit_p = round(float(unit_p), 2)
+            if unit_p <= 0:
+                unit_p = 0.01
         if unit_p <= 0:
             raise ValueError("Dịch vụ MXH này chưa được cấu hình đơn giá hợp lệ.")
 
@@ -3257,7 +4082,14 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         amount = max(1000, round_price_vnd(base_amount - int(base_amount * vip_pct / 100), 1000)) if vip_pct > 0 else base_amount
         base_unit_cost = float(s_target.get("base_price") or s_target.get("cost_price") or s_target.get("provider_cost") or 0)
         cost_amount = int(round(quantity * base_unit_cost)) if base_unit_cost > 0 else 0
-        pkg_name = f"{s_target.get('name', 'Tương tác MXH')} ({quantity:,})"
+        raw_s_name = str(s_target.get("name") or "Tương tác MXH").strip()
+        clean_s_name = re.sub(
+            r"^\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)?\s*(?:/\s*(?:lượt|luot|1k|1000|unit)?)?\s*\]\s*",
+            "",
+            raw_s_name,
+            flags=re.IGNORECASE,
+        ).strip() or "Tương tác MXH"
+        pkg_name = f"{clean_s_name} ({quantity:,})"
         return {
             "service_type": "mxh",
             "order_prefix": "TT",
@@ -3452,10 +4284,12 @@ _CART_SERVICE_LABELS = {
 }
 
 
-def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None, client_ip="", voucher_code="") -> dict:
+def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None, client_ip="", voucher_code="", ref_code="") -> dict:
     """Tạo một batch giỏ hàng (1..10 đơn con) chung 1 batch_code & 1 mã VietQR duy nhất."""
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
         raise ValueError("Giỏ hàng phải chứa từ 1 đến 10 sản phẩm.")
+
+    cleaned_ref_code = models.normalize_affiliate_ref_code(ref_code)
 
     cfg = _load_live_checkout_config()
     se_flags = _get_resolved_services_enabled(cfg)
@@ -3465,7 +4299,9 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
     acc_no = str(pay_cfg.get("account_number") or "").strip() or "99ZP24261M43061759"
     acc_name = str(pay_cfg.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
 
-    cleaned_zalo = str(customer_zalo or "").strip()
+    cleaned_zalo, zalo_err = validate_required_vn_zalo(customer_zalo)
+    if zalo_err:
+        raise ValueError(zalo_err)
     cleaned_idem = str(idempotency_key or "").strip()[:64] or None
     cleaned_voucher = str(voucher_code or "").strip().upper()
 
@@ -3584,6 +4420,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 "show_locket_vip_config": bool(is_locket_keep_gold),
                 **extra_fields,
             }
+            if cleaned_ref_code:
+                extra_obj["ref_code"] = cleaned_ref_code
             if vres:
                 extra_obj["voucher_code"] = vres["code"]
                 extra_obj["voucher_discount"] = int(c.get("voucher_discount") or 0)
@@ -3761,7 +4599,12 @@ def cart_checkout():
     data = safe_json_dict(request)
     client_ip = get_client_ip()
     idem_key = _extract_idempotency_key(data)
-    zalo = safe_str(data.get("zalo") or data.get("phone") or data.get("customer_zalo"), max_len=64)
+    raw_zalo_input = (
+        data.get("zalo")
+        if data.get("zalo") is not None
+        else (data.get("phone") if data.get("phone") is not None else data.get("customer_zalo"))
+    )
+    zalo_for_guard = safe_str(raw_zalo_input, max_len=64)
     voucher_code = safe_str(
         data.get("voucher_code")
         or data.get("voucher")
@@ -3769,7 +4612,33 @@ def cart_checkout():
         or data.get("code"),
         max_len=64,
     ).upper()
+    ref_code = models.normalize_affiliate_ref_code(
+        data.get("ref_code") or data.get("ref") or request.args.get("ref") or request.args.get("ref_code")
+    )
     items = data.get("items")
+
+    if not check_order_rate_limit(client_ip):
+        return jsonify({"ok": False, "success": False, "msg": "Bạn thao tác quá nhanh, vui lòng chờ giây lát!"}), 429
+
+    turnstile_token = data.get("cf-turnstile-response") or data.get("turnstile_token")
+    if not verify_turnstile(turnstile_token, client_ip):
+        reason = "Xác thực bảo mật Turnstile thất bại."
+        current_app.logger.warning(
+            "[CartCheckout 400] reason=%s ip=%s items_len=%s voucher=%s",
+            reason,
+            client_ip,
+            len(items) if isinstance(items, list) else -1,
+            voucher_code or "-",
+        )
+        return jsonify({"ok": False, "success": False, "msg": reason, "error": reason}), 400
+
+    is_blocked, block_reason = models.is_blacklisted(ip=client_ip, phone=zalo_for_guard)
+    if is_blocked:
+        return jsonify({"ok": False, "success": False, "msg": f"Truy cập bị từ chối: {block_reason}"}), 403
+
+    zalo, zalo_err = validate_required_vn_zalo(raw_zalo_input)
+    if zalo_err:
+        return jsonify(build_zalo_error_payload(zalo_err)), 400
 
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
         reason = "Giỏ hàng phải có từ 1 đến 10 sản phẩm."
@@ -3783,25 +4652,6 @@ def cart_checkout():
         )
         return jsonify({"ok": False, "success": False, "msg": reason, "error": reason}), 400
 
-    if not check_order_rate_limit(client_ip):
-        return jsonify({"ok": False, "success": False, "msg": "Bạn thao tác quá nhanh, vui lòng chờ giây lát!"}), 429
-
-    turnstile_token = data.get("cf-turnstile-response") or data.get("turnstile_token")
-    if not verify_turnstile(turnstile_token, client_ip):
-        reason = "Xác thực bảo mật Turnstile thất bại."
-        current_app.logger.warning(
-            "[CartCheckout 400] reason=%s ip=%s items_len=%s voucher=%s",
-            reason,
-            client_ip,
-            len(items),
-            voucher_code or "-",
-        )
-        return jsonify({"ok": False, "success": False, "msg": reason, "error": reason}), 400
-
-    is_blocked, block_reason = models.is_blacklisted(ip=client_ip, phone=zalo)
-    if is_blocked:
-        return jsonify({"ok": False, "success": False, "msg": f"Truy cập bị từ chối: {block_reason}"}), 403
-
     try:
         batch_result = create_cart_batch_orders(
             None,
@@ -3810,6 +4660,7 @@ def cart_checkout():
             idempotency_key=idem_key,
             client_ip=client_ip,
             voucher_code=voucher_code,
+            ref_code=ref_code,
         )
     except CartItemValidationError as exc:
         reason = str(exc)
@@ -4049,7 +4900,7 @@ def api_get_gift_info(gift_token):
     if not info:
         return jsonify({"ok": False, "success": False, "msg": "Không tìm thấy link quà tặng."}), 404
 
-    safe_info = {k: v for k, v in info.items() if k not in ("amount", "order_code")}
+    safe_info = {k: v for k, v in info.items() if k not in ("amount", "order_code", "zalo", "zalo_masked", "phone", "zalo_phone")}
     safe_info["service_type"] = safe_info.get("service_code")
     mod_link = str(safe_info.get("module_link") or "").strip()
     if mod_link:
@@ -5165,13 +6016,21 @@ def redeem_public_giftcode():
         }), 429
 
     data = safe_json_dict(request)
+    raw_zalo_input = (
+        data.get("zalo")
+        if data.get("zalo") is not None
+        else (data.get("zalo_phone") if data.get("zalo_phone") is not None else data.get("phone"))
+    )
+    zalo_norm, zalo_err = validate_required_vn_zalo(raw_zalo_input)
+    if zalo_err:
+        return jsonify(build_zalo_error_payload(zalo_err)), 400
+    zalo_raw = zalo_norm
+
     code = models.normalize_giftcode_code(safe_str(data.get("code") or data.get("giftcode"), max_len=64))
     if not code:
         _record_giftcode_failed_attempt(client_ip)
         return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập mã GiftCode hợp lệ."}), 400
 
-    zalo_raw = safe_str(data.get("zalo") or data.get("zalo_phone"), max_len=32)
-    zalo_norm = normalize_phone_vn(zalo_raw) if zalo_raw else ""
     device_vid = safe_str(data.get("device_vid") or data.get("vid"), max_len=64)
     raw_selected_input = data.get("selected_item_ids")
     if raw_selected_input is None:
@@ -5431,6 +6290,7 @@ def redeem_public_giftcode():
             created_order_ids.append(oid)
 
         red.created_order_ids_json = json.dumps(created_order_ids, ensure_ascii=False)
+        models.ensure_crm_customer_profile(db, zalo_norm)
         db.commit()
 
         gc_refreshed = db.get(models.GiftCodeCampaign, gc_id)
@@ -5515,3 +6375,156 @@ def redeem_public_giftcode():
     })
     res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return res, 200
+
+
+# ==============================================================================
+# PUBLIC AFFILIATE REFERRAL APIS (/api/public/affiliate/*)
+# ==============================================================================
+@orders_bp.route("/api/public/affiliate/my-link", methods=["POST"])
+def public_affiliate_my_link():
+    """Tạo hoặc tải tài khoản giới thiệu (Affiliate) theo SĐT Zalo hợp lệ của khách hàng."""
+    data = safe_json_dict(request)
+    raw_zalo = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
+    zalo, zalo_err = validate_required_vn_zalo(raw_zalo)
+    if zalo_err:
+        return jsonify(build_zalo_error_payload(zalo_err)), 400
+
+    models.init_db()
+    aff_cfg = models.get_affiliate_config()
+
+    db = models.SessionLocal()
+    try:
+        acc = models.get_or_create_affiliate_account(db, zalo)
+        db.commit()
+        db.refresh(acc)
+
+        base_url = resolve_trusted_public_base_url()
+        if not base_url:
+            base_url = (request.host_url or "").rstrip("/")
+        referral_url = f"{base_url.rstrip('/')}/?ref={acc.ref_code}" if base_url else f"/?ref={acc.ref_code}"
+
+        effective_pct = (
+            float(acc.custom_rate_pct)
+            if acc.custom_rate_pct is not None
+            else float(aff_cfg.get("default_commission_pct", 5.0))
+        )
+
+        voucher_balance = 0
+        voucher_status = "NOT_ISSUED"
+        if acc.reward_voucher_code:
+            rv = (
+                db.query(models.RefundVoucher)
+                .filter(models.RefundVoucher.code == acc.reward_voucher_code)
+                .first()
+            )
+            if rv is not None:
+                rv_dict = rv.to_dict()
+                voucher_balance = int(rv_dict.get("remaining_amount") or 0)
+                voucher_status = str(rv.status or ("ACTIVE" if voucher_balance > 0 else "USED")).upper()
+
+        logs = (
+            db.query(models.AffiliateCommissionLog)
+            .filter(models.AffiliateCommissionLog.ref_code == acc.ref_code)
+            .order_by(models.AffiliateCommissionLog.created_at.desc(), models.AffiliateCommissionLog.id.desc())
+            .limit(20)
+            .all()
+        )
+        recent_logs = [lg.to_dict(include_referrer_phone=False) for lg in logs]
+
+        res = jsonify({
+            "ok": True,
+            "success": True,
+            "enabled": bool(aff_cfg.get("enabled", True)),
+            "commission_pct": effective_pct,
+            "min_order_cash_amount": int(aff_cfg.get("min_order_cash_amount", 10000)),
+            "ref_code": acc.ref_code,
+            "referral_url": referral_url,
+            "clicks_count": int(acc.clicks_count or 0),
+            "referred_orders_count": int(acc.referred_orders_count or 0),
+            "total_commission_earned": int(acc.total_commission_earned or 0),
+            "reward_voucher_code": acc.reward_voucher_code or "",
+            "voucher_balance": voucher_balance,
+            "voucher_status": voucher_status,
+            "recent_logs": recent_logs,
+        })
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res, 200
+    except ValueError as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "msg": str(exc)}), 400
+    except Exception as exc:
+        db.rollback()
+        current_app.logger.exception("public_affiliate_my_link error: %s", exc)
+        return jsonify({"ok": False, "success": False, "msg": "Không thể tạo link giới thiệu lúc này."}), 500
+    finally:
+        db.close()
+
+
+@orders_bp.route("/api/public/affiliate/track-click", methods=["POST"])
+def public_affiliate_track_click():
+    """Ghi nhận lượt click link giới thiệu (?ref=...), chống F5 spam theo (IP, ref_code)."""
+    data = safe_json_dict(request)
+    ref_code = models.normalize_affiliate_ref_code(
+        data.get("ref_code") or data.get("ref") or request.args.get("ref") or request.args.get("ref_code")
+    )
+    if not ref_code:
+        return jsonify({"ok": False, "success": False, "counted": False, "msg": "Mã giới thiệu không hợp lệ."}), 400
+
+    client_ip = get_client_ip() or "unknown"
+    dedup_key = (client_ip, ref_code)
+    now_mono = time.monotonic()
+
+    models.init_db()
+    db = models.SessionLocal()
+    try:
+        acc = db.query(models.AffiliateAccount).filter(models.AffiliateAccount.ref_code == ref_code).first()
+        if acc is None:
+            return jsonify({"ok": False, "success": False, "counted": False, "msg": "Mã giới thiệu không tồn tại."}), 404
+
+        with _AFFILIATE_CLICK_DEDUP_LOCK:
+            last_ts = _AFFILIATE_CLICK_DEDUP.get(dedup_key)
+            if last_ts is not None and (now_mono - last_ts) < _AFFILIATE_CLICK_DEDUP_TTL_SEC:
+                res = jsonify({
+                    "ok": True,
+                    "success": True,
+                    "counted": False,
+                    "deduplicated": True,
+                    "ref_code": ref_code,
+                    "clicks_count": int(acc.clicks_count or 0),
+                })
+                res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+                return res, 200
+
+            if len(_AFFILIATE_CLICK_DEDUP) >= _AFFILIATE_CLICK_DEDUP_MAX_SIZE:
+                cutoff = now_mono - _AFFILIATE_CLICK_DEDUP_TTL_SEC
+                stale = [k for k, v in _AFFILIATE_CLICK_DEDUP.items() if v < cutoff]
+                for k in stale:
+                    _AFFILIATE_CLICK_DEDUP.pop(k, None)
+                if len(_AFFILIATE_CLICK_DEDUP) >= _AFFILIATE_CLICK_DEDUP_MAX_SIZE:
+                    oldest_key = min(_AFFILIATE_CLICK_DEDUP, key=lambda k: _AFFILIATE_CLICK_DEDUP[k])
+                    _AFFILIATE_CLICK_DEDUP.pop(oldest_key, None)
+            _AFFILIATE_CLICK_DEDUP[dedup_key] = now_mono
+
+        db.query(models.AffiliateAccount).filter(models.AffiliateAccount.id == acc.id).update(
+            {models.AffiliateAccount.clicks_count: models.AffiliateAccount.clicks_count + 1},
+            synchronize_session=False,
+        )
+        db.commit()
+        db.refresh(acc)
+
+        res = jsonify({
+            "ok": True,
+            "success": True,
+            "counted": True,
+            "deduplicated": False,
+            "ref_code": ref_code,
+            "clicks_count": int(acc.clicks_count or 0),
+        })
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res, 200
+    except Exception as exc:
+        db.rollback()
+        current_app.logger.exception("public_affiliate_track_click error: %s", exc)
+        return jsonify({"ok": False, "success": False, "counted": False, "msg": "Không thể ghi nhận lượt truy cập."}), 500
+    finally:
+        db.close()

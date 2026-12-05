@@ -14,6 +14,10 @@ from validation import (
     safe_amount,
     parse_ts_seconds,
     sanitize_csv_cell,
+    ZALO_REQUIRED_ERROR_MSG,
+    validate_required_vn_zalo,
+    build_zalo_error_payload,
+    is_safe_avatar_proxy_url,
 )
 
 VN_TZ = timezone(timedelta(hours=7))

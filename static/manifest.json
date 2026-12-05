@@ -1,11 +1,13 @@
 {
-  "name": "DTH Services - Cổng Dịch Vụ Tự Động 24/7",
-  "short_name": "DTH Services",
-  "description": "Nâng cấp Locket Gold VIP, Sự kiện Chung Sức Liên Quân, Tăng tương tác MXH uy tín 24/7",
+  "name": "DTH Portal",
+  "short_name": "DTH VIP",
+  "description": "Cổng dịch vụ Tăng Hot Liên Quân, Locket Gold VIP, Chung Sức & Mạng Xã Hội tự động 24/7",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0a0e1a",
-  "theme_color": "#2563eb",
+  "orientation": "portrait-primary",
+  "background_color": "#080A0F",
+  "theme_color": "#2563EB",
   "icons": [
     {
       "src": "/static/favicon.png",

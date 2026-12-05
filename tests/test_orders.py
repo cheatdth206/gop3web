@@ -83,7 +83,7 @@ def test_reuse_pending_qr_order_same_service_uid_quantity_and_new_on_diff_or_exp
         # 1. First order creates new QR
         r1 = client.post(
             "/api/hotlike/create-order",
-            json={"uid": uid, "service_key": "fire", "quantity": 2000},
+            json={"uid": uid, "service_key": "fire", "quantity": 2000, "zalo": "0901234567"},
         )
         assert r1.status_code == 200
         d1 = r1.get_json()
@@ -94,7 +94,7 @@ def test_reuse_pending_qr_order_same_service_uid_quantity_and_new_on_diff_or_exp
         # 2. Second identical order while PENDING & >= 45s left -> reuses exact QR & expires_at
         r2 = client.post(
             "/api/hotlike/create-order",
-            json={"uid": uid, "service_key": "fire", "quantity": 2000},
+            json={"uid": uid, "service_key": "fire", "quantity": 2000, "zalo": "0901234567"},
         )
         assert r2.status_code == 200
         d2 = r2.get_json()
@@ -109,7 +109,7 @@ def test_reuse_pending_qr_order_same_service_uid_quantity_and_new_on_diff_or_exp
         # 3. Different quantity -> creates a brand new order
         r3 = client.post(
             "/api/hotlike/create-order",
-            json={"uid": uid, "service_key": "fire", "quantity": 3000},
+            json={"uid": uid, "service_key": "fire", "quantity": 3000, "zalo": "0901234567"},
         )
         assert r3.status_code == 200
         d3 = r3.get_json()
@@ -129,7 +129,7 @@ def test_reuse_pending_qr_order_same_service_uid_quantity_and_new_on_diff_or_exp
 
         r4 = client.post(
             "/api/hotlike/create-order",
-            json={"uid": uid, "service_key": "fire", "quantity": 2000},
+            json={"uid": uid, "service_key": "fire", "quantity": 2000, "zalo": "0901234567"},
         )
         assert r4.status_code == 200
         d4 = r4.get_json()
@@ -195,7 +195,7 @@ def test_idempotency_key_prevents_duplicate_orders_and_allows_distinct_keys(monk
         r1 = client.post(
             "/api/hotlike/create-order",
             headers={"X-Idempotency-Key": idem_key_1},
-            json={"uid": uid1, "service_key": "fire", "quantity": 2000, "idempotency_key": idem_key_1},
+            json={"uid": uid1, "service_key": "fire", "quantity": 2000, "idempotency_key": idem_key_1, "zalo": "0901234567"},
         )
         assert r1.status_code == 200
         d1 = r1.get_json()
@@ -206,7 +206,7 @@ def test_idempotency_key_prevents_duplicate_orders_and_allows_distinct_keys(monk
         r2 = client.post(
             "/api/hotlike/create-order",
             headers={"X-Idempotency-Key": idem_key_1},
-            json={"uid": uid1, "service_key": "fire", "quantity": 5000, "idempotency_key": idem_key_1},
+            json={"uid": uid1, "service_key": "fire", "quantity": 5000, "idempotency_key": idem_key_1, "zalo": "0901234567"},
         )
         assert r2.status_code == 200
         d2 = r2.get_json()
@@ -231,7 +231,7 @@ def test_idempotency_key_prevents_duplicate_orders_and_allows_distinct_keys(monk
         r3 = client.post(
             "/api/hotlike/create-order",
             headers={"X-Idempotency-Key": idem_key_2},
-            json={"uid": uid2, "service_key": "fire", "quantity": 2000, "idempotency_key": idem_key_2},
+            json={"uid": uid2, "service_key": "fire", "quantity": 2000, "idempotency_key": idem_key_2, "zalo": "0901234567"},
         )
         assert r3.status_code == 200
         d3 = r3.get_json()
@@ -292,7 +292,7 @@ def test_qr_countdown_remaining_decreases_by_10s_without_resetting_expires_at(mo
     client = app.test_client()
     r_create = client.post(
         "/api/hotlike/create-order",
-        json={"uid": uid, "service_key": "fire", "quantity": 2000},
+        json={"uid": uid, "service_key": "fire", "quantity": 2000, "zalo": "0901234567"},
     )
     assert r_create.status_code == 200
     d_create = r_create.get_json()

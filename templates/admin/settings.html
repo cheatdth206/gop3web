@@ -13,6 +13,7 @@
     <a href="#sec-margin" class="settings-quick-pill"><i class="fa-solid fa-shield-halved"></i> Chống lỗ ngược</a>
     <a href="#sec-services" class="settings-quick-pill"><i class="fa-solid fa-power-off"></i> Dịch vụ</a>
     <a href="#sec-vip" class="settings-quick-pill"><i class="fa-solid fa-gem"></i> Mốc VIP</a>
+    <a href="#sec-affiliate" class="settings-quick-pill"><i class="fa-solid fa-share-nodes"></i> Affiliate</a>
     <a href="#sec-blacklist" class="settings-quick-pill"><i class="fa-solid fa-ban"></i> Blacklist</a>
     <a href="#sec-telegram" class="settings-quick-pill"><i class="fa-brands fa-telegram"></i> Telegram &amp; Bảo mật</a>
     <a href="#sec-popup" class="settings-quick-pill"><i class="fa-solid fa-bullhorn"></i> Popup thông báo</a>
@@ -380,6 +381,76 @@
         </button>
       </div>
     </form>
+  </div>
+
+  <!-- 5B. Cấu Hình Affiliate & Bảng Xếp Hạng Người Giới Thiệu -->
+  <span id="sec-affiliate" class="settings-section-anchor" aria-hidden="true"></span>
+  <div class="admin-card admin-affiliate-card section-gap-top" id="adminAffiliateSettingsCard">
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-share-nodes text-cyan"></i> Cấu Hình Affiliate (Giới Thiệu Nhận Hoa Hồng Voucher)</h3>
+        <p class="card-subtitle">Tự động cộng hoa hồng vào Ví Voucher riêng (<code>AFFxxxxxx</code>) cho người giới thiệu khi đơn VietQR tiền mặt thanh toán thành công (chống tự giới thiệu &amp; không tính đơn Voucher/0đ).</p>
+      </div>
+      <div class="inline-action-row">
+        <strong>Bật Affiliate:</strong>
+        <label class="switch-toggle" aria-label="Bật hoặc tắt chương trình Affiliate">
+          <input type="checkbox" id="affEnabledToggle" checked>
+          <span class="slider round"></span>
+        </label>
+        <span id="affStatusBadge" class="badge-status badge-green">ĐANG BẬT</span>
+      </div>
+    </div>
+
+    <form id="affiliateConfigForm" class="admin-form" onsubmit="return false;">
+      <div class="admin-affiliate-grid">
+        <div class="form-col">
+          <label for="affDefaultCommissionPct">Tỷ lệ hoa hồng mặc định (% • 1–30%):</label>
+          <input type="number" id="affDefaultCommissionPct" class="admin-input font-mono" min="1" max="30" step="0.5" value="5" required>
+        </div>
+        <div class="form-col">
+          <label for="affMinOrderCashAmount">Đơn tiền mặt tối thiểu nhận hoa hồng (VNĐ):</label>
+          <input type="number" id="affMinOrderCashAmount" class="admin-input font-mono" min="0" step="1000" value="10000" required>
+        </div>
+        <div class="form-col form-col-end">
+          <div class="inline-action-row">
+            <button type="submit" id="btnSaveAffiliateConfig" class="btn-admin-primary">
+              <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Affiliate
+            </button>
+            <button type="button" id="btnRefreshAffiliateStats" class="btn-admin-action" title="Làm mới thống kê Affiliate">
+              <i class="fa-solid fa-arrows-rotate"></i> Làm mới
+            </button>
+          </div>
+        </div>
+      </div>
+    </form>
+
+    <div class="inline-action-row section-gap-top" id="adminAffiliateSummaryRow" aria-label="Tổng quan Affiliate">
+      <span class="admin-badge badge-blue"><i class="fa-solid fa-users"></i> Tài khoản CTV: <strong id="affSumAccounts">0</strong></span>
+      <span class="admin-badge badge-blue"><i class="fa-solid fa-arrow-pointer"></i> Tổng lượt click: <strong id="affSumClicks">0</strong></span>
+      <span class="admin-badge badge-green"><i class="fa-solid fa-bag-shopping"></i> Đơn thành công: <strong id="affSumOrders">0</strong></span>
+      <span class="admin-badge badge-yellow"><i class="fa-solid fa-coins"></i> Tổng hoa hồng đã trả: <strong id="affSumCommission">0đ</strong></span>
+    </div>
+
+    <div class="admin-affiliate-table-wrap">
+      <table class="admin-table" id="adminAffiliateLeaderboardTable">
+        <thead>
+          <tr>
+            <th>Hạng</th>
+            <th>Mã Giới Thiệu</th>
+            <th>SĐT Zalo CTV</th>
+            <th>Ví Voucher</th>
+            <th>Lượt Click</th>
+            <th>Đơn Thành Công</th>
+            <th>Tổng Hoa Hồng</th>
+          </tr>
+        </thead>
+        <tbody id="adminAffiliateLeaderboardBody">
+          <tr>
+            <td colspan="7" class="text-center text-muted">Đang tải bảng xếp hạng người giới thiệu...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 
   <!-- 6. Blacklist UID / IP -->

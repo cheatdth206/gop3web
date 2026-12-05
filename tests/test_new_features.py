@@ -1456,7 +1456,7 @@ def test_locket_vip_isolation_and_hl_prefix(monkeypatch):
         )
         r_new_hl = client.post(
             "/api/hotlike/create-order",
-            json={"uid": "4300808049198199", "service_key": "fire", "quantity": 2000},
+            json={"uid": "4300808049198199", "service_key": "fire", "quantity": 2000, "zalo": "0901234567"},
         )
         assert r_new_hl.status_code == 200
         new_hl_oid = r_new_hl.get_json()["order_code"]

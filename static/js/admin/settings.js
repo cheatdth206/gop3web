@@ -405,6 +405,168 @@
     }
   }
 
+  // ---------- 4C. Affiliate Program Settings & Leaderboard ----------
+  function updateAffiliateStatusBadge(enabled) {
+    const badge = document.getElementById("affStatusBadge");
+    if (!badge) return;
+    const isOn = enabled !== false;
+    badge.textContent = isOn ? "ĐANG BẬT" : "ĐÃ TẮT";
+    badge.className = `badge-status ${isOn ? "badge-green" : "badge-red"}`;
+  }
+
+  function applyAffiliateConfig(rawCfg) {
+    if (!rawCfg || typeof rawCfg !== "object") return;
+    runWithReloadGuard(() => {
+      const enabled = rawCfg.enabled !== false;
+      const toggleEl = document.getElementById("affEnabledToggle");
+      if (toggleEl) toggleEl.checked = enabled;
+      updateAffiliateStatusBadge(enabled);
+      if (rawCfg.default_commission_pct !== undefined && rawCfg.default_commission_pct !== null) {
+        setVal("affDefaultCommissionPct", rawCfg.default_commission_pct);
+      }
+      if (rawCfg.min_order_cash_amount !== undefined && rawCfg.min_order_cash_amount !== null) {
+        setVal("affMinOrderCashAmount", rawCfg.min_order_cash_amount);
+      }
+    });
+  }
+
+  function renderAffiliateLeaderboard(rows) {
+    const tbody = document.getElementById("adminAffiliateLeaderboardBody");
+    if (!tbody) return;
+    if (!Array.isArray(rows) || rows.length === 0) {
+      C.renderEmptyRow(tbody, 7, "Chưa có tài khoản giới thiệu nào phát sinh dữ liệu.");
+      return;
+    }
+    tbody.innerHTML = rows
+      .map((item, idx) => {
+        const refCode = C.escapeHtml(item.ref_code || "---");
+        const zalo = C.escapeHtml(item.zalo_phone || item.zalo || item.referrer_zalo || "---");
+        const vCode = item.reward_voucher_code
+          ? `<code>${C.escapeHtml(item.reward_voucher_code)}</code>`
+          : '<span class="text-muted">Chưa có</span>';
+        const clicks = Number(item.clicks_count || 0).toLocaleString("vi-VN");
+        const orders = Number(item.referred_orders_count || 0).toLocaleString("vi-VN");
+        const earned = C.formatVND(item.total_commission_earned || 0);
+        return `
+          <tr>
+            <td data-label="Hạng"><strong>#${idx + 1}</strong></td>
+            <td data-label="Mã Giới Thiệu"><code>${refCode}</code></td>
+            <td data-label="SĐT Zalo CTV" class="font-mono">${zalo}</td>
+            <td data-label="Ví Voucher">${vCode}</td>
+            <td data-label="Lượt Click">${C.escapeHtml(clicks)}</td>
+            <td data-label="Đơn Thành Công">${C.escapeHtml(orders)}</td>
+            <td data-label="Tổng Hoa Hồng"><strong class="text-green">${C.escapeHtml(earned)}</strong></td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  function applyAffiliateStatsData(data) {
+    if (!data || typeof data !== "object") return;
+    const cfgObj = data.config && typeof data.config === "object"
+      ? data.config
+      : (data.affiliate && typeof data.affiliate === "object" ? data.affiliate : (data.default_commission_pct !== undefined ? data : null));
+    if (cfgObj) applyAffiliateConfig(cfgObj);
+
+    const summary = (data.summary && typeof data.summary === "object")
+      ? data.summary
+      : ((data.stats && typeof data.stats === "object") ? data.stats : data);
+
+    const rows = Array.isArray(data.top_referrers)
+      ? data.top_referrers
+      : Array.isArray(data.leaderboard)
+        ? data.leaderboard
+        : Array.isArray(data.referrers)
+          ? data.referrers
+          : Array.isArray(data.accounts)
+            ? data.accounts
+            : Array.isArray(summary.top_referrers)
+              ? summary.top_referrers
+              : [];
+
+    const totalAccounts = summary.total_accounts ?? summary.accounts_count ?? rows.length;
+    const totalClicks = summary.total_clicks ?? rows.reduce((acc, r) => acc + (Number(r.clicks_count) || 0), 0);
+    const totalOrders = summary.total_referred_orders ?? summary.total_orders ?? rows.reduce((acc, r) => acc + (Number(r.referred_orders_count) || 0), 0);
+    const totalCommission = summary.total_commission_earned ?? summary.total_commission ?? rows.reduce((acc, r) => acc + (Number(r.total_commission_earned) || 0), 0);
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setTxt("affSumAccounts", Number(totalAccounts || 0).toLocaleString("vi-VN"));
+    setTxt("affSumClicks", Number(totalClicks || 0).toLocaleString("vi-VN"));
+    setTxt("affSumOrders", Number(totalOrders || 0).toLocaleString("vi-VN"));
+    setTxt("affSumCommission", C.formatVND(totalCommission || 0));
+
+    renderAffiliateLeaderboard(rows);
+  }
+
+  async function loadAffiliateStats(preloadedData) {
+    const tbody = document.getElementById("adminAffiliateLeaderboardBody");
+    if (preloadedData) {
+      applyAffiliateStatsData(preloadedData);
+      return;
+    }
+    if (tbody) C.renderSkeletonRows(tbody, 7, 3);
+    try {
+      const data = await C.adminFetch(`/api/admin/affiliate/stats?t=${Date.now()}`);
+      applyAffiliateStatsData(data);
+    } catch (err) {
+      if (!err.isAuthRedirect && tbody) {
+        C.renderEmptyRow(tbody, 7, err.message || "Không thể tải thống kê Affiliate.");
+      }
+    }
+  }
+
+  async function saveAffiliateConfig() {
+    if (isReloadingSettings) return;
+    const enabled = document.getElementById("affEnabledToggle")?.checked !== false;
+    const rawPct = Number(document.getElementById("affDefaultCommissionPct")?.value);
+    const rawMinCash = Number(document.getElementById("affMinOrderCashAmount")?.value);
+
+    if (!Number.isFinite(rawPct) || rawPct < 1 || rawPct > 30) {
+      C.showToast("Tỷ lệ hoa hồng phải nằm trong khoảng 1% đến 30%!", "error");
+      document.getElementById("affDefaultCommissionPct")?.focus();
+      return;
+    }
+    if (!Number.isFinite(rawMinCash) || rawMinCash < 0) {
+      C.showToast("Đơn tiền mặt tối thiểu phải lớn hơn hoặc bằng 0đ!", "error");
+      document.getElementById("affMinOrderCashAmount")?.focus();
+      return;
+    }
+
+    const btn = document.getElementById("btnSaveAffiliateConfig");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
+    try {
+      const data = await C.adminFetch("/api/admin/affiliate/config", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled,
+          default_commission_pct: Math.round(rawPct * 100) / 100,
+          min_order_cash_amount: Math.round(rawMinCash),
+        }),
+      });
+      applyAffiliateConfig(data.affiliate || data.config || {
+        enabled,
+        default_commission_pct: rawPct,
+        min_order_cash_amount: Math.round(rawMinCash),
+      });
+      C.showToast(data.msg || "Đã lưu cấu hình Affiliate!", "success");
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu cấu hình Affiliate.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
   // ---------- 4B. Partner Topup QR ----------
   function fillPartnerTopupFields(partner) {
     gCurrentTopupPartner = partner === "tangtim" ? "tangtim" : "autonhanh";
@@ -1181,6 +1343,16 @@
             fallbacks.push(loadTelegramWebhookStatus());
           }
 
+          if (boot.affiliate_stats !== undefined || (boot.affiliate && (boot.affiliate.top_referrers || boot.affiliate.leaderboard || boot.affiliate.summary))) {
+            if (boot.affiliate) applyAffiliateConfig(boot.affiliate.config || boot.affiliate);
+            applyAffiliateStatsData(boot.affiliate_stats || boot.affiliate);
+          } else {
+            if (boot.affiliate || boot.config?.affiliate) {
+              applyAffiliateConfig(boot.affiliate || boot.config?.affiliate);
+            }
+            fallbacks.push(loadAffiliateStats());
+          }
+
           if (fallbacks.length > 0) await Promise.all(fallbacks);
           return;
         }
@@ -1193,6 +1365,7 @@
         loadPartnerTopup(),
         loadServicesToggle(),
         loadVipTiers(),
+        loadAffiliateStats(),
         loadBlacklist(),
         loadMarginGuard(),
         loadAnnouncement(),
@@ -1299,6 +1472,17 @@
       e.preventDefault();
       saveVipTiers();
     });
+
+    document.getElementById("affiliateConfigForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveAffiliateConfig();
+    });
+    document.getElementById("affEnabledToggle")?.addEventListener("change", (e) => {
+      if (isReloadingSettings) return;
+      updateAffiliateStatusBadge(Boolean(e.target.checked));
+      saveAffiliateConfig();
+    });
+    document.getElementById("btnRefreshAffiliateStats")?.addEventListener("click", () => loadAffiliateStats());
 
     const handleVipRemove = (e) => {
       const btn = e.target.closest('[data-action="remove-vip-row"]');

@@ -5,7 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Trạng Thái Hệ Thống • DTH Services</title>
   <meta name="description" content="Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTH Services.">
-  <meta name="theme-color" content="#f5f8ff">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <meta name="theme-color" content="#F4F6FB">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DTH VIP">
   <script>
     (function () {
       try {
@@ -14,7 +20,7 @@
         root.setAttribute("data-theme", t);
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#070b14" : "#f5f8ff");
+        if (m) m.setAttribute("content", t === "dark" ? "#080A0F" : "#F4F6FB");
       } catch (e) {}
     })();
   </script>

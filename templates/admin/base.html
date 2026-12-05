@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% block title %}Quản Trị Hệ Thống{% endblock %} - DTH Portal</title>
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#F8FAFC">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     (function () {
@@ -15,7 +15,7 @@
           document.documentElement.classList.add('sidebar-collapsed-init');
         }
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#070b14' : '#f5f8ff');
+        if (m) m.setAttribute('content', t === 'dark' ? '#090B0E' : '#F8FAFC');
       } catch (e) {}
       try {
         var urlObj = new URL(window.location.href);
@@ -44,8 +44,20 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v=asset_ver) }}">
   <style>
-    html, html[data-theme="light"] { color-scheme: light; }
-    html[data-theme="dark"] { color-scheme: dark; }
+    html, html[data-theme="light"] {
+      color-scheme: light;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      background-color: #090B0E;
+      color: #F1F5F9;
+    }
+    body {
+      background-color: inherit;
+      color: inherit;
+    }
     a, a:visited { color: inherit; text-decoration: none; }
   </style>
   {% block head_extra %}{% endblock %}
@@ -309,6 +321,18 @@
   <div class="admin-toast-container toast-container" id="adminToastContainer" aria-live="polite"></div>
 
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}"></script>
+  <script>
+    (function () {
+      function syncAdminThemeColor(theme) {
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', theme === 'dark' ? '#090B0E' : '#F8FAFC');
+      }
+      syncAdminThemeColor(document.documentElement.getAttribute('data-theme'));
+      window.addEventListener('dth:themechange', function (e) {
+        syncAdminThemeColor(e && e.detail ? e.detail.theme : document.documentElement.getAttribute('data-theme'));
+      });
+    })();
+  </script>
   <script src="{{ url_for('static', filename='js/admin_core.js', v=asset_ver) }}"></script>
   {% block page_scripts %}{% endblock %}
 </body>

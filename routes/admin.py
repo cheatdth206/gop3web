@@ -1779,6 +1779,8 @@ def manual_match_transaction_core(trans_id: str, order_id: str) -> tuple[dict, i
                         matched_order_id=s_order_id
                     ))
                 db.commit()
+                for ch in batch_children:
+                    _trigger_affiliate_commission_safe(db, ch)
 
                 from services.fulfillment import fulfill_cart_batch
                 fulfill_cart_batch(
@@ -1835,6 +1837,7 @@ def manual_match_transaction_core(trans_id: str, order_id: str) -> tuple[dict, i
 
         db.commit()
         models.mark_gift_ready_by_order(db, s_order_id)
+        _trigger_affiliate_commission_safe(db, order)
 
         order_dict = order.to_dict()
         notify_payment_success(order_dict, s_trans_id)
@@ -2175,6 +2178,7 @@ def approve_admin_order_in_db(order_id):
         db.commit()
         db.refresh(order)
         models.mark_gift_ready_by_order(db, oid)
+        _trigger_affiliate_commission_safe(db, order)
 
         if models.is_gift_order(db, order):
             order.partner_status = "GIFT_READY"
@@ -2734,12 +2738,15 @@ def admin_bulk_orders_bp():
                     continue
                 db_order.status = "COMPLETED"
                 db_order.partner_status = "SUCCESS"
+                db_order.paid_at = db_order.paid_at or now_dt
                 db_order.completed_at = db_order.completed_at or now_dt
                 bcode = getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code")
                 if bcode:
                     touched_batches.add(str(bcode).strip().upper())
                 succeeded.append(code)
             db.commit()
+            for code in succeeded:
+                _trigger_affiliate_commission_safe(db, rows_map.get(code))
         except Exception as exc:
             db.rollback()
             return jsonify({
@@ -3969,6 +3976,8 @@ def admin_bootstrap():
     vip_enabled = cfg.get("vip_enabled", True) is not False
 
     blacklist_rows = []
+    affiliate_stats = None
+    models.init_db()
     db = models.SessionLocal()
     try:
         items = db.query(models.Blacklist).order_by(
@@ -3976,8 +3985,12 @@ def admin_bootstrap():
             models.Blacklist.id.desc()
         ).all()
         blacklist_rows = [_json_safe(item.to_dict()) for item in items]
+        affiliate_stats = _build_affiliate_stats_payload(db, cfg)
     finally:
         db.close()
+
+    affiliate_cfg = (affiliate_stats or {}).get("config") or models.get_affiliate_config(cfg)
+    cfg_copy["affiliate"] = affiliate_cfg
 
     margin_guard = _build_margin_guard_payload(cfg)
     partner_topup = _build_partner_topup_payload(cfg)
@@ -4020,6 +4033,8 @@ def admin_bootstrap():
         "partner_topup": partner_topup,
         "announcement": announcement,
         "telegram_webhook": telegram_webhook,
+        "affiliate": affiliate_cfg,
+        "affiliate_stats": affiliate_stats,
     })
     res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return res
@@ -4602,5 +4617,196 @@ def admin_batch_delete_giftcodes():
     except Exception as exc:
         db.rollback()
         return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+    finally:
+        db.close()
+
+
+# ==============================================================================
+# ADMIN AFFILIATE REFERRAL CONFIG & STATS (/api/admin/affiliate/*)
+# ==============================================================================
+def _trigger_affiliate_commission_safe(db, order):
+    """Best-effort idempotent Affiliate commission trigger when Admin marks an order PAID/COMPLETED."""
+    if not order:
+        return None
+    try:
+        from services.fulfillment import award_affiliate_commission_if_eligible
+        return award_affiliate_commission_if_eligible(db, order)
+    except Exception as exc:
+        try:
+            current_app.logger.warning(
+                "Affiliate commission hook failed for %s: %s",
+                getattr(order, "order_id", "?"),
+                exc,
+            )
+        except Exception:
+            pass
+        return None
+
+
+def _build_affiliate_stats_payload(db, cfg: dict) -> dict:
+    aff_cfg = models.get_affiliate_config(cfg)
+    try:
+        accounts = (
+            db.query(models.AffiliateAccount)
+            .order_by(
+                models.AffiliateAccount.total_commission_earned.desc(),
+                models.AffiliateAccount.referred_orders_count.desc(),
+                models.AffiliateAccount.clicks_count.desc(),
+                models.AffiliateAccount.id.desc(),
+            )
+            .all()
+        )
+    except Exception:
+        accounts = []
+
+    total_accounts = len(accounts)
+    total_clicks = sum(int(a.clicks_count or 0) for a in accounts)
+    total_referred_orders = sum(int(a.referred_orders_count or 0) for a in accounts)
+    total_commission_paid = sum(int(a.total_commission_earned or 0) for a in accounts)
+
+    top_accounts = accounts[:50]
+    voucher_codes = [a.reward_voucher_code for a in top_accounts if a.reward_voucher_code]
+    voucher_map = {}
+    if voucher_codes:
+        try:
+            rv_rows = (
+                db.query(models.RefundVoucher)
+                .filter(models.RefundVoucher.code.in_(voucher_codes))
+                .all()
+            )
+            for rv in rv_rows:
+                rv_d = rv.to_dict()
+                voucher_map[rv.code] = {
+                    "balance": int(rv_d.get("remaining_amount") or 0),
+                    "status": str(rv.status or "ACTIVE").upper(),
+                }
+        except Exception:
+            voucher_map = {}
+
+    top_referrers = []
+    for acc in top_accounts:
+        row = acc.to_dict(include_phone=True)
+        row["zalo_masked"] = models.mask_phone_public(acc.zalo_phone)
+        v_info = voucher_map.get(acc.reward_voucher_code or "")
+        row["voucher_balance"] = int(v_info["balance"]) if v_info else 0
+        row["voucher_status"] = v_info["status"] if v_info else "NOT_ISSUED"
+        top_referrers.append(_json_safe(row))
+
+    try:
+        logs = (
+            db.query(models.AffiliateCommissionLog)
+            .order_by(
+                models.AffiliateCommissionLog.created_at.desc(),
+                models.AffiliateCommissionLog.id.desc(),
+            )
+            .limit(50)
+            .all()
+        )
+        recent_logs = [_json_safe(lg.to_dict(include_referrer_phone=True)) for lg in logs]
+    except Exception:
+        recent_logs = []
+
+    return {
+        "config": aff_cfg,
+        "summary": {
+            "total_accounts": total_accounts,
+            "total_clicks": total_clicks,
+            "total_referred_orders": total_referred_orders,
+            "total_commission_paid": total_commission_paid,
+        },
+        "top_referrers": top_referrers,
+        "recent_logs": recent_logs,
+    }
+
+
+@admin_bp.route("/api/admin/affiliate/config", methods=["POST"])
+@admin_required
+def admin_update_affiliate_config():
+    """Cập nhật cấu hình hệ thống Cộng Tác Viên / Affiliate vào PostgreSQL ConfigManager."""
+    data = safe_json_dict(request)
+    cfg = _load_admin_cfg()
+    cur_aff = models.get_affiliate_config(cfg)
+
+    if "enabled" in data:
+        raw_en = data.get("enabled")
+        if isinstance(raw_en, bool):
+            enabled = raw_en
+        elif isinstance(raw_en, (int, float)) and not isinstance(raw_en, bool):
+            enabled = bool(raw_en)
+        elif isinstance(raw_en, str):
+            enabled = raw_en.strip().lower() not in ("0", "false", "no", "off", "")
+        else:
+            return jsonify({"ok": False, "success": False, "msg": "Trạng thái bật/tắt Affiliate không hợp lệ."}), 400
+    else:
+        enabled = bool(cur_aff.get("enabled", True))
+
+    raw_pct = (
+        data.get("default_commission_pct")
+        if "default_commission_pct" in data
+        else data.get("commission_pct")
+    )
+    if raw_pct is not None and raw_pct != "":
+        if isinstance(raw_pct, (bool, dict, list, tuple, set)):
+            return jsonify({"ok": False, "success": False, "msg": "Tỷ lệ hoa hồng phải là số từ 1% đến 30%."}), 400
+        try:
+            pct_val = float(str(raw_pct).strip().replace(",", "."))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "success": False, "msg": "Tỷ lệ hoa hồng phải là số từ 1% đến 30%."}), 400
+        if not math.isfinite(pct_val) or pct_val < 1.0 or pct_val > 30.0:
+            return jsonify({"ok": False, "success": False, "msg": "Tỷ lệ hoa hồng phải nằm trong khoảng 1% đến 30%."}), 400
+        default_commission_pct = round(pct_val, 2)
+    else:
+        default_commission_pct = float(cur_aff.get("default_commission_pct", 5.0))
+
+    if "min_order_cash_amount" in data and data.get("min_order_cash_amount") not in (None, ""):
+        ok_min, min_cash, min_err = parse_strict_int_bounded(
+            data.get("min_order_cash_amount"),
+            min_v=0,
+            max_v=500_000_000,
+            label="Giá trị đơn tiền mặt tối thiểu",
+            allow_formatted=True,
+        )
+        if not ok_min:
+            return jsonify({"ok": False, "success": False, "msg": min_err}), 400
+    else:
+        min_cash = int(cur_aff.get("min_order_cash_amount", 10000))
+
+    new_aff = {
+        "enabled": bool(enabled),
+        "default_commission_pct": default_commission_pct,
+        "min_order_cash_amount": int(min_cash),
+    }
+    cfg["affiliate"] = new_aff
+    _save_admin_cfg(cfg)
+    _invalidate_runtime_caches_safe()
+
+    res = jsonify({
+        "ok": True,
+        "success": True,
+        "affiliate": new_aff,
+        "config": new_aff,
+        "msg": "Đã lưu cấu hình Affiliate thành công!",
+    })
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res, 200
+
+
+@admin_bp.route("/api/admin/affiliate/stats", methods=["GET"])
+@admin_required
+def admin_get_affiliate_stats():
+    """Thống kê tổng quan & bảng xếp hạng Cộng Tác Viên (Affiliate)."""
+    models.init_db()
+    cfg = _load_admin_cfg()
+    db = models.SessionLocal()
+    try:
+        stats = _build_affiliate_stats_payload(db, cfg)
+        res = jsonify({
+            "ok": True,
+            "success": True,
+            "affiliate": stats["config"],
+            **stats,
+        })
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res, 200
     finally:
         db.close()

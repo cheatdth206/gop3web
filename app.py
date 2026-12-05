@@ -39,6 +39,8 @@ from validation import (
     mask_config_secrets,
     redact_config_secrets_for_backup,
     resolve_trusted_public_base_url,
+    validate_required_vn_zalo,
+    build_zalo_error_payload,
 )
 
 VN_TZ = timezone(timedelta(hours=7))
@@ -695,6 +697,12 @@ def add_cache_headers(response):
         response.headers["Cache-Control"] = _PUBLIC_EDGE_CACHE
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
+    elif request.method == "GET" and request.path == "/api/tools/avatar-proxy" and response.status_code == 200:
+        response.headers.pop("Set-Cookie", None)
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
+        if not response.headers.get("Cache-Control"):
+            response.headers["Cache-Control"] = "public, max-age=86400, s-maxage=86400"
     elif request.path.startswith("/api/"):
         if "no-store" not in response.headers.get("Cache-Control", ""):
             response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
@@ -1919,6 +1927,122 @@ def clean_service_description(raw_desc, name="", service_id=None):
     cleaned_html = re.sub(r'color\s*:\s*(#ffffff|#fff|white)', 'color: #1e293b', cleaned_html, flags=re.I)
     return cleaned_html.strip()
 
+_MXH_EMBEDDED_PRICE_PREFIX_RE = re.compile(
+    r"^\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)?\s*(?:/\s*(?:lượt|luot|1k|1000|unit|cái|cai|sp|view|like|follow|sub)?)?\s*\]\s*",
+    flags=re.IGNORECASE,
+)
+_MXH_EMBEDDED_PRICE_INLINE_RE = re.compile(
+    r"\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)\s*/\s*(?:lượt|luot|1k|1000|unit)\s*\]\s*",
+    flags=re.IGNORECASE,
+)
+
+
+def clean_mxh_service_name(name) -> str:
+    """Loại bỏ tiền tố/nhãn giá lỗi dấu phẩy động kiểu '[19.403999999999996đ/lượt]' khỏi tên gói MXH."""
+    text = str(name or "").strip()
+    if not text:
+        return ""
+    while True:
+        updated = _MXH_EMBEDDED_PRICE_PREFIX_RE.sub("", text).strip()
+        if updated == text:
+            break
+        text = updated
+    text = _MXH_EMBEDDED_PRICE_INLINE_RE.sub(" ", text)
+    return re.sub(r"\s{2,}", " ", text).strip()
+
+
+def format_clean_mxh_unit_number(val: float) -> str:
+    """Format đơn giá MXH làm tròn 2 chữ số thập phân, cắt sạch đuôi .0/.00."""
+    rounded = round(float(val or 0.0), 2)
+    if rounded <= 0:
+        return "0"
+    formatted = f"{rounded:.2f}".rstrip("0").rstrip(".")
+    return formatted or "0"
+
+
+def compute_clean_mxh_pricing(raw_price) -> dict:
+    """
+    Chuẩn hóa giá gói MXH (loại bỏ hoàn toàn đuôi IEEE-754 như 19.403999999999996):
+    - price_per_unit = round(float(raw_price), 2)
+    - price_per_1k = int(round(price_per_unit * 1000))
+    - price_label = '<clean>đ/lượt'
+    - price_1k_label = '<thousands>đ/1k'
+    - price_formatted = '<clean>đ'
+    """
+    val = safe_float(raw_price, default=0.0, min_v=0.0, max_v=10_000_000.0)
+    unit = round(val, 2)
+    if val > 0 and unit <= 0:
+        unit = 0.01
+    per_1k = int(round(unit * 1000))
+    unit_str = format_clean_mxh_unit_number(unit)
+    per_1k_str = f"{per_1k:,}".replace(",", ".")
+    return {
+        "price_per_unit": unit,
+        "price_per_1k": per_1k,
+        "price_label": f"{unit_str}đ/lượt",
+        "price_1k_label": f"{per_1k_str}đ/1k",
+        "price_formatted": f"{unit_str}đ",
+    }
+
+
+def _extract_mxh_raw_unit_price(item: dict, cfg: dict = None) -> float:
+    if not isinstance(item, dict):
+        return 0.0
+    unit_p = safe_float(item.get("price_per_unit") or item.get("unit_price"), default=0.0, min_v=0.0, max_v=10_000_000.0)
+    if unit_p <= 0 and item.get("price"):
+        qty = max(1, safe_int(item.get("default_qty"), default=1000, min_v=1))
+        unit_p = safe_float(item.get("price"), default=0.0, min_v=0.0, max_v=500_000_000.0) / qty
+    if unit_p <= 0 and item.get("base_price"):
+        tt = (cfg or {}).get("tangtim", {}) if isinstance(cfg, dict) else {}
+        margin_pct = safe_float(tt.get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
+        unit_p = safe_float(item.get("base_price"), default=0.0, min_v=0.0) * (1.0 + margin_pct / 100.0)
+    elif unit_p <= 0 and (item.get("rate_usd_per_1k") or item.get("rate")):
+        tt = (cfg or {}).get("tangtim", {}) if isinstance(cfg, dict) else {}
+        usd_rate = safe_float(tt.get("usd_rate", 25500), default=25500.0, min_v=1000.0)
+        margin_pct = safe_float(tt.get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
+        rate_v = safe_float(item.get("rate_usd_per_1k") or item.get("rate"), default=0.0, min_v=0.0)
+        unit_p = rate_v * usd_rate / 1000.0 * (1.0 + margin_pct / 100.0)
+    return unit_p
+
+
+def format_mxh_service_for_client(item: dict, cfg: dict = None, is_sale: bool = False, sale_pct: float = 0.0) -> dict:
+    """Làm sạch tên gói và chuẩn hóa giá MXH trước khi trả về cho khách hàng / Admin."""
+    s_copy = dict(item) if isinstance(item, dict) else {}
+    if "name" in s_copy:
+        s_copy["name"] = clean_mxh_service_name(s_copy.get("name"))
+    if s_copy.get("custom_name"):
+        s_copy["custom_name"] = clean_mxh_service_name(s_copy.get("custom_name"))
+
+    raw_unit = _extract_mxh_raw_unit_price(s_copy, cfg=cfg)
+    pricing = compute_clean_mxh_pricing(raw_unit)
+    s_copy.update(pricing)
+    if "unit_price" in s_copy:
+        s_copy["unit_price"] = pricing["price_per_unit"]
+
+    if is_sale and sale_pct > 0 and pricing["price_per_unit"] > 0:
+        sale_pricing = compute_clean_mxh_pricing(pricing["price_per_unit"] * (1.0 - float(sale_pct) / 100.0))
+        s_copy["sale_price"] = sale_pricing["price_per_unit"]
+        s_copy["sale_price_per_1k"] = sale_pricing["price_per_1k"]
+        s_copy["sale_price_label"] = sale_pricing["price_label"]
+        s_copy["sale_price_1k_label"] = sale_pricing["price_1k_label"]
+        s_copy["sale_price_formatted"] = sale_pricing["price_formatted"]
+        s_copy["has_sale"] = True
+    return s_copy
+
+
+def _extract_request_ref_code(data: dict = None) -> str:
+    """Trích xuất và chuẩn hóa ref_code (Affiliate) từ JSON body hoặc query string."""
+    raw = ""
+    if isinstance(data, dict):
+        raw = data.get("ref_code") or data.get("ref") or ""
+    if not raw:
+        try:
+            raw = request.args.get("ref") or request.args.get("ref_code") or ""
+        except Exception:
+            raw = ""
+    return models.normalize_affiliate_ref_code(raw)
+
+
 def recalculate_service_prices(cfg):
     tt_cfg = cfg.get("tangtim", {})
     margin_percent = float(tt_cfg.get("margin_percent", 50))
@@ -1941,7 +2065,8 @@ def recalculate_service_prices(cfg):
             s["id"] = str(sid)
 
         cat = s.get("category", "")
-        name = s.get("name", "")
+        name = clean_mxh_service_name(s.get("name", ""))
+        s["name"] = name
         plat, action = classify_service(cat, name)
         s["platform"] = plat
         s["action"] = action
@@ -1956,14 +2081,11 @@ def recalculate_service_prices(cfg):
                 base_price = float(s.get("price_per_unit", 10))
         s["base_price"] = base_price
 
-        sell_price = round(base_price * multiplier, 2)
-        if sell_price < 0.1:
-            sell_price = round(base_price * multiplier, 3)
-        if sell_price <= 0:
-            sell_price = 0.01
-
-        s["price_per_unit"] = sell_price
-        s["price_formatted"] = f"{sell_price:g}đ"
+        pricing = compute_clean_mxh_pricing(base_price * multiplier)
+        sell_price = pricing["price_per_unit"] if pricing["price_per_unit"] > 0 else 0.01
+        if pricing["price_per_unit"] <= 0:
+            pricing = compute_clean_mxh_pricing(sell_price)
+        s.update(pricing)
 
         if mg_enabled and base_price > 0:
             try:
@@ -1984,13 +2106,9 @@ def recalculate_service_prices(cfg):
                         s["active"] = False
                     else:
                         new_sale_1k = float(guard_res.get("sale_price") or sale_per_1k)
-                        sell_price = round(new_sale_1k / 1000.0, 2)
-                        if sell_price < 0.1:
-                            sell_price = round(new_sale_1k / 1000.0, 3)
-                        if sell_price <= 0:
-                            sell_price = 0.01
-                        s["price_per_unit"] = sell_price
-                        s["price_formatted"] = f"{sell_price:g}đ"
+                        new_pricing = compute_clean_mxh_pricing(max(0.01, new_sale_1k / 1000.0))
+                        sell_price = new_pricing["price_per_unit"]
+                        s.update(new_pricing)
                     mg_alerts.append(
                         guard_res.get("reason")
                         or f"{s.get('name') or s.get('service_id')}: Margin Guard triggered"
@@ -3172,7 +3290,8 @@ def public_config():
         "sale_discount": sale_pct,
         "sale_campaign": cfg.get("sale_campaign", {}),
         "services_enabled": get_services_enabled(cfg.get("services_enabled")),
-        "hotlike_service_status": _get_public_hotlike_service_status()
+        "hotlike_service_status": _get_public_hotlike_service_status(),
+        "affiliate": models.get_affiliate_config(cfg),
     }
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         ram_cache_set("public:config", payload, ttl=25.0)
@@ -3515,7 +3634,9 @@ def create_hotlike_order():
     sender_name = safe_str(data.get("sender_name"), max_len=80)
     wish_message = safe_str(data.get("wish_message"), max_len=500)
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
-    zalo = safe_str(data.get("zalo") or data.get("phone"), max_len=32)
+    ref_code = _extract_request_ref_code(data)
+    raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
+    zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     if is_gift and not uid:
         uid = "GIFT_PENDING"
     service_key = safe_str(data.get("service_key"), max_len=32, default="fire")
@@ -3581,9 +3702,22 @@ def create_hotlike_order():
         except Exception as exc:
             logger.warning("Hotlike idempotency lookup warning: %s", exc)
 
-    client_ip, guard_err = _enforce_public_order_guards(data, "hotlike", zalo=zalo, check_rate=True)
+    client_ip, guard_err = _enforce_public_order_guards(data, "hotlike", zalo=zalo_for_guard, check_rate=True)
     if guard_err is not None:
         return guard_err
+
+    local_hotlike_status = _get_local_hotlike_maintenance_status(cfg)
+    if local_hotlike_status:
+        return jsonify({
+            "success": False,
+            "is_maintenance": True,
+            "source": "admin",
+            "msg": local_hotlike_status["reason"]
+        }), 400
+
+    zalo, zalo_err = validate_required_vn_zalo(raw_zalo_input)
+    if zalo_err:
+        return jsonify(build_zalo_error_payload(zalo_err)), 400
 
     ok_qty, quantity, qty_err = parse_strict_int_bounded(
         data.get("quantity"), min_v=1, max_v=10_000_000, label="Số lượng"
@@ -3597,15 +3731,6 @@ def create_hotlike_order():
             return jsonify({"success": False, "msg": "Vui lòng nhập đúng UID Liên Quân (5–25 chữ số)."}), 400
     elif not uid or len(uid) < 4:
         return jsonify({"success": False, "msg": "Vui lòng nhập đúng UID cần tăng hot."}), 400
-
-    local_hotlike_status = _get_local_hotlike_maintenance_status(cfg)
-    if local_hotlike_status:
-        return jsonify({
-            "success": False,
-            "is_maintenance": True,
-            "source": "admin",
-            "msg": local_hotlike_status["reason"]
-        }), 400
 
     model_flags = _resolve_hotlike_maintenance_flags(None, include_model_state=True)
     if service_key in ("fire", "moment") and model_flags.get(f"{service_key}_maintenance"):
@@ -3803,6 +3928,8 @@ def create_hotlike_order():
     db = models.SessionLocal()
     try:
         extra_payload = {"ip": client_ip, "vip": vip_info}
+        if ref_code:
+            extra_payload["ref_code"] = ref_code
         if v_res.get("applied"):
             extra_payload["voucher_code"] = v_res["voucher_code"]
             extra_payload["voucher_discount"] = v_res["voucher_discount"]
@@ -3981,11 +4108,22 @@ def create_chungsuc_order():
     data = safe_json_dict(request)
     raw_code = safe_str(data.get("code") or data.get("invite_code"), max_len=256)
     package_id = safe_str(data.get("package_id"), max_len=64, default="full_3_ruong")
-    zalo = safe_str(data.get("zalo") or data.get("phone"), max_len=32)
+    ref_code = _extract_request_ref_code(data)
+    raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
+    zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
 
-    client_ip, guard_err = _enforce_public_order_guards(data, "chungsuc", zalo=zalo, check_rate=True)
+    client_ip, guard_err = _enforce_public_order_guards(data, "chungsuc", zalo=zalo_for_guard, check_rate=True)
     if guard_err is not None:
         return guard_err
+
+    cfg = load_config()
+    services_enabled = get_services_enabled(cfg.get("services_enabled"))
+    if services_enabled.get("chungsuc", True) is False:
+        return jsonify({"success": False, "msg": "Dịch vụ Chung Sức Liên Quân hiện đang tạm ngưng nhận đơn."}), 503
+
+    zalo, zalo_err = validate_required_vn_zalo(raw_zalo_input)
+    if zalo_err:
+        return jsonify(build_zalo_error_payload(zalo_err)), 400
 
     if "custom_packs" in data and data.get("custom_packs") not in (None, ""):
         ok_cp, custom_packs, cp_err = parse_strict_int_bounded(
@@ -4000,10 +4138,6 @@ def create_chungsuc_order():
     if not clean_code or len(clean_code) < 4:
         return jsonify({"success": False, "msg": "Vui lòng nhập đúng mã mời hoặc link chia sẻ Chung Sức Liên Quân."}), 400
 
-    cfg = load_config()
-    services_enabled = get_services_enabled(cfg.get("services_enabled"))
-    if services_enabled.get("chungsuc", True) is False:
-        return jsonify({"success": False, "msg": "Dịch vụ Chung Sức Liên Quân hiện đang tạm ngưng nhận đơn."}), 503
     pkgs = cfg.get("chungsuc_packages", {})
     if package_id not in pkgs:
         return jsonify({"success": False, "msg": "Gói sự kiện không hợp lệ."}), 400
@@ -4104,6 +4238,9 @@ def create_chungsuc_order():
     # Sync into Database (Single Source of Truth)
     db = models.SessionLocal()
     try:
+        cs_extra = {"ip": client_ip}
+        if ref_code:
+            cs_extra["ref_code"] = ref_code
         order_kwargs = dict(
             order_id=order_id,
             service_type="chungsuc",
@@ -4119,7 +4256,7 @@ def create_chungsuc_order():
             token=secrets.token_hex(16),
             qr_url=qr_url,
             quantity=turns,
-            extra_data=json.dumps({"ip": client_ip}),
+            extra_data=json.dumps(cs_extra),
             created_at=cs_created,
             expires_at=cs_expires,
         )
@@ -4283,14 +4420,25 @@ def create_locket_order():
     sender_name = safe_str(data.get("sender_name"), max_len=80)
     wish_message = safe_str(data.get("wish_message"), max_len=300)
     pkg_type = safe_str(data.get("package_type"), max_len=64, default="with_dns")
-    zalo = safe_str(data.get("zalo") or data.get("phone"), max_len=32)
+    raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
+    zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     uid = safe_str(data.get("uid"), max_len=128)
     avatar = safe_str(data.get("avatar"), max_len=512)
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
+    ref_code = _extract_request_ref_code(data)
 
-    client_ip, guard_err = _enforce_public_order_guards(data, "locket", zalo=zalo, check_rate=True)
+    client_ip, guard_err = _enforce_public_order_guards(data, "locket", zalo=zalo_for_guard, check_rate=True)
     if guard_err is not None:
         return guard_err
+
+    cfg = load_config()
+    services_enabled = get_services_enabled(cfg.get("services_enabled"))
+    if services_enabled.get("locket", True) is False:
+        return jsonify({"success": False, "msg": "Dịch vụ Locket Gold hiện đang tạm ngưng nhận đơn."}), 503
+
+    zalo, zalo_err = validate_required_vn_zalo(raw_zalo_input)
+    if zalo_err:
+        return jsonify(build_zalo_error_payload(zalo_err)), 400
 
     if is_gift and not val:
         username = "GIFT_PENDING"
@@ -4298,11 +4446,6 @@ def create_locket_order():
         username = clean_locket_username(val)
         if not username:
             return jsonify({"success": False, "msg": "Vui lòng nhập Username Locket."}), 400
-
-    cfg = load_config()
-    services_enabled = get_services_enabled(cfg.get("services_enabled"))
-    if services_enabled.get("locket", True) is False:
-        return jsonify({"success": False, "msg": "Dịch vụ Locket Gold hiện đang tạm ngưng nhận đơn."}), 503
 
     force_new = bool(data.get("force_new", False))
     if not is_gift and not force_new:
@@ -4429,6 +4572,8 @@ def create_locket_order():
     db = models.SessionLocal()
     try:
         extra_payload = {"ip": client_ip}
+        if ref_code:
+            extra_payload["ref_code"] = ref_code
         if is_gift:
             extra_payload.update({"is_gift": True, "sender_name": sender_name, "wish_message": wish_message})
         if v_res.get("applied"):
@@ -4686,15 +4831,9 @@ def get_mxh_services():
     hotlike_maint = bool(hotlike_service_status.get("is_maintenance"))
     hotlike_reason = str(hotlike_service_status.get("reason") or "").strip()
 
-    # Áp dụng giá sale campaign
+    # Chuẩn hóa tên gói, làm tròn giá sạch (chống IEEE-754) & áp dụng sale campaign
     def _apply_sale(s):
-        s_copy = dict(s)
-        base_price = float(s_copy.get("price_per_unit") or s_copy.get("unit_price") or s_copy.get("price") or 0)
-        if is_sale and sale_pct > 0:
-            discounted = base_price * (1 - sale_pct / 100.0)
-            s_copy["sale_price"] = discounted
-            s_copy["sale_price_formatted"] = format_currency_vnd(int(discounted))
-            s_copy["has_sale"] = True
+        s_copy = format_mxh_service_for_client(s, cfg=cfg, is_sale=is_sale, sale_pct=sale_pct)
         if s_copy.get("description"):
             s_copy["description"] = re.sub(
                 r'color\s*:\s*(#ffffff|#fff|white|#1e293b|#000000|#000|black)',
@@ -4737,12 +4876,23 @@ def create_mxh_order():
     sender_name = safe_str(data.get("sender_name"), max_len=80)
     wish_message = safe_str(data.get("wish_message"), max_len=300)
     comments = safe_str(data.get("comments"), max_len=4000)
-    zalo = safe_str(data.get("zalo") or data.get("phone"), max_len=32)
+    raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
+    zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
+    ref_code = _extract_request_ref_code(data)
 
-    client_ip, guard_err = _enforce_public_order_guards(data, "mxh", zalo=zalo, check_rate=True)
+    client_ip, guard_err = _enforce_public_order_guards(data, "mxh", zalo=zalo_for_guard, check_rate=True)
     if guard_err is not None:
         return guard_err
+
+    cfg = load_config()
+    services_enabled = get_services_enabled(cfg.get("services_enabled"))
+    if services_enabled.get("mxh", True) is False:
+        return jsonify({"success": False, "msg": "Dịch vụ Mạng Xã Hội hiện đang tạm ngưng nhận đơn."}), 503
+
+    zalo, zalo_err = validate_required_vn_zalo(raw_zalo_input)
+    if zalo_err:
+        return jsonify(build_zalo_error_payload(zalo_err)), 400
 
     if "quantity" in data and data.get("quantity") not in (None, ""):
         ok_q, quantity, q_err = parse_strict_int_bounded(
@@ -4757,11 +4907,6 @@ def create_mxh_order():
         link = "GIFT_PENDING"
     elif not is_gift and not link:
         return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng cần tăng tương tác."}), 400
-
-    cfg = load_config()
-    services_enabled = get_services_enabled(cfg.get("services_enabled"))
-    if services_enabled.get("mxh", True) is False:
-        return jsonify({"success": False, "msg": "Dịch vụ Mạng Xã Hội hiện đang tạm ngưng nhận đơn."}), 503
 
     services = cfg.get("services", [])
     featured = cfg.get("featured_packages", [])
@@ -4812,16 +4957,8 @@ def create_mxh_order():
     if quantity < min_q or quantity > max_q:
         return jsonify({"success": False, "msg": f"Số lượng không hợp lệ (Tối thiểu: {min_q:,}, Tối đa: {max_q:,})."}), 400
 
-    unit_p = safe_float(s_target.get("price_per_unit") or s_target.get("unit_price"), default=0.0, min_v=0.0, max_v=1e8)
-    if not unit_p and s_target.get("price"):
-        unit_p = safe_float(s_target["price"], default=0.0, min_v=0.0, max_v=1e8) / max(1, safe_int(s_target.get("default_qty"), default=1000, min_v=1))
-    if not unit_p and s_target.get("base_price"):
-        margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-        unit_p = round(safe_float(s_target["base_price"], default=0.0, min_v=0.0) * (1 + margin_pct / 100.0), 3)
-    elif not unit_p and s_target.get("rate"):
-        usd_rate = safe_float(cfg.get("tangtim", {}).get("usd_rate", 25500), default=25500.0, min_v=1000.0)
-        margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-        unit_p = round(safe_float(s_target["rate"], default=0.0, min_v=0.0) * usd_rate / 1000.0 * (1 + margin_pct / 100.0), 3)
+    raw_unit_p = _extract_mxh_raw_unit_price(s_target, cfg=cfg)
+    unit_p = compute_clean_mxh_pricing(raw_unit_p)["price_per_unit"] if raw_unit_p > 0 else 0.0
 
     if unit_p <= 0:
         return jsonify({"success": False, "msg": "Gói dịch vụ chưa được cấu hình giá hợp lệ."}), 400
@@ -4868,7 +5005,7 @@ def create_mxh_order():
     bank_name = payment_info["bank_name"]
     acc_no = payment_info["account_number"]
     acc_name = payment_info["account_name"]
-    pkg_name = s_target.get("name", "Dịch vụ MXH")
+    pkg_name = clean_mxh_service_name(s_target.get("name")) or "Dịch vụ MXH"
 
     mxh_created = models.now_gmt7()
     mxh_expires = mxh_created + timedelta(minutes=15)
@@ -4917,6 +5054,8 @@ def create_mxh_order():
     db = models.SessionLocal()
     try:
         extra_payload = {"ip": client_ip, "comments": comments}
+        if ref_code:
+            extra_payload["ref_code"] = ref_code
         if is_gift:
             extra_payload.update({"is_gift": True, "sender_name": sender_name, "wish_message": wish_message})
         if v_res.get("applied"):
@@ -5103,11 +5242,13 @@ def create_premium_order():
     platform = safe_str(data.get("platform"), max_len=64).lower()
     pkg_id = safe_str(data.get("package_id"), max_len=64)
     target = safe_str(data.get("target") or data.get("email") or data.get("account"), max_len=256)
-    zalo = safe_str(data.get("zalo") or data.get("phone"), max_len=32)
+    raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
+    zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     note = safe_str(data.get("note"), max_len=500)
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
+    ref_code = _extract_request_ref_code(data)
 
-    client_ip, guard_err = _enforce_public_order_guards(data, "premium", zalo=zalo, check_rate=True)
+    client_ip, guard_err = _enforce_public_order_guards(data, "premium", zalo=zalo_for_guard, check_rate=True)
     if guard_err is not None:
         return guard_err
 
@@ -5115,6 +5256,10 @@ def create_premium_order():
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     if not services_enabled.get("premium", True):
         return jsonify({"success": False, "msg": "Chợ Dịch Vụ Premium hiện đang tạm đóng để bảo trì."}), 400
+
+    zalo, zalo_err = validate_required_vn_zalo(raw_zalo_input)
+    if zalo_err:
+        return jsonify(build_zalo_error_payload(zalo_err)), 400
 
     prem_services = _load_premium_services_from_db(cfg.get("premium_services", {}))
     if not platform or platform not in prem_services:
@@ -5135,9 +5280,6 @@ def create_premium_order():
     if not target:
         input_label = plat_info.get("input_label") or "Tài khoản / Email"
         return jsonify({"success": False, "msg": f"Vui lòng nhập {input_label}."}), 400
-
-    if not zalo:
-        return jsonify({"success": False, "msg": "Vui lòng nhập số Zalo nhận thông tin bàn giao."}), 400
 
     amount = safe_amount(pkg.get("price"), min_v=0, max_v=500_000_000, default=0)
     if amount <= 0:
@@ -5236,6 +5378,8 @@ def create_premium_order():
             "duration": duration,
             "note": note,
         }
+        if ref_code:
+            extra_payload["ref_code"] = ref_code
         if v_res.get("applied"):
             extra_payload["voucher_code"] = v_res["voucher_code"]
             extra_payload["voucher_discount"] = v_res["voucher_discount"]
@@ -6717,10 +6861,18 @@ def admin_update_order_status():
         now_dt = models.now_gmt7()
         db_order.status = new_st
         db_order.updated_at = now_dt
+        if new_st in ("PAID", "COMPLETED", "DONE", "SUCCESS"):
+            db_order.paid_at = db_order.paid_at or now_dt
         if new_st == "COMPLETED":
             db_order.partner_status = "SUCCESS"
             db_order.completed_at = db_order.completed_at or now_dt
         db.commit()
+        if new_st in ("PAID", "COMPLETED", "DONE", "SUCCESS"):
+            try:
+                from services.fulfillment import award_affiliate_commission_if_eligible
+                award_affiliate_commission_if_eligible(db, db_order)
+            except Exception as aff_exc:
+                logger.warning("Affiliate commission hook failed on admin status update for %s: %s", oid, aff_exc)
         bcode = getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code")
         if bcode:
             models.cleanup_or_sync_cart_batch(db, bcode)
@@ -7179,7 +7331,7 @@ def admin_sync_mxh_services():
 
     for s in raw_services:
         sid = int(s.get("service") or s.get("service_id") or 0)
-        name = str(s.get("name", "")).strip()
+        name = clean_mxh_service_name(s.get("name", ""))
         cat = str(s.get("category", "")).strip()
 
         # Bỏ qua tuyệt đối toàn bộ gói Vip Like / Gói tháng
@@ -7189,11 +7341,8 @@ def admin_sync_mxh_services():
 
         rate_usd = float(s.get("rate") or 0)
         base_price = round(rate_usd * usd_rate / 1000.0, 4)
-        sell_price = round(base_price * multiplier, 2)
-        if sell_price < 0.1:
-            sell_price = round(base_price * multiplier, 3)
-        if sell_price <= 0:
-            sell_price = 0.01
+        pricing = compute_clean_mxh_pricing(max(0.01, base_price * multiplier))
+        sell_price = pricing["price_per_unit"]
 
         raw_desc = s.get("description") or s.get("details") or ""
         clean_desc = clean_service_description(raw_desc, name, sid)
@@ -7221,8 +7370,11 @@ def admin_sync_mxh_services():
             "description": clean_desc,
             "rate_usd_per_1k": rate_usd,
             "base_price": base_price,
-            "price_per_unit": sell_price,
-            "price_formatted": f"{sell_price:g}đ",
+            "price_per_unit": pricing["price_per_unit"],
+            "price_per_1k": pricing["price_per_1k"],
+            "price_label": pricing["price_label"],
+            "price_1k_label": pricing["price_1k_label"],
+            "price_formatted": pricing["price_formatted"],
             "min": eff_min,
             "max": raw_max,
             "raw_min": raw_min,
@@ -7492,7 +7644,11 @@ def admin_sync_maintenance():
 def admin_get_mxh_services_list():
     cfg = load_config()
     services = cfg.get("services", [])
-    clean = [s for s in services if not is_vip_like_or_monthly(s.get("name"), s.get("category"))]
+    clean = [
+        format_mxh_service_for_client(s, cfg=cfg)
+        for s in services
+        if not is_vip_like_or_monthly(s.get("name"), s.get("category"))
+    ]
     return jsonify({"success": True, "services": clean, "total": len(clean)})
 
 

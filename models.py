@@ -3,6 +3,8 @@ import math
 import re
 import time
 import json
+import hmac
+import hashlib
 import secrets
 import ssl
 import threading
@@ -11,7 +13,7 @@ import calendar
 import ipaddress
 from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import (
-    create_engine, Column, String, Integer, Boolean, Text, DateTime, ForeignKey, Index, UniqueConstraint, desc, text, func, or_, inspect as sa_inspect
+    create_engine, Column, String, Integer, Float, Boolean, Text, DateTime, ForeignKey, Index, UniqueConstraint, desc, text, func, or_, inspect as sa_inspect
 )
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
@@ -235,6 +237,7 @@ class Order(Base):
             "voucher_initial_amount": int(self.get_extra("voucher_initial_amount") or 0),
             "voucher_remaining_after": self.get_extra("voucher_remaining_after"),
             "paid_by_voucher": bool(self.get_extra("paid_by_voucher")),
+            "is_gift": bool(self.get_extra("is_gift")),
             "is_dispatched": bool(
                 self.get_extra("is_dispatched")
                 or self.get_extra("provider_pushed")
@@ -254,15 +257,20 @@ class Order(Base):
     def sanitize_for_client(self, exact_match=False, token_match=False):
         d = self.to_dict()
         show_locket_vip = is_locket_vip_order(d)
-        # Mask sensitive info if not exact match or token verified
-        zalo_str = str(d.get("zalo") or "")
-        if len(zalo_str) >= 8:
-            d["zalo_masked"] = f"{zalo_str[:3]}****{zalo_str[-3:]}"
+        # Anonymous gift privacy: never expose buyer's Zalo phone to unverified/public viewers
+        if d.get("is_gift") and not token_match:
+            d["zalo"] = None
+            d["zalo_masked"] = None
         else:
-            d["zalo_masked"] = zalo_str
+            # Mask sensitive info if not exact match or token verified
+            zalo_str = str(d.get("zalo") or "")
+            if len(zalo_str) >= 8:
+                d["zalo_masked"] = f"{zalo_str[:3]}****{zalo_str[-3:]}"
+            else:
+                d["zalo_masked"] = zalo_str
 
-        if not (exact_match or token_match):
-            d["zalo"] = d["zalo_masked"]
+            if not (exact_match or token_match):
+                d["zalo"] = d["zalo_masked"]
             # Hide private assets for non-verified inquiries
         d["show_locket_vip_config"] = bool(show_locket_vip)
         if not show_locket_vip:
@@ -799,6 +807,68 @@ class GiftCodeRedemption(Base):
         }
 
 
+class AffiliateAccount(Base):
+    """Tài khoản Cộng Tác Viên / Giới thiệu bạn bè (Affiliate Referral Core)."""
+    __tablename__ = "affiliate_accounts"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    zalo_phone = Column(String(32), unique=True, index=True, nullable=False)
+    ref_code = Column(String(16), unique=True, index=True, nullable=False)
+    reward_voucher_code = Column(String(32), unique=True, index=True, nullable=True)
+    custom_rate_pct = Column(Float, nullable=True)
+    clicks_count = Column(Integer, default=0, nullable=False)
+    referred_orders_count = Column(Integer, default=0, nullable=False)
+    total_commission_earned = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+
+    def to_dict(self, include_phone: bool = False) -> dict:
+        out = {
+            "id": self.id,
+            "ref_code": self.ref_code,
+            "reward_voucher_code": self.reward_voucher_code or "",
+            "custom_rate_pct": self.custom_rate_pct,
+            "clicks_count": int(self.clicks_count or 0),
+            "referred_orders_count": int(self.referred_orders_count or 0),
+            "total_commission_earned": int(self.total_commission_earned or 0),
+            "created_at": format_datetime_vn(self.created_at),
+        }
+        if include_phone:
+            out["zalo_phone"] = self.zalo_phone
+        else:
+            out["zalo_masked"] = mask_phone_public(self.zalo_phone)
+        return out
+
+
+class AffiliateCommissionLog(Base):
+    """Nhật ký trả hoa hồng Affiliate — khóa UNIQUE order_id chống trả trùng tuyệt đối."""
+    __tablename__ = "affiliate_commission_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    order_id = Column(String(64), unique=True, index=True, nullable=False)
+    ref_code = Column(String(16), index=True, nullable=False)
+    referrer_zalo = Column(String(32), index=True, nullable=False)
+    buyer_zalo_masked = Column(String(32), nullable=True)
+    cash_paid_amount = Column(Integer, default=0, nullable=False)
+    commission_pct = Column(Float, default=5.0, nullable=False)
+    commission_amount = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+
+    def to_dict(self, include_referrer_phone: bool = False) -> dict:
+        out = {
+            "id": self.id,
+            "order_id": self.order_id,
+            "ref_code": self.ref_code,
+            "buyer_zalo_masked": self.buyer_zalo_masked or "",
+            "cash_paid_amount": int(self.cash_paid_amount or 0),
+            "commission_pct": float(self.commission_pct or 0.0),
+            "commission_amount": int(self.commission_amount or 0),
+            "created_at": format_datetime_vn(self.created_at),
+        }
+        if include_referrer_phone:
+            out["referrer_zalo"] = self.referrer_zalo
+        return out
+
+
 # Database Engine Setup
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -1322,6 +1392,9 @@ def init_db(force: bool = False):
             "CREATE INDEX IF NOT EXISTS ix_visitor_presences_last_seen ON visitor_presences (last_seen_at)",
             "CREATE INDEX IF NOT EXISTS ix_gift_codes_code ON gift_codes (code)",
             "CREATE INDEX IF NOT EXISTS ix_gift_code_redemptions_gc_ip ON gift_code_redemptions (gift_code_id, client_ip)",
+            "CREATE INDEX IF NOT EXISTS ix_affiliate_accounts_ref_code ON affiliate_accounts (ref_code)",
+            "CREATE INDEX IF NOT EXISTS ix_affiliate_accounts_zalo_phone ON affiliate_accounts (zalo_phone)",
+            "CREATE INDEX IF NOT EXISTS ix_affiliate_commission_logs_ref_code ON affiliate_commission_logs (ref_code)",
         ]
 
         should_run_seed = True
@@ -1784,17 +1857,29 @@ def mask_public_lookup_payload(payload: dict) -> dict:
     """
     Strictly mask customer Zalo phone (0899***660) and Voucher code (RF****PF) across public
     GET /api/orders/lookup responses (including every child item of Cart Batches).
+    For anonymous gift orders (is_gift=True), completely strip buyer's Zalo phone so
+    gift recipients can never see even a partial prefix/suffix.
     """
     if not isinstance(payload, dict):
         return payload
     d = dict(payload)
-    raw_zalo = d.get("zalo")
-    if raw_zalo:
-        masked_z = mask_phone_public(raw_zalo)
-        d["zalo"] = masked_z
-        d["zalo_masked"] = masked_z
-    elif d.get("zalo_masked"):
-        d["zalo_masked"] = mask_phone_public(d["zalo_masked"])
+    is_gift_item = bool(
+        d.get("is_gift")
+        or d.get("is_gift_waiting_claim")
+        or d.get("gift_token")
+        or d.get("gift_claim_status")
+    )
+    if is_gift_item:
+        d["zalo"] = None
+        d["zalo_masked"] = None
+    else:
+        raw_zalo = d.get("zalo")
+        if raw_zalo:
+            masked_z = mask_phone_public(raw_zalo)
+            d["zalo"] = masked_z
+            d["zalo_masked"] = masked_z
+        elif d.get("zalo_masked"):
+            d["zalo_masked"] = mask_phone_public(d["zalo_masked"])
 
     raw_vc = d.get("voucher_code")
     if raw_vc:
@@ -1808,6 +1893,15 @@ def mask_public_lookup_payload(payload: dict) -> dict:
                 mask_public_lookup_payload(it) if isinstance(it, dict) else it
                 for it in d[list_key]
             ]
+    # If a cart batch consists exclusively of anonymous gifts, never expose buyer's Zalo at batch level either
+    if d.get("is_cart_batch"):
+        child_items = d.get("items") or d.get("orders") or []
+        if isinstance(child_items, list) and child_items and all(
+            isinstance(it, dict) and (it.get("is_gift") or it.get("is_gift_waiting_claim") or it.get("gift_token"))
+            for it in child_items
+        ):
+            d["zalo"] = None
+            d["zalo_masked"] = None
     return d
 
 
@@ -2130,25 +2224,35 @@ def build_public_lookup_item(order):
         "MANUAL_REVIEW": PUBLIC_DISPATCHING_STATUS_TEXT,
         "CANCELLED": "Đã hủy",
     }
-    raw_target = d.get("uid") or d.get("code") or d.get("username") or d.get("link") or d.get("target") or d.get("zalo") or ""
+    oid_val = d.get("order_id") or ""
+    stype_val = d.get("service_type") or ""
+    uid_val = d.get("uid")
+    zalo_val = d.get("zalo") or ""
+
+    is_gift_flag = bool(d.get("is_gift"))
+    is_gift_waiting_claim = False
+    gift_claim_status = None
+    if oid_val and is_gift_order(None, order):
+        is_gift_flag = True
+        gift_claim_status = sync_gift_status_from_order(None, oid_val) or "READY"
+        if gift_claim_status in ("READY", "WAITING_PAYMENT"):
+            is_gift_waiting_claim = True
+
+    raw_target = (
+        d.get("uid")
+        or d.get("code")
+        or d.get("username")
+        or d.get("link")
+        or d.get("target")
+        or ("" if is_gift_flag else d.get("zalo"))
+        or ""
+    )
     st = str(d.get("status") or "PENDING").upper()
     exp_ms = d.get("expires_at_ms")
     srv_ms = now_utc_ms()
 
     hp = order.get_extra("hotlike_progress") if hasattr(order, "get_extra") else d.get("hotlike_progress")
     safe_hp = _sanitize_hotlike_progress_for_client(hp) if isinstance(hp, dict) and hp else None
-
-    oid_val = d.get("order_id") or ""
-    stype_val = d.get("service_type") or ""
-    uid_val = d.get("uid")
-    zalo_val = d.get("zalo") or ""
-
-    is_gift_waiting_claim = False
-    gift_claim_status = None
-    if oid_val and is_gift_order(None, order):
-        gift_claim_status = sync_gift_status_from_order(None, oid_val) or "READY"
-        if gift_claim_status in ("READY", "WAITING_PAYMENT"):
-            is_gift_waiting_claim = True
 
     if d.get("is_system_dispatching"):
         display_status_text = PUBLIC_DISPATCHING_STATUS_TEXT
@@ -2163,10 +2267,15 @@ def build_public_lookup_item(order):
         if not d.get("code") and uid_val:
             d["code"] = uid_val
 
+    if is_gift_flag:
+        d["is_gift"] = True
+        d["zalo"] = None
+        d["zalo_masked"] = None
+
     d.update({
         "order_code": oid_val,
         "service_label": service_labels.get(stype_val, "Dịch Vụ Số"),
-        "target_masked": mask_sensitive_target(raw_target, is_phone=(raw_target == zalo_val)),
+        "target_masked": "" if (is_gift_flag and not raw_target) else mask_sensitive_target(raw_target, is_phone=(not is_gift_flag and raw_target == zalo_val)),
         "status_text": display_status_text,
         "show_locket_vip_config": show_vip,
         "is_gift_waiting_claim": is_gift_waiting_claim,
@@ -4983,7 +5092,7 @@ def _build_claimed_locket_vip_gift_assets(tok: str, claimed_target: str = "", pa
 
 
 def get_public_gift_info(conn, token) -> dict | None:
-    """Return non-sensitive public gift details for a gift_token (no order_code or amount)."""
+    """Return non-sensitive public gift details for a gift_token (NEVER order_code, amount, or buyer's zalo)."""
     tok = str(token or "").strip()
     if not tok:
         return None
@@ -6196,7 +6305,6 @@ def cleanup_old_traffic_records(conn=None, dedup_days: int = 65, presence_days: 
             db.close()
 
 
-
 # ==============================================================================
 # GIFTCODE CAMPAIGN HELPERS (IP NORMALIZATION, VALIDATION & ATOMIC ADJUSTMENT)
 # ==============================================================================
@@ -6438,3 +6546,273 @@ def adjust_giftcode_max_uses(
     finally:
         if own_session and db is not None:
             db.close()
+
+
+def ensure_crm_customer_profile(db, zalo_phone: str) -> None:
+    """
+    Ensure a CustomerNoteVip CRM profile row exists for a verified 10-digit VN Zalo phone
+    (savepoint-isolated so race conditions never roll back an outer order/redemption commit).
+    """
+    clean_phone = normalize_phone(zalo_phone)
+    digits = re.sub(r"\D+", "", str(clean_phone or ""))
+    if digits.startswith("84") and len(digits) == 11:
+        digits = "0" + digits[2:]
+    if not re.fullmatch(r"0[35789]\d{8}", digits):
+        return
+    if not hasattr(CustomerNoteVip, "zalo_phone"):
+        return
+    owns_db = db is None
+    sess = SessionLocal() if owns_db else db
+    try:
+        exists = sess.query(CustomerNoteVip.zalo_phone).filter(CustomerNoteVip.zalo_phone == digits).first()
+        if exists is None:
+            if owns_db:
+                sess.add(CustomerNoteVip(zalo_phone=digits, updated_at=now_gmt7()))
+                sess.commit()
+            else:
+                with sess.begin_nested():
+                    sess.add(CustomerNoteVip(zalo_phone=digits, updated_at=now_gmt7()))
+                    sess.flush()
+    except Exception:
+        if owns_db:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+    finally:
+        if owns_db:
+            sess.close()
+
+
+# ==============================================================================
+# AFFILIATE REFERRAL HELPERS (DETERMINISTIC HMAC CODES, CONFIG & CASH CALC)
+# ==============================================================================
+DEFAULT_AFFILIATE_CONFIG = {
+    "enabled": True,
+    "default_commission_pct": 5.0,
+    "min_order_cash_amount": 10000,
+}
+
+_AFFILIATE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+_AFFILIATE_REF_CODE_RE = re.compile(r"^[A-Z0-9]{4,16}$")
+
+
+def _affiliate_hmac_secret() -> bytes:
+    seed = (
+        os.environ.get("HMAC_SECRET_KEY")
+        or os.environ.get("SECRET_KEY")
+        or os.environ.get("FLASK_SECRET_KEY")
+        or os.environ.get("DATABASE_URL")
+        or os.environ.get("ADMIN_PASSWORD")
+        or "dth_portal_affiliate_default_salt_v1"
+    )
+    return hashlib.sha256(f"dth_affiliate_hmac_v1:{seed}".encode("utf-8")).digest()
+
+
+def _hmac_code_chars(domain: str, payload: str, length: int) -> str:
+    digest = hmac.new(
+        _affiliate_hmac_secret(),
+        f"{domain}:{payload}".encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    chars = []
+    alpha_len = len(_AFFILIATE_CODE_ALPHABET)
+    for i in range(length):
+        chars.append(_AFFILIATE_CODE_ALPHABET[digest[i] % alpha_len])
+    return "".join(chars)
+
+
+def _normalize_affiliate_phone(zalo_phone: str) -> str:
+    raw = str(zalo_phone or "").strip()
+    digits = re.sub(r"\D+", "", raw)
+    if digits.startswith("84") and len(digits) == 11:
+        digits = "0" + digits[2:]
+    return digits
+
+
+def normalize_affiliate_ref_code(raw_val) -> str:
+    """Sanitize a referral code to uppercase ^[A-Z0-9]{4,16}$ or return ''."""
+    if not isinstance(raw_val, str):
+        return ""
+    cleaned = raw_val.strip().upper()
+    if not cleaned or not _AFFILIATE_REF_CODE_RE.fullmatch(cleaned):
+        return ""
+    return cleaned
+
+
+def generate_affiliate_ref_code(zalo_phone: str, salt: int = 0) -> str:
+    """
+    Deterministically derive an 8-character referral code (e.g. 'DTH8F2K9') via HMAC-SHA256
+    of the normalized Zalo phone — NEVER exposes raw phone digits.
+    """
+    norm = _normalize_affiliate_phone(zalo_phone)
+    suffix_payload = norm if salt == 0 else f"{norm}#{salt}"
+    return "DTH" + _hmac_code_chars("aff_ref_v1", suffix_payload, 5)
+
+
+def generate_affiliate_voucher_code(zalo_phone: str, salt: int = 0) -> str:
+    """Deterministically derive the referrer's dedicated voucher code (e.g. 'AFF9K2M4X')."""
+    norm = _normalize_affiliate_phone(zalo_phone)
+    suffix_payload = norm if salt == 0 else f"{norm}#{salt}"
+    return "AFF" + _hmac_code_chars("aff_voucher_v1", suffix_payload, 6)
+
+
+def get_affiliate_config(cfg: dict = None) -> dict:
+    """Read affiliate config from cfg or ConfigManager with safe clamping (rate 1..30%, min cash >= 0)."""
+    loaded = cfg
+    if not isinstance(loaded, dict):
+        try:
+            from config_manager import config_manager
+            loaded = config_manager.load_config() or {}
+        except Exception:
+            loaded = {}
+    raw_aff = loaded.get("affiliate") if isinstance(loaded.get("affiliate"), dict) else {}
+
+    enabled = raw_aff.get("enabled", DEFAULT_AFFILIATE_CONFIG["enabled"])
+    if isinstance(enabled, str):
+        enabled = enabled.strip().lower() not in ("0", "false", "no", "off", "")
+    else:
+        enabled = bool(enabled)
+
+    try:
+        pct = float(raw_aff.get("default_commission_pct", DEFAULT_AFFILIATE_CONFIG["default_commission_pct"]))
+        if not math.isfinite(pct):
+            pct = DEFAULT_AFFILIATE_CONFIG["default_commission_pct"]
+    except (TypeError, ValueError):
+        pct = DEFAULT_AFFILIATE_CONFIG["default_commission_pct"]
+    pct = round(max(1.0, min(30.0, pct)), 2)
+
+    try:
+        min_cash = int(raw_aff.get("min_order_cash_amount", DEFAULT_AFFILIATE_CONFIG["min_order_cash_amount"]))
+    except (TypeError, ValueError):
+        min_cash = DEFAULT_AFFILIATE_CONFIG["min_order_cash_amount"]
+    min_cash = max(0, min(500_000_000, min_cash))
+
+    return {
+        "enabled": enabled,
+        "default_commission_pct": pct,
+        "min_order_cash_amount": min_cash,
+    }
+
+
+def get_or_create_affiliate_account(db, zalo_phone: str):
+    """Load or atomically create an AffiliateAccount for a normalized 10-digit VN Zalo phone."""
+    init_db()
+    norm_phone = _normalize_affiliate_phone(zalo_phone)
+    if not re.fullmatch(r"0[35789]\d{8}", norm_phone):
+        raise ValueError("Số điện thoại Zalo không hợp lệ.")
+
+    owns_db = db is None
+    sess = SessionLocal() if owns_db else db
+    try:
+        existing = sess.query(AffiliateAccount).filter(AffiliateAccount.zalo_phone == norm_phone).first()
+        if existing is not None:
+            return existing
+
+        for salt in range(0, 8):
+            cand_ref = generate_affiliate_ref_code(norm_phone, salt=salt)
+            cand_vouch = generate_affiliate_voucher_code(norm_phone, salt=salt)
+            ref_taken = sess.query(AffiliateAccount.id).filter(AffiliateAccount.ref_code == cand_ref).first()
+            if ref_taken is not None:
+                continue
+            acc = AffiliateAccount(
+                zalo_phone=norm_phone,
+                ref_code=cand_ref,
+                reward_voucher_code=cand_vouch,
+                clicks_count=0,
+                referred_orders_count=0,
+                total_commission_earned=0,
+                created_at=now_gmt7(),
+            )
+            try:
+                with sess.begin_nested():
+                    sess.add(acc)
+                    sess.flush()
+                if owns_db:
+                    sess.commit()
+                    sess.refresh(acc)
+                return acc
+            except IntegrityError:
+                again = sess.query(AffiliateAccount).filter(AffiliateAccount.zalo_phone == norm_phone).first()
+                if again is not None:
+                    return again
+                continue
+
+        # Fallback random unique code if all deterministic salts collided
+        acc = AffiliateAccount(
+            zalo_phone=norm_phone,
+            ref_code="DTH" + secrets.token_hex(3).upper()[:5],
+            reward_voucher_code="AFF" + secrets.token_hex(3).upper()[:6],
+            clicks_count=0,
+            referred_orders_count=0,
+            total_commission_earned=0,
+            created_at=now_gmt7(),
+        )
+        sess.add(acc)
+        if owns_db:
+            sess.commit()
+            sess.refresh(acc)
+        else:
+            sess.flush()
+        return acc
+    finally:
+        if owns_db:
+            sess.close()
+
+
+def get_order_ref_code(order) -> str:
+    """Extract sanitized uppercase ref_code from Order.extra_data['ref_code'] or dict."""
+    if not order:
+        return ""
+    raw = ""
+    if isinstance(order, dict):
+        raw = order.get("ref_code") or ""
+        if not raw and isinstance(order.get("extra_data"), str):
+            try:
+                ex = json.loads(order["extra_data"] or "{}")
+                if isinstance(ex, dict):
+                    raw = ex.get("ref_code") or ""
+            except Exception:
+                pass
+    else:
+        if hasattr(order, "get_extra"):
+            raw = order.get_extra("ref_code") or ""
+        if not raw:
+            ex = _parse_order_extra_safe(order)
+            raw = ex.get("ref_code") or ""
+    return normalize_affiliate_ref_code(str(raw or ""))
+
+
+def get_order_cash_paid_amount(order) -> int:
+    """
+    Compute real cash paid on an order for affiliate commission eligibility.
+    Strictly returns 0 for #GC... GiftCode orders, paid_by_voucher orders, or 0đ orders,
+    and excludes any voucher-paid discount portion.
+    """
+    if not order:
+        return 0
+    oid = str((order.get("order_id") if isinstance(order, dict) else getattr(order, "order_id", "")) or "").strip().upper()
+    ex = order if isinstance(order, dict) else _parse_order_extra_safe(order)
+    if bool(ex.get("is_giftcode")) or oid.startswith("GC"):
+        return 0
+    if bool(ex.get("paid_by_voucher")):
+        return 0
+
+    raw_amt = order.get("amount") if isinstance(order, dict) else getattr(order, "amount", 0)
+    try:
+        ord_amount = int(raw_amt or 0)
+    except (TypeError, ValueError):
+        ord_amount = 0
+    if ord_amount <= 0:
+        return 0
+
+    raw_cash = ex.get("cash_paid_amount")
+    if raw_cash is not None:
+        try:
+            cash_val = int(raw_cash)
+            return max(0, min(cash_val, ord_amount))
+        except (TypeError, ValueError):
+            pass
+
+    fin = extract_order_financials(order) if not isinstance(order, dict) else {"cash_paid_amount": ord_amount}
+    return max(0, int(fin.get("cash_paid_amount") or 0))

@@ -67,7 +67,7 @@ def test_cart_checkout_hotlike_when_chungsuc_disabled_and_voucher_partial_plus_z
     r1 = client.post(
         "/api/cart/checkout",
         json={
-            "zalo": "0987654321",
+            "zalo": "0901234567",
             "items": [item_hl],
             "voucher": v_partial,
             "idempotency_key": uuid.uuid4().hex,
@@ -93,7 +93,7 @@ def test_cart_checkout_hotlike_when_chungsuc_disabled_and_voucher_partial_plus_z
     r2 = client.post(
         "/api/cart/checkout",
         json={
-            "zalo": "0987654321",
+            "zalo": "0901234567",
             "items": [item_hl, dict(item_hl, id="it2")],
             "voucher_code": v_zero,
             "idempotency_key": uuid.uuid4().hex,
@@ -112,7 +112,7 @@ def test_cart_checkout_hotlike_when_chungsuc_disabled_and_voucher_partial_plus_z
     r3 = client.post(
         "/api/cart/checkout",
         json={
-            "zalo": "0987654321",
+            "zalo": "0901234567",
             "items": [{"service_type": "chungsuc", "code": "ABCD1234", "package_id": "full_3_ruong"}],
             "idempotency_key": uuid.uuid4().hex,
         },

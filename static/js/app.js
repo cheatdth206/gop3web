@@ -142,6 +142,7 @@ let gLinkDoctorReqSeq = 0;
 let gLinkDoctorLastState = null;
 let gLinkDoctorLastUrl = "";
 let gLinkDoctorAcknowledged = false;
+let gLinkDoctorSoftWarnedUrl = "";
 let gMxhLinkInFlightKey = "";
 let gMxhLinkCompletedKey = "";
 let gMxhLinkDoctorBound = false;
@@ -6589,6 +6590,14 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
   const overridden = Boolean((cb && cb.checked) || gLinkDoctorAcknowledged);
   if (overridden) return true;
 
+  // Smooth non-blocking 1-tap progression: if user already saw warning for this exact URL and clicks again knowingly, proceed cleanly
+  if (link && gLinkDoctorSoftWarnedUrl === link) {
+    gLinkDoctorAcknowledged = true;
+    if (cb) cb.checked = true;
+    return true;
+  }
+
+  gLinkDoctorSoftWarnedUrl = link;
   const box = document.getElementById("mxhLinkDoctorBox");
   if (box && typeof box.scrollIntoView === "function") {
     try { box.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
@@ -6599,10 +6608,43 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
     document.getElementById("mxhLinkInput")?.focus();
   }
   showToast(
-    "Bài viết / tài khoản này chưa mở Công khai hoặc bị lỗi! Vui lòng đổi sang Công khai rồi bấm Kiểm tra lại (hoặc tick cam kết) trước khi tiếp tục.",
-    "error"
+    "Bài viết / tài khoản này chưa xác thực Công khai! Hãy kiểm tra biểu tượng Quả địa cầu (Công khai) — bấm thêm 1 lần nữa hoặc tick xác nhận để tiếp tục.",
+    "warning"
   );
   return false;
+}
+
+function buildLinkDoctorPublicPreviewText(preview) {
+  if (!preview || typeof preview !== "object") return "";
+  const rawAuthor = String(preview.author || "").replace(/\s+/g, " ").trim();
+  const rawTitle = String(preview.title || "").replace(/\s+/g, " ").trim();
+  const rawDesc = String(preview.description || "").replace(/\s+/g, " ").trim();
+
+  let headPart = "";
+  if (rawAuthor && rawTitle && rawAuthor.toLowerCase() !== rawTitle.toLowerCase()) {
+    headPart = `${rawAuthor} — ${rawTitle}`;
+  } else {
+    headPart = rawTitle || rawAuthor;
+  }
+  if (headPart.length > 72) {
+    headPart = `${headPart.slice(0, 69).trim()}…`;
+  }
+
+  let descSnippet = "";
+  if (rawDesc && rawDesc.toLowerCase() !== headPart.toLowerCase()) {
+    descSnippet = rawDesc.length > 110 ? `${rawDesc.slice(0, 107).trim()}…` : rawDesc;
+  }
+
+  if (headPart && descSnippet) {
+    return `Đã xác thực Công khai: ${headPart} — "${descSnippet}"`;
+  }
+  if (headPart) {
+    return `Đã xác thực Công khai: ${headPart}`;
+  }
+  if (descSnippet) {
+    return `Đã xác thực Công khai: "${descSnippet}"`;
+  }
+  return "";
 }
 
 function renderMxhLinkDoctorResult(data, checkedUrl = "") {
@@ -6613,6 +6655,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
   if (!data || typeof data !== "object") {
     gLinkDoctorLastState = null;
     gLinkDoctorLastUrl = "";
+    gLinkDoctorSoftWarnedUrl = "";
     box.hidden = true;
     box.innerHTML = "";
     return;
@@ -6624,15 +6667,23 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
   const preview = data.preview && typeof data.preview === "object" ? data.preview : {};
   const warnings = Array.isArray(data.warnings) ? data.warnings.filter(Boolean).map((w) => String(w)) : [];
   const safeThumb = getSafeLinkDoctorThumbUrl(preview.thumbnail);
-  const previewMetaParts = [preview.author, preview.title].filter((x) => Boolean(String(x || "").trim()));
-  const previewLine = previewMetaParts.join(" — ");
+  const rawAuthor = String(preview.author || "").trim();
+  const rawTitle = String(preview.title || "").trim();
+  const previewLine =
+    rawAuthor && rawTitle && rawAuthor.toLowerCase() !== rawTitle.toLowerCase()
+      ? `${rawAuthor} — ${rawTitle}`
+      : (rawTitle || rawAuthor);
 
   const thumbHtml = safeThumb
     ? `<img class="link-doctor-thumb" src="${escapeHtmlSafe(safeThumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
     : "";
 
   if (status === "PUBLIC") {
-    const subText = previewLine || (warnings[0] ? warnings[0] : "Đã xác thực công khai từ máy chủ nền tảng và khớp với gói đã chọn.");
+    const richPreviewLine = buildLinkDoctorPublicPreviewText(preview);
+    const titleText = richPreviewLine || "Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!";
+    const subText = richPreviewLine
+      ? (warnings[0] ? warnings[0] : "Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!")
+      : (warnings[0] ? warnings[0] : "Đã xác thực công khai từ máy chủ nền tảng và khớp với gói đã chọn.");
     box.hidden = false;
     box.innerHTML = `
       <div class="link-doctor-banner is-valid" role="status">
@@ -6640,7 +6691,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
         <div class="link-doctor-body">
           <div class="link-doctor-title">
             <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-            <strong>Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!</strong>
+            <strong>${escapeHtmlSafe(titleText)}</strong>
           </div>
           <div class="link-doctor-sub">${escapeHtmlSafe(subText)}</div>
         </div>
@@ -6817,6 +6868,7 @@ async function runMxhLinkDoctor(rawArg = null) {
     gLinkDoctorLastState = null;
     gLinkDoctorLastUrl = "";
     gLinkDoctorAcknowledged = false;
+    gLinkDoctorSoftWarnedUrl = "";
     if (uidBadge) uidBadge.style.display = "none";
     if (legacyWarn) legacyWarn.style.display = "none";
     if (box) {
@@ -6842,6 +6894,7 @@ async function runMxhLinkDoctor(rawArg = null) {
     gMxhLinkCompletedKey = "";
   }
   gLinkDoctorAcknowledged = false;
+  gLinkDoctorSoftWarnedUrl = "";
   gLinkDoctorLastState = null;
   gLinkDoctorLastUrl = url;
   const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -6915,6 +6968,7 @@ function scheduleMxhLinkCheck(rawUrl = null, opts = {}) {
 
   if (url !== gLinkDoctorLastUrl) {
     gLinkDoctorAcknowledged = false;
+    gLinkDoctorSoftWarnedUrl = "";
     gLinkDoctorLastState = null;
     const cb = document.getElementById("mxhLinkOverrideConfirm");
     if (cb) cb.checked = false;

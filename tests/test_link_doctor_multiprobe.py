@@ -607,3 +607,186 @@ def test_smart_cache_ttls_force_refresh_and_instant_mismatch_zero_network(monkey
     assert r_mm.status_code == 200
     assert r_mm.get_json()["status"] == "MISMATCH"
     assert state["calls"] == calls_before
+
+
+def test_facebook_phase8_positive_og_priority_login_unwrap_discord_facebot_and_check_public(monkeypatch):
+    _stub_public_dns(monkeypatch)
+    client = app_mod.app.test_client()
+
+    # 1. Positive OG Evidence Priority + tracking param stripping + quote-safe HTML unescape
+    dirty_url = (
+        "https://www.facebook.com/permalink.php"
+        "?story_fbid=111&id=222&fbid=333&set=a.444&v=4651961468420355"
+        "&mibextid=LQQJ4d&rdid=abc&share_url=https%3A%2F%2Ffb.com&fbclid=xyz&__cft__[0]=zzz&__tn__=k"
+    )
+    cleaned = orders_routes._ld_clean_social_url(dirty_url, "facebook")
+    for keep_k in ("story_fbid=111", "id=222", "fbid=333", "set=a.444", "v=4651961468420355"):
+        assert keep_k in cleaned, f"Missing preserved param {keep_k} in {cleaned}"
+    for drop_k in ("mibextid", "rdid", "share_url", "fbclid", "__cft__", "__tn__"):
+        assert drop_k not in cleaned, f"Tracking param {drop_k} leaked into {cleaned}"
+
+    trailing_q = orders_routes._ld_clean_social_url(
+        "https://www.facebook.com/100092597023081/posts/pfbid02PZ1yTest/?", "facebook"
+    )
+    assert not trailing_q.endswith("?")
+
+    calls = []
+
+    def _og_positive_priority(url, **kw):
+        calls.append((url, kw.get("cookies"), kw.get("headers", {}).get("User-Agent", "")))
+        assert kw.get("cookies") == {}
+        assert "plugins/" not in url, f"Plugin must NOT be called when OG has positive proof: {url}"
+        return _FakeHTTPResponse(
+            200,
+            """
+            <html><head>
+              <meta property="og:title" content="Dinh Tuan Hung&#039;s Official Post" />
+              <meta property="og:description" content="Ngày 1-5 hàng tháng &#039;siêu sale&#039; giảm giá 50%!" />
+              <meta property="og:image" content="https://scontent.fhan2-1.fna.fbcdn.net/v/t39/real_pic.jpg" />
+            </head><body>ok</body></html>
+            """,
+        )
+
+    monkeypatch.setattr(orders_routes.requests, "get", _og_positive_priority)
+    r1 = client.post(
+        "/api/smm/link-doctor",
+        json={
+            "url": "https://www.facebook.com/100049886283791/posts/pfbid0PositiveOGTest123/?mibextid=abc&fbclid=999",
+            "selected_platform": "facebook",
+            "service_name": "Tăng Like Bài Viết Facebook",
+            "force_refresh": True,
+        },
+    )
+    assert r1.status_code == 200
+    d1 = r1.get_json()
+    assert d1["status"] == "PUBLIC"
+    assert d1["probe_source"] == "fb_og"
+    assert d1["preview"]["title"] == "Dinh Tuan Hung's Official Post"
+    assert d1["preview"]["description"] == "Ngày 1-5 hàng tháng 'siêu sale' giảm giá 50%!"
+    assert d1["preview"]["thumbnail"].startswith("https://scontent.")
+    assert len(calls) == 1
+    assert not any("plugins/" in c[0] for c in calls)
+
+    # 2. Both /login.php?next=<encoded> AND /login/?next=<encoded> unwrap + immediate stateless fetch (twitter:title/description) -> PUBLIC
+    for login_prefix in ("https://www.facebook.com/login.php?next=", "https://www.facebook.com/login/?next="):
+        orders_routes._LINK_DOCTOR_CACHE.clear()
+        unwrapped_target = "https://www.facebook.com/watch/?v=4651961468420355"
+        encoded_target = "https%3A%2F%2Fwww.facebook.com%2Fwatch%2F%3Fv%3D4651961468420355"
+
+        def _login_unwrap_then_twitter_meta(url, _lp=login_prefix, **kw):
+            assert kw.get("cookies") == {}
+            if "fb.watch/LoginUnwrap" in url:
+                return _FakeHTTPResponse(302, "", headers={"Location": f"{_lp}{encoded_target}"})
+            if url == unwrapped_target:
+                return _FakeHTTPResponse(
+                    200,
+                    """
+                    <html><head>
+                      <meta name="twitter:title" content="Gia Bao - Clip Biển 6h Sáng" />
+                      <meta name="twitter:description" content="Nay tắm biển từ 6h sáng cực chill cùng anh em!" />
+                    </head><body>ok</body></html>
+                    """,
+                )
+            return _FakeHTTPResponse(200, "<html><body>Facebook</body></html>")
+
+        monkeypatch.setattr(orders_routes.requests, "get", _login_unwrap_then_twitter_meta)
+        r_lu = client.post(
+            "/api/smm/link-doctor",
+            json={
+                "url": "https://fb.watch/LoginUnwrap/?",
+                "selected_platform": "facebook",
+                "service_name": "Tăng View Video Facebook",
+                "force_refresh": True,
+            },
+        )
+        assert r_lu.status_code == 200, login_prefix
+        d_lu = r_lu.get_json()
+        assert d_lu["status"] == "PUBLIC", (login_prefix, d_lu)
+        assert d_lu["canonical_url"] == unwrapped_target
+        assert d_lu["extracted_id"] == "4651961468420355"
+        assert "Gia Bao" in d_lu["preview"]["title"]
+        assert "6h sáng" in d_lu["preview"]["description"]
+
+    # 3. Discordbot/2.0 & FACEBOT fallback beating plugins/post.php + plugins/video.php refusal -> PUBLIC (NEVER vetoed!)
+    fb_post = "https://www.facebook.com/100049886283791/posts/pfbid0DiscordFacebotFallbackTest/"
+    for bot_ua_marker, trigger_login_wall in (("Discordbot/2.0", False), ("FACEBOT", True)):
+        orders_routes._LINK_DOCTOR_CACHE.clear()
+
+        def _bot_beats_plugins(url, _ua=bot_ua_marker, _lw=trigger_login_wall, **kw):
+            ua = kw.get("headers", {}).get("User-Agent", "")
+            if "plugins/" in url:
+                return _FakeHTTPResponse(
+                    200, '<html><body><div class="_1q3v">This Facebook post is no longer available.</div></body></html>'
+                )
+            if _ua.lower() in ua.lower():
+                return _FakeHTTPResponse(
+                    200,
+                    """
+                    <html><head>
+                      <meta property="og:title" content="Chủ Shop DTH Official" />
+                      <meta property="og:description" content="Bài viết công khai đọc qua crawler dự phòng!" />
+                    </head><body>ok</body></html>
+                    """,
+                )
+            if _lw and "facebookexternalhit" in ua:
+                return _FakeHTTPResponse(
+                    302,
+                    "",
+                    headers={"Location": "https://www.facebook.com/login/?next=https%3A%2F%2Fwww.facebook.com%2F100049886283791%2Fposts%2Fpfbid0DiscordFacebotFallbackTest%2F"},
+                )
+            return _FakeHTTPResponse(200, "<html><head><title>Facebook</title></head><body>Facebook</body></html>")
+
+        monkeypatch.setattr(orders_routes.requests, "get", _bot_beats_plugins)
+        r_bot = client.post(
+            "/api/smm/link-doctor",
+            json={
+                "url": fb_post,
+                "selected_platform": "facebook",
+                "service_name": "Tăng Like Bài Viết Facebook",
+                "force_refresh": True,
+            },
+        )
+        assert r_bot.status_code == 200, bot_ua_marker
+        d_bot = r_bot.get_json()
+        assert d_bot["status"] == "PUBLIC", f"{bot_ua_marker} vetoed: {d_bot}"
+        assert "Chủ Shop DTH Official" in d_bot["preview"]["title"]
+
+    # 4. Negative guardrails: GENERIC_FB_TITLES, empty safe_image.php, fb_icon_325x325.png, unavailable warnings -> NEVER PUBLIC
+    negative_htmls = [
+        '<html><head><meta property="og:title" content="Log into Facebook" /></head><body></body></html>',
+        '<html><head><meta property="og:title" content="Đăng nhập Facebook" /><meta property="og:image" content="https://www.facebook.com/images/fb_icon_325x325.png" /></head><body></body></html>',
+        '<html><head><meta property="og:title" content="Facebook" /><meta property="og:image" content="https://external.xx.fbcdn.net/safe_image.php" /></head><body></body></html>',
+        '<html><head><meta property="og:title" content="Real Name" /><meta property="og:description" content="Nội dung này hiện không khả dụng" /></head><body>Nội dung này hiện không khả dụng</body></html>',
+        '<html><head><meta property="og:title" content="Real Name" /></head><body>This content isn\'t available right now</body></html>',
+    ]
+    for bad_html in negative_htmls:
+        assert orders_routes.has_public_og_proof(bad_html) is False, f"False positive OG proof on: {bad_html}"
+
+    # 5. /api/smm/check-public Facebook alignment (PUBLIC and PRIVATE_OR_LOCKED)
+    orders_routes._LINK_DOCTOR_CACHE.clear()
+    monkeypatch.setattr(orders_routes.requests, "get", _og_positive_priority)
+    r_cp_pub = client.get(
+        "/api/smm/check-public?url=https://www.facebook.com/100049886283791/posts/pfbid0CheckPublicOk/"
+    )
+    assert r_cp_pub.status_code == 200
+    d_cp_pub = r_cp_pub.get_json()
+    assert d_cp_pub["success"] is True
+    assert d_cp_pub["is_public"] is True
+    assert d_cp_pub["status"] == "PUBLIC"
+
+    orders_routes._LINK_DOCTOR_CACHE.clear()
+    monkeypatch.setattr(
+        orders_routes.requests,
+        "get",
+        lambda url, **kw: _FakeHTTPResponse(
+            200, '<html><body><script>{"initialRouteInfo":{"route":{"name":"CometErrorRoot","privacy":true}}}</script></body></html>'
+        ),
+    )
+    r_cp_priv = client.get(
+        "/api/smm/check-public?url=https://www.facebook.com/100049886283791/posts/pfbid0CheckPublicLocked/"
+    )
+    assert r_cp_priv.status_code == 200
+    d_cp_priv = r_cp_priv.get_json()
+    assert d_cp_priv["success"] is True
+    assert d_cp_priv["is_public"] is False
+    assert d_cp_priv["status"] == "PRIVATE_OR_LOCKED"

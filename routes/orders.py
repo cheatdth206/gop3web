@@ -2211,6 +2211,43 @@ def smm_check_public():
         }), 400
 
     try:
+        v_fb = _ld_prepare_and_validate_url(url, check_dns=False)
+        if v_fb.get("ok") and v_fb.get("platform") == "facebook":
+            lk = _ld_classify_link_kind("facebook", v_fb["parsed"])
+            probe_fb = _ld_probe_live(v_fb["url"], "facebook", lk, force_refresh=False)
+            if probe_fb.get("ssrf_blocked"):
+                return jsonify({
+                    "success": False,
+                    "is_public": False,
+                    "msg": f"URL chuyển hướng không hợp lệ: {probe_fb.get('error') or 'Bị chặn SSRF'}"
+                }), 400
+            p_st = str(probe_fb.get("probe_status") or "UNVERIFIED").upper()
+            if p_st == "PRIVATE_OR_LOCKED":
+                return jsonify({
+                    "success": True,
+                    "is_public": False,
+                    "status": "PRIVATE_OR_LOCKED",
+                    "canonical_url": probe_fb.get("resolved_url") or v_fb["url"],
+                    "msg": probe_fb.get("probe_warning") or "Bài viết/Trang Facebook đang ở chế độ Riêng tư (Private) hoặc không khả dụng!"
+                })
+            if p_st == "PUBLIC":
+                return jsonify({
+                    "success": True,
+                    "is_public": True,
+                    "status": "PUBLIC",
+                    "canonical_url": probe_fb.get("resolved_url") or v_fb["url"],
+                    "preview": probe_fb.get("preview") or {},
+                    "msg": "Link Facebook công khai hợp lệ."
+                })
+            return jsonify({
+                "success": True,
+                "is_public": True,
+                "unverified": True,
+                "status": "UNVERIFIED",
+                "canonical_url": probe_fb.get("resolved_url") or v_fb["url"],
+                "msg": "Đã ghi nhận link (chưa xác minh tự động do tường lửa Facebook — vui lòng tự kiểm tra Công khai)."
+            })
+
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
         }
@@ -2241,15 +2278,6 @@ def smm_check_public():
                 "status_code": resp.status_code,
                 "msg": "Link không tồn tại hoặc đã bị gỡ bỏ (Lỗi 404/410)!"
             })
-
-        final_url = str(cur_url or "").lower()
-        if "facebook.com" in final_url or "fb.com" in final_url:
-            if "login.php" in final_url or "checkpoint" in final_url:
-                return jsonify({
-                    "success": True,
-                    "is_public": False,
-                    "msg": "Bài viết/Trang Facebook đang ở chế độ Riêng tư (Private) hoặc yêu cầu đăng nhập mới xem được!"
-                })
 
         return jsonify({
             "success": True,
@@ -2318,6 +2346,7 @@ _LINK_DOCTOR_PLATFORM_LABELS = {
     "shopee": "Shopee",
 }
 
+_LINK_DOCTOR_CACHE_VERSION = "v8"
 _LINK_DOCTOR_CACHE = {}
 _LINK_DOCTOR_CACHE_LOCK = threading.Lock()
 _LINK_DOCTOR_CACHE_TTL_BY_STATUS = {
@@ -2348,6 +2377,18 @@ _LD_FB_PLUGIN_HEADERS = {
 
 _LD_FB_CRAWLER_HEADERS = {
     "User-Agent": "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
+}
+
+_LD_FB_DISCORDBOT_HEADERS = {
+    "User-Agent": "Discordbot/2.0; +https://discordapp.com",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
+}
+
+_LD_FB_FACEBOT_HEADERS = {
+    "User-Agent": "FACEBOT",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
 }
@@ -2427,6 +2468,7 @@ _LD_FB_GENERIC_TITLES = {
     "video",
     "đăng nhập facebook",
     "đăng nhập hoặc đăng ký",
+    "đăng nhập hoặc đăng ký để xem",
     "facebook - đăng nhập hoặc đăng ký",
     "facebook – đăng nhập hoặc đăng ký",
     "log into facebook",
@@ -2435,8 +2477,11 @@ _LD_FB_GENERIC_TITLES = {
     "facebook - log in or sign up",
     "facebook – log in or sign up",
     "nội dung này hiện không khả dụng",
+    "bạn hiện không xem được nội dung này",
     "content isn't available",
     "this content isn't available",
+    "this content isn't available right now",
+    "this content isn’t available right now",
     "bạn tạm thời bị chặn",
     "you're temporarily blocked",
     "you’re temporarily blocked",
@@ -2728,7 +2773,7 @@ def _ld_is_shortlink(url: str, platform: str) -> bool:
 
 
 def _ld_clean_social_url(url: str, platform: str) -> str:
-    """Strip noisy tracking query params (e.g. trailing '?', mibextid, __cft__) while keeping canonical identifiers."""
+    """Strip noisy tracking query params (trailing '?', mibextid, rdid, share_url, fbclid, __cft__, __tn__) while preserving canonical IDs."""
     try:
         parsed = urllib.parse.urlparse(url)
     except Exception:
@@ -2737,18 +2782,20 @@ def _ld_clean_social_url(url: str, platform: str) -> str:
         qs = urllib.parse.parse_qsl(parsed.query or "", keep_blank_values=False)
         kept = [(k, v) for k, v in qs if k.lower() in _LD_FB_KEEP_QUERY_KEYS and v]
         new_query = urllib.parse.urlencode(kept)
-        return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", new_query, ""))
+        cleaned = urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", new_query, ""))
+        return cleaned.rstrip("?") if not new_query else cleaned
     if platform == "tiktok":
-        return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", "", ""))
+        return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", "", "")).rstrip("?")
     return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", parsed.query, ""))
 
 
-def _ld_cookieless_get(url: str, *, headers: dict, timeout, stream: bool = True):
+def clean_stateless_fetch(url: str, *, headers: dict, timeout, stream: bool = True):
     """
-    Strictly cookie-less HTTP GET (cookies={}, allow_redirects=False):
-    - On live network (unpatched requests.get), uses a fresh empty-cookie requests.Session().
-    - In unit tests where requests.get is monkeypatched, delegates directly to requests.get.
-    Returns (resp, owned_session_or_None).
+    Strictly stateless, cookie-less HTTP GET (cookies={}, allow_redirects=False):
+    - NEVER uses shared http_pool or persistent session cookies (datr/fr never accumulate across hops).
+    - On live network (unpatched requests.get), creates a brand-new requests.Session(), explicitly calls
+      session.cookies.clear() before the request, and returns (resp, sess) for guaranteed closure in finally.
+    - In unit tests where requests.get is monkeypatched, delegates directly to requests.get(..., cookies={}).
     """
     if requests.get is _ORIG_REQUESTS_GET:
         sess = requests.Session()
@@ -2778,6 +2825,9 @@ def _ld_cookieless_get(url: str, *, headers: dict, timeout, stream: bool = True)
         stream=stream,
     )
     return resp, None
+
+
+_ld_cookieless_get = clean_stateless_fetch
 
 
 def _ld_extract_object_id(canonical_url: str, platform: str) -> str:
@@ -2937,11 +2987,14 @@ def _ld_safe_fetch(
 
 
 def _ld_extract_og_metadata(html_text: str) -> dict:
-    """Extract og:title, og:description, og:image, og:url, author, and <title> cleanly from HTML."""
+    """Extract and html.unescape() og:title, twitter:title, og:description, twitter:description, og:image, twitter:image, og:url, author, and <title>."""
     meta = {
         "og_title": "",
+        "twitter_title": "",
         "og_description": "",
+        "twitter_description": "",
         "og_image": "",
+        "twitter_image": "",
         "og_url": "",
         "page_title": "",
         "author": "",
@@ -2949,23 +3002,33 @@ def _ld_extract_og_metadata(html_text: str) -> dict:
     if not html_text:
         return meta
 
-    def _find_meta(prop_name: str, attr: str = "property") -> str:
+    def _find_meta(prop_name: str, attrs: tuple = ("property", "name")) -> str:
+        esc = re.escape(prop_name)
+        attr_pat = "|".join(attrs)
         for pat in (
-            rf'<meta[^>]+{attr}=["\']{re.escape(prop_name)}["\'][^>]+content=["\']([^"\']*)["\']',
-            rf'<meta[^>]+content=["\']([^"\']*)["\'][^>]+{attr}=["\']{re.escape(prop_name)}["\']',
+            rf'<meta\b[^>]*\b(?:{attr_pat})\s*=\s*(?:"{esc}"|\'{esc}\')[^>]*\bcontent\s*=\s*(?:"([^"]*)"|\'([^\']*)\')',
+            rf'<meta\b[^>]*\bcontent\s*=\s*(?:"([^"]*)"|\'([^\']*)\')[^>]*\b(?:{attr_pat})\s*=\s*(?:"{esc}"|\'{esc}\')',
         ):
             m = re.search(pat, html_text, flags=re.IGNORECASE)
-            if m and m.group(1).strip():
-                return html.unescape(m.group(1).strip())
+            if m:
+                raw_v = m.group(1) if m.group(1) is not None else (m.group(2) or "")
+                val = html.unescape(raw_v).strip()
+                if val:
+                    return val
         return ""
 
     meta["og_title"] = _find_meta("og:title")[:180]
-    meta["og_description"] = (_find_meta("og:description") or _find_meta("description", attr="name"))[:240]
+    meta["twitter_title"] = _find_meta("twitter:title", attrs=("name", "property"))[:180]
+    meta["og_description"] = (_find_meta("og:description") or _find_meta("description", attrs=("name",)))[:240]
+    meta["twitter_description"] = _find_meta("twitter:description", attrs=("name", "property"))[:240]
     raw_img = _find_meta("og:image")
     if raw_img.startswith("https://") and len(raw_img) <= 600:
         meta["og_image"] = raw_img
+    raw_tw_img = _find_meta("twitter:image", attrs=("name", "property"))
+    if raw_tw_img.startswith("https://") and len(raw_tw_img) <= 600:
+        meta["twitter_image"] = raw_tw_img
     meta["og_url"] = _find_meta("og:url")[:500]
-    meta["author"] = (_find_meta("author", attr="name") or _find_meta("og:site_name"))[:100]
+    meta["author"] = (_find_meta("author", attrs=("name",)) or _find_meta("og:site_name"))[:100]
 
     m_title = re.search(r"<title[^>]*>([^<]+)</title>", html_text, flags=re.IGNORECASE)
     if m_title and m_title.group(1).strip():
@@ -2976,9 +3039,10 @@ def _ld_extract_og_metadata(html_text: str) -> dict:
 def _ld_extract_og_preview(html_text: str) -> dict:
     meta = _ld_extract_og_metadata(html_text)
     return {
-        "title": meta["og_title"] or meta["page_title"],
+        "title": meta["og_title"] or meta["twitter_title"] or meta["page_title"],
+        "description": meta["og_description"] or meta["twitter_description"],
         "author": meta["author"],
-        "thumbnail": meta["og_image"],
+        "thumbnail": meta["og_image"] or meta["twitter_image"],
     }
 
 
@@ -2995,13 +3059,23 @@ def _ld_strip_html_visible_text(html_text: str) -> str:
 def _ld_is_default_fb_image(img_url: str) -> bool:
     if not img_url:
         return True
-    low = img_url.lower()
-    return (
+    low = img_url.lower().strip()
+    if (
         "fb_icon_325x325.png" in low
         or "facebook_2x.png" in low
-        or "/rsrc.php/" in low
+        or "/rsrc.php" in low
         or "static.xx.fbcdn.net/rsrc" in low
-    )
+    ):
+        return True
+    if "safe_image.php" in low:
+        try:
+            qs_i = urllib.parse.parse_qs(urllib.parse.urlparse(img_url).query or "")
+            inner_url = (qs_i.get("url") or [""])[0].strip()
+            if not inner_url or not inner_url.lower().startswith(("http://", "https://")):
+                return True
+        except Exception:
+            return True
+    return False
 
 
 def _ld_is_fb_login_or_checkpoint_url(url_str: str) -> bool:
@@ -3009,18 +3083,40 @@ def _ld_is_fb_login_or_checkpoint_url(url_str: str) -> bool:
     return any(tok in low for tok in ("login.php", "/login/", "/login?", "/checkpoint"))
 
 
-def resolve_facebook_canonical_url(raw_url: str, deadline: float) -> dict:
+def _ld_unwrap_fb_login_next(login_url: str) -> str:
+    """Decode & SSRF-validate `next=` target from Facebook `/login/?next=...` or `/login.php?next=...`."""
+    try:
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(login_url).query or "")
+        next_param = (qs.get("next") or [""])[0].strip()
+        if not next_param:
+            return ""
+        decoded = urllib.parse.unquote(next_param).strip()
+        # Handle occasional double-encoding (e.g. https%253A%252F%252F...)
+        if decoded.lower().startswith(("http%3a", "https%3a")):
+            decoded = urllib.parse.unquote(decoded).strip()
+        v_dec = _ld_prepare_and_validate_url(decoded, check_dns=True)
+        if v_dec.get("ok") and v_dec.get("platform") == "facebook" and not _ld_is_fb_login_or_checkpoint_url(v_dec["url"]):
+            return _ld_clean_social_url(v_dec["url"], "facebook")
+    except Exception:
+        pass
+    return ""
+
+
+def resolve_facebook_canonical_url(raw_url: str, deadline: float, headers: dict = None) -> dict:
     """
-    Cookie-less hop-by-hop Facebook redirect resolver (max 5 hops, allow_redirects=False):
-    - Strips tracking query junk & trailing '?'.
+    Phase 8 Stateless Cookie-less Hop-by-Hop Facebook Resolver (max 5 hops, allow_redirects=False):
+    - Strips trailing '?' and tracking query junk while strictly preserving v, story_fbid, id, fbid, set.
+    - Uses `facebookexternalhit/1.1` from Hop 0 via `clean_stateless_fetch` (cookies cleared before EVERY hop).
     - Enforces full SSRF allowlist + DNS public-IP check on EVERY hop.
-    - If a hop redirects to /login or /checkpoint, decodes `next=` (SSRF-validated) and STOPS
-      without ever overwriting an earlier valid post/video URL with /login!
-    - If a hop returns HTTP 200 directly, captures BOTH canonical_url AND html_body in one request
-      so Probe 1 reuses it with ZERO duplicate network fetch.
+    - Unwraps BOTH `/login/?next=<encoded>` AND `/login.php?next=<encoded>`: NEVER marks PRIVATE on login redirect;
+      if unwrapped canonical URL hasn't been fetched yet, immediately fetches THAT unwrapped URL with fresh cookie-less request!
+    - On HTTP 200, stops early as soon as `<head>` OG proves PUBLIC/PRIVATE/checkpoint; otherwise continues streaming
+      the same open response up to `"initialRouteInfo"` + 1800B (<=360KB) so ZERO duplicate round-trip is needed.
     """
+    req_headers = dict(headers) if headers else dict(_LD_FB_CRAWLER_HEADERS)
     cur_url = _ld_clean_social_url(raw_url, "facebook")
     last_valid_url = cur_url
+    visited_urls = set()
     html_body = ""
     status_code = 0
     hit_login_wall = False
@@ -3040,12 +3136,14 @@ def resolve_facebook_canonical_url(raw_url: str, deadline: float) -> dict:
             timed_out = True
             break
         cur_url = v["url"]
+        cur_clean = _ld_clean_social_url(cur_url, "facebook")
+        visited_urls.add(cur_clean)
 
         owned_sess = None
         try:
-            resp, owned_sess = _ld_cookieless_get(
+            resp, owned_sess = clean_stateless_fetch(
                 cur_url,
-                headers=_LD_FB_CRAWLER_HEADERS,
+                headers=req_headers,
                 timeout=req_timeout,
                 stream=True,
             )
@@ -3066,34 +3164,42 @@ def resolve_facebook_canonical_url(raw_url: str, deadline: float) -> dict:
                     return {"ok": False, "ssrf_blocked": True, "error": v_next.get("error") or "URL chuyển hướng Facebook không được phép."}
                 next_url = v_next["url"]
                 if _ld_is_fb_login_or_checkpoint_url(next_url):
+                    unwrapped = _ld_unwrap_fb_login_next(next_url)
+                    if unwrapped:
+                        last_valid_url = unwrapped
+                        if unwrapped not in visited_urls:
+                            cur_url = unwrapped
+                            continue
                     hit_login_wall = True
-                    try:
-                        qs = urllib.parse.parse_qs(urllib.parse.urlparse(next_url).query or "")
-                        next_param = qs.get("next", [""])[0]
-                        if next_param:
-                            decoded = urllib.parse.unquote(next_param).strip()
-                            v_dec = _ld_prepare_and_validate_url(decoded, check_dns=True)
-                            if v_dec.get("ok") and v_dec.get("platform") == "facebook" and not _ld_is_fb_login_or_checkpoint_url(v_dec["url"]):
-                                last_valid_url = _ld_clean_social_url(v_dec["url"], "facebook")
-                    except Exception:
-                        pass
                     break
                 cleaned_next = _ld_clean_social_url(next_url, "facebook")
                 last_valid_url = cleaned_next
+                if cleaned_next in visited_urls:
+                    break
                 cur_url = next_url
                 continue
 
             if status_code == 200:
                 buf = bytearray()
+                checked_head_og = False
                 try:
                     for chunk in resp.iter_content(chunk_size=16384):
                         if not chunk:
                             break
-                        remaining = 65536 - len(buf)
+                        remaining = 360000 - len(buf)
                         if remaining <= 0:
                             break
                         buf.extend(chunk[:remaining])
-                        if len(buf) >= 65536 or time.monotonic() >= deadline:
+                        if not checked_head_og and (b"</head>" in buf or len(buf) >= 65536):
+                            checked_head_og = True
+                            head_text = bytes(buf).decode("utf-8", errors="ignore")
+                            quick_v, _, _ = _ld_eval_fb_og_html(head_text)
+                            if quick_v in ("PUBLIC", "PRIVATE_OR_LOCKED", "UNVERIFIED"):
+                                break
+                        idx_r = buf.find(b'"initialRouteInfo"')
+                        if idx_r != -1 and len(buf) >= idx_r + 1800:
+                            break
+                        if len(buf) >= 360000 or time.monotonic() >= deadline:
                             break
                 except requests.RequestException:
                     pass
@@ -3125,42 +3231,48 @@ def resolve_facebook_canonical_url(raw_url: str, deadline: float) -> dict:
 
 def _ld_eval_fb_og_html(body: str) -> tuple[str, dict, str]:
     """
-    Evaluate Facebook OpenGraph HTML strictly:
-    - Returns ('PRIVATE_OR_LOCKED', {}, reason) on explicit unavailable/privacy warnings.
+    Phase 8 Positive Evidence Priority Evaluator (`has_public_og_proof`):
     - Returns ('UNVERIFIED', {}, 'checkpoint') on temporary block / checkpoint.
-    - Returns ('PUBLIC', preview, '') if NO unavailable warning AND at least 1 of 3 real proofs:
-      (a) non-empty non-login non-generic og:description,
-      (b) concrete non-generic og:title, OR
-      (c) real scontent / fbcdn.net og:image (excluding rsrc.php / fb_icon).
+    - Returns ('PRIVATE_OR_LOCKED', {}, reason) on explicit unavailable/privacy warnings.
+    - Ignores generic Facebook Watch homepage OG (`og:url == https://www.facebook.com/watch`).
+    - Returns ('PUBLIC', {title, description, author, thumbnail}, '') IMMEDIATELY if NO unavailable warning
+      AND AT LEAST 1 OF 3 PROOFS:
+        1) Non-empty og:description / twitter:description that is NOT a login prompt.
+        2) Concrete og:title / twitter:title whose .lower().strip() is NOT in _LD_FB_GENERIC_TITLES.
+        3) og:image / twitter:image hosted on scontent or fbcdn.net (excluding rsrc.php, fb_icon, empty safe_image.php).
     - Otherwise returns ('INCONCLUSIVE', {}, '').
     """
     if not body:
         return "INCONCLUSIVE", {}, ""
-    body_low = body.lower()
-    meta = _ld_extract_og_metadata(body)
-    title_cand = (meta["og_title"] or meta["page_title"]).strip()
-    title_low = title_cand.lower()
-    desc_cand = (meta["og_description"] or "").strip()
-    desc_low = desc_cand.lower()
-    img_cand = meta["og_image"] or ""
+    meta = _ld_extract_og_metadata(body[:80000])
+    raw_og_title = (meta["og_title"] or meta["twitter_title"]).strip()
+    title_cand = (raw_og_title or meta["page_title"]).strip()
+    title_low = title_cand.lower().replace("’", "'")
+    desc_cand = (meta["og_description"] or meta["twitter_description"]).strip()
+    desc_low = desc_cand.lower().replace("’", "'")
+    img_cand = meta["og_image"] or meta["twitter_image"] or ""
     og_url_low = (meta["og_url"] or "").strip().lower().rstrip("/")
-
-    if any(tok in body_low[:25000] or tok in title_low for tok in ("bạn tạm thời bị chặn", "temporarily blocked", "checkpoint")):
-        return "UNVERIFIED", {}, "checkpoint"
+    visible_head_low = _ld_strip_html_visible_text(body[:30000]).lower().replace("’", "'")
 
     if any(
-        mk in title_low or mk in desc_low or mk in body_low[:20000]
-        for mk in (
-            "nội dung này hiện không khả dụng",
-            "this content isn't available",
-            "content isn't available",
-            "no longer available",
-            "không còn nữa",
-            "cài đặt quyền riêng tư",
-            "đã khóa bảo vệ trang cá nhân",
-            "locked their profile",
-        )
+        tok in title_low or tok in desc_low or tok in visible_head_low
+        for tok in ("bạn tạm thời bị chặn", "temporarily blocked", "you're temporarily blocked", "checkpoint")
     ):
+        return "UNVERIFIED", {}, "checkpoint"
+
+    unavailable_markers = (
+        "nội dung này hiện không khả dụng",
+        "bạn hiện không xem được nội dung này",
+        "this content isn't available right now",
+        "this content isn't available",
+        "content isn't available",
+        "no longer available",
+        "không còn nữa",
+        "cài đặt quyền riêng tư",
+        "đã khóa bảo vệ trang cá nhân",
+        "locked their profile",
+    )
+    if any(mk in title_low or mk in desc_low or mk in visible_head_low for mk in unavailable_markers):
         return (
             "PRIVATE_OR_LOCKED",
             {},
@@ -3168,7 +3280,7 @@ def _ld_eval_fb_og_html(body: str) -> tuple[str, dict, str]:
             "Vui lòng bật Công khai (Quả địa cầu) rồi thử kiểm tra lại!",
         )
 
-    # Ignore generic Facebook Watch homepage OG returned for watch/?v=... pages
+    # Ignore generic Facebook Watch homepage OG returned for watch/?v=... pages (including deleted video IDs)
     is_generic_watch_og = (
         og_url_low == "https://www.facebook.com/watch"
         or "khám phá các video phổ biến" in title_low
@@ -3181,22 +3293,37 @@ def _ld_eval_fb_og_html(body: str) -> tuple[str, dict, str]:
 
     is_login_desc = any(
         tok in desc_low
-        for tok in ("đăng nhập facebook", "log into facebook", "log in to facebook", "log in or sign up", "tạo tài khoản hoặc đăng nhập")
+        for tok in (
+            "đăng nhập facebook",
+            "đăng nhập hoặc đăng ký",
+            "log into facebook",
+            "log in to facebook",
+            "log in or sign up",
+            "tạo tài khoản hoặc đăng nhập",
+            "create an account or log into facebook",
+        )
     )
-    has_real_desc = bool(desc_cand) and len(desc_cand) >= 5 and (desc_low not in _LD_FB_GENERIC_TITLES) and not is_login_desc
-    has_real_title = bool(meta["og_title"]) and (meta["og_title"].strip().lower() not in _LD_FB_GENERIC_TITLES) and not any(
-        tok in meta["og_title"].lower() for tok in ("đăng nhập", "log in", "sign up")
+    has_real_desc = bool(desc_cand) and len(desc_cand) >= 3 and (desc_low not in _LD_FB_GENERIC_TITLES) and not is_login_desc
+
+    raw_og_title_low = raw_og_title.lower().replace("’", "'")
+    has_real_title = (
+        bool(raw_og_title)
+        and (raw_og_title_low not in _LD_FB_GENERIC_TITLES)
+        and not any(tok in raw_og_title_low for tok in ("đăng nhập", "log in", "sign up"))
     )
+
     img_low = img_cand.lower()
     has_real_fb_image = bool(img_cand) and ("scontent" in img_low or "fbcdn.net" in img_low) and not _ld_is_default_fb_image(img_cand)
 
     if has_real_desc or has_real_title or has_real_fb_image:
-        disp_title = meta["og_title"] if has_real_title else (desc_cand[:140] if has_real_desc else "Bài viết Facebook Công khai")
+        disp_title = raw_og_title if has_real_title else (desc_cand[:140] if has_real_desc else "Bài viết Facebook Công khai")
+        disp_desc = desc_cand[:240] if has_real_desc else ""
         author = disp_title.split(" - ")[0].strip()[:100] if " - " in disp_title else disp_title[:100]
         return (
             "PUBLIC",
             {
                 "title": disp_title[:180],
+                "description": disp_desc,
                 "author": author,
                 "thumbnail": img_cand if has_real_fb_image else "",
             },
@@ -3204,6 +3331,12 @@ def _ld_eval_fb_og_html(body: str) -> tuple[str, dict, str]:
         )
 
     return "INCONCLUSIVE", {}, ""
+
+
+def has_public_og_proof(html_text: str) -> bool:
+    """Return True immediately when HTML satisfies Positive Evidence Priority (no unavailable warning + >=1 of 3 OG proofs)."""
+    verdict, _, _ = _ld_eval_fb_og_html(html_text)
+    return verdict == "PUBLIC"
 
 
 def _ld_eval_fb_plugin_resp(res_p: dict) -> tuple[str, dict]:
@@ -3234,11 +3367,14 @@ def _ld_eval_fb_plugin_resp(res_p: dict) -> tuple[str, dict]:
     non_generic_visible = re.sub(r"\bfacebook\b", "", visible, flags=re.IGNORECASE).strip()
     if has_embed_dom and len(non_generic_visible) >= 12:
         og_p = _ld_extract_og_metadata(body)
-        preview_title = og_p["og_title"] if og_p["og_title"].lower() not in _LD_FB_GENERIC_TITLES else non_generic_visible[:140]
+        og_t = og_p["og_title"] or og_p["twitter_title"]
+        og_d = og_p["og_description"] or og_p["twitter_description"]
+        preview_title = og_t if og_t.lower() not in _LD_FB_GENERIC_TITLES else non_generic_visible[:140]
         return (
             "PUBLIC",
             {
                 "title": preview_title[:180],
+                "description": (og_d or non_generic_visible)[:240],
                 "author": og_p["author"] or "Facebook",
                 "thumbnail": og_p["og_image"] if not _ld_is_default_fb_image(og_p["og_image"]) else "",
             },
@@ -3250,7 +3386,7 @@ def _ld_eval_fb_ssr_route(res_ssr: dict) -> tuple[str, dict]:
     """
     Evaluate Facebook's authoritative server-side Comet `initialRouteInfo` JSON:
     - CometAgeInappropriateLoggedOutErrorRoute / "is_age_gated":true -> PUBLIC (visible to all logged-in accounts / SMM servers).
-    - CometErrorRoot with "privacy":true or "This content isn't available" -> PRIVATE_OR_LOCKED.
+    - CometErrorRoot with "privacy":true or unavailable message -> PRIVATE_OR_LOCKED.
     - VideoHomeVideoNotFoundRoot with "is_age_gated":false -> PRIVATE_OR_LOCKED (deleted/private video).
     - ProfilePlusCometLoggedOutRoot / CometSinglePost / WatchPermalink (no error) -> PUBLIC.
     """
@@ -3264,20 +3400,28 @@ def _ld_eval_fb_ssr_route(res_ssr: dict) -> tuple[str, dict]:
     idx = body.find('"initialRouteInfo"')
     if idx == -1:
         return "INCONCLUSIVE", {}
-    route_seg = body[idx : idx + 1500]
+    route_seg = body[idx : idx + 1800]
     route_low = route_seg.lower()
 
     # 1. Age-gated PUBLIC post/video (exists & public for logged-in accounts; guest iframe/crawler blocked only by age gate)
     if "cometageinappropriateloggedouterror" in route_low or '"is_age_gated":true' in route_low:
         return (
             "PUBLIC_AGE_GATED",
-            {"title": "Bài viết / Video Facebook Công khai", "author": "Facebook", "thumbnail": ""},
+            {"title": "Bài viết / Video Facebook Công khai", "description": "", "author": "Facebook", "thumbnail": ""},
         )
 
-    # 2. Explicit privacy / unavailable error route
+    # 2. Explicit privacy / unavailable error route (EN + VI JSON escapes)
     if (
         ("cometerrorroot" in route_low or "cometerrorroute" in route_low)
-        and ('"privacy":true' in route_low or "this content isn't available" in route_low or "this content isn\\u0027t available" in route_low)
+        and (
+            '"privacy":true' in route_low
+            or "this content isn't available" in route_low
+            or "this content isn\\u0027t available" in route_low
+            or "b\\u1ea1n hi\\u1ec7n kh\\u00f4ng xem" in route_low
+            or "bạn hiện không xem" in route_low
+            or "n\\u1ed9i dung n\\u00e0y hi\\u1ec7n kh\\u00f4ng kh\\u1ea3 d\\u1ee5ng" in route_low
+            or "nội dung này hiện không khả dụng" in route_low
+        )
     ):
         return "PRIVATE_OR_LOCKED", {}
 
@@ -3298,11 +3442,14 @@ def _ld_eval_fb_ssr_route(res_ssr: dict) -> tuple[str, dict]:
         )
     ) and "cometerrorroot" not in route_low and '"privacy":true' not in route_low:
         meta = _ld_extract_og_metadata(body[:40000])
-        t_val = meta["og_title"] if meta["og_title"].lower() not in _LD_FB_GENERIC_TITLES else "Nội dung Facebook Công khai"
+        raw_t = meta["og_title"] or meta["twitter_title"]
+        t_val = raw_t if raw_t.lower() not in _LD_FB_GENERIC_TITLES else "Nội dung Facebook Công khai"
+        d_val = (meta["og_description"] or meta["twitter_description"])[:240]
         return (
             "PUBLIC",
             {
                 "title": t_val[:180],
+                "description": d_val,
                 "author": meta["author"] or "Facebook",
                 "thumbnail": meta["og_image"] if not _ld_is_default_fb_image(meta["og_image"]) else "",
             },
@@ -3313,21 +3460,25 @@ def _ld_eval_fb_ssr_route(res_ssr: dict) -> tuple[str, dict]:
 
 def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
     """
-    Phase 7 Cookie-less Multi-Probe OR Verification for Facebook (strict <= 4.2s budget):
-    - Step 1: Hop-by-hop cookie-less resolver (`resolve_facebook_canonical_url`, max 5 hops,
-      preserves canonical URL from `next=` on `/login` redirects, reuses HTTP 200 HTML for Probe 1).
-    - Probe 1: OpenGraph (`facebookexternalhit/1.1` from Step 1; fallback `WhatsApp/2.24.12.78 A`).
-    - Probes 2 & 3 (OR): Dual Official Plugins (`plugins/video.php` AND `plugins/post.php`) in parallel.
-    - Probe 4 (parallel): Authoritative Comet SSR `initialRouteInfo` check (distinguishes age-gated PUBLIC
-      from `CometErrorRoot` `privacy:true` / deleted `is_age_gated:false`).
-    - Returns PUBLIC if ANY probe proves public; PRIVATE_OR_LOCKED ONLY when no public evidence AND
-      conclusive privacy/unavailable confirmation; UNVERIFIED on AWS login wall / WAF / timeout.
+    Phase 8 Stateless Cookie-less Facebook Crawler & Positive Evidence Priority (strict <= 4.2s budget):
+    - Step 1: Hop-by-hop stateless `facebookexternalhit/1.1` resolver (`resolve_facebook_canonical_url`),
+      unwrapping BOTH `/login/?next=` and `/login.php?next=` and fetching unwrapped canonical URLs cleanly.
+    - Positive Evidence Priority: if `has_public_og_proof` is True on `facebookexternalhit/1.1` HTML,
+      IMMEDIATELY return `PUBLIC` with rich preview (`title`, `description`, `author`, `thumbnail`) —
+      NEVER call or let `plugins/post.php` veto!
+    - Inline Comet SSR shortcut: if Step 1's own 200 HTML already includes authoritative `initialRouteInfo`
+      (`is_age_gated:true` -> `PUBLIC`, or `CometErrorRoot` `privacy:true` / deleted `is_age_gated:false` -> `PRIVATE_OR_LOCKED`),
+      return immediately in 1 single round-trip!
+    - Fallback wave (ONLY when `has_public_og_proof == False` and no inline SSR verdict):
+      runs `Discordbot/2.0` (and `FACEBOT` on login-wall/403/429) + parallel `plugins/video.php` +
+      `plugins/post.php` + Comet SSR `initialRouteInfo` concurrently. Positive OG proof from `Discordbot/2.0`
+      or `FACEBOT` STILL takes strict priority over plugin refusals!
     """
     from concurrent.futures import ThreadPoolExecutor
 
     result = {
         "probe_status": "UNVERIFIED",
-        "preview": {"title": "", "author": "", "thumbnail": ""},
+        "preview": {"title": "", "description": "", "author": "", "thumbnail": ""},
         "probe_warning": (
             "Chưa thể xác minh quyền riêng tư tự động do tường lửa Facebook — "
             "vui lòng tự kiểm tra biểu tượng Quả địa cầu (Công khai / Mọi người) trên bài viết trước khi đặt đơn!"
@@ -3339,7 +3490,7 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
         "ssrf_blocked": False,
     }
 
-    # Step 1: Cookie-less hop-by-hop redirect resolution + Probe 1 HTML capture
+    # Step 1: Stateless cookie-less hop-by-hop redirect resolution + Probe 1 (`facebookexternalhit/1.1`)
     res_canon = resolve_facebook_canonical_url(url, deadline=deadline)
     if res_canon.get("ssrf_blocked"):
         return {"ssrf_blocked": True, "error": res_canon.get("error") or "URL chuyển hướng Facebook không hợp lệ."}
@@ -3363,9 +3514,10 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
         result["probe_warning"] = "Bài viết hoặc đường dẫn Facebook này không tồn tại hoặc đã bị gỡ (Lỗi 404)."
         return result
 
-    # Probe 1: Evaluate captured facebookexternalhit/1.1 HTML (0 extra network calls!)
-    if sc_1 == 200 and res_canon.get("html_body"):
-        og_verdict, og_preview, og_warn = _ld_eval_fb_og_html(res_canon["html_body"])
+    # Probe 1: Positive Evidence Priority on `facebookexternalhit/1.1` HTML (0 extra calls!)
+    body_1 = res_canon.get("html_body") or ""
+    if sc_1 == 200 and body_1:
+        og_verdict, og_preview, og_warn = _ld_eval_fb_og_html(body_1)
         if og_verdict == "PUBLIC":
             result["probe_status"] = "PUBLIC"
             result["probe_source"] = "fb_og"
@@ -3383,6 +3535,23 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
             result["degraded"] = True
             return result
 
+        # Inline Comet SSR check on Step 1's own HTTP 200 payload (zero extra round-trip!)
+        ssr_inline_v, ssr_inline_prev = _ld_eval_fb_ssr_route({"ok": True, "status_code": 200, "body": body_1})
+        if ssr_inline_v in ("PUBLIC", "PUBLIC_AGE_GATED"):
+            result["probe_status"] = "PUBLIC"
+            result["probe_source"] = "fb_ssr_age_gated" if ssr_inline_v == "PUBLIC_AGE_GATED" else "fb_ssr"
+            result["probe_warning"] = ""
+            result["preview"] = ssr_inline_prev
+            return result
+        if ssr_inline_v == "PRIVATE_OR_LOCKED":
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "fb_ssr"
+            result["probe_warning"] = (
+                "Bài viết/Video Facebook này hiện KHÔNG ở chế độ Công khai (có thể đang để Chỉ mình tôi, Bạn bè hoặc đã bị gỡ). "
+                "Hãy đổi quyền riêng tư sang Quả địa cầu (Công khai) rồi bấm kiểm tra lại!"
+            )
+            return result
+
     if res_canon.get("timeout") or sc_1 in (403, 429) or sc_1 >= 500:
         result["degraded"] = True
 
@@ -3391,30 +3560,35 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
         result["degraded"] = True
         return result
 
-    # Probes 2, 3, 4 (+ optional WhatsApp Probe 1b) in parallel within remaining wall-clock budget
+    # Fallback wave (ONLY when Step 1 had NO Positive OG proof & NO inline SSR verdict):
+    # Clean stateless `Discordbot/2.0` (+ `FACEBOT` on login wall/403/429) + auxiliary plugins + Comet SSR in parallel.
     video_plugin_url = f"https://www.facebook.com/plugins/video.php?href={urllib.parse.quote(clean_url, safe='')}&show_text=true&width=500"
     post_plugin_url = f"https://www.facebook.com/plugins/post.php?href={urllib.parse.quote(clean_url, safe='')}&width=500"
 
-    tasks = {}
+    tasks = {
+        "discord_og": lambda: _ld_safe_fetch(
+            clean_url, max_hops=2, max_bytes=65536, headers=_LD_FB_DISCORDBOT_HEADERS, deadline=deadline
+        ),
+        "ssr": lambda: _ld_safe_fetch(
+            clean_url,
+            max_hops=2,
+            max_bytes=360000,
+            headers=_LD_FB_SSR_HEADERS,
+            deadline=deadline,
+            stop_after_marker=b'"initialRouteInfo"',
+            stop_extra_bytes=1800,
+        ),
+    }
+    if res_canon.get("hit_login_wall") or sc_1 in (0, 403, 429):
+        tasks["facebot_og"] = lambda: _ld_safe_fetch(
+            clean_url, max_hops=2, max_bytes=65536, headers=_LD_FB_FACEBOT_HEADERS, deadline=deadline
+        )
     if resolved_kind != "profile":
         tasks["video_plugin"] = lambda: _ld_safe_fetch(
             video_plugin_url, max_hops=2, max_bytes=98304, headers=_LD_FB_PLUGIN_HEADERS, deadline=deadline
         )
         tasks["post_plugin"] = lambda: _ld_safe_fetch(
             post_plugin_url, max_hops=2, max_bytes=98304, headers=_LD_FB_PLUGIN_HEADERS, deadline=deadline
-        )
-    tasks["ssr"] = lambda: _ld_safe_fetch(
-        clean_url,
-        max_hops=2,
-        max_bytes=360000,
-        headers=_LD_FB_SSR_HEADERS,
-        deadline=deadline,
-        stop_after_marker=b'"initialRouteInfo"',
-        stop_extra_bytes=1500,
-    )
-    if res_canon.get("hit_login_wall") or sc_1 in (0, 403, 429):
-        tasks["whatsapp_og"] = lambda: _ld_safe_fetch(
-            clean_url, max_hops=2, max_bytes=65536, headers=_LD_FB_WHATSAPP_HEADERS, deadline=deadline
         )
 
     probe_outputs = {}
@@ -3426,24 +3600,28 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
             except Exception:
                 probe_outputs[name] = {"ok": False, "timeout": True}
 
-    # Check SSRF across all probe responses first
+    # 1. Check SSRF across all probe responses first
     for name, out in probe_outputs.items():
         if isinstance(out, dict) and out.get("ssrf_blocked"):
             return {"ssrf_blocked": True, "error": out.get("error") or "URL chuyển hướng Facebook không hợp lệ."}
 
-    # Evaluate WhatsApp fallback OG
-    wa_res = probe_outputs.get("whatsapp_og")
-    if isinstance(wa_res, dict) and wa_res.get("ok") and int(wa_res.get("status_code") or 0) == 200:
-        wa_v, wa_prev, _ = _ld_eval_fb_og_html(wa_res.get("body") or "")
-        if wa_v == "PUBLIC":
-            result["probe_status"] = "PUBLIC"
-            result["probe_source"] = "fb_og_whatsapp"
-            result["probe_warning"] = ""
-            result["preview"] = wa_prev
-            result["degraded"] = False
-            return result
+    # 2. Positive Evidence Priority: `Discordbot/2.0` & `FACEBOT` OG proofs NEVER vetoed by plugins!
+    fallback_og_private = None
+    for og_key, src_label in (("discord_og", "fb_og_discord"), ("facebot_og", "fb_og_facebot")):
+        og_res = probe_outputs.get(og_key)
+        if isinstance(og_res, dict) and og_res.get("ok") and int(og_res.get("status_code") or 0) == 200:
+            fb_v, fb_prev, fb_warn = _ld_eval_fb_og_html(og_res.get("body") or "")
+            if fb_v == "PUBLIC":
+                result["probe_status"] = "PUBLIC"
+                result["probe_source"] = src_label
+                result["probe_warning"] = ""
+                result["preview"] = fb_prev
+                result["degraded"] = False
+                return result
+            if fb_v == "PRIVATE_OR_LOCKED" and fallback_og_private is None:
+                fallback_og_private = (src_label, fb_warn)
 
-    # Evaluate Plugins (OR gate for PUBLIC)
+    # 3. Auxiliary Plugins (OR gate for PUBLIC)
     vid_v, vid_prev = _ld_eval_fb_plugin_resp(probe_outputs.get("video_plugin")) if "video_plugin" in probe_outputs else ("INCONCLUSIVE", {})
     post_v, post_prev = _ld_eval_fb_plugin_resp(probe_outputs.get("post_plugin")) if "post_plugin" in probe_outputs else ("INCONCLUSIVE", {})
 
@@ -3462,7 +3640,7 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
         result["degraded"] = False
         return result
 
-    # Evaluate Authoritative Comet SSR `initialRouteInfo`
+    # 4. Authoritative Comet SSR `initialRouteInfo`
     ssr_v, ssr_prev = _ld_eval_fb_ssr_route(probe_outputs.get("ssr"))
     if ssr_v in ("PUBLIC", "PUBLIC_AGE_GATED"):
         result["probe_status"] = "PUBLIC"
@@ -3472,7 +3650,7 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
         result["degraded"] = False
         return result
 
-    # Conclusive PRIVATE_OR_LOCKED gates:
+    # 5. Conclusive PRIVATE_OR_LOCKED gates:
     # (a) SSR explicitly confirmed CometErrorRoot privacy:true or deleted video is_age_gated:false
     if ssr_v == "PRIVATE_OR_LOCKED":
         result["probe_status"] = "PRIVATE_OR_LOCKED"
@@ -3483,7 +3661,14 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
         )
         return result
 
-    # (b) BOTH video.php AND post.php explicitly refused (and SSR did not prove public/age-gated)
+    # (b) Fallback OG crawler explicitly saw unavailable/privacy warning
+    if fallback_og_private is not None:
+        result["probe_status"] = "PRIVATE_OR_LOCKED"
+        result["probe_source"] = fallback_og_private[0]
+        result["probe_warning"] = fallback_og_private[1]
+        return result
+
+    # (c) BOTH video.php AND post.php explicitly refused (and no OG/SSR proved public)
     if resolved_kind != "profile" and vid_v == "REFUSED" and post_v == "REFUSED":
         result["probe_status"] = "PRIVATE_OR_LOCKED"
         result["probe_source"] = "fb_plugin"
@@ -3494,7 +3679,7 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
         )
         return result
 
-    # Otherwise: AWS IP login wall / opaque shell / WAF / timeout -> honest UNVERIFIED (never falsely locked or fake public!)
+    # 6. Otherwise: AWS IP login wall / opaque shell / WAF / 429 / 403 / timeout -> honest UNVERIFIED
     if res_canon.get("hit_login_wall") or vid_v == "LOGIN_WALL" or post_v == "LOGIN_WALL":
         result["probe_source"] = "fb_login_wall"
         result["degraded"] = True
@@ -3870,7 +4055,7 @@ def _ld_probe_live(url: str, platform: str, link_kind: str, force_refresh: bool 
     - `force_refresh=True` bypasses cache completely and probes live.
     - Hard wall-clock budget <= 4.2s. Never raises exceptions or fakes PUBLIC.
     """
-    cache_key = f"{platform}:{_ld_clean_social_url(url, platform)}"
+    cache_key = f"{_LINK_DOCTOR_CACHE_VERSION}:{platform}:{_ld_clean_social_url(url, platform)}"
     now_mono = time.monotonic()
 
     if not force_refresh:
@@ -3935,7 +4120,7 @@ def smm_link_doctor():
     service_id = safe_str(data.get("service_id"), max_len=64)
     force_refresh = bool(data.get("force_refresh"))
 
-    empty_preview = {"title": "", "author": "", "thumbnail": ""}
+    empty_preview = {"title": "", "description": "", "author": "", "thumbnail": ""}
     if not raw_url:
         return jsonify({
             "ok": False,

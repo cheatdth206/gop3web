@@ -2165,66 +2165,156 @@ def download_dns_config():
 # ========================================================
 @orders_bp.route("/api/smm/extract-id", methods=["GET", "POST"])
 def smm_extract_id():
-    """Tự động chuyển đổi Link Facebook/TikTok sang UID/Object ID."""
-    if request.method == "POST":
-        data = safe_json_dict(request)
-        raw_url = safe_str(data.get("url") or data.get("link"), max_len=500)
-        platform = safe_str(data.get("platform"), max_len=64) or None
-    else:
-        raw_url = safe_str(request.args.get("url") or request.args.get("link"), max_len=500)
-        platform = safe_str(request.args.get("platform"), max_len=64) or None
+    """
+    Universal 9-Service ID / Handle Extractor (Delegated to `services.link_doctor.extract_object_id`):
+    - Strips noisy mobile copy-paste text & resolves shortlinks hop-by-hop (SSRF-safe, cookie-less).
+    - Supports ALL 9 services: TikTok, YouTube, Facebook, Instagram, Threads, Twitter/X, Telegram, Shopee, Locket.
+    - Returns HTTP 400 with clean JSON on empty/invalid/SSRF URLs; never leaks raw tracebacks or 500 HTML.
+    """
+    try:
+        if request.method == "POST":
+            data = safe_json_dict(request)
+            raw_url = safe_str(data.get("url") or data.get("link"), max_len=1000)
+            platform = safe_str(data.get("platform") or data.get("default_platform"), max_len=64) or None
+            is_follow_service = bool(data.get("is_follow_service"))
+        else:
+            raw_url = safe_str(request.args.get("url") or request.args.get("link"), max_len=1000)
+            platform = safe_str(request.args.get("platform") or request.args.get("default_platform"), max_len=64) or None
+            is_follow_service = str(request.args.get("is_follow_service") or "").strip().lower() in ("1", "true", "yes")
 
-    if not raw_url:
-        return jsonify({"success": False, "msg": "Vui lòng cung cấp link cần bóc tách."}), 400
+        if not raw_url:
+            err_msg = "Vui lòng cung cấp link hoặc @username cần bóc tách."
+            res = jsonify({
+                "ok": False,
+                "success": False,
+                "status": "INVALID",
+                "public_status": "UNVERIFIED",
+                "is_public": False,
+                "raw_input": "",
+                "clean_url": "",
+                "canonical_url": "",
+                "resolved_url": "",
+                "detected_platform": "unknown",
+                "platform": "unknown",
+                "link_kind": "unknown",
+                "type": "unknown",
+                "object_id": None,
+                "extracted_id": None,
+                "id": None,
+                "msg": err_msg,
+                "message": err_msg,
+                "warnings": [err_msg],
+            })
+            res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            return res, 400
 
-    extracted = extract_social_uid(raw_url, platform=platform)
-    return jsonify({
-        "success": True,
-        "object_id": extracted.get("object_id"),
-        "platform": extracted.get("platform"),
-        "type": extracted.get("type"),
-        "raw": extracted.get("raw")
-    })
+        raw_payload = link_doctor.extract_object_id(
+            raw_url,
+            default_platform=platform,
+            is_follow_service=is_follow_service,
+            http_get=_resolve_test_http_get(),
+            dns_resolver=_resolve_test_dns_resolver(),
+        )
+        out = dict(raw_payload) if isinstance(raw_payload, dict) else {}
+        out.setdefault("raw", raw_url)
+        status_upper = str(out.get("status") or "").upper()
+        if status_upper == "INVALID" or not out.get("ok"):
+            out["ok"] = False
+            out["success"] = False
+            err_msg = out.get("message") or out.get("msg") or "Đường dẫn không hợp lệ hoặc không được hỗ trợ."
+            out["message"] = err_msg
+            out["msg"] = err_msg
+            res = jsonify(out)
+            res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            return res, 400
+
+        out.setdefault("msg", out.get("message") or "")
+        res = jsonify(out)
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res, 200
+    except Exception:
+        err_msg = "Không thể trích xuất ID từ đường dẫn này lúc này. Vui lòng kiểm tra lại định dạng link."
+        res = jsonify({
+            "ok": False,
+            "success": False,
+            "status": "INVALID",
+            "public_status": "UNVERIFIED",
+            "is_public": False,
+            "detected_platform": "unknown",
+            "platform": "unknown",
+            "link_kind": "unknown",
+            "type": "unknown",
+            "object_id": None,
+            "extracted_id": None,
+            "id": None,
+            "msg": err_msg,
+            "message": err_msg,
+            "warnings": [err_msg],
+        })
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res, 400
 
 
 @orders_bp.route("/api/smm/check-public", methods=["GET"])
 def smm_check_public():
     """
-    Public Checker (8-Platform Unified Delegation via `services.link_doctor`):
+    Public Checker (9-Service Unified Delegation via `services.link_doctor.check_link_public`):
     - Strictly cookie-less & SSRF-hardened across initial URL and every redirect hop.
-    - Preserves backwards-compatible JSON contract (`success`, `is_public`, `status`, `msg`, `message`, `canonical_url`).
+    - `is_public` is False ONLY when `public_status == "PRIVATE_OR_LOCKED"` or `status == "INVALID"`.
+    - Preserves backwards-compatible JSON contract (`ok`, `success`, `is_public`, `public_status`, `status`, `msg`, `message`, `canonical_url`).
     """
-    url = safe_str(request.args.get("url") or request.args.get("link"), max_len=1000)
-    force_refresh = str(request.args.get("force_refresh") or "").strip().lower() in ("1", "true", "yes")
     try:
-        raw_payload = link_doctor.check_social_url_public(
+        url = safe_str(request.args.get("url") or request.args.get("link"), max_len=1000)
+        expected_platform = safe_str(
+            request.args.get("expected_platform") or request.args.get("selected_platform") or request.args.get("platform"),
+            max_len=64,
+        ) or None
+        force_refresh = str(request.args.get("force_refresh") or "").strip().lower() in ("1", "true", "yes")
+
+        raw_payload = link_doctor.check_link_public(
             url,
+            expected_platform=expected_platform,
             force_refresh=force_refresh,
             http_get=_resolve_test_http_get(),
             dns_resolver=_resolve_test_dns_resolver(),
         )
         out = dict(raw_payload) if isinstance(raw_payload, dict) else {
-            "success": True,
-            "ok": True,
+            "ok": False,
+            "success": False,
             "is_public": True,
             "unverified": True,
+            "public_status": "UNVERIFIED",
             "status": "UNVERIFIED",
             "msg": "Đã ghi nhận link (Bỏ qua kiểm tra kết nối).",
             "message": "Đã ghi nhận link (Bỏ qua kiểm tra kết nối).",
         }
         http_status = int(out.pop("http_status", 200) or 200)
+        st_upper = str(out.get("status") or "UNVERIFIED").upper()
+        pub_upper = str(out.get("public_status") or ("PRIVATE_OR_LOCKED" if st_upper == "PRIVATE_OR_LOCKED" else "UNVERIFIED")).upper()
+        if st_upper == "INVALID" or http_status == 400:
+            out["ok"] = False
+            out["success"] = False
+            out["is_public"] = False
+            http_status = 400
+        else:
+            out["is_public"] = pub_upper != "PRIVATE_OR_LOCKED"
+            out.setdefault("unverified", pub_upper == "UNVERIFIED")
+        out.setdefault("msg", out.get("message") or "")
+        out.setdefault("message", out.get("msg") or "")
         res = jsonify(out)
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res, http_status
     except Exception:
+        fallback_msg = "Đã ghi nhận link (Bỏ qua kiểm tra kết nối)."
         fallback = {
-            "success": True,
-            "ok": True,
+            "ok": False,
+            "success": False,
             "is_public": True,
             "unverified": True,
+            "public_status": "UNVERIFIED",
             "status": "UNVERIFIED",
-            "msg": "Đã ghi nhận link (Bỏ qua kiểm tra kết nối).",
-            "message": "Đã ghi nhận link (Bỏ qua kiểm tra kết nối).",
+            "msg": fallback_msg,
+            "message": fallback_msg,
         }
         res = jsonify(fallback)
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -2241,6 +2331,10 @@ _LINK_DOCTOR_ALLOWED_ROOTS = link_doctor._LINK_DOCTOR_ALLOWED_ROOTS
 _LINK_DOCTOR_PLATFORM_ALIASES = link_doctor._LINK_DOCTOR_PLATFORM_ALIASES
 _LINK_DOCTOR_PLATFORM_LABELS = link_doctor._LINK_DOCTOR_PLATFORM_LABELS
 clear_link_doctor_cache = link_doctor.clear_link_doctor_cache
+extract_clean_url = link_doctor.extract_clean_url
+analyze_link = link_doctor.analyze_link
+extract_object_id = link_doctor.extract_object_id
+check_link_public = link_doctor.check_link_public
 resolve_facebook_canonical_url = link_doctor.resolve_facebook_canonical_url
 extract_social_object_id = link_doctor.extract_social_object_id
 is_allowed_social_url = link_doctor.is_allowed_social_url
@@ -2278,34 +2372,49 @@ def _resolve_test_dns_resolver():
 @orders_bp.route("/api/smm/link-doctor", methods=["POST"])
 def smm_link_doctor():
     """
-    8-Platform Pre-Flight Link Doctor (Delegated to `services.link_doctor.diagnose_social_link`):
-    - Supports YouTube, TikTok, Facebook, Threads (.net & .com), Instagram, Twitter/X, Telegram, Shopee.
-    - Cookie-less, SSRF-hardened, <= 4.5s wall-clock budget, 3-tier transparent verdict + MISMATCH/INVALID.
-    - Unified JSON schema with zero raw exceptions or tracebacks leaked to clients.
+    9-Service Pre-Flight Link Doctor (Delegated to `services.link_doctor.analyze_link`):
+    - Supports TikTok, YouTube, Facebook, Instagram, Threads (.net & .com), Twitter/X, Telegram, Shopee, Locket.
+    - Auto-cleans noisy copy-paste strings & `@username`, cookie-less, SSRF-hardened, <= 4.5s wall-clock budget.
+    - Unified JSON schema with HTTP 400 ONLY on status == "INVALID" / empty input and zero raw tracebacks.
     """
-    data = safe_json_dict(request)
-    raw_url = safe_str(data.get("url") or data.get("link"), max_len=1000)
-    selected_platform = safe_str(data.get("selected_platform") or data.get("platform"), max_len=64)
-    selected_category = safe_str(
-        data.get("selected_category") or data.get("category") or data.get("action"),
-        max_len=160,
-    )
-    service_type_hint = safe_str(data.get("service_type_hint"), max_len=160)
-    service_name = safe_str(data.get("service_name"), max_len=240)
-    service_id = safe_str(data.get("service_id"), max_len=64)
-    force_refresh = bool(data.get("force_refresh"))
-
     try:
-        raw_payload = link_doctor.diagnose_social_link(
+        data = safe_json_dict(request)
+        raw_url = safe_str(data.get("url") or data.get("link"), max_len=1000)
+        expected_platform = safe_str(
+            data.get("expected_platform") or data.get("selected_platform") or data.get("platform"),
+            max_len=64,
+        ) or None
+        selected_category = safe_str(
+            data.get("selected_category") or data.get("service_type") or data.get("category") or data.get("action"),
+            max_len=160,
+        )
+        service_type_hint = safe_str(data.get("service_type_hint"), max_len=160)
+        service_name = safe_str(data.get("service_name"), max_len=240)
+        service_id = safe_str(data.get("service_id"), max_len=64)
+        force_refresh = bool(data.get("force_refresh"))
+        is_follow_service = bool(data.get("is_follow_service"))
+
+        raw_cp = data.get("check_public")
+        if raw_cp is None:
+            check_public = True
+        elif isinstance(raw_cp, str):
+            check_public = raw_cp.strip().lower() not in ("0", "false", "no")
+        else:
+            check_public = bool(raw_cp)
+
+        raw_payload = link_doctor.analyze_link(
             raw_url,
-            selected_platform=selected_platform,
-            selected_category=selected_category,
+            expected_platform=expected_platform,
+            service_type=selected_category or None,
+            check_public=check_public,
             force_refresh=force_refresh,
-            service_name=service_name,
             http_get=_resolve_test_http_get(),
             dns_resolver=_resolve_test_dns_resolver(),
+            selected_category=selected_category,
             service_type_hint=service_type_hint,
+            service_name=service_name,
             service_id=service_id,
+            is_follow_service=is_follow_service,
         )
         out = dict(raw_payload) if isinstance(raw_payload, dict) else {}
     except Exception:
@@ -2314,17 +2423,28 @@ def smm_link_doctor():
             "vui lòng tự kiểm tra link đang bật Công khai trước khi đặt đơn!"
         )
         out = {
-            "ok": True,
-            "success": True,
-            "status": "UNVERIFIED",
-            "detected_platform": None,
-            "suggested_platform": None,
-            "link_kind": "unknown",
+            "ok": False,
+            "success": False,
+            "raw_input": "",
+            "clean_url": "",
             "canonical_url": "",
             "resolved_url": "",
-            "extracted_id": "",
-            "preview": {"title": "", "author": "", "description": "", "thumbnail": ""},
+            "detected_platform": "unknown",
+            "platform": "unknown",
+            "suggested_platform": None,
+            "link_kind": "unknown",
+            "type": "unknown",
+            "object_id": None,
+            "extracted_id": None,
+            "id": None,
+            "public_status": "UNVERIFIED",
+            "status": "UNVERIFIED",
+            "is_public": True,
+            "platform_mismatch": False,
+            "service_kind_mismatch": False,
+            "preview": {"title": None, "author": None, "description": None, "thumbnail": None},
             "message": fallback_msg,
+            "msg": fallback_msg,
             "warnings": [fallback_msg],
             "cached": False,
             "degraded": True,
@@ -2333,8 +2453,9 @@ def smm_link_doctor():
 
     status_upper = str(out.get("status") or "UNVERIFIED").upper()
     if status_upper == "INVALID":
-        out.setdefault("ok", False)
-        out.setdefault("success", False)
+        out["ok"] = False
+        out["success"] = False
+        out["is_public"] = False
         out.setdefault("msg", out.get("message") or "Đường dẫn không hợp lệ hoặc không được hỗ trợ.")
         res = jsonify(out)
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"

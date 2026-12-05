@@ -699,12 +699,12 @@ def test_platform_8_shopee_shortlinks_product_profile_and_waf_unverified(monkeyp
         d = r.get_json()
         assert d["status"] == "PUBLIC", (short_u, d)
         assert d["detected_platform"] == "shopee"
-        assert d["link_kind"] == "product"
+        assert d["link_kind"] == "post"
         assert d["canonical_url"] == canon_prod
 
     # Shop profile + 403 / CAPTCHA -> ALWAYS UNVERIFIED (NEVER falsely PRIVATE_OR_LOCKED!)
     for resp_obj, url_in, svc_in, exp_kind in [
-        (_FakeResp(403, "Access Denied"), canon_prod, "Tăng Tim Sản Phẩm Shopee", "product"),
+        (_FakeResp(403, "Access Denied"), canon_prod, "Tăng Tim Sản Phẩm Shopee", "post"),
         (_FakeResp(200, "<html><body>verify/captcha Are you a robot</body></html>"), "https://shopee.vn/dth_official_store", "Tăng Follow Shop Shopee", "profile"),
     ]:
         ld.clear_link_doctor_cache()

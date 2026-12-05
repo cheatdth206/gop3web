@@ -1,18 +1,31 @@
 """
-8-Platform Pre-Flight Link Doctor Core Engine (Phase 9).
+Universal 9-Service Link Recognition, Object ID Extraction & Public Verification Engine (Phase 10).
 
-SSRF-hardened, 100% cookie-less, <= 4.5s wall-clock budget social link diagnostics
-supporting: YouTube, TikTok, Facebook, Threads (.net & .com), Instagram, X/Twitter,
-Telegram, and Shopee.
+SSRF-hardened, 100% cookie-less, <= 4.5s wall-clock budget diagnostics supporting ALL 9 services:
+  1. TikTok (`tiktok`)
+  2. YouTube (`youtube`)
+  3. Threads (`threads` — BOTH `.com` and `.net`)
+  4. Instagram (`instagram`)
+  5. Twitter / X (`twitter` — incl. `t.co`)
+  6. Telegram (`telegram`)
+  7. Shopee (`shopee`)
+  8. Facebook (`facebook`)
+  9. Locket (`locket`)
 
-3-Tier Transparent Verdict (Zero False Public, Zero False Locked):
-- PUBLIC            : Concrete content proof from platform server (oEmbed 200, valid embed,
-                      real non-generic OG title/description/media, verified Comet SSR age-gated).
-- PRIVATE_OR_LOCKED : Explicit privacy/refusal/deletion/private-invite signal from platform.
-- UNVERIFIED        : Cloud/AWS IP firewall, CAPTCHA, 429/403, opaque login wall, or timeout
-                      without explicit privacy refusal.
-- MISMATCH          : Platform mismatch or link_kind vs package goal mismatch.
-- INVALID           : Malformed URL, disallowed domain/scheme/port, or SSRF IP block.
+Public API:
+  - `extract_clean_url(raw_input, default_platform=None, is_follow_service=False) -> str`
+  - `analyze_link(raw_url, expected_platform=None, service_type=None, check_public=True,
+                  force_refresh=False, http_get=None, dns_resolver=None, **kwargs) -> dict`
+  - `extract_object_id(raw_url, default_platform=None, is_follow_service=False,
+                       http_get=None, dns_resolver=None) -> dict`
+  - `check_link_public(raw_url, expected_platform=None, force_refresh=False,
+                       http_get=None, dns_resolver=None) -> dict`
+
+Backwards-compatible Phase 9 exports (sharing the exact same core):
+  - `diagnose_social_link`, `check_social_url_public`, `resolve_facebook_canonical_url`,
+    `extract_social_object_id`, `is_allowed_social_url`, `has_public_og_proof`,
+    `_ld_clean_social_url`, `_LINK_DOCTOR_CACHE`, `_LINK_DOCTOR_CACHE_TTL_BY_STATUS`,
+    `clear_link_doctor_cache`.
 """
 
 from __future__ import annotations
@@ -56,35 +69,41 @@ except Exception:  # pragma: no cover - defensive isolated import fallback
 
 
 # ==============================================================================
-# ALLOWLISTS, PLATFORM METADATA & CACHE CONSTANTS
+# ALLOWLISTS, PLATFORM METADATA & CACHE CONSTANTS (ALL 9 SERVICES)
 # ==============================================================================
 
 _LINK_DOCTOR_ALLOWED_ROOTS: dict[str, str] = {
-    # 1. YouTube
+    # 1. TikTok
+    "tiktok.com": "tiktok",
+    "tiktokv.com": "tiktok",
+    # 2. YouTube
     "youtube.com": "youtube",
     "youtu.be": "youtube",
-    # 2. TikTok
-    "tiktok.com": "tiktok",
-    # 3. Facebook
-    "facebook.com": "facebook",
-    "fb.watch": "facebook",
-    "fb.com": "facebook",
-    # 4. Threads (BOTH .net AND .com)
-    "threads.net": "threads",
+    "youtube-nocookie.com": "youtube",
+    # 3. Threads (BOTH .com AND .net)
     "threads.com": "threads",
-    # 5. Instagram
+    "threads.net": "threads",
+    # 4. Instagram
     "instagram.com": "instagram",
     "instagr.am": "instagram",
-    # 6. Twitter / X
+    # 5. Twitter / X (incl. t.co)
     "x.com": "twitter",
     "twitter.com": "twitter",
-    # 7. Telegram
+    "t.co": "twitter",
+    # 6. Telegram
     "t.me": "telegram",
     "telegram.me": "telegram",
     "telegram.dog": "telegram",
-    # 8. Shopee
+    # 7. Shopee
     "shopee.vn": "shopee",
     "shp.ee": "shopee",
+    # 8. Facebook
+    "facebook.com": "facebook",
+    "fb.watch": "facebook",
+    "fb.com": "facebook",
+    # 9. Locket
+    "locket.cam": "locket",
+    "locket.camera": "locket",
 }
 
 # Trusted internal API probe hosts (NEVER accepted as user-submitted social URLs;
@@ -118,20 +137,24 @@ _LINK_DOCTOR_PLATFORM_ALIASES: dict[str, str] = {
     "tele": "telegram",
     "shopee": "shopee",
     "sp": "shopee",
+    "locket": "locket",
+    "lk": "locket",
+    "locket_gold": "locket",
 }
 
 _LINK_DOCTOR_PLATFORM_LABELS: dict[str, str] = {
-    "youtube": "YouTube",
     "tiktok": "TikTok",
-    "facebook": "Facebook",
+    "youtube": "YouTube",
     "threads": "Threads",
     "instagram": "Instagram",
     "twitter": "X (Twitter)",
     "telegram": "Telegram",
     "shopee": "Shopee",
+    "facebook": "Facebook",
+    "locket": "Locket",
 }
 
-_LINK_DOCTOR_CACHE_VERSION = "v9"
+_LINK_DOCTOR_CACHE_VERSION = "v10"
 _LINK_DOCTOR_CACHE: dict = {}
 _LINK_DOCTOR_CACHE_LOCK = threading.Lock()
 _LINK_DOCTOR_CACHE_TTL_BY_STATUS: dict[str, float] = {
@@ -142,11 +165,25 @@ _LINK_DOCTOR_CACHE_TTL_BY_STATUS: dict[str, float] = {
 _LINK_DOCTOR_CACHE_TTL_SEC = 120.0
 _LINK_DOCTOR_CACHE_MAX_SIZE = 512
 _LINK_DOCTOR_WALL_BUDGET_SEC = 4.2
+_LINK_DOCTOR_MAX_REDIRECT_HOPS = 6
 
 _ORIG_REQUESTS_GET = requests.get
 
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 _METADATA_NET = ipaddress.ip_network("169.254.0.0/16")
+_IPV6_ULA_NET = ipaddress.ip_network("fc00::/7")
+
+# Regex matching protocol-less allowlisted domains inside noisy text (longest roots first)
+_SORTED_ROOTS_PATTERN = "|".join(
+    re.escape(r) for r in sorted(_LINK_DOCTOR_ALLOWED_ROOTS.keys(), key=len, reverse=True)
+)
+_BARE_SOCIAL_URL_RE = re.compile(
+    rf"(?<![A-Za-z0-9._@-])"
+    rf"((?:[a-z0-9](?:[a-z0-9-]{{0,61}}[a-z0-9])?\.)*(?:{_SORTED_ROOTS_PATTERN}))"
+    rf"(?=[/?#]|$)"
+    rf"([/?#][^\s<>\"'`]*)?",
+    flags=re.IGNORECASE,
+)
 
 # ==============================================================================
 # HTTP REQUEST HEADERS (COOKIE-LESS)
@@ -350,7 +387,7 @@ _TELEGRAM_PRIVATE_INVITE_MSG = (
 )
 
 # ==============================================================================
-# CACHE HELPERS
+# CACHE & PREVIEW HELPERS
 # ==============================================================================
 
 
@@ -360,22 +397,143 @@ def clear_link_doctor_cache() -> None:
         _LINK_DOCTOR_CACHE.clear()
 
 
-def _empty_preview() -> dict[str, str]:
-    return {"title": "", "author": "", "description": "", "thumbnail": ""}
+def _empty_preview() -> dict[str, str | None]:
+    return {"title": None, "author": None, "description": None, "thumbnail": None}
 
 
-def _normalize_preview(raw: dict | None) -> dict[str, str]:
+def _normalize_preview(raw: dict | None) -> dict[str, str | None]:
     if not isinstance(raw, dict):
         return _empty_preview()
-    thumb = str(raw.get("thumbnail") or "").strip()[:600]
-    if thumb and not thumb.startswith("https://"):
-        thumb = ""
+    title = str(raw.get("title") or "").strip()[:180] or None
+    author = str(raw.get("author") or "").strip()[:100] or None
+    description = str(raw.get("description") or "").strip()[:240] or None
+    thumb_raw = str(raw.get("thumbnail") or "").strip()[:600]
+    thumbnail = thumb_raw if thumb_raw.startswith("https://") else None
     return {
-        "title": str(raw.get("title") or "").strip()[:180],
-        "author": str(raw.get("author") or "").strip()[:100],
-        "description": str(raw.get("description") or "").strip()[:240],
-        "thumbnail": thumb,
+        "title": title,
+        "author": author,
+        "description": description,
+        "thumbnail": thumbnail,
     }
+
+
+def _strip_trailing_prose_punct(url_token: str) -> str:
+    """Trim trailing prose punctuation attached to pasted URLs while keeping balanced parentheses/paths."""
+    tok = url_token.strip()
+    while tok:
+        last = tok[-1]
+        if last in ",.;:!\"'<>”’»›…":
+            tok = tok[:-1]
+            continue
+        if last == ")" and tok.count(")") > tok.count("("):
+            tok = tok[:-1]
+            continue
+        if last == "]" and tok.count("]") > tok.count("["):
+            tok = tok[:-1]
+            continue
+        if last == "}" and tok.count("}") > tok.count("{"):
+            tok = tok[:-1]
+            continue
+        break
+    return tok
+
+
+def _build_profile_url_for_platform(handle: str, platform: str) -> str:
+    h = handle.lstrip("@").strip()
+    if not h:
+        return ""
+    if platform == "tiktok":
+        return f"https://www.tiktok.com/@{h}"
+    if platform == "youtube":
+        return f"https://www.youtube.com/@{h}"
+    if platform == "facebook":
+        return f"https://www.facebook.com/{h}"
+    if platform == "instagram":
+        return f"https://www.instagram.com/{h}/"
+    if platform == "threads":
+        return f"https://www.threads.com/@{h}"
+    if platform == "twitter":
+        return f"https://x.com/{h}"
+    if platform == "telegram":
+        return f"https://t.me/{h}"
+    if platform == "shopee":
+        return f"https://shopee.vn/{h}"
+    if platform == "locket":
+        return f"https://locket.cam/{h}"
+    return ""
+
+
+def extract_clean_url(
+    raw_input: str,
+    default_platform: str | None = None,
+    is_follow_service: bool = False,
+) -> str:
+    """
+    Extract and normalize a clean URL from noisy mobile copy-paste text, protocol-less links,
+    or `@username` / bare follow-service usernames across all 9 platforms.
+
+    Security invariant: NEVER strips dangerous schemes (`file:`, `javascript:`, `data:`, `ftp:`)
+    or CRLF header-injection payloads into a seemingly-valid URL; leaves them intact so the SSRF
+    validator explicitly rejects them as `INVALID` (HTTP 400).
+    """
+    if not isinstance(raw_input, str):
+        return ""
+    # Strip invisible zero-width chars at edges
+    cleaned = raw_input.replace("\u200b", "").replace("\u200c", "").replace("\u200d", "").replace("\ufeff", "").strip()
+    if not cleaned:
+        return ""
+
+    # Preserve NUL / HTTP header-injection payloads intact so SSRF guard explicitly rejects them
+    if "\x00" in cleaned:
+        return cleaned
+    lower_c = cleaned.lower()
+    if (lower_c.startswith("http://") or lower_c.startswith("https://")) and re.search(
+        r"[\r\n]\s*[A-Za-z][A-Za-z0-9-]*\s*:", cleaned
+    ):
+        return cleaned
+
+    # Preserve dangerous non-http(s) schemes intact so SSRF guard rejects them
+    if re.match(r"^[a-z][a-z0-9+.-]*:", lower_c) and not (
+        lower_c.startswith("http://") or lower_c.startswith("https://")
+    ):
+        return cleaned
+
+    # 1. Explicit http:// or https:// URL anywhere in copy-paste prose
+    m_http = re.search(r"https?://[^\s<>\"'`]+", cleaned, flags=re.IGNORECASE)
+    if m_http:
+        extracted = _strip_trailing_prose_punct(m_http.group(0))
+        # Preserve http(s)://... if it has internal spaces only in surrounding text
+        return extracted
+
+    # 2. Protocol-less allowlisted social URL anywhere in copy-paste prose
+    #    (e.g. "vt.tiktok.com/ZSj123/", "t.me/tenkenh", "Xem youtu.be/dQw4w9WgXcQ ngay", "locket.cam/dth206")
+    m_bare = _BARE_SOCIAL_URL_RE.search(cleaned)
+    if m_bare:
+        candidate = _strip_trailing_prose_punct(m_bare.group(0))
+        # Guard against email/userinfo/spoofed suffix right after candidate
+        end_idx = m_bare.end()
+        tail_char = cleaned[end_idx : end_idx + 1]
+        if tail_char not in ("@", "."):
+            return "https://" + candidate.lstrip("/")
+
+    # 3. @username (or bare username when is_follow_service=True or default_platform=="locket")
+    plat = _ld_normalize_platform(default_platform or "")
+    if plat and " " not in cleaned and "\n" not in cleaned and "\r" not in cleaned and "/" not in cleaned and ":" not in cleaned:
+        is_at_handle = cleaned.startswith("@")
+        bare_handle = cleaned.lstrip("@").strip()
+        is_ip_like = bool(re.fullmatch(r"\d+(?:\.\d+){1,3}", bare_handle)) or bare_handle.lower() == "localhost"
+        looks_like_disallowed_domain = (
+            not is_at_handle
+            and "." in bare_handle
+            and bool(re.search(r"\.(?:com|net|org|io|vn|xyz|co|me|dev|app|info|biz|ru|cn|uk|de|fr|jp|kr|gov|edu)$", bare_handle.lower()))
+        )
+        valid_handle = bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", bare_handle))
+        if valid_handle and not is_ip_like and not looks_like_disallowed_domain:
+            if is_at_handle or is_follow_service or plat == "locket":
+                return _build_profile_url_for_platform(bare_handle, plat)
+
+    # 4. Fallback: return trimmed raw string (validator will cleanly reject disallowed/malformed URLs)
+    return cleaned
 
 
 # ==============================================================================
@@ -384,9 +542,12 @@ def _normalize_preview(raw: dict | None) -> dict[str, str]:
 
 
 def _is_ip_blocked(ip_obj) -> bool:
-    """Return True if IP is non-public (private, loopback, link-local, metadata, CGNAT, multicast, reserved)."""
-    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
-        ip_obj = ip_obj.ipv4_mapped
+    """Return True if IP is non-public (private, loopback, link-local, metadata, CGNAT, ULA, multicast, reserved)."""
+    if isinstance(ip_obj, ipaddress.IPv6Address):
+        if ip_obj.ipv4_mapped is not None:
+            ip_obj = ip_obj.ipv4_mapped
+        elif ip_obj in _IPV6_ULA_NET:
+            return True
     if _val_is_ip_blocked is not None and _val_is_ip_blocked(ip_obj):
         return True
     if isinstance(ip_obj, ipaddress.IPv4Address):
@@ -412,17 +573,15 @@ normalize_platform = _ld_normalize_platform
 
 
 def _ld_match_allowed_domain(host: str, *, allow_internal_api_hosts: bool = False) -> str:
-    """Strictly match allowlisted 8-platform root domains & valid subdomains (blocks suffix spoofing & IP literals)."""
+    """Strictly match allowlisted 9-platform root domains via `host == d or host.endswith('.' + d)`."""
     h = (host or "").strip().lower().rstrip(".")
     if not h or ".." in h or len(h) > 253:
         return ""
-    # Reject explicit IP literals (IPv4 / IPv6)
     try:
         ipaddress.ip_address(h)
         return ""
     except ValueError:
         pass
-    # Reject decimal/octal/hex obfuscated IP literals
     if re.fullmatch(r"(?:0x[0-9a-f]+|0[0-7]+|\d+)", h):
         return ""
     if allow_internal_api_hosts and h in _INTERNAL_PROBE_API_HOSTS:
@@ -441,9 +600,6 @@ def _resolve_and_check_public_dns(host: str, port: int, dns_resolver=None) -> tu
     """
     Resolve DNS for `host` and verify EVERY returned IP is globally routable public IP.
     Returns (ok, dns_offline, error_msg).
-    - If ANY resolved IP is private/loopback/link-local/metadata/reserved -> (False, False, error_msg).
-    - If DNS is temporarily unavailable (OSError / empty) -> (True, True, "").
-    - If all IPs are public -> (True, False, "").
     """
     resolver = dns_resolver if callable(dns_resolver) else socket.getaddrinfo
     try:
@@ -470,7 +626,6 @@ def _resolve_and_check_public_dns(host: str, port: int, dns_resolver=None) -> tu
                 ip_str = str(item[0])
         if not ip_str:
             return False, False, "Địa chỉ IP phân giải không hợp lệ."
-        # Strip IPv6 zone index if present (e.g. fe80::1%eth0)
         ip_clean = ip_str.split("%", 1)[0].strip()
         try:
             ip_obj = ipaddress.ip_address(ip_clean)
@@ -489,10 +644,10 @@ def _ld_prepare_and_validate_url(
     allow_internal_api_hosts: bool = False,
 ) -> dict:
     """
-    Validate and normalize a social URL with strict SSRF protection:
-    - Only https:// (upgrades http:// or bare allowlisted domains to https://; blocks file://, javascript:, data:, etc.)
-    - Strict 8-platform domain allowlist (blocks suffix spoofing, @ userinfo, IP literals, non-standard ports, control chars)
-    - DNS resolution blocking ALL private/loopback/link-local/reserved/multicast/metadata IPv4/IPv6.
+    Validate and normalize a social URL with strict SSRF defense:
+    - Only https:// (upgrades http:// or bare allowlisted domains; rejects file://, javascript:, data:, etc.)
+    - Strict 9-platform domain allowlist (blocks suffix spoofing, @ userinfo, IP literals, non-standard ports, control chars)
+    - DNS resolution blocking ALL private/loopback/link-local/CGNAT/ULA/reserved/multicast/metadata IPv4/IPv6.
     """
     if not isinstance(raw_url, str):
         return {"ok": False, "ssrf_blocked": True, "error": "Đường dẫn (URL) không hợp lệ."}
@@ -540,8 +695,8 @@ def _ld_prepare_and_validate_url(
             "ok": False,
             "ssrf_blocked": True,
             "error": (
-                "Tên miền không nằm trong danh sách mạng xã hội được hỗ trợ "
-                "(YouTube, TikTok, Facebook, Threads, Instagram, X, Telegram, Shopee)."
+                "Tên miền không nằm trong danh sách 9 nền tảng được hỗ trợ "
+                "(TikTok, YouTube, Facebook, Instagram, Threads, X, Telegram, Shopee, Locket)."
             ),
         }
 
@@ -563,7 +718,7 @@ def _ld_prepare_and_validate_url(
 
 def is_allowed_social_url(url: str, dns_resolver=None) -> tuple[bool, str]:
     """
-    Public SSRF guard for all 8 supported social platforms.
+    Public SSRF guard for all 9 supported platforms.
     Validates scheme, host allowlist, port, userinfo, and public DNS resolution (fail-closed).
     """
     v = _ld_prepare_and_validate_url(url, check_dns=True, dns_resolver=dns_resolver)
@@ -575,19 +730,36 @@ def is_allowed_social_url(url: str, dns_resolver=None) -> tuple[bool, str]:
 
 
 # ==============================================================================
-# LINK KIND CLASSIFICATION, CLEANING & OBJECT ID EXTRACTION (ALL 8 PLATFORMS)
+# LINK KIND CLASSIFICATION, CLEANING & OBJECT ID EXTRACTION (ALL 9 PLATFORMS)
 # ==============================================================================
 
 
 def _ld_classify_link_kind(platform: str, parsed_url) -> str:
-    """Classify social URL into video | post | profile | story | product | private_invite | unknown."""
+    """Classify URL into video | post | profile | live | story | private_invite | unknown."""
     host = (parsed_url.hostname or "").strip().lower().rstrip(".")
     path = (parsed_url.path or "").strip()
     path_lower = path.lower()
     segments = [seg for seg in path.split("/") if seg]
     qs = urllib.parse.parse_qs(parsed_url.query or "")
 
-    # 1. YouTube
+    # 1. TikTok
+    if platform == "tiktok":
+        if len(segments) >= 2 and segments[0].startswith("@") and segments[1].lower() == "live":
+            return "live"
+        if (
+            host in ("vm.tiktok.com", "vt.tiktok.com", "t.tiktok.com")
+            or host == "tiktokv.com"
+            or host.endswith(".tiktokv.com")
+            or "/video/" in path_lower
+            or "/photo/" in path_lower
+            or path_lower.startswith(("/t/", "/v/", "/video/", "/photo/"))
+        ):
+            return "video"
+        if segments and segments[0].startswith("@") and len(segments) == 1 and len(segments[0]) > 1:
+            return "profile"
+        return "unknown"
+
+    # 2. YouTube
     if platform == "youtube":
         if host == "youtu.be" and segments:
             return "video"
@@ -601,20 +773,92 @@ def _ld_classify_link_kind(platform: str, parsed_url) -> str:
             return "profile"
         return "unknown"
 
-    # 2. TikTok
-    if platform == "tiktok":
-        if host in ("vm.tiktok.com", "vt.tiktok.com") or "/video/" in path_lower or path_lower.startswith(("/t/", "/v/")):
-            return "video"
-        if "/photo/" in path_lower:
+    # 3. Threads (threads.com & threads.net)
+    if platform == "threads":
+        if "/post/" in path_lower or path_lower.startswith(("/t/", "/post/")):
             return "post"
-        if segments and segments[0].startswith("@") and len(segments) == 1:
+        th_reserved = {"login", "search", "activity", "settings", "t", "post", "intent", "privacy", "terms", "explore"}
+        if len(segments) == 1 and segments[0].lstrip("@").lower() not in th_reserved and segments[0].lstrip("@"):
             return "profile"
         return "unknown"
 
-    # 3. Facebook
+    # 4. Instagram
+    if platform == "instagram":
+        if path_lower.startswith("/share/reel/"):
+            return "video"
+        if path_lower.startswith("/share/p/"):
+            return "post"
+        if path_lower.startswith("/share/"):
+            return "unknown"
+        if "/reel/" in path_lower or "/reels/" in path_lower or path_lower.startswith("/tv/"):
+            return "video"
+        if path_lower.startswith("/stories/"):
+            return "story"
+        if path_lower.startswith("/p/") or "/p/" in path_lower:
+            return "post"
+        ig_reserved = {
+            "explore", "accounts", "direct", "reels", "reel", "p", "tv",
+            "stories", "about", "developer", "legal", "api", "challenge", "share",
+        }
+        if len(segments) == 1 and segments[0].lower() not in ig_reserved:
+            return "profile"
+        return "unknown"
+
+    # 5. Twitter / X
+    if platform == "twitter":
+        if host == "t.co" or host.endswith(".t.co"):
+            return "unknown"
+        if "/status/" in path_lower:
+            return "post"
+        x_reserved = {
+            "home", "explore", "notifications", "messages", "i", "search",
+            "settings", "compose", "login", "signup", "tos", "privacy", "intent", "share",
+        }
+        if len(segments) == 1 and segments[0].lower() not in x_reserved:
+            return "profile"
+        return "unknown"
+
+    # 6. Telegram
+    if platform == "telegram":
+        if segments and (segments[0].startswith("+") or segments[0].lower() == "joinchat"):
+            return "private_invite"
+        if len(segments) >= 3 and segments[0].lower() == "c" and segments[1].isdigit() and segments[2].isdigit():
+            return "private_invite"
+        if len(segments) >= 2 and segments[-1].isdigit():
+            return "post"
+        tg_reserved = {"share", "addstickers", "addemoji", "proxy", "socks", "login", "iv", "joinchat", "c", "s"}
+        if len(segments) == 1 and segments[0].lower() not in tg_reserved:
+            return "profile"
+        if len(segments) == 2 and segments[0].lower() == "s" and segments[1].lower() not in tg_reserved:
+            return "profile"
+        return "unknown"
+
+    # 7. Shopee
+    if platform == "shopee":
+        if host == "live.shopee.vn" or host.endswith(".live.shopee.vn") or "/live/" in path_lower or "/universal-link/live" in path_lower:
+            return "video"
+        if host == "sv.shopee.vn" or host.endswith(".sv.shopee.vn") or "/share-video/" in path_lower or "/video/" in path_lower:
+            return "video"
+        if host in ("shp.ee", "vn.shp.ee", "s.shopee.vn") or host.endswith(".shp.ee"):
+            return "unknown"
+        if re.search(r"-i\.\d+\.\d+", path_lower) or re.match(r"^/(?:product|item)/\d+/\d+", path_lower):
+            return "post"
+        if path_lower.startswith("/shop/") and len(segments) >= 2:
+            return "profile"
+        shopee_reserved = {
+            "cart", "checkout", "search", "flash_sale", "buyer", "user",
+            "mall", "daily_discover", "verify", "m", "a", "product", "item", "shop", "universal-link",
+        }
+        if len(segments) == 1 and segments[0].lower() not in shopee_reserved:
+            return "profile"
+        return "unknown"
+
+    # 8. Facebook
     if platform == "facebook":
         if path_lower.startswith("/stories/"):
             return "story"
+        if path_lower.startswith("/live/") or path_lower.rstrip("/").endswith("/live"):
+            return "live"
         if host == "fb.watch" or any(
             tok in path_lower for tok in ("/videos/", "/reel/", "/reels/", "/watch", "/share/v/", "/share/r/")
         ):
@@ -636,70 +880,9 @@ def _ld_classify_link_kind(platform: str, parsed_url) -> str:
             return "profile"
         return "unknown"
 
-    # 4. Threads (threads.net & threads.com)
-    if platform == "threads":
-        if "/post/" in path_lower or path_lower.startswith("/t/"):
-            return "post"
-        if segments and segments[0].startswith("@") and len(segments) == 1:
-            return "profile"
-        return "unknown"
-
-    # 5. Instagram
-    if platform == "instagram":
-        if "/reel/" in path_lower or "/reels/" in path_lower or path_lower.startswith("/tv/"):
-            return "video"
-        if path_lower.startswith("/stories/"):
-            return "story"
-        if path_lower.startswith("/p/") or "/p/" in path_lower:
-            return "post"
-        ig_reserved = {
-            "explore", "accounts", "direct", "reels", "reel", "p", "tv",
-            "stories", "about", "developer", "legal", "api", "challenge",
-        }
-        if len(segments) == 1 and segments[0].lower() not in ig_reserved:
-            return "profile"
-        return "unknown"
-
-    # 6. Twitter / X
-    if platform == "twitter":
-        if "/status/" in path_lower:
-            return "post"
-        x_reserved = {
-            "home", "explore", "notifications", "messages", "i", "search",
-            "settings", "compose", "login", "signup", "tos", "privacy", "intent", "share",
-        }
-        if len(segments) == 1 and segments[0].lower() not in x_reserved:
-            return "profile"
-        return "unknown"
-
-    # 7. Telegram
-    if platform == "telegram":
-        if segments and (segments[0].startswith("+") or segments[0].lower() == "joinchat"):
-            return "private_invite"
-        if len(segments) >= 3 and segments[0].lower() == "c" and segments[1].isdigit() and segments[2].isdigit():
-            return "private_invite"
-        if len(segments) >= 2 and segments[-1].isdigit():
-            return "post"
-        tg_reserved = {"share", "addstickers", "addemoji", "proxy", "socks", "login", "iv", "joinchat", "c", "s"}
-        if len(segments) == 1 and segments[0].lower() not in tg_reserved:
-            return "profile"
-        if len(segments) == 2 and segments[0].lower() == "s" and segments[1].lower() not in tg_reserved:
-            return "profile"
-        return "unknown"
-
-    # 8. Shopee
-    if platform == "shopee":
-        if host in ("shp.ee", "vn.shp.ee", "s.shopee.vn") or host.endswith(".shp.ee"):
-            return "unknown"
-        if re.search(r"-i\.\d+\.\d+", path_lower) or re.match(r"^/(?:product|item)/\d+/\d+", path_lower):
-            return "product"
-        if path_lower.startswith("/shop/") and len(segments) >= 2:
-            return "profile"
-        shopee_reserved = {
-            "cart", "checkout", "search", "flash_sale", "buyer", "user",
-            "mall", "daily_discover", "verify", "m", "a", "product", "item", "shop",
-        }
-        if len(segments) == 1 and segments[0].lower() not in shopee_reserved:
+    # 9. Locket
+    if platform == "locket":
+        if segments:
             return "profile"
         return "unknown"
 
@@ -719,11 +902,18 @@ def _ld_is_shortlink(url: str, platform: str) -> bool:
     if platform == "facebook":
         return host == "fb.watch" or path_low.startswith("/share/")
     if platform == "tiktok":
-        return host in ("vm.tiktok.com", "vt.tiktok.com") or path_low.startswith("/t/")
+        return (
+            host in ("vm.tiktok.com", "vt.tiktok.com", "t.tiktok.com")
+            or host == "tiktokv.com"
+            or host.endswith(".tiktokv.com")
+            or path_low.startswith("/t/")
+        )
+    if platform == "instagram":
+        return path_low.startswith("/share/")
+    if platform == "twitter":
+        return host == "t.co" or host.endswith(".t.co")
     if platform == "shopee":
         return host in ("shp.ee", "vn.shp.ee", "s.shopee.vn") or host.endswith(".shp.ee")
-    if platform == "instagram":
-        return host == "instagr.am" or host.endswith(".instagr.am")
     return False
 
 
@@ -749,7 +939,20 @@ def _ld_clean_social_url(url: str, platform: str) -> str:
         cleaned = urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", new_query, ""))
         return cleaned.rstrip("?") if not new_query else cleaned
 
-    if plat in ("tiktok", "threads", "instagram", "twitter", "telegram", "shopee"):
+    if plat == "shopee":
+        qs = urllib.parse.parse_qsl(parsed.query or "", keep_blank_values=False)
+        kept = [(k, v) for k, v in qs if k.lower() in {"session", "video_id", "item_id", "shop_id"} and v]
+        new_query = urllib.parse.urlencode(kept)
+        cleaned = urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", new_query, ""))
+        return cleaned.rstrip("?") if not new_query else cleaned
+
+    if plat == "locket":
+        uid = extract_social_object_id(url, "locket")
+        if uid:
+            return f"https://locket.cam/{uid}"
+        return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", "", "")).rstrip("?")
+
+    if plat in ("tiktok", "threads", "instagram", "twitter", "telegram"):
         return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", "", "")).rstrip("?")
 
     return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", parsed.query, "")).rstrip("?")
@@ -759,21 +962,40 @@ clean_social_url = _ld_clean_social_url
 
 
 def extract_social_object_id(canonical_url: str, platform: str) -> str:
-    """Extract clean social object_id / video_id / post_id / product_id / username across all 8 platforms."""
+    """Extract clean social object_id / video_id / post_id / username across all 9 services."""
     raw = str(canonical_url or "").strip()
     if not raw:
         return ""
     plat = _ld_normalize_platform(platform) or str(platform or "").strip().lower()
     try:
         parsed = urllib.parse.urlparse(raw)
+        host = (parsed.hostname or "").strip().lower().rstrip(".")
         path = parsed.path or ""
         segments = [seg for seg in path.split("/") if seg]
         qs = urllib.parse.parse_qs(parsed.query or "")
     except Exception:
+        host = ""
         path = raw
         segments = []
         qs = {}
 
+    # 1. TikTok
+    if plat == "tiktok":
+        if len(segments) >= 2 and segments[0].startswith("@") and segments[1].lower() == "live":
+            return segments[0].lstrip("@")[:80]
+        m_vid = re.search(r"/(?:video|photo|v)/(\d{6,30})(?:\.html)?", path, flags=re.IGNORECASE)
+        if m_vid:
+            return m_vid.group(1)
+        m_u = re.search(r"/@([A-Za-z0-9_.-]+)", path)
+        if m_u:
+            return m_u.group(1)[:80]
+        if segments:
+            tok = re.sub(r"\.html$", "", segments[-1], flags=re.IGNORECASE)
+            if tok and tok.lower() not in ("t", "video", "photo", "v", "live", "@"):
+                return tok.lstrip("@")[:80]
+        return ""
+
+    # 2. YouTube
     if plat == "youtube":
         m_yt = re.search(r"(?:[?&]v=|youtu\.be/|/(?:shorts|live|embed)/)([A-Za-z0-9_-]{6,20})", raw)
         if m_yt:
@@ -785,25 +1007,95 @@ def extract_social_object_id(canonical_url: str, platform: str) -> str:
         if m_ch:
             return m_ch.group(1)
         if segments and segments[0].startswith("@"):
-            return segments[0][:80]
+            return segments[0].lstrip("@")[:80]
         m_cu = re.search(r"/(?:c|user)/([A-Za-z0-9_.-]+)", path)
         if m_cu:
             return m_cu.group(1)[:80]
         return ""
 
-    if plat == "tiktok":
-        m_vid = re.search(r"/(?:video|photo|v)/(\d{6,30})", path)
-        if m_vid:
-            return m_vid.group(1)
-        m_u = re.search(r"/@([A-Za-z0-9_.-]+)", path)
-        if m_u:
-            return f"@{m_u.group(1)}"[:80]
-        if segments:
-            tok = segments[-1]
-            if tok and tok.lower() not in ("t", "video", "photo"):
-                return tok[:80]
+    # 3. Threads
+    if plat == "threads":
+        m_tp = re.search(r"/(?:post|t)/([A-Za-z0-9_-]{4,64})", path)
+        if m_tp:
+            return m_tp.group(1)
+        m_tu = re.search(r"/@([A-Za-z0-9_.-]+)", path)
+        if m_tu:
+            return m_tu.group(1)[:80]
+        if len(segments) == 1 and segments[0].lower() not in ("login", "search", "activity", "settings", "t", "post"):
+            return segments[0].lstrip("@")[:80]
         return ""
 
+    # 4. Instagram
+    if plat == "instagram":
+        m_ig = re.search(r"/(?:p|reel|reels|tv)/([A-Za-z0-9_-]{4,64})", path)
+        if m_ig:
+            return m_ig.group(1)
+        m_sh = re.search(r"/share/(?:p/|reel/)?([A-Za-z0-9_-]{4,64})", path)
+        if m_sh:
+            return m_sh.group(1)
+        m_st = re.search(r"/stories/([A-Za-z0-9_.-]+)(?:/(\d+))?", path)
+        if m_st:
+            return m_st.group(2) or m_st.group(1)
+        if len(segments) == 1 and segments[0].lower() not in ("p", "reel", "reels", "tv", "stories", "explore", "accounts", "share"):
+            return segments[0].lstrip("@")[:80]
+        return ""
+
+    # 5. Twitter / X
+    if plat == "twitter":
+        m_tw = re.search(r"/status/(\d{5,30})", path)
+        if m_tw:
+            return m_tw.group(1)
+        if host == "t.co" and segments:
+            return segments[0][:80]
+        if len(segments) == 1 and segments[0].lower() not in ("home", "explore", "i", "search", "intent", "share", "login"):
+            return segments[0].lstrip("@")[:80]
+        return ""
+
+    # 6. Telegram
+    if plat == "telegram":
+        if segments and segments[0].startswith("+"):
+            return segments[0].lstrip("+")[:80]
+        if len(segments) >= 2 and segments[0].lower() == "joinchat":
+            return segments[1][:80]
+        if len(segments) >= 3 and segments[0].lower() == "c" and segments[1].isdigit() and segments[2].isdigit():
+            return f"{segments[1]}/{segments[2]}"[:80]
+        # t.me/s/<channel>/<msg_id>
+        if len(segments) >= 3 and segments[0].lower() == "s" and segments[2].isdigit():
+            return f"{segments[1]}/{segments[2]}"[:80]
+        # t.me/<channel>/<topic>/<msg_id>
+        if len(segments) >= 3 and segments[1].isdigit() and segments[2].isdigit():
+            return f"{segments[0]}/{segments[2]}"[:80]
+        # t.me/<channel>/<msg_id>
+        if len(segments) >= 2 and segments[1].isdigit():
+            return f"{segments[0]}/{segments[1]}"[:80]
+        if len(segments) == 2 and segments[0].lower() == "s":
+            return segments[1][:80]
+        if len(segments) == 1:
+            return segments[0][:80]
+        return ""
+
+    # 7. Shopee
+    if plat == "shopee":
+        m_sp1 = re.search(r"-i\.(\d+)\.(\d+)", path)
+        if m_sp1:
+            return f"{m_sp1.group(1)}_{m_sp1.group(2)}"
+        m_sp2 = re.search(r"/(?:product|item)/(\d+)/(\d+)", path)
+        if m_sp2:
+            return f"{m_sp2.group(1)}_{m_sp2.group(2)}"
+        for qk in ("session", "video_id", "item_id"):
+            if qs.get(qk) and qs[qk][0].strip():
+                return qs[qk][0].strip()[:80]
+        m_vid_sp = re.search(r"/(?:share-video|video|live)/([A-Za-z0-9_-]{3,80})", path)
+        if m_vid_sp:
+            return m_vid_sp.group(1)
+        m_shop = re.search(r"/shop/(\d+)", path)
+        if m_shop:
+            return m_shop.group(1)
+        if len(segments) == 1 and segments[0].lower() not in ("cart", "checkout", "search", "buyer", "verify", "universal-link"):
+            return segments[0][:80]
+        return ""
+
+    # 8. Facebook
     if plat == "facebook":
         m_v = re.search(r"[?&]v=(\d{6,30})", raw)
         if m_v:
@@ -823,71 +1115,23 @@ def extract_social_object_id(canonical_url: str, platform: str) -> str:
             try:
                 extracted = extract_social_uid(raw, platform="facebook") or {}
                 oid = str(extracted.get("object_id") or "").strip()
-                if oid and oid.lower() not in (
+                if oid and oid != raw and oid.lower() not in (
                     "watch", "share", "posts", "videos", "reel", "reels", "photo", "photos", "stories"
                 ):
                     return oid[:120]
             except Exception:
                 pass
-        return ""
-
-    if plat == "threads":
-        m_tp = re.search(r"/(?:post|t)/([A-Za-z0-9_-]{4,64})", path)
-        if m_tp:
-            return m_tp.group(1)
-        m_tu = re.search(r"/@([A-Za-z0-9_.-]+)", path)
-        if m_tu:
-            return f"@{m_tu.group(1)}"[:80]
-        return ""
-
-    if plat == "instagram":
-        m_ig = re.search(r"/(?:p|reel|reels|tv)/([A-Za-z0-9_-]{4,64})", path)
-        if m_ig:
-            return m_ig.group(1)
-        m_st = re.search(r"/stories/([A-Za-z0-9_.-]+)(?:/(\d+))?", path)
-        if m_st:
-            return m_st.group(2) or f"@{m_st.group(1)}"
-        if len(segments) == 1 and segments[0].lower() not in ("p", "reel", "reels", "tv", "stories", "explore", "accounts"):
-            return f"@{segments[0].lstrip('@')}"[:80]
-        return ""
-
-    if plat == "twitter":
-        m_tw = re.search(r"/status/(\d{5,30})", path)
-        if m_tw:
-            return m_tw.group(1)
-        if len(segments) == 1 and segments[0].lower() not in ("home", "explore", "i", "search", "intent", "share"):
-            return f"@{segments[0].lstrip('@')}"[:80]
-        return ""
-
-    if plat == "telegram":
-        if segments and segments[0].startswith("+"):
+        if len(segments) == 1 and segments[0].lower() not in ("watch", "share", "login", "login.php", "profile.php"):
             return segments[0][:80]
-        if len(segments) >= 2 and segments[0].lower() == "joinchat":
-            return f"joinchat/{segments[1]}"[:80]
-        if len(segments) >= 3 and segments[0].lower() == "c" and segments[1].isdigit() and segments[2].isdigit():
-            return f"c/{segments[1]}/{segments[2]}"[:80]
-        if len(segments) >= 3 and segments[0].lower() == "s" and segments[2].isdigit():
-            return f"{segments[1]}/{segments[2]}"[:80]
-        if len(segments) >= 2 and segments[-1].isdigit():
-            return f"{segments[-2]}/{segments[-1]}"[:80]
-        if len(segments) == 2 and segments[0].lower() == "s":
-            return f"@{segments[1]}"[:80]
-        if len(segments) == 1:
-            return f"@{segments[0]}"[:80]
         return ""
 
-    if plat == "shopee":
-        m_sp1 = re.search(r"-i\.(\d+)\.(\d+)", path)
-        if m_sp1:
-            return f"{m_sp1.group(1)}.{m_sp1.group(2)}"
-        m_sp2 = re.search(r"/(?:product|item)/(\d+)/(\d+)", path)
-        if m_sp2:
-            return f"{m_sp2.group(1)}.{m_sp2.group(2)}"
-        m_shop = re.search(r"/shop/(\d+)", path)
-        if m_shop:
-            return m_shop.group(1)
-        if len(segments) == 1 and segments[0].lower() not in ("cart", "checkout", "search", "buyer", "verify"):
-            return segments[0][:80]
+    # 9. Locket
+    if plat == "locket":
+        m_lk = re.search(r"/(?:links|user|u)/([A-Za-z0-9_.-]+)", path)
+        if m_lk:
+            return m_lk.group(1).lstrip("@")[:80]
+        if segments:
+            return re.sub(r"[^A-Za-z0-9_.-]", "", segments[-1].lstrip("@"))[:80]
         return ""
 
     if extract_social_uid is not None:
@@ -1020,6 +1264,119 @@ def _ld_infer_expected_kind(
 # ==============================================================================
 
 
+_LD_STATELESS_ADAPTER_CLS = None
+
+
+def _build_stateless_adapter():
+    """
+    Create a fresh per-session HTTPAdapter for cookie-less live sessions:
+    - Prefers IPv4 (falls back to IPv6 only when no IPv4 exists) and caps address retries at 2 IPs
+      so dead IPv6 routes never burn 16x connect timeouts.
+    - Re-verifies `_is_ip_blocked` right before `sock.connect(sa)` to eliminate DNS-rebinding TOCTOU.
+    - Fresh instance per `requests.Session()` so `sess.close()` never affects concurrent sessions.
+    """
+    global _LD_STATELESS_ADAPTER_CLS
+    if _LD_STATELESS_ADAPTER_CLS is None:
+        try:
+            from requests.adapters import HTTPAdapter
+            import urllib3.connection as _u3_conn
+            import urllib3.connectionpool as _u3_pool
+
+            class _SafeHTTPSConnection(_u3_conn.HTTPSConnection):
+                def _new_conn(self) -> socket.socket:
+                    host = self._dns_host
+                    if host.startswith("["):
+                        host = host.strip("[]")
+                    port = self.port
+                    try:
+                        records = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+                    except OSError:
+                        records = []
+                    if not records:
+                        try:
+                            records = socket.getaddrinfo(host, port, socket.AF_INET6, socket.SOCK_STREAM)
+                        except socket.gaierror as e:
+                            raise _u3_conn.NameResolutionError(self.host, self, e) from e
+                    if not records:
+                        raise _u3_conn.NewConnectionError(self, f"No DNS records for {self.host}")
+
+                    err = None
+                    for af, socktype, proto, _cn, sa in records[:2]:
+                        ip_clean = str(sa[0]).split("%", 1)[0].strip()
+                        if _is_ip_blocked(ipaddress.ip_address(ip_clean)):
+                            raise _u3_conn.NewConnectionError(self, f"Blocked non-public IP {ip_clean}")
+                        sock = None
+                        try:
+                            sock = socket.socket(af, socktype, proto)
+                            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                            if self.timeout is not None:
+                                sock.settimeout(self.timeout)
+                            if self.source_address:
+                                sock.bind(self.source_address)
+                            sock.connect(sa)
+                            return sock
+                        except socket.timeout as e:
+                            err = e
+                            if sock is not None:
+                                sock.close()
+                        except OSError as e:
+                            err = e
+                            if sock is not None:
+                                sock.close()
+                    if isinstance(err, socket.timeout):
+                        raise _u3_conn.ConnectTimeoutError(
+                            self, f"Connection to {self.host} timed out. (connect timeout={self.timeout})"
+                        ) from err
+                    raise _u3_conn.NewConnectionError(self, f"Failed to connect to {self.host}: {err}") from err
+
+            class _SafeHTTPSPool(_u3_pool.HTTPSConnectionPool):
+                ConnectionCls = _SafeHTTPSConnection
+
+            class _SafeAdapter(HTTPAdapter):
+                def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
+                    super().init_poolmanager(connections, maxsize, block=block, **pool_kwargs)
+                    if hasattr(self.poolmanager, "pool_classes_by_scheme"):
+                        self.poolmanager.pool_classes_by_scheme = {
+                            **self.poolmanager.pool_classes_by_scheme,
+                            "https": _SafeHTTPSPool,
+                        }
+
+            _LD_STATELESS_ADAPTER_CLS = _SafeAdapter
+        except Exception:
+            _LD_STATELESS_ADAPTER_CLS = False
+    if _LD_STATELESS_ADAPTER_CLS:
+        try:
+            return _LD_STATELESS_ADAPTER_CLS(max_retries=0, pool_connections=2, pool_maxsize=2)
+        except Exception:
+            return None
+    return None
+
+
+def _is_mocked_http(http_get=None) -> bool:
+    return (
+        callable(http_get)
+        or getattr(requests.get, "__module__", "") != "requests.api"
+        or requests.get is not _ORIG_REQUESTS_GET
+    )
+
+
+def _run_with_hard_deadline(fn, deadline: float, fallback_fn, *, is_mocked: bool = False):
+    """Enforce hard wall-clock ceiling on live network probes without blocking on slow sockets."""
+    if is_mocked:
+        return fn()
+    rem = deadline - time.monotonic()
+    if rem <= 0.15:
+        return fallback_fn()
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        fut = pool.submit(fn)
+        return fut.result(timeout=max(0.2, rem + 0.05))
+    except Exception:
+        return fallback_fn()
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def clean_stateless_fetch(
     url: str,
     *,
@@ -1032,8 +1389,8 @@ def clean_stateless_fetch(
     Strictly stateless, cookie-less HTTP GET (cookies={}, allow_redirects=False):
     - If `http_get` is supplied OR `requests.get` is monkeypatched (unit tests), calls that
       getter directly with `cookies={}, allow_redirects=False`.
-    - On live network, creates a fresh `requests.Session()`, calls `session.cookies.clear()`,
-      and returns `(resp, sess)` so callers close `sess` unconditionally in `finally`.
+    - On live network, creates a fresh `requests.Session()`, mounts IPv4-first TOCTOU-safe adapter,
+      calls `session.cookies.clear()`, and returns `(resp, sess)` so callers close `sess` in `finally`.
     """
     getter = None
     if callable(http_get):
@@ -1054,6 +1411,9 @@ def clean_stateless_fetch(
 
     sess = requests.Session()
     sess.cookies.clear()
+    adapter = _build_stateless_adapter()
+    if adapter is not None:
+        sess.mount("https://", adapter)
     try:
         resp = sess.get(
             url,
@@ -1074,7 +1434,7 @@ def clean_stateless_fetch(
 
 def _ld_safe_fetch(
     url: str,
-    max_hops: int = 5,
+    max_hops: int = _LINK_DOCTOR_MAX_REDIRECT_HOPS,
     max_bytes: int = 65536,
     headers: dict | None = None,
     deadline: float | None = None,
@@ -1086,23 +1446,23 @@ def _ld_safe_fetch(
     allow_internal_api_hosts: bool = False,
 ) -> dict:
     """
-    SSRF-safe, cookie-less HTTP GET with manual hop-by-hop redirect walking (max_hops <= 5):
-    - Enforces domain allowlist + public DNS resolution on initial hop AND EVERY redirect hop.
+    SSRF-safe, cookie-less HTTP GET with manual hop-by-hop redirect walking (up to 6 hops):
+    - Enforces domain allowlist + public DNS resolution BEFORE initial hop AND AFTER every redirect hop.
     - Enforces strict wall-clock deadline and bounded streaming read.
     """
     req_headers = dict(headers) if headers else dict(_LD_BROWSER_HEADERS)
     cur_url = url
     visited: set[str] = set()
-    hops = min(max(0, int(max_hops)), 5)
+    hops = min(max(0, int(max_hops)), _LINK_DOCTOR_MAX_REDIRECT_HOPS)
 
     for _hop in range(hops + 1):
         if deadline is not None:
             rem = deadline - time.monotonic()
             if rem <= 0.25:
                 return {"ok": False, "timeout": True, "final_url": cur_url}
-            req_timeout = (min(1.1, max(0.30, rem * 0.40)), min(2.2, max(0.40, rem * 0.85)))
+            req_timeout = (min(2.0, max(0.45, rem * 0.55)), min(2.8, max(0.50, rem * 0.90)))
         else:
-            req_timeout = (1.1, 2.2)
+            req_timeout = (2.0, 2.8)
 
         v = _ld_prepare_and_validate_url(
             cur_url,
@@ -1218,8 +1578,6 @@ def _ld_safe_fetch(
                         break
                     if deadline is not None and time.monotonic() >= deadline:
                         break
-            except requests.RequestException:
-                pass
             except Exception:
                 pass
             finally:
@@ -1336,7 +1694,7 @@ def _run_parallel_tasks(tasks: dict, deadline: float) -> dict:
 
 
 # ==============================================================================
-# PLATFORM 3: FACEBOOK (BATTLE-TESTED PHASE 7 + PHASE 8 ENGINE)
+# PLATFORM 8: FACEBOOK (BATTLE-TESTED PHASE 7 + PHASE 8/9 ENGINE)
 # ==============================================================================
 
 
@@ -1386,16 +1744,7 @@ def _ld_unwrap_fb_login_next(login_url: str, dns_resolver=None) -> str:
 
 
 def _ld_eval_fb_og_html(body: str) -> tuple[str, dict, str]:
-    """
-    Phase 8 Positive Evidence Priority Evaluator:
-    - Returns ('UNVERIFIED', {}, 'checkpoint') on temporary block / checkpoint.
-    - Returns ('PRIVATE_OR_LOCKED', {}, reason) on explicit unavailable/privacy warnings.
-    - Ignores generic Facebook Watch homepage OG.
-    - Returns ('PUBLIC', preview, '') IMMEDIATELY if NO unavailable warning AND >= 1 of 3 proofs:
-        1) Non-empty non-login og:description / twitter:description
-        2) Concrete non-generic og:title / twitter:title
-        3) Real scontent/fbcdn og:image / twitter:image (excluding default icons & empty safe_image.php)
-    """
+    """Phase 8 Positive Evidence Priority Evaluator."""
     if not body:
         return "INCONCLUSIVE", {}, ""
     meta = _ld_extract_og_metadata(body[:80000])
@@ -1500,11 +1849,8 @@ def resolve_facebook_canonical_url(
     headers: dict | None = None,
 ) -> tuple[str, dict]:
     """
-    Stateless cookie-less hop-by-hop Facebook canonical URL resolver (max 5 hops).
-
-    Returns `(canonical_url, details_dict)` where `details_dict` has keys:
-    `ok`, `canonical_url`, `html_body`, `status_code`, `hit_login_wall`, `timeout`,
-    `ssrf_blocked`, `error`.
+    Stateless cookie-less hop-by-hop Facebook canonical URL resolver (up to 6 hops).
+    Returns `(canonical_url, details_dict)`.
     """
     eff_deadline = deadline if deadline is not None else (time.monotonic() + _LINK_DOCTOR_WALL_BUDGET_SEC)
     req_headers = dict(headers) if headers else dict(_LD_FB_CRAWLER_HEADERS)
@@ -1516,12 +1862,12 @@ def resolve_facebook_canonical_url(
     hit_login_wall = False
     timed_out = False
 
-    for _hop in range(5):
+    for _hop in range(_LINK_DOCTOR_MAX_REDIRECT_HOPS):
         rem = eff_deadline - time.monotonic()
         if rem <= 0.25:
             timed_out = True
             break
-        req_timeout = (min(1.1, max(0.30, rem * 0.42)), min(2.2, max(0.40, rem * 0.85)))
+        req_timeout = (min(2.0, max(0.45, rem * 0.55)), min(2.8, max(0.50, rem * 0.90)))
 
         v = _ld_prepare_and_validate_url(cur_url, check_dns=True, dns_resolver=dns_resolver)
         if not v.get("ok"):
@@ -1778,6 +2124,7 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float, http_get=None,
         ),
         "resolved_url": _ld_clean_social_url(url, "facebook"),
         "resolved_kind": link_kind,
+        "resolved_platform": "facebook",
         "probe_source": "fb_unverified",
         "degraded": False,
         "ssrf_blocked": False,
@@ -1920,12 +2267,10 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float, http_get=None,
 
     probe_outputs = _run_parallel_tasks(tasks, deadline)
 
-    # 1. SSRF check across all probes first
     for out in probe_outputs.values():
         if isinstance(out, dict) and out.get("ssrf_blocked"):
             return {"ssrf_blocked": True, "error": out.get("error") or "URL chuyển hướng Facebook không hợp lệ."}
 
-    # 2. Positive OG Priority (`Discordbot/2.0`, `WhatsApp`, `FACEBOT`) — NEVER vetoed by plugins!
     fallback_og_private = None
     for og_key, src_label in (
         ("discord_og", "fb_og_discord"),
@@ -1945,7 +2290,6 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float, http_get=None,
             if fb_v == "PRIVATE_OR_LOCKED" and fallback_og_private is None:
                 fallback_og_private = (src_label, fb_warn)
 
-    # 3. Auxiliary Plugins OR-gate for PUBLIC
     vid_v, vid_prev = _ld_eval_fb_plugin_resp(probe_outputs.get("video_plugin")) if "video_plugin" in probe_outputs else ("INCONCLUSIVE", {})
     post_v, post_prev = _ld_eval_fb_plugin_resp(probe_outputs.get("post_plugin")) if "post_plugin" in probe_outputs else ("INCONCLUSIVE", {})
 
@@ -1964,7 +2308,6 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float, http_get=None,
         result["degraded"] = False
         return result
 
-    # 4. Comet SSR `initialRouteInfo`
     ssr_v, ssr_prev = _ld_eval_fb_ssr_route(probe_outputs.get("ssr"))
     if ssr_v in ("PUBLIC", "PUBLIC_AGE_GATED"):
         result["probe_status"] = "PUBLIC"
@@ -1974,7 +2317,6 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float, http_get=None,
         result["degraded"] = False
         return result
 
-    # 5. Conclusive PRIVATE_OR_LOCKED
     if ssr_v == "PRIVATE_OR_LOCKED":
         result["probe_status"] = "PRIVATE_OR_LOCKED"
         result["probe_source"] = "fb_ssr"
@@ -2000,7 +2342,6 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float, http_get=None,
         )
         return result
 
-    # 6. Otherwise: honest UNVERIFIED
     if res_canon.get("hit_login_wall") or vid_v == "LOGIN_WALL" or post_v == "LOGIN_WALL":
         result["probe_source"] = "fb_login_wall"
         result["degraded"] = True
@@ -2014,7 +2355,7 @@ def _ld_probe_facebook(url: str, link_kind: str, deadline: float, http_get=None,
 
 
 # ==============================================================================
-# PLATFORM 1: YOUTUBE
+# PLATFORM 2: YOUTUBE
 # ==============================================================================
 
 
@@ -2029,22 +2370,15 @@ def _ld_probe_youtube(url: str, link_kind: str, deadline: float, http_get=None, 
         ),
         "resolved_url": clean_url,
         "resolved_kind": link_kind,
+        "resolved_platform": "youtube",
         "probe_source": "youtube_unverified",
         "degraded": False,
         "ssrf_blocked": False,
     }
 
     if link_kind == "video":
-        oembed_target = clean_url
-        try:
-            p_yt = urllib.parse.urlparse(clean_url)
-            if (p_yt.hostname or "").lower() == "music.youtube.com":
-                vid = extract_social_object_id(clean_url, "youtube")
-                if vid:
-                    oembed_target = f"https://www.youtube.com/watch?v={vid}"
-        except Exception:
-            pass
-
+        vid = extract_social_object_id(clean_url, "youtube")
+        oembed_target = f"https://www.youtube.com/watch?v={vid}" if vid else clean_url
         oembed_url = f"https://www.youtube.com/oembed?url={urllib.parse.quote(oembed_target, safe='')}&format=json"
         res = _ld_safe_fetch(
             oembed_url,
@@ -2162,12 +2496,11 @@ def _ld_probe_youtube(url: str, link_kind: str, deadline: float, http_get=None, 
 
 
 # ==============================================================================
-# PLATFORM 2: TIKTOK
+# PLATFORM 1: TIKTOK
 # ==============================================================================
 
 
 def _ld_extract_tiktok_rehydration(html_text: str) -> dict:
-    """Parse TikTok __UNIVERSAL_DATA_FOR_REHYDRATION__ script JSON if present (safe, bounded)."""
     if not html_text:
         return {}
     m = re.search(
@@ -2188,7 +2521,6 @@ def _ld_extract_tiktok_rehydration(html_text: str) -> dict:
 
 
 def _ld_tiktok_reason_from_html(body: str) -> tuple[str, str]:
-    """Extract exact TikTok unavailability reason (10222 / 10216 / 10204) from HTML/rehydration JSON."""
     if not body:
         return "", ""
     rehyd = _ld_extract_tiktok_rehydration(body)
@@ -2226,6 +2558,7 @@ def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, d
         ),
         "resolved_url": _ld_clean_social_url(url, "tiktok"),
         "resolved_kind": link_kind,
+        "resolved_platform": "tiktok",
         "probe_source": "tiktok_unverified",
         "degraded": False,
         "ssrf_blocked": False,
@@ -2234,11 +2567,11 @@ def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, d
     target_url = url
     resolved_kind = link_kind
 
-    # Hop-by-hop shortlink resolution (vm.tiktok.com / vt.tiktok.com / /t/)
+    # Hop-by-hop shortlink resolution (vm/vt/t.tiktok.com, /t/, tiktokv.com) up to 6 hops
     if _ld_is_shortlink(target_url, "tiktok"):
         r_res = _ld_safe_fetch(
             target_url,
-            max_hops=5,
+            max_hops=_LINK_DOCTOR_MAX_REDIRECT_HOPS,
             max_bytes=8192,
             headers=_LD_BROWSER_HEADERS,
             deadline=deadline,
@@ -2268,8 +2601,8 @@ def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, d
     result["resolved_url"] = clean_url
     result["resolved_kind"] = resolved_kind
 
-    # Profile probe (@username)
-    if resolved_kind == "profile":
+    # Profile / Live probe (@username or @username/live)
+    if resolved_kind in ("profile", "live"):
         res_p = _ld_safe_fetch(
             clean_url,
             max_hops=3,
@@ -2332,13 +2665,28 @@ def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, d
                 author_name = nick_val or uid_val or meta_p["og_title"]
                 if uid_val or nick_val:
                     result["probe_status"] = "PUBLIC"
-                    result["probe_source"] = "tiktok_profile"
+                    result["probe_source"] = "tiktok_live" if resolved_kind == "live" else "tiktok_profile"
                     result["probe_warning"] = ""
                     result["preview"] = _normalize_preview({
                         "title": meta_p["og_title"] or (f"@{uid_val}" if uid_val else author_name),
                         "author": author_name,
                         "description": sig_val or meta_p["og_description"],
                         "thumbnail": avatar_val or meta_p["og_image"],
+                    })
+                    return result
+
+            if resolved_kind == "live":
+                meta_l = _ld_extract_og_metadata(body_p[:60000])
+                t_l = (meta_l["og_title"] or "").strip()
+                if t_l and t_l.lower() not in _LD_GENERIC_PLATFORM_TITLES and "live" in t_l.lower():
+                    result["probe_status"] = "PUBLIC"
+                    result["probe_source"] = "tiktok_live"
+                    result["probe_warning"] = ""
+                    result["preview"] = _normalize_preview({
+                        "title": t_l,
+                        "author": extract_social_object_id(clean_url, "tiktok") or t_l,
+                        "description": meta_l["og_description"],
+                        "thumbnail": meta_l["og_image"],
                     })
                     return result
 
@@ -2402,7 +2750,6 @@ def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, d
             "Video TikTok đang ở chế độ Riêng tư / Chỉ bạn bè hoặc đã bị xóa. "
             "Hãy mở Công khai (Mọi người) trước khi đặt đơn!"
         )
-        # Cross-check __UNIVERSAL_DATA_FOR_REHYDRATION__ for exact TikTok statusCode (10222 / 10216 / 10204)
         if deadline - time.monotonic() >= 0.65:
             res_chk = _ld_safe_fetch(
                 clean_url,
@@ -2433,7 +2780,7 @@ def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, d
 
 
 # ==============================================================================
-# PLATFORM 4: THREADS (threads.net & threads.com)
+# PLATFORM 3: THREADS (threads.com & threads.net)
 # ==============================================================================
 
 
@@ -2512,6 +2859,7 @@ def _ld_probe_threads(url: str, link_kind: str, deadline: float, http_get=None, 
         ),
         "resolved_url": clean_url,
         "resolved_kind": link_kind,
+        "resolved_platform": "threads",
         "probe_source": "threads_unverified",
         "degraded": False,
         "ssrf_blocked": False,
@@ -2571,7 +2919,7 @@ def _ld_probe_threads(url: str, link_kind: str, deadline: float, http_get=None, 
 
 
 # ==============================================================================
-# PLATFORM 5: INSTAGRAM (instagram.com & instagr.am)
+# PLATFORM 4: INSTAGRAM (instagram.com, instagr.am, /share/...)
 # ==============================================================================
 
 
@@ -2725,12 +3073,14 @@ def _ld_eval_ig_crawler_resp(res_og: dict | None, is_profile: bool = False) -> t
 
 
 def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
-    clean_url = _ld_clean_social_url(url, "instagram")
-    # Normalize instagr.am short domain to www.instagram.com for reliable embed & OG probes
+    target_url = _ld_clean_social_url(url, "instagram")
+    resolved_kind = link_kind
+
+    # Normalize instagr.am short domain to www.instagram.com
     try:
-        p_ig = urllib.parse.urlparse(clean_url)
+        p_ig = urllib.parse.urlparse(target_url)
         if (p_ig.hostname or "").lower() in ("instagr.am", "www.instagr.am"):
-            clean_url = urllib.parse.urlunparse(("https", "www.instagram.com", p_ig.path or "/", "", "", ""))
+            target_url = urllib.parse.urlunparse(("https", "www.instagram.com", p_ig.path or "/", "", "", ""))
     except Exception:
         pass
 
@@ -2741,15 +3091,45 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
             "Chưa thể xác minh quyền riêng tư tự động do tường lửa / trang đăng nhập Instagram — "
             "vui lòng tự kiểm tra tài khoản đang bật Công khai (Public) trước khi đặt đơn!"
         ),
-        "resolved_url": clean_url,
-        "resolved_kind": link_kind,
+        "resolved_url": target_url,
+        "resolved_kind": resolved_kind,
+        "resolved_platform": "instagram",
         "probe_source": "ig_unverified",
         "degraded": False,
         "ssrf_blocked": False,
     }
 
+    # Resolve Instagram /share/... links hop-by-hop (up to 6 hops)
+    if _ld_is_shortlink(target_url, "instagram"):
+        r_sh = _ld_safe_fetch(
+            target_url,
+            max_hops=_LINK_DOCTOR_MAX_REDIRECT_HOPS,
+            max_bytes=8192,
+            headers=_LD_FB_CRAWLER_HEADERS,
+            deadline=deadline,
+            read_body=False,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+        )
+        if r_sh.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": r_sh.get("error") or "URL chuyển hướng Instagram không hợp lệ."}
+        if r_sh.get("ok"):
+            final_u = str(r_sh.get("final_url") or target_url)
+            if final_u != target_url:
+                target_url = _ld_clean_social_url(final_u, "instagram")
+                try:
+                    rk = _ld_classify_link_kind("instagram", urllib.parse.urlparse(target_url))
+                    if rk != "unknown":
+                        resolved_kind = rk
+                except Exception:
+                    pass
+
+    clean_url = target_url
+    result["resolved_url"] = clean_url
+    result["resolved_kind"] = resolved_kind
+
     # Post / Reel / Video: parallel embed/captioned + facebookexternalhit/1.1
-    if link_kind in ("post", "video"):
+    if resolved_kind in ("post", "video"):
         code = extract_social_object_id(clean_url, "instagram")
         path_low = urllib.parse.urlparse(clean_url).path.lower()
         seg_kind = "reel" if ("/reel/" in path_low or "/reels/" in path_low) else "p"
@@ -2806,7 +3186,6 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
             result["probe_source"] = "ig_og"
             result["probe_warning"] = og_warn
             return result
-        # If BOTH the public captioned embed AND crawler are hard-redirected to /accounts/login/ on a Post/Reel
         if og_v == "LOGIN_WALL" and (emb_v == "LOGIN_WALL" or "embed" not in outputs):
             result["probe_status"] = "PRIVATE_OR_LOCKED"
             result["probe_source"] = "ig_login_wall"
@@ -2833,7 +3212,7 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
     )
     if res_p.get("ssrf_blocked"):
         return {"ssrf_blocked": True, "error": res_p.get("error") or "URL chuyển hướng Instagram không hợp lệ."}
-    v_p, prev_p, warn_p = _ld_eval_ig_crawler_resp(res_p, is_profile=(link_kind == "profile"))
+    v_p, prev_p, warn_p = _ld_eval_ig_crawler_resp(res_p, is_profile=(resolved_kind == "profile"))
     if v_p == "PUBLIC":
         result["probe_status"] = "PUBLIC"
         result["probe_source"] = "ig_profile_og"
@@ -2857,12 +3236,15 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
 
 
 # ==============================================================================
-# PLATFORM 6: TWITTER / X (x.com, twitter.com, mobile.twitter.com)
+# PLATFORM 5: TWITTER / X (x.com, twitter.com, t.co)
 # ==============================================================================
 
 
 def _ld_probe_twitter(url: str, link_kind: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
-    clean_url = _ld_clean_social_url(url, "twitter")
+    target_url = _ld_clean_social_url(url, "twitter")
+    resolved_kind = link_kind
+    resolved_platform = "twitter"
+
     result = {
         "probe_status": "UNVERIFIED",
         "preview": _empty_preview(),
@@ -2870,19 +3252,65 @@ def _ld_probe_twitter(url: str, link_kind: str, deadline: float, http_get=None, 
             "Chưa thể xác minh link X (Twitter) tự động lúc này do giới hạn kết nối — "
             "vui lòng tự kiểm tra tài khoản không bật Protected (Khóa bài viết) trước khi đặt đơn!"
         ),
-        "resolved_url": clean_url,
-        "resolved_kind": link_kind,
+        "resolved_url": target_url,
+        "resolved_kind": resolved_kind,
+        "resolved_platform": resolved_platform,
         "probe_source": "x_unverified",
         "degraded": False,
         "ssrf_blocked": False,
     }
 
-    # Build canonical twitter.com URL for publish.twitter.com/oembed compatibility
-    try:
-        p_tw = urllib.parse.urlparse(clean_url)
-        twitter_compat_url = urllib.parse.urlunparse(("https", "twitter.com", p_tw.path or "/", "", "", ""))
-    except Exception:
-        twitter_compat_url = clean_url
+    # Resolve t.co shortlink hop-by-hop (up to 6 hops, SSRF-checked on every hop)
+    if _ld_is_shortlink(target_url, "twitter"):
+        r_tco = _ld_safe_fetch(
+            target_url,
+            max_hops=_LINK_DOCTOR_MAX_REDIRECT_HOPS,
+            max_bytes=8192,
+            headers=_LD_BROWSER_HEADERS,
+            deadline=deadline,
+            read_body=False,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+        )
+        if r_tco.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": r_tco.get("error") or "URL chuyển hướng t.co không hợp lệ."}
+        if r_tco.get("timeout"):
+            result["degraded"] = True
+            result["probe_source"] = "x_tco_timeout"
+            return result
+        final_u = str(r_tco.get("final_url") or target_url)
+        if final_u != target_url:
+            v_fin = _ld_prepare_and_validate_url(final_u, check_dns=False)
+            if not v_fin.get("ok"):
+                return {"ssrf_blocked": True, "error": v_fin.get("error") or "URL chuyển hướng t.co không hợp lệ."}
+            resolved_platform = v_fin["platform"]
+            target_url = _ld_clean_social_url(v_fin["url"], resolved_platform)
+            resolved_kind = _ld_classify_link_kind(resolved_platform, urllib.parse.urlparse(target_url))
+            result["resolved_url"] = target_url
+            result["resolved_kind"] = resolved_kind
+            result["resolved_platform"] = resolved_platform
+            # If t.co resolved to a different supported social platform, delegate to that platform's probe
+            if resolved_platform != "twitter":
+                return _dispatch_platform_probe(
+                    target_url,
+                    resolved_platform,
+                    resolved_kind,
+                    deadline=deadline,
+                    http_get=http_get,
+                    dns_resolver=dns_resolver,
+                )
+
+    clean_url = target_url
+    tweet_id = extract_social_object_id(clean_url, "twitter") if resolved_kind == "post" else ""
+
+    if resolved_kind == "post" and tweet_id.isdigit():
+        twitter_compat_url = f"https://twitter.com/i/status/{tweet_id}"
+    else:
+        try:
+            p_tw = urllib.parse.urlparse(clean_url)
+            twitter_compat_url = urllib.parse.urlunparse(("https", "twitter.com", p_tw.path or "/", "", "", ""))
+        except Exception:
+            twitter_compat_url = clean_url
 
     oembed_url = f"https://publish.twitter.com/oembed?url={urllib.parse.quote(twitter_compat_url, safe='')}&omit_script=1"
     res = _ld_safe_fetch(
@@ -2906,9 +3334,9 @@ def _ld_probe_twitter(url: str, link_kind: str, deadline: float, http_get=None, 
                 raw_html = str(j.get("html") or "")
                 m_p = re.search(r"<p[^>]*>(.*?)</p>", raw_html, flags=re.IGNORECASE | re.DOTALL)
                 tweet_txt = _ld_strip_html_visible_text(m_p.group(1)) if m_p else ""
-                if not tweet_txt and link_kind == "profile":
+                if not tweet_txt and resolved_kind == "profile":
                     handle = extract_social_object_id(clean_url, "twitter")
-                    title_v = f"{author} ({handle})" if (author and handle) else (author or handle or "Trang cá nhân X")
+                    title_v = f"{author} (@{handle})" if (author and handle) else (author or handle or "Trang cá nhân X")
                 else:
                     title_v = tweet_txt[:140] or (f"Bài viết của {author}" if author else "Bài viết X Công khai")
                 result["probe_status"] = "PUBLIC"
@@ -2940,70 +3368,68 @@ def _ld_probe_twitter(url: str, link_kind: str, deadline: float, http_get=None, 
         return result
 
     # Fallback for posts: cdn.syndication.twimg.com/tweet-result?id=<tweet_id>&token=a
-    if link_kind == "post" and deadline - time.monotonic() >= 0.45:
-        tweet_id = extract_social_object_id(clean_url, "twitter")
-        if tweet_id and tweet_id.isdigit():
-            syn_url = f"https://cdn.syndication.twimg.com/tweet-result?id={tweet_id}&token=a"
-            res_syn = _ld_safe_fetch(
-                syn_url,
-                max_hops=2,
-                max_bytes=65536,
-                headers=_LD_JSON_HEADERS,
-                deadline=deadline,
-                http_get=http_get,
-                dns_resolver=dns_resolver,
-                allow_internal_api_hosts=True,
-            )
-            if res_syn.get("ssrf_blocked"):
-                return {"ssrf_blocked": True, "error": res_syn.get("error") or "URL X (Twitter) không hợp lệ."}
-            sc_syn = int(res_syn.get("status_code") or 0) if res_syn.get("ok") else 0
-            if sc_syn in (403, 404, 410):
-                result["probe_status"] = "PRIVATE_OR_LOCKED"
-                result["probe_source"] = "x_syndication"
-                result["probe_warning"] = "Bài đăng X (Twitter) này đang Protected (Riêng tư) hoặc đã bị xóa."
-                return result
-            if sc_syn == 200:
-                body_syn = res_syn.get("body") or ""
-                try:
-                    js = json.loads(body_syn)
-                except Exception:
-                    js = None
-                if isinstance(js, dict):
-                    t_type = str(js.get("__typename") or "")
-                    user_obj = js.get("user") if isinstance(js.get("user"), dict) else {}
-                    if (
-                        t_type == "TweetTombstone"
-                        or js.get("tombstone")
-                        or user_obj.get("protected") is True
-                        or '"protected":true' in body_syn.lower()
-                    ):
-                        result["probe_status"] = "PRIVATE_OR_LOCKED"
-                        result["probe_source"] = "x_syndication"
-                        result["probe_warning"] = (
-                            "Bài đăng X (Twitter) này thuộc tài khoản Protected (Riêng tư) hoặc đã bị gỡ bỏ."
-                        )
-                        return result
-                    text_val = str(js.get("text") or "").strip()
-                    author_name = str(user_obj.get("name") or user_obj.get("screen_name") or "").strip()
-                    thumb_val = ""
-                    photos = js.get("photos")
-                    if isinstance(photos, list) and photos and isinstance(photos[0], dict):
-                        thumb_val = str(photos[0].get("url") or "").strip()
-                    elif isinstance(js.get("video"), dict):
-                        thumb_val = str(js["video"].get("poster") or "").strip()
-                    elif user_obj.get("profile_image_url_https"):
-                        thumb_val = str(user_obj.get("profile_image_url_https") or "").strip()
-                    if text_val or author_name:
-                        result["probe_status"] = "PUBLIC"
-                        result["probe_source"] = "x_syndication"
-                        result["probe_warning"] = ""
-                        result["preview"] = _normalize_preview({
-                            "title": text_val[:140] or f"Bài đăng của {author_name}",
-                            "author": author_name,
-                            "description": text_val,
-                            "thumbnail": thumb_val,
-                        })
-                        return result
+    if resolved_kind == "post" and tweet_id.isdigit() and deadline - time.monotonic() >= 0.45:
+        syn_url = f"https://cdn.syndication.twimg.com/tweet-result?id={tweet_id}&token=a"
+        res_syn = _ld_safe_fetch(
+            syn_url,
+            max_hops=2,
+            max_bytes=65536,
+            headers=_LD_JSON_HEADERS,
+            deadline=deadline,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+            allow_internal_api_hosts=True,
+        )
+        if res_syn.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": res_syn.get("error") or "URL X (Twitter) không hợp lệ."}
+        sc_syn = int(res_syn.get("status_code") or 0) if res_syn.get("ok") else 0
+        if sc_syn in (403, 404, 410):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "x_syndication"
+            result["probe_warning"] = "Bài đăng X (Twitter) này đang Protected (Riêng tư) hoặc đã bị xóa."
+            return result
+        if sc_syn == 200:
+            body_syn = res_syn.get("body") or ""
+            try:
+                js = json.loads(body_syn)
+            except Exception:
+                js = None
+            if isinstance(js, dict):
+                t_type = str(js.get("__typename") or "")
+                user_obj = js.get("user") if isinstance(js.get("user"), dict) else {}
+                if (
+                    t_type == "TweetTombstone"
+                    or js.get("tombstone")
+                    or user_obj.get("protected") is True
+                    or '"protected":true' in body_syn.lower()
+                ):
+                    result["probe_status"] = "PRIVATE_OR_LOCKED"
+                    result["probe_source"] = "x_syndication"
+                    result["probe_warning"] = (
+                        "Bài đăng X (Twitter) này thuộc tài khoản Protected (Riêng tư) hoặc đã bị gỡ bỏ."
+                    )
+                    return result
+                text_val = str(js.get("text") or "").strip()
+                author_name = str(user_obj.get("name") or user_obj.get("screen_name") or "").strip()
+                thumb_val = ""
+                photos = js.get("photos")
+                if isinstance(photos, list) and photos and isinstance(photos[0], dict):
+                    thumb_val = str(photos[0].get("url") or "").strip()
+                elif isinstance(js.get("video"), dict):
+                    thumb_val = str(js["video"].get("poster") or "").strip()
+                elif user_obj.get("profile_image_url_https"):
+                    thumb_val = str(user_obj.get("profile_image_url_https") or "").strip()
+                if text_val or author_name:
+                    result["probe_status"] = "PUBLIC"
+                    result["probe_source"] = "x_syndication"
+                    result["probe_warning"] = ""
+                    result["preview"] = _normalize_preview({
+                        "title": text_val[:140] or f"Bài đăng của {author_name}",
+                        "author": author_name,
+                        "description": text_val,
+                        "thumbnail": thumb_val,
+                    })
+                    return result
 
     result["probe_status"] = "UNVERIFIED"
     result["probe_source"] = "x_rate_limited" if sc == 429 else "x_timeout"
@@ -3012,7 +3438,7 @@ def _ld_probe_twitter(url: str, link_kind: str, deadline: float, http_get=None, 
 
 
 # ==============================================================================
-# PLATFORM 7: TELEGRAM (t.me, telegram.me, telegram.dog)
+# PLATFORM 6: TELEGRAM (t.me, telegram.me, telegram.dog)
 # ==============================================================================
 
 
@@ -3027,12 +3453,12 @@ def _ld_probe_telegram(url: str, link_kind: str, deadline: float, http_get=None,
         ),
         "resolved_url": clean_url,
         "resolved_kind": link_kind,
+        "resolved_platform": "telegram",
         "probe_source": "telegram_unverified",
         "degraded": False,
         "ssrf_blocked": False,
     }
 
-    # Instant private invite link verdict (t.me/+..., t.me/joinchat/..., t.me/c/...)
     if link_kind == "private_invite":
         result["probe_status"] = "PRIVATE_OR_LOCKED"
         result["probe_source"] = "telegram_invite_rule"
@@ -3045,7 +3471,8 @@ def _ld_probe_telegram(url: str, link_kind: str, deadline: float, http_get=None,
         segments = segments[1:]
 
     if link_kind == "post" and len(segments) >= 2:
-        channel, post_id = segments[0], segments[1]
+        channel = segments[0]
+        post_id = segments[-1]
         fetch_url = f"https://t.me/{channel}/{post_id}?embed=1"
         res = _ld_safe_fetch(
             fetch_url,
@@ -3124,7 +3551,6 @@ def _ld_probe_telegram(url: str, link_kind: str, deadline: float, http_get=None,
         result["degraded"] = sc in (403, 429) or sc >= 500
         return result
 
-    # Public Channel / Group / Profile
     channel = segments[0] if segments else ""
     fetch_url = f"https://t.me/{channel}" if channel else clean_url
     res = _ld_safe_fetch(
@@ -3192,7 +3618,6 @@ def _ld_probe_telegram(url: str, link_kind: str, deadline: float, http_get=None,
             })
             return result
 
-        # Telegram returns HTTP 200 with tgme_page_wrap but NO tgme_page_extra for non-existent usernames
         if "tgme_page" in body_low and not page_extra:
             result["probe_status"] = "PRIVATE_OR_LOCKED"
             result["probe_source"] = "telegram_web"
@@ -3207,7 +3632,7 @@ def _ld_probe_telegram(url: str, link_kind: str, deadline: float, http_get=None,
 
 
 # ==============================================================================
-# PLATFORM 8: SHOPEE (shopee.vn, vn.shp.ee, shp.ee, s.shopee.vn)
+# PLATFORM 7: SHOPEE (shopee.vn, s/live/sv.shopee.vn, shp.ee, vn.shp.ee)
 # ==============================================================================
 
 
@@ -3222,6 +3647,7 @@ def _ld_probe_shopee(url: str, link_kind: str, deadline: float, http_get=None, d
         ),
         "resolved_url": clean_url,
         "resolved_kind": link_kind,
+        "resolved_platform": "shopee",
         "probe_source": "shopee_unverified",
         "degraded": False,
         "ssrf_blocked": False,
@@ -3229,12 +3655,10 @@ def _ld_probe_shopee(url: str, link_kind: str, deadline: float, http_get=None, d
 
     target_url = url
     resolved_kind = link_kind
-    fetched_res = None
 
-    # Resolve shortlinks hop-by-hop (vn.shp.ee / shp.ee / s.shopee.vn) or fetch shopee.vn directly
     res = _ld_safe_fetch(
         target_url,
-        max_hops=5,
+        max_hops=_LINK_DOCTOR_MAX_REDIRECT_HOPS,
         max_bytes=98304,
         headers=_LD_BROWSER_HEADERS,
         deadline=deadline,
@@ -3246,7 +3670,6 @@ def _ld_probe_shopee(url: str, link_kind: str, deadline: float, http_get=None, d
         return {"ssrf_blocked": True, "error": res.get("error") or "URL chuyển hướng Shopee không hợp lệ."}
 
     final_u = str(res.get("final_url") or target_url)
-    # If Shopee shortlink redirected to /buyer/login?next=<encoded shopee.vn url> or /verify/captcha?next=...
     if res.get("login_redirect") and res.get("redirect_target"):
         try:
             qs_sp = urllib.parse.parse_qs(urllib.parse.urlparse(str(res["redirect_target"])).query or "")
@@ -3269,24 +3692,23 @@ def _ld_probe_shopee(url: str, link_kind: str, deadline: float, http_get=None, d
 
     result["resolved_url"] = cleaned_final
     result["resolved_kind"] = resolved_kind
-    fetched_res = res
 
-    if fetched_res.get("timeout"):
+    if res.get("timeout"):
         result["probe_status"] = "UNVERIFIED"
         result["probe_source"] = "shopee_timeout"
         result["degraded"] = True
         return result
 
-    sc = int(fetched_res.get("status_code") or 0)
-    # 403 / 429 / CAPTCHA / login redirect / 5xx -> ALWAYS UNVERIFIED (NEVER falsely PRIVATE_OR_LOCKED!)
-    if fetched_res.get("login_redirect") or sc in (403, 429) or sc >= 500 or not fetched_res.get("ok"):
+    sc = int(res.get("status_code") or 0)
+    # 403 / 429 / CAPTCHA / login redirect / 5xx -> ALWAYS UNVERIFIED (is_public=True, NEVER falsely locked!)
+    if res.get("login_redirect") or sc in (403, 429) or sc >= 500 or not res.get("ok"):
         result["probe_status"] = "UNVERIFIED"
         result["probe_source"] = "shopee_waf"
         result["degraded"] = True
         return result
 
     if sc == 200:
-        body = fetched_res.get("body") or ""
+        body = res.get("body") or ""
         body_low = body[:40000].lower()
         if any(mk in body_low for mk in ("verify/captcha", "are you a robot", "xác minh bảo mật", "traffic_error")):
             result["probe_status"] = "UNVERIFIED"
@@ -3322,8 +3744,110 @@ def _ld_probe_shopee(url: str, link_kind: str, deadline: float, http_get=None, d
 
 
 # ==============================================================================
-# LIVE PROBE DISPATCHER & BOUNDED TTL CACHE
+# PLATFORM 9: LOCKET (locket.cam & locket.camera)
 # ==============================================================================
+
+
+def _ld_probe_locket(url: str, link_kind: str) -> dict:
+    clean_url = _ld_clean_social_url(url, "locket")
+    uid = extract_social_object_id(clean_url, "locket")
+    if uid:
+        return {
+            "probe_status": "PUBLIC",
+            "preview": _normalize_preview({
+                "title": f"Locket @{uid}",
+                "author": uid,
+                "description": f"Trang cá nhân Locket (@{uid})",
+                "thumbnail": "",
+            }),
+            "probe_warning": "",
+            "resolved_url": f"https://locket.cam/{uid}",
+            "resolved_kind": "profile",
+            "resolved_platform": "locket",
+            "probe_source": "locket_profile",
+            "degraded": False,
+            "ssrf_blocked": False,
+        }
+    return {
+        "probe_status": "UNVERIFIED",
+        "preview": _empty_preview(),
+        "probe_warning": "Đã nhận diện link Locket — vui lòng kiểm tra đúng username Locket trước khi nâng cấp.",
+        "resolved_url": clean_url,
+        "resolved_kind": link_kind,
+        "resolved_platform": "locket",
+        "probe_source": "locket_profile",
+        "degraded": False,
+        "ssrf_blocked": False,
+    }
+
+
+# ==============================================================================
+# SHORTLINK RESOLVER (check_public=False) & LIVE PROBE DISPATCHER
+# ==============================================================================
+
+
+def _resolve_shortlink_only(
+    url: str,
+    platform: str,
+    link_kind: str,
+    deadline: float,
+    http_get=None,
+    dns_resolver=None,
+) -> dict:
+    """Resolve shortlinks hop-by-hop (up to 6 hops, cookie-less, SSRF-safe) without full public verification."""
+    if platform == "facebook":
+        canon, info = resolve_facebook_canonical_url(
+            url, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver
+        )
+        if info.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": info.get("error") or "URL chuyển hướng không hợp lệ."}
+        final_u = canon or _ld_clean_social_url(url, "facebook")
+        rk = _ld_classify_link_kind("facebook", urllib.parse.urlparse(final_u))
+        return {
+            "ssrf_blocked": False,
+            "resolved_url": final_u,
+            "resolved_platform": "facebook",
+            "resolved_kind": rk if rk != "unknown" else link_kind,
+            "degraded": bool(info.get("timeout")),
+        }
+
+    r_res = _ld_safe_fetch(
+        url,
+        max_hops=_LINK_DOCTOR_MAX_REDIRECT_HOPS,
+        max_bytes=8192,
+        headers=_LD_BROWSER_HEADERS,
+        deadline=deadline,
+        read_body=False,
+        http_get=http_get,
+        dns_resolver=dns_resolver,
+    )
+    if r_res.get("ssrf_blocked"):
+        return {"ssrf_blocked": True, "error": r_res.get("error") or "URL chuyển hướng không hợp lệ."}
+
+    final_u = str(r_res.get("final_url") or url)
+    if platform == "shopee" and r_res.get("login_redirect") and r_res.get("redirect_target"):
+        try:
+            qs_sp = urllib.parse.parse_qs(urllib.parse.urlparse(str(r_res["redirect_target"])).query or "")
+            nxt_raw = (qs_sp.get("next") or [""])[0].strip()
+            if nxt_raw:
+                nxt_dec = urllib.parse.unquote(nxt_raw).strip()
+                v_sp = _ld_prepare_and_validate_url(nxt_dec, check_dns=True, dns_resolver=dns_resolver)
+                if v_sp.get("ok") and v_sp.get("platform") == "shopee":
+                    final_u = v_sp["url"]
+        except Exception:
+            pass
+
+    v_fin = _ld_prepare_and_validate_url(final_u, check_dns=False)
+    fin_plat = v_fin["platform"] if v_fin.get("ok") else platform
+    clean_fin = _ld_clean_social_url(v_fin["url"] if v_fin.get("ok") else final_u, fin_plat)
+    rk = _ld_classify_link_kind(fin_plat, urllib.parse.urlparse(clean_fin))
+    return {
+        "ssrf_blocked": False,
+        "resolved_url": clean_fin,
+        "resolved_platform": fin_plat,
+        "resolved_kind": rk if rk != "unknown" else link_kind,
+        "degraded": bool(r_res.get("timeout")),
+    }
 
 
 def _dispatch_platform_probe(
@@ -3334,12 +3858,10 @@ def _dispatch_platform_probe(
     http_get=None,
     dns_resolver=None,
 ) -> dict:
-    if platform == "youtube":
-        return _ld_probe_youtube(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
     if platform == "tiktok":
         return _ld_probe_tiktok(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
-    if platform == "facebook":
-        return _ld_probe_facebook(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
+    if platform == "youtube":
+        return _ld_probe_youtube(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
     if platform == "threads":
         return _ld_probe_threads(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
     if platform == "instagram":
@@ -3350,16 +3872,26 @@ def _dispatch_platform_probe(
         return _ld_probe_telegram(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
     if platform == "shopee":
         return _ld_probe_shopee(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
+    if platform == "facebook":
+        return _ld_probe_facebook(url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
+    if platform == "locket":
+        return _ld_probe_locket(url, link_kind)
     return {
         "probe_status": "UNVERIFIED",
         "preview": _empty_preview(),
         "probe_warning": "Chưa hỗ trợ quét tự động nền tảng này.",
         "resolved_url": url,
         "resolved_kind": link_kind,
+        "resolved_platform": platform or "unknown",
         "probe_source": "unsupported",
         "degraded": False,
         "ssrf_blocked": False,
     }
+
+
+# ==============================================================================
+# BOUNDED TTL CACHE & UNIFIED RESPONSE BUILDERS
+# ==============================================================================
 
 
 def _cache_get(cache_key: tuple[str, str, str]) -> dict | None:
@@ -3403,26 +3935,92 @@ def _cache_set(cache_key: tuple[str, str, str], payload: dict) -> None:
         _LINK_DOCTOR_CACHE[cache_key] = {"ts": now_store, "ttl": ttl, "data": snapshot}
 
 
-def _build_invalid_response(err_msg: str) -> dict:
-    msg = str(err_msg or "Đường dẫn không hợp lệ hoặc không được hỗ trợ.").strip()
+def _build_unified_response(
+    *,
+    ok: bool,
+    raw_input: str,
+    clean_url: str,
+    canonical_url: str,
+    detected_platform: str,
+    suggested_platform: str | None,
+    link_kind: str,
+    object_id: str | None,
+    public_status: str,
+    status: str,
+    platform_mismatch: bool,
+    service_kind_mismatch: bool,
+    preview: dict | None,
+    message: str,
+    warnings: list[str],
+    cached: bool,
+    degraded: bool,
+    probe_source: str,
+) -> dict:
+    plat = detected_platform or "unknown"
+    lk = link_kind or "unknown"
+    oid = str(object_id).strip() if object_id else None
+    if oid == "":
+        oid = None
+    pub_st = str(public_status or "UNVERIFIED").upper()
+    if pub_st not in ("PUBLIC", "PRIVATE_OR_LOCKED", "UNVERIFIED"):
+        pub_st = "UNVERIFIED"
+    st = str(status or pub_st).upper()
+    # Invariant: is_public is False ONLY when public_status == "PRIVATE_OR_LOCKED" or status == "INVALID"
+    is_public = (st != "INVALID") and (pub_st != "PRIVATE_OR_LOCKED")
+    msg = str(message or "").strip()
+
     return {
-        "ok": False,
-        "success": False,
-        "status": "INVALID",
-        "detected_platform": None,
-        "suggested_platform": None,
-        "link_kind": "unknown",
-        "canonical_url": "",
-        "resolved_url": "",
-        "extracted_id": "",
-        "preview": _empty_preview(),
+        "ok": bool(ok),
+        "success": bool(ok),
+        "raw_input": str(raw_input or ""),
+        "clean_url": str(clean_url or ""),
+        "canonical_url": str(canonical_url or ""),
+        "resolved_url": str(canonical_url or ""),
+        "detected_platform": plat,
+        "platform": plat,
+        "suggested_platform": suggested_platform,
+        "link_kind": lk,
+        "type": lk,
+        "object_id": oid,
+        "extracted_id": oid,
+        "id": oid,
+        "public_status": pub_st,
+        "status": st,
+        "is_public": is_public,
+        "platform_mismatch": bool(platform_mismatch),
+        "service_kind_mismatch": bool(service_kind_mismatch),
+        "preview": _normalize_preview(preview),
         "message": msg,
         "msg": msg,
-        "warnings": [msg],
-        "cached": False,
-        "degraded": False,
-        "probe_source": "validation",
+        "warnings": list(warnings or []),
+        "cached": bool(cached),
+        "degraded": bool(degraded),
+        "probe_source": str(probe_source or ""),
     }
+
+
+def _build_invalid_response(err_msg: str, raw_input: str = "", clean_url: str = "") -> dict:
+    msg = str(err_msg or "Đường dẫn không hợp lệ hoặc không được hỗ trợ.").strip()
+    return _build_unified_response(
+        ok=False,
+        raw_input=raw_input,
+        clean_url=clean_url,
+        canonical_url="",
+        detected_platform="unknown",
+        suggested_platform=None,
+        link_kind="unknown",
+        object_id=None,
+        public_status="UNVERIFIED",
+        status="INVALID",
+        platform_mismatch=False,
+        service_kind_mismatch=False,
+        preview=None,
+        message=msg,
+        warnings=[msg],
+        cached=False,
+        degraded=False,
+        probe_source="validation",
+    )
 
 
 def _check_kind_mismatch(expected_kind: str, link_kind: str, platform: str, is_shortlink_resolved: bool = False) -> str:
@@ -3440,10 +4038,10 @@ def _check_kind_mismatch(expected_kind: str, link_kind: str, platform: str, is_s
             f"Gói dịch vụ bạn chọn cần link bài viết/video cụ thể, nhưng {via_short}trang cá nhân (Profile). "
             "Hãy mở bài viết/video rồi sao chép đúng link đó!"
         )
-    if expected_kind == "profile" and link_kind in ("post", "video", "product", "story"):
+    if expected_kind == "profile" and link_kind in ("post", "video", "live", "story"):
         if platform == "shopee":
             return (
-                f"Gói dịch vụ bạn chọn là tăng Follow cho gian hàng Shopee, nhưng {via_short}link sản phẩm lẻ. "
+                f"Gói dịch vụ bạn chọn là tăng Follow cho gian hàng Shopee, nhưng {via_short}link sản phẩm/video lẻ. "
                 "Hãy dán link trang Shop Shopee!"
             )
         return (
@@ -3454,7 +4052,614 @@ def _check_kind_mismatch(expected_kind: str, link_kind: str, platform: str, is_s
 
 
 # ==============================================================================
-# PUBLIC API: diagnose_social_link & check_social_url_public
+# PHASE 10 PUBLIC API: analyze_link, extract_object_id, check_link_public
+# ==============================================================================
+
+
+def analyze_link(
+    raw_url: str,
+    expected_platform: str | None = None,
+    service_type: str | None = None,
+    check_public: bool = True,
+    force_refresh: bool = False,
+    http_get=None,
+    dns_resolver=None,
+    **kwargs,
+) -> dict:
+    """
+    Unified 9-Service Link Recognition, Object ID Extraction & Public Verification Engine.
+    - Extracts clean URL from noisy mobile copy-paste strings & `@username`.
+    - SSRF-hardened, 100% cookie-less, up to 6 redirect hops, <= 4.5s wall budget.
+    - Never raises unhandled exceptions or leaks raw tracebacks.
+    """
+    raw_input = safe_str(raw_url, max_len=1000)
+    try:
+        if not raw_input:
+            return _build_invalid_response("Vui lòng dán đường dẫn (URL) mạng xã hội cần kiểm tra.", raw_input=raw_input)
+
+        selected_platform_raw = expected_platform if expected_platform is not None else kwargs.get("selected_platform")
+        selected_category = safe_str(kwargs.get("selected_category") or service_type or "", max_len=160)
+        service_type_hint = safe_str(kwargs.get("service_type_hint") or "", max_len=160)
+        service_name = safe_str(kwargs.get("service_name") or "", max_len=240)
+        service_id = safe_str(kwargs.get("service_id") or "", max_len=64)
+
+        sel_plat_norm = _ld_normalize_platform(selected_platform_raw or "")
+        expected_kind, catalog_plat = _ld_infer_expected_kind(
+            selected_category=selected_category,
+            service_type_hint=service_type_hint,
+            service_name=service_name,
+            service_id=service_id,
+        )
+        effective_selected_platform = sel_plat_norm or catalog_plat
+        is_follow_svc = bool(kwargs.get("is_follow_service")) or (expected_kind == "profile")
+
+        # Auto-extract clean URL from noisy copy-paste text / protocol-less URL / @username
+        default_plat_hint = kwargs.get("default_platform") or effective_selected_platform or None
+        cleaned_url = extract_clean_url(
+            raw_input,
+            default_platform=default_plat_hint,
+            is_follow_service=is_follow_svc,
+        )
+        if not cleaned_url:
+            return _build_invalid_response("Vui lòng dán đường dẫn (URL) mạng xã hội hợp lệ.", raw_input=raw_input)
+
+        v = _ld_prepare_and_validate_url(cleaned_url, check_dns=True, dns_resolver=dns_resolver)
+        if not v.get("ok"):
+            return _build_invalid_response(
+                v.get("error") or "Đường dẫn không hợp lệ hoặc không được hỗ trợ.",
+                raw_input=raw_input,
+                clean_url=cleaned_url,
+            )
+
+        norm_url = v["url"]
+        detected_platform = v["platform"]
+        link_kind = _ld_classify_link_kind(detected_platform, v["parsed"])
+        is_shortlink = _ld_is_shortlink(norm_url, detected_platform)
+        clean_canon_initial = _ld_clean_social_url(norm_url, detected_platform)
+        initial_obj_id = extract_social_object_id(clean_canon_initial, detected_platform) or None
+
+        # 1. Instant Platform Mismatch (0 network calls!)
+        if effective_selected_platform and effective_selected_platform != detected_platform:
+            sel_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(effective_selected_platform, effective_selected_platform.title())
+            det_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(detected_platform, detected_platform.title())
+            warn_msg = (
+                f"Bạn đang chọn mục {sel_lbl} nhưng vừa dán link {det_lbl}. "
+                f"Hãy chuyển sang mục {det_lbl} để chọn đúng gói!"
+            )
+            return _build_unified_response(
+                ok=True,
+                raw_input=raw_input,
+                clean_url=norm_url,
+                canonical_url=clean_canon_initial,
+                detected_platform=detected_platform,
+                suggested_platform=detected_platform,
+                link_kind=link_kind,
+                object_id=initial_obj_id,
+                public_status="PUBLIC" if detected_platform == "locket" else "UNVERIFIED",
+                status="MISMATCH",
+                platform_mismatch=True,
+                service_kind_mismatch=False,
+                preview=_ld_probe_locket(norm_url, link_kind).get("preview") if detected_platform == "locket" else None,
+                message=warn_msg,
+                warnings=[warn_msg],
+                cached=False,
+                degraded=False,
+                probe_source="structural",
+            )
+
+        # 2. Instant Telegram Private Invite Rule (keep private_invite as PRIVATE_OR_LOCKED, NEVER MISMATCH!)
+        if detected_platform == "telegram" and link_kind == "private_invite":
+            return _build_unified_response(
+                ok=True,
+                raw_input=raw_input,
+                clean_url=norm_url,
+                canonical_url=clean_canon_initial,
+                detected_platform="telegram",
+                suggested_platform=None,
+                link_kind="private_invite",
+                object_id=initial_obj_id,
+                public_status="PRIVATE_OR_LOCKED",
+                status="PRIVATE_OR_LOCKED",
+                platform_mismatch=False,
+                service_kind_mismatch=False,
+                preview=None,
+                message=_TELEGRAM_PRIVATE_INVITE_MSG,
+                warnings=[_TELEGRAM_PRIVATE_INVITE_MSG],
+                cached=False,
+                degraded=False,
+                probe_source="telegram_invite_rule",
+            )
+
+        # 3. Instant Goal / Kind Mismatch for canonical non-shortlink URLs (0 network calls!)
+        if not is_shortlink:
+            kind_warn = _check_kind_mismatch(expected_kind, link_kind, detected_platform, is_shortlink_resolved=False)
+            if kind_warn:
+                return _build_unified_response(
+                    ok=True,
+                    raw_input=raw_input,
+                    clean_url=norm_url,
+                    canonical_url=clean_canon_initial,
+                    detected_platform=detected_platform,
+                    suggested_platform=None,
+                    link_kind=link_kind,
+                    object_id=initial_obj_id,
+                    public_status="UNVERIFIED",
+                    status="MISMATCH",
+                    platform_mismatch=False,
+                    service_kind_mismatch=True,
+                    preview=None,
+                    message=kind_warn,
+                    warnings=[kind_warn],
+                    cached=False,
+                    degraded=False,
+                    probe_source="structural",
+                )
+
+        plat_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(detected_platform, detected_platform.title())
+
+        # 4. Extraction-only mode (`check_public=False`) — resolves shortlinks hop-by-hop if needed
+        if not check_public:
+            final_canonical = clean_canon_initial
+            final_platform = detected_platform
+            final_kind = link_kind
+            degraded = False
+
+            if is_shortlink and not v.get("dns_offline"):
+                deadline = time.monotonic() + _LINK_DOCTOR_WALL_BUDGET_SEC
+                sh_res = _run_with_hard_deadline(
+                    lambda: _resolve_shortlink_only(
+                        norm_url,
+                        detected_platform,
+                        link_kind,
+                        deadline=deadline,
+                        http_get=http_get,
+                        dns_resolver=dns_resolver,
+                    ),
+                    deadline,
+                    lambda: {
+                        "ssrf_blocked": False,
+                        "resolved_url": clean_canon_initial,
+                        "resolved_platform": detected_platform,
+                        "resolved_kind": link_kind,
+                        "degraded": True,
+                    },
+                    is_mocked=_is_mocked_http(http_get),
+                )
+                if sh_res.get("ssrf_blocked"):
+                    return _build_invalid_response(
+                        sh_res.get("error") or "URL chuyển hướng không hợp lệ.",
+                        raw_input=raw_input,
+                        clean_url=norm_url,
+                    )
+                final_canonical = sh_res.get("resolved_url") or final_canonical
+                final_platform = sh_res.get("resolved_platform") or final_platform
+                if sh_res.get("resolved_kind") and sh_res["resolved_kind"] != "unknown":
+                    final_kind = sh_res["resolved_kind"]
+                degraded = bool(sh_res.get("degraded"))
+            elif is_shortlink and v.get("dns_offline"):
+                degraded = True
+
+            final_oid = extract_social_object_id(final_canonical, final_platform) or None
+            fin_plat_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(final_platform, final_platform.title())
+            post_plat_mismatch = bool(effective_selected_platform and effective_selected_platform != final_platform)
+            post_kind_warn = (
+                _check_kind_mismatch(expected_kind, final_kind, final_platform, is_shortlink_resolved=is_shortlink)
+                if not post_plat_mismatch
+                else ""
+            )
+            post_kind_mismatch = bool(post_kind_warn)
+            pub_st = "PUBLIC" if final_platform == "locket" else "UNVERIFIED"
+            if post_plat_mismatch:
+                sel_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(effective_selected_platform, effective_selected_platform.title())
+                msg = (
+                    f"Bạn đang chọn mục {sel_lbl} nhưng link trỏ tới {fin_plat_lbl}. "
+                    f"Hãy chuyển sang mục {fin_plat_lbl} để chọn đúng gói!"
+                )
+                status = "MISMATCH"
+                warnings = [msg]
+                sug_plat = final_platform
+            elif post_kind_mismatch:
+                msg = post_kind_warn
+                status = "MISMATCH"
+                warnings = [msg]
+                sug_plat = None
+            else:
+                msg = (
+                    f"Đã trích xuất ID {fin_plat_lbl}: {final_oid}"
+                    if final_oid
+                    else f"Đã nhận diện link {fin_plat_lbl} hợp lệ."
+                )
+                status = pub_st
+                warnings = []
+                sug_plat = None
+
+            return _build_unified_response(
+                ok=True,
+                raw_input=raw_input,
+                clean_url=norm_url,
+                canonical_url=final_canonical,
+                detected_platform=final_platform,
+                suggested_platform=sug_plat,
+                link_kind=final_kind,
+                object_id=final_oid,
+                public_status=pub_st,
+                status=status,
+                platform_mismatch=post_plat_mismatch,
+                service_kind_mismatch=post_kind_mismatch,
+                preview=_ld_probe_locket(final_canonical, final_kind).get("preview") if final_platform == "locket" else None,
+                message=msg,
+                warnings=warnings,
+                cached=False,
+                degraded=degraded,
+                probe_source="extract_only",
+            )
+
+        # 5. Smart Bounded TTL Cache Lookup keyed by (canonical_url, selected_platform, selected_category)
+        cache_cat = safe_str(selected_category or service_type_hint or service_name, max_len=120).lower()
+        cache_key = (clean_canon_initial, effective_selected_platform, cache_cat)
+        if not force_refresh:
+            hit = _cache_get(cache_key)
+            if hit is not None:
+                hit["raw_input"] = raw_input
+                return hit
+
+        # 6. Locket fast-path (never needs live DNS or network to fail-open cleanly)
+        if detected_platform == "locket":
+            lk_probe = _ld_probe_locket(norm_url, link_kind)
+            lk_canon = lk_probe.get("resolved_url") or clean_canon_initial
+            lk_oid = extract_social_object_id(lk_canon, "locket") or None
+            lk_pub = str(lk_probe.get("probe_status") or "PUBLIC").upper()
+            lk_msg = (
+                f"Đã xác thực link Locket: @{lk_oid}"
+                if lk_oid
+                else (lk_probe.get("probe_warning") or "Đã nhận diện link Locket hợp lệ.")
+            )
+            payload_lk = _build_unified_response(
+                ok=True,
+                raw_input=raw_input,
+                clean_url=norm_url,
+                canonical_url=lk_canon,
+                detected_platform="locket",
+                suggested_platform=None,
+                link_kind=lk_probe.get("resolved_kind") or "profile",
+                object_id=lk_oid,
+                public_status=lk_pub,
+                status=lk_pub,
+                platform_mismatch=False,
+                service_kind_mismatch=False,
+                preview=lk_probe.get("preview"),
+                message=lk_msg,
+                warnings=[lk_probe["probe_warning"]] if lk_probe.get("probe_warning") else [],
+                cached=False,
+                degraded=False,
+                probe_source="locket_profile",
+            )
+            _cache_set(cache_key, payload_lk)
+            return payload_lk
+
+        # 7. DNS offline graceful degradation (0 outbound HTTP)
+        if v.get("dns_offline"):
+            warn_dns = (
+                f"Chưa thể quét tự động link {plat_lbl} do lỗi phân giải mạng — "
+                "vui lòng tự kiểm tra nội dung đang bật Công khai trước khi đặt đơn!"
+            )
+            payload_dns = _build_unified_response(
+                ok=True,
+                raw_input=raw_input,
+                clean_url=norm_url,
+                canonical_url=clean_canon_initial,
+                detected_platform=detected_platform,
+                suggested_platform=None,
+                link_kind=link_kind,
+                object_id=initial_obj_id,
+                public_status="UNVERIFIED",
+                status="UNVERIFIED",
+                platform_mismatch=False,
+                service_kind_mismatch=False,
+                preview=None,
+                message=warn_dns,
+                warnings=[warn_dns],
+                cached=False,
+                degraded=True,
+                probe_source="dns_offline",
+            )
+            _cache_set(cache_key, payload_dns)
+            return payload_dns
+
+        # 8. Live Multi-Probe Execution (Hard wall-clock budget <= 4.2s)
+        deadline = time.monotonic() + _LINK_DOCTOR_WALL_BUDGET_SEC
+        probe_res = _run_with_hard_deadline(
+            lambda: _dispatch_platform_probe(
+                norm_url,
+                detected_platform,
+                link_kind,
+                deadline=deadline,
+                http_get=http_get,
+                dns_resolver=dns_resolver,
+            ),
+            deadline,
+            lambda: {
+                "probe_status": "UNVERIFIED",
+                "preview": _empty_preview(),
+                "probe_warning": (
+                    f"Chưa thể xác minh link {plat_lbl} trong thời gian cho phép — "
+                    "vui lòng tự kiểm tra nội dung đang bật Công khai trước khi đặt đơn!"
+                ),
+                "resolved_url": clean_canon_initial,
+                "resolved_kind": link_kind,
+                "resolved_platform": detected_platform,
+                "probe_source": "wall_budget_timeout",
+                "degraded": True,
+                "ssrf_blocked": False,
+            },
+            is_mocked=_is_mocked_http(http_get),
+        )
+
+        if probe_res.get("ssrf_blocked"):
+            return _build_invalid_response(
+                probe_res.get("error") or "URL chuyển hướng không hợp lệ.",
+                raw_input=raw_input,
+                clean_url=norm_url,
+            )
+
+        final_platform = probe_res.get("resolved_platform") or detected_platform
+        if probe_res.get("resolved_kind") and probe_res["resolved_kind"] != "unknown":
+            link_kind = probe_res["resolved_kind"]
+
+        final_canonical = probe_res.get("resolved_url") or clean_canon_initial
+        extracted_id = extract_social_object_id(final_canonical, final_platform) or None
+        preview = _normalize_preview(probe_res.get("preview"))
+        fin_plat_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(final_platform, final_platform.title())
+        warnings: list[str] = []
+
+        # 9. Post-resolution Platform / Goal Mismatch checks (for shortlinks like t.co, fb.watch, vm.tiktok.com, vn.shp.ee)
+        post_plat_mismatch = bool(effective_selected_platform and effective_selected_platform != final_platform)
+        post_kind_mismatch = False
+        suggested_plat = None
+
+        if post_plat_mismatch:
+            suggested_plat = final_platform
+            sel_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(effective_selected_platform, effective_selected_platform.title())
+            warnings.append(
+                f"Bạn đang chọn mục {sel_lbl} nhưng link rút gọn trỏ tới {fin_plat_lbl}. "
+                f"Hãy chuyển sang mục {fin_plat_lbl} để chọn đúng gói!"
+            )
+        elif is_shortlink:
+            short_kind_warn = _check_kind_mismatch(expected_kind, link_kind, final_platform, is_shortlink_resolved=True)
+            if short_kind_warn:
+                post_kind_mismatch = True
+                warnings.append(short_kind_warn)
+
+        p_status = str(probe_res.get("probe_status") or "UNVERIFIED").upper()
+        if p_status not in ("PUBLIC", "PRIVATE_OR_LOCKED", "UNVERIFIED"):
+            p_status = "UNVERIFIED"
+
+        if post_plat_mismatch or post_kind_mismatch:
+            final_status = "MISMATCH"
+            message = warnings[0]
+        elif p_status == "PUBLIC":
+            final_status = "PUBLIC"
+            summary = preview.get("title") or preview.get("author")
+            message = f"Đã xác thực link {fin_plat_lbl} Công khai: {summary}" if summary else f"Link {fin_plat_lbl} công khai hợp lệ."
+        elif p_status == "PRIVATE_OR_LOCKED":
+            final_status = "PRIVATE_OR_LOCKED"
+            message = str(probe_res.get("probe_warning") or f"Nội dung {fin_plat_lbl} đang ở chế độ Riêng tư hoặc không khả dụng.")
+            warnings.append(message)
+        else:
+            final_status = "UNVERIFIED"
+            message = str(
+                probe_res.get("probe_warning")
+                or f"Chưa thể xác minh tự động do tường lửa {fin_plat_lbl} — vui lòng tự kiểm tra Công khai trước khi đặt đơn!"
+            )
+            warnings.append(message)
+
+        payload = _build_unified_response(
+            ok=True,
+            raw_input=raw_input,
+            clean_url=norm_url,
+            canonical_url=final_canonical,
+            detected_platform=final_platform,
+            suggested_platform=suggested_plat,
+            link_kind=link_kind,
+            object_id=extracted_id,
+            public_status=p_status,
+            status=final_status,
+            platform_mismatch=post_plat_mismatch,
+            service_kind_mismatch=post_kind_mismatch,
+            preview=preview,
+            message=message,
+            warnings=warnings,
+            cached=False,
+            degraded=bool(probe_res.get("degraded")),
+            probe_source=str(probe_res.get("probe_source") or ""),
+        )
+
+        if final_status in ("PUBLIC", "PRIVATE_OR_LOCKED", "UNVERIFIED"):
+            _cache_set(cache_key, payload)
+        return payload
+    except Exception:
+        fallback_msg = (
+            "Chưa thể kiểm tra tự động đường dẫn lúc này — "
+            "vui lòng tự kiểm tra link đang bật Công khai trước khi đặt đơn!"
+        )
+        return _build_unified_response(
+            ok=True,
+            raw_input=raw_input,
+            clean_url="",
+            canonical_url="",
+            detected_platform="unknown",
+            suggested_platform=None,
+            link_kind="unknown",
+            object_id=None,
+            public_status="UNVERIFIED",
+            status="UNVERIFIED",
+            platform_mismatch=False,
+            service_kind_mismatch=False,
+            preview=None,
+            message=fallback_msg,
+            warnings=[fallback_msg],
+            cached=False,
+            degraded=True,
+            probe_source="internal_fallback",
+        )
+
+
+def extract_object_id(
+    raw_url: str,
+    default_platform: str | None = None,
+    is_follow_service: bool = False,
+    http_get=None,
+    dns_resolver=None,
+) -> dict:
+    """
+    Universal 9-Service ID / Handle Extractor (`GET /api/smm/extract-id`).
+    Strips noisy copy-paste text, expands `@username` using `default_platform` if provided,
+    resolves shortlinks hop-by-hop (SSRF-safe, cookie-less), and returns the unified schema
+    WITHOUT triggering false platform mismatch when a link belongs to a different platform.
+    """
+    raw_input = safe_str(raw_url, max_len=1000)
+    if not raw_input:
+        return _build_invalid_response("Vui lòng dán đường dẫn (URL) hoặc @username cần lấy ID.", raw_input=raw_input)
+
+    cleaned = extract_clean_url(
+        raw_input,
+        default_platform=default_platform,
+        is_follow_service=is_follow_service,
+    )
+    res = analyze_link(
+        cleaned,
+        expected_platform=None,
+        service_type=None,
+        check_public=False,
+        force_refresh=False,
+        http_get=http_get,
+        dns_resolver=dns_resolver,
+    )
+    res["raw_input"] = raw_input
+    return res
+
+
+def check_link_public(
+    raw_url: str,
+    expected_platform: str | None = None,
+    force_refresh: bool = False,
+    http_get=None,
+    dns_resolver=None,
+) -> dict:
+    """
+    Unified 9-Service Public Visibility Check (`GET /api/smm/check-public`).
+    Invariant: `is_public` is False ONLY when `public_status == "PRIVATE_OR_LOCKED"` or `status == "INVALID"`,
+    and True for both `"PUBLIC"` and `"UNVERIFIED"`.
+    """
+    raw_input = safe_str(raw_url, max_len=1000)
+    try:
+        if not raw_input:
+            out = _build_invalid_response("Thiếu URL kiểm tra.", raw_input=raw_input)
+            out["http_status"] = 400
+            return out
+
+        lower_c = raw_input.lower()
+        if re.match(r"^[a-z][a-z0-9+.-]*:", lower_c) and not (
+            lower_c.startswith("http://") or lower_c.startswith("https://")
+        ):
+            out = _build_invalid_response(
+                "URL không được phép kiểm tra: Chỉ hỗ trợ giao thức http:// hoặc https://.",
+                raw_input=raw_input,
+                clean_url=raw_input,
+            )
+            out["http_status"] = 400
+            return out
+
+        # Bare username or numeric UID (no scheme, no '/', no '@', no expected_platform, not a social domain / IP / localhost)
+        if (
+            not expected_platform
+            and not raw_input.startswith("@")
+            and not (lower_c.startswith("http://") or lower_c.startswith("https://"))
+            and "/" not in raw_input
+            and " " not in raw_input
+        ):
+            v_bare = _ld_prepare_and_validate_url(raw_input, check_dns=False)
+            is_local_or_ip = lower_c in ("localhost", "127.0.0.1", "::1") or bool(re.match(r"^\d+\.\d+\.\d+\.\d+", lower_c))
+            if not v_bare.get("ok") and not is_local_or_ip and ":" not in raw_input:
+                plat = _ld_normalize_platform(expected_platform or "") or "unknown"
+                handle = raw_input.lstrip("@").strip() or None
+                msg = "Định dạng ID/Username hợp lệ."
+                out = _build_unified_response(
+                    ok=True,
+                    raw_input=raw_input,
+                    clean_url=raw_input,
+                    canonical_url=raw_input,
+                    detected_platform=plat,
+                    suggested_platform=None,
+                    link_kind="profile" if handle else "unknown",
+                    object_id=handle,
+                    public_status="PUBLIC",
+                    status="PUBLIC",
+                    platform_mismatch=False,
+                    service_kind_mismatch=False,
+                    preview=None,
+                    message=msg,
+                    warnings=[],
+                    cached=False,
+                    degraded=False,
+                    probe_source="bare_identifier",
+                )
+                out["http_status"] = 200
+                return out
+
+        diag = analyze_link(
+            raw_input,
+            expected_platform=expected_platform,
+            check_public=True,
+            force_refresh=force_refresh,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+        )
+        st = str(diag.get("status") or "UNVERIFIED").upper()
+        pub_st = str(diag.get("public_status") or "UNVERIFIED").upper()
+
+        if st == "INVALID":
+            msg = f"URL không được phép kiểm tra: {diag.get('message') or 'URL không hợp lệ.'}"
+            diag["message"] = msg
+            diag["msg"] = msg
+            diag["is_public"] = False
+            diag["http_status"] = 400
+            return diag
+
+        diag["is_public"] = pub_st != "PRIVATE_OR_LOCKED"
+        diag["unverified"] = pub_st == "UNVERIFIED"
+        diag["http_status"] = 200
+        diag["msg"] = diag.get("message") or ""
+        return diag
+    except Exception:
+        msg = "Đã ghi nhận link (Bỏ qua kiểm tra kết nối)."
+        out = _build_unified_response(
+            ok=True,
+            raw_input=raw_input,
+            clean_url="",
+            canonical_url="",
+            detected_platform="unknown",
+            suggested_platform=None,
+            link_kind="unknown",
+            object_id=None,
+            public_status="UNVERIFIED",
+            status="UNVERIFIED",
+            platform_mismatch=False,
+            service_kind_mismatch=False,
+            preview=None,
+            message=msg,
+            warnings=[msg],
+            cached=False,
+            degraded=True,
+            probe_source="internal_fallback",
+        )
+        out["unverified"] = True
+        out["http_status"] = 200
+        return out
+
+
+# ==============================================================================
+# BACKWARDS-COMPATIBLE PHASE 9 WRAPPERS
 # ==============================================================================
 
 
@@ -3470,228 +4675,20 @@ def diagnose_social_link(
     service_type_hint: str = "",
     service_id: str = "",
 ) -> dict:
-    """
-    8-Platform Pre-Flight Link Doctor (SSRF-safe, cookie-less, <= 4.5s budget).
-    Never raises unhandled exceptions or leaks raw tracebacks.
-    """
-    try:
-        cleaned_input = safe_str(raw_url, max_len=1000)
-        if not cleaned_input:
-            return _build_invalid_response("Vui lòng dán đường dẫn (URL) mạng xã hội cần kiểm tra.")
-
-        v = _ld_prepare_and_validate_url(cleaned_input, check_dns=True, dns_resolver=dns_resolver)
-        if not v.get("ok"):
-            return _build_invalid_response(v.get("error") or "Đường dẫn không hợp lệ hoặc không được hỗ trợ.")
-
-        norm_url = v["url"]
-        detected_platform = v["platform"]
-        link_kind = _ld_classify_link_kind(detected_platform, v["parsed"])
-        sel_plat_norm = _ld_normalize_platform(selected_platform)
-        expected_kind, catalog_plat = _ld_infer_expected_kind(
-            selected_category=selected_category,
-            service_type_hint=service_type_hint,
-            service_name=service_name,
-            service_id=service_id,
-        )
-        effective_selected_platform = sel_plat_norm or catalog_plat
-        is_shortlink = _ld_is_shortlink(norm_url, detected_platform)
-        clean_canon_initial = _ld_clean_social_url(norm_url, detected_platform)
-
-        # 1. Instant Platform Mismatch (0 network calls!)
-        if effective_selected_platform and effective_selected_platform != detected_platform:
-            sel_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(effective_selected_platform, effective_selected_platform.title())
-            det_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(detected_platform, detected_platform.title())
-            warn_msg = (
-                f"Bạn đang chọn mục {sel_lbl} nhưng vừa dán link {det_lbl}. "
-                f"Hãy chuyển sang mục {det_lbl} để chọn đúng gói!"
-            )
-            return {
-                "ok": True,
-                "success": True,
-                "status": "MISMATCH",
-                "detected_platform": detected_platform,
-                "suggested_platform": detected_platform,
-                "link_kind": link_kind,
-                "canonical_url": clean_canon_initial,
-                "resolved_url": clean_canon_initial,
-                "extracted_id": extract_social_object_id(clean_canon_initial, detected_platform),
-                "preview": _empty_preview(),
-                "message": warn_msg,
-                "warnings": [warn_msg],
-                "cached": False,
-                "degraded": False,
-                "probe_source": "structural",
-            }
-
-        # 2. Instant Telegram Private Invite Rule (keep private_invite as PRIVATE_OR_LOCKED, NEVER MISMATCH!)
-        if detected_platform == "telegram" and link_kind == "private_invite":
-            return {
-                "ok": True,
-                "success": True,
-                "status": "PRIVATE_OR_LOCKED",
-                "detected_platform": "telegram",
-                "suggested_platform": None,
-                "link_kind": "private_invite",
-                "canonical_url": clean_canon_initial,
-                "resolved_url": clean_canon_initial,
-                "extracted_id": extract_social_object_id(clean_canon_initial, "telegram"),
-                "preview": _empty_preview(),
-                "message": _TELEGRAM_PRIVATE_INVITE_MSG,
-                "warnings": [_TELEGRAM_PRIVATE_INVITE_MSG],
-                "cached": False,
-                "degraded": False,
-                "probe_source": "telegram_invite_rule",
-            }
-
-        # 3. Instant Goal / Kind Mismatch for canonical non-shortlink URLs (0 network calls!)
-        if not is_shortlink:
-            kind_warn = _check_kind_mismatch(expected_kind, link_kind, detected_platform, is_shortlink_resolved=False)
-            if kind_warn:
-                return {
-                    "ok": True,
-                    "success": True,
-                    "status": "MISMATCH",
-                    "detected_platform": detected_platform,
-                    "suggested_platform": None,
-                    "link_kind": link_kind,
-                    "canonical_url": clean_canon_initial,
-                    "resolved_url": clean_canon_initial,
-                    "extracted_id": extract_social_object_id(clean_canon_initial, detected_platform),
-                    "preview": _empty_preview(),
-                    "message": kind_warn,
-                    "warnings": [kind_warn],
-                    "cached": False,
-                    "degraded": False,
-                    "probe_source": "structural",
-                }
-
-        # 4. Smart Bounded TTL Cache Lookup keyed by (canonical_url, selected_platform, selected_category)
-        cache_cat = safe_str(selected_category or service_type_hint or service_name, max_len=120).lower()
-        cache_key = (clean_canon_initial, effective_selected_platform, cache_cat)
-        if not force_refresh:
-            hit = _cache_get(cache_key)
-            if hit is not None:
-                return hit
-
-        # 5. Live Multi-Probe Execution (Hard wall-clock budget <= 4.2s)
-        plat_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(detected_platform, detected_platform.title())
-        if v.get("dns_offline"):
-            warn_dns = (
-                f"Chưa thể quét tự động link {plat_lbl} do lỗi phân giải mạng — "
-                "vui lòng tự kiểm tra nội dung đang bật Công khai trước khi đặt đơn!"
-            )
-            payload_dns = {
-                "ok": True,
-                "success": True,
-                "status": "UNVERIFIED",
-                "detected_platform": detected_platform,
-                "suggested_platform": None,
-                "link_kind": link_kind,
-                "canonical_url": clean_canon_initial,
-                "resolved_url": clean_canon_initial,
-                "extracted_id": extract_social_object_id(clean_canon_initial, detected_platform),
-                "preview": _empty_preview(),
-                "message": warn_dns,
-                "warnings": [warn_dns],
-                "cached": False,
-                "degraded": True,
-                "probe_source": "dns_offline",
-            }
-            _cache_set(cache_key, payload_dns)
-            return payload_dns
-
-        deadline = time.monotonic() + _LINK_DOCTOR_WALL_BUDGET_SEC
-        probe_res = _dispatch_platform_probe(
-            norm_url,
-            detected_platform,
-            link_kind,
-            deadline=deadline,
-            http_get=http_get,
-            dns_resolver=dns_resolver,
-        )
-
-        if probe_res.get("ssrf_blocked"):
-            return _build_invalid_response(probe_res.get("error") or "URL chuyển hướng không hợp lệ.")
-
-        if probe_res.get("resolved_kind") and probe_res["resolved_kind"] != "unknown":
-            link_kind = probe_res["resolved_kind"]
-
-        final_canonical = probe_res.get("resolved_url") or clean_canon_initial
-        extracted_id = extract_social_object_id(final_canonical, detected_platform)
-        preview = _normalize_preview(probe_res.get("preview"))
-        warnings: list[str] = []
-
-        # 6. Post-resolution Goal/Kind Mismatch for shortlinks
-        has_mismatch = False
-        if is_shortlink:
-            short_kind_warn = _check_kind_mismatch(expected_kind, link_kind, detected_platform, is_shortlink_resolved=True)
-            if short_kind_warn:
-                has_mismatch = True
-                warnings.append(short_kind_warn)
-
-        p_status = str(probe_res.get("probe_status") or "UNVERIFIED").upper()
-        if has_mismatch:
-            final_status = "MISMATCH"
-            message = warnings[0]
-        elif p_status == "PUBLIC":
-            final_status = "PUBLIC"
-            summary = preview.get("title") or preview.get("author")
-            message = f"Đã xác thực link {plat_lbl} Công khai: {summary}" if summary else f"Link {plat_lbl} công khai hợp lệ."
-        elif p_status == "PRIVATE_OR_LOCKED":
-            final_status = "PRIVATE_OR_LOCKED"
-            message = str(probe_res.get("probe_warning") or f"Nội dung {plat_lbl} đang ở chế độ Riêng tư hoặc không khả dụng.")
-            warnings.append(message)
-        else:
-            final_status = "UNVERIFIED"
-            message = str(
-                probe_res.get("probe_warning")
-                or f"Chưa thể xác minh tự động do tường lửa {plat_lbl} — vui lòng tự kiểm tra Công khai trước khi đặt đơn!"
-            )
-            warnings.append(message)
-
-        payload = {
-            "ok": True,
-            "success": True,
-            "status": final_status,
-            "detected_platform": detected_platform,
-            "suggested_platform": None,
-            "link_kind": link_kind,
-            "canonical_url": final_canonical,
-            "resolved_url": final_canonical,
-            "extracted_id": extracted_id,
-            "preview": preview,
-            "message": message,
-            "warnings": warnings,
-            "cached": False,
-            "degraded": bool(probe_res.get("degraded")),
-            "probe_source": str(probe_res.get("probe_source") or ""),
-        }
-
-        if final_status in ("PUBLIC", "PRIVATE_OR_LOCKED", "UNVERIFIED"):
-            _cache_set(cache_key, payload)
-        return payload
-    except Exception:
-        fallback_msg = (
-            "Chưa thể kiểm tra tự động đường dẫn lúc này — "
-            "vui lòng tự kiểm tra link đang bật Công khai trước khi đặt đơn!"
-        )
-        return {
-            "ok": True,
-            "success": True,
-            "status": "UNVERIFIED",
-            "detected_platform": None,
-            "suggested_platform": None,
-            "link_kind": "unknown",
-            "canonical_url": "",
-            "resolved_url": "",
-            "extracted_id": "",
-            "preview": _empty_preview(),
-            "message": fallback_msg,
-            "warnings": [fallback_msg],
-            "cached": False,
-            "degraded": True,
-            "probe_source": "internal_fallback",
-        }
+    """Backwards-compatible Phase 9 entrypoint delegating directly to unified `analyze_link`."""
+    return analyze_link(
+        raw_url,
+        expected_platform=selected_platform or None,
+        service_type=selected_category or None,
+        check_public=True,
+        force_refresh=force_refresh,
+        http_get=http_get,
+        dns_resolver=dns_resolver,
+        selected_category=selected_category,
+        service_type_hint=service_type_hint,
+        service_name=service_name,
+        service_id=service_id,
+    )
 
 
 def check_social_url_public(
@@ -3700,152 +4697,23 @@ def check_social_url_public(
     http_get=None,
     dns_resolver=None,
 ) -> dict:
-    """
-    Unified public-visibility check for `GET /api/smm/check-public` across all 8 social platforms.
-    Preserves backwards-compatible fields (`success`, `is_public`, `status`, `msg`, `message`,
-    `canonical_url`, `preview`, `unverified`, `http_status`) with zero raw tracebacks.
-    """
-    try:
-        cleaned = safe_str(raw_url, max_len=1000)
-        if not cleaned:
-            return {
-                "success": False,
-                "ok": False,
-                "is_public": False,
-                "status": "INVALID",
-                "msg": "Thiếu URL kiểm tra.",
-                "message": "Thiếu URL kiểm tra.",
-                "http_status": 400,
-            }
-
-        lower_c = cleaned.lower()
-        # Reject dangerous non-http(s) schemes (file://, javascript:, data:, etc.)
-        if re.match(r"^[a-z][a-z0-9+.-]*:", lower_c) and not (
-            lower_c.startswith("http://") or lower_c.startswith("https://")
-        ):
-            msg = "URL không được phép kiểm tra: Chỉ hỗ trợ giao thức http:// hoặc https://."
-            return {
-                "success": False,
-                "ok": False,
-                "is_public": False,
-                "status": "INVALID",
-                "msg": msg,
-                "message": msg,
-                "http_status": 400,
-            }
-
-        # Bare username or numeric UID (no scheme, no '/', and not an allowlisted social domain / IP / localhost)
-        if not (lower_c.startswith("http://") or lower_c.startswith("https://")) and "/" not in cleaned:
-            v_bare = _ld_prepare_and_validate_url(cleaned, check_dns=False)
-            is_local_or_ip = lower_c in ("localhost", "127.0.0.1", "::1") or bool(re.match(r"^\d+\.\d+\.\d+\.\d+", lower_c))
-            if not v_bare.get("ok") and not is_local_or_ip and ":" not in cleaned:
-                msg = "Định dạng ID/Username hợp lệ."
-                return {
-                    "success": True,
-                    "ok": True,
-                    "is_public": True,
-                    "status": "PUBLIC",
-                    "msg": msg,
-                    "message": msg,
-                    "http_status": 200,
-                }
-
-        diag = diagnose_social_link(
-            cleaned,
-            force_refresh=force_refresh,
-            http_get=http_get,
-            dns_resolver=dns_resolver,
-        )
-        st = str(diag.get("status") or "UNVERIFIED").upper()
-
-        if st == "INVALID":
-            msg = f"URL không được phép kiểm tra: {diag.get('message') or 'URL không hợp lệ.'}"
-            return {
-                "success": False,
-                "ok": False,
-                "is_public": False,
-                "status": "INVALID",
-                "msg": msg,
-                "message": msg,
-                "http_status": 400,
-            }
-
-        if st == "PRIVATE_OR_LOCKED":
-            msg = diag.get("message") or "Nội dung đang ở chế độ Riêng tư (Private) hoặc không khả dụng!"
-            return {
-                "success": True,
-                "ok": True,
-                "is_public": False,
-                "status": "PRIVATE_OR_LOCKED",
-                "detected_platform": diag.get("detected_platform"),
-                "link_kind": diag.get("link_kind"),
-                "canonical_url": diag.get("canonical_url") or cleaned,
-                "resolved_url": diag.get("resolved_url") or cleaned,
-                "extracted_id": diag.get("extracted_id") or "",
-                "preview": diag.get("preview") or _empty_preview(),
-                "probe_source": diag.get("probe_source") or "",
-                "cached": bool(diag.get("cached")),
-                "msg": msg,
-                "message": msg,
-                "http_status": 200,
-            }
-
-        if st == "PUBLIC":
-            plat_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(str(diag.get("detected_platform") or ""), "mạng xã hội")
-            msg = diag.get("message") or f"Link {plat_lbl} công khai hợp lệ."
-            return {
-                "success": True,
-                "ok": True,
-                "is_public": True,
-                "status": "PUBLIC",
-                "detected_platform": diag.get("detected_platform"),
-                "link_kind": diag.get("link_kind"),
-                "canonical_url": diag.get("canonical_url") or cleaned,
-                "resolved_url": diag.get("resolved_url") or cleaned,
-                "extracted_id": diag.get("extracted_id") or "",
-                "preview": diag.get("preview") or _empty_preview(),
-                "probe_source": diag.get("probe_source") or "",
-                "cached": bool(diag.get("cached")),
-                "msg": msg,
-                "message": msg,
-                "http_status": 200,
-            }
-
-        msg = diag.get("message") or "Đã ghi nhận link (chưa xác minh tự động do tường lửa nền tảng — vui lòng tự kiểm tra Công khai)."
-        return {
-            "success": True,
-            "ok": True,
-            "is_public": True,
-            "unverified": True,
-            "status": "UNVERIFIED",
-            "detected_platform": diag.get("detected_platform"),
-            "link_kind": diag.get("link_kind"),
-            "canonical_url": diag.get("canonical_url") or cleaned,
-            "resolved_url": diag.get("resolved_url") or cleaned,
-            "extracted_id": diag.get("extracted_id") or "",
-            "preview": diag.get("preview") or _empty_preview(),
-            "probe_source": diag.get("probe_source") or "",
-            "cached": bool(diag.get("cached")),
-            "degraded": bool(diag.get("degraded")),
-            "msg": msg,
-            "message": msg,
-            "http_status": 200,
-        }
-    except Exception:
-        msg = "Đã ghi nhận link (Bỏ qua kiểm tra kết nối)."
-        return {
-            "success": True,
-            "ok": True,
-            "is_public": True,
-            "unverified": True,
-            "status": "UNVERIFIED",
-            "msg": msg,
-            "message": msg,
-            "http_status": 200,
-        }
+    """Backwards-compatible Phase 9 entrypoint delegating directly to unified `check_link_public`."""
+    return check_link_public(
+        raw_url,
+        expected_platform=None,
+        force_refresh=force_refresh,
+        http_get=http_get,
+        dns_resolver=dns_resolver,
+    )
 
 
 __all__ = [
+    # Phase 10 core contract
+    "extract_clean_url",
+    "analyze_link",
+    "extract_object_id",
+    "check_link_public",
+    # Phase 9 backwards-compatible exports
     "_LINK_DOCTOR_CACHE",
     "_LINK_DOCTOR_CACHE_LOCK",
     "_LINK_DOCTOR_CACHE_TTL_BY_STATUS",

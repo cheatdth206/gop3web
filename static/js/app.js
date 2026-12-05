@@ -39,6 +39,17 @@ const MXH_PLATFORM_KEYS = [
   "twitter",
   "shopee",
 ];
+const SOCIAL_ALL_PLATFORM_KEYS = [
+  "tiktok",
+  "facebook",
+  "instagram",
+  "youtube",
+  "telegram",
+  "threads",
+  "twitter",
+  "shopee",
+  "locket",
+];
 const MXH_PLATFORM_LABELS = {
   tiktok: "TikTok",
   facebook: "Facebook",
@@ -48,6 +59,7 @@ const MXH_PLATFORM_LABELS = {
   threads: "Threads",
   twitter: "Twitter (X)",
   shopee: "Shopee",
+  locket: "Locket Gold",
 };
 const MXH_PLATFORM_ALIASES = {
   tiktok: "tiktok",
@@ -68,16 +80,19 @@ const MXH_PLATFORM_ALIASES = {
   "twitter/x": "twitter",
   "x/twitter": "twitter",
   shopee: "shopee",
+  locket: "locket",
+  "locket gold": "locket",
 };
 const MXH_PLATFORM_DOMAINS = {
-  youtube: ["youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com"],
-  tiktok: ["tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"],
+  youtube: ["youtube.com", "m.youtube.com", "music.youtube.com", "gaming.youtube.com", "youtu.be", "youtube-nocookie.com"],
+  tiktok: ["tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com", "t.tiktok.com", "tiktokv.com"],
   facebook: ["facebook.com", "m.facebook.com", "web.facebook.com", "fb.watch", "fb.com"],
   threads: ["threads.net", "threads.com"],
   instagram: ["instagram.com", "instagr.am"],
-  twitter: ["x.com", "twitter.com", "mobile.twitter.com"],
+  twitter: ["x.com", "twitter.com", "mobile.twitter.com", "t.co"],
   telegram: ["t.me", "telegram.me", "telegram.dog"],
-  shopee: ["shopee.vn", "vn.shp.ee", "shp.ee", "s.shopee.vn"],
+  shopee: ["shopee.vn", "s.shopee.vn", "live.shopee.vn", "sv.shopee.vn", "vn.shp.ee", "shp.ee"],
+  locket: ["locket.cam", "locket.camera"],
 };
 const MXH_PLATFORM_ICONS = {
   tiktok: "fa-brands fa-tiktok",
@@ -88,11 +103,13 @@ const MXH_PLATFORM_ICONS = {
   threads: "fa-brands fa-threads",
   twitter: "fa-brands fa-x-twitter",
   shopee: "fa-solid fa-bag-shopping",
+  locket: "fa-solid fa-heart",
 };
 const MXH_LINK_KIND_LABELS = {
   video: "Video",
   post: "Bài viết",
   profile: "Trang cá nhân",
+  live: "Livestream",
   story: "Story",
   product: "Sản phẩm",
   private_invite: "Link mời nhóm/kênh kín",
@@ -176,7 +193,6 @@ let gSelectedPremPkg = "";
 let isPremSubmitting = false;
 let gWakeLock = null;
 let gVipDebounceTimers = {};
-let gSmmCheckTimer = null;
 let gLeaderboardPeriod = "month";
 let gLeaderboardCache = null;
 let gLeaderboardCacheTs = 0;
@@ -201,6 +217,7 @@ let gLinkDoctorLastState = null;
 let gLinkDoctorLastUrl = "";
 let gLinkDoctorAcknowledged = false;
 let gLinkDoctorSoftWarnedUrl = "";
+let gLinkDoctorAutoSwitchGuard = new Set();
 let gMxhLinkInFlightKey = "";
 let gMxhLinkCompletedKey = "";
 let gMxhLinkDoctorBound = false;
@@ -3032,19 +3049,31 @@ function initMxh() {
     });
   }
 
-  // Paste Link (routes exclusively through single deduplicated scheduleMxhLinkCheck pipeline)
+  // Paste Link (auto-clean noisy mobile copy-paste text + immediate 0ms single deduplicated check)
   if (btnPaste) {
     btnPaste.addEventListener("click", async () => {
       try {
         const text = await navigator.clipboard.readText();
         if (text) {
-          const cleaned = text.trim();
+          const rawTrimmed = text.trim();
+          const cleaned =
+            typeof extractCleanUrlClient === "function"
+              ? extractCleanUrlClient(rawTrimmed, gMxhPlatform, isCurrentMxhFollowService())
+              : rawTrimmed;
+          const finalVal = cleaned || rawTrimmed;
           const linkInp = document.getElementById("mxhLinkInput");
           if (linkInp) {
-            linkInp.value = cleaned;
-            linkInp.dispatchEvent(new Event("input", { bubbles: true }));
+            linkInp.value = finalVal;
           }
-          showToast("Đã dán link vào ô nhập!", "success");
+          if (typeof scheduleMxhLinkCheck === "function") {
+            scheduleMxhLinkCheck(finalVal, { forceRefresh: false, immediate: true });
+          }
+          showToast(
+            finalVal !== rawTrimmed
+              ? "Đã dán và tự động lọc link sạch!"
+              : "Đã dán link vào ô nhập!",
+            "success"
+          );
         }
       } catch (e) {
         document.getElementById("mxhLinkInput")?.focus();
@@ -3136,8 +3165,12 @@ function populateMxhCatalogSelect(searchTerm = "") {
   // 4. SORT BY CHEAPEST PRICE FIRST (Xếp giá rẻ lên đầu)
   filtered.sort((a, b) => getMxhEffectiveUnitPrice(a) - getMxhEffectiveUnitPrice(b));
 
-  // Tự động fallback: nếu bộ lọc làm rỗng danh sách -> reset Action & Origin về 'Tất cả' để khách LUÔN THẤY DỊCH VỤ!
-  if (filtered.length === 0 && (gMxhAction !== "all" || gMxhOrigin !== "all")) {
+  // Tự động fallback: nếu nền tảng CÓ dịch vụ nhưng bộ lọc đang làm rỗng danh sách -> reset Action & Origin về 'Tất cả' để khách LUÔN THẤY DỊCH VỤ!
+  const targetPlatForFallback = normalizeMxhPlatformKey(gMxhPlatform) || String(gMxhPlatform || "tiktok").toLowerCase();
+  const platformHasAnyService = gMxhServices.some(
+    (s) => (normalizeMxhPlatformKey(s.platform) || String(s.platform || "").toLowerCase()) === targetPlatForFallback
+  );
+  if (filtered.length === 0 && platformHasAnyService && (gMxhAction !== "all" || gMxhOrigin !== "all")) {
     gMxhAction = "all";
     gMxhOrigin = "all";
     document.querySelectorAll("#mxhActionFilter .action-pill").forEach(b => b.classList.toggle("active", b.dataset.action === "all"));
@@ -6598,30 +6631,201 @@ function normalizeMxhPlatformKey(rawKey) {
 function detectMxhPlatformFromUrl(rawUrl, hintPlat = "") {
   const text = String(rawUrl || "").trim();
   if (text) {
-    let candidate = text;
-    const urlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
-    if (urlMatch) {
-      candidate = urlMatch[0];
-    } else if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate)) {
-      const bareToken = candidate.split(/\s+/)[0] || "";
-      if (/^[a-z0-9.-]+\.[a-z]{2,}(?:[/?#:]|$)/i.test(bareToken)) {
-        candidate = `https://${bareToken}`;
-      }
-    }
-    try {
-      const parsed = new URL(candidate);
-      const host = String(parsed.hostname || "").toLowerCase().replace(/\.+$/, "");
-      if (host) {
-        for (const platKey of MXH_PLATFORM_KEYS) {
+    const checkCandidateHost = (cand) => {
+      try {
+        const parsed = new URL(cand);
+        const host = String(parsed.hostname || "").toLowerCase().replace(/\.+$/, "");
+        if (!host) return "";
+        for (const platKey of SOCIAL_ALL_PLATFORM_KEYS) {
           const domains = MXH_PLATFORM_DOMAINS[platKey] || [];
           if (domains.some((d) => host === d || host.endsWith(`.${d}`))) {
             return platKey;
           }
         }
+      } catch (_) {}
+      return "";
+    };
+
+    const urlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
+    if (urlMatch) {
+      const cleaned = urlMatch[0].replace(/[.,!?;:)\]}"'»…]+$/, "");
+      const hit = checkCandidateHost(cleaned);
+      if (hit) return hit;
+    } else {
+      const tokens = text.split(/\s+/);
+      for (const rawTok of tokens) {
+        const tok = rawTok.replace(/^["'«(\[]+/, "").replace(/[.,!?;:)\]}"'»…]+$/, "");
+        if (!tok) continue;
+        if (/^[a-z][a-z0-9+.-]*:\/\//i.test(tok)) {
+          const hit = checkCandidateHost(tok);
+          if (hit) return hit;
+        } else if (/^[a-z0-9.-]+\.[a-z]{2,}(?:[/?#:]|$)/i.test(tok)) {
+          const hit = checkCandidateHost(`https://${tok}`);
+          if (hit) return hit;
+        }
       }
-    } catch (_) {}
+    }
   }
   return normalizeMxhPlatformKey(hintPlat);
+}
+
+function isCurrentMxhFollowService() {
+  const cat = getMxhSelectedCategory();
+  if (cat === "follow" || cat === "sub" || cat === "member" || cat === "subscriber") {
+    return true;
+  }
+  const svcName = String((gMxhSelectedService && (gMxhSelectedService.name || gMxhSelectedService.category)) || "");
+  return /\b(follow|sub|subscriber|member|người theo dõi|theo dõi|đăng ký kênh|thành viên)\b/i.test(svcName);
+}
+
+function buildProfileUrlForPlatform(username, platformKey) {
+  const cleanUser = String(username || "")
+    .trim()
+    .replace(/^@+/, "")
+    .replace(/[.,!?;:)\]}"'»…]+$/, "");
+  if (!/^[a-zA-Z0-9._-]{2,64}$/.test(cleanUser)) return "";
+  const plat = normalizeMxhPlatformKey(platformKey) || "tiktok";
+  switch (plat) {
+    case "tiktok":
+      return `https://www.tiktok.com/@${cleanUser}`;
+    case "youtube":
+      return `https://www.youtube.com/@${cleanUser}`;
+    case "facebook":
+      return `https://www.facebook.com/${cleanUser}`;
+    case "instagram":
+      return `https://www.instagram.com/${cleanUser}/`;
+    case "threads":
+      return `https://www.threads.net/@${cleanUser}`;
+    case "twitter":
+      return `https://x.com/${cleanUser}`;
+    case "telegram":
+      return `https://t.me/${cleanUser}`;
+    case "shopee":
+      return `https://shopee.vn/${cleanUser}`;
+    case "locket":
+      return `https://locket.cam/${cleanUser}`;
+    default:
+      return "";
+  }
+}
+
+function extractCleanUrlClient(rawInput, defaultPlatform = null, isFollowService = false) {
+  const text = String(rawInput || "").trim();
+  if (!text) return "";
+
+  // 1. Explicit http(s):// URL embedded anywhere in noisy mobile copy-paste text
+  const urlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
+  if (urlMatch) {
+    return urlMatch[0].replace(/[.,!?;:)\]}"'»…]+$/, "");
+  }
+
+  // 2. Schemeless known 9-service domain embedded anywhere in text (e.g. "Mua hàng Shopee s.shopee.vn/xyz")
+  const tokens = text.split(/\s+/);
+  for (const rawTok of tokens) {
+    const tok = rawTok.replace(/^["'«(\[]+/, "").replace(/[.,!?;:)\]}"'»…]+$/, "");
+    if (!tok || !/^[a-z0-9.-]+\.[a-z]{2,}(?:[/?#].*)?$/i.test(tok)) continue;
+    const candidate = `https://${tok}`;
+    if (detectMxhPlatformFromUrl(candidate)) {
+      return candidate;
+    }
+  }
+
+  // 3. Single bare domain token with path (e.g. "example.com/path") or common web TLD when not a bare username
+  if (tokens.length === 1) {
+    const cleanTok = text.replace(/[.,!?;:)\]}"'»…]+$/, "");
+    const hasSlash = cleanTok.includes("/");
+    const hasCommonTld = /\.(?:com|net|org|vn|me|be|co|io|ee|cam|camera|dog|tv)(?:[/?#]|$)/i.test(cleanTok);
+    if (/^[a-z0-9.-]+\.[a-z]{2,}(?:[/?#].*)?$/i.test(cleanTok) && (hasSlash || (!isFollowService && hasCommonTld))) {
+      return `https://${cleanTok}`;
+    }
+  }
+
+  // 4. @username (or bare username when selected service is Follow/Sub) -> canonical profile URL
+  const effPlat = normalizeMxhPlatformKey(defaultPlatform) || normalizeMxhPlatformKey(gMxhPlatform) || "tiktok";
+  if (/^@[a-zA-Z0-9._-]{2,64}$/.test(text)) {
+    const profileUrl = buildProfileUrlForPlatform(text, effPlat);
+    if (profileUrl) return profileUrl;
+  }
+  if (isFollowService && /^[a-zA-Z0-9._-]{2,64}$/.test(text)) {
+    const profileUrl = buildProfileUrlForPlatform(text, effPlat);
+    if (profileUrl) return profileUrl;
+  }
+
+  return text;
+}
+
+function pickAutoMxhActionForKind(platformKey, linkKind) {
+  const plat = normalizeMxhPlatformKey(platformKey) || "";
+  const kind = String(linkKind || "").trim().toLowerCase();
+  const platServices = plat
+    ? gMxhServices.filter(
+        (s) => (normalizeMxhPlatformKey(s.platform) || String(s.platform || "").toLowerCase()) === plat
+      )
+    : [];
+  const hasAct = (act) => {
+    if (platServices.length === 0) return true;
+    if (act === "follow") {
+      return platServices.some((s) => {
+        const a = String(s.action || "").toLowerCase();
+        return a === "follow" || a === "sub";
+      });
+    }
+    return platServices.some((s) => String(s.action || "").toLowerCase() === act);
+  };
+
+  if (kind === "profile") {
+    return hasAct("follow") ? "follow" : "all";
+  }
+  if (kind === "live") {
+    if (hasAct("view")) return "view";
+    if (hasAct("like")) return "like";
+    return "all";
+  }
+  if (kind === "video" || kind === "post" || kind === "story" || kind === "product") {
+    if (hasAct("like")) return "like";
+    if (hasAct("view")) return "view";
+    return "all";
+  }
+  return "all";
+}
+
+function extractLocketUsernameClient(rawVal) {
+  const s = String(rawVal || "").trim();
+  if (!s) return "";
+  const m = s.match(/locket\.(?:cam|camera)\/([a-zA-Z0-9._-]+)/i);
+  if (m && m[1]) return m[1];
+  return s.replace(/^@+/, "").split(/[/?#\s]/)[0] || "";
+}
+
+function jumpToLocketTabWithUser(rawUserOrUrl) {
+  const cleanUser = extractLocketUsernameClient(rawUserOrUrl);
+  if (typeof switchTab === "function") {
+    switchTab("locket");
+  }
+  const locketInput = document.getElementById("locketUserInput");
+  if (locketInput && cleanUser) {
+    gLocketUser = null;
+    locketInput.value = cleanUser;
+    try {
+      locketInput.dispatchEvent(new Event("input", { bubbles: true }));
+    } catch (_) {}
+    if (typeof SmartTargetMemory !== "undefined" && SmartTargetMemory && typeof SmartTargetMemory.remember === "function") {
+      SmartTargetMemory.remember("locket_users", { value: cleanUser });
+    }
+  }
+  setTimeout(() => {
+    const locketPanel = document.getElementById("panel-locket");
+    if (locketPanel && typeof locketPanel.scrollIntoView === "function") {
+      locketPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    locketInput?.focus();
+  }, 120);
+  showToast(
+    cleanUser
+      ? `Đã chuyển sang mục Locket Gold và điền sẵn @${cleanUser}!`
+      : "Đã chuyển sang mục Locket Gold!",
+    "success"
+  );
 }
 
 function getMxhLinkKindLabel(linkKind) {
@@ -6662,11 +6866,11 @@ function combineLinkDoctorMessages(data) {
 
 function buildLinkDoctorPlatformTagHtml(data, checkedUrl = "") {
   const platKey =
-    normalizeMxhPlatformKey((data && data.detected_platform) || "") ||
+    normalizeMxhPlatformKey((data && (data.detected_platform || data.platform)) || "") ||
     detectMxhPlatformFromUrl(checkedUrl, "");
   const platLabel = platKey ? (MXH_PLATFORM_LABELS[platKey] || platKey.toUpperCase()) : "";
   const platIcon = (platKey && MXH_PLATFORM_ICONS[platKey]) || "fa-solid fa-link";
-  const kindKey = String((data && data.link_kind) || "").trim().toLowerCase();
+  const kindKey = String((data && (data.link_kind || data.type)) || "").trim().toLowerCase();
   const kindLabel = getMxhLinkKindLabel(kindKey);
   if (!platLabel && !kindLabel) return "";
   const tagText = platLabel && kindLabel ? `${platLabel} • ${kindLabel}` : (platLabel || kindLabel);
@@ -6691,20 +6895,25 @@ function buildLinkDoctorPreviewMetaLine(preview) {
   return head || desc;
 }
 
-function switchMxhPlatformProgrammatically(platformKey) {
+function switchMxhPlatformProgrammatically(platformKey, initialAction = "all") {
   const target = normalizeMxhPlatformKey(platformKey) || String(platformKey || "").trim().toLowerCase();
-  if (!target) return false;
+  if (!target || !MXH_PLATFORM_KEYS.includes(target)) return false;
   const platBtn = document.querySelector(`#mxhPlatformFilter .platform-pill[data-platform="${target}"]`);
   if (!platBtn) return false;
   document.querySelectorAll("#mxhPlatformFilter .platform-pill").forEach((b) => {
     b.classList.toggle("active", b === platBtn);
   });
   gMxhPlatform = target;
-  gMxhAction = "all";
+  const desiredAct = String(initialAction || "all").trim().toLowerCase();
+  const actBtn =
+    desiredAct && desiredAct !== "all"
+      ? document.querySelector(`#mxhActionFilter .action-pill[data-action="${desiredAct}"]`)
+      : null;
+  gMxhAction = actBtn ? desiredAct : "all";
   gMxhOrigin = "all";
   gMxhPickerCollapsed = false;
   document.querySelectorAll("#mxhActionFilter .action-pill").forEach((b) => {
-    b.classList.toggle("active", b.dataset.action === "all");
+    b.classList.toggle("active", b.dataset.action === gMxhAction);
   });
   document.querySelectorAll("#mxhOriginFilter .origin-pill").forEach((b) => {
     b.classList.toggle("active", b.dataset.origin === "all");
@@ -6745,13 +6954,21 @@ function renderMxhLinkDoctorLoading() {
 }
 
 function checkMxhLinkSafetyGate(currentLink, isGift = false) {
-  const link = String(currentLink || "").trim();
+  const rawLink = String(currentLink || "").trim();
+  const link = extractCleanUrlClient(rawLink, gMxhPlatform, isCurrentMxhFollowService()) || rawLink;
   if (isGift && !link) return true;
   if (!gLinkDoctorLastState || typeof gLinkDoctorLastState !== "object") return true;
-  if (gLinkDoctorLastUrl && link && gLinkDoctorLastUrl !== link) return true;
+  const lastNorm = extractCleanUrlClient(gLinkDoctorLastUrl, gMxhPlatform, isCurrentMxhFollowService()) || gLinkDoctorLastUrl;
+  if (lastNorm && link && lastNorm !== link && gLinkDoctorLastUrl !== rawLink) return true;
 
-  const status = String(gLinkDoctorLastState.status || "").toUpperCase();
-  if (status !== "PRIVATE_OR_LOCKED" && status !== "INVALID") {
+  const status = String(gLinkDoctorLastState.status || gLinkDoctorLastState.public_status || "").toUpperCase();
+  const publicStatus = String(gLinkDoctorLastState.public_status || "").toUpperCase();
+  const isExplicitlyLocked =
+    status === "PRIVATE_OR_LOCKED" ||
+    status === "INVALID" ||
+    publicStatus === "PRIVATE_OR_LOCKED" ||
+    gLinkDoctorLastState.is_public === false;
+  if (!isExplicitlyLocked) {
     return true;
   }
 
@@ -6760,7 +6977,7 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
   if (overridden) return true;
 
   // Smooth non-blocking 1-tap progression: if user already saw warning for this exact URL and clicks again knowingly, proceed cleanly
-  if (link && gLinkDoctorSoftWarnedUrl === link) {
+  if (link && (gLinkDoctorSoftWarnedUrl === link || gLinkDoctorSoftWarnedUrl === rawLink)) {
     gLinkDoctorAcknowledged = true;
     if (cb) cb.checked = true;
     return true;
@@ -6776,7 +6993,7 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
   } else {
     document.getElementById("mxhLinkInput")?.focus();
   }
-  const linkKind = String(gLinkDoctorLastState.link_kind || "").trim().toLowerCase();
+  const linkKind = String(gLinkDoctorLastState.link_kind || gLinkDoctorLastState.type || "").trim().toLowerCase();
   const toastMsg = linkKind === "private_invite"
     ? "Đây là link mời Nhóm/Kênh Riêng Tư — chỉ dùng cho gói hỗ trợ kênh kín! Bấm thêm 1 lần nữa hoặc tick xác nhận để tiếp tục."
     : "Bài viết / tài khoản này chưa xác thực Công khai! Hãy kiểm tra chế độ Công khai — bấm thêm 1 lần nữa hoặc tick xác nhận để tiếp tục.";
@@ -6833,18 +7050,60 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
 
   gLinkDoctorLastState = data;
   gLinkDoctorLastUrl = String(checkedUrl || document.getElementById("mxhLinkInput")?.value || "").trim();
-  const status = String(data.status || "UNVERIFIED").toUpperCase();
+  const rawStatus = String(data.status || data.public_status || "UNVERIFIED").toUpperCase();
+  const publicStatus = String(data.public_status || "").toUpperCase();
+  const status =
+    rawStatus === "PUBLIC" ||
+    rawStatus === "MISMATCH" ||
+    rawStatus === "UNVERIFIED" ||
+    rawStatus === "PRIVATE_OR_LOCKED" ||
+    rawStatus === "INVALID"
+      ? rawStatus
+      : (publicStatus || (data.is_public === false ? "PRIVATE_OR_LOCKED" : "UNVERIFIED"));
   const preview = data.preview && typeof data.preview === "object" ? data.preview : {};
   const msgInfo = combineLinkDoctorMessages(data);
   const safeThumb = getSafeLinkDoctorThumbUrl(preview.thumbnail);
   const previewLine = buildLinkDoctorPreviewMetaLine(preview);
   const platTagHtml = buildLinkDoctorPlatformTagHtml(data, gLinkDoctorLastUrl);
-  const linkKind = String(data.link_kind || "").trim().toLowerCase();
+  const linkKind = String(data.link_kind || data.type || "").trim().toLowerCase();
   const kindLabel = getMxhLinkKindLabel(linkKind);
+  const detectedPlat =
+    normalizeMxhPlatformKey(data.detected_platform || data.platform || "") ||
+    detectMxhPlatformFromUrl(gLinkDoctorLastUrl, "");
 
   const thumbHtml = safeThumb
     ? `<img class="link-doctor-thumb" src="${escapeHtmlSafe(safeThumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
     : "";
+
+  if (detectedPlat === "locket" && status !== "INVALID") {
+    const locketHandle = extractLocketUsernameClient(
+      data.object_id || data.extracted_id || data.id || gLinkDoctorLastUrl
+    );
+    const locketMsg =
+      msgInfo.all ||
+      "Liên kết này thuộc dịch vụ Nâng Cấp Locket Gold. Bấm nút bên dưới để chuyển ngay sang mục Locket Gold và điền sẵn tài khoản!";
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="link-doctor-banner is-mismatch" role="status">
+        ${thumbHtml}
+        <div class="link-doctor-body">
+          <div class="link-doctor-title">
+            <i class="fa-solid fa-crown" aria-hidden="true"></i>
+            ${platTagHtml}
+            <strong>Phát hiện liên kết Locket Gold</strong>
+          </div>
+          <div class="link-doctor-sub">${escapeHtmlSafe(locketMsg)}</div>
+          <button type="button" class="link-doctor-action-btn" data-ld-action="jump-locket" data-locket-user="${escapeHtmlSafe(locketHandle)}">
+            <i class="fa-solid fa-crown" aria-hidden="true"></i>
+            <span>Chuyển ngay sang mục Locket Gold${locketHandle ? ` (@${escapeHtmlSafe(locketHandle)})` : ""}</span>
+          </button>
+        </div>
+      </div>
+    `;
+    const lThumb = box.querySelector(".link-doctor-thumb");
+    if (lThumb) lThumb.addEventListener("error", () => lThumb.remove());
+    return;
+  }
 
   if (status === "PUBLIC") {
     const richPreviewLine = buildLinkDoctorPublicPreviewText(preview);
@@ -6868,11 +7127,12 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
     `;
   } else if (status === "MISMATCH") {
     const suggestedPlat =
-      normalizeMxhPlatformKey(data.suggested_platform || data.detected_platform || "") ||
+      normalizeMxhPlatformKey(data.suggested_platform || data.detected_platform || data.platform || "") ||
       detectMxhPlatformFromUrl(gLinkDoctorLastUrl, "");
     const curPlat = normalizeMxhPlatformKey(gMxhPlatform || "");
     const hasSuggestedPlatBtn = Boolean(
       suggestedPlat &&
+      MXH_PLATFORM_KEYS.includes(suggestedPlat) &&
       suggestedPlat !== curPlat &&
       document.querySelector(`#mxhPlatformFilter .platform-pill[data-platform="${suggestedPlat}"]`)
     );
@@ -6891,6 +7151,13 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
         <button type="button" class="link-doctor-action-btn" data-ld-action="switch-action" data-action="follow">
           <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
           <span>Chuyển nhanh sang nhóm gói Follow / Sub cho trang cá nhân</span>
+        </button>
+      `;
+    } else if (linkKind === "live") {
+      actionBtnHtml = `
+        <button type="button" class="link-doctor-action-btn" data-ld-action="switch-action" data-action="view">
+          <i class="fa-solid fa-eye" aria-hidden="true"></i>
+          <span>Chuyển nhanh sang nhóm gói View / Mắt xem Livestream</span>
         </button>
       `;
     } else if (linkKind === "post" || linkKind === "video" || linkKind === "story" || linkKind === "product") {
@@ -7010,15 +7277,15 @@ function updateMxhExtractedIdBadge(data, rawUrl) {
   const uidText = document.getElementById("mxhDetectedUidText");
   if (!uidBadge || !uidText) return;
   const extractedId = String(
-    (data && (data.extracted_id || data.object_id)) || ""
+    (data && (data.object_id || data.extracted_id || data.id)) || ""
   ).trim();
   const platKey =
-    normalizeMxhPlatformKey((data && data.detected_platform) || "") ||
+    normalizeMxhPlatformKey((data && (data.detected_platform || data.platform)) || "") ||
     detectMxhPlatformFromUrl(rawUrl, gMxhPlatform) ||
     normalizeMxhPlatformKey(gMxhPlatform) ||
     "mxh";
   const platLabel = MXH_PLATFORM_LABELS[platKey] || platKey.toUpperCase() || "MXH";
-  const kindLabel = getMxhLinkKindLabel(data && data.link_kind);
+  const kindLabel = getMxhLinkKindLabel(data && (data.link_kind || data.type));
   if (extractedId && extractedId !== String(rawUrl || "").trim()) {
     uidBadge.style.display = "block";
     uidText.textContent = kindLabel
@@ -7044,7 +7311,8 @@ async function runMxhLinkDoctor(rawArg = null) {
     rawUrlOverride = rawArg;
   }
 
-  const url = String(rawUrlOverride !== null ? rawUrlOverride : (linkInput ? linkInput.value : "")).trim();
+  const rawText = String(rawUrlOverride !== null ? rawUrlOverride : (linkInput ? linkInput.value : "")).trim();
+  const url = extractCleanUrlClient(rawText, gMxhPlatform, isCurrentMxhFollowService());
 
   if (url.length < 5) {
     if (gLinkDoctorAbortCtrl) {
@@ -7057,6 +7325,9 @@ async function runMxhLinkDoctor(rawArg = null) {
     gLinkDoctorLastUrl = "";
     gLinkDoctorAcknowledged = false;
     gLinkDoctorSoftWarnedUrl = "";
+    if (!rawText) {
+      gLinkDoctorAutoSwitchGuard.clear();
+    }
     if (uidBadge) uidBadge.style.display = "none";
     if (legacyWarn) legacyWarn.style.display = "none";
     if (box) {
@@ -7095,7 +7366,7 @@ async function runMxhLinkDoctor(rawArg = null) {
   }
   renderMxhLinkDoctorLoading();
 
-  // Single merged Pre-Flight Link Doctor request (returns status, preview, canonical_url & extracted_id)
+  // Single merged Pre-Flight Link Doctor request (returns status, public_status, is_public, preview, canonical_url & object_id/extracted_id)
   try {
     const selectedPlatform = normalizeMxhPlatformKey(gMxhPlatform) || "tiktok";
     const selectedCategory = getMxhSelectedCategory();
@@ -7124,10 +7395,58 @@ async function runMxhLinkDoctor(rawArg = null) {
       renderMxhLinkDoctorResult({
         ok: true,
         status: "UNVERIFIED",
+        public_status: "UNVERIFIED",
+        is_public: true,
         warnings: [],
       }, url);
       return;
     }
+
+    // Smart Automatic Cross-Platform & Action Category Switching (strictly guarded against loops!)
+    const respStatus = String(data.status || "").toUpperCase();
+    const detectedPlat = normalizeMxhPlatformKey(data.detected_platform || data.platform || "");
+    const curPlat = normalizeMxhPlatformKey(gMxhPlatform || "");
+    const isCrossPlatformSwitch =
+      respStatus !== "INVALID" &&
+      detectedPlat &&
+      MXH_PLATFORM_KEYS.includes(detectedPlat) &&
+      detectedPlat !== curPlat;
+    if (isCrossPlatformSwitch) {
+      const rawGuardUrl = url.replace(/\?+$/, "").toLowerCase();
+      const canonGuardUrl = String(data.canonical_url || data.clean_url || url)
+        .trim()
+        .replace(/\?+$/, "")
+        .toLowerCase();
+      const guardKeyA = `${rawGuardUrl}|${detectedPlat}`;
+      const guardKeyB = `${canonGuardUrl}|${detectedPlat}`;
+      if (!gLinkDoctorAutoSwitchGuard.has(guardKeyA) && !gLinkDoctorAutoSwitchGuard.has(guardKeyB)) {
+        if (gLinkDoctorAutoSwitchGuard.size >= 64) {
+          gLinkDoctorAutoSwitchGuard.clear();
+        }
+        gLinkDoctorAutoSwitchGuard.add(guardKeyA);
+        gLinkDoctorAutoSwitchGuard.add(guardKeyB);
+
+        const linkKind = String(data.link_kind || data.type || "").trim().toLowerCase();
+        const desiredAction = pickAutoMxhActionForKind(detectedPlat, linkKind);
+        if (switchMxhPlatformProgrammatically(detectedPlat, desiredAction)) {
+          const platName = MXH_PLATFORM_LABELS[detectedPlat] || detectedPlat.toUpperCase();
+          showToast(
+            `✨ Đã tự động nhận diện link ${platName} và chuyển sang danh mục gói tương ứng!`,
+            "success"
+          );
+          if (gMxhLinkInFlightKey === checkKey) {
+            gMxhLinkInFlightKey = "";
+          }
+          if (gLinkDoctorAbortCtrl === ctrl) {
+            gLinkDoctorAbortCtrl = null;
+          }
+          updateMxhExtractedIdBadge(data, url);
+          scheduleMxhLinkCheck(url, { forceRefresh: false, immediate: true });
+          return;
+        }
+      }
+    }
+
     gMxhLinkCompletedKey = checkKey;
     updateMxhExtractedIdBadge(data, url);
     renderMxhLinkDoctorResult(data, url);
@@ -7140,6 +7459,8 @@ async function runMxhLinkDoctor(rawArg = null) {
     renderMxhLinkDoctorResult({
       ok: true,
       status: "UNVERIFIED",
+      public_status: "UNVERIFIED",
+      is_public: true,
       warnings: [],
     }, url);
   } finally {
@@ -7154,8 +7475,24 @@ async function runMxhLinkDoctor(rawArg = null) {
 
 function scheduleMxhLinkCheck(rawUrl = null, opts = {}) {
   const forceRefresh = Boolean(opts && (opts.forceRefresh || opts.force_refresh));
+  const immediate = Boolean(opts && opts.immediate);
   const linkInput = document.getElementById("mxhLinkInput");
-  const url = String(rawUrl !== null && rawUrl !== undefined ? rawUrl : (linkInput ? linkInput.value : "")).trim();
+  const rawText = String(rawUrl !== null && rawUrl !== undefined ? rawUrl : (linkInput ? linkInput.value : "")).trim();
+  const isFollow = isCurrentMxhFollowService();
+  const url = extractCleanUrlClient(rawText, gMxhPlatform, isFollow);
+
+  // Auto-clean noisy multi-word copy-paste text directly in #mxhLinkInput
+  if (
+    linkInput &&
+    rawText &&
+    url &&
+    url !== rawText &&
+    /^https?:\/\//i.test(url) &&
+    /\s/.test(rawText) &&
+    linkInput.value.trim() === rawText
+  ) {
+    linkInput.value = url;
+  }
 
   if (url !== gLinkDoctorLastUrl) {
     gLinkDoctorAcknowledged = false;
@@ -7182,9 +7519,11 @@ function scheduleMxhLinkCheck(rawUrl = null, opts = {}) {
   clearTimeout(gLinkDoctorTimer);
   gLinkDoctorTimer = null;
 
-  if (forceRefresh) {
-    gMxhLinkCompletedKey = "";
-    runMxhLinkDoctor({ url, forceRefresh: true });
+  if (forceRefresh || immediate) {
+    if (forceRefresh) {
+      gMxhLinkCompletedKey = "";
+    }
+    runMxhLinkDoctor({ url, forceRefresh });
     return;
   }
 
@@ -7210,7 +7549,14 @@ function initSmmSmartTools() {
       ? String(e.clipboardData.getData("text") || "").trim()
       : "";
     if (pasted) {
-      scheduleMxhLinkCheck(pasted, { forceRefresh: false });
+      const cleaned = extractCleanUrlClient(pasted, gMxhPlatform, isCurrentMxhFollowService());
+      if (cleaned && cleaned !== pasted && /^https?:\/\//i.test(cleaned) && (/\s/.test(pasted) || detectMxhPlatformFromUrl(cleaned))) {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        linkInput.value = cleaned;
+        scheduleMxhLinkCheck(cleaned, { forceRefresh: false });
+      } else {
+        scheduleMxhLinkCheck(pasted, { forceRefresh: false });
+      }
     } else {
       clearTimeout(gLinkDoctorTimer);
       gLinkDoctorTimer = setTimeout(() => {
@@ -7235,7 +7581,7 @@ function initSmmSmartTools() {
       if (recheckBtn) {
         e.preventDefault();
         recheckBtn.classList.add("is-spinning");
-        scheduleMxhLinkCheck(null, { forceRefresh: true });
+        scheduleMxhLinkCheck(null, { forceRefresh: true, immediate: true });
         return;
       }
 
@@ -7243,17 +7589,22 @@ function initSmmSmartTools() {
       if (!btn) return;
       e.preventDefault();
       const action = btn.getAttribute("data-ld-action");
-      if (action === "switch-platform") {
+      if (action === "jump-locket") {
+        const locketUser = btn.getAttribute("data-locket-user") || gLinkDoctorLastUrl;
+        jumpToLocketTabWithUser(locketUser);
+      } else if (action === "switch-platform") {
         const plat = normalizeMxhPlatformKey(btn.getAttribute("data-platform")) || btn.getAttribute("data-platform");
-        if (switchMxhPlatformProgrammatically(plat)) {
+        const lastKind = String((gLinkDoctorLastState && (gLinkDoctorLastState.link_kind || gLinkDoctorLastState.type)) || "").toLowerCase();
+        const desiredAction = pickAutoMxhActionForKind(plat, lastKind);
+        if (switchMxhPlatformProgrammatically(plat, desiredAction)) {
           showToast(`Đã chuyển sang mục ${MXH_PLATFORM_LABELS[plat] || plat} — đang kiểm tra lại link!`, "success");
-          scheduleMxhLinkCheck(null, { forceRefresh: true });
+          scheduleMxhLinkCheck(null, { forceRefresh: true, immediate: true });
         }
       } else if (action === "switch-action") {
         const act = btn.getAttribute("data-action");
         if (switchMxhActionProgrammatically(act)) {
           showToast("Đã chuyển nhóm gói phù hợp — đang kiểm tra lại link!", "success");
-          scheduleMxhLinkCheck(null, { forceRefresh: true });
+          scheduleMxhLinkCheck(null, { forceRefresh: true, immediate: true });
         }
       }
     });
@@ -8914,8 +9265,6 @@ async function handleGetUID(e) {
   if (!val) return;
 
   const resBox = document.getElementById("toolUidResult");
-  const valEl = document.getElementById("toolUidVal");
-  const metaEl = document.getElementById("toolUidMeta");
   const btn = document.getElementById("btnToolGetUid");
 
   if (resBox) {
@@ -8927,29 +9276,86 @@ async function handleGetUID(e) {
 
   try {
     const res = await fetch(`/api/smm/extract-id?url=${encodeURIComponent(val)}`);
-    const data = await res.json();
-    if (data.success && data.object_id) {
+    let data = null;
+    try { data = await res.json(); } catch (_) {}
+    const objId = String((data && (data.object_id || data.extracted_id || data.id)) || "").trim();
+    const isOk = Boolean(data && (data.ok || data.success) && objId);
+
+    if (isOk) {
+      const canonicalUrl = String(
+        (data.canonical_url || data.clean_url || data.resolved_url) ||
+          extractCleanUrlClient(val, data.detected_platform || data.platform || "", false) ||
+          val
+      ).trim();
+      const platKey =
+        normalizeMxhPlatformKey(data.detected_platform || data.platform || "") ||
+        detectMxhPlatformFromUrl(canonicalUrl || val, "") ||
+        "unknown";
+      const platLabel = MXH_PLATFORM_LABELS[platKey] || (platKey !== "unknown" ? platKey.toUpperCase() : "MXH");
+      const platIcon = MXH_PLATFORM_ICONS[platKey] || "fa-solid fa-link";
+      const linkKind = String(data.link_kind || data.type || "unknown").trim().toLowerCase();
+      const kindLabel = getMxhLinkKindLabel(linkKind) || "Liên kết / Object ID";
+      const isSafeHttpUrl = /^https?:\/\//i.test(canonicalUrl);
+
       window._dthLastExtractedUid = {
-        url: val,
-        object_id: String(data.object_id || "").trim(),
-        platform: String(data.platform || "").trim().toLowerCase(),
-        type: String(data.type || "").trim(),
+        url: canonicalUrl || val,
+        raw_input: val,
+        clean_url: String(data.clean_url || canonicalUrl || val).trim(),
+        canonical_url: canonicalUrl,
+        object_id: objId,
+        extracted_id: objId,
+        platform: platKey,
+        detected_platform: platKey,
+        link_kind: linkKind,
+        type: linkKind,
       };
-      if (resBox && valEl && metaEl) {
+
+      if (resBox) {
+        const canonicalHtml = isSafeHttpUrl
+          ? `<a href="${escapeHtmlSafe(canonicalUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--text-tint-blue);font-weight:700;word-break:break-all;text-decoration:underline;">${escapeHtmlSafe(canonicalUrl)}</a>`
+          : `<code class="font-mono" style="word-break:break-all;">${escapeHtmlSafe(canonicalUrl)}</code>`;
+
+        resBox.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
+            <div style="min-width:0;flex:1 1 220px;">
+              <div style="font-size:0.78rem;color:var(--text-muted);font-weight:800;letter-spacing:0.04em;text-transform:uppercase;">ID TRÍCH XUẤT</div>
+              <div style="font-size:1.22rem;font-weight:800;color:var(--text-tint-blue);margin-top:3px;word-break:break-all;" id="toolUidVal" class="font-mono">${escapeHtmlSafe(objId)}</div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;" id="toolUidMeta">
+                <span class="tool-uid-platform-badge" data-platform="${escapeHtmlSafe(platKey)}" style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:0.78rem;font-weight:800;background:var(--bg-surface-solid);border:1px solid var(--border-tint-blue);color:var(--text-primary);">
+                  <i class="${escapeHtmlSafe(platIcon)}" aria-hidden="true"></i>
+                  <span>${escapeHtmlSafe(platLabel)}</span>
+                </span>
+                <span style="font-size:0.82rem;color:var(--text-muted);font-weight:700;">
+                  Loại link: <strong style="color:var(--text-primary);">${escapeHtmlSafe(kindLabel)}</strong>
+                </span>
+              </div>
+              <div style="margin-top:8px;font-size:0.8rem;color:var(--text-muted);line-height:1.45;">
+                <span style="font-weight:700;">Link chuẩn hóa:</span> ${canonicalHtml}
+              </div>
+            </div>
+            <button type="button" class="btn-copy" onclick="copyToolUidResult()" style="padding:8px 16px;font-size:0.86rem;flex-shrink:0;">
+              <i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép ID</span>
+            </button>
+          </div>
+          <div class="tool-uid-cta-row">
+            <button type="button" id="btnToolUidGoMxh" class="btn-tool-to-mxh" onclick="transferToolUidToMxh()">
+              <i class="fa-solid fa-rocket" aria-hidden="true"></i>
+              <span>Chuyển sang đặt đơn tương tác cho link này</span>
+            </button>
+          </div>
+        `;
         resBox.hidden = false;
         resBox.classList.remove("hidden");
         resBox.style.display = "block";
-        valEl.textContent = data.object_id;
-        metaEl.textContent = `Nền tảng: ${data.platform ? data.platform.toUpperCase() : 'MXH'} • Loại: ${data.type || 'Object ID'}`;
       }
-      showToast("Đã trích xuất UID thành công!", "success");
+      showToast(`Đã trích xuất ID (${platLabel}) thành công!`, "success");
     } else {
       if (resBox) {
         resBox.hidden = true;
         resBox.classList.add("hidden");
         resBox.style.display = "none";
       }
-      showToast("Không bóc tách được UID từ link này.", "error");
+      showToast((data && (data.message || data.error)) || "Không bóc tách được UID / Object ID từ link này.", "error");
     }
   } catch (err) {
     if (resBox) {
@@ -8965,11 +9371,17 @@ async function handleGetUID(e) {
 
 function copyToolUidResult() {
   const valEl = document.getElementById("toolUidVal");
-  if (!valEl) return;
-  const txt = valEl.textContent.trim();
-  navigator.clipboard.writeText(txt).then(() => {
-    showToast("Đã sao chép UID: " + txt, "success");
-  });
+  const info = window._dthLastExtractedUid || {};
+  const txt = String((valEl && valEl.textContent) || info.object_id || info.extracted_id || "").trim();
+  if (!txt) return;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    navigator.clipboard.writeText(txt).then(
+      () => showToast("Đã sao chép ID: " + txt, "success"),
+      () => showToast("Không thể tự sao chép — vui lòng copy thủ công: " + txt, "warning")
+    );
+  } else {
+    showToast("ID trích xuất: " + txt, "info");
+  }
 }
 
 
@@ -11061,6 +11473,7 @@ const SmartTargetMemory = (function () {
       threads: "Threads",
       twitter: "X",
       shopee: "Shopee",
+      locket: "Locket",
     };
     if (key && shortMap[key]) {
       return {
@@ -11588,26 +12001,40 @@ async function reorderLookupBatch(storeKey) {
 function transferToolUidToMxh() {
   const info = window._dthLastExtractedUid || {};
   const fallbackVal = (document.getElementById("toolUidInput")?.value || "").trim() || (document.getElementById("toolUidVal")?.textContent || "").trim();
-  const targetLink = String(info.url || fallbackVal || info.object_id || "").trim();
+  const targetLink = String(info.canonical_url || info.clean_url || info.url || fallbackVal || info.object_id || "").trim();
   if (!targetLink) {
     showToast("Vui lòng trích xuất UID trước khi chuyển sang dịch vụ MXH.", "warning");
     return;
   }
 
   const targetPlat =
-    normalizeMxhPlatformKey(info.platform || "") ||
+    normalizeMxhPlatformKey(info.detected_platform || info.platform || "") ||
     detectMxhPlatformFromUrl(targetLink, "") ||
     "facebook";
+  const linkKind = String(info.link_kind || info.type || "").trim().toLowerCase();
+
+  // Route Locket Gold links directly to #tab-locket with #locketUserInput pre-filled!
+  if (targetPlat === "locket") {
+    jumpToLocketTabWithUser(info.object_id || info.extracted_id || targetLink);
+    return;
+  }
 
   if (typeof switchTab === "function") switchTab("mxh");
-  const platBtn = document.querySelector(`#mxhPlatformFilter .platform-pill[data-platform="${targetPlat}"]`);
-  if (platBtn) platBtn.click();
+  const desiredAction = pickAutoMxhActionForKind(targetPlat, linkKind);
+  if (!switchMxhPlatformProgrammatically(targetPlat, desiredAction)) {
+    const platBtn = document.querySelector(`#mxhPlatformFilter .platform-pill[data-platform="${targetPlat}"]`);
+    if (platBtn) platBtn.click();
+  }
 
   const mxhInput = document.getElementById("mxhLinkInput");
   if (mxhInput) {
     mxhInput.value = targetLink;
-    mxhInput.dispatchEvent(new Event("input", { bubbles: true }));
     SmartTargetMemory.remember("mxh_links", { value: targetLink, platform: targetPlat });
+    if (typeof scheduleMxhLinkCheck === "function") {
+      scheduleMxhLinkCheck(targetLink, { forceRefresh: false, immediate: true });
+    } else {
+      mxhInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
   }
   setTimeout(() => {
     const mxhPanel = document.getElementById("panel-mxh");

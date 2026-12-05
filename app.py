@@ -579,6 +579,15 @@ _PUBLIC_CACHEABLE_PATHS = (
     "/api/premium/services",
 )
 _PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=60, stale-while-revalidate=180"
+_LEGAL_CACHEABLE_PATHS = (
+    "/privacy",
+    "/chinh-sach-bao-mat",
+    "/terms",
+    "/dieu-khoan",
+    "/refund-policy",
+    "/chinh-sach-hoan-tien",
+)
+_LEGAL_EDGE_CACHE = "public, s-maxage=86400, stale-while-revalidate=604800"
 
 
 class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
@@ -594,6 +603,14 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
         return True
 
     def save_session(self, app_obj, sess, response):
+        if (
+            request.method == "GET"
+            and request.path in _LEGAL_CACHEABLE_PATHS
+            and response.status_code == 200
+        ):
+            response.headers.pop("Vary", None)
+            response.headers.pop("Set-Cookie", None)
+            return
         if (
             request.method == "GET"
             and request.path in _PUBLIC_CACHEABLE_PATHS
@@ -695,6 +712,17 @@ def add_cache_headers(response):
         response.headers.pop("Vary", None)
         response.headers.pop("Set-Cookie", None)
         response.headers["Cache-Control"] = _PUBLIC_EDGE_CACHE
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
+    elif (
+        request.method == "GET"
+        and request.path in _LEGAL_CACHEABLE_PATHS
+        and response.status_code == 200
+    ):
+        # Trang pháp lý chuẩn SEO đệm Edge CDN 24h (0ms CPU Python, không phát sinh Set-Cookie / Vary)
+        response.headers.pop("Vary", None)
+        response.headers.pop("Set-Cookie", None)
+        response.headers["Cache-Control"] = _LEGAL_EDGE_CACHE
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
     elif request.method == "GET" and request.path == "/api/tools/avatar-proxy" and response.status_code == 200:
@@ -3219,6 +3247,75 @@ def admin_login_page():
     return render_template("admin_login.html")
 
 
+_LEGAL_DOC_META = {
+    "privacy": {
+        "active_doc": "privacy",
+        "canonical_path": "/privacy",
+        "page_title": "Chính sách Bảo mật & Bảo vệ Dữ liệu Cá nhân — DTH Portal",
+        "page_description": (
+            "Chính sách bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP và công cụ tự quản lý "
+            "quyền chủ thể dữ liệu trực tuyến tại DTH Portal."
+        ),
+    },
+    "terms": {
+        "active_doc": "terms",
+        "canonical_path": "/terms",
+        "page_title": "Điều khoản Dịch vụ & Quy tắc Sử dụng Hợp pháp — DTH Portal",
+        "page_description": (
+            "Điều khoản sử dụng hợp pháp, quy trình đặt đơn thanh toán VietQR và tuyên bố độc lập "
+            "thương hiệu tại DTH Portal."
+        ),
+    },
+    "refund": {
+        "active_doc": "refund",
+        "canonical_path": "/refund-policy",
+        "page_title": "Chính sách Bảo hành, Đổi trả & Hoàn tiền — DTH Portal",
+        "page_description": (
+            "Quy định bảo hành, cấp Voucher hoàn tiền 100% và các điều kiện áp dụng tại DTH Portal."
+        ),
+    },
+}
+
+
+def _render_legal_page(doc_key: str):
+    """Render Trung tâm Pháp lý tĩnh hoàn toàn (không chạm flask.session, đệm Edge CDN 24h)."""
+    meta = _LEGAL_DOC_META.get(doc_key) or _LEGAL_DOC_META["privacy"]
+    resp = make_response(
+        render_template(
+            "legal.html",
+            active_doc=meta["active_doc"],
+            canonical_path=meta["canonical_path"],
+            page_title=meta["page_title"],
+            page_description=meta["page_description"],
+            effective_date="06/12/2026",
+            support_zalo="0899195660",
+            support_telegram="@dth260106",
+        )
+    )
+    resp.headers["Cache-Control"] = _LEGAL_EDGE_CACHE
+    resp.headers.pop("Vary", None)
+    resp.headers.pop("Set-Cookie", None)
+    return resp
+
+
+@app.route("/privacy", methods=["GET"])
+@app.route("/chinh-sach-bao-mat", methods=["GET"])
+def legal_privacy_page():
+    return _render_legal_page("privacy")
+
+
+@app.route("/terms", methods=["GET"])
+@app.route("/dieu-khoan", methods=["GET"])
+def legal_terms_page():
+    return _render_legal_page("terms")
+
+
+@app.route("/refund-policy", methods=["GET"])
+@app.route("/chinh-sach-hoan-tien", methods=["GET"])
+def legal_refund_page():
+    return _render_legal_page("refund")
+
+
 @app.route("/health")
 @app.route("/ping")
 def health():
@@ -3605,9 +3702,17 @@ def _check_locket_oracle_rate_limit(client_ip: str, has_phone: bool = False) -> 
 
 
 def _enforce_public_order_guards(data: dict, service_type: str, zalo: str = "", check_rate: bool = True):
-    """Unified Blacklist, Rate-Limit, and Turnstile enforcement across all 5 public order endpoints."""
-    from routes.orders import get_client_ip, check_order_rate_limit, verify_turnstile
+    """Unified Privacy-Consent, Blacklist, Rate-Limit, and Turnstile enforcement across all 5 public order endpoints."""
+    from routes.orders import (
+        get_client_ip,
+        check_order_rate_limit,
+        verify_turnstile,
+        is_privacy_consent_explicitly_rejected,
+        build_privacy_consent_error_payload,
+    )
     client_ip = get_client_ip()
+    if is_privacy_consent_explicitly_rejected(data):
+        return client_ip, (jsonify(build_privacy_consent_error_payload()), 400)
     is_blocked, block_reason = models.is_blacklisted(ip=client_ip, phone=zalo)
     if is_blocked:
         return client_ip, (jsonify({"success": False, "msg": f"Truy cập bị từ chối: {block_reason}"}), 403)

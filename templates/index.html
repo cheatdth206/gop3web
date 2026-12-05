@@ -316,6 +316,17 @@
               <strong id="hotLikeSummaryPrice" class="text-gold">—</strong>
             </div>
           </div>
+          <div class="privacy-consent-row" id="privacyConsentRow_hotlike" data-privacy-consent-scope="hotlike">
+            <label class="privacy-consent-label" for="privacyConsentCb_hotlike">
+              <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_hotlike" data-privacy-consent-checkbox>
+              <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+            </label>
+            <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
+              <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+              <span>Đã đồng ý <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản</a> • <a href="/privacy#sec-tools" target="_blank" rel="noopener noreferrer">Quản lý dữ liệu</a></span>
+            </div>
+            <div class="privacy-consent-error" id="privacyConsentErr_hotlike" data-privacy-consent-error role="alert" hidden></div>
+          </div>
           <div class="dth-order-action-row">
             <button type="button" id="btnBuyHotlike" class="btn-primary-gradient hotlike-buy-button" onclick="createHotlikeOrder()" {% if not hotlike_default_service or hotlike_service_status.is_maintenance or hotlike_service_status.status_error %}disabled{% endif %}{% if hotlike_service_status.is_maintenance %} data-maintenance="true"{% endif %}>
               <i class="fa-solid fa-fire"></i> <span>Thanh Toán & Tăng Hot Ngay</span>
@@ -419,6 +430,18 @@
                 <span>Tổng thanh toán:</span>
                 <strong id="csSummaryTotal" class="text-gold">—</strong>
               </div>
+            </div>
+
+            <div class="privacy-consent-row" id="privacyConsentRow_chungsuc" data-privacy-consent-scope="chungsuc">
+              <label class="privacy-consent-label" for="privacyConsentCb_chungsuc">
+                <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_chungsuc" data-privacy-consent-checkbox>
+                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+              </label>
+              <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
+                <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                <span>Đã đồng ý <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản</a> • <a href="/privacy#sec-tools" target="_blank" rel="noopener noreferrer">Quản lý dữ liệu</a></span>
+              </div>
+              <div class="privacy-consent-error" id="privacyConsentErr_chungsuc" data-privacy-consent-error role="alert" hidden></div>
             </div>
 
             <button type="button" id="btnSubmitCS" class="btn-primary-gradient">
@@ -584,6 +607,18 @@
                 <span>Tổng thanh toán:</span>
                 <strong id="locketSummaryTotal" class="text-gold">30.000đ</strong>
               </div>
+            </div>
+
+            <div class="privacy-consent-row" id="privacyConsentRow_locket" data-privacy-consent-scope="locket">
+              <label class="privacy-consent-label" for="privacyConsentCb_locket">
+                <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_locket" data-privacy-consent-checkbox>
+                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+              </label>
+              <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
+                <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                <span>Đã đồng ý <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản</a> • <a href="/privacy#sec-tools" target="_blank" rel="noopener noreferrer">Quản lý dữ liệu</a></span>
+              </div>
+              <div class="privacy-consent-error" id="privacyConsentErr_locket" data-privacy-consent-error role="alert" hidden></div>
             </div>
 
             <!-- Submit Button -->
@@ -899,6 +934,18 @@
               </div>
             </div>
 
+            <div class="privacy-consent-row" id="privacyConsentRow_mxh" data-privacy-consent-scope="mxh">
+              <label class="privacy-consent-label" for="privacyConsentCb_mxh">
+                <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_mxh" data-privacy-consent-checkbox>
+                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+              </label>
+              <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
+                <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                <span>Đã đồng ý <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản</a> • <a href="/privacy#sec-tools" target="_blank" rel="noopener noreferrer">Quản lý dữ liệu</a></span>
+              </div>
+              <div class="privacy-consent-error" id="privacyConsentErr_mxh" data-privacy-consent-error role="alert" hidden></div>
+            </div>
+
             <!-- Submit Button -->
             <div class="dth-order-action-row">
               <button type="button" id="btnSubmitMXH" class="btn-primary-gradient btn-blue">
@@ -1158,6 +1205,18 @@
                 <span>Tổng thanh toán:</span>
                 <strong id="premSummaryTotal" class="text-gold">29.000đ</strong>
               </div>
+            </div>
+
+            <div class="privacy-consent-row" id="privacyConsentRow_premium" data-privacy-consent-scope="premium">
+              <label class="privacy-consent-label" for="privacyConsentCb_premium">
+                <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_premium" data-privacy-consent-checkbox>
+                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+              </label>
+              <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
+                <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                <span>Đã đồng ý <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản</a> • <a href="/privacy#sec-tools" target="_blank" rel="noopener noreferrer">Quản lý dữ liệu</a></span>
+              </div>
+              <div class="privacy-consent-error" id="privacyConsentErr_premium" data-privacy-consent-error role="alert" hidden></div>
             </div>
 
             <!-- Submit Button -->
@@ -2525,6 +2584,18 @@
         <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-heart" style="color: var(--text-tint-rose);"></i> Locket: locket.cam/dth206</a>
       </div>
     </div>
+    <div class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
+      <div class="site-legal-footer-inner">
+        <div class="site-legal-links">
+          <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Chính sách Quyền riêng tư</a>
+          <span class="site-legal-sep" aria-hidden="true">•</span>
+          <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản Dịch vụ</a>
+          <span class="site-legal-sep" aria-hidden="true">•</span>
+          <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Chính sách Bảo hành &amp; Hoàn tiền</a>
+        </div>
+        <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
+      </div>
+    </div>
     <div class="footer-bottom">
       &copy; 2026 {{ cfg.site_name or 'DTH Services' }}. All rights reserved.
     </div>
@@ -3114,6 +3185,17 @@
             </div>
             <div id="voucherFeedback_cart" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
           </div>
+        </div>
+        <div class="privacy-consent-row is-compact" id="privacyConsentRow_cart" data-privacy-consent-scope="cart">
+          <label class="privacy-consent-label" for="privacyConsentCb_cart">
+            <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_cart" data-privacy-consent-checkbox>
+            <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+          </label>
+          <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
+            <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+            <span>Đã đồng ý <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản</a> • <a href="/privacy#sec-tools" target="_blank" rel="noopener noreferrer">Quản lý dữ liệu</a></span>
+          </div>
+          <div class="privacy-consent-error" id="privacyConsentErr_cart" data-privacy-consent-error role="alert" hidden></div>
         </div>
       </div>
       <div class="modal-footer" style="padding: 14px 20px;">

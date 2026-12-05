@@ -794,6 +794,50 @@
         font-size: 0.8rem;
       }
     }
+
+    .site-legal-footer {
+      margin-top: 18px;
+      padding: 16px 14px;
+      border-top: 1px solid var(--border-subtle);
+      text-align: center;
+    }
+    .site-legal-footer-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .site-legal-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px 10px;
+      font-size: 0.84rem;
+      font-weight: 700;
+    }
+    .site-legal-link {
+      color: var(--text-secondary);
+      text-decoration: none;
+      padding: 4px 6px;
+      border-radius: 8px;
+      transition: color 0.16s ease, background-color 0.16s ease;
+    }
+    .site-legal-link:hover,
+    .site-legal-link:focus-visible {
+      color: var(--text-tint-blue);
+      background: var(--bg-tint-blue);
+      outline: none;
+    }
+    .site-legal-sep {
+      color: var(--text-muted);
+      opacity: 0.65;
+    }
+    .site-legal-meta {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
   </style>
 </head>
 <body>
@@ -868,6 +912,19 @@
       </div>
       <span class="legend-source">ENDPOINT: /api/system/status</span>
     </footer>
+
+    <nav class="site-legal-footer" aria-label="Liên kết pháp lý và chính sách">
+      <div class="site-legal-footer-inner">
+        <div class="site-legal-links">
+          <a href="/privacy" class="site-legal-link">Chính sách Quyền riêng tư</a>
+          <span class="site-legal-sep" aria-hidden="true">•</span>
+          <a href="/terms" class="site-legal-link">Điều khoản Dịch vụ</a>
+          <span class="site-legal-sep" aria-hidden="true">•</span>
+          <a href="/refund-policy" class="site-legal-link">Chính sách Bảo hành &amp; Hoàn tiền</a>
+        </div>
+        <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • DTH Portal</div>
+      </div>
+    </nav>
   </div>
 
   <script>

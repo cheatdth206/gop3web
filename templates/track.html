@@ -407,6 +407,54 @@
       font-weight: 800;
       color: var(--text);
     }
+    .site-legal-footer {
+      width: 100%;
+      max-width: 680px;
+      margin: 18px auto 8px;
+      padding: 14px 12px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+    }
+    .site-legal-footer-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .site-legal-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px 10px;
+      font-size: 0.84rem;
+      font-weight: 700;
+    }
+    .site-legal-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-muted);
+      text-decoration: none;
+      padding: 4px 6px;
+      border-radius: 8px;
+      transition: color 0.16s ease, background-color 0.16s ease;
+    }
+    .site-legal-link:hover,
+    .site-legal-link:focus-visible {
+      color: var(--blue);
+      background: rgba(37, 99, 235, 0.08);
+      outline: none;
+    }
+    .site-legal-sep {
+      color: var(--text-muted);
+      opacity: 0.65;
+    }
+    .site-legal-meta {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
   </style>
 </head>
 <body>
@@ -685,6 +733,19 @@
     </div>
     {% endif %}
   </div>
+
+  <footer class="site-legal-footer" role="contentinfo" aria-label="Liên kết pháp lý và chính sách">
+    <div class="site-legal-footer-inner">
+      <div class="site-legal-links">
+        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Chính sách Quyền riêng tư</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản Dịch vụ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Chính sách Bảo hành &amp; Hoàn tiền</a>
+      </div>
+      <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • DTH Portal</div>
+    </div>
+  </footer>
 
   <script>
     let _igToastTimer = null;

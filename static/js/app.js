@@ -28,6 +28,9 @@ const SHARE_CARD_SITE_URL = "https://dth206.vercel.app";
 const AFFILIATE_REF_STORAGE_KEY = "dth_affiliate_ref";
 const AFFILIATE_REF_EXP_KEY = "dth_affiliate_ref_exp";
 const AFFILIATE_REF_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const PRIVACY_CONSENT_STORAGE_KEY = "dth_privacy_consent_v1";
+const PRIVACY_CONSENT_VERSION = "v1";
+const PRIVACY_DSAR_ALLOWED_TYPES = ["access", "rectify", "delete_mask", "withdraw_consent"];
 const MXH_QTY_PRESETS = [100, 500, 1000, 2000, 5000, 10000];
 const MXH_PLATFORM_KEYS = [
   "tiktok",
@@ -227,6 +230,8 @@ let gGuideInited = false;
 let gGuideActiveTopic = "all";
 let gGuideSearchQuery = "";
 let gLookupOrderStoreSeq = 0;
+let gPrivacyConsentBound = false;
+let gLegalPageInited = false;
 let gShareCardState = {
   mode: "hotlike",
   skin: "pearl",
@@ -1902,6 +1907,7 @@ async function handleCsSubmit() {
   const zaloCheck = validateRequiredZaloInput(zaloInput);
   if (!zaloCheck.ok) return;
   const zalo = zaloCheck.normalized;
+  if (!ensurePrivacyConsentForOrder("chungsuc")) return;
 
   const refCode = typeof getActiveAffiliateRefCode === "function" ? getActiveAffiliateRefCode() : "";
   const payload = {
@@ -1909,6 +1915,7 @@ async function handleCsSubmit() {
     package_id: gSelectedCsPkg,
     zalo: zalo,
     custom_packs: gSelectedCsPkg === "goi_tuy_chon" ? (parseInt(document.getElementById("csCustomQty").value) || 4) : 0,
+    privacy_consent: true,
     ...(refCode ? { ref_code: refCode } : {})
   };
 
@@ -2320,6 +2327,7 @@ async function handleLocketSubmit(forceNew = false) {
   const zaloCheck = validateRequiredZaloInput(zaloInput);
   if (!zaloCheck.ok) return;
   const zalo = zaloCheck.normalized;
+  if (!ensurePrivacyConsentForOrder("locket")) return;
 
   const refCode = typeof getActiveAffiliateRefCode === "function" ? getActiveAffiliateRefCode() : "";
   const payload = {
@@ -2333,6 +2341,7 @@ async function handleLocketSubmit(forceNew = false) {
     sender_name: senderName,
     wish_message: wishMessage,
     voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("locket") : "",
+    privacy_consent: true,
     ...(refCode ? { ref_code: refCode } : {})
   };
 
@@ -3477,6 +3486,8 @@ async function handleMxhSubmit() {
     commentsStr = lines.join("\n");
   }
 
+  if (!ensurePrivacyConsentForOrder("mxh")) return;
+
   const refCode = typeof getActiveAffiliateRefCode === "function" ? getActiveAffiliateRefCode() : "";
   const payload = {
     service_id: gMxhSelectedService.service_id,
@@ -3488,6 +3499,7 @@ async function handleMxhSubmit() {
     sender_name: senderName,
     wish_message: wishMessage,
     voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("mxh") : "",
+    privacy_consent: true,
     ...(refCode ? { ref_code: refCode } : {})
   };
 
@@ -5949,6 +5961,7 @@ async function submitPremiumOrder() {
   const zaloCheck = validateRequiredZaloInput(zaloInput);
   if (!zaloCheck.ok) return;
   const zalo = zaloCheck.normalized;
+  if (!ensurePrivacyConsentForOrder("premium")) return;
 
   if (isSubmittingOrder) return;
   isSubmittingOrder = true;
@@ -5976,6 +5989,7 @@ async function submitPremiumOrder() {
         note: note,
         voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("prem") : "",
         idempotency_key: idempotencyKey,
+        privacy_consent: true,
         ...(refCode ? { ref_code: refCode } : {})
       })
     });
@@ -7145,6 +7159,22 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
     const subText = richPreviewLine
       ? (msgInfo.all || "Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!")
       : (msgInfo.all || "Đã xác thực công khai từ máy chủ nền tảng và khớp với gói đã chọn.");
+
+    const authorText = String(preview.author || preview.username || "").trim();
+    const captionSnippet = String(preview.caption || preview.title || preview.description || "").trim();
+    const sanitizedAuthor = escapeHtmlSafe(authorText);
+    const sanitizedCaption = escapeHtmlSafe(captionSnippet.substring(0, 120));
+
+    const previewCardHtml = safeThumb || sanitizedAuthor || sanitizedCaption ? `
+      <div style="display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(4, 120, 87, 0.12);">
+        ${safeThumb ? `<img src="${escapeHtmlSafe(safeThumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width: 60px; height: 60px; object-fit: cover; border-radius: 4px; flex-shrink: 0;">` : ""}
+        <div style="flex: 1 1 auto; min-width: 0;">
+          ${sanitizedAuthor ? `<div style="font-weight: 600; font-size: 0.875rem; color: inherit; word-break: break-word;">${sanitizedAuthor}</div>` : ""}
+          ${sanitizedCaption ? `<div style="font-size: 0.8rem; line-height: 1.4; color: rgba(0, 0, 0, 0.6); word-break: break-word; margin-top: ${sanitizedAuthor ? '4px' : '0'};">${sanitizedCaption}${captionSnippet.length > 120 ? '…' : ''}</div>` : ""}
+        </div>
+      </div>
+    ` : "";
+
     box.hidden = false;
     box.innerHTML = `
       <div class="link-doctor-banner is-valid" role="status">
@@ -7156,6 +7186,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
             <strong>${escapeHtmlSafe(titleText)}</strong>
           </div>
           <div class="link-doctor-sub">${escapeHtmlSafe(subText)}</div>
+          ${previewCardHtml}
         </div>
       </div>
     `;
@@ -9827,6 +9858,7 @@ async function createHotlikeOrder() {
     }
     return;
   }
+  if (!ensurePrivacyConsentForOrder("hotlike")) return;
 
   isSubmittingOrder = true;
   const origHtml = btn ? btn.innerHTML : "";
@@ -9854,6 +9886,7 @@ async function createHotlikeOrder() {
         wish_message: wishMessage,
         voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("hotlike") : "",
         idempotency_key: idempotencyKey,
+        privacy_consent: true,
         ...(refCode ? { ref_code: refCode } : {})
       })
     });
@@ -10418,6 +10451,7 @@ function openCartModal() {
       (() => { try { return localStorage.getItem("dth_last_zalo") || ""; } catch (e) { return ""; } })();
     if (fallbackZalo) zaloInput.value = fallbackZalo;
   }
+  syncPrivacyConsentUi();
   openModal("cartModal");
 }
 
@@ -10435,6 +10469,7 @@ async function checkoutCartBatch() {
   const zaloCheck = validateRequiredZaloInput(zaloInput);
   if (!zaloCheck.ok) return;
   const zalo = zaloCheck.normalized;
+  if (!ensurePrivacyConsentForOrder("cart")) return;
   if (window.SmartTargetMemory) {
     items.forEach((it) => window.SmartTargetMemory.captureFromCartItem(it));
   }
@@ -10461,6 +10496,7 @@ async function checkoutCartBatch() {
         items,
         voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("cart") : "",
         idempotency_key: idempotencyKey,
+        privacy_consent: true,
         ...(refCode ? { ref_code: refCode } : {})
       })
     });
@@ -12746,14 +12782,380 @@ const GiftCodePortal = (() => {
   return { init, inspect, renderInspectResult, renderSuccessCelebration };
 })();
 
+// ============================================================================
+// PDPD PRIVACY CONSENT (Nghị định 13/2023/NĐ-CP) & LEGAL CENTER TOOLS
+// ============================================================================
+function readStoredPrivacyConsent() {
+  try {
+    const raw = localStorage.getItem(PRIVACY_CONSENT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.accepted === true) {
+      return parsed;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function hasStoredPrivacyConsent() {
+  return Boolean(readStoredPrivacyConsent());
+}
+
+function syncPrivacyConsentUi(isAccepted = hasStoredPrivacyConsent()) {
+  const rows = document.querySelectorAll(".privacy-consent-row[data-privacy-consent-scope]");
+  rows.forEach((row) => {
+    const cb = row.querySelector("[data-privacy-consent-checkbox]");
+    const label = row.querySelector(".privacy-consent-label");
+    const savedEl = row.querySelector("[data-privacy-consent-saved]");
+    const errEl = row.querySelector("[data-privacy-consent-error]");
+    if (isAccepted) {
+      row.classList.add("is-consented");
+      row.classList.remove("is-error");
+      if (cb) cb.checked = true;
+      if (label) label.hidden = true;
+      if (savedEl) savedEl.hidden = false;
+      if (errEl) {
+        errEl.hidden = true;
+        errEl.textContent = "";
+      }
+    } else {
+      row.classList.remove("is-consented");
+      if (cb) cb.checked = false;
+      if (label) label.hidden = false;
+      if (savedEl) savedEl.hidden = true;
+    }
+  });
+}
+
+function recordPrivacyConsentAccepted() {
+  const record = {
+    accepted: true,
+    version: PRIVACY_CONSENT_VERSION,
+    accepted_at: new Date().toISOString(),
+  };
+  try {
+    localStorage.setItem(PRIVACY_CONSENT_STORAGE_KEY, JSON.stringify(record));
+  } catch (_) {}
+  syncPrivacyConsentUi(true);
+  return record;
+}
+
+function ensurePrivacyConsentForOrder(scope) {
+  if (hasStoredPrivacyConsent()) {
+    syncPrivacyConsentUi(true);
+    return true;
+  }
+  const row = document.getElementById(`privacyConsentRow_${scope}`);
+  const cb = document.getElementById(`privacyConsentCb_${scope}`);
+  if (cb && cb.checked) {
+    recordPrivacyConsentAccepted();
+    return true;
+  }
+  if (!row && !cb) {
+    // Allow isolated non-DOM harnesses where consent markup is absent
+    return true;
+  }
+  const errMsg = "Vui lòng tích đồng ý với Chính sách Quyền riêng tư & Điều khoản Dịch vụ của DTH Portal trước khi đặt đơn.";
+  if (row) {
+    row.classList.add("is-error");
+    const errEl = row.querySelector("[data-privacy-consent-error]") || document.getElementById(`privacyConsentErr_${scope}`);
+    if (errEl) {
+      errEl.textContent = errMsg;
+      errEl.hidden = false;
+    }
+    if (typeof row.scrollIntoView === "function") {
+      try { row.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
+    }
+  }
+  if (cb && typeof cb.focus === "function") {
+    try { cb.focus(); } catch (_) {}
+  }
+  showToast(errMsg, "warning");
+  return false;
+}
+
+function initPrivacyConsentControls() {
+  syncPrivacyConsentUi();
+  if (gPrivacyConsentBound) return;
+  gPrivacyConsentBound = true;
+
+  document.addEventListener("change", (e) => {
+    const target = e && e.target;
+    if (!target || typeof target.matches !== "function") return;
+    if (!target.matches("[data-privacy-consent-checkbox]")) return;
+    if (target.checked) {
+      recordPrivacyConsentAccepted();
+    } else {
+      const row = typeof target.closest === "function" ? target.closest(".privacy-consent-row") : null;
+      if (row) row.classList.remove("is-consented");
+    }
+  });
+
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("storage", (ev) => {
+      if (!ev || ev.key === PRIVACY_CONSENT_STORAGE_KEY || ev.key === null) {
+        syncPrivacyConsentUi();
+      }
+    });
+  }
+}
+
+function renderLegalInlineFeedback(el, variant, htmlContent) {
+  if (!el) return;
+  el.classList.remove("is-success", "is-error", "is-info");
+  if (variant) el.classList.add(`is-${variant}`);
+  el.innerHTML = htmlContent;
+  el.hidden = false;
+}
+
+function clearLocalPrivacyDataOnDevice() {
+  const preservedKeys = new Set(["dth_theme"]);
+  const knownKeys = [
+    PRIVACY_CONSENT_STORAGE_KEY,
+    "dth_smart_targets_v1",
+    DTH_CART_STORAGE_KEY,
+    ACTIVE_QR_STORAGE_KEY,
+    "dth_recent_orders",
+    "dth_last_zalo",
+    AFFILIATE_REF_STORAGE_KEY,
+    AFFILIATE_REF_EXP_KEY,
+    "dth_vid",
+    "dth_sid",
+    "dth_last_visit_ts",
+    "dth_last_visit_tab",
+    TICKER_CACHE_ITEMS_KEY,
+    TICKER_CACHE_TS_KEY,
+    LEADERBOARD_CACHE_DATA_KEY,
+    LEADERBOARD_CACHE_TS_KEY,
+  ];
+  let removedCount = 0;
+
+  try {
+    const dynamicKeys = [];
+    if (typeof localStorage.length === "number" && typeof localStorage.key === "function") {
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        if (k && !preservedKeys.has(k)) dynamicKeys.push(k);
+      }
+    } else if (typeof Object.keys === "function") {
+      Object.keys(localStorage).forEach((k) => {
+        if (k && !preservedKeys.has(k)) dynamicKeys.push(k);
+      });
+    }
+    const allTargets = new Set([...knownKeys, ...dynamicKeys]);
+    allTargets.forEach((k) => {
+      if (preservedKeys.has(k)) return;
+      try {
+        if (localStorage.getItem(k) !== null) {
+          localStorage.removeItem(k);
+          removedCount += 1;
+        }
+      } catch (_) {}
+    });
+  } catch (_) {}
+
+  try {
+    if (typeof sessionStorage !== "undefined" && sessionStorage) {
+      if (typeof sessionStorage.clear === "function") {
+        sessionStorage.clear();
+      }
+    }
+  } catch (_) {}
+
+  const statusEl = document.getElementById("clearLocalPrivacyStatus");
+  const detailText = removedCount > 0
+    ? `Đã xóa sạch ${removedCount} mục dữ liệu lưu tạm trên thiết bị này (giỏ hàng, lịch sử gợi ý, SĐT Zalo, trạng thái đồng ý chính sách). Tùy chọn giao diện Sáng/Tối vẫn được giữ nguyên.`
+    : "Thiết bị này hiện không còn dữ liệu cá nhân lưu tạm nào của DTH Portal (đã sạch hoàn toàn).";
+  renderLegalInlineFeedback(
+    statusEl,
+    "success",
+    `<i class="fa-solid fa-circle-check" aria-hidden="true"></i> <span>${escapeHtmlSafe(detailText)}</span>`
+  );
+  return removedCount;
+}
+
+async function handleDsarFormSubmit(e) {
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  const typeEl = document.getElementById("dsarRequestType");
+  const zaloEl = document.getElementById("dsarContactZalo");
+  const orderEl = document.getElementById("dsarOrderCode");
+  const detailsEl = document.getElementById("dsarDetails");
+  const submitBtn = document.getElementById("btnSubmitDsar");
+  const resultBox = document.getElementById("dsarResultBox");
+
+  const reqType = String((typeEl && typeEl.value) || "").trim().toLowerCase();
+  if (!PRIVACY_DSAR_ALLOWED_TYPES.includes(reqType)) {
+    renderLegalInlineFeedback(
+      resultBox,
+      "error",
+      `<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> <span>Vui lòng chọn loại quyền dữ liệu hợp lệ.</span>`
+    );
+    typeEl?.focus();
+    return;
+  }
+
+  const zaloCheck = validateVnZaloValue(zaloEl ? zaloEl.value : "");
+  if (!zaloCheck.ok) {
+    renderLegalInlineFeedback(
+      resultBox,
+      "error",
+      `<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> <span>${escapeHtmlSafe(zaloCheck.error || ZALO_REQUIRED_ERROR_MSG)}</span>`
+    );
+    zaloEl?.focus();
+    return;
+  }
+  if (zaloEl) zaloEl.value = zaloCheck.normalized;
+
+  const orderCode = String((orderEl && orderEl.value) || "").trim().slice(0, 80);
+  const details = String((detailsEl && detailsEl.value) || "").trim().slice(0, 1000);
+
+  const origHtml = submitBtn ? submitBtn.innerHTML : "";
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> <span>Đang gửi yêu cầu...</span>`;
+  }
+  renderLegalInlineFeedback(
+    resultBox,
+    "info",
+    `<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> <span>Đang tiếp nhận và tạo mã theo dõi yêu cầu của bạn...</span>`
+  );
+
+  try {
+    const res = await fetch("/api/public/privacy-request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        request_type: reqType,
+        contact_zalo: zaloCheck.normalized,
+        order_code: orderCode,
+        details: details,
+      }),
+    });
+    let data = null;
+    try { data = await res.json(); } catch (_) {}
+
+    if (res.status === 429) {
+      const rateMsg = (data && (data.message || data.error || data.msg)) ||
+        "Bạn đã gửi tối đa 3 yêu cầu trong 1 giờ. Vui lòng thử lại sau hoặc nhắn trực tiếp Zalo 0899195660.";
+      renderLegalInlineFeedback(
+        resultBox,
+        "error",
+        `<i class="fa-solid fa-clock" aria-hidden="true"></i> <span>${escapeHtmlSafe(rateMsg)}</span>`
+      );
+      return;
+    }
+
+    if (!res.ok || !data || !data.ok) {
+      const errMsg = (data && (data.message || data.error || data.msg)) ||
+        "Không thể tiếp nhận yêu cầu lúc này. Vui lòng kiểm tra thông tin và thử lại.";
+      renderLegalInlineFeedback(
+        resultBox,
+        "error",
+        `<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> <span>${escapeHtmlSafe(errMsg)}</span>`
+      );
+      return;
+    }
+
+    const reqCode = String(data.request_code || "").trim();
+    const slaHours = Number(data.sla_hours || 72);
+    const okMsg = String(
+      data.message ||
+        `Đã tiếp nhận yêu cầu của bạn. Bộ phận bảo vệ dữ liệu sẽ xử lý và phản hồi qua Zalo trong vòng ${slaHours} giờ.`
+    ).trim();
+
+    renderLegalInlineFeedback(
+      resultBox,
+      "success",
+      `<i class="fa-solid fa-circle-check" aria-hidden="true"></i> <span><strong>Đã tiếp nhận thành công!</strong>${reqCode ? ` Mã yêu cầu: <code class="font-mono">${escapeHtmlSafe(reqCode)}</code> • Hạn phản hồi: <strong>${escapeHtmlSafe(String(slaHours))} giờ</strong>.` : ""} ${escapeHtmlSafe(okMsg)}</span>`
+    );
+    if (orderEl) orderEl.value = "";
+    if (detailsEl) detailsEl.value = "";
+  } catch (_) {
+    renderLegalInlineFeedback(
+      resultBox,
+      "error",
+      `<i class="fa-solid fa-wifi" aria-hidden="true"></i> <span>Lỗi kết nối máy chủ. Vui lòng thử lại hoặc liên hệ Zalo 0899195660 / Telegram @dth260106.</span>`
+    );
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = origHtml || `<i class="fa-solid fa-paper-plane" aria-hidden="true"></i> <span>Gửi Yêu Cầu Thực Thi Quyền Dữ Liệu</span>`;
+    }
+  }
+}
+
+function initLegalCenterPage() {
+  if (gLegalPageInited) return;
+  gLegalPageInited = true;
+
+  const clearBtn = document.getElementById("btnClearLocalPrivacyData");
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      clearLocalPrivacyDataOnDevice();
+    });
+  }
+
+  const dsarForm = document.getElementById("privacyRequestForm");
+  if (dsarForm) {
+    dsarForm.addEventListener("submit", handleDsarFormSubmit);
+  }
+
+  // Smooth TOC active link highlight
+  const tocLinks = Array.from(document.querySelectorAll(".legal-toc-link[href^='#']"));
+  if (tocLinks.length > 0) {
+    const setActiveToc = (hash) => {
+      tocLinks.forEach((lnk) => {
+        lnk.classList.toggle("is-active", lnk.getAttribute("href") === hash);
+      });
+    };
+    tocLinks.forEach((lnk) => {
+      lnk.addEventListener("click", () => {
+        const href = lnk.getAttribute("href");
+        if (href) setActiveToc(href);
+      });
+    });
+
+    if (typeof IntersectionObserver === "function") {
+      const sections = tocLinks
+        .map((lnk) => {
+          const href = lnk.getAttribute("href") || "";
+          return href.length > 1 ? document.getElementById(href.slice(1)) : null;
+        })
+        .filter(Boolean);
+      if (sections.length > 0) {
+        const observer = new IntersectionObserver(
+          (entries) => {
+            const visible = entries
+              .filter((en) => en.isIntersecting)
+              .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+            if (visible.length > 0 && visible[0].target && visible[0].target.id) {
+              setActiveToc(`#${visible[0].target.id}`);
+            }
+          },
+          { rootMargin: "-90px 0px -60% 0px", threshold: 0.05 }
+        );
+        sections.forEach((sec) => observer.observe(sec));
+      }
+    }
+  }
+}
+
 window.GiftCodePortal = GiftCodePortal;
 window.TrafficBeacon = TrafficBeacon;
 window.reorderLookupItem = reorderLookupItem;
 window.reorderLookupBatch = reorderLookupBatch;
 window.transferToolUidToMxh = transferToolUidToMxh;
+window.initLegalCenterPage = initLegalCenterPage;
+window.ensurePrivacyConsentForOrder = ensurePrivacyConsentForOrder;
+window.clearLocalPrivacyDataOnDevice = clearLocalPrivacyDataOnDevice;
 
 function runDthPortalBoot() {
+  if (document.body && document.body.dataset && document.body.dataset.page === "legal") {
+    try { initLegalCenterPage(); } catch (e) { console.error("initLegalCenterPage error:", e); }
+    return;
+  }
   try { bootstrapApp(); } catch (e) { console.error("bootstrapApp error:", e); }
+  try { initPrivacyConsentControls(); } catch (e) { console.error("initPrivacyConsentControls error:", e); }
   try { SmartTargetMemory.init(); } catch (e) { console.error("SmartTargetMemory.init error:", e); }
   try { GiftCodePortal.init(); } catch (e) { console.error("GiftCodePortal.init error:", e); }
   try { TrafficBeacon.track(); } catch (e) { console.error("TrafficBeacon.track error:", e); }

@@ -13,6 +13,8 @@ def _reset_rate_limit_trackers():
                 orders_mod._locket_verify_fail_tracker.clear()
             if hasattr(orders_mod, "_GIFTCODE_FAIL_BUCKETS"):
                 orders_mod._GIFTCODE_FAIL_BUCKETS.clear()
+            if hasattr(orders_mod, "reset_privacy_request_rate_limit"):
+                orders_mod.reset_privacy_request_rate_limit()
         except Exception:
             pass
         try:

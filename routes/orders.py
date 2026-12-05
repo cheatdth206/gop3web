@@ -160,6 +160,42 @@ def get_client_ip():
                     return parts[-1]
     return remote_ip
 
+_PRIVACY_CONSENT_REQUIRED_MSG = (
+    "Vui lòng xác nhận đồng ý với Chính sách Quyền riêng tư & Điều khoản Dịch vụ trước khi đặt đơn."
+)
+
+
+def is_privacy_consent_explicitly_rejected(data: dict) -> bool:
+    """
+    Trả True CHỈ KHI client gửi tường minh `privacy_consent` mang giá trị phủ định
+    (`False`, `0`, `"false"`, `"0"`, `"no"`, `"off"`, `""`).
+    Nếu không truyền trường `privacy_consent` hoặc truyền `True` -> cho qua (giữ tương thích ngược cho legacy API & tests).
+    """
+    if not isinstance(data, dict) or "privacy_consent" not in data:
+        return False
+    val = data.get("privacy_consent")
+    if val is None:
+        return False
+    if isinstance(val, bool):
+        return val is False
+    if isinstance(val, (int, float)):
+        return val == 0
+    if isinstance(val, str):
+        return val.strip().lower() in ("false", "0", "no", "off", "")
+    return False
+
+
+def build_privacy_consent_error_payload() -> dict:
+    return {
+        "ok": False,
+        "success": False,
+        "code": "PRIVACY_CONSENT_REQUIRED",
+        "msg": _PRIVACY_CONSENT_REQUIRED_MSG,
+        "message": _PRIVACY_CONSENT_REQUIRED_MSG,
+        "error": _PRIVACY_CONSENT_REQUIRED_MSG,
+    }
+
+
 def check_order_rate_limit(client_ip):
     """Giới hạn tối đa 5 đơn/phút/IP."""
     now_ts = time.time()
@@ -262,6 +298,10 @@ def create_order():
     data = safe_json_dict(request)
     client_ip = get_client_ip()
     idem_key = _extract_idempotency_key(data)
+
+    # 0a. Explicit privacy consent check (Nghị định 13/2023/NĐ-CP)
+    if is_privacy_consent_explicitly_rejected(data):
+        return jsonify(build_privacy_consent_error_payload()), 400
 
     # 0. Idempotency Key short-circuit (chống bấm đúp / retry cùng key)
     if idem_key:
@@ -4227,6 +4267,9 @@ def cart_checkout():
     )
     items = data.get("items")
 
+    if is_privacy_consent_explicitly_rejected(data):
+        return jsonify(build_privacy_consent_error_payload()), 400
+
     if not check_order_rate_limit(client_ip):
         return jsonify({"ok": False, "success": False, "msg": "Bạn thao tác quá nhanh, vui lòng chờ giây lát!"}), 429
 
@@ -6154,3 +6197,200 @@ def public_affiliate_track_click():
         return jsonify({"ok": False, "success": False, "counted": False, "msg": "Không thể ghi nhận lượt truy cập."}), 500
     finally:
         db.close()
+
+
+# ==============================================================================
+# PUBLIC DATA SUBJECT ACCESS REQUEST (DSAR) — NGHỊ ĐỊNH 13/2023/NĐ-CP
+# ==============================================================================
+_PRIVACY_DSAR_TYPES = {
+    "access": "Yêu cầu cung cấp bản sao dữ liệu đơn hàng",
+    "rectify": "Yêu cầu đính chính thông tin",
+    "delete_mask": "Yêu cầu ẩn/xóa dữ liệu cá nhân khỏi hồ sơ tiếp thị & bảng xếp hạng",
+    "withdraw_consent": "Rút lại sự đồng ý xử lý dữ liệu",
+}
+
+_PRIVACY_DSAR_RATE_LOCK = threading.Lock()
+_PRIVACY_DSAR_RATE_BUCKETS = {}
+_PRIVACY_DSAR_RATE_WINDOW_SEC = 3600.0
+_PRIVACY_DSAR_RATE_MAX_PER_HOUR = 3
+
+
+def reset_privacy_request_rate_limit() -> None:
+    """Reset in-memory DSAR per-IP rate-limit buckets cleanly (for unit tests)."""
+    with _PRIVACY_DSAR_RATE_LOCK:
+        _PRIVACY_DSAR_RATE_BUCKETS.clear()
+
+
+def _get_privacy_request_client_ip() -> str:
+    """
+    Lấy IP chuẩn cho DSAR anti-spam:
+    - Ưu tiên `X-Vercel-Forwarded-For` (phần tử bên phải do Edge gắn).
+    - Trên Vercel (`VERCEL=1`): fallback `get_client_ip()` (không tin XFF giả mạo).
+    - Ngoài Vercel (local/test): đọc `X-Forwarded-For` nếu remote_addr là loopback/trusted, fallback `get_client_ip()`.
+    """
+    xvff = str(request.headers.get("X-Vercel-Forwarded-For") or "").strip()
+    if xvff:
+        parts = [p.strip() for p in xvff.split(",") if p.strip()]
+        if parts:
+            return parts[-1][:64]
+
+    if os.environ.get("VERCEL") == "1":
+        return str(get_client_ip() or "127.0.0.1")[:64]
+
+    remote_ip = str(request.remote_addr or "").strip() or "127.0.0.1"
+    xff = str(request.headers.get("X-Forwarded-For") or "").strip()
+    if xff and remote_ip in ("127.0.0.1", "::1"):
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        if parts:
+            return parts[-1][:64]
+
+    return str(get_client_ip() or remote_ip)[:64]
+
+
+def _consume_privacy_request_rate_limit(client_ip: str) -> bool:
+    """Giới hạn tối đa 3 yêu cầu DSAR / giờ / IP (sliding window 3600s, tách biệt theo từng IP)."""
+    key = str(client_ip or "unknown").strip() or "unknown"
+    now_mono = time.monotonic()
+    cutoff = now_mono - _PRIVACY_DSAR_RATE_WINDOW_SEC
+    with _PRIVACY_DSAR_RATE_LOCK:
+        arr = [ts for ts in _PRIVACY_DSAR_RATE_BUCKETS.get(key, []) if ts > cutoff]
+        if len(arr) >= _PRIVACY_DSAR_RATE_MAX_PER_HOUR:
+            _PRIVACY_DSAR_RATE_BUCKETS[key] = arr
+            return False
+        arr.append(now_mono)
+        _PRIVACY_DSAR_RATE_BUCKETS[key] = arr
+        if len(_PRIVACY_DSAR_RATE_BUCKETS) > 2048:
+            stale = [
+                k for k, v in _PRIVACY_DSAR_RATE_BUCKETS.items()
+                if not v or v[-1] <= cutoff
+            ]
+            for k in stale:
+                _PRIVACY_DSAR_RATE_BUCKETS.pop(k, None)
+    return True
+
+
+@orders_bp.route("/api/public/privacy-request", methods=["POST"])
+def submit_public_privacy_request():
+    """
+    Tiếp nhận yêu cầu thực thi Quyền Chủ thể Dữ liệu Cá nhân (DSAR — Nghị định 13/2023/NĐ-CP):
+    - Hỗ trợ 4 loại `request_type`: `access`, `rectify`, `delete_mask`, `withdraw_consent`.
+    - Validate SĐT Zalo VN, giới hạn chống spam tối đa 3 yêu cầu / giờ / IP (HTTP 429).
+    - Sinh mã tiếp nhận `#PRV-YYYYMMDD-XXXXXX`, lưu an toàn vào `activation_logs` (0 phá vỡ schema DB)
+      và đẩy cảnh báo HTML đã escape về Telegram Admin Bot kèm SLA 72 giờ.
+    """
+    try:
+        data = safe_json_dict(request)
+        req_type = safe_str(data.get("request_type"), max_len=32).lower()
+        if req_type not in _PRIVACY_DSAR_TYPES:
+            err_msg = (
+                "Loại yêu cầu không hợp lệ. Vui lòng chọn một trong 4 quyền hợp lệ: "
+                "access, rectify, delete_mask hoặc withdraw_consent."
+            )
+            res = jsonify({"ok": False, "success": False, "msg": err_msg, "message": err_msg})
+            res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            return res, 400
+
+        raw_zalo = (
+            data.get("contact_zalo")
+            if data.get("contact_zalo") is not None
+            else (data.get("zalo") if data.get("zalo") is not None else data.get("phone"))
+        )
+        zalo_norm, zalo_err = validate_required_vn_zalo(raw_zalo)
+        if zalo_err:
+            payload_err = build_zalo_error_payload(zalo_err)
+            payload_err.setdefault("ok", False)
+            payload_err.setdefault("message", payload_err.get("msg") or zalo_err)
+            res = jsonify(payload_err)
+            res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            return res, 400
+
+        order_code = safe_str(data.get("order_code") or data.get("order_id"), max_len=80)
+        details = safe_str(data.get("details") or data.get("note") or data.get("reason"), max_len=1000)
+
+        client_ip = _get_privacy_request_client_ip()
+        if not _consume_privacy_request_rate_limit(client_ip):
+            msg_429 = (
+                "Bạn đã gửi tối đa 3 yêu cầu quyền dữ liệu cá nhân trong 1 giờ từ địa chỉ mạng này. "
+                "Vui lòng thử lại sau 1 giờ hoặc liên hệ trực tiếp Zalo 0899195660 để được hỗ trợ ngay."
+            )
+            res = jsonify({"ok": False, "success": False, "msg": msg_429, "message": msg_429})
+            res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            return res, 429
+
+        now_dt = now_gmt7()
+        request_code = f"#PRV-{now_dt.strftime('%Y%m%d')}-{secrets.token_hex(3).upper()}"
+        req_label = _PRIVACY_DSAR_TYPES[req_type]
+        submitted_at_str = format_datetime_vn(now_dt)
+
+        dsar_record = {
+            "request_code": request_code,
+            "request_type": req_type,
+            "request_label": req_label,
+            "contact_zalo": zalo_norm,
+            "order_code": order_code,
+            "details": details,
+            "ip_address": client_ip,
+            "sla_hours": 72,
+            "submitted_at": submitted_at_str,
+        }
+
+        # Persist cleanly into existing `activation_logs` table (zero schema migration risk)
+        try:
+            models.init_db()
+            models.log_activation(
+                uid=request_code,
+                action_type=f"privacy_dsar_{req_type}",
+                ip_address=client_ip[:64],
+                user_agent=str(request.user_agent.string or "")[:255],
+                order_id=order_code[:32] if order_code else None,
+                extra_info=json.dumps(dsar_record, ensure_ascii=False),
+            )
+        except Exception as db_exc:
+            current_app.logger.warning("DSAR persistence warning for %s: %s", request_code, db_exc)
+
+        # Structured HTML Telegram Admin Bot alert (all user inputs strictly escaped; non-blocking on failure)
+        try:
+            from services.telegram_bot import send_telegram_msg
+
+            tg_lines = [
+                "🛡️ <b>[YÊU CẦU QUYỀN DỮ LIỆU CÁ NHÂN — NĐ 13/2023/NĐ-CP]</b>",
+                f"• Mã tiếp nhận: <code>{html.escape(request_code)}</code>",
+                f"• Loại yêu cầu: <b>{html.escape(req_label)}</b> (<code>{html.escape(req_type)}</code>)",
+                f"• Zalo liên hệ: <code>{html.escape(zalo_norm)}</code>",
+            ]
+            if order_code:
+                tg_lines.append(f"• Mã đơn liên quan: <code>{html.escape(order_code)}</code>")
+            if details:
+                tg_lines.append(f"• Nội dung chi tiết: {html.escape(details[:600])}")
+            tg_lines.append(
+                f"• IP gửi: <code>{html.escape(client_ip)}</code> • Thời điểm: {html.escape(submitted_at_str)}"
+            )
+            tg_lines.append("⏳ <b>Hạn phản hồi theo Nghị định 13/2023/NĐ-CP: tối đa 72 giờ kể từ thời điểm tiếp nhận.</b>")
+            send_telegram_msg("\n".join(tg_lines))
+        except Exception as tg_exc:
+            current_app.logger.warning("DSAR Telegram notify warning for %s: %s", request_code, tg_exc)
+
+        ok_msg = (
+            f"Đã tiếp nhận yêu cầu {request_code} thành công! "
+            "Bộ phận phụ trách bảo vệ dữ liệu DTH Portal sẽ phản hồi qua Zalo trong tối đa 72 giờ "
+            "theo quy định của Nghị định 13/2023/NĐ-CP."
+        )
+        res = jsonify({
+            "ok": True,
+            "success": True,
+            "request_code": request_code,
+            "request_type": req_type,
+            "request_label": req_label,
+            "sla_hours": 72,
+            "submitted_at": submitted_at_str,
+            "message": ok_msg,
+            "msg": ok_msg,
+        })
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res, 200
+    except Exception as exc:
+        current_app.logger.exception("submit_public_privacy_request error: %s", exc)
+        err_msg = "Không thể tiếp nhận yêu cầu lúc này. Vui lòng thử lại sau hoặc nhắn Zalo 0899195660."
+        res = jsonify({"ok": False, "success": False, "msg": err_msg, "message": err_msg})
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res, 400

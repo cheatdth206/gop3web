@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261205_v5', true), true) %}
+  {% set doc_key = (active_doc|default('privacy', true))|lower %}
+  {% if doc_key not in ['privacy', 'terms', 'refund'] %}
+    {% set doc_key = 'privacy' %}
+  {% endif %}
+  {% set brand_name = site_name|default('DTH Portal', true) %}
+  {% if doc_key == 'terms' %}
+    {% set page_title = 'Điều Khoản Dịch Vụ & Quy Tắc Sử Dụng Hợp Pháp • ' ~ brand_name %}
+    {% set page_desc = 'Điều khoản dịch vụ, quy tắc sử dụng hợp pháp, tuyên bố miễn trừ thương hiệu độc lập và giới hạn trách nhiệm của DTH Portal.' %}
+    {% set canonical_path = '/terms' %}
+  {% elif doc_key == 'refund' %}
+    {% set page_title = 'Chính Sách Bảo Hành, Đổi Trả & Hoàn Tiền • ' ~ brand_name %}
+    {% set page_desc = 'Chính sách bảo hành bù số lượng, cơ chế Voucher hoàn tiền 100% và các điều kiện áp dụng minh bạch tại DTH Portal.' %}
+    {% set canonical_path = '/refund-policy' %}
+  {% else %}
+    {% set page_title = 'Chính Sách Bảo Mật & Bảo Vệ Dữ Liệu Cá Nhân • ' ~ brand_name %}
+    {% set page_desc = 'Chính sách bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP và công cụ tự quản lý quyền dữ liệu trực tiếp trên DTH Portal.' %}
+    {% set canonical_path = '/privacy' %}
+  {% endif %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ page_desc }}">
+  <link rel="canonical" href="https://dth206.vercel.app{{ canonical_path }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#F4F6FB">
+
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ page_desc }}">
+  <meta property="og:url" content="https://dth206.vercel.app{{ canonical_path }}">
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#080A0F' : '#F4F6FB');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="legal-page" data-page="legal" data-active-doc="{{ doc_key }}">
+  <header class="legal-topbar" data-screen-label="Thanh Điều Hướng Trung Tâm Pháp Lý">
+    <div class="legal-topbar-inner">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTH Portal">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Quay lại Trang chủ</span>
+      </a>
+      <div class="legal-brand">
+        <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
+        <span>Trung Tâm Pháp Lý • DTH Portal</span>
+      </div>
+      <div class="legal-topbar-actions">
+        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="legal-doc-tabs" aria-label="Chuyển đổi văn bản pháp lý">
+    <a href="/privacy" class="legal-doc-tab {% if doc_key == 'privacy' %}is-active{% endif %}" {% if doc_key == 'privacy' %}aria-current="page"{% endif %}>
+      <i class="fa-solid fa-user-shield" aria-hidden="true"></i>
+      <span>Chính sách Bảo mật</span>
+    </a>
+    <a href="/terms" class="legal-doc-tab {% if doc_key == 'terms' %}is-active{% endif %}" {% if doc_key == 'terms' %}aria-current="page"{% endif %}>
+      <i class="fa-solid fa-file-contract" aria-hidden="true"></i>
+      <span>Điều khoản Dịch vụ</span>
+    </a>
+    <a href="/refund-policy" class="legal-doc-tab {% if doc_key == 'refund' %}is-active{% endif %}" {% if doc_key == 'refund' %}aria-current="page"{% endif %}>
+      <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+      <span>Bảo hành &amp; Hoàn tiền</span>
+    </a>
+  </nav>
+
+  <div class="legal-shell">
+    {% if doc_key == 'privacy' %}
+    <!-- ================================================================ -->
+    <!-- DOCUMENT 1: CHÍNH SÁCH BẢO MẬT & BẢO VỆ DỮ LIỆU CÁ NHÂN         -->
+    <!-- ================================================================ -->
+    <aside class="legal-toc" aria-label="Mục lục Chính sách Bảo mật">
+      <div class="legal-toc-title"><i class="fa-solid fa-list-ul" aria-hidden="true"></i> Mục lục nhanh</div>
+      <nav class="legal-toc-list">
+        <a href="#sec-tldr" class="legal-toc-link is-active">Tóm tắt trong 30 giây</a>
+        <a href="#sec-1" class="legal-toc-link">1. Căn cứ pháp lý &amp; Phạm vi</a>
+        <a href="#sec-2" class="legal-toc-link">2. Danh mục dữ liệu thu thập</a>
+        <a href="#sec-3" class="legal-toc-link">3. Mục đích &amp; Phương thức xử lý</a>
+        <a href="#sec-4" class="legal-toc-link">4. Cam kết không bán dữ liệu</a>
+        <a href="#sec-5" class="legal-toc-link">5. Thời hạn lưu trữ &amp; Bảo mật</a>
+        <a href="#sec-6" class="legal-toc-link">6. Quyền &amp; Nghĩa vụ Chủ thể dữ liệu</a>
+        <a href="#sec-tools" class="legal-toc-link">7. Công cụ tự quản lý dữ liệu</a>
+        <a href="#sec-8" class="legal-toc-link">8. Liên hệ bảo vệ dữ liệu</a>
+      </nav>
+    </aside>
+
+    <main class="legal-article" id="legalArticleMain">
+      <header class="legal-hero">
+        <div class="legal-hero-badge">
+          <i class="fa-solid fa-user-shield" aria-hidden="true"></i>
+          <span>TUÂN THỦ NGHỊ ĐỊNH 13/2023/NĐ-CP</span>
+        </div>
+        <h1 class="legal-hero-title">Chính Sách Bảo Mật &amp; Bảo Vệ Dữ Liệu Cá Nhân</h1>
+        <div class="legal-hero-meta">
+          <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Hiệu lực: 01/01/2026</span>
+          <span><i class="fa-solid fa-code-branch" aria-hidden="true"></i> Phiên bản: v1.0</span>
+          <span><i class="fa-solid fa-landmark" aria-hidden="true"></i> Pháp luật Cộng hòa XHCN Việt Nam</span>
+        </div>
+      </header>
+
+      <section class="legal-tldr" id="sec-tldr" aria-label="Điểm cốt lõi cần biết trong 30 giây">
+        <h2 class="legal-tldr-title">
+          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+          <span>Điểm cốt lõi cần biết trong 30 giây</span>
+        </h2>
+        <ul class="legal-tldr-list">
+          <li><strong>Tuyệt đối KHÔNG hỏi mật khẩu hay mã OTP:</strong> DTH Portal chỉ sử dụng UID game, <code>@username</code> hoặc liên kết công khai để xử lý đơn hàng.</li>
+          <li><strong>Che khuyết SĐT mặc định:</strong> Số điện thoại Zalo của bạn luôn được ẩn một phần (dạng <code>0899***660</code>) trên bảng tra cứu công khai và Bảng Xếp Hạng.</li>
+          <li><strong>Không bán dữ liệu &amp; không Cookie quảng cáo chéo trang:</strong> Dữ liệu chỉ dùng để thực hiện đơn, đối soát VietQR, bảo hành và ưu đãi VIP cho chính bạn.</li>
+          <li><strong>Toàn quyền kiểm soát tức thì:</strong> Bạn có thể xóa toàn bộ dữ liệu lưu tạm trên trình duyệt bằng 1 chạm hoặc gửi yêu cầu thực thi quyền dữ liệu (phản hồi trong 72 giờ) ngay tại Mục 7 bên dưới.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-1">
+        <h2 class="legal-section-heading"><span class="legal-section-num">1</span> Căn Cứ Pháp Lý &amp; Phạm Vi Áp Dụng</h2>
+        <p class="legal-prose">
+          Chính sách Bảo mật và Bảo vệ Dữ liệu Cá nhân này được xây dựng và vận hành tuân thủ nghiêm ngặt các quy định hiện hành của pháp luật Việt Nam, bao gồm:
+        </p>
+        <ul class="legal-list">
+          <li><strong>Luật Bảo vệ dữ liệu cá nhân</strong> và <strong>Nghị định số 13/2023/NĐ-CP</strong> ngày 17/04/2023 của Chính phủ về bảo vệ dữ liệu cá nhân.</li>
+          <li><strong>Luật Giao dịch điện tử năm 2023</strong> (Luật số 20/2023/QH15) về thông điệp dữ liệu, giao dịch trực tuyến và an toàn thông tin giao dịch.</li>
+          <li><strong>Luật Bảo vệ quyền lợi người tiêu dùng năm 2023</strong> (Luật số 19/2023/QH15) về minh bạch thông tin, bảo vệ thông tin người tiêu dùng trong giao dịch từ xa.</li>
+        </ul>
+        <p class="legal-prose">
+          Chính sách này áp dụng cho mọi cá nhân truy cập, tra cứu đơn hàng, sử dụng công cụ miễn phí hoặc đặt dịch vụ số trên hệ thống <strong>DTH Portal</strong> (tên miền chính thức <code>dth206.vercel.app</code> và các trang thành phần trực thuộc).
+        </p>
+      </section>
+
+      <section class="legal-section" id="sec-2">
+        <h2 class="legal-section-heading"><span class="legal-section-num">2</span> Danh Mục Dữ Liệu Cá Nhân Được Thu Thập</h2>
+        <p class="legal-prose">
+          DTH Portal chỉ thu thập <strong>dữ liệu cá nhân cơ bản</strong> ở mức tối thiểu cần thiết để cung cấp dịch vụ. Hệ thống <strong>không thu thập dữ liệu cá nhân nhạy cảm</strong> (như hồ sơ y tế, sinh trắc học, tôn giáo, quan điểm chính trị hay thông tin thẻ thanh toán).
+        </p>
+
+        <div class="legal-callout is-safe">
+          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+          <div>
+            <strong>Cam kết bảo mật tài khoản tuyệt đối:</strong> DTH Portal <strong>KHÔNG BAO GIỜ</strong> yêu cầu mật khẩu game Garena/Liên Quân, mật khẩu tài khoản mạng xã hội, mật khẩu iCloud/Apple ID, mã xác thực OTP, số thẻ tín dụng hay thông tin đăng nhập ngân hàng của khách hàng dưới bất kỳ hình thức nào.
+          </div>
+        </div>
+
+        <div class="legal-table-wrap">
+          <table class="legal-table">
+            <thead>
+              <tr>
+                <th>Nhóm dữ liệu</th>
+                <th>Thông tin cụ thể</th>
+                <th>Cơ chế bảo vệ hiển thị</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Liên hệ &amp; Bảo hành</strong></td>
+                <td>Số điện thoại Zalo Việt Nam (10 số)</td>
+                <td>Tự động che khuyết dạng <code>0899***660</code> trên trang tra cứu công khai, ticker hoạt động và Bảng Xếp Hạng VIP.</td>
+              </tr>
+              <tr>
+                <td><strong>Định danh mục tiêu công khai</strong></td>
+                <td>UID game, mã sự kiện, <code>@username</code>, đường dẫn bài viết/video công khai, hoặc email nhận gói bản quyền (khi đặt Chợ Premium)</td>
+                <td>Chỉ sử dụng đúng cho đơn hàng bạn đặt và ẩn một phần trên trang tra cứu công khai.</td>
+              </tr>
+              <tr>
+                <td><strong>Dữ liệu giao dịch</strong></td>
+                <td>Mã đơn hàng, mã đối soát VietQR, giá trị đơn, mã Voucher giảm giá/hoàn tiền, mã giới thiệu (Affiliate)</td>
+                <td>Ghi nhận phục vụ đối soát tự động, tích lũy chiết khấu VIP và bảo hành đơn hàng.</td>
+              </tr>
+              <tr>
+                <td><strong>Dữ liệu kỹ thuật tối thiểu</strong></td>
+                <td>Địa chỉ IP truy cập (chống spam/DDoS/lạm dụng API), bộ nhớ cục bộ trình duyệt (<code>localStorage</code>) lưu giỏ hàng tạm, gợi ý điền nhanh, giao diện Sáng/Tối và trạng thái đồng ý chính sách</td>
+                <td><strong>Không sử dụng Cookie quảng cáo</strong> hay trình theo dõi hành vi chéo trang (cross-site tracking). Có thể xóa tức thì tại Mục 7.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="legal-section" id="sec-3">
+        <h2 class="legal-section-heading"><span class="legal-section-num">3</span> Mục Đích &amp; Phương Thức Xử Lý Dữ Liệu</h2>
+        <p class="legal-prose">Dữ liệu của bạn được xử lý tự động và minh bạch chỉ nhằm các mục đích hợp pháp sau:</p>
+        <ul class="legal-list">
+          <li><strong>Khởi tạo và vận hành đơn hàng tự động 24/7:</strong> Chuyển tiếp đúng thông số mục tiêu (UID, liên kết công khai, số lượng) tới hệ thống thực thi dịch vụ và cập nhật tiến độ đơn theo thời gian thực.</li>
+          <li><strong>Đối soát thanh toán VietQR:</strong> Khớp đúng mã nội dung chuyển khoản để kích hoạt đơn ngay lập tức mà không cần khách hàng gửi ảnh biên lai thủ công.</li>
+          <li><strong>Hỗ trợ bảo hành &amp; Hoàn tiền:</strong> Liên hệ qua Zalo khi đơn gặp sự cố kỹ thuật, cấp Voucher hoàn tiền 100% hoặc bảo hành bù số lượng cho gói đủ điều kiện.</li>
+          <li><strong>Tích lũy hạng thành viên VIP &amp; Hoa hồng giới thiệu:</strong> Tự động cộng dồn tổng chi tiêu theo SĐT Zalo để áp dụng chiết khấu VIP và ghi nhận hoa hồng hợp lệ cho liên kết giới thiệu.</li>
+          <li><strong>Bảo đảm an ninh hệ thống:</strong> Ngăn chặn tấn công giả mạo máy chủ (SSRF), giới hạn tần suất (rate-limit) chống spam và phát hiện giao dịch bất thường.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-4">
+        <h2 class="legal-section-heading"><span class="legal-section-num">4</span> Cam Kết Không Mua Bán &amp; Phạm Vi Chia Sẻ Dữ Liệu</h2>
+        <p class="legal-prose">
+          DTH Portal cam kết <strong>tuyệt đối không bán, cho thuê, trao đổi hay tiết lộ</strong> số điện thoại Zalo hoặc dữ liệu cá nhân của khách hàng cho bất kỳ bên thứ ba nào phục vụ mục đích quảng cáo, tiếp thị hoặc môi giới thương mại.
+        </p>
+        <p class="legal-prose">
+          Trong quá trình hoàn thành đơn hàng bạn chủ động khởi tạo, hệ thống chỉ truyền <strong>duy nhất tham số mục tiêu công khai tối thiểu</strong> (như <code>UID</code> hoặc đường dẫn bài viết công khai và số lượng yêu cầu) đến cổng vận hành kỹ thuật tương ứng. Số điện thoại Zalo và thông tin cá nhân khác của bạn <strong>không bị gửi kèm</strong> ra các nhà cung cấp dịch vụ bên ngoài. Dữ liệu chỉ được cung cấp cho cơ quan Nhà nước có thẩm quyền khi có yêu cầu hợp pháp bằng văn bản theo quy định pháp luật Việt Nam.
+        </p>
+      </section>
+
+      <section class="legal-section" id="sec-5">
+        <h2 class="legal-section-heading"><span class="legal-section-num">5</span> Thời Hạn Lưu Trữ &amp; Biện Pháp Bảo Mật Kỹ Thuật</h2>
+        <ul class="legal-list">
+          <li><strong>Mã hóa đường truyền HTTPS/TLS:</strong> Toàn bộ kết nối giữa thiết bị của bạn và DTH Portal được mã hóa đầu cuối qua giao thức HTTPS hiện đại.</li>
+          <li><strong>Ký số xác thực HMAC:</strong> Các liên kết tải cấu hình iOS (DNS Profile / Module Shadowrocket) được bảo vệ bằng chữ ký số HMAC có thời hạn nhằm ngăn truy cập trái phép.</li>
+          <li><strong>Tự động dọn dẹp dữ liệu tạm:</strong> Dữ liệu nhật ký kỹ thuật ngắn hạn, bộ nhớ đệm kiểm tra link (cache) và dữ liệu phiên tạm được hệ thống tự động dọn dẹp định kỳ trong chu kỳ <strong>3 đến 65 ngày</strong>.</li>
+          <li><strong>Lưu trữ hồ sơ bảo hành:</strong> Thông tin đơn hàng đã thanh toán được lưu giữ ở trạng thái bảo vệ trong thời gian cần thiết để tra cứu lịch sử, bảo hành dịch vụ, giải quyết khiếu nại và thực hiện nghĩa vụ theo quy định pháp luật, hoặc cho đến khi bạn gửi yêu cầu ẩn/xóa hợp lệ.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-6">
+        <h2 class="legal-section-heading"><span class="legal-section-num">6</span> Quyền &amp; Nghĩa Vụ Của Chủ Thể Dữ Liệu</h2>
+        <p class="legal-prose">
+          Theo <strong>Điều 9 Nghị định 13/2023/NĐ-CP</strong>, bạn có đầy đủ các quyền hợp pháp đối với dữ liệu cá nhân của mình:
+        </p>
+        <ul class="legal-list">
+          <li><strong>Quyền được biết &amp; Quyền đồng ý:</strong> Được thông báo rõ ràng trước khi dữ liệu được xử lý và chỉ xử lý khi có sự đồng ý minh thị (không coi sự im lặng là đồng ý).</li>
+          <li><strong>Quyền truy cập &amp; cung cấp dữ liệu:</strong> Yêu cầu xem hoặc nhận bản sao thông tin đơn hàng gắn với SĐT Zalo của bạn.</li>
+          <li><strong>Quyền chỉnh sửa (đính chính):</strong> Yêu cầu cập nhật, sửa đổi thông tin bị sai lệch trên hồ sơ đơn hàng.</li>
+          <li><strong>Quyền rút lại sự đồng ý, hạn chế xử lý &amp; xóa dữ liệu:</strong> Yêu cầu ngừng sử dụng dữ liệu cho mục đích xếp hạng/tiếp thị hoặc ẩn/xóa dữ liệu cá nhân khỏi hệ thống (ngoại trừ phần pháp luật bắt buộc lưu giữ để đối soát).</li>
+          <li><strong>Quyền khiếu nại, tố cáo, khởi kiện:</strong> Phản ánh trực tiếp tới bộ phận bảo vệ dữ liệu của DTH Portal hoặc cơ quan quản lý Nhà nước có thẩm quyền nếu phát hiện vi phạm.</li>
+        </ul>
+        <p class="legal-prose">
+          <strong>Nghĩa vụ của Chủ thể dữ liệu:</strong> Cung cấp SĐT Zalo chính chủ để nhận hỗ trợ, bảo đảm liên kết/UID gửi lên là công khai hợp pháp và không xâm phạm quyền lợi hợp pháp của tổ chức, cá nhân khác; tự bảo vệ thông tin tài khoản và mã Voucher cá nhân của mình.
+        </p>
+      </section>
+
+      <section class="legal-section" id="sec-tools">
+        <h2 class="legal-section-heading"><span class="legal-section-num">7</span> Công Cụ Tự Quản Lý Dữ Liệu Cá Nhân</h2>
+        <p class="legal-prose">
+          Bạn có thể chủ động kiểm soát dữ liệu trên trình duyệt của thiết bị hiện tại hoặc gửi yêu cầu thực thi quyền Chủ thể dữ liệu trực tiếp tới hệ thống quản trị DTH Portal (cam kết tiếp nhận và xử lý trong thời hạn tối đa <strong>72 giờ</strong> theo Nghị định 13/2023/NĐ-CP).
+        </p>
+
+        <div class="legal-tools-grid">
+          <!-- Tool Card 1: Clear Local Browser Data -->
+          <div class="legal-tool-card">
+            <h3 class="legal-tool-title">
+              <i class="fa-solid fa-broom" aria-hidden="true"></i>
+              <span>Dữ Liệu Lưu Tạm Trên Thiết Bị Này</span>
+            </h3>
+            <p class="legal-tool-desc">
+              Xóa ngay toàn bộ bộ nhớ trình duyệt (<code>localStorage</code> &amp; <code>sessionStorage</code>) do DTH Portal lưu trên máy này: gợi ý UID/Link/SĐT Zalo, giỏ hàng tạm, lịch sử đơn gần đây, mã giới thiệu và trạng thái đồng ý chính sách (<code>dth_privacy_consent_v1</code>).
+            </p>
+            <button type="button" id="btnClearLocalPrivacyData" class="legal-btn-danger-outline">
+              <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+              <span>Xóa Sạch Dữ Liệu Lưu Tạm Trên Thiết Bị Này</span>
+            </button>
+            <div id="clearLocalPrivacyStatus" class="legal-inline-feedback" role="status" aria-live="polite" hidden></div>
+          </div>
+
+          <!-- Tool Card 2: Formal DSAR Request Form -->
+          <div class="legal-tool-card">
+            <h3 class="legal-tool-title">
+              <i class="fa-solid fa-file-shield" aria-hidden="true"></i>
+              <span>Gửi Yêu Cầu Thực Thi Quyền Dữ Liệu Cá Nhân Trên Hệ Thống (Phản hồi trong 72h)</span>
+            </h3>
+            <p class="legal-tool-desc">
+              Gửi yêu cầu chính thức theo Nghị định 13/2023/NĐ-CP. Hệ thống cấp mã tiếp nhận <code>#PRV-...</code> ngay lập tức để bạn theo dõi tiến độ giải quyết.
+            </p>
+
+            <form id="privacyRequestForm" class="legal-dsar-form" novalidate>
+              <div class="legal-field">
+                <label class="legal-label" for="dsarRequestType">Loại quyền yêu cầu thực thi <span aria-hidden="true">*</span></label>
+                <select id="dsarRequestType" name="request_type" class="legal-select" required>
+                  <option value="access">Cung cấp bản sao dữ liệu đơn hàng (Quyền truy cập)</option>
+                  <option value="rectify">Đính chính / cập nhật thông tin (Quyền chỉnh sửa)</option>
+                  <option value="delete_mask">Ẩn / xóa dữ liệu cá nhân khỏi hồ sơ tiếp thị &amp; BXH (Quyền xóa)</option>
+                  <option value="withdraw_consent">Rút lại sự đồng ý xử lý dữ liệu cá nhân</option>
+                </select>
+              </div>
+
+              <div class="legal-field">
+                <label class="legal-label" for="dsarContactZalo">Số điện thoại Zalo đã đặt đơn <span aria-hidden="true">*</span></label>
+                <input type="tel" id="dsarContactZalo" name="contact_zalo" class="legal-input" inputmode="tel" autocomplete="tel" maxlength="15" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" required>
+              </div>
+
+              <div class="legal-field">
+                <label class="legal-label" for="dsarOrderCode">Mã đơn hàng liên quan (nếu có)</label>
+                <input type="text" id="dsarOrderCode" name="order_code" class="legal-input" maxlength="80" autocomplete="off" placeholder="VD: HL2026..., TT2026... (có thể để trống)">
+              </div>
+
+              <div class="legal-field">
+                <label class="legal-label" for="dsarDetails">Chi tiết yêu cầu (tùy chọn)</label>
+                <textarea id="dsarDetails" name="details" class="legal-textarea" rows="3" maxlength="1000" placeholder="Mô tả nội dung bạn cần trích xuất, chỉnh sửa hoặc ẩn/xóa..."></textarea>
+              </div>
+
+              <button type="submit" id="btnSubmitDsar" class="legal-btn-primary">
+                <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+                <span>Gửi Yêu Cầu Thực Thi Quyền Dữ Liệu</span>
+              </button>
+
+              <div id="dsarResultBox" class="legal-inline-feedback" role="status" aria-live="polite" hidden></div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section class="legal-section" id="sec-8">
+        <h2 class="legal-section-heading"><span class="legal-section-num">8</span> Liên Hệ Bộ Phận Phụ Trách Bảo Vệ Dữ Liệu</h2>
+        <div class="legal-contact-card">
+          <p class="legal-prose">
+            Mọi thắc mắc, khiếu nại hoặc yêu cầu hỗ trợ khẩn cấp liên quan đến quyền riêng tư và bảo vệ dữ liệu cá nhân trên <strong>DTH Portal</strong>, vui lòng liên hệ trực tiếp bộ phận phụ trách bảo vệ dữ liệu:
+          </p>
+          <div class="legal-contact-links">
+            <a href="https://zalo.me/0899195660" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
+              <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
+              <span>Zalo Bảo vệ dữ liệu: <strong>0899195660</strong></span>
+            </a>
+            <a href="https://t.me/dth260106" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
+              <i class="fa-brands fa-telegram" aria-hidden="true"></i>
+              <span>Telegram Hỗ trợ: <strong>@dth260106</strong></span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    {% elif doc_key == 'terms' %}
+    <!-- ================================================================ -->
+    <!-- DOCUMENT 2: ĐIỀU KHOẢN DỊCH VỤ & QUY TẮC SỬ DỤNG HỢP PHÁP       -->
+    <!-- ================================================================ -->
+    <aside class="legal-toc" aria-label="Mục lục Điều khoản Dịch vụ">
+      <div class="legal-toc-title"><i class="fa-solid fa-list-ul" aria-hidden="true"></i> Mục lục nhanh</div>
+      <nav class="legal-toc-list">
+        <a href="#sec-tldr" class="legal-toc-link is-active">Tóm tắt trong 30 giây</a>
+        <a href="#sec-1" class="legal-toc-link">1. Chấp thuận Điều khoản</a>
+        <a href="#sec-2" class="legal-toc-link">2. Quy tắc sử dụng hợp pháp &amp; Nội dung bị cấm</a>
+        <a href="#sec-3" class="legal-toc-link">3. Tuyên bố miễn trừ thương hiệu độc lập</a>
+        <a href="#sec-4" class="legal-toc-link">4. Quy trình đặt đơn &amp; Thanh toán VietQR</a>
+        <a href="#sec-5" class="legal-toc-link">5. Trách nhiệm đường dẫn công khai</a>
+        <a href="#sec-6" class="legal-toc-link">6. Giới hạn trách nhiệm &amp; Liên hệ</a>
+      </nav>
+    </aside>
+
+    <main class="legal-article" id="legalArticleMain">
+      <header class="legal-hero">
+        <div class="legal-hero-badge">
+          <i class="fa-solid fa-file-contract" aria-hidden="true"></i>
+          <span>ĐIỀU KHOẢN SỬ DỤNG DỊCH VỤ</span>
+        </div>
+        <h1 class="legal-hero-title">Điều Khoản Dịch Vụ &amp; Quy Tắc Sử Dụng Hợp Pháp</h1>
+        <div class="legal-hero-meta">
+          <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Hiệu lực: 01/01/2026</span>
+          <span><i class="fa-solid fa-code-branch" aria-hidden="true"></i> Phiên bản: v1.0</span>
+          <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> DTH Portal</span>
+        </div>
+      </header>
+
+      <section class="legal-tldr" id="sec-tldr" aria-label="Điểm cốt lõi cần biết trong 30 giây">
+        <h2 class="legal-tldr-title">
+          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+          <span>Điểm cốt lõi cần biết trong 30 giây</span>
+        </h2>
+        <ul class="legal-tldr-list">
+          <li><strong>Chỉ phục vụ nội dung hợp pháp:</strong> Nghiêm cấm tuyệt đối đặt đơn cho nội dung vi phạm pháp luật Việt Nam, lừa đảo, cờ bạc, tín dụng đen, văn hóa phẩm đồi trụy hoặc giả mạo — vi phạm sẽ bị từ chối &amp; Blacklist không hoàn tiền.</li>
+          <li><strong>Dịch vụ độc lập:</strong> DTH Portal là nền tảng cung cấp tiện ích số độc lập, không trực thuộc Garena, Meta, ByteDance, Google hay Locket Labs.</li>
+          <li><strong>Mở chế độ Công khai trước khi đặt:</strong> Khách hàng có trách nhiệm kiểm tra chính xác UID/liên kết và giữ bài viết ở trạng thái Công khai trong suốt thời gian đơn chạy.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-1">
+        <h2 class="legal-section-heading"><span class="legal-section-num">1</span> Chấp Thuận Điều Khoản Dịch Vụ</h2>
+        <p class="legal-prose">
+          Khi bạn truy cập, khởi tạo đơn hàng hoặc xác nhận thanh toán trên <strong>DTH Portal</strong>, bạn xác nhận đã đọc, hiểu và đồng ý chịu sự ràng buộc bởi toàn bộ Điều khoản Dịch vụ này cùng <a href="/privacy">Chính sách Bảo mật</a> và <a href="/refund-policy">Chính sách Bảo hành &amp; Hoàn tiền</a>. Nếu bạn không đồng ý với bất kỳ điều khoản nào, vui lòng dừng sử dụng dịch vụ trước khi thanh toán.
+        </p>
+      </section>
+
+      <section class="legal-section" id="sec-2">
+        <h2 class="legal-section-heading"><span class="legal-section-num">2</span> Quy Tắc Sử Dụng Hợp Pháp &amp; Hành Vi Nghiêm Cấm Tuyệt Đối</h2>
+        <div class="legal-callout is-warning">
+          <i class="fa-solid fa-ban" aria-hidden="true"></i>
+          <div>
+            <strong>Chính sách Không Khoan Nhượng:</strong> Hệ thống nghiêm cấm tuyệt đối việc sử dụng dịch vụ cho mọi liên kết, tài khoản hoặc nội dung vi phạm pháp luật Việt Nam. Khi phát hiện vi phạm, DTH Portal có toàn quyền <strong>hủy đơn ngay lập tức, từ chối phục vụ vĩnh viễn và đưa vào danh sách chặn (Blacklist) không hoàn tiền</strong>, đồng thời phối hợp cung cấp thông tin khi cơ quan chức năng có yêu cầu hợp pháp.
+          </div>
+        </div>
+        <p class="legal-prose">Các nhóm nội dung và hành vi bị nghiêm cấm tuyệt đối bao gồm:</p>
+        <ul class="legal-list">
+          <li>Nội dung chống phá Nhà nước Cộng hòa XHCN Việt Nam, xuyên tạc lịch sử, kích động bạo lực, chia rẽ đoàn kết dân tộc hoặc gây phương hại an ninh quốc gia.</li>
+          <li>Hành vi lừa đảo chiếm đoạt tài sản, chiếm đoạt tài khoản, phát tán mã độc, trang web giả mạo ngân hàng/cơ quan công quyền.</li>
+          <li>Tổ chức hoặc quảng bá cờ bạc, cá độ trực tuyến, lô đề, tín dụng đen, cho vay nặng lãi trái phép, mua bán chất cấm hoặc hàng hóa bị pháp luật cấm lưu hành.</li>
+          <li>Văn hóa phẩm đồi trụy, khiêu dâm, bạo lực cực đoan hoặc nội dung xâm hại trẻ em.</li>
+          <li>Bôi nhọ danh dự, nhân phẩm, vu khống, quấy rối cá nhân hoặc giả mạo tổ chức, cơ quan, doanh nghiệp, cá nhân khác.</li>
+          <li>Tấn công kỹ thuật vào hệ thống DTH Portal (spam request, khai thác lỗ hổng, giả mạo chuyển khoản hoặc lạm dụng mã khuyến mãi).</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-3">
+        <h2 class="legal-section-heading"><span class="legal-section-num">3</span> Tuyên Bố Miễn Trừ Thương Hiệu Độc Lập</h2>
+        <div class="legal-callout is-info">
+          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          <div>
+            <strong>DTH Portal hoạt động hoàn toàn độc lập:</strong> Chúng tôi <strong>không trực thuộc, không được tài trợ và không đại diện</strong> cho Garena (Liên Quân Mobile), Meta Platforms (Facebook, Instagram, Threads), ByteDance (TikTok), Google LLC (YouTube), X Corp (Twitter/X), Telegram FZ-LLC, Sea Limited (Shopee) hay Locket Labs, Inc. Mọi tên thương hiệu, biểu tượng và nhãn hiệu sản phẩm được nhắc đến đều thuộc quyền sở hữu hợp pháp của các chủ sở hữu tương ứng và chỉ dùng nhằm mô tả tính tương thích của dịch vụ.
+          </div>
+        </div>
+      </section>
+
+      <section class="legal-section" id="sec-4">
+        <h2 class="legal-section-heading"><span class="legal-section-num">4</span> Quy Trình Đặt Đơn &amp; Thanh Toán VietQR</h2>
+        <ul class="legal-list">
+          <li><strong>Minh bạch đơn giá trước khi thanh toán:</strong> Hệ thống hiển thị đầy đủ tên gói, số lượng tối thiểu/tối đa, chiết khấu VIP/Voucher (nếu có) và tổng tiền thanh toán chính xác trước khi bạn xác nhận tạo mã VietQR.</li>
+          <li><strong>Hiệu lực đơn hàng chờ thanh toán:</strong> Mỗi mã VietQR có thời gian đếm ngược cố định để tự động đối soát. Vui lòng chuyển đúng số tiền và giữ nguyên nội dung chuyển khoản tự động.</li>
+          <li><strong>Tự động kích hoạt 24/7:</strong> Ngay sau khi hệ thống ngân hàng xác nhận tiền về đúng nội dung, đơn hàng sẽ chuyển sang trạng thái đang chạy tự động mà không cần xác nhận thủ công.</li>
+          <li><strong>Bản chất sản phẩm số:</strong> Do dịch vụ tương tác số và kích hoạt cấu hình được thực thi ngay khi thanh toán thành công, khách hàng không thể tự hủy đơn khi máy chủ đã bắt đầu chạy (các trường hợp hoàn tiền áp dụng theo <a href="/refund-policy">Chính sách Bảo hành &amp; Hoàn tiền</a>).</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-5">
+        <h2 class="legal-section-heading"><span class="legal-section-num">5</span> Trách Nhiệm Bảo Đảm Đường Dẫn Công Khai</h2>
+        <p class="legal-prose">
+          Trước khi đặt đơn dịch vụ Mạng Xã Hội hoặc trò chơi, khách hàng có trách nhiệm kiểm tra và bảo đảm:
+        </p>
+        <ul class="legal-list">
+          <li>Nhập chính xác UID, <code>@username</code> hoặc đường dẫn bài viết/video mục tiêu.</li>
+          <li>Đặt bài viết, video hoặc tài khoản ở chế độ <strong>Công khai (Mọi người / Quả địa cầu)</strong> và tắt giới hạn độ tuổi/quốc gia trong suốt quá trình đơn đang xử lý.</li>
+          <li>Không đặt cùng lúc nhiều đơn chồng chéo cho cùng một đường dẫn từ nhiều hệ thống khác nhau để tránh sai lệch bộ đếm số lượng ban đầu.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-6">
+        <h2 class="legal-section-heading"><span class="legal-section-num">6</span> Giới Hạn Trách Nhiệm &amp; Kênh Liên Hệ Hỗ Trợ</h2>
+        <p class="legal-prose">
+          Các nền tảng mạng xã hội và trò chơi có thể thay đổi thuật toán hiển thị hoặc chính sách vận hành bất cứ lúc nào ngoài tầm kiểm soát của DTH Portal. DTH Portal chịu trách nhiệm hoàn thành đúng số lượng và cam kết bảo hành được ghi rõ trên từng gói dịch vụ; mức bồi hoàn tối đa trong mọi trường hợp không vượt quá tổng giá trị thực tế khách hàng đã thanh toán cho đơn hàng phát sinh sự cố.
+        </p>
+        <div class="legal-contact-card">
+          <p class="legal-prose">Cần giải đáp về Điều khoản Dịch vụ hoặc hỗ trợ đơn hàng? Liên hệ đội ngũ DTH Portal:</p>
+          <div class="legal-contact-links">
+            <a href="https://zalo.me/0899195660" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
+              <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
+              <span>Zalo Hỗ trợ: <strong>0899195660</strong></span>
+            </a>
+            <a href="https://t.me/dth260106" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
+              <i class="fa-brands fa-telegram" aria-hidden="true"></i>
+              <span>Telegram Admin: <strong>@dth260106</strong></span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    {% else %}
+    <!-- ================================================================ -->
+    <!-- DOCUMENT 3: CHÍNH SÁCH BẢO HÀNH, ĐỔI TRẢ & HOÀN TIỀN            -->
+    <!-- ================================================================ -->
+    <aside class="legal-toc" aria-label="Mục lục Chính sách Bảo hành và Hoàn tiền">
+      <div class="legal-toc-title"><i class="fa-solid fa-list-ul" aria-hidden="true"></i> Mục lục nhanh</div>
+      <nav class="legal-toc-list">
+        <a href="#sec-tldr" class="legal-toc-link is-active">Tóm tắt trong 30 giây</a>
+        <a href="#sec-1" class="legal-toc-link">1. Trường hợp hoàn tiền / Voucher 100%</a>
+        <a href="#sec-2" class="legal-toc-link">2. Quy trình bảo hành bù số lượng</a>
+        <a href="#sec-3" class="legal-toc-link">3. Trường hợp từ chối bảo hành</a>
+        <a href="#sec-4" class="legal-toc-link">4. Chính sách riêng Locket Gold &amp; Premium</a>
+        <a href="#sec-5" class="legal-toc-link">5. Cách gửi yêu cầu bảo hành / hoàn tiền</a>
+      </nav>
+    </aside>
+
+    <main class="legal-article" id="legalArticleMain">
+      <header class="legal-hero">
+        <div class="legal-hero-badge">
+          <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+          <span>MINH BẠCH BẢO HÀNH &amp; HOÀN TIỀN</span>
+        </div>
+        <h1 class="legal-hero-title">Chính Sách Bảo Hành, Đổi Trả &amp; Hoàn Tiền</h1>
+        <div class="legal-hero-meta">
+          <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Hiệu lực: 01/01/2026</span>
+          <span><i class="fa-solid fa-code-branch" aria-hidden="true"></i> Phiên bản: v1.0</span>
+          <span><i class="fa-solid fa-award" aria-hidden="true"></i> Voucher Hoàn Tiền Tự Động</span>
+        </div>
+      </header>
+
+      <section class="legal-tldr" id="sec-tldr" aria-label="Điểm cốt lõi cần biết trong 30 giây">
+        <h2 class="legal-tldr-title">
+          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+          <span>Điểm cốt lõi cần biết trong 30 giây</span>
+        </h2>
+        <ul class="legal-tldr-list">
+          <li><strong>Hoàn 100% khi lỗi từ máy chủ:</strong> Đơn không thể khởi chạy do lỗi kỹ thuật hoặc gói ngừng cung cấp sẽ được cấp <strong>Voucher Hoàn Tiền 100%</strong> hoặc hoàn trả minh bạch.</li>
+          <li><strong>Bảo hành bù số lượng rõ ràng:</strong> Các gói gắn nhãn <em>Có bảo hành</em> được hỗ trợ chạy bù miễn phí nếu tỷ lệ tụt vượt ngưỡng trong thời hạn bảo hành.</li>
+          <li><strong>Không bảo hành lỗi phía người đặt:</strong> Bài chuyển sang Riêng tư, xóa bài, đổi <code>@username</code> khi đơn đang chạy, nhập sai link/UID hoặc đặt chồng chéo nhiều nơi sẽ không đủ điều kiện bảo hành.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-1">
+        <h2 class="legal-section-heading"><span class="legal-section-num">1</span> Trường Hợp Được Cấp Voucher Hoàn Tiền 100% Hoặc Hoàn Trả</h2>
+        <div class="legal-callout is-safe">
+          <i class="fa-solid fa-ticket" aria-hidden="true"></i>
+          <div>
+            <strong>Cơ chế Voucher Hoàn Tiền (<code>RF...</code>):</strong> Khi đơn hàng đủ điều kiện hoàn trả, hệ thống ưu tiên cấp ngay <strong>Voucher Hoàn Tiền 100% giá trị phần chưa thực hiện</strong> để bạn sử dụng trực tiếp cho lần đặt tiếp theo (trừ thẳng tiền, bảo lưu số dư còn lại), hoặc hỗ trợ hoàn về tài khoản theo xác minh của bộ phận CSKH.
+          </div>
+        </div>
+        <p class="legal-prose">Khách hàng được hoàn tiền 100% (hoặc phần tương ứng số lượng chưa hoàn thành) trong các trường hợp sau:</p>
+        <ul class="legal-list">
+          <li><strong>Lỗi máy chủ không thể khởi chạy:</strong> Đơn đã thanh toán thành công nhưng hệ thống vận hành báo lỗi kỹ thuật và không thể thực thi sau thời gian chờ quy định.</li>
+          <li><strong>Dịch vụ tạm ngưng hoặc ngừng cung cấp:</strong> Gói dịch vụ gặp sự cố bảo trì đột xuất từ nền tảng khiến đơn bị hủy tự động (trạng thái <code>Canceled</code> / <code>Partial</code>).</li>
+          <li><strong>Thanh toán dư hoặc chuyển nhầm hai lần:</strong> Hệ thống đối soát xác minh khách hàng đã chuyển khoản trùng lặp cho cùng một đơn hàng.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-2">
+        <h2 class="legal-section-heading"><span class="legal-section-num">2</span> Quy Trình Bảo Hành Bù Số Lượng (Gói Có Bảo Hành)</h2>
+        <p class="legal-prose">
+          Đối với các gói dịch vụ Mạng Xã Hội hiển thị rõ nhãn <strong>Có bảo hành</strong> (ví dụ: bảo hành 7 ngày, 30 ngày, 60 ngày):
+        </p>
+        <ul class="legal-list">
+          <li><strong>Điều kiện kích hoạt bảo hành:</strong> Số lượng hiện tại trên bài viết/tài khoản tụt thấp hơn tổng số lượng cam kết (<code>Số ban đầu + Số lượng đã đặt</code>) và vẫn còn trong thời hạn bảo hành ghi trên mô tả gói.</li>
+          <li><strong>Điều kiện trạng thái:</strong> Đường dẫn gốc và tài khoản phải giữ nguyên trạng thái <strong>Công khai</strong>, không đổi <code>@username</code> kể từ thời điểm đặt đơn.</li>
+          <li><strong>Thời gian xử lý:</strong> Gửi mã đơn qua Zalo <code>0899195660</code> hoặc Telegram <code>@dth260106</code>; quản trị viên đối chiếu số liệu gốc và kích hoạt lệnh chạy bù (Refill) trong vòng <strong>1 đến 24 giờ</strong>.</li>
+          <li><strong>Gói giá rẻ / Không bảo hành:</strong> Các gói ghi chú rõ <em>Không bảo hành</em> chỉ cam kết giao đủ tại thời điểm hoàn thành, không áp dụng bù nếu nền tảng quét tụt về sau.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-3">
+        <h2 class="legal-section-heading"><span class="legal-section-num">3</span> Các Trường Hợp Từ Chối Bảo Hành &amp; Không Hoàn Tiền</h2>
+        <div class="legal-callout is-warning">
+          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+          <div>
+            <strong>Lưu ý quan trọng trước khi thanh toán:</strong> Hệ thống đã tích hợp công cụ <em>Kiểm tra Link Công Khai (Link Doctor)</em> ngay trên trang đặt đơn để giúp bạn phòng tránh sai sót. Các trường hợp phát sinh từ thao tác sai của người đặt sẽ không thuộc phạm vi hoàn tiền.
+          </div>
+        </div>
+        <ul class="legal-list">
+          <li>Tự ý chuyển bài viết, video hoặc tài khoản sang chế độ <strong>Riêng tư (Private / Chỉ mình tôi / Bạn bè)</strong> trong khi đơn hàng đang chạy hoặc trong thời gian bảo hành.</li>
+          <li>Xóa bài viết, ẩn video, khóa tài khoản hoặc bị nền tảng gỡ nội dung do vi phạm tiêu chuẩn cộng đồng.</li>
+          <li>Thay đổi <code>@username</code> hoặc đường dẫn tùy chỉnh của tài khoản/kênh khi đơn chưa hoàn tất.</li>
+          <li>Đặt chồng chéo nhiều đơn hàng cho cùng một đường dẫn/UID cùng lúc tại DTH Portal hoặc kết hợp với đơn vị khác khiến số đếm ban đầu bị xung đột.</li>
+          <li>Nhập sai định dạng đường dẫn, sai UID trò chơi, sai loại gói (ví dụ: mua gói Like bài viết nhưng dán link trang cá nhân sau khi bỏ qua cảnh báo).</li>
+          <li>Liên kết chứa nội dung vi phạm pháp luật bị hủy theo Điều 2 <a href="/terms">Điều khoản Dịch vụ</a>.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-4">
+        <h2 class="legal-section-heading"><span class="legal-section-num">4</span> Chính Sách Riêng Cho Locket Gold &amp; Chợ Premium</h2>
+        <ul class="legal-list">
+          <li><strong>Locket Gold VIP (iOS):</strong> Hỗ trợ bảo hành hướng dẫn cài đặt lại cấu hình DNS Profile &amp; Module Shadowrocket trọn đời cho đúng tài khoản đã kích hoạt. Khách hàng cần thực hiện đúng hướng dẫn bật cấu hình giữ Gold trên thiết bị iOS.</li>
+          <li><strong>Chợ Premium (Nâng cấp tài khoản chính chủ):</strong> Áp dụng đúng thời hạn bảo hành hiển thị trên từng gói (1 tháng, 3 tháng, 1 năm...). Nếu phát sinh lỗi mất gói giữa kỳ do phía hệ thống, DTH Portal hỗ trợ gia hạn lại hoặc hoàn tiền theo tỷ lệ thời gian còn lại.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section" id="sec-5">
+        <h2 class="legal-section-heading"><span class="legal-section-num">5</span> Cách Gửi Yêu Cầu Bảo Hành &amp; Hoàn Tiền</h2>
+        <div class="legal-contact-card">
+          <p class="legal-prose">
+            Khi cần bảo hành hoặc đối soát hoàn tiền, bạn chỉ cần chuẩn bị <strong>Mã đơn hàng</strong> (xem tại <a href="/track">Tra cứu đơn hàng</a>) và nhắn trực tiếp tới kênh hỗ trợ chính thức của DTH Portal:
+          </p>
+          <div class="legal-contact-links">
+            <a href="https://zalo.me/0899195660" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
+              <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
+              <span>Zalo Bảo hành: <strong>0899195660</strong></span>
+            </a>
+            <a href="https://t.me/dth260106" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
+              <i class="fa-brands fa-telegram" aria-hidden="true"></i>
+              <span>Telegram CSKH: <strong>@dth260106</strong></span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+    {% endif %}
+  </div>
+
+  <footer class="site-legal-footer" role="contentinfo" aria-label="Liên kết pháp lý DTH Portal">
+    <div class="site-legal-footer-inner">
+      <div class="site-legal-links">
+        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Chính sách Quyền riêng tư</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản Dịch vụ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Chính sách Bảo hành &amp; Hoàn tiền</a>
+      </div>
+      <div class="site-legal-meta">&copy; 2026 {{ brand_name }} • Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân</div>
+    </div>
+  </footer>
+</body>
+</html>

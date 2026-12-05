@@ -5604,6 +5604,7 @@ TRAFFIC_TAB_LABELS = {
     "top": "Top Đại Gia",
     "tools": "Tiện Ích Free",
     "lookup": "Tra Cứu Đơn",
+    "guide": "Hướng dẫn sử dụng",
 }
 
 _VALID_VID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
@@ -5684,6 +5685,11 @@ def _normalize_traffic_tab(raw_tab: str) -> str:
         "track": "lookup",
         "gc": "giftcode",
         "qua": "giftcode",
+        "huongdan": "guide",
+        "huong-dan": "guide",
+        "hd": "guide",
+        "help": "guide",
+        "faq": "guide",
     }
     t = aliases.get(t, t)
     return t if t in TRAFFIC_TAB_LABELS else "hotlike"

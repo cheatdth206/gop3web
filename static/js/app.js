@@ -39,6 +39,17 @@ const MXH_PLATFORM_LABELS = {
   twitter: "Twitter (X)",
   shopee: "Shopee",
 };
+const GUIDE_VALID_TOPICS = [
+  "all",
+  "checkout",
+  "lienquan",
+  "locket",
+  "mxh",
+  "premium",
+  "giftcode",
+  "voucher",
+  "lookup",
+];
 
 const gTabDataLoaded = {
   chungsuc: false,
@@ -132,6 +143,9 @@ let gLinkDoctorLastState = null;
 let gLinkDoctorAcknowledged = false;
 let gAffiliateHubBound = false;
 let gAffiliateLastData = null;
+let gGuideInited = false;
+let gGuideActiveTopic = "all";
+let gGuideSearchQuery = "";
 let gShareCardState = {
   mode: "hotlike",
   skin: "pearl",
@@ -782,6 +796,7 @@ function normalizeTabKey(tabId) {
   if (key === "freetools" || key === "tool") key = "tools";
   if (key === "gc" || key === "gift" || key === "qua" || key === "quatang") key = "giftcode";
   if (key === "donhang" || key === "order" || key === "orders" || key === "tracuu") key = "lookup";
+  if (key === "huongdan" || key === "huong-dan" || key === "hd" || key === "help" || key === "faq") key = "guide";
   return key;
 }
 
@@ -846,6 +861,8 @@ function switchTab(tabId) {
     panels.forEach(p => {
       const isTarget = (p === targetPanel);
       if (isTarget) {
+        p.hidden = false;
+        p.removeAttribute("hidden");
         p.classList.add("active");
         p.style.setProperty("display", "block", "important");
         p.setAttribute("aria-hidden", "false");
@@ -853,6 +870,9 @@ function switchTab(tabId) {
         p.classList.remove("active");
         p.style.setProperty("display", "none", "important");
         p.setAttribute("aria-hidden", "true");
+        if (p.id === "panel-guide") {
+          p.hidden = true;
+        }
       }
     });
 
@@ -877,6 +897,13 @@ function switchTab(tabId) {
       if (window.history && window.history.replaceState) {
         const u = new URL(window.location.href);
         u.searchParams.set("tab", tabKey);
+        if (tabKey !== "guide") {
+          u.searchParams.delete("topic");
+        } else if (gGuideActiveTopic && gGuideActiveTopic !== "all") {
+          u.searchParams.set("topic", gGuideActiveTopic);
+        } else {
+          u.searchParams.delete("topic");
+        }
         window.history.replaceState({ tab: tabKey }, "", u.toString());
       }
     } catch (e) {
@@ -1078,6 +1105,7 @@ function bootstrapApp() {
   try { initVoucherSystem(); } catch (e) { console.error("initVoucherSystem error:", e); }
   try { initSmmSmartTools(); } catch (e) { console.error("initSmmSmartTools error:", e); }
   try { initFreeTools(); } catch (e) { console.error("initFreeTools error:", e); }
+  try { initUserGuideCenter(); } catch (e) { console.error("initUserGuideCenter error:", e); }
   try { initQrColorSync(); } catch (e) { console.error("initQrColorSync error:", e); }
   try { checkAndShowAnnouncement(); } catch (e) { console.error("checkAndShowAnnouncement error:", e); }
   try { renderCartBadge(); } catch (e) { console.error("renderCartBadge error:", e); }
@@ -1098,7 +1126,8 @@ function bootstrapApp() {
       ? "hotlike"
       : (enChungsuc ? "chungsuc" : (enLocket ? "locket" : (enMxh ? "mxh" : (enPremium ? "premium" : "lookup"))));
 
-    const allowedTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "giftcode", "lookup", "tools"];
+    const allowedTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "giftcode", "lookup", "tools", "guide"];
+    const guideTopicParam = (params.get("topic") || "").trim().toLowerCase();
     if (reqTab && allowedTabs.includes(reqTab)) {
       if (reqTab === "hotlike" && !enHotlike) {
         switchTab(firstEnabledTab);
@@ -1111,7 +1140,13 @@ function bootstrapApp() {
       } else if (reqTab === "premium" && !enPremium) {
         switchTab(firstEnabledTab);
       } else {
+        if (reqTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
+          gGuideActiveTopic = guideTopicParam;
+        }
         switchTab(reqTab);
+        if (reqTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
+          openGuideTopic(guideTopicParam, { scroll: true, syncUrl: false });
+        }
       }
     } else {
       switchTab(firstEnabledTab);
@@ -6089,9 +6124,9 @@ function saveUserOrderLocal(order) {
   } catch (e) {}
 }
 
-// 7. URL Routing with #hash (#hotlike, #chungsuc, #locket, #mxh, #premium, #top, #giftcode, #lookup, #tools)
+// 7. URL Routing with #hash (#hotlike, #chungsuc, #locket, #mxh, #premium, #top, #giftcode, #lookup, #tools, #guide)
 function initUrlRouting() {
-  const validTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "giftcode", "lookup", "tools"];
+  const validTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "giftcode", "lookup", "tools", "guide"];
   try {
     const params = new URLSearchParams(window.location.search);
     const gcParam = (params.get("giftcode") || params.get("gc") || "").trim().toUpperCase();
@@ -6107,10 +6142,17 @@ function initUrlRouting() {
       return;
     }
     const tabParam = params.get("tab") || window.location.hash;
+    const topicParam = (params.get("topic") || "").trim().toLowerCase();
     if (tabParam) {
       const normalized = normalizeTabKey(tabParam);
       if (validTabs.includes(normalized) && isServiceTabEnabled(normalized)) {
+        if (normalized === "guide" && topicParam && GUIDE_VALID_TOPICS.includes(topicParam)) {
+          gGuideActiveTopic = topicParam;
+        }
         switchTab(normalized);
+        if (normalized === "guide" && topicParam && GUIDE_VALID_TOPICS.includes(topicParam)) {
+          openGuideTopic(topicParam, { scroll: true, syncUrl: false });
+        }
       }
     }
   } catch (e) {
@@ -6128,7 +6170,16 @@ function initUrlRouting() {
     try {
       const p = new URLSearchParams(window.location.search);
       const t = normalizeTabKey(p.get("tab") || (e.state && e.state.tab) || window.location.hash);
-      if (validTabs.includes(t)) switchTab(t);
+      if (validTabs.includes(t)) {
+        const tp = (p.get("topic") || "all").trim().toLowerCase();
+        if (t === "guide" && GUIDE_VALID_TOPICS.includes(tp)) {
+          gGuideActiveTopic = tp;
+        }
+        switchTab(t);
+        if (t === "guide") {
+          openGuideTopic(GUIDE_VALID_TOPICS.includes(tp) ? tp : "all", { scroll: false, syncUrl: false });
+        }
+      }
     } catch (e) {}
   });
 }
@@ -6910,6 +6961,213 @@ function openAffiliateHub() {
     const inp = document.getElementById("affiliateZaloInput");
     if (inp) inp.focus();
   }, 120);
+}
+
+// ========================================================
+// 11C. STANDALONE INTERACTIVE USER GUIDE CENTER (#panel-guide)
+// ========================================================
+function normalizeVietnameseSearch(rawText) {
+  return String(rawText || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function applyUserGuideFilters(opts = {}) {
+  const panel = document.getElementById("panel-guide");
+  if (!panel) return { visibleCards: 0, visibleFaqs: 0 };
+
+  const scrollToTopic = Boolean(opts.scrollToTopic);
+  const syncUrl = Boolean(opts.syncUrl);
+  const queryNorm = normalizeVietnameseSearch(gGuideSearchQuery);
+  const tokens = queryNorm ? queryNorm.split(" ").filter(Boolean) : [];
+  const activeTopic = GUIDE_VALID_TOPICS.includes(gGuideActiveTopic) ? gGuideActiveTopic : "all";
+
+  const cards = Array.from(panel.querySelectorAll(".guide-card[data-guide-topic]"));
+  const faqItems = Array.from(panel.querySelectorAll(".guide-faq-item"));
+  const faqSection = document.getElementById("guideFaqSection");
+  const gridEl = document.getElementById("guideGrid");
+  const emptyEl = document.getElementById("guideEmptyState");
+  const clearBtn = document.getElementById("guideSearchClear");
+
+  const matchesQuery = (el) => {
+    if (tokens.length === 0) return true;
+    const rawHay = `${el.textContent || ""} ${el.dataset?.guideKeywords || ""} ${el.getAttribute("data-guide-keywords") || ""}`;
+    const normHay = normalizeVietnameseSearch(rawHay);
+    return tokens.every((tk) => normHay.includes(tk));
+  };
+
+  let visibleCards = 0;
+  let firstMatchedCard = null;
+  cards.forEach((card) => {
+    const cardTopic = String(card.dataset?.guideTopic || card.getAttribute("data-guide-topic") || "").toLowerCase();
+    const topicOk = activeTopic === "all" || cardTopic === activeTopic;
+    const ok = topicOk && matchesQuery(card);
+    card.hidden = !ok;
+    if (ok) {
+      visibleCards++;
+      if (!firstMatchedCard) firstMatchedCard = card;
+    }
+  });
+
+  let visibleFaqs = 0;
+  faqItems.forEach((item) => {
+    const itemTopic = String(item.dataset?.guideTopic || item.getAttribute("data-guide-topic") || "lookup").toLowerCase();
+    const topicOk = activeTopic === "all" || itemTopic === activeTopic;
+    const ok = topicOk && matchesQuery(item);
+    item.hidden = !ok;
+    if (ok) visibleFaqs++;
+  });
+
+  if (faqSection) faqSection.hidden = visibleFaqs === 0;
+  if (gridEl) gridEl.hidden = visibleCards === 0;
+  if (emptyEl) emptyEl.hidden = visibleCards > 0 || visibleFaqs > 0;
+  if (clearBtn) clearBtn.hidden = !String(gGuideSearchQuery || "").trim();
+
+  panel.querySelectorAll(".guide-topic-pill[data-guide-topic]").forEach((pill) => {
+    const pTopic = String(pill.dataset?.guideTopic || pill.getAttribute("data-guide-topic") || "").toLowerCase();
+    const isAct = pTopic === activeTopic;
+    pill.classList.toggle("active", isAct);
+    pill.setAttribute("aria-pressed", isAct ? "true" : "false");
+  });
+
+  if (syncUrl) {
+    try {
+      if (window.history && window.history.replaceState) {
+        const curActive = (document.documentElement.getAttribute("data-active-tab") || "").toLowerCase();
+        if (curActive === "guide") {
+          const u = new URL(window.location.href);
+          u.searchParams.set("tab", "guide");
+          if (activeTopic !== "all") u.searchParams.set("topic", activeTopic);
+          else u.searchParams.delete("topic");
+          window.history.replaceState({ tab: "guide", topic: activeTopic }, "", u.toString());
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (scrollToTopic && activeTopic !== "all" && firstMatchedCard && typeof firstMatchedCard.scrollIntoView === "function") {
+    try {
+      firstMatchedCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (_) {}
+  }
+
+  return { visibleCards, visibleFaqs };
+}
+
+function openGuideTopic(topicSlug, opts = {}) {
+  const clean = String(topicSlug || "all").trim().toLowerCase();
+  gGuideActiveTopic = GUIDE_VALID_TOPICS.includes(clean) ? clean : "all";
+  return applyUserGuideFilters({
+    scrollToTopic: Boolean(opts.scroll),
+    syncUrl: Boolean(opts.syncUrl),
+  });
+}
+
+function toggleGuideFaqItem(triggerBtn) {
+  if (!triggerBtn) return false;
+  const item = triggerBtn.closest(".guide-faq-item");
+  const answerId = triggerBtn.getAttribute("aria-controls") || "";
+  const answerEl = (answerId ? document.getElementById(answerId) : null) || (item ? item.querySelector(".guide-faq-answer") : null);
+  const currentlyOpen = triggerBtn.getAttribute("aria-expanded") === "true";
+  const nextOpen = !currentlyOpen;
+  triggerBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+  if (item) item.classList.toggle("is-open", nextOpen);
+  if (answerEl) {
+    answerEl.hidden = !nextOpen;
+  }
+  return nextOpen;
+}
+
+function initUserGuideCenter() {
+  const panel = document.getElementById("panel-guide");
+  if (!panel) return;
+  if (gGuideInited) {
+    applyUserGuideFilters({ scrollToTopic: false, syncUrl: false });
+    return;
+  }
+  gGuideInited = true;
+
+  const searchInput = document.getElementById("guideSearchInput");
+  const clearBtn = document.getElementById("guideSearchClear");
+  const resetBtn = document.getElementById("btnGuideResetFilters");
+
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      gGuideSearchQuery = searchInput.value || "";
+      let counts = applyUserGuideFilters({ scrollToTopic: false, syncUrl: false });
+      // If user is typing a query while narrowed to a single topic and got 0 matches, broaden to "all" automatically
+      if (gGuideSearchQuery.trim() && gGuideActiveTopic !== "all" && counts.visibleCards === 0 && counts.visibleFaqs === 0) {
+        gGuideActiveTopic = "all";
+        applyUserGuideFilters({ scrollToTopic: false, syncUrl: true });
+      }
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      gGuideSearchQuery = "";
+      if (searchInput) {
+        searchInput.value = "";
+        searchInput.focus();
+      }
+      applyUserGuideFilters({ scrollToTopic: false, syncUrl: false });
+    });
+  }
+
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      gGuideSearchQuery = "";
+      gGuideActiveTopic = "all";
+      if (searchInput) searchInput.value = "";
+      applyUserGuideFilters({ scrollToTopic: false, syncUrl: true });
+    });
+  }
+
+  panel.addEventListener("click", (e) => {
+    const topicPill = e.target.closest(".guide-topic-pill[data-guide-topic]");
+    if (topicPill) {
+      e.preventDefault();
+      const slug = topicPill.dataset?.guideTopic || topicPill.getAttribute("data-guide-topic") || "all";
+      openGuideTopic(slug, { scroll: false, syncUrl: true });
+      return;
+    }
+
+    const faqTrigger = e.target.closest(".guide-faq-trigger");
+    if (faqTrigger) {
+      e.preventDefault();
+      toggleGuideFaqItem(faqTrigger);
+      return;
+    }
+
+    const openCartBtn = e.target.closest("[data-guide-open-cart]");
+    if (openCartBtn) {
+      e.preventDefault();
+      if (typeof openCartModal === "function") {
+        openCartModal();
+      }
+      return;
+    }
+
+    const goTabBtn = e.target.closest("[data-go-tab]");
+    if (goTabBtn) {
+      e.preventDefault();
+      const targetTab = goTabBtn.getAttribute("data-go-tab") || "";
+      if (targetTab) {
+        switchTab(targetTab);
+        try {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch (_) {
+          window.scrollTo(0, 0);
+        }
+      }
+    }
+  });
+
+  applyUserGuideFilters({ scrollToTopic: false, syncUrl: false });
 }
 
 // ========================================================

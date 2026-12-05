@@ -182,6 +182,9 @@
       <button type="button" class="service-tab-btn tab-lookup {% if first_tab == 'lookup' %}active{% endif %}" id="tab-lookup" data-tab="lookup" role="tab" aria-selected="{% if first_tab == 'lookup' %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
         <i class="fa-solid fa-magnifying-glass"></i> <span>Tra Cứu Đơn</span>
       </button>
+      <button type="button" class="service-tab-btn tab-guide" id="tab-guide" data-tab="guide" role="tab" aria-selected="false" aria-controls="panel-guide" aria-label="Hướng Dẫn Sử Dụng DTH Portal">
+        <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i> <span>Hướng Dẫn</span>
+      </button>
     </nav>
 
     <!-- ========================================== -->
@@ -1716,6 +1719,459 @@
 
       </div>
     </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 7: HƯỚNG DẪN SỬ DỤNG ĐỘC LẬP           -->
+    <!-- ========================================== -->
+    <section class="tab-content-panel service-panel" id="panel-guide" data-brand-theme="guide" data-screen-label="Màn Hình Hướng Dẫn Sử Dụng" role="tabpanel" aria-labelledby="tab-guide" hidden>
+      <!-- Hero & Instant Search -->
+      <div class="guide-hero-card">
+        <div class="guide-hero-badge">
+          <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
+          <span>TRUNG TÂM HƯỚNG DẪN DTH PORTAL 24/7</span>
+        </div>
+        <h2 class="hero-title">Hướng Dẫn Sử Dụng Chi Tiết Từ A–Z</h2>
+        <p class="hero-desc">
+          Hướng dẫn từng bước đặt đơn, gộp giỏ hàng 10 dịch vụ, thanh toán VietQR tự động 5–15 giây, nhập GiftCode 0đ, dùng Voucher hoàn tiền và bảo hành 24/7.
+        </p>
+
+        <div class="guide-search-wrap">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input
+            type="search"
+            id="guideSearchInput"
+            placeholder="Tìm nhanh: cách lấy UID Liên Quân, nâng Locket, nhập GiftCode, dùng Voucher, gộp giỏ hàng..."
+            autocomplete="off"
+            aria-label="Tìm nhanh hướng dẫn sử dụng DTH Portal"
+          >
+          <button type="button" id="guideSearchClear" aria-label="Xóa từ khóa tìm kiếm" hidden>
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <div class="guide-topic-pills" id="guideTopicPills" role="group" aria-label="Lọc hướng dẫn theo chủ đề">
+          <button type="button" class="guide-topic-pill active" data-guide-topic="all" aria-pressed="true">
+            <i class="fa-solid fa-layer-group" aria-hidden="true"></i> <span>Tất cả</span>
+          </button>
+          <button type="button" class="guide-topic-pill" data-guide-topic="checkout" aria-pressed="false">
+            <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i> <span>Mua hàng &amp; VietQR</span>
+          </button>
+          <button type="button" class="guide-topic-pill" data-guide-topic="lienquan" aria-pressed="false">
+            <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> <span>Liên Quân</span>
+          </button>
+          <button type="button" class="guide-topic-pill" data-guide-topic="locket" aria-pressed="false">
+            <i class="fa-solid fa-heart" aria-hidden="true"></i> <span>Locket Gold</span>
+          </button>
+          <button type="button" class="guide-topic-pill" data-guide-topic="mxh" aria-pressed="false">
+            <i class="fa-solid fa-chart-line" aria-hidden="true"></i> <span>Mạng Xã Hội</span>
+          </button>
+          <button type="button" class="guide-topic-pill" data-guide-topic="premium" aria-pressed="false">
+            <i class="fa-solid fa-crown" aria-hidden="true"></i> <span>Chợ Premium</span>
+          </button>
+          <button type="button" class="guide-topic-pill" data-guide-topic="giftcode" aria-pressed="false">
+            <i class="fa-solid fa-gift" aria-hidden="true"></i> <span>GiftCode &amp; Quà tặng</span>
+          </button>
+          <button type="button" class="guide-topic-pill" data-guide-topic="voucher" aria-pressed="false">
+            <i class="fa-solid fa-ticket" aria-hidden="true"></i> <span>Voucher &amp; VIP</span>
+          </button>
+          <button type="button" class="guide-topic-pill" data-guide-topic="lookup" aria-pressed="false">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span>Tra cứu &amp; Bảo hành</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Empty Search State -->
+      <div class="guide-empty-state" id="guideEmptyState" role="status" hidden>
+        <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
+        <h3>Không tìm thấy mục hướng dẫn phù hợp</h3>
+        <p>Thử từ khóa ngắn hơn như <strong>UID</strong>, <strong>Locket</strong>, <strong>VietQR</strong>, <strong>GiftCode</strong> hoặc <strong>Voucher</strong>.</p>
+        <button type="button" class="guide-jump-btn" id="btnGuideResetFilters">
+          <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> <span>Xem tất cả hướng dẫn</span>
+        </button>
+      </div>
+
+      <!-- 8-Section Interactive Guide Grid -->
+      <div class="guide-grid" id="guideGrid">
+        <!-- Section 1: Checkout, Cart 10 Orders & VietQR -->
+        <article class="guide-card" data-guide-topic="checkout" data-guide-keywords="mua hang gio hang gop 10 don vietqr chuyen khoan thanh toan tu dong zalo 10 so bat buoc vip bao hanh">
+          <div class="guide-card-head">
+            <div class="guide-card-icon"><i class="fa-solid fa-cart-shopping" aria-hidden="true"></i></div>
+            <div>
+              <span class="guide-card-badge">Mục 1 • Cơ Bản</span>
+              <h3>Cách Mua Hàng, Gộp Giỏ Hàng 10 Đơn &amp; Thanh Toán VietQR Tự Động</h3>
+            </div>
+          </div>
+          <ol class="guide-steps">
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">1</span>
+              <div class="guide-step-body"><strong>Chọn dịch vụ &amp; gói mong muốn:</strong> Mở đúng tab dịch vụ (Liên Quân, Locket, MXH, Premium) và chọn gói phù hợp nhu cầu.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">2</span>
+              <div class="guide-step-body"><strong>Điền thông tin mục tiêu chính xác:</strong> Nhập UID Liên Quân, <code>@username</code> Locket, Link bài viết/video MXH hoặc Email nâng cấp.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">3</span>
+              <div class="guide-step-body"><strong>Điền SĐT Zalo thật 10 số (bắt buộc 100%):</strong> Dùng để tự động tích lũy điểm VIP giảm giá, tra cứu lại toàn bộ lịch sử đơn và nhận bảo hành 24/7.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">4</span>
+              <div class="guide-step-body"><strong>Thanh toán ngay hoặc Gộp Giỏ Hàng:</strong> Bấm thanh toán lẻ hoặc bấm <em>Thêm vào giỏ</em> để gom tối đa <strong>10 dịch vụ khác nhau thanh toán chung 1 mã VietQR duy nhất</strong>.</div>
+            </li>
+          </ol>
+          <div class="guide-callout is-warning">
+            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+            <div><strong>Lưu ý quan trọng khi quét VietQR:</strong> Hãy mở app Ngân hàng hoặc Ví điện tử quét trực tiếp mã QR để hệ thống tự điền đúng Số tiền &amp; Nội dung CK (<strong>không sửa nội dung chuyển khoản</strong>). Đơn sẽ tự động kích hoạt sau <strong>5–15 giây</strong> suốt 24/7.</div>
+          </div>
+          <button type="button" class="guide-jump-btn" data-guide-open-cart="1">
+            <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i> <span>Mở Giỏ hàng ngay</span>
+          </button>
+        </article>
+
+        <!-- Section 2: Hotlike & Chung Suc Lien Quan -->
+        <article class="guide-card" data-guide-topic="lienquan" data-guide-keywords="lien quan tang hot like lua khoanh khac chung suc uid check uid avatar ruong ss sss ma moi su kien">
+          <div class="guide-card-head">
+            <div class="guide-card-icon"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i></div>
+            <div>
+              <span class="guide-card-badge">Mục 2 • Liên Quân</span>
+              <h3>Cách Lên Đơn Tăng Hot Liên Quân &amp; Chung Sức Liên Quân</h3>
+            </div>
+          </div>
+          <ol class="guide-steps">
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">1</span>
+              <div class="guide-step-body"><strong>Lấy dãy số UID trong game:</strong> Mở Liên Quân Mobile &rarr; bấm vào <strong>Avatar góc trái trên</strong> &rarr; sao chép dãy số <strong>UID</strong> (an toàn 100%, tuyệt đối không cần mật khẩu).</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">2</span>
+              <div class="guide-step-body"><strong>Kiểm tra tên nhân vật thật:</strong> Dán vào ô UID trên web và bấm nút <strong>Check UID</strong> để hệ thống hiện đúng tên nhân vật và Độ Hot hiện tại.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">3</span>
+              <div class="guide-step-body"><strong>Chọn loại Hot &amp; số lượng:</strong> Chọn Tăng Hot Lửa hoặc Hot Khoảnh Khắc, nhập số like (tối thiểu <strong>2.000</strong>), điền SĐT Zalo rồi thanh toán VietQR.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">4</span>
+              <div class="guide-step-body"><strong>Gói Chung Sức (khi mở mùa sự kiện):</strong> Sao chép <strong>Mã mời sự kiện</strong> trong game, chọn gói mở rương SS / SSS hoặc chọn số lượt tùy ý.</div>
+            </li>
+          </ol>
+          <div class="guide-callout is-tip">
+            <i class="fa-solid fa-lightbulb" aria-hidden="true"></i>
+            <div><strong>Mẹo nhỏ:</strong> Sau khi lên Độ Hot, bạn có thể vào mục <strong>Free Tools &rarr; Tạo Thẻ Khoe Story</strong> để xuất ảnh HD khoe thành tích lên Facebook/Instagram cực chất!</div>
+          </div>
+          <button type="button" class="guide-jump-btn" data-go-tab="hotlike">
+            <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> <span>Thực hành Tăng Hot ngay</span>
+          </button>
+        </article>
+
+        <!-- Section 3: Locket Gold iOS -->
+        <article class="guide-card" data-guide-topic="locket" data-guide-keywords="locket gold ios iphone dns shadowrocket giu gold vinh vien khong giu gold username avatar cai dat video">
+          <div class="guide-card-head">
+            <div class="guide-card-icon"><i class="fa-solid fa-heart" aria-hidden="true"></i></div>
+            <div>
+              <span class="guide-card-badge">Mục 3 • Locket iOS</span>
+              <h3>Cách Lên Đơn &amp; Cài Đặt Nâng Cấp Locket Gold iOS</h3>
+            </div>
+          </div>
+          <ol class="guide-steps">
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">1</span>
+              <div class="guide-step-body"><strong>Kết bạn &amp; xác minh tài khoản:</strong> Kết bạn Locket với chủ shop &rarr; nhập <code>@username</code> hoặc link Locket vào form &rarr; bấm <strong>Kiểm Tra</strong> để xác nhận đúng ảnh đại diện của bạn.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">2</span>
+              <div class="guide-step-body"><strong>Phân biệt 2 gói nâng cấp:</strong> Gói <strong>Không Giữ Gold</strong> (chi phí tiết kiệm) vs gói <strong>Giữ Gold Vĩnh Viễn</strong> (khuyên dùng — đi kèm cấu hình chống thu hồi Gold bền bỉ).</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">3</span>
+              <div class="guide-step-body"><strong>Cài đặt cấu hình &amp; xem Video hướng dẫn:</strong> Sau khi thanh toán xong, tải ngay file cấu hình <strong>DNS / Module Shadowrocket VIP</strong> và làm theo <strong>2 Video hướng dẫn chi tiết từng bước trên iPhone</strong> hiện ngay trong khung kết quả đơn.</div>
+            </li>
+          </ol>
+          <div class="guide-callout is-tip">
+            <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+            <div><strong>Khuyên dùng:</strong> Nên chọn gói <strong>Giữ Gold Vĩnh Viễn</strong> và cài đúng hồ sơ DNS/Shadowrocket theo video để tránh Apple tự quét mất huy hiệu Gold sau khi kích hoạt.</div>
+          </div>
+          <button type="button" class="guide-jump-btn" data-go-tab="locket">
+            <i class="fa-solid fa-heart" aria-hidden="true"></i> <span>Mở tab Locket Gold</span>
+          </button>
+        </article>
+
+        <!-- Section 4: MXH Services -->
+        <article class="guide-card" data-guide-topic="mxh" data-guide-keywords="mxh mang xa hoi tiktok facebook instagram youtube threads telegram twitter shopee tim like follow sub view share comment bac si kiem tra link cong khai public uid">
+          <div class="guide-card-head">
+            <div class="guide-card-icon"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></div>
+            <div>
+              <span class="guide-card-badge">Mục 4 • Mạng Xã Hội</span>
+              <h3>Cách Lên Đơn Tăng Tương Tác Mạng Xã Hội (TikTok, FB, IG, YouTube...)</h3>
+            </div>
+          </div>
+          <ol class="guide-steps">
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">1</span>
+              <div class="guide-step-body"><strong>Chọn nền tảng &amp; gói thông minh:</strong> Chọn Nền tảng &rarr; lọc loại tương tác (<code>Tim/Like</code>, <code>Follow</code>, <code>View</code>, <code>Share</code>, <code>Comment</code>) &rarr; bấm chọn nhanh 1 trong <strong>3 thẻ gợi ý (Rẻ tiết kiệm / Lên nhanh / Bền &amp; Có Bảo Hành)</strong> hoặc tìm kiếm trong danh sách gói.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">2</span>
+              <div class="guide-step-body"><strong>Dán đúng loại liên kết:</strong> Gói <em>Follow / Sub</em> cần link <strong>Trang cá nhân</strong>; gói <em>Tim / Like / View / Comment</em> cần link <strong>Bài viết / Video cụ thể</strong> (có thể trích xuất ID số nhanh trong <strong>Free Tools</strong>).</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">3</span>
+              <div class="guide-step-body"><strong>Chờ Bác Sĩ Kiểm Tra Link xác nhận:</strong> Sau khi dán link, chờ khung <strong>Bác Sĩ Kiểm Tra Link</strong> báo tích xanh <strong>Công khai</strong>; nếu dán nhầm nền tảng, chỉ cần bấm nút chuyển nhanh 1 chạm ngay trên cảnh báo.</div>
+            </li>
+          </ol>
+          <div class="guide-callout is-warning">
+            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+            <div><strong>Quy tắc chống hụt đơn MXH:</strong> Luôn bật chế độ <strong>Công khai (Public)</strong> cho tài khoản/bài viết và <strong>không đặt chồng nhiều đơn cùng lúc trên cùng 1 link</strong> trước khi đơn trước hoàn tất.</div>
+          </div>
+          <button type="button" class="guide-jump-btn" data-go-tab="mxh">
+            <i class="fa-solid fa-chart-line" aria-hidden="true"></i> <span>Mở tab Mạng Xã Hội</span>
+          </button>
+        </article>
+
+        <!-- Section 5: Chợ Ứng Dụng Premium -->
+        <article class="guide-card" data-guide-topic="premium" data-guide-keywords="premium cho ung dung chatgpt netflix youtube canva spotify capcut tai khoan email nang cap ban giao">
+          <div class="guide-card-head">
+            <div class="guide-card-icon"><i class="fa-solid fa-crown" aria-hidden="true"></i></div>
+            <div>
+              <span class="guide-card-badge">Mục 5 • Chợ Premium</span>
+              <h3>Cách Lên Đơn Chợ Ứng Dụng Premium</h3>
+            </div>
+          </div>
+          <ol class="guide-steps">
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">1</span>
+              <div class="guide-step-body"><strong>Chọn ứng dụng &amp; gói thời hạn:</strong> Lựa chọn nền tảng Premium cần mua (1 tháng, 3 tháng, 1 năm...) và đọc kỹ mô tả quyền lợi gói.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">2</span>
+              <div class="guide-step-body"><strong>Điền chính xác tài khoản nhận nâng cấp:</strong> Nhập đúng Email / Tài khoản cần kích hoạt (cùng ghi chú nếu có) và SĐT Zalo thật để Admin liên hệ nhanh khi cần.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">3</span>
+              <div class="guide-step-body"><strong>Nhận thông tin bàn giao an toàn:</strong> Sau khi thanh toán VietQR, theo dõi trạng thái xử lý và nhận thông tin tài khoản bàn giao trực tiếp tại mục <strong>Tra Cứu Đơn</strong>.</div>
+            </li>
+          </ol>
+          <div class="guide-callout is-tip">
+            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+            <div><strong>Cam kết bảo hành:</strong> Mọi gói Premium đều lưu lịch sử theo SĐT Zalo của bạn để hỗ trợ đổi/bảo hành nhanh trong suốt thời hạn gói.</div>
+          </div>
+          <button type="button" class="guide-jump-btn" data-go-tab="premium">
+            <i class="fa-solid fa-crown" aria-hidden="true"></i> <span>Mở Chợ Premium</span>
+          </button>
+        </article>
+
+        <!-- Section 6: GiftCode 0đ & Quà Tặng Ẩn Danh -->
+        <article class="guide-card" data-guide-topic="giftcode" data-guide-keywords="giftcode ma qua tang 0d mien phi kiem tra ma qua nhan qua ngay hop qua an danh gui tang ban be link mo qua loi chuc">
+          <div class="guide-card-head">
+            <div class="guide-card-icon"><i class="fa-solid fa-gift" aria-hidden="true"></i></div>
+            <div>
+              <span class="guide-card-badge">Mục 6 • Quà Tặng</span>
+              <h3>Cách Nhập GiftCode Nhận Quà Miễn Phí (0đ) &amp; Gửi Quà Tặng Ẩn Danh</h3>
+            </div>
+          </div>
+          <ol class="guide-steps">
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">1</span>
+              <div class="guide-step-body"><strong>Kiểm tra mã GiftCode sự kiện:</strong> Mở tab <strong>GiftCode</strong> &rarr; nhập mã shop phát trên Fanpage/Zalo &rarr; bấm <strong>Kiểm Tra Mã Quà</strong> để xem dịch vụ được tặng và số suất còn lại.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">2</span>
+              <div class="guide-step-body"><strong>Nhận quà miễn phí 0đ tự động:</strong> Chọn gói quà &rarr; nhập UID / <code>@locket</code> / Link MXH + SĐT Zalo &rarr; bấm <strong>Nhận Quà Ngay</strong> (mỗi IP và tài khoản đích được nhận 1 lần cho mỗi mã).</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">3</span>
+              <div class="guide-step-body"><strong>Gửi Hộp Quà Ẩn Danh cho bạn bè:</strong> Tích ô <em>&ldquo;Gửi làm quà tặng ẩn danh&rdquo;</em> khi đặt bất kỳ dịch vụ nào &rarr; nhập biệt danh &amp; lời chúc &rarr; thanh toán xong sao chép <strong>Link Mở Quà</strong> gửi bạn bè tự điền tài khoản nhận.</div>
+            </li>
+          </ol>
+          <div class="guide-callout is-tip">
+            <i class="fa-solid fa-user-secret" aria-hidden="true"></i>
+            <div><strong>Bảo mật tuyệt đối:</strong> Khi gửi Quà Tặng Ẩn Danh, hệ thống chỉ lưu SĐT Zalo người mua để bảo hành đơn và <strong>tuyệt đối ẩn 100% SĐT người tặng</strong> đối với người nhận quà.</div>
+          </div>
+          <button type="button" class="guide-jump-btn" data-go-tab="giftcode">
+            <i class="fa-solid fa-gift" aria-hidden="true"></i> <span>Nhập GiftCode ngay</span>
+          </button>
+        </article>
+
+        <!-- Section 7: Voucher Hoàn Tiền, Hạng VIP & Affiliate -->
+        <article class="guide-card" data-guide-topic="voucher" data-guide-keywords="voucher ma giam gia hoan tien tru dan nhieu lan rf aff so du vip chiet khau top dai gia affiliate gioi thieu ban be hoa hong ref">
+          <div class="guide-card-head">
+            <div class="guide-card-icon"><i class="fa-solid fa-ticket" aria-hidden="true"></i></div>
+            <div>
+              <span class="guide-card-badge">Mục 7 • Ưu Đãi &amp; Hoa Hồng</span>
+              <h3>Cách Dùng Voucher Trừ Dần Nhiều Lần, Tích Hạng VIP &amp; Giới Thiệu Nhận Hoa Hồng</h3>
+            </div>
+          </div>
+          <ol class="guide-steps">
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">1</span>
+              <div class="guide-step-body"><strong>Áp dụng Voucher hoàn tiền (<code>RF...</code> / <code>AFF...</code>):</strong> Mở ô <em>Mã giảm giá / Voucher hoàn tiền</em> ở cuối form đặt hàng hoặc ngay trong Giỏ hàng rồi dán mã vào bấm <strong>Áp dụng</strong>.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">2</span>
+              <div class="guide-step-body"><strong>Tự động trừ dần nhiều lần không mất phần dư:</strong> Ví dụ mã Voucher <strong>100.000đ</strong> mua đơn <strong>30.000đ</strong> &rarr; đơn kích hoạt <strong>0đ ngay tức khắc</strong>, mã vẫn bảo lưu <strong>70.000đ dùng tiếp cho nhiều đơn sau</strong>!</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">3</span>
+              <div class="guide-step-body"><strong>Tích lũy Hạng VIP tự động:</strong> Luôn dùng cố định 1 SĐT Zalo khi đặt đơn để tự động cộng dồn tổng chi tiêu và hưởng % chiết khấu VIP vĩnh viễn.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">4</span>
+              <div class="guide-step-body"><strong>Giới thiệu bạn bè nhận hoa hồng (<code>?ref=...</code>):</strong> Vào tab <strong>Top Đại Gia</strong> nhập SĐT Zalo để lấy link giới thiệu ẩn danh; mỗi khi bạn bè đặt đơn thanh toán VietQR thành công, hoa hồng tự động cộng thẳng vào Ví Voucher <code>AFF...</code> của bạn.</div>
+            </li>
+          </ol>
+          <div class="guide-callout is-tip">
+            <i class="fa-solid fa-coins" aria-hidden="true"></i>
+            <div><strong>Cộng dồn hoa hồng thông minh:</strong> Tiền hoa hồng từ nhiều bạn bè sẽ tự động cộng dồn liên tục vào cùng 1 mã Ví Voucher <code>AFF...</code> giúp bạn mua dịch vụ miễn phí bất cứ lúc nào.</div>
+          </div>
+          <button type="button" class="guide-jump-btn" data-go-tab="top">
+            <i class="fa-solid fa-trophy" aria-hidden="true"></i> <span>Xem Hạng VIP &amp; Lấy Link Giới Thiệu</span>
+          </button>
+        </article>
+
+        <!-- Section 8: Tra Cứu Đơn Hàng, Đặt Lại 1-Chạm & Giải Nghĩa Trạng Thái -->
+        <article class="guide-card is-wide" data-guide-topic="lookup" data-guide-keywords="tra cuu don hang lich su dat lai 1 cham ma don hl lk tt cs pr gc cart trang thai cho thanh toan dang xu ly hoan thanh cho nhan qua loi cho admin bao hanh">
+          <div class="guide-card-head">
+            <div class="guide-card-icon"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></div>
+            <div>
+              <span class="guide-card-badge">Mục 8 • Tra Cứu &amp; Bảo Hành</span>
+              <h3>Cách Tra Cứu Đơn Hàng, Đặt Lại 1-Chạm &amp; Ý Nghĩa Các Trạng Thái Đơn</h3>
+            </div>
+          </div>
+          <ol class="guide-steps">
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">1</span>
+              <div class="guide-step-body"><strong>Tra cứu linh hoạt đa thông tin:</strong> Nhập Mã đơn lẻ (<code>HL...</code>, <code>LK...</code>, <code>TT...</code>, <code>CS...</code>, <code>PR...</code>, <code>GC...</code>), Mã lô giỏ hàng (<code>CART...</code>), UID/Link hoặc <strong>SĐT Zalo</strong> của bạn vào tab <strong>Tra Cứu Đơn</strong>.</div>
+            </li>
+            <li class="guide-step">
+              <span class="guide-step-num" aria-hidden="true">2</span>
+              <div class="guide-step-body"><strong>Theo dõi tiến độ &amp; Đặt Lại 1-Chạm:</strong> Xem chi tiết biên lai thanh toán, số dư Voucher sau đơn và bấm <strong>Đặt Lại Đơn Này</strong> để hệ thống điền sẵn toàn bộ gói &amp; mục tiêu cũ trong 1 giây.</div>
+            </li>
+          </ol>
+
+          <div class="guide-status-grid" aria-label="Bảng giải thích trạng thái đơn hàng">
+            <div class="guide-status-pill is-pending">
+              <span class="guide-status-dot" aria-hidden="true"></span>
+              <div><strong>Chờ thanh toán:</strong> Đã tạo mã VietQR, đang chờ hệ thống nhận chuyển khoản.</div>
+            </div>
+            <div class="guide-status-pill is-processing">
+              <span class="guide-status-dot" aria-hidden="true"></span>
+              <div><strong>Đang xử lý:</strong> Đã nhận tiền tự động, máy chủ đang tăng tương tác / kích hoạt đơn.</div>
+            </div>
+            <div class="guide-status-pill is-completed">
+              <span class="guide-status-dot" aria-hidden="true"></span>
+              <div><strong>Hoàn thành:</strong> Đơn hàng đã chạy xong đủ số lượng hoặc đã bàn giao đầy đủ.</div>
+            </div>
+            <div class="guide-status-pill is-gift">
+              <span class="guide-status-dot" aria-hidden="true"></span>
+              <div><strong>Chờ nhận quà:</strong> Đơn quà tặng ẩn danh đã thanh toán, đang chờ người nhận mở link nhập tài khoản.</div>
+            </div>
+            <div class="guide-status-pill is-failed">
+              <span class="guide-status-dot" aria-hidden="true"></span>
+              <div><strong>Lỗi / Chờ Admin:</strong> Link bị ẩn/lỗi hoặc cần Admin kiểm tra chạy lại / hoàn tiền vào Voucher.</div>
+            </div>
+          </div>
+
+          <button type="button" class="guide-jump-btn" data-go-tab="lookup">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span>Mở Tra Cứu Đơn</span>
+          </button>
+        </article>
+      </div>
+
+      <!-- 6 Interactive FAQ Accordions -->
+      <div class="guide-faq-section" id="guideFaqSection" data-guide-topic="lookup">
+        <div class="guide-card-head">
+          <div class="guide-card-icon"><i class="fa-solid fa-circle-question" aria-hidden="true"></i></div>
+          <div>
+            <span class="guide-card-badge">FAQ • Giải Đáp Nhanh</span>
+            <h3>Câu Hỏi Thường Gặp (Bấm Để Xem Hướng Dẫn Xử Lý)</h3>
+          </div>
+        </div>
+
+        <div class="guide-faq-list" id="guideFaqList">
+          <div class="guide-faq-item" data-guide-topic="lookup" data-guide-keywords="chuyen khoan sai noi dung thieu tien vietqr khong tu dong duyet ngan hang">
+            <button type="button" class="guide-faq-trigger" aria-expanded="false" aria-controls="guideFaqAns1">
+              <span>1. Chuyển khoản sai nội dung hoặc chuyển thiếu tiền thì xử lý thế nào?</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div class="guide-faq-answer" id="guideFaqAns1" hidden>
+              Nếu bạn lỡ chuyển thiếu một phần tiền, chỉ cần chuyển bù đúng phần còn thiếu kèm <strong>đúng nội dung mã đơn</strong> để hệ thống cộng dồn tự động. Trường hợp ghi sai nội dung chuyển khoản, hãy chụp biên lai giao dịch và gửi qua Zalo/Telegram hỗ trợ kèm Mã đơn để Admin đối soát duyệt tay ngay trong vài phút.
+            </div>
+          </div>
+
+          <div class="guide-faq-item" data-guide-topic="lookup" data-guide-keywords="quen mo cong khai private rieng tu mxh bai viet video bi khoa">
+            <button type="button" class="guide-faq-trigger" aria-expanded="false" aria-controls="guideFaqAns2">
+              <span>2. Quên mở công khai (Private) bài viết / tài khoản MXH khi đặt đơn thì sao?</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div class="guide-faq-answer" id="guideFaqAns2" hidden>
+              Hãy mở ngay bài viết hoặc tài khoản sang chế độ <strong>Công khai (Public)</strong>, sau đó nhắn Mã đơn qua Zalo hỗ trợ để Admin cho chạy lại (hoặc cấp Voucher hoàn tiền nếu đơn bị hệ thống tự hủy). Trước khi đặt đơn, bạn nên chờ <strong>Bác Sĩ Kiểm Tra Link</strong> báo tích xanh để tránh gặp lỗi này.
+            </div>
+          </div>
+
+          <div class="guide-faq-item" data-guide-topic="lookup" data-guide-keywords="don chua len ngay sau thanh toan cham bao lau bat dau chay tien do">
+            <button type="button" class="guide-faq-trigger" aria-expanded="false" aria-controls="guideFaqAns3">
+              <span>3. Đã thanh toán thành công nhưng đơn chưa lên ngay lập tức?</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div class="guide-faq-answer" id="guideFaqAns3" hidden>
+              VietQR xác nhận tiền sau <strong>5–15 giây</strong> và tự động đẩy đơn sang máy chủ. Tùy mật độ tải của từng gói (đặc biệt giờ cao điểm hoặc gói tương tác người dùng thật), đơn thường bắt đầu nhảy số sau <strong>1–15 phút</strong>. Bạn có thể kiểm tra trạng thái <em>Đang xử lý</em> theo thời gian thực tại tab <strong>Tra Cứu Đơn</strong>.
+            </div>
+          </div>
+
+          <div class="guide-faq-item" data-guide-topic="lookup" data-guide-keywords="locket mat gold doi may iphone cai dat lai dns shadowrocket bao hanh">
+            <button type="button" class="guide-faq-trigger" aria-expanded="false" aria-controls="guideFaqAns4">
+              <span>4. Locket bị mất Gold hoặc đổi iPhone mới muốn cài đặt lại thì làm thế nào?</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div class="guide-faq-answer" id="guideFaqAns4" hidden>
+              Với gói <strong>Giữ Gold Vĩnh Viễn</strong>, bạn chỉ cần nhập lại <code>@username</code> + SĐT Zalo đã mua (hoặc tra cứu Mã đơn <code>LK...</code>) để mở lại trang tải cấu hình DNS/Module và Video hướng dẫn. Nếu máy vừa tắt DNS hoặc cập nhật iOS làm rớt Gold, hãy liên hệ Zalo hỗ trợ kèm Mã đơn để được kích hoạt bảo hành.
+            </div>
+          </div>
+
+          <div class="guide-faq-item" data-guide-topic="lookup" data-guide-keywords="nhap nham uid link tai khoan doi muc tieu sua don hang">
+            <button type="button" class="guide-faq-trigger" aria-expanded="false" aria-controls="guideFaqAns5">
+              <span>5. Lỡ nhập nhầm UID / link / tài khoản mục tiêu có đổi được không?</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div class="guide-faq-answer" id="guideFaqAns5" hidden>
+              Nếu đơn <strong>chưa thanh toán</strong>, bạn chỉ cần bỏ qua và tạo đơn mới đúng thông tin. Nếu đã thanh toán nhưng đơn đang ở trạng thái lỗi/chưa đẩy đi, hãy nhắn ngay Mã đơn + tài khoản đúng qua Zalo hỗ trợ để Admin cập nhật mục tiêu giúp bạn trước khi máy chủ chạy.
+            </div>
+          </div>
+
+          <div class="guide-faq-item" data-guide-topic="lookup" data-guide-keywords="lien he ho tro admin zalo telegram chinh thuc kenh support 24/7">
+            <button type="button" class="guide-faq-trigger" aria-expanded="false" aria-controls="guideFaqAns6">
+              <span>6. Liên hệ hỗ trợ &amp; bảo hành chính thức của DTH Portal qua kênh nào?</span>
+              <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div class="guide-faq-answer" id="guideFaqAns6" hidden>
+              DTH Portal chỉ hỗ trợ chính thức qua 2 kênh gắn sẵn trên website là <strong>Zalo Hỗ Trợ</strong> và <strong>Telegram Admin</strong> ở thanh hỗ trợ bên dưới (hoặc trên Header). Khi nhắn tin, vui lòng gửi kèm <strong>Mã đơn hàng</strong> (VD: <code>HL...</code>, <code>LK...</code>, <code>TT...</code>, <code>CART...</code>) để được xử lý ưu tiên nhanh nhất.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Direct Support Bar -->
+      <div class="guide-support-bar">
+        <div class="guide-support-text">
+          <i class="fa-solid fa-headset" aria-hidden="true"></i>
+          <div>
+            <strong>Cần hỗ trợ trực tiếp hoặc kiểm tra đơn gấp?</strong>
+            <span>Đội ngũ DTH Portal hỗ trợ kiểm tra &amp; bảo hành qua Zalo và Telegram chính thức.</span>
+          </div>
+        </div>
+        <div class="guide-support-actions">
+          <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer" class="guide-jump-btn">
+            <i class="fa-solid fa-comment-dots" aria-hidden="true"></i> <span>Nhắn Zalo Hỗ Trợ</span>
+          </a>
+          <a href="{{ cfg.shop_info.support_telegram or 'https://t.me/dth260106' }}" target="_blank" rel="noopener noreferrer" class="guide-jump-btn">
+            <i class="fa-brands fa-telegram" aria-hidden="true"></i> <span>Nhắn Telegram</span>
+          </a>
+          <a href="/status" class="guide-jump-btn">
+            <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> <span>Trạng Thái Hệ Thống</span>
+          </a>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- ========================================== -->
@@ -2128,6 +2584,10 @@
     <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'lookup' %}active{% endif %}" id="mobile-tab-lookup" data-tab="lookup" role="tab" aria-selected="{% if first_tab == 'lookup' %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
       <i class="fa-solid fa-magnifying-glass"></i>
       <span>Tra Cứu</span>
+    </button>
+    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-guide" data-tab="guide" role="tab" aria-selected="false" aria-controls="panel-guide" aria-label="Hướng Dẫn Sử Dụng DTH Portal">
+      <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
+      <span>Hướng Dẫn</span>
     </button>
   </nav>
 

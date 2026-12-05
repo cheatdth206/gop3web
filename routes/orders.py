@@ -5794,15 +5794,15 @@ def record_public_visit_beacon():
         else:
             data = {}
 
-    vid = str(data.get("vid") or "").strip()
+    vid = safe_str(data.get("vid"), max_len=64)
     if not vid:
         return resp_204
 
     is_new_session = bool(data.get("is_new_session"))
-    tab = str(data.get("tab") or "hotlike").strip()
-    ref = str(data.get("ref") or request.headers.get("Referer") or "").strip()[:500]
-    qs = str(data.get("qs") or "").strip()[:500]
-    device = str(data.get("device") or "").strip().lower()
+    tab = safe_str(data.get("tab"), max_len=32, default="hotlike") or "hotlike"
+    ref = safe_str(data.get("ref") or request.headers.get("Referer"), max_len=500)
+    qs = safe_str(data.get("qs"), max_len=500)
+    device = safe_str(data.get("device"), max_len=16).lower()
     if device not in ("mobile", "desktop"):
         device = "mobile" if re.search(r"(?i)mobi|android|iphone|ipad|ipod", ua) else "desktop"
 

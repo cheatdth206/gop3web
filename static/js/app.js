@@ -6877,22 +6877,75 @@ function buildLinkDoctorPlatformTagHtml(data, checkedUrl = "") {
   return `<span class="link-doctor-plat-tag" data-platform="${escapeHtmlSafe(platKey)}" data-link-kind="${escapeHtmlSafe(kindKey)}" style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:0.74rem;font-weight:800;line-height:1.35;border:1px solid currentColor;opacity:0.92;"><i class="${escapeHtmlSafe(platIcon)}" aria-hidden="true"></i><span>${escapeHtmlSafe(tagText)}</span></span>`;
 }
 
-function buildLinkDoctorPreviewMetaLine(preview) {
-  if (!preview || typeof preview !== "object") return "";
-  const rawAuthor = String(preview.author || "").replace(/\s+/g, " ").trim();
+function normalizeLinkDoctorAuthor(rawAuthor) {
+  const clean = String(rawAuthor || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  return clean.replace(/^@{2,}/, "@");
+}
+
+function extractLinkDoctorCanonicalHandle(data) {
+  if (!data || typeof data !== "object") return "";
+  const preview = data.preview && typeof data.preview === "object" ? data.preview : {};
+  const normAuthor = normalizeLinkDoctorAuthor(preview.author);
+  if (/^@[a-zA-Z0-9._-]{2,64}$/.test(normAuthor)) {
+    return normAuthor;
+  }
+  const canon = String(data.canonical_url || data.resolved_url || "").trim();
+  if (canon) {
+    const m = canon.match(/\/@([a-zA-Z0-9._-]{2,64})(?:[/?#]|$)/);
+    if (m && m[1]) return `@${m[1]}`;
+  }
+  return "";
+}
+
+function formatLinkDoctorPreviewParts(preview) {
+  if (!preview || typeof preview !== "object") {
+    return { headPart: "", descSnippet: "" };
+  }
+  const rawAuthor = normalizeLinkDoctorAuthor(preview.author);
   const rawTitle = String(preview.title || "").replace(/\s+/g, " ").trim();
   const rawDesc = String(preview.description || "").replace(/\s+/g, " ").trim();
-  let head =
-    rawAuthor && rawTitle && rawAuthor.toLowerCase() !== rawTitle.toLowerCase()
-      ? `${rawAuthor} — ${rawTitle}`
-      : (rawTitle || rawAuthor);
-  if (head.length > 72) head = `${head.slice(0, 69).trim()}…`;
-  let desc = "";
-  if (rawDesc && rawDesc.toLowerCase() !== head.toLowerCase()) {
-    desc = rawDesc.length > 110 ? `${rawDesc.slice(0, 107).trim()}…` : rawDesc;
+
+  const normCmp = (s) => String(s || "").replace(/^@+/, "").trim().toLowerCase();
+  const authorCmp = normCmp(rawAuthor);
+  const titleCmp = normCmp(rawTitle);
+  const descCmp = normCmp(rawDesc);
+
+  const titleSameAsAuthor = Boolean(rawAuthor && rawTitle && titleCmp === authorCmp);
+  const descSameAsTitle = Boolean(rawTitle && rawDesc && descCmp === titleCmp);
+  const descSameAsAuthor = Boolean(rawAuthor && rawDesc && descCmp === authorCmp);
+
+  let headPart = "";
+  let descSnippet = "";
+
+  if (rawAuthor && rawTitle && !titleSameAsAuthor && descSameAsTitle) {
+    // TikTok / media APIs where title & description hold the same caption: show "@author" + quoted caption once
+    headPart = rawAuthor;
+    descSnippet = rawTitle;
+  } else {
+    if (rawAuthor && rawTitle && !titleSameAsAuthor) {
+      headPart = `${rawAuthor} — ${rawTitle}`;
+    } else {
+      headPart = rawTitle || rawAuthor;
+    }
+    if (rawDesc && !descSameAsTitle && !descSameAsAuthor && descCmp !== normCmp(headPart)) {
+      descSnippet = rawDesc;
+    }
   }
-  if (head && desc) return `${head} — "${desc}"`;
-  return head || desc;
+
+  if (headPart.length > 72) {
+    headPart = `${headPart.slice(0, 69).trim()}…`;
+  }
+  if (descSnippet.length > 110) {
+    descSnippet = `${descSnippet.slice(0, 107).trim()}…`;
+  }
+  return { headPart, descSnippet };
+}
+
+function buildLinkDoctorPreviewMetaLine(preview) {
+  const { headPart, descSnippet } = formatLinkDoctorPreviewParts(preview);
+  if (headPart && descSnippet) return `${headPart} — "${descSnippet}"`;
+  return headPart || (descSnippet ? `"${descSnippet}"` : "");
 }
 
 function switchMxhPlatformProgrammatically(platformKey, initialAction = "all") {
@@ -7002,26 +7055,7 @@ function checkMxhLinkSafetyGate(currentLink, isGift = false) {
 }
 
 function buildLinkDoctorPublicPreviewText(preview) {
-  if (!preview || typeof preview !== "object") return "";
-  const rawAuthor = String(preview.author || "").replace(/\s+/g, " ").trim();
-  const rawTitle = String(preview.title || "").replace(/\s+/g, " ").trim();
-  const rawDesc = String(preview.description || "").replace(/\s+/g, " ").trim();
-
-  let headPart = "";
-  if (rawAuthor && rawTitle && rawAuthor.toLowerCase() !== rawTitle.toLowerCase()) {
-    headPart = `${rawAuthor} — ${rawTitle}`;
-  } else {
-    headPart = rawTitle || rawAuthor;
-  }
-  if (headPart.length > 72) {
-    headPart = `${headPart.slice(0, 69).trim()}…`;
-  }
-
-  let descSnippet = "";
-  if (rawDesc && rawDesc.toLowerCase() !== headPart.toLowerCase()) {
-    descSnippet = rawDesc.length > 110 ? `${rawDesc.slice(0, 107).trim()}…` : rawDesc;
-  }
-
+  const { headPart, descSnippet } = formatLinkDoctorPreviewParts(preview);
   if (headPart && descSnippet) {
     return `Đã xác thực Công khai: ${headPart} — "${descSnippet}"`;
   }
@@ -7107,7 +7141,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
 
   if (status === "PUBLIC") {
     const richPreviewLine = buildLinkDoctorPublicPreviewText(preview);
-    const titleText = richPreviewLine || "Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!";
+    const titleText = richPreviewLine || "Đã xác thực Công khai — Bài viết / tài khoản hợp lệ, sẵn sàng lên đơn!";
     const subText = richPreviewLine
       ? (msgInfo.all || "Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!")
       : (msgInfo.all || "Đã xác thực công khai từ máy chủ nền tảng và khớp với gói đã chọn.");
@@ -7286,11 +7320,16 @@ function updateMxhExtractedIdBadge(data, rawUrl) {
     "mxh";
   const platLabel = MXH_PLATFORM_LABELS[platKey] || platKey.toUpperCase() || "MXH";
   const kindLabel = getMxhLinkKindLabel(data && (data.link_kind || data.type));
+  const canonHandle = extractLinkDoctorCanonicalHandle(data);
+  const showHandle =
+    canonHandle &&
+    canonHandle.replace(/^@+/, "").toLowerCase() !== extractedId.replace(/^@+/, "").toLowerCase();
   if (extractedId && extractedId !== String(rawUrl || "").trim()) {
     uidBadge.style.display = "block";
+    const idSegment = showHandle ? `${extractedId} • ${canonHandle}` : extractedId;
     uidText.textContent = kindLabel
-      ? `${extractedId} (${platLabel} • ${kindLabel})`
-      : `${extractedId} (${platLabel})`;
+      ? `${idSegment} (${platLabel} • ${kindLabel})`
+      : `${idSegment} (${platLabel})`;
   } else {
     uidBadge.style.display = "none";
   }

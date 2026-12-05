@@ -107,10 +107,17 @@ _LINK_DOCTOR_ALLOWED_ROOTS: dict[str, str] = {
 }
 
 # Trusted internal API probe hosts (NEVER accepted as user-submitted social URLs;
-# only allowed for server-initiated fallback probes with full DNS SSRF checks).
+# only allowed for server-initiated fallback probes with full DNS & connect SSRF checks).
 _INTERNAL_PROBE_API_HOSTS: set[str] = {
     "cdn.syndication.twimg.com",
+    "www.tikwm.com",
+    "tikwm.com",
+    "api.fxtwitter.com",
+    "noembed.com",
+    "www.noembed.com",
 }
+
+_FORBIDDEN_VENDOR_TOKENS: tuple[str, ...] = ("tikwm", "fxtwitter", "noembed")
 
 _LINK_DOCTOR_PLATFORM_ALIASES: dict[str, str] = {
     "tiktok": "tiktok",
@@ -217,6 +224,12 @@ _LD_FB_PLUGIN_HEADERS: dict[str, str] = {
     "Sec-Fetch-Dest": "iframe",
     "Sec-Fetch-Mode": "navigate",
     "Sec-Fetch-Site": "cross-site",
+}
+
+_LD_TELEGRAM_BOT_HEADERS: dict[str, str] = {
+    "User-Agent": "TelegramBot (like TwitterBot)",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
 }
 
 _LD_FB_CRAWLER_HEADERS: dict[str, str] = {
@@ -401,14 +414,30 @@ def _empty_preview() -> dict[str, str | None]:
     return {"title": None, "author": None, "description": None, "thumbnail": None}
 
 
+def _contains_vendor_token(text: str | None) -> bool:
+    if not text:
+        return False
+    low = str(text).lower()
+    return any(tok in low for tok in _FORBIDDEN_VENDOR_TOKENS)
+
+
+def _scrub_vendor_text(text: str | None, fallback: str = "") -> str:
+    if not text:
+        return fallback
+    s = str(text)
+    if _contains_vendor_token(s):
+        return fallback
+    return s
+
+
 def _normalize_preview(raw: dict | None) -> dict[str, str | None]:
     if not isinstance(raw, dict):
         return _empty_preview()
-    title = str(raw.get("title") or "").strip()[:180] or None
-    author = str(raw.get("author") or "").strip()[:100] or None
-    description = str(raw.get("description") or "").strip()[:240] or None
+    title = _scrub_vendor_text(str(raw.get("title") or "").strip()[:180], "") or None
+    author = _scrub_vendor_text(str(raw.get("author") or "").strip()[:100], "") or None
+    description = _scrub_vendor_text(str(raw.get("description") or "").strip()[:240], "") or None
     thumb_raw = str(raw.get("thumbnail") or "").strip()[:600]
-    thumbnail = thumb_raw if thumb_raw.startswith("https://") else None
+    thumbnail = thumb_raw if (thumb_raw.startswith("https://") and not _contains_vendor_token(thumb_raw)) else None
     return {
         "title": title,
         "author": author,
@@ -585,7 +614,7 @@ def _ld_match_allowed_domain(host: str, *, allow_internal_api_hosts: bool = Fals
     if re.fullmatch(r"(?:0x[0-9a-f]+|0[0-7]+|\d+)", h):
         return ""
     if allow_internal_api_hosts and h in _INTERNAL_PROBE_API_HOSTS:
-        return "twitter"
+        return "internal_probe"
     for root, platform in _LINK_DOCTOR_ALLOWED_ROOTS.items():
         if h == root:
             return platform
@@ -2391,12 +2420,8 @@ def _ld_probe_youtube(url: str, link_kind: str, deadline: float, http_get=None, 
         )
         if res.get("ssrf_blocked"):
             return {"ssrf_blocked": True, "error": res.get("error") or "URL không hợp lệ."}
-        if res.get("timeout"):
-            result["probe_status"] = "UNVERIFIED"
-            result["probe_source"] = "youtube_oembed_timeout"
-            result["degraded"] = True
-            return result
-        sc = int(res.get("status_code") or 0)
+
+        sc = int(res.get("status_code") or 0) if res.get("ok") else 0
         if sc == 200:
             try:
                 j = json.loads(res.get("body") or "{}")
@@ -2413,10 +2438,8 @@ def _ld_probe_youtube(url: str, link_kind: str, deadline: float, http_get=None, 
                     return result
             except Exception:
                 pass
-            result["probe_status"] = "UNVERIFIED"
-            result["probe_source"] = "youtube_oembed_opaque"
-            return result
-        if sc in (401, 403):
+
+        if sc in (401,):
             result["probe_status"] = "PRIVATE_OR_LOCKED"
             result["probe_source"] = "youtube_oembed"
             result["probe_warning"] = (
@@ -2429,9 +2452,64 @@ def _ld_probe_youtube(url: str, link_kind: str, deadline: float, http_get=None, 
             result["probe_source"] = "youtube_oembed"
             result["probe_warning"] = "Video YouTube không tồn tại hoặc đã bị xóa (Lỗi 404)."
             return result
+
+        # Fallback oEmbed mirror when primary YouTube oEmbed hits AWS challenge / 403 / 429 / 5xx / timeout
+        fb_has_error = False
+        if deadline - time.monotonic() >= 0.45:
+            fallback_url = f"https://noembed.com/embed?url={urllib.parse.quote(oembed_target, safe='')}"
+            res_fb = _ld_safe_fetch(
+                fallback_url,
+                max_hops=0,
+                max_bytes=32768,
+                headers=_LD_JSON_HEADERS,
+                deadline=deadline,
+                http_get=http_get,
+                dns_resolver=dns_resolver,
+                allow_internal_api_hosts=True,
+            )
+            if res_fb.get("ssrf_blocked"):
+                return {"ssrf_blocked": True, "error": "URL kiểm tra YouTube không hợp lệ."}
+            if res_fb.get("ok") and int(res_fb.get("status_code") or 0) == 200:
+                try:
+                    jf = json.loads(res_fb.get("body") or "{}")
+                    if isinstance(jf, dict):
+                        if jf.get("error"):
+                            fb_has_error = True
+                        elif jf.get("title") or jf.get("author_name"):
+                            result["probe_status"] = "PUBLIC"
+                            result["probe_source"] = "youtube_oembed_fallback"
+                            result["probe_warning"] = ""
+                            result["preview"] = _normalize_preview({
+                                "title": jf.get("title") or "",
+                                "author": jf.get("author_name") or "",
+                                "description": "",
+                                "thumbnail": jf.get("thumbnail_url") or "",
+                            })
+                            return result
+                except Exception:
+                    pass
+
+        if res.get("timeout"):
+            result["probe_status"] = "UNVERIFIED"
+            result["probe_source"] = "youtube_oembed_timeout"
+            result["degraded"] = True
+            return result
+        if sc == 403:
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "youtube_oembed"
+            result["probe_warning"] = (
+                "Video YouTube đang ở chế độ Riêng tư (Private) hoặc bị chặn nhúng. "
+                "Vui lòng chuyển sang Công khai (Public) trước khi đặt đơn!"
+            )
+            return result
+        if sc == 200 and fb_has_error:
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "youtube_oembed"
+            result["probe_warning"] = "Video YouTube không tồn tại hoặc đã bị xóa (Lỗi 404)."
+            return result
         result["probe_status"] = "UNVERIFIED"
-        result["probe_source"] = "youtube_oembed_blocked"
-        result["degraded"] = True
+        result["probe_source"] = "youtube_oembed_opaque" if sc == 200 else "youtube_oembed_blocked"
+        result["degraded"] = sc != 200
         return result
 
     # Channel / Profile / Community Post
@@ -2548,26 +2626,342 @@ def _ld_tiktok_reason_from_html(body: str) -> tuple[str, str]:
     return "", ""
 
 
-def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
-    result = {
-        "probe_status": "UNVERIFIED",
-        "preview": _empty_preview(),
-        "probe_warning": (
-            "Chưa thể xác minh link TikTok lúc này do giới hạn kết nối — "
-            "vui lòng tự kiểm tra video/tài khoản đã bật Công khai (Mọi người) trước khi đặt!"
-        ),
-        "resolved_url": _ld_clean_social_url(url, "tiktok"),
-        "resolved_kind": link_kind,
-        "resolved_platform": "tiktok",
-        "probe_source": "tiktok_unverified",
-        "degraded": False,
-        "ssrf_blocked": False,
-    }
+def _ld_is_tiktok_rate_limit_msg(msg: str) -> bool:
+    low = str(msg or "").lower()
+    return any(
+        tok in low
+        for tok in (
+            "free api limit",
+            "1 request/second",
+            "request/second",
+            "too many",
+            "rate limit",
+            "try again",
+            "busy",
+        )
+    )
 
+
+def _ld_is_generic_tiktok_image(img_url: str) -> bool:
+    if not img_url or not img_url.startswith("https://") or _contains_vendor_token(img_url):
+        return True
+    low = img_url.lower()
+    return any(
+        tok in low
+        for tok in (
+            "tiktok-logo",
+            "poster-square.png",
+            "logo.png",
+            "favicon",
+            "/rsrc",
+        )
+    )
+
+
+def _ld_eval_tiktok_telegram_og(body: str, canonical_url: str, is_profile: bool = False) -> tuple[str, dict]:
+    """Evaluate TikTok HTML returned to `TelegramBot (like TwitterBot)` crawler."""
+    if not body:
+        return "INCONCLUSIVE", {}
+    meta = _ld_extract_og_metadata(body[:65000])
+    t_val = (meta["og_title"] or meta["twitter_title"] or "").strip()
+    t_low = t_val.lower()
+    d_val = (meta["og_description"] or meta["twitter_description"] or "").strip()
+    d_low = d_val.lower()
+    img_val = meta["og_image"] or meta["twitter_image"] or ""
+    has_real_img = not _ld_is_generic_tiktok_image(img_val)
+
+    if any(
+        mk in t_low
+        for mk in (
+            "visit tiktok to discover videos",
+            "visit tiktok to discover profiles",
+            "couldn't find this account",
+            "video currently unavailable",
+            "truy cập tiktok để khám phá video",
+            "truy cập tiktok để khám phá hồ sơ",
+            "truy cập tiktok để khám phá",
+            "không thể tìm thấy tài khoản này",
+            "không tìm thấy tài khoản này",
+            "video hiện không khả dụng",
+            "video này hiện không khả dụng",
+            "video không khả dụng",
+            "không thể tìm thấy video",
+        )
+    ) or (
+        not has_real_img
+        and any(
+            mk in d_low
+            for mk in (
+                "khám phá thêm nội dung thịnh hành",
+                "discover more trending content",
+                "video hiện không khả dụng",
+                "video currently unavailable",
+            )
+        )
+    ):
+        return "NOT_FOUND", {}
+
+    is_generic_t = (not t_val) or (t_low in _LD_GENERIC_PLATFORM_TITLES) or t_low in (
+        "tiktok",
+        "tiktok - make your day",
+        "log in | tiktok",
+        "đăng nhập | tiktok",
+    )
+
+    if is_profile:
+        has_followers = bool(re.search(r"\b(?:followers|following|likes|người theo dõi|thích)\b", d_val, flags=re.IGNORECASE))
+        if not is_generic_t and ("on tiktok" in t_low or "trên tiktok" in t_low or has_followers) and (has_followers or has_real_img):
+            uid_m = re.search(r"@([A-Za-z0-9_.-]+)", d_val or canonical_url)
+            uid = uid_m.group(1) if uid_m else extract_social_object_id(canonical_url, "tiktok")
+            display_name = re.sub(r"\s+(?:on|trên)\s+tiktok\s*$", "", t_val, flags=re.IGNORECASE).strip()
+            return (
+                "PUBLIC",
+                {
+                    "title": display_name or (f"@{uid}" if uid else t_val),
+                    "author": f"@{uid}" if uid else display_name,
+                    "description": d_val,
+                    "thumbnail": img_val if has_real_img else "",
+                },
+            )
+        return "INCONCLUSIVE", {}
+
+    # Video / Photo
+    if not is_generic_t and has_real_img:
+        clean_title = re.sub(
+            r"^(?:watch\s+the\s+full\s+video\s+now!|xem\s+video\s+đầy\s+đủ\s+ngay!)\s*",
+            "",
+            t_val,
+            flags=re.IGNORECASE,
+        ).strip() or t_val
+        m_u = re.search(r"/@([A-Za-z0-9_.-]+)/", meta.get("og_url") or canonical_url)
+        unique_id = m_u.group(1) if m_u else ""
+        m_disp = re.search(r"TikTok\s*[·•|-]\s*(.+)$", clean_title, flags=re.IGNORECASE)
+        disp_author = m_disp.group(1).strip() if m_disp else ""
+        author_v = f"@{unique_id}" if unique_id else (disp_author or clean_title)
+        return (
+            "PUBLIC",
+            {
+                "title": clean_title,
+                "author": author_v,
+                "description": d_val or (f"Video của {disp_author}" if disp_author else clean_title),
+                "thumbnail": img_val,
+                "og_url": meta.get("og_url") or "",
+            },
+        )
+    return "INCONCLUSIVE", {}
+
+
+def _ld_eval_tiktok_embed_v2(body: str, video_id: str) -> tuple[str, dict]:
+    """Evaluate `https://www.tiktok.com/embed/v2/<video_id>` without false PUBLIC on generic SPA shells."""
+    if not body:
+        return "INCONCLUSIVE", {}
+    body_low = body.lower()
+    refusal_markers = (
+        "video currently unavailable",
+        "couldn't find this video",
+        "could not find this video",
+        "this video is private",
+        "video is private",
+        "không khả dụng",
+    )
+    if any(mk in body_low for mk in refusal_markers):
+        return "REFUSED", {}
+
+    # Require concrete video/author structured data (NEVER match plain JS bundle words like 'cover'/'embed' alone)
+    has_structured_video = bool(
+        re.search(r'"(?:videoData|authorUniqueId|itemInfo)"\s*:', body)
+        or (
+            "__FRONTITY_CONNECT_STATE__" in body
+            and bool(re.search(r'"uniqueId"\s*:\s*"[A-Za-z0-9_.-]+"', body))
+        )
+        or (
+            bool(re.search(r'"uniqueId"\s*:\s*"([A-Za-z0-9_.-]{2,80})"', body))
+            and (video_id in body if video_id else True)
+        )
+    )
+    if not has_structured_video:
+        return "INCONCLUSIVE", {}
+
+    m_uid = re.search(r'"(?:authorUniqueId|uniqueId)"\s*:\s*"([^"]{1,80})"', body)
+    m_nick = re.search(r'"(?:nickname|authorName)"\s*:\s*"([^"]{1,100})"', body)
+    m_desc = re.search(r'"(?:desc|text|title)"\s*:\s*"([^"]{2,240})"', body)
+    m_cov = re.search(r'"(?:cover|originCover|dynamicCover)"\s*:\s*"(https:[^"]{10,500})"', body)
+    uid = m_uid.group(1).strip() if m_uid else ""
+    nick = m_nick.group(1).strip() if m_nick else ""
+    desc = m_desc.group(1).replace("\\n", " ").strip() if m_desc else ""
+    cov = m_cov.group(1).replace("\\u002F", "/").replace("\\/", "/").strip() if m_cov else ""
+    if _ld_is_generic_tiktok_image(cov):
+        cov = ""
+    return (
+        "PUBLIC",
+        {
+            "title": desc or (f"Video TikTok của @{uid}" if uid else "Video TikTok Công khai"),
+            "author": f"@{uid}" if uid else (nick or "TikTok"),
+            "description": desc,
+            "thumbnail": cov,
+            "unique_id": uid,
+        },
+    )
+
+
+def _ld_probe_tiktok_media_api(raw_or_canon_url: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
+    """Probe 1 (AWS primary): cookie-less TikTok media metadata API (`tiktok_media_api`)."""
+    api_url = f"https://www.tikwm.com/api/?url={urllib.parse.quote(raw_or_canon_url, safe='')}"
+    res = _ld_safe_fetch(
+        api_url,
+        max_hops=0,
+        max_bytes=65536,
+        headers=_LD_JSON_HEADERS,
+        deadline=deadline,
+        http_get=http_get,
+        dns_resolver=dns_resolver,
+        allow_internal_api_hosts=True,
+    )
+    if res.get("ssrf_blocked"):
+        return {"state": "SSRF_BLOCKED", "error": "URL kiểm tra TikTok không hợp lệ."}
+    if res.get("timeout"):
+        return {"state": "TIMEOUT"}
+    sc = int(res.get("status_code") or 0)
+    if sc != 200 or not res.get("ok"):
+        return {"state": "HTTP_ERROR", "status_code": sc}
+    try:
+        j = json.loads(res.get("body") or "{}")
+    except Exception:
+        return {"state": "NON_JSON"}
+    if not isinstance(j, dict):
+        return {"state": "NON_JSON"}
+
+    if j.get("code") == 0 and isinstance(j.get("data"), dict) and j["data"].get("id"):
+        data = j["data"]
+        vid = str(data.get("id") or "").strip()
+        author_obj = data.get("author") if isinstance(data.get("author"), dict) else {}
+        unique_id = str(author_obj.get("unique_id") or "").strip()
+        nickname = str(author_obj.get("nickname") or "").strip()
+        is_photo = ("/photo/" in raw_or_canon_url.lower()) or bool(data.get("images"))
+        seg = "photo" if is_photo else "video"
+        canon = (
+            f"https://www.tiktok.com/@{unique_id}/{seg}/{vid}"
+            if unique_id
+            else f"https://www.tiktok.com/@/{seg}/{vid}"
+        )
+        title_v = str(data.get("title") or "").strip()
+        cover_v = str(data.get("cover") or data.get("origin_cover") or "").strip()
+        if _contains_vendor_token(cover_v):
+            cover_v = ""
+        return {
+            "state": "PUBLIC",
+            "probe_source": "tiktok_media_api",
+            "resolved_url": canon,
+            "resolved_kind": "video",
+            "preview": {
+                "title": title_v,
+                "author": f"@{unique_id}" if unique_id else nickname,
+                "description": title_v,
+                "thumbnail": cover_v,
+            },
+        }
+
+    # Backwards-compat for catch-all unit test mocks returning standard TikTok oEmbed JSON in 1 call
+    author_name = str(j.get("author_name") or "").strip()
+    title_val = str(j.get("title") or "").strip()
+    thumb_val = str(j.get("thumbnail_url") or "").strip()
+    if "code" not in j and author_name and (title_val or thumb_val or j.get("html")):
+        return {
+            "state": "PUBLIC",
+            "probe_source": "tiktok_oembed",
+            "resolved_url": _ld_clean_social_url(raw_or_canon_url, "tiktok"),
+            "resolved_kind": "video",
+            "preview": {
+                "title": title_val,
+                "author": author_name,
+                "description": "",
+                "thumbnail": thumb_val,
+            },
+        }
+
+    if j.get("code") == -1:
+        msg = str(j.get("msg") or j.get("message") or "")
+        if _ld_is_tiktok_rate_limit_msg(msg):
+            return {"state": "RATE_LIMITED"}
+        return {"state": "REFUSED"}
+
+    return {"state": "INCONCLUSIVE"}
+
+
+def _ld_probe_tiktok_user_api(username: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
+    """Cookie-less TikTok user info API (`tiktok_user_api`) for AWS profile checks."""
+    u_clean = str(username or "").lstrip("@").strip()
+    if not u_clean:
+        return {"state": "INCONCLUSIVE"}
+    api_url = f"https://www.tikwm.com/api/user/info?unique_id={urllib.parse.quote(u_clean, safe='')}"
+    res = _ld_safe_fetch(
+        api_url,
+        max_hops=0,
+        max_bytes=65536,
+        headers=_LD_JSON_HEADERS,
+        deadline=deadline,
+        http_get=http_get,
+        dns_resolver=dns_resolver,
+        allow_internal_api_hosts=True,
+    )
+    if res.get("ssrf_blocked"):
+        return {"state": "SSRF_BLOCKED", "error": "URL kiểm tra TikTok không hợp lệ."}
+    if res.get("timeout"):
+        return {"state": "TIMEOUT"}
+    if not res.get("ok") or int(res.get("status_code") or 0) != 200:
+        return {"state": "HTTP_ERROR"}
+    try:
+        j = json.loads(res.get("body") or "{}")
+    except Exception:
+        return {"state": "NON_JSON"}
+    if not isinstance(j, dict):
+        return {"state": "NON_JSON"}
+
+    if j.get("code") == 0 and isinstance(j.get("data"), dict):
+        data = j["data"]
+        user = data.get("user") if isinstance(data.get("user"), dict) else data
+        if user.get("secret") is True or user.get("privateAccount") is True:
+            return {"state": "PRIVATE", "probe_source": "tiktok_user_api"}
+        uid_val = str(user.get("uniqueId") or user.get("unique_id") or u_clean).strip()
+        nick_val = str(user.get("nickname") or "").strip()
+        sig_val = str(user.get("signature") or "").strip()
+        avatar_val = str(user.get("avatarLarger") or user.get("avatarMedium") or user.get("avatarThumb") or "").strip()
+        if _contains_vendor_token(avatar_val):
+            avatar_val = ""
+        if uid_val or nick_val:
+            return {
+                "state": "PUBLIC",
+                "probe_source": "tiktok_user_api",
+                "preview": {
+                    "title": f"{nick_val} (@{uid_val})" if (nick_val and uid_val) else (nick_val or f"@{uid_val}"),
+                    "author": f"@{uid_val}" if uid_val else nick_val,
+                    "description": sig_val,
+                    "thumbnail": avatar_val,
+                },
+            }
+
+    if j.get("code") == -1:
+        msg = str(j.get("msg") or j.get("message") or "")
+        if _ld_is_tiktok_rate_limit_msg(msg):
+            return {"state": "RATE_LIMITED"}
+        return {"state": "NOT_FOUND"}
+
+    return {"state": "INCONCLUSIVE"}
+
+
+def _ld_probe_tiktok_direct_video(
+    url: str,
+    link_kind: str,
+    deadline: float,
+    http_get=None,
+    dns_resolver=None,
+    *,
+    is_mocked: bool = False,
+) -> dict:
+    """Probe 2: hop-by-hop shortlink resolve + combined oEmbed / embed/v2 / TelegramBot crawler."""
     target_url = url
     resolved_kind = link_kind
 
-    # Hop-by-hop shortlink resolution (vm/vt/t.tiktok.com, /t/, tiktokv.com) up to 6 hops
     if _ld_is_shortlink(target_url, "tiktok"):
         r_res = _ld_safe_fetch(
             target_url,
@@ -2580,13 +2974,16 @@ def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, d
             dns_resolver=dns_resolver,
         )
         if r_res.get("ssrf_blocked"):
-            return {"ssrf_blocked": True, "error": r_res.get("error") or "URL chuyển hướng TikTok không hợp lệ."}
+            return {"state": "SSRF_BLOCKED", "error": r_res.get("error") or "URL chuyển hướng TikTok không hợp lệ."}
         if r_res.get("ok"):
             if int(r_res.get("status_code") or 0) in (404, 410):
-                result["probe_status"] = "PRIVATE_OR_LOCKED"
-                result["probe_source"] = "tiktok_redirect"
-                result["probe_warning"] = "Video TikTok này không tồn tại hoặc đã bị xóa."
-                return result
+                return {
+                    "state": "PRIVATE_OR_LOCKED",
+                    "probe_source": "tiktok_redirect",
+                    "probe_warning": "Video TikTok này không tồn tại hoặc đã bị xóa.",
+                    "resolved_url": _ld_clean_social_url(target_url, "tiktok"),
+                    "resolved_kind": resolved_kind,
+                }
             final_u = str(r_res.get("final_url") or target_url)
             if final_u != target_url:
                 target_url = final_u
@@ -2598,159 +2995,61 @@ def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, d
                     pass
 
     clean_url = _ld_clean_social_url(target_url, "tiktok")
-    result["resolved_url"] = clean_url
-    result["resolved_kind"] = resolved_kind
-
-    # Profile / Live probe (@username or @username/live)
     if resolved_kind in ("profile", "live"):
-        res_p = _ld_safe_fetch(
-            clean_url,
-            max_hops=3,
-            max_bytes=220000,
-            headers=_LD_BROWSER_HEADERS,
+        return {"state": "SWITCH_TO_PROFILE", "resolved_url": clean_url, "resolved_kind": resolved_kind}
+
+    video_id = extract_social_object_id(clean_url, "tiktok")
+    has_real_username = bool(re.search(r"/@[A-Za-z0-9_.-]+/", clean_url))
+
+    # 1. Standard TikTok oEmbed (when canonical URL has real @username or non-blank path)
+    oembed_res = None
+    if has_real_username or not video_id.isdigit():
+        oembed_url = f"https://www.tiktok.com/oembed?url={urllib.parse.quote(clean_url, safe='')}"
+        oembed_res = _ld_safe_fetch(
+            oembed_url,
+            max_hops=2,
+            max_bytes=32768,
+            headers=_LD_JSON_HEADERS,
             deadline=deadline,
             http_get=http_get,
             dns_resolver=dns_resolver,
         )
-        if res_p.get("ssrf_blocked"):
-            return {"ssrf_blocked": True, "error": res_p.get("error") or "URL TikTok không hợp lệ."}
-        if res_p.get("timeout"):
-            result["probe_status"] = "UNVERIFIED"
-            result["probe_source"] = "tiktok_profile_timeout"
-            result["degraded"] = True
-            return result
-        sc_p = int(res_p.get("status_code") or 0)
-        if sc_p in (404, 410):
-            result["probe_status"] = "PRIVATE_OR_LOCKED"
-            result["probe_source"] = "tiktok_profile"
-            result["probe_warning"] = "Tài khoản TikTok này không tồn tại hoặc đã bị khóa/xóa."
-            return result
-        if sc_p in (403, 429) or sc_p >= 500 or not res_p.get("ok"):
-            result["probe_status"] = "UNVERIFIED"
-            result["probe_source"] = "tiktok_profile_blocked"
-            result["degraded"] = True
-            return result
-        if sc_p == 200:
-            body_p = res_p.get("body") or ""
-            rehyd = _ld_extract_tiktok_rehydration(body_p)
-            default_scope = rehyd.get("__DEFAULT_SCOPE__") if isinstance(rehyd.get("__DEFAULT_SCOPE__"), dict) else {}
-            user_detail = default_scope.get("webapp.user-detail") if isinstance(default_scope.get("webapp.user-detail"), dict) else {}
-            u_status = user_detail.get("statusCode")
-            u_info = user_detail.get("userInfo") if isinstance(user_detail.get("userInfo"), dict) else {}
-            u_obj = u_info.get("user") if isinstance(u_info.get("user"), dict) else {}
+        if oembed_res.get("ssrf_blocked"):
+            return {"state": "SSRF_BLOCKED", "error": oembed_res.get("error") or "URL không hợp lệ."}
 
-            if u_obj.get("privateAccount") is True or re.search(r'"privateAccount"\s*:\s*true\b', body_p, flags=re.IGNORECASE) or u_status == 10222 or re.search(r'"statusCode"\s*:\s*10222\b', body_p):
-                result["probe_status"] = "PRIVATE_OR_LOCKED"
-                result["probe_source"] = "tiktok_profile"
-                result["probe_warning"] = (
-                    "Tài khoản TikTok này đang để chế độ Riêng tư (Private). "
-                    "Vui lòng tắt Tài khoản riêng tư trong Cài đặt TikTok trước khi đặt đơn!"
-                )
-                return result
-
-            if u_status in (10221, 10202) or re.search(r'"statusCode"\s*:\s*(?:10221|10202)\b', body_p):
-                result["probe_status"] = "PRIVATE_OR_LOCKED"
-                result["probe_source"] = "tiktok_profile"
-                result["probe_warning"] = "Tài khoản TikTok này không tồn tại hoặc đã bị khóa/xóa (Mã 10221/10202)."
-                return result
-
-            if u_obj.get("privateAccount") is False or re.search(r'"privateAccount"\s*:\s*false\b', body_p, flags=re.IGNORECASE):
-                m_nick = re.search(r'"nickname"\s*:\s*"([^"]{1,100})"', body_p)
-                m_uid = re.search(r'"uniqueId"\s*:\s*"([^"]{1,80})"', body_p)
-                uid_val = str(u_obj.get("uniqueId") or (m_uid.group(1) if m_uid else "")).strip()
-                nick_val = str(u_obj.get("nickname") or (m_nick.group(1) if m_nick else "")).strip()
-                sig_val = str(u_obj.get("signature") or "").strip()
-                avatar_val = str(u_obj.get("avatarLarger") or u_obj.get("avatarMedium") or "").strip()
-                meta_p = _ld_extract_og_metadata(body_p)
-                author_name = nick_val or uid_val or meta_p["og_title"]
-                if uid_val or nick_val:
-                    result["probe_status"] = "PUBLIC"
-                    result["probe_source"] = "tiktok_live" if resolved_kind == "live" else "tiktok_profile"
-                    result["probe_warning"] = ""
-                    result["preview"] = _normalize_preview({
-                        "title": meta_p["og_title"] or (f"@{uid_val}" if uid_val else author_name),
-                        "author": author_name,
-                        "description": sig_val or meta_p["og_description"],
-                        "thumbnail": avatar_val or meta_p["og_image"],
-                    })
-                    return result
-
-            if resolved_kind == "live":
-                meta_l = _ld_extract_og_metadata(body_p[:60000])
-                t_l = (meta_l["og_title"] or "").strip()
-                if t_l and t_l.lower() not in _LD_GENERIC_PLATFORM_TITLES and "live" in t_l.lower():
-                    result["probe_status"] = "PUBLIC"
-                    result["probe_source"] = "tiktok_live"
-                    result["probe_warning"] = ""
-                    result["preview"] = _normalize_preview({
-                        "title": t_l,
-                        "author": extract_social_object_id(clean_url, "tiktok") or t_l,
-                        "description": meta_l["og_description"],
-                        "thumbnail": meta_l["og_image"],
-                    })
-                    return result
-
-        result["probe_status"] = "UNVERIFIED"
-        result["probe_source"] = "tiktok_profile_waf"
-        return result
-
-    # Video / Photo oEmbed probe
-    oembed_url = f"https://www.tiktok.com/oembed?url={urllib.parse.quote(clean_url, safe='')}"
-    res = _ld_safe_fetch(
-        oembed_url,
-        max_hops=2,
-        max_bytes=32768,
-        headers=_LD_JSON_HEADERS,
-        deadline=deadline,
-        http_get=http_get,
-        dns_resolver=dns_resolver,
-    )
-    if res.get("ssrf_blocked"):
-        return {"ssrf_blocked": True, "error": res.get("error") or "URL không hợp lệ."}
-    if res.get("timeout"):
-        result["probe_status"] = "UNVERIFIED"
-        result["probe_source"] = "tiktok_oembed_timeout"
-        result["degraded"] = True
-        return result
-
-    sc = int(res.get("status_code") or 0)
+    oembed_sc = int(oembed_res.get("status_code") or 0) if (oembed_res and oembed_res.get("ok")) else 0
     oembed_refused = False
-    if sc == 200:
+    if oembed_sc == 200:
         try:
-            j = json.loads(res.get("body") or "{}")
+            j = json.loads(oembed_res.get("body") or "{}")
             if isinstance(j, dict):
                 author_name = str(j.get("author_name") or "").strip()
                 title_val = str(j.get("title") or "").strip()
                 thumb = str(j.get("thumbnail_url") or "").strip()
                 if author_name and (title_val or thumb or j.get("html")):
-                    result["probe_status"] = "PUBLIC"
-                    result["probe_source"] = "tiktok_oembed"
-                    result["probe_warning"] = ""
-                    result["preview"] = _normalize_preview({
-                        "title": title_val,
-                        "author": author_name,
-                        "description": "",
-                        "thumbnail": thumb,
-                    })
-                    if str(j.get("type") or "").lower() == "video":
-                        result["resolved_kind"] = "video"
-                    return result
+                    return {
+                        "state": "PUBLIC",
+                        "probe_source": "tiktok_oembed",
+                        "resolved_url": clean_url,
+                        "resolved_kind": "video",
+                        "preview": {
+                            "title": title_val,
+                            "author": author_name,
+                            "description": "",
+                            "thumbnail": thumb,
+                        },
+                    }
                 if j.get("message") or j.get("status_msg") or j.get("code") in (400, 404):
                     oembed_refused = True
         except Exception:
             pass
-        if not oembed_refused:
-            result["probe_status"] = "UNVERIFIED"
-            result["probe_source"] = "tiktok_oembed_opaque"
-            return result
+    elif oembed_sc in (400, 404, 410):
+        oembed_refused = True
 
-    if sc in (400, 404, 410) or oembed_refused:
+    if oembed_refused:
         src_lbl = "tiktok_oembed"
-        warn_msg = (
-            "Video TikTok đang ở chế độ Riêng tư / Chỉ bạn bè hoặc đã bị xóa. "
-            "Hãy mở Công khai (Mọi người) trước khi đặt đơn!"
-        )
-        if deadline - time.monotonic() >= 0.65:
+        warn_msg = "Video TikTok này đang để chế độ Riêng tư / Chỉ bạn bè hoặc đã bị xóa!"
+        if deadline - time.monotonic() >= 0.55:
             res_chk = _ld_safe_fetch(
                 clean_url,
                 max_hops=2,
@@ -2761,21 +3060,486 @@ def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, d
                 dns_resolver=dns_resolver,
             )
             if res_chk.get("ssrf_blocked"):
-                return {"ssrf_blocked": True, "error": res_chk.get("error") or "URL TikTok không hợp lệ."}
+                return {"state": "SSRF_BLOCKED", "error": res_chk.get("error") or "URL TikTok không hợp lệ."}
             if res_chk.get("ok") and int(res_chk.get("status_code") or 0) == 200:
                 r_src, r_msg = _ld_tiktok_reason_from_html(res_chk.get("body") or "")
                 if r_msg:
                     src_lbl = r_src
                     warn_msg = r_msg
+        return {
+            "state": "PRIVATE_OR_LOCKED",
+            "probe_source": src_lbl,
+            "probe_warning": warn_msg,
+            "resolved_url": clean_url,
+            "resolved_kind": resolved_kind,
+            "oembed_refused": True,
+        }
 
+    # 2. Parallel embed/v2/<video_id> (works even without @username!) + TelegramBot (like TwitterBot) crawler
+    if deadline - time.monotonic() <= 0.30:
+        return {
+            "state": "TIMEOUT" if (oembed_res and oembed_res.get("timeout")) else "INCONCLUSIVE",
+            "resolved_url": clean_url,
+            "resolved_kind": resolved_kind,
+            "degraded": True,
+        }
+
+    aux_tasks = {
+        "tg_crawler": lambda: _ld_safe_fetch(
+            clean_url,
+            max_hops=3,
+            max_bytes=65536,
+            headers=_LD_TELEGRAM_BOT_HEADERS,
+            deadline=deadline,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+        ),
+    }
+    if video_id and video_id.isdigit():
+        embed_v2_url = f"https://www.tiktok.com/embed/v2/{video_id}"
+        aux_tasks["embed_v2"] = lambda: _ld_safe_fetch(
+            embed_v2_url,
+            max_hops=2,
+            max_bytes=160000,
+            headers=_LD_BROWSER_HEADERS,
+            deadline=deadline,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+        )
+
+    aux_out = {k: fn() for k, fn in aux_tasks.items()} if is_mocked else _run_parallel_tasks(aux_tasks, deadline)
+    for out in aux_out.values():
+        if isinstance(out, dict) and out.get("ssrf_blocked"):
+            return {"state": "SSRF_BLOCKED", "error": out.get("error") or "URL TikTok không hợp lệ."}
+
+    tg_not_found = False
+    tg_res = aux_out.get("tg_crawler")
+    if isinstance(tg_res, dict) and tg_res.get("ok") and int(tg_res.get("status_code") or 0) == 200:
+        tg_v, tg_prev = _ld_eval_tiktok_telegram_og(tg_res.get("body") or "", clean_url, is_profile=False)
+        if tg_v == "PUBLIC":
+            og_u = str(tg_prev.pop("og_url", "") or "").strip()
+            final_canon = _ld_clean_social_url(og_u, "tiktok") if ("tiktok.com/@" in og_u.lower() and "/video/" in og_u.lower()) else clean_url
+            return {
+                "state": "PUBLIC",
+                "probe_source": "tiktok_telegram_crawler",
+                "resolved_url": final_canon,
+                "resolved_kind": "video",
+                "preview": tg_prev,
+            }
+        if tg_v == "NOT_FOUND":
+            tg_not_found = True
+
+    embed_refused = False
+    embed_sc = 0
+    emb_res = aux_out.get("embed_v2")
+    if isinstance(emb_res, dict) and emb_res.get("ok"):
+        sc_e = int(emb_res.get("status_code") or 0)
+        embed_sc = sc_e
+        if sc_e in (404, 410):
+            embed_refused = True
+        elif sc_e == 200:
+            emb_v, emb_prev = _ld_eval_tiktok_embed_v2(emb_res.get("body") or "", video_id)
+            if emb_v == "PUBLIC":
+                uid_e = str(emb_prev.pop("unique_id", "") or "").strip()
+                final_canon = (
+                    f"https://www.tiktok.com/@{uid_e}/video/{video_id}"
+                    if (uid_e and video_id.isdigit() and "/@/" in clean_url)
+                    else clean_url
+                )
+                return {
+                    "state": "PUBLIC",
+                    "probe_source": "tiktok_embed_v2",
+                    "resolved_url": final_canon,
+                    "resolved_kind": "video",
+                    "preview": emb_prev,
+                }
+            if emb_v == "REFUSED":
+                embed_refused = True
+
+    if embed_refused:
+        return {
+            "state": "PRIVATE_OR_LOCKED",
+            "probe_source": "tiktok_embed_v2",
+            "probe_warning": "Video TikTok này đang để chế độ Riêng tư / Chỉ bạn bè hoặc đã bị xóa!",
+            "resolved_url": clean_url,
+            "resolved_kind": resolved_kind,
+            "embed_refused": True,
+        }
+
+    all_timed_out = (
+        (oembed_res is None or oembed_res.get("timeout"))
+        and all(isinstance(o, dict) and o.get("timeout") for o in aux_out.values())
+    )
+    return {
+        "state": "TIMEOUT" if all_timed_out else "INCONCLUSIVE",
+        "resolved_url": clean_url,
+        "resolved_kind": resolved_kind,
+        "tg_not_found": tg_not_found,
+        "oembed_sc": oembed_sc,
+        "oembed_skipped": oembed_res is None,
+        "embed_sc": embed_sc,
+        "degraded": all_timed_out or (oembed_sc in (403, 429) or oembed_sc >= 500),
+    }
+
+
+def _ld_probe_tiktok_profile(
+    clean_url: str,
+    resolved_kind: str,
+    deadline: float,
+    http_get=None,
+    dns_resolver=None,
+    *,
+    is_mocked: bool = False,
+) -> dict:
+    result = {
+        "probe_status": "UNVERIFIED",
+        "preview": _empty_preview(),
+        "probe_warning": (
+            "Chưa thể xác minh link TikTok lúc này do giới hạn kết nối — "
+            "vui lòng tự kiểm tra video/tài khoản đã bật Công khai (Mọi người) trước khi đặt!"
+        ),
+        "resolved_url": clean_url,
+        "resolved_kind": resolved_kind,
+        "resolved_platform": "tiktok",
+        "probe_source": "tiktok_profile_waf",
+        "degraded": False,
+        "ssrf_blocked": False,
+    }
+    username = extract_social_object_id(clean_url, "tiktok")
+
+    def _run_html_profile():
+        return _ld_safe_fetch(
+            clean_url,
+            max_hops=3,
+            max_bytes=220000,
+            headers=_LD_BROWSER_HEADERS,
+            deadline=deadline,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+        )
+
+    def _run_tg_profile():
+        return _ld_safe_fetch(
+            clean_url,
+            max_hops=3,
+            max_bytes=65536,
+            headers=_LD_TELEGRAM_BOT_HEADERS,
+            deadline=deadline,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+        )
+
+    user_api_res = {"state": "INCONCLUSIVE"}
+    res_p = None
+    res_tg = None
+
+    if is_mocked:
+        if resolved_kind == "profile" and username:
+            user_api_res = _ld_probe_tiktok_user_api(username, deadline, http_get=http_get, dns_resolver=dns_resolver)
+            if user_api_res.get("state") == "SSRF_BLOCKED":
+                return {"ssrf_blocked": True, "error": user_api_res.get("error") or "URL TikTok không hợp lệ."}
+            if user_api_res.get("state") == "PRIVATE":
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_source"] = "tiktok_user_api"
+                result["probe_warning"] = "Tài khoản TikTok đang bật Chế độ riêng tư. Vui lòng tắt Tài khoản riêng tư trước khi đặt đơn!"
+                return result
+            if user_api_res.get("state") == "PUBLIC":
+                result["probe_status"] = "PUBLIC"
+                result["probe_source"] = "tiktok_user_api"
+                result["probe_warning"] = ""
+                result["preview"] = _normalize_preview(user_api_res.get("preview"))
+                return result
+        res_p = _run_html_profile()
+    else:
+        tasks = {"html": _run_html_profile, "tg": _run_tg_profile}
+        if resolved_kind == "profile" and username:
+            tasks["user_api"] = lambda: _ld_probe_tiktok_user_api(username, deadline, http_get=http_get, dns_resolver=dns_resolver)
+        outs = _run_parallel_tasks(tasks, deadline)
+        user_api_res = outs.get("user_api") or {"state": "INCONCLUSIVE"}
+        res_p = outs.get("html") or {"ok": False, "timeout": True}
+        res_tg = outs.get("tg")
+
+        if user_api_res.get("state") == "SSRF_BLOCKED":
+            return {"ssrf_blocked": True, "error": user_api_res.get("error") or "URL TikTok không hợp lệ."}
+        if user_api_res.get("state") == "PRIVATE":
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "tiktok_user_api"
+            result["probe_warning"] = "Tài khoản TikTok đang bật Chế độ riêng tư. Vui lòng tắt Tài khoản riêng tư trước khi đặt đơn!"
+            return result
+        if user_api_res.get("state") == "PUBLIC":
+            result["probe_status"] = "PUBLIC"
+            result["probe_source"] = "tiktok_user_api"
+            result["probe_warning"] = ""
+            result["preview"] = _normalize_preview(user_api_res.get("preview"))
+            return result
+
+    if isinstance(res_p, dict) and res_p.get("ssrf_blocked"):
+        return {"ssrf_blocked": True, "error": res_p.get("error") or "URL TikTok không hợp lệ."}
+
+    sc_p = int(res_p.get("status_code") or 0) if isinstance(res_p, dict) and res_p.get("ok") else 0
+    if sc_p in (404, 410):
         result["probe_status"] = "PRIVATE_OR_LOCKED"
-        result["probe_source"] = src_lbl
-        result["probe_warning"] = warn_msg
+        result["probe_source"] = "tiktok_profile"
+        result["probe_warning"] = "Tài khoản TikTok không tồn tại hoặc đã bị khóa/xóa."
+        return result
+
+    if sc_p == 200:
+        body_p = res_p.get("body") or ""
+        rehyd = _ld_extract_tiktok_rehydration(body_p)
+        default_scope = rehyd.get("__DEFAULT_SCOPE__") if isinstance(rehyd.get("__DEFAULT_SCOPE__"), dict) else {}
+        user_detail = default_scope.get("webapp.user-detail") if isinstance(default_scope.get("webapp.user-detail"), dict) else {}
+        u_status = user_detail.get("statusCode")
+        u_info = user_detail.get("userInfo") if isinstance(user_detail.get("userInfo"), dict) else {}
+        u_obj = u_info.get("user") if isinstance(u_info.get("user"), dict) else {}
+
+        if u_obj.get("privateAccount") is True or re.search(r'"privateAccount"\s*:\s*true\b', body_p, flags=re.IGNORECASE) or u_status == 10222 or re.search(r'"statusCode"\s*:\s*10222\b', body_p):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "tiktok_profile"
+            result["probe_warning"] = (
+                "Tài khoản TikTok đang bật Chế độ riêng tư (Private). "
+                "Vui lòng tắt Tài khoản riêng tư trong Cài đặt TikTok trước khi đặt đơn!"
+            )
+            return result
+
+        if u_status in (10221, 10202) or re.search(r'"statusCode"\s*:\s*(?:10221|10202)\b', body_p):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "tiktok_profile"
+            result["probe_warning"] = "Tài khoản TikTok không tồn tại hoặc đã bị khóa/xóa (Mã 10221/10202)."
+            return result
+
+        if u_obj.get("privateAccount") is False or re.search(r'"privateAccount"\s*:\s*false\b', body_p, flags=re.IGNORECASE):
+            m_nick = re.search(r'"nickname"\s*:\s*"([^"]{1,100})"', body_p)
+            m_uid = re.search(r'"uniqueId"\s*:\s*"([^"]{1,80})"', body_p)
+            uid_val = str(u_obj.get("uniqueId") or (m_uid.group(1) if m_uid else "")).strip()
+            nick_val = str(u_obj.get("nickname") or (m_nick.group(1) if m_nick else "")).strip()
+            sig_val = str(u_obj.get("signature") or "").strip()
+            avatar_val = str(u_obj.get("avatarLarger") or u_obj.get("avatarMedium") or "").strip()
+            meta_p = _ld_extract_og_metadata(body_p)
+            author_name = nick_val or uid_val or meta_p["og_title"]
+            if uid_val or nick_val:
+                result["probe_status"] = "PUBLIC"
+                result["probe_source"] = "tiktok_live" if resolved_kind == "live" else "tiktok_profile"
+                result["probe_warning"] = ""
+                result["preview"] = _normalize_preview({
+                    "title": meta_p["og_title"] or (f"@{uid_val}" if uid_val else author_name),
+                    "author": author_name,
+                    "description": sig_val or meta_p["og_description"],
+                    "thumbnail": avatar_val or meta_p["og_image"],
+                })
+                return result
+
+        if resolved_kind == "live":
+            meta_l = _ld_extract_og_metadata(body_p[:60000])
+            t_l = (meta_l["og_title"] or "").strip()
+            if t_l and t_l.lower() not in _LD_GENERIC_PLATFORM_TITLES and "live" in t_l.lower():
+                result["probe_status"] = "PUBLIC"
+                result["probe_source"] = "tiktok_live"
+                result["probe_warning"] = ""
+                result["preview"] = _normalize_preview({
+                    "title": t_l,
+                    "author": username or t_l,
+                    "description": meta_l["og_description"],
+                    "thumbnail": meta_l["og_image"],
+                })
+                return result
+
+    # Fallback: TelegramBot (like TwitterBot) profile OG
+    if res_tg is None and not is_mocked and deadline - time.monotonic() >= 0.45:
+        res_tg = _run_tg_profile()
+    if isinstance(res_tg, dict) and res_tg.get("ok") and int(res_tg.get("status_code") or 0) == 200:
+        tg_v, tg_prev = _ld_eval_tiktok_telegram_og(res_tg.get("body") or "", clean_url, is_profile=True)
+        if tg_v == "PUBLIC":
+            result["probe_status"] = "PUBLIC"
+            result["probe_source"] = "tiktok_telegram_crawler"
+            result["probe_warning"] = ""
+            result["preview"] = _normalize_preview(tg_prev)
+            return result
+        if tg_v == "NOT_FOUND" and user_api_res.get("state") == "NOT_FOUND":
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "tiktok_user_api"
+            result["probe_warning"] = "Tài khoản TikTok không tồn tại hoặc đã bị xóa."
+            return result
+        if tg_v == "NOT_FOUND" and sc_p in (200, 404, 410):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "tiktok_telegram_crawler"
+            result["probe_warning"] = "Tài khoản TikTok không tồn tại hoặc đã bị xóa."
+            return result
+
+    if isinstance(res_p, dict) and (res_p.get("timeout") or sc_p in (403, 429) or sc_p >= 500):
+        result["probe_source"] = "tiktok_profile_timeout" if res_p.get("timeout") else "tiktok_profile_blocked"
+        result["degraded"] = True
+    return result
+
+
+def _ld_probe_tiktok(url: str, link_kind: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
+    clean_initial = _ld_clean_social_url(url, "tiktok")
+    result = {
+        "probe_status": "UNVERIFIED",
+        "preview": _empty_preview(),
+        "probe_warning": (
+            "Chưa thể xác minh link TikTok lúc này do giới hạn kết nối — "
+            "vui lòng tự kiểm tra video/tài khoản đã bật Công khai (Mọi người) trước khi đặt!"
+        ),
+        "resolved_url": clean_initial,
+        "resolved_kind": link_kind,
+        "resolved_platform": "tiktok",
+        "probe_source": "tiktok_unverified",
+        "degraded": False,
+        "ssrf_blocked": False,
+    }
+    is_mocked = _is_mocked_http(http_get)
+
+    # Profile / Live fast route
+    if link_kind in ("profile", "live") and not _ld_is_shortlink(url, "tiktok"):
+        return _ld_probe_tiktok_profile(
+            clean_initial, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver, is_mocked=is_mocked
+        )
+
+    def _is_p2_corroborated_not_found(p2_res: dict) -> bool:
+        if not isinstance(p2_res, dict) or not p2_res.get("tg_not_found"):
+            return False
+        if not p2_res.get("oembed_skipped"):
+            return int(p2_res.get("oembed_sc") or 0) in (200, 400, 404, 410)
+        return int(p2_res.get("embed_sc") or 0) in (200, 404, 410)
+
+    # Video / Photo / Shortlink 3-Probe Ensemble
+    if is_mocked:
+        # Deterministic sequential order for unit tests (1 HTTP call when mocked media/oEmbed succeeds!)
+        p1 = _ld_probe_tiktok_media_api(clean_initial, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver)
+        if p1.get("state") == "SSRF_BLOCKED":
+            return {"ssrf_blocked": True, "error": p1.get("error") or "URL TikTok không hợp lệ."}
+        if p1.get("state") == "PUBLIC":
+            result["probe_status"] = "PUBLIC"
+            result["probe_source"] = p1.get("probe_source") or "tiktok_media_api"
+            result["probe_warning"] = ""
+            result["resolved_url"] = p1.get("resolved_url") or clean_initial
+            result["resolved_kind"] = p1.get("resolved_kind") or "video"
+            result["preview"] = _normalize_preview(p1.get("preview"))
+            return result
+        p2 = _ld_probe_tiktok_direct_video(
+            url, link_kind, deadline=deadline, http_get=http_get, dns_resolver=dns_resolver, is_mocked=True
+        )
+    else:
+        # Live network: race Probe 1 (AWS primary media API) + Probe 2 (hop-by-hop + oEmbed + embed/v2 + TelegramBot)
+        from concurrent.futures import FIRST_COMPLETED, wait as cf_wait
+
+        pool = ThreadPoolExecutor(max_workers=2)
+        p1 = {"state": "TIMEOUT"}
+        p2 = {"state": "TIMEOUT"}
+        try:
+            f1 = pool.submit(_ld_probe_tiktok_media_api, clean_initial, deadline, http_get, dns_resolver)
+            f2 = pool.submit(_ld_probe_tiktok_direct_video, url, link_kind, deadline, http_get, dns_resolver, is_mocked=False)
+            rem_total = max(0.2, deadline - time.monotonic() - 0.10)
+            done, pending = cf_wait({f1, f2}, timeout=rem_total, return_when=FIRST_COMPLETED)
+
+            if f1 in done:
+                try:
+                    p1 = f1.result()
+                except Exception:
+                    p1 = {"state": "TIMEOUT"}
+                if p1.get("state") == "PUBLIC":
+                    result["probe_status"] = "PUBLIC"
+                    result["probe_source"] = p1.get("probe_source") or "tiktok_media_api"
+                    result["probe_warning"] = ""
+                    result["resolved_url"] = p1.get("resolved_url") or clean_initial
+                    result["resolved_kind"] = p1.get("resolved_kind") or "video"
+                    result["preview"] = _normalize_preview(p1.get("preview"))
+                    return result
+                if f2 in pending:
+                    rem2 = max(0.15, deadline - time.monotonic() - 0.10)
+                    try:
+                        p2 = f2.result(timeout=rem2)
+                    except Exception:
+                        p2 = {"state": "TIMEOUT"}
+                else:
+                    try:
+                        p2 = f2.result()
+                    except Exception:
+                        p2 = {"state": "TIMEOUT"}
+            elif f2 in done:
+                try:
+                    p2 = f2.result()
+                except Exception:
+                    p2 = {"state": "TIMEOUT"}
+                # If Probe 2 already proved PUBLIC or corroborated NOT_FOUND, allow brief grace window for Probe 1
+                p2_fast_verdict = (p2.get("state") == "PUBLIC") or _is_p2_corroborated_not_found(p2)
+                grace = min(0.85, max(0.15, deadline - time.monotonic() - 0.25)) if p2_fast_verdict else max(0.15, deadline - time.monotonic() - 0.10)
+                if f1 in pending and grace > 0.15:
+                    try:
+                        p1 = f1.result(timeout=grace)
+                    except Exception:
+                        p1 = {"state": "TIMEOUT"}
+                elif f1 in done:
+                    try:
+                        p1 = f1.result()
+                    except Exception:
+                        p1 = {"state": "TIMEOUT"}
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+
+    # Reconcile Probe 1 & Probe 2 outcomes
+    if p1.get("state") == "SSRF_BLOCKED":
+        return {"ssrf_blocked": True, "error": p1.get("error") or "URL TikTok không hợp lệ."}
+    if p2.get("state") == "SSRF_BLOCKED":
+        return {"ssrf_blocked": True, "error": p2.get("error") or "URL chuyển hướng TikTok không hợp lệ."}
+
+    if p2.get("state") == "SWITCH_TO_PROFILE":
+        return _ld_probe_tiktok_profile(
+            p2.get("resolved_url") or clean_initial,
+            p2.get("resolved_kind") or "profile",
+            deadline=deadline,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+            is_mocked=is_mocked,
+        )
+
+    if p1.get("state") == "PUBLIC":
+        result["probe_status"] = "PUBLIC"
+        result["probe_source"] = p1.get("probe_source") or "tiktok_media_api"
+        result["probe_warning"] = ""
+        result["resolved_url"] = p1.get("resolved_url") or p2.get("resolved_url") or clean_initial
+        result["resolved_kind"] = p1.get("resolved_kind") or "video"
+        result["preview"] = _normalize_preview(p1.get("preview"))
+        return result
+
+    if p2.get("state") == "PUBLIC":
+        result["probe_status"] = "PUBLIC"
+        result["probe_source"] = p2.get("probe_source") or "tiktok_oembed"
+        result["probe_warning"] = ""
+        result["resolved_url"] = p2.get("resolved_url") or clean_initial
+        result["resolved_kind"] = p2.get("resolved_kind") or "video"
+        result["preview"] = _normalize_preview(p2.get("preview"))
+        return result
+
+    if p2.get("resolved_url"):
+        result["resolved_url"] = p2["resolved_url"]
+    if p2.get("resolved_kind"):
+        result["resolved_kind"] = p2["resolved_kind"]
+
+    if p2.get("state") == "PRIVATE_OR_LOCKED":
+        result["probe_status"] = "PRIVATE_OR_LOCKED"
+        result["probe_source"] = p2.get("probe_source") or "tiktok_oembed"
+        result["probe_warning"] = p2.get("probe_warning") or "Video TikTok này đang để chế độ Riêng tư / Chỉ bạn bè hoặc đã bị xóa!"
+        return result
+
+    # Corroborated PRIVATE_OR_LOCKED: Probe 1 non-rate-limit code==-1 AND Probe 2 found no video data / not found
+    if p1.get("state") == "REFUSED" and (p2.get("tg_not_found") or p2.get("state") in ("INCONCLUSIVE", "PRIVATE_OR_LOCKED")):
+        result["probe_status"] = "PRIVATE_OR_LOCKED"
+        result["probe_source"] = "tiktok_media_api"
+        result["probe_warning"] = "Video TikTok này đang để chế độ Riêng tư / Chỉ bạn bè hoặc đã bị xóa!"
+        return result
+
+    # Corroborated PRIVATE_OR_LOCKED via direct non-WAF TikTok signals:
+    # TelegramBot crawler explicitly returned HTTP 200 discover/not-found OG placeholder AND oEmbed (or embed/v2) was non-WAF (no 403/429/5xx) without video metadata.
+    if _is_p2_corroborated_not_found(p2):
+        result["probe_status"] = "PRIVATE_OR_LOCKED"
+        result["probe_source"] = "tiktok_telegram_crawler"
+        result["probe_warning"] = "Video TikTok này đang để chế độ Riêng tư / Chỉ bạn bè hoặc đã bị xóa!"
         return result
 
     result["probe_status"] = "UNVERIFIED"
-    result["probe_source"] = "tiktok_oembed_blocked"
-    result["degraded"] = True
+    result["probe_source"] = "tiktok_oembed_timeout" if (p1.get("state") == "TIMEOUT" and p2.get("state") == "TIMEOUT") else "tiktok_unverified"
+    result["degraded"] = bool(p2.get("degraded") or (p1.get("state") == "TIMEOUT" and p2.get("state") == "TIMEOUT"))
     return result
 
 
@@ -2848,6 +3612,63 @@ def _ld_eval_threads_html(body: str) -> tuple[str, dict, str]:
     return "INCONCLUSIVE", {}, ""
 
 
+def _ld_eval_threads_embed_html(body: str, username: str = "") -> tuple[str, dict, str]:
+    """Evaluate official `https://www.threads.net/@<user>/post/<code>/embed` response."""
+    if not body:
+        return "INCONCLUSIVE", {}, ""
+    body_low = body[:80000].lower().replace("’", "'")
+    if any(
+        mk in body_low
+        for mk in (
+            "post unavailable",
+            "nội dung này hiện không khả dụng",
+            "không khả dụng",
+            "this profile is private",
+            "this account is private",
+            "trang cá nhân này ở chế độ riêng tư",
+            "tài khoản này ở chế độ riêng tư",
+            '"is_private":true',
+            '"is_private": true',
+            "sorry, this page isn't available",
+        )
+    ):
+        return (
+            "PRIVATE_OR_LOCKED",
+            {},
+            "Bài viết hoặc trang cá nhân Threads này đang ở chế độ Riêng tư (Private) hoặc đã bị gỡ. "
+            "Vui lòng bật Trang cá nhân Công khai trên Threads rồi kiểm tra lại!",
+        )
+
+    # First check standard OG tags inside embed HTML
+    og_v, og_prev, og_warn = _ld_eval_threads_html(body)
+    if og_v in ("PUBLIC", "PRIVATE_OR_LOCKED"):
+        return og_v, og_prev, og_warn
+
+    # Check Threads embed DOM markers (HeaderUsername / BodyTextContainer / Permalink / blockquote)
+    m_user = re.search(r'class=["\'][^"\']*(?:HeaderUsername|Username)[^"\']*["\'][^>]*>([^<]+)<', body, flags=re.IGNORECASE)
+    m_body = re.search(r'class=["\'][^"\']*(?:BodyTextContainer|PostText)[^"\']*["\'][^>]*>(.*?)</div>', body, flags=re.IGNORECASE | re.DOTALL)
+    m_img = re.search(r'<img[^>]+src=["\'](https://[^"\']*(?:cdninstagram|fbcdn)[^"\']+)["\']', body, flags=re.IGNORECASE)
+    img_url = html.unescape(m_img.group(1)).strip() if m_img else ""
+    if img_url and any(tok in img_url.lower() for tok in ("rsrc.php", "static.cdninstagram.com/rsrc", "favicon")):
+        img_url = ""
+
+    if m_user or m_body or img_url:
+        author_raw = html.unescape(m_user.group(1)).strip() if m_user else username.lstrip("@")
+        author = f"@{author_raw.lstrip('@')}" if author_raw else "Threads"
+        post_txt = _ld_strip_html_visible_text(m_body.group(1)) if m_body else ""
+        return (
+            "PUBLIC",
+            {
+                "title": post_txt[:140] or f"Bài viết Threads của {author}",
+                "author": author,
+                "description": post_txt,
+                "thumbnail": img_url,
+            },
+            "",
+        )
+    return "INCONCLUSIVE", {}, ""
+
+
 def _ld_probe_threads(url: str, link_kind: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
     clean_url = _ld_clean_social_url(url, "threads")
     result = {
@@ -2865,8 +3686,114 @@ def _ld_probe_threads(url: str, link_kind: str, deadline: float, http_get=None, 
         "ssrf_blocked": False,
     }
 
+    # For Threads posts (`/@<user>/post/<code>`), run official `/embed` + TelegramBot + facebookexternalhit in parallel
+    m_th_post = re.search(r"/@([A-Za-z0-9_.-]+)/post/([A-Za-z0-9_-]{4,64})", urllib.parse.urlparse(clean_url).path or "")
+    if link_kind == "post" and m_th_post:
+        th_user, th_code = m_th_post.group(1), m_th_post.group(2)
+        embed_url = f"https://www.threads.net/@{th_user}/post/{th_code}/embed"
+        tasks = {
+            "embed": lambda: _ld_safe_fetch(
+                embed_url,
+                max_hops=3,
+                max_bytes=120000,
+                headers=_LD_BROWSER_HEADERS,
+                deadline=deadline,
+                http_get=http_get,
+                dns_resolver=dns_resolver,
+            ),
+            "tg": lambda: _ld_safe_fetch(
+                clean_url,
+                max_hops=4,
+                max_bytes=98304,
+                headers=_LD_TELEGRAM_BOT_HEADERS,
+                deadline=deadline,
+                http_get=http_get,
+                dns_resolver=dns_resolver,
+            ),
+            "fb_crawler": lambda: _ld_safe_fetch(
+                clean_url,
+                max_hops=4,
+                max_bytes=98304,
+                headers=_LD_FB_CRAWLER_HEADERS,
+                deadline=deadline,
+                http_get=http_get,
+                dns_resolver=dns_resolver,
+            ),
+        }
+        outputs = _run_parallel_tasks(tasks, deadline)
+        for out in outputs.values():
+            if isinstance(out, dict) and out.get("ssrf_blocked"):
+                return {"ssrf_blocked": True, "error": out.get("error") or "URL chuyển hướng Threads không hợp lệ."}
+
+        private_hit = None
+        # Check OG crawlers & official embed for positive PUBLIC first
+        for key, src_name, is_embed in (
+            ("fb_crawler", "threads_og", False),
+            ("tg", "threads_telegram_crawler", False),
+            ("embed", "threads_embed", True),
+        ):
+            r_item = outputs.get(key)
+            if not isinstance(r_item, dict):
+                continue
+            sc = int(r_item.get("status_code") or 0) if r_item.get("ok") else 0
+            if sc in (404, 410) and private_hit is None:
+                private_hit = (src_name, "Bài viết hoặc trang cá nhân Threads này không tồn tại hoặc đã bị gỡ (Lỗi 404).")
+                continue
+            if sc == 200:
+                v_t, prev_t, warn_t = (
+                    _ld_eval_threads_embed_html(r_item.get("body") or "", username=th_user)
+                    if is_embed
+                    else _ld_eval_threads_html(r_item.get("body") or "")
+                )
+                if v_t == "PUBLIC":
+                    result["probe_status"] = "PUBLIC"
+                    result["probe_source"] = src_name
+                    result["probe_warning"] = ""
+                    result["preview"] = _normalize_preview(prev_t)
+                    return result
+                if v_t == "PRIVATE_OR_LOCKED" and private_hit is None:
+                    private_hit = (src_name, warn_t)
+
+        if private_hit is not None:
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = private_hit[0]
+            result["probe_warning"] = private_hit[1]
+            return result
+
+        # Fallback Discordbot/2.0 if budget remains
+        if deadline - time.monotonic() >= 0.45:
+            r_disc = _ld_safe_fetch(
+                clean_url,
+                max_hops=4,
+                max_bytes=98304,
+                headers=_LD_FB_DISCORDBOT_HEADERS,
+                deadline=deadline,
+                http_get=http_get,
+                dns_resolver=dns_resolver,
+            )
+            if r_disc.get("ssrf_blocked"):
+                return {"ssrf_blocked": True, "error": r_disc.get("error") or "URL chuyển hướng Threads không hợp lệ."}
+            if r_disc.get("ok") and int(r_disc.get("status_code") or 0) == 200:
+                v_d, prev_d, warn_d = _ld_eval_threads_html(r_disc.get("body") or "")
+                if v_d == "PUBLIC":
+                    result["probe_status"] = "PUBLIC"
+                    result["probe_source"] = "threads_discord"
+                    result["probe_warning"] = ""
+                    result["preview"] = _normalize_preview(prev_d)
+                    return result
+                if v_d == "PRIVATE_OR_LOCKED":
+                    result["probe_status"] = "PRIVATE_OR_LOCKED"
+                    result["probe_source"] = "threads_discord"
+                    result["probe_warning"] = warn_d
+                    return result
+
+        result["probe_status"] = "UNVERIFIED"
+        result["degraded"] = any(isinstance(o, dict) and (o.get("timeout") or o.get("login_redirect")) for o in outputs.values())
+        return result
+
     for src_name, hdrs in (
         ("threads_og", _LD_FB_CRAWLER_HEADERS),
+        ("threads_telegram_crawler", _LD_TELEGRAM_BOT_HEADERS),
         ("threads_discord", _LD_FB_DISCORDBOT_HEADERS),
     ):
         if deadline - time.monotonic() <= 0.30:
@@ -3128,11 +4055,9 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
     result["resolved_url"] = clean_url
     result["resolved_kind"] = resolved_kind
 
-    # Post / Reel / Video: parallel embed/captioned + facebookexternalhit/1.1
+    # Post / Reel / Video: parallel /p/<code>/embed/captioned/ (Chrome UA) + TelegramBot + facebookexternalhit/1.1
     if resolved_kind in ("post", "video"):
         code = extract_social_object_id(clean_url, "instagram")
-        path_low = urllib.parse.urlparse(clean_url).path.lower()
-        seg_kind = "reel" if ("/reel/" in path_low or "/reels/" in path_low) else "p"
         tasks = {
             "crawler": lambda: _ld_safe_fetch(
                 clean_url,
@@ -3143,9 +4068,18 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
                 http_get=http_get,
                 dns_resolver=dns_resolver,
             ),
+            "tg_crawler": lambda: _ld_safe_fetch(
+                clean_url,
+                max_hops=3,
+                max_bytes=98304,
+                headers=_LD_TELEGRAM_BOT_HEADERS,
+                deadline=deadline,
+                http_get=http_get,
+                dns_resolver=dns_resolver,
+            ),
         }
         if code:
-            embed_url = f"https://www.instagram.com/{seg_kind}/{code}/embed/captioned/"
+            embed_url = f"https://www.instagram.com/p/{code}/embed/captioned/"
             tasks["embed"] = lambda: _ld_safe_fetch(
                 embed_url,
                 max_hops=3,
@@ -3162,6 +4096,7 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
                 return {"ssrf_blocked": True, "error": out.get("error") or "URL chuyển hướng Instagram không hợp lệ."}
 
         emb_v, emb_prev, emb_warn = _ld_eval_ig_embed_resp(outputs.get("embed")) if "embed" in outputs else ("INCONCLUSIVE", {}, "")
+        tg_v, tg_prev, tg_warn = _ld_eval_ig_crawler_resp(outputs.get("tg_crawler"), is_profile=False)
         og_v, og_prev, og_warn = _ld_eval_ig_crawler_resp(outputs.get("crawler"), is_profile=False)
 
         if emb_v == "PUBLIC":
@@ -3169,6 +4104,12 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
             result["probe_source"] = "ig_embed"
             result["probe_warning"] = ""
             result["preview"] = _normalize_preview(emb_prev)
+            return result
+        if tg_v == "PUBLIC":
+            result["probe_status"] = "PUBLIC"
+            result["probe_source"] = "instagram_telegram_crawler"
+            result["probe_warning"] = ""
+            result["preview"] = _normalize_preview(tg_prev)
             return result
         if og_v == "PUBLIC":
             result["probe_status"] = "PUBLIC"
@@ -3181,12 +4122,17 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
             result["probe_source"] = "ig_embed"
             result["probe_warning"] = emb_warn
             return result
+        if tg_v == "REFUSED":
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "instagram_telegram_crawler"
+            result["probe_warning"] = tg_warn
+            return result
         if og_v == "REFUSED":
             result["probe_status"] = "PRIVATE_OR_LOCKED"
             result["probe_source"] = "ig_og"
             result["probe_warning"] = og_warn
             return result
-        if og_v == "LOGIN_WALL" and (emb_v == "LOGIN_WALL" or "embed" not in outputs):
+        if og_v == "LOGIN_WALL" and tg_v == "LOGIN_WALL" and (emb_v == "LOGIN_WALL" or "embed" not in outputs):
             result["probe_status"] = "PRIVATE_OR_LOCKED"
             result["probe_source"] = "ig_login_wall"
             result["probe_warning"] = (
@@ -3197,10 +4143,10 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
 
         result["probe_status"] = "UNVERIFIED"
         result["probe_source"] = "ig_opaque"
-        result["degraded"] = emb_v == "TIMEOUT" or og_v == "TIMEOUT"
+        result["degraded"] = emb_v == "TIMEOUT" or og_v == "TIMEOUT" or tg_v == "TIMEOUT"
         return result
 
-    # Profile / Story
+    # Profile / Story: facebookexternalhit/1.1 + fallback TelegramBot (like TwitterBot)
     res_p = _ld_safe_fetch(
         clean_url,
         max_hops=3,
@@ -3224,6 +4170,32 @@ def _ld_probe_instagram(url: str, link_kind: str, deadline: float, http_get=None
         result["probe_source"] = "ig_profile_og"
         result["probe_warning"] = warn_p
         return result
+
+    if deadline - time.monotonic() >= 0.45:
+        res_ptg = _ld_safe_fetch(
+            clean_url,
+            max_hops=3,
+            max_bytes=120000,
+            headers=_LD_TELEGRAM_BOT_HEADERS,
+            deadline=deadline,
+            http_get=http_get,
+            dns_resolver=dns_resolver,
+        )
+        if res_ptg.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": res_ptg.get("error") or "URL chuyển hướng Instagram không hợp lệ."}
+        vt_p, prevt_p, warnt_p = _ld_eval_ig_crawler_resp(res_ptg, is_profile=(resolved_kind == "profile"))
+        if vt_p == "PUBLIC":
+            result["probe_status"] = "PUBLIC"
+            result["probe_source"] = "instagram_telegram_crawler"
+            result["probe_warning"] = ""
+            result["preview"] = _normalize_preview(prevt_p)
+            return result
+        if vt_p == "REFUSED":
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "instagram_telegram_crawler"
+            result["probe_warning"] = warnt_p
+            return result
+
     if v_p == "LOGIN_WALL":
         result["probe_status"] = "UNVERIFIED"
         result["probe_source"] = "ig_profile_login_wall"
@@ -3367,7 +4339,103 @@ def _ld_probe_twitter(url: str, link_kind: str, deadline: float, http_get=None, 
         )
         return result
 
-    # Fallback for posts: cdn.syndication.twimg.com/tweet-result?id=<tweet_id>&token=a
+    # Fallback 1 (AWS bypass for BOTH posts & profiles): Twitter FX metadata API (`twitter_fx_api`)
+    if deadline - time.monotonic() >= 0.45:
+        fx_url = ""
+        if resolved_kind == "post" and tweet_id.isdigit():
+            fx_url = f"https://api.fxtwitter.com/status/{tweet_id}"
+        elif resolved_kind == "profile":
+            handle_x = extract_social_object_id(clean_url, "twitter").lstrip("@")
+            if handle_x:
+                fx_url = f"https://api.fxtwitter.com/{urllib.parse.quote(handle_x, safe='')}"
+
+        if fx_url:
+            res_fx = _ld_safe_fetch(
+                fx_url,
+                max_hops=0,
+                max_bytes=65536,
+                headers=_LD_JSON_HEADERS,
+                deadline=deadline,
+                http_get=http_get,
+                dns_resolver=dns_resolver,
+                allow_internal_api_hosts=True,
+            )
+            if res_fx.get("ssrf_blocked"):
+                return {"ssrf_blocked": True, "error": "URL X (Twitter) không hợp lệ."}
+            sc_fx = int(res_fx.get("status_code") or 0) if res_fx.get("ok") else 0
+            if sc_fx in (401, 403, 404, 410):
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_source"] = "twitter_fx_api"
+                result["probe_warning"] = "Bài đăng hoặc tài khoản X (Twitter) này đang Protected (Riêng tư) hoặc đã bị xóa."
+                return result
+            if sc_fx == 200:
+                try:
+                    jf = json.loads(res_fx.get("body") or "{}")
+                except Exception:
+                    jf = None
+                if isinstance(jf, dict) and ("tweet" in jf or "user" in jf or jf.get("code") in (200, 401, 403, 404)):
+                    fx_code = jf.get("code")
+                    if fx_code in (401, 403, 404):
+                        result["probe_status"] = "PRIVATE_OR_LOCKED"
+                        result["probe_source"] = "twitter_fx_api"
+                        result["probe_warning"] = "Bài đăng hoặc tài khoản X (Twitter) này đang Protected (Riêng tư) hoặc không tồn tại."
+                        return result
+                    if resolved_kind == "post" and isinstance(jf.get("tweet"), dict):
+                        tw = jf["tweet"]
+                        auth_obj = tw.get("author") if isinstance(tw.get("author"), dict) else {}
+                        if auth_obj.get("protected") is True or tw.get("protected") is True:
+                            result["probe_status"] = "PRIVATE_OR_LOCKED"
+                            result["probe_source"] = "twitter_fx_api"
+                            result["probe_warning"] = "Tài khoản X (Twitter) này đang bật chế độ Protected (Riêng tư)."
+                            return result
+                        txt_v = str(tw.get("text") or "").strip()
+                        scr = str(auth_obj.get("screen_name") or "").strip()
+                        nm = str(auth_obj.get("name") or "").strip()
+                        thumb_fx = ""
+                        media_obj = tw.get("media") if isinstance(tw.get("media"), dict) else {}
+                        photos = media_obj.get("photos")
+                        videos = media_obj.get("videos")
+                        if isinstance(photos, list) and photos and isinstance(photos[0], dict):
+                            thumb_fx = str(photos[0].get("url") or "").strip()
+                        elif isinstance(videos, list) and videos and isinstance(videos[0], dict):
+                            thumb_fx = str(videos[0].get("thumbnail_url") or "").strip()
+                        elif auth_obj.get("avatar_url"):
+                            thumb_fx = str(auth_obj.get("avatar_url") or "").strip()
+                        if txt_v or nm or scr:
+                            result["probe_status"] = "PUBLIC"
+                            result["probe_source"] = "twitter_fx_api"
+                            result["probe_warning"] = ""
+                            result["preview"] = _normalize_preview({
+                                "title": txt_v[:140] or (f"Bài viết của @{scr}" if scr else nm),
+                                "author": f"@{scr}" if scr else nm,
+                                "description": txt_v,
+                                "thumbnail": thumb_fx,
+                            })
+                            return result
+                    if resolved_kind == "profile" and isinstance(jf.get("user"), dict):
+                        usr = jf["user"]
+                        if usr.get("protected") is True:
+                            result["probe_status"] = "PRIVATE_OR_LOCKED"
+                            result["probe_source"] = "twitter_fx_api"
+                            result["probe_warning"] = "Tài khoản X (Twitter) này đang bật chế độ Protected (Riêng tư)."
+                            return result
+                        scr = str(usr.get("screen_name") or "").strip()
+                        nm = str(usr.get("name") or "").strip()
+                        bio = str(usr.get("description") or "").strip()
+                        av = str(usr.get("avatar_url") or "").strip()
+                        if nm or scr:
+                            result["probe_status"] = "PUBLIC"
+                            result["probe_source"] = "twitter_fx_api"
+                            result["probe_warning"] = ""
+                            result["preview"] = _normalize_preview({
+                                "title": f"{nm} (@{scr})" if (nm and scr) else (nm or f"@{scr}"),
+                                "author": f"@{scr}" if scr else nm,
+                                "description": bio,
+                                "thumbnail": av,
+                            })
+                            return result
+
+    # Fallback 2 for posts: cdn.syndication.twimg.com/tweet-result?id=<tweet_id>&token=a
     if resolved_kind == "post" and tweet_id.isdigit() and deadline - time.monotonic() >= 0.45:
         syn_url = f"https://cdn.syndication.twimg.com/tweet-result?id={tweet_id}&token=a"
         res_syn = _ld_safe_fetch(
@@ -3967,15 +5035,18 @@ def _build_unified_response(
     st = str(status or pub_st).upper()
     # Invariant: is_public is False ONLY when public_status == "PRIVATE_OR_LOCKED" or status == "INVALID"
     is_public = (st != "INVALID") and (pub_st != "PRIVATE_OR_LOCKED")
-    msg = str(message or "").strip()
+    msg = _scrub_vendor_text(str(message or "").strip(), "Chưa thể kiểm tra tự động lúc này.")
+    safe_warnings = [_scrub_vendor_text(w, "") for w in (warnings or []) if _scrub_vendor_text(w, "")]
+    safe_source = _scrub_vendor_text(str(probe_source or ""), "social_probe")
+    safe_canon = _scrub_vendor_text(str(canonical_url or ""), "")
 
     return {
         "ok": bool(ok),
         "success": bool(ok),
         "raw_input": str(raw_input or ""),
         "clean_url": str(clean_url or ""),
-        "canonical_url": str(canonical_url or ""),
-        "resolved_url": str(canonical_url or ""),
+        "canonical_url": safe_canon,
+        "resolved_url": safe_canon,
         "detected_platform": plat,
         "platform": plat,
         "suggested_platform": suggested_platform,
@@ -3992,10 +5063,10 @@ def _build_unified_response(
         "preview": _normalize_preview(preview),
         "message": msg,
         "msg": msg,
-        "warnings": list(warnings or []),
+        "warnings": safe_warnings,
         "cached": bool(cached),
         "degraded": bool(degraded),
-        "probe_source": str(probe_source or ""),
+        "probe_source": safe_source,
     }
 
 

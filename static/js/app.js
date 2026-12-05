@@ -140,6 +140,7 @@ let gLinkDoctorTimer = null;
 let gLinkDoctorAbortCtrl = null;
 let gLinkDoctorReqSeq = 0;
 let gLinkDoctorLastState = null;
+let gLinkDoctorLastUrl = "";
 let gLinkDoctorAcknowledged = false;
 let gAffiliateHubBound = false;
 let gAffiliateLastData = null;
@@ -3356,6 +3357,9 @@ async function handleMxhSubmit() {
     linkInput.focus();
     return;
   }
+  if (!checkMxhLinkSafetyGate(link, isGift)) {
+    return;
+  }
   if (qty < minQ || qty > maxQ) {
     showToast(`Số lượng phải từ ${minQ.toLocaleString("vi-VN")} đến ${maxQ.toLocaleString("vi-VN")}`, "error");
     qtyInput.focus();
@@ -6569,19 +6573,53 @@ function renderMxhLinkDoctorLoading() {
   `;
 }
 
-function renderMxhLinkDoctorResult(data) {
+function checkMxhLinkSafetyGate(currentLink, isGift = false) {
+  const link = String(currentLink || "").trim();
+  if (isGift && !link) return true;
+  if (!gLinkDoctorLastState || typeof gLinkDoctorLastState !== "object") return true;
+  if (gLinkDoctorLastUrl && link && gLinkDoctorLastUrl !== link) return true;
+
+  const status = String(gLinkDoctorLastState.status || "").toUpperCase();
+  if (status !== "PRIVATE_OR_LOCKED" && status !== "INVALID") {
+    return true;
+  }
+
+  const cb = document.getElementById("mxhLinkOverrideConfirm");
+  const overridden = Boolean((cb && cb.checked) || gLinkDoctorAcknowledged);
+  if (overridden) return true;
+
+  const box = document.getElementById("mxhLinkDoctorBox");
+  if (box && typeof box.scrollIntoView === "function") {
+    try { box.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
+  }
+  if (cb && typeof cb.focus === "function") {
+    try { cb.focus(); } catch (_) {}
+  } else {
+    document.getElementById("mxhLinkInput")?.focus();
+  }
+  showToast(
+    "Bài viết / tài khoản này chưa mở Công khai hoặc bị lỗi! Vui lòng đổi sang Công khai rồi bấm Kiểm tra lại (hoặc tick cam kết) trước khi tiếp tục.",
+    "error"
+  );
+  return false;
+}
+
+function renderMxhLinkDoctorResult(data, checkedUrl = "") {
   const box = document.getElementById("mxhLinkDoctorBox");
   const legacyWarn = document.getElementById("mxhPublicWarning");
   if (legacyWarn) legacyWarn.style.display = "none";
   if (!box) return;
   if (!data || typeof data !== "object") {
+    gLinkDoctorLastState = null;
+    gLinkDoctorLastUrl = "";
     box.hidden = true;
     box.innerHTML = "";
     return;
   }
 
   gLinkDoctorLastState = data;
-  const status = String(data.status || "PUBLIC").toUpperCase();
+  gLinkDoctorLastUrl = String(checkedUrl || document.getElementById("mxhLinkInput")?.value || "").trim();
+  const status = String(data.status || "UNVERIFIED").toUpperCase();
   const preview = data.preview && typeof data.preview === "object" ? data.preview : {};
   const warnings = Array.isArray(data.warnings) ? data.warnings.filter(Boolean).map((w) => String(w)) : [];
   const safeThumb = getSafeLinkDoctorThumbUrl(preview.thumbnail);
@@ -6593,7 +6631,7 @@ function renderMxhLinkDoctorResult(data) {
     : "";
 
   if (status === "PUBLIC") {
-    const subText = previewLine || (warnings[0] ? warnings[0] : "Bài viết / tài khoản đang ở chế độ công khai và khớp với gói đã chọn.");
+    const subText = previewLine || (warnings[0] ? warnings[0] : "Đã xác thực công khai từ máy chủ nền tảng và khớp với gói đã chọn.");
     box.hidden = false;
     box.innerHTML = `
       <div class="link-doctor-banner is-valid" role="status">
@@ -6601,7 +6639,7 @@ function renderMxhLinkDoctorResult(data) {
         <div class="link-doctor-body">
           <div class="link-doctor-title">
             <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-            <strong>Link hợp lệ, sẵn sàng lên đơn!</strong>
+            <strong>Bài viết / tài khoản đã mở Công khai hợp lệ, sẵn sàng lên đơn!</strong>
           </div>
           <div class="link-doctor-sub">${escapeHtmlSafe(subText)}</div>
         </div>
@@ -6661,13 +6699,37 @@ function renderMxhLinkDoctorResult(data) {
         </div>
       </div>
     `;
+  } else if (status === "UNVERIFIED") {
+    const defaultUnverifiedMsg =
+      "Chưa thể quét tự động do tường lửa MXH — Vui lòng tự kiểm tra biểu tượng Quả địa cầu (Mọi người / Công khai) trên bài viết trước khi đặt!";
+    const warnDetail = warnings.length > 0 ? warnings.join(" ") : "";
+    const subText = warnDetail && !warnDetail.includes("tường lửa MXH")
+      ? `${defaultUnverifiedMsg} (${warnDetail})`
+      : (warnDetail || defaultUnverifiedMsg);
+
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="link-doctor-banner is-unverified" role="status">
+        ${thumbHtml}
+        <div class="link-doctor-body">
+          <div class="link-doctor-title">
+            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+            <strong>Chưa thể quét tự động do tường lửa MXH</strong>
+          </div>
+          <div class="link-doctor-sub">${escapeHtmlSafe(subText)}</div>
+          <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
+            <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+            <span>Thử quét lại</span>
+          </button>
+        </div>
+      </div>
+    `;
   } else {
     const isInvalid = status === "INVALID";
-    const warnText = warnings.length > 0
-      ? warnings.join(" ")
-      : (isInvalid
-        ? "Liên kết chưa đúng định dạng mạng xã hội hợp lệ. Vui lòng kiểm tra lại link trước khi đặt đơn."
-        : "Link đang ở chế độ Riêng tư (Private), bị khóa hoặc không truy cập công khai được. Vui lòng mở công khai trước khi thanh toán.");
+    const defaultLockedMsg = isInvalid
+      ? "Liên kết chưa đúng định dạng mạng xã hội hợp lệ hoặc không thể truy cập. Vui lòng kiểm tra lại link trước khi đặt đơn!"
+      : "Bài viết hoặc tài khoản này hiện KHÔNG ở chế độ Công khai (có thể đang để Chỉ mình tôi, Bạn bè hoặc link lỗi). Nếu lên đơn lúc này máy chủ sẽ không thể chạy và không hoàn tiền!";
+    const extraReason = warnings.length > 0 ? warnings.join(" ") : "";
 
     box.hidden = false;
     box.innerHTML = `
@@ -6676,13 +6738,18 @@ function renderMxhLinkDoctorResult(data) {
         <div class="link-doctor-body">
           <div class="link-doctor-title">
             <i class="fa-solid ${isInvalid ? "fa-circle-xmark" : "fa-lock"}" aria-hidden="true"></i>
-            <strong>${isInvalid ? "Liên kết không hợp lệ" : "Link đang riêng tư hoặc bị hạn chế"}</strong>
+            <strong>${isInvalid ? "Liên kết không hợp lệ" : "Cảnh báo: Bài viết / tài khoản KHÔNG ở chế độ Công khai!"}</strong>
           </div>
-          <div class="link-doctor-sub">${escapeHtmlSafe(warnText)}</div>
-          <button type="button" class="link-doctor-action-btn" data-ld-action="acknowledge-public" aria-pressed="${gLinkDoctorAcknowledged ? "true" : "false"}">
-            <i class="fa-solid ${gLinkDoctorAcknowledged ? "fa-circle-check" : "fa-check-double"}" aria-hidden="true"></i>
-            <span>${gLinkDoctorAcknowledged ? "Đã xác nhận mở công khai — Bạn có thể đặt đơn" : "Tôi đã mở công khai / Vẫn tiếp tục"}</span>
+          <div class="link-doctor-sub">${escapeHtmlSafe(defaultLockedMsg)}</div>
+          ${extraReason && extraReason !== defaultLockedMsg ? `<div class="link-doctor-preview-meta">${escapeHtmlSafe(extraReason)}</div>` : ""}
+          <button type="button" class="btn-recheck-link" data-ld-action="recheck-link">
+            <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+            <span>Đã mở Công khai — Bấm kiểm tra lại ngay</span>
           </button>
+          <label class="link-override-confirm" for="mxhLinkOverrideConfirm">
+            <input type="checkbox" id="mxhLinkOverrideConfirm"${gLinkDoctorAcknowledged ? " checked" : ""}>
+            <span><i class="fa-solid fa-globe" aria-hidden="true"></i> Tôi cam kết đã đổi biểu tượng bài viết sang <strong>Quả địa cầu (Công khai)</strong></span>
+          </label>
         </div>
       </div>
     `;
@@ -6694,12 +6761,22 @@ function renderMxhLinkDoctorResult(data) {
   }
 }
 
-async function runMxhLinkDoctor(rawUrlOverride = null) {
+async function runMxhLinkDoctor(rawArg = null) {
   const linkInput = document.getElementById("mxhLinkInput");
   const uidBadge = document.getElementById("mxhDetectedUidBadge");
   const uidText = document.getElementById("mxhDetectedUidText");
   const box = document.getElementById("mxhLinkDoctorBox");
   const legacyWarn = document.getElementById("mxhPublicWarning");
+
+  let rawUrlOverride = null;
+  let forceRefresh = false;
+  if (rawArg && typeof rawArg === "object") {
+    if (rawArg.url !== undefined && rawArg.url !== null) rawUrlOverride = rawArg.url;
+    forceRefresh = Boolean(rawArg.forceRefresh || rawArg.force_refresh);
+  } else if (rawArg !== null && rawArg !== undefined) {
+    rawUrlOverride = rawArg;
+  }
+
   const url = String(rawUrlOverride !== null ? rawUrlOverride : (linkInput ? linkInput.value : "")).trim();
 
   if (gLinkDoctorAbortCtrl) {
@@ -6709,6 +6786,7 @@ async function runMxhLinkDoctor(rawUrlOverride = null) {
 
   if (url.length < 5) {
     gLinkDoctorLastState = null;
+    gLinkDoctorLastUrl = "";
     gLinkDoctorAcknowledged = false;
     if (uidBadge) uidBadge.style.display = "none";
     if (legacyWarn) legacyWarn.style.display = "none";
@@ -6721,9 +6799,16 @@ async function runMxhLinkDoctor(rawUrlOverride = null) {
 
   const reqSeq = ++gLinkDoctorReqSeq;
   gLinkDoctorAcknowledged = false;
+  gLinkDoctorLastState = null;
+  gLinkDoctorLastUrl = url;
   const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
   gLinkDoctorAbortCtrl = ctrl;
 
+  const activeRecheckBtn = box ? box.querySelector(".btn-recheck-link") : null;
+  if (activeRecheckBtn) {
+    activeRecheckBtn.classList.add("is-spinning");
+    activeRecheckBtn.disabled = true;
+  }
   renderMxhLinkDoctorLoading();
 
   // Best-effort UID/Object ID badge extraction in parallel
@@ -6749,6 +6834,7 @@ async function runMxhLinkDoctor(rawUrlOverride = null) {
       selected_platform: String(gMxhPlatform || "tiktok").toLowerCase(),
       service_name: gMxhSelectedService ? String(gMxhSelectedService.name || "") : "",
       service_id: gMxhSelectedService ? String(gMxhSelectedService.service_id || "") : "",
+      ...(forceRefresh ? { force_refresh: true } : {}),
     };
     const fetchOpts = {
       method: "POST",
@@ -6762,21 +6848,23 @@ async function runMxhLinkDoctor(rawUrlOverride = null) {
     let data = null;
     try { data = await res.json(); } catch (_) {}
     if (!data || typeof data !== "object") {
-      if (box) {
-        box.hidden = true;
-        box.innerHTML = "";
-      }
+      renderMxhLinkDoctorResult({
+        ok: true,
+        status: "UNVERIFIED",
+        warnings: [],
+      }, url);
       return;
     }
-    renderMxhLinkDoctorResult(data);
+    renderMxhLinkDoctorResult(data, url);
   } catch (err) {
     if (err && err.name === "AbortError") return;
     if (reqSeq !== gLinkDoctorReqSeq) return;
-    // Never hard-block orders on transient network glitches
-    if (box) {
-      box.hidden = true;
-      box.innerHTML = "";
-    }
+    // Honest fallback: never lie and claim PUBLIC; show non-blocking UNVERIFIED notice
+    renderMxhLinkDoctorResult({
+      ok: true,
+      status: "UNVERIFIED",
+      warnings: [],
+    }, url);
   } finally {
     if (gLinkDoctorAbortCtrl === ctrl) {
       gLinkDoctorAbortCtrl = null;
@@ -6788,6 +6876,12 @@ function scheduleMxhLinkDoctor() {
   clearTimeout(gLinkDoctorTimer);
   const linkInput = document.getElementById("mxhLinkInput");
   const url = String(linkInput ? linkInput.value : "").trim();
+  gLinkDoctorAcknowledged = false;
+  if (url !== gLinkDoctorLastUrl) {
+    gLinkDoctorLastState = null;
+  }
+  const cb = document.getElementById("mxhLinkOverrideConfirm");
+  if (cb) cb.checked = false;
   if (url.length < 5) {
     runMxhLinkDoctor("");
     return;
@@ -6804,6 +6898,8 @@ function initSmmSmartTools() {
 
   linkInput.addEventListener("input", scheduleMxhLinkDoctor);
   linkInput.addEventListener("paste", () => {
+    gLinkDoctorAcknowledged = false;
+    gLinkDoctorLastState = null;
     clearTimeout(gLinkDoctorTimer);
     gLinkDoctorTimer = setTimeout(() => {
       runMxhLinkDoctor();
@@ -6811,7 +6907,22 @@ function initSmmSmartTools() {
   });
 
   if (box) {
+    box.addEventListener("change", (e) => {
+      const cb = e.target && e.target.id === "mxhLinkOverrideConfirm" ? e.target : null;
+      if (cb) {
+        gLinkDoctorAcknowledged = Boolean(cb.checked);
+      }
+    });
+
     box.addEventListener("click", (e) => {
+      const recheckBtn = e.target.closest(".btn-recheck-link, [data-ld-action='recheck-link']");
+      if (recheckBtn) {
+        e.preventDefault();
+        recheckBtn.classList.add("is-spinning");
+        runMxhLinkDoctor({ forceRefresh: true });
+        return;
+      }
+
       const btn = e.target.closest(".link-doctor-action-btn[data-ld-action]");
       if (!btn) return;
       e.preventDefault();
@@ -6820,21 +6931,13 @@ function initSmmSmartTools() {
         const plat = btn.getAttribute("data-platform");
         if (switchMxhPlatformProgrammatically(plat)) {
           showToast(`Đã chuyển sang mục ${MXH_PLATFORM_LABELS[plat] || plat} — đang kiểm tra lại link!`, "success");
-          runMxhLinkDoctor();
+          runMxhLinkDoctor({ forceRefresh: true });
         }
       } else if (action === "switch-action") {
         const act = btn.getAttribute("data-action");
         if (switchMxhActionProgrammatically(act)) {
           showToast("Đã chuyển nhóm gói phù hợp — đang kiểm tra lại link!", "success");
-          runMxhLinkDoctor();
-        }
-      } else if (action === "acknowledge-public") {
-        gLinkDoctorAcknowledged = !gLinkDoctorAcknowledged;
-        if (gLinkDoctorLastState) {
-          renderMxhLinkDoctorResult(gLinkDoctorLastState);
-        }
-        if (gLinkDoctorAcknowledged) {
-          showToast("Đã ghi nhận xác nhận công khai — bạn có thể tiến hành đặt đơn!", "info");
+          runMxhLinkDoctor({ forceRefresh: true });
         }
       }
     });
@@ -9341,6 +9444,9 @@ function addToCart(type) {
     if (!isGift && !link) {
       showToast("Vui lòng nhập Link hoặc Tên người dùng MXH.", "error");
       document.getElementById("mxhLinkInput")?.focus();
+      return;
+    }
+    if (!checkMxhLinkSafetyGate(link, isGift)) {
       return;
     }
     if (qty < minQ || qty > maxQ) {

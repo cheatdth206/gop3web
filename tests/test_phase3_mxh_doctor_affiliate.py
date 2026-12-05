@@ -266,7 +266,7 @@ def test_link_doctor_mismatch_ssrf_oembed_cache_private_and_timeout(monkeypatch)
     assert r_to.status_code == 200
     d_to = r_to.get_json()
     assert d_to["degraded"] is True
-    assert d_to["status"] != "INVALID"
+    assert d_to["status"] == "UNVERIFIED"
 
 
 # ==============================================================================

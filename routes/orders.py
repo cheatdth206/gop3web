@@ -2320,8 +2320,130 @@ _LINK_DOCTOR_PLATFORM_LABELS = {
 
 _LINK_DOCTOR_CACHE = {}
 _LINK_DOCTOR_CACHE_LOCK = threading.Lock()
+_LINK_DOCTOR_CACHE_TTL_BY_STATUS = {
+    "PUBLIC": 120.0,
+    "PRIVATE_OR_LOCKED": 15.0,
+    "UNVERIFIED": 10.0,
+}
 _LINK_DOCTOR_CACHE_TTL_SEC = 120.0
 _LINK_DOCTOR_CACHE_MAX_SIZE = 512
+_LINK_DOCTOR_WALL_BUDGET_SEC = 4.2
+
+_LD_BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
+}
+
+_LD_FB_PLUGIN_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
+    "Sec-Fetch-Dest": "iframe",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "cross-site",
+}
+
+_LD_FB_CRAWLER_HEADERS = {
+    "User-Agent": "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8",
+}
+
+_LD_FB_REFUSAL_MARKERS = (
+    "không khả dụng",
+    "hiện không khả dụng",
+    "không còn nữa",
+    "cài đặt quyền riêng tư",
+    "đã bị gỡ",
+    "không có quyền xem",
+    "không tồn tại nữa",
+    "đã khóa bảo vệ trang cá nhân",
+    "locked their profile",
+    "no longer available",
+    "isn't available",
+    "is not available",
+    "this facebook post is no longer available",
+    "this video is no longer available",
+    "video unavailable",
+    "privacy settings",
+    "may have been removed",
+    "permission to view",
+    "embed_error",
+    "error_box",
+    "couldn't be loaded",
+    "ref=embed_post",
+    "ref=embed_video",
+    'class="_1q3v"',
+    'class="_3i0o',
+    'class="_3i0p',
+    "đăng nhập facebook",
+    "log into facebook",
+    "log in or sign up to view",
+)
+
+_LD_FB_AUTH_EMBED_MARKERS = (
+    "usercontent",
+    "fbusercontent",
+    "_5pcr",
+    "_5pbx",
+    "post_message",
+    'role="article"',
+    "story_body_container",
+    "embedded-post",
+    "video_container",
+    "fb_video",
+    "<video",
+    "data-ft=",
+    "userContentWrapper",
+    "permalink_stream",
+)
+
+_LD_FB_GENERIC_TITLES = {
+    "",
+    "facebook",
+    "error",
+    "watch",
+    "reels",
+    "video",
+    "đăng nhập facebook",
+    "đăng nhập hoặc đăng ký",
+    "facebook - đăng nhập hoặc đăng ký",
+    "facebook – đăng nhập hoặc đăng ký",
+    "log into facebook",
+    "log in to facebook",
+    "log in or sign up to view",
+    "facebook - log in or sign up",
+    "facebook – log in or sign up",
+    "nội dung này hiện không khả dụng",
+    "content isn't available",
+    "this content isn't available",
+    "bạn tạm thời bị chặn",
+    "you're temporarily blocked",
+    "you’re temporarily blocked",
+}
+
+_LD_GENERIC_PLATFORM_TITLES = {
+    "",
+    "instagram",
+    "threads",
+    "x",
+    "twitter",
+    "youtube",
+    "tiktok",
+    "shopee",
+    "shopee việt nam",
+    "telegram",
+    "telegram: contact",
+    "log in",
+    "login",
+    "sign in",
+    "error",
+    "page not found",
+    "404",
+}
+
+_LD_FB_KEEP_QUERY_KEYS = {"v", "story_fbid", "id", "fbid", "set", "comment_id", "multi_permalinks"}
 
 _AFFILIATE_CLICK_DEDUP = {}
 _AFFILIATE_CLICK_DEDUP_LOCK = threading.Lock()
@@ -2569,28 +2691,71 @@ def _ld_infer_expected_kind(service_type_hint: str, service_name: str, service_i
     return "", catalog_plat
 
 
-def _ld_safe_fetch(url: str, max_hops: int = 3, max_bytes: int = 65536) -> dict:
+def _ld_is_shortlink(url: str, platform: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except Exception:
+        return False
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    path_low = (parsed.path or "").strip().lower()
+    if platform == "facebook":
+        return host == "fb.watch" or path_low.startswith("/share/")
+    if platform == "tiktok":
+        return host in ("vm.tiktok.com", "vt.tiktok.com") or path_low.startswith("/t/")
+    return False
+
+
+def _ld_clean_social_url(url: str, platform: str) -> str:
+    """Strip noisy tracking query params (e.g. trailing '?', mibextid, __cft__) while keeping canonical identifiers."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except Exception:
+        return url
+    if platform == "facebook":
+        qs = urllib.parse.parse_qsl(parsed.query or "", keep_blank_values=False)
+        kept = [(k, v) for k, v in qs if k.lower() in _LD_FB_KEEP_QUERY_KEYS and v]
+        new_query = urllib.parse.urlencode(kept)
+        return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", new_query, ""))
+    if platform == "tiktok":
+        return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", "", ""))
+    return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path or "/", "", parsed.query, ""))
+
+
+def _ld_safe_fetch(
+    url: str,
+    max_hops: int = 3,
+    max_bytes: int = 65536,
+    headers: dict = None,
+    deadline: float = None,
+    read_body: bool = True,
+) -> dict:
     """
     SSRF-safe HTTP GET with manual redirect following (re-validates social allowlist & DNS IP on EVERY hop),
-    hard timeout=(1.5, 3.5), and bounded response read.
+    strict wall-clock budget enforcement, and bounded response read.
     """
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
-    }
+    req_headers = dict(headers) if headers else dict(_LD_BROWSER_HEADERS)
     cur_url = url
     for _hop in range(max_hops + 1):
+        if deadline is not None:
+            rem = deadline - time.monotonic()
+            if rem <= 0.25:
+                return {"ok": False, "timeout": True, "final_url": cur_url}
+            req_timeout = (min(1.2, max(0.35, rem * 0.45)), min(2.5, max(0.45, rem)))
+        else:
+            req_timeout = (1.2, 2.5)
+
         v = _ld_prepare_and_validate_url(cur_url, check_dns=True)
         if not v.get("ok"):
             return {"ok": False, "ssrf_blocked": True, "error": v.get("error") or "URL chuyển hướng không được phép."}
         if v.get("dns_offline"):
             return {"ok": False, "timeout": True, "final_url": cur_url}
         cur_url = v["url"]
+
         try:
             resp = requests.get(
                 cur_url,
-                headers=headers,
-                timeout=(1.5, 3.5),
+                headers=req_headers,
+                timeout=req_timeout,
                 allow_redirects=False,
                 stream=True,
             )
@@ -2607,10 +2772,32 @@ def _ld_safe_fetch(url: str, max_hops: int = 3, max_bytes: int = 65536) -> dict:
                 return {"ok": True, "status_code": status_code, "final_url": cur_url, "body": "", "content_type": ""}
             next_url = urllib.parse.urljoin(cur_url, loc)
             next_lower = next_url.lower()
-            if any(tok in next_lower for tok in ("login.php", "/accounts/login", "/checkpoint", "/i/flow/login", "/login?")):
-                return {"ok": True, "status_code": status_code, "final_url": next_url, "login_redirect": True, "body": "", "content_type": ""}
+            is_login_wall = any(
+                tok in next_lower
+                for tok in ("login.php", "/login/", "/login?", "/accounts/login", "/checkpoint", "/i/flow/login")
+            )
+            if is_login_wall:
+                # For FB /login/?next=<post_url>, check if it lacks any concrete target or is a pure login gate
+                return {
+                    "ok": True,
+                    "status_code": status_code,
+                    "final_url": next_url,
+                    "login_redirect": True,
+                    "body": "",
+                    "content_type": "",
+                }
             cur_url = next_url
             continue
+
+        if not read_body:
+            resp.close()
+            return {
+                "ok": True,
+                "status_code": status_code,
+                "final_url": cur_url,
+                "body": "",
+                "content_type": str(resp.headers.get("Content-Type") or "").lower(),
+            }
 
         content_type = str(resp.headers.get("Content-Type") or "").lower()
         chunks = []
@@ -2626,6 +2813,10 @@ def _ld_safe_fetch(url: str, max_hops: int = 3, max_bytes: int = 65536) -> dict:
                 total += len(chunks[-1])
                 if total >= max_bytes:
                     break
+                if deadline is not None and time.monotonic() >= deadline:
+                    break
+        except requests.RequestException:
+            pass
         finally:
             resp.close()
         body = b"".join(chunks).decode("utf-8", errors="ignore")
@@ -2640,171 +2831,709 @@ def _ld_safe_fetch(url: str, max_hops: int = 3, max_bytes: int = 65536) -> dict:
     return {"ok": False, "timeout": True, "final_url": cur_url}
 
 
-def _ld_extract_og_preview(html_text: str) -> dict:
+def _ld_extract_og_metadata(html_text: str) -> dict:
+    """Extract og:title, og:description, og:image, og:url, author, and <title> cleanly from HTML."""
+    meta = {
+        "og_title": "",
+        "og_description": "",
+        "og_image": "",
+        "og_url": "",
+        "page_title": "",
+        "author": "",
+    }
     if not html_text:
-        return {"title": "", "author": "", "thumbnail": ""}
-    title = ""
-    thumb = ""
-    author = ""
-    for pat in (
-        r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']',
-        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:title["\']',
-        r'<title[^>]*>([^<]+)</title>',
-    ):
-        m = re.search(pat, html_text, flags=re.IGNORECASE)
-        if m and m.group(1).strip():
-            title = html.unescape(m.group(1).strip())[:180]
-            break
-    for pat in (
-        r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
-        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
-    ):
-        m = re.search(pat, html_text, flags=re.IGNORECASE)
-        if m and m.group(1).strip():
-            cand = html.unescape(m.group(1).strip())
-            if cand.startswith("https://") and len(cand) <= 600:
-                thumb = cand
-            break
-    for pat in (
-        r'<meta[^>]+name=["\']author["\'][^>]+content=["\']([^"\']+)["\']',
-        r'<meta[^>]+property=["\']og:site_name["\'][^>]+content=["\']([^"\']+)["\']',
-    ):
-        m = re.search(pat, html_text, flags=re.IGNORECASE)
-        if m and m.group(1).strip():
-            author = html.unescape(m.group(1).strip())[:100]
-            break
-    return {"title": title, "author": author, "thumbnail": thumb}
+        return meta
+
+    def _find_meta(prop_name: str, attr: str = "property") -> str:
+        for pat in (
+            rf'<meta[^>]+{attr}=["\']{re.escape(prop_name)}["\'][^>]+content=["\']([^"\']*)["\']',
+            rf'<meta[^>]+content=["\']([^"\']*)["\'][^>]+{attr}=["\']{re.escape(prop_name)}["\']',
+        ):
+            m = re.search(pat, html_text, flags=re.IGNORECASE)
+            if m and m.group(1).strip():
+                return html.unescape(m.group(1).strip())
+        return ""
+
+    meta["og_title"] = _find_meta("og:title")[:180]
+    meta["og_description"] = (_find_meta("og:description") or _find_meta("description", attr="name"))[:240]
+    raw_img = _find_meta("og:image")
+    if raw_img.startswith("https://") and len(raw_img) <= 600:
+        meta["og_image"] = raw_img
+    meta["og_url"] = _find_meta("og:url")[:500]
+    meta["author"] = (_find_meta("author", attr="name") or _find_meta("og:site_name"))[:100]
+
+    m_title = re.search(r"<title[^>]*>([^<]+)</title>", html_text, flags=re.IGNORECASE)
+    if m_title and m_title.group(1).strip():
+        meta["page_title"] = html.unescape(m_title.group(1).strip())[:180]
+    return meta
 
 
-def _ld_probe_live(url: str, platform: str, link_kind: str) -> dict:
+def _ld_extract_og_preview(html_text: str) -> dict:
+    meta = _ld_extract_og_metadata(html_text)
+    return {
+        "title": meta["og_title"] or meta["page_title"],
+        "author": meta["author"],
+        "thumbnail": meta["og_image"],
+    }
+
+
+def _ld_strip_html_visible_text(html_text: str) -> str:
+    if not html_text:
+        return ""
+    m_body = re.search(r"<body[^>]*>(.*)", html_text, flags=re.IGNORECASE | re.DOTALL)
+    body = m_body.group(1) if m_body else html_text
+    body = re.sub(r"<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>|<noscript\b[^>]*>.*?</noscript>", " ", body, flags=re.IGNORECASE | re.DOTALL)
+    txt = re.sub(r"<[^>]+>", " ", body)
+    return re.sub(r"\s+", " ", html.unescape(txt)).strip()
+
+
+def _ld_is_default_fb_image(img_url: str) -> bool:
+    if not img_url:
+        return True
+    low = img_url.lower()
+    return (
+        "fb_icon_325x325.png" in low
+        or "facebook_2x.png" in low
+        or "/rsrc.php/" in low
+        or "static.xx.fbcdn.net/rsrc" in low
+    )
+
+
+def _ld_probe_facebook(url: str, link_kind: str, deadline: float) -> dict:
     """
-    Probe oEmbed (TikTok / YouTube) or safe OpenGraph with bounded TTL cache (120s, max 512 entries).
-    Never raises exceptions; degrades gracefully on timeout.
+    Fail-Safe Dual-Probe verification for Facebook:
+    - Step 1: Resolve share / fb.watch shortlinks safely (max 5 redirects, SSRF-checked every hop).
+    - Step 2 (Posts/Photos/Videos/Reels):
+      * Probe A: Official Facebook Public Plugin (plugins/post.php or plugins/video.php).
+        Conclusive PRIVATE_OR_LOCKED on refusal markers or login/404; conclusive PUBLIC ONLY on genuine embedded post DOM.
+      * Probe B: OpenGraph Crawler (facebookexternalhit/1.1) ONLY if Probe A was inconclusive.
+        Conclusive PUBLIC ONLY on non-generic og:title paired with real description or non-default og:image.
+    - Step 3 (Profile): Probe B (facebookexternalhit/1.1) directly.
+    - NEVER returns PUBLIC from bare HTTP 200 or generic Facebook shells.
     """
-    now_mono = time.monotonic()
-    with _LINK_DOCTOR_CACHE_LOCK:
-        cached = _LINK_DOCTOR_CACHE.get(url)
-        if cached and (now_mono - cached["ts"]) < _LINK_DOCTOR_CACHE_TTL_SEC:
-            return dict(cached["data"])
-
     result = {
-        "probe_status": "PUBLIC",
+        "probe_status": "UNVERIFIED",
         "preview": {"title": "", "author": "", "thumbnail": ""},
-        "probe_warning": "",
+        "probe_warning": (
+            "Chưa thể xác minh quyền riêng tư tự động do tường lửa Facebook — "
+            "vui lòng tự kiểm tra biểu tượng Quả địa cầu (Công khai / Mọi người) trên bài viết trước khi đặt đơn!"
+        ),
+        "resolved_url": url,
         "resolved_kind": link_kind,
+        "probe_source": "fb_unverified",
         "degraded": False,
         "ssrf_blocked": False,
     }
 
-    # 1. TikTok oEmbed (works on video/photo/shortlinks & profiles)
-    if platform == "tiktok":
-        oembed_url = f"https://www.tiktok.com/oembed?url={urllib.parse.quote(url, safe='')}"
-        res = _ld_safe_fetch(oembed_url, max_hops=2, max_bytes=32768)
-        if res.get("ssrf_blocked"):
-            return {"ssrf_blocked": True, "error": res.get("error") or "URL không hợp lệ."}
-        if res.get("timeout"):
-            result["degraded"] = True
-        elif res.get("ok"):
-            sc = int(res.get("status_code") or 0)
-            if sc == 200:
+    target_url = url
+    resolved_kind = link_kind
+
+    # Step 1: Redirect resolution for share links / fb.watch
+    if _ld_is_shortlink(target_url, "facebook"):
+        r_res = _ld_safe_fetch(
+            target_url,
+            max_hops=5,
+            max_bytes=16384,
+            headers=_LD_FB_CRAWLER_HEADERS,
+            deadline=deadline,
+            read_body=False,
+        )
+        if r_res.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": r_res.get("error") or "URL chuyển hướng Facebook không hợp lệ."}
+        if r_res.get("login_redirect"):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "fb_redirect"
+            result["probe_warning"] = (
+                "Link chia sẻ Facebook này đang yêu cầu đăng nhập hoặc để chế độ Riêng tư / Bạn bè. "
+                "Vui lòng chuyển bài viết sang Công khai (Quả địa cầu) trước khi đặt đơn!"
+            )
+            return result
+        if r_res.get("ok"):
+            sc_r = int(r_res.get("status_code") or 0)
+            if sc_r in (404, 410):
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_source"] = "fb_redirect"
+                result["probe_warning"] = "Bài viết hoặc link chia sẻ Facebook này không tồn tại hoặc đã bị xóa."
+                return result
+            final_u = str(r_res.get("final_url") or target_url)
+            if final_u != target_url:
+                target_url = final_u
                 try:
-                    j = json.loads(res.get("body") or "{}")
-                    if isinstance(j, dict):
-                        thumb = str(j.get("thumbnail_url") or "").strip()
-                        if not thumb.startswith("https://"):
-                            thumb = ""
-                        result["preview"] = {
-                            "title": str(j.get("title") or "").strip()[:180],
-                            "author": str(j.get("author_name") or "").strip()[:100],
-                            "thumbnail": thumb[:600],
-                        }
-                        if str(j.get("type") or "").lower() == "video":
-                            result["resolved_kind"] = "video"
+                    parsed_f = urllib.parse.urlparse(target_url)
+                    rk = _ld_classify_link_kind("facebook", parsed_f)
+                    if rk != "unknown":
+                        resolved_kind = rk
                 except Exception:
                     pass
-            elif sc in (400, 401, 403, 404, 410):
-                result["probe_status"] = "PRIVATE_OR_LOCKED"
-                result["probe_warning"] = (
-                    "Video/Tài khoản TikTok này không tồn tại, đã bị xóa hoặc đang để chế độ Riêng tư. "
-                    "Hãy mở Công khai (Public) trước khi lên đơn!"
-                )
 
-    # 2. YouTube oEmbed (for videos/shorts/youtu.be)
-    elif platform == "youtube" and link_kind == "video":
+    clean_url = _ld_clean_social_url(target_url, "facebook")
+    result["resolved_url"] = clean_url
+    result["resolved_kind"] = resolved_kind
+
+    # Step 2: Dual-probe for posts / photos / videos / reels
+    if resolved_kind != "profile":
+        plugin_ep = "video.php" if resolved_kind == "video" else "post.php"
+        plugin_url = f"https://www.facebook.com/plugins/{plugin_ep}?href={urllib.parse.quote(clean_url, safe='')}&width=500"
+        res_a = _ld_safe_fetch(
+            plugin_url,
+            max_hops=2,
+            max_bytes=98304,
+            headers=_LD_FB_PLUGIN_HEADERS,
+            deadline=deadline,
+        )
+        if res_a.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": res_a.get("error") or "URL không hợp lệ."}
+
+        if res_a.get("login_redirect") or (res_a.get("ok") and int(res_a.get("status_code") or 0) in (404, 410)):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "fb_plugin"
+            result["probe_warning"] = (
+                "Bài viết/Video Facebook này hiện KHÔNG ở chế độ Công khai (Chỉ mình tôi, Bạn bè hoặc đã bị xóa). "
+                "Vui lòng chuyển sang biểu tượng Quả địa cầu (Công khai) rồi kiểm tra lại!"
+            )
+            return result
+
+        if res_a.get("ok") and int(res_a.get("status_code") or 0) == 200:
+            body_a = res_a.get("body") or ""
+            body_a_low = body_a.lower()
+            visible_a = _ld_strip_html_visible_text(body_a)
+            visible_a_low = visible_a.lower()
+
+            has_refusal = any(mk in body_a_low or mk in visible_a_low for mk in _LD_FB_REFUSAL_MARKERS)
+            if has_refusal:
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_source"] = "fb_plugin"
+                result["probe_warning"] = (
+                    "Bài viết/Video Facebook này hiện không khả dụng ở chế độ Công khai "
+                    "(có thể đang để Chỉ mình tôi, Bạn bè hoặc đã bị gỡ). "
+                    "Hãy đổi quyền riêng tư sang Quả địa cầu (Công khai) rồi bấm kiểm tra lại!"
+                )
+                return result
+
+            has_embed_dom = any(mk.lower() in body_a_low for mk in _LD_FB_AUTH_EMBED_MARKERS)
+            # Exclude bare generic "Facebook" text shell
+            non_generic_visible = re.sub(r"\bfacebook\b", "", visible_a, flags=re.IGNORECASE).strip()
+            if has_embed_dom and len(non_generic_visible) >= 12:
+                og_a = _ld_extract_og_metadata(body_a)
+                preview_title = og_a["og_title"] if og_a["og_title"].lower() not in _LD_FB_GENERIC_TITLES else non_generic_visible[:140]
+                result["probe_status"] = "PUBLIC"
+                result["probe_source"] = "fb_plugin"
+                result["probe_warning"] = ""
+                result["preview"] = {
+                    "title": preview_title[:180],
+                    "author": og_a["author"] or "Facebook",
+                    "thumbnail": og_a["og_image"] if not _ld_is_default_fb_image(og_a["og_image"]) else "",
+                }
+                return result
+        elif res_a.get("timeout"):
+            result["degraded"] = True
+
+    # Step 3 (or Probe B fallback when Probe A was inconclusive/empty shell): OpenGraph Crawler
+    if deadline - time.monotonic() <= 0.35:
+        result["probe_status"] = "UNVERIFIED"
+        result["degraded"] = True
+        return result
+
+    res_b = _ld_safe_fetch(
+        clean_url,
+        max_hops=4,
+        max_bytes=65536,
+        headers=_LD_FB_CRAWLER_HEADERS,
+        deadline=deadline,
+    )
+    if res_b.get("ssrf_blocked"):
+        return {"ssrf_blocked": True, "error": res_b.get("error") or "URL chuyển hướng Facebook không hợp lệ."}
+    if res_b.get("timeout"):
+        result["probe_status"] = "UNVERIFIED"
+        result["probe_source"] = "fb_og_timeout"
+        result["degraded"] = True
+        return result
+
+    sc_b = int(res_b.get("status_code") or 0)
+    if res_b.get("login_redirect") or sc_b in (404, 410):
+        result["probe_status"] = "PRIVATE_OR_LOCKED"
+        result["probe_source"] = "fb_og"
+        result["probe_warning"] = (
+            "Nội dung Facebook này đang yêu cầu đăng nhập, để chế độ Riêng tư/Bạn bè hoặc không tồn tại. "
+            "Vui lòng chuyển sang Công khai (Quả địa cầu) trước khi đặt đơn!"
+        )
+        return result
+
+    if sc_b in (403, 429) or sc_b >= 500 or not res_b.get("ok"):
+        result["probe_status"] = "UNVERIFIED"
+        result["probe_source"] = "fb_og_blocked"
+        result["degraded"] = True
+        return result
+
+    if sc_b == 200:
+        body_b = res_b.get("body") or ""
+        body_b_low = body_b.lower()
+        meta_b = _ld_extract_og_metadata(body_b)
+        title_cand = (meta_b["og_title"] or meta_b["page_title"]).strip()
+        title_low = title_cand.lower()
+        desc_cand = (meta_b["og_description"] or "").strip()
+        desc_low = desc_cand.lower()
+        img_cand = meta_b["og_image"] or ""
+
+        # Explicit temporary block / checkpoint -> UNVERIFIED (firewall, not necessarily private)
+        if any(tok in body_b_low or tok in title_low for tok in ("bạn tạm thời bị chặn", "temporarily blocked", "checkpoint")):
+            result["probe_status"] = "UNVERIFIED"
+            result["probe_source"] = "fb_og_checkpoint"
+            result["degraded"] = True
+            return result
+
+        # Explicit unavailable / privacy / login wall markers in OG/title/body
+        if any(
+            mk in title_low or mk in desc_low or mk in body_b_low[:20000]
+            for mk in (
+                "nội dung này hiện không khả dụng",
+                "content isn't available",
+                "this content isn't available",
+                "không còn nữa",
+                "cài đặt quyền riêng tư",
+                "đã khóa bảo vệ trang cá nhân",
+                "locked their profile",
+                "đăng nhập facebook",
+                "log into facebook",
+                "log in or sign up to view",
+            )
+        ):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "fb_og"
+            result["probe_warning"] = (
+                "Bài viết hoặc trang cá nhân Facebook này đang ở chế độ Riêng tư / Bạn bè hoặc không khả dụng. "
+                "Vui lòng bật Công khai (Quả địa cầu) rồi thử kiểm tra lại!"
+            )
+            return result
+
+        is_generic_title = (not title_cand) or (title_low in _LD_FB_GENERIC_TITLES)
+        has_real_image = bool(img_cand) and not _ld_is_default_fb_image(img_cand)
+        has_real_desc = len(desc_cand) >= 5 and desc_low not in _LD_FB_GENERIC_TITLES
+
+        # Authentic PUBLIC requires non-generic title paired with real description or non-default image
+        if not is_generic_title and (has_real_desc or has_real_image):
+            result["probe_status"] = "PUBLIC"
+            result["probe_source"] = "fb_og"
+            result["probe_warning"] = ""
+            result["preview"] = {
+                "title": title_cand[:180],
+                "author": (title_cand.split(" - ")[0].strip()[:100] if " - " in title_cand else title_cand[:100]),
+                "thumbnail": img_cand if has_real_image else "",
+            }
+            return result
+
+    # Opaque shell / missing OG metadata -> strictly UNVERIFIED (never fake PUBLIC!)
+    result["probe_status"] = "UNVERIFIED"
+    result["probe_source"] = "fb_og_opaque"
+    return result
+
+
+def _ld_probe_tiktok(url: str, link_kind: str, deadline: float) -> dict:
+    """Fail-Safe probe for TikTok videos/photos (oEmbed) and profiles (privateAccount JSON inspection)."""
+    result = {
+        "probe_status": "UNVERIFIED",
+        "preview": {"title": "", "author": "", "thumbnail": ""},
+        "probe_warning": (
+            "Chưa thể xác minh link TikTok lúc này do giới hạn kết nối — "
+            "vui lòng tự kiểm tra video/tài khoản đã bật Công khai (Mọi người) trước khi đặt!"
+        ),
+        "resolved_url": url,
+        "resolved_kind": link_kind,
+        "probe_source": "tiktok_unverified",
+        "degraded": False,
+        "ssrf_blocked": False,
+    }
+
+    target_url = url
+    resolved_kind = link_kind
+
+    # Follow shortlinks (vm.tiktok.com / vt.tiktok.com / /t/) safely
+    if _ld_is_shortlink(target_url, "tiktok"):
+        r_res = _ld_safe_fetch(
+            target_url,
+            max_hops=5,
+            max_bytes=8192,
+            headers=_LD_BROWSER_HEADERS,
+            deadline=deadline,
+            read_body=False,
+        )
+        if r_res.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": r_res.get("error") or "URL chuyển hướng TikTok không hợp lệ."}
+        if r_res.get("ok"):
+            if int(r_res.get("status_code") or 0) in (404, 410):
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_source"] = "tiktok_redirect"
+                result["probe_warning"] = "Video TikTok này không tồn tại hoặc đã bị xóa."
+                return result
+            final_u = str(r_res.get("final_url") or target_url)
+            if final_u != target_url:
+                target_url = final_u
+                try:
+                    rk = _ld_classify_link_kind("tiktok", urllib.parse.urlparse(target_url))
+                    if rk != "unknown":
+                        resolved_kind = rk
+                except Exception:
+                    pass
+
+    clean_url = _ld_clean_social_url(target_url, "tiktok")
+    result["resolved_url"] = clean_url
+    result["resolved_kind"] = resolved_kind
+
+    # Profile probe (@username)
+    if resolved_kind == "profile":
+        res_p = _ld_safe_fetch(
+            clean_url,
+            max_hops=3,
+            max_bytes=163840,
+            headers=_LD_BROWSER_HEADERS,
+            deadline=deadline,
+        )
+        if res_p.get("ssrf_blocked"):
+            return {"ssrf_blocked": True, "error": res_p.get("error") or "URL TikTok không hợp lệ."}
+        if res_p.get("timeout"):
+            result["probe_status"] = "UNVERIFIED"
+            result["probe_source"] = "tiktok_profile_timeout"
+            result["degraded"] = True
+            return result
+        sc_p = int(res_p.get("status_code") or 0)
+        if sc_p in (404, 410):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "tiktok_profile"
+            result["probe_warning"] = "Tài khoản TikTok này không tồn tại hoặc đã bị khóa/xóa."
+            return result
+        if sc_p in (403, 429) or sc_p >= 500 or not res_p.get("ok"):
+            result["probe_status"] = "UNVERIFIED"
+            result["probe_source"] = "tiktok_profile_blocked"
+            result["degraded"] = True
+            return result
+        if sc_p == 200:
+            body_p = res_p.get("body") or ""
+            if re.search(r'"privateAccount"\s*:\s*true\b', body_p, flags=re.IGNORECASE) or re.search(
+                r'"statusCode"\s*:\s*(?:10221|10202|10222)\b', body_p
+            ):
+                result["probe_status"] = "PRIVATE_OR_LOCKED"
+                result["probe_source"] = "tiktok_profile"
+                result["probe_warning"] = (
+                    "Tài khoản TikTok này đang để chế độ Riêng tư (Private) hoặc không tồn tại. "
+                    "Vui lòng tắt Tài khoản riêng tư trong Cài đặt TikTok trước khi đặt đơn!"
+                )
+                return result
+            if re.search(r'"privateAccount"\s*:\s*false\b', body_p, flags=re.IGNORECASE):
+                m_nick = re.search(r'"nickname"\s*:\s*"([^"]{1,100})"', body_p)
+                m_uid = re.search(r'"uniqueId"\s*:\s*"([^"]{1,80})"', body_p)
+                meta_p = _ld_extract_og_metadata(body_p)
+                author_name = (m_nick.group(1) if m_nick else "") or (m_uid.group(1) if m_uid else "") or meta_p["og_title"]
+                result["probe_status"] = "PUBLIC"
+                result["probe_source"] = "tiktok_profile"
+                result["probe_warning"] = ""
+                result["preview"] = {
+                    "title": (meta_p["og_title"] or f"@{m_uid.group(1)}" if m_uid else author_name)[:180],
+                    "author": author_name[:100],
+                    "thumbnail": meta_p["og_image"],
+                }
+                return result
+        result["probe_status"] = "UNVERIFIED"
+        result["probe_source"] = "tiktok_profile_waf"
+        return result
+
+    # Video / Photo oEmbed probe
+    oembed_url = f"https://www.tiktok.com/oembed?url={urllib.parse.quote(clean_url, safe='')}"
+    res = _ld_safe_fetch(
+        oembed_url,
+        max_hops=2,
+        max_bytes=32768,
+        headers=_LD_BROWSER_HEADERS,
+        deadline=deadline,
+    )
+    if res.get("ssrf_blocked"):
+        return {"ssrf_blocked": True, "error": res.get("error") or "URL không hợp lệ."}
+    if res.get("timeout"):
+        result["probe_status"] = "UNVERIFIED"
+        result["probe_source"] = "tiktok_oembed_timeout"
+        result["degraded"] = True
+        return result
+
+    sc = int(res.get("status_code") or 0)
+    if sc == 200:
+        try:
+            j = json.loads(res.get("body") or "{}")
+            if isinstance(j, dict):
+                author_name = str(j.get("author_name") or "").strip()
+                title_val = str(j.get("title") or "").strip()
+                thumb = str(j.get("thumbnail_url") or "").strip()
+                if not thumb.startswith("https://"):
+                    thumb = ""
+                if author_name and (title_val or thumb or j.get("html")):
+                    result["probe_status"] = "PUBLIC"
+                    result["probe_source"] = "tiktok_oembed"
+                    result["probe_warning"] = ""
+                    result["preview"] = {
+                        "title": title_val[:180],
+                        "author": author_name[:100],
+                        "thumbnail": thumb[:600],
+                    }
+                    if str(j.get("type") or "").lower() == "video":
+                        result["resolved_kind"] = "video"
+                    return result
+                if j.get("message") or j.get("status_msg") or j.get("code") in (400, 404):
+                    result["probe_status"] = "PRIVATE_OR_LOCKED"
+                    result["probe_source"] = "tiktok_oembed"
+                    result["probe_warning"] = (
+                        "Video TikTok đang ở chế độ Riêng tư / Chỉ bạn bè hoặc đã bị xóa. "
+                        "Hãy mở Công khai (Mọi người) trước khi đặt đơn!"
+                    )
+                    return result
+        except Exception:
+            pass
+        result["probe_status"] = "UNVERIFIED"
+        result["probe_source"] = "tiktok_oembed_opaque"
+        return result
+
+    if sc in (400, 404, 410):
+        result["probe_status"] = "PRIVATE_OR_LOCKED"
+        result["probe_source"] = "tiktok_oembed"
+        result["probe_warning"] = (
+            "Video TikTok đang ở chế độ Riêng tư / Chỉ bạn bè hoặc đã bị xóa. "
+            "Hãy mở Công khai (Mọi người) trước khi đặt đơn!"
+        )
+        return result
+
+    result["probe_status"] = "UNVERIFIED"
+    result["probe_source"] = "tiktok_oembed_blocked"
+    result["degraded"] = True
+    return result
+
+
+def _ld_probe_youtube(url: str, link_kind: str, deadline: float) -> dict:
+    """Fail-Safe probe for YouTube videos/shorts (oEmbed) and channels (OpenGraph)."""
+    result = {
+        "probe_status": "UNVERIFIED",
+        "preview": {"title": "", "author": "", "thumbnail": ""},
+        "probe_warning": (
+            "Chưa thể xác minh link YouTube tự động lúc này — "
+            "vui lòng kiểm tra video/kênh đang để Công khai (Public) trước khi đặt!"
+        ),
+        "resolved_url": url,
+        "resolved_kind": link_kind,
+        "probe_source": "youtube_unverified",
+        "degraded": False,
+        "ssrf_blocked": False,
+    }
+
+    if link_kind == "video":
         oembed_url = f"https://www.youtube.com/oembed?url={urllib.parse.quote(url, safe='')}&format=json"
-        res = _ld_safe_fetch(oembed_url, max_hops=2, max_bytes=32768)
+        res = _ld_safe_fetch(oembed_url, max_hops=2, max_bytes=32768, headers=_LD_BROWSER_HEADERS, deadline=deadline)
         if res.get("ssrf_blocked"):
             return {"ssrf_blocked": True, "error": res.get("error") or "URL không hợp lệ."}
         if res.get("timeout"):
+            result["probe_status"] = "UNVERIFIED"
+            result["probe_source"] = "youtube_oembed_timeout"
             result["degraded"] = True
-        elif res.get("ok"):
-            sc = int(res.get("status_code") or 0)
-            if sc == 200:
-                try:
-                    j = json.loads(res.get("body") or "{}")
-                    if isinstance(j, dict):
-                        thumb = str(j.get("thumbnail_url") or "").strip()
-                        if not thumb.startswith("https://"):
-                            thumb = ""
-                        result["preview"] = {
-                            "title": str(j.get("title") or "").strip()[:180],
-                            "author": str(j.get("author_name") or "").strip()[:100],
-                            "thumbnail": thumb[:600],
-                        }
-                except Exception:
-                    pass
-            elif sc in (401, 403, 404, 410):
-                result["probe_status"] = "PRIVATE_OR_LOCKED"
-                result["probe_warning"] = (
-                    "Video YouTube này đang ở chế độ Riêng tư (Private) hoặc không tồn tại. "
-                    "Hãy chuyển sang Công khai (Public) trước khi thanh toán!"
-                )
+            return result
+        sc = int(res.get("status_code") or 0)
+        if sc == 200:
+            try:
+                j = json.loads(res.get("body") or "{}")
+                if isinstance(j, dict) and (j.get("title") or j.get("author_name")):
+                    thumb = str(j.get("thumbnail_url") or "").strip()
+                    if not thumb.startswith("https://"):
+                        thumb = ""
+                    result["probe_status"] = "PUBLIC"
+                    result["probe_source"] = "youtube_oembed"
+                    result["probe_warning"] = ""
+                    result["preview"] = {
+                        "title": str(j.get("title") or "").strip()[:180],
+                        "author": str(j.get("author_name") or "").strip()[:100],
+                        "thumbnail": thumb[:600],
+                    }
+                    return result
+            except Exception:
+                pass
+            result["probe_status"] = "UNVERIFIED"
+            return result
+        if sc in (401, 403):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "youtube_oembed"
+            result["probe_warning"] = (
+                "Video YouTube đang ở chế độ Riêng tư (Private) hoặc hạn chế nhúng. "
+                "Vui lòng chuyển sang Công khai (Public) trước khi thanh toán!"
+            )
+            return result
+        if sc in (404, 410):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "youtube_oembed"
+            result["probe_warning"] = "Video YouTube không tồn tại hoặc đã bị xóa (Lỗi 404)."
+            return result
+        result["probe_status"] = "UNVERIFIED"
+        result["degraded"] = True
+        return result
 
-    # 3. Safe OpenGraph / redirect probe for other social platforms & YouTube profiles
-    else:
-        res = _ld_safe_fetch(url, max_hops=3, max_bytes=65536)
-        if res.get("ssrf_blocked"):
-            return {"ssrf_blocked": True, "error": res.get("error") or "URL chuyển hướng không hợp lệ."}
-        if res.get("timeout"):
-            result["degraded"] = True
-        elif res.get("ok"):
-            sc = int(res.get("status_code") or 0)
-            final_url = str(res.get("final_url") or url)
-            if res.get("login_redirect"):
-                result["probe_status"] = "PRIVATE_OR_LOCKED"
-                result["probe_warning"] = (
-                    "Nội dung này đang yêu cầu đăng nhập hoặc để chế độ Riêng tư (Private). "
-                    "Vui lòng mở Công khai (Public) trước khi đặt đơn!"
-                )
-            elif sc in (404, 410):
-                result["probe_status"] = "PRIVATE_OR_LOCKED"
-                result["probe_warning"] = (
-                    "Link không tồn tại hoặc đã bị gỡ bỏ (Lỗi 404/410). Vui lòng kiểm tra lại link!"
-                )
-            elif sc == 200:
-                if final_url != url:
-                    try:
-                        parsed_final = urllib.parse.urlparse(final_url)
-                        resolved_k = _ld_classify_link_kind(platform, parsed_final)
-                        if resolved_k != "unknown":
-                            result["resolved_kind"] = resolved_k
-                    except Exception:
-                        pass
-                body = res.get("body") or ""
-                if "text/html" in str(res.get("content_type") or "") or "<meta" in body[:4000].lower():
-                    result["preview"] = _ld_extract_og_preview(body)
+    # Channel / Profile
+    res = _ld_safe_fetch(url, max_hops=3, max_bytes=65536, headers=_LD_BROWSER_HEADERS, deadline=deadline)
+    if res.get("ssrf_blocked"):
+        return {"ssrf_blocked": True, "error": res.get("error") or "URL không hợp lệ."}
+    if res.get("timeout"):
+        result["probe_status"] = "UNVERIFIED"
+        result["degraded"] = True
+        return result
+    sc = int(res.get("status_code") or 0)
+    if sc in (404, 410):
+        result["probe_status"] = "PRIVATE_OR_LOCKED"
+        result["probe_source"] = "youtube_og"
+        result["probe_warning"] = "Kênh YouTube không tồn tại hoặc đã bị gỡ bỏ (Lỗi 404)."
+        return result
+    if sc == 200:
+        meta = _ld_extract_og_metadata(res.get("body") or "")
+        t_val = (meta["og_title"] or "").strip()
+        if t_val and t_val.lower() not in _LD_GENERIC_PLATFORM_TITLES and (meta["og_description"] or meta["og_image"]):
+            result["probe_status"] = "PUBLIC"
+            result["probe_source"] = "youtube_og"
+            result["probe_warning"] = ""
+            result["preview"] = {"title": t_val[:180], "author": t_val[:100], "thumbnail": meta["og_image"]}
+            return result
+    result["probe_status"] = "UNVERIFIED"
+    result["degraded"] = sc in (403, 429) or sc >= 500
+    return result
 
-    if not result.get("degraded"):
+
+def _ld_probe_generic_social(url: str, platform: str, link_kind: str, deadline: float) -> dict:
+    """Fail-Safe OpenGraph probe for Instagram, Threads, X/Twitter, Telegram, Shopee."""
+    plat_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(platform, platform.title())
+    result = {
+        "probe_status": "UNVERIFIED",
+        "preview": {"title": "", "author": "", "thumbnail": ""},
+        "probe_warning": (
+            f"Chưa thể quét tự động do tường lửa {plat_lbl} — "
+            "vui lòng tự kiểm tra bài viết/tài khoản đang bật Công khai trước khi đặt đơn!"
+        ),
+        "resolved_url": url,
+        "resolved_kind": link_kind,
+        "probe_source": "og_unverified",
+        "degraded": False,
+        "ssrf_blocked": False,
+    }
+
+    res = _ld_safe_fetch(url, max_hops=3, max_bytes=65536, headers=_LD_BROWSER_HEADERS, deadline=deadline)
+    if res.get("ssrf_blocked"):
+        return {"ssrf_blocked": True, "error": res.get("error") or "URL chuyển hướng không hợp lệ."}
+    if res.get("timeout"):
+        result["probe_status"] = "UNVERIFIED"
+        result["probe_source"] = "og_timeout"
+        result["degraded"] = True
+        return result
+
+    sc = int(res.get("status_code") or 0)
+    if res.get("login_redirect") or sc in (404, 410):
+        result["probe_status"] = "PRIVATE_OR_LOCKED"
+        result["probe_source"] = "og_probe"
+        result["probe_warning"] = (
+            f"Nội dung {plat_lbl} này đang yêu cầu đăng nhập, ở chế độ Riêng tư hoặc không tồn tại. "
+            "Vui lòng bật Công khai (Public) trước khi đặt đơn!"
+        )
+        return result
+
+    if sc in (403, 429) or sc >= 500 or not res.get("ok"):
+        result["probe_status"] = "UNVERIFIED"
+        result["probe_source"] = "og_blocked"
+        result["degraded"] = True
+        return result
+
+    if sc == 200:
+        body = res.get("body") or ""
+        body_low = body.lower()
+        if any(
+            mk in body_low[:30000]
+            for mk in (
+                "this account is private",
+                "tài khoản này ở chế độ riêng tư",
+                "page isn't available",
+                "sorry, this page isn't available",
+                "trang này hiện không khả dụng",
+                "these posts are protected",
+                "this account doesn't exist",
+                "post unavailable",
+            )
+        ):
+            result["probe_status"] = "PRIVATE_OR_LOCKED"
+            result["probe_source"] = "og_probe"
+            result["probe_warning"] = (
+                f"Bài viết/Tài khoản {plat_lbl} đang để Riêng tư (Private) hoặc không tồn tại. "
+                "Vui lòng mở Công khai trước khi thanh toán!"
+            )
+            return result
+
+        meta = _ld_extract_og_metadata(body)
+        t_val = (meta["og_title"] or "").strip()
+        t_low = t_val.lower()
+        is_generic = (not t_val) or (t_low in _LD_GENERIC_PLATFORM_TITLES) or any(
+            g in t_low for g in ("log in", "login", "sign up", "đăng nhập")
+        )
+        if not is_generic and (len(meta["og_description"]) >= 5 or bool(meta["og_image"])):
+            result["probe_status"] = "PUBLIC"
+            result["probe_source"] = "og_probe"
+            result["probe_warning"] = ""
+            result["preview"] = {
+                "title": t_val[:180],
+                "author": (meta["author"] or t_val)[:100],
+                "thumbnail": meta["og_image"],
+            }
+            return result
+
+    result["probe_status"] = "UNVERIFIED"
+    result["probe_source"] = "og_opaque"
+    return result
+
+
+def _ld_probe_live(url: str, platform: str, link_kind: str, force_refresh: bool = False) -> dict:
+    """
+    Fail-Safe Multi-Probe Verification Engine with bounded per-status TTL cache:
+    - PUBLIC: 120s | PRIVATE_OR_LOCKED: 15s | UNVERIFIED: 10s
+    - `force_refresh=True` bypasses cache completely and probes live.
+    - Hard wall-clock budget <= 4.2s. Never raises exceptions or fakes PUBLIC.
+    """
+    cache_key = f"{platform}:{_ld_clean_social_url(url, platform)}"
+    now_mono = time.monotonic()
+
+    if not force_refresh:
         with _LINK_DOCTOR_CACHE_LOCK:
+            cached = _LINK_DOCTOR_CACHE.get(cache_key)
+            if cached:
+                ttl = float(cached.get("ttl") or _LINK_DOCTOR_CACHE_TTL_SEC)
+                if (now_mono - cached["ts"]) < ttl:
+                    out = dict(cached["data"])
+                    out["cached"] = True
+                    return out
+
+    deadline = now_mono + _LINK_DOCTOR_WALL_BUDGET_SEC
+    if platform == "facebook":
+        result = _ld_probe_facebook(url, link_kind, deadline=deadline)
+    elif platform == "tiktok":
+        result = _ld_probe_tiktok(url, link_kind, deadline=deadline)
+    elif platform == "youtube":
+        result = _ld_probe_youtube(url, link_kind, deadline=deadline)
+    else:
+        result = _ld_probe_generic_social(url, platform, link_kind, deadline=deadline)
+
+    if result.get("ssrf_blocked"):
+        return result
+
+    result["cached"] = False
+    p_status = str(result.get("probe_status") or "UNVERIFIED").upper()
+    ttl_for_status = _LINK_DOCTOR_CACHE_TTL_BY_STATUS.get(p_status, 10.0)
+
+    with _LINK_DOCTOR_CACHE_LOCK:
+        now_store = time.monotonic()
+        if len(_LINK_DOCTOR_CACHE) >= _LINK_DOCTOR_CACHE_MAX_SIZE:
+            stale = [
+                k for k, v in _LINK_DOCTOR_CACHE.items()
+                if (now_store - v["ts"]) >= float(v.get("ttl") or _LINK_DOCTOR_CACHE_TTL_SEC)
+            ]
+            for k in stale:
+                _LINK_DOCTOR_CACHE.pop(k, None)
             if len(_LINK_DOCTOR_CACHE) >= _LINK_DOCTOR_CACHE_MAX_SIZE:
-                cutoff = now_mono - _LINK_DOCTOR_CACHE_TTL_SEC
-                stale = [k for k, v in _LINK_DOCTOR_CACHE.items() if v["ts"] < cutoff]
-                for k in stale:
-                    _LINK_DOCTOR_CACHE.pop(k, None)
-                if len(_LINK_DOCTOR_CACHE) >= _LINK_DOCTOR_CACHE_MAX_SIZE:
-                    oldest_key = min(_LINK_DOCTOR_CACHE, key=lambda k: _LINK_DOCTOR_CACHE[k]["ts"])
-                    _LINK_DOCTOR_CACHE.pop(oldest_key, None)
-            _LINK_DOCTOR_CACHE[url] = {"ts": now_mono, "data": dict(result)}
+                oldest_key = min(_LINK_DOCTOR_CACHE, key=lambda k: _LINK_DOCTOR_CACHE[k]["ts"])
+                _LINK_DOCTOR_CACHE.pop(oldest_key, None)
+        _LINK_DOCTOR_CACHE[cache_key] = {"ts": now_store, "ttl": ttl_for_status, "data": dict(result)}
 
     return result
 
@@ -2812,10 +3541,12 @@ def _ld_probe_live(url: str, platform: str, link_kind: str) -> dict:
 @orders_bp.route("/api/smm/link-doctor", methods=["POST"])
 def smm_link_doctor():
     """
-    Pre-Flight Link Doctor: chẩn đoán link MXH trước khi thanh toán.
-    - SSRF-hardened: allowlist social roots ONLY + DNS pre-resolution blocking private/loopback/metadata IPs on every hop.
-    - Detect platform mismatch, post/video vs profile mismatch, and Private/404 content via oEmbed/OpenGraph.
-    - Degrades gracefully on upstream timeouts (never returns HTTP 500).
+    Pre-Flight Link Doctor (Fail-Safe Multi-Probe Engine):
+    - SSRF-hardened: strict social domain allowlist + DNS public-IP check on initial hop & EVERY redirect hop.
+    - Instant MISMATCH / INVALID detection (0 network calls).
+    - NEVER fakes PUBLIC from bare HTTP 200: returns PUBLIC only on concrete public content evidence,
+      PRIVATE_OR_LOCKED on privacy/unavailable/login-wall signals, UNVERIFIED on WAF/timeout/opaque shell.
+    - Supports `force_refresh: true` to bypass cache & re-verify live within <= 4.5s budget.
     """
     data = safe_json_dict(request)
     raw_url = safe_str(data.get("url") or data.get("link"), max_len=1000)
@@ -2823,6 +3554,7 @@ def smm_link_doctor():
     service_type_hint = safe_str(data.get("service_type_hint"), max_len=160)
     service_name = safe_str(data.get("service_name"), max_len=240)
     service_id = safe_str(data.get("service_id"), max_len=64)
+    force_refresh = bool(data.get("force_refresh"))
 
     empty_preview = {"title": "", "author": "", "thumbnail": ""}
     if not raw_url:
@@ -2858,11 +3590,13 @@ def smm_link_doctor():
     link_kind = _ld_classify_link_kind(detected_platform, v["parsed"])
     expected_kind, catalog_plat = _ld_infer_expected_kind(service_type_hint, service_name, service_id)
     effective_selected_platform = selected_platform or catalog_plat
+    is_shortlink = _ld_is_shortlink(norm_url, detected_platform)
 
     warnings = []
     suggested_platform = None
     has_mismatch = False
 
+    # 1. Instant Platform Mismatch (0 network calls)
     if effective_selected_platform and effective_selected_platform != detected_platform:
         has_mismatch = True
         suggested_platform = detected_platform
@@ -2872,10 +3606,56 @@ def smm_link_doctor():
             f"Bạn đang chọn mục {sel_lbl} nhưng vừa dán link {det_lbl}. Hãy chuyển sang mục {det_lbl} để chọn đúng gói!"
         )
 
-    probe_res = {"probe_status": "PUBLIC", "preview": dict(empty_preview), "probe_warning": "", "resolved_kind": link_kind, "degraded": False}
+    # 2. Instant Kind Mismatch for canonical non-shortlink URLs (0 network calls)
+    if not has_mismatch and not is_shortlink:
+        if expected_kind == "post_or_video" and link_kind == "profile":
+            has_mismatch = True
+            warnings.append(
+                "Gói dịch vụ bạn chọn cần link bài viết/video cụ thể, nhưng bạn đang dán link trang cá nhân (Profile). "
+                "Hãy mở bài viết/video rồi sao chép đúng link đó!"
+            )
+        elif expected_kind == "profile" and link_kind in ("post", "video"):
+            has_mismatch = True
+            warnings.append(
+                "Gói dịch vụ bạn chọn là tăng Follow/Đăng ký cho trang cá nhân hoặc kênh, nhưng bạn đang dán link bài viết/video lẻ. "
+                "Hãy dán link trang cá nhân (Profile)!"
+            )
+
+    if has_mismatch:
+        res = jsonify({
+            "ok": True,
+            "success": True,
+            "detected_platform": detected_platform,
+            "link_kind": link_kind,
+            "status": "MISMATCH",
+            "resolved_url": _ld_clean_social_url(norm_url, detected_platform),
+            "probe_source": "structural",
+            "preview": empty_preview,
+            "warnings": warnings,
+            "suggested_platform": suggested_platform,
+            "degraded": False,
+            "cached": False,
+        })
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res, 200
+
+    # 3. Real Multi-Probe Live Verification (Fail-Safe: defaults to UNVERIFIED, NEVER blind PUBLIC!)
+    probe_res = {
+        "probe_status": "UNVERIFIED",
+        "preview": dict(empty_preview),
+        "probe_warning": (
+            "Chưa thể quét tự động do lỗi kết nối mạng — "
+            "vui lòng tự kiểm tra biểu tượng Quả địa cầu (Công khai) trước khi đặt!"
+        ),
+        "resolved_url": _ld_clean_social_url(norm_url, detected_platform),
+        "resolved_kind": link_kind,
+        "probe_source": "dns_offline",
+        "degraded": True,
+        "cached": False,
+    }
     if not v.get("dns_offline"):
         try:
-            probe_res = _ld_probe_live(norm_url, detected_platform, link_kind)
+            probe_res = _ld_probe_live(norm_url, detected_platform, link_kind, force_refresh=force_refresh)
             if probe_res.get("ssrf_blocked"):
                 err_msg = probe_res.get("error") or "URL chuyển hướng không hợp lệ."
                 return jsonify({
@@ -2892,31 +3672,37 @@ def smm_link_doctor():
             if probe_res.get("resolved_kind") and probe_res["resolved_kind"] != "unknown":
                 link_kind = probe_res["resolved_kind"]
         except Exception:
+            probe_res["probe_status"] = "UNVERIFIED"
             probe_res["degraded"] = True
-    else:
-        probe_res["degraded"] = True
 
-    if expected_kind == "post_or_video" and link_kind == "profile":
-        has_mismatch = True
-        warnings.append(
-            "Gói dịch vụ bạn chọn cần link bài viết/video cụ thể, nhưng bạn đang dán link trang cá nhân (Profile). "
-            "Hãy mở bài viết/video rồi sao chép đúng link đó!"
-        )
-    elif expected_kind == "profile" and link_kind in ("post", "video"):
-        has_mismatch = True
-        warnings.append(
-            "Gói dịch vụ bạn chọn là tăng Follow/Đăng ký cho trang cá nhân hoặc kênh, nhưng bạn đang dán link bài viết/video lẻ. "
-            "Hãy dán link trang cá nhân (Profile)!"
-        )
+    # Re-check kind mismatch after shortlink resolution
+    if is_shortlink:
+        if expected_kind == "post_or_video" and link_kind == "profile":
+            has_mismatch = True
+            warnings.append(
+                "Gói dịch vụ bạn chọn cần link bài viết/video cụ thể, nhưng link rút gọn trỏ tới trang cá nhân (Profile). "
+                "Hãy mở bài viết/video rồi sao chép đúng link đó!"
+            )
+        elif expected_kind == "profile" and link_kind in ("post", "video"):
+            has_mismatch = True
+            warnings.append(
+                "Gói dịch vụ bạn chọn là tăng Follow/Đăng ký cho trang cá nhân hoặc kênh, nhưng link rút gọn trỏ tới bài viết/video lẻ. "
+                "Hãy dán link trang cá nhân (Profile)!"
+            )
 
+    p_status = str(probe_res.get("probe_status") or "UNVERIFIED").upper()
     if has_mismatch:
         final_status = "MISMATCH"
-    elif probe_res.get("probe_status") == "PRIVATE_OR_LOCKED":
+    elif p_status == "PUBLIC":
+        final_status = "PUBLIC"
+    elif p_status == "PRIVATE_OR_LOCKED":
         final_status = "PRIVATE_OR_LOCKED"
         if probe_res.get("probe_warning"):
             warnings.append(probe_res["probe_warning"])
     else:
-        final_status = "PUBLIC"
+        final_status = "UNVERIFIED"
+        if probe_res.get("probe_warning"):
+            warnings.append(probe_res["probe_warning"])
 
     res = jsonify({
         "ok": True,
@@ -2924,10 +3710,13 @@ def smm_link_doctor():
         "detected_platform": detected_platform,
         "link_kind": link_kind,
         "status": final_status,
+        "resolved_url": probe_res.get("resolved_url") or _ld_clean_social_url(norm_url, detected_platform),
+        "probe_source": probe_res.get("probe_source") or "",
         "preview": probe_res.get("preview") or empty_preview,
         "warnings": warnings,
         "suggested_platform": suggested_platform,
         "degraded": bool(probe_res.get("degraded")),
+        "cached": bool(probe_res.get("cached")),
     })
     res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return res, 200

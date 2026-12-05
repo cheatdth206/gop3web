@@ -2873,6 +2873,11 @@ def admin_customers_page():
     return _render_admin_subpage("admin/customers.html", "customers")
 
 
+@admin_bp.route("/admin/giftcodes", methods=["GET"])
+def admin_giftcodes_page():
+    return _render_admin_subpage("admin/giftcodes.html", "giftcodes")
+
+
 @admin_bp.route("/admin/vouchers", methods=["GET"])
 @admin_bp.route("/admin/refunds", methods=["GET"])
 def admin_vouchers_page():
@@ -3849,3 +3854,564 @@ def admin_bootstrap():
     })
     res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return res
+
+
+# ==============================================================================
+# ADMIN GIFTCODE MANAGEMENT APIS (/api/admin/giftcodes*)
+# ==============================================================================
+
+
+def _build_giftcode_service_catalog(cfg: dict) -> dict:
+    """Trả danh sách gói dịch vụ thực tế từ cấu hình cục bộ (0 gọi mạng ngoài) cho Multi-Service Builder."""
+    cfg = cfg if isinstance(cfg, dict) else {}
+    catalog = {
+        "hotlike": [
+            {"package_id": "fire", "package_name": "Hot Lửa Liên Quân", "default_quantity": 2000},
+            {"package_id": "moment", "package_name": "Hot Like Khoảnh Khắc", "default_quantity": 2000},
+        ],
+        "chungsuc": [],
+        "locket": [],
+        "mxh": [],
+        "premium": [],
+    }
+
+    cs_pkgs = cfg.get("chungsuc_packages") if isinstance(cfg.get("chungsuc_packages"), dict) else {}
+    for pk, pv in cs_pkgs.items():
+        if isinstance(pv, dict):
+            catalog["chungsuc"].append({
+                "package_id": str(pk),
+                "package_name": str(pv.get("name") or pk),
+                "default_quantity": int(pv.get("packs") or pv.get("quantity") or 1),
+            })
+    if not catalog["chungsuc"]:
+        catalog["chungsuc"] = [
+            {"package_id": "ruong_1", "package_name": "Rương 1 Chung Sức", "default_quantity": 1},
+            {"package_id": "ruong_2", "package_name": "Rương 2 Chung Sức", "default_quantity": 4},
+            {"package_id": "full_3_ruong", "package_name": "Full 3 Rương Chung Sức", "default_quantity": 9},
+        ]
+
+    locket_pkgs = cfg.get("locket_packages") or (cfg.get("payment") or {}).get("locket_packages") or (cfg.get("payment") or {}).get("packages") or {}
+    if isinstance(locket_pkgs, dict):
+        for pk, pv in locket_pkgs.items():
+            if isinstance(pv, dict):
+                catalog["locket"].append({
+                    "package_id": str(pk),
+                    "package_name": str(pv.get("name") or pk),
+                    "default_quantity": 1,
+                })
+    if not catalog["locket"]:
+        catalog["locket"] = [
+            {"package_id": "with_dns", "package_name": "Locket Gold (Giữ Gold Vĩnh Viễn)", "default_quantity": 1},
+            {"package_id": "no_dns", "package_name": "Locket Gold (1 Lần)", "default_quantity": 1},
+        ]
+
+    tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
+    mxh_seen = set()
+    for raw_list in (cfg.get("featured_packages"), cfg.get("services"), tt_cfg.get("services"), cfg.get("mxh_services")):
+        if isinstance(raw_list, dict):
+            raw_list = list(raw_list.values())
+        if not isinstance(raw_list, list):
+            continue
+        for item in raw_list:
+            if len(catalog["mxh"]) >= 180:
+                break
+            if not isinstance(item, dict) or item.get("active", True) is False:
+                continue
+            sid = str(item.get("service_id") or item.get("id") or item.get("service") or "").strip()
+            if not sid or sid in mxh_seen:
+                continue
+            mxh_seen.add(sid)
+            sname = str(item.get("name") or item.get("custom_name") or sid).strip()
+            catalog["mxh"].append({
+                "package_id": sid,
+                "package_name": f"[{sid}] {sname}"[:120],
+                "default_quantity": max(10, int(item.get("min") or item.get("min_qty") or item.get("default_qty") or 100)),
+            })
+
+    prem_svcs = cfg.get("premium_services") if isinstance(cfg.get("premium_services"), dict) else {}
+    try:
+        import app as app_module
+        load_prem = getattr(app_module, "_load_premium_services_from_db", None)
+        if callable(load_prem):
+            loaded_prem = load_prem(prem_svcs)
+            if isinstance(loaded_prem, dict) and loaded_prem:
+                prem_svcs = loaded_prem
+    except Exception:
+        pass
+    for pk, pv in prem_svcs.items():
+        if not isinstance(pv, dict) or pv.get("active", True) is False:
+            continue
+        plat_name = str(pv.get("name") or pv.get("title") or pk).strip()
+        sub_pkgs = pv.get("packages")
+        if isinstance(sub_pkgs, dict) and sub_pkgs:
+            for spk, spv in sub_pkgs.items():
+                if not isinstance(spv, dict) or spv.get("active", True) is False:
+                    continue
+                sp_name = str(spv.get("name") or spv.get("duration") or spk).strip()
+                catalog["premium"].append({
+                    "package_id": f"{pk}:{spk}"[:80],
+                    "package_name": f"{plat_name} — {sp_name}"[:120],
+                    "default_quantity": 1,
+                })
+        else:
+            catalog["premium"].append({
+                "package_id": str(pk),
+                "package_name": plat_name[:120],
+                "default_quantity": 1,
+            })
+    return catalog
+
+
+def _parse_optional_expires_at(raw_exp):
+    s = str(raw_exp or "").strip()
+    if not s:
+        return None
+    for fmt in ("%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            dt = datetime.strptime(s, fmt)
+            return dt.replace(tzinfo=models.VN_TZ)
+        except ValueError:
+            continue
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return dt.astimezone(models.VN_TZ) if dt.tzinfo else dt.replace(tzinfo=models.VN_TZ)
+    except Exception:
+        return None
+
+
+@admin_bp.route("/api/admin/giftcodes", methods=["GET"])
+@admin_required
+def admin_list_giftcodes():
+    models.init_db()
+    db = models.SessionLocal()
+    try:
+        rows = db.query(models.GiftCodeCampaign).order_by(models.GiftCodeCampaign.created_at.desc(), models.GiftCodeCampaign.id.desc()).all()
+        items = [r.to_admin_dict() for r in rows]
+        active_campaigns = sum(1 for it in items if it["status_code"] == "ACTIVE")
+        total_remaining = sum(it["remaining_uses"] for it in items if it["status_code"] == "ACTIVE")
+        total_redemptions = sum(it["used_count"] for it in items)
+        closed_campaigns = sum(1 for it in items if it["status_code"] in ("EXHAUSTED", "PAUSED", "EXPIRED"))
+        cfg = _load_admin_cfg()
+        catalog = _build_giftcode_service_catalog(cfg)
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "summary": {
+                "total_campaigns": len(items),
+                "active_campaigns": active_campaigns,
+                "total_remaining_uses": total_remaining,
+                "total_redemptions": total_redemptions,
+                "closed_campaigns": closed_campaigns,
+            },
+            "giftcodes": _json_safe(items),
+            "catalog": _json_safe(catalog),
+        }), 200
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/giftcodes", methods=["POST"])
+@admin_required
+def admin_create_giftcodes():
+    """Tạo 1 GiftCode sự kiện SLL hoặc sinh hàng loạt (1–200 mã) với nhiều dịch vụ tặng bên trong."""
+    models.init_db()
+    data = request.get_json(silent=True) or {}
+    mode = str(data.get("mode") or "single").strip().lower()
+    title = str(data.get("title") or "Quà Tặng Tri Ân Từ DTH Services").strip()[:160] or "Quà Tặng Tri Ân Từ DTH Services"
+    reward_mode = str(data.get("reward_mode") or "CHOOSE_ONE").strip().upper()
+    if reward_mode not in ("CHOOSE_ONE", "ALL_SERVICES"):
+        reward_mode = "CHOOSE_ONE"
+
+    rewards = models.normalize_giftcode_rewards(data.get("rewards"))
+    if not rewards:
+        return jsonify({"ok": False, "success": False, "error": "Vui lòng thêm ít nhất 1 dịch vụ quà tặng vào GiftCode."}), 400
+
+    try:
+        max_uses = _parse_strict_int(data.get("max_uses", 1))
+        if max_uses < 1 or max_uses > 100000:
+            raise ValueError("out of range")
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "success": False, "error": "Số lượt khách được dùng phải là số nguyên từ 1 đến 100.000."}), 400
+
+    one_per_ip = bool(data.get("one_per_ip", True))
+    one_per_target = bool(data.get("one_per_target", True))
+    auto_fulfill = bool(data.get("auto_fulfill", True))
+    is_active = bool(data.get("is_active", True))
+    allowed_targets = models.normalize_giftcode_allowed_targets(data.get("allowed_targets"))
+    expires_at = _parse_optional_expires_at(data.get("expires_at"))
+    note = str(data.get("note") or "").strip()[:500] or None
+
+    rewards_json = json.dumps(rewards, ensure_ascii=False)
+    allowed_json = json.dumps(allowed_targets, ensure_ascii=False)
+
+    db = models.SessionLocal()
+    try:
+        created_objs = []
+        if mode == "batch":
+            try:
+                batch_count = _parse_strict_int(data.get("batch_count", 10))
+                if batch_count < 1 or batch_count > 200:
+                    raise ValueError("out of range")
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "success": False, "error": "Số lượng mã tạo hàng loạt phải từ 1 đến 200."}), 400
+
+            raw_prefix = re.sub(r"[^A-Z0-9_-]", "", str(data.get("prefix") or "DTH-").strip().upper())[:20] or "DTH-"
+            existing_codes = {r[0] for r in db.query(models.GiftCodeCampaign.code).all()}
+            generated = []
+            attempts = 0
+            while len(generated) < batch_count and attempts < batch_count * 10:
+                attempts += 1
+                cand = f"{raw_prefix}{secrets.token_hex(3).upper()}"[:40]
+                if cand not in existing_codes and models.normalize_giftcode_code(cand):
+                    existing_codes.add(cand)
+                    generated.append(cand)
+            if not generated:
+                return jsonify({"ok": False, "success": False, "error": "Không thể sinh mã GiftCode mới."}), 400
+
+            for c in generated:
+                gc = models.GiftCodeCampaign(
+                    code=c,
+                    title=title,
+                    reward_mode=reward_mode,
+                    rewards_json=rewards_json,
+                    max_uses=max_uses,
+                    used_count=0,
+                    one_per_ip=one_per_ip,
+                    one_per_target=one_per_target,
+                    allowed_targets_json=allowed_json,
+                    auto_fulfill=auto_fulfill,
+                    is_active=is_active,
+                    expires_at=expires_at,
+                    note=note,
+                )
+                db.add(gc)
+                created_objs.append(gc)
+            db.commit()
+            for obj in created_objs:
+                db.refresh(obj)
+            created_dicts = [o.to_admin_dict() for o in created_objs]
+            return jsonify({
+                "ok": True,
+                "success": True,
+                "mode": "batch",
+                "created_count": len(created_dicts),
+                "created_codes": [d["code"] for d in created_dicts],
+                "giftcodes": _json_safe(created_dicts),
+                "msg": f"Đã tạo hàng loạt thành công {len(created_dicts)} mã GiftCode!",
+            }), 201
+
+        # Single mode
+        raw_code = str(data.get("code") or "").strip()
+        if raw_code:
+            code = models.normalize_giftcode_code(raw_code)
+            if not code:
+                return jsonify({"ok": False, "success": False, "error": "Mã GiftCode chỉ gồm chữ cái không dấu, số, dấu '-' hoặc '_' (3–40 ký tự)."}), 400
+            if db.query(models.GiftCodeCampaign).filter(models.GiftCodeCampaign.code == code).first():
+                return jsonify({"ok": False, "success": False, "error": f"Mã GiftCode \"{code}\" đã tồn tại."}), 409
+        else:
+            existing_codes = {r[0] for r in db.query(models.GiftCodeCampaign.code).all()}
+            code = ""
+            for _ in range(20):
+                cand = f"DTH{secrets.token_hex(3).upper()}"
+                if cand not in existing_codes:
+                    code = cand
+                    break
+            if not code:
+                return jsonify({"ok": False, "success": False, "error": "Không thể tạo mã ngẫu nhiên."}), 500
+
+        gc = models.GiftCodeCampaign(
+            code=code,
+            title=title,
+            reward_mode=reward_mode,
+            rewards_json=rewards_json,
+            max_uses=max_uses,
+            used_count=0,
+            one_per_ip=one_per_ip,
+            one_per_target=one_per_target,
+            allowed_targets_json=allowed_json,
+            auto_fulfill=auto_fulfill,
+            is_active=is_active,
+            expires_at=expires_at,
+            note=note,
+        )
+        db.add(gc)
+        db.commit()
+        db.refresh(gc)
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "mode": "single",
+            "created_count": 1,
+            "created_codes": [gc.code],
+            "giftcode": _json_safe(gc.to_admin_dict()),
+            "msg": f"Đã tạo GiftCode {gc.code} ({max_uses} lượt dùng) thành công!",
+        }), 201
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/giftcodes/<int:gc_id>", methods=["PUT"])
+@admin_required
+def admin_update_giftcode(gc_id):
+    models.init_db()
+    data = request.get_json(silent=True) or {}
+    db = models.SessionLocal()
+    try:
+        gc = db.get(models.GiftCodeCampaign, gc_id)
+        if not gc:
+            return jsonify({"ok": False, "success": False, "error": "Không tìm thấy GiftCode."}), 404
+
+        if "title" in data:
+            gc.title = str(data.get("title") or "").strip()[:160] or gc.title
+        if "reward_mode" in data:
+            rm = str(data.get("reward_mode") or "").strip().upper()
+            if rm in ("CHOOSE_ONE", "ALL_SERVICES"):
+                gc.reward_mode = rm
+        if "rewards" in data:
+            rewards = models.normalize_giftcode_rewards(data.get("rewards"))
+            if not rewards:
+                return jsonify({"ok": False, "success": False, "error": "GiftCode phải có ít nhất 1 dịch vụ quà tặng."}), 400
+            gc.rewards_json = json.dumps(rewards, ensure_ascii=False)
+        if "max_uses" in data:
+            try:
+                mu = _parse_strict_int(data.get("max_uses"))
+                if mu < int(gc.used_count or 0):
+                    mu = int(gc.used_count or 0)
+                gc.max_uses = mu
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "success": False, "error": "Số lượt tối đa không hợp lệ."}), 400
+        if "one_per_ip" in data:
+            gc.one_per_ip = bool(data.get("one_per_ip"))
+        if "one_per_target" in data:
+            gc.one_per_target = bool(data.get("one_per_target"))
+        if "auto_fulfill" in data:
+            gc.auto_fulfill = bool(data.get("auto_fulfill"))
+        if "is_active" in data:
+            gc.is_active = bool(data.get("is_active"))
+        if "allowed_targets" in data:
+            allowed = models.normalize_giftcode_allowed_targets(data.get("allowed_targets"))
+            gc.allowed_targets_json = json.dumps(allowed, ensure_ascii=False)
+        if "expires_at" in data:
+            gc.expires_at = _parse_optional_expires_at(data.get("expires_at"))
+        if "note" in data:
+            gc.note = str(data.get("note") or "").strip()[:500] or None
+
+        gc.updated_at = models.now_gmt7()
+        db.commit()
+        db.refresh(gc)
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "giftcode": _json_safe(gc.to_admin_dict()),
+            "msg": f"Đã cập nhật GiftCode {gc.code} thành công!",
+        }), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/giftcodes/<int:gc_id>/adjust-uses", methods=["POST"])
+@admin_required
+def admin_adjust_giftcode_uses(gc_id):
+    data = request.get_json(silent=True) or {}
+    close_rem = bool(data.get("close_remaining"))
+    delta = None
+    set_max = None
+    if not close_rem:
+        if "set_max_uses" in data and data.get("set_max_uses") is not None:
+            try:
+                set_max = _parse_strict_int(data.get("set_max_uses"))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "success": False, "error": "Số lượt tối đa không hợp lệ."}), 400
+        elif "delta" in data and data.get("delta") is not None:
+            try:
+                delta = _parse_strict_int(data.get("delta"))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "success": False, "error": "Số lượt cộng/trừ phải là số nguyên."}), 400
+        else:
+            return jsonify({"ok": False, "success": False, "error": "Thiếu tham số cộng/trừ số lượt."}), 400
+
+    ok, msg, gc_data = models.adjust_giftcode_max_uses(
+        None,
+        giftcode_id=gc_id,
+        delta=delta,
+        set_max_uses=set_max,
+        close_remaining=close_rem,
+    )
+    if not ok:
+        return jsonify({"ok": False, "success": False, "error": msg, "msg": msg}), 404 if "Không tìm thấy" in msg else 400
+    return jsonify({"ok": True, "success": True, "msg": msg, "giftcode": _json_safe(gc_data)}), 200
+
+
+@admin_bp.route("/api/admin/giftcodes/<int:gc_id>/toggle", methods=["POST"])
+@admin_required
+def admin_toggle_giftcode(gc_id):
+    db = models.SessionLocal()
+    try:
+        gc = db.get(models.GiftCodeCampaign, gc_id)
+        if not gc:
+            return jsonify({"ok": False, "success": False, "error": "Không tìm thấy GiftCode."}), 404
+        gc.is_active = not bool(gc.is_active)
+        gc.updated_at = models.now_gmt7()
+        db.commit()
+        db.refresh(gc)
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "giftcode": _json_safe(gc.to_admin_dict()),
+            "msg": f"Đã {'mở lại' if gc.is_active else 'tạm khóa'} GiftCode {gc.code}!",
+        }), 200
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/giftcodes/<int:gc_id>/redemptions", methods=["GET"])
+@admin_required
+def admin_list_giftcode_redemptions(gc_id):
+    db = models.SessionLocal()
+    try:
+        gc = db.get(models.GiftCodeCampaign, gc_id)
+        if not gc:
+            return jsonify({"ok": False, "success": False, "error": "Không tìm thấy GiftCode."}), 404
+        reds = (
+            db.query(models.GiftCodeRedemption)
+            .filter(models.GiftCodeRedemption.gift_code_id == gc_id)
+            .order_by(models.GiftCodeRedemption.redeemed_at.desc(), models.GiftCodeRedemption.id.desc())
+            .all()
+        )
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "giftcode": _json_safe(gc.to_admin_dict()),
+            "redemptions": _json_safe([r.to_admin_dict() for r in reds]),
+        }), 200
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/giftcodes/<int:gc_id>/allowed-targets", methods=["POST"])
+@admin_required
+def admin_update_giftcode_allowed_targets(gc_id):
+    """Thêm thêm nhiều người vào danh sách được phép nhận (append) hoặc thay thế danh sách."""
+    data = request.get_json(silent=True) or {}
+    mode = str(data.get("mode") or "append").strip().lower()
+    incoming = models.normalize_giftcode_allowed_targets(data.get("targets") if "targets" in data else data.get("allowed_targets"))
+    db = models.SessionLocal()
+    try:
+        gc = db.get(models.GiftCodeCampaign, gc_id)
+        if not gc:
+            return jsonify({"ok": False, "success": False, "error": "Không tìm thấy GiftCode."}), 404
+        if mode == "replace":
+            merged = incoming
+        else:
+            existing = gc.get_allowed_targets()
+            merged = models.normalize_giftcode_allowed_targets(existing + incoming)
+        gc.allowed_targets_json = json.dumps(merged, ensure_ascii=False)
+        gc.updated_at = models.now_gmt7()
+        db.commit()
+        db.refresh(gc)
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "giftcode": _json_safe(gc.to_admin_dict()),
+            "msg": f"Đã cập nhật danh sách người nhận chỉ định ({len(merged)} người) cho mã {gc.code}!",
+        }), 200
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/giftcodes/<int:gc_id>/redemptions/<int:rid>", methods=["DELETE"])
+@admin_required
+def admin_delete_giftcode_redemption(gc_id, rid):
+    """Gỡ lượt nhận của 1 IP cụ thể để khách lỡ nhập sai UID có thể nhận lại."""
+    db = models.SessionLocal()
+    try:
+        gc = db.get(models.GiftCodeCampaign, gc_id)
+        if not gc:
+            return jsonify({"ok": False, "success": False, "error": "Không tìm thấy GiftCode."}), 404
+        red = (
+            db.query(models.GiftCodeRedemption)
+            .filter(
+                models.GiftCodeRedemption.id == rid,
+                models.GiftCodeRedemption.gift_code_id == gc_id,
+            )
+            .first()
+        )
+        if not red:
+            return jsonify({"ok": False, "success": False, "error": "Không tìm thấy bản ghi lượt nhận IP này."}), 404
+        removed_ip = red.client_ip
+        db.delete(red)
+        gc.used_count = max(0, int(gc.used_count or 0) - 1)
+        gc.updated_at = models.now_gmt7()
+        db.commit()
+        db.refresh(gc)
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "removed_ip": removed_ip,
+            "giftcode": _json_safe(gc.to_admin_dict()),
+            "msg": f"Đã gỡ lượt nhận của IP {removed_ip} và hoàn lại 1 suất cho mã {gc.code}!",
+        }), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/giftcodes/<int:gc_id>", methods=["DELETE"])
+@admin_required
+def admin_delete_giftcode(gc_id):
+    db = models.SessionLocal()
+    try:
+        gc = db.get(models.GiftCodeCampaign, gc_id)
+        if not gc:
+            return jsonify({"ok": False, "success": False, "error": "Không tìm thấy GiftCode."}), 404
+        code_str = gc.code
+        db.query(models.GiftCodeRedemption).filter(models.GiftCodeRedemption.gift_code_id == gc_id).delete(synchronize_session=False)
+        db.delete(gc)
+        db.commit()
+        return jsonify({"ok": True, "success": True, "deleted_code": code_str, "msg": f"Đã xóa GiftCode {code_str}!"}), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/giftcodes/batch-delete", methods=["POST"])
+@admin_required
+def admin_batch_delete_giftcodes():
+    data = request.get_json(silent=True) or {}
+    raw_ids = data.get("ids") or data.get("giftcode_ids") or []
+    ids = []
+    for x in raw_ids:
+        try:
+            ids.append(int(x))
+        except (TypeError, ValueError):
+            continue
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return jsonify({"ok": False, "success": False, "error": "Vui lòng chọn ít nhất 1 GiftCode cần xóa."}), 400
+
+    db = models.SessionLocal()
+    try:
+        db.query(models.GiftCodeRedemption).filter(models.GiftCodeRedemption.gift_code_id.in_(ids)).delete(synchronize_session=False)
+        deleted = db.query(models.GiftCodeCampaign).filter(models.GiftCodeCampaign.id.in_(ids)).delete(synchronize_session=False)
+        db.commit()
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "deleted_count": int(deleted or 0),
+            "msg": f"Đã xóa thành công {int(deleted or 0)} mã GiftCode!",
+        }), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
+    finally:
+        db.close()

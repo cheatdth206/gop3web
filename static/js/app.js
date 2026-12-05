@@ -361,6 +361,7 @@ function normalizeTabKey(tabId) {
   if (key === "market" || key === "chopremium") key = "premium";
   if (key === "bxh" || key === "leaderboard" || key === "topdaigia" || key === "top-dai-gia") key = "top";
   if (key === "freetools" || key === "tool") key = "tools";
+  if (key === "gc" || key === "gift" || key === "qua" || key === "quatang") key = "giftcode";
   if (key === "donhang" || key === "order" || key === "orders" || key === "tracuu") key = "lookup";
   return key;
 }
@@ -4982,11 +4983,23 @@ function saveUserOrderLocal(order) {
   } catch (e) {}
 }
 
-// 7. URL Routing with #hash (#hotlike, #chungsuc, #locket, #mxh, #premium, #top, #lookup, #tools)
+// 7. URL Routing with #hash (#hotlike, #chungsuc, #locket, #mxh, #premium, #top, #giftcode, #lookup, #tools)
 function initUrlRouting() {
-  const validTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "lookup", "tools"];
+  const validTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "giftcode", "lookup", "tools"];
   try {
     const params = new URLSearchParams(window.location.search);
+    const gcParam = (params.get("giftcode") || params.get("gc") || "").trim().toUpperCase();
+    if (gcParam) {
+      switchTab("giftcode");
+      const gcInput = document.getElementById("giftCodeInput");
+      if (gcInput) gcInput.value = gcParam;
+      setTimeout(() => {
+        if (window.GiftCodePortal && typeof window.GiftCodePortal.inspect === "function") {
+          window.GiftCodePortal.inspect(gcParam);
+        }
+      }, 60);
+      return;
+    }
     const tabParam = params.get("tab") || window.location.hash;
     if (tabParam) {
       const normalized = normalizeTabKey(tabParam);
@@ -8160,6 +8173,502 @@ const TrafficBeacon = (() => {
   return { track };
 })();
 
+// ============================================================================
+// STOREFRONT GIFTCODE UNBOXING & MULTI-SERVICE REDEMPTION
+// ============================================================================
+const GiftCodePortal = (() => {
+  let gCurrentInspect = null;
+  let gSelectedItemId = "";
+
+  const SERVICE_META = {
+    hotlike: { icon: "🔥", fa: "fa-fire-flame-curved", label: "Tăng Hot LQ", placeholder: "Nhập UID Liên Quân (5–25 chữ số)", inputLabel: "UID Liên Quân nhận quà" },
+    locket: { icon: "💛", fa: "fa-heart", label: "Locket Gold", placeholder: "Nhập Username Locket (không có @)", inputLabel: "Username Locket nhận quà" },
+    mxh: { icon: "🚀", fa: "fa-rocket", label: "Mạng Xã Hội", placeholder: "Dán link bài viết / trang cá nhân cần nhận quà", inputLabel: "Link / ID Mạng Xã Hội" },
+    chungsuc: { icon: "🎮", fa: "fa-gamepad", label: "Chung Sức LQ", placeholder: "Dán mã mời Chung Sức Liên Quân", inputLabel: "Mã mời Chung Sức" },
+    premium: { icon: "👑", fa: "fa-crown", label: "Chợ Premium", placeholder: "Nhập Email hoặc tài khoản nhận gói Premium", inputLabel: "Email / Tài khoản nhận quà" },
+  };
+
+  function esc(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function showStatusAlert(msg, tone = "error") {
+    const el = document.getElementById("giftCodeStatusAlert");
+    if (!el) return;
+    if (!msg) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.hidden = false;
+    el.className = `gc-status-alert is-${tone}`;
+    el.textContent = msg;
+  }
+
+  function getActiveRewards() {
+    if (!gCurrentInspect || !gCurrentInspect.giftcode) return [];
+    const gc = gCurrentInspect.giftcode;
+    const list = Array.isArray(gc.rewards) ? gc.rewards : [];
+    if (gc.reward_mode === "ALL_SERVICES") return list;
+    const chosen = list.find((r) => String(r.item_id) === String(gSelectedItemId));
+    return chosen ? [chosen] : (list[0] ? [list[0]] : []);
+  }
+
+  function renderDynamicTargetFields() {
+    const container = document.getElementById("gcDynamicTargetFields");
+    if (!container) return;
+    const activeRewards = getActiveRewards();
+    if (!activeRewards.length) {
+      container.innerHTML = "";
+      return;
+    }
+
+    container.innerHTML = activeRewards
+      .map((rw) => {
+        const st = String(rw.service_type || "hotlike").toLowerCase();
+        const meta = SERVICE_META[st] || SERVICE_META.hotlike;
+        const iid = String(rw.item_id || st);
+        const inputId = `gcTargetInput_${iid.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+        const previewId = `gcTargetPreview_${iid.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+        let checkBtnHtml = "";
+        if (st === "hotlike") {
+          checkBtnHtml = `<button type="button" class="btn-secondary gc-inline-check-btn" data-gc-check="hotlike" data-target-input="${esc(inputId)}" data-preview-el="${esc(previewId)}"><i class="fa-solid fa-user-check"></i> Check UID</button>`;
+        } else if (st === "locket") {
+          checkBtnHtml = `<button type="button" class="btn-secondary gc-inline-check-btn" data-gc-check="locket" data-target-input="${esc(inputId)}" data-preview-el="${esc(previewId)}"><i class="fa-solid fa-magnifying-glass"></i> Kiểm Tra</button>`;
+        }
+        return `
+          <div class="gc-target-field" data-item-id="${esc(iid)}" data-service-type="${esc(st)}">
+            <label for="${esc(inputId)}" class="gc-field-label">
+              <span>${meta.icon}</span> ${esc(meta.inputLabel)} — <strong>${esc(rw.custom_label || rw.package_name)}</strong>
+            </label>
+            <div class="gc-target-input-row">
+              <input type="text" id="${esc(inputId)}" class="form-input gc-target-input" data-gc-item-id="${esc(iid)}" data-gc-service="${esc(st)}" placeholder="${esc(meta.placeholder)}" required autocomplete="off">
+              ${checkBtnHtml}
+            </div>
+            <div id="${esc(previewId)}" class="gc-target-preview" hidden></div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function renderRewardsGrid() {
+    const grid = document.getElementById("gcRewardsGrid");
+    if (!grid || !gCurrentInspect || !gCurrentInspect.giftcode) return;
+    const gc = gCurrentInspect.giftcode;
+    const list = Array.isArray(gc.rewards) ? gc.rewards : [];
+    const isAll = gc.reward_mode === "ALL_SERVICES";
+
+    grid.innerHTML = list
+      .map((rw) => {
+        const st = String(rw.service_type || "hotlike").toLowerCase();
+        const meta = SERVICE_META[st] || SERVICE_META.hotlike;
+        const iid = String(rw.item_id || "");
+        const selected = isAll || String(gSelectedItemId) === iid;
+        const qtyLabel = Number(rw.quantity || 1) > 1 ? `SL: ${Number(rw.quantity).toLocaleString("vi-VN")}` : "";
+        return `
+          <button type="button" class="gc-reward-item ${selected ? "is-selected" : ""} ${isAll ? "is-combo" : ""}" data-gc-select-item="${esc(iid)}" aria-pressed="${selected ? "true" : "false"}">
+            <div class="gc-reward-item-top">
+              <span class="gc-svc-tag">${meta.icon} ${esc(meta.label)}</span>
+              <span class="gc-free-pill">MIỄN PHÍ 0đ</span>
+            </div>
+            <div class="gc-reward-item-name">${esc(rw.custom_label || rw.package_name)}</div>
+            <div class="gc-reward-item-foot">
+              <span class="gc-reward-qty">${esc(qtyLabel || rw.package_name || "")}</span>
+              <span class="gc-select-indicator">
+                ${isAll ? '<i class="fa-solid fa-circle-check"></i> Nhận kèm' : (selected ? '<i class="fa-solid fa-circle-dot"></i> Đang chọn' : '<i class="fa-regular fa-circle"></i> Chọn gói')}
+              </span>
+            </div>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  function renderInspectResult(payload) {
+    gCurrentInspect = payload;
+    const gc = payload.giftcode || {};
+    const card = document.getElementById("giftCodeRewardCard");
+    const successCard = document.getElementById("giftCodeSuccessCard");
+    if (successCard) successCard.hidden = true;
+    if (!card) return;
+    card.hidden = false;
+
+    const list = Array.isArray(gc.rewards) ? gc.rewards : [];
+    gSelectedItemId = list[0] ? String(list[0].item_id || "") : "";
+
+    const setElText = (id, txt) => {
+      const e = document.getElementById(id);
+      if (e) e.textContent = txt;
+    };
+    setElText("gcDisplayCode", gc.code || "");
+    setElText("gcRewardTitle", gc.title || "Quà Tặng Từ DTH Services");
+    setElText("gcModeBadge", gc.reward_mode === "ALL_SERVICES" ? "🎁 Nhận trọn bộ tất cả dịch vụ" : "✨ Chọn 1 dịch vụ yêu thích");
+
+    const expEl = document.getElementById("gcRewardExpiry");
+    if (expEl) {
+      if (gc.expires_at) {
+        expEl.hidden = false;
+        expEl.textContent = `HSD: ${gc.expires_at}`;
+      } else {
+        expEl.hidden = true;
+      }
+    }
+
+    const maxU = Math.max(1, Number(gc.max_uses || 1));
+    const remU = Math.max(0, Number(gc.remaining_uses || 0));
+    const pct = Math.min(100, Math.round((remU * 100) / maxU));
+    setElText("gcRemainingText", `Còn ${remU.toLocaleString("vi-VN")} / ${maxU.toLocaleString("vi-VN")} khách có thể nhận`);
+    const fill = document.getElementById("gcRemainingBarFill");
+    if (fill) fill.style.width = `${pct}%`;
+
+    const zaloHint = document.getElementById("gcZaloReqHint");
+    const zaloInput = document.getElementById("gcZaloInput");
+    if (zaloHint) zaloHint.textContent = gc.requires_zalo ? "(bắt buộc xác minh danh sách nhận)" : "(không bắt buộc)";
+    if (zaloInput) zaloInput.required = Boolean(gc.requires_zalo);
+
+    const ipBanner = document.getElementById("gcIpUsedBanner");
+    const formEl = document.getElementById("gcRedeemForm");
+    if (!payload.can_redeem) {
+      if (ipBanner) {
+        ipBanner.hidden = false;
+        const prevIds = Array.isArray(payload.previous_order_ids) ? payload.previous_order_ids : [];
+        const lookupBtn = prevIds.length
+          ? `<button type="button" class="btn-secondary gc-view-prev-btn" data-gc-lookup="${esc(prevIds[0])}"><i class="fa-solid fa-magnifying-glass"></i> Xem lại đơn quà #${esc(prevIds[0])}</button>`
+          : "";
+        ipBanner.innerHTML = `
+          <div>${esc(payload.unavailable_reason || "GiftCode hiện không thể sử dụng.")}</div>
+          ${lookupBtn}
+        `;
+      }
+      if (formEl) formEl.hidden = true;
+    } else {
+      if (ipBanner) ipBanner.hidden = true;
+      if (formEl) formEl.hidden = false;
+    }
+
+    renderRewardsGrid();
+    renderDynamicTargetFields();
+  }
+
+  async function inspect(explicitCode) {
+    const inp = document.getElementById("giftCodeInput");
+    const rawCode = String(explicitCode ?? (inp ? inp.value : "")).trim().toUpperCase();
+    if (!rawCode) {
+      showStatusAlert("Vui lòng nhập mã GiftCode cần kiểm tra.", "warning");
+      inp?.focus();
+      return;
+    }
+    if (inp) inp.value = rawCode;
+    showStatusAlert("");
+
+    const btn = document.getElementById("btnInspectGiftCode");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
+    }
+    try {
+      const res = await fetch("/api/giftcode/inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: rawCode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        const card = document.getElementById("giftCodeRewardCard");
+        if (card) card.hidden = true;
+        showStatusAlert(data.msg || "Không tìm thấy mã GiftCode này.", "error");
+        return;
+      }
+      renderInspectResult(data);
+    } catch (_) {
+      showStatusAlert("Lỗi kết nối máy chủ khi kiểm tra GiftCode. Vui lòng thử lại!", "error");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml || '<i class="fa-solid fa-magnifying-glass"></i> Kiểm Tra Mã Quà';
+      }
+    }
+  }
+
+  async function checkInlineTarget(kind, inputId, previewId, btnEl) {
+    const inp = document.getElementById(inputId);
+    const prev = document.getElementById(previewId);
+    const val = String(inp?.value || "").trim();
+    if (!val) {
+      showToast(kind === "hotlike" ? "Vui lòng nhập UID Liên Quân trước!" : "Vui lòng nhập Username Locket trước!", "warning");
+      inp?.focus();
+      return;
+    }
+    const orig = btnEl ? btnEl.innerHTML : "";
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    }
+    try {
+      if (kind === "hotlike") {
+        const res = await fetch(`/api/hotlike/check-uid?uid=${encodeURIComponent(val)}&mode=fire`);
+        const d = await res.json().catch(() => ({}));
+        if (prev) {
+          prev.hidden = false;
+          if (res.ok && d.ok) {
+            const pname = d.player_name || d.name || d.ign || val;
+            prev.className = "gc-target-preview is-ok";
+            prev.innerHTML = `<i class="fa-solid fa-circle-check"></i> Nhân vật: <strong>${esc(pname)}</strong> (UID: <code>${esc(val)}</code>)`;
+          } else {
+            prev.className = "gc-target-preview is-warn";
+            prev.textContent = d.msg || "Không tìm thấy tên nhân vật (bạn vẫn có thể tiếp tục nếu UID chính xác).";
+          }
+        }
+      } else {
+        const res = await fetch("/api/locket/check-user", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: val }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (prev) {
+          prev.hidden = false;
+          if (res.ok && (d.ok || d.success)) {
+            const u = d.user || d.data || d;
+            const dname = u.display_name || u.name || u.username || val;
+            const av = u.avatar_url || u.profile_picture_url || "";
+            prev.className = "gc-target-preview is-ok";
+            prev.innerHTML = `${av ? `<img src="${esc(av)}" alt="" class="gc-mini-avatar">` : '<i class="fa-solid fa-circle-check"></i>'} <strong>${esc(dname)}</strong> (@${esc(u.username || val)})`;
+          } else {
+            prev.className = "gc-target-preview is-warn";
+            prev.textContent = d.msg || "Không tìm thấy hồ sơ Locket (vui lòng kiểm tra lại username).";
+          }
+        }
+      }
+    } catch (_) {
+      if (prev) {
+        prev.hidden = false;
+        prev.className = "gc-target-preview is-warn";
+        prev.textContent = "Không thể kiểm tra trực tuyến lúc này.";
+      }
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.innerHTML = orig;
+      }
+    }
+  }
+
+  function renderSuccessCelebration(data) {
+    const rewardCard = document.getElementById("giftCodeRewardCard");
+    const successCard = document.getElementById("giftCodeSuccessCard");
+    if (rewardCard) rewardCard.hidden = true;
+    if (!successCard) return;
+
+    const orders = Array.isArray(data.orders) ? data.orders : [];
+    const orderIds = Array.isArray(data.order_ids) ? data.order_ids : orders.map((o) => o.order_id);
+
+    const ordersHtml = orders
+      .map((o) => {
+        const oid = o.order_id || o.order_code || "";
+        let locketConfigHtml = "";
+        if (o.show_locket_vip_config && (o.shadowrocket_install_url || o.dns_link || o.module_link)) {
+          locketConfigHtml = `
+            <div class="gc-locket-vip-box">
+              <div class="gc-locket-vip-title"><i class="fa-solid fa-crown"></i> Cấu Hình Locket Gold Đã Sẵn Sàng!</div>
+              <div class="gc-locket-vip-actions">
+                ${o.shadowrocket_install_url ? `<a href="${esc(o.shadowrocket_install_url)}" class="btn-primary btn-sm"><i class="fa-solid fa-bolt"></i> Cài Shadowrocket 1 Chạm</a>` : ""}
+                ${o.dns_link ? `<a href="${esc(o.dns_link)}" class="btn-secondary btn-sm"><i class="fa-solid fa-shield-halved"></i> Tải Cấu Hình DNS</a>` : ""}
+                ${o.module_link ? `<a href="${esc(o.module_link)}" target="_blank" rel="noopener" class="btn-secondary btn-sm"><i class="fa-solid fa-file-code"></i> Xem Module</a>` : ""}
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="gc-created-order-item">
+            <div class="gc-created-order-top">
+              <div>
+                <code class="gc-order-id-pill">#${esc(oid)}</code>
+                <strong>${esc(o.package_name || "Quà GiftCode")}</strong>
+              </div>
+              <div class="gc-created-order-actions">
+                <button type="button" class="btn-secondary btn-sm" data-gc-copy="${esc(oid)}"><i class="fa-regular fa-copy"></i> Copy</button>
+                <button type="button" class="btn-primary btn-sm" data-gc-lookup="${esc(oid)}"><i class="fa-solid fa-magnifying-glass"></i> Tra Cứu</button>
+              </div>
+            </div>
+            ${locketConfigHtml}
+          </div>
+        `;
+      })
+      .join("");
+
+    successCard.hidden = false;
+    successCard.innerHTML = `
+      <div class="gc-success-icon"><i class="fa-solid fa-gift"></i></div>
+      <h3>🎉 Nhận Quà Thành Công!</h3>
+      <p>${esc(data.msg || `Bạn đã nhận quà từ GiftCode ${data.code || ""}!`)}</p>
+      <div class="gc-success-meta">
+        <span>Mã GiftCode: <strong>${esc(data.code || "")}</strong></span>
+        <span>•</span>
+        <span>${data.auto_fulfill ? "Hệ thống đã kích hoạt xử lý tự động ngay!" : "Đơn quà đã được tạo và đang chờ Admin duyệt ưu tiên."}</span>
+      </div>
+      <div class="gc-created-orders-list">
+        ${ordersHtml || orderIds.map((id) => `<div class="gc-created-order-item"><code>#${esc(id)}</code></div>`).join("")}
+      </div>
+    `;
+    if (typeof triggerConfetti === "function") {
+      try { triggerConfetti(); } catch (_) {}
+    }
+  }
+
+  async function redeem(e) {
+    e.preventDefault();
+    if (!gCurrentInspect || !gCurrentInspect.giftcode) return;
+    const gc = gCurrentInspect.giftcode;
+    const activeRewards = getActiveRewards();
+    const targets = {};
+    for (const rw of activeRewards) {
+      const iid = String(rw.item_id || "");
+      const inp = document.querySelector(`.gc-target-input[data-gc-item-id="${CSS.escape ? CSS.escape(iid) : iid}"]`);
+      const val = String(inp?.value || "").trim();
+      if (!val) {
+        showToast(`Vui lòng nhập tài khoản / mục tiêu cho "${rw.custom_label || rw.package_name}"!`, "warning");
+        inp?.focus();
+        return;
+      }
+      targets[iid] = val;
+    }
+
+    const zaloVal = String(document.getElementById("gcZaloInput")?.value || "").trim();
+    if (gc.requires_zalo && !zaloVal) {
+      showToast("GiftCode này yêu cầu nhập SĐT Zalo để xác minh người nhận.", "warning");
+      document.getElementById("gcZaloInput")?.focus();
+      return;
+    }
+
+    const btn = document.getElementById("btnRedeemGiftCode");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kích hoạt quà tặng...';
+    }
+    showStatusAlert("");
+
+    let vid = "";
+    try { vid = String(localStorage.getItem("dth_vid") || ""); } catch (_) {}
+
+    try {
+      const res = await fetch("/api/giftcode/redeem", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: gc.code,
+          selected_item_ids: activeRewards.map((r) => r.item_id),
+          targets,
+          zalo: zaloVal,
+          device_vid: vid,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showStatusAlert(data.msg || "Không thể nhận GiftCode lúc này.", "error");
+        showToast(data.msg || "Không thể nhận GiftCode.", "error");
+        return;
+      }
+      if (Array.isArray(data.orders)) {
+        data.orders.forEach((o) => {
+          if (typeof saveRecentOrder === "function") saveRecentOrder(o);
+        });
+      }
+      showToast(data.msg || "🎉 Nhận quà thành công!", "success");
+      renderSuccessCelebration(data);
+    } catch (_) {
+      showStatusAlert("Lỗi kết nối máy chủ khi nhận quà. Vui lòng thử lại!", "error");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml || '<i class="fa-solid fa-gift"></i> Xác Nhận Nhận Quà Ngay (Miễn Phí 0đ)';
+      }
+    }
+  }
+
+  function init() {
+    const inp = document.getElementById("giftCodeInput");
+    const btnInspect = document.getElementById("btnInspectGiftCode");
+    const form = document.getElementById("gcRedeemForm");
+    const panel = document.getElementById("panel-giftcode");
+
+    if (inp) {
+      inp.addEventListener("input", () => {
+        inp.value = inp.value.toUpperCase().replace(/\s+/g, "");
+      });
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          inspect();
+        }
+      });
+    }
+    btnInspect?.addEventListener("click", () => inspect());
+    form?.addEventListener("submit", redeem);
+
+    panel?.addEventListener("click", (e) => {
+      const selBtn = e.target.closest("[data-gc-select-item]");
+      if (selBtn && gCurrentInspect?.giftcode?.reward_mode === "CHOOSE_ONE") {
+        gSelectedItemId = String(selBtn.getAttribute("data-gc-select-item") || "");
+        renderRewardsGrid();
+        renderDynamicTargetFields();
+        return;
+      }
+
+      const chkBtn = e.target.closest("[data-gc-check]");
+      if (chkBtn) {
+        const kind = chkBtn.getAttribute("data-gc-check");
+        const inputId = chkBtn.getAttribute("data-target-input");
+        const previewId = chkBtn.getAttribute("data-preview-el");
+        checkInlineTarget(kind, inputId, previewId, chkBtn);
+        return;
+      }
+
+      const copyBtn = e.target.closest("[data-gc-copy]");
+      if (copyBtn) {
+        const val = copyBtn.getAttribute("data-gc-copy") || "";
+        if (val) {
+          if (typeof copyText === "function") {
+            copyText(val);
+          } else if (navigator.clipboard) {
+            navigator.clipboard.writeText(val).then(() => showToast(`Đã sao chép #${val}!`, "success")).catch(() => {});
+          }
+        }
+        return;
+      }
+
+      const lookupBtn = e.target.closest("[data-gc-lookup]");
+      if (lookupBtn) {
+        const oid = lookupBtn.getAttribute("data-gc-lookup") || "";
+        if (oid) {
+          switchTab("lookup");
+          const lInp = document.getElementById("lookupInput");
+          if (lInp) {
+            lInp.value = oid;
+            if (typeof performLookup === "function") {
+              performLookup();
+            } else {
+              const lForm = document.getElementById("lookupSearchForm");
+              lForm?.requestSubmit?.();
+            }
+          }
+        }
+      }
+    });
+  }
+
+  return { init, inspect };
+})();
+
+window.GiftCodePortal = GiftCodePortal;
 window.TrafficBeacon = TrafficBeacon;
 window.reorderLookupItem = reorderLookupItem;
 window.reorderLookupBatch = reorderLookupBatch;
@@ -8168,9 +8677,11 @@ window.transferToolUidToMxh = transferToolUidToMxh;
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
     SmartTargetMemory.init();
+    GiftCodePortal.init();
     TrafficBeacon.track();
   });
 } else {
   SmartTargetMemory.init();
+  GiftCodePortal.init();
   TrafficBeacon.track();
 }

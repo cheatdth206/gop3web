@@ -1,0 +1,303 @@
+{% extends "admin/base.html" %}
+{% set active_page = "giftcodes" %}
+
+{% block title %}Mã Quà Tặng (GiftCode){% endblock %}
+{% block page_title %}Trung Tâm Quản Trị GiftCode Phát Quà Đa Dịch Vụ{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-giftcodes" data-screen-label="admin-giftcodes">
+  <!-- 4 GiftCode KPI Cards -->
+  <div class="stats-cards-grid">
+    <div class="stat-card">
+      <div class="stat-icon icon-today"><i class="fa-solid fa-gifts"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Chiến Dịch Đang Mở</span>
+        <strong class="stat-value text-emerald font-mono" id="gcStatActive">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-orders"><i class="fa-solid fa-boxes-stacked"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tổng Suất Quà Còn Lại</span>
+        <strong class="stat-value text-cyan font-mono" id="gcStatRemaining">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-revenue"><i class="fa-solid fa-user-check"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tổng Lượt Khách Đã Nhận</span>
+        <strong class="stat-value text-gold font-mono" id="gcStatUsed">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-pending"><i class="fa-solid fa-lock"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Mã Hết Lượt / Tạm Khóa</span>
+        <strong class="stat-value text-muted font-mono" id="gcStatClosed">0</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main GiftCode Management Table Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between" style="flex-wrap:wrap;gap:12px;">
+      <div>
+        <h3><i class="fa-solid fa-gifts text-pink"></i> Danh Sách GiftCode Sự Kiện &amp; Phát Quà Hàng Loạt</h3>
+        <p class="card-subtitle">Cài nhiều dịch vụ tặng trong cùng 1 mã, khóa chặt 1 IP / 1 mục tiêu, cộng/trừ số lượt khách dùng tức thì và quản lý từng người đã nhận.</p>
+      </div>
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-primary" id="btnOpenCreateGiftCode">
+          <i class="fa-solid fa-plus"></i> Tạo GiftCode / Sinh Hàng Loạt
+        </button>
+        <button type="button" class="btn-admin-action" id="btnReloadGiftCodes">
+          <i class="fa-solid fa-rotate"></i> Tải lại
+        </button>
+      </div>
+    </div>
+
+    <div class="orders-filter-bar">
+      <div class="filter-group filter-search">
+        <label for="gcSearchInput" class="sr-only">Tìm mã GiftCode</label>
+        <input type="text" id="gcSearchInput" class="admin-input" placeholder="Tìm mã GiftCode, tiêu đề, tên dịch vụ tặng... (/)">
+      </div>
+      <div class="status-pills-row" id="gcStatusFilterPills" role="tablist" aria-label="Lọc trạng thái GiftCode">
+        <button type="button" class="status-pill active" data-gc-status="ALL">Tất cả</button>
+        <button type="button" class="status-pill" data-gc-status="ACTIVE">Đang mở</button>
+        <button type="button" class="status-pill" data-gc-status="EXHAUSTED">Hết lượt</button>
+        <button type="button" class="status-pill" data-gc-status="PAUSED">Tạm dừng / Hết hạn</button>
+      </div>
+    </div>
+
+    <!-- Batch Selection Action Strip -->
+    <div class="gc-bulk-strip" id="gcBulkStrip" hidden>
+      <span>Đã chọn <strong id="gcSelectedCount">0</strong> mã GiftCode</span>
+      <div class="inline-action-row">
+        <button type="button" class="btn-admin-danger btn-sm" id="btnBatchDeleteGiftCodes">
+          <i class="fa-solid fa-trash"></i> Xóa Hàng Loạt Đã Chọn
+        </button>
+        <button type="button" class="btn-admin-secondary btn-sm" id="btnClearGcSelection">Bỏ chọn</button>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive table-responsive">
+      <table class="admin-table" id="giftCodesTable">
+        <thead>
+          <tr>
+            <th style="width:36px;"><input type="checkbox" id="gcSelectAllCb" aria-label="Chọn tất cả GiftCode"></th>
+            <th class="col-nowrap">Mã GiftCode &amp; Link</th>
+            <th>Dịch Vụ Được Tặng</th>
+            <th class="col-nowrap">Tiến Độ &amp; Cộng/Trừ Lượt</th>
+            <th class="col-nowrap">Trạng Thái</th>
+            <th class="col-nowrap">Thao Tác</th>
+          </tr>
+        </thead>
+        <tbody id="giftCodesTableBody">
+          <tr>
+            <td colspan="6" class="text-center text-muted" data-label="Trạng thái">Đang tải danh sách GiftCode...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal 1: Tạo / Sửa GiftCode Đa Dịch Vụ + Sinh Hàng Loạt -->
+  <div class="modal-backdrop" id="modalGiftCodeEditor" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalGcEditorTitle">
+    <div class="modal-card gc-editor-modal-card">
+      <div class="modal-header">
+        <h3 id="modalGcEditorTitle"><i class="fa-solid fa-gifts text-pink"></i> Tạo GiftCode Quà Tặng Mới</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="modalGiftCodeEditor" aria-label="Đóng">&times;</button>
+      </div>
+
+      <form id="gcEditorForm" class="admin-form" novalidate>
+        <input type="hidden" id="gcEditIdInput" value="">
+        <div class="modal-body">
+          <!-- Mode Toggle: Single vs Batch (only visible on Create) -->
+          <div id="gcCreateModeTabs" class="gc-mode-tabs">
+            <button type="button" class="status-pill active" data-gc-mode="single">
+              <i class="fa-solid fa-ticket"></i> Mã đơn (Sự kiện SLL)
+            </button>
+            <button type="button" class="status-pill" data-gc-mode="batch">
+              <i class="fa-solid fa-layer-group"></i> Tạo nhiều GiftCode hàng loạt (1–200 mã)
+            </button>
+          </div>
+
+          <div class="form-row" id="gcSingleCodeRow">
+            <div class="form-col">
+              <label for="gcCodeInput">Mã GiftCode (để trống = tự tạo ngẫu nhiên)</label>
+              <div style="display:flex;gap:6px;">
+                <input type="text" id="gcCodeInput" class="admin-input font-mono" maxlength="40" placeholder="VD: DTH206VIP" style="text-transform:uppercase;">
+                <button type="button" class="btn-admin-action btn-sm" id="btnGenRandomGcCode" title="Sinh mã ngẫu nhiên"><i class="fa-solid fa-dice"></i></button>
+              </div>
+            </div>
+            <div class="form-col">
+              <label for="gcMaxUsesInput">Số lượng khách được dùng <span class="text-danger">*</span></label>
+              <input type="number" id="gcMaxUsesInput" class="admin-input font-mono" min="1" max="100000" value="50" required>
+            </div>
+          </div>
+
+          <div class="form-row" id="gcBatchCodeRow" hidden>
+            <div class="form-col">
+              <label for="gcBatchPrefixInput">Tiền tố mã (Prefix)</label>
+              <input type="text" id="gcBatchPrefixInput" class="admin-input font-mono" maxlength="20" value="EVENT-" placeholder="VD: EVENT-">
+            </div>
+            <div class="form-col">
+              <label for="gcBatchCountInput">Số lượng mã muốn tạo (1–200)</label>
+              <input type="number" id="gcBatchCountInput" class="admin-input font-mono" min="1" max="200" value="20">
+            </div>
+            <div class="form-col">
+              <label for="gcBatchMaxUsesInput">Số khách dùng / mỗi mã</label>
+              <input type="number" id="gcBatchMaxUsesInput" class="admin-input font-mono" min="1" max="100000" value="1">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-col">
+              <label for="gcTitleInput">Tên sự kiện / Lời chúc hiển thị cho khách</label>
+              <input type="text" id="gcTitleInput" class="admin-input" maxlength="160" value="Quà Tặng Tri Ân Cuối Tuần DTH" placeholder="VD: Quà Tặng Tri Ân Cuối Tuần DTH">
+            </div>
+            <div class="form-col">
+              <label for="gcRewardModeSelect">Chế độ nhận dịch vụ</label>
+              <select id="gcRewardModeSelect" class="admin-select">
+                <option value="CHOOSE_ONE">Khách chọn 1 trong các dịch vụ bên dưới</option>
+                <option value="ALL_SERVICES">Tặng trọn gói TẤT CẢ dịch vụ bên dưới (Combo)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Dynamic Multi-Service Builder -->
+          <div class="gc-builder-box">
+            <div class="gc-builder-head">
+              <strong><i class="fa-solid fa-boxes-packing text-cyan"></i> Danh Sách Dịch Vụ Tặng Trong GiftCode</strong>
+              <button type="button" class="btn-admin-action btn-sm" id="btnAddRewardRow">
+                <i class="fa-solid fa-plus text-emerald"></i> + Thêm dịch vụ tặng vào GiftCode
+              </button>
+            </div>
+            <div id="gcBuilderRows" class="gc-builder-rows"></div>
+          </div>
+
+          <!-- Security & Automation Switches -->
+          <div class="gc-switches-grid">
+            <label class="gc-check-pill">
+              <input type="checkbox" id="gcOnePerIpCheck" checked>
+              <span>🛡️ Khóa cứng 1 IP chỉ dùng 1 lần</span>
+            </label>
+            <label class="gc-check-pill">
+              <input type="checkbox" id="gcOnePerTargetCheck" checked>
+              <span>🎯 Chặn 1 UID / @Locket / Link nhận lặp</span>
+            </label>
+            <label class="gc-check-pill">
+              <input type="checkbox" id="gcAutoFulfillCheck" checked>
+              <span>⚡ Tự động kích hoạt / đẩy đơn đối tác ngay</span>
+            </label>
+          </div>
+
+          <div class="form-row">
+            <div class="form-col">
+              <label for="gcExpiresAtInput">Hạn sử dụng (để trống = không hết hạn)</label>
+              <input type="datetime-local" id="gcExpiresAtInput" class="admin-input">
+            </div>
+            <div class="form-col">
+              <label for="gcNoteInput">Ghi chú nội bộ Admin</label>
+              <input type="text" id="gcNoteInput" class="admin-input" maxlength="500" placeholder="VD: Phát cho sự kiện livestream tối thứ 7...">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="gcAllowedTargetsInput">Danh sách người nhận chỉ định (Tùy chọn — SĐT Zalo hoặc UID, mỗi dòng hoặc dấu phẩy; để trống = công khai)</label>
+            <textarea id="gcAllowedTargetsInput" class="admin-input" rows="2" placeholder="VD: 0912345678, 0987654321 hoặc để trống để mọi khách đều nhập được..."></textarea>
+          </div>
+
+          <!-- Batch Created Codes Quick Export -->
+          <div id="gcBatchCreatedBox" class="gc-batch-output" hidden>
+            <div class="flex-between" style="margin-bottom:6px;">
+              <strong class="text-emerald"><i class="fa-solid fa-circle-check"></i> Danh sách mã vừa sinh:</strong>
+              <button type="button" class="btn-admin-primary btn-sm" id="btnCopyBatchCodes">
+                <i class="fa-regular fa-copy"></i> Copy Toàn Bộ Mã
+              </button>
+            </div>
+            <textarea id="gcBatchCreatedTextarea" class="admin-input font-mono" rows="4" readonly></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-admin-secondary" data-close-modal="modalGiftCodeEditor">Đóng</button>
+          <button type="submit" class="btn-admin-primary" id="btnSaveGiftCode">
+            <i class="fa-solid fa-floppy-disk"></i> Lưu &amp; Phát Hành GiftCode
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Cộng / Trừ Số Lượt Khách Dùng Tuỳ Chỉnh -->
+  <div class="modal-backdrop" id="modalAdjustUses" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalAdjustUsesTitle">
+    <div class="modal-card voucher-topup-modal-card">
+      <div class="modal-header">
+        <h3 id="modalAdjustUsesTitle"><i class="fa-solid fa-sliders text-cyan"></i> Cộng / Trừ Số Lượt Khách Dùng</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="modalAdjustUses" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="gcAdjustUsesForm" class="admin-form" novalidate>
+        <input type="hidden" id="gcAdjustIdInput" value="">
+        <div class="modal-body">
+          <div class="topup-voucher-summary">
+            <div class="topup-summary-row">
+              <span class="topup-summary-label">Mã GiftCode</span>
+              <code class="voucher-code-pill" id="gcAdjustCodeDisplay">—</code>
+            </div>
+            <div class="topup-summary-row">
+              <span class="topup-summary-label">Đã dùng / Tổng lượt hiện tại</span>
+              <strong class="font-mono" id="gcAdjustStatsDisplay">0 / 0 (Còn 0)</strong>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top:14px;">
+            <label for="gcAdjustDeltaInput">Nhập số lượt muốn Cộng (+) hoặc Trừ (-)</label>
+            <input type="number" id="gcAdjustDeltaInput" class="admin-input font-mono" value="10" placeholder="VD: 20 hoặc -5">
+            <div class="voucher-preset-strip">
+              <button type="button" class="btn-voucher-chip btn-gc-delta-preset" data-delta="5">+5 lượt</button>
+              <button type="button" class="btn-voucher-chip btn-gc-delta-preset" data-delta="20">+20 lượt</button>
+              <button type="button" class="btn-voucher-chip btn-gc-delta-preset" data-delta="50">+50 lượt</button>
+              <button type="button" class="btn-voucher-chip btn-gc-delta-preset" data-delta="-5">-5 lượt</button>
+              <button type="button" class="btn-voucher-chip btn-gc-delta-preset" data-delta="-20">-20 lượt</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="justify-content:space-between;">
+          <button type="button" class="btn-admin-danger btn-sm" id="btnCloseGcRemainingNow">
+            <i class="fa-solid fa-ban"></i> Chốt Hết Lượt (Về 0)
+          </button>
+          <div class="inline-action-row">
+            <button type="button" class="btn-admin-secondary" data-close-modal="modalAdjustUses">Hủy</button>
+            <button type="submit" class="btn-admin-primary" id="btnSubmitAdjustUses">
+              <i class="fa-solid fa-check"></i> Áp Dụng
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 3: Danh Sách Người Đã Nhận & Quản Lý IP / Whitelist -->
+  <div class="modal-backdrop" id="modalGiftCodeRedemptions" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalGcRedemptionsTitle">
+    <div class="modal-card crm-modal-wide">
+      <div class="modal-header">
+        <h3 id="modalGcRedemptionsTitle"><i class="fa-solid fa-users text-cyan"></i> Danh Sách Người Đã Nhận &amp; Quản Lý IP</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="modalGiftCodeRedemptions" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body" id="gcRedemptionsModalBody">
+        <div class="text-center text-muted" style="padding:20px;">Đang tải dữ liệu...</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-admin-secondary" data-close-modal="modalGiftCodeRedemptions">Đóng</button>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin/giftcodes.js', v=asset_ver) }}"></script>
+{% endblock %}

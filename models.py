@@ -8,6 +8,7 @@ import ssl
 import threading
 import logging
 import calendar
+import ipaddress
 from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import (
     create_engine, Column, String, Integer, Boolean, Text, DateTime, ForeignKey, Index, UniqueConstraint, desc, text, func, or_, inspect as sa_inspect
@@ -633,6 +634,171 @@ class VisitorPresence(Base):
     device = Column(String(16), nullable=True)
 
 
+class GiftCodeCampaign(Base):
+    """Chiến dịch GiftCode phát quà 0đ đa dịch vụ, hỗ trợ cộng/trừ lượt và khóa IP/mục tiêu."""
+    __tablename__ = "gift_codes"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    code = Column(String(40), unique=True, index=True, nullable=False)
+    title = Column(String(160), default="Quà Tặng Tri Ân Từ DTH Services", nullable=False)
+    reward_mode = Column(String(24), default="CHOOSE_ONE", nullable=False)  # CHOOSE_ONE | ALL_SERVICES
+    rewards_json = Column(Text, default="[]", nullable=False)
+    max_uses = Column(Integer, default=1, nullable=False)
+    used_count = Column(Integer, default=0, nullable=False)
+    one_per_ip = Column(Boolean, default=True, nullable=False)
+    one_per_target = Column(Boolean, default=True, nullable=False)
+    allowed_targets_json = Column(Text, default="[]", nullable=False)
+    auto_fulfill = Column(Boolean, default=True, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
+
+    def get_rewards(self) -> list:
+        try:
+            parsed = json.loads(self.rewards_json or "[]")
+            return parsed if isinstance(parsed, list) else []
+        except Exception:
+            return []
+
+    def get_allowed_targets(self) -> list:
+        try:
+            parsed = json.loads(self.allowed_targets_json or "[]")
+            return parsed if isinstance(parsed, list) else []
+        except Exception:
+            return []
+
+    def is_expired(self, now_dt: datetime = None) -> bool:
+        if not self.expires_at:
+            return False
+        ref_now = now_dt if now_dt is not None else now_gmt7()
+        exp = self.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=VN_TZ)
+        else:
+            exp = exp.astimezone(VN_TZ)
+        if ref_now.tzinfo is None:
+            ref_now = ref_now.replace(tzinfo=VN_TZ)
+        else:
+            ref_now = ref_now.astimezone(VN_TZ)
+        return ref_now >= exp
+
+    def to_admin_dict(self) -> dict:
+        rewards = self.get_rewards()
+        allowed = self.get_allowed_targets()
+        max_u = max(0, int(self.max_uses or 0))
+        used_u = max(0, int(self.used_count or 0))
+        rem_u = max(0, max_u - used_u)
+        expired = self.is_expired()
+        if not self.is_active:
+            status_code = "PAUSED"
+            status_label = "Tạm dừng"
+        elif expired:
+            status_code = "EXPIRED"
+            status_label = "Hết hạn"
+        elif rem_u <= 0:
+            status_code = "EXHAUSTED"
+            status_label = "Hết lượt"
+        else:
+            status_code = "ACTIVE"
+            status_label = "Đang mở"
+        return {
+            "id": self.id,
+            "code": self.code,
+            "title": self.title or "Quà Tặng Từ DTH Services",
+            "reward_mode": str(self.reward_mode or "CHOOSE_ONE").upper(),
+            "rewards": rewards,
+            "max_uses": max_u,
+            "used_count": used_u,
+            "remaining_uses": rem_u,
+            "one_per_ip": bool(self.one_per_ip),
+            "one_per_target": bool(self.one_per_target),
+            "allowed_targets": allowed,
+            "allowed_targets_count": len(allowed),
+            "is_restricted": len(allowed) > 0,
+            "auto_fulfill": bool(self.auto_fulfill),
+            "is_active": bool(self.is_active),
+            "is_expired": expired,
+            "status_code": status_code,
+            "status_label": status_label,
+            "expires_at": format_datetime_vn(self.expires_at) if self.expires_at else "",
+            "expires_at_iso": self.expires_at.astimezone(VN_TZ).strftime("%Y-%m-%dT%H:%M") if (self.expires_at and self.expires_at.tzinfo) else (self.expires_at.strftime("%Y-%m-%dT%H:%M") if self.expires_at else ""),
+            "note": self.note or "",
+            "created_at": format_datetime_vn(self.created_at),
+            "updated_at": format_datetime_vn(self.updated_at),
+        }
+
+    def to_public_dict(self) -> dict:
+        """Payload an toàn cho khách: tuyệt đối không lộ allowed_targets, note nội bộ hay IP người khác."""
+        rewards = self.get_rewards()
+        max_u = max(0, int(self.max_uses or 0))
+        used_u = max(0, int(self.used_count or 0))
+        rem_u = max(0, max_u - used_u)
+        expired = self.is_expired()
+        return {
+            "code": self.code,
+            "title": self.title or "Quà Tặng Từ DTH Services",
+            "reward_mode": str(self.reward_mode or "CHOOSE_ONE").upper(),
+            "rewards": rewards,
+            "max_uses": max_u,
+            "used_count": used_u,
+            "remaining_uses": rem_u,
+            "one_per_ip": bool(self.one_per_ip),
+            "one_per_target": bool(self.one_per_target),
+            "requires_zalo": len(self.get_allowed_targets()) > 0,
+            "is_restricted": len(self.get_allowed_targets()) > 0,
+            "auto_fulfill": bool(self.auto_fulfill),
+            "is_active": bool(self.is_active),
+            "is_expired": expired,
+            "expires_at": format_datetime_vn(self.expires_at) if self.expires_at else "",
+        }
+
+
+class GiftCodeRedemption(Base):
+    """Lịch sử người dùng đã nhận GiftCode, có khóa Unique chống đua luồng (gift_code_id, ip_lock_key)."""
+    __tablename__ = "gift_code_redemptions"
+    __table_args__ = (
+        UniqueConstraint("gift_code_id", "ip_lock_key", name="uq_gift_code_redemptions_gc_iplock"),
+        Index("ix_gift_code_redemptions_gc_ip", "gift_code_id", "client_ip"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    gift_code_id = Column(Integer, ForeignKey("gift_codes.id", ondelete="CASCADE"), index=True, nullable=False)
+    code = Column(String(40), index=True, nullable=False)
+    client_ip = Column(String(64), index=True, nullable=False)
+    ip_lock_key = Column(String(64), nullable=True)  # == client_ip khi one_per_ip=True, NULL khi tắt khóa IP
+    device_vid = Column(String(64), nullable=True)
+    zalo_phone = Column(String(32), nullable=True)
+    targets_summary = Column(Text, default="", nullable=False)
+    targets_norm_json = Column(Text, default="[]", nullable=False)
+    selected_rewards_json = Column(Text, default="[]", nullable=False)
+    created_order_ids_json = Column(Text, default="[]", nullable=False)
+    redeemed_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+
+    def to_admin_dict(self) -> dict:
+        try:
+            rewards = json.loads(self.selected_rewards_json or "[]")
+        except Exception:
+            rewards = []
+        try:
+            order_ids = json.loads(self.created_order_ids_json or "[]")
+        except Exception:
+            order_ids = []
+        return {
+            "id": self.id,
+            "gift_code_id": self.gift_code_id,
+            "code": self.code,
+            "client_ip": self.client_ip,
+            "device_vid": self.device_vid or "",
+            "zalo_phone": self.zalo_phone or "",
+            "targets_summary": self.targets_summary or "",
+            "selected_rewards": rewards if isinstance(rewards, list) else [],
+            "created_order_ids": order_ids if isinstance(order_ids, list) else [],
+            "redeemed_at": format_datetime_vn(self.redeemed_at),
+        }
+
+
 # Database Engine Setup
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -1014,6 +1180,8 @@ def init_db(force: bool = False):
             "CREATE INDEX IF NOT EXISTS ix_refund_vouchers_order_code ON refund_vouchers (order_code)",
             "CREATE INDEX IF NOT EXISTS ix_monthly_visitor_dedup_last_date ON monthly_visitor_dedup (last_visit_date)",
             "CREATE INDEX IF NOT EXISTS ix_visitor_presences_last_seen ON visitor_presences (last_seen_at)",
+            "CREATE INDEX IF NOT EXISTS ix_gift_codes_code ON gift_codes (code)",
+            "CREATE INDEX IF NOT EXISTS ix_gift_code_redemptions_gc_ip ON gift_code_redemptions (gift_code_id, client_ip)",
         ]
 
         should_run_seed = True
@@ -1594,6 +1762,9 @@ _CLIENT_FORBIDDEN_EXACT_KEYS = {
     "upstream",
     "cancel_reason",
     "cost_amount",
+    "allowed_targets",
+    "allowed_targets_json",
+    "ip_lock_key",
     "partner_cost_amount",
     "admin_note",
     "vip_override_tier",
@@ -2419,6 +2590,20 @@ def estimate_order_partner_cost(order_obj, cfg: dict = None, extra: dict = None)
 def extract_order_financials(order_obj, cfg: dict = None) -> dict:
     """Decompose an order into gross_amount, voucher_used_amount, cash_paid_amount, partner_cost_amount, real_net_profit."""
     ex = _parse_order_extra_safe(order_obj)
+    is_gc = bool(ex.get("is_giftcode")) or str(getattr(order_obj, "order_id", "") or "").upper().startswith("GC")
+    if is_gc:
+        cash_paid = 0
+        voucher_used = 0
+        gross = 0
+        partner_cost = estimate_order_partner_cost(order_obj, cfg=cfg, extra=ex)
+        return {
+            "gross_amount": 0,
+            "voucher_used_amount": 0,
+            "cash_paid_amount": 0,
+            "partner_cost_amount": partner_cost,
+            "real_net_profit": -partner_cost,
+            "is_giftcode": True,
+        }
     raw_cash = ex.get("cash_paid_amount")
     cash_paid = max(0, int(raw_cash if raw_cash is not None else (getattr(order_obj, "amount", 0) or 0)))
 
@@ -5833,6 +6018,249 @@ def cleanup_old_traffic_records(conn=None, dedup_days: int = 65, presence_days: 
             pass
         _db_logger.debug("[cleanup_old_traffic_records warning] %s", exc)
         return {"ok": False, "error": str(exc), "deleted_dedup": 0, "deleted_presence": 0}
+    finally:
+        if own_session and db is not None:
+            db.close()
+
+
+
+# ==============================================================================
+# GIFTCODE CAMPAIGN HELPERS (IP NORMALIZATION, VALIDATION & ATOMIC ADJUSTMENT)
+# ==============================================================================
+
+GIFTCODE_VALID_SERVICES = ("hotlike", "chungsuc", "locket", "mxh", "premium")
+_GIFTCODE_CODE_RE = re.compile(r"^[A-Z0-9_-]{3,40}$")
+
+
+def normalize_giftcode_ip(raw_ip: str) -> str:
+    """
+    Chuẩn hóa IP thật từ X-Forwarded-For / X-Real-IP / remote_addr:
+    - Lấy địa chỉ IP đầu tiên nếu là chuỗi phân cách dấu phẩy.
+    - IPv4 -> dạng chuẩn (gỡ IPv4-mapped IPv6 ::ffff:x.x.x.x).
+    - IPv6 -> chuẩn hóa về tiền tố mạng /64 để chống vượt rào đổi privacy address trên 4G/5G.
+    """
+    raw = str(raw_ip or "").strip()
+    if "," in raw:
+        raw = raw.split(",")[0].strip()
+    if raw.startswith("[") and "]" in raw:
+        raw = raw[1:raw.index("]")].strip()
+    elif raw.count(":") == 1 and "." in raw:
+        # IPv4:port
+        raw = raw.split(":", 1)[0].strip()
+    if not raw:
+        return "0.0.0.0"
+    try:
+        addr = ipaddress.ip_address(raw)
+        if isinstance(addr, ipaddress.IPv6Address):
+            if addr.ipv4_mapped is not None:
+                return str(addr.ipv4_mapped)
+            net64 = ipaddress.IPv6Network(f"{addr}/64", strict=False)
+            return str(net64)
+        return str(addr)
+    except ValueError:
+        cleaned = re.sub(r"[^0-9A-Fa-f.:/_-]", "", raw)[:64]
+        return cleaned or "0.0.0.0"
+
+
+def normalize_giftcode_code(raw_code: str) -> str:
+    cleaned = re.sub(r"\s+", "", str(raw_code or "").strip().lstrip("#")).upper()
+    return cleaned if _GIFTCODE_CODE_RE.match(cleaned) else ""
+
+
+def normalize_giftcode_rewards(raw_rewards) -> list:
+    """Chuẩn hóa danh sách nhiều dịch vụ được tặng trong 1 GiftCode."""
+    if not isinstance(raw_rewards, list):
+        return []
+    out = []
+    for idx, item in enumerate(raw_rewards):
+        if not isinstance(item, dict):
+            continue
+        stype = str(item.get("service_type") or "").strip().lower()
+        if stype not in GIFTCODE_VALID_SERVICES:
+            continue
+        pkg_id = str(item.get("package_id") or "").strip()[:80]
+        pkg_name = str(item.get("package_name") or "").strip()[:160]
+        custom_label = str(item.get("custom_label") or "").strip()[:160]
+        try:
+            qty = max(1, int(item.get("quantity") or 1))
+        except (TypeError, ValueError):
+            qty = 1
+        item_id = str(item.get("item_id") or f"rw_{idx + 1}_{secrets.token_hex(3)}").strip()[:40]
+        out.append({
+            "item_id": item_id,
+            "service_type": stype,
+            "package_id": pkg_id,
+            "package_name": pkg_name or custom_label or stype.upper(),
+            "quantity": qty,
+            "custom_label": custom_label or pkg_name or f"Quà {stype.upper()}",
+        })
+    return out
+
+
+def normalize_giftcode_allowed_targets(raw_targets) -> list:
+    """Chuẩn hóa danh sách người nhận chỉ định (SĐT Zalo / UID / @username), bỏ trùng lặp."""
+    tokens = []
+    if isinstance(raw_targets, str):
+        tokens = [t.strip() for t in re.split(r"[\r\n,;]+", raw_targets) if t.strip()]
+    elif isinstance(raw_targets, (list, tuple, set)):
+        for t in raw_targets:
+            s = str(t or "").strip()
+            if s:
+                tokens.append(s)
+
+    seen = set()
+    cleaned = []
+    for tok in tokens:
+        norm = tok.strip()
+        if not norm:
+            continue
+        # Chuẩn hóa SĐT Việt Nam nếu toàn chữ số / +84
+        digits = re.sub(r"\D+", "", norm)
+        if re.fullmatch(r"[\d\s.+()-]+", norm) and 9 <= len(digits) <= 12:
+            if digits.startswith("84") and len(digits) >= 10:
+                norm = "0" + digits[2:]
+            else:
+                norm = digits
+        else:
+            norm = norm.lstrip("@").lower()
+        key = norm.lower()
+        if key and key not in seen:
+            seen.add(key)
+            cleaned.append(norm[:128])
+    return cleaned
+
+
+def normalize_giftcode_target_key(service_type: str, raw_target: str) -> str:
+    """Chuẩn hóa mục tiêu theo dịch vụ để khóa 1 mục tiêu / 1 GiftCode (chống đổi 4G nhận lặp)."""
+    st = str(service_type or "").strip().lower()
+    val = str(raw_target or "").strip()
+    if not val:
+        return ""
+    if st == "locket":
+        val = val.lstrip("@").strip().lower()
+        val = re.sub(r"^https?://(www\.)?locket\.camera/", "", val).split("?")[0].strip("/")
+    elif st in ("hotlike", "chungsuc"):
+        val = re.sub(r"\s+", "", val).upper()
+    elif st == "mxh":
+        val = val.strip().lower().rstrip("/")
+        val = re.sub(r"^https?://(www\.|m\.)?", "", val)
+    else:
+        val = val.strip().lower()
+    return f"{st}:{val}" if val else ""
+
+
+def check_giftcode_allowed_target(allowed_list: list, zalo_phone: str = "", raw_targets: list = None) -> bool:
+    """Trả True nếu không giới hạn hoặc ít nhất 1 trong SĐT Zalo / mục tiêu nằm trong allowed_targets."""
+    if not allowed_list:
+        return True
+    allowed_set = {str(x or "").strip().lstrip("@").lower() for x in allowed_list if str(x or "").strip()}
+    if not allowed_set:
+        return True
+
+    candidates = []
+    if zalo_phone:
+        z_digits = re.sub(r"\D+", "", str(zalo_phone))
+        if z_digits.startswith("84") and len(z_digits) >= 10:
+            z_digits = "0" + z_digits[2:]
+        if z_digits:
+            candidates.append(z_digits.lower())
+        candidates.append(str(zalo_phone).strip().lower())
+
+    for rt in (raw_targets or []):
+        s = str(rt or "").strip()
+        if not s:
+            continue
+        candidates.append(s.lstrip("@").lower())
+        digits = re.sub(r"\D+", "", s)
+        if digits:
+            candidates.append(digits)
+
+    return any(c in allowed_set for c in candidates if c)
+
+
+def check_giftcode_blacklist(ip: str = "", zalo_phone: str = "", raw_targets: list = None) -> tuple[bool, str]:
+    """Kiểm tra IP, SĐT Zalo hoặc mục tiêu (UID/Link/Username) trong bảng Blacklist."""
+    norm_ip = normalize_giftcode_ip(ip) if ip else ""
+    blocked, reason = is_blacklisted(ip=norm_ip or None, phone=zalo_phone or None)
+    if blocked:
+        return True, reason
+
+    clean_targets = [str(t or "").strip() for t in (raw_targets or []) if str(t or "").strip()]
+    if not clean_targets:
+        return False, ""
+
+    db = SessionLocal()
+    try:
+        rows = db.query(Blacklist).all()
+        low_targets = {t.lstrip("@").lower() for t in clean_targets}
+        for entry in rows:
+            ev = str(entry.value or "").strip().lstrip("@").lower()
+            if ev and ev in low_targets:
+                return True, entry.reason or "Tài khoản / mục tiêu nằm trong danh sách hạn chế."
+    except Exception:
+        pass
+    finally:
+        db.close()
+    return False, ""
+
+
+def adjust_giftcode_max_uses(
+    conn=None,
+    *,
+    giftcode_id: int = None,
+    code: str = None,
+    delta: int = None,
+    set_max_uses: int = None,
+    close_remaining: bool = False,
+) -> tuple[bool, str, dict | None]:
+    """
+    Cộng / trừ số lượng khách được dùng của GiftCode một cách nguyên tử.
+    - Hỗ trợ delta (+10, -5), set_max_uses, hoặc close_remaining=True (đưa remaining về 0 ngay).
+    - Luôn đảm bảo max_uses >= used_count (không bao giờ âm lượt còn lại).
+    """
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        gc = None
+        if giftcode_id is not None:
+            gc = db.get(GiftCodeCampaign, int(giftcode_id))
+        elif code:
+            norm_c = normalize_giftcode_code(code)
+            if norm_c:
+                gc = db.query(GiftCodeCampaign).filter(GiftCodeCampaign.code == norm_c).first()
+        if not gc:
+            return False, "Không tìm thấy mã GiftCode.", None
+
+        old_max = max(0, int(gc.max_uses or 0))
+        used = max(0, int(gc.used_count or 0))
+
+        if close_remaining:
+            new_max = used
+        elif set_max_uses is not None:
+            new_max = max(used, int(set_max_uses))
+        elif delta is not None:
+            new_max = max(used, old_max + int(delta))
+        else:
+            return False, "Thiếu tham số điều chỉnh số lượt dùng.", None
+
+        gc.max_uses = new_max
+        gc.updated_at = now_gmt7()
+        db.commit()
+        db.refresh(gc)
+        data = gc.to_admin_dict()
+        diff = new_max - old_max
+        sign = "+" if diff >= 0 else ""
+        msg = (
+            f"Đã cập nhật lượt dùng mã {gc.code}: {old_max} → {new_max} "
+            f"({sign}{diff} lượt, còn lại {data['remaining_uses']} suất)."
+        )
+        return True, msg, data
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return False, f"Lỗi cập nhật lượt dùng: {exc}", None
     finally:
         if own_session and db is not None:
             db.close()

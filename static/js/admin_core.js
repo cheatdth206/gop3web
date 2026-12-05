@@ -98,7 +98,7 @@
   let gSidebarCountsLastTs = 0;
   const SIDEBAR_COUNTS_THROTTLE_MS = 4000;
   const AUTO_REFRESH_IDLE_LIMIT_MS = 5 * 60 * 1000; // Tự ngắt Auto sau 5 phút không thao tác
-  const NON_REALTIME_ADMIN_PAGES = new Set(["settings", "vouchers", "customers"]);
+  const NON_REALTIME_ADMIN_PAGES = new Set(["settings", "vouchers", "customers", "giftcodes"]);
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -1389,6 +1389,7 @@
       { label: "Đơn & Danh Mục Mạng Xã Hội (TangTim)", tag: "Dịch vụ", icon: "fa-solid fa-rocket text-cyan", href: "/admin/mxh" },
       { label: "Đơn & Kho Chợ Dịch Vụ Premium", tag: "Dịch vụ", icon: "fa-solid fa-crown text-gold", href: "/admin/premium" },
       { label: "Quản Lý Đơn Quà Tặng Ẩn Danh", tag: "Đơn quà", icon: "fa-solid fa-gift text-pink", href: "/admin/gifts" },
+      { label: "Quản Lý Mã Quà Tặng (GiftCode SLL)", tag: "Khuyến mãi", icon: "fa-solid fa-gifts text-pink", href: "/admin/giftcodes" },
       { label: "Hồ Sơ Khách Hàng Thân Thiết (CRM / VIP)", tag: "CRM", icon: "fa-solid fa-users-viewfinder text-cyan", href: "/admin/customers" },
       { label: "Quản Lý Mã Hoàn Tiền (Refund Vouchers)", tag: "Tài chính", icon: "fa-solid fa-ticket text-emerald", href: "/admin/vouchers" },
       { label: "Cài Đặt Hệ Thống (Bank, VIP, Blacklist, Popup)", tag: "Hệ thống", icon: "fa-solid fa-gears", href: "/admin/settings" },

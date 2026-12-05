@@ -5144,3 +5144,217 @@ textarea.admin-input {
     width: 100%;
   }
 }
+
+
+/* ==========================================================================
+   ADMIN GIFTCODE CAMPAIGN MANAGER (/admin/giftcodes)
+   100% Theme-Aware (:root Light & [data-theme="dark"]) + Mobile Responsive
+   ========================================================================== */
+.gc-bulk-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: rgba(236, 72, 153, 0.1);
+  border: 1px solid rgba(236, 72, 153, 0.3);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.gc-code-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gc-row-title {
+  margin-top: 4px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--admin-text);
+}
+
+.gc-service-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.gc-svc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: var(--admin-surface-soft, rgba(148, 163, 184, 0.1));
+  color: var(--admin-text);
+  border: 1px solid var(--admin-border);
+}
+
+.gc-usage-meta {
+  font-size: 0.8rem;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.gc-mini-bar {
+  width: 148px;
+  max-width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--admin-border);
+  overflow: hidden;
+  margin: 5px 0 6px;
+}
+
+.gc-mini-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ec4899, #0ea5e9);
+}
+
+.gc-adjust-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.btn-gc-step {
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.btn-gc-step.is-plus:hover {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: var(--admin-emerald, #059669);
+}
+
+.btn-gc-step.is-minus:hover {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: var(--admin-danger, #dc2626);
+}
+
+.gc-editor-modal-card {
+  max-width: 780px;
+  width: 96vw;
+}
+
+.gc-mode-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.gc-builder-box {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--admin-surface-soft, rgba(148, 163, 184, 0.06));
+  border: 1px solid var(--admin-border);
+}
+
+.gc-builder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.gc-builder-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gc-builder-row {
+  display: grid;
+  grid-template-columns: 145px minmax(170px, 1.4fr) 86px minmax(140px, 1fr) 34px;
+  gap: 6px;
+  align-items: center;
+}
+
+.gc-b-pkg-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gc-switches-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.gc-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--admin-surface-soft, rgba(148, 163, 184, 0.08));
+  border: 1px solid var(--admin-border);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gc-batch-output,
+.gc-whitelist-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px dashed rgba(14, 165, 233, 0.38);
+  background: rgba(14, 165, 233, 0.06);
+}
+
+.gc-whitelist-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.gc-whitelist-row .admin-input {
+  flex: 1 1 auto;
+}
+
+.gc-allowed-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+@media (max-width: 768px) {
+  .gc-builder-row {
+    grid-template-columns: 1fr;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface);
+  }
+  .gc-whitelist-row {
+    flex-direction: column;
+  }
+}

@@ -40,11 +40,12 @@
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? '#070b14' : '#f6f8fc');
-        var validTabs = { hotlike: 1, chungsuc: 1, locket: 1, mxh: 1, premium: 1, top: 1, tools: 1, lookup: 1 };
+        var validTabs = { hotlike: 1, chungsuc: 1, locket: 1, mxh: 1, premium: 1, top: 1, giftcode: 1, tools: 1, lookup: 1 };
         var params = new URLSearchParams(window.location.search || '');
+        var gcQuery = (params.get('giftcode') || params.get('gc') || '').trim();
         var qTab = (params.get('tab') || '').toLowerCase();
         var hTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
-        var activeTab = validTabs[qTab] ? qTab : (validTabs[hTab] ? hTab : 'hotlike');
+        var activeTab = gcQuery ? 'giftcode' : (validTabs[qTab] ? qTab : (validTabs[hTab] ? hTab : 'hotlike'));
         root.setAttribute('data-active-tab', activeTab);
       } catch (e) {}
     })();
@@ -168,6 +169,10 @@
         <i class="fa-solid fa-trophy text-gold"></i> <span>Top Đại Gia</span>
       </button>
       {% endif %}
+
+      <button type="button" class="service-tab-btn tab-giftcode" id="tab-giftcode" data-tab="giftcode" onclick="switchTab('giftcode')" role="tab" aria-selected="false" aria-controls="panel-giftcode" aria-label="Nhập GiftCode Nhận Quà Miễn Phí">
+        <i class="fa-solid fa-gifts text-pink"></i> <span>🎁 GiftCode</span>
+      </button>
 
       <button type="button" class="service-tab-btn tab-tools" id="tab-tools" data-tab="tools" onclick="switchTab('tools')" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
         <i class="fa-solid fa-wand-magic-sparkles text-pink"></i>
@@ -1273,6 +1278,77 @@
     
 
     <!-- ========================================== -->
+    <!-- TAB GIFTCODE: NHẬP MÃ QUÀ TẶNG 0Đ ĐA DỊCH VỤ -->
+    <!-- ========================================== -->
+    <section class="tab-content-panel" id="panel-giftcode" data-brand-theme="giftcode" data-screen-label="Màn Hình Nhập GiftCode Nhận Quà" role="tabpanel" aria-labelledby="tab-giftcode">
+      <div class="hero-section hero-giftcode">
+        <div class="hero-badge"><i class="fa-solid fa-gifts"></i> QUÀ TẶNG SỰ KIỆN • MIỄN PHÍ 0Đ</div>
+        <h2 class="hero-title">Nhập GiftCode Nhận Quà Tức Thì</h2>
+        <p class="hero-desc">Nhập mã GiftCode sự kiện từ DTH Services để xem trọn bộ dịch vụ được tặng và nhận quà miễn phí 0đ tự động.</p>
+      </div>
+
+      <div class="gc-shell">
+        <div class="gc-inspect-card">
+          <label for="giftCodeInput" class="gc-input-label">
+            <i class="fa-solid fa-ticket text-pink"></i> Nhập Mã GiftCode Của Bạn
+          </label>
+          <div class="gc-search-row">
+            <input type="text" id="giftCodeInput" class="form-input gc-code-input" placeholder="VD: DTH206VIP, EVENT-ABC123..." maxlength="40" autocomplete="off" spellcheck="false">
+            <button type="button" id="btnInspectGiftCode" class="btn-primary gc-inspect-btn">
+              <i class="fa-solid fa-magnifying-glass"></i> Kiểm Tra Mã Quà
+            </button>
+          </div>
+          <div id="giftCodeStatusAlert" class="gc-status-alert" hidden role="alert"></div>
+        </div>
+
+        <!-- Reward Preview & Redemption Card -->
+        <div id="giftCodeRewardCard" class="gc-reward-card" hidden>
+          <div class="gc-reward-head">
+            <div>
+              <div class="gc-reward-badges">
+                <span class="gc-code-pill" id="gcDisplayCode">CODE</span>
+                <span class="gc-mode-pill" id="gcModeBadge">Chọn 1 dịch vụ</span>
+                <span class="gc-expiry-pill" id="gcRewardExpiry" hidden></span>
+              </div>
+              <h3 class="gc-reward-title" id="gcRewardTitle">Quà Tặng Từ DTH Services</h3>
+            </div>
+            <div class="gc-remaining-box">
+              <span class="gc-remaining-text" id="gcRemainingText">Còn 0 / 0 khách có thể nhận</span>
+              <div class="gc-progress-track">
+                <div class="gc-progress-fill" id="gcRemainingBarFill" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="gcIpUsedBanner" class="gc-ip-banner" hidden role="alert"></div>
+
+          <div class="gc-section-title" id="gcRewardsSectionLabel">
+            <i class="fa-solid fa-box-open"></i> Dịch Vụ Được Tặng Trong GiftCode Này
+          </div>
+          <div id="gcRewardsGrid" class="gc-rewards-grid"></div>
+
+          <form id="gcRedeemForm" class="gc-redeem-form" novalidate>
+            <div id="gcDynamicTargetFields" class="gc-target-fields"></div>
+
+            <div class="gc-target-field">
+              <label for="gcZaloInput" class="gc-field-label">
+                <i class="fa-solid fa-comment-dots"></i> Số Zalo nhận thông báo <span id="gcZaloReqHint" class="gc-opt-hint">(không bắt buộc)</span>
+              </label>
+              <input type="tel" id="gcZaloInput" class="form-input" placeholder="Nhập SĐT Zalo (VD: 0912345678)" maxlength="20" autocomplete="tel">
+            </div>
+
+            <button type="submit" id="btnRedeemGiftCode" class="btn-primary gc-redeem-submit-btn">
+              <i class="fa-solid fa-gift"></i> Xác Nhận Nhận Quà Ngay (Miễn Phí 0đ)
+            </button>
+          </form>
+        </div>
+
+        <!-- Celebration Result Card -->
+        <div id="giftCodeSuccessCard" class="gc-success-card" hidden></div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
     <!-- TAB 6: FREE CREATOR TOOLS SECTION          -->
     <!-- ========================================== -->
     <section class="tab-content-panel" id="panel-tools" data-brand-theme="tools" data-screen-label="Màn Hình Công Cụ Sáng Tạo Miễn Phí" role="tabpanel" aria-labelledby="mainServiceNav">
@@ -1803,6 +1879,10 @@
       <span>Top VIP</span>
     </button>
     {% endif %}
+    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-giftcode" data-tab="giftcode" onclick="switchTab('giftcode')" role="tab" aria-selected="false" aria-controls="panel-giftcode" aria-label="Nhập GiftCode Nhận Quà">
+      <i class="fa-solid fa-gifts text-pink"></i>
+      <span>Quà</span>
+    </button>
     <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-tools" data-tab="tools" onclick="switchTab('tools')" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
       <i class="fa-solid fa-wand-magic-sparkles text-pink"></i>
       <span>Tools</span>

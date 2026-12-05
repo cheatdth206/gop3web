@@ -4021,6 +4021,54 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         tg_send_message(chat_id, html_msg if ok else f"❌ {html_msg}", reply_markup=kb)
         return {"ok": ok, "handled": True, "is_admin": True}
 
+    if cmd in ("/giftcode", "/gc"):
+        import models
+        toks = arg.split() if arg else []
+        if not toks:
+            tg_send_message(
+                chat_id,
+                "🎁 <b>QUẢN LÝ LƯỢT DÙNG GIFTCODE</b>\n"
+                "• Cộng lượt: <code>/giftcode DTH206 +10</code>\n"
+                "• Trừ lượt: <code>/giftcode DTH206 -5</code>\n"
+                "• Chốt hết lượt ngay: <code>/giftcode DTH206 0</code>\n"
+                "• Xem trạng thái: <code>/giftcode DTH206</code>",
+            )
+            return {"ok": True, "handled": True, "is_admin": True}
+        gc_code = models.normalize_giftcode_code(toks[0])
+        if not gc_code:
+            tg_send_message(chat_id, "❌ Mã GiftCode không hợp lệ.")
+            return {"ok": False, "handled": True, "is_admin": True}
+        if len(toks) == 1:
+            db_gc = models.SessionLocal()
+            try:
+                gc_row = db_gc.query(models.GiftCodeCampaign).filter(models.GiftCodeCampaign.code == gc_code).first()
+                if not gc_row:
+                    tg_send_message(chat_id, f"❌ Không tìm thấy GiftCode <code>{_esc(gc_code)}</code>.")
+                    return {"ok": False, "handled": True, "is_admin": True}
+                d = gc_row.to_admin_dict()
+                tg_send_message(
+                    chat_id,
+                    f"🎁 <b>GIFTCODE {_esc(d['code'])}</b> ({_esc(d['status_label'])})\n"
+                    f"• Tiêu đề: {_esc(d['title'])}\n"
+                    f"• Đã dùng: <b>{d['used_count']}/{d['max_uses']}</b> (Còn lại: <b>{d['remaining_uses']}</b> suất)\n"
+                    f"• Số dịch vụ tặng: <b>{len(d['rewards'])}</b> ({_esc(d['reward_mode'])})",
+                )
+                return {"ok": True, "handled": True, "is_admin": True}
+            finally:
+                db_gc.close()
+        raw_delta = toks[1].strip()
+        if raw_delta == "0":
+            ok_adj, adj_msg, _ = models.adjust_giftcode_max_uses(None, code=gc_code, close_remaining=True)
+        else:
+            try:
+                delta_int = int(raw_delta)
+            except ValueError:
+                tg_send_message(chat_id, "❌ Số lượt cộng/trừ phải là số nguyên (VD: <code>+10</code> hoặc <code>-5</code>).")
+                return {"ok": False, "handled": True, "is_admin": True}
+            ok_adj, adj_msg, _ = models.adjust_giftcode_max_uses(None, code=gc_code, delta=delta_int)
+        tg_send_message(chat_id, f"✅ {_esc(adj_msg)}" if ok_adj else f"❌ {_esc(adj_msg)}")
+        return {"ok": ok_adj, "handled": True, "is_admin": True}
+
     if cmd in ("/bank", "/quet"):
         banner = _action_bank_scan()
         resp_text, kb = _render_dash_screen()

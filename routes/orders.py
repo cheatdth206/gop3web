@@ -4420,6 +4420,8 @@ def public_leaderboard():
                     ex = extra_raw if isinstance(extra_raw, dict) else json.loads(extra_raw)
                 except Exception:
                     ex = None
+            if isinstance(ex, dict) and ex.get("is_giftcode"):
+                continue
             if spend == 0 and isinstance(ex, dict):
                 try:
                     spend = max(0, int(ex.get("voucher_discount") or 0))
@@ -4647,3 +4649,545 @@ def record_public_visit_beacon():
         pass
 
     return resp_204
+
+
+# ========================================================
+# 6. PUBLIC GIFTCODE INSPECT & ATOMIC REDEEM API
+# ========================================================
+_GIFTCODE_FAIL_LOCK = threading.Lock()
+_GIFTCODE_FAIL_BUCKETS = {}  # ip -> [timestamps]
+_GIFTCODE_FAIL_WINDOW = 300.0
+_GIFTCODE_FAIL_MAX = 10
+
+
+def _get_real_normalized_ip() -> str:
+    xff = str(request.headers.get("X-Forwarded-For") or "").strip()
+    xri = str(request.headers.get("X-Real-IP") or "").strip()
+    raw = xff or xri or str(request.remote_addr or "")
+    return models.normalize_giftcode_ip(raw)
+
+
+def _is_giftcode_ip_rate_limited(ip: str) -> bool:
+    now_t = time.monotonic()
+    with _GIFTCODE_FAIL_LOCK:
+        arr = [ts for ts in _GIFTCODE_FAIL_BUCKETS.get(ip, []) if now_t - ts < _GIFTCODE_FAIL_WINDOW]
+        _GIFTCODE_FAIL_BUCKETS[ip] = arr
+        return len(arr) >= _GIFTCODE_FAIL_MAX
+
+
+def _record_giftcode_failed_attempt(ip: str):
+    now_t = time.monotonic()
+    with _GIFTCODE_FAIL_LOCK:
+        arr = [ts for ts in _GIFTCODE_FAIL_BUCKETS.get(ip, []) if now_t - ts < _GIFTCODE_FAIL_WINDOW]
+        arr.append(now_t)
+        _GIFTCODE_FAIL_BUCKETS[ip] = arr
+        if len(_GIFTCODE_FAIL_BUCKETS) > 1024:
+            stale = [k for k, v in _GIFTCODE_FAIL_BUCKETS.items() if not v or (now_t - v[-1]) > _GIFTCODE_FAIL_WINDOW]
+            for k in stale:
+                _GIFTCODE_FAIL_BUCKETS.pop(k, None)
+
+
+def _clear_giftcode_rate_limit(ip: str = None):
+    with _GIFTCODE_FAIL_LOCK:
+        if ip:
+            _GIFTCODE_FAIL_BUCKETS.pop(ip, None)
+        else:
+            _GIFTCODE_FAIL_BUCKETS.clear()
+
+
+def _validate_and_clean_reward_target(service_type: str, raw_val: str) -> tuple[bool, str, str]:
+    st = str(service_type or "").strip().lower()
+    raw = str(raw_val or "").strip()
+    if not raw:
+        return False, "", "Vui lòng nhập đầy đủ thông tin tài khoản/mục tiêu nhận quà."
+    if st == "hotlike":
+        cleaned = re.sub(r"\s+", "", raw)
+        if not re.fullmatch(r"\d{5,25}", cleaned):
+            return False, "", "UID Liên Quân phải gồm 5–25 chữ số."
+        return True, cleaned, ""
+    if st == "locket":
+        cleaned = clean_locket_username(raw)
+        if not cleaned or len(cleaned) < 2:
+            return False, "", "Username Locket không hợp lệ."
+        return True, cleaned, ""
+    if st == "chungsuc":
+        cleaned = extract_invite_code(raw) or raw.strip()
+        if len(cleaned) < 4:
+            return False, "", "Mã mời Chung Sức không hợp lệ."
+        return True, cleaned, ""
+    if st == "mxh":
+        cleaned = clean_mxh_link(raw)
+        if not cleaned or len(cleaned) < 4 or any(ch.isspace() for ch in cleaned):
+            return False, "", "Link/ID mạng xã hội không hợp lệ."
+        return True, cleaned, ""
+    # premium
+    if len(raw) < 3:
+        return False, "", "Thông tin tài khoản/email nhận quà không hợp lệ."
+    return True, raw[:200], ""
+
+
+def _estimate_giftcode_reward_cost(reward: dict, cfg: dict) -> int:
+    """Ước tính giá vốn đối tác của món quà GiftCode để kế toán lợi nhuận ròng minh bạch."""
+    stype = str(reward.get("service_type") or "").strip().lower()
+    pkg_id = str(reward.get("package_id") or "").strip()
+    qty = max(1, int(reward.get("quantity") or 1))
+    dummy = models.Order(
+        order_id="GCESTIMATE",
+        service_type=stype,
+        package_id=pkg_id,
+        package_type=pkg_id,
+        package_name=str(reward.get("package_name") or ""),
+        amount=0,
+        quantity=qty,
+        extra_data=json.dumps({"hotlike_type": pkg_id, "service_id": pkg_id, "quantity": qty}),
+    )
+    try:
+        return max(0, int(models.estimate_order_partner_cost(dummy, cfg=cfg)))
+    except Exception:
+        return 0
+
+
+@orders_bp.route("/api/giftcode/inspect", methods=["POST"])
+def inspect_public_giftcode():
+    """Kiểm tra mã GiftCode công khai, trả về danh sách dịch vụ tặng & trạng thái IP hiện tại (không lộ allowed_targets)."""
+    client_ip = _get_real_normalized_ip()
+    if _is_giftcode_ip_rate_limited(client_ip):
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "msg": "Bạn đã thử mã sai quá nhiều lần. Vui lòng chờ 5 phút rồi thử lại.",
+        }), 429
+
+    blocked, block_reason = models.check_giftcode_blacklist(ip=client_ip)
+    if blocked:
+        return jsonify({"ok": False, "success": False, "msg": block_reason}), 403
+
+    data = request.get_json(silent=True) or {}
+    code = models.normalize_giftcode_code(data.get("code") or data.get("giftcode") or "")
+    if not code:
+        _record_giftcode_failed_attempt(client_ip)
+        return jsonify({"ok": False, "success": False, "msg": "Mã GiftCode không hợp lệ (3–40 ký tự chữ/số)."}), 400
+
+    db = models.SessionLocal()
+    try:
+        gc = db.query(models.GiftCodeCampaign).filter(models.GiftCodeCampaign.code == code).first()
+        if not gc:
+            _record_giftcode_failed_attempt(client_ip)
+            return jsonify({"ok": False, "success": False, "msg": f"Không tìm thấy mã GiftCode \"{code}\"."}), 404
+
+        pub = gc.to_public_dict()
+        existing_ip = None
+        if gc.one_per_ip:
+            existing_ip = (
+                db.query(models.GiftCodeRedemption)
+                .filter(
+                    models.GiftCodeRedemption.gift_code_id == gc.id,
+                    models.GiftCodeRedemption.client_ip == client_ip,
+                )
+                .order_by(models.GiftCodeRedemption.id.desc())
+                .first()
+            )
+
+        already_used_by_ip = existing_ip is not None
+        prev_order_ids = []
+        if existing_ip:
+            try:
+                parsed_oids = json.loads(existing_ip.created_order_ids_json or "[]")
+                if isinstance(parsed_oids, list):
+                    prev_order_ids = [str(x) for x in parsed_oids if x]
+            except Exception:
+                prev_order_ids = []
+
+        can_redeem = True
+        unavailable_reason = ""
+        if already_used_by_ip:
+            can_redeem = False
+            unavailable_reason = "⚠️ Địa chỉ mạng (IP) của bạn đã nhận GiftCode này trước đó (mỗi IP chỉ được nhận 1 lần)."
+        elif not pub["is_active"]:
+            can_redeem = False
+            unavailable_reason = "Mã GiftCode này hiện đang tạm dừng phát quà."
+        elif pub["is_expired"]:
+            can_redeem = False
+            unavailable_reason = f"Mã GiftCode này đã hết hạn sử dụng ({pub['expires_at']})."
+        elif pub["remaining_uses"] <= 0:
+            can_redeem = False
+            unavailable_reason = "Rất tiếc! Mã GiftCode này đã hết suất nhận quà."
+
+        res = jsonify({
+            "ok": True,
+            "success": True,
+            "giftcode": pub,
+            "already_used_by_ip": already_used_by_ip,
+            "previous_order_ids": prev_order_ids,
+            "can_redeem": can_redeem,
+            "unavailable_reason": unavailable_reason,
+        })
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res, 200
+    finally:
+        db.close()
+
+
+@orders_bp.route("/api/giftcode/redeem", methods=["POST"])
+def redeem_public_giftcode():
+    """
+    Nhận quà GiftCode 0đ nguyên tử (chống race-condition IP & lượt dùng):
+    - Trừ 1 lượt dùng trong transaction atomic `UPDATE gift_codes SET used_count = used_count + 1 WHERE used_count < max_uses`.
+    - Khóa Unique `(gift_code_id, ip_lock_key)` chống 20 request đồng thời từ cùng IP.
+    - Sinh đơn `#GCxxxxxx` (`cash_paid_amount=0`, ghi nhận `partner_cost_amount`) và tự động đẩy đơn nếu `auto_fulfill=True`.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from sqlalchemy.exc import IntegrityError
+
+    client_ip = _get_real_normalized_ip()
+    if _is_giftcode_ip_rate_limited(client_ip):
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "msg": "Bạn đã thử mã sai quá nhiều lần. Vui lòng chờ 5 phút rồi thử lại.",
+        }), 429
+
+    data = request.get_json(silent=True) or {}
+    code = models.normalize_giftcode_code(data.get("code") or data.get("giftcode") or "")
+    if not code:
+        _record_giftcode_failed_attempt(client_ip)
+        return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập mã GiftCode hợp lệ."}), 400
+
+    zalo_raw = str(data.get("zalo") or data.get("zalo_phone") or "").strip()
+    zalo_norm = normalize_phone_vn(zalo_raw) if zalo_raw else ""
+    device_vid = str(data.get("device_vid") or data.get("vid") or "").strip()[:64]
+    raw_selected_ids = data.get("selected_item_ids") or []
+    if isinstance(raw_selected_ids, str):
+        raw_selected_ids = [raw_selected_ids]
+    targets_input = data.get("targets") if isinstance(data.get("targets"), dict) else {}
+    fallback_single_target = str(data.get("target") or "").strip()
+
+    db = models.SessionLocal()
+    created_order_ids = []
+    gc_code = ""
+    gc_title = ""
+    gc_auto_fulfill = True
+    remaining_after = 0
+    max_uses_after = 0
+    targets_summary_str = ""
+    chosen_rewards = []
+
+    try:
+        gc = db.query(models.GiftCodeCampaign).filter(models.GiftCodeCampaign.code == code).first()
+        if not gc:
+            _record_giftcode_failed_attempt(client_ip)
+            return jsonify({"ok": False, "success": False, "msg": f"Không tìm thấy mã GiftCode \"{code}\"."}), 404
+
+        if not gc.is_active:
+            return jsonify({"ok": False, "success": False, "msg": "Mã GiftCode này hiện đang tạm dừng."}), 400
+        if gc.is_expired():
+            return jsonify({"ok": False, "success": False, "msg": "Mã GiftCode này đã hết hạn sử dụng."}), 400
+        if int(gc.used_count or 0) >= int(gc.max_uses or 0):
+            return jsonify({"ok": False, "success": False, "msg": "Rất tiếc! Mã GiftCode này đã hết suất nhận."}), 409
+
+        all_rewards = gc.get_rewards()
+        if not all_rewards:
+            return jsonify({"ok": False, "success": False, "msg": "GiftCode chưa được cài dịch vụ quà tặng."}), 400
+
+        mode = str(gc.reward_mode or "CHOOSE_ONE").strip().upper()
+        if mode == "ALL_SERVICES":
+            chosen_rewards = list(all_rewards)
+        else:
+            sel_id = str(raw_selected_ids[0]).strip() if raw_selected_ids else (str(all_rewards[0].get("item_id")) if len(all_rewards) == 1 else "")
+            matched_r = next((r for r in all_rewards if str(r.get("item_id")) == sel_id), None)
+            if not matched_r:
+                return jsonify({"ok": False, "success": False, "msg": "Vui lòng chọn 1 dịch vụ quà tặng trong danh sách."}), 400
+            chosen_rewards = [matched_r]
+
+        # Validate targets per chosen reward
+        cleaned_targets_by_item = {}
+        raw_targets_list = []
+        norm_target_keys = []
+        summary_parts = []
+        for rw in chosen_rewards:
+            iid = str(rw.get("item_id") or "")
+            stype = str(rw.get("service_type") or "").lower()
+            raw_t = str(
+                targets_input.get(iid)
+                or targets_input.get(stype)
+                or (fallback_single_target if len(chosen_rewards) == 1 else "")
+                or ""
+            ).strip()
+            ok_t, clean_t, err_t = _validate_and_clean_reward_target(stype, raw_t)
+            if not ok_t:
+                return jsonify({"ok": False, "success": False, "msg": f"[{rw.get('custom_label') or stype.upper()}] {err_t}"}), 400
+            cleaned_targets_by_item[iid] = clean_t
+            raw_targets_list.append(clean_t)
+            tkey = models.normalize_giftcode_target_key(stype, clean_t)
+            if tkey:
+                norm_target_keys.append(tkey)
+            summary_parts.append(f"{stype.upper()}: {clean_t}")
+
+        # Blacklist check (IP, Zalo & all targets)
+        blocked, block_reason = models.check_giftcode_blacklist(
+            ip=client_ip,
+            zalo_phone=zalo_norm or zalo_raw,
+            raw_targets=raw_targets_list,
+        )
+        if blocked:
+            return jsonify({"ok": False, "success": False, "msg": block_reason}), 403
+
+        # Allowed targets check (optional whitelist)
+        allowed_list = gc.get_allowed_targets()
+        if allowed_list and not models.check_giftcode_allowed_target(allowed_list, zalo_norm or zalo_raw, raw_targets_list):
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "msg": "Tài khoản / SĐT Zalo của bạn không nằm trong danh sách được phép nhận GiftCode này.",
+            }), 403
+
+        # Pre-check 1-per-IP (friendly message before write)
+        if gc.one_per_ip:
+            dup_ip = (
+                db.query(models.GiftCodeRedemption)
+                .filter(
+                    models.GiftCodeRedemption.gift_code_id == gc.id,
+                    models.GiftCodeRedemption.client_ip == client_ip,
+                )
+                .first()
+            )
+            if dup_ip:
+                prev_oids = []
+                try:
+                    prev_oids = json.loads(dup_ip.created_order_ids_json or "[]")
+                except Exception:
+                    prev_oids = []
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "already_used_by_ip": True,
+                    "previous_order_ids": prev_oids,
+                    "msg": "⚠️ Địa chỉ mạng (IP) của bạn đã nhận GiftCode này trước đó (mỗi IP chỉ được nhận 1 lần).",
+                }), 409
+
+        # Check 1-per-target (blocks switching 4G IP to reuse same UID/@username/link)
+        if gc.one_per_target and norm_target_keys:
+            existing_reds = (
+                db.query(models.GiftCodeRedemption.targets_norm_json)
+                .filter(models.GiftCodeRedemption.gift_code_id == gc.id)
+                .all()
+            )
+            used_tkeys = set()
+            for (tjson,) in existing_reds:
+                try:
+                    arr = json.loads(tjson or "[]")
+                    if isinstance(arr, list):
+                        used_tkeys.update(str(x) for x in arr)
+                except Exception:
+                    continue
+            if any(tk in used_tkeys for tk in norm_target_keys):
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "msg": "⚠️ Tài khoản / UID / Link này đã nhận GiftCode này trước đó rồi!",
+                }), 409
+
+        now_dt = now_gmt7()
+        cfg = config_manager.load_config() or {}
+        gc_id = gc.id
+        gc_code = gc.code
+        gc_title = gc.title or "Quà Tặng Từ DTH Services"
+        gc_auto_fulfill = bool(gc.auto_fulfill)
+        one_per_ip_flag = bool(gc.one_per_ip)
+        targets_summary_str = " | ".join(summary_parts)
+
+        # ATOMIC SLOT RESERVATION (race-condition proof)
+        updated_rows = (
+            db.query(models.GiftCodeCampaign)
+            .filter(
+                models.GiftCodeCampaign.id == gc_id,
+                models.GiftCodeCampaign.is_active.is_(True),
+                models.GiftCodeCampaign.used_count < models.GiftCodeCampaign.max_uses,
+            )
+            .update(
+                {
+                    models.GiftCodeCampaign.used_count: models.GiftCodeCampaign.used_count + 1,
+                    models.GiftCodeCampaign.updated_at: now_dt,
+                },
+                synchronize_session=False,
+            )
+        )
+        if not updated_rows:
+            db.rollback()
+            return jsonify({"ok": False, "success": False, "msg": "Rất tiếc! Mã GiftCode này vừa hết suất nhận."}), 409
+
+        # Insert Redemption with DB-level UniqueConstraint(gift_code_id, ip_lock_key)
+        red = models.GiftCodeRedemption(
+            gift_code_id=gc_id,
+            code=gc_code,
+            client_ip=client_ip,
+            ip_lock_key=client_ip if one_per_ip_flag else None,
+            device_vid=device_vid or None,
+            zalo_phone=zalo_norm or zalo_raw or None,
+            targets_summary=targets_summary_str,
+            targets_norm_json=json.dumps(norm_target_keys, ensure_ascii=False),
+            selected_rewards_json=json.dumps(chosen_rewards, ensure_ascii=False),
+            created_order_ids_json="[]",
+            redeemed_at=now_dt,
+        )
+        db.add(red)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "already_used_by_ip": True,
+                "msg": "⚠️ Địa chỉ mạng (IP) của bạn đã nhận GiftCode này trước đó (mỗi IP chỉ được nhận 1 lần).",
+            }), 409
+
+        # Create real #GCxxxxxx orders (cash_paid_amount=0, honest partner_cost_amount tracked!)
+        for rw in chosen_rewards:
+            iid = str(rw.get("item_id") or "")
+            stype = str(rw.get("service_type") or "").lower()
+            pkg_id = str(rw.get("package_id") or "").strip()
+            pkg_name = str(rw.get("custom_label") or rw.get("package_name") or f"Quà {stype.upper()}").strip()
+            qty = max(1, int(rw.get("quantity") or 1))
+            target_val = cleaned_targets_by_item[iid]
+            est_cost = _estimate_giftcode_reward_cost(rw, cfg)
+
+            oid = f"GC{secrets.token_hex(4).upper()}"
+            extra_obj = {
+                "is_giftcode": True,
+                "giftcode": gc_code,
+                "giftcode_title": gc_title,
+                "cash_paid_amount": 0,
+                "voucher_used_amount": 0,
+                "gross_amount": 0,
+                "partner_cost_amount": est_cost,
+                "promo_cost_amount": est_cost,
+                "note": f"Quà tặng GiftCode [{gc_code}]",
+            }
+            if stype == "hotlike":
+                extra_obj["hotlike_type"] = "moment" if "moment" in pkg_id.lower() else "fire"
+                extra_obj["service_key"] = extra_obj["hotlike_type"]
+            elif stype == "locket":
+                extra_obj["locket_username"] = target_val
+                extra_obj["has_dns"] = pkg_id in ("with_dns", "locket_gold_lifetime", "gold_vip", "vip")
+                extra_obj["package_id"] = "with_dns" if extra_obj["has_dns"] else (pkg_id or "no_dns")
+            elif stype == "mxh":
+                extra_obj["service_id"] = pkg_id
+                extra_obj["quantity"] = qty
+            elif stype == "chungsuc":
+                extra_obj["package_id"] = pkg_id or "ruong_1"
+            elif stype == "premium":
+                extra_obj["target"] = target_val
+
+            ord_row = models.Order(
+                order_id=oid,
+                service_type=stype,
+                package_id=extra_obj.get("package_id") or pkg_id or stype,
+                package_type=pkg_id or stype,
+                package_name=f"[GiftCode] {pkg_name}",
+                amount=0,
+                amount_formatted="0đ",
+                cost_amount=est_cost,
+                status="PAID" if gc_auto_fulfill else "PENDING",
+                partner_status="WAITING",
+                is_notified=True,
+                zalo=zalo_norm or zalo_raw or "",
+                uid=target_val if stype in ("hotlike", "chungsuc") else (target_val if stype == "locket" else None),
+                username=target_val if stype == "locket" else None,
+                code=target_val if stype == "chungsuc" else None,
+                link=target_val if stype == "mxh" else None,
+                target=target_val,
+                token=secrets.token_hex(16),
+                quantity=qty,
+                ip_address=client_ip,
+                extra_data=json.dumps(extra_obj, ensure_ascii=False),
+                created_at=now_dt,
+                paid_at=now_dt if gc_auto_fulfill else None,
+            )
+            db.add(ord_row)
+            created_order_ids.append(oid)
+
+        red.created_order_ids_json = json.dumps(created_order_ids, ensure_ascii=False)
+        db.commit()
+
+        gc_refreshed = db.get(models.GiftCodeCampaign, gc_id)
+        max_uses_after = int(gc_refreshed.max_uses or 0) if gc_refreshed else 0
+        remaining_after = max(0, max_uses_after - int(gc_refreshed.used_count or 0)) if gc_refreshed else 0
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "msg": f"Không thể xử lý nhận quà: {exc}"}), 500
+    finally:
+        db.close()
+
+    # Controlled synchronous auto-fulfillment on Vercel Serverless (with ThreadPoolExecutor + Session cleanup)
+    if gc_auto_fulfill and created_order_ids:
+        from services.fulfillment import fulfill_single_order
+        app_obj = current_app._get_current_object()
+
+        def _fulfill_worker(target_oid: str):
+            with app_obj.app_context():
+                try:
+                    return fulfill_single_order(target_oid, force=False, resolve_uid_remote=False)
+                except Exception:
+                    return None
+                finally:
+                    try:
+                        models.SessionLocal.remove()
+                    except Exception:
+                        pass
+
+        if len(created_order_ids) == 1:
+            _fulfill_worker(created_order_ids[0])
+        else:
+            with ThreadPoolExecutor(max_workers=min(4, len(created_order_ids))) as pool:
+                list(pool.map(_fulfill_worker, created_order_ids))
+
+    # Reload sanitized order details (including Locket DNS/Shadowrocket install links if applicable!)
+    db_out = models.SessionLocal()
+    orders_payload = []
+    try:
+        for oid in created_order_ids:
+            o = db_out.get(models.Order, oid)
+            if o:
+                orders_payload.append(enrich_order_with_signed_links(o, client_ip, db=db_out))
+    finally:
+        db_out.close()
+
+    # Invalidate public caches cleanly
+    try:
+        import app as _app_mod
+        if hasattr(_app_mod, "invalidate_runtime_caches"):
+            _app_mod.invalidate_runtime_caches()
+    except Exception:
+        pass
+
+    # Compact Telegram Admin notification (best-effort, non-blocking)
+    try:
+        from services.telegram_bot import send_telegram_msg
+        import html as _html
+        zalo_disp = zalo_norm or zalo_raw or "Không nhập"
+        tg_text = (
+            f"🎁 <b>[KHÁCH VỪA NHẬN GIFTCODE: {_html.escape(gc_code)}]</b>\n"
+            f"• Suất còn lại: <b>{remaining_after}/{max_uses_after}</b>\n"
+            f"• Mã đơn quà: <code>{_html.escape(', '.join(created_order_ids))}</code>\n"
+            f"• Mục tiêu: <code>{_html.escape(targets_summary_str[:180])}</code>\n"
+            f"• Zalo: <code>{_html.escape(zalo_disp)}</code> • IP: <code>{_html.escape(client_ip)}</code>"
+        )
+        send_telegram_msg(tg_text)
+    except Exception:
+        pass
+
+    res = jsonify({
+        "ok": True,
+        "success": True,
+        "msg": f"🎉 Chúc mừng! Bạn đã nhận quà thành công từ GiftCode {gc_code}!",
+        "code": gc_code,
+        "title": gc_title,
+        "remaining_uses": remaining_after,
+        "max_uses": max_uses_after,
+        "auto_fulfill": gc_auto_fulfill,
+        "order_ids": created_order_ids,
+        "orders": orders_payload,
+    })
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res, 200

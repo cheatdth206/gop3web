@@ -294,7 +294,7 @@ def test_public_inspect_privacy_rate_limit_and_blacklist(client):
         r_ins = client.post(
             "/api/giftcode/inspect",
             json={"code": code.lower()},
-            headers={"X-Forwarded-For": test_ip},
+            environ_base={"REMOTE_ADDR": test_ip},
         )
         assert r_ins.status_code == 200
         raw_txt = r_ins.get_data(as_text=True)
@@ -309,12 +309,12 @@ def test_public_inspect_privacy_rate_limit_and_blacklist(client):
         assert "vip_secret_uid" not in raw_txt
         assert "SECRET_INTERNAL_ADMIN_NOTE_XYZ" not in raw_txt
 
-        # Blacklisted IP -> 403
+        # Blacklisted IP -> 403 (using trusted REMOTE_ADDR, never spoofable X-Forwarded-For)
         models.add_to_blacklist("ip", bl_ip, "Spam test IP")
         r_bl = client.post(
             "/api/giftcode/inspect",
             json={"code": code},
-            headers={"X-Forwarded-For": bl_ip},
+            environ_base={"REMOTE_ADDR": bl_ip},
         )
         assert r_bl.status_code == 403
 
@@ -325,13 +325,13 @@ def test_public_inspect_privacy_rate_limit_and_blacklist(client):
             r_miss = client.post(
                 "/api/giftcode/inspect",
                 json={"code": f"NOPE{tag}{i}"},
-                headers={"X-Forwarded-For": bf_ip},
+                environ_base={"REMOTE_ADDR": bf_ip},
             )
             assert r_miss.status_code == 404
         r_blocked = client.post(
             "/api/giftcode/inspect",
             json={"code": code},
-            headers={"X-Forwarded-For": bf_ip},
+            environ_base={"REMOTE_ADDR": bf_ip},
         )
         assert r_blocked.status_code == 429
         orders_mod._clear_giftcode_rate_limit(bf_ip)
@@ -403,7 +403,7 @@ def test_redeem_choose_one_anti_abuse_admin_unblock_and_accounting(client):
                     "zalo": zalo_1,
                     "device_vid": "vid-test-001",
                 },
-                headers={"X-Forwarded-For": ip6_1},
+                environ_base={"REMOTE_ADDR": ip6_1},
             )
             assert r_red1.status_code == 200
             d1 = r_red1.get_json()
@@ -445,7 +445,7 @@ def test_redeem_choose_one_anti_abuse_admin_unblock_and_accounting(client):
                     "selected_item_ids": ["rw_hot"],
                     "targets": {"rw_hot": uid_2},
                 },
-                headers={"X-Forwarded-For": ip6_2_same_subnet},
+                environ_base={"REMOTE_ADDR": ip6_2_same_subnet},
             )
             assert r_dup_ip.status_code == 409
             assert r_dup_ip.get_json()["already_used_by_ip"] is True
@@ -454,7 +454,7 @@ def test_redeem_choose_one_anti_abuse_admin_unblock_and_accounting(client):
             r_ins_used = client.post(
                 "/api/giftcode/inspect",
                 json={"code": code},
-                headers={"X-Forwarded-For": ip6_2_same_subnet},
+                environ_base={"REMOTE_ADDR": ip6_2_same_subnet},
             )
             assert r_ins_used.status_code == 200
             diu = r_ins_used.get_json()
@@ -470,7 +470,7 @@ def test_redeem_choose_one_anti_abuse_admin_unblock_and_accounting(client):
                     "selected_item_ids": ["rw_hot"],
                     "targets": {"rw_hot": uid_1},
                 },
-                headers={"X-Forwarded-For": ip_other},
+                environ_base={"REMOTE_ADDR": ip_other},
             )
             assert r_dup_target.status_code == 409
 
@@ -495,7 +495,7 @@ def test_redeem_choose_one_anti_abuse_admin_unblock_and_accounting(client):
                     "selected_item_ids": ["rw_hot"],
                     "targets": {"rw_hot": uid_2},
                 },
-                headers={"X-Forwarded-For": ip6_1},
+                environ_base={"REMOTE_ADDR": ip6_1},
             )
             assert r_red2.status_code == 200
             oid2 = r_red2.get_json()["order_ids"][0]
@@ -561,7 +561,7 @@ def test_redeem_all_services_locket_vip_and_restricted_whitelist(client):
                     "targets": {"combo_hot": "123456789", "combo_lk": "locketvipdemo"},
                     "zalo": "0900000000",
                 },
-                headers={"X-Forwarded-For": ip_a},
+                environ_base={"REMOTE_ADDR": ip_a},
             )
             assert r_deny.status_code == 403
 
@@ -573,7 +573,7 @@ def test_redeem_all_services_locket_vip_and_restricted_whitelist(client):
                     "targets": {"combo_hot": "123456789", "combo_lk": "@locketvipdemo"},
                     "zalo": "+84977888999",
                 },
-                headers={"X-Forwarded-For": ip_b},
+                environ_base={"REMOTE_ADDR": ip_b},
             )
             assert r_ok.status_code == 200
             d_ok = r_ok.get_json()
@@ -617,7 +617,7 @@ def test_expired_and_no_ip_lock_modes(client):
             },
         )
         assert r_exp.status_code == 201
-        r_ins_exp = client.post("/api/giftcode/inspect", json={"code": exp_code}, headers={"X-Forwarded-For": same_ip})
+        r_ins_exp = client.post("/api/giftcode/inspect", json={"code": exp_code}, environ_base={"REMOTE_ADDR": same_ip})
         assert r_ins_exp.status_code == 200
         assert r_ins_exp.get_json()["can_redeem"] is False
         assert r_ins_exp.get_json()["giftcode"]["is_expired"] is True
@@ -625,7 +625,7 @@ def test_expired_and_no_ip_lock_modes(client):
         r_red_exp = client.post(
             "/api/giftcode/redeem",
             json={"code": exp_code, "target": "123456789"},
-            headers={"X-Forwarded-For": same_ip},
+            environ_base={"REMOTE_ADDR": same_ip},
         )
         assert r_red_exp.status_code == 400
 
@@ -649,7 +649,7 @@ def test_expired_and_no_ip_lock_modes(client):
                 r_r = client.post(
                     "/api/giftcode/redeem",
                     json={"code": open_code, "target": f"user{idx}@example.com"},
-                    headers={"X-Forwarded-For": same_ip},
+                    environ_base={"REMOTE_ADDR": same_ip},
                 )
                 assert r_r.status_code == 200
                 created_order_ids.extend(r_r.get_json()["order_ids"])
@@ -657,7 +657,7 @@ def test_expired_and_no_ip_lock_modes(client):
             r_third = client.post(
                 "/api/giftcode/redeem",
                 json={"code": open_code, "target": "user3@example.com"},
-                headers={"X-Forwarded-For": same_ip},
+                environ_base={"REMOTE_ADDR": same_ip},
             )
             assert r_third.status_code == 409
     finally:

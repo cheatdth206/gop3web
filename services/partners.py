@@ -21,6 +21,13 @@ import models
 
 logger = logging.getLogger(__name__)
 
+
+def _new_independent_session():
+    factory = getattr(models.SessionLocal, "session_factory", None)
+    if callable(factory):
+        return factory()
+    return models.SessionLocal()
+
 LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule"
 
 AUTONHANH_API_BASE = "https://autonhanh.com/api"
@@ -1515,7 +1522,7 @@ def _lookup_uid_from_local_db(clean_uid: str):
         import models
         from sqlalchemy import or_
 
-        db = models.SessionLocal()
+        db = _new_independent_session()
         try:
             rows = (
                 db.query(models.Order)
@@ -1698,15 +1705,72 @@ def autonhanh_fetch_balance(token=None):
 
 
 def autonhanh_calculate_packs(order):
-    pkg_id = order.get("package_id")
-    if pkg_id == "ruong_1":
+    """
+    Calculate AutoNhanh Chung Sức pack count accurately.
+    - `goi_tuy_chon`: Order.quantity stores turns (= packs * turns_per_pack, default 38 turns/pack),
+      so compute packs = max(1, math.ceil(turns / turns_per_pack)) — NEVER push turns as packs!
+    - Fixed packages map directly to their configured pack counts (`ruong_ss`: 4, `full_3_ruong`: 9,
+      `san_sss_700`: 27, `goi_1k2_sss`: 32, legacy `ruong_1`: 1, `ruong_2`: 4).
+    """
+    pkg_id = str(order.get("package_id") or "").strip()
+    cfg = {}
+    try:
+        cfg = config_manager.load_config() or {}
+    except Exception:
+        cfg = {}
+    cs_pkgs = cfg.get("chungsuc_packages") if isinstance(cfg.get("chungsuc_packages"), dict) else {}
+    pkg_cfg = cs_pkgs.get(pkg_id) if isinstance(cs_pkgs.get(pkg_id), dict) else {}
+
+    if pkg_id == "goi_tuy_chon":
+        try:
+            turns_per_pack = int(pkg_cfg.get("turns_per_pack") or 38)
+        except (TypeError, ValueError):
+            turns_per_pack = 38
+        if turns_per_pack <= 0:
+            turns_per_pack = 38
+
+        raw_turns = order.get("turns")
+        if raw_turns is None or raw_turns == 0:
+            raw_turns = order.get("quantity")
+        try:
+            turns = int(raw_turns or 0)
+        except (TypeError, ValueError):
+            turns = 0
+        if turns > 0:
+            return max(1, math.ceil(turns / turns_per_pack))
+
+        try:
+            explicit_packs = int(order.get("pack_count") or order.get("custom_packs") or 0)
+        except (TypeError, ValueError):
+            explicit_packs = 0
+        if explicit_packs > 0:
+            return explicit_packs
         return 1
-    elif pkg_id == "ruong_2":
-        return 4
-    elif pkg_id == "full_3_ruong":
-        return 9
-    elif pkg_id == "goi_tuy_chon":
-        return max(4, int(order.get("quantity") or 4))
+
+    fixed_pack_map = {
+        "ruong_1": 1,
+        "ruong_2": 4,
+        "ruong_ss": 4,
+        "full_3_ruong": 9,
+        "san_sss_700": 27,
+        "goi_1k2_sss": 32,
+    }
+    if pkg_id in fixed_pack_map:
+        return fixed_pack_map[pkg_id]
+
+    try:
+        cfg_packs = int(pkg_cfg.get("packs") or pkg_cfg.get("pack_count") or 0)
+        if cfg_packs > 0:
+            return cfg_packs
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        turns = int(order.get("turns") or order.get("quantity") or pkg_cfg.get("turns") or 0)
+        if turns > 0:
+            return max(1, math.ceil(turns / 38))
+    except (TypeError, ValueError):
+        pass
     return 9
 
 
@@ -1793,7 +1857,7 @@ def _order_has_needs_sync_verify(order: dict, order_id: str) -> bool:
         return True
     if not order_id:
         return False
-    db = models.SessionLocal()
+    db = _new_independent_session()
     try:
         db_o = db.query(models.Order).filter_by(order_id=order_id).first()
         return bool(db_o and db_o.get_extra("needs_sync_verify"))
@@ -1801,6 +1865,18 @@ def _order_has_needs_sync_verify(order: dict, order_id: str) -> bool:
         return False
     finally:
         db.close()
+
+
+def _parse_ts_seconds_safe(val, *, assume_vn_if_naive: bool = True):
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        ms = models.to_unix_ms(val, assume_vn_if_naive=assume_vn_if_naive)
+        if ms is not None:
+            return float(ms) / 1000.0
+    except Exception:
+        pass
+    return None
 
 
 def _find_existing_autonhanh_batch(
@@ -1811,10 +1887,13 @@ def _find_existing_autonhanh_batch(
     service_code: str = "",
     invite_code: str = "",
     order_id: str = "",
+    order_created_at=None,
 ):
     """
     Query GET /api/batches?limit=50 before retrying a timed-out order (`needs_sync_verify=True`)
     so we never create a duplicate AutoNhanh batch if the previous request actually succeeded upstream.
+    High #9: Only matches batches created at or after the current order's creation timestamp
+    (with 60s clock-skew tolerance) and never matches batches already linked to another order.
     """
     if not headers:
         return None
@@ -1847,15 +1926,62 @@ def _find_existing_autonhanh_batch(
     clean_svc = str(service_code or "").strip().upper()
     clean_oid = str(order_id or "").strip().upper()
 
+    order_created_ts = _parse_ts_seconds_safe(order_created_at, assume_vn_if_naive=True)
+    already_linked_batch_ids = set()
+    db_chk = _new_independent_session()
+    try:
+        if order_created_ts is None and clean_oid:
+            row_o = db_chk.query(models.Order).filter_by(order_id=clean_oid).first()
+            if row_o is not None and getattr(row_o, "created_at", None) is not None:
+                order_created_ts = _parse_ts_seconds_safe(row_o.created_at, assume_vn_if_naive=True)
+        # Collect batch IDs already owned by OTHER orders so we never steal a previous purchase's batch
+        candidate_bids = [
+            str(b.get("id") or b.get("batchId") or b.get("order_id") or "").strip()
+            for b in rows
+            if isinstance(b, dict) and (b.get("id") or b.get("batchId") or b.get("order_id"))
+        ]
+        if candidate_bids:
+            linked_rows = (
+                db_chk.query(models.Order.partner_order_id, models.Order.order_id)
+                .filter(models.Order.partner_order_id.in_(candidate_bids))
+                .all()
+            )
+            for pid_val, oid_val in linked_rows:
+                if pid_val and str(oid_val or "").strip().upper() != clean_oid:
+                    already_linked_batch_ids.add(str(pid_val).strip())
+    except Exception:
+        pass
+    finally:
+        db_chk.close()
+
     for b in rows:
         if not isinstance(b, dict):
             continue
         bid = b.get("id") or b.get("batchId") or b.get("order_id")
         if not bid:
             continue
+        bid_str = str(bid).strip()
+        if bid_str in already_linked_batch_ids:
+            continue
         b_status = str(b.get("status") or "").strip().upper()
         if b_status in ("CANCELLED", "CANCELED", "FAILED", "ERROR"):
             continue
+
+        # Check batch creation timestamp against current order creation timestamp (High #9)
+        raw_batch_ts = (
+            b.get("createdAt")
+            or b.get("created_at")
+            or b.get("createdTime")
+            or b.get("created_time")
+            or b.get("timestamp")
+            or b.get("date")
+        )
+        batch_ts = _parse_ts_seconds_safe(raw_batch_ts, assume_vn_if_naive=False)
+        if order_created_ts is not None and batch_ts is not None:
+            # Reject any historical batch created prior to this order (allow 60s clock skew)
+            if batch_ts < (order_created_ts - 60.0):
+                continue
+
         b_note = str(b.get("note") or "").strip().upper()
         if clean_oid and f"#{clean_oid}" in b_note:
             return b
@@ -1877,14 +2003,23 @@ def _find_existing_autonhanh_batch(
 
 
 def autonhanh_submit_hotlike_order(order, an_cfg=None):
+    full_cfg = {}
+    try:
+        full_cfg = config_manager.load_config() or {}
+    except Exception:
+        full_cfg = {}
     if an_cfg is None:
-        an_cfg = config_manager.load_config().get("autonhanh", {})
+        an_cfg = full_cfg.get("autonhanh", {}) if isinstance(full_cfg, dict) else {}
 
     hotlike_type = str(
-        order.get("hotlike_type") or order.get("package_id") or "fire"
+        order.get("hotlike_type") or order.get("package_id") or order.get("package_type") or ""
     ).strip().lower()
     if hotlike_type not in ("fire", "moment"):
-        hotlike_type = "fire"
+        pkg_name_low = str(order.get("package_name") or "").strip().lower()
+        if any(k in pkg_name_low for k in ("khoảnh khắc", "khoanh khac", "moment", "postlike")):
+            hotlike_type = "moment"
+        else:
+            hotlike_type = "fire"
 
     uid = str(
         order.get("uid")
@@ -1899,15 +2034,33 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
         quantity = 0
 
     order_id = str(order.get("order_id") or "").strip()
-    configured_service_code = (
-        an_cfg.get(f"{hotlike_type}_service_code")
-        or an_cfg.get("hotlike_service_code")
-    )
-    environment_service_code = (
-        os.environ.get(f"AUTONHANH_{hotlike_type.upper()}_SERVICE_CODE")
-        or os.environ.get("AUTONHANH_HOTLIKE_SERVICE_CODE")
-    )
-    service_code = str(configured_service_code or environment_service_code or "FOLLOWHOT").strip()
+    hl_services_cfg = full_cfg.get("hotlike_services") if isinstance(full_cfg.get("hotlike_services"), dict) else {}
+    hl_type_cfg = hl_services_cfg.get(hotlike_type) if isinstance(hl_services_cfg.get(hotlike_type), dict) else {}
+    provider_svc_id = str(hl_type_cfg.get("provider_service_id") or "").strip()
+
+    # High #6: Dedicated service code branching for moment (POSTLIKE) vs fire (FOLLOWHOT)
+    if hotlike_type == "moment":
+        configured_service_code = (
+            an_cfg.get("moment_service_code")
+            or an_cfg.get("postlike_service_code")
+            or provider_svc_id
+        )
+        environment_service_code = (
+            os.environ.get("AUTONHANH_MOMENT_SERVICE_CODE")
+            or os.environ.get("AUTONHANH_POSTLIKE_SERVICE_CODE")
+        )
+        service_code = str(configured_service_code or environment_service_code or "POSTLIKE").strip()
+    else:
+        configured_service_code = (
+            an_cfg.get("fire_service_code")
+            or an_cfg.get("hotlike_service_code")
+            or provider_svc_id
+        )
+        environment_service_code = (
+            os.environ.get("AUTONHANH_FIRE_SERVICE_CODE")
+            or os.environ.get("AUTONHANH_HOTLIKE_SERVICE_CODE")
+        )
+        service_code = str(configured_service_code or environment_service_code or "FOLLOWHOT").strip()
     timed_out_flag = False
     if not uid or quantity <= 0:
         ok, result = False, f"URL: {AUTONHANH_API_BASE}/batches | HTTP N/A | Response: Thiếu UID hoặc số lượng hợp lệ."
@@ -1925,6 +2078,7 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                     quantity=quantity,
                     service_code=service_code,
                     order_id=order_id,
+                    order_created_at=order.get("created_at"),
                 )
             if existing_batch is not None:
                 partner_order_id = str(existing_batch.get("id") or existing_batch.get("order_id") or "")
@@ -1935,7 +2089,7 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                 order["autonanh_error"] = None
                 order["needs_sync_verify"] = False
                 order["autonanh_response"] = existing_batch
-                db = models.SessionLocal()
+                db = _new_independent_session()
                 try:
                     db_order = db.query(models.Order).filter_by(order_id=order_id).first()
                     if db_order:
@@ -2009,7 +2163,7 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                     order["needs_sync_verify"] = False
                     order["autonanh_response"] = response_data
 
-                    db = models.SessionLocal()
+                    db = _new_independent_session()
                     try:
                         db_order = db.query(models.Order).filter_by(order_id=order_id).first()
                         if db_order:
@@ -2053,7 +2207,7 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
         if timed_out_flag:
             order["needs_sync_verify"] = True
         bcode_val = str(order.get("batch_code") or "").strip().upper()
-        db = models.SessionLocal()
+        db = _new_independent_session()
         try:
             db_order = db.query(models.Order).filter_by(order_id=order_id).first()
             if db_order:
@@ -2107,7 +2261,7 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                 )
                 alert_sent = True
             if alert_sent and order_id:
-                db_flag = models.SessionLocal()
+                db_flag = _new_independent_session()
                 try:
                     row_flag = db_flag.query(models.Order).filter_by(order_id=order_id).first()
                     if row_flag:
@@ -2130,6 +2284,7 @@ def autonhanh_process_order(order, force=False):
         order.get("service_type") == "hotlike"
         or order.get("hotlike_type")
         or order.get("package_id") in ("fire", "moment")
+        or order.get("package_type") in ("fire", "moment")
         or str(order.get("order_id") or "").startswith("HL")
     ):
         return autonhanh_submit_hotlike_order(order, an_cfg)
@@ -2137,7 +2292,7 @@ def autonhanh_process_order(order, force=False):
     headers, _, err = _autonanh_headers(an_cfg)
     if not headers:
         try:
-            send_telegram_msg(f"⚠️ <b>[LỖI ĐĂNG NHẬP AUTONHANH]</b>\nĐơn #{order.get('order_id')}: {err}")
+            send_telegram_msg(f"⚠️ <b>[LỖI ĐĂNG NHẬP AUTONHANH]</b>\nĐơn #{escape(str(order.get('order_id') or ''))}: {escape(str(err or ''))}")
         except Exception:
             pass
         return False, err
@@ -2168,7 +2323,7 @@ def autonhanh_process_order(order, force=False):
                 send_msg_fn=send_telegram_msg,
             )
             if oid_cs:
-                db_f = models.SessionLocal()
+                db_f = _new_independent_session()
                 try:
                     row_f = db_f.query(models.Order).filter_by(order_id=oid_cs).first()
                     if row_f:
@@ -2177,19 +2332,24 @@ def autonhanh_process_order(order, force=False):
                 finally:
                     db_f.close()
         except Exception:
-            send_telegram_msg(f"⚠️ <b>[CẢNH BÁO AUTONHANH HẾT XU]</b>\nĐơn #{oid_cs}: {err_msg}")
+            send_telegram_msg(f"⚠️ <b>[CẢNH BÁO AUTONHANH HẾT XU]</b>\nĐơn #{escape(oid_cs)}: {escape(err_msg)}")
         return False, err_msg
 
     url = f"{AUTONHANH_API_BASE}/batches"
     code = order.get("code") or extract_invite_code(order.get("raw_code") or "")
     oid_cs = str(order.get("order_id") or "").strip().upper()
 
-    # Anti-duplicate guard for Chung Sức after ReadTimeout
+    # Anti-duplicate guard for Chung Sức after ReadTimeout (with creation timestamp guard)
     if _order_has_needs_sync_verify(order, oid_cs):
-        existing_cs = _find_existing_autonhanh_batch(headers, invite_code=code, order_id=oid_cs)
+        existing_cs = _find_existing_autonhanh_batch(
+            headers,
+            invite_code=code,
+            order_id=oid_cs,
+            order_created_at=order.get("created_at"),
+        )
         if existing_cs is not None:
             batch_id = existing_cs.get("id") or existing_cs.get("order_id")
-            db = models.SessionLocal()
+            db = _new_independent_session()
             try:
                 db_o = db.query(models.Order).filter_by(order_id=oid_cs).first()
                 if db_o:
@@ -2230,7 +2390,7 @@ def autonhanh_process_order(order, force=False):
             data = {}
         if r.status_code in (200, 201) and isinstance(data, dict) and data.get("id"):
             batch_id = data["id"]
-            db = models.SessionLocal()
+            db = _new_independent_session()
             try:
                 db_o = db.query(models.Order).filter_by(order_id=oid_cs).first()
                 if db_o:
@@ -2257,7 +2417,7 @@ def autonhanh_process_order(order, force=False):
         return False, err_cs
     except requests.exceptions.ReadTimeout as e:
         if oid_cs:
-            db = models.SessionLocal()
+            db = _new_independent_session()
             try:
                 db_o = db.query(models.Order).filter_by(order_id=oid_cs).first()
                 if db_o:
@@ -2268,7 +2428,7 @@ def autonhanh_process_order(order, force=False):
         return False, f"URL: {url} | HTTP N/A | Response: Read timed out: {str(e)[:200]}"
     except Exception as e:
         if oid_cs and _is_timeout_error_text(e):
-            db = models.SessionLocal()
+            db = _new_independent_session()
             try:
                 db_o = db.query(models.Order).filter_by(order_id=oid_cs).first()
                 if db_o:
@@ -2310,7 +2470,7 @@ def tangtim_process_order(order):
         res_data = res.json()
         if res.status_code == 200 and res_data.get("order"):
             tt_order_id = res_data.get("order")
-            db = models.SessionLocal()
+            db = _new_independent_session()
             try:
                 db_o = db.query(models.Order).filter_by(order_id=order.get("order_id")).first()
                 if db_o:
@@ -2426,15 +2586,37 @@ def sync_smm_order_live(order_obj, db=None, force=False):
         except Exception:
             pass
 
-    # 3. Status Mapping
-    completed_keywords = ['hoàn thành', 'completed', 'success', 'done', 'da_chay', 'finish']
-    is_completed = (
-        (status_str in completed_keywords) or
-        (qty > 0 and rem_val is not None and rem_val <= 0 and (status_str != "canceled")) or
-        (status_str == "" and rem_val == 0)
+    # 3. Status Mapping (High #9: NEVER map Partial/Canceled/Cancelled/Refunded to COMPLETED)
+    partial_keywords = ('partial', 'hoàn thành một phần', 'hoan thanh mot phan')
+    failed_keywords = (
+        'canceled', 'cancelled', 'refunded', 'failed', 'error',
+        'hủy', 'đã hủy', 'huy', 'da huy', 'hoàn tiền', 'hoan tien',
     )
+    completed_keywords = ('hoàn thành', 'hoan thanh', 'completed', 'success', 'done', 'da_chay', 'finish', 'finished')
+    in_progress_keywords = ('in progress', 'in_progress', 'processing', 'running', 'đang chạy', 'dang chay')
+    pending_keywords = ('pending', 'queued')
 
-    if is_completed:
+    if status_str in partial_keywords:
+        order_obj.status = "MANUAL_REVIEW"
+        order_obj.partner_status = "PARTIAL"
+        if hasattr(order_obj, "set_extra"):
+            order_obj.set_extra("smm_partner_raw_status", status_str)
+    elif status_str in failed_keywords:
+        order_obj.status = "FAILED"
+        order_obj.partner_status = "FAILED"
+        if hasattr(order_obj, "set_extra"):
+            order_obj.set_extra("smm_partner_raw_status", status_str)
+    elif (
+        (status_str in completed_keywords)
+        or (
+            qty > 0
+            and rem_val is not None
+            and rem_val <= 0
+            and status_str not in in_progress_keywords
+            and status_str not in pending_keywords
+        )
+        or (status_str == "" and rem_val == 0)
+    ):
         order_obj.status = "COMPLETED"
         order_obj.partner_status = "SUCCESS"
         order_obj.remains = 0
@@ -2442,19 +2624,11 @@ def sync_smm_order_live(order_obj, db=None, force=False):
             order_obj.delivered = qty
         if not getattr(order_obj, "completed_at", None):
             order_obj.completed_at = now_gmt7()
-    elif status_str in ['partial', 'hoàn thành một phần']:
-        order_obj.status = "COMPLETED"
-        order_obj.partner_status = "SUCCESS"
-        if not getattr(order_obj, "completed_at", None):
-            order_obj.completed_at = now_gmt7()
-    elif status_str in ['canceled', 'cancelled', 'refunded', 'hủy', 'đã hủy']:
-        order_obj.status = "CANCELLED"
-        order_obj.partner_status = "FAILED"
-    elif status_str in ['in progress', 'in_progress', 'processing', 'running', 'đang chạy']:
+    elif status_str in in_progress_keywords:
         if order_obj.status != "COMPLETED":
             order_obj.status = "PROCESSING"
             order_obj.partner_status = "PROCESSING"
-    elif status_str in ['pending', 'queued']:
+    elif status_str in pending_keywords:
         if order_obj.status != "COMPLETED":
             order_obj.partner_status = "PROCESSING"
 
@@ -2723,7 +2897,10 @@ def sync_autonhanh_order_live(order_obj, db=None, force=False):
             order_obj.delivered = qty
         if not getattr(order_obj, "completed_at", None):
             order_obj.completed_at = now_gmt7()
-    elif mother_status == "FAILED" or payment_status == "REFUNDED":
+    elif mother_status == "PARTIAL":
+        order_obj.status = "MANUAL_REVIEW"
+        order_obj.partner_status = "PARTIAL"
+    elif mother_status in ("FAILED", "CANCELED", "CANCELLED", "REFUNDED") or payment_status == "REFUNDED":
         order_obj.status = "FAILED"
         order_obj.partner_status = "FAILED"
     elif mother_status in ("PROCESSING", "RUNNING", "IN_PROGRESS", "PAUSED", "PENDING", "QUEUED"):

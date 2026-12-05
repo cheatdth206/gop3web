@@ -262,10 +262,11 @@
     }
 
     .theme-toggle-btn {
-      width: 40px;
-      height: 40px;
-      padding: 0;
+      width: auto;
+      min-height: 40px;
+      padding: 8px 14px;
       border-radius: 12px;
+      white-space: nowrap;
     }
 
     .sr-only-control {
@@ -782,8 +783,9 @@
       .topbar {
         padding: 10px 12px;
       }
-      .theme-mode-chip {
-        display: none;
+      .theme-toggle-btn {
+        padding: 8px 11px;
+        font-size: 0.8rem;
       }
     }
   </style>
@@ -802,13 +804,9 @@
         <span class="brand-tag">DTH // TELEMETRY</span>
       </div>
       <div class="topbar-right">
-        <div class="theme-cluster">
-          <span class="theme-mode-chip" id="statusThemeLabel" role="button" tabindex="0" aria-label="Chuyển đổi giao diện sáng tối">🌙 Giao diện tối</span>
-          <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang giao diện tối">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-          </button>
-          <button type="button" id="btnStatusThemeToggle" class="sr-only-control" aria-hidden="true" tabindex="-1">Đổi giao diện</button>
-        </div>
+        <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang giao diện tối" aria-pressed="false">
+          <span id="statusThemeLabel" data-theme-label data-theme-label-light="🌙 Giao diện tối" data-theme-label-dark="☀️ Giao diện sáng">🌙 Giao diện tối</span>
+        </button>
       </div>
     </header>
 
@@ -936,34 +934,18 @@
         const label = document.getElementById("statusThemeLabel");
         if (label) {
           label.textContent = theme === "dark" ? "☀️ Giao diện sáng" : "🌙 Giao diện tối";
-          label.setAttribute("aria-label", theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối");
+        }
+        const btn = document.getElementById("btnThemeToggle");
+        if (btn) {
+          const actionLabel = theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối";
+          btn.setAttribute("aria-label", actionLabel);
+          btn.setAttribute("aria-pressed", String(theme === "dark"));
+          btn.setAttribute("title", actionLabel);
         }
       }
 
       const themeObserver = new MutationObserver(syncThemeUi);
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-
-      function triggerThemeToggle() {
-        if (window.DTHTheme && typeof window.DTHTheme.toggleTheme === "function") {
-          window.DTHTheme.toggleTheme({ animate: false });
-        } else {
-          const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-          const next = current === "dark" ? "light" : "dark";
-          document.documentElement.setAttribute("data-theme", next);
-          try { localStorage.setItem("dth_theme", next); } catch (e) {}
-        }
-        syncThemeUi();
-      }
-
-      document.getElementById("btnStatusThemeToggle")?.addEventListener("click", triggerThemeToggle);
-      const themeLabelChip = document.getElementById("statusThemeLabel");
-      themeLabelChip?.addEventListener("click", triggerThemeToggle);
-      themeLabelChip?.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          triggerThemeToggle();
-        }
-      });
       syncThemeUi();
 
       function normalizeState(item) {

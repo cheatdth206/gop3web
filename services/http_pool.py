@@ -1,5 +1,6 @@
-"""Shared HTTP connection pool with tight connect/read timeouts and test-safe monkeypatch fallback."""
+"""Shared HTTP connection pool with default timeouts, caller-timeout preservation, and test-safe monkeypatch fallback."""
 
+import math
 import requests
 from requests.adapters import HTTPAdapter
 
@@ -26,55 +27,48 @@ _SESSION.mount("https://", _ADAPTER)
 _SESSION.headers.update({"Connection": "keep-alive"})
 
 
-def _clamp_number(val, max_val):
-    if val is None:
-        return max_val
+def _normalize_timeout_number(val, fallback):
+    if val is None or isinstance(val, bool):
+        return fallback
     try:
         num = float(val)
     except (TypeError, ValueError):
-        return max_val
+        return fallback
+    if not math.isfinite(num):
+        return fallback
     if num <= 0:
         return 0.1
-    clamped = min(float(max_val), num)
-    return int(clamped) if clamped.is_integer() else clamped
+    return int(num) if num.is_integer() else num
 
 
 def clamp_timeout(timeout=None):
-    """Clamp HTTP timeout to DEFAULT_HTTP_TIMEOUT (3, 8) unless caller requests smaller."""
-    max_connect, max_read = DEFAULT_HTTP_TIMEOUT
+    """Preserve caller-supplied positive timeout; ONLY apply DEFAULT_HTTP_TIMEOUT (3, 8) when timeout is None."""
+    default_connect, default_read = DEFAULT_HTTP_TIMEOUT
     if timeout is None:
         return DEFAULT_HTTP_TIMEOUT
     if isinstance(timeout, (tuple, list)) and len(timeout) == 2:
         return (
-            _clamp_number(timeout[0], max_connect),
-            _clamp_number(timeout[1], max_read),
+            _normalize_timeout_number(timeout[0], default_connect),
+            _normalize_timeout_number(timeout[1], default_read),
         )
     if isinstance(timeout, (int, float)) and not isinstance(timeout, bool):
-        return (
-            _clamp_number(timeout, max_connect),
-            _clamp_number(timeout, max_read),
-        )
+        return _normalize_timeout_number(timeout, default_read)
     return DEFAULT_HTTP_TIMEOUT
 
 
 def pooled_request(method, url, *, requests_mod=None, timeout=None, **kwargs):
-    """Execute an HTTP request via shared keep-alive Session, honoring monkeypatched requests_mod."""
+    """Execute an HTTP request via shared keep-alive Session, preserving caller timeout and honoring monkeypatches."""
     method_lower = str(method or "GET").strip().lower()
     effective_timeout = clamp_timeout(timeout)
 
     if requests_mod is not None:
         patched_fn = getattr(requests_mod, method_lower, None)
         orig_fn = _ORIG_METHOD_MAP.get(method_lower)
-        monkey_timeout = (
-            timeout
-            if isinstance(timeout, (int, float)) and not isinstance(timeout, bool) and 0 < timeout <= DEFAULT_HTTP_TIMEOUT[1]
-            else effective_timeout
-        )
         if patched_fn is not None and orig_fn is not None and patched_fn is not orig_fn:
-            return patched_fn(url, timeout=monkey_timeout, **kwargs)
+            return patched_fn(url, timeout=effective_timeout, **kwargs)
         patched_req = getattr(requests_mod, "request", None)
         if patched_req is not None and patched_req is not _ORIG_REQUEST:
-            return patched_req(method_lower.upper(), url, timeout=monkey_timeout, **kwargs)
+            return patched_req(method_lower.upper(), url, timeout=effective_timeout, **kwargs)
 
     return _SESSION.request(method_lower.upper(), url, timeout=effective_timeout, **kwargs)
 

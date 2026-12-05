@@ -47,8 +47,8 @@ def test_static_assets_are_cached_and_apis_are_no_store():
         "/static/js/app.js",
         "/static/js/theme.js",
     ):
-        response = client.get(path)
-        assert response.headers["Cache-Control"] == STATIC_IMMUTABLE, path
+        with client.get(path) as response:
+            assert response.headers["Cache-Control"] == STATIC_IMMUTABLE, path
 
     # Dynamic pages and APIs must not be cached
     for path in (
@@ -56,9 +56,9 @@ def test_static_assets_are_cached_and_apis_are_no_store():
         "/api/payment/check/XYZ",
         "/api/cron",
     ):
-        response = client.get(path)
-        assert "no-cache" in response.headers["Cache-Control"], path
-        assert "no-store" in response.headers["Cache-Control"], path
+        with client.get(path) as response:
+            assert "no-cache" in response.headers["Cache-Control"], path
+            assert "no-store" in response.headers["Cache-Control"], path
 
     # Public read endpoints allow Vercel Edge CDN caching with zero Vary / Set-Cookie
     for path in (
@@ -71,11 +71,11 @@ def test_static_assets_are_cached_and_apis_are_no_store():
         "/api/mxh/services",
         "/api/premium/services",
     ):
-        response = client.get(path)
-        cc = response.headers["Cache-Control"]
-        assert "public" in cc and "max-age=30" in cc and "s-maxage=60" in cc and "stale-while-revalidate=180" in cc, path
-        assert "Vary" not in response.headers, path
-        assert "Set-Cookie" not in response.headers, path
+        with client.get(path) as response:
+            cc = response.headers["Cache-Control"]
+            assert "public" in cc and "max-age=30" in cc and "s-maxage=60" in cc and "stale-while-revalidate=180" in cc, path
+            assert "Vary" not in response.headers, path
+            assert "Set-Cookie" not in response.headers, path
 
 
 def test_vercel_edge_caching_headers():
@@ -115,23 +115,46 @@ def test_vercel_edge_caching_headers():
     assert header_sources.index("/api/(.*)") < header_sources.index(public_source)
     assert header_sources.index(public_source) < header_sources.index("/api/admin/(.*)")
 
-    # Functions bundle optimization: static/** & *.mp4 excluded from Python Function, templates/ preserved
-    excl = str(vercel_config["functions"]["api/index.py"].get("excludeFiles") or "")
+    # Public API edge cache rule must bypass when fresh/nocache/t/phone/zalo query params are present
+    public_rule = next(r for r in headers_list if r["source"] == public_source)
+    missing_keys = {m.get("key") for m in public_rule.get("missing", []) if m.get("type") == "query"}
+    assert {"fresh", "nocache", "t", "phone", "zalo"}.issubset(missing_keys)
+
+    # VIP asset paths must NEVER be cached publicly at Edge CDN
+    for vip_src in (
+        "/static/videos/(.*)",
+        "/static/modules/(.*)",
+        r"/static/(.*\.(?:mobileconfig|sgmodule))",
+        "/modules/(.*)",
+    ):
+        assert vip_src in headers_map, f"Missing private no-store header for {vip_src}"
+        assert "private" in headers_map[vip_src]["cache-control"]
+        assert "no-store" in headers_map[vip_src]["cache-control"]
+
+    # Functions bundle optimization: private_assets/** included; public static/** & static/**/*.mp4 excluded; templates/ preserved
+    fn_cfg = vercel_config["functions"]["api/index.py"]
+    assert fn_cfg.get("includeFiles") == "private_assets/**"
+    excl = str(fn_cfg.get("excludeFiles") or "")
     assert "static/**" in excl
-    assert "**/*.mp4" in excl
+    assert "static/**/*.mp4" in excl
     assert "tests/**" in excl
     assert "templates/**" not in excl
 
-    # Rewrites: ALL /static/* (including videos) offloaded directly to Edge CDN (0ms Python CPU)
+    # Rewrites: VIP paywalled paths MUST route to Flask (/api/index.py) so unauthorized access returns 403
     rewrites = vercel_config["rewrites"]
-    assert not any(r["source"] == "/static/videos/(.*)" and r["destination"] == "/api/index.py" for r in rewrites)
+    for vip_src in (
+        "/static/videos/(.*)",
+        "/static/modules/(.*)",
+        r"/static/(.*\.(?:mobileconfig|sgmodule))",
+        "/modules/(.*)",
+    ):
+        assert any(r["source"] == vip_src and r["destination"] == "/api/index.py" for r in rewrites), vip_src
 
     catch_all = rewrites[-1]
     assert catch_all["destination"] == "/api/index.py"
     catch_all_pattern = re.compile(rf"^{catch_all['source']}$")
     assert catch_all_pattern.match("/") is not None
     assert catch_all_pattern.match("/api/packages") is not None
-    assert catch_all_pattern.match("/static/videos/sample.mp4") is None
     assert catch_all_pattern.match("/static/css/style.css") is None
     assert catch_all_pattern.match("/static/js/app.js") is None
     assert catch_all_pattern.match("/favicon.ico") is None

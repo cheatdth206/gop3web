@@ -10,11 +10,15 @@ Unified, Serverless-safe, strictly idempotent Order & Cart Batch Fulfillment Eng
 """
 
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from datetime import timedelta
+import html
 import json
 import logging
 import os
 import re
 import threading
+import time
+from sqlalchemy import and_, or_
 
 import models
 from utils import clean_locket_username, format_currency_vnd, now_gmt7
@@ -22,6 +26,35 @@ from utils import clean_locket_username, format_currency_vnd, now_gmt7
 logger = logging.getLogger("fulfillment_service")
 
 LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule"
+STUCK_DISPATCHING_SECONDS = 180
+
+
+def _new_independent_session():
+    """Create a brand-new independent SQLAlchemy Session (never shares Flask scoped_session across threads)."""
+    factory = getattr(models.SessionLocal, "session_factory", None)
+    if callable(factory):
+        return factory()
+    return models.SessionLocal()
+
+
+def _is_stale_dispatching(order_obj) -> bool:
+    """Return True if an order is stuck in DISPATCHING longer than STUCK_DISPATCHING_SECONDS without partner_order_id."""
+    if not order_obj:
+        return False
+    st = str(getattr(order_obj, "status", "") or "").strip().upper()
+    pst = str(getattr(order_obj, "partner_status", "") or "").strip().upper()
+    if st != "DISPATCHING" and pst != "DISPATCHING":
+        return False
+    if getattr(order_obj, "partner_order_id", None):
+        return False
+    now_ms = models.now_utc_ms()
+    ts_val = getattr(order_obj, "updated_at", None)
+    if ts_val is None and hasattr(order_obj, "get_extra"):
+        ts_val = order_obj.get_extra("dispatch_started_at")
+    ts_ms = models.to_unix_ms(ts_val, assume_vn_if_naive=True) if ts_val is not None else None
+    if ts_ms is None:
+        return True
+    return (now_ms - ts_ms) >= (STUCK_DISPATCHING_SECONDS * 1000)
 
 _ORDER_LOCKS_GUARD = threading.Lock()
 _ORDER_LOCKS: dict[str, threading.Lock] = {}
@@ -189,19 +222,19 @@ def _send_fulfillment_failure_alert(order_obj, error_msg: str):
         except Exception:
             kb = None
         target = order_obj.uid or order_obj.username or order_obj.code or order_obj.link or order_obj.target or "N/A"
-        batch_line = f"• Lô giỏ hàng: <code>{bcode}</code>\n" if bcode else ""
+        batch_line = f"• Lô giỏ hàng: <code>{html.escape(bcode)}</code>\n" if bcode else ""
         if is_timeout:
-            header = f"⏱ <b>[TIMEOUT ĐỐI TÁC {partner_title.upper()}: #{oid}]</b>"
+            header = f"⏱ <b>[TIMEOUT ĐỐI TÁC {html.escape(partner_title.upper())}: #{html.escape(oid)}]</b>"
             sync_line = "🛡 <i>Đã bật chống đẩy trùng (needs_sync_verify=True): bấm Đẩy Lại sẽ kiểm tra /batches trước.</i>\n"
         else:
-            header = f"🚨 <b>[LỖI ĐẨY ĐƠN TỰ ĐỘNG ({partner_title}): #{oid}]</b>"
+            header = f"🚨 <b>[LỖI ĐẨY ĐƠN TỰ ĐỘNG ({html.escape(partner_title)}): #{html.escape(oid)}]</b>"
             sync_line = ""
         msg = (
             f"{header}\n"
             f"{batch_line}"
-            f"• Dịch vụ: <b>{order_obj.package_name or order_obj.service_type}</b>\n"
-            f"• Mục tiêu: <code>{target}</code>\n"
-            f"• Lý do kỹ thuật: <code>{str(error_msg)[:320]}</code>\n"
+            f"• Dịch vụ: <b>{html.escape(str(order_obj.package_name or order_obj.service_type or ''))}</b>\n"
+            f"• Mục tiêu: <code>{html.escape(str(target))}</code>\n"
+            f"• Lý do kỹ thuật: <code>{html.escape(str(error_msg)[:320])}</code>\n"
             f"{sync_line}"
             f"👉 Bấm <b>🚀 Đẩy Lại Đơn Ngay</b> hoặc xử lý trong Admin."
         )
@@ -242,10 +275,12 @@ def _is_gift_order_pending(db, order_obj) -> bool:
 
 
 def order_needs_rescue(order_obj, db=None) -> bool:
-    """Return True strictly when a paid/processing order has NOT yet been fulfilled/dispatched."""
+    """Return True strictly when a paid/processing/stuck-dispatching order has NOT yet been fulfilled/dispatched."""
     if not order_obj:
         return False
     status = str(getattr(order_obj, "status", "") or "").strip().upper()
+    if status == "DISPATCHING":
+        return _is_stale_dispatching(order_obj)
     if status not in ("PAID", "PROCESSING"):
         return False
 
@@ -279,7 +314,9 @@ def order_needs_rescue(order_obj, db=None) -> bool:
         return False
     if order_obj.get_extra("is_dispatched") or order_obj.get_extra("provider_pushed") or order_obj.get_extra("fulfilled_at"):
         return False
-    if pstat in ("DISPATCHING", "PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "MANUAL_REVIEW", "GIFT_READY"):
+    if pstat == "DISPATCHING":
+        return _is_stale_dispatching(order_obj)
+    if pstat in ("PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "MANUAL_REVIEW", "GIFT_READY"):
         return False
     return True
 
@@ -305,7 +342,7 @@ def fulfill_single_order(
 
     lock = _get_order_lock(oid)
     with lock:
-        db = models.SessionLocal()
+        db = _new_independent_session()
         try:
             order = db.get(models.Order, oid)
             if not order:
@@ -429,15 +466,15 @@ def fulfill_single_order(
                     from services.telegram_bot import send_telegram_msg
                     v_code = order.get_extra("voucher_code")
                     v_note = (
-                        f"• Voucher: <code>{v_code}</code> (-{format_currency_vnd(int(order.get_extra('voucher_discount') or 0))})\n"
+                        f"• Voucher: <code>{html.escape(str(v_code))}</code> (-{format_currency_vnd(int(order.get_extra('voucher_discount') or 0))})\n"
                         if v_code
                         else ""
                     )
                     send_telegram_msg(
-                        f"👑 <b>[ĐƠN PREMIUM CHỜ BÀN GIAO: #{oid}]</b>\n"
-                        f"• Gói: <b>{order.package_name}</b>\n"
-                        f"• Tài khoản: <code>{order.target or 'N/A'}</code>\n"
-                        f"• Zalo: <code>{order.zalo or 'N/A'}</code>\n"
+                        f"👑 <b>[ĐƠN PREMIUM CHỜ BÀN GIAO: #{html.escape(oid)}]</b>\n"
+                        f"• Gói: <b>{html.escape(str(order.package_name or ''))}</b>\n"
+                        f"• Tài khoản: <code>{html.escape(str(order.target or 'N/A'))}</code>\n"
+                        f"• Zalo: <code>{html.escape(str(order.zalo or 'N/A'))}</code>\n"
                         f"{v_note}"
                         f"👉 Admin bàn giao tài khoản trong trang Quản Trị."
                     )
@@ -452,6 +489,7 @@ def fulfill_single_order(
                 }
 
             # ---- 3. EXTERNAL PAID APIs (HOTLIKE / CHUNG SỨC / MXH) ----
+            is_stale_lock = _is_stale_dispatching(order)
             already_dispatched = (
                 not force
                 and (
@@ -459,7 +497,8 @@ def fulfill_single_order(
                     or bool(order.get_extra("is_dispatched"))
                     or bool(order.get_extra("provider_pushed"))
                     or bool(order.get_extra("fulfilled_at"))
-                    or cur_pstat in ("DISPATCHING", "PROCESSING", "RUNNING", "SUCCESS")
+                    or cur_pstat in ("PROCESSING", "RUNNING", "SUCCESS")
+                    or ((cur_status == "DISPATCHING" or cur_pstat == "DISPATCHING") and not is_stale_lock)
                     or cur_status in ("COMPLETED", "DONE", "EXPIRED", "CANCELED", "CANCELLED")
                 )
             )
@@ -472,9 +511,61 @@ def fulfill_single_order(
                     "partner_status": order.partner_status,
                 }
 
-            # Atomic pre-dispatch claim BEFORE hitting external mother-site API
-            order.partner_status = "DISPATCHING"
-            order.set_extra("dispatch_started_at", now_gmt7().isoformat())
+            # High #8: Atomic SQL claim (DISPATCHING) verifying rowcount == 1 BEFORE hitting external partner API.
+            # Allows claiming PAID/FAILED/MANUAL_REVIEW (plus reclaiming stuck DISPATCHING > 180s).
+            now_claim_dt = now_gmt7()
+            stale_cutoff = now_claim_dt - timedelta(seconds=STUCK_DISPATCHING_SECONDS)
+            claimable_statuses = ["PAID", "FAILED", "MANUAL_REVIEW"]
+            if force:
+                claimable_statuses.append("PROCESSING")
+            elif cur_status == "PROCESSING" and not order.partner_order_id and cur_pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "DISPATCHING"):
+                claimable_statuses.append("PROCESSING")
+
+            claim_cond = and_(
+                models.Order.order_id == oid,
+                or_(
+                    models.Order.status.in_(claimable_statuses),
+                    and_(
+                        models.Order.status == "DISPATCHING",
+                        or_(
+                            models.Order.updated_at.is_(None),
+                            models.Order.updated_at <= stale_cutoff,
+                        ),
+                    ),
+                ),
+            )
+            if not force:
+                claim_cond = and_(
+                    claim_cond,
+                    or_(models.Order.partner_order_id.is_(None), models.Order.partner_order_id == ""),
+                )
+
+            claimed_rowcount = db.query(models.Order).filter(claim_cond).update(
+                {
+                    "status": "DISPATCHING",
+                    "partner_status": "DISPATCHING",
+                    "updated_at": now_claim_dt,
+                },
+                synchronize_session=False,
+            )
+            db.commit()
+            if claimed_rowcount != 1:
+                db.expire_all()
+                latest_ord = db.get(models.Order, oid)
+                return {
+                    "ok": True,
+                    "skipped": True,
+                    "order_id": oid,
+                    "status": latest_ord.status if latest_ord else cur_status,
+                    "partner_status": latest_ord.partner_status if latest_ord else cur_pstat,
+                }
+
+            db.expire_all()
+            order = db.get(models.Order, oid)
+            if not order:
+                return {"ok": False, "order_id": oid, "status": "NOT_FOUND", "error": "Không tìm thấy đơn hàng."}
+
+            order.set_extra("dispatch_started_at", now_claim_dt.isoformat())
             order.set_extra("error_msg", None)
             if force:
                 order.set_extra("fail_alert_sent", False)
@@ -514,8 +605,11 @@ def fulfill_single_order(
                 ext_id = _extract_partner_order_id(res_or_err)
                 if ext_id and not fresh.partner_order_id:
                     fresh.partner_order_id = ext_id
+                if str(fresh.status or "").upper() == "DISPATCHING":
+                    fresh.status = "PROCESSING"
                 if str(fresh.partner_status or "").upper() in ("", "WAITING", "DISPATCHING"):
                     fresh.partner_status = "PROCESSING"
+                fresh.updated_at = now_dt
                 fresh.set_extra("is_dispatched", True)
                 fresh.set_extra("provider_pushed", True)
                 fresh.set_extra("fulfilled_at", now_dt.isoformat())
@@ -533,11 +627,12 @@ def fulfill_single_order(
                     "partner_order_id": fresh.partner_order_id,
                 }
 
-            # Failure path: never leave spinning in PROCESSING/PAID forever
+            # Failure path: never leave spinning in DISPATCHING/PROCESSING/PAID forever
             err_text = str(res_or_err or "Đối tác từ chối đơn hoặc lỗi kết nối.").strip()[:500]
             _, _, is_timeout_err = _detect_partner_and_error_kind(fresh, err_text)
             fresh.status = "FAILED"
             fresh.partner_status = "FAILED"
+            fresh.updated_at = now_gmt7()
             fresh.cancel_reason = err_text
             fresh.set_extra("error_msg", err_text)
             fresh.set_extra("note", err_text)
@@ -570,7 +665,7 @@ def compute_batch_aggregate_status(batch_orders) -> str:
         return "EXPIRED"
     if all(st in ("FAILED", "MANUAL_REVIEW") for st in statuses):
         return "FAILED"
-    if any(st == "PROCESSING" for st in statuses):
+    if any(st in ("PROCESSING", "DISPATCHING") for st in statuses):
         return "PROCESSING"
     if any(st == "PAID" for st in statuses):
         return "PAID"
@@ -587,7 +682,7 @@ def sync_cart_batch_status(db, batch_code: str) -> str:
     if not bcode:
         return "PENDING"
     own_db = db is None
-    sess = models.SessionLocal() if own_db else db
+    sess = _new_independent_session() if own_db else db
     try:
         from sqlalchemy import or_
         if hasattr(models.Order, "batch_code"):
@@ -648,21 +743,23 @@ def fulfill_cart_batch(
     tangtim_fn=None,
     notify_fail: bool = True,
     max_workers: int = 3,
-    per_item_timeout: float = 30.0,
+    per_item_timeout: float = 25.0,
+    overall_timeout: float = 45.0,
 ) -> dict:
     """
     Execute all child orders in a CARTxxxxxx batch synchronously before HTTP return.
     - Locket items sharing the same username/UID run sequentially in one lane with shared UID cache.
-    - Independent lanes execute concurrently via ThreadPoolExecutor(max_workers=3) and wait via .result(timeout=...).
+    - Independent lanes execute concurrently via ThreadPoolExecutor(max_workers=3) with bounded
+      overall deadline so Vercel 60s serverless limit is respected.
+    - Each worker creates and closes its own independent SQLAlchemy Session inside try...finally.
     - Always updates CartBatch aggregate status in DB before returning.
     """
     bcode = str(batch_code or "").strip().upper()
     if not bcode:
         return {"ok": False, "batch_code": bcode, "status": "PENDING", "results": [], "failed_ids": []}
 
-    db = models.SessionLocal()
+    db = _new_independent_session()
     try:
-        from sqlalchemy import or_
         if hasattr(models.Order, "batch_code"):
             children = (
                 db.query(models.Order)
@@ -707,21 +804,28 @@ def fulfill_cart_batch(
             lanes.append([oid])
 
     shared_uid_cache: dict[str, str] = {}
+    uid_cache_lock = threading.Lock()
 
     def _run_lane(oid_list: list[str]) -> list[dict]:
+        # Each worker lane owns an isolated copy/proxy of UID cache and each fulfill_single_order
+        # creates & closes its own independent SQLAlchemy Session inside try...finally.
         lane_out = []
         for child_oid in oid_list:
-            lane_out.append(
-                fulfill_single_order(
-                    child_oid,
-                    force=force,
-                    resolve_uid_remote=resolve_uid_remote,
-                    uid_cache=shared_uid_cache,
-                    autonhanh_fn=autonhanh_fn,
-                    tangtim_fn=tangtim_fn,
-                    notify_fail=notify_fail,
-                )
+            with uid_cache_lock:
+                local_cache = dict(shared_uid_cache)
+            res_item = fulfill_single_order(
+                child_oid,
+                force=force,
+                resolve_uid_remote=resolve_uid_remote,
+                uid_cache=local_cache,
+                autonhanh_fn=autonhanh_fn,
+                tangtim_fn=tangtim_fn,
+                notify_fail=notify_fail,
             )
+            if local_cache:
+                with uid_cache_lock:
+                    shared_uid_cache.update(local_cache)
+            lane_out.append(res_item)
         return lane_out
 
     results: list[dict] = []
@@ -730,20 +834,28 @@ def fulfill_cart_batch(
             results.extend(_run_lane(lane))
     else:
         workers = max(1, min(int(max_workers or 3), len(lanes)))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
+        deadline = time.monotonic() + max(5.0, float(overall_timeout or 45.0))
+        pool = ThreadPoolExecutor(max_workers=workers)
+        timed_out_any = False
+        try:
             future_map = [(lane, pool.submit(_run_lane, lane)) for lane in lanes]
             for lane, fut in future_map:
+                lane_budget = float(per_item_timeout or 25.0) * max(1, len(lane))
+                remaining = max(0.25, min(lane_budget, deadline - time.monotonic()))
                 try:
-                    results.extend(fut.result(timeout=per_item_timeout * max(1, len(lane))))
+                    results.extend(fut.result(timeout=remaining))
                 except FuturesTimeoutError:
+                    timed_out_any = True
                     timeout_msg = "Hết thời gian chờ đối tác — hệ thống đã ghi nhận để Admin kiểm tra & đẩy lại."
-                    db_to = models.SessionLocal()
+                    db_to = _new_independent_session()
                     try:
+                        now_to = now_gmt7()
                         for child_oid in lane:
                             ch = db_to.get(models.Order, child_oid)
-                            if ch and str(ch.status or "").upper() in ("PAID", "PROCESSING") and not ch.partner_order_id:
+                            if ch and str(ch.status or "").upper() in ("PAID", "DISPATCHING", "PROCESSING") and not ch.partner_order_id:
                                 ch.status = "MANUAL_REVIEW"
                                 ch.partner_status = "MANUAL_REVIEW"
+                                ch.updated_at = now_to
                                 ch.cancel_reason = timeout_msg
                                 ch.set_extra("error_msg", timeout_msg)
                                 ch.set_extra("note", timeout_msg)
@@ -768,6 +880,8 @@ def fulfill_cart_batch(
                             "status": "FAILED",
                             "error": str(exc),
                         })
+        finally:
+            pool.shutdown(wait=not timed_out_any, cancel_futures=True)
 
     agg_status = sync_cart_batch_status(None, bcode)
     try:
@@ -797,7 +911,7 @@ def rescue_stuck_batch_if_needed(db, batch_code: str, *, resolve_uid_remote: boo
         return False
 
     own_db = db is None
-    sess = models.SessionLocal() if own_db else db
+    sess = _new_independent_session() if own_db else db
     try:
         from sqlalchemy import or_
         if hasattr(models.Order, "batch_code"):

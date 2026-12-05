@@ -26,10 +26,12 @@ def _admin_client():
 
 def test_vercel_bundle_exclusion_ignore_and_lean_requirements():
     vcfg = json.loads((ROOT_DIR / "vercel.json").read_text(encoding="utf-8"))
-    excl = str(vcfg["functions"]["api/index.py"].get("excludeFiles") or "")
+    fn_cfg = vcfg["functions"]["api/index.py"]
+    assert fn_cfg.get("includeFiles") == "private_assets/**"
+    excl = str(fn_cfg.get("excludeFiles") or "")
     for pat in (
         "static/**",
-        "**/*.mp4",
+        "static/**/*.mp4",
         "**/*.mov",
         "**/*.zip",
         "**/*.sqlite*",
@@ -42,6 +44,7 @@ def test_vercel_bundle_exclusion_ignore_and_lean_requirements():
         ".git/**",
     ):
         assert pat in excl, f"Missing {pat} in excludeFiles"
+    assert ",**/*.mp4" not in excl and "{**/*.mp4" not in excl
     assert "templates/**" not in excl
 
     vignore = (ROOT_DIR / ".vercelignore").read_text(encoding="utf-8")
@@ -85,13 +88,18 @@ def test_video_guide_redirects_to_cdn_on_vercel_and_blocks_unauthorized(monkeypa
     client = app.test_client()
     monkeypatch.setenv("VERCEL", "1")
     try:
+        # Direct public static video access -> 403 paywall
+        assert client.get("/static/videos/guide_shadowrocket.mp4").status_code == 403
+
         # Unauthorized -> 403
         assert client.get(f"/api/video/guide?type=shadowrocket&order_id={oid}&token=wrong").status_code == 403
 
-        # Authorized VIP on Vercel -> 302 redirect directly to CDN /static/videos/...
-        r_ok = client.get(f"/api/video/guide?type=shadowrocket&order_id={oid}&token={tok}")
-        assert r_ok.status_code == 302
-        assert r_ok.headers["Location"].endswith("/static/videos/guide_shadowrocket.mp4")
+        # Authorized VIP on Vercel -> 200 direct Flask streaming from private_assets/vip/videos/ (NEVER public /static/ redirect)
+        with client.get(f"/api/video/guide?type=shadowrocket&order_id={oid}&token={tok}") as r_ok:
+            assert r_ok.status_code == 200
+            assert "video/mp4" in (r_ok.headers.get("Content-Type") or "")
+            assert "no-store" in (r_ok.headers.get("Cache-Control") or "")
+            assert len(r_ok.data) > 0
     finally:
         db2 = models.SessionLocal()
         try:

@@ -74,3 +74,8 @@ marketing_fb_*.jpg
 marketing_fb_*.png
 *.zip
 *.mov
+
+# Always keep protected VIP assets bundled with the Python serverless function
+!private_assets/
+!private_assets/**
+

@@ -6,6 +6,15 @@ import secrets
 import hmac
 import hashlib
 from datetime import datetime, timedelta, timezone
+from validation import (
+    safe_json_dict,
+    safe_str,
+    safe_int,
+    safe_float,
+    safe_amount,
+    parse_ts_seconds,
+    sanitize_csv_cell,
+)
 
 VN_TZ = timezone(timedelta(hours=7))
 
@@ -26,14 +35,23 @@ def now_utc_ms() -> int:
     return int(datetime.now(timezone.utc).timestamp() * 1000)
 
 
-def format_datetime_vn(value):
+def format_datetime_vn(value, fmt: str = "%Y-%m-%d %H:%M:%S"):
     if value is None:
         return None
+    if isinstance(value, str):
+        s = value.strip()
+        if not s:
+            return None
+        try:
+            iso = s[:-1] + "+00:00" if s.endswith("Z") else s
+            value = datetime.fromisoformat(iso)
+        except ValueError:
+            return s
     if value.tzinfo is None:
         value = value.replace(tzinfo=VN_TZ)
     else:
         value = value.astimezone(VN_TZ)
-    return value.strftime("%Y-%m-%d %H:%M:%S")
+    return value.strftime(fmt or "%Y-%m-%d %H:%M:%S")
 
 
 def to_unix_ms(value, assume_vn_if_naive=True):
@@ -256,38 +274,44 @@ def extract_social_uid(text, platform=None):
     return {"object_id": raw, "platform": "general", "type": "raw_link", "raw": raw}
 
 
-def generate_signed_url(file_type, uid, client_ip, expires_in_seconds=600):
+def generate_signed_url(file_type, uid, client_ip, expires_in_seconds=600, order_id=None):
     """
     HMAC Signed URL cho file Module / DNS Config:
-    Token = hmac.new(SECRET_KEY, f"{uid}:{expires}:{client_ip}".encode(), hashlib.sha256).hexdigest()
+    Khi có order_id: Token = hmac(SECRET_KEY, f"{order_id}:{uid}:{expires}:{ip_subnet}")
     Hạn sử dụng mặc định: 10 phút (600s).
     """
     secret = _hmac_secret_bytes()
     expires = int(time.time()) + int(expires_in_seconds)
     ip_str = str(client_ip or "0.0.0.0").strip()
     uid_str = str(uid or "VIP").strip()
+    oid_str = str(order_id or "").strip().upper()
     # Nới lỏng subnet /24 để hỗ trợ khách dùng mạng 4G/LTE
     ip_parts = ip_str.split(".")
     ip_subnet = f"{ip_parts[0]}.{ip_parts[1]}.{ip_parts[2]}.0" if len(ip_parts) == 4 else ip_str
-    
+
+    if oid_str:
+        raw_payload = f"{oid_str}:{uid_str}:{expires}:{ip_subnet}".encode()
+        token = hmac.new(secret, raw_payload, hashlib.sha256).hexdigest()
+        return f"/api/download/{file_type}?token={token}&expires={expires}&uid={uid_str}&order_id={oid_str}"
+
     raw_payload = f"{uid_str}:{expires}:{ip_subnet}".encode()
     token = hmac.new(secret, raw_payload, hashlib.sha256).hexdigest()
     return f"/api/download/{file_type}?token={token}&expires={expires}&uid={uid_str}"
 
 
-def verify_hmac_download_token(uid, expires, client_ip, token):
+def verify_hmac_download_token(uid, expires, client_ip, token, order_id=None):
     """
     Kiểm tra chữ ký HMAC và hạn dùng 10 phút.
-    Hỗ trợ 4G/LTE mobile: kiểm tra IP subnet /24, fallback token và bypass IP khi HMAC token hợp lệ.
+    Khi truyền order_id: bắt buộc chữ ký HMAC phải gắn chặt với đúng order_id đó.
     """
     if not token or not expires or not uid:
         return False, "Thiếu tham số chữ ký bảo mật (token, expires, uid)."
-    
+
     try:
         exp_int = int(expires)
     except (ValueError, TypeError):
         return False, "Thời hạn expires không hợp lệ."
-    
+
     # 1. Expiration Check (10 mins)
     now_ts = int(time.time())
     if now_ts > exp_int:
@@ -300,18 +324,26 @@ def verify_hmac_download_token(uid, expires, client_ip, token):
         return False, str(exc)
     ip_str = str(client_ip or "0.0.0.0").strip()
     uid_str = str(uid).strip()
+    oid_str = str(order_id or "").strip().upper()
 
     # Subnet /24 (3 octet đầu) cho 4G/LTE
     ip_parts = ip_str.split(".")
     ip_subnet = f"{ip_parts[0]}.{ip_parts[1]}.{ip_parts[2]}.0" if len(ip_parts) == 4 else ip_str
 
-    # Candidate payloads hỗ trợ cả subnet /24, exact IP, fallback proxy và bypass IP
-    candidate_payloads = [
-        f"{uid_str}:{exp_int}:{ip_subnet}".encode(),
-        f"{uid_str}:{exp_int}:{ip_str}".encode(),
-        f"{uid_str}:{exp_int}:0.0.0.0".encode(),
-        f"{uid_str}:{exp_int}".encode()
-    ]
+    if oid_str:
+        candidate_payloads = [
+            f"{oid_str}:{uid_str}:{exp_int}:{ip_subnet}".encode(),
+            f"{oid_str}:{uid_str}:{exp_int}:{ip_str}".encode(),
+            f"{oid_str}:{uid_str}:{exp_int}:0.0.0.0".encode(),
+            f"{oid_str}:{uid_str}:{exp_int}".encode(),
+        ]
+    else:
+        candidate_payloads = [
+            f"{uid_str}:{exp_int}:{ip_subnet}".encode(),
+            f"{uid_str}:{exp_int}:{ip_str}".encode(),
+            f"{uid_str}:{exp_int}:0.0.0.0".encode(),
+            f"{uid_str}:{exp_int}".encode(),
+        ]
 
     for payload in candidate_payloads:
         candidate_token = hmac.new(secret, payload, hashlib.sha256).hexdigest()
@@ -319,6 +351,23 @@ def verify_hmac_download_token(uid, expires, client_ip, token):
             return True, "Hợp lệ"
 
     return False, "Chữ ký HMAC không hợp lệ hoặc đã hết hạn!"
+
+
+def generate_tg_bind_token(order_id):
+    """Sinh chữ ký HMAC rút gọn (16 hex) để xác thực /start order_<OID>_<sig> trên Telegram Bot."""
+    secret = _hmac_secret_bytes()
+    oid = str(order_id or "").strip().upper()
+    return hmac.new(secret, f"tg_bind:{oid}".encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+
+
+def verify_tg_bind_token(order_id, sig):
+    if not order_id or not sig:
+        return False
+    try:
+        expected = generate_tg_bind_token(order_id)
+    except RuntimeError:
+        return False
+    return hmac.compare_digest(str(sig).strip().lower(), expected.lower())
 
 
 def generate_hmac_video_token(order_id):

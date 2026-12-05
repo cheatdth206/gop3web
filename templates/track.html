@@ -607,15 +607,16 @@
     </div>
 
     {% if order.voucher_code and order.voucher_discount and order.voucher_discount > 0 %}
+    {% set v_rem = order.voucher_remaining_after if (order.voucher_remaining_after is defined and order.voucher_remaining_after is not none) else (order.voucher_remaining if (order.voucher_remaining is defined and order.voucher_remaining is not none) else none) %}
     <div class="dth-voucher-receipt-banner">
       <div class="dth-voucher-receipt-info">
         <i class="fa-solid fa-ticket" aria-hidden="true"></i>
         <span>
-          Đã áp dụng Voucher [<strong class="font-mono">{{ order.voucher_code }}</strong>]: đã trừ <strong class="font-mono">-{{ "{:,}".format(order.voucher_discount|int) }}đ</strong>{% if order.voucher_remaining is defined and order.voucher_remaining is not none %} • Số dư còn lại: <strong class="font-mono">{{ "{:,}".format(order.voucher_remaining|int) }}đ</strong>{% endif %}.
+          Đã áp dụng Voucher [<strong class="font-mono">{{ order.voucher_code }}</strong>]: đã trừ <strong class="font-mono">-{{ "{:,}".format(order.voucher_discount|int) }}đ</strong>{% if v_rem is not none %} • Số dư còn lại: <strong class="font-mono">{{ "{:,}".format(v_rem|int) }}đ</strong>{% endif %}.
         </span>
       </div>
-      {% if order.voucher_remaining is defined and order.voucher_remaining is not none and order.voucher_remaining|int > 0 %}
-      <button type="button" class="dth-voucher-copy-btn" onclick="copyVoucherCode('{{ order.voucher_code }}')">
+      {% if v_rem is not none and v_rem|int > 0 %}
+      <button type="button" class="dth-voucher-copy-btn" data-copy-voucher="{{ order.voucher_code }}">
         <i class="fa-regular fa-copy"></i> Copy mã {{ order.voucher_code }}
       </button>
       {% endif %}
@@ -653,10 +654,10 @@
       <button type="button" class="btn-action btn-secondary" onclick="copyShareLink()">
         <i class="fa-solid fa-share-nodes"></i> Sao Chép Link
       </button>
-      <a href="https://t.me/{{ telegram_bot_username or 'dthlixi_bot' }}?start=order_{{ order.order_id }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
+      <a href="https://t.me/{{ telegram_bot_username or 'dthlixi_bot' }}?start={{ order.telegram_start_param or ('order_' ~ order.order_id) }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
         <i class="fa-brands fa-telegram"></i> Nhận báo tiến độ qua Telegram
       </a>
-      <button type="button" class="btn-action btn-secondary" onclick="enableTrackBrowserNotify('{{ order.order_id }}')">
+      <button type="button" class="btn-action btn-secondary" data-notify-order="{{ order.order_id }}">
         <i class="fa-regular fa-bell"></i> Bật thông báo trình duyệt
       </button>
       <a href="/" class="btn-action btn-primary">
@@ -788,6 +789,40 @@
       });
     }
 
+    function escapeHtmlSafe(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function safeHrefUrl(rawUrl, allowShadowrocket = false) {
+      const s = String(rawUrl || "").trim();
+      if (!s) return "";
+      if (s.startsWith("/")) return s;
+      if (/^https?:\/\//i.test(s)) return s;
+      if (allowShadowrocket && /^shadowrocket:\/\//i.test(s)) return s;
+      return "";
+    }
+
+    document.addEventListener("click", (e) => {
+      const copyVoucherBtn = e.target.closest("[data-copy-voucher]");
+      if (copyVoucherBtn) {
+        e.preventDefault();
+        const code = copyVoucherBtn.getAttribute("data-copy-voucher") || "";
+        if (code) copyVoucherCode(code);
+        return;
+      }
+      const notifyBtn = e.target.closest("[data-notify-order]");
+      if (notifyBtn) {
+        e.preventDefault();
+        const oid = notifyBtn.getAttribute("data-notify-order") || "";
+        if (oid) enableTrackBrowserNotify(oid);
+      }
+    });
+
     function renderTrackRecentOrders() {
       const box = document.getElementById("trackRecentOrdersBox");
       const listEl = document.getElementById("trackRecentOrdersList");
@@ -804,7 +839,7 @@
       box.style.display = "block";
       listEl.innerHTML = items.slice(0, 10).map(o => {
         const oid = String(o.order_code || o.order_id || "").trim();
-        return `<a href="/track/${encodeURIComponent(oid)}" style="padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card-bg);color:var(--text);font-size:0.8rem;font-weight:700;text-decoration:none;">#${oid}</a>`;
+        return `<a href="/track/${encodeURIComponent(oid)}" style="padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card-bg);color:var(--text);font-size:0.8rem;font-weight:700;text-decoration:none;">#${escapeHtmlSafe(oid)}</a>`;
       }).join("");
     }
 
@@ -823,10 +858,12 @@
         }
         if (emptyBox) emptyBox.style.display = "none";
         target.innerHTML = orders.map(o => {
-          const code = o.order_code || o.order_id;
+          const code = String(o.order_code || o.order_id || "").trim();
           const isHotlike = o.service_type === "hotlike";
           const targetLabel = isHotlike ? "Mã Liên Quân" : "Mục tiêu";
           const targetVal = isHotlike ? (o.code || o.uid || o.target_masked || "") : (o.target_masked || "");
+          const safeShadowHref = safeHrefUrl(o.shadowrocket_install_url, true);
+          const safeDnsHref = safeHrefUrl(o.signed_config_url || o.dns_link, false);
           const vipBlock = o.show_locket_vip_config === true ? `
             <div style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(59,130,246,0.35);background:rgba(37,99,235,0.08);display:flex;flex-direction:column;gap:8px;">
               <strong style="font-size:0.82rem;color:var(--blue);"><i class="fa-solid fa-crown" style="color:#f59e0b;"></i> Cấu hình Giữ Gold VIP:</strong>
@@ -838,37 +875,41 @@
                 <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" style="font-size:0.78rem;flex-shrink:0;opacity:0.92;"></i>
               </a>
               <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
-                ${o.shadowrocket_install_url ? `<a href="${o.shadowrocket_install_url}" style="font-size:0.8rem;font-weight:700;color:var(--blue);text-decoration:none;">Cài Shadowrocket</a>` : ""}
-                ${(o.signed_config_url || o.dns_link) ? `<a href="${o.signed_config_url || o.dns_link}" style="font-size:0.8rem;font-weight:700;color:var(--blue);text-decoration:none;">Tải File DNS</a>` : ""}
+                ${safeShadowHref ? `<a href="${escapeHtmlSafe(safeShadowHref)}" style="font-size:0.8rem;font-weight:700;color:var(--blue);text-decoration:none;">Cài Shadowrocket</a>` : ""}
+                ${safeDnsHref ? `<a href="${escapeHtmlSafe(safeDnsHref)}" style="font-size:0.8rem;font-weight:700;color:var(--blue);text-decoration:none;">Tải File DNS</a>` : ""}
               </div>
             </div>
           ` : "";
           const vDisc = Number(o.voucher_discount || 0);
           const vCode = String(o.voucher_code || "").trim();
-          const vRem = (o.voucher_remaining !== undefined && o.voucher_remaining !== null && o.voucher_remaining !== "")
-            ? Number(o.voucher_remaining)
-            : null;
+          const rawVRem = (o.voucher_remaining_after !== undefined && o.voucher_remaining_after !== null && o.voucher_remaining_after !== "")
+            ? o.voucher_remaining_after
+            : ((o.voucher_remaining !== undefined && o.voucher_remaining !== null && o.voucher_remaining !== "") ? o.voucher_remaining : null);
+          const vRem = rawVRem !== null ? Number(rawVRem) : null;
+          const isMaskedVoucher = Boolean(o.is_public_lookup || o.voucher_code_masked || vCode.includes("****"));
           const voucherBlock = (vCode && vDisc > 0) ? `
             <div class="dth-voucher-receipt-banner" style="margin-top: 10px;">
               <div class="dth-voucher-receipt-info">
                 <i class="fa-solid fa-ticket" aria-hidden="true"></i>
-                <span>Đã áp dụng Voucher [<strong class="font-mono">${vCode}</strong>]: đã trừ <strong class="font-mono">-${vDisc.toLocaleString("vi-VN")}đ</strong>${vRem !== null && Number.isFinite(vRem) ? ` • Số dư còn lại: <strong class="font-mono">${vRem.toLocaleString("vi-VN")}đ</strong>` : ""}.</span>
+                <span>Đã áp dụng Voucher [<strong class="font-mono">${escapeHtmlSafe(vCode)}</strong>]: đã trừ <strong class="font-mono">-${vDisc.toLocaleString("vi-VN")}đ</strong>${vRem !== null && Number.isFinite(vRem) ? ` • Số dư còn lại: <strong class="font-mono">${vRem.toLocaleString("vi-VN")}đ</strong>` : ""}.</span>
               </div>
-              ${vRem !== null && Number.isFinite(vRem) && vRem > 0 ? `<button type="button" class="dth-voucher-copy-btn" onclick="copyVoucherCode('${vCode}')"><i class="fa-regular fa-copy"></i> Copy mã ${vCode}</button>` : ""}
+              ${(!isMaskedVoucher && vRem !== null && Number.isFinite(vRem) && vRem > 0) ? `<button type="button" class="dth-voucher-copy-btn" data-copy-voucher="${escapeHtmlSafe(vCode)}"><i class="fa-regular fa-copy"></i> Copy mã ${escapeHtmlSafe(vCode)}</button>` : ""}
             </div>
           ` : "";
+          const createdDisp = o.created_at || o.created_time || "-";
+          const qtyDisp = Number(o.quantity || 0);
           return `
             <div style="margin-bottom:12px;padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-muted);text-align:left;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-                <strong style="font-size:0.98rem;">#${code} • ${o.service_label || o.package_name || ''}</strong>
-                <span style="font-size:0.78rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(37,99,235,0.14);color:var(--blue);">${o.status_text || o.status}</span>
+                <strong style="font-size:0.98rem;">#${escapeHtmlSafe(code)} • ${escapeHtmlSafe(o.service_label || o.package_name || "")}</strong>
+                <span style="font-size:0.78rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(37,99,235,0.14);color:var(--blue);">${escapeHtmlSafe(o.status_text || o.status || "")}</span>
               </div>
               <div style="font-size:0.84rem;color:var(--text-muted);">
-                ${targetVal ? `${targetLabel}: <strong>${targetVal}</strong> • ` : ''}Số lượng: <strong>${o.quantity || 0}</strong> • Tạo lúc: ${o.created_at || '-'}
+                ${targetVal ? `${escapeHtmlSafe(targetLabel)}: <strong>${escapeHtmlSafe(targetVal)}</strong> • ` : ""}Số lượng: <strong>${Number.isFinite(qtyDisp) ? qtyDisp.toLocaleString("vi-VN") : "0"}</strong> • Tạo lúc: ${escapeHtmlSafe(createdDisp)}
               </div>
               ${voucherBlock}
               ${vipBlock}
-              ${!o.is_summary ? `<div style="margin-top:8px;"><a href="/track/${encodeURIComponent(code)}" style="font-size:0.84rem;font-weight:700;color:var(--blue);text-decoration:none;">Xem chi tiết đơn &rarr;</a></div>` : `<div style="margin-top:6px;font-size:0.8rem;color:var(--text-muted);">${o.note || ''}</div>`}
+              ${!o.is_summary ? `<div style="margin-top:8px;"><a href="/track/${encodeURIComponent(code)}" style="font-size:0.84rem;font-weight:700;color:var(--blue);text-decoration:none;">Xem chi tiết đơn &rarr;</a></div>` : `<div style="margin-top:6px;font-size:0.8rem;color:var(--text-muted);">${escapeHtmlSafe(o.note || "")}</div>`}
             </div>
           `;
         }).join("");

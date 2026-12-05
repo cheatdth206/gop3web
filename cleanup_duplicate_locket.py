@@ -24,6 +24,34 @@ def get_order_score(status):
         return 1
     return 0
 
+def _is_gift_or_pending_db_order(db, order) -> bool:
+    if hasattr(order, "get_extra") and order.get_extra("is_gift") is True:
+        return True
+    if hasattr(models, "is_gift_order"):
+        try:
+            if models.is_gift_order(db, order):
+                return True
+        except Exception:
+            pass
+    if str(getattr(order, "partner_status", "") or "").strip().upper() == "GIFT_READY":
+        return True
+    for attr in ("uid", "username", "target", "code", "link"):
+        if str(getattr(order, attr, "") or "").strip().upper() == "GIFT_PENDING":
+            return True
+    return False
+
+
+def _is_gift_or_pending_json_order(o: dict) -> bool:
+    if o.get("is_gift") is True:
+        return True
+    if str(o.get("partner_status") or "").strip().upper() == "GIFT_READY":
+        return True
+    for key in ("uid", "username", "target", "code", "link"):
+        if str(o.get(key) or "").strip().upper() == "GIFT_PENDING":
+            return True
+    return False
+
+
 def cleanup_locket_duplicates():
     base_dir = os.path.dirname(os.path.abspath(__file__))
     orders_json_path = os.path.join(base_dir, "orders.json")
@@ -35,22 +63,28 @@ def cleanup_locket_duplicates():
     # ========================================================
     # 1. CLEANUP SQL DATABASE (SQLite / PostgreSQL)
     # ========================================================
-    db = models.SessionLocal()
+    factory = getattr(models.SessionLocal, "session_factory", None)
+    db = factory() if callable(factory) else models.SessionLocal()
     try:
+        # High #15: Filter STRICTLY to service_type == 'locket' (never Hotlike or other services)
         db_orders = db.query(models.Order).filter(
-            (models.Order.service_type == "locket") | 
-            (models.Order.order_id.like("LK%")) | 
-            (models.Order.order_id.like("DTHLK%"))
+            models.Order.service_type == "locket"
         ).all()
 
         uid_groups = {}
         for o in db_orders:
+            # High #15: Never delete gift orders or GIFT_PENDING placeholders
+            if _is_gift_or_pending_db_order(db, o):
+                continue
+
             key = None
-            if o.uid and len(str(o.uid).strip()) > 5:
-                key = f"uid:{str(o.uid).strip()}"
-            elif o.username and len(str(o.username).strip()) >= 3:
-                key = f"user:{str(o.username).strip().lower()}"
-            
+            uid_clean = str(o.uid or "").strip()
+            user_clean = str(o.username or "").strip().lower()
+            if uid_clean and len(uid_clean) > 5 and uid_clean.upper() != "GIFT_PENDING":
+                key = f"uid:{uid_clean}"
+            elif user_clean and len(user_clean) >= 3 and user_clean != "gift_pending":
+                key = f"user:{user_clean}"
+
             if key:
                 uid_groups.setdefault(key, []).append(o)
 
@@ -100,14 +134,20 @@ def cleanup_locket_duplicates():
             for oid, o in json_orders.items():
                 if not isinstance(o, dict):
                     continue
-                stype = o.get("service_type") or ("locket" if str(oid).startswith("LK") else "")
+                # High #15: Filter STRICTLY to service_type == 'locket' and non-gift orders
+                stype = str(o.get("service_type") or "").strip().lower()
+                if stype != "locket":
+                    continue
+                if _is_gift_or_pending_json_order(o):
+                    continue
+
                 uid = str(o.get("uid") or "").strip()
                 uname = str(o.get("username") or "").strip().lower()
 
                 key = None
-                if uid and len(uid) > 5:
+                if uid and len(uid) > 5 and uid.upper() != "GIFT_PENDING":
                     key = f"uid:{uid}"
-                elif (stype == "locket" or str(oid).startswith("LK")) and uname and len(uname) >= 3:
+                elif uname and len(uname) >= 3 and uname != "gift_pending":
                     key = f"user:{uname}"
 
                 if key:

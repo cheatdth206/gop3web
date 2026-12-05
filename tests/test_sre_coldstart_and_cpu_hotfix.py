@@ -315,7 +315,7 @@ def test_cron_auth_get_post_secret_and_vercel_cron_when_secret_empty(monkeypatch
 
     client = app.test_client()
 
-    # Case 1: CRON_SECRET unset -> anonymous rejected (401), vercel-cron UA accepted (200) on BOTH GET & POST
+    # Case 1: CRON_SECRET unset -> FAIL-CLOSED! Anonymous AND spoofed vercel-cron UA rejected (401)
     monkeypatch.delenv("CRON_SECRET", raising=False)
     monkeypatch.delenv("CRON_SECRET_KEY", raising=False)
 
@@ -323,16 +323,15 @@ def test_cron_auth_get_post_secret_and_vercel_cron_when_secret_empty(monkeypatch
     assert client.post("/api/cron/daily-digest").status_code == 401
 
     r_exp_vc = client.get("/api/cron/expire-orders", headers={"User-Agent": "vercel-cron/1.0"})
-    assert r_exp_vc.status_code == 200
-    assert r_exp_vc.get_json()["success"] is True
+    assert r_exp_vc.status_code == 401
 
     r_dig_vc = client.post("/api/cron/daily-digest", headers={"User-Agent": "vercel-cron/1.0"})
-    assert r_dig_vc.status_code == 200
-    assert r_dig_vc.get_json()["ok"] is True
+    assert r_dig_vc.status_code == 401
 
     # Authenticated admin session also allowed
     adm = _admin_client()
     assert adm.get("/api/cron/expire-orders").status_code == 200
+    assert adm.post("/api/cron/daily-digest").status_code == 200
 
     # Case 2: CRON_SECRET set -> strictly enforced (vercel-cron UA without secret gets 401; Bearer / X-Cron-Secret / ?secret= get 200)
     monkeypatch.setenv("CRON_SECRET", "sre-top-secret-2026")

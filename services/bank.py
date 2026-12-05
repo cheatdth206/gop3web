@@ -1,5 +1,7 @@
 import os
 import re
+import html
+import json
 import time
 import threading
 import requests
@@ -14,6 +16,13 @@ from services.telegram_bot import notify_payment_success
 from services.partners import autonhanh_process_order, tangtim_process_order
 
 logger = logging.getLogger("bank_service")
+
+
+def _new_independent_session():
+    factory = getattr(models.SessionLocal, "session_factory", None)
+    if callable(factory):
+        return factory()
+    return models.SessionLocal()
 
 LOCKET_SHADOW_MODULE_URL = "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule"
 
@@ -99,6 +108,103 @@ def parse_trans_time(tx):
     return None
 
 
+_INCOMING_DIRECTION_VALUES = frozenset({
+    "in", "incoming", "credit", "cr", "c", "+", "1",
+    "receive", "received", "deposit", "thu", "nhan", "cong",
+    "transfer_in", "cash_in", "credit_in",
+})
+_OUTGOING_TYPE_VALUES = frozenset({
+    "out", "outgoing", "debit", "dr", "d", "-", "-1",
+    "send", "sent", "withdraw", "withdrawal", "expense",
+    "transfer_out", "cash_out", "payment_out", "pay",
+    "chi", "chuyen_ra", "chuyen_di", "tru", "minus", "refund_out",
+})
+
+
+def _parse_signed_number(val):
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = str(val).strip()
+    if not s:
+        return None
+    cleaned = re.sub(r"(?:VND|VNĐ|đ|Đ|\s)", "", s, flags=re.IGNORECASE)
+    if re.fullmatch(r"[+-]?\d+[.,]\d{1,2}", cleaned):
+        try:
+            return float(cleaned.replace(",", "."))
+        except ValueError:
+            return None
+    neg = cleaned.startswith(("-", "\u2212")) or (cleaned.startswith("(") and cleaned.endswith(")"))
+    digits = re.sub(r"\D", "", cleaned)
+    if not digits:
+        return None
+    num = float(int(digits))
+    return -num if neg else num
+
+
+def _is_outgoing_transaction(tx) -> bool:
+    """Return True if a bank transaction payload represents an outgoing/debit transfer."""
+    if not isinstance(tx, dict):
+        return False
+
+    for key in ("is_outgoing", "isOutgoing", "is_debit", "isDebit"):
+        if tx.get(key) is True:
+            return True
+    for key in ("is_credit", "isCredit", "is_incoming", "isIncoming"):
+        if tx.get(key) is False:
+            return True
+
+    # Strict direction fields: if present, MUST indicate incoming credit
+    for key in ("transferType", "transfer_type", "direction", "credit_debit", "creditDebit", "dc", "cd", "flow"):
+        val = tx.get(key)
+        if val is not None and str(val).strip() != "":
+            norm = str(val).strip().lower()
+            if norm not in _INCOMING_DIRECTION_VALUES:
+                return True
+
+    # Signed indicator fields (ZaloPay / bank APIs: io=1 incoming, io=-1 outgoing)
+    for key in ("io", "sign"):
+        val = tx.get(key)
+        if val is not None and str(val).strip() != "":
+            if isinstance(val, bool):
+                if val is False:
+                    return True
+            else:
+                norm = str(val).strip().lower()
+                if norm in ("-1", "-", "out", "outgoing", "debit", "dr", "d", "0", "false"):
+                    return True
+                try:
+                    if float(norm) <= 0:
+                        return True
+                except (TypeError, ValueError):
+                    pass
+
+    # Generic type fields: reject explicit outgoing / debit values while allowing e.g. TRANSFER / IBFT / QR
+    for key in ("type", "trans_type", "transaction_type", "type_trans"):
+        val = tx.get(key)
+        if val is not None and str(val).strip() != "":
+            norm = str(val).strip().lower()
+            if norm in _OUTGOING_TYPE_VALUES or norm.startswith(("out_", "debit_", "send_", "withdraw")):
+                return True
+
+    # Explicit debitAmount > 0 with no positive creditAmount -> outgoing
+    debit_val = None
+    for key in ("debitAmount", "debit_amount", "outAmount", "out_amount"):
+        if tx.get(key) is not None and str(tx.get(key)).strip() != "":
+            debit_val = _parse_signed_number(tx.get(key))
+            break
+    credit_val = None
+    for key in ("creditAmount", "credit_amount", "inAmount", "in_amount"):
+        if tx.get(key) is not None and str(tx.get(key)).strip() != "":
+            credit_val = _parse_signed_number(tx.get(key))
+            break
+    if debit_val is not None and debit_val > 0 and (credit_val is None or credit_val <= 0):
+        return True
+
+    return False
+
+
 def extract_transaction_details(item):
     tx = item
     if isinstance(item, dict):
@@ -106,6 +212,9 @@ def extract_transaction_details(item):
             tx = item["data"].get("transaction") or item["data"]
         elif "transaction" in item and isinstance(item["transaction"], dict):
             tx = item["transaction"]
+
+    if not isinstance(tx, dict):
+        return "", 0, ""
 
     trans_id = str(
         tx.get("trans_id")
@@ -116,29 +225,6 @@ def extract_transaction_details(item):
         or tx.get("id")
         or ""
     ).strip()
-    raw_amt = (
-        tx.get("transferAmount")
-        or tx.get("transfer_amount")
-        or tx.get("trans_amount")
-        or tx.get("transaction_amount")
-        or tx.get("amount")
-        or tx.get("charge_amount")
-        or tx.get("subtotal_amount")
-        or tx.get("price")
-        or 0
-    )
-    try:
-        if isinstance(raw_amt, (int, float)):
-            amount = int(abs(round(raw_amt)))
-        else:
-            amount_text = str(raw_amt).strip().replace("đ", "").replace("Đ", "").replace(" ", "")
-            if re.fullmatch(r"-?\d+[.,]\d{1,2}", amount_text):
-                amount = int(abs(float(amount_text.replace(",", "."))))
-            else:
-                digits = re.sub(r"\D", "", amount_text)
-                amount = int(digits or 0)
-    except Exception:
-        amount = 0
 
     desc_parts = [
         str(tx.get("description") or ""),
@@ -166,6 +252,61 @@ def extract_transaction_details(item):
                     desc_parts.append(str(fld.get("name") or ""))
 
     raw_desc = " ".join(desc_parts)
+
+    # Critical #2: Reject outgoing/debit transfers completely (return amount = 0)
+    if _is_outgoing_transaction(tx):
+        return trans_id, 0, raw_desc
+
+    raw_amt = None
+    for amt_key in (
+        "transferAmount",
+        "transfer_amount",
+        "trans_amount",
+        "transaction_amount",
+        "creditAmount",
+        "credit_amount",
+        "amount",
+        "charge_amount",
+        "subtotal_amount",
+        "price",
+    ):
+        cand = tx.get(amt_key)
+        if cand is not None and str(cand).strip() != "":
+            raw_amt = cand
+            break
+
+    amount = 0
+    if raw_amt is not None and not isinstance(raw_amt, bool):
+        try:
+            if isinstance(raw_amt, (int, float)):
+                # NEVER apply abs() to negative numbers; reject <= 0
+                amount = int(round(raw_amt)) if raw_amt > 0 else 0
+            else:
+                raw_text = str(raw_amt).strip()
+                # Inspect raw amount string for leading '-' / unicode minus / '(...)' BEFORE stripping non-digits
+                sign_probe = re.sub(r"^(?:VND|VNĐ|đ|Đ|\s)+", "", raw_text, flags=re.IGNORECASE)
+                if (
+                    not sign_probe
+                    or sign_probe.startswith(("-", "\u2212", "("))
+                    or re.match(r"^\s*[-−]", raw_text)
+                ):
+                    amount = 0
+                else:
+                    amount_text = re.sub(r"(?:VND|VNĐ|đ|Đ|\s)", "", raw_text, flags=re.IGNORECASE)
+                    if amount_text.startswith("+"):
+                        amount_text = amount_text[1:]
+                    if re.fullmatch(r"\d+[.,]\d{1,2}", amount_text):
+                        parsed_f = float(amount_text.replace(",", "."))
+                        amount = int(round(parsed_f)) if parsed_f > 0 else 0
+                    else:
+                        digits = re.sub(r"\D", "", amount_text)
+                        amount = int(digits) if digits else 0
+        except Exception:
+            amount = 0
+
+    if amount <= 0:
+        amount = 0
+
     return trans_id, amount, raw_desc
 
 
@@ -238,8 +379,24 @@ def _is_gift_pending_order(db, order) -> bool:
 
 def _fulfill_paid_order(db, order, s_trans_id):
     oid = order.order_id.upper()
+    # Critical #16: Call notify_payment_success() BEFORE setting is_notified=True in DB
+    # so telegram_bot.notify_payment_success() never short-circuits.
     order_dict = order.to_dict()
-    notify_payment_success(order_dict, s_trans_id)
+    order_dict["is_notified"] = False
+    order_dict["telegram_paid_notified"] = False
+    try:
+        notify_payment_success(order_dict, s_trans_id)
+    except Exception as notify_err:
+        logger.warning("[notify_payment_success Error] #%s: %s", oid, notify_err)
+
+    try:
+        db.query(models.Order).filter(models.Order.order_id == oid).update(
+            {"is_notified": True}, synchronize_session=False
+        )
+        db.commit()
+    except Exception as flag_err:
+        db.rollback()
+        logger.warning("[set is_notified Error] #%s: %s", oid, flag_err)
 
     from services.fulfillment import fulfill_single_order
     fulfill_single_order(
@@ -254,23 +411,53 @@ def _fulfill_paid_order(db, order, s_trans_id):
         db.expire_all()
 
 
+def _parse_extra_dict(order) -> dict:
+    raw = getattr(order, "extra_data", None)
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _claim_processed_transaction(s_trans_id: str, amount: int, raw_desc: str, matched_order_id: str) -> bool:
+    """
+    Atomically claim a transaction ID via insert-only models.record_processed_transaction().
+    Returns True ONLY if newly inserted (False if already processed by another order/worker).
+    """
+    return bool(
+        models.record_processed_transaction(
+            trans_id=s_trans_id,
+            amount=amount,
+            description=(raw_desc or "")[:500],
+            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+            matched_order_id=matched_order_id,
+        )
+    )
+
+
 def match_and_process_transactions(trans_list):
     if not trans_list:
         return []
 
-    db = models.SessionLocal()
+    db = _new_independent_session()
     matched_order_ids = []
 
     try:
         # Get all processed transaction IDs from DB
         processed_db_ids = {r[0] for r in db.query(models.ProcessedTransaction.transaction_id).all()}
-        
+
         # Get active candidate orders (PENDING, EXPIRED within 24h, or PARTIAL_PAID)
         cutoff_time = now_gmt7() - timedelta(hours=24)
-        active_orders = db.query(models.Order).filter(
-            models.Order.status.in_(["PENDING", "EXPIRED", "PARTIAL_PAID"]),
-            models.Order.created_at >= cutoff_time
-        ).all()
+        active_order_ids = [
+            row[0]
+            for row in db.query(models.Order.order_id).filter(
+                models.Order.status.in_(["PENDING", "EXPIRED", "PARTIAL_PAID"]),
+                models.Order.created_at >= cutoff_time
+            ).all()
+        ]
 
         for item in trans_list:
             tx = item
@@ -283,8 +470,17 @@ def match_and_process_transactions(trans_list):
             trans_id, amount, raw_desc = extract_transaction_details(item)
             s_trans_id = str(trans_id).strip()
 
+            # Critical #2: Strictly require positive incoming credit amount > 0
+            if amount <= 0:
+                continue
+
             # TẦNG 1: Hardcoded / Seeded Idempotency Lock
-            if not s_trans_id or s_trans_id in KNOWN_PROCESSED_TRANSACTIONS or s_trans_id in processed_db_ids or models.is_transaction_processed(s_trans_id):
+            if (
+                not s_trans_id
+                or s_trans_id in KNOWN_PROCESSED_TRANSACTIONS
+                or s_trans_id in processed_db_ids
+                or models.is_transaction_processed(s_trans_id)
+            ):
                 continue
 
             # TẦNG 4: Bộ lọc thời gian giao dịch (Chỉ xử lý trong vòng 60 phút gần nhất)
@@ -316,7 +512,7 @@ def match_and_process_transactions(trans_list):
 
                 if not batch_candidates and "CART" in clean_desc:
                     pending_batch_rows = db.query(models.Order.batch_code).filter(
-                        models.Order.status == "PENDING",
+                        models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
                         models.Order.batch_code.isnot(None),
                     ).distinct().all()
                     for (bc_val,) in pending_batch_rows:
@@ -327,7 +523,7 @@ def match_and_process_transactions(trans_list):
                 for bc in batch_candidates:
                     batch_orders = db.query(models.Order).filter(
                         models.Order.batch_code == bc,
-                        models.Order.status == "PENDING",
+                        models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
                     ).all()
                     if not batch_orders:
                         continue
@@ -338,16 +534,20 @@ def match_and_process_transactions(trans_list):
                     for bo in batch_orders:
                         exp_dt = bo.expires_at or (bo.created_at + timedelta(minutes=15) if bo.created_at else None)
                         exp_ms = models.dt_to_unix_ms(exp_dt) if exp_dt else None
-                        if bo.status == "EXPIRED" or (exp_ms is not None and now_ms > exp_ms):
+                        if bo.status == "EXPIRED" or (bo.status == "PENDING" and exp_ms is not None and now_ms > exp_ms):
                             is_batch_expired = True
                             break
 
                     batch_total = sum(int(o.amount or 0) for o in batch_orders)
                     if is_batch_expired:
+                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, bc):
+                            processed_db_ids.add(s_trans_id)
+                            KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                            break
                         batch_oids = [o.order_id for o in batch_orders]
                         db.query(models.Order).filter(
                             models.Order.order_id.in_(batch_oids),
-                            models.Order.status == "PENDING",
+                            models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
                         ).update({
                             "status": "EXPIRED",
                             "partner_status": "LATE_PAYMENT_REVIEW",
@@ -355,13 +555,6 @@ def match_and_process_transactions(trans_list):
                         }, synchronize_session=False)
                         db.commit()
                         db.expire_all()
-                        models.record_processed_transaction(
-                            trans_id=s_trans_id,
-                            amount=amount,
-                            description=raw_desc[:500],
-                            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
-                            matched_order_id=bc,
-                        )
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                         processed_db_ids.add(s_trans_id)
                         try:
@@ -375,30 +568,36 @@ def match_and_process_transactions(trans_list):
                             pass
                         break
 
-                    if amount >= batch_total:
+                    # High #10: Accumulate partial payments on cart batch across transfers
+                    lead_extra = _parse_extra_dict(batch_orders[0])
+                    prev_batch_tx_ids = [str(x) for x in (lead_extra.get("batch_partial_tx_ids") or [])]
+                    if s_trans_id in prev_batch_tx_ids:
+                        processed_db_ids.add(s_trans_id)
+                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                        break
+                    prev_batch_paid = int(lead_extra.get("batch_partial_paid_total") or 0)
+                    cumulative_batch_paid = prev_batch_paid + amount
+
+                    if cumulative_batch_paid >= batch_total:
+                        # Critical #1: Atomically claim tx before marking batch PAID (blocks 1-pays-N)
+                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, bc):
+                            processed_db_ids.add(s_trans_id)
+                            KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                            break
+
                         batch_oids = [o.order_id for o in batch_orders]
+                        # Critical #16: Keep is_notified=False until AFTER notify_payment_success()
                         affected_batch = db.query(models.Order).filter(
                             models.Order.order_id.in_(batch_oids),
-                            models.Order.status == "PENDING",
+                            models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
                             or_(models.Order.is_notified == False, models.Order.is_notified.is_(None))
                         ).update({
                             "status": "PAID",
-                            "is_notified": True,
                             "bank_trans_id": s_trans_id,
                             "paid_at": now_gmt7(),
                         }, synchronize_session=False)
                         db.commit()
                         db.expire_all()
-
-                        models.record_processed_transaction(
-                            trans_id=s_trans_id,
-                            amount=amount,
-                            description=raw_desc[:500],
-                            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
-                            matched_order_id=bc,
-                        )
-                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
-                        processed_db_ids.add(s_trans_id)
 
                         if affected_batch > 0:
                             confirmed_oids = []
@@ -406,12 +605,22 @@ def match_and_process_transactions(trans_list):
                                 fresh_order = db.get(models.Order, bo_oid)
                                 if not fresh_order or fresh_order.status != "PAID" or fresh_order.bank_trans_id != s_trans_id:
                                     continue
+                                fresh_order.set_extra("batch_partial_paid_total", cumulative_batch_paid)
+                                fresh_order.set_extra("batch_partial_tx_ids", prev_batch_tx_ids + [s_trans_id])
                                 matched_order_ids.append(bo_oid)
                                 confirmed_oids.append(bo_oid)
+                                order_dict = fresh_order.to_dict()
+                                order_dict["is_notified"] = False
+                                order_dict["telegram_paid_notified"] = False
                                 try:
-                                    notify_payment_success(fresh_order.to_dict(), s_trans_id)
-                                except Exception:
-                                    pass
+                                    notify_payment_success(order_dict, s_trans_id)
+                                except Exception as notify_err:
+                                    logger.warning("[batch notify_payment_success Error] #%s: %s", bo_oid, notify_err)
+                                fresh_order.is_notified = True
+                            db.commit()
+                            db.expire_all()
+                            KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                            processed_db_ids.add(s_trans_id)
                             if confirmed_oids:
                                 from services.fulfillment import fulfill_cart_batch
                                 fulfill_cart_batch(
@@ -423,59 +632,108 @@ def match_and_process_transactions(trans_list):
                                     notify_fail=True,
                                 )
                                 db.expire_all()
+                        else:
+                            KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                            processed_db_ids.add(s_trans_id)
                         break
 
-                    elif 0 < amount < batch_total:
-                        from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
-                        kb = None
-                        try:
-                            from services.telegram_admin_bot import build_unmatched_alert_keyboard
-                            kb = build_unmatched_alert_keyboard(s_trans_id)
-                        except Exception:
+                    elif 0 < cumulative_batch_paid < batch_total:
+                        # Claim tx atomically so same partial tx never spams or double-counts
+                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, bc):
+                            processed_db_ids.add(s_trans_id)
+                            KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                            break
+                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                        processed_db_ids.add(s_trans_id)
+
+                        updated_tx_ids = prev_batch_tx_ids + [s_trans_id]
+                        now_dt_b = now_gmt7()
+                        any_updated = False
+                        for bo in batch_orders:
+                            fresh_bo = db.get(models.Order, bo.order_id)
+                            if not fresh_bo or fresh_bo.status not in ("PENDING", "PARTIAL_PAID"):
+                                continue
+                            ex = _parse_extra_dict(fresh_bo)
+                            ex["batch_partial_paid_total"] = cumulative_batch_paid
+                            ex["batch_partial_tx_ids"] = updated_tx_ids
+                            res_u = db.query(models.Order).filter(
+                                models.Order.order_id == fresh_bo.order_id,
+                                models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
+                            ).update({
+                                "status": "PARTIAL_PAID",
+                                "bank_trans_id": s_trans_id,
+                                "paid_at": fresh_bo.paid_at or now_dt_b,
+                                "extra_data": json.dumps(ex),
+                            }, synchronize_session=False)
+                            if res_u == 1:
+                                any_updated = True
+                        db.commit()
+                        db.expire_all()
+
+                        if any_updated:
+                            from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
                             kb = None
-                        _send_msg_with_optional_markup(
-                            send_telegram_msg,
-                            f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN GIỎ HÀNG #{bc}]</b>\n"
-                            f"• Số tiền cần chuyển: <b>{batch_total:,}đ</b>\n"
-                            f"• Số tiền ĐÃ chuyển: <b>{amount:,}đ</b> (Thiếu: {batch_total - amount:,}đ)\n"
-                            f"• Mã giao dịch: <code>{s_trans_id}</code>",
-                            reply_markup=kb,
-                        )
+                            try:
+                                from services.telegram_admin_bot import build_unmatched_alert_keyboard
+                                kb = build_unmatched_alert_keyboard(s_trans_id)
+                            except Exception:
+                                kb = None
+                            _send_msg_with_optional_markup(
+                                send_telegram_msg,
+                                f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN GIỎ HÀNG #{html.escape(bc)}]</b>\n"
+                                f"• Số tiền cần chuyển: <b>{batch_total:,}đ</b>\n"
+                                f"• Giao dịch này: <b>{amount:,}đ</b>\n"
+                                f"• Tổng ĐÃ nhận (cộng dồn): <b>{cumulative_batch_paid:,}đ</b> (Còn thiếu: {batch_total - cumulative_batch_paid:,}đ)\n"
+                                f"• Mã giao dịch: <code>{html.escape(s_trans_id)}</code>",
+                                reply_markup=kb,
+                            )
                         break
 
             if matched_this_item:
                 continue
 
-            for candidate_order in active_orders:
-                order = db.get(models.Order, candidate_order.order_id)
+            for candidate_oid in active_order_ids:
+                order = db.get(models.Order, candidate_oid)
                 if not order:
                     continue
                 oid = order.order_id.upper()
                 clean_oid = re.sub(r'[^A-Z0-9]', '', oid)
 
-                # TẦNG 3: Kiểm tra trạng thái đơn hàng & cờ đã thông báo trước khi xử lý
-                if order.status in ("paid", "completed", "PAID", "COMPLETED") or getattr(order, "is_notified", False) is True:
-                    logger.info(f"[Tier 3 Order Check] Đơn #{oid} đã được xử lý thanh toán trước đó (status={order.status}, is_notified={getattr(order, 'is_notified', False)}). Bỏ qua gửi Telegram.")
+                # TẦNG 3 & High #10: Strictly skip orders already PAID/DISPATCHING/PROCESSING/COMPLETED or notified
+                cur_order_status = str(order.status or "").strip().upper()
+                if (
+                    cur_order_status not in ("PENDING", "EXPIRED", "PARTIAL_PAID")
+                    or getattr(order, "is_notified", False) is True
+                ):
+                    logger.info(
+                        f"[Tier 3 Order Check] Đơn #{oid} đã được xử lý trước đó "
+                        f"(status={order.status}, is_notified={getattr(order, 'is_notified', False)}). Bỏ qua."
+                    )
                     continue
 
-                # Regex bóc tách mã đơn chuẩn hóa: Prefix (CS, LK, TT, PR) + 4-10 ký tự [A-Z0-9]
+                # Regex bóc tách mã đơn chuẩn hóa: Prefix (CS, LK, TT, PR, HL) + 4-10 ký tự [A-Z0-9]
                 extracted_oids = [m.group(0).strip().upper() for m in re.finditer(r'(?:^|\s)(CS|LK|TT|PR|HL)[A-Z0-9]{4,10}(?:\s|$)', raw_desc, re.IGNORECASE)]
                 is_matched = bool((oid in extracted_oids) or (clean_oid in extracted_oids) or (oid in clean_desc) or (clean_oid in clean_desc))
 
                 if is_matched:
                     matched_this_item = True
-                    expected_amount = order.amount
+                    expected_amount = int(order.amount or 0)
 
                     now_dt = now_gmt7()
                     exp_dt = order.expires_at or (order.created_at + timedelta(minutes=15) if order.created_at else None)
                     exp_ms = models.dt_to_unix_ms(exp_dt) if exp_dt else None
                     is_order_expired = (
-                        order.status == "EXPIRED"
-                        or (exp_ms is not None and int(time.time() * 1000) > exp_ms)
+                        cur_order_status == "EXPIRED"
+                        or (cur_order_status == "PENDING" and exp_ms is not None and int(time.time() * 1000) > exp_ms)
                     )
 
                     if is_order_expired:
-                        # Late payment after 15m expiry: DO NOT auto-activate; flag for admin review/refund
+                        # Late payment after 15m expiry: claim tx atomically, DO NOT auto-activate; flag for admin review/refund
+                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, oid):
+                            processed_db_ids.add(s_trans_id)
+                            KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                            break
+
                         db.query(models.Order).filter(
                             models.Order.order_id == oid,
                             models.Order.status.in_(["PENDING", "EXPIRED", "PARTIAL_PAID"]),
@@ -486,14 +744,6 @@ def match_and_process_transactions(trans_list):
                         }, synchronize_session=False)
                         db.commit()
                         db.expire_all()
-
-                        models.record_processed_transaction(
-                            trans_id=s_trans_id,
-                            amount=amount,
-                            description=raw_desc[:500],
-                            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
-                            matched_order_id=oid
-                        )
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                         processed_db_ids.add(s_trans_id)
 
@@ -521,11 +771,11 @@ def match_and_process_transactions(trans_list):
                             send_telegram_msg,
                             f"⚠️ <b>[THANH TOÁN QUÁ HẠN 15 PHÚT - CẦN ADMIN KIỂM TRA/HOÀN TIỀN]</b>\n"
                             f"━━━━━━━━━━━━━━━━━━\n"
-                            f"• Mã đơn: <b>#{oid}</b> (Đã EXPIRED)\n"
-                            f"• Dịch vụ: <b>{order.package_name}</b>\n"
+                            f"• Mã đơn: <b>#{html.escape(oid)}</b> (Đã EXPIRED)\n"
+                            f"• Dịch vụ: <b>{html.escape(str(order.package_name or order.service_type or 'N/A'))}</b>\n"
                             f"• Số tiền nhận: <b>{amount:,}đ</b> (Đơn: {expected_amount:,}đ)\n"
-                            f"• Số Zalo khách: <code>{order.zalo or 'Không có'}</code>\n"
-                            f"• Mã giao dịch: <code>{s_trans_id}</code>\n"
+                            f"• Số Zalo khách: <code>{html.escape(str(order.zalo or 'Không có'))}</code>\n"
+                            f"• Mã giao dịch: <code>{html.escape(s_trans_id)}</code>\n"
                             f"━━━━━━━━━━━━━━━━━━\n"
                             f"🛑 Hệ thống KHÔNG tự kích hoạt đơn quá hạn. Vui lòng kiểm tra & hoàn tiền/xử lý thủ công!",
                             reply_markup=kb_late,
@@ -541,77 +791,122 @@ def match_and_process_transactions(trans_list):
                             )
                         except Exception:
                             pass
-                        continue
+                        # Critical #1: Never allow one transaction to fall through to other orders
+                        break
 
-                    if amount >= expected_amount:
-                        # Full payment - Atomic update (Chỉ update khi PENDING/PARTIAL_PAID và chưa notified)
+                    # High #10: Accumulate partial payments across multiple transfers for the same order
+                    extra_dict = _parse_extra_dict(order)
+                    prev_partial_tx_ids = [str(x) for x in (extra_dict.get("partial_tx_ids") or [])]
+                    if s_trans_id in prev_partial_tx_ids:
+                        processed_db_ids.add(s_trans_id)
+                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                        break
+
+                    prev_paid_total = int(extra_dict.get("partial_paid_total") or 0)
+                    prev_payments = list(extra_dict.get("partial_payments") or [])
+                    cumulative_paid = prev_paid_total + amount
+
+                    if cumulative_paid >= expected_amount:
+                        # Critical #1: Atomically claim transaction BEFORE marking order PAID (blocks 1-pays-N)
+                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, oid):
+                            processed_db_ids.add(s_trans_id)
+                            KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                            break
+
+                        extra_dict["partial_paid_total"] = cumulative_paid
+                        extra_dict["partial_tx_ids"] = prev_partial_tx_ids + [s_trans_id]
+                        extra_dict["partial_payments"] = prev_payments + [{
+                            "trans_id": s_trans_id,
+                            "amount": amount,
+                            "at": now_dt.isoformat(),
+                        }]
+
+                        # Full payment - Atomic update (ONLY when PENDING/PARTIAL_PAID and not yet notified).
+                        # Critical #16: Keep is_notified=False here so notify_payment_success() runs BEFORE is_notified=True!
                         affected = db.query(models.Order).filter(
                             models.Order.order_id == oid,
                             models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
                             or_(models.Order.is_notified == False, models.Order.is_notified.is_(None))
                         ).update({
                             "status": "PAID",
-                            "is_notified": True,
                             "bank_trans_id": s_trans_id,
-                            "paid_at": now_gmt7()
+                            "paid_at": now_dt,
+                            "extra_data": json.dumps(extra_dict),
                         }, synchronize_session=False)
-
-                        # Ghi nhận ngay transaction_id đã xử lý bất kể affected (idempotent lock)
                         db.commit()
                         db.expire_all()
-                        models.record_processed_transaction(
-                            trans_id=s_trans_id,
-                            amount=amount,
-                            description=raw_desc[:500],
-                            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
-                            matched_order_id=oid
-                        )
-                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
-                        processed_db_ids.add(s_trans_id)
 
                         if affected == 1:
                             matched_order_ids.append(oid)
                             order = db.get(models.Order, oid)
-                            if not order:
-                                continue
+                            if order:
+                                # Critical #16: Notify Telegram first, then mark is_notified=True, then fulfill
+                                _fulfill_paid_order(db, order, s_trans_id)
 
-                            # TẦNG 3: Gửi Telegram đúng 1 lần duy nhất + Gift / Partner fulfillment
-                            _fulfill_paid_order(db, order, s_trans_id)
-                    
-                    elif 0 < amount < expected_amount:
-                        # Partial payment
-                        db.query(models.Order).filter_by(order_id=oid).update({
+                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                        processed_db_ids.add(s_trans_id)
+                        # Critical #1: Immediately break so 1 transfer can NEVER pay multiple orders
+                        break
+
+                    elif 0 < cumulative_paid < expected_amount:
+                        # High #10: Atomically claim partial tx so it never spams alerts or double-counts
+                        if not _claim_processed_transaction(s_trans_id, amount, raw_desc, oid):
+                            processed_db_ids.add(s_trans_id)
+                            KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                            break
+                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                        processed_db_ids.add(s_trans_id)
+
+                        extra_dict["partial_paid_total"] = cumulative_paid
+                        extra_dict["partial_tx_ids"] = prev_partial_tx_ids + [s_trans_id]
+                        extra_dict["partial_payments"] = prev_payments + [{
+                            "trans_id": s_trans_id,
+                            "amount": amount,
+                            "at": now_dt.isoformat(),
+                        }]
+
+                        # High #10: FORBID downgrading PAID/DISPATCHING/PROCESSING/COMPLETED back to PARTIAL_PAID
+                        affected_partial = db.query(models.Order).filter(
+                            models.Order.order_id == oid,
+                            models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
+                        ).update({
                             "status": "PARTIAL_PAID",
                             "bank_trans_id": s_trans_id,
-                            "paid_at": now_gmt7()
+                            "paid_at": order.paid_at or now_dt,
+                            "extra_data": json.dumps(extra_dict),
                         }, synchronize_session=False)
                         db.commit()
                         db.expire_all()
-                        order = db.get(models.Order, oid)
-                        if not order:
-                            continue
-                        from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
-                        kb_partial = None
-                        try:
-                            from services.telegram_admin_bot import build_order_alert_keyboard
-                            kb_partial = build_order_alert_keyboard(oid, getattr(order, "service_type", ""), status="PARTIAL_PAID")
-                        except Exception:
-                            kb_partial = None
-                        _send_msg_with_optional_markup(
-                            send_telegram_msg,
-                            f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN]</b>\n"
-                            f"━━━━━━━━━━━━━━━━━━\n"
-                            f"• Mã đơn: <b>#{oid}</b>\n"
-                            f"• Dịch vụ: <b>{order.package_name}</b>\n"
-                            f"• Số tiền cần chuyển: <b>{expected_amount:,}đ</b>\n"
-                            f"• Số tiền ĐÃ chuyển: <b>{amount:,}đ</b> (Thiếu: {expected_amount - amount:,}đ)\n"
-                            f"• Số Zalo khách: <code>{order.zalo or 'Không có'}</code>\n"
-                            f"• Mã giao dịch: <code>{s_trans_id}</code>\n"
-                            f"• Nội dung: <i>{raw_desc[:200]}</i>\n"
-                            f"━━━━━━━━━━━━━━━━━━\n"
-                            f"👉 Vui lòng liên hệ khách hoặc xử lý thủ công!",
-                            reply_markup=kb_partial,
-                        )
+
+                        if affected_partial == 1:
+                            order = db.get(models.Order, oid)
+                            if order:
+                                from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
+                                kb_partial = None
+                                try:
+                                    from services.telegram_admin_bot import build_order_alert_keyboard
+                                    kb_partial = build_order_alert_keyboard(oid, getattr(order, "service_type", ""), status="PARTIAL_PAID")
+                                except Exception:
+                                    kb_partial = None
+                                remaining_amt = max(0, expected_amount - cumulative_paid)
+                                _send_msg_with_optional_markup(
+                                    send_telegram_msg,
+                                    f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN]</b>\n"
+                                    f"━━━━━━━━━━━━━━━━━━\n"
+                                    f"• Mã đơn: <b>#{html.escape(oid)}</b>\n"
+                                    f"• Dịch vụ: <b>{html.escape(str(order.package_name or order.service_type or 'N/A'))}</b>\n"
+                                    f"• Số tiền cần chuyển: <b>{expected_amount:,}đ</b>\n"
+                                    f"• Giao dịch này: <b>{amount:,}đ</b>\n"
+                                    f"• Tổng ĐÃ chuyển (cộng dồn): <b>{cumulative_paid:,}đ</b> (Còn thiếu: {remaining_amt:,}đ)\n"
+                                    f"• Số Zalo khách: <code>{html.escape(str(order.zalo or 'Không có'))}</code>\n"
+                                    f"• Mã giao dịch: <code>{html.escape(s_trans_id)}</code>\n"
+                                    f"• Nội dung: <i>{html.escape(raw_desc[:200])}</i>\n"
+                                    f"━━━━━━━━━━━━━━━━━━\n"
+                                    f"👉 Khách chuyển thêm <b>{remaining_amt:,}đ</b> cùng mã đơn để hệ thống tự cộng dồn và duyệt!",
+                                    reply_markup=kb_partial,
+                                )
+                        # Critical #1: Immediately break so 1 partial transfer cannot match other orders
+                        break
 
             if not matched_this_item and amount > 0:
                 unmatched_existing = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()

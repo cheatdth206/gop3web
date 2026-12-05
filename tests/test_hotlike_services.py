@@ -1143,20 +1143,46 @@ def test_telegram_customer_deeplink_and_progress_notifications(monkeypatch):
             "send_telegram_msg",
             lambda text, chat_id=None: sent_msgs.append((str(chat_id), text)) or (True, "ok"),
         )
+        import services.telegram_admin_bot as tg_admin
+        bot_token = secrets.token_urlsafe(24)
         monkeypatch.setattr(
             app_module,
             "load_config",
-            lambda: {"telegram": {"bot_token": secrets.token_urlsafe(24), "chat_id": "999999"}},
+            lambda: {"telegram": {"bot_token": bot_token, "chat_id": "999999"}},
         )
-        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
+        monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
+        wh_secret = tg_admin.compute_telegram_webhook_secret(bot_token)
 
-        # Customers can link their chat without webhook secrets.
+        # Critical #5 & #7: Missing webhook secret OR unsigned /start order_<OID> must NOT bind chat_id
+        wh_no_sec = app.test_client().post(
+            "/api/telegram/webhook",
+            json={"message": {"chat": {"id": 55443322}, "text": f"/start order_{oid}"}},
+        )
+        assert wh_no_sec.status_code == 200
+        assert wh_no_sec.get_json().get("ignored") is True
+        db.expire_all()
+        assert db.get(models.Order, oid).telegram_chat_id is None
+
+        wh_unsigned = app.test_client().post(
+            "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
+            json={"message": {"chat": {"id": 55443322}, "text": f"/start order_{oid}"}},
+        )
+        assert wh_unsigned.status_code == 200
+        db.expire_all()
+        assert db.get(models.Order, oid).telegram_chat_id is None
+        sent_msgs.clear()
+
+        # Signed deep link with valid webhook secret binds cleanly
+        start_param = tg_bot.build_telegram_start_param(oid)
         wh = app.test_client().post(
             "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={
                 "message": {
                     "chat": {"id": 55443322},
-                    "text": f"/start order_{oid}",
+                    "text": f"/start {start_param}",
                 }
             },
         )

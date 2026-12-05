@@ -8,6 +8,7 @@ import json
 import math
 import re
 import secrets
+import threading
 import time
 import urllib.parse
 from copy import deepcopy
@@ -21,11 +22,25 @@ from config_manager import config_manager
 
 import models
 
-from utils import now_gmt7, format_currency_vnd
-
-
+from utils import now_gmt7, format_currency_vnd, format_datetime_vn
+from validation import (
+    safe_json_dict,
+    safe_str,
+    safe_int,
+    parse_strict_int_bounded,
+    safe_float,
+    sanitize_csv_cell,
+    mask_config_secrets,
+    resolve_trusted_public_base_url,
+)
 
 admin_bp = Blueprint("admin_bp", __name__)
+
+# Rate limiter for /api/admin/login (max 10 failed attempts / 5 min / IP)
+_ADMIN_LOGIN_FAIL_LOCK = threading.Lock()
+_ADMIN_LOGIN_FAIL_TRACKER = {}
+_ADMIN_LOGIN_MAX_FAILS = 10
+_ADMIN_LOGIN_WINDOW_SEC = 300.0
 
 
 ADMIN_SESSION_TTL = 8 * 60 * 60
@@ -305,7 +320,23 @@ def admin_required(f):
 
 @admin_bp.route("/api/admin/login", methods=["POST"])
 def admin_login():
-    data = request.get_json(silent=True) or {}
+    from routes.orders import get_client_ip
+    client_ip = get_client_ip()
+    now_t = time.monotonic()
+    with _ADMIN_LOGIN_FAIL_LOCK:
+        fails = [ts for ts in _ADMIN_LOGIN_FAIL_TRACKER.get(client_ip, []) if now_t - ts < _ADMIN_LOGIN_WINDOW_SEC]
+        if fails:
+            _ADMIN_LOGIN_FAIL_TRACKER[client_ip] = fails
+        else:
+            _ADMIN_LOGIN_FAIL_TRACKER.pop(client_ip, None)
+        if len(fails) >= _ADMIN_LOGIN_MAX_FAILS:
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "msg": "Bạn đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 5 phút.",
+            }), 429
+
+    data = safe_json_dict(request)
     password = data.get("password")
     pwd = password.strip() if isinstance(password, str) else ""
     correct_pwd = get_admin_password()
@@ -313,6 +344,8 @@ def admin_login():
         return jsonify({"ok": False, "success": False, "msg": "Chưa cấu hình ADMIN_PASSWORD."}), 503
 
     if hmac.compare_digest(pwd.encode("utf-8"), correct_pwd.encode("utf-8")):
+        with _ADMIN_LOGIN_FAIL_LOCK:
+            _ADMIN_LOGIN_FAIL_TRACKER.pop(client_ip, None)
         expires_at = _establish_admin_session()
         admin_token = issue_admin_auth_token()
         return jsonify({
@@ -322,6 +355,11 @@ def admin_login():
             "admin_token": admin_token,
             "expires_at": expires_at,
         })
+
+    with _ADMIN_LOGIN_FAIL_LOCK:
+        fails = [ts for ts in _ADMIN_LOGIN_FAIL_TRACKER.get(client_ip, []) if now_t - ts < _ADMIN_LOGIN_WINDOW_SEC]
+        fails.append(now_t)
+        _ADMIN_LOGIN_FAIL_TRACKER[client_ip] = fails
     return jsonify({"ok": False, "success": False, "msg": "Mật khẩu quản trị viên không chính xác."}), 401
 
 
@@ -330,8 +368,8 @@ def admin_telegram_webapp_login():
     """Zero-touch auto-login for official Telegram Admin opening the Mini App."""
     from services.telegram_bot import is_telegram_admin_user
 
-    data = request.get_json(silent=True) or {}
-    init_data = str(data.get("initData") or data.get("init_data") or "").strip()
+    data = safe_json_dict(request)
+    init_data = safe_str(data.get("initData") or data.get("init_data"), max_len=4096)
     if not init_data:
         return jsonify({
             "ok": False,
@@ -417,7 +455,7 @@ def system_health_status():
 
                 "msg": s.maintenance_msg,
 
-                "reopen_at": s.reopen_at.strftime("%Y-%m-%d %H:%M:%S") if s.reopen_at else None
+                "reopen_at": format_datetime_vn(s.reopen_at) if s.reopen_at else None
 
             }
 
@@ -463,8 +501,8 @@ def admin_popup_announcement_bp():
     if request.method == "GET":
         ann = config_manager.get_popup_announcement()
         return jsonify({"success": True, "data": ann, "announcement": ann})
-    data = request.get_json(silent=True) or {}
-    action = data.get("action", "save")
+    data = safe_json_dict(request)
+    action = safe_str(data.get("action") or "save", max_len=32) or "save"
     enabled = data.get("enabled")
     title = data.get("title")
     content = data.get("content")
@@ -695,7 +733,7 @@ def update_feature_flags():
 
     """
 
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
 
 
 
@@ -812,7 +850,7 @@ def admin_services_toggle_bp():
 
     if request.method == "POST":
 
-        data = request.get_json(silent=True) or {}
+        data = safe_json_dict(request)
 
         updated = {}
 
@@ -1045,28 +1083,28 @@ def admin_get_stats():
 @admin_bp.route("/api/admin/mother-balance/refresh", methods=["POST"])
 @admin_required
 def admin_refresh_mother_balance():
-    data = request.get_json(silent=True) or {}
-    partner = str(data.get("partner") or "autonhanh").strip().lower()
+    data = safe_json_dict(request)
+    partner = safe_str(data.get("partner") or "autonhanh", max_len=32).lower() or "autonhanh"
     cfg = config_manager.load_config() or {}
     cfg_changed = False
 
     if "min_mother_balance" in data or "balance_alert_threshold" in data:
-        try:
-            new_threshold = max(0, int(data.get("min_mother_balance") if "min_mother_balance" in data else data.get("balance_alert_threshold")))
-            cfg["min_mother_balance"] = new_threshold
-            cfg.setdefault("hotlike_services", {})["balance_alert_threshold"] = new_threshold
-            cfg_changed = True
-        except (TypeError, ValueError):
-            return jsonify({"ok": False, "success": False, "error": "Ngưỡng cảnh báo AutoNhanh không hợp lệ."}), 400
+        raw_t = data.get("min_mother_balance") if "min_mother_balance" in data else data.get("balance_alert_threshold")
+        ok_t, new_threshold, err_t = parse_strict_int_bounded(raw_t, min_v=0, max_v=500_000_000, label="Ngưỡng cảnh báo AutoNhanh")
+        if not ok_t:
+            return jsonify({"ok": False, "success": False, "error": err_t}), 400
+        cfg["min_mother_balance"] = new_threshold
+        cfg.setdefault("hotlike_services", {})["balance_alert_threshold"] = new_threshold
+        cfg_changed = True
 
     if "min_tangtim_balance" in data or "tangtim_balance_threshold" in data:
-        try:
-            new_tt_thresh = max(0, int(data.get("min_tangtim_balance") if "min_tangtim_balance" in data else data.get("tangtim_balance_threshold")))
-            cfg["min_tangtim_balance"] = new_tt_thresh
-            cfg.setdefault("tangtim", {})["balance_alert_threshold"] = new_tt_thresh
-            cfg_changed = True
-        except (TypeError, ValueError):
-            return jsonify({"ok": False, "success": False, "error": "Ngưỡng cảnh báo TangTim không hợp lệ."}), 400
+        raw_tt = data.get("min_tangtim_balance") if "min_tangtim_balance" in data else data.get("tangtim_balance_threshold")
+        ok_tt, new_tt_thresh, err_tt = parse_strict_int_bounded(raw_tt, min_v=0, max_v=500_000_000, label="Ngưỡng cảnh báo TangTim")
+        if not ok_tt:
+            return jsonify({"ok": False, "success": False, "error": err_tt}), 400
+        cfg["min_tangtim_balance"] = new_tt_thresh
+        cfg.setdefault("tangtim", {})["balance_alert_threshold"] = new_tt_thresh
+        cfg_changed = True
 
     if "low_balance_alert_enabled" in data:
         cfg["low_balance_alert_enabled"] = bool(data.get("low_balance_alert_enabled"))
@@ -1158,7 +1196,7 @@ def admin_margin_guard_config():
         res_mg.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res_mg
 
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     src = data.get("margin_guard") if isinstance(data.get("margin_guard"), dict) else data
 
     if "enabled" in src:
@@ -1187,18 +1225,9 @@ def admin_margin_guard_config():
         return jsonify({"ok": False, "success": False, "error": "Chế độ xử lý không hợp lệ."}), 400
 
     raw_step = src.get("round_step", cur_mg.get("round_step", defaults["round_step"]))
-    if isinstance(raw_step, bool):
-        return jsonify({"ok": False, "success": False, "error": "Bước làm tròn không hợp lệ."}), 400
-    try:
-        if isinstance(raw_step, float) and not raw_step.is_integer():
-            raise ValueError("not int")
-        if isinstance(raw_step, str) and "." in raw_step:
-            raise ValueError("not int")
-        round_step = int(raw_step)
-        if round_step < 100:
-            raise ValueError("step < 100")
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "success": False, "error": "Bước làm tròn phải là số nguyên >= 100."}), 400
+    ok_step, round_step, step_err = parse_strict_int_bounded(raw_step, min_v=100, max_v=1_000_000, label="Bước làm tròn")
+    if not ok_step:
+        return jsonify({"ok": False, "success": False, "error": "Bước làm tròn phải là số nguyên từ 100 đến 1.000.000."}), 400
 
     new_mg = {
         "enabled": enabled,
@@ -1222,7 +1251,7 @@ def admin_margin_guard_config():
 @admin_required
 def admin_margin_guard_run():
     cfg = _load_admin_cfg()
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
 
     from services.partners import _resolve_hotlike_mother_cost, enforce_hotlike_margin_guard
@@ -1316,8 +1345,8 @@ def _invalidate_runtime_caches_safe():
         pass
 
 
-def _parse_strict_admin_int(raw_amount, min_val: int = 1):
-    """Strictly parse positive integer VNĐ amount, rejecting bool/NaN/inf/decimals/negatives/non-numeric strings."""
+def _parse_strict_admin_int(raw_amount, min_val: int = 1, max_val: int = 500_000_000):
+    """Strictly parse bounded positive integer VNĐ amount, rejecting bool/NaN/inf/huge ints/decimals/negatives/non-numeric strings."""
     if isinstance(raw_amount, bool) or raw_amount is None:
         return False, 0, "Số tiền voucher không hợp lệ."
     if isinstance(raw_amount, float):
@@ -1328,8 +1357,8 @@ def _parse_strict_admin_int(raw_amount, min_val: int = 1):
         val = int(raw_amount)
     elif isinstance(raw_amount, str):
         s = raw_amount.strip()
-        if not s or not s.lstrip("+").isdigit() or s.startswith("-"):
-            return False, 0, "Số tiền voucher phải là số nguyên dương."
+        if not s or not s.lstrip("+").isdigit() or s.startswith("-") or len(s.lstrip("+")) > 15:
+            return False, 0, "Số tiền voucher phải là số nguyên dương hợp lệ."
         val = int(s)
     else:
         return False, 0, "Số tiền voucher không hợp lệ."
@@ -1338,6 +1367,8 @@ def _parse_strict_admin_int(raw_amount, min_val: int = 1):
         return False, 0, "Số tiền voucher phải lớn hơn 0."
     if val < min_val:
         return False, 0, f"Số tiền cộng thêm tối thiểu là {format_currency_vnd(min_val)}."
+    if val > max_val:
+        return False, 0, f"Số tiền voucher vượt quá giới hạn tối đa ({format_currency_vnd(max_val)})."
     return True, val, ""
 
 
@@ -1367,15 +1398,15 @@ def admin_list_refund_vouchers():
 @admin_bp.route("/api/admin/refund-vouchers", methods=["POST"])
 @admin_required
 def admin_create_refund_voucher():
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     ok_amt, amount, amt_err = _parse_strict_admin_int(data.get("amount"), min_val=1)
     if not ok_amt:
         return jsonify({"ok": False, "success": False, "error": amt_err, "msg": amt_err}), 400
 
-    code = str(data.get("code") or "").strip().upper() or None
-    order_code = str(data.get("order_code") or data.get("order_id") or "").strip() or None
-    bound_target = str(data.get("bound_target") or "").strip() or None
-    note = str(data.get("note") or "").strip() or None
+    code = safe_str(data.get("code"), max_len=64).upper() or None
+    order_code = safe_str(data.get("order_code") or data.get("order_id"), max_len=64) or None
+    bound_target = safe_str(data.get("bound_target"), max_len=256) or None
+    note = safe_str(data.get("note"), max_len=255) or None
     topup_if_exists = bool(data.get("topup_if_exists"))
 
     if code and topup_if_exists:
@@ -1476,12 +1507,12 @@ def admin_topup_refund_voucher(code):
     if not clean_code:
         return jsonify({"ok": False, "success": False, "error": "Thiếu mã voucher.", "msg": "Thiếu mã voucher."}), 400
 
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     ok_amt, added, amt_err = _parse_strict_admin_int(data.get("amount"), min_val=1000)
     if not ok_amt:
         return jsonify({"ok": False, "success": False, "error": amt_err, "msg": amt_err}), 400
 
-    note = str(data.get("note") or "").strip()[:255] or None
+    note = safe_str(data.get("note"), max_len=255) or None
     res = models.topup_refund_voucher(None, clean_code, added, note=note)
     if not isinstance(res, dict) or not res.get("ok"):
         err_msg = str((res or {}).get("error") or "Không thể cộng tiền vào voucher.")
@@ -1561,8 +1592,8 @@ def _parse_force_flag(data=None) -> bool:
 @admin_bp.route("/api/admin/refund-vouchers/batch-delete", methods=["POST"])
 @admin_required
 def admin_batch_delete_refund_vouchers():
-    data = request.get_json(silent=True) or {}
-    mode = str(data.get("mode") or "").strip().lower()
+    data = safe_json_dict(request)
+    mode = safe_str(data.get("mode"), max_len=32).lower()
     codes = data.get("codes")
     force = _parse_force_flag(data)
 
@@ -1604,7 +1635,7 @@ def admin_delete_refund_voucher(code):
             "msg": "Không tìm thấy mã hoàn tiền.",
         }), 404
 
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     force = _parse_force_flag(data)
 
     res = models.delete_refund_voucher(None, clean_code, force=force)
@@ -1633,7 +1664,7 @@ def admin_delete_refund_voucher(code):
 
 
 def build_orders_csv_bytes() -> tuple[str, bytes]:
-    """Build UTF-8 BOM CSV export of all orders for Web Admin & Telegram Bot."""
+    """Build UTF-8 BOM CSV export of all orders for Web Admin & Telegram Bot (sanitized against CSV formula injection)."""
     db = models.SessionLocal()
     try:
         orders = db.query(models.Order).order_by(models.Order.created_at.desc()).all()
@@ -1643,15 +1674,15 @@ def build_orders_csv_bytes() -> tuple[str, bytes]:
 
         for o in orders:
             writer.writerow([
-                o.order_id,
-                o.service_type,
-                o.package_name,
-                o.amount,
-                o.status,
-                o.zalo or "",
-                o.username or o.code or o.link or "",
-                o.bank_trans_id or "",
-                o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else "",
+                sanitize_csv_cell(o.order_id),
+                sanitize_csv_cell(o.service_type),
+                sanitize_csv_cell(o.package_name),
+                sanitize_csv_cell(o.amount),
+                sanitize_csv_cell(o.status),
+                sanitize_csv_cell(o.zalo or ""),
+                sanitize_csv_cell(o.username or o.code or o.link or o.target or ""),
+                sanitize_csv_cell(o.bank_trans_id or ""),
+                sanitize_csv_cell(format_datetime_vn(o.created_at) or ""),
             ])
 
         filename = f"dth_orders_{now_gmt7().strftime('%Y%m%d_%H%M%S')}.csv"
@@ -1819,19 +1850,39 @@ def manual_match_transaction_core(trans_id: str, order_id: str) -> tuple[dict, i
 
         stype = str(order.service_type or "").strip().lower()
         if stype in ("chungsuc", "hotlike") or s_order_id.startswith(("CS", "HL")):
-            autonhanh_process_order(order_dict, force=True)
+            if models.claim_order_for_dispatch(s_order_id, stale_seconds=180, allowed_statuses=("PAID",)):
+                try:
+                    autonhanh_process_order(order_dict, force=True)
+                finally:
+                    db.expire_all()
+                    ref_o = db.get(models.Order, s_order_id)
+                    if ref_o and str(ref_o.status or "").upper() == "DISPATCHING":
+                        ref_o.status = "PAID"
+                        ref_o.updated_at = models.now_gmt7()
+                        db.commit()
         elif stype == "locket" or s_order_id.startswith("LK"):
             clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
             pkg_type = str(order.package_type or order.package_id or "").strip().lower()
+            if not order.token:
+                order.token = secrets.token_hex(16)
             order.status = "COMPLETED"
             order.partner_status = "SUCCESS"
             if pkg_type != "no_dns":
-                order.dns_link = f"/download-config?u={clean_u}&order_id={s_order_id}"
-                order.module_link = LOCKET_SHADOW_MODULE_URL
+                order.dns_link = f"/download-config?u={clean_u}&order_id={s_order_id}&token={order.token}"
+                order.module_link = f"/api/download/sgmodule?order_id={s_order_id}&token={order.token}"
             order.completed_at = models.now_gmt7()
             db.commit()
         elif stype == "mxh" or s_order_id.startswith("TT"):
-            tangtim_process_order(order_dict)
+            if models.claim_order_for_dispatch(s_order_id, stale_seconds=180, allowed_statuses=("PAID",)):
+                try:
+                    tangtim_process_order(order_dict)
+                finally:
+                    db.expire_all()
+                    ref_o = db.get(models.Order, s_order_id)
+                    if ref_o and str(ref_o.status or "").upper() == "DISPATCHING":
+                        ref_o.status = "PAID"
+                        ref_o.updated_at = models.now_gmt7()
+                        db.commit()
 
         order = db.get(models.Order, s_order_id) or order
         return {
@@ -1851,10 +1902,10 @@ def manual_match_transaction_core(trans_id: str, order_id: str) -> tuple[dict, i
 @admin_required
 def admin_manual_match_transaction():
     """Gán giao dịch chưa khớp vào đơn hàng cụ thể và kích hoạt trả hàng tự động 1-click."""
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     payload, status_code = manual_match_transaction_core(
-        data.get("trans_id"),
-        data.get("order_id"),
+        safe_str(data.get("trans_id"), max_len=128),
+        safe_str(data.get("order_id"), max_len=64),
     )
     return jsonify(payload), status_code
 
@@ -2107,6 +2158,13 @@ def approve_admin_order_in_db(order_id):
         if cur_status in ("COMPLETED", "DONE", "SUCCESS", "PROCESSING"):
             msg = f"Đơn #{oid} đang ở trạng thái {cur_status}, không thể duyệt trùng."
             return {"ok": False, "success": False, "error": msg, "msg": msg}, 400
+        if cur_status == "DISPATCHING":
+            upd_dt = getattr(order, "updated_at", None)
+            if upd_dt is not None:
+                upd_vn = upd_dt if upd_dt.tzinfo is not None else upd_dt.replace(tzinfo=models.VN_TZ)
+                if (now_gmt7() - upd_vn).total_seconds() < 180:
+                    msg = f"Đơn #{oid} đang được đẩy sang đối tác, vui lòng đợi ít phút!"
+                    return {"ok": False, "success": False, "error": msg, "msg": msg}, 409
 
         now_dt = now_gmt7()
         order.status = "PAID"
@@ -2135,41 +2193,58 @@ def approve_admin_order_in_db(order_id):
 
         try:
             if stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL")):
-                from services.partners import autonhanh_process_order
-                ok_p, res_p = autonhanh_process_order(order_dict, force=True)
-                if not ok_p:
-                    partner_warning = str(res_p or "Đối tác AutoNhanh báo lỗi, đơn vẫn được lưu trạng thái PAID.")
+                if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
+                    try:
+                        from services.partners import autonhanh_process_order
+                        ok_p, res_p = autonhanh_process_order(order_dict, force=True)
+                        if not ok_p:
+                            partner_warning = str(res_p or "Đối tác AutoNhanh báo lỗi, đơn vẫn được lưu trạng thái PAID.")
+                    finally:
+                        db.expire_all()
+                        post_o = db.get(models.Order, oid)
+                        if post_o and str(post_o.status or "").upper() == "DISPATCHING":
+                            post_o.status = "PAID"
+                            post_o.partner_status = post_o.partner_status if post_o.partner_status not in ("DISPATCHING", None, "") else "APPROVED"
+                            post_o.updated_at = now_gmt7()
+                            db.commit()
+                else:
+                    partner_warning = "Đơn đang được một tiến trình khác đẩy sang đối tác."
             elif stype == "locket" or oid.startswith("LK"):
                 import re as _re
-                from services.partners import LOCKET_SHADOW_MODULE_URL
                 clean_u = _re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
                 pkg_type = str(order.package_type or order.package_id or "").strip().lower()
+                if not order.token:
+                    order.token = secrets.token_hex(16)
                 order.status = "COMPLETED"
                 order.partner_status = "SUCCESS"
                 if pkg_type != "no_dns":
-                    order.dns_link = f"/download-config?u={clean_u}&order_id={oid}"
-                    order.module_link = LOCKET_SHADOW_MODULE_URL
+                    order.dns_link = f"/download-config?u={clean_u}&order_id={oid}&token={order.token}"
+                    order.module_link = f"/api/download/sgmodule?order_id={oid}&token={order.token}"
                 order.completed_at = now_dt
                 db.commit()
             elif stype == "mxh" or oid.startswith("TT"):
-                from services.partners import tangtim_process_order
-                ok_p, res_p = tangtim_process_order(order_dict)
-                if not ok_p:
-                    partner_warning = str(res_p or "Đối tác MXH báo lỗi, đơn vẫn được lưu trạng thái PAID.")
+                if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
+                    try:
+                        from services.partners import tangtim_process_order
+                        ok_p, res_p = tangtim_process_order(order_dict)
+                        if not ok_p:
+                            partner_warning = str(res_p or "Đối tác MXH báo lỗi, đơn vẫn được lưu trạng thái PAID.")
+                    finally:
+                        db.expire_all()
+                        post_o = db.get(models.Order, oid)
+                        if post_o and str(post_o.status or "").upper() == "DISPATCHING":
+                            post_o.status = "PAID"
+                            post_o.partner_status = post_o.partner_status if post_o.partner_status not in ("DISPATCHING", None, "") else "APPROVED"
+                            post_o.updated_at = now_gmt7()
+                            db.commit()
+                else:
+                    partner_warning = "Đơn đang được một tiến trình khác đẩy sang đối tác."
         except Exception as partner_exc:
             partner_warning = f"Lỗi đẩy đối tác ({partner_exc}); đơn vẫn đã lưu trạng thái PAID/APPROVED."
 
+        db.expire_all()
         order = db.get(models.Order, oid) or order
-        try:
-            from app import load_orders, save_orders
-            legacy_orders = load_orders()
-            if oid in legacy_orders:
-                legacy_orders[oid]["status"] = order.status
-                legacy_orders[oid]["partner_status"] = order.partner_status
-                legacy_orders[oid]["paid_at"] = f"{now_dt.strftime('%Y-%m-%d %H:%M:%S')} (Admin duyệt)"
-                save_orders(legacy_orders, sync_github=False)
-        except Exception:
-            pass
+        _invalidate_runtime_caches_safe()
 
         msg = f"Đã duyệt đơn #{oid} ({order.status})."
         if partner_warning:
@@ -2198,10 +2273,111 @@ def approve_order_internal(conn, order_code):
 @admin_bp.route("/api/admin/order/<order_id>/approve", methods=["POST"])
 @admin_required
 def admin_approve_order_bp(order_id=None):
-    data = request.get_json(silent=True) or {}
-    oid = order_id or data.get("order_id") or data.get("order_code")
+    data = safe_json_dict(request)
+    oid = order_id or safe_str(data.get("order_id") or data.get("order_code"), max_len=64)
     payload, status_code = approve_order_internal(None, oid)
     return jsonify(payload), status_code
+
+
+@admin_bp.route("/api/admin/order/update-target", methods=["POST"])
+@admin_required
+def admin_update_order_target_bp():
+    """
+    Admin cập nhật target (UID / mã mời / username / link / email) cho MỌI dịch vụ & MỌI trạng thái
+    (bao gồm PENDING, Hotlike, Locket, Premium, Chung Sức, MXH).
+    Chấp nhận field `target` hoặc `new_target`.
+    """
+    from sqlalchemy import func
+    from utils import clean_locket_username, extract_invite_code, clean_mxh_link
+
+    data = safe_json_dict(request)
+    oid = safe_str(data.get("order_id") or data.get("order_code"), max_len=64).upper()
+    raw_target = safe_str(
+        data.get("new_target") if data.get("new_target") is not None else data.get("target"),
+        max_len=500,
+    )
+    if not oid:
+        return jsonify({"ok": False, "success": False, "error": "Thiếu mã đơn hàng.", "msg": "Thiếu mã đơn hàng."}), 400
+    if not raw_target:
+        return jsonify({"ok": False, "success": False, "error": "Vui lòng nhập target mới.", "msg": "Vui lòng nhập target mới."}), 400
+
+    db = models.SessionLocal()
+    try:
+        order = db.query(models.Order).filter(func.upper(models.Order.order_id) == oid).first()
+        if not order:
+            return jsonify({"ok": False, "success": False, "error": f"Không tìm thấy đơn #{oid}.", "msg": f"Không tìm thấy đơn #{oid}."}), 404
+
+        stype = str(order.service_type or "").strip().lower()
+        if not stype:
+            if oid.startswith("HL"):
+                stype = "hotlike"
+            elif oid.startswith("CS"):
+                stype = "chungsuc"
+            elif oid.startswith(("LK", "DIRECT")):
+                stype = "locket"
+            elif oid.startswith("TT"):
+                stype = "mxh"
+            elif oid.startswith("PR"):
+                stype = "premium"
+
+        if stype == "hotlike":
+            cleaned = re.sub(r"\s+", "", raw_target)
+            if not re.fullmatch(r"\d{5,25}", cleaned):
+                return jsonify({"ok": False, "success": False, "error": "UID Liên Quân phải gồm 5–25 chữ số.", "msg": "UID Liên Quân phải gồm 5–25 chữ số."}), 400
+            order.uid = cleaned
+            order.code = cleaned
+            order.raw_code = cleaned
+            order.target = cleaned
+        elif stype == "chungsuc":
+            cleaned = extract_invite_code(raw_target)
+            if not cleaned or len(cleaned) < 4:
+                return jsonify({"ok": False, "success": False, "error": "Mã mời Chung Sức không hợp lệ.", "msg": "Mã mời Chung Sức không hợp lệ."}), 400
+            order.code = cleaned
+            order.raw_code = raw_target
+            order.target = cleaned
+        elif stype == "locket":
+            cleaned = clean_locket_username(raw_target)
+            if not cleaned:
+                return jsonify({"ok": False, "success": False, "error": "Username Locket không hợp lệ.", "msg": "Username Locket không hợp lệ."}), 400
+            order.username = cleaned
+            order.target = cleaned
+        elif stype == "mxh":
+            cleaned = clean_mxh_link(raw_target)
+            if not cleaned or len(cleaned) < 4 or any(ch.isspace() for ch in cleaned):
+                return jsonify({"ok": False, "success": False, "error": "Link/ID MXH không hợp lệ.", "msg": "Link/ID MXH không hợp lệ."}), 400
+            order.link = cleaned
+            order.target = cleaned
+        else:
+            cleaned = raw_target
+            order.target = cleaned
+
+        order.needs_customer_update = False
+        order.error_msg = None
+        order.updated_at = now_gmt7()
+        db.commit()
+        db.refresh(order)
+
+        bcode = str(getattr(order, "batch_code", None) or order.get_extra("batch_code") or "").strip().upper()
+        if bcode:
+            try:
+                models.cleanup_or_sync_cart_batch(db, bcode)
+            except Exception:
+                pass
+
+        _invalidate_runtime_caches_safe()
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "order_id": order.order_id,
+            "target": cleaned,
+            "msg": f"Đã cập nhật mục tiêu đơn #{order.order_id} thành công!",
+            "order": _json_safe(order.to_dict()),
+        }), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+    finally:
+        db.close()
 
 
 
@@ -2215,14 +2391,11 @@ def admin_delete_order_bp():
     from app import (
         get_deleted_order_ids,
         add_deleted_order_id,
-        load_orders,
-        save_orders,
-        sync_file_to_github_async,
         clean_locket_account_cache,
     )
 
-    data = request.get_json(silent=True) or {}
-    oid = (data.get("order_id") or data.get("order_code") or "").strip().upper()
+    data = safe_json_dict(request)
+    oid = safe_str(data.get("order_id") or data.get("order_code"), max_len=64).upper()
     if not oid:
         return jsonify({"ok": False, "success": False, "msg": "Thiếu mã đơn cần xóa"}), 400
 
@@ -2269,11 +2442,14 @@ def admin_delete_order_bp():
         db.query(models.GiftLink).filter(
             func.upper(models.GiftLink.order_code) == oid
         ).delete(synchronize_session=False)
+        # High #13: NEVER delete RefundVoucher with remaining balance > 0!
         db.query(models.RefundVoucher).filter(
             or_(
                 func.upper(models.RefundVoucher.order_id) == oid,
                 func.upper(models.RefundVoucher.order_code) == oid,
-            )
+            ),
+            func.coalesce(models.RefundVoucher.remaining_amount, models.RefundVoucher.amount, 0) <= 0,
+            func.upper(func.coalesce(models.RefundVoucher.status, "")) != "ACTIVE",
         ).delete(synchronize_session=False)
         db.query(models.ActivationLog).filter(
             func.upper(models.ActivationLog.order_id) == oid
@@ -2282,8 +2458,7 @@ def admin_delete_order_bp():
 
         if deleted_batch_code:
             try:
-                from services.fulfillment import sync_cart_batch_status
-                sync_cart_batch_status(db, deleted_batch_code)
+                models.cleanup_or_sync_cart_batch(db, deleted_batch_code)
             except Exception:
                 pass
 
@@ -2316,11 +2491,7 @@ def admin_delete_order_bp():
     finally:
         db.close()
 
-    orders = load_orders()
-    if oid in orders:
-        del orders[oid]
-    save_orders(orders, sync_github=True)
-    sync_file_to_github_async("deleted_orders.json")
+    _invalidate_runtime_caches_safe()
     msg_out = f"Đã xóa vĩnh viễn đơn #{oid}"
     if voucher_restored and int(voucher_restored.get("amount") or 0) > 0:
         msg_out += (
@@ -2339,7 +2510,7 @@ def admin_delete_order_bp():
 
 
 def _execute_bulk_delete_orders(order_codes):
-    """Delete orders and related gift_links / refund_vouchers / activation_logs cleanly (SQLite & Postgres)."""
+    """Delete orders and related gift_links / zero-balance vouchers / activation_logs cleanly (SQLite & Postgres)."""
     from sqlalchemy import or_, func
 
     norm_codes = list(dict.fromkeys(
@@ -2400,11 +2571,14 @@ def _execute_bulk_delete_orders(order_codes):
         db.query(models.GiftLink).filter(
             func.upper(models.GiftLink.order_code).in_(norm_codes)
         ).delete(synchronize_session=False)
+        # High #13: NEVER delete RefundVoucher with remaining balance > 0!
         db.query(models.RefundVoucher).filter(
             or_(
                 func.upper(models.RefundVoucher.order_id).in_(norm_codes),
                 func.upper(models.RefundVoucher.order_code).in_(norm_codes),
-            )
+            ),
+            func.coalesce(models.RefundVoucher.remaining_amount, models.RefundVoucher.amount, 0) <= 0,
+            func.upper(func.coalesce(models.RefundVoucher.status, "")) != "ACTIVE",
         ).delete(synchronize_session=False)
         db.query(models.ActivationLog).filter(
             func.upper(models.ActivationLog.order_id).in_(norm_codes)
@@ -2418,8 +2592,7 @@ def _execute_bulk_delete_orders(order_codes):
         db.commit()
         for bcode_sync in affected_batches:
             try:
-                from services.fulfillment import sync_cart_batch_status
-                sync_cart_batch_status(db, bcode_sync)
+                models.cleanup_or_sync_cart_batch(db, bcode_sync)
             except Exception:
                 pass
     except Exception as exc:
@@ -2428,33 +2601,17 @@ def _execute_bulk_delete_orders(order_codes):
     finally:
         db.close()
 
-    legacy_deleted = 0
     try:
-        from app import (
-            add_deleted_order_id,
-            load_orders,
-            save_orders,
-            sync_file_to_github_async,
-            sync_file_to_github_now,
-            clean_locket_account_cache,
-        )
+        from app import add_deleted_order_id, clean_locket_account_cache
         for code in norm_codes:
             add_deleted_order_id(code)
         for u, uid in locket_targets:
             clean_locket_account_cache(u, uid)
-        legacy_orders = load_orders()
-        for code in norm_codes:
-            if code in legacy_orders:
-                del legacy_orders[code]
-                legacy_deleted += 1
-        if legacy_deleted:
-            save_orders(legacy_orders)
-            sync_file_to_github_now("orders.json")
-        sync_file_to_github_async("deleted_orders.json")
     except Exception:
         pass
+    _invalidate_runtime_caches_safe()
 
-    final_deleted = int(deleted_count or legacy_deleted or 0)
+    final_deleted = int(deleted_count or 0)
     return {
         "ok": True,
         "success": True,
@@ -2471,7 +2628,7 @@ def _execute_bulk_delete_orders(order_codes):
 @admin_bp.route("/api/admin/orders/bulk-delete", methods=["POST"])
 @admin_required
 def admin_bulk_delete_orders_bp():
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     raw_codes = data.get("order_codes")
     if raw_codes is None:
         raw_codes = data.get("order_ids")
@@ -2490,8 +2647,8 @@ def admin_bulk_orders_bp():
     from flask import current_app
     from sqlalchemy import or_
 
-    data = request.get_json(silent=True) or {}
-    action = str(data.get("action") or "").strip().lower()
+    data = safe_json_dict(request)
+    action = safe_str(data.get("action"), max_len=32).lower()
     if action not in ("approve", "complete", "push", "delete"):
         return jsonify({
             "ok": False,
@@ -2691,8 +2848,8 @@ def admin_bulk_orders_bp():
 def admin_github_sync_route():
     import requests
     from app import load_config, save_config, sync_file_to_github_now
-    data = request.get_json(silent=True) or {}
-    raw_token = str(data.get("token") or "").strip()
+    data = safe_json_dict(request)
+    raw_token = safe_str(data.get("token"), max_len=512)
     token = "" if (not raw_token or set(raw_token) <= {"•", "*"}) else raw_token
 
     cfg = load_config()
@@ -2834,6 +2991,7 @@ def admin_page():
 
 
 @admin_bp.route("/admin/dashboard", methods=["GET"])
+@admin_bp.route("/admin/orders", methods=["GET"])
 def admin_dashboard_page():
     return _render_admin_subpage("admin/dashboard.html", "dashboard")
 
@@ -3261,7 +3419,7 @@ def admin_customer_vip_override(phone):
     if not norm_phone:
         return jsonify({"ok": False, "success": False, "error": "Số Zalo không hợp lệ.", "msg": "Số Zalo không hợp lệ."}), 400
 
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     clear_override = bool(data.get("clear_override"))
     has_tier = "vip_override_tier" in data
     has_pct = "vip_override_discount_pct" in data
@@ -3372,12 +3530,12 @@ def admin_blacklist(entry_id=None):
                 "count": len(rows),
             })
 
-        data = request.get_json(silent=True) or {}
+        data = safe_json_dict(request)
 
         if request.method == "POST":
-            b_type = str(data.get("type") or "").strip().lower()
-            value = str(data.get("value") or "").strip()
-            reason = str(data.get("reason") or "Chặn thủ công từ Admin").strip() or "Chặn thủ công từ Admin"
+            b_type = safe_str(data.get("type"), max_len=32).lower()
+            value = safe_str(data.get("value"), max_len=256)
+            reason = safe_str(data.get("reason") or "Chặn thủ công từ Admin", max_len=256) or "Chặn thủ công từ Admin"
 
             if b_type not in ("ip", "phone", "uid"):
                 return jsonify({
@@ -3451,21 +3609,25 @@ def admin_blacklist(entry_id=None):
         db.close()
 
 
-def _parse_strict_int(raw_val):
+def _parse_strict_int(raw_val, max_val: int = 500_000_000):
     if isinstance(raw_val, bool):
         raise ValueError("bool not allowed")
     if isinstance(raw_val, float):
-        if not raw_val.is_integer():
-            raise ValueError("decimal not allowed")
-        return int(raw_val)
-    if isinstance(raw_val, str):
+        if not math.isfinite(raw_val) or not raw_val.is_integer():
+            raise ValueError("decimal/non-finite not allowed")
+        val = int(raw_val)
+    elif isinstance(raw_val, str):
         s = raw_val.strip()
-        if not s or "." in s:
+        if not s or "." in s or len(s.lstrip("+-")) > 15:
             raise ValueError("invalid int string")
-        return int(s)
-    if isinstance(raw_val, int):
-        return raw_val
-    raise ValueError("unsupported type")
+        val = int(s)
+    elif isinstance(raw_val, int):
+        val = int(raw_val)
+    else:
+        raise ValueError("unsupported type")
+    if abs(val) > max_val:
+        raise ValueError("integer out of safe bounds")
+    return val
 
 
 def _build_partner_topup_payload(cfg: dict) -> dict:
@@ -3508,26 +3670,30 @@ def admin_partner_topup():
             "partner_topup": merged,
         })
 
-    payload = request.get_json(silent=True) or {}
-    if not isinstance(payload, dict):
+    payload = safe_json_dict(request)
+    if not payload:
         return jsonify({"ok": False, "success": False, "error": "Dữ liệu không hợp lệ."}), 400
 
     src = payload.get("partner_topup") if isinstance(payload.get("partner_topup"), dict) else payload
     for pkey in ("autonhanh", "tangtim"):
         part = src.get(pkey)
         if isinstance(part, dict):
-            try:
-                amt = int(part.get("topup_amount_vnd") or merged[pkey].get("topup_amount_vnd") or 100000)
-                amt = max(0, amt)
-            except (TypeError, ValueError):
-                return jsonify({"ok": False, "success": False, "error": f"Số tiền nạp gợi ý ({pkey}) không hợp lệ."}), 400
+            raw_amt = part.get("topup_amount_vnd")
+            if raw_amt is None or raw_amt == "":
+                amt = int(merged[pkey].get("topup_amount_vnd") or 100000)
+            else:
+                ok_amt, amt, amt_err = parse_strict_int_bounded(
+                    raw_amt, min_v=0, max_v=500_000_000, label=f"Số tiền nạp gợi ý ({pkey})"
+                )
+                if not ok_amt:
+                    return jsonify({"ok": False, "success": False, "error": amt_err}), 400
             merged[pkey] = {
-                "bank_bin": str(part.get("bank_bin") if "bank_bin" in part else merged[pkey].get("bank_bin") or "").strip()[:32],
-                "account_no": str(part.get("account_no") if "account_no" in part else merged[pkey].get("account_no") or "").strip()[:64],
-                "account_name": str(part.get("account_name") if "account_name" in part else merged[pkey].get("account_name") or "").strip()[:120],
-                "transfer_memo": str(part.get("transfer_memo") if "transfer_memo" in part else merged[pkey].get("transfer_memo") or "").strip()[:160],
+                "bank_bin": safe_str(part.get("bank_bin") if "bank_bin" in part else merged[pkey].get("bank_bin"), max_len=32),
+                "account_no": safe_str(part.get("account_no") if "account_no" in part else merged[pkey].get("account_no"), max_len=64),
+                "account_name": safe_str(part.get("account_name") if "account_name" in part else merged[pkey].get("account_name"), max_len=120),
+                "transfer_memo": safe_str(part.get("transfer_memo") if "transfer_memo" in part else merged[pkey].get("transfer_memo"), max_len=160),
                 "topup_amount_vnd": amt,
-                "qr_image_url": str(part.get("qr_image_url") if "qr_image_url" in part else merged[pkey].get("qr_image_url") or "").strip()[:512],
+                "qr_image_url": safe_str(part.get("qr_image_url") if "qr_image_url" in part else merged[pkey].get("qr_image_url"), max_len=512),
             }
 
     cfg["partner_topup"] = merged
@@ -3543,8 +3709,8 @@ def admin_partner_topup():
 @admin_bp.route("/api/admin/partner-topup/test-qr", methods=["POST"])
 @admin_required
 def admin_partner_topup_test_qr():
-    payload = request.get_json(silent=True) or {}
-    partner = str(payload.get("partner") or "autonhanh").strip().lower()
+    payload = safe_json_dict(request)
+    partner = safe_str(payload.get("partner") or "autonhanh", max_len=32).lower() or "autonhanh"
     if partner not in ("autonhanh", "tangtim"):
         partner = "autonhanh"
 
@@ -3737,8 +3903,13 @@ def admin_vip_tiers():
 
 
 def _resolve_request_base_url() -> str:
-    proto = str(request.headers.get("X-Forwarded-Proto") or request.scheme or "https").split(",")[0].strip() or "https"
-    host = str(request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+    trusted = resolve_trusted_public_base_url()
+    if trusted:
+        return trusted
+    if os.environ.get("VERCEL") == "1":
+        return ""
+    proto = str(request.scheme or "https").strip() or "https"
+    host = str(request.host or "").split(",")[0].strip()
     return f"{proto}://{host}" if host else ""
 
 
@@ -3769,9 +3940,7 @@ def admin_telegram_webhook_status():
 def admin_bootstrap():
     """API batching trả toàn bộ cấu hình Admin Settings trong 1 request duy nhất (<20ms, không gọi mạng ngoài)."""
     cfg = _load_admin_cfg()
-    cfg_copy = deepcopy(cfg) if isinstance(cfg, dict) else {}
-    if cfg_copy.get("admin_password"):
-        cfg_copy["admin_password"] = "***"
+    cfg_copy = mask_config_secrets(cfg if isinstance(cfg, dict) else {})
 
     services_enabled = get_services_enabled(cfg_copy.get("services_enabled"))
     cfg_copy["services_enabled"] = services_enabled
@@ -4015,10 +4184,10 @@ def admin_list_giftcodes():
 def admin_create_giftcodes():
     """Tạo 1 GiftCode sự kiện SLL hoặc sinh hàng loạt (1–200 mã) với nhiều dịch vụ tặng bên trong."""
     models.init_db()
-    data = request.get_json(silent=True) or {}
-    mode = str(data.get("mode") or "single").strip().lower()
-    title = str(data.get("title") or "Quà Tặng Tri Ân Từ DTH Services").strip()[:160] or "Quà Tặng Tri Ân Từ DTH Services"
-    reward_mode = str(data.get("reward_mode") or "CHOOSE_ONE").strip().upper()
+    data = safe_json_dict(request)
+    mode = safe_str(data.get("mode") or "single", max_len=32).lower() or "single"
+    title = safe_str(data.get("title") or "Quà Tặng Tri Ân Từ DTH Services", max_len=160) or "Quà Tặng Tri Ân Từ DTH Services"
+    reward_mode = safe_str(data.get("reward_mode") or "CHOOSE_ONE", max_len=32).upper()
     if reward_mode not in ("CHOOSE_ONE", "ALL_SERVICES"):
         reward_mode = "CHOOSE_ONE"
 
@@ -4038,8 +4207,15 @@ def admin_create_giftcodes():
     auto_fulfill = bool(data.get("auto_fulfill", True))
     is_active = bool(data.get("is_active", True))
     allowed_targets = models.normalize_giftcode_allowed_targets(data.get("allowed_targets"))
-    expires_at = _parse_optional_expires_at(data.get("expires_at"))
-    note = str(data.get("note") or "").strip()[:500] or None
+    raw_expires = data.get("expires_at")
+    expires_at = None
+    if raw_expires is not None and str(raw_expires).strip() != "":
+        if not isinstance(raw_expires, str):
+            return jsonify({"ok": False, "success": False, "error": "Định dạng ngày hết hạn (expires_at) không hợp lệ."}), 400
+        expires_at = _parse_optional_expires_at(raw_expires)
+        if expires_at is None:
+            return jsonify({"ok": False, "success": False, "error": "Định dạng ngày hết hạn (expires_at) không hợp lệ."}), 400
+    note = safe_str(data.get("note"), max_len=500) or None
 
     rewards_json = json.dumps(rewards, ensure_ascii=False)
     allowed_json = json.dumps(allowed_targets, ensure_ascii=False)
@@ -4157,7 +4333,7 @@ def admin_create_giftcodes():
 @admin_required
 def admin_update_giftcode(gc_id):
     models.init_db()
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     db = models.SessionLocal()
     try:
         gc = db.get(models.GiftCodeCampaign, gc_id)
@@ -4165,9 +4341,9 @@ def admin_update_giftcode(gc_id):
             return jsonify({"ok": False, "success": False, "error": "Không tìm thấy GiftCode."}), 404
 
         if "title" in data:
-            gc.title = str(data.get("title") or "").strip()[:160] or gc.title
+            gc.title = safe_str(data.get("title"), max_len=160) or gc.title
         if "reward_mode" in data:
-            rm = str(data.get("reward_mode") or "").strip().upper()
+            rm = safe_str(data.get("reward_mode"), max_len=32).upper()
             if rm in ("CHOOSE_ONE", "ALL_SERVICES"):
                 gc.reward_mode = rm
         if "rewards" in data:
@@ -4195,9 +4371,18 @@ def admin_update_giftcode(gc_id):
             allowed = models.normalize_giftcode_allowed_targets(data.get("allowed_targets"))
             gc.allowed_targets_json = json.dumps(allowed, ensure_ascii=False)
         if "expires_at" in data:
-            gc.expires_at = _parse_optional_expires_at(data.get("expires_at"))
+            raw_exp = data.get("expires_at")
+            if raw_exp is None or str(raw_exp).strip() == "":
+                gc.expires_at = None
+            else:
+                if not isinstance(raw_exp, str):
+                    return jsonify({"ok": False, "success": False, "error": "Định dạng ngày hết hạn (expires_at) không hợp lệ."}), 400
+                parsed_exp = _parse_optional_expires_at(raw_exp)
+                if parsed_exp is None:
+                    return jsonify({"ok": False, "success": False, "error": "Định dạng ngày hết hạn (expires_at) không hợp lệ."}), 400
+                gc.expires_at = parsed_exp
         if "note" in data:
-            gc.note = str(data.get("note") or "").strip()[:500] or None
+            gc.note = safe_str(data.get("note"), max_len=500) or None
 
         gc.updated_at = models.now_gmt7()
         db.commit()
@@ -4218,7 +4403,7 @@ def admin_update_giftcode(gc_id):
 @admin_bp.route("/api/admin/giftcodes/<int:gc_id>/adjust-uses", methods=["POST"])
 @admin_required
 def admin_adjust_giftcode_uses(gc_id):
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     close_rem = bool(data.get("close_remaining"))
     delta = None
     set_max = None
@@ -4298,8 +4483,8 @@ def admin_list_giftcode_redemptions(gc_id):
 @admin_required
 def admin_update_giftcode_allowed_targets(gc_id):
     """Thêm thêm nhiều người vào danh sách được phép nhận (append) hoặc thay thế danh sách."""
-    data = request.get_json(silent=True) or {}
-    mode = str(data.get("mode") or "append").strip().lower()
+    data = safe_json_dict(request)
+    mode = safe_str(data.get("mode") or "append", max_len=32).lower() or "append"
     incoming = models.normalize_giftcode_allowed_targets(data.get("targets") if "targets" in data else data.get("allowed_targets"))
     db = models.SessionLocal()
     try:
@@ -4387,10 +4572,14 @@ def admin_delete_giftcode(gc_id):
 @admin_bp.route("/api/admin/giftcodes/batch-delete", methods=["POST"])
 @admin_required
 def admin_batch_delete_giftcodes():
-    data = request.get_json(silent=True) or {}
-    raw_ids = data.get("ids") or data.get("giftcode_ids") or []
+    data = safe_json_dict(request)
+    raw_ids = data.get("ids") if data.get("ids") is not None else data.get("giftcode_ids")
+    if not isinstance(raw_ids, list):
+        return jsonify({"ok": False, "success": False, "error": "Danh sách ID GiftCode không hợp lệ."}), 400
     ids = []
     for x in raw_ids:
+        if isinstance(x, bool):
+            continue
         try:
             ids.append(int(x))
         except (TypeError, ValueError):

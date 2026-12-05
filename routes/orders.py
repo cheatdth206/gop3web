@@ -20,11 +20,35 @@ from utils import (
     verify_hmac_download_token, generate_hmac_video_token,
     verify_hmac_video_token, format_datetime_vn
 )
+from validation import (
+    safe_json_dict,
+    safe_str,
+    safe_int,
+    parse_strict_int_bounded,
+    safe_float,
+    safe_amount,
+    is_safe_public_http_url,
+)
 from services.telegram_bot import notify_new_order
 from services.bank import create_zalopay_qr, fetch_and_sync_zalopay_bank
 from services.partners import get_autonanh_service_status
 
 orders_bp = Blueprint("orders_bp", __name__)
+
+_VIP_PRIVATE_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "private_assets",
+    "vip",
+)
+
+
+def _resolve_private_vip_file(*parts: str):
+    """Resolve an asset strictly inside private_assets/vip/ (never static/ or outside)."""
+    root = os.path.realpath(_VIP_PRIVATE_DIR)
+    candidate = os.path.realpath(os.path.join(root, *parts))
+    if candidate != root and candidate.startswith(root + os.sep) and os.path.isfile(candidate):
+        return candidate
+    return None
 
 # In-memory IP rate limiter for order creation: max 5 orders / 60 seconds / IP
 _order_ip_tracker = {}
@@ -94,14 +118,35 @@ def _create_payment_qr_details(amount, order_id, bank_id, bank_name, account_num
 
 
 def get_client_ip():
-    """Lấy IP chuẩn từ Header Cloudflare / Reverse Proxy hoặc Remote Addr."""
-    cf_ip = request.headers.get("CF-Connecting-IP")
-    if cf_ip:
-        return cf_ip.strip()
-    x_forwarded = request.headers.get("X-Forwarded-For")
-    if x_forwarded:
-        return x_forwarded.split(",")[0].strip()
-    return request.remote_addr or "127.0.0.1"
+    """
+    Lấy IP thật chống giả mạo header:
+    - Trên Vercel (`VERCEL=1`): chỉ tin cậy `X-Vercel-Forwarded-For` do Edge của Vercel gắn (fallback `remote_addr`).
+      Tuyệt đối KHÔNG tin `CF-Connecting-IP` hoặc phần tử đầu `X-Forwarded-For` do client tự bịa.
+    - Ngoài Vercel: dùng `request.remote_addr`, chỉ đọc `X-Forwarded-For` (phần tử bên phải không thuộc proxy)
+      nếu `remote_addr` nằm trong biến môi trường `TRUSTED_PROXY_IPS`.
+    """
+    remote_ip = str(request.remote_addr or "").strip() or "127.0.0.1"
+    if os.environ.get("VERCEL") == "1":
+        xvff = str(request.headers.get("X-Vercel-Forwarded-For") or "").strip()
+        if xvff:
+            parts = [p.strip() for p in xvff.split(",") if p.strip()]
+            if parts:
+                return parts[-1]
+        return remote_ip
+
+    trusted_raw = str(os.environ.get("TRUSTED_PROXY_IPS") or "").strip()
+    if trusted_raw:
+        trusted_set = {p.strip() for p in trusted_raw.split(",") if p.strip()}
+        if remote_ip in trusted_set:
+            xff = str(request.headers.get("X-Forwarded-For") or "").strip()
+            if xff:
+                parts = [p.strip() for p in xff.split(",") if p.strip()]
+                for ip_candidate in reversed(parts):
+                    if ip_candidate not in trusted_set:
+                        return ip_candidate
+                if parts:
+                    return parts[-1]
+    return remote_ip
 
 def check_order_rate_limit(client_ip):
     """Giới hạn tối đa 5 đơn/phút/IP."""
@@ -118,30 +163,34 @@ def check_order_rate_limit(client_ip):
 
 def verify_turnstile(token, client_ip):
     """
-    Xác thực Cloudflare Turnstile token nếu được gửi lên.
+    Xác thực Cloudflare Turnstile token (fail-closed khi đã cấu hình secret).
     Nếu hệ thống chưa cấu hình secret key, bỏ qua an toàn (return True).
     """
-    if not token:
-        return True
-    cfg = config_manager.load_config()
-    secret = os.environ.get("CF_TURNSTILE_SECRET_KEY") or cfg.get("security", {}).get("cf_turnstile_secret")
+    cfg = config_manager.load_config() or {}
+    sec_cfg = cfg.get("security") if isinstance(cfg.get("security"), dict) else {}
+    secret = str(os.environ.get("CF_TURNSTILE_SECRET_KEY") or sec_cfg.get("cf_turnstile_secret") or "").strip()
     if not secret:
         return True
+    tok = safe_str(token, max_len=2048, default="")
+    if not tok:
+        return False
     try:
         resp = requests.post(
             "https://challenges.cloudflare.com/turnstile/v0/siteverify",
             data={
                 "secret": secret,
-                "response": token,
+                "response": tok,
                 "remoteip": client_ip
             },
             timeout=4
         )
+        if resp.status_code != 200:
+            return False
         data = resp.json()
-        return bool(data.get("success", False))
+        return bool(isinstance(data, dict) and data.get("success", False))
     except Exception as e:
         print(f"[verify_turnstile Warning] {e}")
-        return True
+        return False
 
 def check_service_active(service_key):
     db = models.SessionLocal()
@@ -198,7 +247,7 @@ def _extract_idempotency_key(data):
 
 @orders_bp.route("/api/order/create", methods=["POST"])
 def create_order():
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     client_ip = get_client_ip()
     idem_key = _extract_idempotency_key(data)
 
@@ -220,7 +269,7 @@ def create_order():
         }), 429
 
     # 2. Cloudflare Turnstile Verification
-    turnstile_token = data.get("cf-turnstile-response") or data.get("turnstile_token")
+    turnstile_token = safe_str(data.get("cf-turnstile-response") or data.get("turnstile_token"), max_len=2048)
     if not verify_turnstile(turnstile_token, client_ip):
         return jsonify({
             "success": False,
@@ -228,10 +277,10 @@ def create_order():
         }), 400
 
     # 3. Detect service type (keep hotlike strictly independent from chungsuc)
-    explicit_stype = str(data.get("service_type") or "").strip().lower()
+    explicit_stype = safe_str(data.get("service_type"), max_len=32).lower()
     if explicit_stype in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
         service_type = explicit_stype
-    elif data.get("service_key") or data.get("hotlike_type") or str(data.get("package_id") or "").strip().lower() in ("fire", "moment"):
+    elif data.get("service_key") or data.get("hotlike_type") or safe_str(data.get("package_id"), max_len=64).lower() in ("fire", "moment"):
         service_type = "hotlike"
     elif "invite_code" in data or "code" in data or ("package_id" in data and "username" not in data and "service_id" not in data and "platform" not in data):
         service_type = "chungsuc"
@@ -243,12 +292,12 @@ def create_order():
         service_type = "locket"
 
     is_gift = bool(data.get("is_gift"))
-    sender_name = str(data.get("sender_name") or "").strip()[:80]
-    wish_message = str(data.get("wish_message") or "").strip()[:500]
-    voucher_code = str(data.get("voucher_code") or "").strip().upper()
+    sender_name = safe_str(data.get("sender_name"), max_len=80)
+    wish_message = safe_str(data.get("wish_message"), max_len=500)
+    voucher_code = safe_str(data.get("voucher_code"), max_len=64).upper()
 
     # 4. Check Blacklist (IP & Phone)
-    zalo_raw = (data.get("zalo") or data.get("phone") or "").strip()
+    zalo_raw = safe_str(data.get("zalo") or data.get("phone"), max_len=64)
     is_blocked, block_reason = models.is_blacklisted(ip=client_ip, phone=zalo_raw)
     if is_blocked:
         return jsonify({"success": False, "msg": f"Truy cập bị từ chối: {block_reason}"}), 403
@@ -274,9 +323,9 @@ def create_order():
         db.close()
 
     # 6. Check service enabled status in Database
-    req_service_type = str(data.get("service_type") or "").strip().lower()
-    req_service_code = str(data.get("service_code") or "").strip().upper()
-    req_package_id = str(data.get("package_id") or "").strip().lower()
+    req_service_type = safe_str(data.get("service_type"), max_len=32).lower()
+    req_service_code = safe_str(data.get("service_code"), max_len=64).upper()
+    req_package_id = safe_str(data.get("package_id"), max_len=64).lower()
     if (
         service_type == "hotlike"
         or req_service_type == "hotlike"
@@ -291,7 +340,7 @@ def create_order():
                 "ok": False,
                 "msg": "Hiện chưa thể xác minh trạng thái dịch vụ Tăng Hot. Vui lòng thử lại sau."
             }), 503
-        if status.get("is_maintenance") is True:
+        if isinstance(status, dict) and status.get("is_maintenance") is True:
             raw_r = str(status.get("reason") or "").strip()
             if not raw_r or re.search(r"(?i)autonhanh|postlike|chungsuc|followhot", raw_r):
                 raw_r = "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
@@ -305,29 +354,141 @@ def create_order():
     if not is_active:
         return jsonify({"success": False, "msg": msg}), 403
 
-    cfg = config_manager.load_config()
-    pay_cfg = cfg.get("payment", {})
-    bank_id = pay_cfg.get("bank_id", "970454")
-    bank_name = pay_cfg.get("bank_name", "Ngân Hàng Bản Việt (BVBank - ZaloPay)")
-    acc_no = pay_cfg.get("account_number", "99ZP24261M43061759")
-    acc_name = pay_cfg.get("account_name", "ZALOPAY_DINH TUAN HUNG")
+    cfg = config_manager.load_config() or {}
+    pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
+    bank_id = str(pay_cfg.get("bank_id") or "").strip() or "970454"
+    bank_name = str(pay_cfg.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
+    acc_no = str(pay_cfg.get("account_number") or "").strip() or "99ZP24261M43061759"
+    acc_name = str(pay_cfg.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
 
     # 7. Check VIP Tier for Phone / Zalo / UID (luôn tính tại server)
-    req_uid = str(data.get("uid") or data.get("code") or data.get("target") or "").strip()
+    req_uid = safe_str(data.get("uid") or data.get("code") or data.get("target"), max_len=120)
     vip_info = models.get_vip_discount(None, phone=zalo_raw, uid=req_uid)
     vip_pct = int(vip_info.get("discount_pct", 0))
 
     # 8. Process according to service type with SERVER-SIDE PRICE CALCULATION
-    if service_type == "chungsuc":
-        raw_code = (data.get("code") or data.get("invite_code") or "").strip()
-        package_id = (data.get("package_id") or "full_3_ruong").strip()
-        zalo = zalo_raw
+    if service_type == "hotlike":
+        hl_service_key = safe_str(
+            data.get("service_key") or data.get("hotlike_type") or data.get("package_id") or data.get("package_type") or "fire",
+            max_len=32,
+        ).lower()
+        if hl_service_key not in ("fire", "moment"):
+            hl_service_key = "moment" if ("moment" in hl_service_key or "khoanh" in hl_service_key) else "fire"
+
+        hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+        svc = hl_cfg.get(hl_service_key) if isinstance(hl_cfg.get(hl_service_key), dict) else {}
+        if svc.get("enabled") is False:
+            return jsonify({"success": False, "msg": f"Dịch vụ Tăng Hot ({hl_service_key}) hiện đang tạm bảo trì."}), 400
         try:
-            custom_packs = int(data.get("custom_packs") or 4)
-            if custom_packs < 1:
-                return jsonify({"success": False, "msg": "Số lượng gói tùy chọn phải từ 4 trở lên."}), 400
-        except (ValueError, TypeError):
-            return jsonify({"success": False, "msg": "Số lượng gói không hợp lệ."}), 400
+            hl_mstate = models.get_hotlike_maintenance_state()
+            if isinstance(hl_mstate, dict) and (
+                hl_mstate.get(f"{hl_service_key}_maintenance") is True
+                or (hl_mstate.get("is_maintenance") is True and f"{hl_service_key}_maintenance" not in hl_mstate)
+            ):
+                return jsonify({"success": False, "is_maintenance": True, "msg": "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."}), 400
+        except Exception:
+            pass
+
+        raw_hl_uid = safe_str(data.get("uid") or data.get("target") or data.get("code"), max_len=64)
+        if is_gift and not raw_hl_uid:
+            hl_uid = "GIFT_PENDING"
+        else:
+            hl_uid = re.sub(r"\s+", "", raw_hl_uid)
+            if not re.fullmatch(r"\d{5,25}", hl_uid):
+                return jsonify({"success": False, "msg": "UID Liên Quân phải gồm 5–25 chữ số."}), 400
+
+        min_qty = max(2000, safe_int(svc.get("min_quantity"), default=2000, min_v=2000, max_v=10_000_000))
+        ok_q, quantity, q_err = parse_strict_int_bounded(
+            data.get("quantity"),
+            min_v=min_qty,
+            max_v=10_000_000,
+            label="Số lượng Tăng Hot",
+            allow_formatted=True,
+        )
+        if not ok_q:
+            return jsonify({"success": False, "msg": q_err}), 400
+
+        markup = safe_int(svc.get("markup_percent"), default=200, min_v=0, max_v=1000)
+        explicit_sale_per_k = safe_int(svc.get("sale_price_per_thousand"), default=0, min_v=0, max_v=50_000_000)
+        mother_price = safe_int(svc.get("mother_price_per_thousand"), default=0, min_v=0, max_v=50_000_000)
+        if mother_price <= 0:
+            mother_price = 1000 if hl_service_key == "fire" else 800
+        sale_price_per_k = explicit_sale_per_k if explicit_sale_per_k > 0 else ((mother_price * markup + 99) // 100)
+        if sale_price_per_k <= 0:
+            sale_price_per_k = max(1000, mother_price * 2)
+        cost_amount = max(0, math.ceil(quantity * mother_price / 1000))
+        amount = max(1000, math.ceil(quantity * sale_price_per_k / 1000))
+        if vip_pct > 0:
+            amount = max(1000, math.ceil(amount * (100 - vip_pct) / 100))
+        default_hl_name = "Hot lửa" if hl_service_key == "fire" else "Hot like khoảnh khắc"
+        pkg_name = f"{svc.get('name') or default_hl_name} ({quantity:,} hot)"
+
+        if not is_gift and not voucher_code:
+            db_idemp = models.SessionLocal()
+            try:
+                existing_hl = models.find_reusable_pending_qr_order(
+                    db_idemp, "hotlike", hl_uid, quantity, min_remaining_sec=45
+                )
+                if existing_hl and existing_hl.amount == amount:
+                    return _build_reused_qr_response(existing_hl, vip_info, vip_pct)
+            finally:
+                db_idemp.close()
+
+        order_id = generate_order_id("HL")
+        token = secrets.token_hex(16)
+        payment_details = _create_payment_qr_details(amount, order_id, bank_id, bank_name, acc_no, acc_name)
+        qr_url = payment_details["qr_url"]
+        bank_name = payment_details["bank_name"]
+        acc_no = payment_details["bank_number"]
+        acc_name = payment_details["bank_holder_name"]
+
+        db_order = models.Order(
+            order_id=order_id,
+            service_type="hotlike",
+            package_id=hl_service_key,
+            package_type=hl_service_key,
+            package_name=pkg_name,
+            amount=amount,
+            amount_formatted=format_currency_vnd(amount),
+            status="PENDING",
+            partner_status="WAITING",
+            zalo=zalo_raw,
+            uid=hl_uid,
+            code=hl_uid,
+            raw_code=hl_uid,
+            target=hl_uid,
+            token=token,
+            qr_url=qr_url,
+            quantity=quantity,
+            remains=quantity,
+            extra_data=json.dumps({
+                "ip": client_ip,
+                "vip": vip_info,
+                "hotlike_type": hl_service_key,
+                "is_gift": is_gift,
+                "sender_name": sender_name,
+                "wish_message": wish_message,
+            }),
+            cost_amount=cost_amount,
+            discount_pct=vip_pct,
+            vip_tier=vip_info.get("tier"),
+            created_at=now_gmt7(),
+            expires_at=now_gmt7() + timedelta(minutes=15),
+        )
+
+    elif service_type == "chungsuc":
+        raw_code = safe_str(data.get("code") or data.get("invite_code"), max_len=256)
+        package_id = safe_str(data.get("package_id") or "full_3_ruong", max_len=64)
+        zalo = zalo_raw
+        raw_custom_packs = data.get("custom_packs")
+        if raw_custom_packs is None or raw_custom_packs == "":
+            custom_packs = 4
+        else:
+            ok_cp, custom_packs, cp_err = parse_strict_int_bounded(
+                raw_custom_packs, min_v=1, max_v=10000, label="Số lượng gói tùy chọn"
+            )
+            if not ok_cp:
+                return jsonify({"success": False, "msg": cp_err}), 400
 
         if is_gift and not raw_code:
             clean_code = "GIFT_PENDING"
@@ -410,11 +571,11 @@ def create_order():
         )
 
     elif service_type == "locket":
-        val = (data.get("username") or data.get("target_user") or "").strip()
-        pkg_type = (data.get("package_type") or "with_dns").strip()
+        val = safe_str(data.get("username") or data.get("target_user"), max_len=120)
+        pkg_type = safe_str(data.get("package_type") or "with_dns", max_len=64)
         zalo = zalo_raw
-        uid = (data.get("uid") or "").strip()
-        avatar = (data.get("avatar") or "").strip()
+        uid = safe_str(data.get("uid"), max_len=120)
+        avatar = safe_str(data.get("avatar"), max_len=500)
 
         if is_gift and not val:
             username = "GIFT_PENDING"
@@ -508,15 +669,18 @@ def create_order():
             )
 
     elif service_type == "mxh":
-        service_id = data.get("service_id")
-        raw_link = (data.get("link") or "").strip()
+        service_id = safe_str(data.get("service_id"), max_len=64)
+        raw_link = safe_str(data.get("link"), max_len=500)
         zalo = zalo_raw
-        try:
-            quantity = int(data.get("quantity") or 1000)
-            if quantity <= 0:
-                return jsonify({"success": False, "msg": "Số lượng phải lớn hơn 0."}), 400
-        except (ValueError, TypeError):
-            return jsonify({"success": False, "msg": "Số lượng không hợp lệ."}), 400
+        raw_qty = data.get("quantity")
+        if raw_qty is None or raw_qty == "":
+            quantity = 1000
+        else:
+            ok_q, quantity, q_err = parse_strict_int_bounded(
+                raw_qty, min_v=1, max_v=10_000_000, label="Số lượng", allow_formatted=True
+            )
+            if not ok_q:
+                return jsonify({"success": False, "msg": q_err}), 400
 
         if is_gift and not raw_link:
             link = "GIFT_PENDING"
@@ -551,15 +715,30 @@ def create_order():
         s_target = all_s.get(str(service_id))
         if not s_target:
             return jsonify({"success": False, "msg": "Dịch vụ mạng xã hội không tồn tại."}), 400
+        if s_target.get("active", True) is False or s_target.get("is_maintenance") is True:
+            return jsonify({"success": False, "msg": "Gói dịch vụ MXH này hiện đang tạm bảo trì."}), 400
 
         min_q = int(s_target.get("min") or s_target.get("min_qty") or 10)
         max_q = int(s_target.get("max") or s_target.get("max_qty") or 1000000)
         if quantity < min_q or quantity > max_q:
             return jsonify({"success": False, "msg": f"Số lượng không hợp lệ (Tối thiểu: {min_q:,}, Tối đa: {max_q:,})."}), 400
 
-        unit_p = float(s_target.get("price_per_unit") or s_target.get("unit_price") or 0)
+        unit_p = safe_float(s_target.get("price_per_unit") or s_target.get("unit_price"), default=0.0, min_v=0.0, max_v=10_000_000.0)
+        if unit_p <= 0 and s_target.get("price"):
+            unit_p = safe_float(s_target.get("price"), default=0.0, min_v=0.0) / max(1, safe_int(s_target.get("default_qty"), default=1000, min_v=1))
+        if unit_p <= 0 and s_target.get("base_price"):
+            margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
+            unit_p = round(safe_float(s_target.get("base_price"), default=0.0, min_v=0.0) * (1 + margin_pct / 100.0), 3)
+        elif unit_p <= 0 and s_target.get("rate"):
+            usd_rate = safe_float(cfg.get("tangtim", {}).get("usd_rate", 25500), default=25500.0, min_v=1000.0)
+            margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
+            unit_p = round(safe_float(s_target.get("rate"), default=0.0, min_v=0.0) * usd_rate / 1000.0 * (1 + margin_pct / 100.0), 3)
+        if unit_p <= 0:
+            return jsonify({"success": False, "msg": "Dịch vụ MXH này chưa được cấu hình đơn giá hợp lệ."}), 400
         raw_amt = quantity * unit_p
         amount = round_price_vnd(raw_amt, 1000)
+        if amount <= 0:
+            return jsonify({"success": False, "msg": "Giá trị đơn hàng MXH không hợp lệ."}), 400
         pkg_name = f"{s_target.get('name', 'Tương tác MXH')} ({quantity:,})"
 
         # VIP Discount
@@ -615,9 +794,9 @@ def create_order():
         )
 
     else: # Premium
-        platform = (data.get("platform") or "").strip().lower()
-        pkg_id = (data.get("package_id") or "").strip()
-        target = (data.get("target") or data.get("email") or "").strip()
+        platform = safe_str(data.get("platform"), max_len=64).lower()
+        pkg_id = safe_str(data.get("package_id"), max_len=64)
+        target = safe_str(data.get("target") or data.get("email"), max_len=256)
         if is_gift and not target:
             target = "GIFT_PENDING"
         zalo = zalo_raw
@@ -695,6 +874,10 @@ def create_order():
             created_at=now_gmt7(),
             expires_at=now_gmt7() + timedelta(minutes=15)
         )
+
+    # 8b. Guard against zero/negative priced paid orders (Critical #14)
+    if not db_order or int(db_order.amount or 0) <= 0:
+        return jsonify({"success": False, "msg": "Giá trị đơn hàng không hợp lệ (<= 0đ)."}), 400
 
     # 9. Save to Database (with UNIQUE idempotency_key race-condition guard)
     from sqlalchemy.exc import IntegrityError
@@ -778,7 +961,7 @@ def create_order():
 
     gift_token = None
     gift_url = None
-    if is_gift and service_type in ("locket", "premium", "chungsuc", "mxh"):
+    if is_gift and service_type in ("hotlike", "locket", "premium", "chungsuc", "mxh"):
         gift_token = models.create_gift_record(
             None,
             db_order.order_id,
@@ -895,8 +1078,8 @@ def enrich_order_with_signed_links(order_obj, client_ip, db=None):
         host_base = request.host_url.rstrip("/")
         v_token = order_obj.token or ""
         try:
-            signed_module = generate_signed_url("module", uid_val, client_ip)
-            signed_config = generate_signed_url("config", uid_val, client_ip)
+            signed_module = generate_signed_url("module", uid_val, client_ip, order_id=order_obj.order_id)
+            signed_config = generate_signed_url("config", uid_val, client_ip, order_id=order_obj.order_id)
             if not v_token:
                 v_token = generate_hmac_video_token(order_obj.order_id)
             full_module_url = f"{host_base}{signed_module}"
@@ -909,8 +1092,8 @@ def enrich_order_with_signed_links(order_obj, client_ip, db=None):
             d["shadowrocket_install_url"] = f"shadowrocket://install?module={urllib.parse.quote(fallback_mod)}"
             d["shadowrocket_add_url"] = f"shadowrocket://add/module?url={urllib.parse.quote(fallback_mod)}"
 
-        d["dns_link"] = f"/download-config?u={clean_u}&order_id={order_obj.order_id}"
-        d["module_link"] = d.get("module_link") or f"/api/download/sgmodule?order_id={order_obj.order_id}&token={v_token}"
+        d["dns_link"] = f"/download-config?u={clean_u}&order_id={order_obj.order_id}&token={v_token}"
+        d["module_link"] = f"/api/download/sgmodule?order_id={order_obj.order_id}&token={v_token}"
         d["token"] = order_obj.token
         d["video_token"] = v_token
         d["video_guide_shadowrocket_url"] = f"/api/video/guide?type=shadowrocket&order_id={order_obj.order_id}&token={v_token}"
@@ -1054,18 +1237,24 @@ def check_order_status(order_id=None):
         ) and not order.partner_order_id and partner_status not in (
             "PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "GIFT_READY"
         ):
-            # Use a fresh, session-bound instance before handing its data to the partner submitter.
-            order = db.get(models.Order, oid)
-            if order:
-                order_data = order.to_dict()
-                try:
-                    from services.partners import autonhanh_process_order
-                    autonhanh_process_order(order_data)
-                except Exception as ex_auto:
-                    print(f"[check_order_status AutoNhanh warning] {ex_auto}")
+            # Atomic claim before handing off to partner submitter (prevents double-push)
+            if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
                 order = db.get(models.Order, oid)
-                if not order:
-                    return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+                if order:
+                    order_data = order.to_dict()
+                    try:
+                        from services.partners import autonhanh_process_order
+                        autonhanh_process_order(order_data)
+                    except Exception as ex_auto:
+                        print(f"[check_order_status AutoNhanh warning] {ex_auto}")
+                    db.expire_all()
+                    order = db.get(models.Order, oid)
+                    if not order:
+                        return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+                    if str(order.status or "").upper() == "DISPATCHING":
+                        order.status = "PAID"
+                        order.updated_at = now_gmt7()
+                        db.commit()
 
         client_order = enrich_order_with_signed_links(order, client_ip)
 
@@ -1097,12 +1286,11 @@ def check_order_status(order_id=None):
 
 def is_authorized_cron_request() -> bool:
     """
-    Chuẩn hóa xác thực Cron endpoint (/api/cron/expire-orders, /api/cron/daily-digest, /api/cron/daily-financial-digest):
+    Chuẩn hóa xác thực Cron endpoint (fail-closed):
     1. Chấp nhận nếu Admin đã đăng nhập hợp lệ.
-    2. Nếu biến môi trường CRON_SECRET (hoặc CRON_SECRET_KEY) có giá trị khác rỗng:
-       Chấp nhận Authorization: Bearer <CRON_SECRET>, header X-Cron-Secret hoặc query ?secret=/?key= (hmac.compare_digest).
-    3. Nếu CRON_SECRET chưa được cấu hình (rỗng) trên Vercel:
-       Chấp nhận request tự động từ Vercel Cron (User-Agent bắt đầu bằng 'vercel-cron/' hoặc header nội bộ Vercel).
+    2. Bắt buộc biến môi trường CRON_SECRET (hoặc CRON_SECRET_KEY) phải được cấu hình
+       và khớp qua Authorization: Bearer <secret>, X-Cron-Secret hoặc ?secret=/?key= (hmac.compare_digest).
+    3. KHÔNG chấp nhận User-Agent: vercel-cron/... hay x-vercel-cron giả mạo khi thiếu CRON_SECRET.
     """
     try:
         from routes.admin import is_admin_authenticated
@@ -1116,31 +1304,24 @@ def is_authorized_cron_request() -> bool:
         or os.environ.get("CRON_SECRET_KEY")
         or ""
     ).strip()
+    if not expected_secret:
+        return False
 
-    if expected_secret:
-        auth_header = str(request.headers.get("Authorization") or "").strip()
-        bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
-        provided_secret = str(
-            request.headers.get("X-Cron-Secret")
-            or bearer_secret
-            or request.args.get("secret")
-            or request.args.get("key")
-            or ""
-        ).strip()
-        if not provided_secret:
-            return False
-        return hmac.compare_digest(
-            provided_secret.encode("utf-8"),
-            expected_secret.encode("utf-8"),
-        )
-
-    ua = str(request.headers.get("User-Agent") or "").strip().lower()
-    if ua.startswith("vercel-cron/"):
-        return True
-    vercel_cron_hdr = str(request.headers.get("x-vercel-cron") or "").strip().lower()
-    if vercel_cron_hdr in ("1", "true", "yes"):
-        return True
-    return False
+    auth_header = str(request.headers.get("Authorization") or "").strip()
+    bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+    provided_secret = str(
+        request.headers.get("X-Cron-Secret")
+        or bearer_secret
+        or request.args.get("secret")
+        or request.args.get("key")
+        or ""
+    ).strip()
+    if not provided_secret:
+        return False
+    return hmac.compare_digest(
+        provided_secret.encode("utf-8"),
+        expected_secret.encode("utf-8"),
+    )
 
 
 @orders_bp.route("/api/cron/expire-orders", methods=["GET", "POST"])
@@ -1168,10 +1349,10 @@ def cron_expire_orders():
 @orders_bp.route("/api/order/lookup", methods=["GET", "POST"])
 def lookup_orders():
     if request.method == "POST":
-        data = request.get_json(silent=True) or {}
-        q = (data.get("query") or data.get("order_id") or data.get("order_code") or data.get("keyword") or data.get("q") or "").strip()
+        data = safe_json_dict(request)
+        q = safe_str(data.get("query") or data.get("order_id") or data.get("order_code") or data.get("keyword") or data.get("q"), max_len=256)
     else:
-        q = (request.args.get("query") or request.args.get("order_id") or request.args.get("order_code") or request.args.get("q") or "").strip()
+        q = safe_str(request.args.get("query") or request.args.get("order_id") or request.args.get("order_code") or request.args.get("q"), max_len=256)
 
     if not q:
         return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập Mã đơn hàng, UID, mã mời, link hoặc Số Zalo để tra cứu."}), 400
@@ -1320,9 +1501,13 @@ def lookup_orders():
                             "voucher_remaining_after": v_rem,
                         }
                     elif cart_batch_row:
-                        matched_batch_payload = cart_batch_row.to_dict(for_client=True)
-                        matched_batch_payload["service_type"] = "cart"
-                        matched_batch_payload["package_name"] = f"Giỏ Hàng Gộp ({matched_batch_payload.get('item_count') or 0} món)"
+                        # Auto-clean orphaned CartBatch row that has 0 remaining child orders
+                        try:
+                            db.delete(cart_batch_row)
+                            db.commit()
+                        except Exception:
+                            db.rollback()
+                        matched_batch_payload = None
                 elif len(q) >= 3:
                     from sqlalchemy import or_
                     clean_u = clean_locket_username(q)
@@ -1498,20 +1683,49 @@ def sync_order_progress(order_id):
 
 @orders_bp.route("/api/order/review", methods=["POST"])
 def submit_review():
-    data = request.get_json(silent=True) or {}
-    order_id = str(data.get("order_id") or "").strip().upper()
-    try:
-        rating = int(data.get("rating") or 5)
-        rating = max(1, min(5, rating))
-    except (ValueError, TypeError):
-        rating = 5
-    comment = str(data.get("comment") or "").strip()[:500]
+    data = safe_json_dict(request)
+    order_id = safe_str(data.get("order_id"), max_len=64).upper()
+    if not order_id:
+        return jsonify({"success": False, "msg": "Thiếu mã đơn hàng."}), 400
+    ok_r, rating, r_err = parse_strict_int_bounded(
+        data.get("rating") if data.get("rating") is not None else 5,
+        min_v=1,
+        max_v=5,
+        label="Điểm đánh giá",
+    )
+    if not ok_r:
+        return jsonify({"success": False, "msg": r_err}), 400
+    comment = safe_str(data.get("comment"), max_len=500)
+    provided_token = safe_str(data.get("token") or data.get("order_token") or request.headers.get("X-Order-Token"), max_len=128)
+    provided_phone = normalize_phone_vn(safe_str(data.get("zalo") or data.get("phone"), max_len=32))
 
     db = models.SessionLocal()
     try:
         order = db.query(models.Order).filter_by(order_id=order_id).first()
         if not order:
             return jsonify({"success": False, "msg": "Không tìm thấy đơn hàng."}), 404
+
+        if str(order.status or "").upper() not in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
+            return jsonify({"success": False, "msg": "Chỉ đơn hàng đã thanh toán mới có thể gửi đánh giá."}), 400
+
+        is_admin = False
+        try:
+            from routes.admin import is_admin_authenticated
+            is_admin = bool(is_admin_authenticated())
+        except Exception:
+            is_admin = False
+
+        if not is_admin:
+            order_tok = str(order.token or "").strip()
+            order_phone = normalize_phone_vn(order.zalo or "")
+            tok_ok = bool(order_tok and provided_token and hmac.compare_digest(provided_token, order_tok))
+            phone_ok = bool(order_phone and provided_phone and provided_phone == order_phone)
+            if not (tok_ok or phone_ok):
+                return jsonify({"success": False, "msg": "Cần xác thực chủ đơn hàng (token đơn hoặc SĐT Zalo đã đặt) để gửi đánh giá."}), 403
+
+        existing_rev = db.query(models.Review).filter_by(order_id=order_id).first()
+        if existing_rev is not None:
+            return jsonify({"success": False, "msg": "Đơn hàng này đã được đánh giá trước đó."}), 409
 
         order.rating = rating
         order.review_comment = comment
@@ -1533,30 +1747,76 @@ def submit_review():
 # ========================================================
 # HMAC SIGNED DOWNLOAD ROUTES & PROTECTED MODULE/DNS
 # ========================================================
+def _authorize_locket_vip_download(db, oid: str = "", token: str = "", gift_token: str = "", expires: str = "", uid: str = ""):
+    """Strict DB + token/HMAC paywall check for all Locket VIP assets."""
+    try:
+        from routes.admin import is_admin_authenticated
+        if is_admin_authenticated():
+            if oid:
+                order = db.query(models.Order).filter_by(order_id=oid).first()
+                if order and is_locket_vip_order(order, db):
+                    return True, order
+            return True, None
+    except Exception:
+        pass
+
+    if gift_token:
+        gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
+        if gift and str(gift.claim_status or "").upper() == "CLAIMED":
+            order = db.query(models.Order).filter_by(order_id=gift.order_code).first() if gift.order_code else None
+            if models.is_claimed_locket_vip_gift(gift, order):
+                return True, order
+        return False, None
+
+    if oid and token:
+        order = db.query(models.Order).filter_by(order_id=oid).first()
+        if not order or not is_locket_vip_order(order, db):
+            return False, None
+        if verify_hmac_video_token(order.order_id, token, order.token):
+            return True, order
+        if expires:
+            client_ip = get_client_ip()
+            uid_candidates = [uid, order.uid, order.username, order.order_id]
+            for cand in uid_candidates:
+                if cand:
+                    ok_h, _ = verify_hmac_download_token(cand, expires, client_ip, token, order_id=order.order_id)
+                    if ok_h:
+                        return True, order
+        return False, None
+
+    if token and not oid:
+        order = db.query(models.Order).filter_by(token=token).first()
+        if order and is_locket_vip_order(order, db):
+            return True, order
+
+    return False, None
+
+
 @orders_bp.route("/api/download/module")
 def download_hmac_signed_module():
     """
-    Route Backend tải Module Shadowrocket với chữ ký HMAC:
-    ?token=...&expires=...&uid=...
-    Kiểm tra IP, thời hạn 10 phút và tối đa 3 lần tải.
+    Route Backend tải Module Shadowrocket với chữ ký HMAC ràng buộc order_id:
+    ?token=...&expires=...&uid=...&order_id=...
+    Kiểm tra IP, thời hạn 10 phút, trạng thái thanh toán DB và tối đa 3 lần tải.
     """
-    token = request.args.get("token") or ""
-    expires = request.args.get("expires") or ""
-    uid = request.args.get("uid") or ""
+    token = safe_str(request.args.get("token"), max_len=256)
+    expires = safe_str(request.args.get("expires"), max_len=64)
+    uid = safe_str(request.args.get("uid"), max_len=128)
+    oid_param = safe_str(request.args.get("order_id"), max_len=64).upper()
     client_ip = get_client_ip()
 
-    is_valid, reason = verify_hmac_download_token(uid, expires, client_ip, token)
+    if not oid_param:
+        return jsonify({"success": False, "msg": "Từ chối truy cập: Thiếu mã đơn hàng hợp lệ."}), 403
+
+    is_valid, reason = verify_hmac_download_token(uid, expires, client_ip, token, order_id=oid_param)
     if not is_valid:
         return jsonify({"success": False, "msg": f"Từ chối truy cập: {reason}"}), 403
 
-    # Check download count limit (max 3 times within 10 minutes) & Locket VIP order check
-    oid_param = (request.args.get("order_id") or "").strip().upper()
     db = models.SessionLocal()
     try:
-        if oid_param:
-            order_chk = db.query(models.Order).filter_by(order_id=oid_param).first()
-            if not order_chk or not is_locket_vip_order(order_chk, db):
-                return jsonify({"success": False, "msg": "Truy cập bị từ chối. Chỉ đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới được tải."}), 403
+        order_chk = db.query(models.Order).filter_by(order_id=oid_param).first()
+        if not order_chk or not is_locket_vip_order(order_chk, db):
+            return jsonify({"success": False, "msg": "Truy cập bị từ chối. Chỉ đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới được tải."}), 403
         cutoff = now_gmt7() - timedelta(minutes=10)
         dl_count = db.query(models.ActivationLog).filter(
             models.ActivationLog.uid == str(uid).strip(),
@@ -1572,53 +1832,49 @@ def download_hmac_signed_module():
     finally:
         db.close()
 
-    # Log download action
     models.log_activation(
         uid=uid,
         action_type="download_module",
         ip_address=client_ip,
         user_agent=request.user_agent.string,
+        order_id=oid_param,
         extra_info=f"Download attempt #{dl_count + 1}"
     )
 
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    static_module = os.path.join(base_dir, "static", "dth.sgmodule")
-    root_module = os.path.join(base_dir, "dth.sgmodule")
-    target_file = static_module if os.path.exists(static_module) else root_module
-
-    if os.path.exists(target_file):
+    target_file = _resolve_private_vip_file("dth.sgmodule")
+    if target_file:
         response = make_response(send_file(target_file, mimetype="text/plain", as_attachment=False))
         response.headers["Content-Disposition"] = 'inline; filename="dth.sgmodule"'
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return response
 
-    return "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule", 200, {"Content-Type": "text/plain"}
+    return jsonify({"success": False, "msg": "Không tìm thấy tệp cấu hình Module VIP."}), 404
 
 
 @orders_bp.route("/api/download/config")
 def download_hmac_signed_config():
     """
-    Route Backend tải DNS Config .mobileconfig với chữ ký HMAC:
-    ?token=...&expires=...&uid=...
-    Kiểm tra IP, thời hạn 10 phút và tối đa 3 lần tải.
+    Route Backend tải DNS Config .mobileconfig với chữ ký HMAC ràng buộc order_id:
+    ?token=...&expires=...&uid=...&order_id=...
     """
-    token = request.args.get("token") or ""
-    expires = request.args.get("expires") or ""
-    uid = request.args.get("uid") or ""
+    token = safe_str(request.args.get("token"), max_len=256)
+    expires = safe_str(request.args.get("expires"), max_len=64)
+    uid = safe_str(request.args.get("uid"), max_len=128)
+    oid_param = safe_str(request.args.get("order_id"), max_len=64).upper()
     client_ip = get_client_ip()
 
-    is_valid, reason = verify_hmac_download_token(uid, expires, client_ip, token)
+    if not oid_param:
+        return jsonify({"success": False, "msg": "Từ chối truy cập: Thiếu mã đơn hàng hợp lệ."}), 403
+
+    is_valid, reason = verify_hmac_download_token(uid, expires, client_ip, token, order_id=oid_param)
     if not is_valid:
         return jsonify({"success": False, "msg": f"Từ chối truy cập: {reason}"}), 403
 
-    # Check download count limit (max 3 times within 10 minutes) & Locket VIP order check
-    oid_param = (request.args.get("order_id") or "").strip().upper()
     db = models.SessionLocal()
     try:
-        if oid_param:
-            order_chk = db.query(models.Order).filter_by(order_id=oid_param).first()
-            if not order_chk or not is_locket_vip_order(order_chk, db):
-                return jsonify({"success": False, "msg": "Truy cập bị từ chối. Chỉ đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới được tải."}), 403
+        order_chk = db.query(models.Order).filter_by(order_id=oid_param).first()
+        if not order_chk or not is_locket_vip_order(order_chk, db):
+            return jsonify({"success": False, "msg": "Truy cập bị từ chối. Chỉ đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới được tải."}), 403
         cutoff = now_gmt7() - timedelta(minutes=10)
         dl_count = db.query(models.ActivationLog).filter(
             models.ActivationLog.uid == str(uid).strip(),
@@ -1634,32 +1890,22 @@ def download_hmac_signed_config():
     finally:
         db.close()
 
-    # Log download action
     models.log_activation(
         uid=uid,
         action_type="download_config",
         ip_address=client_ip,
         user_agent=request.user_agent.string,
+        order_id=oid_param,
         extra_info=f"Download attempt #{dl_count + 1}"
     )
 
     clean_u = clean_locket_username(uid) or "VIP"
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    template_path = os.path.join(base_dir, "LocketGold_DNS.mobileconfig")
-    if not os.path.exists(template_path):
-        template_path = os.path.join(base_dir, "static", "LocketGold_DNS.mobileconfig")
+    template_path = _resolve_private_vip_file("LocketGold_DNS.mobileconfig") or _resolve_private_vip_file("locket.mobileconfig")
+    if not template_path:
+        return jsonify({"success": False, "msg": "Không tìm thấy tệp cấu hình DNS VIP."}), 404
 
-    content = ""
-    if os.path.exists(template_path):
-        with open(template_path, "r", encoding="utf-8") as f:
-            content = f.read()
-    elif os.environ.get("VERCEL") == "1":
-        resp_red = redirect("/static/LocketGold_DNS.mobileconfig", code=302)
-        resp_red.headers["Cache-Control"] = "private, no-store"
-        return resp_red
-    else:
-        content = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict></dict></plist>"
-
+    with open(template_path, "r", encoding="utf-8") as f:
+        content = f.read()
     content = content.replace("USER_PLACEHOLDER", clean_u)
 
     filename = f"LocketGold_{clean_u}.mobileconfig"
@@ -1670,39 +1916,30 @@ def download_hmac_signed_config():
     return response
 
 
-# Backward-compatible routes
+# Protected VIP routes (strict HMAC / order token / claimed gift_token required)
 @orders_bp.route("/api/download/sgmodule")
 def download_vip_sgmodule():
-    oid = (request.args.get("order_id") or "").strip().upper()
-    token = (request.args.get("token") or "").strip()
-    gift_token = (request.args.get("gift_token") or "").strip()
+    oid = safe_str(request.args.get("order_id"), max_len=64).upper()
+    token = safe_str(request.args.get("token"), max_len=256)
+    gift_token = safe_str(request.args.get("gift_token"), max_len=128)
+    expires = safe_str(request.args.get("expires"), max_len=64)
+    uid = safe_str(request.args.get("uid"), max_len=128)
 
     db = models.SessionLocal()
     try:
-        order = None
-        authorized = False
-        if oid:
-            order = db.query(models.Order).filter_by(order_id=oid).first()
-            authorized = bool(order and is_locket_vip_order(order, db))
-        elif token:
-            order = db.query(models.Order).filter_by(token=token).first()
-            authorized = bool(order and is_locket_vip_order(order, db))
-        elif gift_token:
-            gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
-            if gift and str(gift.claim_status or "").upper() == "CLAIMED":
-                order = db.query(models.Order).filter_by(order_id=gift.order_code).first() if gift.order_code else None
-                authorized = models.is_claimed_locket_vip_gift(gift, order)
-
+        authorized, _order = _authorize_locket_vip_download(
+            db, oid=oid, token=token, gift_token=gift_token, expires=expires, uid=uid
+        )
         if not authorized:
-            return jsonify({"success": False, "msg": "Truy cập bị từ chối. Module VIP chỉ dành cho đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán!"}), 403
+            return jsonify({"success": False, "msg": "Truy cập bị từ chối. Module VIP chỉ dành cho đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán và có token hợp lệ!"}), 403
 
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        static_module = os.path.join(base_dir, "static", "dth.sgmodule")
-        if os.path.exists(static_module):
-            return send_file(static_module, mimetype="text/plain", as_attachment=False)
-        if os.environ.get("VERCEL") == "1":
-            return redirect("/static/dth.sgmodule", code=302)
-        return "https://raw.githubusercontent.com/dth20006/shadow/main/dth.sgmodule", 200, {"Content-Type": "text/plain"}
+        private_module = _resolve_private_vip_file("dth.sgmodule")
+        if private_module:
+            resp = make_response(send_file(private_module, mimetype="text/plain", as_attachment=False))
+            resp.headers["Content-Disposition"] = 'inline; filename="dth.sgmodule"'
+            resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            return resp
+        return jsonify({"success": False, "msg": "Không tìm thấy tệp Module VIP."}), 404
     finally:
         db.close()
 
@@ -1715,13 +1952,12 @@ def stream_vip_guide_video():
     """
     Endpoint phát video hướng dẫn có bảo vệ chỉ dành cho khách đã thanh toán:
     /api/video/guide?type=shadowrocket|module&order_id=...&token=...
-    Chỉ trả về video nếu order_id có trạng thái PAID / COMPLETED và token HMAC hợp lệ.
-    Nếu chưa mua / sai token: Trả về lỗi 403 Forbidden {"error": "Chỉ khách hàng đã thanh toán thành công mới có quyền xem video này!"}.
+    Phát trực tiếp từ private_assets/vip/videos/ sau khi kiểm tra DB + HMAC (KHÔNG redirect ra public CDN).
     """
-    video_type = (request.args.get("type") or "").strip().lower()
-    order_id = (request.args.get("order_id") or request.args.get("orderId") or "").strip().upper()
-    token = (request.args.get("token") or "").strip()
-    gift_token = (request.args.get("gift_token") or "").strip()
+    video_type = safe_str(request.args.get("type"), max_len=32).lower()
+    order_id = safe_str(request.args.get("order_id") or request.args.get("orderId"), max_len=64).upper()
+    token = safe_str(request.args.get("token"), max_len=256)
+    gift_token = safe_str(request.args.get("gift_token"), max_len=128)
 
     if not gift_token and (not order_id or not token):
         return jsonify({"error": "Chỉ khách hàng đã thanh toán thành công mới có quyền xem video này!"}), 403
@@ -1743,10 +1979,12 @@ def stream_vip_guide_video():
                 return jsonify({"error": "Chỉ khách hàng mua gói Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán mới có quyền xem video này!"}), 403
 
             if not verify_hmac_video_token(order.order_id, token, order.token):
-                expires = request.args.get("expires")
+                expires = safe_str(request.args.get("expires"), max_len=64)
                 valid_fallback = False
                 if expires:
-                    valid_fallback, _ = verify_hmac_download_token(order.order_id, expires, get_client_ip(), token)
+                    valid_fallback, _ = verify_hmac_download_token(
+                        order.order_id, expires, get_client_ip(), token, order_id=order.order_id
+                    )
                 if not valid_fallback:
                     return jsonify({"error": "Chỉ khách hàng đã thanh toán thành công mới có quyền xem video này!"}), 403
 
@@ -1757,24 +1995,13 @@ def stream_vip_guide_video():
         else:
             return jsonify({"error": "Loại video không hợp lệ (shadowrocket hoặc module)."}), 400
 
-        cdn_video_url = f"/static/videos/{target_filename}"
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        video_path = os.path.join(base_dir, "static", "videos", target_filename)
-
-        # On Vercel Serverless (static/** & **/*.mp4 excluded from Python Function bundle),
-        # redirect authorized VIP customers directly to Edge CDN (0ms Python streaming CPU).
-        if os.environ.get("VERCEL") == "1" or not os.path.exists(video_path):
-            alt_path = os.path.join(base_dir, "static", target_filename)
-            if os.environ.get("VERCEL") != "1" and os.path.exists(alt_path):
-                video_path = alt_path
-            else:
-                resp = redirect(cdn_video_url, code=302)
-                resp.headers["Cache-Control"] = "private, max-age=3600"
-                return resp
+        video_path = _resolve_private_vip_file("videos", target_filename)
+        if not video_path:
+            return jsonify({"error": "Video hướng dẫn hiện không khả dụng."}), 404
 
         resp = make_response(send_file(video_path, mimetype="video/mp4", conditional=True, as_attachment=False))
         resp.headers["Accept-Ranges"] = "bytes"
-        resp.headers["Cache-Control"] = "private, max-age=3600"
+        resp.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate, max-age=0"
         return resp
     finally:
         db.close()
@@ -1783,56 +2010,31 @@ def stream_vip_guide_video():
 
 @orders_bp.route("/download-config")
 def download_dns_config():
-    user = (request.args.get("u") or request.args.get("user") or "").strip()
-    oid = (request.args.get("order_id") or "").strip().upper()
-    gift_token = (request.args.get("gift_token") or "").strip()
+    user = safe_str(request.args.get("u") or request.args.get("user"), max_len=128)
+    oid = safe_str(request.args.get("order_id"), max_len=64).upper()
+    token = safe_str(request.args.get("token"), max_len=256)
+    gift_token = safe_str(request.args.get("gift_token"), max_len=128)
+    expires = safe_str(request.args.get("expires"), max_len=64)
     clean_u = clean_locket_username(user) or "VIP"
 
     db = models.SessionLocal()
     try:
-        authorized = False
-        if oid:
-            order = db.query(models.Order).filter_by(order_id=oid).first()
-            authorized = bool(order and is_locket_vip_order(order, db))
-        elif gift_token:
-            gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
-            if gift and str(gift.claim_status or "").upper() == "CLAIMED":
-                order = db.query(models.Order).filter_by(order_id=gift.order_code).first() if gift.order_code else None
-                authorized = models.is_claimed_locket_vip_gift(gift, order)
-        elif user:
-            from sqlalchemy import or_
-            candidates = db.query(models.Order).filter(
-                models.Order.service_type == "locket",
-                or_(
-                    models.Order.username.ilike(clean_u),
-                    models.Order.username.ilike(f"@{clean_u}"),
-                    models.Order.uid == clean_u,
-                )
-            ).all()
-            authorized = any(is_locket_vip_order(c, db) for c in candidates)
+        authorized, _order = _authorize_locket_vip_download(
+            db, oid=oid, token=token, gift_token=gift_token, expires=expires, uid=clean_u
+        )
         if not authorized:
-            return jsonify({"success": False, "msg": "Truy cập bị từ chối. File DNS chỉ dành cho đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán!"}), 403
+            return jsonify({"success": False, "msg": "Truy cập bị từ chối. File DNS chỉ dành cho đơn Locket Gold (Giữ Gold Vĩnh Viễn) đã thanh toán và có token hợp lệ!"}), 403
     finally:
         db.close()
 
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    template_path = os.path.join(base_dir, "LocketGold_DNS.mobileconfig")
-    if not os.path.exists(template_path):
-        template_path = os.path.join(base_dir, "static", "LocketGold_DNS.mobileconfig")
-    
-    content = ""
-    if os.path.exists(template_path):
-        with open(template_path, "r", encoding="utf-8") as f:
-            content = f.read()
-    elif os.environ.get("VERCEL") == "1":
-        resp_red = redirect("/static/LocketGold_DNS.mobileconfig", code=302)
-        resp_red.headers["Cache-Control"] = "private, no-store"
-        return resp_red
-    else:
-        content = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict></dict></plist>"
+    template_path = _resolve_private_vip_file("LocketGold_DNS.mobileconfig") or _resolve_private_vip_file("locket.mobileconfig")
+    if not template_path:
+        return jsonify({"success": False, "msg": "Không tìm thấy tệp cấu hình DNS VIP."}), 404
 
+    with open(template_path, "r", encoding="utf-8") as f:
+        content = f.read()
     content = content.replace("USER_PLACEHOLDER", clean_u)
-    
+
     filename = f"LocketGold_{clean_u}.mobileconfig"
     response = make_response(content)
     response.headers["Content-Type"] = "application/x-apple-aspen-config; charset=utf-8"
@@ -1848,12 +2050,12 @@ def download_dns_config():
 def smm_extract_id():
     """Tự động chuyển đổi Link Facebook/TikTok sang UID/Object ID."""
     if request.method == "POST":
-        data = request.get_json(silent=True) or {}
-        raw_url = (data.get("url") or data.get("link") or "").strip()
-        platform = data.get("platform")
+        data = safe_json_dict(request)
+        raw_url = safe_str(data.get("url") or data.get("link"), max_len=500)
+        platform = safe_str(data.get("platform"), max_len=64) or None
     else:
-        raw_url = (request.args.get("url") or request.args.get("link") or "").strip()
-        platform = request.args.get("platform")
+        raw_url = safe_str(request.args.get("url") or request.args.get("link"), max_len=500)
+        platform = safe_str(request.args.get("platform"), max_len=64) or None
 
     if not raw_url:
         return jsonify({"success": False, "msg": "Vui lòng cung cấp link cần bóc tách."}), 400
@@ -1872,9 +2074,9 @@ def smm_extract_id():
 def smm_check_public():
     """
     Public Checker: Kiểm tra nhanh trạng thái link/profile công khai hay riêng tư (Private).
+    Bảo vệ SSRF: chặn hoàn toàn IP nội bộ/loopback/link-local/metadata trước khi gọi mạng và trên từng hop redirect.
     """
-    url = (request.args.get("url") or request.args.get("link") or "").strip()
-    stype = (request.args.get("type") or "").strip().lower()
+    url = safe_str(request.args.get("url") or request.args.get("link"), max_len=1000)
 
     if not url:
         return jsonify({"success": False, "msg": "Thiếu URL kiểm tra."}), 400
@@ -1887,12 +2089,39 @@ def smm_check_public():
             "msg": "Định dạng ID/Username hợp lệ."
         })
 
+    ok_url, url_err = is_safe_public_http_url(url)
+    if not ok_url:
+        return jsonify({
+            "success": False,
+            "is_public": False,
+            "msg": f"URL không được phép kiểm tra: {url_err}"
+        }), 400
+
     try:
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
         }
-        resp = requests.head(url, headers=headers, timeout=3.5, allow_redirects=True)
-        if resp.status_code in (404, 410):
+        cur_url = url
+        resp = None
+        for _hop in range(4):
+            resp = requests.head(cur_url, headers=headers, timeout=3.5, allow_redirects=False)
+            if resp.status_code in (301, 302, 303, 307, 308):
+                loc = (resp.headers.get("Location") or "").strip()
+                if not loc:
+                    break
+                next_url = urllib.parse.urljoin(cur_url, loc)
+                ok_next, next_err = is_safe_public_http_url(next_url)
+                if not ok_next:
+                    return jsonify({
+                        "success": False,
+                        "is_public": False,
+                        "msg": f"URL chuyển hướng không hợp lệ: {next_err}"
+                    }), 400
+                cur_url = next_url
+                continue
+            break
+
+        if resp is not None and resp.status_code in (404, 410):
             return jsonify({
                 "success": True,
                 "is_public": False,
@@ -1900,7 +2129,7 @@ def smm_check_public():
                 "msg": "Link không tồn tại hoặc đã bị gỡ bỏ (Lỗi 404/410)!"
             })
 
-        final_url = str(resp.url).lower()
+        final_url = str(cur_url or "").lower()
         if "facebook.com" in final_url or "fb.com" in final_url:
             if "login.php" in final_url or "checkpoint" in final_url:
                 return jsonify({
@@ -1914,7 +2143,7 @@ def smm_check_public():
             "is_public": True,
             "msg": "Link công khai hợp lệ."
         })
-    except Exception as e:
+    except Exception:
         # Permissive fallback so legitimate orders aren't hard blocked on network hiccups
         return jsonify({
             "success": True,
@@ -1930,14 +2159,21 @@ def smm_generate_comments():
     Hỗ trợ topic và tone đa dạng.
     """
     if request.method == "POST":
-        data = request.get_json(silent=True) or {}
-        topic = str(data.get("topic") or "ban_hang").strip().lower()
-        tone = str(data.get("tone") or "tu_nhien").strip().lower()
-        count = int(data.get("count") or 15)
+        data = safe_json_dict(request)
+        topic = safe_str(data.get("topic") or "ban_hang", max_len=64).lower() or "ban_hang"
+        tone = safe_str(data.get("tone") or "tu_nhien", max_len=64).lower() or "tu_nhien"
+        raw_count = data.get("count")
     else:
-        topic = str(request.args.get("topic") or "ban_hang").strip().lower()
-        tone = str(request.args.get("tone") or "tu_nhien").strip().lower()
-        count = int(request.args.get("count") or 15)
+        topic = safe_str(request.args.get("topic") or "ban_hang", max_len=64).lower() or "ban_hang"
+        tone = safe_str(request.args.get("tone") or "tu_nhien", max_len=64).lower() or "tu_nhien"
+        raw_count = request.args.get("count")
+
+    if raw_count is None or raw_count == "":
+        count = 15
+    else:
+        ok_c, count, c_err = parse_strict_int_bounded(raw_count, min_v=1, max_v=100, label="Số lượng bình luận")
+        if not ok_c:
+            return jsonify({"success": False, "msg": c_err}), 400
 
     count = max(10, min(30, count))
 
@@ -2155,19 +2391,24 @@ def check_vip_tier():
 @orders_bp.route("/api/voucher/validate", methods=["POST"])
 def check_public_voucher():
     """Kiểm tra mã voucher hoàn tiền cho khách trước khi thanh toán."""
-    data = request.get_json(silent=True) or {}
-    code = str(data.get("code") or data.get("voucher_code") or "").strip().upper()
-    try:
-        amount = max(0, int(data.get("amount") or 0))
-    except (TypeError, ValueError):
+    data = safe_json_dict(request)
+    code = safe_str(data.get("code") or data.get("voucher_code"), max_len=64).upper()
+    raw_amt = data.get("amount")
+    if raw_amt is None or raw_amt == "":
         amount = 0
+    else:
+        ok_amt, amount, amt_err = parse_strict_int_bounded(
+            raw_amt, min_v=0, max_v=500_000_000, label="Số tiền đơn hàng", allow_formatted=True
+        )
+        if not ok_amt:
+            return jsonify({"ok": False, "success": False, "msg": amt_err, "error": amt_err}), 400
     candidates = [
-        data.get("zalo"),
-        data.get("phone"),
-        data.get("uid"),
-        data.get("username"),
-        data.get("target"),
-        data.get("link"),
+        safe_str(data.get("zalo"), max_len=64),
+        safe_str(data.get("phone"), max_len=64),
+        safe_str(data.get("uid"), max_len=128),
+        safe_str(data.get("username"), max_len=128),
+        safe_str(data.get("target"), max_len=256),
+        safe_str(data.get("link"), max_len=500),
     ]
     res = models.validate_refund_voucher(None, code=code, order_amount=amount, candidates=candidates)
     if not res.get("ok"):
@@ -2212,10 +2453,10 @@ def tiktok_download_tool():
     Tải video TikTok không logo và nhạc nền MP3 chất lượng cao.
     """
     if request.method == "POST":
-        data = request.get_json(silent=True) or {}
-        raw_url = (data.get("url") or "").strip()
+        data = safe_json_dict(request)
+        raw_url = safe_str(data.get("url"), max_len=500)
     else:
-        raw_url = (request.args.get("url") or "").strip()
+        raw_url = safe_str(request.args.get("url"), max_len=500)
 
     if not raw_url:
         return jsonify({"success": False, "msg": "Vui lòng nhập link video TikTok."}), 400
@@ -2225,7 +2466,7 @@ def tiktok_download_tool():
         resp = requests.get(api_url, timeout=7)
         res_json = resp.json() if resp.status_code == 200 else {}
 
-        if res_json.get("code") == 0 and "data" in res_json:
+        if isinstance(res_json, dict) and res_json.get("code") == 0 and isinstance(res_json.get("data"), dict):
             v_data = res_json["data"]
             return jsonify({
                 "success": True,
@@ -2234,12 +2475,13 @@ def tiktok_download_tool():
                 "wm_video_url": v_data.get("wmplay"),
                 "music_url": v_data.get("music"),
                 "cover": v_data.get("cover"),
-                "author": v_data.get("author", {}).get("unique_id", "TikToker")
+                "author": (v_data.get("author") or {}).get("unique_id", "TikToker")
             })
         else:
             return jsonify({"success": False, "msg": "Không thể tải video từ link này. Hãy kiểm tra lại link!"}), 400
-    except Exception as e:
-        return jsonify({"success": False, "msg": f"Lỗi kết nối máy chủ TikTok: {str(e)}"}), 500
+    except Exception as exc:
+        current_app.logger.warning("tiktok_download_tool upstream error: %s", exc)
+        return jsonify({"success": False, "msg": "Không thể kết nối máy chủ tải video lúc này. Vui lòng thử lại sau!"}), 502
 
 
 # ========================================================
@@ -2400,8 +2642,8 @@ def public_track_order(order_id=None):
             "status": order.status,
             "partner_status": order.partner_status,
             "uid": (order.uid or order.code) if order.service_type == "hotlike" else None,
-            "created_at": order.created_at.strftime("%d/%m/%Y %H:%M") if order.created_at else "Vừa xong",
-            "completed_at": order.completed_at.strftime("%d/%m/%Y %H:%M") if order.completed_at else None,
+            "created_at": format_datetime_vn(order.created_at, "%d/%m/%Y %H:%M") or "Vừa xong",
+            "completed_at": format_datetime_vn(order.completed_at, "%d/%m/%Y %H:%M") if order.completed_at else None,
             "quantity": order.quantity,
             "delivered": order.delivered,
             "remains": order.remains,
@@ -2423,16 +2665,23 @@ def public_track_order(order_id=None):
 
 @orders_bp.route("/api/locket/check", methods=["GET", "POST"])
 def check_locket_status():
-    from app import check_locket_existing_with_phone
+    from app import check_locket_existing_with_phone, _check_locket_oracle_rate_limit
     if request.method == "POST":
-        data = request.get_json(silent=True) or {}
-        val = (data.get("username") or data.get("link") or "").strip()
-        uid = (data.get("uid") or "").strip()
-        phone = (data.get("phone") or data.get("zalo") or "").strip()
+        data = safe_json_dict(request)
+        val = safe_str(data.get("username") or data.get("link"), max_len=128)
+        uid = safe_str(data.get("uid"), max_len=128)
+        phone = safe_str(data.get("phone") or data.get("zalo"), max_len=32)
     else:
-        val = (request.args.get("username") or request.args.get("link") or request.args.get("q") or "").strip()
-        uid = (request.args.get("uid") or "").strip()
-        phone = (request.args.get("phone") or request.args.get("zalo") or "").strip()
+        val = safe_str(request.args.get("username") or request.args.get("link") or request.args.get("q"), max_len=128)
+        uid = safe_str(request.args.get("uid"), max_len=128)
+        phone = safe_str(request.args.get("phone") or request.args.get("zalo"), max_len=32)
+
+    if not _check_locket_oracle_rate_limit(get_client_ip(), has_phone=bool(phone)):
+        return jsonify({
+            "success": False,
+            "ok": False,
+            "msg": "Bạn kiểm tra quá nhiều lần. Vui lòng thử lại sau ít phút.",
+        }), 429
 
     username = clean_locket_username(val)
     exists, verified, matched_oid = check_locket_existing_with_phone(username, uid, phone)
@@ -2477,10 +2726,10 @@ def check_locket_status():
 def verify_existing_locket_order():
     from app import check_locket_existing_with_phone
 
-    data = request.get_json(silent=True) or {}
-    val = (data.get("username") or data.get("link") or "").strip()
-    uid = (data.get("uid") or "").strip()
-    phone = (data.get("phone") or data.get("zalo") or "").strip()
+    data = safe_json_dict(request)
+    val = safe_str(data.get("username") or data.get("link"), max_len=128)
+    uid = safe_str(data.get("uid"), max_len=128)
+    phone = safe_str(data.get("phone") or data.get("zalo"), max_len=32)
 
     clean_u = clean_locket_username(val).lower()
     if not clean_u and not uid:
@@ -2558,19 +2807,33 @@ def verify_existing_locket_order():
 # ========================================================
 # 1. BATCH CART CHECKOUT & STATUS (/api/cart/*)
 # ========================================================
-def _parse_cart_int(raw_val, default=0) -> int:
-    """Safely parse integer quantity from numbers or formatted strings (e.g. '2.000', '2,000')."""
-    if isinstance(raw_val, bool) or raw_val is None:
+def _parse_cart_int(raw_val, default=0, max_v=10_000_000) -> int:
+    """Safely parse finite bounded integer quantity from numbers or formatted strings (e.g. '2.000', '2,000')."""
+    if isinstance(raw_val, bool):
+        raise ValueError("Số lượng không hợp lệ.")
+    if raw_val is None or raw_val == "":
         return int(default)
     if isinstance(raw_val, (int, float)):
-        return int(raw_val)
-    s = str(raw_val).strip()
-    if not s:
-        return int(default)
-    cleaned = re.sub(r"[^\d\-]", "", s)
-    if not cleaned or cleaned == "-":
-        raise ValueError("not int")
-    return int(cleaned)
+        if isinstance(raw_val, float) and (not math.isfinite(raw_val) or not raw_val.is_integer()):
+            raise ValueError("Số lượng không hợp lệ.")
+        val = int(raw_val)
+    elif isinstance(raw_val, str):
+        s = raw_val.strip()
+        if not s:
+            return int(default)
+        if re.search(r"(?i)inf|nan|e[+-]?\d", s):
+            raise ValueError("Số lượng không hợp lệ.")
+        cleaned = re.sub(r"[.,_\s]", "", s)
+        if not re.fullmatch(r"-?\d+", cleaned):
+            raise ValueError("Số lượng không hợp lệ.")
+        if len(cleaned.lstrip("-")) > 12:
+            raise ValueError("Số lượng vượt quá giới hạn cho phép.")
+        val = int(cleaned)
+    else:
+        raise ValueError("Số lượng không hợp lệ.")
+    if val < 0 or val > max_v:
+        raise ValueError(f"Số lượng phải nằm trong khoảng 0..{max_v:,}.")
+    return val
 
 
 def _load_live_checkout_config() -> dict:
@@ -2674,6 +2937,9 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
     if stype == "chungsuc":
         if se_flags.get("chungsuc", True) is False:
             raise ValueError("Dịch vụ Chung Sức Liên Quân hiện đang tạm ngưng nhận đơn.")
+        cs_active, cs_maint_msg = check_service_active("chungsuc")
+        if not cs_active:
+            raise ValueError(cs_maint_msg or "Dịch vụ Chung Sức đang tạm bảo trì.")
         package_id = str(item.get("package_id") or "full_3_ruong").strip()
         raw_code = str(item.get("code") or item.get("invite_code") or item.get("target") or "").strip()
         clean_code = extract_invite_code(raw_code)
@@ -2733,15 +2999,42 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
     if stype == "hotlike":
         if se_flags.get("hotlike", True) is False:
             raise ValueError("Dịch vụ Tăng Hot Liên Quân hiện đang tạm ngưng nhận đơn.")
-        service_key = str(
+        hl_active, hl_maint_msg = check_service_active("hotlike")
+        if not hl_active:
+            raise ValueError(hl_maint_msg or "Dịch vụ Tăng Hot Liên Quân đang tạm bảo trì.")
+        service_key = safe_str(
             item.get("service_key")
             or item.get("hotlike_type")
             or item.get("package_id")
             or item.get("package_type")
-            or "fire"
-        ).strip().lower()
+            or "fire",
+            max_len=32,
+        ).lower()
         if service_key not in ("fire", "moment"):
             service_key = "moment" if "moment" in service_key or "khoanh" in service_key else "fire"
+
+        try:
+            hl_mstate = models.get_hotlike_maintenance_state()
+            if isinstance(hl_mstate, dict) and (
+                hl_mstate.get(f"{service_key}_maintenance") is True
+                or (hl_mstate.get("is_maintenance") is True and f"{service_key}_maintenance" not in hl_mstate)
+            ):
+                raise ValueError("Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau.")
+        except ValueError:
+            raise
+        except Exception:
+            pass
+        try:
+            hl_up = get_autonanh_service_status("FOLLOWHOT", force_refresh=False)
+            if isinstance(hl_up, dict) and (
+                hl_up.get(f"{service_key}_maintenance") is True
+                or (hl_up.get("is_maintenance") is True and f"{service_key}_maintenance" not in hl_up)
+            ):
+                raise ValueError("Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau.")
+        except ValueError:
+            raise
+        except Exception:
+            pass
 
         hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
         default_hl = {}
@@ -2758,11 +3051,16 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             raise ValueError(f"Dịch vụ Tăng Hot ({service_key}) hiện đang tạm đóng.")
 
         is_gift = bool(item.get("is_gift"))
-        uid = "GIFT_PENDING" if is_gift else str(
-            item.get("uid") or item.get("target") or item.get("code") or item.get("username") or ""
-        ).strip()
-        if not uid or len(uid) < 4:
-            raise ValueError("Vui lòng nhập UID Liên Quân hợp lệ.")
+        raw_hl_uid = safe_str(
+            item.get("uid") or item.get("target") or item.get("code") or item.get("username"),
+            max_len=64,
+        )
+        if is_gift and not raw_hl_uid:
+            uid = "GIFT_PENDING"
+        else:
+            uid = re.sub(r"\s+", "", raw_hl_uid)
+            if not re.fullmatch(r"\d{5,25}", uid):
+                raise ValueError("UID Liên Quân phải gồm 5–25 chữ số.")
 
         try:
             quantity = _parse_cart_int(item.get("quantity"), 0)
@@ -2851,8 +3149,16 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
     if stype == "locket":
         if se_flags.get("locket", True) is False:
             raise ValueError("Dịch vụ Locket Gold hiện đang tạm ngưng nhận đơn.")
+        lk_active, lk_maint_msg = check_service_active("locket")
+        if not lk_active:
+            raise ValueError(lk_maint_msg or "Dịch vụ Locket Gold đang tạm bảo trì.")
         is_gift = bool(item.get("is_gift"))
-        val = str(item.get("username") or item.get("target_user") or item.get("target") or "").strip()
+        val = safe_str(item.get("username") or item.get("target_user") or item.get("target"), max_len=120)
+        lk_uid = safe_str(item.get("uid"), max_len=120)
+        if lk_uid and not is_gift:
+            lim_ok, lim_msg = models.check_uid_activation_limit(lk_uid)
+            if not lim_ok:
+                raise ValueError(lim_msg or "UID đã vượt quá giới hạn kích hoạt.")
         username = "GIFT_PENDING" if is_gift else clean_locket_username(val)
         if not username:
             raise ValueError("Vui lòng nhập Username Locket hợp lệ.")
@@ -2901,6 +3207,9 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
     if stype == "mxh":
         if se_flags.get("mxh", True) is False:
             raise ValueError("Dịch vụ Mạng Xã Hội hiện đang tạm ngưng nhận đơn.")
+        mxh_active, mxh_maint_msg = check_service_active("mxh")
+        if not mxh_active:
+            raise ValueError(mxh_maint_msg or "Dịch vụ Mạng Xã Hội đang tạm bảo trì.")
         is_gift = bool(item.get("is_gift"))
         service_id = item.get("service_id") or item.get("package_id")
         raw_link = "" if is_gift else str(item.get("link") or item.get("target") or "").strip()
@@ -2923,22 +3232,26 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         s_target = all_s.get(str(service_id))
         if not s_target:
             raise ValueError("Dịch vụ mạng xã hội không tồn tại.")
+        if s_target.get("active", True) is False or s_target.get("is_maintenance") is True:
+            raise ValueError("Gói dịch vụ MXH này hiện đang tạm bảo trì.")
 
         min_q = int(s_target.get("min") or s_target.get("min_qty") or 10)
         max_q = int(s_target.get("max") or s_target.get("max_qty") or 1000000)
         if quantity < min_q or (max_q >= min_q and quantity > max_q):
             raise ValueError(f"Số lượng MXH không hợp lệ (Tối thiểu: {min_q:,}, Tối đa: {max_q:,}).")
 
-        unit_p = float(s_target.get("price_per_unit") or s_target.get("unit_price") or 0)
-        if not unit_p and s_target.get("price"):
-            unit_p = float(s_target["price"]) / max(1, int(s_target.get("default_qty", 1000)))
-        if not unit_p and s_target.get("base_price"):
-            margin_pct = float(cfg.get("tangtim", {}).get("margin_percent", 50))
-            unit_p = round(float(s_target["base_price"]) * (1 + margin_pct / 100.0), 3)
-        elif not unit_p and s_target.get("rate"):
-            usd_rate = float(cfg.get("tangtim", {}).get("usd_rate", 25500))
-            margin_pct = float(cfg.get("tangtim", {}).get("margin_percent", 50))
-            unit_p = round(float(s_target["rate"]) * usd_rate / 1000.0 * (1 + margin_pct / 100.0), 3)
+        unit_p = safe_float(s_target.get("price_per_unit") or s_target.get("unit_price"), default=0.0, min_v=0.0, max_v=10_000_000.0)
+        if unit_p <= 0 and s_target.get("price"):
+            unit_p = safe_float(s_target.get("price"), default=0.0, min_v=0.0) / max(1, safe_int(s_target.get("default_qty"), default=1000, min_v=1))
+        if unit_p <= 0 and s_target.get("base_price"):
+            margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
+            unit_p = round(safe_float(s_target.get("base_price"), default=0.0, min_v=0.0) * (1 + margin_pct / 100.0), 3)
+        elif unit_p <= 0 and s_target.get("rate"):
+            usd_rate = safe_float(cfg.get("tangtim", {}).get("usd_rate", 25500), default=25500.0, min_v=1000.0)
+            margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
+            unit_p = round(safe_float(s_target.get("rate"), default=0.0, min_v=0.0) * usd_rate / 1000.0 * (1 + margin_pct / 100.0), 3)
+        if unit_p <= 0:
+            raise ValueError("Dịch vụ MXH này chưa được cấu hình đơn giá hợp lệ.")
 
         base_amount = max(1000, round_price_vnd(quantity * unit_p, 1000))
         amount = max(1000, round_price_vnd(base_amount - int(base_amount * vip_pct / 100), 1000)) if vip_pct > 0 else base_amount
@@ -2977,6 +3290,9 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
     # Premium
     if se_flags.get("premium", True) is False:
         raise ValueError("Chợ Dịch Vụ Premium hiện đang tạm đóng.")
+    pr_active, pr_maint_msg = check_service_active("premium")
+    if not pr_active:
+        raise ValueError(pr_maint_msg or "Chợ Dịch Vụ Premium đang tạm bảo trì.")
     platform = str(item.get("platform") or item.get("package_type") or "").strip().lower()
     pkg_id = str(item.get("package_id") or "").strip()
     target = str(item.get("target") or item.get("email") or item.get("account") or "").strip()
@@ -3144,10 +3460,10 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
     cfg = _load_live_checkout_config()
     se_flags = _get_resolved_services_enabled(cfg)
     pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
-    bank_id = pay_cfg.get("bank_id", "970454")
-    bank_name = pay_cfg.get("bank_name", "Ngân Hàng Bản Việt (BVBank - ZaloPay)")
-    acc_no = pay_cfg.get("account_number", "99ZP24261M43061759")
-    acc_name = pay_cfg.get("account_name", "ZALOPAY_DINH TUAN HUNG")
+    bank_id = str(pay_cfg.get("bank_id") or "").strip() or "970454"
+    bank_name = str(pay_cfg.get("bank_name") or "").strip() or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
+    acc_no = str(pay_cfg.get("account_number") or "").strip() or "99ZP24261M43061759"
+    acc_name = str(pay_cfg.get("account_name") or "").strip() or "ZALOPAY_DINH TUAN HUNG"
 
     cleaned_zalo = str(customer_zalo or "").strip()
     cleaned_idem = str(idempotency_key or "").strip()[:64] or None
@@ -3442,17 +3758,17 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
 
 @orders_bp.route("/api/cart/checkout", methods=["POST"])
 def cart_checkout():
-    data = request.get_json(silent=True) or {}
+    data = safe_json_dict(request)
     client_ip = get_client_ip()
     idem_key = _extract_idempotency_key(data)
-    zalo = str(data.get("zalo") or data.get("phone") or data.get("customer_zalo") or "").strip()
-    voucher_code = str(
+    zalo = safe_str(data.get("zalo") or data.get("phone") or data.get("customer_zalo"), max_len=64)
+    voucher_code = safe_str(
         data.get("voucher_code")
         or data.get("voucher")
         or data.get("coupon_code")
-        or data.get("code")
-        or ""
-    ).strip().upper()
+        or data.get("code"),
+        max_len=64,
+    ).upper()
     items = data.get("items")
 
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
@@ -3775,15 +4091,15 @@ def api_get_gift_info(gift_token):
 @orders_bp.route("/api/gift/<gift_token>/claim", methods=["POST"])
 def api_claim_gift(gift_token):
     try:
-        data = request.get_json(silent=True) or {}
-        raw_target = str(
+        data = safe_json_dict(request)
+        raw_target = safe_str(
             data.get("target")
             or data.get("uid")
             or data.get("username")
             or data.get("link")
-            or data.get("code")
-            or ""
-        ).strip()
+            or data.get("code"),
+            max_len=500,
+        )
         if not raw_target:
             return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập tài khoản / UID / link nhận quà."}), 400
 
@@ -3792,7 +4108,11 @@ def api_claim_gift(gift_token):
             return jsonify({"ok": False, "success": False, "msg": "Link quà tặng không tồn tại."}), 404
 
         svc_type = str(public_info.get("service_code") or "").strip().lower()
-        if svc_type == "locket":
+        if svc_type == "hotlike":
+            clean_target = re.sub(r"\s+", "", raw_target)
+            if not re.fullmatch(r"\d{5,25}", clean_target):
+                return jsonify({"ok": False, "success": False, "msg": "UID Liên Quân phải gồm 5–25 chữ số."}), 400
+        elif svc_type == "locket":
             clean_target = clean_locket_username(raw_target)
         elif svc_type == "chungsuc":
             clean_target = extract_invite_code(raw_target)
@@ -4661,10 +4981,7 @@ _GIFTCODE_FAIL_MAX = 10
 
 
 def _get_real_normalized_ip() -> str:
-    xff = str(request.headers.get("X-Forwarded-For") or "").strip()
-    xri = str(request.headers.get("X-Real-IP") or "").strip()
-    raw = xff or xri or str(request.remote_addr or "")
-    return models.normalize_giftcode_ip(raw)
+    return models.normalize_giftcode_ip(get_client_ip())
 
 
 def _is_giftcode_ip_rate_limited(ip: str) -> bool:
@@ -4762,8 +5079,8 @@ def inspect_public_giftcode():
     if blocked:
         return jsonify({"ok": False, "success": False, "msg": block_reason}), 403
 
-    data = request.get_json(silent=True) or {}
-    code = models.normalize_giftcode_code(data.get("code") or data.get("giftcode") or "")
+    data = safe_json_dict(request)
+    code = models.normalize_giftcode_code(safe_str(data.get("code") or data.get("giftcode"), max_len=64))
     if not code:
         _record_giftcode_failed_attempt(client_ip)
         return jsonify({"ok": False, "success": False, "msg": "Mã GiftCode không hợp lệ (3–40 ký tự chữ/số)."}), 400
@@ -4847,20 +5164,26 @@ def redeem_public_giftcode():
             "msg": "Bạn đã thử mã sai quá nhiều lần. Vui lòng chờ 5 phút rồi thử lại.",
         }), 429
 
-    data = request.get_json(silent=True) or {}
-    code = models.normalize_giftcode_code(data.get("code") or data.get("giftcode") or "")
+    data = safe_json_dict(request)
+    code = models.normalize_giftcode_code(safe_str(data.get("code") or data.get("giftcode"), max_len=64))
     if not code:
         _record_giftcode_failed_attempt(client_ip)
         return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập mã GiftCode hợp lệ."}), 400
 
-    zalo_raw = str(data.get("zalo") or data.get("zalo_phone") or "").strip()
+    zalo_raw = safe_str(data.get("zalo") or data.get("zalo_phone"), max_len=32)
     zalo_norm = normalize_phone_vn(zalo_raw) if zalo_raw else ""
-    device_vid = str(data.get("device_vid") or data.get("vid") or "").strip()[:64]
-    raw_selected_ids = data.get("selected_item_ids") or []
-    if isinstance(raw_selected_ids, str):
-        raw_selected_ids = [raw_selected_ids]
+    device_vid = safe_str(data.get("device_vid") or data.get("vid"), max_len=64)
+    raw_selected_input = data.get("selected_item_ids")
+    if raw_selected_input is None:
+        raw_selected_ids = []
+    elif isinstance(raw_selected_input, str):
+        raw_selected_ids = [raw_selected_input.strip()] if raw_selected_input.strip() else []
+    elif isinstance(raw_selected_input, list):
+        raw_selected_ids = [safe_str(x, max_len=64) for x in raw_selected_input if safe_str(x, max_len=64)]
+    else:
+        return jsonify({"ok": False, "success": False, "msg": "Danh sách dịch vụ đã chọn (selected_item_ids) không hợp lệ."}), 400
     targets_input = data.get("targets") if isinstance(data.get("targets"), dict) else {}
-    fallback_single_target = str(data.get("target") or "").strip()
+    fallback_single_target = safe_str(data.get("target"), max_len=500)
 
     db = models.SessionLocal()
     created_order_ids = []
@@ -5115,7 +5438,8 @@ def redeem_public_giftcode():
         remaining_after = max(0, max_uses_after - int(gc_refreshed.used_count or 0)) if gc_refreshed else 0
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "msg": f"Không thể xử lý nhận quà: {exc}"}), 500
+        current_app.logger.exception("redeem_public_giftcode failed for code %s: %s", code, exc)
+        return jsonify({"ok": False, "success": False, "msg": "Không thể xử lý nhận quà lúc này. Vui lòng thử lại sau!"}), 500
     finally:
         db.close()
 

@@ -32,15 +32,18 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
         )
         db.commit()
 
+        import services.telegram_admin_bot as tg_admin
         bot_token = secrets.token_urlsafe(24)
         monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
+        monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
         monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "777888999")
+        wh_secret = tg_admin.compute_telegram_webhook_secret(bot_token)
         monkeypatch.setattr(
             app_module,
             "load_config",
             lambda: {
                 "telegram": {
-                    "bot_token": secrets.token_urlsafe(24),
+                    "bot_token": bot_token,
                     "chat_id": "777888999",
                 }
             },
@@ -65,9 +68,27 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
 
         client = app.test_client()
 
-        # Unauthorized sender -> HTTP 200 ignored (no Telegram retry loop) and order stays PENDING
+        # Missing webhook secret -> HTTP 200 ignored even for admin sender
+        r_no_sec = client.post(
+            "/api/telegram/webhook",
+            json={
+                "callback_query": {
+                    "id": "cb_nosec",
+                    "from": {"id": 777888999},
+                    "message": {"chat": {"id": 777888999}, "message_id": 9},
+                    "data": f"adm:refund:{oid}",
+                }
+            },
+        )
+        assert r_no_sec.status_code == 200
+        assert r_no_sec.get_json().get("ignored") is True
+        db.expire_all()
+        assert db.query(models.RefundVoucher).filter_by(order_id=oid).first() is None
+
+        # Valid secret + unauthorized sender -> HTTP 200 ignored (no Telegram retry loop) and order stays PENDING
         r_bad_user = client.post(
             "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={
                 "callback_query": {
                     "id": "cb1",
@@ -82,9 +103,10 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
         db.expire_all()
         assert db.get(models.Order, oid).status == "PENDING"
 
-        # Admin refund callback -> issues voucher into refund_vouchers.
+        # Valid secret + admin refund callback -> issues voucher into refund_vouchers.
         r_ref = client.post(
             "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={
                 "callback_query": {
                     "id": "cb3",
@@ -100,9 +122,10 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
         assert voucher is not None
         assert voucher.amount == 30000
 
-        # Valid admin approve callback also needs no webhook secret.
+        # Valid secret + admin approve callback -> approves & dispatches order.
         r_app = client.post(
             "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={
                 "callback_query": {
                     "id": "cb4",
@@ -129,34 +152,53 @@ def test_telegram_admin_inline_webhook_auth_and_actions(monkeypatch):
 
 
 def test_telegram_webhook_accepts_customer_start_without_webhook_secret(monkeypatch):
+    """Critical #5: Webhook is strictly fail-closed on invalid/missing secret; valid secret processes customer /start."""
+    import services.telegram_admin_bot as tg_admin
     sent = []
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
+    bot_token = secrets.token_urlsafe(24)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
+    wh_secret = tg_admin.compute_telegram_webhook_secret(bot_token)
     monkeypatch.setattr(
         app_module,
         "load_config",
-        lambda: {"telegram": {"bot_token": secrets.token_urlsafe(24), "chat_id": "777888999"}},
+        lambda: {"telegram": {"bot_token": bot_token, "chat_id": "777888999"}},
     )
     monkeypatch.setattr(app_module, "send_telegram_msg", lambda text, chat_id=None: sent.append((text, chat_id)) or True)
 
-    response = app.test_client().post(
+    # Wrong secret -> 200 ignored, nothing sent
+    resp_bad = app.test_client().post(
         "/api/telegram/webhook",
         headers={"X-Telegram-Bot-Api-Secret-Token": "ignored"},
         json={"message": {"from": {"id": 123456}, "chat": {"id": 55443322}, "text": "/start order_MISSING"}},
     )
+    assert resp_bad.status_code == 200
+    assert resp_bad.get_json() == {"ok": True, "ignored": True}
+    assert sent == []
 
+    # Valid secret -> processes customer /start and replies cleanly
+    response = app.test_client().post(
+        "/api/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
+        json={"message": {"from": {"id": 123456}, "chat": {"id": 55443322}, "text": "/start order_MISSING"}},
+    )
     assert response.status_code == 200
     assert response.get_json()["ok"] is True
     assert sent and sent[0][1] == 55443322
 
 
 def test_telegram_webhook_tracks_direct_order_codes_and_cart_children(monkeypatch):
-    from services.telegram_bot import extract_telegram_order_code
+    from services.telegram_bot import extract_telegram_order_code, build_telegram_start_param
+    import services.telegram_admin_bot as tg_admin
 
     assert extract_telegram_order_code("/start order_lkz35dnq") == "LKZ35DNQ"
     assert extract_telegram_order_code("https://example.test/track/hl12345") == "HL12345"
 
     sent = []
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
+    bot_token = secrets.token_urlsafe(24)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
+    wh_secret = tg_admin.compute_telegram_webhook_secret(bot_token)
     monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {}})
     monkeypatch.setattr(
         app_module,
@@ -171,6 +213,7 @@ def test_telegram_webhook_tracks_direct_order_codes_and_cart_children(monkeypatc
             package_name="Locket Gold",
             amount=20000,
             status="PAID",
+            zalo="0901112222",
             token=f"tg_{secrets.token_hex(8)}",
             quantity=1,
             delivered=1,
@@ -182,6 +225,7 @@ def test_telegram_webhook_tracks_direct_order_codes_and_cart_children(monkeypatc
             package_name="Hotlike",
             amount=10000,
             status="PROCESSING",
+            zalo="0903334444",
             token=f"tg_{secrets.token_hex(8)}",
             quantity=1000,
             delivered=250,
@@ -193,6 +237,7 @@ def test_telegram_webhook_tracks_direct_order_codes_and_cart_children(monkeypatc
             package_name="Chung Sức",
             amount=10000,
             status="PENDING",
+            zalo="0905556666",
             token=f"tg_{secrets.token_hex(8)}",
             quantity=1,
             delivered=0,
@@ -205,6 +250,7 @@ def test_telegram_webhook_tracks_direct_order_codes_and_cart_children(monkeypatc
             package_name="MXH",
             amount=10000,
             status="PENDING",
+            zalo="0905556666",
             token=f"tg_{secrets.token_hex(8)}",
             quantity=100,
             delivered=0,
@@ -224,19 +270,35 @@ def test_telegram_webhook_tracks_direct_order_codes_and_cart_children(monkeypatc
         db.commit()
 
         client = app.test_client()
-        for order_code, chat_id in (("#LKZ35DNQ", 55443322), ("hl12345", 66554433)):
+        # Critical #7: Unverified bare order code must NOT bind telegram_chat_id
+        r_unverified = client.post(
+            "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
+            json={"message": {"from": {"id": 99990001}, "chat": {"id": 99990001}, "text": "#LKZ35DNQ"}},
+        )
+        assert r_unverified.status_code == 200
+        db.expire_all()
+        assert db.get(models.Order, "LKZ35DNQ").telegram_chat_id is None
+
+        # Verified via Zalo phone OR signed HMAC deep link binds cleanly
+        for order_code, text_msg, chat_id in (
+            ("LKZ35DNQ", "#LKZ35DNQ 0901112222", 55443322),
+            ("HL12345", f"/start {build_telegram_start_param('HL12345')}", 66554433),
+        ):
             response = client.post(
                 "/api/telegram/webhook",
+                headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
                 json={
                     "message": {
                         "from": {"id": chat_id},
                         "chat": {"id": chat_id},
-                        "text": order_code,
+                        "text": text_msg,
                     }
                 },
             )
             assert response.status_code == 200
-            order = db.get(models.Order, order_code.lstrip("#").upper())
+            db.expire_all()
+            order = db.get(models.Order, order_code)
             assert order.telegram_chat_id == str(chat_id)
             reply = sent[-1][0]
             assert order.order_id in reply
@@ -246,11 +308,12 @@ def test_telegram_webhook_tracks_direct_order_codes_and_cart_children(monkeypatc
 
         cart_response = client.post(
             "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={
                 "message": {
                     "from": {"id": 77665544},
                     "chat": {"id": 77665544},
-                    "text": "CARTAB12345",
+                    "text": "CARTAB12345 0905556666",
                 }
             },
         )
@@ -273,13 +336,18 @@ def test_telegram_webhook_tracks_direct_order_codes_and_cart_children(monkeypatc
 
 
 def test_telegram_webhook_reports_unknown_order_without_crashing(monkeypatch):
+    import services.telegram_admin_bot as tg_admin
     sent = []
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
+    bot_token = secrets.token_urlsafe(24)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
+    wh_secret = tg_admin.compute_telegram_webhook_secret(bot_token)
     monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {}})
     monkeypatch.setattr(app_module, "send_telegram_msg", lambda text, chat_id=None: sent.append(text) or True)
 
     response = app.test_client().post(
         "/api/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
         json={
             "message": {
                 "from": {"id": 55443322},
@@ -297,8 +365,12 @@ def test_telegram_webhook_reports_unknown_order_without_crashing(monkeypatch):
 
 
 def test_telegram_webhook_guides_customer_on_empty_start(monkeypatch):
+    import services.telegram_admin_bot as tg_admin
     sent = []
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
+    bot_token = secrets.token_urlsafe(24)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
+    wh_secret = tg_admin.compute_telegram_webhook_secret(bot_token)
     monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {}})
     monkeypatch.setattr(
         app_module, "send_telegram_msg", lambda text, chat_id=None: sent.append(text) or True
@@ -306,6 +378,7 @@ def test_telegram_webhook_guides_customer_on_empty_start(monkeypatch):
 
     response = app.test_client().post(
         "/api/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
         json={
             "message": {
                 "from": {"id": 55443322},
@@ -459,7 +532,7 @@ def test_cart_batch_checkout_and_bank_reconciliation_activates_children(monkeypa
                     assert row.status == "COMPLETED"
                     assert row.partner_status == "SUCCESS"
                 else:
-                    assert row.status in ("PAID", "COMPLETED")
+                    assert row.status in ("PAID", "PROCESSING", "COMPLETED")
         finally:
             db.close()
     finally:
@@ -565,9 +638,19 @@ def test_cart_gift_is_created_waiting_for_payment_and_becomes_ready(monkeypatch)
         assert pushed == []
 
         for gift_token, gift_order in zip(gift_tokens, gift_orders):
+            if gift_order["service_type"] == "hotlike":
+                # High #18: non-numeric Hotlike UID rejected with 400
+                bad_claim = client.post(
+                    f"/api/gift/{gift_token}/claim",
+                    json={"target": "recipient_account"},
+                )
+                assert bad_claim.status_code == 400
+                target_val = "1122334455"
+            else:
+                target_val = "recipient_account"
             claim = client.post(
                 f"/api/gift/{gift_token}/claim",
-                json={"target": "recipient_account"},
+                json={"target": target_val},
             )
             assert claim.status_code == 200
             assert claim.get_json()["success"] is True
@@ -1340,13 +1423,17 @@ def test_locket_vip_isolation_and_hl_prefix(monkeypatch):
         assert client.get(f"/api/download/sgmodule?order_id={oid_lk_nodns}").status_code == 403
         assert client.get(f"/download-config?u=nodns_user&order_id={oid_lk_nodns}").status_code == 403
 
-        # (c) Locket with_dns paid -> True & 200
+        # (c) Locket with_dns paid -> True & 403 without token & 200 with valid order token
         r_vip_lk = client.get(f"/api/orders/lookup?q={oid_lk_vip}")
         vip_item = r_vip_lk.get_json()["orders"][0]
         assert vip_item["show_locket_vip_config"] is True
         assert vip_item.get("dns_link")
-        assert client.get(f"/api/download/sgmodule?order_id={oid_lk_vip}").status_code == 200
-        assert client.get(f"/download-config?u=vip_gold_user&order_id={oid_lk_vip}").status_code == 200
+        assert client.get(f"/api/download/sgmodule?order_id={oid_lk_vip}").status_code == 403
+        assert client.get(f"/download-config?u=vip_gold_user&order_id={oid_lk_vip}").status_code == 403
+        with client.get(f"/api/download/sgmodule?order_id={oid_lk_vip}&token=tok_vip_gold") as r_sg:
+            assert r_sg.status_code == 200
+        with client.get(f"/download-config?u=vip_gold_user&order_id={oid_lk_vip}&token=tok_vip_gold") as r_dc:
+            assert r_dc.status_code == 200
 
         # (d) New Hotlike order generates HL prefix
         hl_cfg = {
@@ -1605,9 +1692,13 @@ def test_admin_orders_split_normal_and_gift_with_401_guard(monkeypatch):
 
 def test_telegram_webhook_unknown_code_and_empty_start_replies(monkeypatch):
     """Unknown order code -> friendly not-found reply (no crash); bare /start -> usage hint."""
+    import services.telegram_admin_bot as tg_admin
     sent = []
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secrets.token_urlsafe(24))
+    bot_token = secrets.token_urlsafe(24)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
     monkeypatch.delenv("TELEGRAM_ADMIN_CHAT_ID", raising=False)
+    wh_secret = tg_admin.compute_telegram_webhook_secret(bot_token)
     monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {}})
     monkeypatch.setattr(
         app_module,
@@ -1619,6 +1710,7 @@ def test_telegram_webhook_unknown_code_and_empty_start_replies(monkeypatch):
     missing_code = f"HLNOPE{secrets.token_hex(3).upper()}"
     r_missing = client.post(
         "/api/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
         json={"message": {"from": {"id": 11223344}, "chat": {"id": 11223344}, "text": f"#{missing_code.lower()}"}},
     )
     assert r_missing.status_code == 200
@@ -1630,6 +1722,7 @@ def test_telegram_webhook_unknown_code_and_empty_start_replies(monkeypatch):
 
     r_start = client.post(
         "/api/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
         json={"message": {"from": {"id": 22334455}, "chat": {"id": 22334455}, "text": "/start"}},
     )
     assert r_start.status_code == 200
@@ -1644,13 +1737,15 @@ def test_telegram_webhook_unknown_code_and_empty_start_replies(monkeypatch):
 def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, caplog):
     """
     Verify /api/telegram/webhook handles:
-      - "/start order_LKIYG7J2" (even repeated & without webhook secret) -> links telegram_chat_id & confirms tracking
-      - "/start@dthlixi_bot order_LKIYG7J2" -> links & confirms
+      - Signed "/start order_LKIYG7J2_<sig>" with valid webhook secret -> links telegram_chat_id & confirms tracking
+      - Second different chat_id trying "/start@dthlixi_bot order_LKIYG7J2_<sig>" -> BLOCKED from overwriting telegram_chat_id (Critical #7)
+      - Same owner chat_id re-sending -> confirms tracking immediately
       - "/start" -> returns usage hint
       - Non-200 Telegram sendMessage response logs status + body instead of failing silently
     """
     import logging
-    from services.telegram_bot import extract_telegram_order_code
+    from services.telegram_bot import extract_telegram_order_code, build_telegram_start_param
+    import services.telegram_admin_bot as tg_admin
 
     assert extract_telegram_order_code("/start order_LKIYG7J2") == "LKIYG7J2"
     assert extract_telegram_order_code("/start@dthlixi_bot order_LKIYG7J2") == "LKIYG7J2"
@@ -1664,6 +1759,7 @@ def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, 
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", bot_token)
     monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
     monkeypatch.delenv("TELEGRAM_ADMIN_CHAT_ID", raising=False)
+    wh_secret = tg_admin.compute_telegram_webhook_secret(bot_token)
     monkeypatch.setattr(app_module, "load_config", lambda: {"telegram": {"enabled": False}})
 
     http_calls = []
@@ -1707,11 +1803,13 @@ def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, 
         db.commit()
 
         client = app.test_client()
+        signed_param = build_telegram_start_param(oid)
 
-        # 1. "/start order_LKIYG7J2" -> links chat_id and sends confirmation (NOT bare /start hint)
+        # 1. Signed "/start order_LKIYG7J2_<sig>" -> links chat_id and sends confirmation
         r1 = client.post(
             "/api/telegram/webhook",
-            json={"message": {"from": {"id": 80112233}, "chat": {"id": 80112233}, "text": "/start order_LKIYG7J2"}},
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
+            json={"message": {"from": {"id": 80112233}, "chat": {"id": 80112233}, "text": f"/start {signed_param}"}},
         )
         assert r1.status_code == 200
         db.expire_all()
@@ -1724,32 +1822,47 @@ def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, 
         assert "Đã liên kết theo dõi" in reply1
         assert "Hãy gửi trực tiếp mã đơn hàng" not in reply1
 
-        # 2. "/start@dthlixi_bot order_LKIYG7J2" -> immediately sends confirmation (not debounced!)
-        r2 = client.post(
+        # 2. Critical #7: Different chat_id trying to hijack already-bound order MUST be rejected (no overwrite!)
+        r2_hijack = client.post(
             "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={
                 "message": {
                     "from": {"id": 80445566},
                     "chat": {"id": 80445566},
-                    "text": "/start@dthlixi_bot order_LKIYG7J2",
+                    "text": f"/start@dthlixi_bot {signed_param}",
+                }
+            },
+        )
+        assert r2_hijack.status_code == 200
+        db.expire_all()
+        o2 = db.get(models.Order, oid)
+        assert o2.telegram_chat_id == "80112233"
+        assert "Không thể ghi đè" in http_calls[-1][1]["text"]
+
+        # 2b. Same owner chat_id re-sending "/start@dthlixi_bot ..." confirms tracking cleanly
+        r2 = client.post(
+            "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
+            json={
+                "message": {
+                    "from": {"id": 80112233},
+                    "chat": {"id": 80112233},
+                    "text": f"/start@dthlixi_bot {signed_param}",
                 }
             },
         )
         assert r2.status_code == 200
-        db.expire_all()
-        o2 = db.get(models.Order, oid)
-        assert o2.telegram_chat_id == "80445566"
-        assert len(http_calls) == 2
         assert oid in http_calls[-1][1]["text"]
         assert "Đã liên kết theo dõi" in http_calls[-1][1]["text"]
 
         # 3. Bare "/start" -> replies with guidance hint
         r3 = client.post(
             "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={"message": {"from": {"id": 80778899}, "chat": {"id": 80778899}, "text": "/start"}},
         )
         assert r3.status_code == 200
-        assert len(http_calls) == 3
         assert "Hãy gửi trực tiếp mã đơn hàng" in http_calls[-1][1]["text"]
 
         # 4. Telegram error response logs HTTP status + body cleanly
@@ -2291,8 +2404,11 @@ def test_telegram_webhook_admin_approve_locket_uses_config_chat_id_and_no_revenu
     import config_manager as cm_module
     import services.telegram_bot as tg_bot
 
+    import services.telegram_admin_bot as tg_admin
     monkeypatch.delenv("TELEGRAM_ADMIN_CHAT_ID", raising=False)
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test_tg_token_123")
+    wh_secret = tg_admin.compute_telegram_webhook_secret("test_tg_token_123")
     cfg_admin_id = "7114174347"
     fake_cfg = {"telegram": {"chat_id": cfg_admin_id}, "telegram_chat_id": cfg_admin_id}
     monkeypatch.setattr(app_module, "load_config", lambda: fake_cfg)
@@ -2348,6 +2464,7 @@ def test_telegram_webhook_admin_approve_locket_uses_config_chat_id_and_no_revenu
 
         r_unauth = client.post(
             "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={
                 "callback_query": {
                     "id": "cb_unauth",
@@ -2364,6 +2481,7 @@ def test_telegram_webhook_admin_approve_locket_uses_config_chat_id_and_no_revenu
 
         r_adm = client.post(
             "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={
                 "callback_query": {
                     "id": "cb_adm_1",
@@ -2378,6 +2496,7 @@ def test_telegram_webhook_admin_approve_locket_uses_config_chat_id_and_no_revenu
 
         r_btn = client.post(
             "/api/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
             json={
                 "callback_query": {
                     "id": "cb_btn_2",

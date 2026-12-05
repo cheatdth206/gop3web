@@ -135,50 +135,50 @@
     <!-- Top Service Navigation Tabs -->
     <nav class="service-nav-bar" id="mainServiceNav" aria-label="Thanh điều hướng dịch vụ chính" role="tablist" data-screen-label="Thanh Chọn Dịch Vụ">
       {% if en_hotlike %}
-      <button type="button" class="service-tab-btn tab-hotlike {% if first_tab == 'hotlike' %}active{% endif %}" id="tab-hotlike" data-tab="hotlike" onclick="switchTab('hotlike')" role="tab" aria-selected="{% if first_tab == 'hotlike' %}true{% else %}false{% endif %}" aria-controls="panel-hotlike" aria-label="Dịch vụ Tăng Hot Liên Quân">
+      <button type="button" class="service-tab-btn tab-hotlike {% if first_tab == 'hotlike' %}active{% endif %}" id="tab-hotlike" data-tab="hotlike" role="tab" aria-selected="{% if first_tab == 'hotlike' %}true{% else %}false{% endif %}" aria-controls="panel-hotlike" aria-label="Dịch vụ Tăng Hot Liên Quân">
         <i class="fa-solid fa-fire-flame-curved"></i> <span>Tăng Hot Liên Quân</span>{% if hotlike_service_status.is_maintenance %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
       </button>
       {% endif %}
 
       {% if en_chungsuc %}
-      <button type="button" class="service-tab-btn tab-chungsuc {% if first_tab == 'chungsuc' %}active{% endif %}" id="tab-chungsuc" data-tab="chungsuc" onclick="switchTab('chungsuc')" role="tab" aria-selected="{% if first_tab == 'chungsuc' %}true{% else %}false{% endif %}" aria-controls="panel-chungsuc" aria-label="Dịch vụ Chung Sức Liên Quân">
+      <button type="button" class="service-tab-btn tab-chungsuc {% if first_tab == 'chungsuc' %}active{% endif %}" id="tab-chungsuc" data-tab="chungsuc" role="tab" aria-selected="{% if first_tab == 'chungsuc' %}true{% else %}false{% endif %}" aria-controls="panel-chungsuc" aria-label="Dịch vụ Chung Sức Liên Quân">
         <i class="fa-solid fa-people-group"></i> <span>Chung Sức Liên Quân</span>
       </button>
       {% endif %}
 
       {% if en_locket %}
-      <button type="button" class="service-tab-btn tab-locket {% if first_tab == 'locket' %}active{% endif %}" id="tab-locket" data-tab="locket" onclick="switchTab('locket')" role="tab" aria-selected="{% if first_tab == 'locket' %}true{% else %}false{% endif %}" aria-controls="panel-locket" aria-label="Dịch vụ Nâng Cấp Locket Gold">
+      <button type="button" class="service-tab-btn tab-locket {% if first_tab == 'locket' %}active{% endif %}" id="tab-locket" data-tab="locket" role="tab" aria-selected="{% if first_tab == 'locket' %}true{% else %}false{% endif %}" aria-controls="panel-locket" aria-label="Dịch vụ Nâng Cấp Locket Gold">
         <i class="fa-solid fa-heart"></i> <span>Nâng Cấp Locket Gold</span>
       </button>
       {% endif %}
 
       {% if en_mxh %}
-      <button type="button" class="service-tab-btn tab-mxh {% if first_tab == 'mxh' %}active{% endif %}" id="tab-mxh" data-tab="mxh" onclick="switchTab('mxh')" role="tab" aria-selected="{% if first_tab == 'mxh' %}true{% else %}false{% endif %}" aria-controls="panel-mxh" aria-label="Dịch vụ Mạng Xã Hội">
+      <button type="button" class="service-tab-btn tab-mxh {% if first_tab == 'mxh' %}active{% endif %}" id="tab-mxh" data-tab="mxh" role="tab" aria-selected="{% if first_tab == 'mxh' %}true{% else %}false{% endif %}" aria-controls="panel-mxh" aria-label="Dịch vụ Mạng Xã Hội">
         <i class="fa-solid fa-chart-line"></i> <span>Mạng Xã Hội (MXH)</span>
       </button>
       {% endif %}
 
       {% if en_premium %}
-      <button type="button" class="service-tab-btn tab-premium {% if first_tab == 'premium' %}active{% endif %}" id="tab-premium" data-tab="premium" onclick="switchTab('premium')" role="tab" aria-selected="{% if first_tab == 'premium' %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
+      <button type="button" class="service-tab-btn tab-premium {% if first_tab == 'premium' %}active{% endif %}" id="tab-premium" data-tab="premium" role="tab" aria-selected="{% if first_tab == 'premium' %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
         <i class="fa-solid fa-crown text-gold"></i> <span>Chợ Premium</span>
       </button>
       {% endif %}
 
       {% if en_top %}
-      <button type="button" class="service-tab-btn tab-top" id="tab-top" data-tab="top" onclick="switchTab('top')" role="tab" aria-selected="false" aria-controls="panel-top" aria-label="Bảng Xếp Hạng Top Đại Gia">
+      <button type="button" class="service-tab-btn tab-top" id="tab-top" data-tab="top" role="tab" aria-selected="false" aria-controls="panel-top" aria-label="Bảng Xếp Hạng Top Đại Gia">
         <i class="fa-solid fa-trophy text-gold"></i> <span>Top Đại Gia</span>
       </button>
       {% endif %}
 
-      <button type="button" class="service-tab-btn tab-giftcode" id="tab-giftcode" data-tab="giftcode" onclick="switchTab('giftcode')" role="tab" aria-selected="false" aria-controls="panel-giftcode" aria-label="Nhập GiftCode Nhận Quà Miễn Phí">
-        <i class="fa-solid fa-gifts text-pink"></i> <span>🎁 GiftCode</span>
+      <button type="button" class="service-tab-btn tab-giftcode" id="tab-giftcode" data-tab="giftcode" role="tab" aria-selected="false" aria-controls="panel-giftcode" aria-label="Nhập GiftCode Nhận Quà Miễn Phí">
+        <i class="fa-solid fa-gifts text-pink"></i> <span>GiftCode</span>
       </button>
 
-      <button type="button" class="service-tab-btn tab-tools" id="tab-tools" data-tab="tools" onclick="switchTab('tools')" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
+      <button type="button" class="service-tab-btn tab-tools" id="tab-tools" data-tab="tools" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
         <i class="fa-solid fa-wand-magic-sparkles text-pink"></i>
         <span>Free Tools</span>
       </button>
-      <button type="button" class="service-tab-btn tab-lookup {% if first_tab == 'lookup' %}active{% endif %}" id="tab-lookup" data-tab="lookup" onclick="switchTab('lookup')" role="tab" aria-selected="{% if first_tab == 'lookup' %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
+      <button type="button" class="service-tab-btn tab-lookup {% if first_tab == 'lookup' %}active{% endif %}" id="tab-lookup" data-tab="lookup" role="tab" aria-selected="{% if first_tab == 'lookup' %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
         <i class="fa-solid fa-magnifying-glass"></i> <span>Tra Cứu Đơn</span>
       </button>
     </nav>
@@ -1839,55 +1839,55 @@
     <!-- Mobile Sticky Bottom Navigation -->
   <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Thanh điều hướng di động" role="tablist" data-screen-label="Thanh Điều Hướng Di Động">
     {% if en_hotlike %}
-    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'hotlike' %}active{% endif %}" id="mobile-tab-hotlike" data-tab="hotlike" onclick="switchTab('hotlike')" role="tab" aria-selected="{% if first_tab == 'hotlike' %}true{% else %}false{% endif %}" aria-controls="panel-hotlike" aria-label="Dịch vụ Tăng Hot Liên Quân">
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'hotlike' %}active{% endif %}" id="mobile-tab-hotlike" data-tab="hotlike" role="tab" aria-selected="{% if first_tab == 'hotlike' %}true{% else %}false{% endif %}" aria-controls="panel-hotlike" aria-label="Dịch vụ Tăng Hot Liên Quân">
       <i class="fa-solid fa-fire-flame-curved"></i>
       <span>Tăng Hot</span>
     </button>
     {% endif %}
 
     {% if en_chungsuc %}
-    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'chungsuc' %}active{% endif %}" id="mobile-tab-chungsuc" data-tab="chungsuc" onclick="switchTab('chungsuc')" role="tab" aria-selected="{% if first_tab == 'chungsuc' %}true{% else %}false{% endif %}" aria-controls="panel-chungsuc" aria-label="Dịch vụ Chung Sức Liên Quân">
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'chungsuc' %}active{% endif %}" id="mobile-tab-chungsuc" data-tab="chungsuc" role="tab" aria-selected="{% if first_tab == 'chungsuc' %}true{% else %}false{% endif %}" aria-controls="panel-chungsuc" aria-label="Dịch vụ Chung Sức Liên Quân">
       <i class="fa-solid fa-people-group"></i>
       <span>Chung Sức</span>
     </button>
     {% endif %}
 
     {% if en_locket %}
-    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'locket' %}active{% endif %}" id="mobile-tab-locket" data-tab="locket" onclick="switchTab('locket')" role="tab" aria-selected="{% if first_tab == 'locket' %}true{% else %}false{% endif %}" aria-controls="panel-locket" aria-label="Dịch vụ Nâng Cấp Locket Gold">
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'locket' %}active{% endif %}" id="mobile-tab-locket" data-tab="locket" role="tab" aria-selected="{% if first_tab == 'locket' %}true{% else %}false{% endif %}" aria-controls="panel-locket" aria-label="Dịch vụ Nâng Cấp Locket Gold">
       <i class="fa-solid fa-heart"></i>
       <span>Locket</span>
     </button>
     {% endif %}
 
     {% if en_mxh %}
-    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'mxh' %}active{% endif %}" id="mobile-tab-mxh" data-tab="mxh" onclick="switchTab('mxh')" role="tab" aria-selected="{% if first_tab == 'mxh' %}true{% else %}false{% endif %}" aria-controls="panel-mxh" aria-label="Dịch vụ Mạng Xã Hội">
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'mxh' %}active{% endif %}" id="mobile-tab-mxh" data-tab="mxh" role="tab" aria-selected="{% if first_tab == 'mxh' %}true{% else %}false{% endif %}" aria-controls="panel-mxh" aria-label="Dịch vụ Mạng Xã Hội">
       <i class="fa-solid fa-chart-line"></i>
       <span>MXH</span>
     </button>
     {% endif %}
 
     {% if en_premium %}
-    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'premium' %}active{% endif %}" id="mobile-tab-premium" data-tab="premium" onclick="switchTab('premium')" role="tab" aria-selected="{% if first_tab == 'premium' %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'premium' %}active{% endif %}" id="mobile-tab-premium" data-tab="premium" role="tab" aria-selected="{% if first_tab == 'premium' %}true{% else %}false{% endif %}" aria-controls="panel-premium" aria-label="Chợ Dịch Vụ Premium">
       <i class="fa-solid fa-crown"></i>
       <span>Premium</span>
     </button>
     {% endif %}
 
     {% if en_top %}
-    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-top" data-tab="top" onclick="switchTab('top')" role="tab" aria-selected="false" aria-controls="panel-top" aria-label="Bảng Xếp Hạng Top Đại Gia">
+    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-top" data-tab="top" role="tab" aria-selected="false" aria-controls="panel-top" aria-label="Bảng Xếp Hạng Top Đại Gia">
       <i class="fa-solid fa-trophy text-gold"></i>
       <span>Top VIP</span>
     </button>
     {% endif %}
-    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-giftcode" data-tab="giftcode" onclick="switchTab('giftcode')" role="tab" aria-selected="false" aria-controls="panel-giftcode" aria-label="Nhập GiftCode Nhận Quà">
+    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-giftcode" data-tab="giftcode" role="tab" aria-selected="false" aria-controls="panel-giftcode" aria-label="Nhập GiftCode Nhận Quà">
       <i class="fa-solid fa-gifts text-pink"></i>
       <span>Quà</span>
     </button>
-    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-tools" data-tab="tools" onclick="switchTab('tools')" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
+    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-tools" data-tab="tools" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ Công Cụ Sáng Tạo Nội Dung Miễn Phí">
       <i class="fa-solid fa-wand-magic-sparkles text-pink"></i>
       <span>Tools</span>
     </button>
-    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'lookup' %}active{% endif %}" id="mobile-tab-lookup" data-tab="lookup" onclick="switchTab('lookup')" role="tab" aria-selected="{% if first_tab == 'lookup' %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
+    <button type="button" class="mobile-bottom-nav-btn {% if first_tab == 'lookup' %}active{% endif %}" id="mobile-tab-lookup" data-tab="lookup" role="tab" aria-selected="{% if first_tab == 'lookup' %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
       <i class="fa-solid fa-magnifying-glass"></i>
       <span>Tra Cứu</span>
     </button>
@@ -1897,6 +1897,13 @@
     window.gServicesEnabled = {{ services_enabled | tojson }};
     window.dthPopupAnnouncement = {{ popup_announcement | tojson }};
     window.gTelegramBotUsername = {{ (telegram_bot_username or 'dthlixi_bot') | tojson }};
+    window.gPaymentConfig = {
+      bank_bin: {{ ((cfg.payment.bank_id if cfg and cfg.payment else None) or '970454') | tojson }},
+      bank_id: {{ ((cfg.payment.bank_id if cfg and cfg.payment else None) or '970454') | tojson }},
+      bank_name: {{ ((cfg.payment.bank_name if cfg and cfg.payment else None) or 'Ngân Hàng Bản Việt (BVBank - ZaloPay)') | tojson }},
+      account_number: {{ ((cfg.payment.account_number if cfg and cfg.payment else None) or '') | tojson }},
+      account_name: {{ ((cfg.payment.account_name if cfg and cfg.payment else None) or '') | tojson }}
+    };
   </script>
   <!-- Frontend Logic -->
   <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>

@@ -1,4 +1,5 @@
 import os
+import hashlib
 import hmac
 import html
 import json
@@ -10,7 +11,7 @@ import urllib.parse
 import requests
 from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
 from config_manager import config_manager
-from utils import format_currency_vnd
+from utils import format_currency_vnd, normalize_phone_vn
 
 _bot_username_cache = {"token": "", "username": "", "expires_at": 0.0}
 _bot_username_lock = threading.Lock()
@@ -20,9 +21,78 @@ _low_balance_qr_lock = threading.Lock()
 _logger = logging.getLogger(__name__)
 _ORDER_CODE = r"(?:CART|MXH|HL|LK|CS|TT|PR)[A-Z0-9-]{4,20}"
 _ANY_ORDER_CODE = r"[A-Z0-9-]{4,32}"
+_START_BIND_RE = re.compile(
+    rf"(?:^|\s)(?:/start(?:@\w+)?\s+)?order[_-]({_ANY_ORDER_CODE})_([A-Za-z0-9]{{4,64}})(?:\b|$)",
+    re.IGNORECASE,
+)
 _START_ORDER_RE = re.compile(rf"(?:^|\s)/start(?:@\w+)?\s+order_({_ANY_ORDER_CODE})\b", re.IGNORECASE)
 _TRACK_LINK_RE = re.compile(rf"/track/({_ANY_ORDER_CODE})(?=$|[/?#\s])", re.IGNORECASE)
 _DIRECT_ORDER_RE = re.compile(rf"#?\b({_ORDER_CODE})\b", re.IGNORECASE)
+_PHONE_CANDIDATE_RE = re.compile(r"(?:\+?84|0)[0-9.\-\s]{8,14}")
+
+
+def _esc(val) -> str:
+    return html.escape(str(val if val is not None else ""))
+
+
+def _new_independent_session(models_mod):
+    factory = getattr(models_mod.SessionLocal, "session_factory", None)
+    if callable(factory):
+        return factory()
+    return models_mod.SessionLocal()
+
+
+def _get_tg_bind_secret_bytes() -> bytes:
+    """Resolve app HMAC/secret key consistently without triggering heavy circular imports."""
+    secret = str(
+        os.getenv("HMAC_SECRET_KEY")
+        or os.getenv("SECRET_KEY")
+        or os.getenv("FLASK_SECRET_KEY")
+        or ""
+    ).strip()
+    if not secret:
+        import sys
+        app_mod = sys.modules.get("app")
+        if app_mod is not None:
+            secret = str(getattr(getattr(app_mod, "app", None), "secret_key", "") or "").strip()
+    if not secret:
+        seed = (
+            os.getenv("TELEGRAM_BOT_TOKEN")
+            or os.getenv("DATABASE_URL")
+            or os.getenv("ADMIN_PASSWORD")
+            or "dth_fallback_const"
+        )
+        secret = hashlib.sha256(f"dth_session_v1:{seed}".encode("utf-8")).hexdigest()
+    return secret.encode("utf-8")
+
+
+def generate_telegram_bind_token(order_code: str) -> str:
+    """Return 16-hex HMAC-SHA256 signature for `tg_bind:<OID>`."""
+    oid = str(order_code or "").strip().lstrip("#").upper()
+    if not oid:
+        return ""
+    return hmac.new(_get_tg_bind_secret_bytes(), f"tg_bind:{oid}".encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+
+
+def verify_telegram_bind_token(order_code: str, sig: str) -> bool:
+    """Constant-time verification of 16-hex HMAC bind signature for `tg_bind:<OID>`."""
+    oid = str(order_code or "").strip().lstrip("#").upper()
+    provided = str(sig or "").strip().lower()
+    if not oid or len(provided) != 16:
+        return False
+    expected = generate_telegram_bind_token(oid)
+    if not expected:
+        return False
+    return hmac.compare_digest(provided, expected.lower())
+
+
+def build_telegram_start_param(order_code: str) -> str:
+    """Build signed Telegram deep-link start parameter: `order_<OID>_<sig>`."""
+    oid = str(order_code or "").strip().lstrip("#").upper()
+    if not oid:
+        return ""
+    sig = generate_telegram_bind_token(oid)
+    return f"order_{oid}_{sig}" if sig else f"order_{oid}"
 _TELEGRAM_TRACKING_HELP = (
     "Chào bạn! Hãy gửi trực tiếp mã đơn hàng "
     "(VD: HL..., LK..., CS...) vào đây để bot tự động theo dõi và báo tiến độ cho bạn."
@@ -147,39 +217,41 @@ def _send_msg_with_optional_markup(sender_fn, text, reply_markup=None, chat_id=N
     return sender_fn(text)
 
 def notify_new_order(order):
-    oid = order.get("order_id")
+    oid = _esc(order.get("order_id") or "")
     stype = order.get("service_type")
-    amt_str = order.get("amount_formatted") or format_currency_vnd(order.get("amount", 0))
+    pkg_safe = _esc(order.get("package_name") or "")
+    amt_str = _esc(order.get("amount_formatted") or format_currency_vnd(order.get("amount", 0)))
 
     if stype == "chungsuc":
-        svc_name = f"Chung Sức Liên Quân ({order.get('package_name')})"
-        target_info = f"Mã mời: <code>{order.get('code') or order.get('raw_code')}</code>"
+        svc_name = f"Chung Sức Liên Quân ({pkg_safe})"
+        target_info = f"Mã mời: <code>{_esc(order.get('code') or order.get('raw_code') or 'N/A')}</code>"
     elif stype == "hotlike":
-        svc_name = f"Tăng Hot Liên Quân ({order.get('package_name')})"
+        svc_name = f"Tăng Hot Liên Quân ({pkg_safe})"
         qty_val = int(order.get("quantity") or 0)
-        target_info = f"UID: <code>{order.get('uid') or order.get('code') or 'N/A'}</code> | SL: <b>{qty_val:,}</b>"
+        target_info = f"UID: <code>{_esc(order.get('uid') or order.get('code') or 'N/A')}</code> | SL: <b>{qty_val:,}</b>"
     elif stype == "locket":
-        svc_name = f"Locket Gold ({order.get('package_name')})"
-        target_info = f"Username: <b>@{order.get('username')}</b>"
+        svc_name = f"Locket Gold ({pkg_safe})"
+        target_info = f"Username: <b>@{_esc(order.get('username') or 'N/A')}</b>"
     elif stype == "premium":
-        svc_name = f"Chợ Premium ({order.get('package_name')})"
-        target_info = f"Mục tiêu: <code>{order.get('target') or order.get('zalo')}</code>"
+        svc_name = f"Chợ Premium ({pkg_safe})"
+        target_info = f"Mục tiêu: <code>{_esc(order.get('target') or order.get('zalo') or 'N/A')}</code>"
     else:
-        svc_name = f"Dịch Vụ MXH ({order.get('package_name')})"
-        target_info = f"Link/User: <code>{order.get('link')}</code> | SL: <b>{order.get('quantity'):,}</b>"
+        svc_name = f"Dịch Vụ MXH ({pkg_safe})"
+        qty_val = int(order.get("quantity") or 0)
+        target_info = f"Link/User: <code>{_esc(order.get('link') or 'N/A')}</code> | SL: <b>{qty_val:,}</b>"
 
     msg = (
         f"🛒 <b>[ĐƠN HÀNG MỚI: #{oid}]</b>\n"
         f"• Dịch vụ: <b>{svc_name}</b>\n"
         f"• {target_info}\n"
         f"• Giá tiền: <b>{amt_str}</b>\n"
-        f"• Zalo: <code>{order.get('zalo') or 'N/A'}</code>\n"
+        f"• Zalo: <code>{_esc(order.get('zalo') or 'N/A')}</code>\n"
         f"⏳ <i>Đang chờ khách thanh toán VietQR...</i>"
     )
     kb = None
     try:
         from services.telegram_admin_bot import build_order_alert_keyboard
-        kb = build_order_alert_keyboard(oid, stype, status=order.get("status") or "PENDING")
+        kb = build_order_alert_keyboard(order.get("order_id"), stype, status=order.get("status") or "PENDING")
     except Exception:
         kb = None
     _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=kb)
@@ -187,45 +259,40 @@ def notify_new_order(order):
 def notify_payment_success(order, trans_id=None):
     if not order:
         return
-    s_tid = str(trans_id or "").strip()
-    try:
-        import models
-        if s_tid and s_tid in models.KNOWN_PROCESSED_TRANSACTIONS:
-            if order.get("status") in ("paid", "completed", "PAID", "COMPLETED") and (order.get("is_notified") is True or order.get("telegram_paid_notified") is True):
-                return
-    except Exception:
-        pass
-
-    if order.get("telegram_paid_notified") is True and order.get("status") in ("paid", "completed", "PAID", "COMPLETED"):
+    # Critical #16: Only skip when the order itself was ALREADY marked notified (never
+    # short-circuit merely because bank.py recorded trans_id before sending this alert).
+    if (order.get("telegram_paid_notified") is True or order.get("is_notified") is True) and order.get("status") in ("paid", "completed", "PAID", "COMPLETED"):
         return
 
     order["telegram_paid_notified"] = True
     order["is_notified"] = True
-    oid = order.get("order_id")
+    raw_oid = order.get("order_id")
+    oid = _esc(raw_oid or "")
     stype = order.get("service_type")
-    amt_str = order.get("amount_formatted") or format_currency_vnd(order.get("amount", 0))
+    pkg_safe = _esc(order.get("package_name") or "")
+    amt_str = _esc(order.get("amount_formatted") or format_currency_vnd(order.get("amount", 0)))
 
     if stype == "chungsuc":
-        svc_name = f"Chung Sức - {order.get('package_name')}"
+        svc_name = f"Chung Sức - {pkg_safe}"
     elif stype == "hotlike":
-        svc_name = f"Tăng Hot Liên Quân - {order.get('package_name')}"
+        svc_name = f"Tăng Hot Liên Quân - {pkg_safe}"
     elif stype == "locket":
-        svc_name = f"Locket Gold - {order.get('package_name')} (@{order.get('username')})"
+        svc_name = f"Locket Gold - {pkg_safe} (@{_esc(order.get('username') or 'N/A')})"
     elif stype == "premium":
-        svc_name = f"Chợ Premium - {order.get('package_name')}"
+        svc_name = f"Chợ Premium - {pkg_safe}"
     else:
-        svc_name = f"MXH - {order.get('package_name')}"
+        svc_name = f"MXH - {pkg_safe}"
 
     msg = (
         f"💰 <b>[THANH TOÁN THÀNH CÔNG: #{oid}]</b> (+{amt_str})\n"
         f"• Dịch vụ: <b>{svc_name}</b>\n"
-        f"• Zalo: <code>{order.get('zalo') or 'N/A'}</code> | GD: <code>{trans_id or 'Auto VietQR'}</code>\n"
+        f"• Zalo: <code>{_esc(order.get('zalo') or 'N/A')}</code> | GD: <code>{_esc(trans_id or 'Auto VietQR')}</code>\n"
         f"⚡ <i>Hệ thống đang tự động xử lý bàn giao...</i>"
     )
     kb = None
     try:
         from services.telegram_admin_bot import build_order_alert_keyboard
-        kb = build_order_alert_keyboard(oid, stype, status=order.get("status") or "PAID")
+        kb = build_order_alert_keyboard(raw_oid, stype, status=order.get("status") or "PAID")
     except Exception:
         kb = None
     _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=kb)
@@ -233,9 +300,9 @@ def notify_payment_success(order, trans_id=None):
 def notify_locket_gold_activated(order_id, username, uid):
     msg = (
         f"🎉 <b>[KÍCH HOẠT LOCKET GOLD THÀNH CÔNG]</b>\n"
-        f"• Đơn: <b>#{order_id}</b>\n"
-        f"• Username: <b>@{username}</b>\n"
-        f"• UID: <code>{uid or 'N/A'}</code>\n"
+        f"• Đơn: <b>#{_esc(order_id)}</b>\n"
+        f"• Username: <b>@{_esc(username)}</b>\n"
+        f"• UID: <code>{_esc(uid or 'N/A')}</code>\n"
         f"• Trạng thái: ✅ Gold Active (Đã cấp cấu hình DNS VIP)"
     )
     send_telegram_msg(msg)
@@ -245,17 +312,22 @@ def notify_popup_updated(title, content, enabled):
     msg = (
         f"📢 <b>[CẬP NHẬT POPUP THÔNG BÁO TỪ ADMIN WEB]</b>\n"
         f"• Trạng thái: <b>{st_icon}</b>\n"
-        f"• Tiêu đề: <b>{title}</b>\n"
-        f"• Nội dung: <i>{content}</i>"
+        f"• Tiêu đề: <b>{_esc(title)}</b>\n"
+        f"• Nội dung: <i>{_esc(content)}</i>"
     )
     send_telegram_msg(msg)
 
 
 def extract_telegram_order_code(text: str) -> str:
-    """Extract a supported order code from a bot deep link, tracking URL, or plain message."""
+    """Extract a supported order code from a signed/unsigned bot deep link, tracking URL, or plain message."""
     raw_text = str(text or "").strip()
     if not raw_text:
         return ""
+
+    # Signed deep link: /start order_<OID>_<16hex>
+    signed_match = _START_BIND_RE.search(raw_text)
+    if signed_match:
+        return signed_match.group(1).lstrip("#").upper()
 
     # Strip /start deep-link prefix first so "_" in "order_LKIYG7J2" never breaks \b word boundary
     has_start_order_prefix = bool(
@@ -279,39 +351,252 @@ def extract_telegram_order_code(text: str) -> str:
         return direct_match.group(1).lstrip("#").upper()
 
     if has_start_order_prefix:
-        any_match = re.match(rf"^#?({_ANY_ORDER_CODE})\b", cleaned, re.IGNORECASE)
+        # Stop before optional _<sig> suffix
+        any_match = re.match(rf"^#?({_ANY_ORDER_CODE})(?:_[A-Za-z0-9]{{4,64}})?\b", cleaned, re.IGNORECASE)
         if any_match:
             return any_match.group(1).lstrip("#").upper()
 
     return ""
 
 
+def extract_telegram_bind_info(text: str) -> tuple[str, str, str]:
+    """Parse (order_code, hmac_bind_sig, normalized_zalo_phone) from a customer Telegram message."""
+    raw_text = str(text or "").strip()
+    if not raw_text:
+        return "", "", ""
+
+    bind_sig = ""
+    order_code = ""
+    signed_match = _START_BIND_RE.search(raw_text)
+    if signed_match:
+        order_code = signed_match.group(1).lstrip("#").upper()
+        bind_sig = signed_match.group(2).lower()
+    else:
+        order_code = extract_telegram_order_code(raw_text)
+
+    if not order_code:
+        return "", "", ""
+
+    # Strip /start prefix and the order_code token before scanning for a Zalo phone number
+    remainder = re.sub(r"^/start(?:@\w+)?\s*", "", raw_text, flags=re.IGNORECASE)
+    remainder = re.sub(rf"order[_-]?{re.escape(order_code)}(?:_[A-Za-z0-9]{{4,64}})?", " ", remainder, flags=re.IGNORECASE)
+    remainder = re.sub(rf"#?{re.escape(order_code)}", " ", remainder, flags=re.IGNORECASE)
+
+    phone_norm = ""
+    for m in _PHONE_CANDIDATE_RE.finditer(remainder):
+        cand = normalize_phone_vn(m.group(0))
+        if cand:
+            phone_norm = cand
+            break
+
+    return order_code, bind_sig, phone_norm
+
+
 def handle_telegram_start(conn=None, chat_id: str = "", text: str = "") -> str:
-    """Register Telegram tracking from a deep link or a directly sent order code."""
-    order_code = extract_telegram_order_code(text)
+    """
+    Register Telegram tracking from a signed deep link (`/start order_<OID>_<sig>`)
+    or an order code accompanied by verified customer Zalo phone (`<OID> <zalo>`).
+    Critical #7:
+    - Requires valid HMAC bind token OR explicit Zalo phone match against the order.
+    - NEVER overwrites an existing different `order.telegram_chat_id`.
+    """
+    order_code, bind_sig, phone_candidate = extract_telegram_bind_info(text)
     if not order_code:
         return _TELEGRAM_TRACKING_HELP
 
+    tg_chat_id = str(chat_id or "").strip()
+    if not tg_chat_id:
+        return _TELEGRAM_TRACKING_HELP
+
     import models
+    own_session = conn is None
+    db = _new_independent_session(models) if own_session else conn
+    tracked_orders = []
+
     try:
-        tracked_orders = models.link_telegram_chat_to_order(order_code, chat_id, conn=conn)
+        is_sa = hasattr(db, "query") and callable(getattr(db, "query", None))
+        if is_sa:
+            from sqlalchemy import func, or_
+            if order_code.startswith("CART"):
+                orders = (
+                    db.query(models.Order)
+                    .filter(func.upper(models.Order.batch_code) == order_code)
+                    .order_by(models.Order.created_at.asc(), models.Order.order_id.asc())
+                    .all()
+                )
+            else:
+                single = db.query(models.Order).filter(func.upper(models.Order.order_id) == order_code).first()
+                orders = [single] if single else []
+
+            if not orders:
+                return (
+                    f"Không tìm thấy mã đơn {_esc(order_code)}. Vui lòng kiểm tra lại mã đơn "
+                    "(VD: HL..., LK..., CS...) và gửi lại."
+                )
+
+            # Never overwrite an existing different telegram_chat_id (prevents Premium delivery hijacking)
+            for o in orders:
+                existing_cid = str(getattr(o, "telegram_chat_id", "") or "").strip()
+                if existing_cid and not hmac.compare_digest(existing_cid, tg_chat_id):
+                    return (
+                        f"⚠️ Đơn hàng <b>#{_esc(order_code)}</b> đã được liên kết với một tài khoản Telegram khác. "
+                        "Không thể ghi đè liên kết vì lý do bảo mật."
+                    )
+
+            already_owned = all(
+                hmac.compare_digest(str(getattr(o, "telegram_chat_id", "") or "").strip(), tg_chat_id)
+                for o in orders
+            )
+
+            if not already_owned:
+                hmac_verified = bool(bind_sig) and verify_telegram_bind_token(order_code, bind_sig)
+                phone_verified = False
+                if not hmac_verified and phone_candidate:
+                    order_phones = [
+                        normalize_phone_vn(getattr(o, "zalo", None))
+                        for o in orders
+                        if normalize_phone_vn(getattr(o, "zalo", None))
+                    ]
+                    if order_phones and all(hmac.compare_digest(p, phone_candidate) for p in order_phones):
+                        phone_verified = True
+
+                if not (hmac_verified or phone_verified):
+                    return (
+                        f"🔐 Để bảo vệ thông tin đơn hàng <b>#{_esc(order_code)}</b>, vui lòng xác minh quyền sở hữu trước khi liên kết:\n"
+                        f"1. Bấm nút <b>Nhận báo tiến độ qua Telegram</b> trực tiếp trên trang tra cứu đơn (link có mã xác thực).\n"
+                        f"2. Hoặc gửi lại theo cú pháp: <code>{_esc(order_code)} SĐT_ZALO_ĐẶT_ĐƠN</code>"
+                    )
+
+                # Atomic conditional bind: only update rows where telegram_chat_id is empty/NULL or already ours
+                target_oids = [o.order_id for o in orders]
+                updated = (
+                    db.query(models.Order)
+                    .filter(
+                        models.Order.order_id.in_(target_oids),
+                        or_(
+                            models.Order.telegram_chat_id.is_(None),
+                            models.Order.telegram_chat_id == "",
+                            models.Order.telegram_chat_id == tg_chat_id,
+                        ),
+                    )
+                    .update({"telegram_chat_id": tg_chat_id}, synchronize_session=False)
+                )
+                db.commit()
+                if updated < len(target_oids):
+                    return (
+                        f"⚠️ Đơn hàng <b>#{_esc(order_code)}</b> đã được liên kết với một tài khoản Telegram khác. "
+                        "Không thể ghi đè liên kết vì lý do bảo mật."
+                    )
+
+            tracked_orders = [
+                {
+                    "order_id": o.order_id,
+                    "service_type": o.service_type,
+                    "status": o.status,
+                    "quantity": int(o.quantity or 0),
+                    "delivered": int(o.delivered or 0),
+                }
+                for o in orders
+            ]
+        else:
+            # Raw DBAPI fallback (SQLite ? / Postgres %s)
+            ph = models._db_ph(db) if hasattr(models, "_db_ph") else "?"
+            cur = db.cursor()
+            try:
+                if order_code.startswith("CART"):
+                    cur.execute(
+                        f"SELECT order_id, service_type, status, quantity, delivered, zalo, telegram_chat_id FROM orders "
+                        f"WHERE UPPER(batch_code) = {ph} ORDER BY created_at ASC, order_id ASC",
+                        (order_code,),
+                    )
+                else:
+                    cur.execute(
+                        f"SELECT order_id, service_type, status, quantity, delivered, zalo, telegram_chat_id FROM orders "
+                        f"WHERE UPPER(order_id) = {ph} LIMIT 1",
+                        (order_code,),
+                    )
+                rows = cur.fetchall() or []
+                if not rows:
+                    return (
+                        f"Không tìm thấy mã đơn {_esc(order_code)}. Vui lòng kiểm tra lại mã đơn "
+                        "(VD: HL..., LK..., CS...) và gửi lại."
+                    )
+
+                parsed = []
+                for r in rows:
+                    parsed.append({
+                        "order_id": r[0],
+                        "service_type": r[1],
+                        "status": r[2],
+                        "quantity": int(r[3] or 0),
+                        "delivered": int(r[4] or 0),
+                        "zalo": r[5],
+                        "telegram_chat_id": str(r[6] or "").strip(),
+                    })
+
+                for o in parsed:
+                    if o["telegram_chat_id"] and not hmac.compare_digest(o["telegram_chat_id"], tg_chat_id):
+                        return (
+                            f"⚠️ Đơn hàng <b>#{_esc(order_code)}</b> đã được liên kết với một tài khoản Telegram khác. "
+                            "Không thể ghi đè liên kết vì lý do bảo mật."
+                        )
+
+                already_owned = all(
+                    hmac.compare_digest(o["telegram_chat_id"], tg_chat_id)
+                    for o in parsed
+                )
+                if not already_owned:
+                    hmac_verified = bool(bind_sig) and verify_telegram_bind_token(order_code, bind_sig)
+                    phone_verified = False
+                    if not hmac_verified and phone_candidate:
+                        order_phones = [
+                            normalize_phone_vn(o["zalo"])
+                            for o in parsed
+                            if normalize_phone_vn(o["zalo"])
+                        ]
+                        if order_phones and all(hmac.compare_digest(p, phone_candidate) for p in order_phones):
+                            phone_verified = True
+                    if not (hmac_verified or phone_verified):
+                        return (
+                            f"🔐 Để bảo vệ thông tin đơn hàng <b>#{_esc(order_code)}</b>, vui lòng xác minh quyền sở hữu trước khi liên kết:\n"
+                            f"1. Bấm nút <b>Nhận báo tiến độ qua Telegram</b> trực tiếp trên trang tra cứu đơn (link có mã xác thực).\n"
+                            f"2. Hoặc gửi lại theo cú pháp: <code>{_esc(order_code)} SĐT_ZALO_ĐẶT_ĐƠN</code>"
+                        )
+
+                    if order_code.startswith("CART"):
+                        cur.execute(
+                            f"UPDATE orders SET telegram_chat_id = {ph} WHERE UPPER(batch_code) = {ph} "
+                            f"AND (telegram_chat_id IS NULL OR telegram_chat_id = '' OR telegram_chat_id = {ph})",
+                            (tg_chat_id, order_code, tg_chat_id),
+                        )
+                    else:
+                        cur.execute(
+                            f"UPDATE orders SET telegram_chat_id = {ph} WHERE UPPER(order_id) = {ph} "
+                            f"AND (telegram_chat_id IS NULL OR telegram_chat_id = '' OR telegram_chat_id = {ph})",
+                            (tg_chat_id, order_code, tg_chat_id),
+                        )
+                    db.commit()
+
+                tracked_orders = parsed
+            finally:
+                try:
+                    cur.close()
+                except Exception:
+                    pass
     except Exception:
         _logger.exception("Could not link Telegram chat to order %s", order_code)
-        return f"Không thể bật theo dõi mã đơn {order_code} lúc này. Vui lòng thử lại sau."
-
-    if not tracked_orders:
-        return (
-            f"Không tìm thấy mã đơn {order_code}. Vui lòng kiểm tra lại mã đơn "
-            "(VD: HL..., LK..., CS...) và gửi lại."
-        )
+        return f"Không thể bật theo dõi mã đơn {_esc(order_code)} lúc này. Vui lòng thử lại sau."
+    finally:
+        if own_session:
+            db.close()
 
     confirmations = []
     for order in tracked_orders:
-        order_id = html.escape(str(order["order_id"]))
-        service_name = _SERVICE_LABELS.get(order["service_type"], "Dịch vụ")
+        order_id = _esc(order["order_id"])
+        service_name = _esc(_SERVICE_LABELS.get(order["service_type"], "Dịch vụ"))
         raw_status = str(order["status"] or "").strip().upper()
         status_label = _STATUS_LABELS.get(raw_status)
-        status = html.escape(f"{status_label} ({raw_status})" if status_label else (raw_status or "Không xác định"))
+        status = _esc(f"{status_label} ({raw_status})" if status_label else (raw_status or "Không xác định"))
         detail = (
             f"• <b>#{order_id}</b> — {service_name} — Trạng thái: {status}"
         )
@@ -335,7 +620,7 @@ def notify_customer_order_event(conn, order_code: str, event_type: str, message:
         return False
     import models
     own_session = conn is None
-    db = models.SessionLocal() if own_session else conn
+    db = _new_independent_session(models) if own_session else conn
     try:
         order = db.query(models.Order).filter_by(order_id=oid).first()
         if not order or not getattr(order, "telegram_chat_id", None):
@@ -346,14 +631,16 @@ def notify_customer_order_event(conn, order_code: str, event_type: str, message:
         if last_ev == ev:
             return False
 
+        oid_safe = _esc(oid)
+        msg_safe = _esc(message) if message else ""
         if ev in ("DONE", "COMPLETED", "SUCCESS"):
-            body = f"🎉 <b>[ĐƠN #{oid} ĐÃ HOÀN THÀNH]</b>\n{message or 'Hệ thống đã xử lý xong đơn hàng của bạn. Cảm ơn bạn đã sử dụng DTH Services!'}"
+            body = f"🎉 <b>[ĐƠN #{oid_safe} ĐÃ HOÀN THÀNH]</b>\n{msg_safe or 'Hệ thống đã xử lý xong đơn hàng của bạn. Cảm ơn bạn đã sử dụng DTH Services!'}"
         elif ev == "FAILED":
-            body = f"⚠️ <b>[ĐƠN #{oid} GẶP SỰ CỐ]</b>\n{message or 'Đơn hàng đang chờ Admin kiểm tra và hỗ trợ hoàn tiền. Vui lòng liên hệ hỗ trợ nếu cần.'}"
+            body = f"⚠️ <b>[ĐƠN #{oid_safe} GẶP SỰ CỐ]</b>\n{msg_safe or 'Đơn hàng đang chờ Admin kiểm tra và hỗ trợ hoàn tiền. Vui lòng liên hệ hỗ trợ nếu cần.'}"
         elif ev == "HOT_TARGET_PAUSED":
-            body = f"⏸️ <b>[ĐƠN #{oid} TẠM DỪNG]</b>\n{message or 'UID đang online, vui lòng thoát game để hệ thống chạy tiếp!'}"
+            body = f"⏸️ <b>[ĐƠN #{oid_safe} TẠM DỪNG]</b>\n{msg_safe or 'UID đang online, vui lòng thoát game để hệ thống chạy tiếp!'}"
         else:
-            body = f"🔔 <b>[CẬP NHẬT ĐƠN #{oid}]</b>\n{message or ev}"
+            body = f"🔔 <b>[CẬP NHẬT ĐƠN #{oid_safe}]</b>\n{msg_safe or _esc(ev)}"
 
         ok, _ = send_telegram_msg(body, chat_id=order.telegram_chat_id)
         if ok and hasattr(order, "set_extra"):
@@ -377,15 +664,15 @@ def send_admin_order_alert(order_code: str, title: str, detail: str, target: str
 
     oid = str(order_code or "").strip().upper()
     lines = [
-        f"🚨 <b>[{title}]</b>",
-        f"• Mã đơn: <b>#{oid}</b>",
+        f"🚨 <b>[{_esc(title)}]</b>",
+        f"• Mã đơn: <b>#{_esc(oid)}</b>",
     ]
     if target:
-        lines.append(f"• Mục tiêu: <code>{target}</code>")
+        lines.append(f"• Mục tiêu: <code>{_esc(target)}</code>")
     if ip:
-        lines.append(f"• IP: <code>{ip}</code>")
+        lines.append(f"• IP: <code>{_esc(ip)}</code>")
     if detail:
-        lines.append(f"• Chi tiết: {detail}")
+        lines.append(f"• Chi tiết: {_esc(detail)}")
 
     reply_markup = {
         "inline_keyboard": [
@@ -629,17 +916,17 @@ def format_daily_digest(summary: dict, mother_balance: str) -> str:
         top_str = "Chưa có dữ liệu"
 
     bal_str = str(mother_balance or "N/A").strip() or "N/A"
-    header = f"📊 <b>[BÁO CÁO TÓM TẮT NGÀY{(' ' + date_str) if date_str else ''}]</b>"
+    header = f"📊 <b>[BÁO CÁO TÓM TẮT NGÀY{(' ' + _esc(date_str)) if date_str else ''}]</b>"
     return (
         f"{header}\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"• Đơn thành công: <b>{success_cnt:,}</b>\n"
         f"• Đơn thất bại: <b>{failed_cnt:,}</b>\n"
-        f"• Doanh thu: <b>{format_currency_vnd(revenue)}</b>\n"
-        f"• Giá vốn: <b>{format_currency_vnd(cost)}</b>\n"
-        f"• Lãi ròng: <b>{format_currency_vnd(profit)}</b>\n"
-        f"• Top service: <b>{top_str}</b>\n"
-        f"• Số dư web mẹ: <b>{bal_str}</b>\n"
+        f"• Doanh thu: <b>{_esc(format_currency_vnd(revenue))}</b>\n"
+        f"• Giá vốn: <b>{_esc(format_currency_vnd(cost))}</b>\n"
+        f"• Lãi ròng: <b>{_esc(format_currency_vnd(profit))}</b>\n"
+        f"• Top service: <b>{_esc(top_str)}</b>\n"
+        f"• Số dư web mẹ: <b>{_esc(bal_str)}</b>\n"
         f"━━━━━━━━━━━━━━━━━━"
     )
 

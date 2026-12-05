@@ -52,11 +52,13 @@ class FakeServiceQuery:
         self.database = database
         self.service_key = None
 
-    def filter_by(self, service_key):
+    def filter_by(self, service_key=None, **kwargs):
         self.service_key = service_key
         return self
 
     def first(self):
+        if self.service_key is None:
+            return None
         return self.database.services.get(self.service_key)
 
     def all(self):

@@ -72,7 +72,7 @@ def test_cart_checkout_hotlike_when_chungsuc_disabled_and_voucher_partial_plus_z
             "voucher": v_partial,
             "idempotency_key": uuid.uuid4().hex,
         },
-        headers={"X-Forwarded-For": "10.10.10.1"},
+        environ_base={"REMOTE_ADDR": "10.10.10.1"},
     )
     assert r1.status_code == 200, r1.get_data(as_text=True)
     d1 = r1.get_json()
@@ -98,7 +98,7 @@ def test_cart_checkout_hotlike_when_chungsuc_disabled_and_voucher_partial_plus_z
             "voucher_code": v_zero,
             "idempotency_key": uuid.uuid4().hex,
         },
-        headers={"X-Forwarded-For": "10.10.10.2"},
+        environ_base={"REMOTE_ADDR": "10.10.10.2"},
     )
     assert r2.status_code == 200, r2.get_data(as_text=True)
     d2 = r2.get_json()
@@ -116,7 +116,7 @@ def test_cart_checkout_hotlike_when_chungsuc_disabled_and_voucher_partial_plus_z
             "items": [{"service_type": "chungsuc", "code": "ABCD1234", "package_id": "full_3_ruong"}],
             "idempotency_key": uuid.uuid4().hex,
         },
-        headers={"X-Forwarded-For": "10.10.10.3"},
+        environ_base={"REMOTE_ADDR": "10.10.10.3"},
     )
     assert r3.status_code == 400
     d3 = r3.get_json()

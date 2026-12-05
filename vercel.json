@@ -3,7 +3,8 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "excludeFiles": "{static/**,**/*.mp4,**/*.mov,**/*.zip,**/*.sqlite*,**/*.db,tests/**,docs/**,scripts/**,backups/**,**/__pycache__/**,.git/**}"
+      "includeFiles": "private_assets/**",
+      "excludeFiles": "{static/**,static/**/*.mp4,**/*.mov,**/*.zip,**/*.sqlite*,**/*.db,tests/**,docs/**,scripts/**,backups/**,**/__pycache__/**,.git/**}"
     }
   },
   "headers": [
@@ -13,6 +14,42 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/static/videos/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store, no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/static/modules/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store, no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/static/(.*\\.(?:mobileconfig|sgmodule))",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store, no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/modules/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store, no-cache, must-revalidate"
         }
       ]
     },
@@ -45,6 +82,13 @@
     },
     {
       "source": "/api/(public/recent-history|public/config|public/leaderboard|announcement|packages|chungsuc/packages|mxh/services|premium/services)",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
       "headers": [
         {
           "key": "Cache-Control",
@@ -64,16 +108,20 @@
   ],
   "rewrites": [
     {
-      "source": "/static/LocketGold.mobileconfig",
-      "destination": "/static/LocketGold_DNS.mobileconfig"
+      "source": "/static/videos/(.*)",
+      "destination": "/api/index.py"
     },
     {
-      "source": "/static/(DNS_HuyHieu_user.dth|LocketGold_dth206).mobileconfig",
-      "destination": "/static/locket.mobileconfig"
+      "source": "/static/modules/(.*)",
+      "destination": "/api/index.py"
     },
     {
-      "source": "/static/modules/Locket_15s.sgmodule",
-      "destination": "/static/Locket_15s.sgmodule"
+      "source": "/static/(.*\\.(?:mobileconfig|sgmodule))",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/modules/(.*)",
+      "destination": "/api/index.py"
     },
     {
       "source": "/static/(.*)",

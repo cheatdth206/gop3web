@@ -127,19 +127,14 @@ def _extract_header_case_insensitive(headers, name: str) -> str:
 
 
 def verify_telegram_webhook_secret(headers, bot_token: str, cfg: dict = None) -> bool:
+    """Critical #5: Always fail-closed verification of X-Telegram-Bot-Api-Secret-Token (Vercel & non-Vercel)."""
     expected = compute_telegram_webhook_secret(bot_token)
-    tg_cfg = (cfg or {}).get("telegram") if isinstance(cfg, dict) else {}
-    if not isinstance(tg_cfg, dict):
-        tg_cfg = {}
-    enforced = (
-        os.getenv("VERCEL") == "1"
-        or bool(str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip())
-        or bool(tg_cfg.get("webhook_secret_enabled"))
-    )
-    if not enforced:
-        return True
+    if not expected:
+        return False
     incoming = _extract_header_case_insensitive(headers, "X-Telegram-Bot-Api-Secret-Token")
-    return bool(incoming) and hmac.compare_digest(incoming, expected)
+    if not incoming:
+        return False
+    return hmac.compare_digest(incoming, expected)
 
 
 # ==============================================================================
@@ -522,11 +517,7 @@ def get_telegram_webhook_status(current_base_url: str = "", cfg: dict = None) ->
     except Exception:
         pass
 
-    secret_active = bool(
-        tg.get("webhook_secret_enabled")
-        or os.getenv("VERCEL") == "1"
-        or str(os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip()
-    )
+    secret_active = bool(compute_telegram_webhook_secret(bot_token))
 
     return {
         "ok": True,
@@ -681,7 +672,7 @@ def _action_retry_pending_partner_orders(partner: str = "autonhanh") -> tuple[bo
     lines = [
         f"🚀 <b>KẾT QUẢ ĐẨY BÙ ĐƠN CHỜ VỐN ({_esc(partner_title)})</b>",
         f"• Tổng đơn quét: <b>{len(candidates)}</b>",
-        f"• Thành công: <b>{len(succeeded)}</b>" + (f" ({', '.join(succeeded[:8])}" + (f" +{len(succeeded) - 8} đơn khác" if len(succeeded) > 8 else "") + ")" if succeeded else ""),
+        f"• Thành công: <b>{len(succeeded)}</b>" + (f" ({', '.join(_esc(s) for s in succeeded[:8])}" + (f" +{len(succeeded) - 8} đơn khác" if len(succeeded) > 8 else "") + ")" if succeeded else ""),
         f"• Còn lỗi: <b>{len(failed)}</b>",
     ]
     for fid, ferr in failed[:5]:
@@ -886,10 +877,9 @@ def _manual_match_transaction(tid_or_prefix: str, order_id: str) -> tuple[bool, 
         unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=tid).first()
         order = db.query(models.Order).filter_by(order_id=oid).first()
         if not order:
-            return False, f"Không tìm thấy đơn hàng #{oid}."
+            return False, f"Không tìm thấy đơn hàng #{_esc(oid)}."
 
         order.status = "PAID"
-        order.is_notified = True
         order.bank_trans_id = tid
         order.paid_at = models.now_gmt7()
         if unmatched:
@@ -906,10 +896,14 @@ def _manual_match_transaction(tid_or_prefix: str, order_id: str) -> tuple[bool, 
         db.commit()
         models.mark_gift_ready_by_order(db, oid)
         order_dict = order.to_dict()
+        order_dict["is_notified"] = False
+        order_dict["telegram_paid_notified"] = False
         try:
             notify_payment_success(order_dict, tid)
         except Exception:
             pass
+        order.is_notified = True
+        db.commit()
 
         if models.is_gift_order(db, order):
             order.partner_status = "GIFT_READY"
@@ -934,7 +928,7 @@ def _manual_match_transaction(tid_or_prefix: str, order_id: str) -> tuple[bool, 
         return True, f"Đã khớp GD <code>{_esc(tid)}</code> vào đơn <b>#{_esc(oid)}</b> và kích hoạt xử lý!"
     except Exception as exc:
         db.rollback()
-        return False, f"Lỗi khớp lệnh: {exc}"
+        return False, f"Lỗi khớp lệnh: {_esc(exc)}"
     finally:
         db.close()
 
@@ -1144,15 +1138,16 @@ def _render_dash_screen() -> tuple[str, dict]:
 
 
 def _action_bank_scan() -> str:
+    """High #14: Call SQLAlchemy DB-backed bank scanner (services.bank.fetch_and_sync_zalopay_bank)."""
     try:
-        import app as app_mod
-        res = app_mod.check_and_process_zalopay_history(force=True) or {}
+        from services.bank import fetch_and_sync_zalopay_bank
+        res = fetch_and_sync_zalopay_bank(force=True) or {}
         matched = res.get("matched") or []
         if matched:
             codes = ", ".join(f"#{_esc(m)}" for m in matched)
             return f"🎉 <b>Quét ngân hàng thành công!</b>\n• Đã khớp: <b>{len(matched)} đơn</b> ({codes})"
         status = str(res.get("status") or "")
-        msg = str(res.get("msg") or "Không có giao dịch mới khớp mã đơn.")
+        msg = str(res.get("msg") or res.get("error") or "Không có giao dịch mới khớp mã đơn.")
         return f"🏦 <b>Quét Ngân Hàng ({_esc(status or 'OK')})</b>\n• {_esc(msg)}"
     except Exception as exc:
         return f"❌ Lỗi quét ngân hàng: {_esc(exc)}"
@@ -1672,7 +1667,7 @@ def _action_order_edit_target(oid: str, new_val: str) -> tuple[bool, str]:
     try:
         o = db.query(models.Order).filter_by(order_id=oid).first()
         if not o:
-            return False, f"Không tìm thấy đơn #{oid}."
+            return False, f"Không tìm thấy đơn #{_esc(oid)}."
         stype = str(o.service_type or "").strip().lower()
         cur_st = str(o.status or "PENDING").upper()
         mirror_upd = {}
@@ -1681,7 +1676,7 @@ def _action_order_edit_target(oid: str, new_val: str) -> tuple[bool, str]:
         if stype == "chungsuc" or oid.startswith("CS"):
             clean_code = extract_invite_code(raw_val)
             if not clean_code or len(clean_code) < 4:
-                return False, f"Mã mời Liên Quân không hợp lệ: {raw_val}"
+                return False, f"Mã mời Liên Quân không hợp lệ: {_esc(raw_val)}"
             o.code = clean_code
             o.raw_code = raw_val
             o.target = clean_code
@@ -1690,11 +1685,11 @@ def _action_order_edit_target(oid: str, new_val: str) -> tuple[bool, str]:
                 o.partner_status = "RETRYING"
                 db.commit()
                 ok_p, res_p = autonhanh_process_order(o.to_dict(), force=True)
-                retry_note = f" | Đẩy AutoNhanh: {'✅ OK' if ok_p else '❌ ' + str(res_p)}"
+                retry_note = f" | Đẩy AutoNhanh: {'✅ OK' if ok_p else '❌ ' + _esc(res_p)}"
             else:
                 db.commit()
             _sync_order_json_mirror(oid, mirror_upd)
-            return True, f"Đã sửa mã mời #{oid} thành <code>{_esc(clean_code)}</code>{retry_note}"
+            return True, f"Đã sửa mã mời #{_esc(oid)} thành <code>{_esc(clean_code)}</code>{retry_note}"
 
         if stype == "hotlike" or oid.startswith("HL"):
             clean_uid = re.sub(r"\s+", "", raw_val)
@@ -1705,11 +1700,11 @@ def _action_order_edit_target(oid: str, new_val: str) -> tuple[bool, str]:
                 o.partner_status = "RETRYING"
                 db.commit()
                 ok_p, res_p = autonhanh_process_order(o.to_dict(), force=True)
-                retry_note = f" | Đẩy AutoNhanh: {'✅ OK' if ok_p else '❌ ' + str(res_p)}"
+                retry_note = f" | Đẩy AutoNhanh: {'✅ OK' if ok_p else '❌ ' + _esc(res_p)}"
             else:
                 db.commit()
             _sync_order_json_mirror(oid, mirror_upd)
-            return True, f"Đã sửa UID #{oid} thành <code>{_esc(clean_uid)}</code>{retry_note}"
+            return True, f"Đã sửa UID #{_esc(oid)} thành <code>{_esc(clean_uid)}</code>{retry_note}"
 
         if stype == "locket" or oid.startswith("LK"):
             clean_u = clean_locket_username(raw_val) or raw_val.lstrip("@")
@@ -1717,7 +1712,7 @@ def _action_order_edit_target(oid: str, new_val: str) -> tuple[bool, str]:
             o.target = clean_u
             db.commit()
             _sync_order_json_mirror(oid, {"username": clean_u, "target": clean_u})
-            return True, f"Đã sửa username Locket #{oid} thành <b>@{_esc(clean_u)}</b>"
+            return True, f"Đã sửa username Locket #{_esc(oid)} thành <b>@{_esc(clean_u)}</b>"
 
         if stype == "mxh" or oid.startswith("TT"):
             clean_lk = clean_mxh_link(raw_val)
@@ -1728,19 +1723,19 @@ def _action_order_edit_target(oid: str, new_val: str) -> tuple[bool, str]:
                 o.partner_status = "RETRYING"
                 db.commit()
                 ok_p, res_p = tangtim_process_order(o.to_dict())
-                retry_note = f" | Đẩy TangTim: {'✅ OK' if ok_p else '❌ ' + str(res_p)}"
+                retry_note = f" | Đẩy TangTim: {'✅ OK' if ok_p else '❌ ' + _esc(res_p)}"
             else:
                 db.commit()
             _sync_order_json_mirror(oid, mirror_upd)
-            return True, f"Đã sửa link MXH #{oid} thành <code>{_esc(clean_lk)}</code>{retry_note}"
+            return True, f"Đã sửa link MXH #{_esc(oid)} thành <code>{_esc(clean_lk)}</code>{retry_note}"
 
         o.target = raw_val
         db.commit()
         _sync_order_json_mirror(oid, {"target": raw_val})
-        return True, f"Đã cập nhật đích đơn #{oid} thành <code>{_esc(raw_val)}</code>"
+        return True, f"Đã cập nhật đích đơn #{_esc(oid)} thành <code>{_esc(raw_val)}</code>"
     except Exception as exc:
         db.rollback()
-        return False, f"Lỗi sửa đích đơn: {exc}"
+        return False, f"Lỗi sửa đích đơn: {_esc(exc)}"
     finally:
         db.close()
 
@@ -1797,7 +1792,7 @@ def _action_order_set_status(oid: str, st_code: str) -> tuple[bool, str]:
                 v_c = v_res.get("code") or ""
                 v_a = int(v_res.get("amount") or 0)
                 v_rem = int(v_res.get("remaining_after") or 0)
-                voucher_note = f"\n🎟 Đã hoàn <b>{_fmt_vnd(v_a)}</b> về voucher <code>{_esc(v_c)}</code> (Số dư mới: <b>{_fmt_vnd(v_rem)}</b>)."
+                voucher_note = f"\n🎟 Đã hoàn {_fmt_vnd(v_a)} về voucher {v_c} (Số dư mới: {_fmt_vnd(v_rem)})."
             elif prev_st == "PENDING":
                 models.release_refund_voucher_for_order(db, oid)
                 bcode = getattr(o, "batch_code", None) or (o.get_extra("batch_code") if hasattr(o, "get_extra") else None)
@@ -1856,11 +1851,11 @@ def _action_order_refund(oid: str) -> tuple[bool, str]:
                         f"🎟 Đã cấp voucher hoàn tiền cho #{_esc(oid)}: <code>{_esc(code)}</code> (<b>{_esc(_fmt_vnd(amt))}</b>)"
                     )
             elif not parts:
-                return False, f"Không thể cấp voucher hoàn tiền cho đơn #{oid}."
+                return False, f"Không thể cấp voucher hoàn tiền cho đơn #{_esc(oid)}."
         return True, "\n".join(parts)
     except Exception as exc:
         db.rollback()
-        return False, f"Lỗi cấp voucher: {exc}"
+        return False, f"Lỗi cấp voucher: {_esc(exc)}"
     finally:
         db.close()
 
@@ -2741,7 +2736,7 @@ def _action_create_voucher(amount: int, bound_target: str = "", note: str = "") 
             f"• Giá trị: <b>{_esc(_fmt_vnd(amt))}</b>{extra}"
         )
     except Exception as exc:
-        return False, f"Lỗi tạo voucher: {exc}"
+        return False, f"Lỗi tạo voucher: {_esc(exc)}"
 
 
 # ==============================================================================
@@ -2922,10 +2917,10 @@ def _action_github_sync() -> tuple[bool, str]:
         ok1, msg1 = app_mod.sync_file_to_github_now("config.json")
         ok2, msg2 = app_mod.sync_file_to_github_now("orders.json")
         if ok1 or ok2:
-            return True, f"☁️ Đã đồng bộ lên GitHub!\n• config.json: {'✅' if ok1 else '⚠️ ' + str(msg1)}\n• orders.json: {'✅' if ok2 else '⚠️ ' + str(msg2)}"
-        return False, f"Đồng bộ GitHub thất bại: {msg1}"
+            return True, f"☁️ Đã đồng bộ lên GitHub!\n• config.json: {'✅' if ok1 else '⚠️ ' + _esc(msg1)}\n• orders.json: {'✅' if ok2 else '⚠️ ' + _esc(msg2)}"
+        return False, f"Đồng bộ GitHub thất bại: {_esc(msg1)}"
     except Exception as exc:
-        return False, f"Lỗi đồng bộ GitHub: {exc}"
+        return False, f"Lỗi đồng bộ GitHub: {_esc(exc)}"
 
 
 def _action_health_check() -> tuple[str, dict]:

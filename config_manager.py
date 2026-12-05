@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import base64
 import hmac
@@ -7,7 +8,118 @@ import re
 from datetime import datetime
 import logging
 
+from validation import redact_config_secrets_for_backup
+
 logger = logging.getLogger(__name__)
+
+_PG_CONFIG_ENGINE = None
+_PG_CONFIG_URL = None
+_PG_CONFIG_TABLE_ENSURED = False
+
+
+def _get_pg_config_engine():
+    global _PG_CONFIG_ENGINE, _PG_CONFIG_URL, _PG_CONFIG_TABLE_ENSURED
+    raw_url = (os.environ.get("DATABASE_URL") or "").strip()
+    if not raw_url:
+        return None
+    if raw_url.startswith("postgres://"):
+        raw_url = "postgresql+pg8000://" + raw_url[len("postgres://"):]
+    elif raw_url.startswith("postgresql://"):
+        raw_url = "postgresql+pg8000://" + raw_url[len("postgresql://"):]
+    if not raw_url.startswith(("postgresql://", "postgresql+")):
+        return None
+    if _PG_CONFIG_ENGINE is None or _PG_CONFIG_URL != raw_url:
+        try:
+            import ssl as _ssl
+            from sqlalchemy import create_engine
+            from sqlalchemy.engine import make_url
+            from sqlalchemy.pool import NullPool
+
+            db_url = make_url(raw_url)
+            query = dict(db_url.query)
+            sslmode = str(query.pop("sslmode", "") or "").lower()
+            query.pop("channel_binding", None)
+            db_url = db_url.set(query=query)
+            connect_args = {}
+            if sslmode in ("require", "verify-ca", "verify-full"):
+                connect_args["ssl_context"] = _ssl.create_default_context()
+            if _PG_CONFIG_ENGINE is not None:
+                try:
+                    _PG_CONFIG_ENGINE.dispose()
+                except Exception:
+                    pass
+            _PG_CONFIG_ENGINE = create_engine(
+                db_url,
+                poolclass=NullPool,
+                pool_pre_ping=True,
+                connect_args=connect_args,
+            )
+            _PG_CONFIG_URL = raw_url
+            _PG_CONFIG_TABLE_ENSURED = False
+        except Exception as exc:
+            logger.warning("[ConfigManager] Cannot initialize PostgreSQL engine: %s", exc)
+            return None
+    return _PG_CONFIG_ENGINE
+
+
+def _load_portal_config_from_db():
+    global _PG_CONFIG_TABLE_ENSURED
+    engine = _get_pg_config_engine()
+    if engine is None:
+        return None
+    try:
+        from sqlalchemy import text
+        with engine.begin() as conn:
+            if not _PG_CONFIG_TABLE_ENSURED:
+                try:
+                    conn.execute(text(
+                        "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                        "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                        "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+                    ))
+                except Exception:
+                    pass
+                _PG_CONFIG_TABLE_ENSURED = True
+            row = conn.execute(
+                text("SELECT config_json FROM dth_portal_config WHERE config_key = :key"),
+                {"key": "site"},
+            ).first()
+        if row and row[0]:
+            parsed = json.loads(row[0])
+            return parsed if isinstance(parsed, dict) else None
+    except Exception as exc:
+        logger.warning("[ConfigManager] PostgreSQL load error: %s", exc)
+    return None
+
+
+def _save_portal_config_to_db(cfg: dict) -> bool:
+    global _PG_CONFIG_TABLE_ENSURED
+    engine = _get_pg_config_engine()
+    if engine is None or not isinstance(cfg, dict):
+        return False
+    try:
+        from sqlalchemy import text
+        with engine.begin() as conn:
+            if not _PG_CONFIG_TABLE_ENSURED:
+                conn.execute(text(
+                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                    "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+                ))
+                _PG_CONFIG_TABLE_ENSURED = True
+            conn.execute(
+                text(
+                    "INSERT INTO dth_portal_config (config_key, config_json) "
+                    "VALUES (:key, :value) "
+                    "ON CONFLICT (config_key) DO UPDATE SET "
+                    "config_json = EXCLUDED.config_json, updated_at = NOW()"
+                ),
+                {"key": "site", "value": json.dumps(cfg, ensure_ascii=False)},
+            )
+        return True
+    except Exception as exc:
+        logger.warning("[ConfigManager] PostgreSQL save error: %s", exc)
+        return False
 
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
 if os.environ.get("VERCEL") == "1":
@@ -162,13 +274,15 @@ class ConfigManager:
         self._data = None
         self.load()
 
-    def fetch_config_from_github(self):
-        """Fetches the latest config.json directly from GitHub repository contents API."""
+    def fetch_config_from_github(self, gh_cfg=None):
+        """Fetches the latest config.json directly from GitHub repository contents API without recursion."""
         try:
             import urllib.request
-            gh = self.get_data().get("github", {})
-            repo = gh.get("repo") or "dth20006/gop3web"
+            gh = gh_cfg if isinstance(gh_cfg, dict) else ((self._data or {}).get("github", {}) if isinstance(self._data, dict) else {})
+            repo = gh.get("repo") or os.environ.get("GITHUB_REPO", "") or "dth20006/gop3web"
             pat = gh.get("token") or os.environ.get("GITHUB_TOKEN", "")
+            if not pat:
+                return None
             url = f"https://api.github.com/repos/{repo}/contents/config.json"
             headers = {
                 "Authorization": f"Bearer {pat}",
@@ -187,7 +301,7 @@ class ConfigManager:
         return None
 
     def load(self, force=False):
-        """Load configuration from config.json or initialize with defaults with RAM cache."""
+        """Load configuration from PostgreSQL (dth_portal_config) or config.json with RAM cache."""
         now = time.time()
         mtime = 0
         if os.path.exists(self.config_path):
@@ -196,13 +310,17 @@ class ConfigManager:
             except Exception:
                 pass
 
-        # In-memory RAM cache hit: avoid repeated disk reads and JSON parsing on every serverless invocation
+        # In-memory RAM cache hit: avoid repeated DB/disk reads on every serverless invocation
         if not force and self._data is not None:
             last_load = getattr(self, "_last_load_time", 0)
             last_mtime = getattr(self, "_last_disk_mtime", 0)
             if (now - last_load) < 5.0 and (mtime == last_mtime or mtime == 0):
                 return self._data
 
+        # 1. Primary Source of Truth on Production/Vercel: PostgreSQL dth_portal_config
+        db_loaded = _load_portal_config_from_db()
+
+        # 2. Local / Fallback disk config.json
         disk_loaded = None
         if os.path.exists(self.config_path):
             try:
@@ -213,24 +331,26 @@ class ConfigManager:
 
         # Only pull from GitHub when explicitly enabled in config (disabled by default; PostgreSQL is primary)
         gh_loaded = None
-        gh_cfg = (disk_loaded or {}).get("github", {}) if isinstance(disk_loaded, dict) else {}
-        if gh_cfg.get("sync_enabled") is True and ((now - getattr(self, "_last_github_pull_time", 0)) > 60 or not disk_loaded):
-            gh_loaded = self.fetch_config_from_github()
+        source_for_gh = db_loaded if isinstance(db_loaded, dict) else (disk_loaded if isinstance(disk_loaded, dict) else {})
+        gh_cfg = source_for_gh.get("github", {}) if isinstance(source_for_gh, dict) else {}
+        if (
+            isinstance(gh_cfg, dict)
+            and gh_cfg.get("sync_enabled") is True
+            and not db_loaded
+            and ((now - getattr(self, "_last_github_pull_time", 0)) > 60 or not disk_loaded)
+        ):
+            gh_loaded = self.fetch_config_from_github(gh_cfg=gh_cfg)
             if gh_loaded:
                 self._last_github_pull_time = now
 
-        # Ensure all keys from DEFAULT_CONFIG are present
+        # Ensure all keys from DEFAULT_CONFIG are present (priority: DB > GitHub > Disk > Defaults)
         merged = json.loads(json.dumps(DEFAULT_CONFIG))
         if disk_loaded and isinstance(disk_loaded, dict):
             self._deep_update(merged, disk_loaded)
         if gh_loaded and isinstance(gh_loaded, dict):
             self._deep_update(merged, gh_loaded)
-            if os.environ.get("VERCEL") == "1":
-                try:
-                    with open(self.config_path, "w", encoding="utf-8") as f:
-                        json.dump(merged, f, indent=2, ensure_ascii=False)
-                except Exception:
-                    pass
+        if db_loaded and isinstance(db_loaded, dict):
+            self._deep_update(merged, db_loaded)
 
         if not isinstance(merged.get("margin_guard"), dict):
             merged["margin_guard"] = json.loads(json.dumps(DEFAULT_CONFIG["margin_guard"]))
@@ -255,9 +375,11 @@ class ConfigManager:
             if not self._data or not isinstance(self._data, dict):
                 return False, "Dữ liệu trống"
             import urllib.request
-            gh = self.get_data().get("github", {})
-            repo = gh.get("repo") or "dth20006/gop3web"
+            gh = self._data.get("github", {}) if isinstance(self._data.get("github"), dict) else {}
+            repo = gh.get("repo") or os.environ.get("GITHUB_REPO", "") or "dth20006/gop3web"
             pat = gh.get("token") or os.environ.get("GITHUB_TOKEN", "")
+            if not pat:
+                return False, "Thiếu GitHub Token"
             url = f"https://api.github.com/repos/{repo}/contents/config.json"
             headers = {
                 "Authorization": f"Bearer {pat}",
@@ -274,7 +396,8 @@ class ConfigManager:
             except Exception:
                 pass
 
-            content_bytes = json.dumps(self._data, indent=2, ensure_ascii=False).encode("utf-8")
+            redacted_payload = redact_config_secrets_for_backup(self._data)
+            content_bytes = json.dumps(redacted_payload, indent=2, ensure_ascii=False).encode("utf-8")
             b64 = base64.b64encode(content_bytes).decode("ascii")
             body = {
                 "message": "sync config.json [skip ci]",
@@ -299,35 +422,47 @@ class ConfigManager:
         threading.Thread(target=_task, daemon=True).start()
 
     def save(self, sync_github=False):
-        """Persist current configuration to config.json."""
+        """Persist current configuration to PostgreSQL (dth_portal_config) and local config.json cache."""
         self._last_load_time = time.time()
+        db_saved = _save_portal_config_to_db(self._data)
+        disk_saved = False
         try:
             with open(self.config_path, "w", encoding="utf-8") as f:
                 json.dump(self._data, f, indent=2, ensure_ascii=False)
+            disk_saved = True
             try:
                 self._last_disk_mtime = os.path.getmtime(self.config_path)
             except Exception:
                 pass
-            if sync_github and self.get_data().get("github", {}).get("sync_enabled") is True:
-                self._sync_github_async()
-            return True
         except Exception as e:
             if os.environ.get("VERCEL") == "1" and self.config_path != "/tmp/config.json":
                 try:
                     self.config_path = "/tmp/config.json"
                     with open(self.config_path, "w", encoding="utf-8") as f:
                         json.dump(self._data, f, indent=2, ensure_ascii=False)
+                    disk_saved = True
                     try:
                         self._last_disk_mtime = os.path.getmtime(self.config_path)
                     except Exception:
                         pass
-                    if sync_github and self.get_data().get("github", {}).get("sync_enabled") is True:
-                        self._sync_github_async()
-                    return True
                 except Exception as inner_e:
-                    print(f"Error saving to /tmp/config.json: {inner_e}")
-            print(f"Error saving {self.config_path}: {e}")
-            return False
+                    if not db_saved:
+                        print(f"Error saving to /tmp/config.json: {inner_e}")
+            elif not db_saved:
+                print(f"Error saving {self.config_path}: {e}")
+
+        if db_saved or disk_saved:
+            # Keep app.py in-memory config cache synchronized (zero split-brain)
+            app_mod = sys.modules.get("app")
+            if app_mod is not None and hasattr(app_mod, "invalidate_runtime_caches"):
+                try:
+                    app_mod.invalidate_runtime_caches()
+                except Exception:
+                    pass
+            if sync_github and isinstance(self._data, dict) and self._data.get("github", {}).get("sync_enabled") is True:
+                self._sync_github_async()
+            return True
+        return False
 
     def get_data(self):
         now = time.time()

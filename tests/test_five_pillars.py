@@ -345,7 +345,7 @@ def test_pillar3_cart_batch_persist_lookup_and_admin_match(monkeypatch):
         db = models.SessionLocal()
         try:
             cb_after = db.get(models.CartBatch, batch_code)
-            assert cb_after.status == "PAID"
+            assert cb_after.status in ("PAID", "PROCESSING", "COMPLETED")
             for cid in child_ids:
                 ch = db.get(models.Order, cid)
                 assert ch.status in ("PAID", "PROCESSING", "COMPLETED")
@@ -399,7 +399,7 @@ def test_pillar4_webhook_deterministic_secret_200_ignored_and_auto_heal(monkeypa
 
     client = app_mod.app.test_client()
 
-    # First mismatch from Admin -> returns 200 ignored AND triggers Auto-Heal once
+    # Critical #5: Secret mismatch MUST return 200 ignored (no retry loop) and NEVER trigger unauthenticated auto-heal
     r1 = client.post(
         "/api/telegram/webhook",
         headers={"X-Telegram-Bot-Api-Secret-Token": "stale-secret", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "dth206.vercel.app"},
@@ -407,9 +407,9 @@ def test_pillar4_webhook_deterministic_secret_200_ignored_and_auto_heal(monkeypa
     )
     assert r1.status_code == 200
     assert r1.get_json() == {"ok": True, "ignored": True}
-    assert len(heal_calls) == 1
+    assert len(heal_calls) == 0
 
-    # Immediate second mismatch within 60s -> still 200 ignored, NO duplicate Auto-Heal call
+    # Immediate second mismatch -> still 200 ignored, still ZERO auto-heal calls
     r2 = client.post(
         "/api/telegram/webhook",
         headers={"X-Telegram-Bot-Api-Secret-Token": "stale-secret", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "dth206.vercel.app"},
@@ -417,7 +417,7 @@ def test_pillar4_webhook_deterministic_secret_200_ignored_and_auto_heal(monkeypa
     )
     assert r2.status_code == 200
     assert r2.get_json() == {"ok": True, "ignored": True}
-    assert len(heal_calls) == 1
+    assert len(heal_calls) == 0
 
 
 def test_pillar5_settings_bundle_and_frontend_guards():

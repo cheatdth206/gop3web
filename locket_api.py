@@ -3,9 +3,16 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import requests
+from services.http_pool import pooled_get, pooled_post
 from config_manager import config_manager
+
+_PROFILE_CACHE_LOCK = threading.Lock()
+_LOCKET_RESOLVE_TIMEOUT = (3, 6)
+_LOCKET_RPC_TIMEOUT = 5
+_LOCKET_OVERALL_BUDGET_SEC = 12.0
 
 
 def _decode_jwt_payload(token_str):
@@ -96,7 +103,8 @@ def _load_profile_cache():
         return {}
     try:
         with open(PROFILE_CACHE_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
     except Exception:
         return {}
 
@@ -112,32 +120,38 @@ def _save_profile_cache(cache):
 def get_cached_profile(username):
     if not username:
         return None
-    cache = _load_profile_cache()
-    return cache.get(username.strip().lstrip("@").lower())
+    with _PROFILE_CACHE_LOCK:
+        cache = _load_profile_cache()
+        item = cache.get(username.strip().lstrip("@").lower())
+        return dict(item) if isinstance(item, dict) else None
 
 
 def set_cached_profile(username, profile):
     if not username or not profile:
         return
     username_key = clean_locket_username(username).lower()
-    if profile.get("username"):
-        profile["username"] = clean_locket_username(profile["username"])
-    cache = _load_profile_cache()
-    existing = cache.get(username_key, {})
-    merged = existing.copy()
-    for k, v in profile.items():
-        if v not in (None, "") or k not in merged:
-            merged[k] = v
-    cache[username_key] = merged
-    _save_profile_cache(cache)
+    if not username_key:
+        return
+    profile_copy = dict(profile)
+    if profile_copy.get("username"):
+        profile_copy["username"] = clean_locket_username(profile_copy["username"])
+    with _PROFILE_CACHE_LOCK:
+        cache = _load_profile_cache()
+        existing = cache.get(username_key, {})
+        merged = existing.copy() if isinstance(existing, dict) else {}
+        for k, v in profile_copy.items():
+            if v not in (None, "") or k not in merged:
+                merged[k] = v
+        cache[username_key] = merged
+        _save_profile_cache(cache)
 
 
 class LocketAPI:
     def __init__(self, token=None):
         self.token = token
 
-    def resolve_profile(self, username):
-        """Resolve a Locket username to its UID and public profile picture."""
+    def resolve_profile(self, username, timeout=None):
+        """Resolve a Locket username to its UID and public profile picture with bounded serverless timeout."""
         if not username:
             return None
         username = username.strip().lstrip("@")
@@ -178,8 +192,9 @@ class LocketAPI:
                 return match.group(1).replace("&amp;", "&")
             return None
 
+        req_timeout = timeout if timeout is not None else _LOCKET_RESOLVE_TIMEOUT
         try:
-            response = requests.get(url, headers=headers, allow_redirects=True, timeout=15)
+            response = pooled_get(url, headers=headers, allow_redirects=True, requests_mod=requests, timeout=req_timeout)
         except Exception as e:
             safe_print(f"[resolve_profile] Network error for {username}: {e}")
             return None
@@ -191,13 +206,16 @@ class LocketAPI:
 
         return {"uid": uid, "profile_picture_url": extract_pic(html)}
 
-    def resolve_uid(self, username):
-        """Helper returning only the UID string with robust multi-layer resolution."""
+    def resolve_uid(self, username, max_seconds=None):
+        """Helper returning only the UID string with robust multi-layer resolution within bounded time budget."""
         if not username:
             return None
         clean = str(username).strip().lstrip("@")
         if not clean:
             return None
+
+        budget = float(max_seconds if max_seconds is not None else _LOCKET_OVERALL_BUDGET_SEC)
+        deadline = time.monotonic() + max(2.0, budget)
 
         # 1. Direct Firebase UID check (Firebase UIDs are 28 alphanumeric characters)
         if re.match(r"^[A-Za-z0-9_-]{28}$", clean):
@@ -213,30 +231,35 @@ class LocketAPI:
 
         # 3. Fast check via resolve_profile (locket.cam scraper)
         try:
-            profile = self.resolve_profile(clean)
+            rem = max(1.5, min(6.0, deadline - time.monotonic()))
+            profile = self.resolve_profile(clean, timeout=(min(3.0, rem), rem))
             if profile and profile.get("uid"):
                 return profile["uid"]
         except Exception:
             pass
 
-        # 4. Comprehensive fallback via get_full_profile (RPC + CTV resolvers)
-        try:
-            full_prof = self.get_full_profile(clean)
-            if full_prof and full_prof.get("uid"):
-                return full_prof["uid"]
-        except Exception:
-            pass
+        # 4. Comprehensive fallback via get_full_profile (RPC + CTV resolvers), skipping duplicate scrape
+        remaining = deadline - time.monotonic()
+        if remaining > 1.5:
+            try:
+                full_prof = self.get_full_profile(clean, max_seconds=remaining, _skip_locket_cam_scrape=True)
+                if full_prof and full_prof.get("uid"):
+                    return full_prof["uid"]
+            except Exception:
+                pass
 
         return None
 
-    def _call_locket_rpc(self, endpoint, payload, locket_bearer, appcheck="", iid_token=""):
-        """Helper to call api.locketcamera.com RPC endpoints with curl + requests fallback."""
+    def _call_locket_rpc(self, endpoint, payload, locket_bearer, appcheck="", iid_token="", timeout=None):
+        """Helper to call api.locketcamera.com RPC endpoints with bounded curl + requests fallback."""
         import subprocess
         import shutil
 
         if not locket_bearer.lower().startswith("bearer "):
             locket_bearer = f"Bearer {locket_bearer}"
 
+        rpc_budget = max(2.0, float(timeout if timeout is not None else _LOCKET_RPC_TIMEOUT))
+        rpc_deadline = time.monotonic() + rpc_budget
         url = f"https://api.locketcamera.com/{endpoint.lstrip('/')}"
         headers = {
             "Accept": "*/*",
@@ -262,8 +285,12 @@ class LocketAPI:
         jdata = None
 
         if curl_bin:
+            curl_max_s = max(2, int(round(rpc_budget)))
             curl_cmd = [
-                curl_bin, "-s", url,
+                curl_bin, "-s",
+                "--connect-timeout", "2",
+                "--max-time", str(curl_max_s),
+                url,
                 "-H", f"authorization: {locket_bearer}",
                 "-H", "content-type: application/json",
                 "-H", "accept: */*",
@@ -284,20 +311,22 @@ class LocketAPI:
                     text=True,
                     encoding="utf-8",
                     errors="replace",
-                    timeout=8,
+                    timeout=rpc_budget + 1.0,
                 )
                 if proc.returncode == 0 and proc.stdout:
                     jdata = json.loads(proc.stdout)
             except Exception:
                 pass
 
-        if not jdata:
+        if not jdata and time.monotonic() < rpc_deadline:
+            rem_http = max(1.5, rpc_deadline - time.monotonic())
             try:
-                res = requests.post(
+                res = pooled_post(
                     url,
                     headers=headers,
                     data=body_str.encode("utf-8"),
-                    timeout=8,
+                    requests_mod=requests,
+                    timeout=(min(2.0, rem_http), rem_http),
                 )
                 try:
                     jdata = res.json()
@@ -308,13 +337,16 @@ class LocketAPI:
 
         return jdata
 
-    def get_full_profile(self, username):
-        """Get full profile info for a username with real Locket display name."""
+    def get_full_profile(self, username, max_seconds=None, _skip_locket_cam_scrape=False):
+        """Get full profile info for a username with real Locket display name within bounded Vercel time budget."""
         if not username:
             return None
         clean_user = clean_locket_username(username)
         if not clean_user:
             return None
+
+        budget = float(max_seconds if max_seconds is not None else _LOCKET_OVERALL_BUDGET_SEC)
+        deadline = time.monotonic() + max(2.0, budget)
 
         # 1. Check local profile cache first
         cached = get_cached_profile(clean_user) or {}
@@ -401,18 +433,28 @@ class LocketAPI:
                 }
 
                 jdata = self._call_locket_rpc(
-                    "getUserByUsername", rpc_payload, locket_bearer, active_appcheck, iid_token
+                    "getUserByUsername",
+                    rpc_payload,
+                    locket_bearer,
+                    active_appcheck,
+                    iid_token,
+                    timeout=min(_LOCKET_RPC_TIMEOUT, max(2.0, deadline - time.monotonic())),
                 )
 
-                # Retry without AppCheck or after refreshing Bearer token on error
-                if not jdata or (isinstance(jdata, dict) and jdata.get("error")):
+                # Retry without AppCheck or after refreshing Bearer token on error (if budget permits)
+                if (not jdata or (isinstance(jdata, dict) and jdata.get("error"))) and (deadline - time.monotonic()) > 2.0:
                     err_status = (jdata or {}).get("error", {}).get("status", "")
                     if err_status in ("UNAUTHENTICATED", "PERMISSION_DENIED") or not jdata:
                         new_token = config_manager.refresh_firebase_auth_token()
                         if new_token:
                             locket_bearer = f"Bearer {new_token}"
                         jdata = self._call_locket_rpc(
-                            "getUserByUsername", rpc_payload, locket_bearer, "", iid_token
+                            "getUserByUsername",
+                            rpc_payload,
+                            locket_bearer,
+                            "",
+                            iid_token,
+                            timeout=min(_LOCKET_RPC_TIMEOUT, max(2.0, deadline - time.monotonic())),
                         )
 
                 user_data = parse_user_obj(jdata)
@@ -439,13 +481,19 @@ class LocketAPI:
             ]
             user_not_found = False
             for url in lookup_urls:
-                if user_not_found:
+                if user_not_found or time.monotonic() >= deadline:
                     break
+                rem_ctv = max(1.0, min(3.0, deadline - time.monotonic()))
                 try:
-                    res = requests.get(url, timeout=3, headers={
-                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                        "Accept": "application/json"
-                    })
+                    res = pooled_get(
+                        url,
+                        requests_mod=requests,
+                        timeout=(min(2.0, rem_ctv), rem_ctv),
+                        headers={
+                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                            "Accept": "application/json"
+                        },
+                    )
                     if res.status_code == 404:
                         user_not_found = True
                         break
@@ -482,14 +530,15 @@ class LocketAPI:
                     safe_print(f"[get_full_profile] lookup error for {url}: {e}")
 
         # 4. Fallback resolve via locket.cam scraper if UID or avatar is still missing
-        if not uid or not pic:
-            profile = self.resolve_profile(clean_user)
+        if (not uid or not pic) and not _skip_locket_cam_scrape and (deadline - time.monotonic()) > 1.5:
+            rem_scrape = max(1.5, min(5.0, deadline - time.monotonic()))
+            profile = self.resolve_profile(clean_user, timeout=(min(2.5, rem_scrape), rem_scrape))
             if profile:
                 uid = uid or profile.get("uid")
                 pic = pic or profile.get("profile_picture_url")
 
         # 5. If UID is resolved (from locket.cam/cache) but display_name is still missing, call fetchUserV2 by UID
-        if uid and (not display_name or display_name.lower() == clean_user.lower()) and locket_bearer:
+        if uid and (not display_name or display_name.lower() == clean_user.lower()) and locket_bearer and (deadline - time.monotonic()) > 1.5:
             try:
                 jdata_v2 = self._call_locket_rpc(
                     "fetchUserV2",
@@ -497,6 +546,7 @@ class LocketAPI:
                     locket_bearer,
                     active_appcheck,
                     iid_token,
+                    timeout=min(_LOCKET_RPC_TIMEOUT, max(2.0, deadline - time.monotonic())),
                 )
                 user_v2 = parse_user_obj(jdata_v2)
                 if user_v2:

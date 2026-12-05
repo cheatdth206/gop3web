@@ -4,9 +4,27 @@ from datetime import timedelta
 from flask import Blueprint, request, jsonify
 from config_manager import config_manager
 import models
+from validation import safe_json_dict, safe_str
 from services.bank import match_and_process_transactions, fetch_and_sync_zalopay_bank
 
 payments_bp = Blueprint("payments_bp", __name__)
+
+
+def _order_is_paid(order) -> bool:
+    """True whenever customer payment matched (including FAILED partner dispatch awaiting retry)."""
+    if not order:
+        return False
+    st = str(getattr(order, "status", "") or "").strip().upper()
+    if st in ("PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE", "MANUAL_REVIEW"):
+        return True
+    if getattr(order, "paid_at", None) is not None or bool(getattr(order, "bank_trans_id", None)):
+        return True
+    try:
+        if hasattr(order, "get_extra") and order.get_extra("paid_by_voucher"):
+            return True
+    except Exception:
+        pass
+    return False
 
 
 @payments_bp.route("/api/webhook/bank", methods=["POST"])
@@ -55,6 +73,8 @@ def webhook_bank_receiver():
     from services.bank import extract_transaction_details
     valid_trans = []
     for t in trans_list:
+        if not isinstance(t, dict):
+            continue
         t_id, _, _ = extract_transaction_details(t)
         if t_id and models.is_transaction_processed(t_id):
             continue
@@ -91,7 +111,7 @@ def execute_unified_cron(force_bank=False):
         from services.fulfillment import fulfill_single_order, order_needs_rescue, sync_cart_batch_status
 
         eligible_orders = db.query(models.Order).filter(
-            models.Order.status.in_(["PAID", "PROCESSING"])
+            models.Order.status.in_(["PAID", "PROCESSING", "DISPATCHING"])
         ).all()
 
         touched_batches = set()
@@ -192,8 +212,10 @@ def client_confirm_paid():
     """
     from routes.orders import enrich_order_with_signed_links, get_client_ip
 
-    data = request.get_json(silent=True) or {}
-    order_id = str(data.get("order_id") or data.get("batch_code") or "").strip().upper()
+    data = safe_json_dict(request)
+    order_id = safe_str(data.get("order_id") or data.get("batch_code"), max_len=64).upper()
+    if not order_id:
+        return jsonify({"success": False, "is_paid": False, "msg": "Thiếu mã đơn hàng."}), 400
     client_ip = get_client_ip()
 
     try:
@@ -205,6 +227,41 @@ def client_confirm_paid():
     try:
         def _is_gift_pending(ord_obj):
             return models.is_gift_order(db, ord_obj)
+
+        def _dispatch_autonhanh_atomic(target_oid: str):
+            """Atomically transition PAID -> DISPATCHING (or reclaim stale DISPATCHING > 180s) before partner push."""
+            if not models.claim_order_for_dispatch(target_oid, stale_seconds=180, allowed_statuses=("PAID",)):
+                return
+            snap_db = models.SessionLocal()
+            try:
+                snap_ord = snap_db.query(models.Order).filter_by(order_id=target_oid).populate_existing().first()
+                if not snap_ord:
+                    return
+                order_snapshot = snap_ord.to_dict()
+            finally:
+                snap_db.close()
+
+            ok_partner = False
+            try:
+                from services.partners import autonhanh_process_order
+                res_p = autonhanh_process_order(order_snapshot)
+                ok_partner = bool(res_p[0]) if isinstance(res_p, tuple) else bool(res_p)
+            except Exception as auto_err:
+                print(f"[confirm-paid AutoNhanh warning] {auto_err}")
+
+            # Re-open/re-query after partner call (partner may have closed scoped_session)
+            post_db = models.SessionLocal()
+            try:
+                post_ord = post_db.query(models.Order).filter_by(order_id=target_oid).populate_existing().first()
+                if post_ord and str(post_ord.status or "").upper() == "DISPATCHING":
+                    if ok_partner or post_ord.partner_order_id or str(post_ord.partner_status or "").upper() in ("PROCESSING", "RUNNING", "QUEUED", "SUCCESS", "COMPLETED"):
+                        post_ord.status = "PAID"
+                    else:
+                        post_ord.status = "FAILED"
+                    post_ord.updated_at = models.now_gmt7()
+                    post_db.commit()
+            finally:
+                post_db.close()
 
         if order_id.startswith("CART") and "-" not in order_id:
             from sqlalchemy import or_
@@ -249,24 +306,20 @@ def client_confirm_paid():
                 db.commit()
                 batch_orders = _fetch_batch()
 
-            for o in batch_orders:
-                if o.status in ("PAID", "PROCESSING", "COMPLETED"):
+            for o in list(batch_orders):
+                if _order_is_paid(o):
                     models.mark_gift_ready_by_order(db, o.order_id)
                     if _is_gift_pending(o) and str(o.partner_status or "").upper() != "GIFT_READY":
                         o.partner_status = "GIFT_READY"
                         db.commit()
-                if o.status == "PAID" and not _is_gift_pending(o):
+                if o.status in ("PAID", "DISPATCHING") and not _is_gift_pending(o):
                     pstat = str(o.partner_status or "").upper()
                     if (o.service_type in ("chungsuc", "hotlike") or str(o.order_id or "").startswith(("CS", "HL"))) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY"):
-                        try:
-                            from services.partners import autonhanh_process_order
-                            autonhanh_process_order(o.to_dict())
-                        except Exception as auto_err:
-                            print(f"[confirm-paid batch AutoNhanh warning] {auto_err}")
+                        _dispatch_autonhanh_atomic(o.order_id)
             batch_orders = _fetch_batch()
 
             statuses = [str(o.status or "PENDING").upper() for o in batch_orders]
-            is_paid = any(st in ("PAID", "PROCESSING", "COMPLETED", "DONE") for st in statuses)
+            is_paid = any(_order_is_paid(o) for o in batch_orders)
             batch_status = "PAID" if is_paid else ("EXPIRED" if all(st == "EXPIRED" for st in statuses) else "PENDING")
             return jsonify({
                 "ok": True,
@@ -286,7 +339,7 @@ def client_confirm_paid():
         if not order:
             return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
-        if order.status in ("PAID", "PROCESSING", "COMPLETED"):
+        if order.status in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
             models.mark_gift_ready_by_order(db, order.order_id)
             if _is_gift_pending(order) and str(order.partner_status or "").upper() != "GIFT_READY":
                 order.partner_status = "GIFT_READY"
@@ -298,37 +351,11 @@ def client_confirm_paid():
                 "order": enrich_order_with_signed_links(order, client_ip, db=db),
             })
 
-        try:
-            fetch_and_sync_zalopay_bank(force=True)
-        except Exception as sync_err:
-            print(f"[confirm-paid sync warning] {sync_err}")
-        order = (
-            db.query(models.Order)
-            .filter_by(order_id=order_id)
-            .populate_existing()
-            .first()
-        )
-        if not order:
-            return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
-
-        is_paid = order.status in ("PAID", "PROCESSING", "COMPLETED")
-        if is_paid:
-            models.mark_gift_ready_by_order(db, order.order_id)
-            if _is_gift_pending(order) and str(order.partner_status or "").upper() != "GIFT_READY":
-                order.partner_status = "GIFT_READY"
-                db.commit()
-        if (
-            is_paid
-            and not _is_gift_pending(order)
-            and (order.service_type in ("chungsuc", "hotlike") or str(order.order_id or "").startswith(("CS", "HL")))
-            and not order.partner_order_id
-            and str(order.partner_status or "").upper() not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY")
-        ):
+        if not _order_is_paid(order):
             try:
-                from services.partners import autonhanh_process_order
-                autonhanh_process_order(order.to_dict())
-            except Exception as auto_err:
-                print(f"[confirm-paid AutoNhanh warning] {auto_err}")
+                fetch_and_sync_zalopay_bank(force=True)
+            except Exception as sync_err:
+                print(f"[confirm-paid sync warning] {sync_err}")
             order = (
                 db.query(models.Order)
                 .filter_by(order_id=order_id)
@@ -337,6 +364,31 @@ def client_confirm_paid():
             )
             if not order:
                 return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+
+        is_paid = _order_is_paid(order)
+        if is_paid:
+            models.mark_gift_ready_by_order(db, order.order_id)
+            if _is_gift_pending(order) and str(order.partner_status or "").upper() != "GIFT_READY":
+                order.partner_status = "GIFT_READY"
+                db.commit()
+        if (
+            is_paid
+            and order.status in ("PAID", "DISPATCHING")
+            and not _is_gift_pending(order)
+            and (order.service_type in ("chungsuc", "hotlike") or str(order.order_id or "").startswith(("CS", "HL")))
+            and not order.partner_order_id
+            and str(order.partner_status or "").upper() not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY")
+        ):
+            _dispatch_autonhanh_atomic(order.order_id)
+            order = (
+                db.query(models.Order)
+                .filter_by(order_id=order_id)
+                .populate_existing()
+                .first()
+            )
+            if not order:
+                return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+            is_paid = _order_is_paid(order)
 
         exp_dt = order.expires_at or (
             order.created_at + timedelta(minutes=15) if order.created_at else None

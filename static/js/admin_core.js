@@ -262,6 +262,9 @@
     if (adminToken && !headers.has("X-Admin-Token")) {
       headers.set("X-Admin-Token", adminToken);
     }
+    if (!headers.has("X-Requested-With")) {
+      headers.set("X-Requested-With", "XMLHttpRequest");
+    }
     if (typeof fetchOpts.body === "string" && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
@@ -915,7 +918,7 @@
   async function editOrderTarget(orderCode, currentVal = "", type = "code") {
     const cleanCode = String(orderCode || "").trim().toUpperCase();
     if (!cleanCode) return false;
-    const label = type === "code" ? "mã mời Liên Quân" : "link / target đơn hàng";
+    const label = type === "code" ? "mã mời / mục tiêu đơn hàng" : "link / target đơn hàng";
     const nextVal = prompt(`Sửa ${label} cho đơn #${cleanCode}:`, currentVal || "");
     if (nextVal === null) return false;
     const trimmed = nextVal.trim();
@@ -924,9 +927,9 @@
       return false;
     }
     try {
-      const data = await adminFetch("/api/order/update-target", {
+      const data = await adminFetch("/api/admin/order/update-target", {
         method: "POST",
-        body: JSON.stringify({ order_id: cleanCode, new_target: trimmed }),
+        body: JSON.stringify({ order_id: cleanCode, target: trimmed, new_target: trimmed }),
       });
       showToast(data.msg || `Đã cập nhật ${label} cho #${cleanCode}.`, "success");
       emitRefresh("edit-target", { orderCode: cleanCode, data });

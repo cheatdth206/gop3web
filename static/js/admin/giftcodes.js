@@ -43,7 +43,10 @@
     const cntEl = document.getElementById("gcSelectedCount");
     const selAll = document.getElementById("gcSelectAllCb");
     if (cntEl) cntEl.textContent = String(gSelectedIds.size);
-    if (strip) strip.hidden = gSelectedIds.size === 0;
+    if (strip) {
+      strip.hidden = gSelectedIds.size === 0;
+      strip.style.display = gSelectedIds.size === 0 ? "none" : "";
+    }
     if (selAll) {
       const cbs = Array.from(document.querySelectorAll(".gc-row-cb"));
       selAll.checked = cbs.length > 0 && cbs.every((c) => c.checked);
@@ -307,8 +310,14 @@
     });
     const singleRow = document.getElementById("gcSingleCodeRow");
     const batchRow = document.getElementById("gcBatchCodeRow");
-    if (singleRow) singleRow.hidden = gCreateMode === "batch";
-    if (batchRow) batchRow.hidden = gCreateMode !== "batch";
+    if (singleRow) {
+      singleRow.hidden = gCreateMode === "batch";
+      singleRow.style.display = gCreateMode === "batch" ? "none" : "";
+    }
+    if (batchRow) {
+      batchRow.hidden = gCreateMode !== "batch";
+      batchRow.style.display = gCreateMode !== "batch" ? "none" : "";
+    }
   }
 
   function openEditorModal(editGc = null) {
@@ -319,9 +328,15 @@
       : '<i class="fa-solid fa-gifts text-pink"></i> Tạo GiftCode Quà Tặng Mới';
 
     const modeTabs = document.getElementById("gcCreateModeTabs");
-    if (modeTabs) modeTabs.hidden = isEdit;
+    if (modeTabs) {
+      modeTabs.hidden = isEdit;
+      modeTabs.style.display = isEdit ? "none" : "";
+    }
     const batchBox = document.getElementById("gcBatchCreatedBox");
-    if (batchBox) batchBox.hidden = true;
+    if (batchBox) {
+      batchBox.hidden = true;
+      batchBox.style.display = "none";
+    }
 
     setCreateMode("single");
     const codeInp = document.getElementById("gcCodeInput");
@@ -403,7 +418,10 @@
         const box = document.getElementById("gcBatchCreatedBox");
         const ta = document.getElementById("gcBatchCreatedTextarea");
         if (ta) ta.value = data.created_codes.join("\n");
-        if (box) box.hidden = false;
+        if (box) {
+          box.hidden = false;
+          box.style.display = "";
+        }
       } else {
         C.closeModal("modalGiftCodeEditor");
       }

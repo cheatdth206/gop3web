@@ -108,13 +108,15 @@ def test_webhook_secret_token_and_admin_sender_auth(monkeypatch):
     assert not any(m == "editMessageText" for m, _, _ in api_calls)
 
     # 3. Valid secret + authorized admin from ADMIN_TELEGRAM_IDS -> opens Home Console with WebApp + 6 subsystems
+    # Trusted base URL comes from server env (PUBLIC_BASE_URL), NEVER spoofed X-Forwarded-Host
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://dth206.vercel.app")
     api_calls.clear()
     r_admin = client.post(
         "/api/telegram/webhook",
         headers={
             "X-Telegram-Bot-Api-Secret-Token": expected_secret,
             "X-Forwarded-Proto": "https",
-            "X-Forwarded-Host": "dth206.vercel.app",
+            "X-Forwarded-Host": "evil.attacker.example",
         },
         json={"message": {"from": {"id": 900111333}, "chat": {"id": 900111333}, "text": "/admin"}},
     )
@@ -398,13 +400,14 @@ def test_admin_setup_webhook_and_status_endpoints(monkeypatch):
     import services.telegram_bot as tg_bot
     monkeypatch.setattr(tg_bot, "get_telegram_bot_username", lambda: "dth_admin_bot")
 
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://dth206.vercel.app")
     orig_cfg = app_mod.load_config()
     orig_tg = dict(orig_cfg.get("telegram") or {})
     try:
         client = _admin_client()
         r_setup = client.post(
             "/api/admin/telegram/setup-webhook",
-            headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "dth206.vercel.app"},
+            headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "evil.attacker.example"},
         )
         assert r_setup.status_code == 200
         d_setup = r_setup.get_json()

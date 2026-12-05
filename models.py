@@ -306,7 +306,7 @@ class UnmatchedTransaction(Base):
             "amount_formatted": format_currency_vnd(self.amount),
             "description": self.description,
             "bank_name": self.bank_name,
-            "trans_time": self.trans_time.strftime("%Y-%m-%d %H:%M:%S") if self.trans_time else None,
+            "trans_time": format_datetime_vn(self.trans_time),
             "status": self.status,
             "matched_order_id": self.matched_order_id
         }
@@ -328,9 +328,9 @@ class ServiceConfig(Base):
             "is_active": self.is_active,
             "status_state": self.status_state,
             "maintenance_msg": self.maintenance_msg,
-            "reopen_at": self.reopen_at.strftime("%Y-%m-%d %H:%M:%S") if self.reopen_at else None,
-            "reopen_at_ts": int(self.reopen_at.timestamp()) if self.reopen_at else None,
-            "updated_at": self.updated_at.strftime("%Y-%m-%d %H:%M:%S") if self.updated_at else None
+            "reopen_at": format_datetime_vn(self.reopen_at),
+            "reopen_at_ts": int(to_unix_ms(self.reopen_at, assume_vn_if_naive=True) // 1000) if self.reopen_at else None,
+            "updated_at": format_datetime_vn(self.updated_at)
         }
 
 
@@ -382,7 +382,7 @@ class ActivationLog(Base):
             "ip_address": self.ip_address,
             "user_agent": self.user_agent,
             "action_type": self.action_type,
-            "timestamp": self.timestamp.strftime("%Y-%m-%d %H:%M:%S") if self.timestamp else None,
+            "timestamp": format_datetime_vn(self.timestamp),
             "extra_info": self.extra_info
         }
 
@@ -402,7 +402,7 @@ class Blacklist(Base):
             "type": self.type,
             "value": self.value,
             "reason": self.reason,
-            "created_at": self.created_at.strftime("%Y-%m-%d %H:%M:%S") if self.created_at else None
+            "created_at": format_datetime_vn(self.created_at)
         }
 
 
@@ -1035,9 +1035,10 @@ def is_transaction_processed(trans_id: str) -> bool:
 
     return False
 
-def record_processed_transaction(trans_id: str, amount: int = 0, description: str = "", bank_name: str = "", matched_order_id: str = ""):
+def record_processed_transaction(trans_id: str, amount: int = 0, description: str = "", bank_name: str = "", matched_order_id: str = "") -> bool:
     """
-    Ghi nhận ngay lập tức transaction_id vào Database (commit ngay) và file backup bank_cache.json.
+    Ghi nhận nguyên tử (insert-only) transaction_id vào Database (chống 1-trả-N / replay).
+    Trả về True CHỈ KHI chèn mới thành công; trả về False nếu transaction_id đã tồn tại (IntegrityError) hoặc lỗi.
     """
     if not trans_id:
         return False
@@ -1045,24 +1046,30 @@ def record_processed_transaction(trans_id: str, amount: int = 0, description: st
     if not t_clean:
         return False
 
-    KNOWN_PROCESSED_TRANSACTIONS.add(t_clean)
-
-    # 1. Ghi và commit ngay vào Database
+    # 1. Atomic INSERT vào Database (KHÔNG dùng db.merge() để tránh ghi đè / lặp giao dịch)
     db = SessionLocal.session_factory()
     try:
         pt = ProcessedTransaction(
             transaction_id=t_clean,
-            amount=amount or 0,
-            description=description[:500] if description else "",
-            bank_name=bank_name or "BVBank - ZaloPay (99ZP24261M43061759)",
-            matched_order_id=matched_order_id or ""
+            amount=int(amount or 0),
+            description=str(description or "")[:500],
+            bank_name=str(bank_name or "BVBank - ZaloPay (99ZP24261M43061759)")[:128],
+            matched_order_id=str(matched_order_id or "")[:32],
         )
-        db.merge(pt)
+        db.add(pt)
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        KNOWN_PROCESSED_TRANSACTIONS.add(t_clean)
+        return False
     except Exception as e:
         db.rollback()
+        _db_logger.warning("[record_processed_transaction error] tx=%s: %s", t_clean, e)
+        return False
     finally:
         db.close()
+
+    KNOWN_PROCESSED_TRANSACTIONS.add(t_clean)
 
     # 2. Lưu ngay vào bank_cache.json để chống mất khi serverless cold-start
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -1084,6 +1091,139 @@ def record_processed_transaction(trans_id: str, amount: int = 0, description: st
                 pass
 
     return True
+
+
+def claim_order_for_dispatch(
+    order_id: str,
+    stale_seconds: int = 180,
+    allowed_statuses=("PAID", "FAILED", "MANUAL_REVIEW"),
+    db=None,
+) -> bool:
+    """
+    Atomic SQL compare-and-swap lock chuyển đơn sang trạng thái DISPATCHING.
+    Đồng thời cho phép giải cứu đơn bị kẹt DISPATCHING quá `stale_seconds` giây (mặc định 180s).
+    Trả về True chỉ khi giành được quyền đẩy đơn duy nhất (rowcount == 1).
+    """
+    oid = str(order_id or "").strip().upper()
+    if not oid:
+        return False
+    from sqlalchemy import and_, or_
+    owns_db = db is None
+    sess = SessionLocal.session_factory() if owns_db else db
+    try:
+        now_dt = now_gmt7()
+        stale_cutoff = now_dt - timedelta(seconds=max(30, int(stale_seconds or 180)))
+        allowed_tuple = tuple(str(s).strip().upper() for s in (allowed_statuses or ("PAID", "FAILED", "MANUAL_REVIEW")))
+        updated = (
+            sess.query(Order)
+            .filter(
+                Order.order_id == oid,
+                or_(
+                    Order.status.in_(allowed_tuple),
+                    and_(
+                        Order.status == "DISPATCHING",
+                        or_(Order.updated_at.is_(None), Order.updated_at < stale_cutoff),
+                    ),
+                ),
+            )
+            .update(
+                {"status": "DISPATCHING", "updated_at": now_dt},
+                synchronize_session=False,
+            )
+        )
+        if owns_db:
+            sess.commit()
+        else:
+            sess.flush()
+        return int(updated or 0) == 1
+    except Exception as exc:
+        if owns_db:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+        _db_logger.warning("[claim_order_for_dispatch error] oid=%s: %s", oid, exc)
+        return False
+    finally:
+        if owns_db:
+            sess.close()
+
+
+def cleanup_or_sync_cart_batch(db, batch_code: str) -> bool:
+    """
+    Đồng bộ hoặc dọn dẹp CartBatch khi đơn con thay đổi/bị xóa:
+    - Nếu không còn bất kỳ đơn con nào trong DB -> XÓA luôn bản ghi CartBatch mồ côi.
+    - Nếu vẫn còn đơn con -> cập nhật item_count, items_json và status tổng hợp.
+    """
+    bcode = str(batch_code or "").strip().upper()
+    if not bcode or not hasattr(Order, "batch_code"):
+        return False
+    owns_db = db is None
+    sess = SessionLocal() if owns_db else db
+    try:
+        children = (
+            sess.query(Order)
+            .filter(or_(Order.batch_code == bcode, Order.order_id.like(f"{bcode}-%")))
+            .order_by(Order.order_id.asc())
+            .all()
+        )
+        cb = sess.get(CartBatch, bcode)
+        if not children:
+            if cb is not None:
+                sess.delete(cb)
+                sess.commit()
+            return True
+        if cb is not None:
+            statuses = [str(o.status or "PENDING").strip().upper() for o in children]
+            if all(s in ("COMPLETED", "DONE", "SUCCESS") for s in statuses):
+                agg = "COMPLETED"
+            elif all(s in ("EXPIRED", "CANCELLED", "CANCELED") for s in statuses):
+                agg = "EXPIRED" if all(s == "EXPIRED" for s in statuses) else "CANCELLED"
+            elif any(s in ("PROCESSING", "DISPATCHING") for s in statuses):
+                agg = "PROCESSING"
+            elif any(s == "PAID" for s in statuses):
+                agg = "PAID"
+            elif any(s in ("FAILED", "MANUAL_REVIEW") for s in statuses):
+                agg = "FAILED"
+            elif any(s == "PARTIAL_PAID" for s in statuses):
+                agg = "PARTIAL_PAID"
+            else:
+                agg = "PENDING"
+            cb.item_count = len(children)
+            cb.status = agg
+            cb.total_amount = sum(int(o.amount or 0) for o in children)
+            cb.amount_formatted = format_currency_vnd(cb.total_amount)
+            cb.items_json = json.dumps(
+                [
+                    {
+                        "order_id": o.order_id,
+                        "service_type": o.service_type,
+                        "package_id": o.package_id,
+                        "package_type": o.package_type,
+                        "package_name": o.package_name,
+                        "quantity": int(o.quantity or 1),
+                        "item_amount": int(o.get_extra("item_amount") or o.amount or 0),
+                        "amount": int(o.amount or 0),
+                        "amount_formatted": o.amount_formatted or format_currency_vnd(int(o.amount or 0)),
+                        "status": o.status,
+                        "target": o.uid or o.username or o.code or o.link or o.target or "",
+                    }
+                    for o in children
+                ],
+                ensure_ascii=False,
+            )
+            sess.commit()
+        return True
+    except Exception as exc:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        _db_logger.warning("[cleanup_or_sync_cart_batch warning] %s: %s", bcode, exc)
+        return False
+    finally:
+        if owns_db:
+            sess.close()
 
 
 def _is_concurrent_ddl_error(exc: Exception) -> bool:
@@ -1542,7 +1682,9 @@ def dt_to_unix_ms(dt):
 
 
 def expire_stale_qr_orders():
-    """Atomically expire PENDING orders past expires_at (or created_at + 15m) on SQLite & Postgres."""
+    """Atomically expire PENDING VietQR orders past expires_at (or created_at + 15m) on SQLite & Postgres.
+    Loại trừ tuyệt đối các đơn GiftCode 0đ (#GC... hoặc is_giftcode=True) đang chờ duyệt thủ công.
+    """
     db = SessionLocal()
     try:
         now = now_gmt7()
@@ -1550,24 +1692,52 @@ def expire_stale_qr_orders():
         from sqlalchemy import or_, and_
         stale_cond = and_(
             Order.status == "PENDING",
+            ~Order.order_id.like("GC%"),
             or_(
                 and_(Order.expires_at.isnot(None), Order.expires_at < now),
                 and_(Order.expires_at.is_(None), Order.created_at < cutoff),
             ),
         )
-        stale_rows = db.query(Order.order_id, Order.batch_code).filter(stale_cond).all()
-        if not stale_rows:
+        candidate_rows = db.query(Order.order_id, Order.batch_code, Order.amount, Order.extra_data).filter(stale_cond).all()
+        stale_ids = []
+        stale_rows = []
+        for oid, bcode, amt, extra_raw in candidate_rows:
+            if str(oid or "").strip().upper().startswith("GC"):
+                continue
+            is_gc = False
+            if extra_raw:
+                try:
+                    ex = json.loads(extra_raw)
+                    if isinstance(ex, dict) and ex.get("is_giftcode"):
+                        is_gc = True
+                except Exception:
+                    pass
+            if is_gc and int(amt or 0) == 0:
+                continue
+            stale_ids.append(oid)
+            stale_rows.append((oid, bcode))
+
+        if not stale_ids:
             return 0
-        affected = db.query(Order).filter(stale_cond).update({"status": "EXPIRED"}, synchronize_session=False)
+        affected = (
+            db.query(Order)
+            .filter(Order.order_id.in_(stale_ids), Order.status == "PENDING")
+            .update({"status": "EXPIRED"}, synchronize_session=False)
+        )
         released_keys = set()
+        touched_batches = set()
         for oid, bcode in stale_rows:
             if oid and oid not in released_keys:
                 release_refund_voucher_for_order(db, oid)
                 released_keys.add(oid)
-            if bcode and bcode not in released_keys:
-                release_refund_voucher_for_order(db, bcode)
-                released_keys.add(bcode)
+            if bcode:
+                touched_batches.add(bcode)
+                if bcode not in released_keys:
+                    release_refund_voucher_for_order(db, bcode)
+                    released_keys.add(bcode)
         db.commit()
+        for bcode in touched_batches:
+            cleanup_or_sync_cart_batch(db, bcode)
         return int(affected or 0)
     except Exception as e:
         db.rollback()
@@ -4117,7 +4287,7 @@ def validate_refund_voucher(conn=None, code: str = "", order_amount: int = 0, ca
             covers_full = (final_amount == 0)
             deducted_preview = deducted
         else:
-            deducted = rem_amt
+            deducted = 0
             deducted_preview = 0
             remaining_after = rem_amt
             final_amount = 0
@@ -5321,6 +5491,7 @@ TRAFFIC_TAB_LABELS = {
     "locket": "Locket Gold",
     "mxh": "Mạng Xã Hội",
     "premium": "Chợ Premium",
+    "giftcode": "GiftCode",
     "top": "Top Đại Gia",
     "tools": "Tiện Ích Free",
     "lookup": "Tra Cứu Đơn",
@@ -5402,6 +5573,8 @@ def _normalize_traffic_tab(raw_tab: str) -> str:
         "leaderboard": "top",
         "tool": "tools",
         "track": "lookup",
+        "gc": "giftcode",
+        "qua": "giftcode",
     }
     t = aliases.get(t, t)
     return t if t in TRAFFIC_TAB_LABELS else "hotlike"
@@ -5467,22 +5640,22 @@ def record_public_visit(
         )
         if dedup is None:
             try:
-                dedup = MonthlyVisitorDedup(
-                    visitor_id=clean_vid,
-                    year_month=ym_str,
-                    first_visit_date=today_str,
-                    last_visit_date=today_str,
-                    visit_days_count=1,
-                    last_source=source,
-                    created_at=now_vn,
-                    updated_at=now_vn,
-                )
-                db.add(dedup)
-                db.flush()
+                with db.begin_nested():
+                    dedup = MonthlyVisitorDedup(
+                        visitor_id=clean_vid,
+                        year_month=ym_str,
+                        first_visit_date=today_str,
+                        last_visit_date=today_str,
+                        visit_days_count=1,
+                        last_source=source,
+                        created_at=now_vn,
+                        updated_at=now_vn,
+                    )
+                    db.add(dedup)
+                    db.flush()
                 is_new_monthly = True
                 is_new_daily = True
             except IntegrityError:
-                db.rollback()
                 dedup = (
                     db.query(MonthlyVisitorDedup)
                     .filter(
@@ -5509,20 +5682,20 @@ def record_public_visit(
         daily = db.get(DailyTrafficStat, today_str)
         if daily is None:
             try:
-                daily = DailyTrafficStat(
-                    stat_date=today_str,
-                    unique_visitors=0,
-                    total_pageviews=0,
-                    mobile_views=0,
-                    desktop_views=0,
-                    sources_json="{}",
-                    tabs_json="{}",
-                    updated_at=now_vn,
-                )
-                db.add(daily)
-                db.flush()
+                with db.begin_nested():
+                    daily = DailyTrafficStat(
+                        stat_date=today_str,
+                        unique_visitors=0,
+                        total_pageviews=0,
+                        mobile_views=0,
+                        desktop_views=0,
+                        sources_json="{}",
+                        tabs_json="{}",
+                        updated_at=now_vn,
+                    )
+                    db.add(daily)
+                    db.flush()
             except IntegrityError:
-                db.rollback()
                 daily = db.get(DailyTrafficStat, today_str)
                 if daily is None:
                     daily = DailyTrafficStat(
@@ -5559,18 +5732,18 @@ def record_public_visit(
         pres = db.get(VisitorPresence, clean_vid)
         if pres is None:
             try:
-                db.add(
-                    VisitorPresence(
-                        visitor_id=clean_vid,
-                        last_seen_at=now_vn,
-                        last_tab=norm_tab,
-                        last_source=source,
-                        device=dev_str,
+                with db.begin_nested():
+                    db.add(
+                        VisitorPresence(
+                            visitor_id=clean_vid,
+                            last_seen_at=now_vn,
+                            last_tab=norm_tab,
+                            last_source=source,
+                            device=dev_str,
+                        )
                     )
-                )
-                db.flush()
+                    db.flush()
             except IntegrityError:
-                db.rollback()
                 pres = db.get(VisitorPresence, clean_vid)
                 if pres is not None:
                     pres.last_seen_at = now_vn
@@ -6114,10 +6287,11 @@ def normalize_giftcode_allowed_targets(raw_targets) -> list:
         norm = tok.strip()
         if not norm:
             continue
-        # Chuẩn hóa SĐT Việt Nam nếu toàn chữ số / +84
+        # Chuẩn hóa SĐT Việt Nam CHỈ KHI khớp đúng đầu số di động VN 11 chữ số ^84[35789]\d{8}$
+        # (giữ nguyên các UID Liên Quân bắt đầu bằng 84...)
         digits = re.sub(r"\D+", "", norm)
         if re.fullmatch(r"[\d\s.+()-]+", norm) and 9 <= len(digits) <= 12:
-            if digits.startswith("84") and len(digits) >= 10:
+            if re.fullmatch(r"84[35789]\d{8}", digits):
                 norm = "0" + digits[2:]
             else:
                 norm = digits
@@ -6160,7 +6334,7 @@ def check_giftcode_allowed_target(allowed_list: list, zalo_phone: str = "", raw_
     candidates = []
     if zalo_phone:
         z_digits = re.sub(r"\D+", "", str(zalo_phone))
-        if z_digits.startswith("84") and len(z_digits) >= 10:
+        if re.fullmatch(r"84[35789]\d{8}", z_digits):
             z_digits = "0" + z_digits[2:]
         if z_digits:
             candidates.append(z_digits.lower())

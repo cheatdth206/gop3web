@@ -42,69 +42,11 @@ def test_facebook_multiprobe_public_private_og_fallback_unverified_and_ssrf(monk
     client = app_mod.app.test_client()
     fb_post = "https://www.facebook.com/100049886283791/posts/pfbid0TestPublicPost12345/"
 
-    # 1. Probe A Public -> PUBLIC + early-stop (strictly 1 outbound HTTP call)
+    # 1. Probe 1 (Resolver + OG) authentic PUBLIC -> early-stop in strictly 1 outbound HTTP call
     calls = []
 
-    def _fb_probe_a_public(url, **kw):
+    def _fb_probe1_og_public(url, **kw):
         calls.append(url)
-        assert "facebook.com/plugins/post.php" in url
-        html_doc = """
-        <html><head>
-          <meta property="og:title" content="DTH Official - Khuyến mãi tháng 12" />
-          <meta property="og:image" content="https://scontent.fhan2-1.fna.fbcdn.net/v/t39/real_photo.jpg" />
-        </head><body>
-          <div class="userContentWrapper _5pcr" role="article">
-            <div class="_5pbx userContent">Bài viết công khai siêu hot tháng 12 từ DTH Services!</div>
-          </div>
-        </body></html>
-        """
-        return _FakeHTTPResponse(200, html_doc)
-
-    monkeypatch.setattr(orders_routes.requests, "get", _fb_probe_a_public)
-    r = client.post(
-        "/api/smm/link-doctor",
-        json={"url": fb_post, "selected_platform": "facebook", "service_name": "Tăng Like Bài Viết Facebook"},
-    )
-    assert r.status_code == 200
-    d = r.get_json()
-    assert d["status"] == "PUBLIC"
-    assert d["probe_source"] == "fb_plugin"
-    assert d["cached"] is False
-    assert len(calls) == 1
-
-    # 2. Probe A Friends-only / Private refusal -> PRIVATE_OR_LOCKED + early-stop (1 call)
-    orders_routes._LINK_DOCTOR_CACHE.clear()
-    calls.clear()
-
-    def _fb_probe_a_private(url, **kw):
-        calls.append(url)
-        assert "facebook.com/plugins/post.php" in url
-        html_doc = """
-        <html><body>
-          <div class="_1q3v">Bài viết trên Facebook này không còn nữa. Có thể bài viết đã bị gỡ hoặc cài đặt quyền riêng tư đã thay đổi.</div>
-        </body></html>
-        """
-        return _FakeHTTPResponse(200, html_doc)
-
-    monkeypatch.setattr(orders_routes.requests, "get", _fb_probe_a_private)
-    r_priv = client.post(
-        "/api/smm/link-doctor",
-        json={"url": fb_post, "selected_platform": "facebook", "service_name": "Tăng Like Bài Viết Facebook"},
-    )
-    assert r_priv.status_code == 200
-    d_priv = r_priv.get_json()
-    assert d_priv["status"] == "PRIVATE_OR_LOCKED"
-    assert d_priv["probe_source"] == "fb_plugin"
-    assert len(calls) == 1
-
-    # 3. Probe A inconclusive opaque shell -> Probe B valid OG -> PUBLIC (2 calls)
-    orders_routes._LINK_DOCTOR_CACHE.clear()
-    calls.clear()
-
-    def _fb_probe_b_valid_og(url, **kw):
-        calls.append(url)
-        if "plugins/post.php" in url:
-            return _FakeHTTPResponse(200, "<html><body>Facebook</body></html>")
         assert "facebookexternalhit" in kw.get("headers", {}).get("User-Agent", "")
         og_doc = """
         <html><head>
@@ -115,7 +57,7 @@ def test_facebook_multiprobe_public_private_og_fallback_unverified_and_ssrf(monk
         """
         return _FakeHTTPResponse(200, og_doc)
 
-    monkeypatch.setattr(orders_routes.requests, "get", _fb_probe_b_valid_og)
+    monkeypatch.setattr(orders_routes.requests, "get", _fb_probe1_og_public)
     r_og = client.post(
         "/api/smm/link-doctor",
         json={"url": fb_post, "selected_platform": "facebook", "service_name": "Tăng Like Bài Viết Facebook"},
@@ -125,10 +67,76 @@ def test_facebook_multiprobe_public_private_og_fallback_unverified_and_ssrf(monk
     assert d_og["status"] == "PUBLIC"
     assert d_og["probe_source"] == "fb_og"
     assert "Nguyễn Văn A" in d_og["preview"]["title"]
-    assert len(calls) == 2
+    assert d_og["extracted_id"] == "pfbid0TestPublicPost12345"
+    assert d_og["canonical_url"] == fb_post
+    assert d_og["cached"] is False
+    assert len(calls) == 1
 
-    # 4. Generic shell (default fb_icon_325x325.png), 403, 429 -> UNVERIFIED (NEVER PUBLIC!)
-    for case_name, probe_b_resp in [
+    # 2. Probe 1 inconclusive opaque shell -> parallel plugin post.php valid embed -> PUBLIC
+    orders_routes._LINK_DOCTOR_CACHE.clear()
+    calls.clear()
+
+    def _fb_plugin_post_public(url, **kw):
+        calls.append(url)
+        if "facebook.com/plugins/post.php" in url:
+            return _FakeHTTPResponse(
+                200,
+                """
+                <html><head>
+                  <meta property="og:title" content="DTH Official - Khuyến mãi tháng 12" />
+                  <meta property="og:image" content="https://scontent.fhan2-1.fna.fbcdn.net/v/t39/real_photo.jpg" />
+                </head><body>
+                  <div class="userContentWrapper _5pcr" role="article">
+                    <div class="_5pbx userContent">Bài viết công khai siêu hot tháng 12 từ DTH Services!</div>
+                  </div>
+                </body></html>
+                """,
+            )
+        return _FakeHTTPResponse(200, "<html><body>Facebook</body></html>")
+
+    monkeypatch.setattr(orders_routes.requests, "get", _fb_plugin_post_public)
+    r = client.post(
+        "/api/smm/link-doctor",
+        json={"url": fb_post, "selected_platform": "facebook", "service_name": "Tăng Like Bài Viết Facebook"},
+    )
+    assert r.status_code == 200
+    d = r.get_json()
+    assert d["status"] == "PUBLIC"
+    assert d["probe_source"] == "fb_plugin"
+    assert d["extracted_id"] == "pfbid0TestPublicPost12345"
+    assert any("facebook.com/plugins/post.php" in u for u in calls)
+
+    # 3. Probe 1 opaque + BOTH post.php & video.php explicitly refuse (no SSR public) -> PRIVATE_OR_LOCKED
+    orders_routes._LINK_DOCTOR_CACHE.clear()
+    calls.clear()
+
+    def _fb_both_plugins_refuse(url, **kw):
+        calls.append(url)
+        if "facebook.com/plugins/" in url:
+            return _FakeHTTPResponse(
+                200,
+                """
+                <html><body>
+                  <div class="_1q3v">Bài viết trên Facebook này không còn nữa. Có thể bài viết đã bị gỡ hoặc cài đặt quyền riêng tư đã thay đổi.</div>
+                </body></html>
+                """,
+            )
+        return _FakeHTTPResponse(200, "<html><body>Facebook</body></html>")
+
+    monkeypatch.setattr(orders_routes.requests, "get", _fb_both_plugins_refuse)
+    r_priv = client.post(
+        "/api/smm/link-doctor",
+        json={"url": fb_post, "selected_platform": "facebook", "service_name": "Tăng Like Bài Viết Facebook"},
+    )
+    assert r_priv.status_code == 200
+    d_priv = r_priv.get_json()
+    assert d_priv["status"] == "PRIVATE_OR_LOCKED"
+    assert d_priv["probe_source"] == "fb_plugin"
+    assert any("plugins/post.php" in u for u in calls)
+    assert any("plugins/video.php" in u for u in calls)
+
+    # 4. Generic shell (default fb_icon_325x325.png), 403, 429 across probes -> UNVERIFIED (NEVER PUBLIC!)
+    for case_name, probe_resp in [
         (
             "generic_shell",
             _FakeHTTPResponse(
@@ -142,16 +150,7 @@ def test_facebook_multiprobe_public_private_og_fallback_unverified_and_ssrf(monk
         ("http_429", _FakeHTTPResponse(429, "Too Many Requests")),
     ]:
         orders_routes._LINK_DOCTOR_CACHE.clear()
-
-        def _make_unverified(resp_obj):
-            def _fn(url, **kw):
-                if "plugins/post.php" in url:
-                    return _FakeHTTPResponse(200, "<html><body>Facebook</body></html>")
-                return resp_obj
-
-            return _fn
-
-        monkeypatch.setattr(orders_routes.requests, "get", _make_unverified(probe_b_resp))
+        monkeypatch.setattr(orders_routes.requests, "get", lambda url, _r=probe_resp, **kw: _r)
         r_u = client.post(
             "/api/smm/link-doctor",
             json={"url": fb_post, "selected_platform": "facebook", "service_name": "Tăng Like Bài Viết Facebook"},
@@ -177,6 +176,151 @@ def test_facebook_multiprobe_public_private_og_fallback_unverified_and_ssrf(monk
     )
     assert r_ssrf.status_code == 400
     assert r_ssrf.get_json()["status"] == "INVALID"
+
+
+def test_facebook_phase7_aws_redirects_video_on_pfbid_and_comet_ssr(monkeypatch):
+    _stub_public_dns(monkeypatch)
+    client = app_mod.app.test_client()
+
+    # 1. AWS IP: fb.watch -> 302 watch/?v=4651961468420355 -> 302 /login/?next=...
+    #    post.php refuses while video.php embeds -> PUBLIC + canonical_url + extracted_id preserved!
+    def _aws_hop_then_video_embed(url, **kw):
+        if "fb.watch/LjzPHQHAnX" in url:
+            return _FakeHTTPResponse(
+                302, "", headers={"Location": "https://www.facebook.com/watch/?v=4651961468420355"}
+            )
+        if "facebook.com/watch/?v=4651961468420355" in url and "plugins/" not in url:
+            return _FakeHTTPResponse(
+                302,
+                "",
+                headers={
+                    "Location": "https://www.facebook.com/login/?next=https%3A%2F%2Fwww.facebook.com%2Fwatch%2F%3Fv%3D4651961468420355"
+                },
+            )
+        if "plugins/post.php" in url:
+            return _FakeHTTPResponse(200, '<html><body><div class="_1q3v">This Facebook post is no longer available.</div></body></html>')
+        if "plugins/video.php" in url:
+            return _FakeHTTPResponse(
+                200,
+                '<html><head><meta property="og:title" content="Public Video Highlight" /></head>'
+                '<body><div class="video_container"><video src="https://video.xx.fbcdn.net/v.mp4"></video>Public Video Highlight DTH</div></body></html>',
+            )
+        return _FakeHTTPResponse(200, "<html><body>Facebook</body></html>")
+
+    monkeypatch.setattr(orders_routes.requests, "get", _aws_hop_then_video_embed)
+    r_aws_ok = client.post(
+        "/api/smm/link-doctor",
+        json={
+            "url": "https://fb.watch/LjzPHQHAnX/?",
+            "selected_platform": "facebook",
+            "service_name": "Tăng View Video Facebook",
+            "force_refresh": True,
+        },
+    )
+    assert r_aws_ok.status_code == 200
+    d_aws_ok = r_aws_ok.get_json()
+    assert d_aws_ok["status"] == "PUBLIC"
+    assert d_aws_ok["probe_source"] == "fb_plugin_video"
+    assert d_aws_ok["canonical_url"] == "https://www.facebook.com/watch/?v=4651961468420355"
+    assert d_aws_ok["extracted_id"] == "4651961468420355"
+    assert d_aws_ok["link_kind"] == "video"
+
+    # 2. Pure AWS /login/?next=... on ALL probes -> honest UNVERIFIED (NEVER falsely PRIVATE_OR_LOCKED)
+    orders_routes._LINK_DOCTOR_CACHE.clear()
+
+    def _aws_pure_login_wall(url, **kw):
+        return _FakeHTTPResponse(
+            302,
+            "",
+            headers={
+                "Location": "https://www.facebook.com/login/?next=https%3A%2F%2Fwww.facebook.com%2Fwatch%2F%3Fv%3D4651961468420355"
+            },
+        )
+
+    monkeypatch.setattr(orders_routes.requests, "get", _aws_pure_login_wall)
+    r_login = client.post(
+        "/api/smm/link-doctor",
+        json={
+            "url": "https://fb.watch/LjzPHQHAnX/?",
+            "selected_platform": "facebook",
+            "service_name": "Tăng View Video Facebook",
+            "force_refresh": True,
+        },
+    )
+    assert r_login.status_code == 200
+    d_login = r_login.get_json()
+    assert d_login["status"] == "UNVERIFIED"
+    assert d_login["canonical_url"] == "https://www.facebook.com/watch/?v=4651961468420355"
+    assert d_login["extracted_id"] == "4651961468420355"
+
+    # 3. Video-on-pfbid (post.php refuses, video.php embeds -> PUBLIC via OR gate)
+    orders_routes._LINK_DOCTOR_CACHE.clear()
+    pfbid_url = "https://www.facebook.com/100092597023081/posts/pfbid02PZ1yFPbJELv2vWizDRTz8f2C5AcAwinMCnqTwUArZgbGew2xDt9Z67zRZp9vim9ul/"
+
+    def _video_on_pfbid(url, **kw):
+        if "plugins/post.php" in url:
+            return _FakeHTTPResponse(200, '<html><body><div class="_1q3v">Bài viết không khả dụng</div></body></html>')
+        if "plugins/video.php" in url:
+            return _FakeHTTPResponse(
+                200,
+                '<html><body><div class="fb_video">Video công khai trên pfbid bài viết!</div></body></html>',
+            )
+        return _FakeHTTPResponse(200, "<html><body>Facebook</body></html>")
+
+    monkeypatch.setattr(orders_routes.requests, "get", _video_on_pfbid)
+    r_vp = client.post(
+        "/api/smm/link-doctor",
+        json={"url": pfbid_url, "selected_platform": "facebook", "service_name": "Tăng Like Bài Viết Facebook"},
+    )
+    assert r_vp.status_code == 200
+    d_vp = r_vp.get_json()
+    assert d_vp["status"] == "PUBLIC"
+    assert d_vp["probe_source"] == "fb_plugin_video"
+    assert d_vp["extracted_id"] == "pfbid02PZ1yFPbJELv2vWizDRTz8f2C5AcAwinMCnqTwUArZgbGew2xDt9Z67zRZp9vim9ul"
+
+    # 4. Comet SSR initialRouteInfo: is_age_gated:true -> PUBLIC vs privacy:true / deleted -> PRIVATE_OR_LOCKED
+    for case_name, ssr_payload, expected_status, expected_source in [
+        (
+            "ssr_age_gated_public",
+            '<html><body><script>{"initialRouteInfo":{"route":{"name":"CometAgeInappropriateLoggedOutErrorRoute","is_age_gated":true}}}</script></body></html>',
+            "PUBLIC",
+            "fb_ssr_age_gated",
+        ),
+        (
+            "ssr_comet_privacy_locked",
+            '<html><body><script>{"initialRouteInfo":{"route":{"name":"CometErrorRoot","privacy":true}}}</script></body></html>',
+            "PRIVATE_OR_LOCKED",
+            "fb_ssr",
+        ),
+        (
+            "ssr_video_deleted_locked",
+            '<html><body><script>{"initialRouteInfo":{"route":{"name":"VideoHomeVideoNotFoundRoot","is_age_gated":false}}}</script></body></html>',
+            "PRIVATE_OR_LOCKED",
+            "fb_ssr",
+        ),
+    ]:
+        orders_routes._LINK_DOCTOR_CACHE.clear()
+
+        def _make_ssr_fn(ssr_html):
+            def _fn(url, **kw):
+                hdrs = kw.get("headers") or {}
+                if "plugins/" in url:
+                    return _FakeHTTPResponse(200, '<html><body><div class="_1q3v">no longer available</div></body></html>')
+                if hdrs.get("Sec-Fetch-Dest") == "document":
+                    return _FakeHTTPResponse(200, ssr_html)
+                return _FakeHTTPResponse(200, "<html><body>Facebook</body></html>")
+
+            return _fn
+
+        monkeypatch.setattr(orders_routes.requests, "get", _make_ssr_fn(ssr_payload))
+        r_ssr = client.post(
+            "/api/smm/link-doctor",
+            json={"url": pfbid_url, "selected_platform": "facebook", "service_name": "Tăng Like Bài Viết Facebook"},
+        )
+        assert r_ssr.status_code == 200, case_name
+        d_ssr = r_ssr.get_json()
+        assert d_ssr["status"] == expected_status, f"{case_name}: {d_ssr}"
+        assert d_ssr["probe_source"] == expected_source, f"{case_name}: {d_ssr}"
 
 
 def test_tiktok_multiprobe_oembed_profiles_and_timeout(monkeypatch):

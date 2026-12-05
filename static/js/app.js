@@ -142,6 +142,9 @@ let gLinkDoctorReqSeq = 0;
 let gLinkDoctorLastState = null;
 let gLinkDoctorLastUrl = "";
 let gLinkDoctorAcknowledged = false;
+let gMxhLinkInFlightKey = "";
+let gMxhLinkCompletedKey = "";
+let gMxhLinkDoctorBound = false;
 let gAffiliateHubBound = false;
 let gAffiliateLastData = null;
 let gGuideInited = false;
@@ -2700,10 +2703,10 @@ function selectMxhServiceFromPicker(serviceId, shouldCollapse = true) {
   selectMxhService(s);
   renderMxhSmartPicker();
 
-  // Re-validate pasted link against newly chosen service (e.g. follow vs like mismatch)
+  // Re-validate pasted link against newly chosen service (deduplicated via scheduleMxhLinkCheck)
   const linkInp = document.getElementById("mxhLinkInput");
-  if (linkInp && linkInp.value.trim().length >= 8 && typeof runMxhLinkDoctor === "function") {
-    runMxhLinkDoctor(linkInp.value.trim());
+  if (linkInp && linkInp.value.trim().length >= 8 && typeof scheduleMxhLinkCheck === "function") {
+    scheduleMxhLinkCheck(linkInp.value.trim(), { forceRefresh: false });
   }
 }
 
@@ -2900,8 +2903,8 @@ function initMxh() {
       updateMxhFilterBadges();
       populateMxhCatalogSelect("");
       const linkInp = document.getElementById("mxhLinkInput");
-      if (linkInp && linkInp.value.trim().length >= 8 && typeof runMxhLinkDoctor === "function") {
-        runMxhLinkDoctor(linkInp.value.trim());
+      if (linkInp && linkInp.value.trim().length >= 8 && typeof scheduleMxhLinkCheck === "function") {
+        scheduleMxhLinkCheck(linkInp.value.trim(), { forceRefresh: false });
       }
     });
   });
@@ -2915,8 +2918,8 @@ function initMxh() {
       gMxhPickerCollapsed = false;
       populateMxhCatalogSelect("");
       const linkInp = document.getElementById("mxhLinkInput");
-      if (linkInp && linkInp.value.trim().length >= 8 && typeof runMxhLinkDoctor === "function") {
-        runMxhLinkDoctor(linkInp.value.trim());
+      if (linkInp && linkInp.value.trim().length >= 8 && typeof scheduleMxhLinkCheck === "function") {
+        scheduleMxhLinkCheck(linkInp.value.trim(), { forceRefresh: false });
       }
     });
   });
@@ -2969,21 +2972,19 @@ function initMxh() {
     });
   }
 
-  // Paste Link
+  // Paste Link (routes exclusively through single deduplicated scheduleMxhLinkCheck pipeline)
   if (btnPaste) {
     btnPaste.addEventListener("click", async () => {
       try {
         const text = await navigator.clipboard.readText();
         if (text) {
+          const cleaned = text.trim();
           const linkInp = document.getElementById("mxhLinkInput");
           if (linkInp) {
-            linkInp.value = text.trim();
+            linkInp.value = cleaned;
             linkInp.dispatchEvent(new Event("input", { bubbles: true }));
           }
           showToast("Đã dán link vào ô nhập!", "success");
-          if (typeof runMxhLinkDoctor === "function") {
-            runMxhLinkDoctor(text.trim());
-          }
         }
       } catch (e) {
         document.getElementById("mxhLinkInput")?.focus();
@@ -6761,10 +6762,37 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
   }
 }
 
+function buildMxhLinkCheckKey(rawUrl) {
+  const normalizedUrl = String(rawUrl || "").trim().replace(/\?+$/, "");
+  const selectedPlatform = String(gMxhPlatform || "tiktok").trim().toLowerCase();
+  const selectedCategory = String(
+    (gMxhSelectedService && (gMxhSelectedService.action || gMxhSelectedService.category)) ||
+      gMxhAction ||
+      "all"
+  ).trim().toLowerCase();
+  return `${normalizedUrl}|${selectedPlatform}|${selectedCategory}`;
+}
+
+function updateMxhExtractedIdBadge(data, rawUrl) {
+  const uidBadge = document.getElementById("mxhDetectedUidBadge");
+  const uidText = document.getElementById("mxhDetectedUidText");
+  if (!uidBadge || !uidText) return;
+  const extractedId = String(
+    (data && (data.extracted_id || data.object_id)) || ""
+  ).trim();
+  const platKey = String((data && data.detected_platform) || gMxhPlatform || "mxh").trim().toLowerCase();
+  const platLabel = MXH_PLATFORM_LABELS[platKey] || platKey.toUpperCase() || "MXH";
+  if (extractedId && extractedId !== String(rawUrl || "").trim()) {
+    uidBadge.style.display = "block";
+    uidText.textContent = `${extractedId} (${platLabel})`;
+  } else {
+    uidBadge.style.display = "none";
+  }
+}
+
 async function runMxhLinkDoctor(rawArg = null) {
   const linkInput = document.getElementById("mxhLinkInput");
   const uidBadge = document.getElementById("mxhDetectedUidBadge");
-  const uidText = document.getElementById("mxhDetectedUidText");
   const box = document.getElementById("mxhLinkDoctorBox");
   const legacyWarn = document.getElementById("mxhPublicWarning");
 
@@ -6779,12 +6807,13 @@ async function runMxhLinkDoctor(rawArg = null) {
 
   const url = String(rawUrlOverride !== null ? rawUrlOverride : (linkInput ? linkInput.value : "")).trim();
 
-  if (gLinkDoctorAbortCtrl) {
-    try { gLinkDoctorAbortCtrl.abort(); } catch (_) {}
-    gLinkDoctorAbortCtrl = null;
-  }
-
   if (url.length < 5) {
+    if (gLinkDoctorAbortCtrl) {
+      try { gLinkDoctorAbortCtrl.abort(); } catch (_) {}
+      gLinkDoctorAbortCtrl = null;
+    }
+    gMxhLinkInFlightKey = "";
+    gMxhLinkCompletedKey = "";
     gLinkDoctorLastState = null;
     gLinkDoctorLastUrl = "";
     gLinkDoctorAcknowledged = false;
@@ -6797,7 +6826,21 @@ async function runMxhLinkDoctor(rawArg = null) {
     return;
   }
 
+  const checkKey = buildMxhLinkCheckKey(url);
+  if (!forceRefresh && (checkKey === gMxhLinkInFlightKey || checkKey === gMxhLinkCompletedKey)) {
+    return;
+  }
+
+  if (gLinkDoctorAbortCtrl) {
+    try { gLinkDoctorAbortCtrl.abort(); } catch (_) {}
+    gLinkDoctorAbortCtrl = null;
+  }
+
   const reqSeq = ++gLinkDoctorReqSeq;
+  gMxhLinkInFlightKey = checkKey;
+  if (forceRefresh) {
+    gMxhLinkCompletedKey = "";
+  }
   gLinkDoctorAcknowledged = false;
   gLinkDoctorLastState = null;
   gLinkDoctorLastUrl = url;
@@ -6811,23 +6854,7 @@ async function runMxhLinkDoctor(rawArg = null) {
   }
   renderMxhLinkDoctorLoading();
 
-  // Best-effort UID/Object ID badge extraction in parallel
-  fetch(`/api/smm/extract-id?url=${encodeURIComponent(url)}`, ctrl ? { signal: ctrl.signal } : undefined)
-    .then((r) => r.json())
-    .then((dataUid) => {
-      if (reqSeq !== gLinkDoctorReqSeq) return;
-      if (dataUid && dataUid.success && dataUid.object_id && dataUid.object_id !== url) {
-        if (uidBadge && uidText) {
-          uidBadge.style.display = "block";
-          uidText.textContent = `${dataUid.object_id} (${dataUid.platform || "MXH"})`;
-        }
-      } else if (uidBadge) {
-        uidBadge.style.display = "none";
-      }
-    })
-    .catch(() => {});
-
-  // Primary Pre-Flight Link Doctor request
+  // Single merged Pre-Flight Link Doctor request (returns status, preview, canonical_url & extracted_id)
   try {
     const payload = {
       url,
@@ -6848,6 +6875,8 @@ async function runMxhLinkDoctor(rawArg = null) {
     let data = null;
     try { data = await res.json(); } catch (_) {}
     if (!data || typeof data !== "object") {
+      gMxhLinkCompletedKey = "";
+      updateMxhExtractedIdBadge(null, url);
       renderMxhLinkDoctorResult({
         ok: true,
         status: "UNVERIFIED",
@@ -6855,10 +6884,14 @@ async function runMxhLinkDoctor(rawArg = null) {
       }, url);
       return;
     }
+    gMxhLinkCompletedKey = checkKey;
+    updateMxhExtractedIdBadge(data, url);
     renderMxhLinkDoctorResult(data, url);
   } catch (err) {
     if (err && err.name === "AbortError") return;
     if (reqSeq !== gLinkDoctorReqSeq) return;
+    gMxhLinkCompletedKey = "";
+    updateMxhExtractedIdBadge(null, url);
     // Honest fallback: never lie and claim PUBLIC; show non-blocking UNVERIFIED notice
     renderMxhLinkDoctorResult({
       ok: true,
@@ -6866,45 +6899,83 @@ async function runMxhLinkDoctor(rawArg = null) {
       warnings: [],
     }, url);
   } finally {
+    if (gMxhLinkInFlightKey === checkKey) {
+      gMxhLinkInFlightKey = "";
+    }
     if (gLinkDoctorAbortCtrl === ctrl) {
       gLinkDoctorAbortCtrl = null;
     }
   }
 }
 
-function scheduleMxhLinkDoctor() {
-  clearTimeout(gLinkDoctorTimer);
+function scheduleMxhLinkCheck(rawUrl = null, opts = {}) {
+  const forceRefresh = Boolean(opts && (opts.forceRefresh || opts.force_refresh));
   const linkInput = document.getElementById("mxhLinkInput");
-  const url = String(linkInput ? linkInput.value : "").trim();
-  gLinkDoctorAcknowledged = false;
+  const url = String(rawUrl !== null && rawUrl !== undefined ? rawUrl : (linkInput ? linkInput.value : "")).trim();
+
   if (url !== gLinkDoctorLastUrl) {
+    gLinkDoctorAcknowledged = false;
     gLinkDoctorLastState = null;
+    const cb = document.getElementById("mxhLinkOverrideConfirm");
+    if (cb) cb.checked = false;
   }
-  const cb = document.getElementById("mxhLinkOverrideConfirm");
-  if (cb) cb.checked = false;
+
   if (url.length < 5) {
+    clearTimeout(gLinkDoctorTimer);
+    gLinkDoctorTimer = null;
     runMxhLinkDoctor("");
     return;
   }
+
+  const checkKey = buildMxhLinkCheckKey(url);
+  if (!forceRefresh && (checkKey === gMxhLinkInFlightKey || checkKey === gMxhLinkCompletedKey)) {
+    clearTimeout(gLinkDoctorTimer);
+    gLinkDoctorTimer = null;
+    return;
+  }
+
+  clearTimeout(gLinkDoctorTimer);
+  gLinkDoctorTimer = null;
+
+  if (forceRefresh) {
+    gMxhLinkCompletedKey = "";
+    runMxhLinkDoctor({ url, forceRefresh: true });
+    return;
+  }
+
   gLinkDoctorTimer = setTimeout(() => {
-    runMxhLinkDoctor();
-  }, 450);
+    gLinkDoctorTimer = null;
+    runMxhLinkDoctor({ url, forceRefresh: false });
+  }, 500);
+}
+
+function scheduleMxhLinkDoctor() {
+  scheduleMxhLinkCheck(null, { forceRefresh: false });
 }
 
 function initSmmSmartTools() {
   const linkInput = document.getElementById("mxhLinkInput");
   const box = document.getElementById("mxhLinkDoctorBox");
-  if (!linkInput) return;
+  if (!linkInput || gMxhLinkDoctorBound) return;
+  gMxhLinkDoctorBound = true;
 
-  linkInput.addEventListener("input", scheduleMxhLinkDoctor);
-  linkInput.addEventListener("paste", () => {
-    gLinkDoctorAcknowledged = false;
-    gLinkDoctorLastState = null;
-    clearTimeout(gLinkDoctorTimer);
-    gLinkDoctorTimer = setTimeout(() => {
-      runMxhLinkDoctor();
-    }, 450);
+  linkInput.addEventListener("input", () => scheduleMxhLinkCheck(null, { forceRefresh: false }));
+  linkInput.addEventListener("paste", (e) => {
+    const pasted = e && e.clipboardData && typeof e.clipboardData.getData === "function"
+      ? String(e.clipboardData.getData("text") || "").trim()
+      : "";
+    if (pasted) {
+      scheduleMxhLinkCheck(pasted, { forceRefresh: false });
+    } else {
+      clearTimeout(gLinkDoctorTimer);
+      gLinkDoctorTimer = setTimeout(() => {
+        gLinkDoctorTimer = null;
+        scheduleMxhLinkCheck(null, { forceRefresh: false });
+      }, 0);
+    }
   });
+  linkInput.addEventListener("change", () => scheduleMxhLinkCheck(null, { forceRefresh: false }));
+  linkInput.addEventListener("blur", () => scheduleMxhLinkCheck(null, { forceRefresh: false }));
 
   if (box) {
     box.addEventListener("change", (e) => {
@@ -6919,7 +6990,7 @@ function initSmmSmartTools() {
       if (recheckBtn) {
         e.preventDefault();
         recheckBtn.classList.add("is-spinning");
-        runMxhLinkDoctor({ forceRefresh: true });
+        scheduleMxhLinkCheck(null, { forceRefresh: true });
         return;
       }
 
@@ -6931,13 +7002,13 @@ function initSmmSmartTools() {
         const plat = btn.getAttribute("data-platform");
         if (switchMxhPlatformProgrammatically(plat)) {
           showToast(`Đã chuyển sang mục ${MXH_PLATFORM_LABELS[plat] || plat} — đang kiểm tra lại link!`, "success");
-          runMxhLinkDoctor({ forceRefresh: true });
+          scheduleMxhLinkCheck(null, { forceRefresh: true });
         }
       } else if (action === "switch-action") {
         const act = btn.getAttribute("data-action");
         if (switchMxhActionProgrammatically(act)) {
           showToast("Đã chuyển nhóm gói phù hợp — đang kiểm tra lại link!", "success");
-          runMxhLinkDoctor({ forceRefresh: true });
+          scheduleMxhLinkCheck(null, { forceRefresh: true });
         }
       }
     });

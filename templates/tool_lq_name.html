@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ meta_description }}">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ meta_description }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <meta name="theme-color" content="#f4f7fd">
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
+        var root = document.documentElement;
+        root.setAttribute("data-theme", t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "dark" ? "#070b14" : "#f4f7fd");
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/viral_tools.css', v=asset_ver) }}">
+  <script type="application/ld+json">{{ json_ld_str | safe }}</script>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="vt-body">
+  <header class="vt-topbar">
+    <div class="vt-topbar-left">
+      <a href="/" class="vt-nav-pill">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Trang chủ DTH</span>
+      </a>
+      <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="vt-nav-pill is-active" aria-current="page">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        <span>Tạo Tên &amp; Chữ Kiểu</span>
+      </a>
+      <a href="/pk-do-hot-lien-quan" class="vt-nav-pill">
+        <i class="fa-solid fa-fire" aria-hidden="true"></i>
+        <span>PK Độ Hot 1v1</span>
+      </a>
+    </div>
+    <div class="vt-topbar-right">
+      <button type="button" class="vt-nav-pill" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
+        <span data-theme-icon aria-hidden="true"></span>
+        <span data-theme-label data-theme-label-dark="Sáng" data-theme-label-light="Tối">Tối</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="vt-shell">
+    <!-- Hero Header -->
+    <section class="vt-hero">
+      <span class="vt-eyebrow">
+        <i class="fa-solid fa-gamepad" aria-hidden="true"></i>
+        Bộ Công Cụ Miễn Phí • DTH Services
+      </span>
+      <h1 class="vt-title">Tạo Tên Kí Tự Đặc Biệt Liên Quân, Chữ Kiểu Bio &amp; Ảnh Bìa YouTube HD</h1>
+      <p class="vt-subtitle">
+        Thiết kế tên Liên Quân Mobile đẹp chuẩn giới hạn 12 ký tự (kèm kí tự cánh, vương miện, khoảng trắng ẩn), đổi chữ kiểu Unicode cho Bio Locket / TikTok / IG và tải ảnh bìa HD YouTube chỉ với 1 chạm.
+      </p>
+    </section>
+
+    <!-- 3-in-1 Studio Tabs -->
+    <nav class="vt-tab-bar" role="tablist" aria-label="Chọn công cụ">
+      <button type="button" class="vt-tab-btn is-active" role="tab" aria-selected="true" data-vt-tab="lq-name" id="tabBtnLqName">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        <span>Tên Kí Tự Liên Quân (12 ký tự)</span>
+      </button>
+      <button type="button" class="vt-tab-btn" role="tab" aria-selected="false" data-vt-tab="bio-fonts" id="tabBtnBioFonts">
+        <i class="fa-solid fa-font" aria-hidden="true"></i>
+        <span>Chữ Kiểu Bio Locket / TikTok</span>
+      </button>
+      <button type="button" class="vt-tab-btn" role="tab" aria-selected="false" data-vt-tab="yt-thumb" id="tabBtnYtThumb">
+        <i class="fa-brands fa-youtube" aria-hidden="true"></i>
+        <span>Tải Ảnh Bìa HD YouTube</span>
+      </button>
+    </nav>
+
+    <!-- PANEL 1: Liên Quân Special Name Studio -->
+    <section class="vt-card vt-panel" id="panel-lq-name" role="tabpanel" aria-labelledby="tabBtnLqName">
+      <div class="vt-card-head">
+        <div>
+          <h2 class="vt-card-title">
+            <i class="fa-solid fa-crown" aria-hidden="true"></i>
+            Bộ Tạo Tên Kí Tự Đặc Biệt Liên Quân Mobile
+          </h2>
+          <p class="vt-card-desc">Tự động đếm và kiểm duyệt chuẩn giới hạn tối đa 12 ký tự đổi tên trong game Liên Quân Mobile.</p>
+        </div>
+        <button type="button" class="vt-btn vt-btn-secondary vt-btn-sm" id="btnLqRandomDecor">
+          <i class="fa-solid fa-shuffle" aria-hidden="true"></i>
+          <span>Phối ký tự ngẫu nhiên</span>
+        </button>
+      </div>
+
+      <div class="vt-field">
+        <label class="vt-label" for="lqNameInput">
+          <span>Nhập tên nhân vật của bạn</span>
+          <span class="vt-mono" id="lqCharCounterText">0 / 12 ký tự</span>
+        </label>
+        <div class="vt-input-row">
+          <input type="text" id="lqNameInput" class="vt-input" placeholder="Ví dụ: DTH206 hoặc nhấn chọn ký tự hiếm bên dưới..." maxlength="48" autocomplete="off">
+          <button type="button" class="vt-btn vt-btn-primary" id="btnCopyLqName">
+            <i class="fa-solid fa-copy" aria-hidden="true"></i>
+            <span>Sao chép tên</span>
+          </button>
+          <button type="button" class="vt-btn vt-btn-secondary" id="btnClearLqName" title="Xóa trắng ô nhập">
+            <i class="fa-solid fa-eraser" aria-hidden="true"></i>
+            <span>Xóa</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 12-Character Live Validator Meter -->
+      <div class="vt-meter-wrap">
+        <div class="vt-meter-head">
+          <span>Kiểm tra chuẩn 12 ký tự đổi tên Liên Quân</span>
+          <span class="vt-meter-badge is-ok" id="lqLimitBadge">
+            <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+            <span>Sẵn sàng nhập tên</span>
+          </span>
+        </div>
+        <div class="vt-meter-track" aria-hidden="true">
+          <div class="vt-meter-fill" id="lqLimitBar"></div>
+        </div>
+        <div class="vt-alert is-err" id="lqLimitAlert" role="alert" hidden></div>
+      </div>
+
+      <!-- In-game Preview -->
+      <div class="vt-lq-preview-card">
+        <div class="vt-lq-preview-meta">
+          <span class="vt-lq-preview-label">Xem trước hiển thị trong sảnh Liên Quân</span>
+          <div class="vt-lq-preview-name" id="lqLivePreview">꧁DTHㅤ206꧂</div>
+        </div>
+        <div class="vt-lq-preview-actions">
+          <button type="button" class="vt-btn vt-btn-secondary vt-btn-sm" id="btnInsertBlankSpace" title="Chèn kí tự khoảng trắng ẩn hợp lệ trong Liên Quân">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span>Chèn khoảng trắng ẩn (ㅤ)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Rare Symbol Library -->
+      <div class="vt-field">
+        <span class="vt-label">
+          <span>Thư viện kí tự hiếm (nhấn để ghép trực tiếp vào vị trí con trỏ)</span>
+        </span>
+        <div class="vt-sym-cats" id="lqSymbolCats" role="tablist" aria-label="Nhóm kí tự hiếm"></div>
+        <div class="vt-sym-grid" id="lqSymbolGrid"></div>
+      </div>
+
+      <!-- Quick Presets -->
+      <div class="vt-field">
+        <span class="vt-label">
+          <span>Mẫu tên ghép sẵn chuẩn &le; 12 ký tự (sao chép 1 chạm)</span>
+        </span>
+        <div class="vt-preset-grid" id="lqPresetGrid"></div>
+      </div>
+    </section>
+
+    <!-- PANEL 2: Unicode Bio Font Converter -->
+    <section class="vt-card vt-panel" id="panel-bio-fonts" role="tabpanel" aria-labelledby="tabBtnBioFonts" hidden>
+      <div class="vt-card-head">
+        <div>
+          <h2 class="vt-card-title">
+            <i class="fa-solid fa-font" aria-hidden="true"></i>
+            Chuyển Đổi Chữ Kiểu Unicode cho Bio Locket / TikTok / Instagram
+          </h2>
+          <p class="vt-card-desc">Gõ văn bản 1 lần — tạo ngay 12 kiểu chữ nghệ thuật hiển thị sắc nét trên iOS &amp; Android.</p>
+        </div>
+      </div>
+
+      <div class="vt-field">
+        <label class="vt-label" for="bioFontInput">
+          <span>Nhập nội dung Bio hoặc tên muốn đổi kiểu</span>
+          <span class="vt-mono" id="bioFontCount">0 ký tự</span>
+        </label>
+        <div class="vt-input-row">
+          <input type="text" id="bioFontInput" class="vt-input" value="DTH Services VIP" placeholder="Nhập chữ tiếng Anh hoặc tên của bạn..." maxlength="120" autocomplete="off">
+          <button type="button" class="vt-btn vt-btn-secondary" id="btnClearBioFont">
+            <i class="fa-solid fa-eraser" aria-hidden="true"></i>
+            <span>Xóa</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="vt-font-list" id="bioFontList" aria-live="polite"></div>
+    </section>
+
+    <!-- PANEL 3: YouTube HD Thumbnail Downloader -->
+    <section class="vt-card vt-panel" id="panel-yt-thumb" role="tabpanel" aria-labelledby="tabBtnYtThumb" hidden>
+      <div class="vt-card-head">
+        <div>
+          <h2 class="vt-card-title">
+            <i class="fa-brands fa-youtube" aria-hidden="true"></i>
+            Tải Ảnh Bìa (Thumbnail) HD YouTube &amp; Shorts
+          </h2>
+          <p class="vt-card-desc">Hỗ trợ mọi dạng liên kết: watch?v=, youtu.be/, youtube.com/shorts/, embed/ và live/.</p>
+        </div>
+      </div>
+
+      <form id="ytThumbForm" class="vt-field" novalidate>
+        <label class="vt-label" for="ytUrlInput">
+          <span>Dán link video YouTube cần lấy ảnh bìa</span>
+        </label>
+        <div class="vt-input-row">
+          <input type="url" id="ytUrlInput" class="vt-input" placeholder="https://www.youtube.com/watch?v=dQw4w9WgXcQ hoặc https://youtu.be/..." maxlength="400" autocomplete="off" required>
+          <button type="submit" class="vt-btn vt-btn-primary" id="btnFetchYtThumb">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <span>Lấy Ảnh Bìa HD</span>
+          </button>
+        </div>
+      </form>
+
+      <div class="vt-alert is-err" id="ytThumbAlert" role="alert" hidden></div>
+
+      <div class="vt-yt-preview-box" id="ytThumbResult" hidden>
+        <div class="vt-yt-hero-img-wrap">
+          <img id="ytHeroImg" class="vt-yt-hero-img" src="" alt="Ảnh bìa YouTube độ phân giải cao" loading="eager">
+        </div>
+        <div class="vt-yt-grid" id="ytThumbGrid"></div>
+      </div>
+    </section>
+
+    <!-- Storefront Hotlike CTA Banner -->
+    <section class="vt-cta-banner" aria-label="Dịch vụ Tăng Độ Hot Liên Quân">
+      <div class="vt-cta-copy">
+        <strong><i class="fa-solid fa-fire" aria-hidden="true"></i> Đổi tên xong? Bơm ngay Độ Hot &amp; Lửa Liên Quân để nổi bật nhất server!</strong>
+        <p>Hệ thống DTH Services xử lý tự động siêu tốc, bảo mật 100%, không cần mật khẩu tài khoản.</p>
+      </div>
+      <a href="/?tab=hotlike" class="vt-btn vt-btn-fire">
+        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+        <span>Mua Gói Tăng Hot Liên Quân Ngay</span>
+      </a>
+    </section>
+  </main>
+
+  <footer class="vt-footer">
+    Công cụ miễn phí phát triển bởi <a href="/">DTH Services</a> • Hỗ trợ <a href="/pk-do-hot-lien-quan">PK Độ Hot Liên Quân 1v1</a> &amp; <a href="/?tab=hotlike">Tăng Độ Hot Liên Quân</a>.
+  </footer>
+
+  <div class="vt-toast" id="vtToast" role="status" aria-live="polite" hidden></div>
+
+  <script src="{{ url_for('static', filename='js/tool_lq_name.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

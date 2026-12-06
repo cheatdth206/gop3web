@@ -1,0 +1,529 @@
+"""
+Phase 17B — Track 2D Regression Suite for Customer Telegram Order Bot:
+1. Strict credential isolation from Admin Bot (`CUSTOMER_TELEGRAM_BOT_TOKEN` &
+   `CUSTOMER_TELEGRAM_WEBHOOK_SECRET` ONLY; zero fallback to `TELEGRAM_BOT_TOKEN`;
+   zero token/secret exposure on `GET /api/telegram/customer-webhook`).
+2. Webhook secret verification via `X-Telegram-Bot-Api-Secret-Token` (`hmac.compare_digest`):
+   503 when unconfigured, 403 on missing/wrong secret, 200 on valid secret, 400 on bad JSON.
+3. Persistent DB state machine (`models.TelegramCustomerSession`, 0 RAM state):
+   - `/start` & `/cancel` + Inline Keyboard main menu
+   - Liên Quân UID lookup (`services.partners.fetch_mother_uid_profile`), 0 `autonhanh` leak
+   - Full TikTok checkout flow: paste TikTok link from IDLE -> Inline Keyboard package select ->
+     invalid Zalo re-prompt (draft preserved) -> valid Zalo -> real `models.Order` created ->
+     `sendPhoto` VietQR sent directly in chat -> session reset to `IDLE`
+   - `sendPhoto` error graceful fallback to `sendMessage`
+   - Firewall enforcement (`services.firewall_service.check_firewall_block`) blocks checkout & writes 0 orders
+   - Order status lookup shortcut (`#TT...`)
+
+All tests run against an isolated WAL SQLite DB in `tmp_path` (0 production DB touches,
+0 `gop3web/data/*` writes, 0 outbound network requests, 0 ResourceWarnings).
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+from pathlib import Path
+import sys
+from unittest.mock import MagicMock
+
+import pytest
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import scoped_session, sessionmaker
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+import app as app_module  # noqa: E402
+import models  # noqa: E402
+import services.bank as bank_svc  # noqa: E402
+import services.firewall_service as fw_svc  # noqa: E402
+import services.partners as partners_svc  # noqa: E402
+import services.telegram_bot as admin_tg_svc  # noqa: E402
+import services.telegram_customer_service as cust_bot_svc  # noqa: E402
+
+
+CUST_TOKEN = "999000111:TEST_CUSTOMER_BOT_ONLY_TOKEN_XYZ"
+CUST_SECRET = "cust_wh_secret_987654321"
+ADMIN_TOKEN = "111222333:ADMIN_BOT_SHOULD_NEVER_BE_USED"
+TINY_PNG_B64 = base64.b64encode(
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+).decode("ascii")
+
+
+@pytest.fixture
+def bot_env(tmp_path, monkeypatch):
+    """Isolated WAL SQLite DB + mocked Telegram Bot API transport + Flask test client."""
+    db_file = tmp_path / "phase17b_customer_bot.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+
+    temp_engine = create_engine(
+        db_url,
+        connect_args={"check_same_thread": False, "timeout": 15},
+        future=True,
+    )
+
+    @event.listens_for(temp_engine, "connect")
+    def _pragmas(dbapi_conn, _rec):
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=15000")
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.close()
+
+    temp_session_local = scoped_session(
+        sessionmaker(autocommit=False, autoflush=False, bind=temp_engine)
+    )
+
+    monkeypatch.setattr(models, "engine", temp_engine)
+    monkeypatch.setattr(models, "SessionLocal", temp_session_local)
+    if hasattr(models, "_use_local_json_mirror"):
+        monkeypatch.setattr(models, "_use_local_json_mirror", lambda: False)
+    if hasattr(models, "_writable_data_dir"):
+        monkeypatch.setattr(models, "_writable_data_dir", lambda: str(tmp_path))
+
+    models.Base.metadata.create_all(bind=temp_engine)
+    fw_svc.invalidate_firewall_cache()
+
+    # Configure isolated customer bot credentials AND distinct admin bot token to verify strict isolation
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", ADMIN_TOKEN)
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "admin_secret_must_not_work")
+    monkeypatch.setenv("CUSTOMER_TELEGRAM_BOT_TOKEN", CUST_TOKEN)
+    monkeypatch.setenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET", CUST_SECRET)
+
+    # Capture all outbound HTTP calls made by telegram_customer_service
+    tg_calls: list[dict] = []
+    fail_send_photo = {"flag": False}
+
+    def _fake_pooled_post(url, *, json=None, data=None, files=None, requests_mod=None, timeout=None, **kw):
+        method = str(url).rsplit("/", 1)[-1]
+        tg_calls.append({
+            "url": str(url),
+            "method": method,
+            "json": json,
+            "data": data,
+            "files": files,
+        })
+        resp = MagicMock()
+        if method == "sendPhoto" and fail_send_photo["flag"]:
+            resp.status_code = 500
+            resp.content = b'{"ok":false,"description":"Simulated photo upload failure"}'
+            resp.json.return_value = {"ok": False, "description": "Simulated photo upload failure"}
+            return resp
+        resp.status_code = 200
+        resp.content = b'{"ok":true,"result":{"message_id":1}}'
+        resp.json.return_value = {"ok": True, "result": {"message_id": 1}}
+        return resp
+
+    monkeypatch.setattr(cust_bot_svc, "pooled_post", _fake_pooled_post)
+    monkeypatch.setattr(admin_tg_svc, "notify_new_order", lambda *a, **kw: None)
+
+    app_module.app.config["TESTING"] = True
+    client = app_module.app.test_client()
+    try:
+        yield {
+            "client": client,
+            "session_factory": temp_session_local,
+            "tg_calls": tg_calls,
+            "fail_send_photo": fail_send_photo,
+        }
+    finally:
+        fw_svc.invalidate_firewall_cache()
+        temp_session_local.remove()
+        temp_engine.dispose()
+
+
+def _wh_headers(secret: str | None = CUST_SECRET) -> dict:
+    if secret is None:
+        return {}
+    return {"X-Telegram-Bot-Api-Secret-Token": secret}
+
+
+def _msg_update(chat_id: int, text: str) -> dict:
+    return {
+        "update_id": 1001,
+        "message": {
+            "message_id": 10,
+            "chat": {"id": chat_id, "type": "private"},
+            "from": {"id": chat_id, "first_name": "Tester"},
+            "text": text,
+        },
+    }
+
+
+def _cb_update(chat_id: int, cb_data: str, cb_id: str = "cb_001") -> dict:
+    return {
+        "update_id": 1002,
+        "callback_query": {
+            "id": cb_id,
+            "from": {"id": chat_id, "first_name": "Tester"},
+            "message": {
+                "message_id": 11,
+                "chat": {"id": chat_id, "type": "private"},
+            },
+            "data": cb_data,
+        },
+    }
+
+
+# ==============================================================================
+# 1. ISOLATION & WEBHOOK SECRET VERIFICATION
+# ==============================================================================
+
+
+def test_isolation_from_admin_bot_and_status_no_leak(bot_env, monkeypatch):
+    client = bot_env["client"]
+
+    # Configured status NEVER leaks token or secret values
+    r_ok = client.get("/api/telegram/customer-webhook")
+    assert r_ok.status_code == 200
+    body = r_ok.get_json()
+    assert body["configured"] is True
+    assert body["has_token"] is True
+    assert body["has_webhook_secret"] is True
+    assert body["webhook_path"] == "/api/telegram/customer-webhook"
+    raw_txt = r_ok.get_data(as_text=True)
+    assert CUST_TOKEN not in raw_txt
+    assert CUST_SECRET not in raw_txt
+    assert ADMIN_TOKEN not in raw_txt
+
+    # Clear CUSTOMER_* env vars while keeping TELEGRAM_BOT_TOKEN set -> MUST stay unconfigured (no fallback!)
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET", raising=False)
+
+    st = cust_bot_svc.get_customer_bot_status()
+    assert st == {
+        "configured": False,
+        "has_token": False,
+        "has_webhook_secret": False,
+        "webhook_path": "/api/telegram/customer-webhook",
+    }
+
+    r_unconf = client.post("/api/telegram/customer-webhook", json=_msg_update(500, "/start"))
+    assert r_unconf.status_code == 503
+
+
+def test_webhook_secret_token_enforcement(bot_env):
+    client = bot_env["client"]
+
+    # Missing secret -> 403
+    assert client.post("/api/telegram/customer-webhook", json=_msg_update(101, "/start")).status_code == 403
+    # Admin webhook secret -> 403 (strict isolation!)
+    assert client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(101, "/start"),
+        headers=_wh_headers("admin_secret_must_not_work"),
+    ).status_code == 403
+    # Wrong secret -> 403
+    assert client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(101, "/start"),
+        headers=_wh_headers("wrong-secret"),
+    ).status_code == 403
+    # Valid secret + invalid JSON payload -> 400 (never 500)
+    assert client.post(
+        "/api/telegram/customer-webhook",
+        json=["not", "a", "dict"],
+        headers=_wh_headers(),
+    ).status_code == 400
+    # Valid secret + /start -> 200
+    r_valid = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(101, "/start"),
+        headers=_wh_headers(),
+    )
+    assert r_valid.status_code == 200
+    assert r_valid.get_json()["result"]["action"] == "start"
+
+    # Verify outbound call used ONLY CUSTOMER_TELEGRAM_BOT_TOKEN (never ADMIN_TOKEN)
+    assert len(bot_env["tg_calls"]) == 1
+    assert f"/bot{CUST_TOKEN}/sendMessage" in bot_env["tg_calls"][0]["url"]
+    assert ADMIN_TOKEN not in bot_env["tg_calls"][0]["url"]
+
+
+# ==============================================================================
+# 2. /START, /CANCEL & LIÊN QUÂN UID LOOKUP FLOW
+# ==============================================================================
+
+
+def test_start_cancel_and_lq_uid_lookup_scrubs_partner_names(bot_env, monkeypatch):
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+    chat_id = 777001
+
+    # /start shows main Inline Keyboard with 3 menu buttons
+    r_start = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "/start"), headers=_wh_headers())
+    assert r_start.status_code == 200
+    kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    btn_texts = [row[0]["text"] for row in kb]
+    assert any("UID Liên Quân" in t for t in btn_texts)
+    assert any("TikTok" in t for t in btn_texts)
+    assert any("Hỗ trợ" in t for t in btn_texts)
+
+    # Tap "Tra cứu UID Liên Quân" -> DB state moves to AWAITING_LQ_UID
+    r_menu = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "menu:lq_uid"), headers=_wh_headers())
+    assert r_menu.status_code == 200
+    db = bot_env["session_factory"]()
+    try:
+        sess_row = db.query(models.TelegramCustomerSession).filter_by(chat_id=str(chat_id)).first()
+        assert sess_row is not None and sess_row.state == cust_bot_svc.STATE_AWAITING_LQ_UID
+    finally:
+        db.close()
+
+    # Invalid UID stays in AWAITING_LQ_UID
+    r_bad_uid = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "abc123"), headers=_wh_headers())
+    assert r_bad_uid.status_code == 200
+    assert r_bad_uid.get_json()["result"]["action"] == "lq_uid_invalid"
+
+    # Mock LQ lookup returning partner brand string to verify scrubbing
+    monkeypatch.setattr(
+        partners_svc,
+        "fetch_mother_uid_profile",
+        lambda uid, mode="fire": {
+            "ok": True,
+            "uid": uid,
+            "player_name": "Chiến Thần AutoNhanh",
+            "hot": 12800,
+            "rank": "Chiến Tướng",
+        },
+    )
+
+    r_uid = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "841234567890"), headers=_wh_headers())
+    assert r_uid.status_code == 200
+    res_uid = r_uid.get_json()["result"]
+    assert res_uid["action"] == "lq_uid_found"
+    assert res_uid["state"] == cust_bot_svc.STATE_AWAITING_PACKAGE
+
+    sent_msg = tg_calls[-1]["json"]["text"]
+    assert "841234567890" in sent_msg
+    assert "12800" in sent_msg
+    assert "autonhanh" not in sent_msg.lower()
+    # Offers Inline buttons to place Tăng Hot order right away
+    pkg_kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    assert any(btn["callback_data"].startswith("pkg:sel:") for row in pkg_kb for btn in row)
+
+    # /cancel resets session to IDLE and clears draft
+    r_cancel = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "/cancel"), headers=_wh_headers())
+    assert r_cancel.status_code == 200
+    db = bot_env["session_factory"]()
+    try:
+        sess_row = db.query(models.TelegramCustomerSession).filter_by(chat_id=str(chat_id)).first()
+        assert sess_row.state == cust_bot_svc.STATE_IDLE
+        assert sess_row.get_draft() == {}
+    finally:
+        db.close()
+
+
+# ==============================================================================
+# 3. FULL TIKTOK ORDER FLOW -> REAL DB ORDER -> SENDPHOTO VIETQR -> IDLE RESET
+# ==============================================================================
+
+
+def test_full_tiktok_order_flow_creates_real_order_and_sends_vietqr_photo(bot_env, monkeypatch):
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+    chat_id = 888002
+    tiktok_link = "https://vt.tiktok.com/ZSY998877/"
+
+    qr_calls = []
+
+    def _fake_qr(amount, order_code):
+        qr_calls.append((amount, order_code))
+        return {
+            "qr_url": f"data:image/png;base64,{TINY_PNG_B64}",
+            "bank_name": "BVBank - ZaloPay",
+            "bank_number": "99ZP24261M43061759",
+            "bank_holder_name": "ZALOPAY_DINH TUAN HUNG",
+        }
+
+    monkeypatch.setattr(bank_svc, "create_zalopay_qr", _fake_qr)
+
+    # Step 1: Paste TikTok link directly from IDLE -> shows Inline Keyboard of TikTok packages
+    r1 = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, tiktok_link), headers=_wh_headers())
+    assert r1.status_code == 200
+    assert r1.get_json()["result"]["action"] == "tiktok_packages_shown"
+    assert r1.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_PACKAGE
+    pkg_kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    first_cb = pkg_kb[0][0]["callback_data"]
+    assert first_cb == "pkg:sel:0"
+
+    # Step 2: Click package button -> state transitions to AWAITING_ZALO
+    r2 = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, first_cb), headers=_wh_headers())
+    assert r2.status_code == 200
+    assert r2.get_json()["result"]["action"] == "awaiting_zalo"
+    assert r2.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_ZALO
+
+    # Step 3: Invalid Zalo phone -> re-prompts cleanly, preserves AWAITING_ZALO & writes 0 orders
+    for bad_phone in ("12345", "0987654321", "khong-phai-sdt"):
+        r_bad = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, bad_phone), headers=_wh_headers())
+        assert r_bad.status_code == 200
+        assert r_bad.get_json()["result"]["action"] == "zalo_invalid"
+        assert r_bad.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_ZALO
+
+    db_mid = bot_env["session_factory"]()
+    try:
+        assert db_mid.query(models.Order).count() == 0
+    finally:
+        db_mid.close()
+
+    # Step 4: Valid VN Zalo phone -> creates real DB Order + calls sendPhoto with VietQR PNG + resets to IDLE
+    r3 = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "0916778899"), headers=_wh_headers())
+    assert r3.status_code == 200
+    res3 = r3.get_json()["result"]
+    assert res3["action"] == "order_created"
+    assert res3["photo_sent"] is True
+    assert res3["state"] == cust_bot_svc.STATE_IDLE
+    oid = res3["order_id"]
+    assert oid.startswith("TT")
+
+    # Verify create_zalopay_qr called once for the created order
+    assert len(qr_calls) == 1
+    assert qr_calls[0][1] == oid
+
+    # Verify sendPhoto called with multipart PNG + complete payment caption & 0 partner brand leaks
+    photo_calls = [c for c in tg_calls if c["method"] == "sendPhoto"]
+    assert len(photo_calls) == 1
+    pc = photo_calls[0]
+    assert f"/bot{CUST_TOKEN}/sendPhoto" in pc["url"]
+    assert pc["files"] is not None and "photo" in pc["files"]
+    caption = pc["data"]["caption"]
+    assert oid in caption
+    assert "99ZP24261M43061759" in caption
+    for forbidden in ("autonhanh", "tangtim", "tikwm"):
+        assert forbidden not in caption.lower()
+
+    # Verify DB Order + DB TelegramCustomerSession reset
+    db = bot_env["session_factory"]()
+    try:
+        ord_row = db.get(models.Order, oid)
+        assert ord_row is not None
+        assert ord_row.status == "PENDING"
+        assert ord_row.service_type == "mxh"
+        assert ord_row.zalo == "0916778899"
+        assert ord_row.amount > 0
+        assert "vt.tiktok.com" in (ord_row.link or "")
+
+        sess_row = db.query(models.TelegramCustomerSession).filter_by(chat_id=str(chat_id)).first()
+        assert sess_row.state == cust_bot_svc.STATE_IDLE
+        assert sess_row.get_draft() == {}
+        assert sess_row.zalo_phone == "0916778899"
+    finally:
+        db.close()
+
+    # Step 5: Order lookup shortcut (#TT...) works cleanly in IDLE
+    r_lu = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, f"#{oid}"), headers=_wh_headers())
+    assert r_lu.status_code == 200
+    assert r_lu.get_json()["result"]["action"] == "order_lookup"
+    assert r_lu.get_json()["result"]["found"] is True
+    assert oid in tg_calls[-1]["json"]["text"]
+
+
+def test_sendphoto_failure_gracefully_falls_back_to_sendmessage(bot_env, monkeypatch):
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+    bot_env["fail_send_photo"]["flag"] = True
+    chat_id = 888003
+
+    monkeypatch.setattr(
+        bank_svc,
+        "create_zalopay_qr",
+        lambda amount, code: {"qr_url": f"https://img.vietqr.io/image/970454-99ZP-compact2.png?addInfo={code}"},
+    )
+
+    client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "https://www.tiktok.com/@ok/video/123"), headers=_wh_headers())
+    client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
+    r_done = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "0917889900"), headers=_wh_headers())
+    assert r_done.status_code == 200
+    res = r_done.get_json()["result"]
+    assert res["action"] == "order_created"
+    assert res["photo_sent"] is False
+    # Verify sendPhoto was attempted AND fallback sendMessage sent the payment caption!
+    assert tg_calls[-2]["method"] == "sendPhoto"
+    assert tg_calls[-1]["method"] == "sendMessage"
+    assert res["order_id"] in tg_calls[-1]["json"]["text"]
+
+
+# ==============================================================================
+# 4. FIREWALL ENFORCEMENT ON CUSTOMER BOT CHECKOUT
+# ==============================================================================
+
+
+def test_customer_bot_blocks_checkout_when_firewall_matches(bot_env):
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+    chat_id = 888004
+
+    db = bot_env["session_factory"]()
+    try:
+        fw_svc.add_firewall_rule("phone", "0918889900", reason="SĐT spam bị tường lửa chặn 24h", duration_hours=24, db=db)
+    finally:
+        db.close()
+
+    client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "https://www.tiktok.com/@spam/video/999"), headers=_wh_headers())
+    client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
+    r_blk = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "0918889900"), headers=_wh_headers())
+    assert r_blk.status_code == 200
+    res_blk = r_blk.get_json()["result"]
+    assert res_blk["action"] == "firewall_blocked"
+    assert res_blk["blocked"] is True
+    assert res_blk["state"] == cust_bot_svc.STATE_IDLE
+
+    # Zero sendPhoto calls, clear block reply, 0 orders in DB, session reset to IDLE
+    assert not any(c["method"] == "sendPhoto" for c in tg_calls)
+    assert "tường lửa" in tg_calls[-1]["json"]["text"].lower()
+
+    db = bot_env["session_factory"]()
+    try:
+        assert db.query(models.Order).count() == 0
+        sess_row = db.query(models.TelegramCustomerSession).filter_by(chat_id=str(chat_id)).first()
+        assert sess_row.state == cust_bot_svc.STATE_IDLE
+        assert sess_row.get_draft() == {}
+    finally:
+        db.close()
+
+    # Also verify target-based firewall rule blocks a clean Zalo phone
+    chat_id_2 = 888005
+    db = bot_env["session_factory"]()
+    try:
+        fw_svc.add_firewall_rule("target", "https://www.tiktok.com/@badtarget/video/777", reason="Link bị chặn", duration_hours=None, db=db)
+    finally:
+        db.close()
+
+    client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id_2, "https://www.tiktok.com/@badtarget/video/777"), headers=_wh_headers())
+    client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id_2, "pkg:sel:0"), headers=_wh_headers())
+    r_blk2 = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id_2, "0912334455"), headers=_wh_headers())
+    assert r_blk2.status_code == 200
+    assert r_blk2.get_json()["result"]["action"] == "firewall_blocked"
+
+
+def test_lq_uid_to_hotlike_order_creation_and_zalo_reuse(bot_env, monkeypatch):
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+    chat_id = 888006
+
+    monkeypatch.setattr(
+        partners_svc,
+        "fetch_mother_uid_profile",
+        lambda uid, mode="fire": {"ok": True, "uid": uid, "player_name": "Krixi VIP", "hot": 3200},
+    )
+    monkeypatch.setattr(
+        bank_svc,
+        "create_zalopay_qr",
+        lambda amount, code: {"qr_url": f"data:image/png;base64,{TINY_PNG_B64}", "bank_name": "BVBank"},
+    )
+
+    # Send 12-digit UID straight from IDLE -> lookup -> select Hotlike package -> Zalo -> HL order + sendPhoto
+    r1 = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "991122334455"), headers=_wh_headers())
+    assert r1.status_code == 200 and r1.get_json()["result"]["action"] == "lq_uid_found"
+    r2 = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
+    assert r2.status_code == 200 and r2.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_ZALO
+    r3 = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "0919001122"), headers=_wh_headers())
+    assert r3.status_code == 200
+    res3 = r3.get_json()["result"]
+    assert res3["action"] == "order_created"
+    assert res3["service_type"] == "hotlike"
+    assert res3["order_id"].startswith("HL")
+    assert res3["photo_sent"] is True
+    assert any(c["method"] == "sendPhoto" for c in tg_calls)
+

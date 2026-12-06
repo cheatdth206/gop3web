@@ -611,6 +611,71 @@
     </div>
   </div>
 
+  <!-- 8B. Bot Đặt Đơn Khách Hàng Telegram (Customer Order Bot — Độc lập Admin Bot) -->
+  {% set _cb = customer_bot_status if (customer_bot_status is defined and customer_bot_status is mapping) else {} %}
+  <div class="admin-card section-gap-top" id="sec-customer-telegram-bot">
+    <div class="card-header flex-between" style="flex-wrap: wrap; gap: 10px;">
+      <div>
+        <h3><i class="fa-brands fa-telegram text-cyan" aria-hidden="true"></i> Bot Đặt Đơn Khách Hàng Telegram (Customer Order Bot)</h3>
+        <p class="card-subtitle">Tách biệt hoàn toàn với Admin Bot: cho phép khách tra cứu UID Liên Quân, dán link TikTok chọn gói qua Inline Keyboard và nhận ảnh VietQR ngay trong Telegram.</p>
+      </div>
+      <span id="customerBotOverallBadge" class="badge-status {% if _cb.get('configured') %}badge-green{% else %}badge-red{% endif %}">
+        {% if _cb.get('configured') %}Đã cấu hình{% else %}Chưa cấu hình{% endif %}
+      </span>
+    </div>
+
+    <div class="admin-form">
+      <div class="form-row">
+        <div class="form-col">
+          <div style="background: var(--admin-surface); border: 1px solid var(--admin-card-border); border-radius: var(--radius-md); padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div>
+              <strong class="font-mono" style="font-size: 0.84rem;">CUSTOMER_TELEGRAM_BOT_TOKEN</strong>
+              <div class="text-muted" style="font-size: 0.78rem;">Token bot riêng phục vụ khách đặt đơn (không dùng chung Admin Bot)</div>
+            </div>
+            <span id="customerBotTokenBadge" class="badge-status {% if _cb.get('has_token') %}badge-green{% else %}badge-red{% endif %}">
+              {% if _cb.get('has_token') %}Đã cấu hình{% else %}Chưa cấu hình{% endif %}
+            </span>
+          </div>
+        </div>
+        <div class="form-col">
+          <div style="background: var(--admin-surface); border: 1px solid var(--admin-card-border); border-radius: var(--radius-md); padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div>
+              <strong class="font-mono" style="font-size: 0.84rem;">CUSTOMER_TELEGRAM_WEBHOOK_SECRET</strong>
+              <div class="text-muted" style="font-size: 0.78rem;">Khóa bí mật header <code>X-Telegram-Bot-Api-Secret-Token</code> chống giả mạo</div>
+            </div>
+            <span id="customerBotSecretBadge" class="badge-status {% if _cb.get('has_webhook_secret') %}badge-green{% else %}badge-red{% endif %}">
+              {% if _cb.get('has_webhook_secret') %}Đã cấu hình{% else %}Chưa cấu hình{% endif %}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group section-gap-top">
+        <label for="customerBotWebhookUrl">Webhook URL (Đăng ký với Telegram Bot API):</label>
+        <div class="inline-action-row">
+          <input type="text" id="customerBotWebhookUrl" class="admin-input font-mono" value="https://dth206.vercel.app{{ _cb.get('webhook_path') or '/api/telegram/customer-webhook' }}" readonly>
+          <button type="button" class="btn-admin-action btn-sm" id="btnCopyCustomerBotWebhook" title="Sao chép Webhook URL">
+            <i class="fa-regular fa-copy" aria-hidden="true"></i> Sao chép
+          </button>
+        </div>
+      </div>
+
+      <div class="admin-subcard">
+        <h4 style="margin-bottom: 8px;"><i class="fa-solid fa-terminal text-cyan" aria-hidden="true"></i> Hướng Dẫn Kích Hoạt Trên Vercel &amp; Lệnh <code>setWebhook</code></h4>
+        <ol class="text-muted" style="margin: 0 0 10px 18px; padding: 0; font-size: 0.83rem; line-height: 1.65;">
+          <li>Vào <strong>Vercel Project &rarr; Settings &rarr; Environment Variables</strong> và khai báo 2 biến: <code>CUSTOMER_TELEGRAM_BOT_TOKEN</code> (tạo từ @BotFather) và <code>CUSTOMER_TELEGRAM_WEBHOOK_SECRET</code> (chuỗi ngẫu nhiên 32+ ký tự), sau đó Redeploy.</li>
+          <li>Chạy lệnh <code>setWebhook</code> dưới đây (thay đúng 2 giá trị của bạn — hệ thống tuyệt đối không hiển thị token bí mật trên giao diện):</li>
+        </ol>
+        <div class="inline-action-row" style="align-items: flex-start;">
+          <input type="text" id="customerBotSetWebhookCmd" class="admin-input font-mono" style="font-size: 0.78rem;" value='curl -X POST "https://api.telegram.org/bot&lt;CUSTOMER_TELEGRAM_BOT_TOKEN&gt;/setWebhook" -H "Content-Type: application/json" -d "{\"url\":\"https://dth206.vercel.app/api/telegram/customer-webhook\",\"secret_token\":\"&lt;CUSTOMER_TELEGRAM_WEBHOOK_SECRET&gt;\"}"' readonly>
+          <button type="button" class="btn-admin-action btn-sm" id="btnCopyCustomerBotCurl" title="Sao chép lệnh setWebhook">
+            <i class="fa-regular fa-copy" aria-hidden="true"></i> Copy lệnh
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 9. GitHub Auto Backup -->
   <div class="admin-card section-gap-top">
     <div class="card-header">

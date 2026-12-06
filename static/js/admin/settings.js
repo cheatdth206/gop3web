@@ -1064,6 +1064,25 @@
     }
   }
 
+  function renderCustomerBotStatus(info) {
+    const data = (info && typeof info === "object") ? info : {};
+    const applyBadge = (id, ok) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = ok ? "Đã cấu hình" : "Chưa cấu hình";
+      el.className = `badge-status ${ok ? "badge-green" : "badge-red"}`;
+    };
+    applyBadge("customerBotOverallBadge", Boolean(data.configured));
+    applyBadge("customerBotTokenBadge", Boolean(data.has_token));
+    applyBadge("customerBotSecretBadge", Boolean(data.has_webhook_secret));
+    const webhookPath = String(data.webhook_path || "/api/telegram/customer-webhook").trim();
+    const fullUrl = webhookPath.startsWith("http")
+      ? webhookPath
+      : `https://dth206.vercel.app${webhookPath.startsWith("/") ? webhookPath : `/${webhookPath}`}`;
+    const urlInp = document.getElementById("customerBotWebhookUrl");
+    if (urlInp) urlInp.value = fullUrl;
+  }
+
   async function loadTelegramWebhookStatus() {
     const checkBtn = document.getElementById("btnCheckTgWebhookStatus");
     const checkIcon = checkBtn ? checkBtn.querySelector("i") : null;
@@ -1343,6 +1362,10 @@
             fallbacks.push(loadTelegramWebhookStatus());
           }
 
+          if (boot.customer_bot_status !== undefined) {
+            renderCustomerBotStatus(boot.customer_bot_status || {});
+          }
+
           if (boot.affiliate_stats !== undefined || (boot.affiliate && (boot.affiliate.top_referrers || boot.affiliate.leaderboard || boot.affiliate.summary))) {
             if (boot.affiliate) applyAffiliateConfig(boot.affiliate.config || boot.affiliate);
             applyAffiliateStatsData(boot.affiliate_stats || boot.affiliate);
@@ -1402,6 +1425,16 @@
     document.getElementById("btnCopyTgChatId")?.addEventListener("click", () => {
       const val = (document.getElementById("tgChatId")?.value || "").trim();
       if (val) C.copyText(val, `Đã sao chép Telegram Chat ID ${val}!`);
+    });
+
+    document.getElementById("btnCopyCustomerBotWebhook")?.addEventListener("click", () => {
+      const val = (document.getElementById("customerBotWebhookUrl")?.value || "").trim();
+      if (val) C.copyText(val, "Đã sao chép Customer Bot Webhook URL!");
+    });
+
+    document.getElementById("btnCopyCustomerBotCurl")?.addEventListener("click", () => {
+      const val = (document.getElementById("customerBotSetWebhookCmd")?.value || "").trim();
+      if (val) C.copyText(val, "Đã sao chép mẫu lệnh setWebhook!");
     });
 
     document.querySelectorAll(".btn-bin-chip").forEach((chip) => {

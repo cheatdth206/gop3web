@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ meta_description }}">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ meta_description }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <meta name="theme-color" content="#f4f7fd">
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
+        var root = document.documentElement;
+        root.setAttribute("data-theme", t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "dark" ? "#070b14" : "#f4f7fd");
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/viral_tools.css', v=asset_ver) }}">
+  <script type="application/ld+json">{{ json_ld_str | safe }}</script>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="vt-body">
+  <header class="vt-topbar">
+    <div class="vt-topbar-left">
+      <a href="/" class="vt-nav-pill">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Trang chủ DTH</span>
+      </a>
+      <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="vt-nav-pill">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        <span>Tạo Tên &amp; Chữ Kiểu</span>
+      </a>
+      <a href="/pk-do-hot-lien-quan" class="vt-nav-pill is-active" aria-current="page">
+        <i class="fa-solid fa-fire" aria-hidden="true"></i>
+        <span>PK Độ Hot 1v1</span>
+      </a>
+    </div>
+    <div class="vt-topbar-right">
+      <button type="button" class="vt-nav-pill" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
+        <span data-theme-icon aria-hidden="true"></span>
+        <span data-theme-label data-theme-label-dark="Sáng" data-theme-label-light="Tối">Tối</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="vt-shell">
+    <!-- Hero Arena Header -->
+    <section class="vt-hero">
+      <span class="vt-eyebrow is-fire">
+        <i class="fa-solid fa-trophy" aria-hidden="true"></i>
+        Đấu Trường PK Liên Quân 1v1 • DTH Services
+      </span>
+      <h1 class="vt-title">PK Độ Hot Liên Quân 1v1 — So Kè UID &amp; Tải Thẻ Chiến Thắng HD</h1>
+      <p class="vt-subtitle">
+        Nhập 2 UID Liên Quân bất kỳ để so kè trực tiếp Độ Hot, xuất ảnh Thẻ PK Thắng – Bại sắc nét chuẩn Feed 4:5 (1080×1350) &amp; Story 9:16 (1080×1920) chia sẻ ngay lên Facebook / TikTok / Locket.
+      </p>
+    </section>
+
+    <!-- Dual UID Input Form -->
+    <section class="vt-card">
+      <div class="vt-card-head">
+        <div>
+          <h2 class="vt-card-title">
+            <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+            Nhập 2 UID Liên Quân Tham Chiến
+          </h2>
+          <p class="vt-card-desc">Hỗ trợ tra cứu song song siêu tốc 2 tài khoản cùng lúc (UID dài từ 9 đến 20 chữ số).</p>
+        </div>
+      </div>
+
+      <form id="pkCompareForm" novalidate>
+        <div class="vt-pk-form-grid">
+          <div class="vt-field">
+            <label class="vt-label" for="pkUidA">
+              <span><i class="fa-solid fa-user" aria-hidden="true"></i> UID Người chơi A (Đội Xanh)</span>
+            </label>
+            <input type="text" inputmode="numeric" id="pkUidA" class="vt-input vt-mono" value="{{ prefill_uid_a }}" placeholder="Ví dụ: 1234567890" maxlength="20" autocomplete="off" required>
+          </div>
+
+          <div class="vt-pk-vs-badge" aria-hidden="true">VS</div>
+
+          <div class="vt-field">
+            <label class="vt-label" for="pkUidB">
+              <span><i class="fa-solid fa-user" aria-hidden="true"></i> UID Người chơi B (Đội Tím)</span>
+            </label>
+            <input type="text" inputmode="numeric" id="pkUidB" class="vt-input vt-mono" value="{{ prefill_uid_b }}" placeholder="Ví dụ: 9876543210" maxlength="20" autocomplete="off" required>
+          </div>
+        </div>
+
+        <div class="vt-pk-submit-row" style="margin-top: 16px;">
+          <div class="vt-pk-mode-group">
+            <button type="button" class="vt-cat-chip is-active" data-pk-mode="fire">
+              <i class="fa-solid fa-fire" aria-hidden="true"></i>
+              <span>So Độ Hot Lửa</span>
+            </button>
+            <button type="button" class="vt-cat-chip" data-pk-mode="moment">
+              <i class="fa-solid fa-heart" aria-hidden="true"></i>
+              <span>So Hot Khoảnh Khắc</span>
+            </button>
+          </div>
+
+          <div class="vt-topbar-right">
+            <button type="button" class="vt-btn vt-btn-secondary vt-btn-sm" id="btnSwapUids" title="Đảo vị trí 2 UID">
+              <i class="fa-solid fa-shuffle" aria-hidden="true"></i>
+              <span>Đảo bên</span>
+            </button>
+            <button type="submit" class="vt-btn vt-btn-primary" id="btnStartPk">
+              <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+              <span>So Kè Độ Hot Ngay</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div class="vt-alert is-err" id="pkErrorAlert" role="alert" hidden></div>
+    </section>
+
+    <!-- Battle Result & Canvas Card Studio -->
+    <section class="vt-pk-result" id="pkResultSection" hidden>
+      <!-- Scoreboard Card -->
+      <div class="vt-card" style="margin-bottom: 20px;">
+        <div class="vt-pk-verdict-banner">
+          <div class="vt-pk-verdict-top">
+            <span class="vt-pk-verdict-pill" id="pkVerdictPill">
+              <i class="fa-solid fa-crown" aria-hidden="true"></i>
+              <span id="pkVerdictPillText">KẾT QUẢ PK</span>
+            </span>
+            <span class="vt-mono" id="pkDiffBadge" style="font-size: 0.86rem; font-weight: 800; color: #fde047;"></span>
+          </div>
+          <h2 class="vt-pk-verdict-headline" id="pkVerdictHeadline">Đang phân tích kết quả...</h2>
+          <p class="vt-pk-verdict-sub" id="pkVerdictSubtext"></p>
+        </div>
+
+        <!-- Side-by-Side Fighter Comparison -->
+        <div class="vt-pk-arena-grid">
+          <article class="vt-pk-fighter is-a" id="pkFighterCardA">
+            <div class="vt-pk-fighter-head">
+              <span class="vt-pk-side-tag">Người chơi A</span>
+              <span class="vt-pk-crown-tag" id="pkCrownA" hidden>
+                <i class="fa-solid fa-crown" aria-hidden="true"></i>
+                <span>THẮNG</span>
+              </span>
+            </div>
+            <div class="vt-pk-fighter-profile">
+              <div class="vt-pk-avatar" id="pkAvatarA">A</div>
+              <div style="min-width: 0; flex: 1;">
+                <h3 class="vt-pk-fighter-name" id="pkNameA">—</h3>
+                <div class="vt-pk-fighter-uid vt-mono" id="pkUidTextA">UID: —</div>
+              </div>
+            </div>
+            <div class="vt-pk-hot-value">
+              <span>Độ Hot hiện tại</span>
+              <strong class="vt-mono" id="pkHotA">0</strong>
+            </div>
+            <div class="vt-pk-meta-chips" id="pkMetaA"></div>
+          </article>
+
+          <article class="vt-pk-fighter is-b" id="pkFighterCardB">
+            <div class="vt-pk-fighter-head">
+              <span class="vt-pk-side-tag">Người chơi B</span>
+              <span class="vt-pk-crown-tag" id="pkCrownB" hidden>
+                <i class="fa-solid fa-crown" aria-hidden="true"></i>
+                <span>THẮNG</span>
+              </span>
+            </div>
+            <div class="vt-pk-fighter-profile">
+              <div class="vt-pk-avatar" id="pkAvatarB">B</div>
+              <div style="min-width: 0; flex: 1;">
+                <h3 class="vt-pk-fighter-name" id="pkNameB">—</h3>
+                <div class="vt-pk-fighter-uid vt-mono" id="pkUidTextB">UID: —</div>
+              </div>
+            </div>
+            <div class="vt-pk-hot-value">
+              <span>Độ Hot hiện tại</span>
+              <strong class="vt-mono" id="pkHotB">0</strong>
+            </div>
+            <div class="vt-pk-meta-chips" id="pkMetaB"></div>
+          </article>
+        </div>
+
+        <!-- Power Bar -->
+        <div class="vt-pk-bar-wrap">
+          <div class="vt-pk-bar-labels">
+            <span id="pkShareLabelA">A: 50%</span>
+            <span id="pkShareLabelB">B: 50%</span>
+          </div>
+          <div class="vt-pk-bar-track" aria-hidden="true">
+            <div class="vt-pk-bar-a" id="pkShareBarA" style="width: 50%;"></div>
+            <div class="vt-pk-bar-b" id="pkShareBarB" style="width: 50%;"></div>
+          </div>
+        </div>
+
+        <!-- Direct Overpower Fire CTA -->
+        <div class="vt-cta-banner">
+          <div class="vt-cta-copy">
+            <strong id="pkRecTitle">Bơm Lửa lật kèo vượt mặt đối thủ ngay lập tức!</strong>
+            <p id="pkRecDesc">Chuyển thẳng sang trang đặt Tăng Độ Hot với UID người cần bơm đã điền sẵn.</p>
+          </div>
+          <a href="/?tab=lq" class="vt-btn vt-btn-fire" id="pkOvertakeCta">
+            <i class="fa-solid fa-fire" aria-hidden="true"></i>
+            <span>Bơm Lửa Vượt Mặt Đối Thủ Ngay</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Canvas Share Card Exporter (1080x1350 & 1080x1920) -->
+      <div class="vt-card">
+        <div class="vt-card-head">
+          <div>
+            <h2 class="vt-card-title">
+              <i class="fa-solid fa-image" aria-hidden="true"></i>
+              Xuất Ảnh Thẻ PK Thắng – Bại Sắc Nét (PNG HD)
+            </h2>
+            <p class="vt-card-desc">Chọn tỷ lệ Feed 4:5 hoặc Story 9:16 rồi tải thẳng về máy để khoe với bạn bè &amp; đối thủ.</p>
+          </div>
+        </div>
+
+        <div class="vt-canvas-studio">
+          <div class="vt-canvas-stage">
+            <canvas id="pkShareCanvas" class="vt-pk-canvas" width="1080" height="1350" aria-label="Ảnh Thẻ PK Độ Hot Liên Quân"></canvas>
+          </div>
+
+          <div class="vt-canvas-controls">
+            <div class="vt-field">
+              <span class="vt-label">Chọn kích thước thẻ ảnh</span>
+              <div class="vt-ratio-group">
+                <button type="button" class="vt-ratio-btn is-active" data-pk-ratio="feed" id="btnRatioFeed">
+                  <span><i class="fa-solid fa-square" aria-hidden="true"></i> Feed 4:5</span>
+                  <small class="vt-mono">1080 × 1350</small>
+                </button>
+                <button type="button" class="vt-ratio-btn" data-pk-ratio="story" id="btnRatioStory">
+                  <span><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Story 9:16</span>
+                  <small class="vt-mono">1080 × 1920</small>
+                </button>
+              </div>
+            </div>
+
+            <button type="button" class="vt-btn vt-btn-primary" id="btnDownloadPkCard">
+              <i class="fa-solid fa-download" aria-hidden="true"></i>
+              <span>Tải Ảnh Thẻ PK HD (.png)</span>
+            </button>
+
+            <button type="button" class="vt-btn vt-btn-secondary" id="btnCopyPkShareLink">
+              <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+              <span>Sao chép link kèo PK này</span>
+            </button>
+
+            <div class="vt-alert is-ok" style="margin-top: 4px;">
+              <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+              <span>Ảnh được kết xuất trực tiếp trên trình duyệt ở độ phân giải Full HD, không vỡ nét khi đăng TikTok / Story.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vt-footer">
+    Đấu trường PK miễn phí phát triển bởi <a href="/">DTH Services</a> • Khám phá thêm <a href="/tao-ten-ki-tu-dac-biet-lien-quan">Tạo Tên Kí Tự Đặc Biệt Liên Quân</a>.
+  </footer>
+
+  <div class="vt-toast" id="vtToast" role="status" aria-live="polite" hidden></div>
+
+  <script src="{{ url_for('static', filename='js/tool_lq_pk.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

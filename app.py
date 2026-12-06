@@ -443,6 +443,10 @@ _register_blueprint_if_available("routes.firewall", "firewall_bp")
 _register_blueprint_if_available("routes.bundles", "bundles_bp")
 _register_blueprint_if_available("routes.pay_for_me", "pay_for_me_bp")
 _register_blueprint_if_available("routes.storefront_boost", "storefront_boost_bp")
+_register_blueprint_if_available("routes.bio_pages", "bio_pages_bp")
+_register_blueprint_if_available("routes.viral_tools", "viral_tools_bp")
+_register_blueprint_if_available("routes.tiktok_audit", "tiktok_audit_bp")
+_register_blueprint_if_available("routes.telegram_customer_bot", "telegram_customer_bot_bp")
 
 def _extract_host_from_url(url_val: str) -> str:
     try:
@@ -468,6 +472,12 @@ def _is_same_origin_host(candidate_host: str) -> bool:
     return cand in allowed
 
 
+_TELEGRAM_WEBHOOK_PATHS = frozenset({
+    "/api/telegram/webhook",
+    "/api/telegram/customer-webhook",
+})
+
+
 def _check_admin_csrf() -> tuple[bool, str]:
     """
     Defense-in-depth CSRF protection for mutating /api/admin/* requests:
@@ -477,6 +487,8 @@ def _check_admin_csrf() -> tuple[bool, str]:
     4. For cookie-authenticated browser/form requests (no X-Admin-Token / Authorization Bearer),
        require custom header `X-Requested-With: XMLHttpRequest`.
     """
+    if request.path in _TELEGRAM_WEBHOOK_PATHS:
+        return True, ""
     if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
         return True, ""
 
@@ -530,8 +542,8 @@ def _check_admin_csrf() -> tuple[bool, str]:
 
 @app.before_request
 def require_admin_authentication():
-    # Trang chủ khách hàng "/" tuyệt đối không bao giờ bị chặn hay chuyển hướng sang /admin
-    if request.path == "/":
+    # Trang chủ khách hàng "/" & Telegram Server Webhooks tuyệt đối không bị chặn bởi Admin/Browser CSRF
+    if request.path == "/" or request.path in _TELEGRAM_WEBHOOK_PATHS:
         return None
     if request.path in {"/admin", "/admin/"} and not is_admin_authenticated():
         return render_template("admin_login.html")
@@ -8329,6 +8341,8 @@ _FALLBACK_RESERVED_SEO_SLUGS = frozenset({
     "admin", "api", "static", "modules", "privacy", "chinh-sach-bao-mat",
     "terms", "dieu-khoan", "refund-policy", "chinh-sach-hoan-tien",
     "blog", "danh-gia", "uy-tin", "status", "track", "gift", "pay",
+    "u", "tao-bio-mien-phi", "tao-ten-ki-tu-dac-biet-lien-quan",
+    "pk-do-hot-lien-quan", "cham-diem-kenh-tiktok",
     "sitemap.xml", "robots.txt", "llms.txt", "favicon.ico",
     "google70aa8656fc0d4244.html",
     "favicon.png", "apple-touch-icon.png", "manifest.json",
@@ -8664,6 +8678,49 @@ def _build_seo_page_schemas(page: dict, base_url: str):
     return blocks, schema_json
 
 
+_PHASE17B_VIRAL_SEO_ENTRIES = (
+    {
+        "slug": "tao-bio-mien-phi",
+        "h1_title": "Tạo Trang Bio Cá Nhân Miễn Phí (/u/<username>)",
+        "meta_description": (
+            "Tạo trang Bio cá nhân miễn phí chuẩn iOS Liquid Holographic, gom link Locket, TikTok, "
+            "Facebook, Instagram, UID Liên Quân và mã VietQR cá nhân."
+        ),
+        "changefreq": "weekly",
+        "priority": "0.85",
+    },
+    {
+        "slug": "tao-ten-ki-tu-dac-biet-lien-quan",
+        "h1_title": "Tạo Tên Kí Tự Đặc Biệt Liên Quân 12 Ký Tự, Chữ Kiểu Bio & Ảnh Bìa HD YouTube",
+        "meta_description": (
+            "Công cụ tạo tên kí tự đặc biệt Liên Quân chuẩn giới hạn 12 ký tự, đổi 12 kiểu chữ Bio đẹp "
+            "và tải ảnh bìa HD YouTube miễn phí."
+        ),
+        "changefreq": "weekly",
+        "priority": "0.85",
+    },
+    {
+        "slug": "pk-do-hot-lien-quan",
+        "h1_title": "Đấu Trường So Kè PK Độ Hot 1v1 Liên Quân & Xuất Thẻ PK HD",
+        "meta_description": (
+            "So kè PK Độ Hot 1v1 Liên Quân bằng 2 UID, phân định thắng bại tức thì và xuất thẻ ảnh PK HD."
+        ),
+        "changefreq": "weekly",
+        "priority": "0.85",
+    },
+    {
+        "slug": "cham-diem-kenh-tiktok",
+        "h1_title": "Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok 0–100",
+        "meta_description": (
+            "Chấm điểm sức khỏe kênh TikTok 0–100 theo tỷ lệ Tim/View, Bình luận/View, chẩn đoán điểm nghẽn "
+            "và gợi ý tối ưu tương tác."
+        ),
+        "changefreq": "weekly",
+        "priority": "0.85",
+    },
+)
+
+
 def _collect_sitemap_entries(base_url=None) -> list:
     base = (base_url or _get_seo_public_base_url()).rstrip("/")
     today_iso = datetime.now(VN_TZ).strftime("%Y-%m-%d")
@@ -8691,6 +8748,17 @@ def _collect_sitemap_entries(base_url=None) -> list:
         if loc not in seen:
             seen.add(loc)
             entries.append({"loc": loc, "lastmod": _pick_lastmod(p), "changefreq": "weekly", "priority": "0.95"})
+
+    for vp in _PHASE17B_VIRAL_SEO_ENTRIES:
+        loc = f"{base}/{vp['slug']}"
+        if loc not in seen:
+            seen.add(loc)
+            entries.append({
+                "loc": loc,
+                "lastmod": today_iso,
+                "changefreq": vp.get("changefreq", "weekly"),
+                "priority": vp.get("priority", "0.85"),
+            })
 
     for p in static_pages:
         loc = f"{base}/{p['slug']}"
@@ -8793,11 +8861,12 @@ def serve_llms_txt():
     g._seo_edge_cacheable = True
     base_url = _get_seo_public_base_url()
     tool_pages, static_pages, dynamic_articles = _get_seo_catalog()
+    combined_tools = list(tool_pages) + [dict(vp) for vp in _PHASE17B_VIRAL_SEO_ENTRIES]
     rev_stats = _query_public_reviews_summary()
     body = _call_build_llms_txt_compat(
         base_url=base_url,
         static_pages=static_pages,
-        tool_pages=tool_pages,
+        tool_pages=combined_tools,
         dynamic_articles=dynamic_articles,
         stats={
             "total_reviews": rev_stats["total_reviews"],

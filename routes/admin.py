@@ -3584,9 +3584,36 @@ def admin_vouchers_page():
     return _render_admin_subpage("admin/vouchers.html", "vouchers")
 
 
+def _get_customer_bot_status_safe() -> dict:
+    """Safely read Customer Telegram Bot readiness status (NEVER exposes token/secret values)."""
+    try:
+        from services.telegram_customer_service import get_customer_bot_status
+        res = get_customer_bot_status()
+        if isinstance(res, dict):
+            return {
+                "configured": bool(res.get("configured")),
+                "has_token": bool(res.get("has_token")),
+                "has_webhook_secret": bool(res.get("has_webhook_secret")),
+                "webhook_path": str(res.get("webhook_path") or "/api/telegram/customer-webhook"),
+            }
+    except Exception:
+        pass
+    return {
+        "configured": False,
+        "has_token": False,
+        "has_webhook_secret": False,
+        "webhook_path": "/api/telegram/customer-webhook",
+    }
+
+
 @admin_bp.route("/admin/settings", methods=["GET"])
 def admin_settings_page():
-    return _render_admin_subpage("admin/settings.html", "settings")
+    if not is_admin_authenticated():
+        next_param = urllib.parse.quote(request.path or "/admin/settings", safe="/")
+        return redirect(f"/admin/login?next={next_param}")
+    ctx = _build_admin_page_ctx("settings")
+    ctx["customer_bot_status"] = _get_customer_bot_status_safe()
+    return render_template("admin/settings.html", **ctx)
 
 
 @admin_bp.route("/admin/seo", methods=["GET"])
@@ -4559,6 +4586,8 @@ def admin_bootstrap():
         "chat_id_configured": bool(str(tg_cfg.get("chat_id") or os.getenv("TELEGRAM_CHAT_ID") or "").strip()),
     }
 
+    customer_bot_status = _get_customer_bot_status_safe()
+
     res = jsonify({
         "ok": True,
         "success": True,
@@ -4573,6 +4602,7 @@ def admin_bootstrap():
         "partner_topup": partner_topup,
         "announcement": announcement,
         "telegram_webhook": telegram_webhook,
+        "customer_bot_status": customer_bot_status,
         "affiliate": affiliate_cfg,
         "affiliate_stats": affiliate_stats,
     })

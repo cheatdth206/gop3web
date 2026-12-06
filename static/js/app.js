@@ -917,7 +917,7 @@ function normalizeTabKey(tabId) {
   key = key.replace(/^#+/, "");
   key = key.replace(/^panel-/, "").replace(/^tab-/, "").replace(/^mobile-tab-/, "");
   key = key.replace(/-panel$/, "").replace(/-tab$/, "");
-  if (key === "hl" || key === "tanghot" || key === "tang-hot" || key === "followhot" || key === "hot") key = "hotlike";
+  if (key === "lq" || key === "hl" || key === "tanghot" || key === "tang-hot" || key === "followhot" || key === "hot") key = "hotlike";
   if (key === "cs" || key === "lienquan" || key === "chung-suc") key = "chungsuc";
   if (key === "locketgold" || key === "gold") key = "locket";
   if (key === "social" || key === "mangxahoi") key = "mxh";
@@ -1317,6 +1317,9 @@ function bootstrapApp() {
 
     if (resolvedTab === "mxh") {
       applyMxhDeepLinkParams(params, { renderIfLoaded: true });
+    }
+    if (resolvedTab === "hotlike") {
+      applyHotlikeDeepLinkParams(params);
     }
 
     ensureTabModuleInited(resolvedTab);
@@ -3128,10 +3131,10 @@ function initMxh() {
   const btnPaste = document.getElementById("btnPasteMXH");
   const btnSubmit = document.getElementById("btnSubmitMXH");
 
-  // Áp dụng deep-link ?tab=mxh&platform=<name>&action=<type> ngay trước lần vẽ #mxhSmartPicker đầu tiên
+  // Áp dụng deep-link ?tab=mxh&platform=<name>&action=<type>&link=<url> ngay trước lần vẽ #mxhSmartPicker đầu tiên
   try {
     const initParams = new URLSearchParams(window.location.search);
-    if (initParams.get("platform") || initParams.get("plat") || initParams.get("action") || initParams.get("act")) {
+    if (initParams.get("platform") || initParams.get("plat") || initParams.get("action") || initParams.get("act") || initParams.get("link") || initParams.get("url")) {
       applyMxhDeepLinkParams(initParams, { renderIfLoaded: false });
     }
   } catch (_) {}
@@ -6576,6 +6579,9 @@ function initUrlRouting() {
         if (normalized === "mxh") {
           applyMxhDeepLinkParams(params, { renderIfLoaded: false });
         }
+        if (normalized === "hotlike") {
+          applyHotlikeDeepLinkParams(params);
+        }
         switchTab(normalized);
         if (normalized === "guide" && topicParam && GUIDE_VALID_TOPICS.includes(topicParam)) {
           openGuideTopic(topicParam, { scroll: true, syncUrl: false });
@@ -6604,6 +6610,9 @@ function initUrlRouting() {
         }
         if (t === "mxh") {
           applyMxhDeepLinkParams(p, { renderIfLoaded: true });
+        }
+        if (t === "hotlike") {
+          applyHotlikeDeepLinkParams(p);
         }
         switchTab(t);
         if (t === "guide") {
@@ -7179,12 +7188,33 @@ function buildLinkDoctorPreviewMetaLine(preview) {
   return headPart || (descSnippet ? `"${descSnippet}"` : "");
 }
 
+function applyHotlikeDeepLinkParams(params) {
+  try {
+    if (!params || typeof params.get !== "function") return false;
+    const rawUid = String(params.get("uid") || "").trim();
+    if (!rawUid || !/^[0-9]{6,22}$/.test(rawUid)) return false;
+    const uidInp = document.getElementById("hotLikeUid");
+    if (!uidInp) return false;
+    if (uidInp.value !== rawUid) {
+      uidInp.value = rawUid;
+      try {
+        uidInp.dispatchEvent(new Event("input", { bubbles: true }));
+      } catch (_) {}
+    }
+    return true;
+  } catch (e) {
+    console.warn("applyHotlikeDeepLinkParams error:", e);
+    return false;
+  }
+}
+
 function applyMxhDeepLinkParams(params, options = {}) {
   try {
     if (!params || typeof params.get !== "function") return false;
     const rawPlat = String(params.get("platform") || params.get("plat") || "").trim();
     const rawAct = String(params.get("action") || params.get("act") || "").trim().toLowerCase();
-    if (!rawPlat && !rawAct) return false;
+    const rawLink = String(params.get("link") || params.get("url") || "").trim();
+    if (!rawPlat && !rawAct && !rawLink) return false;
 
     const normPlat = rawPlat ? (normalizeMxhPlatformKey(rawPlat) || rawPlat.toLowerCase()) : "";
     const validPlat = normPlat && MXH_PLATFORM_KEYS.includes(normPlat) ? normPlat : "";
@@ -7218,6 +7248,20 @@ function applyMxhDeepLinkParams(params, options = {}) {
       document.querySelectorAll("#mxhActionFilter .action-pill").forEach((b) => {
         b.classList.toggle("active", b.dataset.action === "all");
       });
+    }
+
+    if (rawLink && /^https?:\/\/[^\s<>"'`]{4,512}$/i.test(rawLink)) {
+      const linkInp = document.getElementById("mxhLinkInput");
+      if (linkInp) {
+        linkInp.value = rawLink;
+        try {
+          linkInp.dispatchEvent(new Event("input", { bubbles: true }));
+        } catch (_) {}
+        if (typeof scheduleMxhLinkCheck === "function") {
+          scheduleMxhLinkCheck(rawLink, { forceRefresh: false });
+        }
+        changed = true;
+      }
     }
 
     if (changed && options.renderIfLoaded && Array.isArray(gMxhServices) && gMxhServices.length > 0) {

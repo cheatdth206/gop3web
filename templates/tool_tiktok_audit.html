@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261206_v1', true), true) %}
+  {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
+  {% set canon_url = canonical_url|default(base_url ~ '/cham-diem-kenh-tiktok', true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ page_description }}">
+  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+  {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+  <link rel="canonical" href="{{ canon_url }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#F4F6FB">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ page_description }}">
+  <meta property="og:image" content="{{ base_url }}/static/favicon.png">
+  <meta property="og:url" content="{{ canon_url }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ page_title }}">
+  <meta name="twitter:description" content="{{ page_description }}">
+
+  {% if schema_blocks %}
+    {% for blk in schema_blocks %}
+  <script type="application/ld+json">{{ blk | safe }}</script>
+    {% endfor %}
+  {% endif %}
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#080A0F' : '#F4F6FB');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <style>
+    /* Scoped Neo-Bento styles for TikTok Channel Health Auditor — flat GPU-safe surfaces, 0px overflow 390px-1440px */
+    .tta-main {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 20px 16px 56px;
+      overflow-x: clip;
+    }
+
+    .tta-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-bento);
+      padding: 22px;
+      margin-bottom: 18px;
+      min-width: 0;
+    }
+
+    .tta-hero {
+      text-align: center;
+      padding: 28px 20px 24px;
+    }
+
+    .tta-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-tint-cyan);
+      border: 1px solid var(--border-tint-cyan);
+      color: var(--text-tint-cyan);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    .tta-hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.5rem, 3.6vw, 2.2rem);
+      line-height: 1.2;
+      color: var(--text-primary);
+      margin: 0 0 10px;
+    }
+
+    .tta-hero-desc {
+      max-width: 680px;
+      margin: 0 auto 20px;
+      font-size: 0.96rem;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+
+    .tta-search-form {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    .tta-input-row {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .tta-input-wrap {
+      flex: 1 1 auto;
+      position: relative;
+      min-width: 0;
+    }
+
+    .tta-input-icon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .tta-input {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 14px 10px 40px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.96rem;
+      box-sizing: border-box;
+    }
+
+    .tta-input:focus {
+      outline: 2px solid var(--blue-primary);
+      outline-offset: 1px;
+      border-color: var(--blue-primary);
+    }
+
+    .tta-submit-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 0 22px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: var(--tab-gradient);
+      color: #ffffff;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .tta-submit-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    .tta-submit-btn:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .tta-hint-row {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 16px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .tta-status-box {
+      margin-top: 16px;
+      padding: 13px 16px;
+      border-radius: var(--radius-md);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      text-align: left;
+      border: 1px solid var(--border-tint-blue);
+      background: var(--bg-tint-blue);
+      color: var(--text-tint-blue);
+    }
+
+    .tta-status-box.is-error {
+      border-color: var(--border-tint-danger);
+      background: var(--bg-tint-danger);
+      color: var(--text-tint-danger);
+    }
+
+    /* Overview Bento: Score Gauge + Profile + 5 Pillar Bars */
+    .tta-overview-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+      gap: 22px;
+      align-items: center;
+    }
+
+    .tta-gauge-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 18px 14px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .tta-gauge-wrap {
+      position: relative;
+      width: 176px;
+      height: 176px;
+      margin-bottom: 12px;
+    }
+
+    .tta-gauge-svg {
+      width: 176px;
+      height: 176px;
+      transform: rotate(-90deg);
+      display: block;
+    }
+
+    .tta-gauge-track {
+      fill: none;
+      stroke: var(--border-strong);
+      stroke-width: 12;
+    }
+
+    .tta-gauge-progress {
+      fill: none;
+      stroke: var(--blue-primary);
+      stroke-width: 12;
+      stroke-linecap: round;
+      stroke-dasharray: 471.24;
+      stroke-dashoffset: 471.24;
+      transition: stroke-dashoffset 0.7s ease, stroke 0.25s ease;
+    }
+
+    .tta-gauge-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .tta-gauge-score {
+      font-family: var(--font-mono);
+      font-size: 2.5rem;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tta-gauge-outof {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .tta-grade-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 0.84rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .tta-grade-excellent {
+      background: var(--bg-tint-emerald);
+      border-color: var(--border-tint-emerald);
+      color: var(--text-tint-emerald);
+    }
+
+    .tta-grade-good {
+      background: var(--bg-tint-blue);
+      border-color: var(--border-tint-blue);
+      color: var(--text-tint-blue);
+    }
+
+    .tta-grade-average {
+      background: var(--bg-tint-gold);
+      border-color: var(--border-tint-gold);
+      color: var(--text-tint-gold);
+    }
+
+    .tta-grade-critical {
+      background: var(--bg-tint-danger);
+      border-color: var(--border-tint-danger);
+      color: var(--text-tint-danger);
+    }
+
+    .tta-profile-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 16px;
+      min-width: 0;
+    }
+
+    .tta-avatar-box {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 2px solid var(--border-strong);
+      background: var(--bg-tint-blue);
+      color: var(--text-tint-blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 1.25rem;
+    }
+
+    .tta-avatar-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .tta-profile-meta {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .tta-profile-name {
+      margin: 0 0 2px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .tta-profile-handle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: var(--text-tint-blue);
+      text-decoration: none;
+    }
+
+    .tta-profile-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      margin-top: 8px;
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tta-pillars {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 16px;
+    }
+
+    .tta-pillar-item {
+      min-width: 0;
+    }
+
+    .tta-pillar-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      margin-bottom: 5px;
+      color: var(--text-secondary);
+    }
+
+    .tta-pillar-top strong {
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tta-bar-track {
+      height: 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+
+    .tta-bar-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      background: var(--tab-gradient);
+      width: 0%;
+      transition: width 0.5s ease;
+    }
+
+    /* 4 KPI Cards */
+    .tta-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .tta-kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-bento);
+      padding: 16px;
+      min-width: 0;
+    }
+
+    .tta-kpi-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .tta-kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+
+    .tta-kpi-sub {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+
+    .tta-kpi-card.is-danger {
+      border-color: var(--border-tint-danger);
+      background: var(--bg-tint-danger);
+    }
+
+    .tta-kpi-card.is-danger .tta-kpi-val {
+      color: var(--text-tint-danger);
+    }
+
+    .tta-kpi-card.is-warn {
+      border-color: var(--border-tint-gold);
+      background: var(--bg-tint-gold);
+    }
+
+    .tta-kpi-card.is-warn .tta-kpi-val {
+      color: var(--text-tint-gold);
+    }
+
+    .tta-kpi-card.is-good {
+      border-color: var(--border-tint-emerald);
+      background: var(--bg-tint-emerald);
+    }
+
+    .tta-kpi-card.is-good .tta-kpi-val {
+      color: var(--text-tint-emerald);
+    }
+
+    /* Diagnostics & Prescription Grid */
+    .tta-diag-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .tta-section-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin: 0 0 14px;
+      font-family: var(--font-display);
+      font-size: 1.06rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .tta-bottleneck-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tta-bottleneck-item {
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+      padding: 13px 14px;
+    }
+
+    .tta-bottleneck-item.sev-high {
+      border-color: var(--border-tint-danger);
+      background: var(--bg-tint-danger);
+    }
+
+    .tta-bottleneck-item.sev-medium {
+      border-color: var(--border-tint-gold);
+      background: var(--bg-tint-gold);
+    }
+
+    .tta-bn-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .tta-bn-title {
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--text-primary);
+    }
+
+    .tta-sev-badge {
+      padding: 2px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+    }
+
+    .tta-bn-detail {
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    .tta-rx-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 1.5px solid var(--border-tint-blue);
+      background: var(--bg-surface);
+    }
+
+    .tta-rx-summary {
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      margin: 0 0 14px;
+    }
+
+    .tta-rx-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tta-rx-box {
+      padding: 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .tta-rx-box span {
+      display: block;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .tta-rx-box strong {
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tta-rx-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tta-cta-primary,
+    .tta-cta-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      font-weight: 700;
+      font-size: 0.9rem;
+      text-decoration: none;
+      text-align: center;
+    }
+
+    .tta-cta-primary {
+      background: var(--tab-gradient);
+      color: #ffffff;
+    }
+
+    .tta-cta-secondary {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    /* Recent Videos Table (Responsive stacked cards at <= 720px with data-label) */
+    .tta-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .tta-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    .tta-table th {
+      text-align: left;
+      padding: 10px 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+
+    .tta-table td {
+      padding: 11px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      vertical-align: middle;
+    }
+
+    .tta-vid-title {
+      font-weight: 600;
+      color: var(--text-primary);
+      text-decoration: none;
+      display: inline-block;
+      max-width: 260px;
+      word-break: break-word;
+    }
+
+    .tta-vid-title:hover {
+      color: var(--text-tint-blue);
+      text-decoration: underline;
+    }
+
+    .tta-rate-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .tta-rate-healthy {
+      background: var(--bg-tint-emerald);
+      border-color: var(--border-tint-emerald);
+      color: var(--text-tint-emerald);
+    }
+
+    .tta-rate-warn {
+      background: var(--bg-tint-gold);
+      border-color: var(--border-tint-gold);
+      color: var(--text-tint-gold);
+    }
+
+    .tta-rate-critical {
+      background: var(--bg-tint-danger);
+      border-color: var(--border-tint-danger);
+      color: var(--text-tint-danger);
+    }
+
+    .tta-mini-boost {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-tint-rose);
+      border: 1px solid var(--border-tint-rose);
+      color: var(--text-tint-rose);
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .tta-faq-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .tta-faq-item {
+      padding: 15px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .tta-faq-item h3 {
+      margin: 0 0 6px;
+      font-size: 0.92rem;
+      color: var(--text-primary);
+    }
+
+    .tta-faq-item p {
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    @media (max-width: 900px) {
+      .tta-overview-grid,
+      .tta-diag-grid,
+      .tta-faq-list {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .tta-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 720px) {
+      .tta-main {
+        padding: 14px 12px 44px;
+      }
+      .tta-card {
+        padding: 16px;
+        border-radius: var(--radius-lg);
+      }
+      .tta-input-row {
+        flex-direction: column;
+      }
+      .tta-submit-btn {
+        width: 100%;
+      }
+      .tta-pillars {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .tta-kpi-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .tta-rx-metrics {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .tta-table-wrap {
+        overflow-x: visible;
+      }
+      .tta-table thead {
+        display: none;
+      }
+      .tta-table,
+      .tta-table tbody,
+      .tta-table tr,
+      .tta-table td {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .tta-table tr {
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        background: var(--bg-surface-2);
+        padding: 10px 12px;
+        margin-bottom: 10px;
+      }
+      .tta-table td {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 6px 0;
+        text-align: right;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+      .tta-table td:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+      }
+      .tta-table td::before {
+        content: attr(data-label);
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: var(--text-muted);
+        text-align: left;
+        flex-shrink: 0;
+      }
+      .tta-vid-title {
+        max-width: 100%;
+        text-align: right;
+      }
+      .tta-table td.tta-empty-cell {
+        display: block;
+        text-align: center;
+      }
+      .tta-table td.tta-empty-cell::before {
+        content: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .tta-gauge-progress,
+      .tta-bar-fill,
+      .tta-submit-btn {
+        transition: none !important;
+      }
+    }
+  </style>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="seo-page" data-page="tiktok-channel-audit">
+  <header class="legal-topbar seo-topbar">
+    <div class="legal-topbar-inner">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTH Portal">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Trang chủ</span>
+      </a>
+      <div class="legal-brand">
+        <i class="fa-solid fa-stethoscope" aria-hidden="true"></i>
+        <span>Bác Sĩ Kênh TikTok • DTH Portal</span>
+      </div>
+      <div class="legal-topbar-actions">
+        <a href="/?tab=mxh" class="action-btn" aria-label="Đặt dịch vụ TikTok">
+          <i class="fa-brands fa-tiktok" aria-hidden="true"></i>
+          <span>Tăng Tương Tác</span>
+        </a>
+        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="tta-main">
+    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+      <span aria-hidden="true">/</span>
+      <a href="/blog">Công cụ miễn phí</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Chấm điểm kênh TikTok</span>
+    </nav>
+
+    <!-- Hero & Input Box -->
+    <section class="tta-card tta-hero" aria-label="Công cụ chấm điểm sức khỏe kênh TikTok">
+      <div class="tta-eyebrow">
+        <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i>
+        <span>CHẨN ĐOÁN SỨC KHỎE KÊNH 0–100 • MIỄN PHÍ 100%</span>
+      </div>
+      <h1>Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok</h1>
+      <p class="tta-hero-desc">
+        Nhập <strong>@username</strong> hoặc dán link kênh TikTok công khai để chấm điểm tức thì theo 5 trụ cột:
+        Tim/View, Bình luận, Chia sẻ, Tần suất đăng và Độ ổn định View — bắt đúng điểm nghẽn bóp tương tác.
+      </p>
+
+      <form id="ttAuditForm" class="tta-search-form" novalidate>
+        <div class="tta-input-row">
+          <div class="tta-input-wrap">
+            <i class="fa-brands fa-tiktok tta-input-icon" aria-hidden="true"></i>
+            <label for="ttAuditInput" class="sr-only">Nhập @username hoặc link kênh TikTok</label>
+            <input
+              type="text"
+              id="ttAuditInput"
+              name="username"
+              class="tta-input"
+              maxlength="250"
+              placeholder="VD: @tenkenh hoặc https://www.tiktok.com/@tenkenh"
+              autocomplete="off"
+              required
+            >
+          </div>
+          <button type="submit" id="btnTtAuditSubmit" class="tta-submit-btn">
+            <i class="fa-solid fa-stethoscope" aria-hidden="true"></i>
+            <span>Chấm Điểm Ngay</span>
+          </button>
+        </div>
+
+        <div class="tta-hint-row">
+          <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Không cần đăng nhập mật khẩu</span>
+          <span><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> Phân tích tối đa 12 video gần nhất</span>
+          <span><i class="fa-solid fa-bullseye" aria-hidden="true"></i> Tính sẵn lượng Tim/View cần bù</span>
+        </div>
+
+        <div id="ttAuditStatus" class="tta-status-box" role="status" aria-live="polite" hidden></div>
+      </form>
+    </section>
+
+    <!-- Results Container -->
+    <section id="ttAuditResult" hidden aria-label="Kết quả chấm điểm sức khỏe kênh TikTok">
+      <!-- Overview Gauge + Profile + 5 Pillar Bars -->
+      <div class="tta-card">
+        <div class="tta-overview-grid">
+          <div class="tta-gauge-panel">
+            <div class="tta-gauge-wrap" aria-label="Điểm sức khỏe kênh trên thang 100">
+              <svg class="tta-gauge-svg" viewBox="0 0 176 176" aria-hidden="true">
+                <circle class="tta-gauge-track" cx="88" cy="88" r="75"></circle>
+                <circle class="tta-gauge-progress" id="ttGaugeArc" cx="88" cy="88" r="75"></circle>
+              </svg>
+              <div class="tta-gauge-center">
+                <strong class="tta-gauge-score" id="ttScoreValue">0</strong>
+                <span class="tta-gauge-outof">/ 100 điểm</span>
+              </div>
+            </div>
+            <span class="tta-grade-pill tta-grade-average" id="ttGradeBadge">Đang chấm...</span>
+          </div>
+
+          <div>
+            <div class="tta-profile-head">
+              <div class="tta-avatar-box" id="ttProfileAvatar">
+                <i class="fa-brands fa-tiktok" aria-hidden="true"></i>
+              </div>
+              <div class="tta-profile-meta">
+                <h2 class="tta-profile-name" id="ttProfileNickname">@channel</h2>
+                <a href="#" id="ttProfileLink" class="tta-profile-handle" target="_blank" rel="noopener noreferrer">
+                  <span id="ttProfileHandle">@channel</span>
+                  <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                </a>
+                <div class="tta-profile-stats" id="ttProfileStats"></div>
+              </div>
+            </div>
+
+            <div class="tta-pillars" id="ttPillarBars"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 KPI Metric Cards -->
+      <div class="tta-kpi-grid" id="ttKpiGrid"></div>
+
+      <!-- Diagnostics & Recommended Boost -->
+      <div class="tta-diag-grid">
+        <div class="tta-card" style="margin-bottom:0;">
+          <h2 class="tta-section-title">
+            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+            <span>Chẩn Đoán Điểm Nghẽn Kênh</span>
+          </h2>
+          <div class="tta-bottleneck-list" id="ttBottlenecksList"></div>
+        </div>
+
+        <div class="tta-card tta-rx-card" style="margin-bottom:0;">
+          <div>
+            <h2 class="tta-section-title">
+              <i class="fa-solid fa-prescription-bottle-medical" aria-hidden="true"></i>
+              <span>Đơn Thuốc Kéo Tương Tác</span>
+            </h2>
+            <p class="tta-rx-summary" id="ttRxSummary"></p>
+            <div class="tta-rx-metrics" id="ttRxMetrics"></div>
+          </div>
+          <div class="tta-rx-actions">
+            <a href="/?tab=mxh" id="ttCtaLikeBtn" class="tta-cta-primary">
+              <i class="fa-solid fa-heart" aria-hidden="true"></i>
+              <span>Bơm Tim Đưa Kênh Về Ngưỡng Khỏe Ngay</span>
+            </a>
+            <a href="/?tab=mxh" id="ttCtaViewBtn" class="tta-cta-secondary">
+              <i class="fa-solid fa-play" aria-hidden="true"></i>
+              <span>Đặt Gói Tăng View Video Ưu Tiên</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Videos Breakdown Table -->
+      <div class="tta-card">
+        <h2 class="tta-section-title">
+          <i class="fa-solid fa-film" aria-hidden="true"></i>
+          <span>Chi Tiết Video Gần Nhất (<span id="ttVideosCount">0</span> video)</span>
+        </h2>
+        <div class="tta-table-wrap">
+          <table class="tta-table" id="ttVideosTable">
+            <thead>
+              <tr>
+                <th data-label="Video">Video</th>
+                <th data-label="Lượt xem">Lượt xem</th>
+                <th data-label="Tim">Tim</th>
+                <th data-label="Bình luận">Bình luận</th>
+                <th data-label="Chia sẻ">Chia sẻ</th>
+                <th data-label="Tim / View">Tim / View</th>
+                <th data-label="Hành động">Hành động</th>
+              </tr>
+            </thead>
+            <tbody id="ttVideosTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Reference Criteria & FAQ -->
+    <section class="tta-card" aria-label="Tiêu chí chấm điểm và câu hỏi thường gặp">
+      <h2 class="tta-section-title">
+        <i class="fa-solid fa-book-medical" aria-hidden="true"></i>
+        <span>Tiêu Chí Chấm Điểm Sức Khỏe Kênh TikTok 0–100</span>
+      </h2>
+      <div class="tta-faq-list">
+        <div class="tta-faq-item">
+          <h3><i class="fa-solid fa-heart" aria-hidden="true"></i> Tỷ lệ Tim/View (35 điểm)</h3>
+          <p>Ngưỡng khỏe là từ 5% trở lên. Dưới 3% là dấu hiệu cảnh báo đỏ khiến video dễ bị dừng đề xuất ở mốc 200–500 lượt xem.</p>
+        </div>
+        <div class="tta-faq-item">
+          <h3><i class="fa-solid fa-comments" aria-hidden="true"></i> Bình luận &amp; Chia sẻ (35 điểm)</h3>
+          <p>Bình luận (&ge; 0.5%) và Chia sẻ (&ge; 0.4%) giúp tăng thời gian ở lại video và kích hoạt phân phối sang tệp người xem rộng hơn.</p>
+        </div>
+        <div class="tta-faq-item">
+          <h3><i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Tần suất đăng đều (15 điểm)</h3>
+          <p>Duy trì tối thiểu 3–5 video mỗi tuần giúp thuật toán học nhanh tệp khán giả mục tiêu của kênh.</p>
+        </div>
+        <div class="tta-faq-item">
+          <h3><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Độ ổn định lượt xem (15 điểm)</h3>
+          <p>Kênh khỏe có mức view đều giữa các clip thay vì lúc cao vọt lúc tụt sâu do lệch chủ đề nội dung.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='js/tool_tiktok_audit.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

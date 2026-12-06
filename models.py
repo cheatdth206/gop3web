@@ -1215,6 +1215,150 @@ class PayForMeLink(Base):
         }
 
 
+_BIO_PIN_PBKDF2_ITERATIONS = 120_000
+
+
+def hash_bio_pin(raw_pin: str) -> str:
+    """Hash a Bio Page management PIN using salted PBKDF2-HMAC-SHA256 ('pbkdf2_sha256$<salt>$<hex>')."""
+    pin = str(raw_pin or "").strip()
+    if not pin:
+        return ""
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        pin.encode("utf-8"),
+        salt.encode("utf-8"),
+        _BIO_PIN_PBKDF2_ITERATIONS,
+    ).hex()
+    return f"pbkdf2_sha256${salt}${digest}"
+
+
+def verify_bio_pin(raw_pin: str, stored_hash: str) -> bool:
+    """Constant-time verification of a Bio Page PIN against stored PBKDF2-HMAC-SHA256 hash."""
+    pin = str(raw_pin or "").strip()
+    stored = str(stored_hash or "").strip()
+    if not pin or not stored:
+        return False
+    parts = stored.split("$")
+    if len(parts) == 3:
+        algo, salt, expected_hex = parts
+        iterations = _BIO_PIN_PBKDF2_ITERATIONS
+    elif len(parts) == 4:
+        algo, raw_iters, salt, expected_hex = parts
+        try:
+            iterations = int(raw_iters)
+        except (TypeError, ValueError):
+            return False
+        if iterations < 10_000 or iterations > 2_000_000:
+            return False
+    else:
+        return False
+
+    if algo != "pbkdf2_sha256" or not salt or not expected_hex:
+        return False
+    actual_hex = hashlib.pbkdf2_hmac(
+        "sha256",
+        pin.encode("utf-8"),
+        salt.encode("utf-8"),
+        iterations,
+    ).hex()
+    return hmac.compare_digest(actual_hex, expected_hex.lower())
+
+
+class UserBioPage(Base):
+    """Trang Bio Link cá nhân miễn phí tại /u/<username> kèm Liên Quân UID & VietQR Donate."""
+    __tablename__ = "user_bio_pages"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String(32), unique=True, index=True, nullable=False)
+    display_name = Column(String(80), default="", nullable=False)
+    bio_text = Column(Text, default="", nullable=False)
+    avatar_url = Column(String(512), default="", nullable=False)
+    theme = Column(String(32), default="liquid_aurora", nullable=False)
+    links_json = Column(Text, default="[]", nullable=False)
+    lq_uid = Column(String(32), default="", nullable=False)
+    vietqr_json = Column(Text, default="{}", nullable=False)
+    pin_hash = Column(String(160), nullable=False)
+    views_count = Column(Integer, default=0, nullable=False)
+    creator_ip = Column(String(64), default="", index=True, nullable=False)
+    is_active = Column(Boolean, default=True, index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
+
+    def get_links(self) -> list:
+        try:
+            raw = json.loads(self.links_json or "[]")
+        except Exception:
+            return []
+        if not isinstance(raw, list):
+            return []
+        return [dict(item) for item in raw if isinstance(item, dict)]
+
+    def get_vietqr(self) -> dict:
+        try:
+            raw = json.loads(self.vietqr_json or "{}")
+        except Exception:
+            return {}
+        return dict(raw) if isinstance(raw, dict) else {}
+
+    def to_public_dict(self) -> dict:
+        """Public representation of a Bio Page (NEVER leaks pin_hash or creator_ip)."""
+        uname = str(self.username or "").strip().lower()
+        return {
+            "id": self.id,
+            "username": uname,
+            "url": f"/u/{uname}" if uname else "/tao-bio-mien-phi",
+            "display_name": str(self.display_name or ""),
+            "bio_text": str(self.bio_text or ""),
+            "avatar_url": str(self.avatar_url or ""),
+            "theme": str(self.theme or "liquid_aurora").strip() or "liquid_aurora",
+            "links": self.get_links(),
+            "lq_uid": str(self.lq_uid or ""),
+            "vietqr": self.get_vietqr(),
+            "views_count": int(self.views_count or 0),
+            "is_active": bool(self.is_active),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+            "updated_at": format_datetime_vn(self.updated_at) if self.updated_at else None,
+            "updated_at_iso": _dt_to_iso(self.updated_at),
+        }
+
+
+class TelegramCustomerSession(Base):
+    """Trạng thái hội thoại đặt đơn & tra cứu của khách hàng qua Telegram Customer Bot."""
+    __tablename__ = "telegram_customer_sessions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    chat_id = Column(String(64), unique=True, index=True, nullable=False)
+    state = Column(String(48), default="IDLE", nullable=False)
+    draft_json = Column(Text, default="{}", nullable=False)
+    zalo_phone = Column(String(32), default="", nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
+
+    def get_draft(self) -> dict:
+        try:
+            raw = json.loads(self.draft_json or "{}")
+        except Exception:
+            return {}
+        return dict(raw) if isinstance(raw, dict) else {}
+
+    def set_draft(self, data: dict) -> None:
+        payload = data if isinstance(data, dict) else {}
+        self.draft_json = json.dumps(payload, ensure_ascii=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "chat_id": str(self.chat_id or ""),
+            "state": str(self.state or "IDLE"),
+            "draft": self.get_draft(),
+            "draft_json": self.draft_json or "{}",
+            "zalo_phone": str(self.zalo_phone or ""),
+            "updated_at": format_datetime_vn(self.updated_at) if self.updated_at else None,
+            "updated_at_iso": _dt_to_iso(self.updated_at),
+        }
+
+
 # Database Engine Setup (Warm Container Pool for PostgreSQL + Safe SQLite Fallback)
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -1949,6 +2093,60 @@ def init_db(force: bool = False):
             "expires_at TIMESTAMP, "
             "created_at TIMESTAMP)"
         )
+        user_bio_pages_ddl = (
+            "CREATE TABLE IF NOT EXISTS user_bio_pages ("
+            "id SERIAL PRIMARY KEY, "
+            "username VARCHAR(32) NOT NULL UNIQUE, "
+            "display_name VARCHAR(80) NOT NULL DEFAULT '', "
+            "bio_text TEXT NOT NULL DEFAULT '', "
+            "avatar_url VARCHAR(512) NOT NULL DEFAULT '', "
+            "theme VARCHAR(32) NOT NULL DEFAULT 'liquid_aurora', "
+            "links_json TEXT NOT NULL DEFAULT '[]', "
+            "lq_uid VARCHAR(32) NOT NULL DEFAULT '', "
+            "vietqr_json TEXT NOT NULL DEFAULT '{}', "
+            "pin_hash VARCHAR(160) NOT NULL, "
+            "views_count INTEGER NOT NULL DEFAULT 0, "
+            "creator_ip VARCHAR(64) NOT NULL DEFAULT '', "
+            "is_active BOOLEAN NOT NULL DEFAULT TRUE, "
+            "created_at TIMESTAMPTZ, "
+            "updated_at TIMESTAMPTZ)"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS user_bio_pages ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "username VARCHAR(32) NOT NULL UNIQUE, "
+            "display_name VARCHAR(80) NOT NULL DEFAULT '', "
+            "bio_text TEXT NOT NULL DEFAULT '', "
+            "avatar_url VARCHAR(512) NOT NULL DEFAULT '', "
+            "theme VARCHAR(32) NOT NULL DEFAULT 'liquid_aurora', "
+            "links_json TEXT NOT NULL DEFAULT '[]', "
+            "lq_uid VARCHAR(32) NOT NULL DEFAULT '', "
+            "vietqr_json TEXT NOT NULL DEFAULT '{}', "
+            "pin_hash VARCHAR(160) NOT NULL, "
+            "views_count INTEGER NOT NULL DEFAULT 0, "
+            "creator_ip VARCHAR(64) NOT NULL DEFAULT '', "
+            "is_active BOOLEAN NOT NULL DEFAULT 1, "
+            "created_at TIMESTAMP, "
+            "updated_at TIMESTAMP)"
+        )
+        telegram_customer_sessions_ddl = (
+            "CREATE TABLE IF NOT EXISTS telegram_customer_sessions ("
+            "id SERIAL PRIMARY KEY, "
+            "chat_id VARCHAR(64) NOT NULL UNIQUE, "
+            "state VARCHAR(48) NOT NULL DEFAULT 'IDLE', "
+            "draft_json TEXT NOT NULL DEFAULT '{}', "
+            "zalo_phone VARCHAR(32) NOT NULL DEFAULT '', "
+            "updated_at TIMESTAMPTZ)"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS telegram_customer_sessions ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "chat_id VARCHAR(64) NOT NULL UNIQUE, "
+            "state VARCHAR(48) NOT NULL DEFAULT 'IDLE', "
+            "draft_json TEXT NOT NULL DEFAULT '{}', "
+            "zalo_phone VARCHAR(32) NOT NULL DEFAULT '', "
+            "updated_at TIMESTAMP)"
+        )
         migrations = [
             seo_articles_ddl,
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_seo_articles_slug ON seo_articles (slug)",
@@ -1973,6 +2171,12 @@ def init_db(force: bool = False):
             pay_for_me_links_ddl,
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_pay_for_me_links_token ON pay_for_me_links (token)",
             "CREATE INDEX IF NOT EXISTS ix_pay_for_me_links_order_code ON pay_for_me_links (order_code)",
+            user_bio_pages_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_user_bio_pages_username ON user_bio_pages (username)",
+            "CREATE INDEX IF NOT EXISTS ix_user_bio_pages_creator_ip ON user_bio_pages (creator_ip)",
+            "CREATE INDEX IF NOT EXISTS ix_user_bio_pages_is_active ON user_bio_pages (is_active)",
+            telegram_customer_sessions_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_telegram_customer_sessions_chat_id ON telegram_customer_sessions (chat_id)",
             "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
             "ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0",
             "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",

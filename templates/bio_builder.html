@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set _asset_ver = asset_ver|default('20261206_v1', true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Tạo Trang Bio Cá Nhân Miễn Phí (Link Locket, UID Liên Quân, VietQR) • DTH206</title>
+  <meta name="description" content="Tạo trang Bio Link cá nhân miễn phí phong cách iOS Liquid Holographic tại /u/ten-ban — gom link Locket, TikTok, Facebook, UID Liên Quân và mã VietQR Donate trong 30 giây.">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Tạo Trang Bio Cá Nhân Miễn Phí • DTH206">
+  <meta property="og:description" content="Gom link Locket, TikTok, Facebook, Instagram, UID Liên Quân & VietQR cá nhân tại một đường dẫn đẹp hoàn toàn miễn phí.">
+  <meta property="og:url" content="{{ canonical_url }}">
+
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ _asset_ver }}">
+  <link rel="shortcut icon" href="/static/favicon.ico?v={{ _asset_ver }}">
+  <meta name="theme-color" content="#F3F6FC">
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
+        var root = document.documentElement;
+        root.setAttribute("data-theme", t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "dark" ? "#080B12" : "#F3F6FC");
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bio_pages.css', v=_asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=_asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/bio_builder.js', v=_asset_ver) }}" defer></script>
+</head>
+<body class="bio-body" data-edit-username="{{ edit_username }}">
+  <header class="bio-topbar">
+    <div class="bio-topbar-inner">
+      <a href="/" class="bio-nav-btn">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Trang chủ DTH206</span>
+      </a>
+      <span class="bio-topbar-brand">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        <span>DTH206 Bio Studio</span>
+      </span>
+      <button type="button" class="bio-nav-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
+        <span data-theme-icon aria-hidden="true"></span>
+        <span data-theme-label data-theme-label-dark="Sáng" data-theme-label-light="Tối">Tối</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="bio-builder-main">
+    <section class="bio-builder-hero">
+      <h1>
+        <i class="fa-solid fa-id-card-clip" aria-hidden="true"></i>
+        <span>Tạo Trang Bio Cá Nhân Miễn Phí</span>
+      </h1>
+      <p>Gom link Locket, Facebook, TikTok, Instagram, UID Liên Quân và mã VietQR cá nhân vào một trang duy nhất — bảo vệ chỉnh sửa bằng mã PIN an toàn.</p>
+
+      <div class="bio-mode-tabs" role="tablist" aria-label="Chế độ thao tác Bio">
+        <button type="button" class="bio-mode-tab is-active" id="btnModeCreate" data-mode="create" role="tab" aria-selected="true">
+          <i class="fa-solid fa-plus" aria-hidden="true"></i>
+          <span>Tạo Bio Mới</span>
+        </button>
+        <button type="button" class="bio-mode-tab" id="btnModeEdit" data-mode="edit" role="tab" aria-selected="false">
+          <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+          <span>Chỉnh Sửa / Xóa Bằng PIN</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="bio-builder-shell">
+      <form id="bioBuilderForm" class="bio-editor-card" novalidate>
+        <!-- Edit Mode Loader -->
+        <div id="bioEditLoader" class="bio-section-block" hidden>
+          <h2 class="bio-section-title">
+            <span><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Tải trang Bio cần chỉnh sửa</span>
+          </h2>
+          <div class="bio-edit-load-row">
+            <input type="text" id="bioLoadUsernameInput" class="bio-input" placeholder="Nhập username của bạn (VD: minhan.04)" value="{{ edit_username }}">
+            <button type="button" class="bio-btn-secondary" id="btnLoadExistingBio">
+              <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i>
+              <span>Tải thông tin</span>
+            </button>
+          </div>
+          <span class="bio-hint">Nhập đúng username để nạp dữ liệu hiện tại. Khi bấm Lưu hoặc Xóa, hệ thống sẽ xác thực bằng mã PIN bạn đã đặt.</span>
+        </div>
+
+        <!-- Profile Identity -->
+        <div class="bio-section-block">
+          <h2 class="bio-section-title">
+            <span><i class="fa-solid fa-user-astronaut" aria-hidden="true"></i> Thông tin hồ sơ</span>
+          </h2>
+          <div class="bio-field-grid">
+            <div class="bio-field is-full">
+              <label class="bio-label" for="bioUsernameInput">Đường dẫn Bio (Username)</label>
+              <div class="bio-slug-wrap">
+                <span class="bio-slug-prefix">/u/</span>
+                <input type="text" id="bioUsernameInput" class="bio-input" placeholder="ten-cua-ban" maxlength="24" autocomplete="off" required>
+              </div>
+              <span class="bio-hint">3–24 ký tự gồm chữ thường a-z, số 0-9, dấu chấm (.), gạch dưới (_) hoặc gạch ngang (-).</span>
+            </div>
+
+            <div class="bio-field">
+              <label class="bio-label" for="bioDisplayNameInput">Tên hiển thị</label>
+              <input type="text" id="bioDisplayNameInput" class="bio-input" placeholder="VD: Minh Anh" maxlength="80" required>
+            </div>
+
+            <div class="bio-field">
+              <label class="bio-label" for="bioLqUidInput">UID Liên Quân (tùy chọn)</label>
+              <input type="text" id="bioLqUidInput" class="bio-input" inputmode="numeric" placeholder="VD: 123456789012" maxlength="20">
+            </div>
+
+            <div class="bio-field is-full">
+              <label class="bio-label" for="bioAvatarUrlInput">Link ảnh đại diện HTTPS (tùy chọn)</label>
+              <input type="url" id="bioAvatarUrlInput" class="bio-input" placeholder="https://example.com/avatar.jpg" maxlength="500">
+            </div>
+
+            <div class="bio-field is-full">
+              <label class="bio-label" for="bioTextInput">Giới thiệu ngắn</label>
+              <textarea id="bioTextInput" class="bio-textarea" placeholder="Mô tả ngắn về bạn, lịch live hoặc lời chào tới bạn bè..." maxlength="360"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Holographic Theme Picker -->
+        <div class="bio-section-block">
+          <h2 class="bio-section-title">
+            <span><i class="fa-solid fa-palette" aria-hidden="true"></i> Giao diện iOS Liquid Holographic</span>
+          </h2>
+          <div class="bio-theme-grid" id="bioThemeGrid" role="radiogroup" aria-label="Chọn giao diện Bio">
+            {% for th in themes %}
+            <button type="button" class="bio-theme-opt {% if loop.first %}is-active{% endif %}" data-theme-id="{{ th.id }}" role="radio" aria-checked="{{ 'true' if loop.first else 'false' }}">
+              <span class="bio-theme-swatch swatch-{{ th.id }}" aria-hidden="true"></span>
+              <span>{{ th.name }}</span>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Links Builder -->
+        <div class="bio-section-block">
+          <h2 class="bio-section-title">
+            <span><i class="fa-solid fa-link" aria-hidden="true"></i> Liên kết mạng xã hội (tối đa 12)</span>
+            <button type="button" class="bio-mini-btn" id="btnAddBioLink">
+              <i class="fa-solid fa-plus" aria-hidden="true"></i>
+              <span>Thêm liên kết</span>
+            </button>
+          </h2>
+          <div id="bioLinksEditor" class="bio-links-editor"></div>
+        </div>
+
+        <!-- Personal VietQR Donate Card -->
+        <div class="bio-section-block">
+          <h2 class="bio-section-title">
+            <span><i class="fa-solid fa-qrcode" aria-hidden="true"></i> Mã VietQR cá nhân (tùy chọn)</span>
+          </h2>
+          <div class="bio-field-grid">
+            <div class="bio-field">
+              <label class="bio-label" for="bioBankCodeSelect">Ngân hàng</label>
+              <select id="bioBankCodeSelect" class="bio-select">
+                <option value="">— Không hiển thị VietQR —</option>
+                {% for bank in banks %}
+                <option value="{{ bank.code }}">{{ bank.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="bio-field">
+              <label class="bio-label" for="bioAccNoInput">Số tài khoản</label>
+              <input type="text" id="bioAccNoInput" class="bio-input" placeholder="VD: 0912345678" maxlength="32">
+            </div>
+            <div class="bio-field">
+              <label class="bio-label" for="bioAccNameInput">Tên chủ tài khoản</label>
+              <input type="text" id="bioAccNameInput" class="bio-input" placeholder="VD: NGUYEN MINH ANH" maxlength="80">
+            </div>
+            <div class="bio-field">
+              <label class="bio-label" for="bioQrNoteInput">Nội dung gợi ý</label>
+              <input type="text" id="bioQrNoteInput" class="bio-input" placeholder="VD: Moi ca phe" maxlength="60">
+            </div>
+          </div>
+        </div>
+
+        <!-- Management PIN -->
+        <div class="bio-section-block">
+          <h2 class="bio-section-title">
+            <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Mã PIN bảo mật (4–12 ký tự)</span>
+          </h2>
+          <div class="bio-field-grid">
+            <div class="bio-field is-full">
+              <label class="bio-label" for="bioPinInput" id="bioPinLabel">Mã PIN quản lý (bắt buộc để sửa/xóa sau này)</label>
+              <input type="password" id="bioPinInput" class="bio-input" placeholder="Nhập 4–12 ký tự (VD: 202699)" minlength="4" maxlength="12" autocomplete="new-password" required>
+              <span class="bio-hint">Mã PIN được mã hóa 1 chiều PBKDF2-HMAC-SHA256 và không bao giờ hiển thị công khai.</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="bioFeedback" class="bio-feedback" hidden role="status" aria-live="polite"></div>
+
+        <div class="bio-actions-row">
+          <button type="submit" class="bio-btn-primary" id="btnSubmitBio">
+            <i class="fa-solid fa-rocket" aria-hidden="true"></i>
+            <span id="btnSubmitBioLabel">Xuất Bản Trang Bio Miễn Phí</span>
+          </button>
+          <button type="button" class="bio-btn-danger" id="btnDeleteBio" hidden>
+            <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+            <span>Xóa Trang Bio</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- Real-Time Live Preview Column -->
+      <aside class="bio-preview-pane" aria-label="Xem trước trực tiếp trang Bio">
+        <div class="bio-preview-bar">
+          <span><i class="fa-regular fa-eye" aria-hidden="true"></i> Xem trước trực tiếp</span>
+          <span class="bio-preview-url" id="bioPreviewUrl">/u/ten-cua-ban</span>
+        </div>
+
+        <div class="bio-card" id="bioPreviewCard" data-bio-theme="liquid_aurora">
+          <div class="bio-card-banner" aria-hidden="true">
+            <div class="bio-card-banner-grid"></div>
+          </div>
+          <div class="bio-card-body">
+            <div class="bio-avatar-ring">
+              <img id="bioPreviewAvatarImg" class="bio-avatar-img" alt="Xem trước ảnh đại diện" hidden referrerpolicy="no-referrer">
+              <div id="bioPreviewAvatarFallback" class="bio-avatar-fallback" aria-hidden="true">D</div>
+            </div>
+
+            <div class="bio-identity">
+              <h2 id="bioPreviewName" class="bio-display-name">Tên của bạn</h2>
+              <div class="bio-meta-row">
+                <span id="bioPreviewHandle" class="bio-handle-chip">@ten-cua-ban</span>
+                <span class="bio-views-chip"><i class="fa-regular fa-eye" aria-hidden="true"></i> <span>Live Preview</span></span>
+              </div>
+              <p id="bioPreviewText" class="bio-text">Giới thiệu ngắn gọn về bạn sẽ hiển thị ngay tại đây.</p>
+            </div>
+
+            <div id="bioPreviewLqBox" class="bio-lq-box" hidden>
+              <div class="bio-lq-info">
+                <span class="bio-lq-icon" aria-hidden="true"><i class="fa-solid fa-gamepad"></i></span>
+                <div>
+                  <span class="bio-lq-label">UID Liên Quân</span>
+                  <span id="bioPreviewLqUid" class="bio-lq-uid"></span>
+                </div>
+              </div>
+              <span class="bio-mini-btn is-accent"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> Tăng Độ Hot</span>
+            </div>
+
+            <div id="bioPreviewLinks" class="bio-links-list"></div>
+
+            <div id="bioPreviewVietqr" class="bio-vietqr-card" hidden>
+              <div class="bio-vietqr-head">
+                <span class="bio-vietqr-title"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> VietQR Cá Nhân</span>
+                <span id="bioPreviewBankPill" class="bio-vietqr-bank-pill"></span>
+              </div>
+              <div class="bio-vietqr-frame">
+                <img id="bioPreviewVietqrImg" alt="Xem trước mã VietQR" referrerpolicy="no-referrer">
+              </div>
+              <div class="bio-vietqr-meta">
+                <div>
+                  <span id="bioPreviewAccNo" class="bio-vietqr-acc-no"></span>
+                  <span id="bioPreviewAccName" class="bio-vietqr-acc-name"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

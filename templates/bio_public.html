@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set _asset_ver = asset_ver|default('20261206_v1', true) %}
+  {% if not_found or not bio %}
+    {% set _title = 'Không Tìm Thấy Trang Bio • DTH206' %}
+    {% set _desc = 'Trang Bio cá nhân không tồn tại hoặc đã được chủ sở hữu ẩn. Tạo ngay trang Bio miễn phí tại DTH206.' %}
+  {% else %}
+    {% set _title = (bio.display_name or bio.username) ~ ' (@' ~ bio.username ~ ') • Bio DTH206' %}
+    {% set _desc = (bio.bio_text or ('Trang Bio cá nhân của ' ~ (bio.display_name or bio.username) ~ ' tại DTH206.'))[:160] %}
+  {% endif %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ _title }}</title>
+  <meta name="description" content="{{ _desc }}">
+  {% if not_found or not bio %}
+  <meta name="robots" content="noindex, nofollow">
+  {% else %}
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="profile">
+  <meta property="og:site_name" content="DTH206 Bio">
+  <meta property="og:title" content="{{ _title }}">
+  <meta property="og:description" content="{{ _desc }}">
+  <meta property="og:image" content="{{ og_image }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ _title }}">
+  <meta name="twitter:description" content="{{ _desc }}">
+  <meta name="twitter:image" content="{{ og_image }}">
+  {% endif %}
+
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ _asset_ver }}">
+  <link rel="shortcut icon" href="/static/favicon.ico?v={{ _asset_ver }}">
+  <meta name="theme-color" content="#F3F6FC">
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
+        var root = document.documentElement;
+        root.setAttribute("data-theme", t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "dark" ? "#080B12" : "#F3F6FC");
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bio_pages.css', v=_asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=_asset_ver) }}" defer></script>
+</head>
+<body class="bio-body">
+  <header class="bio-topbar">
+    <div class="bio-topbar-inner">
+      <a href="/tao-bio-mien-phi" class="bio-nav-btn">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        <span>Tạo Bio miễn phí</span>
+      </a>
+      <button type="button" class="bio-nav-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
+        <span data-theme-icon aria-hidden="true"></span>
+        <span data-theme-label data-theme-label-dark="Sáng" data-theme-label-light="Tối">Tối</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="bio-public-main">
+    {% if not_found or not bio %}
+    <section class="bio-card bio-not-found" aria-labelledby="bioNotFoundTitle">
+      <div class="bio-not-found-icon" aria-hidden="true">
+        <i class="fa-solid fa-user-slash"></i>
+      </div>
+      <h1 id="bioNotFoundTitle" class="bio-display-name">Không tìm thấy trang Bio này</h1>
+      <p class="bio-text">Đường dẫn có thể bị nhập sai hoặc đã được chủ sở hữu xóa. Bạn có thể đăng ký ngay tên đường dẫn đẹp hoàn toàn miễn phí!</p>
+      <div class="bio-public-utils">
+        <a href="/tao-bio-mien-phi" class="bio-btn-primary">
+          <i class="fa-solid fa-plus" aria-hidden="true"></i>
+          <span>Tạo Bio của bạn ngay</span>
+        </a>
+        <a href="/" class="bio-btn-secondary">
+          <i class="fa-solid fa-house" aria-hidden="true"></i>
+          <span>Trang chủ DTH206</span>
+        </a>
+      </div>
+    </section>
+    {% else %}
+    <article class="bio-card" data-bio-theme="{{ bio.theme }}" aria-labelledby="bioDisplayName">
+      <div class="bio-card-banner" aria-hidden="true">
+        <div class="bio-card-banner-grid"></div>
+      </div>
+
+      <div class="bio-card-body">
+        <div class="bio-avatar-ring">
+          {% if bio.avatar_url %}
+          <img src="{{ bio.avatar_url }}" alt="Ảnh đại diện {{ bio.display_name }}" class="bio-avatar-img" loading="eager" referrerpolicy="no-referrer">
+          {% else %}
+          <div class="bio-avatar-fallback" aria-hidden="true">{{ (bio.display_name or bio.username)[:1]|upper }}</div>
+          {% endif %}
+        </div>
+
+        <div class="bio-identity">
+          <h1 id="bioDisplayName" class="bio-display-name">{{ bio.display_name or bio.username }}</h1>
+          <div class="bio-meta-row">
+            <span class="bio-handle-chip">@{{ bio.username }}</span>
+            <span class="bio-views-chip" title="Lượt xem trang Bio">
+              <i class="fa-regular fa-eye" aria-hidden="true"></i>
+              <span>{{ bio.views_count }} lượt xem</span>
+            </span>
+          </div>
+          {% if bio.bio_text %}
+          <p class="bio-text">{{ bio.bio_text }}</p>
+          {% endif %}
+        </div>
+
+        {% if bio.lq_uid %}
+        <section class="bio-lq-box" aria-label="UID Liên Quân Mobile">
+          <div class="bio-lq-info">
+            <span class="bio-lq-icon" aria-hidden="true"><i class="fa-solid fa-gamepad"></i></span>
+            <div>
+              <span class="bio-lq-label">UID Liên Quân</span>
+              <span class="bio-lq-uid">{{ bio.lq_uid }}</span>
+            </div>
+          </div>
+          <div class="bio-lq-actions">
+            <button type="button" class="bio-mini-btn" data-copy-text="{{ bio.lq_uid }}" data-copy-label="Đã sao chép UID Liên Quân!">
+              <i class="fa-regular fa-copy" aria-hidden="true"></i>
+              <span>Copy UID</span>
+            </button>
+            <a href="/?tab=hotlike&amp;uid={{ bio.lq_uid }}" class="bio-mini-btn is-accent">
+              <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i>
+              <span>Tăng Độ Hot</span>
+            </a>
+          </div>
+        </section>
+        {% endif %}
+
+        {% if bio.links %}
+        <nav class="bio-links-list" aria-label="Liên kết cá nhân">
+          {% for link in bio.links %}
+          <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow" class="bio-link-tile">
+            <span class="bio-link-left">
+              <span class="bio-link-icon" aria-hidden="true"><i class="{{ link.icon }}"></i></span>
+              <span class="bio-link-label">{{ link.label }}</span>
+            </span>
+            <i class="fa-solid fa-arrow-up-right-from-square bio-link-arrow" aria-hidden="true"></i>
+          </a>
+          {% endfor %}
+        </nav>
+        {% endif %}
+
+        {% if bio.vietqr and bio.vietqr.qr_url %}
+        <section class="bio-vietqr-card" aria-label="Mã VietQR cá nhân">
+          <div class="bio-vietqr-head">
+            <span class="bio-vietqr-title">
+              <i class="fa-solid fa-qrcode" aria-hidden="true"></i>
+              <span>VietQR Ủng Hộ / Chuyển Khoản</span>
+            </span>
+            <span class="bio-vietqr-bank-pill">{{ bio.vietqr.bank_name or bio.vietqr.bank_code }}</span>
+          </div>
+          <div class="bio-vietqr-frame">
+            <img src="{{ bio.vietqr.qr_url }}" alt="Mã VietQR {{ bio.vietqr.bank_code }}" loading="lazy" referrerpolicy="no-referrer">
+          </div>
+          <div class="bio-vietqr-meta">
+            <div>
+              <span class="bio-vietqr-acc-no">{{ bio.vietqr.account_no }}</span>
+              {% if bio.vietqr.account_name %}
+              <span class="bio-vietqr-acc-name">{{ bio.vietqr.account_name }}</span>
+              {% endif %}
+            </div>
+            <button type="button" class="bio-mini-btn" data-copy-text="{{ bio.vietqr.account_no }}" data-copy-label="Đã sao chép số tài khoản!">
+              <i class="fa-regular fa-copy" aria-hidden="true"></i>
+              <span>Copy STK</span>
+            </button>
+          </div>
+        </section>
+        {% endif %}
+
+        <div class="bio-public-utils">
+          <button type="button" class="bio-mini-btn" data-copy-text="{{ canonical_url }}" data-copy-label="Đã sao chép link Bio của bạn!">
+            <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+            <span>Chia sẻ Bio</span>
+          </button>
+          <a href="/tao-bio-mien-phi?edit={{ bio.username }}" class="bio-mini-btn">
+            <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+            <span>Chỉnh sửa bằng PIN</span>
+          </a>
+        </div>
+      </div>
+    </article>
+    {% endif %}
+  </main>
+
+  <footer class="bio-brand-footer">
+    <a href="/" class="bio-brand-footer-link">
+      <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+      <span>Tạo Bio miễn phí &amp; Nâng Locket Gold tại DTH206</span>
+    </a>
+  </footer>
+
+  <div id="bioToast" class="bio-toast" hidden role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var toastTimer = null;
+      function showToast(msg) {
+        var el = document.getElementById("bioToast");
+        if (!el) return;
+        el.textContent = msg;
+        el.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.hidden = true; }, 2200);
+      }
+
+      document.addEventListener("click", function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest("[data-copy-text]") : null;
+        if (!btn) return;
+        var text = btn.getAttribute("data-copy-text") || "";
+        var label = btn.getAttribute("data-copy-label") || "Đã sao chép!";
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            showToast(label);
+          }).catch(function () {
+            showToast("Không thể sao chép tự động.");
+          });
+        } else {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand("copy"); showToast(label); } catch (_) {}
+          document.body.removeChild(ta);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

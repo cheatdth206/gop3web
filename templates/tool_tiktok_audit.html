@@ -973,7 +973,7 @@
       </div>
       <h1>Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok</h1>
       <p class="tta-hero-desc">
-        Nhập <strong>@username</strong> hoặc dán link kênh TikTok công khai để chấm điểm tức thì theo 5 trụ cột:
+        Nhập <strong>@username</strong>, link kênh hoặc dán trực tiếp <strong>link video TikTok</strong> (<code>vt.tiktok.com/...</code>) để chấm điểm tức thì theo 5 trụ cột:
         Tim/View, Bình luận, Chia sẻ, Tần suất đăng và Độ ổn định View — bắt đúng điểm nghẽn bóp tương tác.
       </p>
 
@@ -981,14 +981,14 @@
         <div class="tta-input-row">
           <div class="tta-input-wrap">
             <i class="fa-brands fa-tiktok tta-input-icon" aria-hidden="true"></i>
-            <label for="ttAuditInput" class="sr-only">Nhập @username hoặc link kênh TikTok</label>
+            <label for="ttAuditInput" class="sr-only">Nhập @username, link kênh hoặc link video TikTok</label>
             <input
               type="text"
               id="ttAuditInput"
               name="username"
               class="tta-input"
               maxlength="250"
-              placeholder="VD: @tenkenh hoặc https://www.tiktok.com/@tenkenh"
+              placeholder="VD: @tiktok hoặc dán link video vt.tiktok.com/..."
               autocomplete="off"
               required
             >
@@ -1040,6 +1040,7 @@
                   <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
                 </a>
                 <div class="tta-profile-stats" id="ttProfileStats"></div>
+                <p id="ttAuditModeNote" class="tta-bn-detail" style="margin-top:8px;font-weight:600;" hidden></p>
               </div>
             </div>
 

@@ -146,6 +146,18 @@
         "</strong> Video</span>";
     }
 
+    const noteEl = document.getElementById("ttAuditModeNote");
+    if (noteEl) {
+      const noteText = String(data.audit_note || "").trim();
+      if (noteText) {
+        noteEl.hidden = false;
+        noteEl.innerHTML = '<i class="fa-solid fa-circle-info" aria-hidden="true"></i> ' + escHtml(noteText);
+      } else {
+        noteEl.hidden = true;
+        noteEl.textContent = "";
+      }
+    }
+
     const bd = data.breakdown || {};
     const pillarsEl = document.getElementById("ttPillarBars");
     if (pillarsEl) {
@@ -248,19 +260,48 @@
     const metricsEl = document.getElementById("ttRxMetrics");
     const ctaLike = document.getElementById("ttCtaLikeBtn");
     const ctaView = document.getElementById("ttCtaViewBtn");
+    const isStarter = Boolean(boost.is_starter_or_empty || data.scoring_mode === "starter_empty");
 
     if (summaryEl) summaryEl.textContent = String(boost.summary || "");
     if (metricsEl) {
-      metricsEl.innerHTML =
-        '<div class="tta-rx-box"><span>Tim cần bù (&ge; 5%)</span><strong>' +
-        (Number(boost.recommended_likes || 0) > 0 ? ("+" + escHtml(fmtNum(boost.recommended_likes))) : "Đạt chuẩn") +
-        "</strong></div>" +
-        '<div class="tta-rx-box"><span>View đề xuất đẩy</span><strong>' +
-        (Number(boost.recommended_views || 0) > 0 ? ("+" + escHtml(fmtNum(boost.recommended_views))) : "Tùy chọn") +
-        "</strong></div>";
+      if (isStarter) {
+        const recFl = Number(boost.recommended_follows || 1000);
+        const curFl = Number((data.profile && data.profile.follower_count) || 0);
+        metricsEl.innerHTML =
+          '<div class="tta-rx-box"><span>Follow hiện tại</span><strong>' +
+          escHtml(fmtNum(curFl)) +
+          "</strong></div>" +
+          '<div class="tta-rx-box"><span>Đề xuất mở Live</span><strong>+' +
+          escHtml(fmtNum(recFl)) +
+          " Follow</strong></div>";
+      } else {
+        metricsEl.innerHTML =
+          '<div class="tta-rx-box"><span>Tim cần bù (&ge; 5%)</span><strong>' +
+          (Number(boost.recommended_likes || 0) > 0 ? ("+" + escHtml(fmtNum(boost.recommended_likes))) : "Đạt chuẩn") +
+          "</strong></div>" +
+          '<div class="tta-rx-box"><span>View đề xuất đẩy</span><strong>' +
+          (Number(boost.recommended_views || 0) > 0 ? ("+" + escHtml(fmtNum(boost.recommended_views))) : "Tùy chọn") +
+          "</strong></div>";
+      }
     }
-    if (ctaLike) ctaLike.href = safeHttpUrl(boost.cta_url || "/?tab=mxh&platform=tiktok&action=like", true);
-    if (ctaView) ctaView.href = safeHttpUrl(boost.cta_views_url || "/?tab=mxh&platform=tiktok&action=view", true);
+    if (ctaLike) {
+      const primaryHref = isStarter
+        ? (boost.cta_follow_url || boost.cta_url || "/?tab=mxh&platform=tiktok&action=follow")
+        : (boost.cta_url || "/?tab=mxh&platform=tiktok&action=like");
+      const primaryLabel = String(
+        boost.primary_cta_label || (isStarter ? "Tăng 1.000 Follow Mở Live" : "Bơm Tim Đưa Kênh Về Ngưỡng Khỏe Ngay")
+      );
+      ctaLike.href = safeHttpUrl(primaryHref, true);
+      ctaLike.innerHTML =
+        '<i class="fa-solid ' +
+        (isStarter ? "fa-user-plus" : "fa-heart") +
+        '" aria-hidden="true"></i> <span>' +
+        escHtml(primaryLabel) +
+        "</span>";
+    }
+    if (ctaView) {
+      ctaView.href = safeHttpUrl(boost.cta_views_url || "/?tab=mxh&platform=tiktok&action=view", true);
+    }
   }
 
   function renderVideosTable(data) {
@@ -271,8 +312,16 @@
     if (!tbody) return;
 
     if (videos.length === 0) {
+      const emptyMsg =
+        data.scoring_mode === "starter_empty"
+          ? "Kênh mới chưa có video công khai hoặc đang ở chế độ riêng tư. Hãy đăng video công khai đầu tiên và nâng nền tảng Follow để mở Live."
+          : data.scoring_mode === "profile_overview"
+          ? "Đang chấm điểm theo chỉ số tổng quan hồ sơ kênh. Bạn có thể dán trực tiếp link 1 video cụ thể để xem bảng phân tích từng clip."
+          : "Chưa lấy được danh sách video công khai gần đây của kênh này.";
       tbody.innerHTML =
-        '<tr><td colspan="7" class="tta-empty-cell" data-label="Thông báo" style="padding:22px;color:var(--text-muted);">Chưa lấy được danh sách video công khai gần đây của kênh này.</td></tr>';
+        '<tr><td colspan="7" class="tta-empty-cell" data-label="Thông báo" style="padding:22px;color:var(--text-muted);">' +
+        escHtml(emptyMsg) +
+        "</td></tr>";
       return;
     }
 

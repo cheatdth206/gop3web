@@ -24,17 +24,20 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
 class _FakeResponse:
-    def __init__(self, status_code=200, payload=None):
+    def __init__(self, status_code=200, payload=None, text=""):
         self.status_code = status_code
         self._payload = payload if payload is not None else {}
+        self.text = text
 
     def json(self):
         return self._payload
 
 
 @pytest.fixture(autouse=True)
-def _clean_rate_limit():
+def _clean_rate_limit(monkeypatch):
     reset_tiktok_audit_rate_limit()
+    # Avoid real wall-clock sleeps during unit tests
+    monkeypatch.setattr(audit_svc.time, "sleep", lambda _s: None)
     yield
     reset_tiktok_audit_rate_limit()
 
@@ -289,3 +292,169 @@ def test_tiktok_audit_upstream_timeout_errors_and_rate_limit(monkeypatch):
     r_rl = client.post("/api/tools/tiktok-channel-audit", json={"username": "@ghost_user_999"})
     assert r_rl.status_code == 429
     assert r_rl.get_json()["ok"] is False
+
+
+def test_tiktok_audit_rate_limit_retry_and_html_hydration_fallback(monkeypatch):
+    """Scenario 2: Rate-limit retry (1 req/sec) + Tier-2 Direct TikTok HTML Hydration fallback."""
+    client = app.test_client()
+    calls = []
+    sleeps = []
+    monkeypatch.setattr(audit_svc.time, "sleep", lambda sec: sleeps.append(sec))
+
+    rehydration_json = (
+        '{"__DEFAULT_SCOPE__":{"webapp.user-detail":{"statusCode":0,"userInfo":{'
+        '"user":{"uniqueId":"hydrated_creator","nickname":"Hydrated Pro","avatarLarger":"https://p16-sign-va.tiktokcdn.com/av.jpg","signature":"Creator VN","verified":true,"privateAccount":false},'
+        '"stats":{"followerCount":24500,"followingCount":80,"heartCount":185000,"videoCount":42}'
+        '}}}}'
+    )
+    rehydration_html = f'<html><head><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{rehydration_json}</script></head></html>'
+
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        if "tiktok.com/@" in url:
+            return _FakeResponse(200, text=rehydration_html)
+        # Tier-1 returns rate-limit on all attempts -> must retry with 1.25s sleep then fallback to Tier-2 HTML
+        return _FakeResponse(200, {"code": -1, "msg": "Free Api Limit: 1 request/second"})
+
+    monkeypatch.setattr(audit_svc, "pooled_get", fake_get)
+
+    r = client.post("/api/tools/tiktok-channel-audit", json={"username": "@hydrated_creator"})
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["ok"] is True
+    assert body["scoring_mode"] == "profile_overview"
+    assert "tổng quan hồ sơ kênh" in body["audit_note"].lower()
+    assert body["profile"]["username"] == "hydrated_creator"
+    assert body["profile"]["follower_count"] == 24500
+    assert body["profile"]["video_count"] == 42
+    assert 25 <= body["health_score"] <= 95
+    assert any(s >= 1.2 for s in sleeps), f"Expected 1.25s retry sleep, got {sleeps}"
+    assert any("tiktok.com/@hydrated_creator" in u for u in calls)
+
+    # Second call within 5 minutes must be served from RAM TTL cache (0 new outbound calls)
+    call_count_before = len(calls)
+    r_cached = client.post("/api/tools/tiktok-channel-audit", json={"username": "https://www.tiktok.com/@hydrated_creator"})
+    assert r_cached.status_code == 200
+    assert len(calls) == call_count_before
+
+
+def test_tiktok_audit_zero_video_channel_returns_200_starter_score_and_follow_cta(monkeypatch):
+    """Scenario 3: Channel exists with 0 public videos -> HTTP 200, score 18-35, 1k Follow Live CTA."""
+    client = app.test_client()
+
+    rehydration_json = (
+        '{"__DEFAULT_SCOPE__":{"webapp.user-detail":{"statusCode":0,"userInfo":{'
+        '"user":{"uniqueId":"newbie_shop_vn","nickname":"Newbie Shop","avatarLarger":"https://p16-sign-va.tiktokcdn.com/newbie.jpg","signature":"Shop mới","verified":false,"privateAccount":false},'
+        '"stats":{"followerCount":120,"followingCount":15,"heartCount":0,"videoCount":0}'
+        '}}}}'
+    )
+    rehydration_html = f'<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{rehydration_json}</script></html>'
+
+    def fake_get(url, **kwargs):
+        if "user/posts" in url:
+            return _FakeResponse(200, {"code": 0, "data": {"videos": []}})
+        if "user/info" in url:
+            return _FakeResponse(
+                200,
+                {
+                    "code": 0,
+                    "data": {
+                        "user": {
+                            "uniqueId": "newbie_shop_vn",
+                            "nickname": "Newbie Shop",
+                            "avatarLarger": "https://p16-sign-va.tiktokcdn.com/newbie.jpg",
+                            "signature": "Shop mới",
+                            "privateAccount": False,
+                        },
+                        "stats": {"followerCount": 120, "followingCount": 15, "heartCount": 0, "videoCount": 0},
+                    },
+                },
+            )
+        return _FakeResponse(200, text=rehydration_html)
+
+    monkeypatch.setattr(audit_svc, "pooled_get", fake_get)
+
+    r = client.post("/api/tools/tiktok-channel-audit", json={"username": "@newbie_shop_vn"})
+    assert r.status_code == 200
+    data = r.get_json()
+    assert data["ok"] is True
+    assert data["scoring_mode"] == "starter_empty"
+    assert 18 <= data["health_score"] <= 35
+    assert data["profile"]["nickname"] == "Newbie Shop"
+    assert data["profile"]["follower_count"] == 120
+    assert any("1.000 Follow" in b["title"] for b in data["bottlenecks"])
+    boost = data["recommended_boost"]
+    assert boost["is_starter_or_empty"] is True
+    assert boost["cta_url"].startswith("/?tab=mxh&platform=tiktok&action=follow&link=")
+    assert "1.000 Follow" in boost["primary_cta_label"]
+
+
+def test_tiktok_audit_not_found_status_10202_and_short_video_url_resolution(monkeypatch):
+    """Scenario 4: Non-existent channel (10202) -> friendly HTTP 404 + vt.tiktok.com short video URL works."""
+    client = app.test_client()
+
+    # 4a) TikTok statusCode 10202 -> HTTP 404 with friendly Vietnamese guidance
+    not_found_html = (
+        '<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">'
+        '{"__DEFAULT_SCOPE__":{"webapp.user-detail":{"statusCode":10202}}}'
+        "</script>"
+    )
+
+    def fake_not_found(url, **kwargs):
+        if "tiktok.com/@" in url:
+            return _FakeResponse(200, text=not_found_html)
+        return _FakeResponse(200, {"code": -1, "msg": "user not found"})
+
+    monkeypatch.setattr(audit_svc, "pooled_get", fake_not_found)
+
+    r404 = client.post("/api/tools/tiktok-channel-audit", json={"username": "@khong_ton_tai_999"})
+    assert r404.status_code == 404
+    err_msg = r404.get_json()["msg"]
+    assert "@khong_ton_tai_999" in err_msg
+    assert "link video TikTok" in err_msg
+    assert "tikwm" not in err_msg.lower()
+
+    # 4b) Short video link (vt.tiktok.com) resolves author & scores cleanly
+    now_ts = int(time.time())
+
+    def fake_short_video(url, **kwargs):
+        if "url=" in url:
+            return _FakeResponse(
+                200,
+                {
+                    "code": 0,
+                    "data": {
+                        "id": "7399999999999999999",
+                        "title": "Clip viral bán hàng",
+                        "create_time": now_ts - 3600,
+                        "play_count": 50000,
+                        "digg_count": 3200,
+                        "comment_count": 210,
+                        "share_count": 150,
+                        "author": {"unique_id": "shortlink_creator", "nickname": "Shortlink Creator"},
+                    },
+                },
+            )
+        if "user/posts" in url:
+            return _FakeResponse(200, {"code": 0, "data": {"videos": []}})
+        if "user/info" in url:
+            return _FakeResponse(
+                200,
+                {
+                    "code": 0,
+                    "data": {
+                        "user": {"uniqueId": "shortlink_creator", "nickname": "Shortlink Creator"},
+                        "stats": {"followerCount": 9500, "heartCount": 88000, "videoCount": 14},
+                    },
+                },
+            )
+        return _FakeResponse(404)
+
+    monkeypatch.setattr(audit_svc, "pooled_get", fake_short_video)
+    r_vid = client.post("/api/tools/tiktok-channel-audit", json={"username": "https://vt.tiktok.com/ZSY998877/"})
+    assert r_vid.status_code == 200
+    vid_data = r_vid.get_json()
+    assert vid_data["ok"] is True
+    assert vid_data["profile"]["username"] == "shortlink_creator"
+    assert vid_data["analyzed_videos_count"] == 1
+    assert vid_data["metrics"]["like_rate_pct"] == 6.4

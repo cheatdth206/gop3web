@@ -16,6 +16,7 @@ from services.tiktok_audit_service import (
     TikTokAuditNotFoundError,
     TikTokAuditUpstreamError,
     audit_tiktok_channel,
+    clear_tiktok_audit_cache,
 )
 from validation import resolve_trusted_public_base_url, safe_json_dict, safe_str
 
@@ -28,9 +29,10 @@ _RATE_LIMIT_MAX_REQ = 12
 
 
 def reset_tiktok_audit_rate_limit() -> None:
-    """Clear per-IP rate-limit buckets (for isolated unit tests)."""
+    """Clear per-IP rate-limit buckets & 5-minute RAM cache (for isolated unit tests)."""
     with _RATE_LIMIT_LOCK:
         _RATE_LIMIT_BUCKETS.clear()
+    clear_tiktok_audit_cache()
 
 
 def _resolve_client_ip() -> str:

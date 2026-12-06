@@ -1,15 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok 0–100 (Phase 17B — Track 2C).
-- Chuẩn hóa @username (hỗ trợ cả @handle lẫn link tiktok.com/@user).
-- Tận dụng services.http_pool.pooled_get với timeout ngắn <= 8s, bắt lỗi graceful.
-- Thuật toán thuần score_tiktok_channel_metrics(profile, videos) -> dict chấm điểm 0–100,
-  phát hiện điểm nghẽn (đặc biệt Tim/View < 3%) và đề xuất gói Tim/View còn thiếu.
+Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok 0–100 (Phase 17B — Track 2C, Hardened).
+- Chuẩn hóa đầu vào linh hoạt: @username, username, link kênh tiktok.com/@user,
+  hoặc link video TikTok (vt.tiktok.com/..., tiktok.com/@.../video/...).
+- RAM TTL cache 5 phút theo normalized key chống spam request lặp.
+- Chống rate-limit 1 req/sec (retry tối đa 2 lần, cách 1.25s; giãn cách gọi phụ >= 1.15s).
+- Tầng dự phòng số 2: Direct TikTok Web Hydration (<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">).
+- Chẩn đoán mượt kênh mới 0 video / kênh riêng tư (HTTP 200, 18–35đ + CTA 1.000 Follow Mở Live).
 - TUYỆT ĐỐI ẩn hoàn toàn tên đối tác / domain trung gian khỏi mọi đầu ra và lỗi.
 """
 
+import json
 import math
 import re
+import threading
+import time
 import urllib.parse
 
 import requests
@@ -18,11 +23,17 @@ from services.http_pool import pooled_get
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._]{2,32}$")
 _TIKTOK_PATH_USER_RE = re.compile(r"/@([A-Za-z0-9._]{2,32})(?:/|$|\?)")
+_TIKTOK_VIDEO_PATH_RE = re.compile(r"/(?:@[^/]+/)?(?:video|photo)/(\d{8,25})", re.IGNORECASE)
+_TIKTOK_SHORT_PATH_RE = re.compile(r"^/(?:t/)?[A-Za-z0-9_-]{5,24}/?$")
 _FORBIDDEN_INPUT_CHARS_RE = re.compile(r"[<>\"'`\r\n\x00-\x1f]")
 _FORBIDDEN_SCHEMES_RE = re.compile(r"^(?:javascript|data|vbscript|file|blob):", re.IGNORECASE)
 _INTERNAL_BRANDS_RE = re.compile(
     r"(?:https?://)?(?:www\.)?(?:tikwm(?:\.com)?|autonhanh(?:\.com)?|tangtim(?:\.vn)?|hotlike\.vn)",
     re.IGNORECASE,
+)
+_REHYDRATION_SCRIPT_RE = re.compile(
+    r'<script[^>]+id=["\']__UNIVERSAL_DATA_FOR_REHYDRATION__["\'][^>]*>(.*?)</script>',
+    re.IGNORECASE | re.DOTALL,
 )
 
 _UPSTREAM_TIMEOUT = (3, 7)  # <= 8s total per call
@@ -35,6 +46,45 @@ _UPSTREAM_BASE = "https://www.tikwm.com/api"
 TARGET_HEALTHY_LIKE_RATE_PCT = 5.0
 LOW_LIKE_RATE_THRESHOLD_PCT = 3.0
 
+_AUDIT_CACHE_TTL_SEC = 300.0  # 5 minutes
+_AUDIT_CACHE_MAX_SIZE = 256
+_AUDIT_CACHE_LOCK = threading.Lock()
+_AUDIT_CACHE: dict[str, tuple[float, dict]] = {}
+
+_RATE_LIMIT_RETRY_SLEEP_SEC = 1.25
+_INTER_CALL_SLEEP_SEC = 1.15
+_MAX_RATE_LIMIT_RETRIES = 2
+
+
+def clear_tiktok_audit_cache() -> None:
+    """Clear in-memory 5-minute TTL cache (for tests or manual refresh)."""
+    with _AUDIT_CACHE_LOCK:
+        _AUDIT_CACHE.clear()
+
+
+def _cache_get(cache_key: str) -> dict | None:
+    now_mono = time.monotonic()
+    with _AUDIT_CACHE_LOCK:
+        hit = _AUDIT_CACHE.get(cache_key)
+        if hit and (now_mono - hit[0]) < _AUDIT_CACHE_TTL_SEC:
+            return dict(hit[1])
+        if hit:
+            _AUDIT_CACHE.pop(cache_key, None)
+    return None
+
+
+def _cache_set(cache_key: str, payload: dict) -> None:
+    now_mono = time.monotonic()
+    with _AUDIT_CACHE_LOCK:
+        if len(_AUDIT_CACHE) >= _AUDIT_CACHE_MAX_SIZE:
+            expired = [k for k, (ts, _) in _AUDIT_CACHE.items() if (now_mono - ts) >= _AUDIT_CACHE_TTL_SEC]
+            for k in expired:
+                _AUDIT_CACHE.pop(k, None)
+            if len(_AUDIT_CACHE) >= _AUDIT_CACHE_MAX_SIZE:
+                oldest_key = min(_AUDIT_CACHE.items(), key=lambda kv: kv[1][0])[0]
+                _AUDIT_CACHE.pop(oldest_key, None)
+        _AUDIT_CACHE[cache_key] = (now_mono, dict(payload))
+
 
 class TikTokAuditError(Exception):
     """Base error with safe, user-facing Vietnamese message (zero internal leakage)."""
@@ -46,7 +96,7 @@ class TikTokAuditError(Exception):
 
 
 class TikTokAuditNotFoundError(TikTokAuditError):
-    def __init__(self, message: str = "Không tìm thấy kênh TikTok này hoặc kênh đang đặt chế độ riêng tư."):
+    def __init__(self, message: str = "Không tìm thấy kênh TikTok này. Hãy kiểm tra lại ID kênh hoặc dán trực tiếp 1 link video TikTok."):
         super().__init__(message, status_code=404)
 
 
@@ -57,6 +107,19 @@ class TikTokAuditUpstreamError(TikTokAuditError):
         status_code: int = 503,
     ):
         super().__init__(message, status_code=status_code)
+
+
+def _not_found_message(username: str = "") -> str:
+    clean_u = re.sub(r"[^A-Za-z0-9._]", "", str(username or "").lstrip("@"))
+    if clean_u:
+        return (
+            f"Không tìm thấy kênh TikTok @{clean_u}. "
+            "Bạn kiểm tra lại đúng ID kênh (không dấu cách) hoặc dán trực tiếp 1 link video TikTok của kênh vào ô trên nhé!"
+        )
+    return (
+        "Không tìm thấy kênh TikTok này. "
+        "Bạn kiểm tra lại đúng ID kênh (không dấu cách) hoặc dán trực tiếp 1 link video TikTok của kênh vào ô trên nhé!"
+    )
 
 
 def sanitize_public_text(raw_text: str, max_len: int = 240) -> str:
@@ -85,25 +148,27 @@ def _sanitize_media_url(raw_url: str) -> str:
     return u
 
 
-def extract_tiktok_username(raw_input: str) -> str:
+def parse_tiktok_audit_input(raw_input: str) -> dict:
     """
-    Extract and validate a TikTok @username from either:
+    Parse flexible TikTok channel or video input:
       - '@username' / 'username'
-      - 'https://www.tiktok.com/@username' or 'https://www.tiktok.com/@username/video/...'
-    Raises ValueError on invalid, empty, or malicious input.
+      - 'https://www.tiktok.com/@username'
+      - 'https://www.tiktok.com/@username/video/123456...'
+      - 'https://vt.tiktok.com/ZSY.../' or 'https://vm.tiktok.com/...' or 'https://www.tiktok.com/t/...'
+    Raises ValueError on empty, malformed, non-TikTok, or unsafe inputs.
     """
     raw = str(raw_input or "").strip()
     if not raw:
-        raise ValueError("Vui lòng nhập @username hoặc link kênh TikTok cần chấm điểm.")
+        raise ValueError("Vui lòng nhập @username, link kênh hoặc link video TikTok cần chấm điểm.")
     if len(raw) > 300:
         raise ValueError("Đường dẫn hoặc tên kênh quá dài.")
     if _FORBIDDEN_INPUT_CHARS_RE.search(raw) or _FORBIDDEN_SCHEMES_RE.match(raw):
-        raise ValueError("Dữ liệu nhập không hợp lệ. Vui lòng chỉ nhập @username hoặc link tiktok.com/@tenkenh.")
+        raise ValueError("Dữ liệu nhập không hợp lệ. Vui lòng chỉ nhập @username hoặc link tiktok.com.")
 
     lower_raw = raw.lower()
     looks_like_url = (
         "://" in raw
-        or lower_raw.startswith(("www.", "tiktok.com/", "m.tiktok.com/"))
+        or lower_raw.startswith(("www.", "tiktok.com/", "m.tiktok.com/", "vt.tiktok.com/", "vm.tiktok.com/"))
         or ("/" in raw and not raw.startswith("@"))
     )
 
@@ -117,22 +182,84 @@ def extract_tiktok_username(raw_input: str) -> str:
             raise ValueError("Chỉ chấp nhận đường dẫn http:// hoặc https:// của TikTok.")
         host = (parsed.hostname or "").strip().lower()
         if not host or not (host == "tiktok.com" or host.endswith(".tiktok.com")):
-            raise ValueError("Vui lòng dán link kênh thuộc tên miền tiktok.com (VD: https://www.tiktok.com/@tenkenh).")
-        match = _TIKTOK_PATH_USER_RE.search(parsed.path or "")
-        if not match:
-            raise ValueError(
-                "Không tìm thấy @username trong link TikTok. Hãy dán link trang cá nhân dạng https://www.tiktok.com/@tenkenh."
-            )
-        username = match.group(1)
-    else:
-        username = raw.lstrip("@").rstrip("/").strip()
+            raise ValueError("Vui lòng dán link thuộc tên miền tiktok.com (VD: @tiktok hoặc vt.tiktok.com/...).")
 
-    if ".." in username or username.strip(".") == "" or not _USERNAME_RE.fullmatch(username):
+        path = parsed.path or ""
+        user_match = _TIKTOK_PATH_USER_RE.search(path)
+        video_match = _TIKTOK_VIDEO_PATH_RE.search(path)
+
+        # Short video redirect links: vt.tiktok.com/..., vm.tiktok.com/..., tiktok.com/t/...
+        if host in ("vt.tiktok.com", "vm.tiktok.com") or path.lower().startswith("/t/"):
+            if not _TIKTOK_SHORT_PATH_RE.match(path):
+                raise ValueError("Link rút gọn TikTok không hợp lệ. Hãy sao chép lại link chia sẻ video đầy đủ.")
+            clean_url = f"https://{host}{path}"
+            return {
+                "kind": "video_url",
+                "username": "",
+                "video_url": clean_url,
+                "cache_key": f"vid:{clean_url.lower().rstrip('/')}",
+            }
+
+        if user_match:
+            username = user_match.group(1)
+            if ".." in username or username.strip(".") == "" or not _USERNAME_RE.fullmatch(username):
+                raise ValueError(
+                    "Tên kênh TikTok chỉ gồm chữ cái, số, dấu chấm hoặc gạch dưới (2–32 ký tự, VD: @tiktok)."
+                )
+            norm_u = username.lower()
+            if video_match:
+                clean_url = f"https://www.tiktok.com/@{norm_u}/video/{video_match.group(1)}"
+                return {
+                    "kind": "video_url",
+                    "username": norm_u,
+                    "video_url": clean_url,
+                    "cache_key": f"user:{norm_u}",
+                }
+            return {
+                "kind": "username",
+                "username": norm_u,
+                "video_url": "",
+                "cache_key": f"user:{norm_u}",
+            }
+
+        if video_match:
+            clean_url = f"https://www.tiktok.com{path}"
+            return {
+                "kind": "video_url",
+                "username": "",
+                "video_url": clean_url,
+                "cache_key": f"vid:{clean_url.lower().rstrip('/')}",
+            }
+
         raise ValueError(
-            "Tên kênh TikTok chỉ gồm chữ cái, số, dấu chấm hoặc gạch dưới (2–32 ký tự, VD: @tenkenh)."
+            "Không tìm thấy @username hoặc video trong link TikTok. Hãy nhập @username hoặc dán link video TikTok."
         )
 
-    return username.lower()
+    username = raw.lstrip("@").rstrip("/").strip()
+    if ".." in username or username.strip(".") == "" or not _USERNAME_RE.fullmatch(username):
+        raise ValueError(
+            "Tên kênh TikTok chỉ gồm chữ cái, số, dấu chấm hoặc gạch dưới (2–32 ký tự, VD: @tiktok)."
+        )
+    norm_u = username.lower()
+    return {
+        "kind": "username",
+        "username": norm_u,
+        "video_url": "",
+        "cache_key": f"user:{norm_u}",
+    }
+
+
+def extract_tiktok_username(raw_input: str) -> str:
+    """
+    Extract and validate a TikTok @username from '@username', 'username', or 'tiktok.com/@username'.
+    Raises ValueError on invalid, empty, or malicious input.
+    """
+    parsed = parse_tiktok_audit_input(raw_input)
+    if parsed.get("username"):
+        return parsed["username"]
+    raise ValueError(
+        "Không tìm thấy @username trong link TikTok. Hãy dán link trang cá nhân dạng https://www.tiktok.com/@tenkenh."
+    )
 
 
 def _safe_nonneg_int(value, default: int = 0) -> int:
@@ -232,14 +359,11 @@ def _round_up_pack(value: int, step: int = 50, minimum: int = 100) -> int:
 
 def score_tiktok_channel_metrics(profile: dict, videos: list[dict]) -> dict:
     """
-    Pure deterministic scoring engine (0–100) for a TikTok channel.
-    Evaluates:
-      1. Like/View ratio (35 pts) — flags critical bottleneck when < 3%
-      2. Comment/View ratio (20 pts)
-      3. Share/View ratio (15 pts)
-      4. Posting frequency (posts/week, 15 pts)
-      5. View consistency (15 pts)
-    Returns full structured report with bottlenecks and recommended_boost to reach >= 5% Tim/View.
+    Deterministic scoring engine (0–100) for a TikTok channel.
+    Handles 3 modes gracefully:
+      1. Full 5-pillar video audit (analyzed_count > 0)
+      2. Profile-overview audit (videos empty due to rate-limit/hydration fallback, but video_count > 0 & not private)
+      3. Starter / 0-video / private channel diagnosis (18–35/100 + 1-tap 1,000 Follow Live CTA)
     """
     prof = profile if isinstance(profile, dict) else {}
     raw_u = str(prof.get("unique_id") or prof.get("username") or "").strip().lstrip("@").lower()
@@ -256,12 +380,309 @@ def score_tiktok_channel_metrics(profile: dict, videos: list[dict]) -> dict:
     heart_count = _safe_nonneg_int(prof.get("heart_count") or prof.get("heartCount") or prof.get("total_likes"), 0)
     video_count = _safe_nonneg_int(prof.get("video_count") or prof.get("videoCount"), 0)
     verified = bool(prof.get("verified"))
+    private_account = bool(prof.get("private_account") or prof.get("privateAccount"))
 
     raw_list = videos if isinstance(videos, list) else []
     norm_videos = [_normalize_video_item(v, username) for v in raw_list[:15]]
     norm_videos = [v for v in norm_videos if v]
     analyzed_count = len(norm_videos)
 
+    cta_follow_url = f"/?tab=mxh&platform=tiktok&action=follow&link={urllib.parse.quote(profile_url, safe='')}"
+
+    # ------------------------------------------------------------------
+    # MODE A: Starter / 0-Video / Private channel (no public videos)
+    # ------------------------------------------------------------------
+    if analyzed_count == 0 and (video_count == 0 or private_account):
+        # Foundation score strictly between 18 and 35
+        follower_bonus = 0
+        if follower_count >= 1000:
+            follower_bonus = 14
+        elif follower_count >= 300:
+            follower_bonus = 9
+        elif follower_count >= 50:
+            follower_bonus = 5
+        elif follower_count > 0:
+            follower_bonus = 2
+        profile_bonus = (2 if avatar_url else 0) + (1 if signature else 0)
+        health_score = max(18, min(35, 18 + follower_bonus + profile_bonus))
+
+        like_score = max(4, min(12, int(round(health_score * 0.34))))
+        comment_score = max(3, min(7, int(round(health_score * 0.20))))
+        share_score = max(2, min(5, int(round(health_score * 0.14))))
+        frequency_score = max(3, min(5, int(round(health_score * 0.16))))
+        consistency_score = max(2, health_score - (like_score + comment_score + share_score + frequency_score))
+
+        missing_live_follows = max(0, 1000 - follower_count)
+        recommended_follows = _round_up_pack(missing_live_follows, step=100, minimum=1000) if missing_live_follows > 0 else 500
+
+        bottlenecks = []
+        if private_account:
+            bottlenecks.append({
+                "code": "private_channel",
+                "severity": "high",
+                "title": "Kênh đang để chế độ Riêng tư (chưa có video công khai)",
+                "detail": (
+                    "Tài khoản TikTok đang bật chế độ Riêng tư khiến thuật toán không phân phối video lên Xu Hướng. "
+                    "Hãy chuyển kênh sang Công khai trong Cài đặt quyền riêng tư để bắt đầu tăng trưởng."
+                ),
+            })
+        else:
+            bottlenecks.append({
+                "code": "no_public_videos",
+                "severity": "high",
+                "title": "Kênh mới chưa có video công khai / Chưa đủ 1.000 Follow mở Live & Giỏ hàng",
+                "detail": (
+                    f"Kênh @{username} hiện có {follower_count:,} Follow và chưa có video công khai. "
+                    "Để mở tính năng Livestream, gắn link Bio và TikTok Shop, kênh cần đạt tối thiểu 1.000 Follow "
+                    "kết hợp đăng đều 3–5 video khởi động."
+                ),
+            })
+
+        if follower_count < 1000:
+            bottlenecks.append({
+                "code": "under_1k_follow",
+                "severity": "high",
+                "title": f"Thiếu {missing_live_follows:,} Follow để đạt mốc 1.000 Follow mở Live & Giỏ hàng",
+                "detail": (
+                    "Mốc 1.000 Follow là điều kiện quan trọng để mở khóa Livestream và gắn link bán hàng trên TikTok. "
+                    "Bơm nền tảng Follow ban đầu giúp tăng độ uy tín kênh trước khi chạy chuỗi video đầu tiên."
+                ),
+            })
+
+        boost_summary = (
+            f"Kênh @{username} đang ở giai đoạn khởi tạo ({follower_count:,} Follow, {video_count} video). "
+            f"Đề xuất kích hoạt ngay gói Tăng {recommended_follows:,} Follow Mở Live & Giỏ hàng để xây uy tín nền tảng trước khi đăng chuỗi clip đầu tiên."
+        )
+        audit_note = (
+            "Kênh đang ở chế độ riêng tư — hiển thị chẩn đoán nền tảng hồ sơ."
+            if private_account
+            else "Kênh mới chưa có video công khai — chấm theo chỉ số nền tảng khởi đầu."
+        )
+
+        return {
+            "profile": {
+                "username": username,
+                "nickname": nickname,
+                "avatar_url": avatar_url,
+                "signature": signature,
+                "verified": verified,
+                "private_account": private_account,
+                "follower_count": follower_count,
+                "following_count": following_count,
+                "heart_count": heart_count,
+                "video_count": video_count,
+                "profile_url": profile_url,
+            },
+            "health_score": health_score,
+            "grade_label": "Kênh mới khởi động" if not private_account else "Kênh riêng tư",
+            "grade_code": "critical",
+            "scoring_mode": "starter_empty",
+            "audit_note": audit_note,
+            "analyzed_videos_count": 0,
+            "metrics": {
+                "total_views": 0,
+                "total_likes": heart_count,
+                "total_comments": 0,
+                "total_shares": 0,
+                "avg_views": 0,
+                "avg_likes": 0,
+                "like_rate_pct": 0.0,
+                "comment_rate_pct": 0.0,
+                "share_rate_pct": 0.0,
+                "engagement_rate_pct": 0.0,
+                "posts_per_week": 0.0,
+                "view_consistency_pct": 0.0,
+            },
+            "breakdown": {
+                "like_score": like_score,
+                "like_max": 35,
+                "comment_score": comment_score,
+                "comment_max": 20,
+                "share_score": share_score,
+                "share_max": 15,
+                "frequency_score": frequency_score,
+                "frequency_max": 15,
+                "consistency_score": consistency_score,
+                "consistency_max": 15,
+            },
+            "bottlenecks": bottlenecks,
+            "recommended_boost": {
+                "is_starter_or_empty": True,
+                "target_like_rate_pct": TARGET_HEALTHY_LIKE_RATE_PCT,
+                "missing_likes_exact": 0,
+                "missing_likes_priority_video": 0,
+                "recommended_likes": 0,
+                "recommended_video_likes": 0,
+                "recommended_views": 0,
+                "recommended_follows": recommended_follows,
+                "missing_live_follows": missing_live_follows,
+                "primary_cta_label": "Tăng 1.000 Follow Mở Live",
+                "target_link": profile_url,
+                "cta_url": cta_follow_url,
+                "cta_follow_url": cta_follow_url,
+                "cta_views_url": f"/?tab=mxh&platform=tiktok&action=view&link={urllib.parse.quote(profile_url, safe='')}",
+                "summary": boost_summary,
+            },
+            "videos": [],
+        }
+
+    # ------------------------------------------------------------------
+    # MODE B: Profile-overview scoring (Hydration fallback: stats available, 0 individual videos)
+    # ------------------------------------------------------------------
+    if analyzed_count == 0 and video_count > 0:
+        avg_likes_est = int(round(heart_count / max(video_count, 1)))
+        # Score 0-100 based on follower scale, avg likes per video, and video library volume
+        if avg_likes_est >= 5000:
+            like_score = 32
+        elif avg_likes_est >= 1000:
+            like_score = 26
+        elif avg_likes_est >= 200:
+            like_score = 20
+        elif avg_likes_est >= 50:
+            like_score = 14
+        else:
+            like_score = max(6, int(round((avg_likes_est / 50.0) * 12)))
+
+        if follower_count >= 100_000:
+            comment_score = 17
+        elif follower_count >= 10_000:
+            comment_score = 14
+        elif follower_count >= 1_000:
+            comment_score = 11
+        else:
+            comment_score = max(4, int(round((follower_count / 1000.0) * 10)))
+
+        likes_per_follower = (heart_count / max(follower_count, 1)) if follower_count > 0 else 0.0
+        share_score = min(14, max(4, int(round(min(likes_per_follower, 20.0) / 20.0 * 14))))
+
+        if video_count >= 50:
+            frequency_score = 14
+        elif video_count >= 20:
+            frequency_score = 11
+        elif video_count >= 5:
+            frequency_score = 8
+        else:
+            frequency_score = max(4, video_count + 2)
+
+        consistency_score = min(13, max(5, int(round((like_score / 35.0) * 13))))
+        health_score = max(25, min(92, like_score + comment_score + share_score + frequency_score + consistency_score))
+
+        if health_score >= 80:
+            grade_label, grade_code = "Xuất sắc", "excellent"
+        elif health_score >= 65:
+            grade_label, grade_code = "Khá tốt", "good"
+        elif health_score >= 45:
+            grade_label, grade_code = "Trung bình", "average"
+        else:
+            grade_label, grade_code = "Cần cải thiện tương tác", "critical"
+
+        bottlenecks = []
+        if follower_count < 1000:
+            bottlenecks.append({
+                "code": "under_1k_follow",
+                "severity": "high",
+                "title": f"Chưa đạt mốc 1.000 Follow mở Live (hiện {follower_count:,} Follow)",
+                "detail": "Tăng trưởng vượt mốc 1.000 Follow giúp mở Livestream và tăng tín hiệu uy tín với thuật toán TikTok.",
+            })
+        if avg_likes_est < 100:
+            bottlenecks.append({
+                "code": "low_avg_likes",
+                "severity": "medium",
+                "title": f"Trung bình Tim mỗi video còn mỏng (~{avg_likes_est:,} tim/video)",
+                "detail": "Bổ sung Tim & View mồi cho các video mới đăng trong 30 phút đầu giúp kéo kênh vượt vòng đề xuất ban đầu.",
+            })
+        if video_count < 10:
+            bottlenecks.append({
+                "code": "small_video_library",
+                "severity": "low",
+                "title": f"Kho nội dung còn ít ({video_count} video đã đăng)",
+                "detail": "Nên duy trì đăng tối thiểu 3–5 video/tuần cùng 1 chủ đề xuyên suốt để TikTok định vị đúng tệp khán giả.",
+            })
+
+        rec_likes = 500 if avg_likes_est < 200 else 200
+        rec_views = 2000 if avg_likes_est < 200 else 1000
+        cta_like_profile = f"/?tab=mxh&platform=tiktok&action=like&link={urllib.parse.quote(profile_url, safe='')}"
+        cta_views_profile = f"/?tab=mxh&platform=tiktok&action=view&link={urllib.parse.quote(profile_url, safe='')}"
+        if follower_count < 1000:
+            primary_cta = cta_follow_url
+            primary_label = "Tăng 1.000 Follow Mở Live"
+        else:
+            primary_cta = cta_like_profile
+            primary_label = "Bơm Tim Đưa Kênh Về Ngưỡng Khỏe Ngay"
+
+        return {
+            "profile": {
+                "username": username,
+                "nickname": nickname,
+                "avatar_url": avatar_url,
+                "signature": signature,
+                "verified": verified,
+                "private_account": False,
+                "follower_count": follower_count,
+                "following_count": following_count,
+                "heart_count": heart_count,
+                "video_count": video_count,
+                "profile_url": profile_url,
+            },
+            "health_score": health_score,
+            "grade_label": grade_label,
+            "grade_code": grade_code,
+            "scoring_mode": "profile_overview",
+            "audit_note": "Chấm theo chỉ số tổng quan hồ sơ kênh (tổng Follower, tổng Tim và số lượng video đã đăng).",
+            "analyzed_videos_count": 0,
+            "metrics": {
+                "total_views": 0,
+                "total_likes": heart_count,
+                "total_comments": 0,
+                "total_shares": 0,
+                "avg_views": 0,
+                "avg_likes": avg_likes_est,
+                "like_rate_pct": round(min(12.0, (like_score / 35.0) * 8.0), 2),
+                "comment_rate_pct": 0.0,
+                "share_rate_pct": 0.0,
+                "engagement_rate_pct": 0.0,
+                "posts_per_week": 0.0,
+                "view_consistency_pct": round((consistency_score / 15.0) * 100.0, 1),
+            },
+            "breakdown": {
+                "like_score": like_score,
+                "like_max": 35,
+                "comment_score": comment_score,
+                "comment_max": 20,
+                "share_score": share_score,
+                "share_max": 15,
+                "frequency_score": frequency_score,
+                "frequency_max": 15,
+                "consistency_score": consistency_score,
+                "consistency_max": 15,
+            },
+            "bottlenecks": bottlenecks,
+            "recommended_boost": {
+                "is_starter_or_empty": False,
+                "target_like_rate_pct": TARGET_HEALTHY_LIKE_RATE_PCT,
+                "missing_likes_exact": rec_likes,
+                "missing_likes_priority_video": rec_likes,
+                "recommended_likes": rec_likes,
+                "recommended_video_likes": rec_likes,
+                "recommended_views": rec_views,
+                "recommended_follows": max(0, 1000 - follower_count) if follower_count < 1000 else 0,
+                "primary_cta_label": primary_label,
+                "target_link": profile_url,
+                "cta_url": primary_cta,
+                "cta_follow_url": cta_follow_url,
+                "cta_views_url": cta_views_profile,
+                "summary": (
+                    f"Chấm theo chỉ số tổng quan hồ sơ kênh @{username}: {follower_count:,} Follow, "
+                    f"{heart_count:,} tổng Tim trên {video_count:,} video (trung bình ~{avg_likes_est:,} tim/video). "
+                    "Bạn có thể dán trực tiếp link 1 video cụ thể để bác sĩ soi chi tiết từng clip."
+                ),
+            },
+            "videos": [],
+        }
+
+    # ------------------------------------------------------------------
+    # MODE C: Full 5-Pillar Audit on Recent Videos (analyzed_count > 0)
+    # ------------------------------------------------------------------
     total_views = sum(v["play_count"] for v in norm_videos)
     total_likes = sum(v["digg_count"] for v in norm_videos)
     total_comments = sum(v["comment_count"] for v in norm_videos)
@@ -301,7 +722,6 @@ def score_tiktok_channel_metrics(profile: dict, videos: list[dict]) -> dict:
         view_consistency_pct = 0.0
 
     # --- 5 Pillar Scores (Total 100) ---
-    # 1. Like/View (max 35)
     if like_rate_pct >= 8.0:
         like_score = 35
     elif like_rate_pct >= 6.0:
@@ -313,13 +733,9 @@ def score_tiktok_channel_metrics(profile: dict, videos: list[dict]) -> dict:
     else:
         like_score = int(round(max(0.0, (like_rate_pct / 3.0) * 16.0)))
 
-    # 2. Comment/View (max 20; >= 0.5% is full marks)
     comment_score = int(round(min(20.0, (comment_rate_pct / 0.50) * 20.0))) if comment_rate_pct > 0 else 0
-
-    # 3. Share/View (max 15; >= 0.4% is full marks)
     share_score = int(round(min(15.0, (share_rate_pct / 0.40) * 15.0))) if share_rate_pct > 0 else 0
 
-    # 4. Posting frequency (max 15; >= 5 posts/week is full marks)
     if posts_per_week >= 5.0:
         frequency_score = 15
     elif posts_per_week >= 3.0:
@@ -329,7 +745,6 @@ def score_tiktok_channel_metrics(profile: dict, videos: list[dict]) -> dict:
     else:
         frequency_score = int(round(max(0.0, posts_per_week * 7.0)))
 
-    # 5. View consistency (max 15; scale down if avg_views < 200 to prevent false high score)
     raw_consistency_pts = (view_consistency_pct / 100.0) * 15.0
     if avg_views < 200 and analyzed_count > 0:
         raw_consistency_pts *= max(0.35, avg_views / 200.0)
@@ -352,74 +767,65 @@ def score_tiktok_channel_metrics(profile: dict, videos: list[dict]) -> dict:
 
     # --- Bottleneck Diagnostics ---
     bottlenecks: list[dict] = []
-    if analyzed_count == 0:
+    if like_rate_pct < LOW_LIKE_RATE_THRESHOLD_PCT:
         bottlenecks.append({
-            "code": "no_public_videos",
+            "code": "low_like_rate",
             "severity": "high",
-            "title": "Chưa có video công khai để đánh giá tương tác",
-            "detail": "Kênh chưa đăng video công khai gần đây hoặc video đang bị ẩn. Hãy đăng tối thiểu 3 video công khai để thuật toán phân phối.",
+            "title": f"Tỷ lệ Tim/View đang quá thấp ({like_rate_pct}% < 3%)",
+            "detail": (
+                f"Ngưỡng khỏe của TikTok là từ 5% trở lên. Với tỷ lệ hiện tại ({like_rate_pct}%), "
+                "video rất dễ bị thuật toán dừng phân phối ở vòng 200–500 lượt xem. "
+                "Cần bổ sung Tim đồng bộ với lượt xem để kích tín hiệu đề xuất."
+            ),
         })
-    else:
-        if like_rate_pct < LOW_LIKE_RATE_THRESHOLD_PCT:
-            bottlenecks.append({
-                "code": "low_like_rate",
-                "severity": "high",
-                "title": f"Tỷ lệ Tim/View đang quá thấp ({like_rate_pct}% < 3%)",
-                "detail": (
-                    f"Ngưỡng khỏe của TikTok là từ 5% trở lên. Với tỷ lệ hiện tại ({like_rate_pct}%), "
-                    "video rất dễ bị thuật toán dừng phân phối ở vòng 200–500 lượt xem. "
-                    "Cần bổ sung Tim đồng bộ với lượt xem để kích tín hiệu đề xuất."
-                ),
-            })
-        elif like_rate_pct < TARGET_HEALTHY_LIKE_RATE_PCT:
-            bottlenecks.append({
-                "code": "moderate_like_rate",
-                "severity": "medium",
-                "title": f"Tỷ lệ Tim/View chưa chạm ngưỡng khỏe 5% (hiện đạt {like_rate_pct}%)",
-                "detail": "Kênh có lượt xem tương đối nhưng lượng thả tim còn hơi mỏng. Kéo tỷ lệ lên trên 5% sẽ giúp video dễ lên Xu Hướng hơn.",
-            })
+    elif like_rate_pct < TARGET_HEALTHY_LIKE_RATE_PCT:
+        bottlenecks.append({
+            "code": "moderate_like_rate",
+            "severity": "medium",
+            "title": f"Tỷ lệ Tim/View chưa chạm ngưỡng khỏe 5% (hiện đạt {like_rate_pct}%)",
+            "detail": "Kênh có lượt xem tương đối nhưng lượng thả tim còn hơi mỏng. Kéo tỷ lệ lên trên 5% sẽ giúp video dễ lên Xu Hướng hơn.",
+        })
 
-        if comment_rate_pct < 0.2:
-            bottlenecks.append({
-                "code": "low_comment_rate",
-                "severity": "medium",
-                "title": f"Tỷ lệ Bình luận/View thấp ({comment_rate_pct}%)",
-                "detail": "Video thiếu các cuộc thảo luận giữ chân người xem. Nên thêm câu hỏi mở ở cuối clip hoặc seeding bình luận mồi tự nhiên.",
-            })
+    if comment_rate_pct < 0.2:
+        bottlenecks.append({
+            "code": "low_comment_rate",
+            "severity": "medium",
+            "title": f"Tỷ lệ Bình luận/View thấp ({comment_rate_pct}%)",
+            "detail": "Video thiếu các cuộc thảo luận giữ chân người xem. Nên thêm câu hỏi mở ở cuối clip hoặc seeding bình luận mồi tự nhiên.",
+        })
 
-        if share_rate_pct < 0.15:
-            bottlenecks.append({
-                "code": "low_share_rate",
-                "severity": "low",
-                "title": f"Tỷ lệ Chia sẻ/View còn khiêm tốn ({share_rate_pct}%)",
-                "detail": "Lượt chia sẻ là tín hiệu viral mạnh nhất. Hãy tạo nội dung hữu ích/hài hước có lý do để người xem gửi bạn bè.",
-            })
+    if share_rate_pct < 0.15:
+        bottlenecks.append({
+            "code": "low_share_rate",
+            "severity": "low",
+            "title": f"Tỷ lệ Chia sẻ/View còn khiêm tốn ({share_rate_pct}%)",
+            "detail": "Lượt chia sẻ là tín hiệu viral mạnh nhất. Hãy tạo nội dung hữu ích/hài hước có lý do để người xem gửi bạn bè.",
+        })
 
-        if posts_per_week < 2.0:
-            bottlenecks.append({
-                "code": "low_post_frequency",
-                "severity": "medium",
-                "title": f"Tần suất đăng bài thưa ({posts_per_week} video/tuần)",
-                "detail": "Đăng dưới 2 video/tuần khiến kênh dễ mất đà phân phối. Nên duy trì đều 3–5 video/tuần ở khung giờ cố định.",
-            })
+    if posts_per_week < 2.0:
+        bottlenecks.append({
+            "code": "low_post_frequency",
+            "severity": "medium",
+            "title": f"Tần suất đăng bài thưa ({posts_per_week} video/tuần)",
+            "detail": "Đăng dưới 2 video/tuần khiến kênh dễ mất đà phân phối. Nên duy trì đều 3–5 video/tuần ở khung giờ cố định.",
+        })
 
-        if analyzed_count >= 3 and view_consistency_pct < 45.0:
-            bottlenecks.append({
-                "code": "unstable_views",
-                "severity": "medium",
-                "title": f"Lượt xem dao động mạnh (độ ổn định {view_consistency_pct}%)",
-                "detail": "Chênh lệch lượt xem giữa video tốt nhất và thấp nhất quá lớn. Cần giữ 3 giây đầu (hook) nhất quán theo chủ đề thế mạnh.",
-            })
+    if analyzed_count >= 3 and view_consistency_pct < 45.0:
+        bottlenecks.append({
+            "code": "unstable_views",
+            "severity": "medium",
+            "title": f"Lượt xem dao động mạnh (độ ổn định {view_consistency_pct}%)",
+            "detail": "Chênh lệch lượt xem giữa video tốt nhất và thấp nhất quá lớn. Cần giữ 3 giây đầu (hook) nhất quán theo chủ đề thế mạnh.",
+        })
 
-        if avg_views < 500:
-            bottlenecks.append({
-                "code": "low_reach",
-                "severity": "high",
-                "title": f"Lượt xem trung bình thấp ({avg_views:,} view/video)",
-                "detail": "Kênh đang bị kẹt ở mốc view khởi điểm. Cần kéo tương tác ban đầu (View + Tim) ngay sau khi đăng để vượt vòng kiểm duyệt đầu tiên.",
-            })
+    if avg_views < 500:
+        bottlenecks.append({
+            "code": "low_reach",
+            "severity": "high",
+            "title": f"Lượt xem trung bình thấp ({avg_views:,} view/video)",
+            "detail": "Kênh đang bị kẹt ở mốc view khởi điểm. Cần kéo tương tác ban đầu (View + Tim) ngay sau khi đăng để vượt vòng kiểm duyệt đầu tiên.",
+        })
 
-    # --- Recommended Boost Calculation (target >= 5% Tim/View) ---
     target_total_likes = int(math.ceil(total_views * (TARGET_HEALTHY_LIKE_RATE_PCT / 100.0)))
     missing_likes_total = max(0, target_total_likes - total_likes)
 
@@ -476,15 +882,18 @@ def score_tiktok_channel_metrics(profile: dict, videos: list[dict]) -> dict:
             "avatar_url": avatar_url,
             "signature": signature,
             "verified": verified,
+            "private_account": private_account,
             "follower_count": follower_count,
             "following_count": following_count,
             "heart_count": heart_count,
-            "video_count": video_count,
+            "video_count": video_count or analyzed_count,
             "profile_url": profile_url,
         },
         "health_score": health_score,
         "grade_label": grade_label,
         "grade_code": grade_code,
+        "scoring_mode": "full_videos",
+        "audit_note": "",
         "analyzed_videos_count": analyzed_count,
         "metrics": {
             "total_views": total_views,
@@ -514,14 +923,18 @@ def score_tiktok_channel_metrics(profile: dict, videos: list[dict]) -> dict:
         },
         "bottlenecks": bottlenecks,
         "recommended_boost": {
+            "is_starter_or_empty": False,
             "target_like_rate_pct": TARGET_HEALTHY_LIKE_RATE_PCT,
             "missing_likes_exact": missing_likes_total,
             "missing_likes_priority_video": missing_likes_priority_video,
             "recommended_likes": recommended_likes,
             "recommended_video_likes": recommended_video_likes,
             "recommended_views": recommended_views,
+            "recommended_follows": max(0, 1000 - follower_count) if follower_count < 1000 else 0,
+            "primary_cta_label": "Bơm Tim Đưa Kênh Về Ngưỡng Khỏe Ngay",
             "target_link": target_link,
             "cta_url": cta_url,
+            "cta_follow_url": cta_follow_url,
             "cta_views_url": cta_views_url,
             "summary": boost_summary,
         },
@@ -529,10 +942,112 @@ def score_tiktok_channel_metrics(profile: dict, videos: list[dict]) -> dict:
     }
 
 
+def _is_rate_limit_payload(payload: dict) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    if payload.get("code") == 0:
+        return False
+    msg = str(payload.get("msg") or payload.get("message") or "").lower()
+    return any(tok in msg for tok in ("free api limit", "1 request", "rate limit", "too fast", "too many", "frequently"))
+
+
+def _is_not_found_payload(payload: dict) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    if payload.get("code") == 0:
+        return False
+    msg = str(payload.get("msg") or payload.get("message") or "").lower()
+    return any(tok in msg for tok in ("not found", "doesn't exist", "does not exist", "user empty", "unique_id is invalid"))
+
+
 def _upstream_get_json(endpoint_path: str, params: dict) -> dict:
-    """Perform a short-timeout pooled GET to upstream TikTok metadata API with safe errors."""
+    """Perform a short-timeout pooled GET to Tier-1 metadata API with 1 req/s rate-limit retry."""
     query = urllib.parse.urlencode(params)
-    url = f"{_UPSTREAM_BASE}/{endpoint_path.lstrip('/')}?{query}"
+    ep = endpoint_path.lstrip("/")
+    url = f"{_UPSTREAM_BASE}/{ep}?{query}" if ep else f"{_UPSTREAM_BASE}/?{query}"
+
+    last_err: TikTokAuditUpstreamError | None = None
+    for attempt in range(_MAX_RATE_LIMIT_RETRIES + 1):
+        try:
+            resp = pooled_get(
+                url,
+                requests_mod=requests,
+                timeout=_UPSTREAM_TIMEOUT,
+                headers={
+                    "User-Agent": _UPSTREAM_USER_AGENT,
+                    "Accept": "application/json",
+                },
+            )
+        except requests.Timeout as exc:
+            raise TikTokAuditUpstreamError(
+                "Kết nối lấy dữ liệu kênh TikTok bị quá thời gian chờ. Vui lòng thử lại sau vài giây.",
+                status_code=503,
+            ) from exc
+        except requests.RequestException as exc:
+            raise TikTokAuditUpstreamError(
+                "Không thể kết nối tới máy chủ dữ liệu TikTok lúc này. Vui lòng thử lại sau.",
+                status_code=502,
+            ) from exc
+
+        if resp.status_code == 429:
+            last_err = TikTokAuditUpstreamError(
+                "Hệ thống phân tích đang có lưu lượng cao. Vui lòng chờ vài giây rồi bấm thử lại.",
+                status_code=503,
+            )
+            if attempt < _MAX_RATE_LIMIT_RETRIES:
+                time.sleep(_RATE_LIMIT_RETRY_SLEEP_SEC)
+                continue
+            raise last_err
+
+        if resp.status_code >= 500:
+            raise TikTokAuditUpstreamError(
+                "Máy chủ dữ liệu TikTok tạm thời bảo trì. Vui lòng thử lại sau ít phút.",
+                status_code=502,
+            )
+        if resp.status_code != 200:
+            raise TikTokAuditUpstreamError(
+                "Không thể đọc dữ liệu kênh TikTok lúc này. Vui lòng thử lại sau.",
+                status_code=502,
+            )
+
+        try:
+            payload = resp.json()
+        except Exception as exc:
+            raise TikTokAuditUpstreamError(
+                "Phản hồi dữ liệu kênh TikTok không hợp lệ. Vui lòng thử lại sau.",
+                status_code=502,
+            ) from exc
+
+        if not isinstance(payload, dict):
+            raise TikTokAuditUpstreamError(
+                "Phản hồi dữ liệu kênh TikTok không hợp lệ. Vui lòng thử lại sau.",
+                status_code=502,
+            )
+
+        if _is_rate_limit_payload(payload):
+            last_err = TikTokAuditUpstreamError(
+                "Hệ thống phân tích đang có lưu lượng cao. Vui lòng chờ vài giây rồi bấm thử lại.",
+                status_code=503,
+            )
+            if attempt < _MAX_RATE_LIMIT_RETRIES:
+                time.sleep(_RATE_LIMIT_RETRY_SLEEP_SEC)
+                continue
+            raise last_err
+
+        return payload
+
+    raise last_err or TikTokAuditUpstreamError()
+
+
+def _fetch_tiktok_html_hydration(username: str) -> dict:
+    """
+    Tier-2 Fallback: Fetch https://www.tiktok.com/@<username> directly and extract
+    `__UNIVERSAL_DATA_FOR_REHYDRATION__` -> `__DEFAULT_SCOPE__["webapp.user-detail"]`.
+    Raises TikTokAuditNotFoundError on TikTok statusCode 10202/10221,
+    or TikTokAuditUpstreamError on network/parse failure.
+    """
+    clean_u = re.sub(r"[^A-Za-z0-9._]", "", str(username or "").lstrip("@")).lower()
+    url = f"https://www.tiktok.com/@{clean_u}"
     try:
         resp = pooled_get(
             url,
@@ -540,7 +1055,9 @@ def _upstream_get_json(endpoint_path: str, params: dict) -> dict:
             timeout=_UPSTREAM_TIMEOUT,
             headers={
                 "User-Agent": _UPSTREAM_USER_AGENT,
-                "Accept": "application/json",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
+                "Cache-Control": "no-cache",
             },
         )
     except requests.Timeout as exc:
@@ -554,58 +1071,72 @@ def _upstream_get_json(endpoint_path: str, params: dict) -> dict:
             status_code=502,
         ) from exc
 
-    if resp.status_code == 429:
-        raise TikTokAuditUpstreamError(
-            "Hệ thống phân tích đang có lưu lượng cao. Vui lòng chờ 10 giây rồi bấm thử lại.",
-            status_code=503,
-        )
-    if resp.status_code >= 500:
-        raise TikTokAuditUpstreamError(
-            "Máy chủ dữ liệu TikTok tạm thời bảo trì. Vui lòng thử lại sau ít phút.",
-            status_code=502,
-        )
+    if resp.status_code == 404:
+        raise TikTokAuditNotFoundError(_not_found_message(clean_u))
     if resp.status_code != 200:
         raise TikTokAuditUpstreamError(
-            "Không thể đọc dữ liệu kênh TikTok lúc này. Vui lòng thử lại sau.",
-            status_code=502,
+            "Máy chủ dữ liệu TikTok đang bận. Vui lòng thử lại sau ít phút.",
+            status_code=503,
+        )
+
+    html_text = str(getattr(resp, "text", "") or "")
+    m = _REHYDRATION_SCRIPT_RE.search(html_text)
+    if not m:
+        raise TikTokAuditUpstreamError(
+            "Chưa đọc được dữ liệu hồ sơ kênh TikTok lúc này. Bạn có thể dán trực tiếp link 1 video của kênh vào ô trên nhé!",
+            status_code=503,
         )
 
     try:
-        payload = resp.json()
+        blob = json.loads(m.group(1).strip())
     except Exception as exc:
         raise TikTokAuditUpstreamError(
-            "Phản hồi dữ liệu kênh TikTok không hợp lệ. Vui lòng thử lại sau.",
+            "Dữ liệu phản hồi từ trang kênh TikTok chưa đầy đủ. Vui lòng thử lại sau.",
             status_code=502,
         ) from exc
 
-    if not isinstance(payload, dict):
+    scope = blob.get("__DEFAULT_SCOPE__") if isinstance(blob, dict) else {}
+    detail = scope.get("webapp.user-detail") if isinstance(scope, dict) else {}
+    if not isinstance(detail, dict) or not detail:
         raise TikTokAuditUpstreamError(
-            "Phản hồi dữ liệu kênh TikTok không hợp lệ. Vui lòng thử lại sau.",
-            status_code=502,
-        )
-    return payload
-
-
-def fetch_tiktok_channel_data(username: str) -> tuple[dict, list[dict]]:
-    """Fetch public profile metadata and up to 12 recent videos for a normalized TikTok username."""
-    clean_u = extract_tiktok_username(username)
-
-    info_payload = _upstream_get_json("user/info", {"unique_id": clean_u})
-    info_code = info_payload.get("code")
-    info_data = info_payload.get("data") if isinstance(info_payload.get("data"), dict) else {}
-
-    if info_code != 0 or not info_data:
-        raw_msg = str(info_payload.get("msg") or "").lower()
-        if any(tok in raw_msg for tok in ("not found", "empty", "doesn't exist", "private", "unique_id", "invalid")):
-            raise TikTokAuditNotFoundError()
-        raise TikTokAuditNotFoundError(
-            "Không tìm thấy kênh TikTok này hoặc kênh đang để riêng tư. Hãy kiểm tra lại @username."
+            "Chưa lấy được chi tiết kênh TikTok lúc này. Vui lòng thử lại sau.",
+            status_code=503,
         )
 
+    st_code = _safe_nonneg_int(detail.get("statusCode"), 0)
+    if st_code in (10202, 10221):
+        raise TikTokAuditNotFoundError(_not_found_message(clean_u))
+
+    user_info = detail.get("userInfo") if isinstance(detail.get("userInfo"), dict) else {}
+    user_obj = user_info.get("user") if isinstance(user_info.get("user"), dict) else {}
+    stats_obj = user_info.get("stats") if isinstance(user_info.get("stats"), dict) else {}
+
+    if not user_obj and not stats_obj:
+        raise TikTokAuditNotFoundError(_not_found_message(clean_u))
+
+    return {
+        "username": str(user_obj.get("uniqueId") or clean_u).strip().lower(),
+        "nickname": str(user_obj.get("nickname") or clean_u).strip(),
+        "avatar_url": str(
+            user_obj.get("avatarLarger")
+            or user_obj.get("avatarMedium")
+            or user_obj.get("avatarThumb")
+            or ""
+        ).strip(),
+        "signature": str(user_obj.get("signature") or "").strip(),
+        "verified": bool(user_obj.get("verified")),
+        "private_account": bool(user_obj.get("privateAccount") or user_obj.get("secret")),
+        "follower_count": _safe_nonneg_int(stats_obj.get("followerCount"), 0),
+        "following_count": _safe_nonneg_int(stats_obj.get("followingCount"), 0),
+        "heart_count": _safe_nonneg_int(stats_obj.get("heartCount") or stats_obj.get("heart"), 0),
+        "video_count": _safe_nonneg_int(stats_obj.get("videoCount"), 0),
+    }
+
+
+def _extract_profile_from_info_data(info_data: dict, clean_u: str) -> dict:
     user_obj = info_data.get("user") if isinstance(info_data.get("user"), dict) else info_data
     stats_obj = info_data.get("stats") if isinstance(info_data.get("stats"), dict) else info_data
-
-    profile = {
+    return {
         "username": str(user_obj.get("uniqueId") or user_obj.get("unique_id") or clean_u).strip().lower(),
         "nickname": str(user_obj.get("nickname") or clean_u).strip(),
         "avatar_url": str(
@@ -616,6 +1147,7 @@ def fetch_tiktok_channel_data(username: str) -> tuple[dict, list[dict]]:
         ).strip(),
         "signature": str(user_obj.get("signature") or "").strip(),
         "verified": bool(user_obj.get("verified")),
+        "private_account": bool(user_obj.get("privateAccount") or user_obj.get("secret")),
         "follower_count": _safe_nonneg_int(stats_obj.get("followerCount") or stats_obj.get("follower_count"), 0),
         "following_count": _safe_nonneg_int(stats_obj.get("followingCount") or stats_obj.get("following_count"), 0),
         "heart_count": _safe_nonneg_int(
@@ -624,27 +1156,185 @@ def fetch_tiktok_channel_data(username: str) -> tuple[dict, list[dict]]:
         "video_count": _safe_nonneg_int(stats_obj.get("videoCount") or stats_obj.get("video_count"), 0),
     }
 
+
+def _resolve_video_url_seed(video_url: str, known_username: str = "") -> tuple[str, dict, list[dict]]:
+    """Decode a TikTok video link (including vt.tiktok.com) to obtain author username + seed video stats."""
+    payload = _upstream_get_json("", {"url": video_url})
+    if payload.get("code") != 0 or not isinstance(payload.get("data"), dict):
+        if known_username:
+            return known_username, {}, []
+        if _is_not_found_payload(payload):
+            raise TikTokAuditNotFoundError(_not_found_message(""))
+        raise TikTokAuditUpstreamError(
+            "Không thể giải mã link video TikTok lúc này. Hãy nhập trực tiếp @username của kênh nhé!",
+            status_code=503,
+        )
+
+    vdata = payload["data"]
+    author = vdata.get("author") if isinstance(vdata.get("author"), dict) else {}
+    resolved_u = str(author.get("unique_id") or author.get("uniqueId") or known_username or "").strip().lstrip("@").lower()
+    if not resolved_u:
+        raise TikTokAuditNotFoundError(_not_found_message(""))
+
+    seed_profile = {
+        "username": resolved_u,
+        "nickname": str(author.get("nickname") or resolved_u).strip(),
+        "avatar_url": str(author.get("avatar") or author.get("avatarLarger") or "").strip(),
+        "signature": "",
+        "verified": False,
+        "private_account": False,
+        "follower_count": 0,
+        "following_count": 0,
+        "heart_count": _safe_nonneg_int(vdata.get("digg_count"), 0),
+        "video_count": 1,
+    }
+    seed_video = {
+        "video_id": str(vdata.get("id") or vdata.get("aweme_id") or "").strip(),
+        "title": str(vdata.get("title") or "").strip(),
+        "cover": str(vdata.get("cover") or vdata.get("origin_cover") or "").strip(),
+        "create_time": _safe_nonneg_int(vdata.get("create_time"), 0),
+        "duration": _safe_nonneg_int(vdata.get("duration"), 0),
+        "play_count": _safe_nonneg_int(vdata.get("play_count"), 0),
+        "digg_count": _safe_nonneg_int(vdata.get("digg_count"), 0),
+        "comment_count": _safe_nonneg_int(vdata.get("comment_count"), 0),
+        "share_count": _safe_nonneg_int(vdata.get("share_count"), 0),
+    }
+    return resolved_u, seed_profile, [seed_video]
+
+
+def fetch_tiktok_channel_data(username: str, seed_videos: list[dict] | None = None, seed_profile: dict | None = None) -> tuple[dict, list[dict]]:
+    """
+    Fetch public profile metadata and up to 12 recent videos with 1 req/s spacing & Tier-2 HTML hydration fallback.
+    Order:
+      1) Try `user/posts` (count=12) first (with rate-limit retry).
+      2) Space >= 1.15s before calling `user/info` for full followerCount/heartCount/videoCount.
+      3) If Tier-1 fails (rate-limit / timeout / error) or misses profile stats, fall back to Direct TikTok Web Hydration.
+    """
+    clean_u = extract_tiktok_username(username)
     videos: list[dict] = []
+    profile: dict = dict(seed_profile) if isinstance(seed_profile, dict) else {}
+    tier1_not_found = False
+    tier1_upstream_err: TikTokAuditUpstreamError | None = None
+    last_tier1_call_ts = 0.0
+
+    # Step 1: Fetch recent posts first (count=12)
     try:
+        last_tier1_call_ts = time.monotonic()
         posts_payload = _upstream_get_json("user/posts", {"unique_id": clean_u, "count": 12})
         if posts_payload.get("code") == 0 and isinstance(posts_payload.get("data"), dict):
             raw_vids = posts_payload["data"].get("videos")
             if isinstance(raw_vids, list):
                 videos = [v for v in raw_vids if isinstance(v, dict)]
-    except TikTokAuditUpstreamError:
-        # If profile succeeded but recent videos timed out, return graceful empty videos rather than failing hard
-        videos = []
+            # Extract fallback author metadata from first clip if present
+            if videos and isinstance(videos[0].get("author"), dict):
+                a0 = videos[0]["author"]
+                profile.setdefault("username", str(a0.get("unique_id") or clean_u).strip().lower())
+                profile.setdefault("nickname", str(a0.get("nickname") or clean_u).strip())
+                profile.setdefault("avatar_url", str(a0.get("avatar") or "").strip())
+        elif _is_not_found_payload(posts_payload):
+            tier1_not_found = True
+    except TikTokAuditUpstreamError as exc:
+        tier1_upstream_err = exc
+
+    # Step 2: Fetch user/info (spaced >= 1.15s from posts call to avoid 1 req/sec clash)
+    need_info = not profile.get("follower_count") and not profile.get("video_count")
+    if need_info and tier1_upstream_err is None:
+        elapsed = time.monotonic() - last_tier1_call_ts
+        if last_tier1_call_ts > 0 and elapsed < _INTER_CALL_SLEEP_SEC:
+            time.sleep(_INTER_CALL_SLEEP_SEC - elapsed)
+        try:
+            info_payload = _upstream_get_json("user/info", {"unique_id": clean_u})
+            info_code = info_payload.get("code")
+            info_data = info_payload.get("data") if isinstance(info_payload.get("data"), dict) else {}
+            if info_code == 0 and info_data:
+                profile = _extract_profile_from_info_data(info_data, clean_u)
+                tier1_not_found = False
+            elif _is_not_found_payload(info_payload) or info_code != 0:
+                tier1_not_found = True
+        except TikTokAuditUpstreamError as exc:
+            tier1_upstream_err = exc
+
+    # Merge any seed videos from resolved video_url (deduplicated by video_id)
+    if seed_videos:
+        existing_ids = {str(v.get("video_id") or v.get("aweme_id") or v.get("id") or "") for v in videos}
+        for sv in seed_videos:
+            sv_id = str(sv.get("video_id") or sv.get("id") or "")
+            if not sv_id or sv_id not in existing_ids:
+                videos.insert(0, sv)
+                if sv_id:
+                    existing_ids.add(sv_id)
+
+    # Step 3: Tier-2 Direct TikTok Web Hydration fallback when Tier-1 failed or returned incomplete/not-found
+    has_real_profile = bool(
+        profile
+        and (
+            profile.get("nickname")
+            or profile.get("follower_count")
+            or profile.get("video_count") is not None and "follower_count" in profile
+        )
+    )
+    if not has_real_profile or (tier1_upstream_err is not None and not videos):
+        try:
+            hydrated = _fetch_tiktok_html_hydration(clean_u)
+            if hydrated:
+                profile = hydrated
+                tier1_not_found = False
+                tier1_upstream_err = None
+        except TikTokAuditNotFoundError:
+            raise
+        except TikTokAuditUpstreamError as hyd_err:
+            if tier1_not_found and not videos:
+                raise TikTokAuditNotFoundError(_not_found_message(clean_u)) from hyd_err
+            if not has_real_profile and not videos:
+                raise (tier1_upstream_err or hyd_err)
+
+    if tier1_not_found and not videos and not has_real_profile:
+        raise TikTokAuditNotFoundError(_not_found_message(clean_u))
+
+    if not profile:
+        profile = {"username": clean_u, "nickname": clean_u}
 
     return profile, videos
 
 
 def audit_tiktok_channel(raw_input: str) -> dict:
-    """Full pipeline: validate username/URL -> fetch channel & recent videos -> score 0–100."""
-    clean_username = extract_tiktok_username(raw_input)
-    profile, videos = fetch_tiktok_channel_data(clean_username)
+    """Full pipeline: parse input -> RAM 5m cache -> fetch channel & videos (with fallback) -> score 0–100."""
+    parsed = parse_tiktok_audit_input(raw_input)
+    cache_key = parsed["cache_key"]
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    seed_profile: dict | None = None
+    seed_videos: list[dict] | None = None
+    target_username = parsed.get("username") or ""
+
+    if parsed["kind"] == "video_url":
+        resolved_u, seed_profile, seed_videos = _resolve_video_url_seed(
+            parsed["video_url"],
+            known_username=target_username,
+        )
+        target_username = resolved_u
+        user_cached = _cache_get(f"user:{target_username}")
+        if user_cached is not None:
+            _cache_set(cache_key, user_cached)
+            return user_cached
+        # Respect 1 req/sec spacing before fetching channel posts/info
+        time.sleep(_INTER_CALL_SLEEP_SEC)
+
+    profile, videos = fetch_tiktok_channel_data(
+        target_username,
+        seed_videos=seed_videos,
+        seed_profile=seed_profile,
+    )
     report = score_tiktok_channel_metrics(profile, videos)
-    return {
+    result = {
         "ok": True,
         "success": True,
         **report,
     }
+    _cache_set(cache_key, result)
+    final_u = str((report.get("profile") or {}).get("username") or target_username).strip().lower()
+    if final_u:
+        _cache_set(f"user:{final_u}", result)
+    return result

@@ -1281,6 +1281,18 @@ def match_and_process_transactions(trans_list):
                         # Critical #1: Immediately break so 1 partial transfer cannot match other orders
                         break
 
+            # Group PoolPot (GOP<CODE>) automatic multi-contributor matching
+            if not matched_this_item and amount > 0 and "GOP" in str(raw_desc or "").upper():
+                try:
+                    from routes.viral_vip_tools import process_pool_pot_bank_tx
+                    pool_res = process_pool_pot_bank_tx(db, s_trans_id, amount, raw_desc)
+                    if pool_res.get("matched"):
+                        matched_this_item = True
+                        if pool_res.get("triggered_order_code"):
+                            matched_order_ids.append(pool_res["triggered_order_code"])
+                except Exception as pool_exc:
+                    logger.warning("[bank pool_pot hook warning] %s", pool_exc)
+
             if not matched_this_item and amount > 0:
                 unmatched_existing = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
                 if not unmatched_existing:

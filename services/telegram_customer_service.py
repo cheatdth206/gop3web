@@ -63,18 +63,67 @@ SETTING_KEY_WEBHOOK_INFO = "customer_telegram_webhook_info"
 STATE_IDLE = "IDLE"
 STATE_AWAITING_LQ_UID = "AWAITING_LQ_UID"
 STATE_AWAITING_TIKTOK_LINK = "AWAITING_TIKTOK_LINK"
+STATE_AWAITING_LINK = "AWAITING_LINK"
+STATE_AWAITING_LOCKET_TARGET = "AWAITING_LOCKET_TARGET"
+STATE_AWAITING_ACTION_GROUP = "AWAITING_ACTION_GROUP"
 STATE_AWAITING_PACKAGE = "AWAITING_PACKAGE"
+STATE_AWAITING_QUANTITY = "AWAITING_QUANTITY"
 STATE_AWAITING_ZALO = "AWAITING_ZALO"
+STATE_AWAITING_SUPPORT_MSG = "AWAITING_SUPPORT_MSG"
 
 _PARTNER_BRAND_RE = re.compile(
-    r"(?:autonhanh(?:\.com)?|tangtim(?:\.vn)?|tikwm(?:\.com)?)",
+    r"(?:autonhanh(?:\.com)?|tangtim(?:\.vn)?|tikwm(?:\.com)?|hotlike\.vn)",
     re.IGNORECASE,
 )
 
+_DRAFT_TEST_PKG_RE = re.compile(r"(?:\btest\b|\bdemo\b|test_|_test|nháp)", re.IGNORECASE)
+
 _TIKTOK_URL_RE = re.compile(
-    r"https?://(?:www\.|m\.|vt\.|vm\.)?tiktok\.com/[^\s<>\"']+",
+    r"https?://(?:www\.|m\.|vt\.|vm\.)?tiktok\.com(?:/[^\s<>\"']*)?",
     re.IGNORECASE,
 )
+
+_ANY_SOCIAL_URL_RE = re.compile(
+    r"https?://(?:[A-Za-z0-9-]+\.)*"
+    r"(?:tiktok\.com|tiktokv\.com|facebook\.com|fb\.watch|fb\.com|instagram\.com|instagr\.am|"
+    r"youtube\.com|youtu\.be|threads\.net|threads\.com|shopee\.vn|shp\.ee|t\.me|telegram\.me|"
+    r"locket\.cam|locket\.com|locket\.camera|x\.com|twitter\.com)(?:/[^\s<>\"']*)?",
+    re.IGNORECASE,
+)
+
+_LOCKET_URL_RE = re.compile(
+    r"https?://(?:www\.)?(?:locket\.cam|locket\.com|locket\.camera)/[^\s<>\"']+",
+    re.IGNORECASE,
+)
+
+_ACTION_GROUP_META = (
+    ("like", "❤️ Tăng Tim / Like / Cảm xúc", ("like", "tim", "cảm xúc", "cam xuc", "reaction", "tym", "heart", "love")),
+    ("view", "👁️ Tăng View / Lượt Xem", ("view", "lượt xem", "luot xem", "mắt xem", "mat xem", "watch")),
+    ("follow", "➕ Tăng Follow / Sub", ("follow", "sub", "người theo dõi", "nguoi theo doi", "theo dõi", "member", "thành viên", "thanh vien")),
+    ("comment", "💬 Tăng Comment / Bình Luận", ("comment", "bình luận", "binh luan", "cmt")),
+    ("share", "🔁 Share / Lưu / Yêu Thích", ("share", "chia sẻ", "chia se", "save", "lưu", "luu", "favorite", "repost")),
+)
+_ACTION_GROUP_LABELS = {k: lbl for k, lbl, _ in _ACTION_GROUP_META}
+_PLATFORM_LABELS_VI = {
+    "tiktok": "TikTok",
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "youtube": "YouTube",
+    "threads": "Threads",
+    "shopee": "Shopee",
+    "telegram": "Telegram",
+    "twitter": "X (Twitter)",
+    "locket": "Locket",
+}
+_TARGET_KIND_LABELS_VI = {
+    "video": "Video",
+    "post": "Bài viết",
+    "profile": "Kênh / Trang cá nhân",
+    "live": "Livestream",
+    "story": "Story",
+    "unknown": "Liên kết",
+}
+_BOT_PKG_PAGE_SIZE = 7
 
 _TIKTOK_ALLOWED_HOSTS = frozenset({
     "tiktok.com",
@@ -607,16 +656,16 @@ def _new_session():
 # ==============================================================================
 
 
-def send_customer_message(
+def send_customer_message_with_id(
     chat_id: str,
     text: str,
     reply_markup: dict | None = None,
     parse_mode: str = "HTML",
     timeout: float = 8.0,
-) -> tuple[bool, str]:
+) -> tuple[bool, int | None, str]:
     token = _get_customer_bot_token()
     if not token:
-        return False, "CUSTOMER_TELEGRAM_BOT_TOKEN is not configured."
+        return False, None, "CUSTOMER_TELEGRAM_BOT_TOKEN is not configured."
 
     safe_text = _scrub_partner_brands(text)[:4096]
     payload: dict = {
@@ -634,12 +683,74 @@ def send_customer_message(
         if resp.status_code == 200:
             data = resp.json() if resp.content else {}
             if isinstance(data, dict) and data.get("ok"):
-                return True, "ok"
-            return False, str((data or {}).get("description") or "Telegram sendMessage returned not-ok")
-        return False, f"HTTP {resp.status_code}"
+                res_obj = data.get("result") if isinstance(data.get("result"), dict) else {}
+                msg_id = res_obj.get("message_id")
+                try:
+                    msg_id = int(msg_id) if msg_id is not None else None
+                except (TypeError, ValueError):
+                    msg_id = None
+                return True, msg_id, "ok"
+            return False, None, str((data or {}).get("description") or "Telegram sendMessage returned not-ok")
+        return False, None, f"HTTP {resp.status_code}"
     except Exception as exc:
         logger.warning("[customer_bot sendMessage error] chat=%s: %s", chat_id, exc)
-        return False, str(exc)
+        return False, None, str(exc)
+
+
+def send_customer_message(
+    chat_id: str,
+    text: str,
+    reply_markup: dict | None = None,
+    parse_mode: str = "HTML",
+    timeout: float = 8.0,
+) -> tuple[bool, str]:
+    ok, _msg_id, err = send_customer_message_with_id(
+        chat_id,
+        text,
+        reply_markup=reply_markup,
+        parse_mode=parse_mode,
+        timeout=timeout,
+    )
+    return ok, err
+
+
+def edit_customer_message(
+    chat_id: str,
+    message_id: int | None,
+    text: str,
+    reply_markup: dict | None = None,
+    parse_mode: str = "HTML",
+    timeout: float = 8.0,
+) -> tuple[bool, str]:
+    """Update an existing bot message in place (`editMessageText`), falling back to `sendMessage` if needed."""
+    token = _get_customer_bot_token()
+    if not token:
+        return False, "CUSTOMER_TELEGRAM_BOT_TOKEN is not configured."
+
+    if message_id is None:
+        return send_customer_message(chat_id, text, reply_markup=reply_markup, parse_mode=parse_mode, timeout=timeout)
+
+    safe_text = _scrub_partner_brands(text)[:4096]
+    payload: dict = {
+        "chat_id": str(chat_id),
+        "message_id": int(message_id),
+        "text": safe_text,
+        "parse_mode": parse_mode,
+        "disable_web_page_preview": True,
+    }
+    if isinstance(reply_markup, dict) and reply_markup:
+        payload["reply_markup"] = reply_markup
+
+    url = f"https://api.telegram.org/bot{token}/editMessageText"
+    try:
+        resp = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
+        if resp.status_code == 200:
+            data = resp.json() if resp.content else {}
+            if isinstance(data, dict) and data.get("ok"):
+                return True, "ok"
+    except Exception as exc:
+        logger.warning("[customer_bot editMessageText fallback] chat=%s msg=%s: %s", chat_id, message_id, exc)
+    return send_customer_message(chat_id, text, reply_markup=reply_markup, parse_mode=parse_mode, timeout=timeout)
 
 
 def send_customer_photo(
@@ -1044,11 +1155,24 @@ def _main_menu_keyboard() -> dict:
     public_base = str(os.environ.get("PUBLIC_BASE_URL") or DEFAULT_PUBLIC_BASE_URL).strip().rstrip("/")
     return {
         "inline_keyboard": [
-            [{"text": "🔥 Đặt Đơn Nhanh (TikTok)", "callback_data": "menu:tiktok"}],
+            [{"text": "🛒 Đặt Đơn Nhanh (Đủ Dịch Vụ)", "callback_data": "menu:order_hub"}],
             [{"text": "🔍 Kiểm Tra UID Liên Quân", "callback_data": "menu:lq_uid"}],
             [{"text": "🎁 Nhận GiftCode Trên Web", "url": f"{public_base}/?tab=giftcode"}],
             [{"text": "💬 Hỗ trợ & Tra cứu đơn", "callback_data": "menu:support"}],
             [{"text": "🔕 Tắt Thông Báo KM", "callback_data": "sub:mute"}],
+        ]
+    }
+
+
+def _service_hub_keyboard() -> dict:
+    return {
+        "inline_keyboard": [
+            [{"text": "🔥 Tăng Hot Liên Quân (Full Gói)", "callback_data": "menu:lq_uid"}],
+            [{"text": "👑 Nâng Cấp Locket Gold", "callback_data": "menu:locket"}],
+            [{"text": "🚀 Tăng Tương Tác MXH (TikTok/FB/IG/YT/Threads/Shopee)", "callback_data": "menu:mxh"}],
+            [{"text": "🎁 Gói Combo Ưu Đãi", "callback_data": "menu:bundles"}],
+            [{"text": "💎 Tài Khoản Premium", "callback_data": "menu:premium"}],
+            [{"text": "⬅️ Quay lại Menu chính", "callback_data": "menu:cancel"}],
         ]
     }
 
@@ -1083,6 +1207,11 @@ def _check_firewall_safe(phone: str = "", target: str = "", db=None) -> tuple[bo
     return False, ""
 
 
+def _is_draft_test_package(name: str, pkg_id: str = "") -> bool:
+    hay = f"{name or ''} {pkg_id or ''}"
+    return bool(_DRAFT_TEST_PKG_RE.search(hay))
+
+
 def _extract_tiktok_url(text: str) -> str:
     raw = str(text or "").strip()
     if not raw:
@@ -1102,8 +1231,47 @@ def _extract_tiktok_url(text: str) -> str:
     return cleaned or candidate
 
 
-def _load_tiktok_packages_for_bot(limit: int = 6) -> list[dict]:
-    """Load active TikTok MXH packages from live config (with clean fallback catalog, 0 partner brand)."""
+def _extract_any_social_url(text: str) -> str:
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    m = _ANY_SOCIAL_URL_RE.search(raw)
+    if not m:
+        return ""
+    candidate = m.group(0).rstrip(".,);!?'\"")
+    return candidate
+
+
+def _classify_mxh_action_group(name: str, category: str = "") -> str:
+    hay = f"{category or ''} {name or ''}".lower()
+    for key, _lbl, keywords in _ACTION_GROUP_META:
+        if any(kw in hay for kw in keywords):
+            return key
+    return "like"
+
+
+def _load_mxh_packages_for_bot(
+    platform: str = "tiktok",
+    action_group: str | None = None,
+    limit: int = 200,
+) -> list[dict]:
+    """
+    Load ALL active MXH packages for a given platform (and optional action group) from live config/DB.
+    Filters out inactive/maintenance items and any draft packages containing `test`/`demo`.
+    Scrubs 100% of internal partner names.
+    """
+    plat = str(platform or "tiktok").strip().lower()
+    plat_aliases = {
+        "tiktok": ("tiktok", "tik tok"),
+        "facebook": ("facebook", "fb"),
+        "instagram": ("instagram", "insta", " ig "),
+        "youtube": ("youtube", "ytb"),
+        "threads": ("threads",),
+        "shopee": ("shopee",),
+        "telegram": ("telegram", "tele"),
+        "twitter": ("twitter", "x.com", "tweet"),
+    }.get(plat, (plat,))
+
     cfg = config_manager.load_config() or {}
     raw_sources = []
     if isinstance(cfg.get("featured_packages"), list):
@@ -1119,21 +1287,32 @@ def _load_tiktok_packages_for_bot(limit: int = 6) -> list[dict]:
     for svc in raw_sources:
         if not isinstance(svc, dict):
             continue
-        if svc.get("active", True) is False or svc.get("is_maintenance") is True:
+        if svc.get("active", True) is False or svc.get("is_active", True) is False or svc.get("is_maintenance") is True:
             continue
-        sid = safe_str(svc.get("service_id") or svc.get("service"), max_len=64)
+        sid = safe_str(svc.get("service_id") or svc.get("service") or svc.get("id"), max_len=64)
         if not sid or sid in seen_ids:
             continue
 
-        haystack = " ".join([
-            str(svc.get("platform") or ""),
-            str(svc.get("category") or ""),
-            str(svc.get("name") or ""),
-        ]).lower()
-        if "tiktok" not in haystack:
+        raw_name_orig = safe_str(svc.get("name") or f"Gói {plat.title()} #{sid}", max_len=140)
+        if _is_draft_test_package(raw_name_orig, sid):
             continue
 
-        qty = safe_int(svc.get("default_qty") or svc.get("min") or 1000, default=1000, min_v=10, max_v=1_000_000)
+        haystack = " " + " ".join([
+            str(svc.get("platform") or ""),
+            str(svc.get("category") or ""),
+            raw_name_orig,
+        ]).lower() + " "
+        if not any(alias in haystack for alias in plat_aliases):
+            continue
+
+        grp = _classify_mxh_action_group(raw_name_orig, str(svc.get("category") or ""))
+        if action_group and grp != action_group:
+            continue
+
+        min_qty = safe_int(svc.get("min") or svc.get("min_qty") or 100, default=100, min_v=10, max_v=1_000_000)
+        max_qty = safe_int(svc.get("max") or svc.get("max_qty") or max(min_qty, 100000), default=max(min_qty, 100000), min_v=min_qty, max_v=50_000_000)
+        qty = safe_int(svc.get("default_qty") or min_qty or 1000, default=max(min_qty, 1000), min_v=min_qty, max_v=max_qty)
+
         unit_p = safe_float(svc.get("price_per_unit") or svc.get("unit_price"), default=0.0, min_v=0.0)
         if unit_p <= 0 and svc.get("price"):
             unit_p = safe_float(svc.get("price"), default=0.0, min_v=0.0) / max(1, qty)
@@ -1145,105 +1324,399 @@ def _load_tiktok_packages_for_bot(limit: int = 6) -> list[dict]:
             continue
 
         amount = max(2000, round_price_vnd(qty * unit_p, 1000))
+        price_per_1k = max(1000, int(round(unit_p * 1000.0)))
         base_unit_cost = safe_float(svc.get("base_price") or svc.get("cost_price"), default=0.0, min_v=0.0)
         cost_amount = int(round(qty * base_unit_cost)) if base_unit_cost > 0 else 0
 
-        raw_name = _scrub_partner_brands(safe_str(svc.get("name") or f"Gói TikTok #{sid}", max_len=120))
+        raw_name = _scrub_partner_brands(raw_name_orig)
         clean_name = re.sub(
             r"^\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)?\s*(?:/\s*(?:lượt|luot|1k|1000|unit)?)?\s*\]\s*",
             "",
             raw_name,
             flags=re.IGNORECASE,
-        ).strip() or f"Tương tác TikTok #{sid}"
+        ).strip() or f"Tương tác {plat.title()} #{sid}"
 
         seen_ids.add(sid)
         packages.append({
             "service_type": "mxh",
             "package_id": sid,
-            "package_type": "tiktok",
+            "package_type": plat,
+            "action_group": grp,
+            "base_name": clean_name,
             "package_name": f"{clean_name} ({qty:,})",
-            "short_label": f"{clean_name[:34]} ({qty:,})",
+            "short_label": clean_name[:38],
             "quantity": qty,
+            "min_qty": min_qty,
+            "max_qty": max_qty,
+            "unit_price": unit_p,
+            "base_unit_cost": base_unit_cost,
+            "price_per_1k": price_per_1k,
             "amount": int(amount),
             "cost_amount": int(cost_amount),
+            "variable_qty": True,
         })
         if len(packages) >= limit:
             break
 
     if not packages:
-        packages = [
+        plat_lbl = _PLATFORM_LABELS_VI.get(plat, plat.title())
+        fallback_all = [
             {
                 "service_type": "mxh",
-                "package_id": "tt_like_1000",
-                "package_type": "tiktok",
-                "package_name": "Tăng 1.000 Tim TikTok Nhanh",
-                "short_label": "1.000 Tim TikTok",
+                "package_id": f"{plat}_like_1000",
+                "package_type": plat,
+                "action_group": "like",
+                "base_name": f"Tăng Tim / Like {plat_lbl} Nhanh",
+                "package_name": f"Tăng 1.000 Tim / Like {plat_lbl} Nhanh",
+                "short_label": f"Tim / Like {plat_lbl} Nhanh",
                 "quantity": 1000,
+                "min_qty": 100,
+                "max_qty": 100000,
+                "unit_price": 15.0,
+                "base_unit_cost": 0.0,
+                "price_per_1k": 15000,
                 "amount": 15000,
                 "cost_amount": 0,
+                "variable_qty": True,
             },
             {
                 "service_type": "mxh",
-                "package_id": "tt_view_5000",
-                "package_type": "tiktok",
-                "package_name": "Tăng 5.000 View TikTok Siêu Tốc",
-                "short_label": "5.000 View TikTok",
+                "package_id": f"{plat}_view_5000",
+                "package_type": plat,
+                "action_group": "view",
+                "base_name": f"Tăng View {plat_lbl} Siêu Tốc",
+                "package_name": f"Tăng 5.000 View {plat_lbl} Siêu Tốc",
+                "short_label": f"View {plat_lbl} Siêu Tốc",
                 "quantity": 5000,
+                "min_qty": 500,
+                "max_qty": 500000,
+                "unit_price": 2.0,
+                "base_unit_cost": 0.0,
+                "price_per_1k": 2000,
                 "amount": 10000,
                 "cost_amount": 0,
+                "variable_qty": True,
             },
             {
                 "service_type": "mxh",
-                "package_id": "tt_follow_500",
-                "package_type": "tiktok",
-                "package_name": "Tăng 500 Follow TikTok Thật",
-                "short_label": "500 Follow TikTok",
+                "package_id": f"{plat}_follow_500",
+                "package_type": plat,
+                "action_group": "follow",
+                "base_name": f"Tăng Follow / Sub {plat_lbl} Thật",
+                "package_name": f"Tăng 500 Follow / Sub {plat_lbl} Thật",
+                "short_label": f"Follow / Sub {plat_lbl} Thật",
                 "quantity": 500,
+                "min_qty": 100,
+                "max_qty": 50000,
+                "unit_price": 50.0,
+                "base_unit_cost": 0.0,
+                "price_per_1k": 50000,
                 "amount": 25000,
                 "cost_amount": 0,
+                "variable_qty": True,
+            },
+            {
+                "service_type": "mxh",
+                "package_id": f"{plat}_comment_50",
+                "package_type": plat,
+                "action_group": "comment",
+                "base_name": f"Tăng Comment {plat_lbl} Tự Nhiên",
+                "package_name": f"Tăng 50 Comment {plat_lbl} Tự Nhiên",
+                "short_label": f"Comment {plat_lbl} Tự Nhiên",
+                "quantity": 50,
+                "min_qty": 20,
+                "max_qty": 5000,
+                "unit_price": 400.0,
+                "base_unit_cost": 0.0,
+                "price_per_1k": 400000,
+                "amount": 20000,
+                "cost_amount": 0,
+                "variable_qty": True,
+            },
+            {
+                "service_type": "mxh",
+                "package_id": f"{plat}_share_500",
+                "package_type": plat,
+                "action_group": "share",
+                "base_name": f"Tăng Share / Lưu {plat_lbl}",
+                "package_name": f"Tăng 500 Share / Lưu {plat_lbl}",
+                "short_label": f"Share / Lưu {plat_lbl}",
+                "quantity": 500,
+                "min_qty": 100,
+                "max_qty": 50000,
+                "unit_price": 20.0,
+                "base_unit_cost": 0.0,
+                "price_per_1k": 20000,
+                "amount": 10000,
+                "cost_amount": 0,
+                "variable_qty": True,
             },
         ]
+        if action_group:
+            packages = [p for p in fallback_all if p["action_group"] == action_group]
+        else:
+            packages = fallback_all
     return packages
 
 
+def _load_tiktok_packages_for_bot(limit: int = 6) -> list[dict]:
+    return _load_mxh_packages_for_bot(platform="tiktok", action_group=None, limit=limit)
+
+
 def _build_hotlike_bot_packages() -> list[dict]:
+    """Load ALL active Tăng Hot Liên Quân packages & tier presets from live config (filter out test/demo)."""
     cfg = config_manager.load_config() or {}
     hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
 
-    def _calc_hl(service_key: str, qty: int) -> tuple[int, int, str]:
-        svc = hl_cfg.get(service_key) if isinstance(hl_cfg.get(service_key), dict) else {}
-        sale_per_k = safe_int(svc.get("sale_price_per_thousand"), default=0, min_v=0)
-        mother_per_k = safe_int(svc.get("mother_price_per_thousand"), default=0, min_v=0)
+    def _calc_hl(service_key: str, qty: int, svc_obj: dict) -> tuple[int, int, str]:
+        sale_per_k = safe_int(svc_obj.get("sale_price_per_thousand"), default=0, min_v=0)
+        mother_per_k = safe_int(svc_obj.get("mother_price_per_thousand"), default=0, min_v=0)
         if mother_per_k <= 0:
             mother_per_k = 1000 if service_key == "fire" else 800
         if sale_per_k <= 0:
-            markup = safe_int(svc.get("markup_percent"), default=200, min_v=100, max_v=1000)
+            markup = safe_int(svc_obj.get("markup_percent"), default=200, min_v=100, max_v=1000)
             sale_per_k = max(2000, (mother_per_k * markup + 99) // 100)
         amount = max(2000, int(math.ceil(qty * sale_per_k / 1000.0)))
         cost = max(0, int(math.ceil(qty * mother_per_k / 1000.0)))
         base_name = _scrub_partner_brands(
-            safe_str(svc.get("name"), max_len=80)
+            safe_str(svc_obj.get("name"), max_len=80)
             or ("Hot lửa Liên Quân" if service_key == "fire" else "Like khoảnh khắc Liên Quân")
         )
         return amount, cost, f"{base_name} ({qty:,})"
 
-    out = []
-    for key, qty, label in (
-        ("fire", 2000, "Tăng 2.000 Hot Lửa"),
-        ("fire", 5000, "Tăng 5.000 Hot Lửa"),
-        ("moment", 2000, "Tăng 2.000 Like Khoảnh Khắc"),
-    ):
-        amt, cost, full_name = _calc_hl(key, qty)
+    out: list[dict] = []
+    # 1. Include all active configured hotlike_services and their preset tiers
+    service_keys = [k for k in hl_cfg.keys() if isinstance(hl_cfg.get(k), dict)] or ["fire", "moment"]
+    for skey in service_keys:
+        svc = hl_cfg.get(skey) if isinstance(hl_cfg.get(skey), dict) else {}
+        if svc.get("active", True) is False or svc.get("enabled", True) is False:
+            continue
+        raw_nm = str(svc.get("name") or skey)
+        if _is_draft_test_package(raw_nm, skey):
+            continue
+        tiers = svc.get("presets") or svc.get("tiers") or svc.get("packages")
+        if isinstance(tiers, list) and tiers:
+            for t in tiers:
+                if isinstance(t, dict):
+                    qty = safe_int(t.get("qty") or t.get("quantity"), default=0, min_v=0)
+                    t_amt = safe_int(t.get("price") or t.get("amount"), default=0, min_v=0)
+                    t_label = _scrub_partner_brands(safe_str(t.get("label") or t.get("name"), max_len=50))
+                    if qty <= 0 or _is_draft_test_package(t_label, skey):
+                        continue
+                    calc_amt, calc_cost, full_name = _calc_hl(skey, qty, svc)
+                    amt = t_amt if t_amt >= 2000 else calc_amt
+                    out.append({
+                        "service_type": "hotlike",
+                        "package_id": skey,
+                        "package_type": skey,
+                        "package_name": t_label or full_name,
+                        "short_label": (t_label or f"Tăng {qty:,} {raw_nm}")[:40],
+                        "quantity": qty,
+                        "amount": amt,
+                        "cost_amount": calc_cost,
+                    })
+                elif isinstance(t, (int, float)) and int(t) >= 500:
+                    qty = int(t)
+                    amt, cost, full_name = _calc_hl(skey, qty, svc)
+                    out.append({
+                        "service_type": "hotlike",
+                        "package_id": skey,
+                        "package_type": skey,
+                        "package_name": full_name,
+                        "short_label": f"Tăng {qty:,} {raw_nm}"[:40],
+                        "quantity": qty,
+                        "amount": amt,
+                        "cost_amount": cost,
+                    })
+        else:
+            default_qtys = (2000, 5000, 10000, 20000) if skey == "fire" else (2000, 5000)
+            short_tag = "Hot Lửa" if skey == "fire" else ("Like Khoảnh Khắc" if skey == "moment" else raw_nm[:22])
+            for qty in default_qtys:
+                amt, cost, full_name = _calc_hl(skey, qty, svc)
+                out.append({
+                    "service_type": "hotlike",
+                    "package_id": skey,
+                    "package_type": skey,
+                    "package_name": full_name,
+                    "short_label": f"Tăng {qty:,} {short_tag}",
+                    "quantity": qty,
+                    "amount": amt,
+                    "cost_amount": cost,
+                })
+
+    if not out:
+        for key, qty, label in (
+            ("fire", 2000, "Tăng 2.000 Hot Lửa"),
+            ("fire", 5000, "Tăng 5.000 Hot Lửa"),
+            ("fire", 10000, "Tăng 10.000 Hot Lửa"),
+            ("moment", 2000, "Tăng 2.000 Like Khoảnh Khắc"),
+        ):
+            amt, cost, full_name = _calc_hl(key, qty, {})
+            out.append({
+                "service_type": "hotlike",
+                "package_id": key,
+                "package_type": key,
+                "package_name": full_name,
+                "short_label": label,
+                "quantity": qty,
+                "amount": amt,
+                "cost_amount": cost,
+            })
+    return out
+
+
+def _load_locket_packages_for_bot() -> list[dict]:
+    """Load ALL active Locket Gold packages from config/DB, filtering out any test/demo drafts."""
+    cfg = config_manager.load_config() or {}
+    raw_pkgs = cfg.get("locket_packages") or cfg.get("packages") or {}
+    out: list[dict] = []
+
+    items = []
+    if isinstance(raw_pkgs, dict):
+        for k, v in raw_pkgs.items():
+            if isinstance(v, dict):
+                item = dict(v)
+                item.setdefault("id", k)
+                items.append(item)
+    elif isinstance(raw_pkgs, list):
+        items = [x for x in raw_pkgs if isinstance(x, dict)]
+
+    for item in items:
+        if item.get("active", True) is False or item.get("is_active", True) is False or item.get("enabled", True) is False:
+            continue
+        pid = safe_str(item.get("id") or item.get("package_id") or item.get("type") or "", max_len=64)
+        name = _scrub_partner_brands(safe_str(item.get("name") or item.get("title") or pid, max_len=120))
+        if not name or _is_draft_test_package(name, pid):
+            continue
+        price = safe_int(item.get("price") or item.get("amount"), default=0, min_v=0)
+        if price < 2000:
+            continue
         out.append({
-            "service_type": "hotlike",
-            "package_id": key,
-            "package_type": key,
-            "package_name": full_name,
-            "short_label": label,
-            "quantity": qty,
-            "amount": amt,
-            "cost_amount": cost,
+            "service_type": "locket",
+            "package_id": pid or "locket_gold",
+            "package_type": str(item.get("package_type") or pid or "dns").strip(),
+            "package_name": name,
+            "short_label": name[:38],
+            "quantity": 1,
+            "amount": price,
+            "cost_amount": safe_int(item.get("cost_price") or item.get("cost"), default=0, min_v=0),
         })
+
+    if not out:
+        out = [
+            {
+                "service_type": "locket",
+                "package_id": "dns",
+                "package_type": "dns",
+                "package_name": "Locket Gold Vĩnh Viễn (Kèm DNS + Shadowrocket)",
+                "short_label": "Locket Gold Vĩnh Viễn (DNS)",
+                "quantity": 1,
+                "amount": 25000,
+                "cost_amount": 0,
+            },
+            {
+                "service_type": "locket",
+                "package_id": "no_dns",
+                "package_type": "no_dns",
+                "package_name": "Locket Gold Tiết Kiệm (Không Cần DNS)",
+                "short_label": "Locket Gold Tiết Kiệm",
+                "quantity": 1,
+                "amount": 15000,
+                "cost_amount": 0,
+            },
+        ]
+    return out
+
+
+def _load_bundle_packages_for_bot(db) -> list[dict]:
+    """Load ALL active ServiceBundle rows from DB (filtering out test/demo drafts)."""
+    out: list[dict] = []
+    if not hasattr(models, "ServiceBundle"):
+        return out
+    try:
+        rows = (
+            db.query(models.ServiceBundle)
+            .filter(models.ServiceBundle.is_active == True)  # noqa: E712
+            .order_by(models.ServiceBundle.sort_order.asc(), models.ServiceBundle.id.asc())
+            .all()
+        )
+        for b in rows:
+            name = _scrub_partner_brands(str(getattr(b, "title", None) or getattr(b, "name", "") or "").strip())
+            if not name or _is_draft_test_package(name, str(b.slug or b.id)):
+                continue
+            price = max(2000, int(getattr(b, "promo_price", None) or getattr(b, "bundle_price", 0) or 0))
+            out.append({
+                "service_type": "bundle",
+                "package_id": str(b.slug or b.id),
+                "package_type": "bundle",
+                "package_name": f"Combo: {name}",
+                "short_label": name[:38],
+                "quantity": 1,
+                "amount": price,
+                "cost_amount": 0,
+            })
+    except Exception as exc:
+        logger.warning("[customer_bot bundles load warning] %s", exc)
+    return out
+
+
+def _load_premium_packages_for_bot() -> list[dict]:
+    """Load ALL active Premium Account packages from DB/config (filtering out test/demo & out of stock)."""
+    cfg = config_manager.load_config() or {}
+    fallback = cfg.get("premium_services") if isinstance(cfg.get("premium_services"), dict) else {}
+    prem_map = dict(fallback)
+    try:
+        import app as app_mod
+        fn = getattr(app_mod, "_load_premium_services_from_db", None)
+        if callable(fn):
+            loaded = fn(fallback)
+            if isinstance(loaded, dict) and loaded:
+                prem_map = loaded
+    except Exception:
+        pass
+
+    out: list[dict] = []
+    for key, svc in prem_map.items():
+        if not isinstance(svc, dict):
+            continue
+        if svc.get("active", True) is False or svc.get("is_active", True) is False or svc.get("in_stock", True) is False:
+            continue
+        name = _scrub_partner_brands(safe_str(svc.get("name") or key, max_len=100))
+        if not name or _is_draft_test_package(name, str(key)):
+            continue
+        tiers = svc.get("packages") or svc.get("plans") or svc.get("tiers")
+        if isinstance(tiers, list) and tiers:
+            for t in tiers:
+                if not isinstance(t, dict) or t.get("active", True) is False:
+                    continue
+                t_name = _scrub_partner_brands(safe_str(t.get("name") or t.get("duration") or "", max_len=60))
+                t_price = safe_int(t.get("price") or t.get("amount"), default=0, min_v=0)
+                if t_price < 2000 or _is_draft_test_package(t_name, str(key)):
+                    continue
+                full = f"{name} — {t_name}" if t_name else name
+                out.append({
+                    "service_type": "premium",
+                    "package_id": f"{key}_{t.get('id') or t_name[:12]}",
+                    "package_type": str(key),
+                    "package_name": full,
+                    "short_label": full[:38],
+                    "quantity": 1,
+                    "amount": t_price,
+                    "cost_amount": safe_int(t.get("cost_price") or t.get("cost"), default=0, min_v=0),
+                })
+        else:
+            price = safe_int(svc.get("price") or svc.get("amount"), default=0, min_v=0)
+            if price >= 2000:
+                out.append({
+                    "service_type": "premium",
+                    "package_id": str(key),
+                    "package_type": str(key),
+                    "package_name": name,
+                    "short_label": name[:38],
+                    "quantity": 1,
+                    "amount": price,
+                    "cost_amount": safe_int(svc.get("cost_price") or svc.get("cost"), default=0, min_v=0),
+                })
     return out
 
 
@@ -1469,6 +1942,46 @@ def _handle_order_status_lookup(db, chat_id: str, order_code: str) -> dict:
     return {"action": "order_lookup", "found": False, "order_id": code}
 
 
+def _render_paginated_packages_keyboard(
+    packages: list[dict],
+    page: int,
+    nav_prefix: str,
+    sel_prefix: str,
+    show_per_1k: bool = False,
+    back_cb: str = "menu:cancel",
+    back_label: str = "Hủy & Quay lại Menu chính",
+) -> tuple[dict, int, int]:
+    total = len(packages)
+    total_pages = max(1, (total + _BOT_PKG_PAGE_SIZE - 1) // _BOT_PKG_PAGE_SIZE)
+    cur_page = max(1, min(int(page or 1), total_pages))
+    start = (cur_page - 1) * _BOT_PKG_PAGE_SIZE
+    end = min(total, start + _BOT_PKG_PAGE_SIZE)
+
+    kb_rows = []
+    for idx in range(start, end):
+        pkg = packages[idx]
+        if show_per_1k and pkg.get("variable_qty") and pkg.get("price_per_1k"):
+            price_str = f"{format_currency_vnd(int(pkg['price_per_1k']))}/1k"
+        else:
+            price_str = format_currency_vnd(int(pkg.get("amount") or 0))
+        kb_rows.append([{
+            "text": f"{pkg['short_label']} — {price_str}",
+            "callback_data": f"{sel_prefix}:{idx}",
+        }])
+
+    if total_pages > 1:
+        nav_row = []
+        if cur_page > 1:
+            nav_row.append({"text": "⬅️ Trước", "callback_data": f"{nav_prefix}:{cur_page - 1}"})
+        nav_row.append({"text": f"Trang {cur_page}/{total_pages}", "callback_data": "noop"})
+        if cur_page < total_pages:
+            nav_row.append({"text": "Tiếp ➡️", "callback_data": f"{nav_prefix}:{cur_page + 1}"})
+        kb_rows.append(nav_row)
+
+    kb_rows.append([{"text": back_label, "callback_data": back_cb}])
+    return {"inline_keyboard": kb_rows}, cur_page, total_pages
+
+
 def _handle_lq_uid_lookup(db, sess_row: models.TelegramCustomerSession, chat_id: str, raw_uid: str) -> dict:
     clean_uid = re.sub(r"\s+", "", str(raw_uid or ""))
     if not re.fullmatch(r"\d{9,20}", clean_uid):
@@ -1479,6 +1992,12 @@ def _handle_lq_uid_lookup(db, sess_row: models.TelegramCustomerSession, chat_id:
         )
         return {"action": "lq_uid_invalid", "state": sess_row.state}
 
+    # Nhịp 1: Tức thì gửi trạng thái đang kiểm tra UID
+    _ok_p, pending_msg_id, _err_p = send_customer_message_with_id(
+        chat_id,
+        "⏳ <b>Đang kiểm tra UID Liên Quân và thông tin nhân vật, vui lòng chờ 1–3 giây...</b>",
+    )
+
     profile = None
     try:
         from services.partners import fetch_mother_uid_profile
@@ -1488,10 +2007,11 @@ def _handle_lq_uid_lookup(db, sess_row: models.TelegramCustomerSession, chat_id:
         profile = {"ok": False}
 
     if isinstance(profile, dict) and profile.get("not_found"):
-        send_customer_message(
+        edit_customer_message(
             chat_id,
-            f"Không tìm thấy nhân vật Liên Quân với UID <code>{_esc(clean_uid)}</code>. "
-            "Vui lòng kiểm tra lại UID và gửi lại nhé!",
+            pending_msg_id,
+            f"❌ Không tìm thấy nhân vật Liên Quân với UID <code>{_esc(clean_uid)}</code>.\n"
+            "Vui lòng kiểm tra lại UID trong hồ sơ game và gửi lại nhé!",
             reply_markup=_cancel_keyboard(),
         )
         return {"action": "lq_uid_not_found", "uid": clean_uid, "state": sess_row.state}
@@ -1515,7 +2035,7 @@ def _handle_lq_uid_lookup(db, sess_row: models.TelegramCustomerSession, chat_id:
     _update_customer_session(db, sess_row, STATE_AWAITING_PACKAGE, draft=draft)
 
     lines = [
-        "<b>Thông tin tài khoản Liên Quân</b>",
+        "✅ <b>Kiểm tra hoàn tất: Liên Quân Mobile • UID Hợp lệ</b>",
         f"• UID: <code>{_esc(clean_uid)}</code>",
     ]
     if player_name:
@@ -1526,54 +2046,460 @@ def _handle_lq_uid_lookup(db, sess_row: models.TelegramCustomerSession, chat_id:
         lines.append(f"• Độ Hot hiện tại: <b>{_esc(current_hot)}</b>")
     if rank_label:
         lines.append(f"• Mức Rank: <b>{_esc(rank_label)}</b>")
-    lines.append("\nChọn nhanh gói <b>Tăng Hot / Like</b> ngay bên dưới:")
+    lines.append(f"\nChọn gói <b>Tăng Hot / Like</b> ({len(hl_packages)} gói đang mở bán):")
 
-    kb_rows = []
-    for idx, pkg in enumerate(hl_packages):
-        kb_rows.append([{
-            "text": f"{pkg['short_label']} — {format_currency_vnd(pkg['amount'])}",
-            "callback_data": f"pkg:sel:{idx}",
-        }])
-    kb_rows.append([{"text": "Hủy & Quay lại Menu chính", "callback_data": "menu:cancel"}])
-
-    send_customer_message(chat_id, "\n".join(lines), reply_markup={"inline_keyboard": kb_rows})
+    kb, _cp, _tp = _render_paginated_packages_keyboard(
+        hl_packages,
+        page=1,
+        nav_prefix="cat:lq",
+        sel_prefix="pkg:sel",
+        show_per_1k=False,
+    )
+    edit_customer_message(chat_id, pending_msg_id, "\n".join(lines), reply_markup=kb)
     return {
         "action": "lq_uid_found",
         "uid": clean_uid,
         "player_name": player_name,
+        "package_count": len(hl_packages),
         "state": STATE_AWAITING_PACKAGE,
+    }
+
+
+def _handle_locket_target_input(db, sess_row: models.TelegramCustomerSession, chat_id: str, raw_target: str) -> dict:
+    raw = str(raw_target or "").strip()
+    if not raw:
+        send_customer_message(
+            chat_id,
+            "Vui lòng gửi link Locket (<code>locket.cam/username</code>, <code>locket.com/...</code>) hoặc nhập trực tiếp username Locket:",
+            reply_markup=_cancel_keyboard(),
+        )
+        return {"action": "locket_target_invalid", "state": STATE_AWAITING_LOCKET_TARGET}
+
+    _ok_p, pending_msg_id, _err_p = send_customer_message_with_id(
+        chat_id,
+        "⏳ <b>Đang kiểm tra tài khoản Locket và trạng thái mục tiêu, vui lòng chờ 1–3 giây...</b>",
+    )
+
+    clean_username = ""
+    m_url = _LOCKET_URL_RE.search(raw)
+    if m_url:
+        try:
+            from services.link_doctor import analyze_link
+            ld = analyze_link(m_url.group(0), expected_platform="locket", check_public=False)
+            if ld.get("status") == "INVALID":
+                err_txt = _scrub_partner_brands(ld.get("message") or "Link Locket không hợp lệ.")
+                edit_customer_message(
+                    chat_id,
+                    pending_msg_id,
+                    f"❌ <b>Mục tiêu không hợp lệ:</b> {_esc(err_txt)}\n"
+                    "Vui lòng gửi link <code>https://locket.cam/ten_cua_ban</code> hoặc nhập username Locket!",
+                    reply_markup=_cancel_keyboard(),
+                )
+                return {"action": "target_invalid_blocked", "blocked": True, "state": STATE_AWAITING_LOCKET_TARGET}
+            clean_username = str(ld.get("object_id") or "").strip().lstrip("@")
+        except Exception:
+            pass
+        if not clean_username:
+            p = urllib.parse.urlparse(m_url.group(0))
+            segs = [s for s in (p.path or "").split("/") if s]
+            clean_username = segs[-1].lstrip("@") if segs else ""
+    else:
+        clean_username = re.sub(r"[^A-Za-z0-9._-]", "", raw.lstrip("@")).strip()
+
+    if not clean_username or len(clean_username) < 2:
+        edit_customer_message(
+            chat_id,
+            pending_msg_id,
+            "❌ Username / Link Locket chưa hợp lệ. Vui lòng gửi dạng <code>locket.cam/username</code> hoặc <code>username</code> (tối thiểu 2 ký tự):",
+            reply_markup=_cancel_keyboard(),
+        )
+        return {"action": "locket_target_invalid", "state": STATE_AWAITING_LOCKET_TARGET}
+
+    locket_pkgs = _load_locket_packages_for_bot()
+    draft = {
+        "flow": "locket",
+        "username": clean_username,
+        "target": clean_username,
+        "available_packages": locket_pkgs,
+    }
+    _update_customer_session(db, sess_row, STATE_AWAITING_PACKAGE, draft=draft)
+
+    kb, _cp, _tp = _render_paginated_packages_keyboard(
+        locket_pkgs,
+        page=1,
+        nav_prefix="cat:locket",
+        sel_prefix="pkg:sel",
+        show_per_1k=False,
+    )
+    msg = (
+        "✅ <b>Kiểm tra hoàn tất: Locket Gold • Tài khoản hợp lệ</b>\n"
+        f"• Username Locket: <code>{_esc(clean_username)}</code>\n\n"
+        f"Chọn gói <b>Nâng Cấp Locket Gold</b> ({len(locket_pkgs)} gói đang mở bán):"
+    )
+    edit_customer_message(chat_id, pending_msg_id, msg, reply_markup=kb)
+    return {
+        "action": "locket_packages_shown",
+        "username": clean_username,
+        "package_count": len(locket_pkgs),
+        "state": STATE_AWAITING_PACKAGE,
+    }
+
+
+def _handle_social_link_input(db, sess_row: models.TelegramCustomerSession, chat_id: str, raw_url: str) -> dict:
+    """
+    2-step verified Link Doctor pipeline for ALL social platforms:
+      Step 1: Send immediate "⏳ Đang kiểm tra mục tiêu và trạng thái công khai, vui lòng chờ 1–3 giây..."
+      Step 2: Run Link Doctor -> block junk/search/root/PRIVATE_OR_LOCKED -> edit message in-place
+              with "✅ Kiểm tra hoàn tất: [Nền tảng • Loại mục tiêu • Công khai]" and smart action groups.
+    """
+    # Nhịp 1: Tức thì gửi tin nhắn kiểm tra và giữ message_id
+    _ok_p, pending_msg_id, _err_p = send_customer_message_with_id(
+        chat_id,
+        "⏳ <b>Đang kiểm tra mục tiêu và trạng thái công khai, vui lòng chờ 1–3 giây...</b>",
+    )
+
+    from services.link_doctor import analyze_link, check_non_target_junk_url
+
+    # Deterministic pre-check (works even if offline or Link Doctor is degraded)
+    try:
+        parsed_raw = urllib.parse.urlparse(raw_url)
+        host_raw = (parsed_raw.hostname or "").lower()
+        pre_plat = ""
+        for dom, pk in (
+            ("tiktok.com", "tiktok"), ("tiktokv.com", "tiktok"),
+            ("facebook.com", "facebook"), ("fb.watch", "facebook"), ("fb.com", "facebook"),
+            ("instagram.com", "instagram"), ("instagr.am", "instagram"),
+            ("youtube.com", "youtube"), ("youtu.be", "youtube"),
+            ("threads.net", "threads"), ("threads.com", "threads"),
+            ("shopee.vn", "shopee"), ("shp.ee", "shopee"),
+            ("locket.cam", "locket"), ("locket.com", "locket"), ("locket.camera", "locket"),
+            ("t.me", "telegram"), ("telegram.me", "telegram"),
+        ):
+            if host_raw == dom or host_raw.endswith("." + dom):
+                pre_plat = pk
+                break
+        pre_junk = check_non_target_junk_url(pre_plat, parsed_raw) if pre_plat else None
+        if pre_junk:
+            _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+            edit_customer_message(
+                chat_id,
+                pending_msg_id,
+                f"❌ <b>{_esc(pre_junk)}</b>",
+                reply_markup=_main_menu_keyboard(),
+            )
+            return {"action": "target_invalid_blocked", "blocked": True, "reason": pre_junk, "state": STATE_IDLE}
+    except Exception:
+        pass
+
+    ld_res = analyze_link(raw_url, check_public=True)
+    status = str(ld_res.get("status") or "").upper()
+    pub_status = str(ld_res.get("public_status") or "").upper()
+    platform = str(ld_res.get("detected_platform") or "").strip().lower()
+    target_kind = str(ld_res.get("link_kind") or "unknown").strip().lower()
+    canonical_url = str(ld_res.get("canonical_url") or ld_res.get("clean_url") or raw_url).strip()
+
+    # 1. Block invalid / search / junk / non-existent targets
+    if status == "INVALID" or not platform:
+        err_msg = _scrub_partner_brands(
+            str(ld_res.get("message") or "Mục tiêu không hợp lệ. Vui lòng dán đúng link Video, Bài viết hoặc Trang cá nhân.")
+        )
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        edit_customer_message(
+            chat_id,
+            pending_msg_id,
+            f"❌ <b>{_esc(err_msg)}</b>",
+            reply_markup=_main_menu_keyboard(),
+        )
+        return {"action": "target_invalid_blocked", "blocked": True, "reason": err_msg, "state": STATE_IDLE}
+
+    # 2. Block private / locked targets
+    if status == "PRIVATE_OR_LOCKED" or pub_status == "PRIVATE_OR_LOCKED" or ld_res.get("is_public") is False:
+        priv_msg = _scrub_partner_brands(
+            str(
+                ld_res.get("message")
+                or "Bài viết/Video đang để Riêng tư (hoặc đã bị xóa/khóa) — vui lòng bật Công khai rồi gửi lại link nhé!"
+            )
+        )
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        edit_customer_message(
+            chat_id,
+            pending_msg_id,
+            f"🔒 <b>Không thể tạo đơn — Mục tiêu đang Riêng tư / Bị khóa:</b>\n{_esc(priv_msg)}\n\n"
+            "Hãy chuyển bài viết/tài khoản sang chế độ <b>Công khai (Public)</b> rồi gửi lại link cho Bot nhé!",
+            reply_markup=_main_menu_keyboard(),
+        )
+        return {"action": "target_private_blocked", "blocked": True, "reason": priv_msg, "state": STATE_IDLE}
+
+    # Route Locket links straight to Locket Gold packages!
+    if platform == "locket":
+        return _handle_locket_target_input(db, sess_row, chat_id, canonical_url)
+
+    # 3. Valid public (or unverified fallback) MXH target -> smart action group filtering!
+    all_platform_pkgs = _load_mxh_packages_for_bot(platform=platform, action_group=None, limit=200)
+    is_profile_target = (target_kind == "profile")
+
+    if is_profile_target:
+        allowed_groups = ["follow"]
+        filtered_quick_pkgs = [p for p in all_platform_pkgs if p.get("action_group") == "follow"] or all_platform_pkgs[:6]
+    else:
+        present_groups = []
+        for gkey, _glbl, _gkws in _ACTION_GROUP_META:
+            if any(p.get("action_group") == gkey for p in all_platform_pkgs):
+                present_groups.append(gkey)
+        allowed_groups = present_groups or ["like", "view", "comment", "share"]
+        filtered_quick_pkgs = [p for p in all_platform_pkgs if p.get("action_group") != "follow"] or all_platform_pkgs[:6]
+
+    draft = {
+        "flow": "mxh",
+        "platform": platform,
+        "target_kind": target_kind,
+        "link": canonical_url,
+        "target": canonical_url,
+        "allowed_groups": allowed_groups,
+        "available_packages": filtered_quick_pkgs[:12],
+    }
+    _update_customer_session(db, sess_row, STATE_AWAITING_ACTION_GROUP, draft=draft)
+
+    plat_lbl = _PLATFORM_LABELS_VI.get(platform, platform.title())
+    kind_lbl = _TARGET_KIND_LABELS_VI.get(target_kind, "Liên kết")
+    pub_lbl = "Công khai" if pub_status == "PUBLIC" else "Hợp lệ"
+
+    kb_rows = []
+    for gkey in allowed_groups:
+        cnt = sum(1 for p in all_platform_pkgs if p.get("action_group") == gkey)
+        glbl = _ACTION_GROUP_LABELS.get(gkey, gkey.title())
+        kb_rows.append([{
+            "text": f"{glbl} ({cnt} gói)" if cnt else glbl,
+            "callback_data": f"grp:sel:{gkey}:1",
+        }])
+    kb_rows.append([{"text": "Hủy & Quay lại Menu chính", "callback_data": "menu:cancel"}])
+
+    profile_note = (
+        "\n💡 <i>Đây là link Trang cá nhân / Kênh — hệ thống chỉ hiển thị nhóm Follow/Sub để tránh chọn nhầm. "
+        "Muốn mua Tim/Like/View bài lẻ, hãy gửi link video/bài viết cụ thể nhé!</i>\n"
+        if is_profile_target
+        else ""
+    )
+    msg = (
+        f"✅ <b>Kiểm tra hoàn tất: {_esc(plat_lbl)} • {_esc(kind_lbl)} • {_esc(pub_lbl)}</b>\n"
+        f"• Mục tiêu: <code>{_esc(canonical_url)}</code>"
+        f"{profile_note}\n"
+        "Chọn <b>Nhóm nhu cầu</b> bên dưới để xem đầy đủ toàn bộ gói đang mở bán:"
+    )
+    edit_customer_message(chat_id, pending_msg_id, msg, reply_markup={"inline_keyboard": kb_rows})
+    return {
+        "action": "tiktok_packages_shown" if platform == "tiktok" else "mxh_groups_shown",
+        "platform": platform,
+        "target_kind": target_kind,
+        "allowed_groups": allowed_groups,
+        "link": canonical_url,
+        "package_count": len(all_platform_pkgs),
+        "state": STATE_AWAITING_ACTION_GROUP,
     }
 
 
 def _handle_tiktok_link_input(db, sess_row: models.TelegramCustomerSession, chat_id: str, tiktok_url: str) -> dict:
-    packages = _load_tiktok_packages_for_bot(limit=6)
-    draft = {
-        "flow": "mxh",
-        "link": tiktok_url,
-        "target": tiktok_url,
-        "available_packages": packages,
-    }
+    return _handle_social_link_input(db, sess_row, chat_id, tiktok_url)
+
+
+def _handle_mxh_group_page(
+    db,
+    sess_row: models.TelegramCustomerSession,
+    chat_id: str,
+    group_key: str,
+    page: int = 1,
+    edit_msg_id: int | None = None,
+) -> dict:
+    draft = sess_row.get_draft()
+    platform = str(draft.get("platform") or "tiktok").strip().lower()
+    target_kind = str(draft.get("target_kind") or "video").strip().lower()
+    target_url = str(draft.get("target") or draft.get("link") or "").strip()
+    if not target_url:
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, "Phiên đã hết hạn. Vui lòng dán lại link cần chạy nhé!", reply_markup=_main_menu_keyboard())
+        return {"action": "session_expired", "state": STATE_IDLE}
+
+    if target_kind == "profile" and group_key != "follow":
+        send_customer_message(
+            chat_id,
+            "⚠️ Link trang cá nhân/kênh chỉ dùng được cho nhóm <b>Tăng Follow / Sub</b>. "
+            "Vui lòng gửi link video/bài viết cụ thể nếu bạn muốn tăng Tim/View/Comment!",
+            reply_markup=_cancel_keyboard(),
+        )
+        return {"action": "profile_group_blocked", "state": sess_row.state}
+
+    pkgs = _load_mxh_packages_for_bot(platform=platform, action_group=group_key, limit=200)
+    if not pkgs:
+        send_customer_message(
+            chat_id,
+            f"Hiện nhóm <b>{_esc(_ACTION_GROUP_LABELS.get(group_key, group_key))}</b> của {_esc(_PLATFORM_LABELS_VI.get(platform, platform))} "
+            "đang tạm bảo trì. Vui lòng chọn nhóm khác!",
+            reply_markup=_cancel_keyboard(),
+        )
+        return {"action": "group_empty", "state": sess_row.state}
+
+    draft["selected_group"] = group_key
+    draft["group_packages"] = pkgs
+    draft["available_packages"] = pkgs
     _update_customer_session(db, sess_row, STATE_AWAITING_PACKAGE, draft=draft)
 
-    kb_rows = []
-    for idx, pkg in enumerate(packages):
-        kb_rows.append([{
-            "text": f"{pkg['short_label']} — {format_currency_vnd(pkg['amount'])}",
-            "callback_data": f"pkg:sel:{idx}",
-        }])
-    kb_rows.append([{"text": "Hủy & Quay lại Menu chính", "callback_data": "menu:cancel"}])
-
+    kb, cur_p, total_p = _render_paginated_packages_keyboard(
+        pkgs,
+        page=page,
+        nav_prefix=f"grp:sel:{group_key}",
+        sel_prefix="mpkg:sel",
+        show_per_1k=True,
+        back_cb="grp:back",
+        back_label="⬅️ Chọn nhóm nhu cầu khác",
+    )
+    plat_lbl = _PLATFORM_LABELS_VI.get(platform, platform.title())
+    grp_lbl = _ACTION_GROUP_LABELS.get(group_key, group_key)
     msg = (
-        "<b>Đã nhận link TikTok!</b>\n"
-        f"• Link: <code>{_esc(tiktok_url)}</code>\n\n"
-        "Vui lòng chọn gói tăng tương tác bên dưới:"
+        f"<b>{_esc(plat_lbl)} • {_esc(grp_lbl)}</b>\n"
+        f"• Tổng số gói đang bán: <b>{len(pkgs)}</b> (Trang {cur_p}/{total_p})\n"
+        f"• Link: <code>{_esc(target_url)}</code>\n\n"
+        "Bấm chọn gói bạn muốn chạy (giá hiển thị theo 1.000 lượt):"
+    )
+    if edit_msg_id is not None:
+        edit_customer_message(chat_id, edit_msg_id, msg, reply_markup=kb)
+    else:
+        send_customer_message(chat_id, msg, reply_markup=kb)
+    return {
+        "action": "group_packages_shown",
+        "platform": platform,
+        "group": group_key,
+        "page": cur_p,
+        "total_pages": total_p,
+        "package_count": len(pkgs),
+        "state": STATE_AWAITING_PACKAGE,
+    }
+
+
+def _handle_mxh_package_pick(db, sess_row: models.TelegramCustomerSession, chat_id: str, idx_str: str) -> dict:
+    """Select an MXH package and prompt for flexible Quantity inside [min_qty, max_qty]."""
+    draft = sess_row.get_draft()
+    pkgs = draft.get("group_packages") or draft.get("available_packages") or []
+    try:
+        idx = int(idx_str)
+    except (TypeError, ValueError):
+        idx = -1
+    if idx < 0 or idx >= len(pkgs) or not isinstance(pkgs[idx], dict):
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, "Phiên chọn gói đã cũ. Vui lòng dán lại link nhé!", reply_markup=_main_menu_keyboard())
+        return {"action": "package_expired", "state": STATE_IDLE}
+
+    chosen = dict(pkgs[idx])
+    min_q = max(10, int(chosen.get("min_qty") or 100))
+    max_q = max(min_q, int(chosen.get("max_qty") or 100000))
+    draft["pending_qty_package"] = chosen
+    _update_customer_session(db, sess_row, STATE_AWAITING_QUANTITY, draft=draft)
+
+    candidates = [min_q, 500, 1000, 2000, 5000, 10000]
+    valid_presets = []
+    for c in candidates:
+        if min_q <= c <= max_q and c not in valid_presets:
+            valid_presets.append(c)
+    if not valid_presets:
+        valid_presets = [min_q]
+
+    preset_rows = []
+    row_buf = []
+    for q in valid_presets[:6]:
+        lbl = f"Min ({q:,})" if q == min_q else f"{q:,}"
+        row_buf.append({"text": lbl, "callback_data": f"qty:set:{q}"})
+        if len(row_buf) == 3:
+            preset_rows.append(row_buf)
+            row_buf = []
+    if row_buf:
+        preset_rows.append(row_buf)
+    preset_rows.append([{"text": "Hủy & Quay lại Menu chính", "callback_data": "menu:cancel"}])
+
+    unit_p = float(chosen.get("unit_price") or 0)
+    price_1k = int(chosen.get("price_per_1k") or round(unit_p * 1000))
+    msg = (
+        "<b>Chọn số lượng cần tăng</b>\n"
+        f"• Gói: <b>{_esc(chosen.get('base_name') or chosen.get('package_name'))}</b>\n"
+        f"• Đơn giá: <b>{_esc(format_currency_vnd(price_1k))} / 1.000</b>\n"
+        f"• Giới hạn cho phép: <b>{min_q:,} — {max_q:,}</b>\n\n"
+        "Bấm chọn nhanh mốc số lượng bên dưới HOẶC <b>gõ trực tiếp con số</b> bất kỳ vào khung chat:"
+    )
+    send_customer_message(chat_id, msg, reply_markup={"inline_keyboard": preset_rows})
+    return {
+        "action": "awaiting_quantity",
+        "min_qty": min_q,
+        "max_qty": max_q,
+        "presets": valid_presets,
+        "state": STATE_AWAITING_QUANTITY,
+    }
+
+
+def _handle_quantity_input(db, sess_row: models.TelegramCustomerSession, chat_id: str, raw_qty: str) -> dict:
+    draft = sess_row.get_draft()
+    pkg = draft.get("pending_qty_package") if isinstance(draft.get("pending_qty_package"), dict) else None
+    if not pkg:
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, "Phiên nhập số lượng đã hết hạn. Vui lòng dán lại link nhé!", reply_markup=_main_menu_keyboard())
+        return {"action": "qty_expired", "state": STATE_IDLE}
+
+    clean_num = re.sub(r"[.,\s]", "", str(raw_qty or ""))
+    if not clean_num.isdigit():
+        send_customer_message(
+            chat_id,
+            "⚠️ Vui lòng nhập <b>một số nguyên dương</b> hợp lệ (VD: <code>1000</code>) hoặc bấm nút chọn nhanh ở trên:",
+            reply_markup=_cancel_keyboard(),
+        )
+        return {"action": "quantity_invalid", "state": STATE_AWAITING_QUANTITY}
+
+    qty = int(clean_num)
+    min_q = max(10, int(pkg.get("min_qty") or 100))
+    max_q = max(min_q, int(pkg.get("max_qty") or 100000))
+    if qty < min_q or qty > max_q:
+        send_customer_message(
+            chat_id,
+            f"⚠️ Số lượng <b>{qty:,}</b> nằm ngoài khoảng cho phép (<b>{min_q:,} — {max_q:,}</b>). Vui lòng nhập lại!",
+            reply_markup=_cancel_keyboard(),
+        )
+        return {"action": "quantity_out_of_range", "min_qty": min_q, "max_qty": max_q, "state": STATE_AWAITING_QUANTITY}
+
+    unit_p = float(pkg.get("unit_price") or 0.0)
+    base_cost = float(pkg.get("base_unit_cost") or 0.0)
+    amount = max(2000, round_price_vnd(qty * unit_p, 1000)) if unit_p > 0 else max(2000, int(pkg.get("amount") or 2000))
+    cost_amount = int(round(qty * base_cost)) if base_cost > 0 else 0
+
+    chosen = dict(pkg)
+    chosen["quantity"] = qty
+    chosen["amount"] = int(amount)
+    chosen["cost_amount"] = int(cost_amount)
+    base_nm = str(chosen.get("base_name") or chosen.get("short_label") or "Dịch vụ MXH")
+    chosen["package_name"] = f"{base_nm} ({qty:,})"
+    draft["selected_package"] = chosen
+    _update_customer_session(db, sess_row, STATE_AWAITING_ZALO, draft=draft)
+
+    return _prompt_for_zalo(sess_row, chat_id, draft, chosen)
+
+
+def _prompt_for_zalo(sess_row: models.TelegramCustomerSession, chat_id: str, draft: dict, chosen: dict) -> dict:
+    kb_rows = []
+    saved_zalo = str(sess_row.zalo_phone or "").strip()
+    if saved_zalo and re.fullmatch(r"0[35789]\d{8}", saved_zalo):
+        kb_rows.append([{"text": f"📱 Dùng SĐT đã lưu: {saved_zalo}", "callback_data": "zalo:reuse"}])
+    kb_rows.append([{"text": "Hủy đơn này", "callback_data": "menu:cancel"}])
+
+    target_disp = str(draft.get("target") or draft.get("link") or draft.get("uid") or draft.get("username") or "Nhận qua Zalo/Email")
+    msg = (
+        "<b>Xác nhận gói đã chọn</b>\n"
+        f"• Gói: <b>{_esc(chosen.get('package_name'))}</b>\n"
+        f"• Số lượng: <b>{int(chosen.get('quantity') or 1):,}</b>\n"
+        f"• Mục tiêu: <code>{_esc(target_disp)}</code>\n"
+        f"• Tổng thanh toán: <b>{_esc(format_currency_vnd(int(chosen.get('amount') or 0)))}</b>\n\n"
+        "Bấm chọn SĐT đã lưu bên dưới hoặc nhập <b>Số điện thoại Zalo (10 chữ số, bắt đầu 03/05/07/08/09)</b> "
+        "để tạo đơn &amp; nhận mã VietQR thanh toán:"
     )
     send_customer_message(chat_id, msg, reply_markup={"inline_keyboard": kb_rows})
     return {
-        "action": "tiktok_packages_shown",
-        "link": tiktok_url,
-        "package_count": len(packages),
-        "state": STATE_AWAITING_PACKAGE,
+        "action": "awaiting_zalo",
+        "selected_package": chosen,
+        "state": STATE_AWAITING_ZALO,
     }
 
 
@@ -1589,34 +2515,74 @@ def _handle_package_selection(db, sess_row: models.TelegramCustomerSession, chat
         _update_customer_session(db, sess_row, STATE_IDLE, draft={})
         send_customer_message(
             chat_id,
-            "Phiên chọn gói đã cũ. Vui lòng dán lại link TikTok hoặc chọn dịch vụ từ Menu chính!",
+            "Phiên chọn gói đã cũ. Vui lòng dán lại link hoặc chọn dịch vụ từ Menu chính!",
             reply_markup=_main_menu_keyboard(),
         )
         return {"action": "package_expired", "state": STATE_IDLE}
 
     chosen = dict(avail[idx])
     draft["selected_package"] = chosen
+    if not draft.get("target") and chosen.get("service_type") in ("bundle", "premium"):
+        draft["target"] = f"{chosen.get('service_type')}:{chosen.get('package_id')}"
     _update_customer_session(db, sess_row, STATE_AWAITING_ZALO, draft=draft)
+    return _prompt_for_zalo(sess_row, chat_id, draft, chosen)
 
-    kb_rows = []
-    saved_zalo = str(sess_row.zalo_phone or "").strip()
-    if saved_zalo and re.fullmatch(r"0[35789]\d{8}", saved_zalo):
-        kb_rows.append([{"text": f"Dùng SĐT Zalo đã lưu: {saved_zalo}", "callback_data": "zalo:reuse"}])
-    kb_rows.append([{"text": "Hủy đơn này", "callback_data": "menu:cancel"}])
 
-    msg = (
-        "<b>Xác nhận gói đã chọn</b>\n"
-        f"• Gói: <b>{_esc(chosen.get('package_name'))}</b>\n"
-        f"• Mục tiêu: <code>{_esc(draft.get('target') or '')}</code>\n"
-        f"• Giá thanh toán: <b>{_esc(format_currency_vnd(int(chosen.get('amount') or 0)))}</b>\n\n"
-        "Vui lòng nhập <b>Số điện thoại Zalo (10 chữ số, bắt đầu 03/05/07/08/09)</b> "
-        "để tạo đơn &amp; nhận mã VietQR thanh toán:"
+def _handle_catalog_listing(
+    db,
+    sess_row: models.TelegramCustomerSession,
+    chat_id: str,
+    catalog_kind: str,
+    page: int = 1,
+    edit_msg_id: int | None = None,
+) -> dict:
+    if catalog_kind == "bundles":
+        pkgs = _load_bundle_packages_for_bot(db)
+        title = "🎁 <b>GÓI COMBO ƯU ĐÃI ĐANG MỞ BÁN</b>"
+        empty_msg = "Hiện chưa có gói Combo ưu đãi nào đang mở bán. Bạn có thể đặt lẻ từng dịch vụ nhé!"
+    elif catalog_kind == "premium":
+        pkgs = _load_premium_packages_for_bot()
+        title = "💎 <b>TÀI KHOẢN PREMIUM ĐANG MỞ BÁN</b>"
+        empty_msg = "Hiện kho Tài Khoản Premium đang cập nhật. Vui lòng thử lại sau ít phút nhé!"
+    elif catalog_kind == "locket":
+        draft = sess_row.get_draft()
+        pkgs = draft.get("available_packages") or _load_locket_packages_for_bot()
+        title = "👑 <b>GÓI NÂNG CẤP LOCKET GOLD</b>"
+        empty_msg = "Hiện chưa có gói Locket Gold nào đang mở."
+    elif catalog_kind == "lq":
+        draft = sess_row.get_draft()
+        pkgs = draft.get("available_packages") or _build_hotlike_bot_packages()
+        title = "🔥 <b>GÓI TĂNG HOT LIÊN QUÂN</b>"
+        empty_msg = "Hiện chưa có gói Tăng Hot nào đang mở."
+    else:
+        return {"action": "unknown_catalog", "state": sess_row.state}
+
+    if not pkgs:
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        send_customer_message(chat_id, empty_msg, reply_markup=_main_menu_keyboard())
+        return {"action": f"{catalog_kind}_empty", "state": STATE_IDLE}
+
+    draft = sess_row.get_draft() if catalog_kind in ("locket", "lq") else {"flow": catalog_kind}
+    draft["available_packages"] = pkgs
+    _update_customer_session(db, sess_row, STATE_AWAITING_PACKAGE, draft=draft)
+
+    kb, cur_p, total_p = _render_paginated_packages_keyboard(
+        pkgs,
+        page=page,
+        nav_prefix=f"cat:{catalog_kind}",
+        sel_prefix="pkg:sel",
+        show_per_1k=False,
     )
-    send_customer_message(chat_id, msg, reply_markup={"inline_keyboard": kb_rows})
+    msg = f"{title}\n• Tổng số gói: <b>{len(pkgs)}</b> (Trang {cur_p}/{total_p})\n\nBấm chọn gói bạn muốn đặt ngay:"
+    if edit_msg_id is not None:
+        edit_customer_message(chat_id, edit_msg_id, msg, reply_markup=kb)
+    else:
+        send_customer_message(chat_id, msg, reply_markup=kb)
     return {
-        "action": "awaiting_zalo",
-        "selected_package": chosen,
-        "state": STATE_AWAITING_ZALO,
+        "action": f"{catalog_kind}_catalog_shown",
+        "package_count": len(pkgs),
+        "page": cur_p,
+        "state": STATE_AWAITING_PACKAGE,
     }
 
 
@@ -1630,7 +2596,7 @@ def _handle_zalo_and_create_order(
 ) -> dict:
     draft = sess_row.get_draft()
     selected = draft.get("selected_package") if isinstance(draft.get("selected_package"), dict) else None
-    target_val = str(draft.get("target") or draft.get("link") or draft.get("uid") or "").strip()
+    target_val = str(draft.get("target") or draft.get("link") or draft.get("uid") or draft.get("username") or "").strip()
 
     if not selected or not target_val:
         _update_customer_session(db, sess_row, STATE_IDLE, draft={})
@@ -1671,7 +2637,14 @@ def _handle_zalo_and_create_order(
     pkg_type = str(selected.get("package_type") or "").strip() or None
     pkg_name = _scrub_partner_brands(str(selected.get("package_name") or "Dịch Vụ DTH"))
 
-    prefix = "HL" if stype == "hotlike" else "TT"
+    prefix_map = {
+        "hotlike": "HL",
+        "locket": "LK",
+        "premium": "PR",
+        "bundle": "TT",
+        "mxh": "TT",
+    }
+    prefix = prefix_map.get(stype, "TT")
     order_id = generate_order_id(prefix)
     qr_info = _create_qr_for_bot_order(amount, order_id)
     now_dt = now_gmt7()
@@ -1680,6 +2653,7 @@ def _handle_zalo_and_create_order(
     extra_obj = {
         "source": "telegram_customer_bot",
         "telegram_chat_id": str(chat_id),
+        "customer_tg_chat_id": str(chat_id),
         "pkg_type": pkg_type or pkg_id,
         "service_id": pkg_id,
         "gross_amount": amount,
@@ -1701,6 +2675,7 @@ def _handle_zalo_and_create_order(
         status="PENDING",
         partner_status="WAITING",
         zalo=zalo_norm,
+        username=target_val if stype == "locket" else None,
         uid=target_val if stype == "hotlike" else None,
         code=target_val if stype == "hotlike" else None,
         raw_code=target_val if stype == "hotlike" else None,
@@ -1712,6 +2687,7 @@ def _handle_zalo_and_create_order(
         remains=qty,
         cost_amount=cost_amount,
         discount_pct=0,
+        telegram_chat_id=str(chat_id),
         extra_data=json.dumps(extra_obj, ensure_ascii=False),
         created_at=now_dt,
         expires_at=expires_dt,
@@ -1720,7 +2696,6 @@ def _handle_zalo_and_create_order(
     db.commit()
     db.refresh(order)
 
-    # Reset conversational session to IDLE and remember verified Zalo phone
     _update_customer_session(db, sess_row, STATE_IDLE, draft={}, zalo_phone=zalo_norm)
     _sync_broadcast_subscriber_safe(
         chat_id=chat_id,
@@ -1736,11 +2711,11 @@ def _handle_zalo_and_create_order(
         f"• Mục tiêu: <code>{_esc(target_val)}</code>\n"
         f"• Số tiền: <b>{_esc(format_currency_vnd(amount))}</b>\n"
         f"• Ngân hàng: <b>{_esc(qr_info['bank_name'])}</b>\n"
-        f"• Số tài khoản: <code>{_esc(qr_info['account_number'])}</code>\n"
+        f"• Số tài khoản: <code>{_esc(qr_info['account_number'])}</b>\n"
         f"• Chủ TK: <b>{_esc(qr_info['account_name'])}</b>\n"
         f"• Nội dung CK (chính xác): <code>{_esc(order_id)}</code>\n\n"
         "Quét mã VietQR ở trên (hiệu lực 15 phút). Hệ thống tự động duyệt đơn sau 30–60 giây!"
-    )
+    ).replace("</code></b>", "</code>")
 
     photo_ok, _photo_err = send_customer_photo(
         chat_id,
@@ -1751,7 +2726,6 @@ def _handle_zalo_and_create_order(
     if not photo_ok:
         send_customer_message(chat_id, caption, reply_markup=_main_menu_keyboard())
 
-    # Optional non-blocking admin notification (never breaks customer flow)
     try:
         from services.telegram_bot import notify_new_order
         notify_new_order(order.to_dict())
@@ -1766,6 +2740,79 @@ def _handle_zalo_and_create_order(
         "photo_sent": bool(photo_ok),
         "state": STATE_IDLE,
     }
+
+
+def _handle_support_ticket_message(
+    db,
+    sess_row: models.TelegramCustomerSession,
+    chat_id: str,
+    body_text: str,
+) -> dict:
+    clean_body = safe_str(body_text, max_len=1500)
+    if len(clean_body) < 3:
+        send_customer_message(
+            chat_id,
+            "Vui lòng nhập nội dung cần hỗ trợ (tối thiểu 3 ký tự, kèm mã đơn nếu có):",
+            reply_markup=_cancel_keyboard(),
+        )
+        return {"action": "support_msg_too_short", "state": STATE_AWAITING_SUPPORT_MSG}
+
+    ticket_code = ""
+    if hasattr(models, "SupportTicket") and hasattr(models, "SupportMessage"):
+        try:
+            m_ord = _ORDER_LOOKUP_RE.search(clean_body)
+            ord_code = m_ord.group(1).upper() if m_ord else ""
+            existing = (
+                db.query(models.SupportTicket)
+                .filter(
+                    models.SupportTicket.telegram_chat_id == str(chat_id),
+                    models.SupportTicket.status.in_(["OPEN", "ANSWERED"]),
+                )
+                .order_by(models.SupportTicket.updated_at.desc())
+                .first()
+            )
+            now_dt = now_gmt7()
+            if existing is None:
+                ticket_code = f"TK{secrets.token_hex(3).upper()}"
+                existing = models.SupportTicket(
+                    ticket_code=ticket_code,
+                    source="telegram",
+                    telegram_chat_id=str(chat_id),
+                    zalo_phone=str(sess_row.zalo_phone or ""),
+                    order_code=ord_code,
+                    subject=clean_body[:120],
+                    status="OPEN",
+                    created_at=now_dt,
+                    updated_at=now_dt,
+                )
+                db.add(existing)
+                db.flush()
+            else:
+                ticket_code = existing.ticket_code
+                if ord_code and not existing.order_code:
+                    existing.order_code = ord_code
+                existing.status = "OPEN"
+                existing.updated_at = now_dt
+
+            db.add(models.SupportMessage(
+                ticket_id=existing.id,
+                sender="customer",
+                body=clean_body,
+                created_at=now_dt,
+            ))
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            logger.warning("[customer_bot support ticket warning] %s", exc)
+
+    _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+    send_customer_message(
+        chat_id,
+        f"✅ <b>Đã gửi yêu cầu hỗ trợ{f' #{_esc(ticket_code)}' if ticket_code else ''} tới Admin!</b>\n"
+        "Đội ngũ DTHub đã nhận được tin nhắn và sẽ phản hồi trực tiếp ngay tại khung chat Telegram này nhé!",
+        reply_markup=_main_menu_keyboard(),
+    )
+    return {"action": "support_ticket_created", "ticket_code": ticket_code, "state": STATE_IDLE}
 
 
 # ==============================================================================
@@ -1790,6 +2837,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             cb_id = str(cb.get("id") or "")
             cb_data = str(cb.get("data") or "").strip()
             msg_obj = cb.get("message") if isinstance(cb.get("message"), dict) else {}
+            cb_msg_id = msg_obj.get("message_id")
             chat_obj = msg_obj.get("chat") if isinstance(msg_obj.get("chat"), dict) else {}
             chat_type = str(chat_obj.get("type") or "").strip().lower()
             if chat_type and chat_type != "private":
@@ -1810,6 +2858,9 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
 
             answer_callback_query(cb_id)
 
+            if cb_data == "noop":
+                return {"handled": True, "action": "noop", "state": sess_row.state}
+
             if cb_data == "sub:mute":
                 res = _handle_subscriber_mute_toggle(sess, chat_id, mute=True)
                 return {"handled": True, **res}
@@ -1822,34 +2873,112 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 res = _handle_start_or_cancel(sess, sess_row, chat_id, cancelled=True)
                 return {"handled": True, **res}
 
+            if cb_data == "menu:order_hub":
+                _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+                send_customer_message(
+                    chat_id,
+                    "<b>🛒 ĐẶT ĐƠN NHANH — ĐỦ HỆ SINH THÁI DTHUB</b>\n"
+                    "Chọn nhóm dịch vụ bên dưới HOẶC dán trực tiếp bất kỳ Link (TikTok, Facebook, Instagram, YouTube, Threads, Shopee, Locket) / UID Liên Quân nào vào khung chat:",
+                    reply_markup=_service_hub_keyboard(),
+                )
+                return {"handled": True, "action": "order_hub_shown", "state": STATE_IDLE}
+
             if cb_data == "menu:lq_uid":
                 _update_customer_session(sess, sess_row, STATE_AWAITING_LQ_UID, draft={})
                 send_customer_message(
                     chat_id,
-                    "Vui lòng gửi <b>UID Liên Quân</b> (9–20 chữ số, VD: <code>123456789012</code>) để tra cứu:",
+                    "Vui lòng gửi <b>UID Liên Quân</b> (9–20 chữ số, VD: <code>123456789012</code>) để kiểm tra nhân vật &amp; chọn gói Tăng Hot:",
                     reply_markup=_cancel_keyboard(),
                 )
                 return {"handled": True, "action": "prompt_lq_uid", "state": STATE_AWAITING_LQ_UID}
 
-            if cb_data == "menu:tiktok":
-                _update_customer_session(sess, sess_row, STATE_AWAITING_TIKTOK_LINK, draft={})
+            if cb_data == "menu:locket":
+                _update_customer_session(sess, sess_row, STATE_AWAITING_LOCKET_TARGET, draft={})
                 send_customer_message(
                     chat_id,
-                    "Vui lòng dán <b>link video hoặc kênh TikTok</b> (<code>tiktok.com</code>, <code>vt.tiktok.com</code>, <code>vm.tiktok.com</code>):",
+                    "👑 <b>Nâng Cấp Locket Gold</b>\n"
+                    "Vui lòng dán <b>link Locket</b> (<code>locket.cam/username</code>, <code>locket.com/...</code>) hoặc nhập trực tiếp <b>username Locket</b> của bạn:",
                     reply_markup=_cancel_keyboard(),
                 )
-                return {"handled": True, "action": "prompt_tiktok_link", "state": STATE_AWAITING_TIKTOK_LINK}
+                return {"handled": True, "action": "prompt_locket_target", "state": STATE_AWAITING_LOCKET_TARGET}
+
+            if cb_data in ("menu:tiktok", "menu:mxh"):
+                _update_customer_session(sess, sess_row, STATE_AWAITING_LINK, draft={})
+                send_customer_message(
+                    chat_id,
+                    "🚀 <b>Đặt Dịch Vụ Mạng Xã Hội Đa Nền Tảng</b>\n"
+                    "Vui lòng dán <b>link Video, Bài viết hoặc Kênh công khai</b> (TikTok, Facebook, Instagram, YouTube, Threads, Shopee, Telegram).\n"
+                    "<i>(Lưu ý: Bot tự kiểm tra trạng thái công khai và chặn các link trang tìm kiếm / riêng tư.)</i>",
+                    reply_markup=_cancel_keyboard(),
+                )
+                return {"handled": True, "action": "prompt_tiktok_link", "state": STATE_AWAITING_LINK}
+
+            if cb_data == "menu:bundles":
+                res = _handle_catalog_listing(sess, sess_row, chat_id, "bundles", page=1)
+                return {"handled": True, **res}
+
+            if cb_data == "menu:premium":
+                res = _handle_catalog_listing(sess, sess_row, chat_id, "premium", page=1)
+                return {"handled": True, **res}
 
             if cb_data == "menu:support":
                 _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+                support_kb = {
+                    "inline_keyboard": [
+                        [{"text": "📩 Gửi Tin Nhắn Hỗ Trợ Cho Admin", "callback_data": "support:new_ticket"}],
+                        [{"text": "⬅️ Quay lại Menu chính", "callback_data": "menu:cancel"}],
+                    ]
+                }
                 send_customer_message(
                     chat_id,
                     "<b>Hỗ Trợ &amp; Tra Cứu Đơn Hàng DTH Services</b>\n"
                     "• Gửi trực tiếp mã đơn (VD: <code>#TT123456</code>, <code>#HL123456</code>, <code>#LK123456</code>) tại đây để xem trạng thái.\n"
-                    "• Hoặc chọn nhanh dịch vụ từ menu bên dưới:",
-                    reply_markup=_main_menu_keyboard(),
+                    "• Hoặc bấm nút bên dưới để nhắn trực tiếp cho Admin DTHub:",
+                    reply_markup=support_kb,
                 )
                 return {"handled": True, "action": "support_info", "state": STATE_IDLE}
+
+            if cb_data == "support:new_ticket":
+                _update_customer_session(sess, sess_row, STATE_AWAITING_SUPPORT_MSG, draft={})
+                send_customer_message(
+                    chat_id,
+                    "📩 Hãy nhập <b>nội dung cần hỗ trợ</b> (kèm mã đơn hàng nếu có) gửi ngay tại đây — Admin sẽ phản hồi trực tiếp trong khung chat này:",
+                    reply_markup=_cancel_keyboard(),
+                )
+                return {"handled": True, "action": "prompt_support_msg", "state": STATE_AWAITING_SUPPORT_MSG}
+
+            if cb_data == "grp:back":
+                draft = sess_row.get_draft()
+                link_val = str(draft.get("link") or draft.get("target") or "").strip()
+                if link_val:
+                    res = _handle_social_link_input(sess, sess_row, chat_id, link_val)
+                    return {"handled": True, **res}
+                res = _handle_start_or_cancel(sess, sess_row, chat_id, cancelled=True)
+                return {"handled": True, **res}
+
+            if cb_data.startswith("grp:sel:"):
+                parts = cb_data.split(":")
+                gkey = parts[2].strip() if len(parts) >= 3 else "like"
+                pg = safe_int(parts[3] if len(parts) >= 4 else 1, default=1, min_v=1, max_v=99)
+                res = _handle_mxh_group_page(sess, sess_row, chat_id, gkey, page=pg, edit_msg_id=cb_msg_id)
+                return {"handled": True, **res}
+
+            if cb_data.startswith("cat:"):
+                parts = cb_data.split(":")
+                ckind = parts[1].strip() if len(parts) >= 2 else ""
+                pg = safe_int(parts[2] if len(parts) >= 3 else 1, default=1, min_v=1, max_v=99)
+                res = _handle_catalog_listing(sess, sess_row, chat_id, ckind, page=pg, edit_msg_id=cb_msg_id)
+                return {"handled": True, **res}
+
+            if cb_data.startswith("mpkg:sel:"):
+                idx_str = cb_data.split("mpkg:sel:", 1)[1].strip()
+                res = _handle_mxh_package_pick(sess, sess_row, chat_id, idx_str)
+                return {"handled": True, **res}
+
+            if cb_data.startswith("qty:set:"):
+                q_str = cb_data.split("qty:set:", 1)[1].strip()
+                res = _handle_quantity_input(sess, sess_row, chat_id, q_str)
+                return {"handled": True, **res}
 
             if cb_data.startswith("pkg:sel:"):
                 idx_str = cb_data.split("pkg:sel:", 1)[1].strip()
@@ -1935,23 +3064,37 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             )
             return {"handled": True, **res}
 
+        if cur_state == STATE_AWAITING_QUANTITY:
+            res = _handle_quantity_input(sess, sess_row, chat_id, text)
+            return {"handled": True, **res}
+
+        if cur_state == STATE_AWAITING_SUPPORT_MSG:
+            res = _handle_support_ticket_message(sess, sess_row, chat_id, text)
+            return {"handled": True, **res}
+
         if cur_state == STATE_AWAITING_LQ_UID:
             res = _handle_lq_uid_lookup(sess, sess_row, chat_id, text)
             return {"handled": True, **res}
 
-        # Auto-detect TikTok URL in IDLE or AWAITING_TIKTOK_LINK (or even while browsing)
-        detected_tiktok = _extract_tiktok_url(text)
-        if detected_tiktok:
-            res = _handle_tiktok_link_input(sess, sess_row, chat_id, detected_tiktok)
+        if cur_state == STATE_AWAITING_LOCKET_TARGET:
+            res = _handle_locket_target_input(sess, sess_row, chat_id, text)
             return {"handled": True, **res}
 
-        if cur_state == STATE_AWAITING_TIKTOK_LINK:
+        # Auto-detect ANY supported social / Locket URL (TikTok, FB, IG, YT, Threads, Shopee, Tele, Locket)
+        detected_social_url = _extract_any_social_url(text)
+        if detected_social_url:
+            res = _handle_social_link_input(sess, sess_row, chat_id, detected_social_url)
+            return {"handled": True, **res}
+
+        if cur_state in (STATE_AWAITING_TIKTOK_LINK, STATE_AWAITING_LINK):
             send_customer_message(
                 chat_id,
-                "Link chưa phải đường dẫn TikTok hợp lệ. Vui lòng dán link từ <code>tiktok.com</code>, <code>vt.tiktok.com</code> hoặc <code>vm.tiktok.com</code>:",
+                "❌ Đường dẫn chưa hợp lệ hoặc chưa thuộc nền tảng được hỗ trợ.\n"
+                "Vui lòng dán link công khai từ <code>TikTok</code>, <code>Facebook</code>, <code>Instagram</code>, "
+                "<code>YouTube</code>, <code>Threads</code>, <code>Shopee</code>, <code>Telegram</code> hoặc <code>Locket</code>:",
                 reply_markup=_cancel_keyboard(),
             )
-            return {"handled": True, "action": "tiktok_link_invalid", "state": STATE_AWAITING_TIKTOK_LINK}
+            return {"handled": True, "action": "tiktok_link_invalid", "state": cur_state}
 
         # Order status lookup shortcut (e.g. #TT123456)
         m_ord = _ORDER_LOOKUP_RE.match(text.strip())
@@ -1968,8 +3111,8 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         # Fallback help message
         send_customer_message(
             chat_id,
-            "Mình chưa hiểu yêu cầu này. Bạn có thể dán trực tiếp <b>link TikTok</b>, "
-            "gửi <b>UID Liên Quân (9–20 số)</b>, hoặc chọn menu bên dưới:",
+            "Mình chưa hiểu yêu cầu này. Bạn có thể dán trực tiếp <b>link MXH / Locket</b>, "
+            "gửi <b>UID Liên Quân (9–20 số)</b>, gửi mã đơn (VD: <code>#TT123456</code>), hoặc chọn menu bên dưới:",
             reply_markup=_main_menu_keyboard(),
         )
         return {"handled": True, "action": "fallback_help", "state": cur_state}

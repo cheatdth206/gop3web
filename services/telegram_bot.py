@@ -56,6 +56,12 @@ def _get_tg_bind_secret_bytes() -> bytes:
         if app_mod is not None:
             secret = str(getattr(getattr(app_mod, "app", None), "secret_key", "") or "").strip()
     if not secret:
+        try:
+            import models as _models
+            secret = str(_models.get_or_create_persistent_secret_key() or "").strip()
+        except Exception:
+            secret = ""
+    if not secret:
         seed = (
             os.getenv("TELEGRAM_BOT_TOKEN")
             or os.getenv("DATABASE_URL")

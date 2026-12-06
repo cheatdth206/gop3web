@@ -13,6 +13,7 @@ from datetime import datetime
 
 import requests
 from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
+from utils import format_datetime_vn
 
 logger = logging.getLogger(__name__)
 
@@ -445,6 +446,8 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
         {"command": "start", "description": "Menu chính / Tra cứu đơn"},
         {"command": "tim", "description": "Tìm đơn theo mã, Zalo, UID"},
         {"command": "stats", "description": "Tổng quan doanh thu & dòng tiền"},
+        {"command": "report", "description": "Báo cáo điều hành ngày (Executive Brief)"},
+        {"command": "kpi", "description": "Xuất thẻ ảnh KPI 1080x1350 Quiet Luxury"},
         {"command": "orders", "description": "Quản lý đơn hàng 6 mảng"},
         {"command": "services", "description": "Bật/tắt dịch vụ & bảng giá"},
         {"command": "vouchers", "description": "Quản lý & tạo mã hoàn tiền"},
@@ -2757,16 +2760,19 @@ def _action_create_voucher(amount: int, bound_target: str = "", note: str = "") 
 # ==============================================================================
 
 def _render_popup_screen() -> tuple[str, dict]:
-    from config_manager import config_manager
-    ann = config_manager.get_popup_announcement() or {}
+    import models
+    ann = models.get_popup_announcement() or {}
     enabled = bool(ann.get("enabled", True))
     title = str(ann.get("title") or "(Chưa có tiêu đề)")
     content = str(ann.get("content") or "(Chưa có nội dung)")
+    updated_raw = str(ann.get("updated_at") or "").strip()
+    updated_disp = format_datetime_vn(updated_raw, "%d/%m/%Y %H:%M:%S") if updated_raw else ""
+    updated_line = f"\n• Cập nhật: <code>{_esc(updated_disp)}</code>" if updated_disp else ""
     text = (
         "📢 <b>POPUP THÔNG BÁO & KHÁCH HÀNG</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         f"• Trạng thái Popup: <b>{'🟢 ĐANG BẬT' if enabled else '🔴 ĐÃ TẮT'}</b>\n"
-        f"• Tiêu đề: <b>{_esc(title)}</b>\n"
+        f"• Tiêu đề: <b>{_esc(title)}</b>{updated_line}\n"
         f"• Nội dung:\n<blockquote>{_esc(content)}</blockquote>"
     )
     kb = {
@@ -3637,8 +3643,8 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
 
     # ---- Popup, Blacklist, VIP (p:*) ----
     if cb_data == "p:tg":
-        from config_manager import config_manager
-        ann = config_manager.update_popup_announcement(action="toggle")
+        import models
+        ann = models.save_popup_announcement(action="toggle")
         tg_answer_callback(cb_id, f"Popup: {'🟢 BẬT' if ann.get('enabled') else '🔴 TẮT'}")
         text, kb = _render_popup_screen()
         tg_edit_message(chat_id, message_id, text, reply_markup=kb)
@@ -3655,8 +3661,8 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
         return {"ok": True}
 
     if cb_data == "p:cl":
-        from config_manager import config_manager
-        config_manager.update_popup_announcement(action="clear")
+        import models
+        models.save_popup_announcement(action="clear")
         tg_answer_callback(cb_id, "🗑 Đã xóa sạch nội dung popup!")
         text, kb = _render_popup_screen()
         tg_edit_message(chat_id, message_id, text, reply_markup=kb)
@@ -3904,12 +3910,12 @@ def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -
         return {"ok": True}
 
     if act == "POPUP":
-        from config_manager import config_manager
+        import models
         if "|" in text:
             t_part, c_part = [p.strip() for p in text.split("|", 1)]
-            config_manager.update_popup_announcement(enabled=True, title=(t_part or None), content=c_part)
+            models.save_popup_announcement(enabled=True, title=(t_part or None), content=c_part)
         else:
-            config_manager.update_popup_announcement(enabled=True, content=text)
+            models.save_popup_announcement(enabled=True, content=text)
         resp_text, kb = _render_popup_screen()
         tg_send_message(chat_id, f"✅ Đã lưu & bật Popup!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
         return {"ok": True}
@@ -4030,6 +4036,18 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
 
+    if cmd in ("/report", "/baocao"):
+        from services.admin_executive_kpi import send_admin_executive_brief_telegram
+        send_admin_executive_brief_telegram(chat_id=chat_id)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/kpi", "/kpicard"):
+        from services.admin_executive_kpi import send_admin_kpi_card_telegram
+        res_kpi = send_admin_kpi_card_telegram(chat_id=chat_id)
+        if not res_kpi.get("ok"):
+            tg_send_message(chat_id, f"⚠️ Không thể gửi thẻ ảnh KPI: {_esc(res_kpi.get('error') or 'Lỗi nội bộ')}")
+        return {"ok": True, "handled": True, "is_admin": True}
+
     if cmd in ("/orders", "/don", "/pending"):
         resp_text, kb = _render_orders_hub()
         tg_send_message(chat_id, resp_text, reply_markup=kb)
@@ -4124,9 +4142,38 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         return {"ok": True, "handled": True, "is_admin": True}
 
     if cmd in ("/popup", "/thongbao"):
+        import models
         if arg:
-            from config_manager import config_manager
-            config_manager.update_popup_announcement(enabled=True, content=arg)
+            models.save_popup_announcement(enabled=True, content=arg)
+            resp_text, kb = _render_popup_screen()
+            tg_send_message(chat_id, f"✅ Đã lưu & bật Popup trên website!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        else:
+            resp_text, kb = _render_popup_screen()
+            tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/popup_on", "/popup_bat", "/popupon", "/popupbat"):
+        import models
+        models.save_popup_announcement(enabled=True)
+        resp_text, kb = _render_popup_screen()
+        tg_send_message(chat_id, f"🟢 Đã bật Popup thông báo!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/popup_off", "/popup_tat", "/popupoff", "/popuptat"):
+        import models
+        models.save_popup_announcement(enabled=False)
+        resp_text, kb = _render_popup_screen()
+        tg_send_message(chat_id, f"🔴 Đã tắt Popup thông báo!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/popup_clear", "/popup_xoa", "/popupclear", "/popupxoa"):
+        import models
+        models.save_popup_announcement(action="clear")
+        resp_text, kb = _render_popup_screen()
+        tg_send_message(chat_id, f"🗑 Đã xóa sạch nội dung Popup & tắt hiển thị!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/popup_status", "/popupstatus", "/trangthaipopup"):
         resp_text, kb = _render_popup_screen()
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}

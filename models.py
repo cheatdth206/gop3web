@@ -26,7 +26,27 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_06_p19_tg_broadcast_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_06_p21_db_popup_secret_v1"
+
+# Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
+POPUP_KEY_ENABLED = "popup_enabled"
+POPUP_KEY_TITLE = "popup_title"
+POPUP_KEY_CONTENT = "popup_content"
+POPUP_KEY_UPDATED_AT = "popup_updated_at"
+POPUP_CONFIG_KEYS = (
+    POPUP_KEY_ENABLED,
+    POPUP_KEY_TITLE,
+    POPUP_KEY_CONTENT,
+    POPUP_KEY_UPDATED_AT,
+)
+PERSISTENT_SECRET_KEY_NAME = "persistent_flask_secret_key"
+
+DEFAULT_POPUP_ENABLED = True
+DEFAULT_POPUP_TITLE = "🎉 THÔNG BÁO TỪ HỆ THỐNG"
+DEFAULT_POPUP_CONTENT = (
+    "Chào mừng bạn đến với DTHub! Hệ thống dịch vụ tự động 24/7 — chúc bạn một ngày tốt lành."
+)
+DEFAULT_POPUP_UPDATED_AT = "2026-12-06T00:00:00.000000+07:00"
 
 GLOBAL_BANK_SCAN_COOLDOWN_SECONDS = 12.0
 _GLOBAL_BANK_SCAN_KEY = "global_last_bank_scan_ts"
@@ -1494,6 +1514,187 @@ class TelegramBroadcastLog(Base):
         }
 
 
+class VerifiedReview(Base):
+    """Đánh giá xác thực VietQR: chỉ chấp nhận đơn COMPLETED, tối đa 1 đánh giá/đơn."""
+    __tablename__ = "verified_reviews"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    order_code = Column(String(64), unique=True, index=True, nullable=False)
+    service_name = Column(String(200), default="", nullable=False)
+    rating = Column(Integer, default=5, nullable=False)
+    comment = Column(Text, default="", nullable=False)
+    masked_buyer = Column(String(80), default="", nullable=False)
+    is_approved = Column(Boolean, default=True, index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "order_code": str(self.order_code or ""),
+            "service_name": str(self.service_name or ""),
+            "rating": int(self.rating or 5),
+            "comment": str(self.comment or ""),
+            "masked_buyer": str(self.masked_buyer or ""),
+            "is_approved": bool(self.is_approved),
+            "verified_badge": f"✓ Đã mua gói {self.service_name} • Xác thực hệ thống",
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+        }
+
+
+class SupportTicket(Base):
+    """Hộp thư hỗ trợ hợp nhất Web + Customer Telegram Bot (@huonglyai_bot)."""
+    __tablename__ = "support_tickets"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    ticket_code = Column(String(32), unique=True, index=True, nullable=False)
+    source = Column(String(24), default="web", index=True, nullable=False)  # web | telegram
+    telegram_chat_id = Column(String(64), default="", index=True, nullable=False)
+    zalo_phone = Column(String(32), default="", index=True, nullable=False)
+    order_code = Column(String(64), default="", index=True, nullable=False)
+    subject = Column(String(200), default="", nullable=False)
+    status = Column(String(24), default="OPEN", index=True, nullable=False)  # OPEN | ANSWERED | CLOSED
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7, index=True)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "ticket_code": str(self.ticket_code or ""),
+            "source": str(self.source or "web"),
+            "telegram_chat_id": str(self.telegram_chat_id or ""),
+            "zalo_phone": str(self.zalo_phone or ""),
+            "order_code": str(self.order_code or ""),
+            "subject": str(self.subject or ""),
+            "status": str(self.status or "OPEN"),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+            "updated_at": format_datetime_vn(self.updated_at) if self.updated_at else None,
+            "updated_at_iso": _dt_to_iso(self.updated_at),
+        }
+
+
+class SupportMessage(Base):
+    """Từng tin nhắn trong cuộc hội thoại SupportTicket."""
+    __tablename__ = "support_messages"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    ticket_id = Column(Integer, index=True, nullable=False)
+    sender = Column(String(24), default="customer", nullable=False)  # customer | admin
+    body = Column(Text, default="", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "ticket_id": self.ticket_id,
+            "sender": str(self.sender or "customer"),
+            "body": str(self.body or ""),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+        }
+
+
+class PoolPot(Base):
+    """Góp Quỹ Chung (Group PoolPot) tạo mã GOP<id> để nhiều bạn bè cùng góp tiền VietQR kích hoạt đơn."""
+    __tablename__ = "pool_pots"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    token = Column(String(64), unique=True, index=True, nullable=False)
+    pay_code = Column(String(32), unique=True, index=True, nullable=False)
+    title = Column(String(180), default="", nullable=False)
+    service_type = Column(String(32), default="hotlike", nullable=False)
+    package_id = Column(String(80), default="", nullable=False)
+    package_name = Column(String(220), default="", nullable=False)
+    target_value = Column(Text, default="", nullable=False)
+    creator_phone = Column(String(32), default="", nullable=False)
+    goal_amount = Column(Integer, default=0, nullable=False)
+    current_amount = Column(Integer, default=0, nullable=False)
+    status = Column(String(24), default="COLLECTING", index=True, nullable=False)  # COLLECTING | COMPLETED | EXPIRED
+    triggered_order_code = Column(String(64), default="", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+
+    def to_dict(self, mask_creator: bool = True) -> dict:
+        goal = max(1, int(self.goal_amount or 0))
+        cur = max(0, int(self.current_amount or 0))
+        pct = min(100, int(round((cur / goal) * 100)))
+        phone = str(self.creator_phone or "")
+        masked_phone = (phone[:3] + "****" + phone[-3:]) if len(phone) >= 7 else phone
+        return {
+            "id": self.id,
+            "token": str(self.token or ""),
+            "pay_code": str(self.pay_code or ""),
+            "title": str(self.title or ""),
+            "service_type": str(self.service_type or ""),
+            "package_id": str(self.package_id or ""),
+            "package_name": str(self.package_name or ""),
+            "target_value": str(self.target_value or ""),
+            "creator_phone": masked_phone if mask_creator else phone,
+            "goal_amount": int(self.goal_amount or 0),
+            "goal_amount_formatted": format_currency_vnd(int(self.goal_amount or 0)),
+            "current_amount": cur,
+            "current_amount_formatted": format_currency_vnd(cur),
+            "remaining_amount": max(0, int(self.goal_amount or 0) - cur),
+            "remaining_amount_formatted": format_currency_vnd(max(0, int(self.goal_amount or 0) - cur)),
+            "progress_pct": pct,
+            "status": str(self.status or "COLLECTING"),
+            "triggered_order_code": str(self.triggered_order_code or ""),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+        }
+
+
+class PoolContribution(Base):
+    """Khoản đóng góp vào PoolPot, chống cộng trùng tuyệt đối theo `bank_tx_id` unique."""
+    __tablename__ = "pool_contributions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    pot_id = Column(Integer, index=True, nullable=False)
+    contributor_name = Column(String(120), default="Bạn ẩn danh", nullable=False)
+    message = Column(String(240), default="", nullable=False)
+    amount = Column(Integer, default=0, nullable=False)
+    bank_tx_id = Column(String(128), unique=True, index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "pot_id": self.pot_id,
+            "contributor_name": str(self.contributor_name or "Bạn ẩn danh"),
+            "message": str(self.message or ""),
+            "amount": int(self.amount or 0),
+            "amount_formatted": format_currency_vnd(int(self.amount or 0)),
+            "bank_tx_id": str(self.bank_tx_id or ""),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+        }
+
+
+class AbuseSignalLog(Base):
+    """Nhật ký chặn gian lận (tự ref Affiliate, brute-force Voucher/GiftCode, spam PENDING giữ slot)."""
+    __tablename__ = "abuse_signal_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    signal_type = Column(String(48), index=True, nullable=False)
+    ip_address = Column(String(64), default="", index=True, nullable=False)
+    phone = Column(String(32), default="", index=True, nullable=False)
+    detail = Column(Text, default="", nullable=False)
+    blocked = Column(Boolean, default=False, index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "signal_type": str(self.signal_type or ""),
+            "ip_address": str(self.ip_address or ""),
+            "phone": str(self.phone or ""),
+            "detail": str(self.detail or ""),
+            "blocked": bool(self.blocked),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+        }
+
+
 # Database Engine Setup (Warm Container Pool for PostgreSQL + Safe SQLite Fallback)
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -1675,6 +1876,9 @@ engine = build_db_engine(DATABASE_URL)
 SessionLocal = scoped_session(
     sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
 )
+
+_DEFAULT_ENGINE = engine
+_DEFAULT_SESSION_LOCAL = SessionLocal
 
 
 def dispose_stale_engine(target_engine=None) -> None:
@@ -2481,7 +2685,77 @@ def init_db(force: bool = False):
             "sent_at TIMESTAMP, "
             "CONSTRAINT uq_tg_broadcast_campaign_chat UNIQUE (campaign_id, chat_id))"
         )
+        pk_def = "SERIAL PRIMARY KEY" if is_postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        ts_def = "TIMESTAMPTZ" if is_postgres else "TIMESTAMP"
+        bool_true = "TRUE" if is_postgres else "1"
+        bool_false = "FALSE" if is_postgres else "0"
+        verified_reviews_ddl = (
+            f"CREATE TABLE IF NOT EXISTS verified_reviews ("
+            f"id {pk_def}, order_code VARCHAR(64) NOT NULL UNIQUE, "
+            f"service_name VARCHAR(200) NOT NULL DEFAULT '', rating INTEGER NOT NULL DEFAULT 5, "
+            f"comment TEXT NOT NULL DEFAULT '', masked_buyer VARCHAR(80) NOT NULL DEFAULT '', "
+            f"is_approved BOOLEAN NOT NULL DEFAULT {bool_true}, created_at {ts_def})"
+        )
+        support_tickets_ddl = (
+            f"CREATE TABLE IF NOT EXISTS support_tickets ("
+            f"id {pk_def}, ticket_code VARCHAR(32) NOT NULL UNIQUE, "
+            f"source VARCHAR(24) NOT NULL DEFAULT 'web', telegram_chat_id VARCHAR(64) NOT NULL DEFAULT '', "
+            f"zalo_phone VARCHAR(32) NOT NULL DEFAULT '', order_code VARCHAR(64) NOT NULL DEFAULT '', "
+            f"subject VARCHAR(200) NOT NULL DEFAULT '', status VARCHAR(24) NOT NULL DEFAULT 'OPEN', "
+            f"created_at {ts_def}, updated_at {ts_def})"
+        )
+        support_messages_ddl = (
+            f"CREATE TABLE IF NOT EXISTS support_messages ("
+            f"id {pk_def}, ticket_id INTEGER NOT NULL, "
+            f"sender VARCHAR(24) NOT NULL DEFAULT 'customer', body TEXT NOT NULL DEFAULT '', "
+            f"created_at {ts_def})"
+        )
+        pool_pots_ddl = (
+            f"CREATE TABLE IF NOT EXISTS pool_pots ("
+            f"id {pk_def}, token VARCHAR(64) NOT NULL UNIQUE, pay_code VARCHAR(32) NOT NULL UNIQUE, "
+            f"title VARCHAR(180) NOT NULL DEFAULT '', service_type VARCHAR(32) NOT NULL DEFAULT 'hotlike', "
+            f"package_id VARCHAR(80) NOT NULL DEFAULT '', package_name VARCHAR(220) NOT NULL DEFAULT '', "
+            f"target_value TEXT NOT NULL DEFAULT '', creator_phone VARCHAR(32) NOT NULL DEFAULT '', "
+            f"goal_amount INTEGER NOT NULL DEFAULT 0, current_amount INTEGER NOT NULL DEFAULT 0, "
+            f"status VARCHAR(24) NOT NULL DEFAULT 'COLLECTING', "
+            f"triggered_order_code VARCHAR(64) NOT NULL DEFAULT '', created_at {ts_def})"
+        )
+        pool_contributions_ddl = (
+            f"CREATE TABLE IF NOT EXISTS pool_contributions ("
+            f"id {pk_def}, pot_id INTEGER NOT NULL, "
+            f"contributor_name VARCHAR(120) NOT NULL DEFAULT 'Bạn ẩn danh', "
+            f"message VARCHAR(240) NOT NULL DEFAULT '', amount INTEGER NOT NULL DEFAULT 0, "
+            f"bank_tx_id VARCHAR(128) NOT NULL UNIQUE, created_at {ts_def})"
+        )
+        abuse_signal_logs_ddl = (
+            f"CREATE TABLE IF NOT EXISTS abuse_signal_logs ("
+            f"id {pk_def}, signal_type VARCHAR(48) NOT NULL, "
+            f"ip_address VARCHAR(64) NOT NULL DEFAULT '', phone VARCHAR(32) NOT NULL DEFAULT '', "
+            f"detail TEXT NOT NULL DEFAULT '', blocked BOOLEAN NOT NULL DEFAULT {bool_false}, "
+            f"created_at {ts_def})"
+        )
         migrations = [
+            verified_reviews_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_verified_reviews_order_code ON verified_reviews (order_code)",
+            "CREATE INDEX IF NOT EXISTS ix_verified_reviews_is_approved ON verified_reviews (is_approved)",
+            support_tickets_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_support_tickets_ticket_code ON support_tickets (ticket_code)",
+            "CREATE INDEX IF NOT EXISTS ix_support_tickets_status ON support_tickets (status)",
+            "CREATE INDEX IF NOT EXISTS ix_support_tickets_zalo_phone ON support_tickets (zalo_phone)",
+            "CREATE INDEX IF NOT EXISTS ix_support_tickets_telegram_chat_id ON support_tickets (telegram_chat_id)",
+            support_messages_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_support_messages_ticket_id ON support_messages (ticket_id)",
+            pool_pots_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_pool_pots_token ON pool_pots (token)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_pool_pots_pay_code ON pool_pots (pay_code)",
+            "CREATE INDEX IF NOT EXISTS ix_pool_pots_status ON pool_pots (status)",
+            pool_contributions_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_pool_contributions_pot_id ON pool_contributions (pot_id)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_pool_contributions_bank_tx_id ON pool_contributions (bank_tx_id)",
+            abuse_signal_logs_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_abuse_signal_logs_signal_type ON abuse_signal_logs (signal_type)",
+            "CREATE INDEX IF NOT EXISTS ix_abuse_signal_logs_ip_address ON abuse_signal_logs (ip_address)",
+            "CREATE INDEX IF NOT EXISTS ix_abuse_signal_logs_created_at ON abuse_signal_logs (created_at)",
             seo_articles_ddl,
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_seo_articles_slug ON seo_articles (slug)",
             "CREATE INDEX IF NOT EXISTS ix_seo_articles_category ON seo_articles (category)",
@@ -2748,6 +3022,13 @@ def init_db(force: bool = False):
                             description="Seed giao dịch đã xử lý",
                             bank_name="BVBank - ZaloPay"
                         ))
+
+                # Idempotently seed default website popup keys in app_config (NEVER overwrites existing rows)
+                try:
+                    seed_default_popup_settings(db=db)
+                except Exception as _popup_seed_exc:
+                    _db_logger.debug("[init_db] Popup seed warning (non-fatal): %s", _popup_seed_exc)
+
                 db.commit()
             except (IntegrityError, ProgrammingError, OperationalError) as e:
                 db.rollback()
@@ -2919,6 +3200,399 @@ def reset_global_bank_scan_cooldown(clear_db: bool = False):
                     pass
             finally:
                 db.close()
+
+
+# ==============================================================================
+# CANONICAL DB-BACKED SETTINGS: WEBSITE POPUP & PERSISTENT FLASK SECRET_KEY
+# Table: `app_config` (`AppConfig` / `Setting`) — PostgreSQL + SQLite compatible
+# ==============================================================================
+
+
+def _parse_bool_setting(raw_val, default: bool = True) -> bool:
+    """Parse boolean strings ('true'/'false'/'1'/'0'/'yes'/'no'/'on'/'off') cleanly into bool."""
+    if isinstance(raw_val, bool):
+        return raw_val
+    if raw_val is None:
+        return bool(default)
+    if isinstance(raw_val, (int, float)):
+        return bool(raw_val)
+    s = str(raw_val).strip().lower()
+    if s in ("true", "1", "yes", "on"):
+        return True
+    if s in ("false", "0", "no", "off", ""):
+        return False
+    return bool(default)
+
+
+def _generate_unique_popup_updated_at(previous_val=None) -> str:
+    """Generate a strictly advancing ISO-8601 GMT+7 timestamp with microsecond precision."""
+    dt = now_gmt7()
+    prev_str = str(previous_val or "").strip()
+    if prev_str:
+        try:
+            prev_iso = prev_str[:-1] + "+00:00" if prev_str.endswith("Z") else prev_str
+            prev_dt = datetime.fromisoformat(prev_iso)
+            if prev_dt.tzinfo is None:
+                prev_dt = prev_dt.replace(tzinfo=VN_TZ)
+            else:
+                prev_dt = prev_dt.astimezone(VN_TZ)
+            if dt <= prev_dt:
+                dt = prev_dt + timedelta(microseconds=1)
+        except ValueError:
+            pass
+    iso = dt.isoformat(timespec="microseconds")
+    if prev_str and iso == prev_str:
+        dt = dt + timedelta(microseconds=1)
+        iso = dt.isoformat(timespec="microseconds")
+    return iso
+
+
+def _is_postgres_bind(bind) -> bool:
+    dialect_name = str(getattr(getattr(bind, "dialect", None), "name", "") or "").lower()
+    return dialect_name in ("postgresql", "postgres")
+
+
+def _is_missing_table_error(exc: Exception) -> bool:
+    msg = str(exc or "").lower()
+    return (
+        "no such table" in msg
+        or "does not exist" in msg
+        or "undefinedtable" in msg
+        or "42p01" in msg
+    )
+
+
+def _resolve_active_engine(target_engine=None):
+    """Resolve the active SQLAlchemy engine, honoring test monkeypatches on SessionLocal or engine."""
+    if target_engine is not None:
+        return target_engine
+    if SessionLocal is not _DEFAULT_SESSION_LOCAL:
+        try:
+            probe = SessionLocal()
+            try:
+                bind = probe.get_bind()
+                if bind is not None:
+                    return bind
+            finally:
+                probe.close()
+        except Exception:
+            pass
+    return engine
+
+
+def _open_app_config_session(db=None, *, target_engine=None):
+    """Return `(session, own_session, bind_engine)` supporting explicit db, target_engine, and monkeypatched globals."""
+    if db is not None:
+        try:
+            bind = db.get_bind()
+        except Exception:
+            bind = target_engine or engine
+        return db, False, bind
+    if target_engine is not None:
+        sess = sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=target_engine)()
+        return sess, True, target_engine
+    if SessionLocal is not _DEFAULT_SESSION_LOCAL:
+        sess = SessionLocal()
+        try:
+            bind = sess.get_bind()
+        except Exception:
+            bind = engine
+        return sess, True, bind
+    if engine is not _DEFAULT_ENGINE:
+        sess = sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)()
+        return sess, True, engine
+    sess = SessionLocal()
+    return sess, True, engine
+
+
+def ensure_app_config_table(target_engine=None) -> bool:
+    """Safely ensure the `app_config` table exists on PostgreSQL or SQLite (race-safe)."""
+    eng = _resolve_active_engine(target_engine)
+    try:
+        AppConfig.__table__.create(bind=eng, checkfirst=True)
+        return True
+    except (ProgrammingError, IntegrityError, OperationalError) as exc:
+        if _is_concurrent_ddl_error(exc):
+            return True
+        raise
+
+
+def seed_default_popup_settings(db=None, *, target_engine=None) -> bool:
+    """
+    Idempotently seed the 4 website popup keys in `app_config` ONLY when missing.
+    NEVER overwrites existing rows; race-safe across concurrent PostgreSQL/SQLite cold starts.
+    """
+    seed_ts_iso = now_gmt7().isoformat(timespec="microseconds")
+    defaults = (
+        (POPUP_KEY_ENABLED, "true" if DEFAULT_POPUP_ENABLED else "false"),
+        (POPUP_KEY_TITLE, DEFAULT_POPUP_TITLE),
+        (POPUP_KEY_CONTENT, DEFAULT_POPUP_CONTENT),
+        (POPUP_KEY_UPDATED_AT, seed_ts_iso),
+    )
+
+    def _run():
+        sess, own_session, bind = _open_app_config_session(db=db, target_engine=target_engine)
+        try:
+            if own_session:
+                ensure_app_config_table(bind)
+            ts_col = now_gmt7() if _is_postgres_bind(bind) else now_gmt7().isoformat()
+            insert_sql = text(
+                "INSERT INTO app_config (key, value, updated_at) "
+                "VALUES (:k, :v, :ts) "
+                "ON CONFLICT (key) DO NOTHING"
+            )
+            for key_name, default_val in defaults:
+                sess.execute(insert_sql, {"k": key_name, "v": default_val, "ts": ts_col})
+            if own_session:
+                sess.commit()
+            return True
+        except Exception:
+            if own_session:
+                try:
+                    sess.rollback()
+                except Exception:
+                    pass
+            raise
+        finally:
+            if own_session:
+                sess.close()
+
+    if db is not None:
+        return _run()
+    return run_with_db_retry(_run, target_engine=target_engine)
+
+
+def get_popup_announcement(db=None, *, target_engine=None) -> dict:
+    """
+    Canonical 100% DB-backed website popup reader (`app_config` table).
+    Reads `popup_enabled`, `popup_title`, `popup_content`, `popup_updated_at` directly from DB.
+    Never reads local JSON files, `/tmp/...`, or RAM-only state.
+    """
+
+    def _read():
+        sess, own_session, bind = _open_app_config_session(db=db, target_engine=target_engine)
+        try:
+            try:
+                rows = (
+                    sess.query(AppConfig.key, AppConfig.value)
+                    .filter(AppConfig.key.in_(POPUP_CONFIG_KEYS))
+                    .all()
+                )
+            except (OperationalError, ProgrammingError) as exc:
+                if not _is_missing_table_error(exc):
+                    raise
+                try:
+                    sess.rollback()
+                except Exception:
+                    pass
+                ensure_app_config_table(bind)
+                rows = (
+                    sess.query(AppConfig.key, AppConfig.value)
+                    .filter(AppConfig.key.in_(POPUP_CONFIG_KEYS))
+                    .all()
+                )
+            kv = {str(k): (str(v) if v is not None else "") for k, v in rows}
+            enabled = (
+                _parse_bool_setting(kv[POPUP_KEY_ENABLED], DEFAULT_POPUP_ENABLED)
+                if POPUP_KEY_ENABLED in kv
+                else DEFAULT_POPUP_ENABLED
+            )
+            title = kv[POPUP_KEY_TITLE] if POPUP_KEY_TITLE in kv else DEFAULT_POPUP_TITLE
+            content = kv[POPUP_KEY_CONTENT] if POPUP_KEY_CONTENT in kv else DEFAULT_POPUP_CONTENT
+            updated_at = kv.get(POPUP_KEY_UPDATED_AT, "").strip() or DEFAULT_POPUP_UPDATED_AT
+            return {
+                "enabled": bool(enabled),
+                "title": str(title),
+                "content": str(content),
+                "updated_at": str(updated_at),
+            }
+        finally:
+            if own_session:
+                sess.close()
+
+    try:
+        if db is not None:
+            return _read()
+        return run_with_db_retry(_read, target_engine=target_engine)
+    except Exception as exc:
+        _db_logger.warning("[get_popup_announcement] DB read fallback to defaults: %s", exc)
+        return {
+            "enabled": bool(DEFAULT_POPUP_ENABLED),
+            "title": DEFAULT_POPUP_TITLE,
+            "content": DEFAULT_POPUP_CONTENT,
+            "updated_at": DEFAULT_POPUP_UPDATED_AT,
+        }
+
+
+def save_popup_announcement(
+    enabled=None,
+    title=None,
+    content=None,
+    action=None,
+    db=None,
+    *,
+    target_engine=None,
+) -> dict:
+    """
+    Canonical 100% DB-backed atomic website popup writer (`app_config` table).
+    Persists `popup_enabled`, `popup_title`, `popup_content`, `popup_updated_at` in ONE transaction,
+    always advancing `popup_updated_at` (ISO-8601 with microseconds) on every save/toggle/clear.
+    """
+    act = str(action or "save").strip().lower()
+
+    def _write():
+        sess, own_session, bind = _open_app_config_session(db=db, target_engine=target_engine)
+        try:
+            try:
+                rows = (
+                    sess.query(AppConfig.key, AppConfig.value)
+                    .filter(AppConfig.key.in_(POPUP_CONFIG_KEYS))
+                    .all()
+                )
+            except (OperationalError, ProgrammingError) as exc:
+                if not _is_missing_table_error(exc):
+                    raise
+                try:
+                    sess.rollback()
+                except Exception:
+                    pass
+                ensure_app_config_table(bind)
+                rows = (
+                    sess.query(AppConfig.key, AppConfig.value)
+                    .filter(AppConfig.key.in_(POPUP_CONFIG_KEYS))
+                    .all()
+                )
+
+            kv = {str(k): (str(v) if v is not None else "") for k, v in rows}
+            cur_enabled = (
+                _parse_bool_setting(kv[POPUP_KEY_ENABLED], DEFAULT_POPUP_ENABLED)
+                if POPUP_KEY_ENABLED in kv
+                else DEFAULT_POPUP_ENABLED
+            )
+            cur_title = kv[POPUP_KEY_TITLE] if POPUP_KEY_TITLE in kv else DEFAULT_POPUP_TITLE
+            cur_content = kv[POPUP_KEY_CONTENT] if POPUP_KEY_CONTENT in kv else DEFAULT_POPUP_CONTENT
+            prev_updated_at = kv.get(POPUP_KEY_UPDATED_AT, "").strip() or None
+
+            if act == "clear":
+                new_enabled = False
+                new_title = cur_title
+                new_content = ""
+            elif act == "toggle":
+                new_enabled = not cur_enabled
+                new_title = cur_title
+                new_content = cur_content
+            else:
+                new_enabled = (
+                    _parse_bool_setting(enabled, cur_enabled)
+                    if enabled is not None
+                    else cur_enabled
+                )
+                new_title = str(title).strip() if title is not None else cur_title
+                new_content = str(content).strip() if content is not None else cur_content
+
+            new_updated_at = _generate_unique_popup_updated_at(prev_updated_at)
+            ts_col = now_gmt7() if _is_postgres_bind(bind) else now_gmt7().isoformat()
+            upsert_sql = text(
+                "INSERT INTO app_config (key, value, updated_at) "
+                "VALUES (:k, :v, :ts) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+            )
+            updates = (
+                (POPUP_KEY_ENABLED, "true" if new_enabled else "false"),
+                (POPUP_KEY_TITLE, new_title),
+                (POPUP_KEY_CONTENT, new_content),
+                (POPUP_KEY_UPDATED_AT, new_updated_at),
+            )
+            for key_name, val_str in updates:
+                sess.execute(upsert_sql, {"k": key_name, "v": val_str, "ts": ts_col})
+            sess.commit()
+            if not own_session:
+                sess.expire_all()
+            return {
+                "enabled": bool(new_enabled),
+                "title": str(new_title),
+                "content": str(new_content),
+                "updated_at": str(new_updated_at),
+            }
+        except Exception:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            if own_session:
+                sess.close()
+
+    result = _write() if db is not None else run_with_db_retry(_write, target_engine=target_engine)
+
+    # Flush any in-process app caches (defensive; popup reads bypass RAM cache)
+    try:
+        import sys as _sys
+        app_mod = _sys.modules.get("app")
+        inv_fn = getattr(app_mod, "invalidate_runtime_caches", None) if app_mod is not None else None
+        if callable(inv_fn):
+            inv_fn()
+    except Exception:
+        pass
+
+    return result
+
+
+update_popup_announcement = save_popup_announcement
+
+
+def get_or_create_persistent_secret_key(db=None, *, target_engine=None) -> str:
+    """
+    Load `persistent_flask_secret_key` from `app_config`, or atomically generate & persist
+    `secrets.token_hex(32)` ONCE (race-safe via `ON CONFLICT (key) DO NOTHING` + re-read).
+    All concurrent serverless containers converge on the exact same persisted key.
+    """
+    select_sql = text("SELECT value FROM app_config WHERE key = :k")
+    insert_sql = text(
+        "INSERT INTO app_config (key, value, updated_at) "
+        "VALUES (:k, :v, :ts) "
+        "ON CONFLICT (key) DO NOTHING"
+    )
+
+    def _run():
+        sess, own_session, bind = _open_app_config_session(db=db, target_engine=target_engine)
+        try:
+            ensure_app_config_table(bind)
+
+            existing = sess.execute(select_sql, {"k": PERSISTENT_SECRET_KEY_NAME}).scalar()
+            if existing and str(existing).strip():
+                return str(existing).strip()
+
+            candidate = secrets.token_hex(32)
+            ts_col = now_gmt7() if _is_postgres_bind(bind) else now_gmt7().isoformat()
+            try:
+                sess.execute(
+                    insert_sql,
+                    {"k": PERSISTENT_SECRET_KEY_NAME, "v": candidate, "ts": ts_col},
+                )
+                sess.commit()
+            except IntegrityError:
+                sess.rollback()
+
+            # Re-read in a fresh statement/tx so concurrent cold starts converge on the winning row
+            persisted = sess.execute(select_sql, {"k": PERSISTENT_SECRET_KEY_NAME}).scalar()
+            if persisted and str(persisted).strip():
+                return str(persisted).strip()
+            return candidate
+        except Exception:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            if own_session:
+                sess.close()
+
+    if db is not None:
+        return _run()
+    return run_with_db_retry(_run, target_engine=target_engine)
 
 # Migration helper: Synchronize orders from orders.json into DB
 def migrate_legacy_json_to_db():

@@ -103,6 +103,7 @@ _LINK_DOCTOR_ALLOWED_ROOTS: dict[str, str] = {
     "fb.com": "facebook",
     # 9. Locket
     "locket.cam": "locket",
+    "locket.com": "locket",
     "locket.camera": "locket",
 }
 
@@ -761,6 +762,95 @@ def is_allowed_social_url(url: str, dns_resolver=None) -> tuple[bool, str]:
 # ==============================================================================
 # LINK KIND CLASSIFICATION, CLEANING & OBJECT ID EXTRACTION (ALL 9 PLATFORMS)
 # ==============================================================================
+
+
+_JUNK_PATHS_BY_PLATFORM: dict[str, frozenset[str]] = {
+    "tiktok": frozenset({
+        "search", "tag", "music", "explore", "discover", "foryou", "following",
+        "friends", "upload", "messages", "settings", "login", "signup",
+        "activity", "notifications", "feedback", "legal", "about", "business",
+    }),
+    "facebook": frozenset({
+        "search", "marketplace", "explore", "settings", "login", "recover",
+        "help", "notifications", "messages", "bookmarks", "saved", "memories", "friends",
+    }),
+    "instagram": frozenset({
+        "explore", "search", "accounts", "direct", "settings", "legal", "about", "developer",
+    }),
+    "youtube": frozenset({
+        "results", "search", "feed", "explore", "gaming", "account", "settings", "playlist",
+    }),
+    "threads": frozenset({
+        "search", "explore", "activity", "settings", "login", "privacy", "terms",
+    }),
+    "shopee": frozenset({
+        "search", "cart", "checkout", "user", "notifications", "flash_sale", "daily_discover", "settings",
+    }),
+    "twitter": frozenset({
+        "search", "explore", "home", "notifications", "messages", "settings", "i",
+    }),
+}
+
+
+def check_non_target_junk_url(platform: str, parsed_url) -> str | None:
+    """
+    Reject non-target URLs (search pages, explore/tag/music/marketplace/settings, bare root homepages)
+    so neither Web nor Customer Telegram Bot can ever create orders on junk links.
+    Returns a clear Vietnamese error message if rejected, else None.
+    """
+    if not parsed_url:
+        return None
+    plat = str(platform or "").strip().lower()
+    plat_lbl = _LINK_DOCTOR_PLATFORM_LABELS.get(plat, plat.title() or "MXH")
+    path = (parsed_url.path or "").strip()
+    segments = [seg for seg in path.split("/") if seg]
+    qs = urllib.parse.parse_qs(parsed_url.query or "")
+
+    # 1. Bare homepage without target object query params
+    if not segments:
+        has_target_qs = any(qs.get(k) for k in ("v", "id", "story_fbid", "fbid", "u", "username"))
+        if not has_target_qs:
+            return (
+                f"Mục tiêu không hợp lệ: Đây là trang chủ {plat_lbl} rỗng, không phải link "
+                f"Video, Bài viết hay Trang cá nhân cụ thể. Vui lòng mở đúng bài viết/video/kênh "
+                f"rồi bấm Chia sẻ -> Sao chép liên kết!"
+            )
+        return None
+
+    first_seg = segments[0].strip().lower()
+    # Allow explicit @username profiles on TikTok/YouTube/Threads
+    if first_seg.startswith("@") and len(first_seg) > 1:
+        return None
+
+    # YouTube /results?search_query=... or /watch without ?v=
+    if plat == "youtube":
+        if first_seg == "results" or qs.get("search_query"):
+            return (
+                "Mục tiêu không hợp lệ: Đây là trang kết quả tìm kiếm YouTube (/results), "
+                "không phải link Video hay Kênh. Vui lòng dán link video (youtube.com/watch?v=... / youtu.be/...) "
+                "hoặc link kênh (@username)!"
+            )
+        if first_seg == "watch" and not qs.get("v"):
+            return (
+                "Mục tiêu không hợp lệ: Link YouTube /watch thiếu mã video (?v=...). "
+                "Vui lòng sao chép lại link đầy đủ của video!"
+            )
+
+    blocked_set = _JUNK_PATHS_BY_PLATFORM.get(plat)
+    if blocked_set and first_seg in blocked_set:
+        if plat == "tiktok":
+            kind_desc = "link tìm kiếm TikTok (/search)" if first_seg == "search" else f"trang hệ thống TikTok (/{first_seg})"
+            return (
+                f"Mục tiêu không hợp lệ: Đây là {kind_desc}, không phải link Video hay Kênh cá nhân. "
+                "Vui lòng mở đúng video (/video/..., vt.tiktok.com/...) hoặc trang cá nhân (@username) "
+                "rồi bấm Chia sẻ -> Sao chép liên kết!"
+            )
+        return (
+            f"Mục tiêu không hợp lệ: Đây là trang tìm kiếm/hệ thống {plat_lbl} (/{first_seg}), "
+            f"không phải link Bài viết, Video hay Trang cá nhân. Vui lòng sao chép đúng link mục tiêu rồi gửi lại!"
+        )
+
+    return None
 
 
 def _ld_classify_link_kind(platform: str, parsed_url) -> str:
@@ -5188,6 +5278,9 @@ def analyze_link(
 
         norm_url = v["url"]
         detected_platform = v["platform"]
+        junk_err = check_non_target_junk_url(detected_platform, v["parsed"])
+        if junk_err:
+            return _build_invalid_response(junk_err, raw_input=raw_input, clean_url=norm_url)
         link_kind = _ld_classify_link_kind(detected_platform, v["parsed"])
         is_shortlink = _ld_is_shortlink(norm_url, detected_platform)
         clean_canon_initial = _ld_clean_social_url(norm_url, detected_platform)
@@ -5311,6 +5404,12 @@ def analyze_link(
                 if sh_res.get("resolved_kind") and sh_res["resolved_kind"] != "unknown":
                     final_kind = sh_res["resolved_kind"]
                 degraded = bool(sh_res.get("degraded"))
+                try:
+                    post_junk = check_non_target_junk_url(final_platform, urllib.parse.urlparse(final_canonical))
+                    if post_junk:
+                        return _build_invalid_response(post_junk, raw_input=raw_input, clean_url=final_canonical)
+                except Exception:
+                    pass
             elif is_shortlink and v.get("dns_offline"):
                 degraded = True
 

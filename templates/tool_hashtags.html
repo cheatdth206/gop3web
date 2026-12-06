@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default('20261206_v1', true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Bộ Hashtag Xu Hướng TikTok &amp; Reels Việt Nam 24H • DTHub</title>
+  <meta name="description" content="Kho Hashtag Xu Hướng Việt Nam cập nhật mỗi 24 giờ theo 7 chủ đề nóng: Liên Quân, Locket, Biến hình, Review Đồ Ăn, Thời trang, Affiliate, Tâm sự.">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <style>
+    :root { --ht-bg:#FAF9F6; --ht-surface:#FFFFFF; --ht-surface2:#F4F2EC; --ht-ink:#0B0B0B; --ht-sub:#52525B; --ht-gold:#9A742C; --ht-gold-soft:rgba(197,160,89,0.14); --ht-border:rgba(11,11,11,0.1); }
+    [data-theme="dark"] { --ht-bg:#0B0B0B; --ht-surface:#141414; --ht-surface2:#1C1C1F; --ht-ink:#FAF9F6; --ht-sub:#A1A1AA; --ht-gold:#D8B979; --ht-gold-soft:rgba(216,185,121,0.14); --ht-border:rgba(255,255,255,0.12); }
+    body.ht-body { background:var(--ht-bg); color:var(--ht-ink); margin:0; font-family:Inter,system-ui,sans-serif; }
+    .ht-wrap { max-width:1120px; margin:0 auto; padding:24px 16px 64px; }
+    .ht-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:22px; flex-wrap:wrap; }
+    .ht-back { display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:var(--ht-ink); font-weight:700; padding:8px 14px; border-radius:10px; border:1px solid var(--ht-border); background:var(--ht-surface); }
+    .ht-hero { background:var(--ht-surface); border:1px solid var(--ht-border); border-radius:20px; padding:26px; margin-bottom:20px; }
+    .ht-eyebrow { display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:999px; background:var(--ht-gold-soft); color:var(--ht-gold); font-size:0.76rem; font-weight:800; letter-spacing:0.04em; }
+    .ht-hero h1 { margin:10px 0 8px; font-size:clamp(1.45rem,3vw,2.1rem); letter-spacing:-0.02em; }
+    .ht-hero p { margin:0; color:var(--ht-sub); line-height:1.55; max-width:72ch; }
+    .ht-filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+    .ht-fbtn { padding:8px 14px; min-height:38px; border-radius:999px; border:1px solid var(--ht-border); background:var(--ht-surface); color:var(--ht-ink); font-size:0.84rem; font-weight:600; cursor:pointer; }
+    .ht-fbtn.active { background:var(--ht-ink); color:var(--ht-surface); border-color:var(--ht-ink); }
+    .ht-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+    .ht-card { background:var(--ht-surface); border:1px solid var(--ht-border); border-radius:18px; padding:20px; display:flex; flex-direction:column; gap:12px; }
+    .ht-card-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .ht-card-title { display:inline-flex; align-items:center; gap:9px; font-size:1.02rem; font-weight:800; }
+    .ht-growth { font-size:0.74rem; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--ht-gold-soft); color:var(--ht-gold); }
+    .ht-tags { display:flex; flex-wrap:wrap; gap:7px; }
+    .ht-tag { padding:5px 10px; border-radius:8px; background:var(--ht-surface2); border:1px solid var(--ht-border); font-family:"JetBrains Mono",monospace; font-size:0.8rem; color:var(--ht-ink); cursor:pointer; }
+    .ht-tag:hover { border-color:var(--ht-gold); }
+    .ht-tip { margin:0; font-size:0.82rem; color:var(--ht-sub); line-height:1.5; }
+    .ht-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; }
+    .ht-btn-primary { display:inline-flex; align-items:center; gap:6px; padding:9px 14px; min-height:40px; border-radius:10px; border:none; background:var(--ht-ink); color:var(--ht-surface); font-size:0.82rem; font-weight:700; cursor:pointer; text-decoration:none; }
+    .ht-btn-ghost { display:inline-flex; align-items:center; gap:6px; padding:9px 14px; min-height:40px; border-radius:10px; border:1px solid var(--ht-border); background:var(--ht-surface2); color:var(--ht-ink); font-size:0.82rem; font-weight:700; cursor:pointer; text-decoration:none; }
+    @media (max-width:820px) { .ht-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body class="ht-body">
+  <main class="ht-wrap" id="vipHashtagRoot">
+    <div class="ht-top">
+      <a href="/" class="ht-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Trang chủ DTHub</a>
+      <span style="font-size:0.82rem;color:var(--ht-sub);">Cập nhật ngày <strong>{{ hashtag_data.updated_date }}</strong> (chu kỳ 24h)</span>
+    </div>
+
+    <section class="ht-hero">
+      <span class="ht-eyebrow"><i class="fa-solid fa-hashtag" aria-hidden="true"></i> KHO HASHTAG XU HƯỚNG VIỆT NAM 24H</span>
+      <h1>Bộ Hashtag Xu Hướng TikTok &amp; Reels Hôm Nay</h1>
+      <p>Chọn đúng bộ 5 hashtag nóng đã lọc sạch spam cho từng ngách nội dung tại Việt Nam — bấm 1 chạm sao chép dán thẳng vào mô tả video để tối ưu phân phối thuật toán.</p>
+    </section>
+
+    <div class="ht-filters" role="group" aria-label="Lọc theo chủ đề hashtag">
+      <button type="button" class="ht-fbtn active" data-hashtag-filter="all" aria-pressed="true">Tất cả 7 chủ đề</button>
+      {% for cat in hashtag_data.categories %}
+      <button type="button" class="ht-fbtn" data-hashtag-filter="{{ cat.id }}" aria-pressed="false">{{ cat.name }}</button>
+      {% endfor %}
+    </div>
+
+    <div class="ht-grid">
+      {% for cat in hashtag_data.categories %}
+      <article class="ht-card" data-hashtag-card="{{ cat.id }}">
+        <div class="ht-card-head">
+          <span class="ht-card-title"><i class="fa-solid {{ cat.icon }}" aria-hidden="true" style="color:var(--ht-gold);"></i> {{ cat.name }}</span>
+          <span class="ht-growth">{{ cat.growth_label }}</span>
+        </div>
+        <div class="ht-tags">
+          {% for tag in cat.tags %}
+          <button type="button" class="ht-tag" data-copy-tags="{{ tag }}" title="Bấm để sao chép {{ tag }}">{{ tag }}</button>
+          {% endfor %}
+        </div>
+        <p class="ht-tip"><i class="fa-regular fa-lightbulb" aria-hidden="true"></i> {{ cat.tip }}</p>
+        <div class="ht-actions">
+          <button type="button" class="ht-btn-primary" data-copy-tags="{{ cat.copy_bundle }}"><i class="fa-regular fa-copy" aria-hidden="true"></i> Copy Top 5 Chuẩn</button>
+          <button type="button" class="ht-btn-ghost" data-copy-tags="{{ cat.copy_all }}"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Copy Cả 10</button>
+          <a href="{{ cat.cta_tab }}" class="ht-btn-ghost"><i class="fa-solid fa-rocket" aria-hidden="true"></i> {{ cat.cta_label }}</a>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </main>
+  <script src="{{ url_for('static', filename='js/viral_vip_tools.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

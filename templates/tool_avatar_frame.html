@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default('20261206_v1', true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Xưởng Tạo Khung Avatar Phát Sáng VIP 1080×1080 • DTHub</title>
+  <meta name="description" content="Ghép khung avatar phát sáng HD 1080×1080 trực tiếp trên trình duyệt: Khung Thách Đấu, Vương Miện Locket Gold, Vòng Champagne VIP, Neon Cyber, Sakura Glow, Obsidian Black.">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <style>
+    :root { --af-bg:#FAF9F6; --af-surface:#FFFFFF; --af-surface2:#F4F2EC; --af-ink:#0B0B0B; --af-sub:#52525B; --af-gold:#9A742C; --af-gold-soft:rgba(197,160,89,0.14); --af-border:rgba(11,11,11,0.1); }
+    [data-theme="dark"] { --af-bg:#0B0B0B; --af-surface:#141414; --af-surface2:#1C1C1F; --af-ink:#FAF9F6; --af-sub:#A1A1AA; --af-gold:#D8B979; --af-gold-soft:rgba(216,185,121,0.14); --af-border:rgba(255,255,255,0.12); }
+    body.af-body { background:var(--af-bg); color:var(--af-ink); margin:0; font-family:Inter,system-ui,sans-serif; }
+    .af-wrap { max-width:1120px; margin:0 auto; padding:24px 16px 64px; }
+    .af-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
+    .af-back { display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:var(--af-ink); font-weight:700; padding:8px 14px; border-radius:10px; border:1px solid var(--af-border); background:var(--af-surface); }
+    .af-grid { display:grid; grid-template-columns:1fr 440px; gap:24px; align-items:start; }
+    .af-panel { background:var(--af-surface); border:1px solid var(--af-border); border-radius:20px; padding:22px; }
+    .af-panel h1 { margin:0 0 6px; font-size:1.55rem; letter-spacing:-0.02em; }
+    .af-sub { margin:0 0 18px; font-size:0.9rem; color:var(--af-sub); line-height:1.5; }
+    .af-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:18px; }
+    .af-frame-btn { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; border:1.5px solid var(--af-border); background:var(--af-surface2); color:var(--af-ink); text-align:left; cursor:pointer; }
+    .af-frame-btn.active { border-color:var(--af-gold); background:var(--af-gold-soft); }
+    .af-swatch { width:34px; height:34px; border-radius:50%; flex-shrink:0; border:2px solid rgba(255,255,255,0.5); }
+    .af-meta strong { display:block; font-size:0.84rem; }
+    .af-meta small { display:block; font-size:0.74rem; color:var(--af-sub); }
+    .af-control { margin-bottom:14px; }
+    .af-control label { display:block; font-size:0.82rem; font-weight:700; margin-bottom:6px; }
+    .af-control input[type="file"], .af-control input[type="range"] { width:100%; }
+    .af-preview-box { position:sticky; top:24px; background:var(--af-surface); border:1px solid var(--af-border); border-radius:20px; padding:18px; text-align:center; }
+    #avatarFrameCanvas { width:100%; max-width:400px; aspect-ratio:1/1; border-radius:16px; cursor:grab; touch-action:none; display:block; margin:0 auto; }
+    #avatarFrameCanvas:active { cursor:grabbing; }
+    .af-actions { display:flex; gap:10px; margin-top:14px; }
+    .af-btn-dl { flex:1; min-height:46px; border:none; border-radius:12px; background:var(--af-ink); color:var(--af-surface); font-weight:800; font-size:0.92rem; cursor:pointer; }
+    .af-btn-rst { min-height:46px; padding:0 16px; border:1px solid var(--af-border); border-radius:12px; background:var(--af-surface2); color:var(--af-ink); font-weight:700; cursor:pointer; }
+    @media (max-width:920px) { .af-grid { grid-template-columns:1fr; } .af-preview-box { position:static; } }
+    @media (max-width:520px) { .af-picker { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body class="af-body">
+  <main class="af-wrap">
+    <div class="af-top">
+      <a href="/" class="af-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Trang chủ DTHub</a>
+      <span style="font-size:0.82rem;color:var(--af-sub);">Xuất PNG HD 1080×1080 • 100% xử lý tại máy, bảo mật ảnh tuyệt đối</span>
+    </div>
+
+    <div class="af-grid">
+      <section class="af-panel">
+        <h1>Xưởng Tạo Khung Avatar Phát Sáng VIP</h1>
+        <p class="af-sub">Tải ảnh đại diện của bạn lên, kéo trực tiếp trên khung xem trước để căn giữa và chọn 1 trong 6 mẫu khung vector phát sáng độ phân giải 1080×1080.</p>
+
+        <div class="af-control">
+          <label for="avatarUploadInput"><i class="fa-solid fa-image" aria-hidden="true"></i> 1. Tải ảnh đại diện (JPG / PNG / WebP)</label>
+          <input type="file" id="avatarUploadInput" accept="image/*">
+        </div>
+
+        <div class="af-control">
+          <label><i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i> 2. Chọn khung VIP (6 mẫu vector phát sáng)</label>
+          <div class="af-picker" id="avatarFramePicker"></div>
+        </div>
+
+        <div class="af-control">
+          <label for="avatarZoomRange"><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> 3. Thu phóng ảnh (Zoom)</label>
+          <input type="range" id="avatarZoomRange" min="0.8" max="2.4" step="0.02" value="1">
+        </div>
+
+        <div class="af-control">
+          <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="avatarShowBadge" checked> Hiển thị huy hiệu danh hiệu ở chân khung
+          </label>
+        </div>
+      </section>
+
+      <aside class="af-preview-box">
+        <canvas id="avatarFrameCanvas" width="1080" height="1080" aria-label="Khung xem trước avatar 1080x1080"></canvas>
+        <p style="margin:10px 0 0;font-size:0.78rem;color:var(--af-sub);">Kéo trực tiếp trên ảnh để căn vị trí khuôn mặt</p>
+        <div class="af-actions">
+          <button type="button" id="btnAvatarResetPos" class="af-btn-rst"><i class="fa-solid fa-arrows-to-dot" aria-hidden="true"></i> Căn giữa</button>
+          <button type="button" id="btnAvatarDownloadPng" class="af-btn-dl"><i class="fa-solid fa-download" aria-hidden="true"></i> Tải PNG HD 1080×1080</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <script src="{{ url_for('static', filename='js/viral_vip_tools.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

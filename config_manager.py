@@ -276,8 +276,8 @@ DEFAULT_CONFIG = {
     "popup_announcement": {
         "enabled": True,
         "title": "🎉 THÔNG BÁO TỪ HỆ THỐNG",
-        "content": "Chào mừng bạn đến với DTHub! Chúc bạn một ngày tốt lành.",
-        "updated_at": 1730718000
+        "content": "Chào mừng bạn đến với DTHub! Hệ thống dịch vụ tự động 24/7 — chúc bạn một ngày tốt lành.",
+        "updated_at": "2026-12-06T00:00:00.000000+07:00"
     }
 }
 
@@ -332,6 +332,13 @@ def normalize_legacy_brand_fields(data: dict) -> bool:
                 if old_val != new_val:
                     shop_info[key] = new_val
                     changed = True
+
+    popup_ann = data.get("popup_announcement")
+    if isinstance(popup_ann, dict) and popup_ann.get("content") is not None:
+        old_popup = str(popup_ann.get("content") or "")
+        if "dth services" in old_popup.lower():
+            popup_ann["content"] = re.sub(r"dth\s+services", "DTHub", old_popup, flags=re.IGNORECASE)
+            changed = True
     return changed
 
 
@@ -719,39 +726,19 @@ class ConfigManager:
     def get_mobileconfig_url(self):
         return "/download-config"
 
-    # Popup Announcement
+    # Popup Announcement (100% Database-Backed via models.AppConfig / `app_config`)
     def get_popup_announcement(self):
-        data = self.get_data().get("popup_announcement")
-        if not isinstance(data, dict):
-            data = {}
-        return {
-            "enabled": bool(data.get("enabled", True)),
-            "title": str(data.get("title", "🎉 THÔNG BÁO TỪ HỆ THỐNG")),
-            "content": str(data.get("content", "Chào mừng bạn đến với DTH Services! Chúc bạn một ngày tốt lành.")),
-            "updated_at": int(data.get("updated_at", time.time()))
-        }
+        import models
+        return models.get_popup_announcement()
 
     def update_popup_announcement(self, enabled=None, title=None, content=None, action=None):
-        data = self.get_data()
-        ann = data.setdefault("popup_announcement", {})
-        now_ts = int(time.time())
-        if action == "clear":
-            ann["content"] = ""
-            ann["enabled"] = False
-            ann["updated_at"] = now_ts
-        elif action == "toggle":
-            ann["enabled"] = not ann.get("enabled", False)
-            ann["updated_at"] = now_ts
-        else:
-            if enabled is not None:
-                ann["enabled"] = bool(enabled)
-            if title is not None:
-                ann["title"] = str(title).strip()
-            if content is not None:
-                ann["content"] = str(content).strip()
-            ann["updated_at"] = now_ts
-        self.save()
-        return ann
+        import models
+        return models.save_popup_announcement(
+            enabled=enabled,
+            title=title,
+            content=content,
+            action=action,
+        )
 
 
 # Singleton instance

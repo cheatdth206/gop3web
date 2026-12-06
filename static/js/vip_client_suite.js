@@ -1,0 +1,617 @@
+/* ==========================================================================
+   DTHub VIP Client Suite (6 Client Features — Vanilla ES6, Zero Dependencies)
+   1. Live Social Proof Preview ("Trước -> Sau khi chạy" + TikTok 1k LIVE badge)
+   2. Smart URL Privacy Sanitizer (strip _t, _r, igsh, mibextid, si, utm_*, ...)
+   3. Verified VietQR Buyer Reviews (POST/GET /api/public/verified-reviews)
+   4. Multi-Currency Converter (VNĐ <-> USD + auto non-VN timezone detect)
+   5. Smart Posting Window Advisor (5 niches, VN golden hours + 15m seeding tip)
+   6. 1-Tap Spec Clone ("Dùng lại cấu hình này cho link mới")
+   ========================================================================== */
+(function (global) {
+  "use strict";
+
+  const TRACKING_EXACT = new Set([
+    "_t", "_r", "is_from_webapp", "sender_device", "sender_web_id",
+    "igsh", "igshid", "mibextid", "si", "share_app_id", "fbclid",
+    "tt_from", "share_link_id", "checksum", "sec_uid", "u_code",
+    "timestamp", "user_id"
+  ]);
+
+  const POSTING_NICHES = [
+    {
+      id: "game",
+      label: "Game / Liên Quân",
+      hours: "11:45–13:15 • 19:30–22:30 (GMT+7)",
+      tip: "Trong 15 phút đầu sau khi đăng highlight, kéo trước 100–300 Tim + 1.000 View mồi để đẩy video vượt vòng 200 view và ăn đề xuất tệp game thủ."
+    },
+    {
+      id: "fashion",
+      label: "Thời trang / Beauty",
+      hours: "12:00–13:30 • 20:00–22:00 (GMT+7)",
+      tip: "Ưu tiên đăng trước giờ nghỉ trưa/tối 10 phút, thả sẵn 3–5 bình luận hỏi mã sản phẩm/size trong 15 phút đầu để tăng thời gian đọc comment."
+    },
+    {
+      id: "food",
+      label: "Ẩm thực / Review",
+      hours: "11:00–12:30 • 17:30–19:30 (GMT+7)",
+      tip: "Khung giờ cận bữa trưa & tối có tỷ lệ lưu (Save) cao gấp 2 lần. Bơm nhẹ Tim + Lưu video ngay 10–15 phút đầu để kích thuật toán địa phương."
+    },
+    {
+      id: "locket",
+      label: "Locket / Đời sống",
+      hours: "07:30–08:45 • 21:00–23:15 (GMT+7)",
+      tip: "Gen Z lướt Story & Locket mạnh nhất lúc mới ngủ dậy và trước khi ngủ. Chốt khung ảnh sắc nét, giữ nhịp tương tác đều 4–5 bài/tuần."
+    },
+    {
+      id: "shop",
+      label: "Bán hàng / Affiliate",
+      hours: "12:15–13:45 • 19:00–21:30 (GMT+7)",
+      tip: "Đảm bảo kênh đạt tối thiểu 1.000 Follow để mở LIVE & Giỏ Hàng TikTok Shop. Seeding Tim/Comment chốt đơn tự nhiên trong 15 phút đầu khi lên clip gắn giỏ."
+    }
+  ];
+
+  let vndPerUsd = 25500;
+  let activeCurrency = "VND";
+
+  function escHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function fmtNum(n) {
+    return Number(n || 0).toLocaleString("vi-VN");
+  }
+
+  function showToastSafe(msg, type) {
+    if (typeof global.showToast === "function") {
+      global.showToast(msg, type || "info");
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // FEATURE 2: Smart URL Privacy Sanitizer
+  // --------------------------------------------------------------------------
+  function sanitizeTrackingUrl(raw) {
+    const val = String(raw || "").trim();
+    if (!val || !/^https?:\/\//i.test(val)) {
+      return { cleaned: val, removedCount: 0 };
+    }
+    try {
+      const u = new URL(val);
+      let removed = 0;
+      const toDelete = [];
+      u.searchParams.forEach(function (_v, k) {
+        const kl = String(k || "").toLowerCase();
+        if (TRACKING_EXACT.has(kl) || kl.startsWith("utm_")) {
+          toDelete.push(k);
+        }
+      });
+      toDelete.forEach(function (k) {
+        u.searchParams.delete(k);
+        removed += 1;
+      });
+      if (removed === 0) return { cleaned: val, removedCount: 0 };
+      return { cleaned: u.toString(), removedCount: removed };
+    } catch (_) {
+      return { cleaned: val, removedCount: 0 };
+    }
+  }
+
+  function initPrivacyUrlSanitizer() {
+    const targetIds = ["mxhLinkInput", "locketUsername", "locketLinkInput"];
+    targetIds.forEach(function (id) {
+      const input = document.getElementById(id);
+      if (!input || input.dataset.vipSanitizerBound === "1") return;
+      input.dataset.vipSanitizerBound = "1";
+
+      let pill = document.getElementById(id + "_privacyPill");
+      if (!pill) {
+        pill = document.createElement("div");
+        pill.id = id + "_privacyPill";
+        pill.className = "vip-privacy-pill";
+        pill.setAttribute("role", "status");
+        pill.setAttribute("aria-live", "polite");
+        pill.hidden = true;
+        input.insertAdjacentElement("afterend", pill);
+      }
+
+      const runClean = function () {
+        const res = sanitizeTrackingUrl(input.value);
+        if (res.removedCount > 0) {
+          input.value = res.cleaned;
+          pill.innerHTML =
+            '<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> ' +
+            "<span>Đã lọc mã theo dõi ẩn danh (" + escHtml(res.removedCount) + " tham số)</span>";
+          pill.hidden = false;
+        }
+      };
+
+      input.addEventListener("paste", function () {
+        setTimeout(runClean, 25);
+      });
+      input.addEventListener("blur", runClean);
+      input.addEventListener("change", runClean);
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // FEATURE 1: Live Social Proof Preview ("Trước -> Sau khi chạy")
+  // --------------------------------------------------------------------------
+  function initLiveSocialProofPreview() {
+    const qtyInput = document.getElementById("mxhQtyInput") || document.getElementById("mxhQuantity");
+    const linkInput = document.getElementById("mxhLinkInput");
+    if (!qtyInput || !linkInput) return;
+
+    let box = document.getElementById("vipSocialProofPreview");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "vipSocialProofPreview";
+      box.className = "vip-social-proof-box";
+      box.setAttribute("aria-live", "polite");
+      const host = qtyInput.closest(".form-group") || qtyInput.parentElement;
+      if (host) host.insertAdjacentElement("afterend", box);
+    }
+
+    function detectActionMetric() {
+      const activeSvc =
+        document.querySelector(".mxh-server-card.selected, .mxh-server-card.active") ||
+        document.querySelector("#mxhServiceSelect option:checked");
+      const text = (activeSvc ? activeSvc.textContent : "") + " " + (document.getElementById("mxhCategoryTitle")?.textContent || "");
+      const low = text.toLowerCase();
+      if (low.includes("follow") || low.includes("sub") || low.includes("theo dõi")) {
+        return { unit: "Follow", baseEst: 120, isFollow: true };
+      }
+      if (low.includes("view") || low.includes("lượt xem")) {
+        return { unit: "Lượt xem", baseEst: 350, isFollow: false };
+      }
+      if (low.includes("comment") || low.includes("bình luận")) {
+        return { unit: "Bình luận", baseEst: 8, isFollow: false };
+      }
+      return { unit: "Tim / Like", baseEst: 45, isFollow: false };
+    }
+
+    function renderPreview() {
+      const qty = Math.max(0, parseInt(String(qtyInput.value || "0").replace(/\D/g, ""), 10) || 0);
+      const metric = detectActionMetric();
+      const beforeVal = metric.baseEst;
+      const afterVal = beforeVal + qty;
+      const showLiveUnlock = metric.isFollow && afterVal >= 1000;
+
+      box.innerHTML =
+        '<div class="vip-sp-head">' +
+          '<span class="vip-sp-title"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Mô Phỏng Độ Phủ: Trước &rarr; Sau Khi Chạy</span>' +
+          '<span style="font-size:0.75rem;color:var(--vip-ink-sub);">+' + escHtml(fmtNum(qty)) + " " + escHtml(metric.unit) + "</span>" +
+        "</div>" +
+        '<div class="vip-sp-grid">' +
+          '<div class="vip-sp-cell">' +
+            '<span class="vip-sp-label">Trước khi chạy (ước tính)</span>' +
+            '<span class="vip-sp-val">' + escHtml(fmtNum(beforeVal)) + " " + escHtml(metric.unit) + "</span>" +
+          "</div>" +
+          '<div class="vip-sp-arrow" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></div>' +
+          '<div class="vip-sp-cell is-after">' +
+            '<span class="vip-sp-label">Sau khi hoàn tất đơn</span>' +
+            '<span class="vip-sp-val">' + escHtml(fmtNum(afterVal)) + " " + escHtml(metric.unit) + "</span>" +
+          "</div>" +
+        "</div>" +
+        (showLiveUnlock
+          ? '<div class="vip-live-unlock-badge"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Đủ điều kiện Mở LIVE &amp; Giỏ Hàng TikTok Shop (&ge; 1.000 Follow)</div>'
+          : "");
+    }
+
+    qtyInput.addEventListener("input", renderPreview);
+    qtyInput.addEventListener("change", renderPreview);
+    document.addEventListener("click", function (ev) {
+      if (ev.target && ev.target.closest && ev.target.closest(".mxh-server-card, .mxh-cat-btn, .mxh-platform-btn, .qty-preset-btn")) {
+        setTimeout(renderPreview, 40);
+      }
+    });
+    renderPreview();
+  }
+
+  // --------------------------------------------------------------------------
+  // FEATURE 5: Smart Posting Window Advisor (5 Niches)
+  // --------------------------------------------------------------------------
+  function initPostingWindowAdvisor() {
+    const anchor = document.getElementById("vipSocialProofPreview") || document.getElementById("mxhLinkDoctorBox");
+    if (!anchor || document.getElementById("vipPostingAdvisor")) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "vipPostingAdvisor";
+    wrap.className = "vip-posting-advisor";
+    wrap.innerHTML =
+      '<div class="vip-pa-header">' +
+        '<span class="vip-pa-title"><i class="fa-regular fa-clock" aria-hidden="true"></i> Khung Giờ Vàng Đăng Bài &amp; Mẹo Seeding 15 Phút Đầu</span>' +
+        '<span style="font-size:0.74rem;color:var(--vip-ink-sub);">Giờ Việt Nam (GMT+7)</span>' +
+      "</div>" +
+      '<div class="vip-pa-chips" role="group" aria-label="Chọn lĩnh vực nội dung">' +
+        POSTING_NICHES.map(function (n, idx) {
+          return (
+            '<button type="button" class="vip-pa-chip' + (idx === 0 ? " active" : "") + '" data-niche="' + escHtml(n.id) + '" aria-pressed="' + (idx === 0 ? "true" : "false") + '">' +
+              escHtml(n.label) +
+            "</button>"
+          );
+        }).join("") +
+      "</div>" +
+      '<div class="vip-pa-body" id="vipPostingAdvisorBody"></div>';
+
+    anchor.insertAdjacentElement("afterend", wrap);
+
+    function renderNiche(nicheId) {
+      const item = POSTING_NICHES.find(function (n) { return n.id === nicheId; }) || POSTING_NICHES[0];
+      const body = document.getElementById("vipPostingAdvisorBody");
+      if (!body) return;
+      body.innerHTML =
+        '<div class="vip-pa-card">' +
+          '<strong><i class="fa-solid fa-sun" aria-hidden="true"></i> Khung giờ vàng đề xuất</strong>' +
+          "<p>" + escHtml(item.hours) + "</p>" +
+        "</div>" +
+        '<div class="vip-pa-card">' +
+          '<strong><i class="fa-solid fa-bolt" aria-hidden="true"></i> Chiến thuật 15 phút đầu</strong>' +
+          "<p>" + escHtml(item.tip) + "</p>" +
+        "</div>";
+    }
+
+    wrap.addEventListener("click", function (ev) {
+      const btn = ev.target && ev.target.closest ? ev.target.closest(".vip-pa-chip") : null;
+      if (!btn) return;
+      wrap.querySelectorAll(".vip-pa-chip").forEach(function (b) {
+        b.classList.remove("active");
+        b.setAttribute("aria-pressed", "false");
+      });
+      btn.classList.add("active");
+      btn.setAttribute("aria-pressed", "true");
+      renderNiche(btn.getAttribute("data-niche"));
+    });
+    renderNiche("game");
+  }
+
+  // --------------------------------------------------------------------------
+  // FEATURE 4: Multi-Currency Converter (VNĐ <-> USD)
+  // --------------------------------------------------------------------------
+  function parseVndAmount(txt) {
+    const m = String(txt || "").match(/(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|vnđ|vnd)/i);
+    if (!m) return 0;
+    const digits = m[1].replace(/[.,]/g, "");
+    return parseInt(digits, 10) || 0;
+  }
+
+  function applyCurrencyAnnotations() {
+    document.querySelectorAll(".vip-usd-hint").forEach(function (el) { el.remove(); });
+    if (activeCurrency !== "USD") return;
+
+    const selectors = [
+      ".price", ".pkg-price", ".bundle-price", ".server-price",
+      "#mxhTotalPrice", "#hotlikeTotalPrice", "#locketTotalPrice",
+      "#chungsucTotalPrice", "#cartTotalAmount", "[data-vnd-price]"
+    ];
+    document.querySelectorAll(selectors.join(",")).forEach(function (el) {
+      if (!el || el.querySelector(".vip-usd-hint")) return;
+      const rawAttr = el.getAttribute("data-vnd-price");
+      const vnd = rawAttr ? parseInt(rawAttr, 10) : parseVndAmount(el.textContent);
+      if (vnd >= 1000) {
+        const usd = (vnd / vndPerUsd).toFixed(2);
+        const span = document.createElement("span");
+        span.className = "vip-usd-hint";
+        span.textContent = "(~$" + usd + ")";
+        el.appendChild(span);
+      }
+    });
+  }
+
+  function initMultiCurrencyToggle() {
+    const themeBtn = document.getElementById("btnThemeToggle");
+    if (!themeBtn || document.getElementById("vipCurrencyToggle")) return;
+
+    try {
+      const saved = localStorage.getItem("dth_currency");
+      if (saved === "USD" || saved === "VND") {
+        activeCurrency = saved;
+      } else {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+        if (tz && tz !== "Asia/Ho_Chi_Minh" && tz !== "Asia/Saigon") {
+          activeCurrency = "USD";
+        }
+      }
+    } catch (_) {}
+
+    fetch("/api/public/exchange-rate")
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.vnd_per_usd) {
+          vndPerUsd = Number(d.vnd_per_usd) || 25500;
+          applyCurrencyAnnotations();
+        }
+      })
+      .catch(function () {});
+
+    const toggle = document.createElement("div");
+    toggle.id = "vipCurrencyToggle";
+    toggle.className = "vip-currency-toggle";
+    toggle.setAttribute("role", "group");
+    toggle.setAttribute("aria-label", "Chuyển đổi tiền tệ tham khảo VNĐ hoặc USD");
+    toggle.innerHTML =
+      '<button type="button" class="vip-currency-btn" data-cur="VND" aria-pressed="' + (activeCurrency === "VND" ? "true" : "false") + '">VNĐ</button>' +
+      '<button type="button" class="vip-currency-btn" data-cur="USD" aria-pressed="' + (activeCurrency === "USD" ? "true" : "false") + '">USD</button>';
+
+    themeBtn.insertAdjacentElement("beforebegin", toggle);
+
+    toggle.addEventListener("click", function (ev) {
+      const btn = ev.target && ev.target.closest ? ev.target.closest(".vip-currency-btn") : null;
+      if (!btn) return;
+      const cur = btn.getAttribute("data-cur");
+      if (cur !== "VND" && cur !== "USD") return;
+      activeCurrency = cur;
+      try { localStorage.setItem("dth_currency", cur); } catch (_) {}
+      toggle.querySelectorAll(".vip-currency-btn").forEach(function (b) {
+        b.setAttribute("aria-pressed", b.getAttribute("data-cur") === cur ? "true" : "false");
+      });
+      applyCurrencyAnnotations();
+    });
+
+    setTimeout(applyCurrencyAnnotations, 350);
+  }
+
+  // --------------------------------------------------------------------------
+  // FEATURE 6: 1-Tap Spec Clone ("Dùng lại cấu hình này cho link mới")
+  // --------------------------------------------------------------------------
+  function cloneOrderSpec(spec) {
+    if (!spec || typeof spec !== "object") return;
+    const svc = String(spec.service_type || "mxh").toLowerCase();
+    const tabBtn =
+      document.querySelector('[data-tab="' + svc + '"]') ||
+      document.querySelector('#tab-' + svc) ||
+      document.querySelector('[onclick*="\'' + svc + '\'"]');
+    if (tabBtn && typeof tabBtn.click === "function") {
+      tabBtn.click();
+    } else if (typeof global.switchServiceTab === "function") {
+      global.switchServiceTab(svc);
+    }
+
+    setTimeout(function () {
+      const qty = parseInt(spec.quantity || 0, 10);
+      if (svc === "mxh") {
+        const qEl = document.getElementById("mxhQtyInput") || document.getElementById("mxhQuantity");
+        if (qEl && qty > 0) {
+          qEl.value = String(qty);
+          qEl.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        const zEl = document.getElementById("mxhZaloInput") || document.getElementById("mxhZalo");
+        if (zEl && spec.zalo) zEl.value = spec.zalo;
+        const linkEl = document.getElementById("mxhLinkInput");
+        if (linkEl) {
+          linkEl.value = "";
+          linkEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          linkEl.focus();
+        }
+      } else if (svc === "hotlike") {
+        const uidEl = document.getElementById("hotlikeUidInput") || document.getElementById("hotlikeUid");
+        if (uidEl) {
+          uidEl.value = "";
+          uidEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          uidEl.focus();
+        }
+      } else if (svc === "locket") {
+        const lkEl = document.getElementById("locketUsername");
+        if (lkEl) {
+          lkEl.value = "";
+          lkEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          lkEl.focus();
+        }
+      }
+      showToastSafe("Đã nạp cấu hình cũ — hãy dán link / UID mới vào ô nhập!", "success");
+    }, 180);
+  }
+
+  function enhanceLookupAndRecentOrderCards() {
+    const cards = document.querySelectorAll(".lookup-order-card, [data-order-card]");
+    cards.forEach(function (card) {
+      if (card.dataset.vipEnhanced === "1") return;
+      card.dataset.vipEnhanced = "1";
+      const orderCode = card.getAttribute("data-order-code") || "";
+      const svcType = card.getAttribute("data-service-type") || "mxh";
+      const qty = card.getAttribute("data-quantity") || "";
+      const zalo = card.getAttribute("data-zalo") || "";
+      const status = (card.getAttribute("data-status") || "").toUpperCase();
+
+      const actionsBar = document.createElement("div");
+      actionsBar.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;";
+
+      const cloneBtn = document.createElement("button");
+      cloneBtn.type = "button";
+      cloneBtn.className = "vip-clone-btn";
+      cloneBtn.innerHTML = '<i class="fa-solid fa-bolt" aria-hidden="true"></i> Dùng lại cấu hình này cho link mới';
+      cloneBtn.addEventListener("click", function () {
+        cloneOrderSpec({ service_type: svcType, quantity: qty, zalo: zalo });
+      });
+      actionsBar.appendChild(cloneBtn);
+
+      if (status === "COMPLETED" && orderCode) {
+        const revBtn = document.createElement("button");
+        revBtn.type = "button";
+        revBtn.className = "vip-verify-review-btn";
+        revBtn.innerHTML = '<i class="fa-solid fa-certificate" aria-hidden="true"></i> Gửi đánh giá xác thực';
+        revBtn.addEventListener("click", function () {
+          openVerifiedReviewModal(orderCode);
+        });
+        actionsBar.appendChild(revBtn);
+      }
+
+      card.appendChild(actionsBar);
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // FEATURE 3: Verified VietQR Buyer Reviews Modal & /danh-gia Feed
+  // --------------------------------------------------------------------------
+  function ensureVerifiedReviewModal() {
+    let modal = document.getElementById("vipVerifiedReviewModal");
+    if (modal) return modal;
+
+    modal = document.createElement("div");
+    modal.id = "vipVerifiedReviewModal";
+    modal.className = "vip-modal-backdrop";
+    modal.hidden = true;
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", "vipRevModalTitle");
+    modal.innerHTML =
+      '<div class="vip-modal-card">' +
+        '<div class="vip-modal-head">' +
+          '<h3 id="vipRevModalTitle"><i class="fa-solid fa-certificate" aria-hidden="true"></i> Đánh Giá Xác Thực VietQR</h3>' +
+          '<button type="button" class="vip-modal-close" id="vipRevCloseBtn" aria-label="Đóng"><i class="fa-solid fa-xmark"></i></button>' +
+        "</div>" +
+        '<form id="vipVerifiedReviewForm">' +
+          '<div class="vip-field">' +
+            '<label for="vipRevOrderCode">Mã đơn hàng đã HOÀN TẤT</label>' +
+            '<input id="vipRevOrderCode" type="text" placeholder="VD: TT123456 hoặc HL123456" required>' +
+          "</div>" +
+          '<div class="vip-field">' +
+            '<label for="vipRevZaloLast4">4 số cuối SĐT Zalo đặt đơn (xác minh chính chủ)</label>' +
+            '<input id="vipRevZaloLast4" type="text" maxlength="4" inputmode="numeric" placeholder="VD: 8899" required>' +
+          "</div>" +
+          '<div class="vip-field">' +
+            "<label>Mức độ hài lòng (1–5 sao)</label>" +
+            '<div class="vip-stars-row" id="vipRevStarsRow">' +
+              [1, 2, 3, 4, 5].map(function (s) {
+                return '<button type="button" class="vip-star-btn' + (s === 5 ? " active" : "") + '" data-star="' + s + '">' + s + "★</button>";
+              }).join("") +
+            "</div>" +
+          "</div>" +
+          '<div class="vip-field">' +
+            '<label for="vipRevComment">Nhận xét thực tế của bạn</label>' +
+            '<textarea id="vipRevComment" rows="3" maxlength="600" placeholder="Tốc độ chạy đơn, chất lượng hỗ trợ..." required></textarea>' +
+          "</div>" +
+          '<div id="vipRevFeedback" style="font-size:0.82rem;margin-bottom:10px;"></div>' +
+          '<button type="submit" class="vip-submit-gold">Gửi Đánh Giá Xác Thực</button>' +
+        "</form>" +
+      "</div>";
+
+    document.body.appendChild(modal);
+
+    let selectedRating = 5;
+    modal.querySelector("#vipRevCloseBtn").addEventListener("click", function () { modal.hidden = true; });
+    modal.addEventListener("click", function (ev) { if (ev.target === modal) modal.hidden = true; });
+    modal.querySelector("#vipRevStarsRow").addEventListener("click", function (ev) {
+      const b = ev.target && ev.target.closest ? ev.target.closest(".vip-star-btn") : null;
+      if (!b) return;
+      selectedRating = parseInt(b.getAttribute("data-star"), 10) || 5;
+      modal.querySelectorAll(".vip-star-btn").forEach(function (btn) {
+        btn.classList.toggle("active", parseInt(btn.getAttribute("data-star"), 10) === selectedRating);
+      });
+    });
+
+    modal.querySelector("#vipVerifiedReviewForm").addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      const fb = modal.querySelector("#vipRevFeedback");
+      fb.textContent = "Đang xác thực mã đơn hàng trên hệ thống...";
+      fb.style.color = "var(--vip-ink-sub)";
+      try {
+        const res = await fetch("/api/public/verified-reviews", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+          body: JSON.stringify({
+            order_code: modal.querySelector("#vipRevOrderCode").value.trim(),
+            zalo_last4: modal.querySelector("#vipRevZaloLast4").value.trim(),
+            rating: selectedRating,
+            comment: modal.querySelector("#vipRevComment").value.trim()
+          })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || !data.ok) {
+          fb.textContent = data.error || "Không thể gửi đánh giá lúc này.";
+          fb.style.color = "#dc2626";
+          return;
+        }
+        fb.textContent = data.msg || "Đã lưu đánh giá xác thực!";
+        fb.style.color = "var(--vip-green)";
+        loadVerifiedReviewsOnPage();
+        setTimeout(function () { modal.hidden = true; }, 1200);
+      } catch (_) {
+        fb.textContent = "Lỗi kết nối mạng. Vui lòng thử lại.";
+        fb.style.color = "#dc2626";
+      }
+    });
+
+    return modal;
+  }
+
+  function openVerifiedReviewModal(prefillOrderCode) {
+    const modal = ensureVerifiedReviewModal();
+    const input = modal.querySelector("#vipRevOrderCode");
+    if (input && prefillOrderCode) input.value = String(prefillOrderCode);
+    modal.hidden = false;
+  }
+
+  function loadVerifiedReviewsOnPage() {
+    const container = document.getElementById("vipVerifiedReviewsList");
+    if (!container) return;
+    fetch("/api/public/verified-reviews?limit=30")
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data || !data.ok) return;
+        const list = Array.isArray(data.reviews) ? data.reviews : [];
+        if (list.length === 0) {
+          container.innerHTML =
+            '<p style="color:var(--vip-ink-sub);font-size:0.88rem;margin:0;">Chưa có đánh giá xác thực VietQR nào. Khách có đơn HOÀN TẤT hãy bấm nút trên để mở hàng nhé!</p>';
+          return;
+        }
+        container.innerHTML = list.map(function (r) {
+          const stars = "★".repeat(Math.max(1, Math.min(5, Number(r.rating || 5))));
+          return (
+            '<article class="review-verified-card" style="padding:14px 16px;border-radius:14px;background:var(--vip-surface);border:1px solid var(--vip-border);margin-bottom:10px;">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">' +
+                '<span class="vip-verified-badge"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ' + escHtml(r.verified_badge) + "</span>" +
+                '<span style="color:var(--vip-gold-dark);font-weight:700;letter-spacing:1px;">' + escHtml(stars) + "</span>" +
+              "</div>" +
+              '<p style="margin:0 0 8px;font-size:0.9rem;line-height:1.5;color:var(--vip-ink);">' + escHtml(r.comment) + "</p>" +
+              '<div style="display:flex;justify-content:space-between;font-size:0.76rem;color:var(--vip-ink-sub);">' +
+                "<span>Người mua: <strong>" + escHtml(r.masked_buyer || "Khách DTHub") + "</strong></span>" +
+                "<span>" + escHtml(r.created_at || "") + "</span>" +
+              "</div>" +
+            "</article>"
+          );
+        }).join("");
+      })
+      .catch(function () {});
+  }
+
+  function initAll() {
+    initPrivacyUrlSanitizer();
+    initLiveSocialProofPreview();
+    initPostingWindowAdvisor();
+    initMultiCurrencyToggle();
+    enhanceLookupAndRecentOrderCards();
+    loadVerifiedReviewsOnPage();
+
+    const openRevBtn = document.getElementById("btnOpenVerifiedReviewModal");
+    if (openRevBtn) {
+      openRevBtn.addEventListener("click", function () { openVerifiedReviewModal(""); });
+    }
+
+    // Re-enhance dynamically rendered lookup order cards
+    const lookupHost = document.getElementById("lookupResultContainer") || document.getElementById("lookupOrdersList");
+    if (lookupHost && typeof MutationObserver !== "undefined") {
+      new MutationObserver(function () {
+        enhanceLookupAndRecentOrderCards();
+        applyCurrencyAnnotations();
+      }).observe(lookupHost, { childList: true, subtree: true });
+    }
+  }
+
+  global.DthVipClient = {
+    sanitizeTrackingUrl: sanitizeTrackingUrl,
+    cloneOrderSpec: cloneOrderSpec,
+    openVerifiedReviewModal: openVerifiedReviewModal,
+    applyCurrencyAnnotations: applyCurrencyAnnotations
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initAll);
+  } else {
+    initAll();
+  }
+})(window);

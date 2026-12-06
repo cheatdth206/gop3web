@@ -1270,34 +1270,42 @@
   function applyAnnouncementData(res) {
     const ann = (res && (res.data || res.announcement)) ? (res.data || res.announcement) : (res || {});
     const isEnabled = Boolean(ann.enabled);
+    const titleVal = String(ann.title ?? "");
+    const contentVal = String(ann.content ?? "");
     const tEl = document.getElementById("togglePopupAnnouncement");
     const pActiveEl = document.getElementById("popup-active");
     if (tEl) tEl.checked = isEnabled;
     if (pActiveEl) pActiveEl.checked = isEnabled;
-    const titleEl = document.getElementById("popupTitleInput") || document.getElementById("popup-title");
-    if (titleEl) titleEl.value = ann.title || "";
-    const contentEl = document.getElementById("popupContentInput") || document.getElementById("popup-content");
-    if (contentEl) contentEl.value = ann.content || "";
+    const titleInput = document.getElementById("popupTitleInput");
+    const titleMirror = document.getElementById("popup-title");
+    if (titleInput) titleInput.value = titleVal;
+    if (titleMirror) titleMirror.value = titleVal;
+    const contentInput = document.getElementById("popupContentInput");
+    const contentMirror = document.getElementById("popup-content");
+    if (contentInput) contentInput.value = contentVal;
+    if (contentMirror) contentMirror.value = contentVal;
     const badge = document.getElementById("popupStatusBadge");
     if (badge) {
       badge.textContent = isEnabled ? "ĐANG BẬT" : "ĐÃ TẮT";
       badge.className = `badge-status ${isEnabled ? "badge-green" : "badge-red"}`;
     }
     const updatedEl = document.getElementById("popupLastUpdated");
-    const updatedTs = ann.updated_at || ann.last_updated || ann.updated_time;
-    if (updatedEl && updatedTs) {
-      updatedEl.textContent = C.formatTimeVN(updatedTs);
+    const updatedTs = ann.updated_at || ann.last_updated || ann.updated_time || "";
+    if (updatedEl) {
+      updatedEl.textContent = updatedTs ? C.formatTimeVN(updatedTs) : "Chưa cập nhật";
+      updatedEl.dataset.updatedAt = String(updatedTs);
+      if (updatedTs) updatedEl.title = String(updatedTs);
     }
     const pTitle = document.getElementById("panelLivePreviewTitle");
     const pContent = document.getElementById("panelLivePreviewContent");
-    if (pTitle) pTitle.textContent = ann.title || "THÔNG BÁO TỪ HỆ THỐNG";
-    if (pContent) pContent.textContent = ann.content || "Chưa có nội dung thông báo.";
+    if (pTitle) pTitle.textContent = titleVal || "THÔNG BÁO TỪ HỆ THỐNG";
+    if (pContent) pContent.textContent = contentVal || "Chưa có nội dung thông báo.";
     updatePopupCharCount();
   }
 
   async function loadAnnouncement(preloadedData) {
     try {
-      const res = preloadedData || await C.adminFetch("/api/admin/announcement");
+      const res = preloadedData || await C.adminFetch("/api/admin/announcement", { cache: "no-store" });
       applyAnnouncementData(res);
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải Popup Thông Báo.", "error");
@@ -1310,11 +1318,17 @@
     const titleEl = document.getElementById("popupTitleInput") || document.getElementById("popup-title");
     const contentEl = document.getElementById("popupContentInput") || document.getElementById("popup-content");
 
-    const btn = action === "save" ? document.getElementById("btnSavePopupAnnouncement") : null;
+    const btn =
+      action === "clear"
+        ? document.getElementById("btnClearPopupAnnouncement")
+        : document.getElementById("btnSavePopupAnnouncement");
     const origHtml = btn ? btn.innerHTML : "";
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+      btn.innerHTML =
+        action === "clear"
+          ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Đang xóa...'
+          : '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Đang lưu...';
     }
 
     const payload =
@@ -1329,10 +1343,15 @@
     try {
       const data = await C.adminFetch("/api/admin/announcement", {
         method: "POST",
+        cache: "no-store",
         body: JSON.stringify(payload),
       });
       C.showToast(data.msg || (action === "clear" ? "Đã xóa Popup!" : "Đã lưu Popup Thông Báo!"), "success");
-      loadAnnouncement();
+      if (data && (data.data || data.announcement || data.updated_at !== undefined)) {
+        applyAnnouncementData(data);
+      } else {
+        await loadAnnouncement();
+      }
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi cập nhật Popup Thông Báo.", "error");
     } finally {
@@ -1604,12 +1623,16 @@
     document.getElementById("vipTiersTableBody")?.addEventListener("click", handleVipRemove);
 
     const syncLivePopupPreview = () => {
-      const tVal = document.getElementById("popupTitleInput")?.value || "THÔNG BÁO TỪ HỆ THỐNG";
-      const cVal = document.getElementById("popupContentInput")?.value || "Chưa có nội dung thông báo.";
+      const rawTitle = document.getElementById("popupTitleInput")?.value ?? "";
+      const rawContent = document.getElementById("popupContentInput")?.value ?? "";
+      const titleMirror = document.getElementById("popup-title");
+      const contentMirror = document.getElementById("popup-content");
+      if (titleMirror) titleMirror.value = rawTitle;
+      if (contentMirror) contentMirror.value = rawContent;
       const pt = document.getElementById("panelLivePreviewTitle");
       const pc = document.getElementById("panelLivePreviewContent");
-      if (pt) pt.textContent = tVal;
-      if (pc) pc.textContent = cVal;
+      if (pt) pt.textContent = rawTitle || "THÔNG BÁO TỪ HỆ THỐNG";
+      if (pc) pc.textContent = rawContent || "Chưa có nội dung thông báo.";
       updatePopupCharCount();
     };
     document.getElementById("popupTitleInput")?.addEventListener("input", syncLivePopupPreview);

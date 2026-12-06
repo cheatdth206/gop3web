@@ -396,14 +396,22 @@
       try {
         const res = await fetch("/api/tools/tiktok-channel-audit", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+          },
           body: JSON.stringify({ username: val }),
         });
         const data = await res.json().catch(function () {
           return {};
         });
         if (!res.ok || !data.ok) {
-          setStatus(data.msg || data.error || "Không thể chấm điểm kênh TikTok lúc này.", true);
+          const exactErr =
+            (data && (data.error || data.msg || data.message)) ||
+            (res.status === 404
+              ? "Không tìm thấy kênh TikTok công khai này. Vui lòng kiểm tra lại @ID kênh hoặc dán link video."
+              : "Không thể chấm điểm kênh TikTok lúc này.");
+          setStatus(exactErr, true);
           return null;
         }
         setStatus("", false);
@@ -420,6 +428,16 @@
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
       runAudit(input.value);
+    });
+
+    const quickBtns = document.querySelectorAll("[data-quick-channel]");
+    quickBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const handle = String(btn.getAttribute("data-quick-channel") || "").trim();
+        if (!handle) return;
+        input.value = handle;
+        runAudit(handle);
+      });
     });
 
     // Support direct ?u=@username query parameter for quick deep-links

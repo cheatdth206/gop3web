@@ -808,6 +808,49 @@
       white-space: nowrap;
     }
 
+    .tta-quick-try {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .tta-quick-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--tta-muted);
+    }
+
+    .tta-quick-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      min-height: 32px;
+      border-radius: 999px;
+      border: 1px solid var(--tta-border-strong);
+      background: var(--tta-surface-2);
+      color: var(--tta-fg);
+      font-family: var(--tta-font-mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+    }
+
+    .tta-quick-btn:hover {
+      border-color: var(--tta-brand-border);
+      background: var(--tta-brand-bg);
+      color: var(--tta-brand-text);
+      transform: translateY(-1px);
+    }
+
+    .tta-quick-btn:focus-visible {
+      outline: 2px solid var(--tta-brand);
+      outline-offset: 2px;
+    }
+
     .tta-faq-list {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -997,6 +1040,13 @@
             <i class="fa-solid fa-stethoscope" aria-hidden="true"></i>
             <span>Chấm Điểm Ngay</span>
           </button>
+        </div>
+
+        <div class="tta-quick-try" role="group" aria-label="Thử nhanh kênh mẫu công khai">
+          <span class="tta-quick-label">Thử nhanh kênh thật:</span>
+          <button type="button" class="tta-quick-btn" data-quick-channel="@tiktok">@tiktok</button>
+          <button type="button" class="tta-quick-btn" data-quick-channel="@vtv24news">@vtv24news</button>
+          <button type="button" class="tta-quick-btn" data-quick-channel="@scout2015">@scout2015</button>
         </div>
 
         <div class="tta-hint-row">

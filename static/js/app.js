@@ -1314,6 +1314,7 @@ function bootstrapApp() {
   }
 
   try { checkAndRestorePendingOrder(); } catch (e) { console.error("checkAndRestorePendingOrder error:", e); }
+  try { initPopupAnnouncementModalControls(); } catch (e) { console.error("initPopupAnnouncementModalControls error:", e); }
 
   // 3. Đẩy toàn bộ tác vụ phụ không cần ở First Paint sang requestIdleCallback (timeout 1500ms / fallback 1200ms)
   // Các tab ẩn (tools, top, mxh, guide, chungsuc, locket, premium, giftcode, lookup) tự lazy-hydrate khi khách bấm mở tab.
@@ -8893,53 +8894,118 @@ window.addEventListener("focus", () => {
 // ========================================================
 // 15. POPUP ANNOUNCEMENT MODAL SYSTEM (TECH-CUTE CYBER-KAWAII)
 // ========================================================
+var POPUP_ANNOUNCEMENT_STORAGE_KEY = "dth_announcement_seen_version";
 var gAnnouncementData = null;
 var gAnnouncementCheckPromise = null;
+var gPopupAnnouncementControlsBound = false;
 
-async function checkAndShowAnnouncement() {
+function getAnnouncementVersionStamp(ann) {
+  if (!ann || typeof ann !== "object") return "";
+  const rawUpdated =
+    ann.updated_at !== undefined && ann.updated_at !== null
+      ? String(ann.updated_at).trim()
+      : "";
+  if (rawUpdated && rawUpdated !== "0") {
+    return rawUpdated;
+  }
+  const basis = String(ann.title || "") + "\n" + String(ann.content || "");
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < basis.length; i += 1) {
+    hash ^= basis.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return "hash:" + (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+function readSeenAnnouncementVersion() {
+  try {
+    return String(localStorage.getItem(POPUP_ANNOUNCEMENT_STORAGE_KEY) || "").trim();
+  } catch (_) {
+    return "";
+  }
+}
+
+function persistSeenAnnouncementVersion(versionStamp) {
+  const stamp = String(versionStamp || "").trim();
+  if (!stamp) return;
+  try {
+    localStorage.setItem(POPUP_ANNOUNCEMENT_STORAGE_KEY, stamp);
+  } catch (_) {
+    // Private browsing or storage-restricted browser: fail silently
+  }
+}
+
+function initPopupAnnouncementModalControls() {
+  if (!gAnnouncementData && window.dthPopupAnnouncement && typeof window.dthPopupAnnouncement === "object") {
+    gAnnouncementData = window.dthPopupAnnouncement;
+  }
+  if (gPopupAnnouncementControlsBound) return;
+  gPopupAnnouncementControlsBound = true;
+
+  const modal = document.getElementById("popupAnnouncementModal");
+  if (modal) {
+    modal.addEventListener("click", (event) => {
+      if (event.target === modal) {
+        closePopupAnnouncement();
+      }
+    });
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.isComposing) return;
+    const m = document.getElementById("popupAnnouncementModal");
+    if (!m) return;
+    const isVisible =
+      m.style.display !== "none" &&
+      (typeof window.getComputedStyle !== "function" || window.getComputedStyle(m).display !== "none");
+    if (isVisible) {
+      event.preventDefault();
+      closePopupAnnouncement();
+    }
+  });
+}
+
+async function checkAndShowAnnouncement(options = {}) {
   if (gAnnouncementCheckPromise) return gAnnouncementCheckPromise;
 
   gAnnouncementCheckPromise = (async () => {
     try {
-      let ann = window.dthPopupAnnouncement;
+      initPopupAnnouncementModalControls();
+      const forceFetch = Boolean(options && options.forceFetch);
+      let ann = !forceFetch && window.dthPopupAnnouncement && typeof window.dthPopupAnnouncement === "object"
+        ? window.dthPopupAnnouncement
+        : null;
+
       if (!ann) {
-        // Kiểm tra cache sessionStorage để không gọi API liên tục
-        const cachedAnn = sessionStorage.getItem("dth_cached_announcement");
-        const cachedAnnTs = sessionStorage.getItem("dth_cached_announcement_ts");
-        if (cachedAnn && cachedAnnTs && (Date.now() - parseInt(cachedAnnTs, 10) < 300000)) {
-          try {
-            ann = JSON.parse(cachedAnn);
-          } catch (e) {}
-        }
-        if (!ann) {
-          const res = await fetch("/api/announcement", { cache: "no-store" });
-          if (!res.ok) return;
-          const data = await res.json();
-          if (!data || !data.success) return;
-          ann = data.data || data;
-          try {
-            sessionStorage.setItem("dth_cached_announcement", JSON.stringify(ann));
-            sessionStorage.setItem("dth_cached_announcement_ts", String(Date.now()));
-          } catch (e) {}
-        }
-      }
-      if (!ann.enabled || !ann.content || !ann.content.trim()) return;
-
-      gAnnouncementData = ann;
-
-      const lastSeenTs = sessionStorage.getItem("dth_announcement_seen_ts");
-      if (lastSeenTs && parseInt(lastSeenTs, 10) >= (ann.updated_at || 0)) {
-        return;
+        const res = await fetch("/api/announcement", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.success) return;
+        ann = data.data || data.announcement || data;
       }
 
       const modal = document.getElementById("popupAnnouncementModal");
+      if (!ann || !ann.enabled || !String(ann.content || "").trim()) {
+        if (modal) modal.style.display = "none";
+        return;
+      }
+
+      gAnnouncementData = ann;
+
+      const currentVersion = getAnnouncementVersionStamp(ann);
+      const seenVersion = readSeenAnnouncementVersion();
+      if (seenVersion && currentVersion && seenVersion === currentVersion) {
+        if (modal) modal.style.display = "none";
+        return;
+      }
+
       const titleEl = document.getElementById("announcementModalTitle");
       const contentEl = document.getElementById("announcementModalContent");
 
       if (modal && titleEl && contentEl) {
         const pillTagEl = modal.querySelector(".announcement-pill-tag");
         if (pillTagEl) {
-          pillTagEl.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> BẢN TIN DTH';
+          pillTagEl.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> BẢN TIN DTH';
         }
         const cleanedContent = String(ann.content || "")
           .split(/\r?\n/)
@@ -8965,13 +9031,25 @@ function closePopupAnnouncement() {
   if (modal) {
     modal.style.display = "none";
   }
-  if (gAnnouncementData && gAnnouncementData.updated_at) {
-    sessionStorage.setItem("dth_announcement_seen_ts", String(gAnnouncementData.updated_at));
-  } else {
-    sessionStorage.setItem("dth_announcement_seen_ts", String(Date.now()));
+  let activeAnn =
+    gAnnouncementData ||
+    (window.dthPopupAnnouncement && typeof window.dthPopupAnnouncement === "object"
+      ? window.dthPopupAnnouncement
+      : null);
+  if (!activeAnn) {
+    const titleEl = document.getElementById("announcementModalTitle");
+    const contentEl = document.getElementById("announcementModalContent");
+    activeAnn = {
+      title: titleEl ? titleEl.textContent || "" : "",
+      content: contentEl ? contentEl.textContent || "" : "",
+      updated_at: "",
+    };
   }
+  const versionStamp = getAnnouncementVersionStamp(activeAnn);
+  persistSeenAnnouncementVersion(versionStamp);
 }
 
+window.getAnnouncementVersionStamp = getAnnouncementVersionStamp;
 window.checkAndShowAnnouncement = checkAndShowAnnouncement;
 window.closePopupAnnouncement = closePopupAnnouncement;
 

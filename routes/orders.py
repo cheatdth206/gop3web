@@ -407,6 +407,15 @@ def _extract_idempotency_key(data):
 @orders_bp.route("/api/order/create", methods=["POST"])
 def create_order():
     data = safe_json_dict(request)
+    # Strip social tracking parameters (_t, _r, igsh, mibextid, si, utm_*, etc.) before DB persistence
+    try:
+        from routes.vip_public import sanitize_privacy_url
+        for _url_k in ("link", "target", "url"):
+            if isinstance(data.get(_url_k), str) and data[_url_k].strip().lower().startswith(("http://", "https://")):
+                _cleaned_u, _ = sanitize_privacy_url(data[_url_k])
+                data[_url_k] = _cleaned_u
+    except Exception:
+        pass
     client_ip = get_client_ip()
     idem_key = _extract_idempotency_key(data)
 
@@ -477,6 +486,32 @@ def create_order():
     )
     if fw_blocked:
         return _build_firewall_block_response(fw_reason)
+
+    # 4b. Anti-Abuse Guard: Block Affiliate self-referral & limited-slot PENDING spam
+    try:
+        from services.anti_abuse import (
+            check_affiliate_self_referral,
+            check_limited_slot_pending_spam,
+        )
+        req_fp = safe_str(data.get("fingerprint") or request.headers.get("X-Client-Fingerprint"), max_len=120)
+        if ref_code:
+            self_ref, _self_reason = check_affiliate_self_referral(
+                ref_code=ref_code,
+                buyer_phone=zalo_for_guard,
+                buyer_ip=client_ip,
+                fingerprint=req_fp,
+            )
+            if self_ref:
+                ref_code = ""
+        slot_blocked, slot_reason = check_limited_slot_pending_spam(
+            ip_address=client_ip,
+            phone=zalo_for_guard,
+            service_type=service_type,
+        )
+        if slot_blocked:
+            return jsonify({"success": False, "ok": False, "msg": slot_reason, "error": slot_reason}), 429
+    except Exception:
+        pass
 
     # 5. Anti-spam auto blacklist detection (>= 10 unpaid consecutive orders)
     db = models.SessionLocal()
@@ -2904,6 +2939,15 @@ def check_vip_tier():
 @orders_bp.route("/api/voucher/validate", methods=["POST"])
 def check_public_voucher():
     """Kiểm tra mã voucher hoàn tiền cho khách trước khi thanh toán."""
+    client_ip = get_client_ip()
+    try:
+        from services.anti_abuse import is_code_bruteforce_blocked, record_code_bruteforce_failure
+        if is_code_bruteforce_blocked(client_ip):
+            err_bf = "Bạn đã thử sai mã quá nhiều lần (>8 lần/5 phút). Vui lòng chờ 5 phút rồi thử lại!"
+            return jsonify({"ok": False, "success": False, "msg": err_bf, "error": err_bf}), 429
+    except Exception:
+        record_code_bruteforce_failure = None
+
     data = safe_json_dict(request)
     code = safe_str(data.get("code") or data.get("voucher_code"), max_len=64).upper()
     raw_amt = data.get("amount")
@@ -2925,6 +2969,14 @@ def check_public_voucher():
     ]
     res = models.validate_refund_voucher(None, code=code, order_amount=amount, candidates=candidates)
     if not res.get("ok"):
+        if callable(record_code_bruteforce_failure):
+            try:
+                now_blk, _cnt = record_code_bruteforce_failure(client_ip, code_type="voucher", code_attempted=code)
+                if now_blk:
+                    err_bf = "Bạn đã thử sai mã quá nhiều lần (>8 lần/5 phút). Vui lòng chờ 5 phút rồi thử lại!"
+                    return jsonify({"ok": False, "success": False, "msg": err_bf, "error": err_bf}), 429
+            except Exception:
+                pass
         err = res.get("error") or "Mã voucher không hợp lệ."
         return jsonify({"ok": False, "success": False, "msg": err, "error": err}), 400
 
@@ -4540,6 +4592,22 @@ def cart_checkout():
     fw_blocked, fw_reason = _check_firewall_guard(ip=client_ip, phone=zalo_for_guard)
     if fw_blocked:
         return _build_firewall_block_response(fw_reason)
+
+    # Anti-Abuse Guard: block Affiliate self-referral in cart checkout
+    try:
+        from services.anti_abuse import check_affiliate_self_referral
+        req_fp = safe_str(data.get("fingerprint") or request.headers.get("X-Client-Fingerprint"), max_len=120)
+        if ref_code:
+            self_ref, _self_reason = check_affiliate_self_referral(
+                ref_code=ref_code,
+                buyer_phone=zalo_for_guard,
+                buyer_ip=client_ip,
+                fingerprint=req_fp,
+            )
+            if self_ref:
+                ref_code = ""
+    except Exception:
+        pass
     if isinstance(items, list):
         for raw_it in items:
             if not isinstance(raw_it, dict) or raw_it.get("is_gift"):
@@ -6437,6 +6505,15 @@ def public_affiliate_my_link():
         acc = models.get_or_create_affiliate_account(db, zalo)
         db.commit()
         db.refresh(acc)
+        try:
+            from services.anti_abuse import register_affiliate_owner_signal
+            register_affiliate_owner_signal(
+                acc.ref_code,
+                ip_address=get_client_ip(),
+                fingerprint=safe_str(data.get("fingerprint") or request.headers.get("X-Client-Fingerprint"), max_len=120),
+            )
+        except Exception:
+            pass
 
         base_url = resolve_trusted_public_base_url()
         if not base_url:

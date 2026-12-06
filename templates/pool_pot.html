@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default('20261206_v1', true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{% if pot %}{{ pot.title }} — Quỹ Góp Chung {{ pot.pay_code }}{% else %}Tạo Quỹ Góp Chung VietQR (Group PoolPot){% endif %} • DTHub</title>
+  <meta name="description" content="Góp quỹ chung VietQR tự động: nhiều bạn bè cùng chuyển khoản theo mã GOP, tiến độ cập nhật tự động và tự kích hoạt đơn hàng ngay khi chạm 100%.">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <style>
+    :root { --pp-bg:#FAF9F6; --pp-surface:#FFFFFF; --pp-surface-2:#F4F2EC; --pp-ink:#0B0B0B; --pp-muted:#52525B; --pp-gold:#9A742C; --pp-gold-soft:rgba(197,160,89,0.14); --pp-gold-border:rgba(197,160,89,0.38); --pp-green:#0F766E; --pp-border:rgba(11,11,11,0.1); }
+    [data-theme="dark"] { --pp-bg:#0B0B0B; --pp-surface:#141414; --pp-surface-2:#1C1C1F; --pp-ink:#FAF9F6; --pp-muted:#A1A1AA; --pp-gold:#D8B979; --pp-gold-soft:rgba(216,185,121,0.14); --pp-gold-border:rgba(216,185,121,0.34); --pp-green:#34D399; --pp-border:rgba(255,255,255,0.12); }
+    body.pp-body { background:var(--pp-bg); color:var(--pp-ink); margin:0; font-family:Inter,system-ui,sans-serif; }
+    .pp-wrap { max-width:920px; margin:0 auto; padding:24px 16px 64px; }
+    .pp-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
+    .pp-back { display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:var(--pp-ink); font-weight:700; padding:8px 14px; border-radius:10px; border:1px solid var(--pp-border); background:var(--pp-surface); }
+    .pp-card { background:var(--pp-surface); border:1px solid var(--pp-border); border-radius:20px; padding:24px; margin-bottom:18px; }
+    .pp-card h1 { margin:8px 0 8px; font-size:clamp(1.35rem,2.8vw,1.9rem); }
+    .pp-eyebrow { display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; background:var(--pp-gold-soft); color:var(--pp-gold); font-size:0.76rem; font-weight:800; }
+    .pp-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:16px; }
+    .pp-field { display:flex; flex-direction:column; gap:6px; }
+    .pp-field.full { grid-column:1 / -1; }
+    .pp-field label { font-size:0.82rem; font-weight:700; color:var(--pp-muted); }
+    .pp-field input, .pp-field select { padding:11px 13px; border-radius:11px; border:1px solid var(--pp-border); background:var(--pp-surface-2); color:var(--pp-ink); font-size:0.94rem; }
+    .pp-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:0 18px; border-radius:12px; border:none; background:var(--pp-ink); color:var(--pp-surface); font-weight:800; font-size:0.92rem; cursor:pointer; }
+    .pp-btn-ghost { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:0 15px; border-radius:11px; border:1px solid var(--pp-border); background:var(--pp-surface-2); color:var(--pp-ink); font-weight:700; cursor:pointer; text-decoration:none; }
+    .pp-progress-track { height:14px; border-radius:999px; background:var(--pp-surface-2); border:1px solid var(--pp-border); overflow:hidden; margin:12px 0; }
+    .pp-progress-fill { height:100%; background:linear-gradient(90deg, #C5A059, #E6CB92); transition:width 300ms ease; }
+    .pp-contrib-item { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-radius:12px; background:var(--pp-surface-2); border:1px solid var(--pp-border); margin-bottom:8px; }
+    @media (max-width:680px) { .pp-form-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body class="pp-body">
+  <main class="pp-wrap">
+    <div class="pp-top">
+      <a href="/" class="pp-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Trang chủ DTHub</a>
+      {% if mode == 'detail' %}
+      <a href="/tao-gop-quy" class="pp-btn-ghost"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tạo quỹ mới</a>
+      {% endif %}
+    </div>
+
+    {% if mode == 'create' %}
+    <section class="pp-card">
+      <span class="pp-eyebrow"><i class="fa-solid fa-piggy-bank" aria-hidden="true"></i> GROUP POOLPOT • GÓP QUỸ VIETQR TỰ ĐỘNG</span>
+      <h1>Tạo Quỹ Góp Chung Cùng Bạn Bè</h1>
+      <p style="margin:0;color:var(--pp-muted);line-height:1.55;">Tạo 1 mã <strong>GOP</strong> riêng — chia sẻ link cho đồng đội/bạn bè cùng góp từ <strong>5.000đ</strong>. Ngay khi tổng tiền chạm 100% mục tiêu, hệ thống tự động tạo đơn hàng thật và đẩy chạy tức thì.</p>
+
+      <form id="poolCreateForm">
+        <div class="pp-form-grid">
+          <div class="pp-field full">
+            <label for="poolTitle">Tiêu đề quỹ góp (VD: Góp quỹ kéo 50.000 Hot cho quân đoàn)</label>
+            <input id="poolTitle" type="text" maxlength="160" placeholder="VD: Quỹ kéo Hot Liên Quân cho Team" required>
+          </div>
+          <div class="pp-field">
+            <label for="poolServiceType">Loại dịch vụ mục tiêu</label>
+            <select id="poolServiceType">
+              <option value="hotlike">Tăng Hot Liên Quân</option>
+              <option value="mxh">Tăng Tương Tác MXH (TikTok/FB/IG/YT)</option>
+              <option value="locket">Nâng Cấp Locket Gold</option>
+              <option value="premium">Tài Khoản Premium</option>
+            </select>
+          </div>
+          <div class="pp-field">
+            <label for="poolGoalAmount">Tổng tiền mục tiêu (VNĐ, tối thiểu 10.000đ)</label>
+            <input id="poolGoalAmount" type="number" min="10000" step="1000" value="50000" required>
+          </div>
+          <div class="pp-field">
+            <label for="poolPackageName">Tên gói muốn mua khi đủ quỹ</label>
+            <input id="poolPackageName" type="text" maxlength="200" placeholder="VD: Gói 10.000 Hot Lửa Liên Quân" required>
+          </div>
+          <div class="pp-field">
+            <label for="poolTargetValue">Mục tiêu nhận đơn (UID / Link / Username)</label>
+            <input id="poolTargetValue" type="text" maxlength="300" placeholder="VD: 123456789012 hoặc link TikTok" required>
+          </div>
+          <div class="pp-field full">
+            <label for="poolCreatorPhone">SĐT Zalo trưởng nhóm (nhận thông báo tiến độ)</label>
+            <input id="poolCreatorPhone" type="tel" maxlength="15" placeholder="VD: 0912345678" required>
+          </div>
+        </div>
+        <p id="poolCreateFeedback" style="font-size:0.86rem;margin:12px 0;"></p>
+        <button type="submit" id="btnPoolCreateSubmit" class="pp-btn"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Khởi Tạo Quỹ Góp &amp; Lấy Link Chia Sẻ</button>
+      </form>
+    </section>
+
+    {% elif mode == 'not_found' %}
+    <section class="pp-card" style="text-align:center;">
+      <h1>Không tìm thấy quỹ góp này</h1>
+      <p style="color:var(--pp-muted);">Liên kết có thể đã sai hoặc chưa được khởi tạo.</p>
+      <a href="/tao-gop-quy" class="pp-btn" style="text-decoration:none;">Tạo Quỹ Góp Mới</a>
+    </section>
+
+    {% else %}
+    <section class="pp-card" id="poolDetailRoot" data-pool-token="{{ pot.token }}" data-pool-status="{{ pot.status }}">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <span class="pp-eyebrow"><i class="fa-solid fa-piggy-bank" aria-hidden="true"></i> MÃ GÓP QUỸ: {{ pot.pay_code }}</span>
+        <button type="button" id="btnCopyPoolShareUrl" class="pp-btn-ghost"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Sao chép link mời bạn góp</button>
+      </div>
+      <h1>{{ pot.title }}</h1>
+      <p style="margin:0 0 12px;color:var(--pp-muted);font-size:0.9rem;">
+        Gói mục tiêu: <strong>{{ pot.package_name }}</strong> • Trưởng nhóm: <code>{{ pot.creator_phone }}</code>
+      </p>
+
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
+        <span>Đã góp: <strong id="poolCurrentFormatted" style="font-size:1.25rem;color:var(--pp-gold);">{{ pot.current_amount_formatted }}</strong> / {{ pot.goal_amount_formatted }}</span>
+        <strong id="poolProgressPct" style="font-size:1.15rem;">{{ pot.progress_pct }}%</strong>
+      </div>
+      <div class="pp-progress-track">
+        <div class="pp-progress-fill" id="poolProgressFill" style="width:{{ pot.progress_pct }}%;"></div>
+      </div>
+
+      {% if pot.status == 'COMPLETED' %}
+      <div style="padding:14px 16px;border-radius:14px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.38);color:var(--pp-green);font-weight:700;">
+        <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Quỹ đã đạt 100% mục tiêu! Hệ thống đã tự động kích hoạt đơn hàng thật <code>#{{ pot.triggered_order_code }}</code>.
+      </div>
+      {% else %}
+      <form id="poolContributeQrForm" style="margin-top:16px;">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+          <div class="pp-field" style="flex:1;min-width:200px;">
+            <label for="poolContribAmount">Số tiền bạn muốn góp (VNĐ, tối thiểu 5.000đ)</label>
+            <input id="poolContribAmount" type="number" min="5000" step="1000" value="{{ [pot.remaining_amount, 10000]|max }}" required>
+          </div>
+          <button type="submit" class="pp-btn"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> Tạo VietQR Góp Quỹ</button>
+        </div>
+      </form>
+      <div id="poolQrResultBox" style="margin-top:14px;"></div>
+      {% endif %}
+    </section>
+
+    <section class="pp-card">
+      <h2 style="margin:0 0 12px;font-size:1.08rem;"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Bảng Vàng Thành Viên Đã Góp ({{ contributions|length }})</h2>
+      {% if contributions %}
+        {% for c in contributions %}
+        <div class="pp-contrib-item">
+          <div>
+            <strong>{{ c.contributor_name }}</strong>
+            <div style="font-size:0.78rem;color:var(--pp-muted);">{{ c.created_at }}</div>
+          </div>
+          <strong style="color:var(--pp-gold);font-variant-numeric:tabular-nums;">+{{ c.amount_formatted }}</strong>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p style="margin:0;color:var(--pp-muted);font-size:0.88rem;">Chưa có giao dịch góp quỹ nào. Bấm "Tạo VietQR Góp Quỹ" phía trên để mở hàng!</p>
+      {% endif %}
+    </section>
+    {% endif %}
+  </main>
+  <script src="{{ url_for('static', filename='js/viral_vip_tools.js', v=asset_ver) }}" defer></script>
+</body>
+</html>

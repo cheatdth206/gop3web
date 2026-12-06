@@ -1,0 +1,418 @@
+/* ==========================================================================
+   DTHub VIP Client Suite (Quiet Luxury #FAF9F6 / #0B0B0B / #C5A059)
+   100% GPU-safe, opaque layered surfaces, crisp 1px borders
+   ========================================================================== */
+
+:root {
+  --vip-gold: #c5a059;
+  --vip-gold-dark: #9a742c;
+  --vip-gold-soft: rgba(197, 160, 89, 0.12);
+  --vip-gold-border: rgba(197, 160, 89, 0.34);
+  --vip-green: #0f766e;
+  --vip-green-bg: #ecfdf5;
+  --vip-green-border: #a7f3d0;
+  --vip-surface: #ffffff;
+  --vip-surface-muted: #faf9f6;
+  --vip-ink: #0b0b0b;
+  --vip-ink-sub: #52525b;
+  --vip-border: rgba(11, 11, 11, 0.1);
+}
+
+[data-theme="dark"] {
+  --vip-gold: #d8b979;
+  --vip-gold-dark: #e6cb92;
+  --vip-gold-soft: rgba(216, 185, 121, 0.12);
+  --vip-gold-border: rgba(216, 185, 121, 0.3);
+  --vip-green: #34d399;
+  --vip-green-bg: rgba(16, 185, 129, 0.14);
+  --vip-green-border: rgba(52, 211, 153, 0.34);
+  --vip-surface: #141414;
+  --vip-surface-muted: #1b1b1d;
+  --vip-ink: #faf9f6;
+  --vip-ink-sub: #a1a1aa;
+  --vip-border: rgba(255, 255, 255, 0.12);
+}
+
+/* 1. Currency Switcher Toggle (Header) */
+.vip-currency-toggle {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--vip-border);
+  background: var(--vip-surface);
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.vip-currency-btn {
+  border: none;
+  background: transparent;
+  color: var(--vip-ink-sub);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 5px 9px;
+  min-height: 28px;
+  border-radius: 999px;
+  cursor: pointer;
+  letter-spacing: 0.02em;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.vip-currency-btn[aria-pressed="true"] {
+  background: var(--vip-ink);
+  color: var(--vip-surface);
+}
+
+.vip-usd-hint {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: var(--vip-gold-dark);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 2. Privacy URL Sanitizer Pill */
+.vip-privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--vip-green);
+  background: var(--vip-green-bg);
+  border: 1px solid var(--vip-green-border);
+}
+
+.vip-privacy-pill[hidden] {
+  display: none !important;
+}
+
+/* 3. Live Social Proof Preview ("Trước -> Sau khi chạy") */
+.vip-social-proof-box {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--vip-surface-muted);
+  border: 1px solid var(--vip-gold-border);
+}
+
+.vip-sp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vip-sp-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--vip-ink);
+  letter-spacing: 0.02em;
+}
+
+.vip-sp-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.vip-sp-cell {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--vip-surface);
+  border: 1px solid var(--vip-border);
+}
+
+.vip-sp-cell.is-after {
+  border-color: var(--vip-gold-border);
+  background: var(--vip-gold-soft);
+}
+
+.vip-sp-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--vip-ink-sub);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.vip-sp-val {
+  display: block;
+  margin-top: 3px;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--vip-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.vip-sp-arrow {
+  color: var(--vip-gold-dark);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.vip-live-unlock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--vip-green-bg);
+  border: 1px solid var(--vip-green-border);
+  color: var(--vip-green);
+}
+
+/* 4. Smart Posting Window Advisor */
+.vip-posting-advisor {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--vip-surface);
+  border: 1px solid var(--vip-border);
+}
+
+.vip-pa-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vip-pa-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--vip-ink);
+}
+
+.vip-pa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.vip-pa-chip {
+  padding: 6px 11px;
+  min-height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--vip-border);
+  background: var(--vip-surface-muted);
+  color: var(--vip-ink-sub);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.vip-pa-chip.active,
+.vip-pa-chip[aria-pressed="true"] {
+  background: var(--vip-ink);
+  color: var(--vip-surface);
+  border-color: var(--vip-ink);
+}
+
+.vip-pa-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vip-pa-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--vip-surface-muted);
+  border: 1px solid var(--vip-border);
+}
+
+.vip-pa-card strong {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--vip-gold-dark);
+  margin-bottom: 4px;
+}
+
+.vip-pa-card p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--vip-ink);
+}
+
+/* 5. 1-Tap Spec Clone & Verified Review Action Buttons */
+.vip-clone-btn,
+.vip-verify-review-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  min-height: 36px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--vip-gold-border);
+  background: var(--vip-gold-soft);
+  color: var(--vip-ink);
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+
+.vip-clone-btn:hover,
+.vip-verify-review-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--vip-gold);
+}
+
+.vip-verified-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--vip-green-bg);
+  border: 1px solid var(--vip-green-border);
+  color: var(--vip-green);
+}
+
+/* 6. Lightweight Verified Review & Support Modals (Opaque GPU-safe scrim) */
+.vip-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  background: rgba(11, 11, 11, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.vip-modal-backdrop[hidden] {
+  display: none !important;
+}
+
+.vip-modal-card {
+  width: 100%;
+  max-width: 460px;
+  border-radius: 18px;
+  background: var(--vip-surface);
+  color: var(--vip-ink);
+  border: 1px solid var(--vip-gold-border);
+  padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+.vip-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.vip-modal-head h3 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.vip-modal-close {
+  border: 1px solid var(--vip-border);
+  background: var(--vip-surface-muted);
+  color: var(--vip-ink);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.vip-field {
+  margin-bottom: 12px;
+}
+
+.vip-field label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 5px;
+  color: var(--vip-ink-sub);
+}
+
+.vip-field input,
+.vip-field textarea,
+.vip-field select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--vip-border);
+  background: var(--vip-surface-muted);
+  color: var(--vip-ink);
+  font-size: 0.92rem;
+}
+
+.vip-submit-gold {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  border-radius: 12px;
+  background: var(--vip-ink);
+  color: var(--vip-surface);
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.vip-stars-row {
+  display: flex;
+  gap: 6px;
+}
+
+.vip-star-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--vip-border);
+  background: var(--vip-surface-muted);
+  color: var(--vip-ink-sub);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vip-star-btn.active {
+  background: var(--vip-gold-soft);
+  border-color: var(--vip-gold);
+  color: var(--vip-gold-dark);
+}
+
+@media (max-width: 640px) {
+  .vip-sp-grid {
+    grid-template-columns: 1fr;
+  }
+  .vip-sp-arrow {
+    display: none;
+  }
+  .vip-pa-body {
+    grid-template-columns: 1fr;
+  }
+}

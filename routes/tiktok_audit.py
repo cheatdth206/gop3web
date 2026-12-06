@@ -146,6 +146,7 @@ def api_tiktok_channel_audit():
             {
                 "ok": False,
                 "success": False,
+                "code": "RATE_LIMITED",
                 "error": "Bạn thao tác quá nhanh. Vui lòng chờ 1 phút rồi chấm điểm kênh tiếp nhé.",
                 "msg": "Bạn thao tác quá nhanh. Vui lòng chờ 1 phút rồi chấm điểm kênh tiếp nhé.",
             },
@@ -166,18 +167,25 @@ def api_tiktok_channel_audit():
         return _no_store_json(result, 200)
     except ValueError as exc:
         msg = str(exc)
-        return _no_store_json({"ok": False, "success": False, "error": msg, "msg": msg}, 400)
+        return _no_store_json(
+            {"ok": False, "success": False, "code": "BAD_INPUT", "error": msg, "msg": msg},
+            400,
+        )
     except TikTokAuditNotFoundError as exc:
         return _no_store_json(
-            {"ok": False, "success": False, "error": exc.message, "msg": exc.message},
+            {"ok": False, "success": False, "code": "NOT_FOUND", "error": exc.message, "msg": exc.message},
             404,
         )
     except (TikTokAuditUpstreamError, TikTokAuditError) as exc:
+        err_code = "UPSTREAM_TIMEOUT" if exc.status_code == 503 else "UPSTREAM_UNAVAILABLE"
         return _no_store_json(
-            {"ok": False, "success": False, "error": exc.message, "msg": exc.message},
+            {"ok": False, "success": False, "code": err_code, "error": exc.message, "msg": exc.message},
             exc.status_code,
         )
     except Exception as exc:
         current_app.logger.warning("tiktok_channel_audit unexpected error: %s", type(exc).__name__)
         generic = "Không thể phân tích kênh TikTok lúc này. Vui lòng thử lại sau ít phút."
-        return _no_store_json({"ok": False, "success": False, "error": generic, "msg": generic}, 502)
+        return _no_store_json(
+            {"ok": False, "success": False, "code": "UPSTREAM_UNAVAILABLE", "error": generic, "msg": generic},
+            502,
+        )

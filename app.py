@@ -287,18 +287,6 @@ app = Flask(
     template_folder=os.path.join(BASE_DIR, "templates"),
     static_folder=os.path.join(BASE_DIR, "static"),
 )
-secret_key = (os.getenv("SECRET_KEY") or os.getenv("FLASK_SECRET_KEY") or "").strip()
-if not secret_key:
-    import hashlib
-    _seed = (
-        os.getenv("TELEGRAM_BOT_TOKEN")
-        or os.getenv("DATABASE_URL")
-        or os.getenv("ADMIN_PASSWORD")
-        or "dth_fallback_const"
-    )
-    secret_key = hashlib.sha256(f"dth_session_v1:{_seed}".encode("utf-8")).hexdigest()
-    logger.warning("SECRET_KEY is not configured; using deterministic fallback key.")
-app.secret_key = secret_key
 _IS_PROD_HTTPS = os.environ.get("VERCEL") == "1" or os.environ.get("FLASK_ENV") == "production"
 app.config["JSON_AS_ASCII"] = False
 app.config["TEMPLATES_AUTO_RELOAD"] = True
@@ -373,6 +361,53 @@ except Exception as _init_db_exc:
         models._DB_INITIALIZED = True
     else:
         logger.warning("init_db startup warning (non-fatal): %s", _init_db_exc)
+
+
+def resolve_persistent_secret_key(*, db=None, target_engine=None, env=None) -> str:
+    """
+    Resolve Flask SECRET_KEY deterministically across deployments & serverless cold starts:
+    1. Explicit env var (`SECRET_KEY` or `FLASK_SECRET_KEY`), if non-empty.
+    2. Persisted key `persistent_flask_secret_key` in `app_config` DB table.
+    3. If absent, atomically generate `secrets.token_hex(32)` and persist ONCE (race-safe).
+    4. Graceful fallback only if DB is completely unreachable (logs warning, never crashes import).
+    """
+    env_map = env if env is not None else os.environ
+    env_secret = str(
+        env_map.get("SECRET_KEY") or env_map.get("FLASK_SECRET_KEY") or ""
+    ).strip()
+    if env_secret:
+        return env_secret
+
+    try:
+        persisted = models.get_or_create_persistent_secret_key(
+            db=db,
+            target_engine=target_engine,
+        )
+        if persisted and str(persisted).strip():
+            return str(persisted).strip()
+    except Exception as exc:
+        logger.warning(
+            "SECRET_KEY is not configured and persistent DB secret key is unavailable (%s); "
+            "using deterministic fallback key.",
+            exc,
+        )
+
+    import hashlib
+    _seed = (
+        env_map.get("TELEGRAM_BOT_TOKEN")
+        or env_map.get("DATABASE_URL")
+        or env_map.get("ADMIN_PASSWORD")
+        or "dth_fallback_const"
+    )
+    return hashlib.sha256(f"dth_session_v1:{_seed}".encode("utf-8")).hexdigest()
+
+
+ensure_persistent_secret_key = resolve_persistent_secret_key
+app.secret_key = resolve_persistent_secret_key()
+
+get_popup_announcement = models.get_popup_announcement
+save_popup_announcement = models.save_popup_announcement
+
 try:
     models.migrate_legacy_json_to_db()
 except Exception as _mig_exc:
@@ -445,6 +480,9 @@ _register_blueprint_if_available("routes.viral_tools", "viral_tools_bp")
 _register_blueprint_if_available("routes.tiktok_audit", "tiktok_audit_bp")
 _register_blueprint_if_available("routes.telegram_customer_bot", "telegram_customer_bot_bp")
 _register_blueprint_if_available("routes.telegram_broadcast", "telegram_broadcast_bp")
+_register_blueprint_if_available("routes.vip_public", "vip_public_bp")
+_register_blueprint_if_available("routes.viral_vip_tools", "viral_vip_tools_bp")
+_register_blueprint_if_available("routes.admin_vip_ops", "admin_vip_ops_bp")
 
 def _extract_host_from_url(url_val: str) -> str:
     try:
@@ -538,10 +576,22 @@ def _check_admin_csrf() -> tuple[bool, str]:
     return True, ""
 
 
+_PUBLIC_NO_CSRF_PREFIXES = (
+    "/api/tools/",
+    "/api/public/",
+    "/api/pool/",
+    "/api/smm/link-doctor",
+)
+
+
 @app.before_request
 def require_admin_authentication():
-    # Trang chủ khách hàng "/" & Telegram Server Webhooks tuyệt đối không bị chặn bởi Admin/Browser CSRF
-    if request.path == "/" or request.path in _TELEGRAM_WEBHOOK_PATHS:
+    # Trang chủ khách hàng "/", công cụ miễn phí công khai & Telegram Webhooks tuyệt đối không bị chặn bởi Admin/Browser CSRF
+    if (
+        request.path == "/"
+        or request.path in _TELEGRAM_WEBHOOK_PATHS
+        or request.path.startswith(_PUBLIC_NO_CSRF_PREFIXES)
+    ):
         return None
     if request.path in {"/admin", "/admin/"} and not is_admin_authenticated():
         return render_template("admin_login.html")
@@ -3579,6 +3629,7 @@ def index():
     cfg = load_config()
     is_sale, sale_pct = is_sale_active()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
+    # Delegates directly to models.get_popup_announcement() (100% DB-backed via `app_config`)
     popup_announcement = config_manager.get_popup_announcement()
     # STRICT ZERO OUTBOUND HTTP ON GET /: use persisted DB & memory cache only (< 80ms TTFB)
     try:
@@ -3904,22 +3955,18 @@ def public_services_catalog():
 
 @app.route("/api/announcement", methods=["GET"])
 def api_get_announcement():
-    force_fresh = _has_nocache_query()
-    if not force_fresh:
-        cached = ram_cache_get("public:announcement")
-        if isinstance(cached, dict):
-            return jsonify(cached)
-    ann = config_manager.get_popup_announcement()
+    # Read 100% directly from DB (`app_config`), zero stale RAM-only source of truth across containers
+    ann = models.get_popup_announcement()
     payload = {
+        "ok": True,
         "success": True,
         "data": ann,
-        "enabled": ann.get("enabled", False),
-        "title": ann.get("title", ""),
-        "content": ann.get("content", ""),
-        "updated_at": ann.get("updated_at", 0)
+        "announcement": ann,
+        "enabled": bool(ann.get("enabled", False)),
+        "title": str(ann.get("title", "")),
+        "content": str(ann.get("content", "")),
+        "updated_at": str(ann.get("updated_at", "")),
     }
-    if not force_fresh:
-        ram_cache_set("public:announcement", payload, ttl=60.0)
     return jsonify(payload)
 
 
@@ -6643,9 +6690,18 @@ def telegram_webhook():
             send_telegram_msg(f"🗑️ <b>[ĐÃ XÓA VĨNH VIỄN #{oid}]</b>\nĐơn hàng đã được xóa khỏi hệ thống và sẽ không bao giờ xuất hiện lại.", chat_id=chat_id)
 
         elif cb_data == "btn:popup_status":
-            ann = config_manager.get_popup_announcement()
+            ann = models.get_popup_announcement()
             st_icon = "🟢 ĐANG BẬT" if ann.get("enabled") else "🔴 ĐÃ TẮT"
-            up_time = datetime.fromtimestamp(ann.get("updated_at", time.time())).strftime("%d/%m/%Y %H:%M:%S")
+            raw_up = ann.get("updated_at")
+            up_time = (
+                format_datetime_vn(raw_up, "%d/%m/%Y %H:%M:%S")
+                if isinstance(raw_up, str) and raw_up.strip()
+                else (
+                    datetime.fromtimestamp(float(raw_up)).strftime("%d/%m/%Y %H:%M:%S")
+                    if isinstance(raw_up, (int, float))
+                    else format_datetime_vn(models.now_gmt7(), "%d/%m/%Y %H:%M:%S")
+                )
+            )
             kb = {
                 "inline_keyboard": [
                     [
@@ -6668,7 +6724,7 @@ def telegram_webhook():
             )
 
         elif cb_data == "btn:popup_toggle":
-            ann = config_manager.update_popup_announcement(action="toggle")
+            ann = models.save_popup_announcement(action="toggle")
             st_text = "🟢 <b>ĐÃ BẬT</b>" if ann.get("enabled") else "🔴 <b>ĐÃ TẮT</b>"
             send_telegram_msg(
                 f"⚡ <b>[ĐÃ CHUYỂN TRẠNG THÁI POPUP]</b>\n"
@@ -6679,7 +6735,7 @@ def telegram_webhook():
             )
 
         elif cb_data == "btn:popup_clear":
-            config_manager.update_popup_announcement(action="clear")
+            models.save_popup_announcement(action="clear")
             send_telegram_msg("🗑️ <b>[ĐÃ XÓA SẠCH NỘI DUNG POPUP]</b>\nNội dung thông báo đã được dọn sạch và chuyển sang trạng thái TẮT.", chat_id=chat_id)
 
         return jsonify({"ok": True})
@@ -6882,7 +6938,7 @@ def telegram_webhook():
         if not content_text:
             send_telegram_msg("⚠️ Vui lòng nhập nội dung thông báo.\n<i>Ví dụ: <code>/popup Bảo trì nâng cấp hệ thống lúc 23:00 tối nay!</code></i>", chat_id=chat_id)
         else:
-            ann = config_manager.update_popup_announcement(enabled=True, content=content_text)
+            ann = models.save_popup_announcement(enabled=True, content=content_text)
             send_telegram_msg(
                 f"📢 <b>[CẬP NHẬT POPUP THÔNG BÁO]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
@@ -6895,7 +6951,7 @@ def telegram_webhook():
             )
 
     elif cmd in ("/popup_on", "/popup_bat", "/popupon", "/popupbat"):
-        ann = config_manager.update_popup_announcement(enabled=True)
+        ann = models.save_popup_announcement(enabled=True)
         send_telegram_msg(
             f"🟢 <b>[ĐÃ BẬT POPUP THÔNG BÁO]</b>\n"
             f"━━━━━━━━━━━━━━━━━━\n"
@@ -6908,7 +6964,7 @@ def telegram_webhook():
         )
 
     elif cmd in ("/popup_off", "/popup_tat", "/popupoff", "/popuptat"):
-        ann = config_manager.update_popup_announcement(enabled=False)
+        ann = models.save_popup_announcement(enabled=False)
         send_telegram_msg(
             f"🔴 <b>[ĐÃ TẮT POPUP THÔNG BÁO]</b>\n"
             f"━━━━━━━━━━━━━━━━━━\n"
@@ -6918,7 +6974,7 @@ def telegram_webhook():
         )
 
     elif cmd in ("/popup_clear", "/popup_xoa", "/popupclear", "/popupxoa"):
-        ann = config_manager.update_popup_announcement(action="clear")
+        ann = models.save_popup_announcement(action="clear")
         send_telegram_msg(
             f"🗑️ <b>[ĐÃ XÓA SẠCH NỘI DUNG POPUP]</b>\n"
             f"━━━━━━━━━━━━━━━━━━\n"
@@ -6928,7 +6984,7 @@ def telegram_webhook():
         )
 
     elif cmd in ("/popup_status", "/popupstatus", "/trangthaipopup"):
-        ann = config_manager.get_popup_announcement()
+        ann = models.get_popup_announcement()
         enabled = ann.get("enabled", True)
         content_txt = ann.get("content") or "(Chưa có nội dung)"
         status_txt = "🟢 ĐANG BẬT (/popup_off)" if enabled else "🔴 ĐANG TẮT (/popup_on)"
@@ -8984,6 +9040,36 @@ _PHASE17B_VIRAL_SEO_ENTRIES = (
         "meta_description": (
             "Chấm điểm sức khỏe kênh TikTok 0–100 theo tỷ lệ Tim/View, Bình luận/View, chẩn đoán điểm nghẽn "
             "và gợi ý tối ưu tương tác."
+        ),
+        "changefreq": "weekly",
+        "priority": "0.85",
+    },
+    {
+        "slug": "hashtag-xu-huong",
+        "h1_title": "Bộ Hashtag Xu Hướng TikTok & Reels Việt Nam Cập Nhật 24H",
+        "meta_description": (
+            "Kho Hashtag Xu Hướng Việt Nam cập nhật mới mỗi 24 giờ cho Liên Quân, Locket, Biến hình, "
+            "Review Đồ Ăn, Thời trang, Affiliate và Tâm sự — sao chép 1 chạm."
+        ),
+        "changefreq": "daily",
+        "priority": "0.85",
+    },
+    {
+        "slug": "tao-gop-quy",
+        "h1_title": "Góp Quỹ Chung VietQR — Cùng Bạn Bè Chốt Đơn Nhóm Tự Động",
+        "meta_description": (
+            "Tạo quỹ góp chung VietQR với mã GOP riêng, nhiều bạn bè cùng chuyển khoản tự động cộng dồn "
+            "tiến độ và tự kích hoạt đơn ngay khi đủ 100% mục tiêu."
+        ),
+        "changefreq": "weekly",
+        "priority": "0.85",
+    },
+    {
+        "slug": "tao-khung-avatar",
+        "h1_title": "Xưởng Tạo Khung Avatar Phát Sáng VIP 1080×1080 Miễn Phí",
+        "meta_description": (
+            "Tạo khung avatar phát sáng HD 1080×1080 ngay trên trình duyệt với 6 khung VIP "
+            "(Thách Đấu, Vương Miện Locket Gold, Champagne VIP, Neon Cyber, Sakura Glow, Obsidian Black)."
         ),
         "changefreq": "weekly",
         "priority": "0.85",

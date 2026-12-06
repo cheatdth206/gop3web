@@ -1,0 +1,93 @@
+{% extends "admin/base.html" %}
+{% set active_page = "inbox" %}
+
+{% block title %}Hộp Thư Hỗ Trợ Hợp Nhất{% endblock %}
+{% block page_title %}Hộp Thư Hỗ Trợ Hợp Nhất (Web + @huonglyai_bot){% endblock %}
+
+{% block content %}
+<style>
+  .inbox-shell { display:grid; grid-template-columns:300px minmax(0,1fr) 310px; gap:16px; min-height:70vh; }
+  .inbox-col { background:var(--admin-surface, #141414); border:1px solid var(--admin-border, rgba(255,255,255,0.1)); border-radius:16px; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .inbox-list { overflow-y:auto; max-height:62vh; display:flex; flex-direction:column; gap:8px; }
+  .inbox-item { text-align:left; width:100%; padding:11px 12px; border-radius:12px; border:1px solid var(--admin-border, rgba(255,255,255,0.1)); background:var(--admin-surface-2, #1c1c1f); color:inherit; cursor:pointer; }
+  .inbox-item.active { border-color:#c5a059; background:rgba(197,160,89,0.12); }
+  .inbox-thread { flex:1; overflow-y:auto; max-height:52vh; display:flex; flex-direction:column; gap:10px; padding:6px 2px; }
+  .inbox-bubble { padding:10px 13px; border-radius:12px; max-width:86%; font-size:0.88rem; line-height:1.45; }
+  .inbox-bubble.customer { align-self:flex-start; background:var(--admin-surface-2, #1f1f23); border:1px solid var(--admin-border, rgba(255,255,255,0.08)); }
+  .inbox-bubble.admin { align-self:flex-end; background:rgba(197,160,89,0.18); border:1px solid rgba(197,160,89,0.45); }
+  .inbox-pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.7rem; font-weight:700; }
+  .inbox-pill.open { background:rgba(245,158,11,0.18); color:#f59e0b; }
+  .inbox-pill.answered { background:rgba(16,185,129,0.18); color:#10b981; }
+  .inbox-pill.closed { background:rgba(161,161,170,0.18); color:#a1a1aa; }
+  .inbox-reply-form { display:flex; gap:8px; margin-top:auto; }
+  .inbox-reply-form textarea { flex:1; min-height:48px; max-height:120px; border-radius:10px; padding:10px; border:1px solid var(--admin-border, rgba(255,255,255,0.12)); background:var(--admin-surface-2, #1c1c1f); color:inherit; }
+  .inbox-ctx-card { padding:10px 12px; border-radius:10px; background:var(--admin-surface-2, #1c1c1f); border:1px solid var(--admin-border, rgba(255,255,255,0.08)); font-size:0.82rem; }
+  @media (max-width:1100px) { .inbox-shell { grid-template-columns:1fr; } }
+</style>
+
+<section class="admin-panel active" id="panel-inbox">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <select id="inboxStatusFilter" class="form-input" style="width:auto;min-width:140px;">
+        <option value="">Tất cả trạng thái</option>
+        <option value="OPEN" selected>Đang mở (OPEN)</option>
+        <option value="ANSWERED">Đã trả lời</option>
+        <option value="CLOSED">Đã đóng</option>
+      </select>
+      <select id="inboxSourceFilter" class="form-input" style="width:auto;min-width:140px;">
+        <option value="">Tất cả nguồn</option>
+        <option value="telegram">Telegram Bot</option>
+        <option value="web">Web Hỗ Trợ</option>
+      </select>
+      <input type="search" id="inboxSearchInput" class="form-input" style="width:220px;" placeholder="Tìm mã phiếu, Zalo, mã đơn...">
+    </div>
+    <button type="button" id="btnInboxRefresh" class="btn-admin-action"><i class="fa-solid fa-rotate"></i> Tải lại hộp thư</button>
+  </div>
+
+  <div class="inbox-shell">
+    <!-- Left Column: Tickets -->
+    <div class="inbox-col">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong><i class="fa-solid fa-inbox"></i> Danh sách phiếu</strong>
+        <span id="inboxOpenBadge" class="inbox-pill open">0 OPEN</span>
+      </div>
+      <div id="inboxTicketsList" class="inbox-list">
+        <p class="text-muted" style="font-size:0.84rem;">Đang tải danh sách ticket...</p>
+      </div>
+    </div>
+
+    <!-- Middle Column: Conversation Thread -->
+    <div class="inbox-col">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--admin-border, rgba(255,255,255,0.08));padding-bottom:10px;">
+        <div>
+          <strong id="inboxActiveTitle">Chọn 1 phiếu hỗ trợ bên trái</strong>
+          <div id="inboxActiveMeta" style="font-size:0.78rem;opacity:0.75;"></div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="btnInboxMarkClosed" class="btn-admin-action btn-sm" hidden><i class="fa-solid fa-check-double"></i> Đóng phiếu</button>
+        </div>
+      </div>
+
+      <div id="inboxMessagesThread" class="inbox-thread">
+        <p class="text-muted" style="font-size:0.86rem;">Tin nhắn hội thoại và trạng thái đẩy sang Telegram khách hàng sẽ hiển thị tại đây.</p>
+      </div>
+
+      <form id="inboxReplyForm" class="inbox-reply-form" hidden>
+        <textarea id="inboxReplyBody" placeholder="Nhập phản hồi cho khách (tự động gửi thẳng tới Telegram nếu khách nhắn từ @huonglyai_bot)..." required></textarea>
+        <button type="submit" id="btnInboxSendReply" class="btn-admin-primary"><i class="fa-solid fa-paper-plane"></i> Gửi</button>
+      </form>
+      <div id="inboxReplyFeedback" style="font-size:0.8rem;"></div>
+    </div>
+
+    <!-- Right Column: Customer Orders & Bank Transactions Context -->
+    <div class="inbox-col">
+      <strong><i class="fa-solid fa-address-card"></i> Hồ sơ Đơn &amp; Dòng Tiền</strong>
+      <div id="inboxCustomerContext" style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;max-height:62vh;">
+        <p class="text-muted" style="font-size:0.84rem;">Chọn phiếu để đối chiếu đơn hàng và giao dịch ngân hàng của khách.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="{{ url_for('static', filename='js/admin_vip_ops.js', v=asset_ver) }}" defer></script>
+{% endblock %}

@@ -37,6 +37,15 @@
       <button type="button" class="btn-admin-action" id="btnDashReloadAll" title="Làm mới số liệu tổng quan (Phím R)">
         <i class="fa-solid fa-rotate"></i> Làm Mới Số Liệu
       </button>
+      <button type="button" class="btn-admin-action" id="btnDashSendExecReport" title="Gửi Báo Cáo Điều Hành (/report) qua Telegram Admin">
+        <i class="fa-solid fa-chart-line text-gold"></i> Gửi Báo Cáo Điều Hành
+      </button>
+      <button type="button" class="btn-admin-action" id="btnDashSendKpiCard" title="Xuất &amp; gửi Thẻ Ảnh KPI 1080×1350 qua Telegram Admin">
+        <i class="fa-solid fa-camera text-gold"></i> Xuất Thẻ Ảnh KPI Qua Tele
+      </button>
+      <a href="/api/admin/vip/kpi-card.png" target="_blank" rel="noopener" class="btn-admin-action" title="Xem / Tải trực tiếp ảnh KPI 1080×1350 PNG">
+        <i class="fa-solid fa-image text-cyan"></i> Tải Ảnh KPI PNG
+      </a>
     </div>
     <div class="quick-ops-group">
       <span class="dash-Sync-meta text-muted" id="dashLastUpdatedWrap" title="Thời điểm đồng bộ dữ liệu gần nhất">
@@ -468,6 +477,7 @@
     </div>
   </div>
 </section>
+<script src="{{ url_for('static', filename='js/admin_vip_ops.js', v=asset_ver) }}" defer></script>
 {% endblock %}
 
 {% block page_scripts %}

@@ -1,0 +1,532 @@
+# -*- coding: utf-8 -*-
+"""
+Cluster 4 & 5 Admin Operations Blueprint (`admin_vip_ops_bp`):
+  11. Unified Support Inbox (`/admin/inbox`, `/api/admin/inbox/*`) — Web + Customer Telegram Bot
+  12. Neon PostgreSQL DB Health & Safe 90-Day Cleanup (`/admin/db-health`, `/api/admin/db-health/*`)
+  13 & 14. Executive Brief & Luxury KPI Card APIs (`/api/admin/vip/send-report`, `/send-kpi-card`, `/kpi-card.png`)
+  10. Anti-Abuse Signal Logs (`/api/admin/vip/abuse-logs`)
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import timedelta
+
+from flask import Blueprint, Response, jsonify, redirect, render_template, request
+from sqlalchemy import or_, text
+
+import models
+from utils import now_gmt7
+from validation import safe_int, safe_json_dict, safe_str
+
+logger = logging.getLogger("admin_vip_ops")
+admin_vip_ops_bp = Blueprint("admin_vip_ops", __name__)
+
+NEON_CAP_MB = 1024.0
+
+
+def _is_admin() -> bool:
+    try:
+        import app as app_mod
+        return bool(app_mod.is_admin_authenticated())
+    except Exception:
+        return False
+
+
+def _require_admin_page():
+    if not _is_admin():
+        return redirect("/admin")
+    return None
+
+
+# ==============================================================================
+# 11. UNIFIED SUPPORT INBOX (WEB + @HUONGLYAI_BOT)
+# ==============================================================================
+
+
+@admin_vip_ops_bp.route("/admin/inbox", methods=["GET"])
+def admin_inbox_page():
+    redir = _require_admin_page()
+    if redir is not None:
+        return redir
+    return render_template("admin/inbox.html", current_page="inbox")
+
+
+@admin_vip_ops_bp.route("/api/admin/inbox/tickets", methods=["GET"])
+def api_admin_inbox_list():
+    status_filter = safe_str(request.args.get("status"), max_len=24).upper()
+    source_filter = safe_str(request.args.get("source"), max_len=24).lower()
+    q_text = safe_str(request.args.get("q"), max_len=80)
+    limit = safe_int(request.args.get("limit"), default=60, min_v=1, max_v=200)
+
+    db = models.SessionLocal()
+    try:
+        q = db.query(models.SupportTicket)
+        if status_filter in ("OPEN", "ANSWERED", "CLOSED"):
+            q = q.filter(models.SupportTicket.status == status_filter)
+        if source_filter in ("web", "telegram"):
+            q = q.filter(models.SupportTicket.source == source_filter)
+        if q_text:
+            like_q = f"%{q_text}%"
+            q = q.filter(
+                or_(
+                    models.SupportTicket.ticket_code.ilike(like_q),
+                    models.SupportTicket.zalo_phone.ilike(like_q),
+                    models.SupportTicket.order_code.ilike(like_q),
+                    models.SupportTicket.subject.ilike(like_q),
+                )
+            )
+        rows = q.order_by(models.SupportTicket.updated_at.desc(), models.SupportTicket.id.desc()).limit(limit).all()
+        open_cnt = db.query(models.SupportTicket).filter(models.SupportTicket.status == "OPEN").count()
+        return jsonify({
+            "ok": True,
+            "open_count": open_cnt,
+            "tickets": [r.to_dict() for r in rows],
+        })
+    finally:
+        db.close()
+
+
+@admin_vip_ops_bp.route("/api/admin/inbox/tickets/<int:ticket_id>", methods=["GET"])
+def api_admin_inbox_detail(ticket_id: int):
+    db = models.SessionLocal()
+    try:
+        ticket = db.get(models.SupportTicket, ticket_id)
+        if ticket is None:
+            return jsonify({"ok": False, "error": "Không tìm thấy phiếu hỗ trợ."}), 404
+
+        messages = (
+            db.query(models.SupportMessage)
+            .filter_by(ticket_id=ticket.id)
+            .order_by(models.SupportMessage.created_at.asc(), models.SupportMessage.id.asc())
+            .all()
+        )
+
+        # Build Right-Column Customer Profile (Orders + Bank Transactions)
+        orders = []
+        order_filters = []
+        if ticket.zalo_phone:
+            order_filters.append(models.Order.zalo == ticket.zalo_phone)
+        if ticket.order_code:
+            order_filters.append(models.Order.order_id == ticket.order_code)
+        if ticket.telegram_chat_id:
+            order_filters.append(models.Order.telegram_chat_id == ticket.telegram_chat_id)
+        if order_filters:
+            ord_rows = (
+                db.query(models.Order)
+                .filter(or_(*order_filters))
+                .order_by(models.Order.created_at.desc())
+                .limit(12)
+                .all()
+            )
+            orders = [
+                {
+                    "order_id": o.order_id,
+                    "service_type": o.service_type,
+                    "package_name": o.package_name or o.service_type,
+                    "amount": int(o.amount or 0),
+                    "amount_formatted": o.amount_formatted or f"{int(o.amount or 0):,}đ",
+                    "status": o.status,
+                    "bank_trans_id": o.bank_trans_id or "",
+                    "created_at": models.format_datetime_vn(o.created_at) if o.created_at else "",
+                }
+                for o in ord_rows
+            ]
+
+        bank_txs = []
+        ord_ids = [o["order_id"] for o in orders]
+        if ord_ids:
+            pt_rows = (
+                db.query(models.ProcessedTransaction)
+                .filter(models.ProcessedTransaction.matched_order_id.in_(ord_ids))
+                .order_by(models.ProcessedTransaction.processed_at.desc())
+                .limit(10)
+                .all()
+            )
+            for pt in pt_rows:
+                bank_txs.append({
+                    "trans_id": pt.transaction_id,
+                    "amount": int(pt.amount or 0),
+                    "matched_order_id": pt.matched_order_id or "",
+                    "description": str(pt.description or "")[:120],
+                })
+
+        return jsonify({
+            "ok": True,
+            "ticket": ticket.to_dict(),
+            "messages": [m.to_dict() for m in messages],
+            "customer_profile": {
+                "zalo_phone": ticket.zalo_phone,
+                "telegram_chat_id": ticket.telegram_chat_id,
+                "orders": orders,
+                "bank_transactions": bank_txs,
+            },
+        })
+    finally:
+        db.close()
+
+
+@admin_vip_ops_bp.route("/api/admin/inbox/tickets/<int:ticket_id>/reply", methods=["POST"])
+def api_admin_inbox_reply(ticket_id: int):
+    data = safe_json_dict(request)
+    body = safe_str(data.get("body") or data.get("message"), max_len=2000)
+    if len(body) < 1:
+        return jsonify({"ok": False, "error": "Nội dung phản hồi không được để trống."}), 400
+
+    db = models.SessionLocal()
+    try:
+        ticket = db.get(models.SupportTicket, ticket_id)
+        if ticket is None:
+            return jsonify({"ok": False, "error": "Không tìm thấy phiếu hỗ trợ."}), 404
+
+        now_dt = now_gmt7()
+        msg = models.SupportMessage(
+            ticket_id=ticket.id,
+            sender="admin",
+            body=body,
+            created_at=now_dt,
+        )
+        db.add(msg)
+        ticket.status = "ANSWERED"
+        ticket.updated_at = now_dt
+        db.commit()
+        db.refresh(msg)
+        db.refresh(ticket)
+
+        telegram_pushed = False
+        telegram_err = ""
+        if ticket.telegram_chat_id:
+            try:
+                from services.telegram_customer_service import send_customer_message
+                import html as _html
+                tg_txt = (
+                    f"💬 <b>Phản hồi từ Admin DTHub (Phiếu #{_html.escape(ticket.ticket_code)})</b>\n"
+                    f"{_html.escape(body)}"
+                )
+                telegram_pushed, telegram_err = send_customer_message(ticket.telegram_chat_id, tg_txt)
+            except Exception as exc:
+                telegram_err = str(exc)
+
+        return jsonify({
+            "ok": True,
+            "ticket": ticket.to_dict(),
+            "message": msg.to_dict(),
+            "telegram_pushed": telegram_pushed,
+            "telegram_error": telegram_err,
+        })
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "error": f"Không thể gửi phản hồi: {exc}"}), 500
+    finally:
+        db.close()
+
+
+@admin_vip_ops_bp.route("/api/admin/inbox/tickets/<int:ticket_id>/status", methods=["POST"])
+def api_admin_inbox_status(ticket_id: int):
+    data = safe_json_dict(request)
+    new_status = safe_str(data.get("status"), max_len=24).upper()
+    if new_status not in ("OPEN", "ANSWERED", "CLOSED"):
+        return jsonify({"ok": False, "error": "Trạng thái phải là OPEN, ANSWERED hoặc CLOSED."}), 400
+
+    db = models.SessionLocal()
+    try:
+        ticket = db.get(models.SupportTicket, ticket_id)
+        if ticket is None:
+            return jsonify({"ok": False, "error": "Không tìm thấy phiếu hỗ trợ."}), 404
+        ticket.status = new_status
+        ticket.updated_at = now_gmt7()
+        db.commit()
+        db.refresh(ticket)
+        return jsonify({"ok": True, "ticket": ticket.to_dict()})
+    finally:
+        db.close()
+
+
+# ==============================================================================
+# 12. NEON POSTGRESQL DB HEALTH & SAFE 90-DAY CLEANUP
+# ==============================================================================
+
+
+def compute_db_health_stats(db=None) -> dict:
+    own_db = db is None
+    sess = models.SessionLocal() if own_db else db
+    try:
+        bind = sess.get_bind()
+        is_pg = bind.dialect.name == "postgresql"
+        tables_info: list[dict] = []
+        total_bytes = 0
+
+        if is_pg:
+            rows = sess.execute(
+                text(
+                    "SELECT relname AS table_name, "
+                    "pg_total_relation_size(relid) AS total_bytes, "
+                    "n_live_tup AS row_est "
+                    "FROM pg_stat_user_tables ORDER BY total_bytes DESC"
+                )
+            ).fetchall()
+            for r in rows:
+                tb = int(r[1] or 0)
+                total_bytes += tb
+                tables_info.append({
+                    "table": str(r[0]),
+                    "rows": int(r[2] or 0),
+                    "bytes": tb,
+                    "size_mb": round(tb / (1024.0 * 1024.0), 3),
+                })
+        else:
+            # SQLite introspection + accurate row counts & estimated footprint
+            tbl_rows = sess.execute(
+                text("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+            ).fetchall()
+            for (tname,) in tbl_rows:
+                try:
+                    cnt = int(sess.execute(text(f'SELECT COUNT(*) FROM "{tname}"')).scalar() or 0)
+                except Exception:
+                    cnt = 0
+                est_bytes = max(4096, cnt * 512)
+                total_bytes += est_bytes
+                tables_info.append({
+                    "table": str(tname),
+                    "rows": cnt,
+                    "bytes": est_bytes,
+                    "size_mb": round(est_bytes / (1024.0 * 1024.0), 3),
+                })
+            tables_info.sort(key=lambda x: x["bytes"], reverse=True)
+
+        cutoff_90d = now_gmt7() - timedelta(days=90)
+        cutoff_date_str = cutoff_90d.strftime("%Y-%m-%d")
+
+        stale_bot_sessions = (
+            sess.query(models.TelegramCustomerSession)
+            .filter(
+                models.TelegramCustomerSession.state == "IDLE",
+                models.TelegramCustomerSession.updated_at < cutoff_90d,
+            )
+            .count()
+            if hasattr(models, "TelegramCustomerSession")
+            else 0
+        )
+        stale_pay_links = (
+            sess.query(models.PayForMeLink)
+            .filter(
+                or_(
+                    models.PayForMeLink.expires_at < now_gmt7(),
+                    models.PayForMeLink.created_at < cutoff_90d,
+                )
+            )
+            .count()
+            if hasattr(models, "PayForMeLink")
+            else 0
+        )
+        stale_abuse_logs = (
+            sess.query(models.AbuseSignalLog)
+            .filter(models.AbuseSignalLog.created_at < cutoff_90d)
+            .count()
+            if hasattr(models, "AbuseSignalLog")
+            else 0
+        )
+        stale_traffic_rows = (
+            sess.query(models.DailyTrafficStat)
+            .filter(models.DailyTrafficStat.stat_date < cutoff_date_str)
+            .count()
+            if hasattr(models, "DailyTrafficStat")
+            else 0
+        )
+        stale_visitor_dedup = (
+            sess.query(models.MonthlyVisitorDedup)
+            .filter(models.MonthlyVisitorDedup.last_visit_date < cutoff_date_str)
+            .count()
+            if hasattr(models, "MonthlyVisitorDedup")
+            else 0
+        )
+
+        total_mb = round(total_bytes / (1024.0 * 1024.0), 2)
+        usage_pct = min(100.0, round((total_mb / NEON_CAP_MB) * 100.0, 2))
+        status_level = "critical" if usage_pct >= 80 else ("warning" if usage_pct >= 60 else "healthy")
+
+        return {
+            "ok": True,
+            "dialect": bind.dialect.name,
+            "cap_mb": NEON_CAP_MB,
+            "total_mb": total_mb,
+            "usage_pct": usage_pct,
+            "status_level": status_level,
+            "tables": tables_info,
+            "cleanable": {
+                "stale_bot_sessions": stale_bot_sessions,
+                "stale_pay_for_me_links": stale_pay_links,
+                "stale_abuse_logs": stale_abuse_logs,
+                "stale_traffic_stats": stale_traffic_rows,
+                "stale_visitor_dedup": stale_visitor_dedup,
+                "total_cleanable_rows": (
+                    stale_bot_sessions + stale_pay_links + stale_abuse_logs + stale_traffic_rows + stale_visitor_dedup
+                ),
+            },
+        }
+    finally:
+        if own_db:
+            sess.close()
+
+
+def run_safe_90day_cleanup(db=None) -> dict:
+    """
+    Safely purge ONLY stale drafts, expired pay-for-me links, >90d traffic/visit logs & >90d abuse logs.
+    GUARANTEE: NEVER deletes any Order, ProcessedTransaction, UnmatchedTransaction, Voucher, GiftCode, or Customer!
+    """
+    own_db = db is None
+    sess = models.SessionLocal() if own_db else db
+    try:
+        now_dt = now_gmt7()
+        cutoff_90d = now_dt - timedelta(days=90)
+        cutoff_date_str = cutoff_90d.strftime("%Y-%m-%d")
+        deleted: dict[str, int] = {}
+
+        if hasattr(models, "TelegramCustomerSession"):
+            deleted["telegram_customer_sessions"] = (
+                sess.query(models.TelegramCustomerSession)
+                .filter(
+                    models.TelegramCustomerSession.state == "IDLE",
+                    models.TelegramCustomerSession.updated_at < cutoff_90d,
+                )
+                .delete(synchronize_session=False)
+            )
+        if hasattr(models, "PayForMeLink"):
+            deleted["pay_for_me_links"] = (
+                sess.query(models.PayForMeLink)
+                .filter(
+                    or_(
+                        models.PayForMeLink.expires_at < now_dt,
+                        models.PayForMeLink.created_at < cutoff_90d,
+                    )
+                )
+                .delete(synchronize_session=False)
+            )
+        if hasattr(models, "AbuseSignalLog"):
+            deleted["abuse_signal_logs"] = (
+                sess.query(models.AbuseSignalLog)
+                .filter(models.AbuseSignalLog.created_at < cutoff_90d)
+                .delete(synchronize_session=False)
+            )
+        if hasattr(models, "DailyTrafficStat"):
+            deleted["daily_traffic_stats"] = (
+                sess.query(models.DailyTrafficStat)
+                .filter(models.DailyTrafficStat.stat_date < cutoff_date_str)
+                .delete(synchronize_session=False)
+            )
+        if hasattr(models, "MonthlyVisitorDedup"):
+            deleted["monthly_visitor_dedup"] = (
+                sess.query(models.MonthlyVisitorDedup)
+                .filter(models.MonthlyVisitorDedup.last_visit_date < cutoff_date_str)
+                .delete(synchronize_session=False)
+            )
+        if hasattr(models, "VisitorPresence"):
+            deleted["visitor_presences"] = (
+                sess.query(models.VisitorPresence)
+                .filter(models.VisitorPresence.last_seen_at < cutoff_90d)
+                .delete(synchronize_session=False)
+            )
+
+        # Also clean optional `page_visits` table if it exists in this DB (never roll back earlier deletes)
+        try:
+            from sqlalchemy import inspect as sa_inspect
+            if sa_inspect(sess.get_bind()).has_table("page_visits"):
+                res_pv = sess.execute(
+                    text("DELETE FROM page_visits WHERE created_at < :cut"),
+                    {"cut": cutoff_90d},
+                )
+                deleted["page_visits"] = int(res_pv.rowcount or 0)
+        except Exception:
+            pass
+
+        sess.commit()
+        total_purged = sum(int(v or 0) for v in deleted.values())
+        return {
+            "ok": True,
+            "total_deleted": total_purged,
+            "deleted_breakdown": deleted,
+            "protected_tables": [
+                "orders",
+                "processed_transactions",
+                "unmatched_transactions",
+                "refund_vouchers",
+                "gift_codes",
+                "customer_notes_vip",
+                "pool_pots",
+                "verified_reviews",
+            ],
+            "msg": f"Đã dọn an toàn {total_purged} bản ghi nháp & log cũ > 90 ngày (100% đơn hàng & giao dịch được bảo toàn).",
+        }
+    except Exception as exc:
+        sess.rollback()
+        return {"ok": False, "error": f"Lỗi khi dọn dẹp dữ liệu cũ: {exc}"}
+    finally:
+        if own_db:
+            sess.close()
+
+
+@admin_vip_ops_bp.route("/admin/db-health", methods=["GET"])
+def admin_db_health_page():
+    redir = _require_admin_page()
+    if redir is not None:
+        return redir
+    return render_template("admin/db_health.html", current_page="db_health")
+
+
+@admin_vip_ops_bp.route("/api/admin/db-health/stats", methods=["GET"])
+def api_admin_db_health_stats():
+    return jsonify(compute_db_health_stats())
+
+
+@admin_vip_ops_bp.route("/api/admin/db-health/cleanup", methods=["POST"])
+def api_admin_db_health_cleanup():
+    res = run_safe_90day_cleanup()
+    if not res.get("ok"):
+        return jsonify(res), 500
+    res["stats_after"] = compute_db_health_stats()
+    return jsonify(res)
+
+
+# ==============================================================================
+# 10, 13 & 14. ABUSE LOGS, EXECUTIVE BRIEF & LUXURY KPI CARD APIS
+# ==============================================================================
+
+
+@admin_vip_ops_bp.route("/api/admin/vip/abuse-logs", methods=["GET"])
+def api_admin_abuse_logs():
+    limit = safe_int(request.args.get("limit"), default=50, min_v=1, max_v=200)
+    db = models.SessionLocal()
+    try:
+        rows = (
+            db.query(models.AbuseSignalLog)
+            .order_by(models.AbuseSignalLog.created_at.desc(), models.AbuseSignalLog.id.desc())
+            .limit(limit)
+            .all()
+        )
+        return jsonify({"ok": True, "logs": [r.to_dict() for r in rows]})
+    finally:
+        db.close()
+
+
+@admin_vip_ops_bp.route("/api/admin/vip/send-report", methods=["POST"])
+def api_admin_send_executive_report():
+    from services.admin_executive_kpi import send_admin_executive_brief_telegram
+    res = send_admin_executive_brief_telegram()
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+@admin_vip_ops_bp.route("/api/admin/vip/send-kpi-card", methods=["POST"])
+def api_admin_send_kpi_card():
+    from services.admin_executive_kpi import send_admin_kpi_card_telegram
+    res = send_admin_kpi_card_telegram()
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+@admin_vip_ops_bp.route("/api/admin/vip/kpi-card.png", methods=["GET"])
+def api_admin_download_kpi_card_png():
+    from services.admin_executive_kpi import render_luxury_kpi_card_png
+    png_bytes = render_luxury_kpi_card_png()
+    resp = Response(png_bytes, mimetype="image/png")
+    resp.headers["Content-Disposition"] = 'inline; filename="dthub_kpi_card.png"'
+    resp.headers["Cache-Control"] = "no-store"
+    return resp

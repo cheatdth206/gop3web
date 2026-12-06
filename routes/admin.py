@@ -58,14 +58,24 @@ def _b64url_decode(val: str) -> bytes:
 
 
 def _get_admin_token_secret() -> bytes:
-    """Derive HMAC signing key strictly from app.secret_key (deterministic across Vercel containers)."""
+    """Derive HMAC signing key strictly from app.secret_key / persistent DB secret (consistent across Vercel containers)."""
     secret_str = ""
     try:
-        secret_str = str(current_app.secret_key or "")
+        secret_str = str(current_app.secret_key or "").strip()
     except RuntimeError:
         secret_str = ""
     if not secret_str:
         secret_str = (os.getenv("SECRET_KEY") or os.getenv("FLASK_SECRET_KEY") or "").strip()
+    if not secret_str:
+        import sys as _sys
+        app_mod = _sys.modules.get("app")
+        if app_mod is not None:
+            secret_str = str(getattr(getattr(app_mod, "app", None), "secret_key", "") or "").strip()
+    if not secret_str:
+        try:
+            secret_str = models.get_or_create_persistent_secret_key()
+        except Exception:
+            secret_str = ""
     if not secret_str:
         seed = (
             os.getenv("TELEGRAM_BOT_TOKEN")
@@ -499,24 +509,43 @@ def system_health_status():
 @admin_required
 def admin_popup_announcement_bp():
     if request.method == "GET":
-        ann = config_manager.get_popup_announcement()
-        return jsonify({"success": True, "data": ann, "announcement": ann})
+        ann = models.get_popup_announcement()
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "data": ann,
+            "announcement": ann,
+            "enabled": ann.get("enabled", False),
+            "title": ann.get("title", ""),
+            "content": ann.get("content", ""),
+            "updated_at": ann.get("updated_at", ""),
+        })
     data = safe_json_dict(request)
-    action = safe_str(data.get("action") or "save", max_len=32) or "save"
+    action = (safe_str(data.get("action") or "save", max_len=32) or "save").lower()
     enabled = data.get("enabled")
     title = data.get("title")
     content = data.get("content")
-    updated = config_manager.update_popup_announcement(
+    updated = models.save_popup_announcement(
         enabled=enabled,
         title=title,
         content=content,
-        action=action
+        action=action,
+    )
+    msg = (
+        "Đã xóa sạch nội dung popup thông báo!"
+        if action == "clear"
+        else "Cập nhật popup thông báo thành công!"
     )
     return jsonify({
+        "ok": True,
         "success": True,
-        "msg": "Cập nhật popup thông báo thành công!",
+        "msg": msg,
         "data": updated,
-        "announcement": updated
+        "announcement": updated,
+        "enabled": updated.get("enabled", False),
+        "title": updated.get("title", ""),
+        "content": updated.get("content", ""),
+        "updated_at": updated.get("updated_at", ""),
     })
 
 
@@ -4604,7 +4633,7 @@ def admin_bootstrap():
 
     margin_guard = _build_margin_guard_payload(cfg)
     partner_topup = _build_partner_topup_payload(cfg)
-    announcement = config_manager.get_popup_announcement()
+    announcement = models.get_popup_announcement()
 
     tg_cfg = cfg.get("telegram") if isinstance(cfg.get("telegram"), dict) else {}
     token_configured = bool(str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip())

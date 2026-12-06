@@ -119,6 +119,36 @@ def bot_env(tmp_path, monkeypatch):
     monkeypatch.setattr(cust_bot_svc, "pooled_post", _fake_pooled_post)
     monkeypatch.setattr(admin_tg_svc, "notify_new_order", lambda *a, **kw: None)
 
+    # Deterministic offline Link Doctor stub (runs real junk-URL blocker + real kind classifier, 0 network)
+    import urllib.parse as _urlparse
+    import services.link_doctor as _ld_mod
+
+    def _offline_analyze_link(raw_url, expected_platform=None, check_public=True, **kw):
+        v = _ld_mod._ld_prepare_and_validate_url(raw_url, check_dns=False)
+        if not v.get("ok"):
+            return _ld_mod._build_invalid_response(v.get("error") or "Invalid URL", raw_input=raw_url)
+        plat = v["platform"]
+        junk = _ld_mod.check_non_target_junk_url(plat, v["parsed"])
+        if junk:
+            return _ld_mod._build_invalid_response(junk, raw_input=raw_url, clean_url=v["url"])
+        kind = _ld_mod._ld_classify_link_kind(plat, v["parsed"])
+        canon = _ld_mod._ld_clean_social_url(v["url"], plat)
+        oid = _ld_mod.extract_social_object_id(canon, plat) or None
+        return {
+            "ok": True,
+            "status": "PUBLIC",
+            "public_status": "PUBLIC",
+            "is_public": True,
+            "detected_platform": plat,
+            "link_kind": kind,
+            "canonical_url": canon,
+            "clean_url": v["url"],
+            "object_id": oid,
+            "message": "OK",
+        }
+
+    monkeypatch.setattr(_ld_mod, "analyze_link", _offline_analyze_link)
+
     app_module.app.config["TESTING"] = True
     client = app_module.app.test_client()
     try:
@@ -287,7 +317,7 @@ def test_start_cancel_and_lq_uid_lookup_scrubs_partner_names(bot_env, monkeypatc
     kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
     btn_texts = [row[0]["text"] for row in kb]
     assert any("UID Liên Quân" in t for t in btn_texts)
-    assert any("TikTok" in t for t in btn_texts)
+    assert any("Đủ Dịch Vụ" in t for t in btn_texts)
     assert any("Đặt Đơn Nhanh" in t for t in btn_texts)
     assert any("GiftCode" in t for t in btn_texts)
     assert any("Tắt Thông Báo KM" in t for t in btn_texts)
@@ -371,17 +401,28 @@ def test_full_tiktok_order_flow_creates_real_order_and_sends_vietqr_photo(bot_en
 
     monkeypatch.setattr(bank_svc, "create_zalopay_qr", _fake_qr)
 
-    # Step 1: Paste TikTok link directly from IDLE -> shows Inline Keyboard of TikTok packages
+    # Step 1: Paste TikTok link directly from IDLE -> 2-step check ("⏳ Đang kiểm tra...") + Action Groups
     r1 = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, tiktok_link), headers=_wh_headers())
     assert r1.status_code == 200
     assert r1.get_json()["result"]["action"] == "tiktok_packages_shown"
-    assert r1.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_PACKAGE
-    pkg_kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
-    first_cb = pkg_kb[0][0]["callback_data"]
-    assert first_cb == "pkg:sel:0"
+    assert r1.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_ACTION_GROUP
+    assert any("Đang kiểm tra" in str((c.get("json") or {}).get("text") or "") for c in tg_calls)
+    assert tg_calls[-1]["method"] == "editMessageText"
+    grp_kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    first_grp_cb = grp_kb[0][0]["callback_data"]
+    assert first_grp_cb.startswith("grp:sel:")
 
-    # Step 2: Click package button -> state transitions to AWAITING_ZALO
-    r2 = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, first_cb), headers=_wh_headers())
+    # Step 2: Click action group -> pick package -> pick preset quantity -> state transitions to AWAITING_ZALO
+    r_grp = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, first_grp_cb), headers=_wh_headers())
+    assert r_grp.status_code == 200
+    assert r_grp.get_json()["result"]["action"] == "group_packages_shown"
+    r_mpkg = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "mpkg:sel:0"), headers=_wh_headers())
+    assert r_mpkg.status_code == 200
+    assert r_mpkg.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_QUANTITY
+    qty_kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    first_qty_cb = qty_kb[0][0]["callback_data"]
+    assert first_qty_cb.startswith("qty:set:")
+    r2 = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, first_qty_cb), headers=_wh_headers())
     assert r2.status_code == 200
     assert r2.get_json()["result"]["action"] == "awaiting_zalo"
     assert r2.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_ZALO
@@ -1069,5 +1110,287 @@ def test_huonglyai_bot_1click_sync_overview_backfill_and_broadcast_e2e(bot_env, 
     assert notify_msgs[0]["chat_id"] == "666103"
     assert "#HL2026E2E" in notify_msgs[0]["text"]
     assert "#HL2026E2E" in notify_msgs[1]["text"]
+
+
+# ==============================================================================
+# 7. STRICT JUNK/SEARCH URL BLOCKING, PRIVATE BLOCKING & FULL MULTI-SERVICE CATALOG
+# ==============================================================================
+
+
+def test_customer_bot_blocks_tiktok_search_and_junk_urls_with_two_step_edit(bot_env):
+    """Scenario 1: TikTok /search, /explore, bare homepage, FB /search, YT /results blocked after ⏳ check."""
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+    chat_id = 910001
+
+    junk_urls = [
+        "https://www.tiktok.com/search?q=tool%20v%C6%B0%E1%BB%A3t%20link&t=1792679682069",
+        "https://www.tiktok.com/explore",
+        "https://www.tiktok.com/tag/lienquan",
+        "https://www.tiktok.com/",
+        "https://www.facebook.com/search/top?q=test",
+        "https://www.youtube.com/results?search_query=tiktok",
+        "https://www.instagram.com/explore/",
+    ]
+
+    for bad_url in junk_urls:
+        tg_calls.clear()
+        r = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, bad_url), headers=_wh_headers())
+        assert r.status_code == 200
+        res = r.get_json()["result"]
+        assert res["action"] == "target_invalid_blocked", f"Expected block for {bad_url}, got {res}"
+        assert res["blocked"] is True
+        assert res["state"] == cust_bot_svc.STATE_IDLE
+        assert len(tg_calls) >= 2
+        assert tg_calls[0]["method"] == "sendMessage"
+        assert "Đang kiểm tra" in tg_calls[0]["json"]["text"]
+        assert tg_calls[-1]["method"] == "editMessageText"
+        assert "Mục tiêu không hợp lệ" in tg_calls[-1]["json"]["text"]
+
+    db = bot_env["session_factory"]()
+    try:
+        assert db.query(models.Order).count() == 0
+    finally:
+        db.close()
+
+
+def test_customer_bot_blocks_private_or_locked_and_filters_profile_to_follow_only(bot_env, monkeypatch):
+    """Scenario 2: PRIVATE_OR_LOCKED stops checkout with 🔒; @username profile filters strictly to Follow/Sub."""
+    import services.link_doctor as ld_mod
+
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+    chat_id = 910002
+
+    # 2a) PRIVATE_OR_LOCKED blocked via editMessageText
+    monkeypatch.setattr(
+        ld_mod,
+        "analyze_link",
+        lambda raw_url, **kw: {
+            "ok": True,
+            "status": "PRIVATE_OR_LOCKED",
+            "public_status": "PRIVATE_OR_LOCKED",
+            "is_public": False,
+            "detected_platform": "tiktok",
+            "link_kind": "video",
+            "canonical_url": raw_url,
+            "message": "Video TikTok đang để Riêng tư (Private).",
+        },
+    )
+    r_priv = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(chat_id, "https://www.tiktok.com/@private_user/video/7399999999999"),
+        headers=_wh_headers(),
+    )
+    assert r_priv.status_code == 200
+    assert r_priv.get_json()["result"]["action"] == "target_private_blocked"
+    assert tg_calls[-1]["method"] == "editMessageText"
+    assert "Riêng tư" in tg_calls[-1]["json"]["text"]
+
+    # 2b) Public profile link (@username) -> ONLY Follow / Sub group offered!
+    monkeypatch.setattr(
+        ld_mod,
+        "analyze_link",
+        lambda raw_url, **kw: {
+            "ok": True,
+            "status": "PUBLIC",
+            "public_status": "PUBLIC",
+            "is_public": True,
+            "detected_platform": "tiktok",
+            "link_kind": "profile",
+            "canonical_url": "https://www.tiktok.com/@creator_public",
+            "message": "OK",
+        },
+    )
+    tg_calls.clear()
+    r_prof = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(chat_id, "https://www.tiktok.com/@creator_public"),
+        headers=_wh_headers(),
+    )
+    assert r_prof.status_code == 200
+    res_prof = r_prof.get_json()["result"]
+    assert res_prof["target_kind"] == "profile"
+    assert res_prof["allowed_groups"] == ["follow"]
+    kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    grp_cbs = [btn["callback_data"] for row in kb for btn in row if btn["callback_data"].startswith("grp:sel:")]
+    assert grp_cbs == ["grp:sel:follow:1"]
+
+
+def test_customer_bot_multi_platform_full_catalog_pagination_quantity_and_saved_zalo(bot_env, monkeypatch):
+    """Scenario 3: Facebook post -> groups -> paginated active DB packages (excluding test) -> qty -> saved Zalo -> VietQR."""
+    from config_manager import config_manager
+
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+    chat_id = 910003
+
+    fake_services = [
+        {
+            "service_id": f"fb_like_{i}",
+            "platform": "facebook",
+            "category": "Facebook Like Bài Viết",
+            "name": f"Like Facebook Siêu Tốc SV{i}",
+            "active": True,
+            "min": 100,
+            "max": 20000,
+            "price_per_unit": 12.0 + i,
+        }
+        for i in range(1, 11)
+    ]
+    # Include a draft test package and an inactive package that MUST be filtered out
+    fake_services.append({
+        "service_id": "fb_like_test_99",
+        "platform": "facebook",
+        "category": "Facebook Like",
+        "name": "Gói Test Nội Bộ Facebook",
+        "active": True,
+        "min": 100,
+        "max": 1000,
+        "price_per_unit": 10.0,
+    })
+    fake_services.append({
+        "service_id": "fb_like_off",
+        "platform": "facebook",
+        "category": "Facebook Like",
+        "name": "Gói Đã Tắt Facebook",
+        "active": False,
+        "min": 100,
+        "max": 1000,
+        "price_per_unit": 10.0,
+    })
+
+    orig_load = config_manager.load_config
+    monkeypatch.setattr(
+        config_manager,
+        "load_config",
+        lambda: {**(orig_load() or {}), "services": fake_services, "featured_packages": []},
+    )
+    monkeypatch.setattr(
+        bank_svc,
+        "create_zalopay_qr",
+        lambda amount, code: {"qr_url": f"data:image/png;base64,{TINY_PNG_B64}", "bank_name": "BVBank"},
+    )
+
+    # Pre-save customer Zalo in DB session to verify 1-tap saved Zalo button!
+    db = bot_env["session_factory"]()
+    try:
+        db.add(models.TelegramCustomerSession(chat_id=str(chat_id), state="IDLE", draft_json="{}", zalo_phone="0891122334"))
+        db.commit()
+    finally:
+        db.close()
+
+    # 1. Paste Facebook post link -> groups shown
+    r1 = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(chat_id, "https://www.facebook.com/dthub.official/posts/1234567890"),
+        headers=_wh_headers(),
+    )
+    assert r1.status_code == 200
+    assert r1.get_json()["result"]["platform"] == "facebook"
+
+    # 2. Open Like group page 1 -> 10 active packages (test & inactive excluded!), paginated 7/page (Trang 1/2)
+    r_p1 = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "grp:sel:like:1"), headers=_wh_headers())
+    assert r_p1.status_code == 200
+    res_p1 = r_p1.get_json()["result"]
+    assert res_p1["package_count"] == 10
+    assert res_p1["total_pages"] == 2
+    kb_p1 = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    all_p1_txt = " ".join(btn["text"] for row in kb_p1 for btn in row)
+    assert "Test" not in all_p1_txt and "Đã Tắt" not in all_p1_txt
+    assert "Tiếp ➡️" in all_p1_txt
+
+    # 3. Go to page 2 (Trang 2/2) and select package index 7
+    r_p2 = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "grp:sel:like:2"), headers=_wh_headers())
+    assert r_p2.status_code == 200 and r_p2.get_json()["result"]["page"] == 2
+    r_pick = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "mpkg:sel:7"), headers=_wh_headers())
+    assert r_pick.status_code == 200 and r_pick.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_QUANTITY
+
+    # 4. Out-of-range manual quantity rejected; valid manual quantity 2500 accepted -> saved Zalo button shown
+    r_bad_q = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "50"), headers=_wh_headers())
+    assert r_bad_q.get_json()["result"]["action"] == "quantity_out_of_range"
+    r_ok_q = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "2500"), headers=_wh_headers())
+    assert r_ok_q.get_json()["result"]["state"] == cust_bot_svc.STATE_AWAITING_ZALO
+    zalo_kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    assert any("0891122334" in btn["text"] and btn["callback_data"] == "zalo:reuse" for row in zalo_kb for btn in row)
+
+    # 5. Tap saved Zalo -> real order created + VietQR photo sent!
+    r_fin = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "zalo:reuse"), headers=_wh_headers())
+    assert r_fin.status_code == 200
+    res_fin = r_fin.get_json()["result"]
+    assert res_fin["action"] == "order_created"
+    assert res_fin["photo_sent"] is True
+
+
+def test_customer_bot_lq_full_packages_locket_gold_bundles_and_premium(bot_env, monkeypatch):
+    """Scenario 4: Liên Quân, Locket Gold (excluding test), ServiceBundle & Premium checkout inside Bot."""
+    from config_manager import config_manager
+
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+    chat_id = 910004
+
+    orig_load = config_manager.load_config
+    monkeypatch.setattr(
+        config_manager,
+        "load_config",
+        lambda: {
+            **(orig_load() or {}),
+            "locket_packages": {
+                "dns": {"name": "Locket Gold Vĩnh Viễn (DNS)", "price": 25000, "active": True},
+                "no_dns": {"name": "Locket Gold Không DNS", "price": 15000, "active": True},
+                "test_draft": {"name": "Locket Gold Test Nháp", "price": 5000, "active": True},
+            },
+            "premium_services": {
+                "netflix_1m": {"name": "Netflix 4K 1 Tháng", "price": 59000, "active": True, "in_stock": True},
+                "demo_acc": {"name": "Tài Khoản Demo Test", "price": 10000, "active": True, "in_stock": True},
+            },
+        },
+    )
+    monkeypatch.setattr(
+        bank_svc,
+        "create_zalopay_qr",
+        lambda amount, code: {"qr_url": f"data:image/png;base64,{TINY_PNG_B64}", "bank_name": "BVBank"},
+    )
+
+    # Seed an active ServiceBundle + a draft test bundle
+    db = bot_env["session_factory"]()
+    try:
+        db.add(models.ServiceBundle(slug="combo-hot-tiktok", title="Combo Viral TikTok + Liên Quân", promo_price=49000, original_price=65000, is_active=True))
+        db.add(models.ServiceBundle(slug="combo-test", title="Combo Test Draft", promo_price=10000, original_price=20000, is_active=True))
+        db.commit()
+    finally:
+        db.close()
+
+    # 1. Locket Gold via direct locket.cam link -> test_draft filtered out -> creates LK order
+    r_lk = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "https://locket.cam/huongly_vip"), headers=_wh_headers())
+    assert r_lk.status_code == 200
+    assert r_lk.get_json()["result"]["action"] == "locket_packages_shown"
+    assert r_lk.get_json()["result"]["package_count"] == 2
+    lk_kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    assert "Test" not in " ".join(btn["text"] for row in lk_kb for btn in row)
+
+    client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
+    r_lk_ord = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "0915667788"), headers=_wh_headers())
+    assert r_lk_ord.get_json()["result"]["action"] == "order_created"
+    assert r_lk_ord.get_json()["result"]["order_id"].startswith("LK")
+
+    # 2. Combo Ưu Đãi -> only active non-test bundle shown -> creates real order using saved Zalo
+    r_cb = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "menu:bundles"), headers=_wh_headers())
+    assert r_cb.get_json()["result"]["package_count"] == 1
+    client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
+    r_cb_ord = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "zalo:reuse"), headers=_wh_headers())
+    assert r_cb_ord.get_json()["result"]["action"] == "order_created"
+    assert r_cb_ord.get_json()["result"]["service_type"] == "bundle"
+    assert r_cb_ord.get_json()["result"]["order_id"].startswith("TT")
+
+    # 3. Premium -> only non-test active item shown -> creates PR order
+    r_pr = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "menu:premium"), headers=_wh_headers())
+    assert r_pr.get_json()["result"]["package_count"] == 1
+    client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "pkg:sel:0"), headers=_wh_headers())
+    r_pr_ord = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "zalo:reuse"), headers=_wh_headers())
+    assert r_pr_ord.get_json()["result"]["action"] == "order_created"
+    assert r_pr_ord.get_json()["result"]["order_id"].startswith("PR")
+
 
 

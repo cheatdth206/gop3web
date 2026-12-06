@@ -21,6 +21,7 @@
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <meta name="theme-color" content="#FFFFFF">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -238,7 +239,26 @@
         {% endif %}
       </div>
     </section>
+
+    <section class="seo-section" style="margin-top:26px;" aria-label="Đánh giá xác thực VietQR">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+        <div>
+          <h2 style="margin:0 0 4px;font-size:1.18rem;">
+            <i class="fa-solid fa-certificate" aria-hidden="true" style="color:var(--vip-gold-dark);"></i>
+            Đánh Giá Xác Thực Thanh Toán VietQR
+          </h2>
+          <p style="margin:0;font-size:0.86rem;color:var(--text-muted);">
+            Chỉ hiển thị phản hồi từ đơn hàng trạng thái <strong>COMPLETED</strong> đã đối soát mã đơn &amp; 4 số cuối Zalo.
+          </p>
+        </div>
+        <button type="button" id="btnOpenVerifiedReviewModal" class="vip-verify-review-btn">
+          <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Viết Đánh Giá Xác Thực
+        </button>
+      </div>
+      <div id="vipVerifiedReviewsList"></div>
+    </section>
   </main>
+  <script src="{{ url_for('static', filename='js/vip_client_suite.js', v=asset_ver) }}" defer></script>
 
   <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
     <div class="site-legal-footer-inner">

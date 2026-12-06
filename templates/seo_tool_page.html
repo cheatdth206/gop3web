@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261206_v1', true), true) %}
+  {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
+  {% set page_title = page.meta_title|default(page.h1_title|default('Công Cụ Miễn Phí • DTH Portal', true), true) %}
+  {% set page_desc = page.meta_description|default('Bộ công cụ hỗ trợ TikTok, Liên Quân, Facebook, QR Code và Story Card hoàn toàn miễn phí tại DTH Portal.', true) %}
+  {% set page_slug = page.slug|default('', true) %}
+  {% set canon_url = canonical_url|default(base_url ~ '/' ~ page_slug, true) %}
+  {% set tool_key = page.tool_key|default('uid_extractor', true) %}
+  {% set tool_nav_list = all_tool_pages|default(tool_pages|default([], true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ page_desc }}">
+  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+  {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+  <link rel="canonical" href="{{ canon_url }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#F4F6FB">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ page_desc }}">
+  <meta property="og:image" content="{{ base_url }}/static/favicon.png">
+  <meta property="og:url" content="{{ canon_url }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ page_title }}">
+  <meta name="twitter:description" content="{{ page_desc }}">
+
+  {% if schema_json %}
+    {% if schema_json is string %}
+  <script type="application/ld+json">{{ schema_json | safe }}</script>
+    {% else %}
+      {% for blk in schema_json %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+    {% endif %}
+  {% elif json_ld_blocks %}
+    {% for blk in json_ld_blocks %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+    {% endfor %}
+  {% endif %}
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#080A0F' : '#F4F6FB');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="seo-page" data-page="seo-tool" data-tool-key="{{ tool_key }}">
+  <div class="neo-aurora-bg" aria-hidden="true"></div>
+
+  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Công Cụ SEO">
+    <div class="legal-topbar-inner">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTH Portal">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Quay lại Trang chủ</span>
+      </a>
+      <div class="legal-brand">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        <span>Công Cụ Miễn Phí • DTH Portal</span>
+      </div>
+      <div class="legal-topbar-actions">
+        <a href="/blog" class="action-btn" aria-label="Cẩm nang và Công cụ SEO">
+          <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+          <span>Cẩm nang</span>
+        </a>
+        <a href="/danh-gia" class="action-btn" aria-label="Đánh giá khách hàng">
+          <i class="fa-solid fa-star" aria-hidden="true"></i>
+          <span>Đánh giá</span>
+        </a>
+        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container seo-page-main">
+    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+      <span aria-hidden="true">/</span>
+      <a href="/blog">Công cụ &amp; Cẩm nang</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{{ page.h1_title }}</span>
+    </nav>
+
+    <section class="seo-hero">
+      <div class="seo-badge">
+        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+        <span>CÔNG CỤ TRỰC TUYẾN MIỄN PHÍ 100% • KHÔNG ĐĂNG NHẬP</span>
+      </div>
+      <h1>{{ page.h1_title }}</h1>
+      <p>{{ page_desc }}</p>
+      {% if tool_nav_list %}
+      <nav class="blog-filter-bar" aria-label="Chuyển nhanh giữa 6 công cụ miễn phí">
+        {% for tp in tool_nav_list %}
+        <a href="/{{ tp.slug }}" class="blog-filter-pill {% if tp.slug == page_slug %}is-active{% endif %}" {% if tp.slug == page_slug %}aria-current="page"{% endif %}>
+          {% if tp.tool_key == 'tiktok_dl' %}<i class="fa-brands fa-tiktok" aria-hidden="true"></i>
+          {% elif tp.tool_key == 'hotlike_check' %}<i class="fa-solid fa-fire" aria-hidden="true"></i>
+          {% elif tp.tool_key == 'uid_extractor' %}<i class="fa-solid fa-fingerprint" aria-hidden="true"></i>
+          {% elif tp.tool_key == 'link_doctor' %}<i class="fa-solid fa-stethoscope" aria-hidden="true"></i>
+          {% elif tp.tool_key == 'qr_gen' %}<i class="fa-solid fa-qrcode" aria-hidden="true"></i>
+          {% else %}<i class="fa-solid fa-image" aria-hidden="true"></i>{% endif %}
+          <span>{{ tp.software_name|default(tp.h1_title, true) }}</span>
+        </a>
+        {% endfor %}
+      </nav>
+      {% endif %}
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- LIVE INTERACTIVE TOOL BOX (.seo-live-tool-box)                   -->
+    <!-- ================================================================ -->
+    <section class="seo-live-tool-box" id="seoLiveToolBox" aria-label="Khung công cụ tương tác trực tiếp">
+      {% if tool_key == 'tiktok_dl' %}
+      <form id="seoTiktokForm" class="seo-tool-form" novalidate>
+        <label for="seoTiktokUrl" class="seo-tool-label">
+          <i class="fa-brands fa-tiktok" aria-hidden="true"></i> Dán link video TikTok cần tải không logo:
+        </label>
+        <div class="seo-tool-input-row">
+          <input type="url" id="seoTiktokUrl" class="seo-tool-input form-input" placeholder="https://www.tiktok.com/@username/video/... hoặc https://vt.tiktok.com/..." autocomplete="off" required>
+          <button type="submit" id="btnSeoTiktokSubmit" class="seo-tool-btn btn-primary-gradient">
+            <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i>
+            <span>Lấy Link Tải HD</span>
+          </button>
+        </div>
+      </form>
+      <div id="seoTiktokResult" class="seo-tool-result" role="status" aria-live="polite" hidden></div>
+
+      {% elif tool_key == 'hotlike_check' %}
+      <form id="seoHotlikeForm" class="seo-tool-form" novalidate>
+        <label for="seoHotlikeUid" class="seo-tool-label">
+          <i class="fa-solid fa-fire" aria-hidden="true"></i> Nhập UID Liên Quân Mobile (9–20 chữ số):
+        </label>
+        <div class="seo-tool-input-row">
+          <input type="text" id="seoHotlikeUid" class="seo-tool-input form-input" inputmode="numeric" placeholder="VD: 123456789012345" autocomplete="off" required>
+          <select id="seoHotlikeMode" class="seo-tool-input form-input" aria-label="Loại kiểm tra Liên Quân" style="max-width: 190px;">
+            <option value="hot">Độ Hot (Trang cá nhân)</option>
+            <option value="moment">Khoảnh Khắc (Like bài)</option>
+          </select>
+          <button type="submit" id="btnSeoHotlikeSubmit" class="seo-tool-btn btn-primary-gradient">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <span>Kiểm Tra UID</span>
+          </button>
+        </div>
+      </form>
+      <div id="seoHotlikeResult" class="seo-tool-result" role="status" aria-live="polite" hidden></div>
+
+      {% elif tool_key == 'uid_extractor' %}
+      <form id="seoExtractForm" class="seo-tool-form" novalidate>
+        <label for="seoExtractUrl" class="seo-tool-label">
+          <i class="fa-solid fa-fingerprint" aria-hidden="true"></i> Dán link Facebook, TikTok, Instagram, Threads, YouTube, X, Telegram, Shopee hoặc @username:
+        </label>
+        <div class="seo-tool-input-row">
+          <input type="text" id="seoExtractUrl" class="seo-tool-input form-input" placeholder="https://www.facebook.com/... hoặc https://vt.tiktok.com/..." autocomplete="off" required>
+          <button type="submit" id="btnSeoExtractSubmit" class="seo-tool-btn btn-primary-gradient">
+            <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+            <span>Lấy UID / Object ID</span>
+          </button>
+        </div>
+      </form>
+      <div id="seoExtractResult" class="seo-tool-result" role="status" aria-live="polite" hidden></div>
+
+      {% elif tool_key == 'link_doctor' %}
+      <form id="seoDoctorForm" class="seo-tool-form" novalidate>
+        <label for="seoDoctorUrl" class="seo-tool-label">
+          <i class="fa-solid fa-stethoscope" aria-hidden="true"></i> Dán đường dẫn bài viết / video / trang cá nhân cần khám công khai:
+        </label>
+        <div class="seo-tool-input-row">
+          <input type="text" id="seoDoctorUrl" class="seo-tool-input form-input" placeholder="https://www.facebook.com/... hoặc https://www.tiktok.com/@..." autocomplete="off" required>
+          <button type="submit" id="btnSeoDoctorSubmit" class="seo-tool-btn btn-primary-gradient">
+            <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i>
+            <span>Kiểm Tra Công Khai</span>
+          </button>
+        </div>
+      </form>
+      <div id="seoDoctorResult" class="seo-tool-result" role="status" aria-live="polite" hidden></div>
+
+      {% elif tool_key == 'qr_gen' %}
+      <form id="seoQrForm" class="seo-tool-form" novalidate>
+        <label for="seoQrContent" class="seo-tool-label">
+          <i class="fa-solid fa-qrcode" aria-hidden="true"></i> Nhập nội dung, link Bio, Zalo, Locket hoặc văn bản muốn tạo mã QR:
+        </label>
+        <div class="seo-tool-input-row">
+          <input type="text" id="seoQrContent" class="seo-tool-input form-input" value="https://dth206.vercel.app" placeholder="https://locket.cam/... hoặc số điện thoại / link website" required>
+          <button type="submit" id="btnSeoQrSubmit" class="seo-tool-btn btn-primary-gradient">
+            <i class="fa-solid fa-qrcode" aria-hidden="true"></i>
+            <span>Tạo Mã QR</span>
+          </button>
+        </div>
+        <div class="seo-tool-grid" style="margin-top: 12px;">
+          <label class="seo-color-field">
+            <span>Màu mã QR (Chính):</span>
+            <input type="color" id="seoQrFg" value="#0f172a" aria-label="Chọn màu chính của mã QR">
+          </label>
+          <label class="seo-color-field">
+            <span>Màu nền QR:</span>
+            <input type="color" id="seoQrBg" value="#ffffff" aria-label="Chọn màu nền của mã QR">
+          </label>
+          <div class="seo-qr-presets" aria-label="Bảng màu gợi ý">
+            <button type="button" class="blog-filter-pill js-qr-preset" data-fg="#0f172a" data-bg="#ffffff">Cổ điển</button>
+            <button type="button" class="blog-filter-pill js-qr-preset" data-fg="#0284c7" data-bg="#f0f9ff">Xanh Đại Dương</button>
+            <button type="button" class="blog-filter-pill js-qr-preset" data-fg="#7c3aed" data-bg="#f5f3ff">Tím Hologram</button>
+            <button type="button" class="blog-filter-pill js-qr-preset" data-fg="#b45309" data-bg="#fffbeb">Vàng Locket Gold</button>
+          </div>
+        </div>
+      </form>
+      <div id="seoQrResult" class="seo-tool-result seo-qr-stage" role="status" aria-live="polite">
+        <img id="seoQrImage" alt="Mã QR cá nhân đổi màu miễn phí" width="280" height="280" style="width:280px;height:280px;max-width:100%;border-radius:16px;background:#fff;padding:10px;">
+        <div class="seo-qr-actions" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:12px;">
+          <button type="button" id="btnSeoQrDownload" class="seo-tool-btn btn-primary-gradient">
+            <i class="fa-solid fa-download" aria-hidden="true"></i>
+            <span>Tải Ảnh QR (PNG)</span>
+          </button>
+          <button type="button" id="btnSeoQrCopyLink" class="action-btn">
+            <i class="fa-regular fa-copy" aria-hidden="true"></i>
+            <span>Sao chép Link Ảnh</span>
+          </button>
+        </div>
+        <div id="seoQrNotice" style="font-size:0.86rem;margin-top:8px;"></div>
+      </div>
+
+      {% else %}
+      <!-- story_card: 1080x1920 HD Story Card Studio -->
+      <div class="seo-story-preview-wrap">
+        <form id="seoStoryForm" class="seo-tool-form" novalidate>
+          <div class="seo-tool-grid">
+            <div>
+              <label for="storyTemplate" class="seo-tool-label">Chọn mẫu thẻ Story:</label>
+              <select id="storyTemplate" class="seo-tool-input form-input">
+                <option value="locket">Thẻ Locket Gold Vĩnh Viễn (VIP)</option>
+                <option value="hotlike">Thẻ Khoe Độ Hot Liên Quân Mobile</option>
+              </select>
+            </div>
+            <div>
+              <label for="storyPalette" class="seo-tool-label">Bảng màu nền:</label>
+              <select id="storyPalette" class="seo-tool-input form-input">
+                <option value="gold">Hoàng Kim Locket Gold</option>
+                <option value="aurora">Xanh Cyan &amp; Tím Aurora</option>
+                <option value="crimson">Đỏ Lửa Chiến Tướng</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="seo-tool-input-row" style="margin-top: 10px;">
+            <input type="text" id="storyLookupInput" class="seo-tool-input form-input" placeholder="Tùy chọn: nhập @username Locket hoặc UID Liên Quân để lấy tên tự động">
+            <button type="button" id="btnStoryQuickLookup" class="action-btn">
+              <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+              <span>Tra cứu nhanh</span>
+            </button>
+          </div>
+          <div id="storyLookupStatus" style="font-size:0.85rem;margin-top:6px;" aria-live="polite"></div>
+
+          <div class="seo-tool-grid" style="margin-top: 10px;">
+            <div>
+              <label for="storyDisplayName" class="seo-tool-label">Tên hiển thị trên thẻ:</label>
+              <input type="text" id="storyDisplayName" class="seo-tool-input form-input" value="DTH VIP Member" maxlength="36">
+            </div>
+            <div>
+              <label for="storyHandle" class="seo-tool-label">Username / UID:</label>
+              <input type="text" id="storyHandle" class="seo-tool-input form-input" value="@dth206" maxlength="40">
+            </div>
+            <div>
+              <label for="storyMetric" class="seo-tool-label">Chỉ số / Danh hiệu nổi bật:</label>
+              <input type="text" id="storyMetric" class="seo-tool-input form-input" value="LOCKET GOLD VĨNH VIỄN" maxlength="42">
+            </div>
+            <div>
+              <label for="storyTagline" class="seo-tool-label">Dòng chú thích ngắn:</label>
+              <input type="text" id="storyTagline" class="seo-tool-input form-input" value="Quay video 60s • Không quảng cáo • Huy hiệu vàng" maxlength="64">
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+            <button type="button" id="btnStoryDownload" class="seo-tool-btn btn-primary-gradient">
+              <i class="fa-solid fa-download" aria-hidden="true"></i>
+              <span>Tải Ảnh Story HD (1080×1920 PNG)</span>
+            </button>
+          </div>
+        </form>
+
+        <div class="seo-story-preview">
+          <canvas id="seoStoryCanvas" width="1080" height="1920" aria-label="Bản xem trước ảnh thẻ Story HD 1080x1920" style="width:100%;max-width:290px;height:auto;border-radius:20px;box-shadow:0 18px 40px rgba(15,23,42,0.28);"></canvas>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- Prominent Service CTA Banner -->
+    <section class="seo-tool-cta-bar seo-cta-banner" aria-label="Đặt dịch vụ tự động">
+      <div>
+        <h2><i class="fa-solid fa-rocket" aria-hidden="true"></i> Cần tăng tương tác nhanh &amp; tự động 24/7?</h2>
+        <p>Thanh toán VietQR kích hoạt tức thì trong 10–30 giây • Tuyệt đối không yêu cầu mật khẩu hay mã OTP.</p>
+      </div>
+      <a href="{{ page.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient">
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        <span>{{ page.cta_label|default('Đặt Đơn Tự Động Ngay', true) }}</span>
+      </a>
+    </section>
+
+    <!-- SEO Detailed Guide Article -->
+    <article class="seo-article-card seo-article-body seo-prose">
+      {{ page.content_html | safe }}
+    </article>
+
+    <!-- FAQ Accordion -->
+    {% if page.faqs %}
+    <section class="seo-faq-list" aria-label="Câu hỏi thường gặp">
+      <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
+      {% for faq in page.faqs %}
+      <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
+        <summary>
+          <span>{{ faq.q }}</span>
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </summary>
+        <div class="seo-faq-answer">{{ faq.a }}</div>
+      </details>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <!-- Cross-link Related Tools & Guides -->
+    {% set rel_list = related_pages|default(tool_nav_list, true) %}
+    {% if rel_list %}
+    <section aria-label="Công cụ và bài viết liên quan" style="margin-top: 28px;">
+      <h2 style="margin-bottom: 14px;"><i class="fa-solid fa-compass" aria-hidden="true"></i> Công Cụ &amp; Cẩm Nang Liên Quan</h2>
+      <div class="seo-related-grid">
+        {% for item in rel_list if item.slug != page_slug %}
+        <a href="/{{ item.slug }}" class="seo-related-card">
+          <span class="seo-badge">{% if item.is_tool %}Công cụ miễn phí{% else %}Cẩm nang SEO{% endif %}</span>
+          <h3>{{ item.h1_title|default(item.meta_title, true) }}</h3>
+          <p>{{ item.meta_description|default('', true) }}</p>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </main>
+
+  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
+    <div class="site-legal-footer-inner">
+      <div class="site-legal-links">
+        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
+      </div>
+      <div class="site-legal-meta">DTH Portal • Tự động 24/7 • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      function esc(val) {
+        return String(val ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function safeUrl(raw) {
+        var s = String(raw || "").trim();
+        if (!s) return "";
+        if (/^https?:\/\//i.test(s) || s.startsWith("/")) return s;
+        return "";
+      }
+
+      function copyStr(text, btn) {
+        if (!text) return;
+        var done = function () {
+          if (!btn) return;
+          var old = btn.innerHTML;
+          btn.innerHTML = '<i class="fa-solid fa-check"></i> Đã chép';
+          setTimeout(function () { btn.innerHTML = old; }, 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () {});
+        } else {
+          try {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.cssText = "position:fixed;top:-9999px;opacity:0;";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            ta.remove();
+            done();
+          } catch (_) {}
+        }
+      }
+
+      var toolKey = document.body.getAttribute("data-tool-key") || "";
+
+      // 1. TikTok No-Watermark Downloader
+      if (toolKey === "tiktok_dl") {
+        var form = document.getElementById("seoTiktokForm");
+        var input = document.getElementById("seoTiktokUrl");
+        var btn = document.getElementById("btnSeoTiktokSubmit");
+        var resBox = document.getElementById("seoTiktokResult");
+        form?.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          var url = (input?.value || "").trim();
+          if (!url) return;
+          btn.disabled = true;
+          resBox.hidden = false;
+          resBox.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Đang phân tích video TikTok không logo...</p>';
+          try {
+            var resp = await fetch("/api/tools/tiktok-download", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify({ url: url })
+            });
+            var data = await resp.json().catch(function () { return {}; });
+            if (!resp.ok || !data.success) {
+              resBox.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(data.msg || data.error || "Không thể lấy link tải video này.") + '</div></div>';
+              return;
+            }
+            var cover = safeUrl(data.cover);
+            var hdUrl = safeUrl(data.video_url);
+            var mp3Url = safeUrl(data.music_url);
+            var wmUrl = safeUrl(data.wm_video_url);
+            resBox.innerHTML =
+              '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;">' +
+              (cover ? '<img src="' + esc(cover) + '" alt="Ảnh bìa video TikTok" style="width:110px;height:150px;object-fit:cover;border-radius:12px;flex-shrink:0;">' : '') +
+              '<div style="flex:1;min-width:220px;">' +
+              '<div style="font-weight:800;font-size:1rem;margin-bottom:4px;">' + esc(data.title || "Video TikTok HD") + '</div>' +
+              '<div style="font-size:0.88rem;color:var(--text-muted);margin-bottom:12px;"><i class="fa-solid fa-user"></i> @' + esc(data.author || "tiktoker") + '</div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+              (hdUrl ? '<a href="' + esc(hdUrl) + '" target="_blank" rel="noopener noreferrer" class="seo-tool-btn btn-primary-gradient"><i class="fa-solid fa-film"></i> Tải Video HD Không Logo</a>' : '') +
+              (mp3Url ? '<a href="' + esc(mp3Url) + '" target="_blank" rel="noopener noreferrer" class="action-btn"><i class="fa-solid fa-music"></i> Tải Nhạc MP3</a>' : '') +
+              (wmUrl ? '<a href="' + esc(wmUrl) + '" target="_blank" rel="noopener noreferrer" class="action-btn"><i class="fa-solid fa-video"></i> Link Dự Phòng</a>' : '') +
+              '</div></div></div>';
+          } catch (err) {
+            resBox.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Lỗi kết nối máy chủ tải video. Vui lòng thử lại sau.</div></div>';
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      }
+
+      // 2. Hotlike UID Checker
+      if (toolKey === "hotlike_check") {
+        var formHl = document.getElementById("seoHotlikeForm");
+        var uidInp = document.getElementById("seoHotlikeUid");
+        var modeSel = document.getElementById("seoHotlikeMode");
+        var btnHl = document.getElementById("btnSeoHotlikeSubmit");
+        var resHl = document.getElementById("seoHotlikeResult");
+        formHl?.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          var uid = (uidInp?.value || "").replace(/\D+/g, "").trim();
+          if (!uid) {
+            resHl.hidden = false;
+            resHl.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Vui lòng nhập UID Liên Quân hợp lệ (chỉ gồm chữ số).</div></div>';
+            return;
+          }
+          var mode = (modeSel?.value || "hot").trim();
+          btnHl.disabled = true;
+          resHl.hidden = false;
+          resHl.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Đang tra cứu UID ' + esc(uid) + '...</p>';
+          try {
+            var resp = await fetch("/api/hotlike/check-uid?uid=" + encodeURIComponent(uid) + "&mode=" + encodeURIComponent(mode), {
+              headers: { "Accept": "application/json" }
+            });
+            var data = await resp.json().catch(function () { return {}; });
+            if (!resp.ok || data.ok === false || data.success === false) {
+              resHl.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(data.msg || data.error || "Không tìm thấy thông tin UID này.") + '</div></div>';
+              return;
+            }
+            var warns = Array.isArray(data.warnings) ? data.warnings : [];
+            var hotText = data.current_hot !== null && data.current_hot !== undefined ? Number(data.current_hot).toLocaleString("vi-VN") : "Đang cập nhật";
+            resHl.innerHTML =
+              '<div class="legal-callout is-safe"><i class="fa-solid fa-circle-check"></i><div style="width:100%;">' +
+              '<div style="font-weight:800;font-size:1.02rem;">Nhân vật: ' + esc(data.player_name || "UID hợp lệ (" + uid + ")") + '</div>' +
+              '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:0.9rem;">' +
+              '<span><strong>UID:</strong> <code>' + esc(data.uid || uid) + '</code></span>' +
+              '<span><strong>Độ Hot hiện tại:</strong> ' + esc(hotText) + '</span>' +
+              '<span><strong>Trạng thái:</strong> ' + (data.is_online ? 'Đang Online trong game' : 'Sẵn sàng nhận Hot') + '</span>' +
+              '</div>' +
+              (data.note ? '<div style="margin-top:6px;font-size:0.86rem;">' + esc(data.note) + '</div>' : '') +
+              (warns.length ? '<ul style="margin:8px 0 0 18px;font-size:0.86rem;">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' : '') +
+              '<div style="margin-top:12px;"><a href="/?tab=hotlike" class="seo-tool-btn btn-primary-gradient"><i class="fa-solid fa-fire"></i> Đặt Tăng Độ Hot Cho UID Này</a></div>' +
+              '</div></div>';
+          } catch (_) {
+            resHl.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Không thể kết nối máy chủ kiểm tra UID lúc này.</div></div>';
+          } finally {
+            btnHl.disabled = false;
+          }
+        });
+      }
+
+      // 3. Universal UID / Object ID Extractor
+      if (toolKey === "uid_extractor") {
+        var formEx = document.getElementById("seoExtractForm");
+        var urlEx = document.getElementById("seoExtractUrl");
+        var btnEx = document.getElementById("btnSeoExtractSubmit");
+        var resEx = document.getElementById("seoExtractResult");
+        formEx?.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          var raw = (urlEx?.value || "").trim();
+          if (!raw) return;
+          btnEx.disabled = true;
+          resEx.hidden = false;
+          resEx.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Đang phân giải link và bóc tách UID / Object ID...</p>';
+          try {
+            var resp = await fetch("/api/smm/extract-id", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify({ url: raw })
+            });
+            var data = await resp.json().catch(function () { return {}; });
+            if (!resp.ok || data.ok === false || data.success === false) {
+              resEx.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(data.msg || data.message || "Không thể trích xuất ID từ đường dẫn này.") + '</div></div>';
+              return;
+            }
+            var objId = String(data.object_id || data.extracted_id || data.id || "");
+            var plat = String(data.detected_platform || data.platform || "unknown").toUpperCase();
+            var kind = String(data.link_kind || data.type || "link");
+            var canon = String(data.canonical_url || data.clean_url || raw);
+            resEx.innerHTML =
+              '<div class="legal-callout is-safe"><i class="fa-solid fa-fingerprint"></i><div style="width:100%;">' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">' +
+              '<span class="seo-badge">' + esc(plat) + '</span>' +
+              '<span class="seo-badge">' + esc(kind) + '</span>' +
+              '</div>' +
+              '<div style="font-size:0.95rem;margin-bottom:6px;"><strong>Object ID / UID:</strong> <code id="extractedIdCode" style="font-size:1.05rem;">' + esc(objId || "(Xem link chuẩn bên dưới)") + '</code></div>' +
+              '<div style="font-size:0.86rem;word-break:break-all;margin-bottom:10px;"><strong>Link chuẩn hóa:</strong> ' + esc(canon) + '</div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+              (objId ? '<button type="button" id="btnCopyExtractedId" class="seo-tool-btn btn-primary-gradient"><i class="fa-regular fa-copy"></i> Sao Chép ID</button>' : '') +
+              '<button type="button" id="btnCopyCanonLink" class="action-btn"><i class="fa-solid fa-link"></i> Sao Chép Link Chuẩn</button>' +
+              '<a href="/?tab=mxh" class="action-btn"><i class="fa-solid fa-rocket"></i> Sang Đặt Đơn MXH</a>' +
+              '</div></div></div>';
+            document.getElementById("btnCopyExtractedId")?.addEventListener("click", function () { copyStr(objId, this); });
+            document.getElementById("btnCopyCanonLink")?.addEventListener("click", function () { copyStr(canon, this); });
+          } catch (_) {
+            resEx.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Lỗi kết nối máy chủ tách ID. Vui lòng thử lại.</div></div>';
+          } finally {
+            btnEx.disabled = false;
+          }
+        });
+      }
+
+      // 4. Pre-Flight Link Doctor
+      if (toolKey === "link_doctor") {
+        var formDoc = document.getElementById("seoDoctorForm");
+        var urlDoc = document.getElementById("seoDoctorUrl");
+        var btnDoc = document.getElementById("btnSeoDoctorSubmit");
+        var resDoc = document.getElementById("seoDoctorResult");
+        formDoc?.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          var raw = (urlDoc?.value || "").trim();
+          if (!raw) return;
+          btnDoc.disabled = true;
+          resDoc.hidden = false;
+          resDoc.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Bác sĩ Link đang kiểm tra trạng thái công khai...</p>';
+          try {
+            var resp = await fetch("/api/smm/link-doctor", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify({ url: raw })
+            });
+            var data = await resp.json().catch(function () { return {}; });
+            var pubStatus = String(data.public_status || data.status || "UNVERIFIED").toUpperCase();
+            var tone = pubStatus === "PUBLIC" ? "is-safe" : (pubStatus === "PRIVATE_OR_LOCKED" || pubStatus === "INVALID" ? "is-warning" : "is-info");
+            var labelMap = {
+              "PUBLIC": "CÔNG KHAI (PUBLIC) — Sẵn sàng chạy dịch vụ",
+              "PRIVATE_OR_LOCKED": "RIÊNG TƯ / ĐANG KHÓA (PRIVATE_OR_LOCKED)",
+              "UNVERIFIED": "CHƯA XÁC MINH TỰ ĐỘNG (UNVERIFIED)",
+              "INVALID": "LINK KHÔNG HỢP LỆ (INVALID)"
+            };
+            var prev = data.preview || {};
+            var thumb = safeUrl(prev.thumbnail);
+            var warns = Array.isArray(data.warnings) ? data.warnings : [];
+            resDoc.innerHTML =
+              '<div class="legal-callout ' + tone + '"><i class="fa-solid fa-stethoscope"></i><div style="width:100%;">' +
+              '<div style="font-weight:800;font-size:1rem;margin-bottom:6px;">' + esc(labelMap[pubStatus] || pubStatus) + '</div>' +
+              '<div style="font-size:0.9rem;margin-bottom:8px;">' + esc(data.message || data.msg || "") + '</div>' +
+              '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;">' +
+              (thumb ? '<img src="' + esc(thumb) + '" alt="Ảnh xem trước liên kết" style="width:96px;height:96px;object-fit:cover;border-radius:10px;">' : '') +
+              '<div style="flex:1;min-width:200px;font-size:0.88rem;">' +
+              '<div><strong>Nền tảng:</strong> ' + esc(String(data.detected_platform || data.platform || "unknown").toUpperCase()) + ' • <strong>Loại:</strong> ' + esc(data.link_kind || data.type || "unknown") + '</div>' +
+              (data.object_id ? '<div><strong>Object ID:</strong> <code>' + esc(data.object_id) + '</code></div>' : '') +
+              (prev.author ? '<div><strong>Tác giả:</strong> ' + esc(prev.author) + '</div>' : '') +
+              (prev.title ? '<div><strong>Tiêu đề:</strong> ' + esc(prev.title) + '</div>' : '') +
+              (prev.description ? '<div style="color:var(--text-muted);margin-top:4px;">' + esc(String(prev.description).slice(0, 180)) + '</div>' : '') +
+              '</div></div>' +
+              (warns.length ? '<ul style="margin:8px 0 0 18px;font-size:0.86rem;">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' : '') +
+              '</div></div>';
+          } catch (_) {
+            resDoc.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Lỗi kết nối máy chủ Link Doctor. Vui lòng thử lại sau.</div></div>';
+          } finally {
+            btnDoc.disabled = false;
+          }
+        });
+      }
+
+      // 5. Custom Color QR Generator
+      if (toolKey === "qr_gen") {
+        var qrForm = document.getElementById("seoQrForm");
+        var qrText = document.getElementById("seoQrContent");
+        var qrFg = document.getElementById("seoQrFg");
+        var qrBg = document.getElementById("seoQrBg");
+        var qrImg = document.getElementById("seoQrImage");
+        var qrNotice = document.getElementById("seoQrNotice");
+        var currentQrUrl = "";
+
+        function renderQr() {
+          var content = (qrText?.value || "").trim() || "https://dth206.vercel.app";
+          var fg = String(qrFg?.value || "#0f172a").replace("#", "");
+          var bg = String(qrBg?.value || "#ffffff").replace("#", "");
+          currentQrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&color=" + encodeURIComponent(fg) + "&bgcolor=" + encodeURIComponent(bg) + "&data=" + encodeURIComponent(content);
+          if (qrImg) {
+            qrImg.src = currentQrUrl;
+            qrImg.style.background = "#" + bg;
+          }
+          if (qrNotice) qrNotice.textContent = "Mã QR đã cập nhật cho: " + content.slice(0, 80);
+        }
+
+        qrForm?.addEventListener("submit", function (e) { e.preventDefault(); renderQr(); });
+        qrFg?.addEventListener("input", renderQr);
+        qrBg?.addEventListener("input", renderQr);
+        document.querySelectorAll(".js-qr-preset").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            if (qrFg) qrFg.value = btn.getAttribute("data-fg") || "#0f172a";
+            if (qrBg) qrBg.value = btn.getAttribute("data-bg") || "#ffffff";
+            renderQr();
+          });
+        });
+        document.getElementById("btnSeoQrDownload")?.addEventListener("click", function () {
+          if (!currentQrUrl) renderQr();
+          fetch(currentQrUrl)
+            .then(function (r) { return r.blob(); })
+            .then(function (blob) {
+              var u = URL.createObjectURL(blob);
+              var a = document.createElement("a");
+              a.href = u;
+              a.download = "dth-qr-code.png";
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              URL.revokeObjectURL(u);
+            })
+            .catch(function () { window.open(currentQrUrl, "_blank", "noopener"); });
+        });
+        document.getElementById("btnSeoQrCopyLink")?.addEventListener("click", function () {
+          if (!currentQrUrl) renderQr();
+          copyStr(currentQrUrl, this);
+        });
+        renderQr();
+      }
+
+      // 6. HD 1080x1920 Story Card Generator
+      if (toolKey === "story_card") {
+        var canvas = document.getElementById("seoStoryCanvas");
+        var tplEl = document.getElementById("storyTemplate");
+        var palEl = document.getElementById("storyPalette");
+        var nameEl = document.getElementById("storyDisplayName");
+        var handleEl = document.getElementById("storyHandle");
+        var metricEl = document.getElementById("storyMetric");
+        var tagEl = document.getElementById("storyTagline");
+        var lookupInp = document.getElementById("storyLookupInput");
+        var lookupStatus = document.getElementById("storyLookupStatus");
+
+        function drawRoundRect(ctx, x, y, w, h, r) {
+          ctx.beginPath();
+          ctx.moveTo(x + r, y);
+          ctx.arcTo(x + w, y, x + w, y + h, r);
+          ctx.arcTo(x + w, y + h, x, y + h, r);
+          ctx.arcTo(x, y + h, x, y, r);
+          ctx.arcTo(x, y, x + w, y, r);
+          ctx.closePath();
+        }
+
+        function drawStory() {
+          if (!canvas || !canvas.getContext) return;
+          var ctx = canvas.getContext("2d");
+          var W = 1080, H = 1920;
+          var tpl = tplEl?.value || "locket";
+          var pal = palEl?.value || "gold";
+          var palettes = {
+            gold: ["#0b0f1c", "#2d1e07", "#f59e0b", "#fef08a"],
+            aurora: ["#070b18", "#1e1b4b", "#06b6d4", "#c4b5fd"],
+            crimson: ["#110710", "#450a0a", "#f43f5e", "#fda4af"]
+          };
+          var c = palettes[pal] || palettes.gold;
+
+          var bg = ctx.createLinearGradient(0, 0, W, H);
+          bg.addColorStop(0, c[0]);
+          bg.addColorStop(0.55, c[1]);
+          bg.addColorStop(1, c[0]);
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, W, H);
+
+          // Decorative aurora orbs
+          var orb1 = ctx.createRadialGradient(220, 360, 40, 220, 360, 440);
+          orb1.addColorStop(0, c[2] + "66");
+          orb1.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = orb1;
+          ctx.fillRect(0, 0, W, H);
+
+          var orb2 = ctx.createRadialGradient(860, 1460, 40, 860, 1460, 500);
+          orb2.addColorStop(0, c[3] + "44");
+          orb2.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = orb2;
+          ctx.fillRect(0, 0, W, H);
+
+          // Main glass card
+          drawRoundRect(ctx, 84, 320, W - 168, 1220, 64);
+          ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+          ctx.fill();
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = c[2] + "aa";
+          ctx.stroke();
+
+          // Top pill badge
+          drawRoundRect(ctx, 240, 400, 600, 84, 42);
+          ctx.fillStyle = c[2] + "2e";
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = c[3];
+          ctx.stroke();
+
+          ctx.textAlign = "center";
+          ctx.fillStyle = c[3];
+          ctx.font = "800 32px 'Plus Jakarta Sans', 'Be Vietnam Pro', sans-serif";
+          ctx.fillText(tpl === "hotlike" ? "LIÊN QUÂN MOBILE • ĐỘ HOT VIP" : "LOCKET GOLD • VERIFIED VIP", W / 2, 454);
+
+          // Avatar emblem circle
+          ctx.beginPath();
+          ctx.arc(W / 2, 680, 132, 0, Math.PI * 2);
+          var avGrad = ctx.createLinearGradient(W / 2 - 130, 550, W / 2 + 130, 810);
+          avGrad.addColorStop(0, c[2]);
+          avGrad.addColorStop(1, c[3]);
+          ctx.fillStyle = avGrad;
+          ctx.fill();
+
+          ctx.fillStyle = "#0b0f1c";
+          ctx.font = "900 108px 'Plus Jakarta Sans', sans-serif";
+          var disp = (nameEl?.value || "DTH VIP").trim();
+          ctx.fillText((disp[0] || "D").toUpperCase(), W / 2, 718);
+
+          // Display name & handle
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = "800 68px 'Be Vietnam Pro', sans-serif";
+          ctx.fillText(disp.slice(0, 24), W / 2, 930);
+
+          ctx.fillStyle = "#cbd5e1";
+          ctx.font = "600 40px 'JetBrains Mono', monospace";
+          ctx.fillText((handleEl?.value || "@dth206").trim().slice(0, 32), W / 2, 1004);
+
+          // Metric highlight pill
+          drawRoundRect(ctx, 144, 1086, W - 288, 176, 36);
+          ctx.fillStyle = "rgba(255,255,255,0.08)";
+          ctx.fill();
+          ctx.strokeStyle = c[2] + "88";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          ctx.fillStyle = c[3];
+          ctx.font = "900 54px 'Plus Jakarta Sans', 'Be Vietnam Pro', sans-serif";
+          ctx.fillText((metricEl?.value || "LOCKET GOLD VĨNH VIỄN").trim().slice(0, 30), W / 2, 1192);
+
+          // Tagline
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "600 34px 'Be Vietnam Pro', sans-serif";
+          ctx.fillText((tagEl?.value || "").trim().slice(0, 56), W / 2, 1370);
+
+          // Footer brand mark
+          ctx.fillStyle = "rgba(248, 250, 252, 0.78)";
+          ctx.font = "700 30px 'JetBrains Mono', monospace";
+          ctx.fillText("dth206.vercel.app • DTH PORTAL 24/7", W / 2, 1690);
+        }
+
+        [tplEl, palEl, nameEl, handleEl, metricEl, tagEl].forEach(function (el) {
+          el?.addEventListener("input", drawStory);
+          el?.addEventListener("change", drawStory);
+        });
+
+        tplEl?.addEventListener("change", function () {
+          if (tplEl.value === "hotlike") {
+            if (metricEl) metricEl.value = "999.999 ĐỘ HOT VIP";
+            if (tagEl) tagEl.value = "Cày Độ Hot Liên Quân Tự Động • Bảo Hành An Toàn";
+          } else {
+            if (metricEl) metricEl.value = "LOCKET GOLD VĨNH VIỄN";
+            if (tagEl) tagEl.value = "Quay video 60s • Không quảng cáo • Huy hiệu vàng";
+          }
+          drawStory();
+        });
+
+        document.getElementById("btnStoryQuickLookup")?.addEventListener("click", async function () {
+          var q = (lookupInp?.value || "").trim();
+          if (!q) return;
+          var btnL = this;
+          btnL.disabled = true;
+          if (lookupStatus) lookupStatus.textContent = "Đang tra cứu thông tin tài khoản...";
+          try {
+            if ((tplEl?.value || "locket") === "hotlike") {
+              var uid = q.replace(/\D+/g, "");
+              var r1 = await fetch("/api/hotlike/check-uid?uid=" + encodeURIComponent(uid));
+              var d1 = await r1.json().catch(function () { return {}; });
+              if (r1.ok && (d1.ok || d1.success)) {
+                if (nameEl && d1.player_name) nameEl.value = d1.player_name;
+                if (handleEl) handleEl.value = "UID: " + (d1.uid || uid);
+                if (metricEl && d1.current_hot !== null && d1.current_hot !== undefined) {
+                  metricEl.value = Number(d1.current_hot).toLocaleString("vi-VN") + " ĐỘ HOT";
+                }
+                if (lookupStatus) lookupStatus.textContent = "Đã điền tự động thông tin UID Liên Quân!";
+                drawStory();
+              } else if (lookupStatus) {
+                lookupStatus.textContent = d1.msg || "Không tra cứu được UID này.";
+              }
+            } else {
+              var r2 = await fetch("/api/locket/user-info", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                body: JSON.stringify({ username: q })
+              });
+              var d2 = await r2.json().catch(function () { return {}; });
+              if (r2.ok && d2.success && d2.user) {
+                if (nameEl && d2.user.display_name) nameEl.value = d2.user.display_name;
+                if (handleEl && d2.user.username) handleEl.value = "@" + String(d2.user.username).replace(/^@/, "");
+                if (lookupStatus) lookupStatus.textContent = "Đã điền tự động hồ sơ Locket @" + (d2.user.username || q) + "!";
+                drawStory();
+              } else if (lookupStatus) {
+                lookupStatus.textContent = d2.msg || "Không tìm thấy hồ sơ Locket này.";
+              }
+            }
+          } catch (_) {
+            if (lookupStatus) lookupStatus.textContent = "Lỗi kết nối máy chủ tra cứu.";
+          } finally {
+            btnL.disabled = false;
+          }
+        });
+
+        document.getElementById("btnStoryDownload")?.addEventListener("click", function () {
+          drawStory();
+          try {
+            var a = document.createElement("a");
+            a.download = "dth-story-card-" + (tplEl?.value || "vip") + ".png";
+            a.href = canvas.toDataURL("image/png");
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          } catch (_) {}
+        });
+
+        drawStory();
+      }
+    })();
+  </script>
+</body>
+</html>

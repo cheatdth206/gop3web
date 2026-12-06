@@ -3054,6 +3054,11 @@ def admin_settings_page():
     return _render_admin_subpage("admin/settings.html", "settings")
 
 
+@admin_bp.route("/admin/seo", methods=["GET"])
+def admin_seo_page():
+    return _render_admin_subpage("admin/seo.html", "seo")
+
+
 def _ensure_crm_table_ready():
     try:
         models.init_db()
@@ -4810,3 +4815,533 @@ def admin_get_affiliate_stats():
         return res, 200
     finally:
         db.close()
+
+
+# ==============================================================================
+# PHASE 13: ADMIN SEO STUDIO & CMS APIs (/api/admin/seo/*)
+# ==============================================================================
+
+_SEO_ALLOWED_CATEGORIES = ("lienquan", "mxh", "gift_tips", "tool")
+
+
+def _seo_parse_faqs_compat(raw_faqs):
+    try:
+        import services.seo_pages as seo_pages_mod
+        fn = getattr(seo_pages_mod, "parse_faqs_json", None) or getattr(seo_pages_mod, "normalize_faqs", None)
+        if callable(fn):
+            parsed = fn(raw_faqs)
+            if isinstance(parsed, list):
+                return parsed
+    except Exception:
+        pass
+
+    items = raw_faqs
+    if isinstance(raw_faqs, str):
+        raw_str = raw_faqs.strip()
+        if not raw_str:
+            return []
+        try:
+            items = json.loads(raw_str)
+        except Exception:
+            return []
+    if not isinstance(items, list):
+        return []
+    out = []
+    for entry in items[:20]:
+        if not isinstance(entry, dict):
+            continue
+        q = safe_str(entry.get("q") or entry.get("question"), max_len=280).strip()
+        a = safe_str(entry.get("a") or entry.get("answer"), max_len=1200).strip()
+        if q and a:
+            out.append({"q": q, "a": a})
+    return out
+
+
+def _seo_sanitize_cta_url(raw_url: str, default_url: str = "/?tab=mxh") -> str:
+    candidate = safe_str(raw_url, max_len=255).strip()
+    if not candidate:
+        return default_url
+    lower = candidate.lower()
+    if lower.startswith(("javascript:", "data:", "vbscript:")):
+        return default_url
+    if candidate.startswith("/") or lower.startswith(("https://", "http://")):
+        return candidate
+    return default_url
+
+
+def _seo_parse_bool(raw_val, default: bool = True) -> bool:
+    if isinstance(raw_val, bool):
+        return raw_val
+    if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool):
+        return bool(raw_val)
+    if isinstance(raw_val, str):
+        v = raw_val.strip().lower()
+        if v in ("1", "true", "yes", "on"):
+            return True
+        if v in ("0", "false", "no", "off", ""):
+            return False
+    return bool(default)
+
+
+def _seo_no_store_response(payload: dict, status_code: int = 200):
+    res = jsonify(payload)
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res, status_code
+
+
+def _seo_reserved_and_static_slugs() -> set:
+    from services.seo_pages import RESERVED_SLUGS, get_all_tool_pages, get_all_static_pages
+    blocked = {str(s).strip().lower() for s in (RESERVED_SLUGS or ())}
+    for p in (get_all_tool_pages() or []):
+        if isinstance(p, dict) and p.get("slug"):
+            blocked.add(str(p["slug"]).strip().lower())
+    for p in (get_all_static_pages() or []):
+        if isinstance(p, dict) and p.get("slug"):
+            blocked.add(str(p["slug"]).strip().lower())
+    return blocked
+
+
+@admin_bp.route("/api/admin/seo/overview", methods=["GET"])
+@admin_required
+def admin_seo_overview():
+    """Tổng quan SEO Studio: cài đặt GSC/Bing, IndexNow, 6 Tool SEO, 15 bài tĩnh & toàn bộ SeoArticle DB."""
+    import app as app_mod
+    from services.seo_pages import get_all_tool_pages, get_all_static_pages, compute_seo_score
+    from services.indexnow import get_indexnow_key
+
+    models.init_db()
+    base_url = app_mod._get_seo_public_base_url()
+    settings = app_mod.get_seo_verification_settings()
+    idx_key = get_indexnow_key()
+    idx_info = {
+        "key": idx_key,
+        "key_url": f"{base_url}/{idx_key}.txt",
+        "sitemap_url": f"{base_url}/sitemap.xml",
+        "llms_url": f"{base_url}/llms.txt",
+    }
+
+    tool_pages = []
+    for raw_p in (get_all_tool_pages() or []):
+        p = app_mod._normalize_seo_page_dict(raw_p, source_default="tool")
+        p["full_url"] = f"{base_url}/{p['slug']}"
+        try:
+            p["seo_score"] = compute_seo_score(p)
+        except Exception:
+            p["seo_score"] = {"score": 100, "checks": []}
+        tool_pages.append(p)
+
+    static_pages = []
+    for raw_p in (get_all_static_pages() or []):
+        p = app_mod._normalize_seo_page_dict(raw_p, source_default="static")
+        p["full_url"] = f"{base_url}/{p['slug']}"
+        try:
+            p["seo_score"] = compute_seo_score(p)
+        except Exception:
+            p["seo_score"] = {"score": 90, "checks": []}
+        static_pages.append(p)
+
+    articles = []
+    seo_model = getattr(models, "SeoArticle", None)
+    if seo_model is not None:
+        db = models.SessionLocal()
+        try:
+            rows = (
+                db.query(seo_model)
+                .order_by(seo_model.updated_at.desc(), seo_model.id.desc())
+                .all()
+            )
+            for row in rows:
+                d = app_mod._normalize_seo_page_dict(row.to_dict(), source_default="dynamic")
+                d["full_url"] = f"{base_url}/{d['slug']}"
+                try:
+                    d["seo_score"] = compute_seo_score(d)
+                except Exception:
+                    d["seo_score"] = {"score": 0, "checks": []}
+                articles.append(_json_safe(d))
+        finally:
+            db.close()
+
+    published_dyn = sum(1 for a in articles if a.get("is_published"))
+    sitemap_urls = app_mod._collect_sitemap_urls(base_url=base_url)
+
+    return _seo_no_store_response({
+        "ok": True,
+        "success": True,
+        "settings": settings,
+        "google_site_verification": settings.get("google_site_verification", ""),
+        "bing_site_verification": settings.get("bing_site_verification", ""),
+        "indexnow": idx_info,
+        "indexnow_key": idx_key,
+        "indexnow_key_url": idx_info["key_url"],
+        "sitemap_url": idx_info["sitemap_url"],
+        "llms_url": idx_info["llms_url"],
+        "counts": {
+            "tools": len(tool_pages),
+            "static": len(static_pages),
+            "dynamic_total": len(articles),
+            "dynamic_published": published_dyn,
+            "sitemap_urls": len(sitemap_urls),
+            "total_urls": len(sitemap_urls),
+        },
+        "tool_pages": tool_pages,
+        "static_pages": static_pages,
+        "articles": articles,
+    }, 200)
+
+
+@admin_bp.route("/api/admin/seo/articles", methods=["POST"])
+@admin_required
+def admin_create_seo_article():
+    """Tạo bài viết SEO động mới (sanitize XSS, slugify_vi, chặn reserved slug, ping IndexNow)."""
+    import app as app_mod
+    from services.seo_pages import slugify_vi, sanitize_seo_html, compute_seo_score
+
+    data = safe_json_dict(request)
+    h1_title = safe_str(data.get("h1_title"), max_len=255).strip()
+    meta_title = safe_str(data.get("meta_title"), max_len=255).strip()
+    if not h1_title and not meta_title:
+        return _seo_no_store_response({
+            "ok": False,
+            "success": False,
+            "error": "Vui lòng nhập tiêu đề H1 hoặc Meta Title cho bài viết SEO.",
+            "msg": "Vui lòng nhập tiêu đề H1 hoặc Meta Title cho bài viết SEO.",
+        }, 400)
+    if not h1_title:
+        h1_title = meta_title
+    if not meta_title:
+        meta_title = h1_title
+
+    raw_slug = safe_str(data.get("slug"), max_len=160).strip()
+    slug = slugify_vi(raw_slug or h1_title or meta_title)
+    if not slug or len(slug) < 2:
+        return _seo_no_store_response({
+            "ok": False,
+            "success": False,
+            "error": "Đường dẫn (slug) bài viết không hợp lệ.",
+            "msg": "Đường dẫn (slug) bài viết không hợp lệ.",
+        }, 400)
+
+    if slug in _seo_reserved_and_static_slugs():
+        return _seo_no_store_response({
+            "ok": False,
+            "success": False,
+            "error": f"Slug '/{slug}' trùng với trang hệ thống, công cụ hoặc bài SEO tĩnh có sẵn.",
+            "msg": f"Slug '/{slug}' trùng với trang hệ thống, công cụ hoặc bài SEO tĩnh có sẵn.",
+        }, 400)
+
+    category = safe_str(data.get("category"), max_len=32).strip().lower() or "mxh"
+    if category not in _SEO_ALLOWED_CATEGORIES:
+        return _seo_no_store_response({
+            "ok": False,
+            "success": False,
+            "error": "Danh mục không hợp lệ (chỉ nhận: lienquan, mxh, gift_tips, tool).",
+            "msg": "Danh mục không hợp lệ (chỉ nhận: lienquan, mxh, gift_tips, tool).",
+        }, 400)
+
+    primary_keyword = safe_str(data.get("primary_keyword"), max_len=200).strip()
+    meta_description = safe_str(data.get("meta_description"), max_len=320).strip()
+    raw_content_html = safe_str(data.get("content_html"), max_len=100_000)
+    clean_html = sanitize_seo_html(raw_content_html)
+    raw_faqs = data.get("faqs") if "faqs" in data else data.get("faqs_json", [])
+    faqs_list = _seo_parse_faqs_compat(raw_faqs)
+    faqs_json = json.dumps(faqs_list, ensure_ascii=False)
+    cta_label = safe_str(data.get("cta_label"), max_len=160).strip() or "Đặt Đơn Ngay Tại DTH Portal"
+    cta_url = _seo_sanitize_cta_url(data.get("cta_url"), default_url="/?tab=mxh")
+    is_published = _seo_parse_bool(data.get("is_published"), default=True) if "is_published" in data else True
+
+    models.init_db()
+    seo_model = getattr(models, "SeoArticle", None)
+    if seo_model is None:
+        return _seo_no_store_response({
+            "ok": False,
+            "success": False,
+            "error": "Bảng SeoArticle chưa sẵn sàng.",
+            "msg": "Bảng SeoArticle chưa sẵn sàng.",
+        }, 500)
+
+    db = models.SessionLocal()
+    try:
+        existing = db.query(seo_model).filter(seo_model.slug == slug).first()
+        if existing is not None:
+            return _seo_no_store_response({
+                "ok": False,
+                "success": False,
+                "error": f"Đã tồn tại bài viết SEO với slug '/{slug}'.",
+                "msg": f"Đã tồn tại bài viết SEO với slug '/{slug}'.",
+            }, 409)
+
+        art = seo_model(
+            slug=slug,
+            category=category,
+            primary_keyword=primary_keyword,
+            meta_title=meta_title,
+            meta_description=meta_description,
+            h1_title=h1_title,
+            content_html=clean_html,
+            faqs_json=faqs_json,
+            cta_label=cta_label,
+            cta_url=cta_url,
+            is_published=is_published,
+            views_count=0,
+        )
+        db.add(art)
+        db.commit()
+        db.refresh(art)
+        art_dict = app_mod._normalize_seo_page_dict(art.to_dict(), source_default="dynamic")
+        base_url = app_mod._get_seo_public_base_url()
+        art_dict["full_url"] = f"{base_url}/{art_dict['slug']}"
+        art_dict["seo_score"] = compute_seo_score(art_dict)
+    except Exception as exc:
+        db.rollback()
+        return _seo_no_store_response({
+            "ok": False,
+            "success": False,
+            "error": f"Không thể tạo bài viết SEO: {exc}",
+            "msg": f"Không thể tạo bài viết SEO: {exc}",
+        }, 500)
+    finally:
+        db.close()
+
+    _invalidate_runtime_caches_safe()
+    if is_published:
+        app_mod._call_ping_indexnow_compat([art_dict["full_url"]], base_url=base_url, async_fire=True)
+
+    return _seo_no_store_response({
+        "ok": True,
+        "success": True,
+        "article": _json_safe(art_dict),
+        "seo_score": art_dict["seo_score"],
+        "msg": f"Đã tạo bài viết SEO '/{art_dict['slug']}' thành công!",
+    }, 201)
+
+
+@admin_bp.route("/api/admin/seo/articles/<int:article_id>", methods=["PUT"])
+@admin_required
+def admin_update_seo_article(article_id):
+    """Cập nhật bài viết SEO động (sanitize XSS, kiểm tra trùng slug, invalidate cache, ping IndexNow)."""
+    import app as app_mod
+    from services.seo_pages import slugify_vi, sanitize_seo_html, compute_seo_score
+
+    data = safe_json_dict(request)
+    models.init_db()
+    seo_model = getattr(models, "SeoArticle", None)
+    if seo_model is None:
+        return _seo_no_store_response({
+            "ok": False,
+            "success": False,
+            "error": "Bảng SeoArticle chưa sẵn sàng.",
+            "msg": "Bảng SeoArticle chưa sẵn sàng.",
+        }, 500)
+
+    db = models.SessionLocal()
+    try:
+        art = db.query(seo_model).filter(seo_model.id == article_id).first()
+        if art is None:
+            return _seo_no_store_response({
+                "ok": False,
+                "success": False,
+                "error": "Không tìm thấy bài viết SEO cần cập nhật.",
+                "msg": "Không tìm thấy bài viết SEO cần cập nhật.",
+            }, 404)
+
+        if "slug" in data:
+            new_slug = slugify_vi(safe_str(data.get("slug"), max_len=160).strip())
+            if not new_slug or len(new_slug) < 2:
+                return _seo_no_store_response({
+                    "ok": False,
+                    "success": False,
+                    "error": "Slug bài viết không hợp lệ.",
+                    "msg": "Slug bài viết không hợp lệ.",
+                }, 400)
+            if new_slug in _seo_reserved_and_static_slugs():
+                return _seo_no_store_response({
+                    "ok": False,
+                    "success": False,
+                    "error": f"Slug '/{new_slug}' trùng với trang hệ thống, công cụ hoặc bài SEO tĩnh.",
+                    "msg": f"Slug '/{new_slug}' trùng với trang hệ thống, công cụ hoặc bài SEO tĩnh.",
+                }, 400)
+            dup = (
+                db.query(seo_model)
+                .filter(seo_model.slug == new_slug, seo_model.id != article_id)
+                .first()
+            )
+            if dup is not None:
+                return _seo_no_store_response({
+                    "ok": False,
+                    "success": False,
+                    "error": f"Slug '/{new_slug}' đã được sử dụng bởi bài viết khác.",
+                    "msg": f"Slug '/{new_slug}' đã được sử dụng bởi bài viết khác.",
+                }, 409)
+            art.slug = new_slug
+
+        if "category" in data:
+            cat = safe_str(data.get("category"), max_len=32).strip().lower()
+            if cat not in _SEO_ALLOWED_CATEGORIES:
+                return _seo_no_store_response({
+                    "ok": False,
+                    "success": False,
+                    "error": "Danh mục không hợp lệ (lienquan, mxh, gift_tips, tool).",
+                    "msg": "Danh mục không hợp lệ (lienquan, mxh, gift_tips, tool).",
+                }, 400)
+            art.category = cat
+
+        if "primary_keyword" in data:
+            art.primary_keyword = safe_str(data.get("primary_keyword"), max_len=200).strip()
+        if "meta_title" in data:
+            mt = safe_str(data.get("meta_title"), max_len=255).strip()
+            if not mt:
+                return _seo_no_store_response({
+                    "ok": False,
+                    "success": False,
+                    "error": "Meta Title không được để trống.",
+                    "msg": "Meta Title không được để trống.",
+                }, 400)
+            art.meta_title = mt
+        if "meta_description" in data:
+            art.meta_description = safe_str(data.get("meta_description"), max_len=320).strip()
+        if "h1_title" in data:
+            h1 = safe_str(data.get("h1_title"), max_len=255).strip()
+            if not h1:
+                return _seo_no_store_response({
+                    "ok": False,
+                    "success": False,
+                    "error": "Tiêu đề H1 không được để trống.",
+                    "msg": "Tiêu đề H1 không được để trống.",
+                }, 400)
+            art.h1_title = h1
+        if "content_html" in data:
+            art.content_html = sanitize_seo_html(safe_str(data.get("content_html"), max_len=100_000))
+        if "faqs" in data or "faqs_json" in data:
+            raw_faqs = data.get("faqs") if "faqs" in data else data.get("faqs_json", [])
+            art.faqs_json = json.dumps(_seo_parse_faqs_compat(raw_faqs), ensure_ascii=False)
+        if "cta_label" in data:
+            art.cta_label = safe_str(data.get("cta_label"), max_len=160).strip() or "Đặt Đơn Ngay Tại DTH Portal"
+        if "cta_url" in data:
+            art.cta_url = _seo_sanitize_cta_url(data.get("cta_url"), default_url="/?tab=mxh")
+        if "is_published" in data:
+            art.is_published = _seo_parse_bool(data.get("is_published"), default=bool(art.is_published))
+
+        art.updated_at = now_gmt7()
+        db.commit()
+        db.refresh(art)
+        art_dict = app_mod._normalize_seo_page_dict(art.to_dict(), source_default="dynamic")
+        base_url = app_mod._get_seo_public_base_url()
+        art_dict["full_url"] = f"{base_url}/{art_dict['slug']}"
+        art_dict["seo_score"] = compute_seo_score(art_dict)
+        is_pub_now = bool(art.is_published)
+    except Exception as exc:
+        db.rollback()
+        return _seo_no_store_response({
+            "ok": False,
+            "success": False,
+            "error": f"Không thể cập nhật bài viết SEO: {exc}",
+            "msg": f"Không thể cập nhật bài viết SEO: {exc}",
+        }, 500)
+    finally:
+        db.close()
+
+    _invalidate_runtime_caches_safe()
+    if is_pub_now:
+        app_mod._call_ping_indexnow_compat([art_dict["full_url"]], base_url=base_url, async_fire=True)
+
+    return _seo_no_store_response({
+        "ok": True,
+        "success": True,
+        "article": _json_safe(art_dict),
+        "seo_score": art_dict["seo_score"],
+        "msg": f"Đã cập nhật bài viết SEO '/{art_dict['slug']}'!",
+    }, 200)
+
+
+@admin_bp.route("/api/admin/seo/articles/<int:article_id>", methods=["DELETE"])
+@admin_required
+def admin_delete_seo_article(article_id):
+    """Xóa bài viết SEO động và làm mới cache."""
+    models.init_db()
+    seo_model = getattr(models, "SeoArticle", None)
+    if seo_model is None:
+        return _seo_no_store_response({
+            "ok": False,
+            "success": False,
+            "error": "Bảng SeoArticle chưa sẵn sàng.",
+            "msg": "Bảng SeoArticle chưa sẵn sàng.",
+        }, 500)
+
+    db = models.SessionLocal()
+    try:
+        art = db.query(seo_model).filter(seo_model.id == article_id).first()
+        if art is None:
+            return _seo_no_store_response({
+                "ok": False,
+                "success": False,
+                "error": "Không tìm thấy bài viết SEO cần xóa.",
+                "msg": "Không tìm thấy bài viết SEO cần xóa.",
+            }, 404)
+        deleted_slug = str(art.slug or "")
+        db.delete(art)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        return _seo_no_store_response({
+            "ok": False,
+            "success": False,
+            "error": f"Không thể xóa bài viết SEO: {exc}",
+            "msg": f"Không thể xóa bài viết SEO: {exc}",
+        }, 500)
+    finally:
+        db.close()
+
+    _invalidate_runtime_caches_safe()
+    return _seo_no_store_response({
+        "ok": True,
+        "success": True,
+        "deleted_id": article_id,
+        "deleted_slug": deleted_slug,
+        "msg": f"Đã xóa bài viết SEO '/{deleted_slug}'!",
+    }, 200)
+
+
+@admin_bp.route("/api/admin/seo/settings", methods=["POST"])
+@admin_required
+def admin_save_seo_settings():
+    """Lưu mã xác minh Google Search Console & Bing Webmaster Tools vào dth_portal_config."""
+    import app as app_mod
+
+    data = safe_json_dict(request)
+    gsc = safe_str(data.get("google_site_verification"), max_len=160)
+    bing = safe_str(data.get("bing_site_verification"), max_len=160)
+    saved = app_mod.save_seo_verification_settings(gsc, bing)
+    _invalidate_runtime_caches_safe()
+
+    return _seo_no_store_response({
+        "ok": True,
+        "success": True,
+        "settings": saved,
+        "google_site_verification": saved.get("google_site_verification", ""),
+        "bing_site_verification": saved.get("bing_site_verification", ""),
+        "msg": "Đã lưu cấu hình xác minh Google Search Console & Bing!",
+    }, 200)
+
+
+@admin_bp.route("/api/admin/seo/ping-indexnow", methods=["POST"])
+@admin_required
+def admin_ping_indexnow():
+    """Thu thập toàn bộ URL trong sitemap.xml và gửi lên IndexNow (Bing/Yandex/Seznam/Naver)."""
+    import app as app_mod
+
+    base_url = app_mod._get_seo_public_base_url()
+    urls = app_mod._collect_sitemap_urls(base_url=base_url)
+    ping_res = app_mod._call_ping_indexnow_compat(urls, base_url=base_url, async_fire=False)
+    is_ok = bool(ping_res.get("ok"))
+
+    return _seo_no_store_response({
+        "ok": is_ok,
+        "success": is_ok,
+        "urls_count": len(urls),
+        "submitted_count": int(ping_res.get("submitted_count") or len(urls)),
+        "status_code": ping_res.get("status_code", 0),
+        "key": ping_res.get("key", ""),
+        "message": ping_res.get("message", ""),
+        "msg": ping_res.get("message", "Đã hoàn tất gửi IndexNow."),
+        "result": ping_res,
+    }, 200)

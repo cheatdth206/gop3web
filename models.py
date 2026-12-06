@@ -876,6 +876,74 @@ class AffiliateCommissionLog(Base):
         return out
 
 
+class SeoArticle(Base):
+    """Bài viết SEO động quản trị từ Admin SEO Studio, hiển thị công khai tại /<slug>."""
+    __tablename__ = "seo_articles"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    slug = Column(String(140), unique=True, index=True, nullable=False)
+    category = Column(String(32), default="mxh", index=True, nullable=False)
+    primary_keyword = Column(String(200), default="", nullable=False)
+    meta_title = Column(String(255), nullable=False)
+    meta_description = Column(String(320), default="", nullable=False)
+    h1_title = Column(String(255), nullable=False)
+    content_html = Column(Text, default="", nullable=False)
+    faqs_json = Column(Text, default="[]", nullable=False)
+    cta_label = Column(String(160), default="Đặt Đơn Ngay", nullable=False)
+    cta_url = Column(String(255), default="/?tab=mxh", nullable=False)
+    is_published = Column(Boolean, default=True, index=True, nullable=False)
+    views_count = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
+
+    def get_faqs(self) -> list:
+        try:
+            raw = json.loads(self.faqs_json or "[]")
+        except Exception:
+            return []
+        if not isinstance(raw, list):
+            return []
+        cleaned = []
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            q = str(item.get("q") or "").strip()
+            a = str(item.get("a") or "").strip()
+            if q and a:
+                cleaned.append({"q": q, "a": a})
+        return cleaned
+
+    def to_dict(self) -> dict:
+        slug_val = str(self.slug or "").strip().lstrip("/")
+        faqs = self.get_faqs()
+        desc_val = str(self.meta_description or "").strip()
+        updated_dt = self.updated_at or self.created_at
+        return {
+            "id": self.id,
+            "slug": slug_val,
+            "url": f"/{slug_val}" if slug_val else "/",
+            "category": str(self.category or "mxh"),
+            "primary_keyword": str(self.primary_keyword or ""),
+            "meta_title": str(self.meta_title or ""),
+            "meta_description": desc_val,
+            "excerpt": desc_val[:220],
+            "h1_title": str(self.h1_title or ""),
+            "content_html": str(self.content_html or ""),
+            "faqs_json": self.faqs_json or "[]",
+            "faqs": faqs,
+            "cta_label": str(self.cta_label or "Đặt Đơn Ngay"),
+            "cta_url": str(self.cta_url or "/?tab=mxh"),
+            "is_published": bool(self.is_published),
+            "views_count": int(self.views_count or 0),
+            "source": "dynamic",
+            "is_dynamic": True,
+            "is_tool": False,
+            "created_at": format_datetime_vn(self.created_at),
+            "updated_at": format_datetime_vn(updated_dt),
+            "updated_at_iso": _dt_to_iso(updated_dt),
+        }
+
+
 # Database Engine Setup
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -1365,7 +1433,47 @@ def init_db(force: bool = False):
             return
 
         is_postgres = engine.dialect.name in ("postgresql", "postgres")
+        seo_articles_ddl = (
+            "CREATE TABLE IF NOT EXISTS seo_articles ("
+            "id SERIAL PRIMARY KEY, "
+            "slug VARCHAR(140) NOT NULL UNIQUE, "
+            "category VARCHAR(32) NOT NULL DEFAULT 'mxh', "
+            "primary_keyword VARCHAR(200) NOT NULL DEFAULT '', "
+            "meta_title VARCHAR(255) NOT NULL, "
+            "meta_description VARCHAR(320) NOT NULL DEFAULT '', "
+            "h1_title VARCHAR(255) NOT NULL, "
+            "content_html TEXT NOT NULL DEFAULT '', "
+            "faqs_json TEXT NOT NULL DEFAULT '[]', "
+            "cta_label VARCHAR(160) NOT NULL DEFAULT 'Đặt Đơn Ngay', "
+            "cta_url VARCHAR(255) NOT NULL DEFAULT '/?tab=mxh', "
+            "is_published BOOLEAN NOT NULL DEFAULT TRUE, "
+            "views_count INTEGER NOT NULL DEFAULT 0, "
+            "created_at TIMESTAMPTZ, "
+            "updated_at TIMESTAMPTZ)"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS seo_articles ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "slug VARCHAR(140) NOT NULL UNIQUE, "
+            "category VARCHAR(32) NOT NULL DEFAULT 'mxh', "
+            "primary_keyword VARCHAR(200) NOT NULL DEFAULT '', "
+            "meta_title VARCHAR(255) NOT NULL, "
+            "meta_description VARCHAR(320) NOT NULL DEFAULT '', "
+            "h1_title VARCHAR(255) NOT NULL, "
+            "content_html TEXT NOT NULL DEFAULT '', "
+            "faqs_json TEXT NOT NULL DEFAULT '[]', "
+            "cta_label VARCHAR(160) NOT NULL DEFAULT 'Đặt Đơn Ngay', "
+            "cta_url VARCHAR(255) NOT NULL DEFAULT '/?tab=mxh', "
+            "is_published BOOLEAN NOT NULL DEFAULT 1, "
+            "views_count INTEGER NOT NULL DEFAULT 0, "
+            "created_at TIMESTAMP, "
+            "updated_at TIMESTAMP)"
+        )
         migrations = [
+            seo_articles_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_seo_articles_slug ON seo_articles (slug)",
+            "CREATE INDEX IF NOT EXISTS ix_seo_articles_category ON seo_articles (category)",
+            "CREATE INDEX IF NOT EXISTS ix_seo_articles_is_published ON seo_articles (is_published)",
             "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
             "ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0",
             "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",

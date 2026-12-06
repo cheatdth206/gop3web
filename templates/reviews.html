@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261206_v1', true), true) %}
+  {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
+  {% set rev_list = reviews|default([], true) %}
+  {% set rev_count = total_reviews|default(review_count|default(rev_list|length, true), true) %}
+  {% set rev_avg = average_rating|default(avg_rating|default(0, true), true) %}
+  {% set completed_cnt = completed_orders_count|default(total_completed_orders|default(0, true), true) %}
+  {% set dist = rating_distribution|default(stars_breakdown|default({}, true), true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Đánh Giá Khách Hàng Đã Xác Minh • DTH Portal</title>
+  <meta name="description" content="Xem đánh giá thật từ khách hàng đã mua dịch vụ Chung Sức Liên Quân, Tăng Hot, Locket Gold và MXH trên DTH Portal. Gửi đánh giá xác minh theo mã đơn hàng.">
+  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+  {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+  <link rel="canonical" href="{{ base_url }}/danh-gia">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#F4F6FB">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Đánh Giá Khách Hàng Đã Xác Minh • DTH Portal">
+  <meta property="og:description" content="Tổng hợp phản hồi thật từ khách hàng đã hoàn thành đơn hàng tự động 24/7 tại DTH Portal.">
+  <meta property="og:image" content="{{ base_url }}/static/favicon.png">
+  <meta property="og:url" content="{{ base_url }}/danh-gia">
+
+  {% if schema_json %}
+    {% if schema_json is string %}
+  <script type="application/ld+json">{{ schema_json | safe }}</script>
+    {% else %}
+      {% for blk in schema_json %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+    {% endif %}
+  {% elif json_ld_blocks %}
+    {% for blk in json_ld_blocks %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+    {% endfor %}
+  {% endif %}
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#080A0F' : '#F4F6FB');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="reviews-page seo-page" data-page="reviews">
+  <div class="neo-aurora-bg" aria-hidden="true"></div>
+
+  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Đánh Giá">
+    <div class="legal-topbar-inner">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTH Portal">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Quay lại Trang chủ</span>
+      </a>
+      <div class="legal-brand">
+        <i class="fa-solid fa-shield-heart" aria-hidden="true"></i>
+        <span>Uy Tín &amp; Đánh Giá • DTH Portal</span>
+      </div>
+      <div class="legal-topbar-actions">
+        <a href="/blog" class="action-btn" aria-label="Cẩm nang và Công cụ miễn phí">
+          <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+          <span>Cẩm nang</span>
+        </a>
+        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container seo-page-main">
+    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Đánh giá khách hàng</span>
+    </nav>
+
+    <!-- Summary Hero -->
+    <section class="reviews-summary-hero" aria-label="Tổng quan độ uy tín và đánh giá thật">
+      <div class="reviews-score-box reviews-score-big">
+        <div class="seo-badge">
+          <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+          <span>100% ĐÁNH GIÁ XÁC MINH TỪ ĐƠN HÀNG THẬT</span>
+        </div>
+        <h1>Đánh Giá Từ Khách Hàng DTH Portal</h1>
+        <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:10px 0;">
+          <strong id="reviewsAvgValue" style="font-size:2.6rem;line-height:1;font-weight:900;">
+            {{ '%.1f'|format(rev_avg|float) if rev_count > 0 else '—' }}
+          </strong>
+          <div class="review-stars" aria-label="Số sao trung bình">
+            {% set rounded_avg = (rev_avg|float)|round(0, 'common')|int %}
+            {% for i in range(1, 6) %}
+            <i class="{% if rev_count > 0 and i <= rounded_avg %}fa-solid{% else %}fa-regular{% endif %} fa-star" aria-hidden="true"></i>
+            {% endfor %}
+          </div>
+        </div>
+        <p style="margin:0 0 12px;">
+          <strong id="reviewsTotalCount">{{ rev_count }}</strong> đánh giá đã xác minh
+          {% if completed_cnt %}
+          • <strong>{{ '{:,}'.format(completed_cnt|int).replace(',', '.') }}</strong> đơn hàng đã hoàn thành
+          {% endif %}
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a href="/" class="seo-tool-btn btn-primary-gradient">
+            <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+            <span>Đặt Đơn Tự Động Ngay</span>
+          </a>
+          <a href="#reviewSubmitForm" class="action-btn">
+            <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+            <span>Viết Đánh Giá Của Bạn</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="reviews-dist-bars reviews-bars" aria-label="Phân bố số sao từ 5 đến 1">
+        {% for star in [5, 4, 3, 2, 1] %}
+        {% set cnt = dist.get(star, dist.get(star|string, 0))|int %}
+        {% set pct = ((cnt * 100) / rev_count)|round(0)|int if rev_count > 0 else 0 %}
+        <div class="reviews-dist-row reviews-bar-row">
+          <span class="reviews-dist-label">{{ star }} <i class="fa-solid fa-star" aria-hidden="true"></i></span>
+          <div class="reviews-dist-track">
+            <div class="reviews-dist-fill" style="width: {{ pct }}%;"></div>
+          </div>
+          <span class="reviews-dist-count">{{ cnt }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Submit Verified Review Form -->
+    <section class="review-submit-card review-form-card" aria-label="Gửi đánh giá mới đã xác minh">
+      <h2 style="margin-top:0;"><i class="fa-solid fa-award" aria-hidden="true"></i> Gửi Đánh Giá Cho Đơn Hàng Đã Mua</h2>
+      <p style="color:var(--text-muted);margin-bottom:14px;">Chỉ khách hàng có đơn hàng đã thanh toán mới có thể gửi đánh giá. Số điện thoại Zalo của bạn sẽ được che khuyết tự động khi hiển thị công khai.</p>
+
+      <form id="reviewSubmitForm" novalidate>
+        <div class="seo-tool-grid">
+          <div>
+            <label for="revOrderId" class="seo-tool-label">Mã đơn hàng <span aria-hidden="true">*</span></label>
+            <input type="text" id="revOrderId" name="order_id" class="seo-tool-input form-input" placeholder="VD: HL2604..., TT2604..., LK2604..." maxlength="64" required>
+          </div>
+          <div>
+            <label for="revZaloLast4" class="seo-tool-label">4 số cuối SĐT Zalo đặt đơn <span aria-hidden="true">*</span></label>
+            <input type="tel" id="revZaloLast4" name="zalo_last4" class="seo-tool-input form-input" inputmode="numeric" placeholder="VD: 5660 (hoặc cả SĐT Zalo)" maxlength="15" required>
+          </div>
+        </div>
+
+        <div style="margin-top: 12px;">
+          <span class="seo-tool-label">Mức độ hài lòng của bạn:</span>
+          <div id="revStarPicker" class="review-stars" role="radiogroup" aria-label="Chọn số sao từ 1 đến 5" style="display:inline-flex;gap:6px;margin-top:6px;">
+            {% for s in [1, 2, 3, 4, 5] %}
+            <button type="button" class="action-btn js-star-btn {% if s <= 5 %}is-selected{% endif %}" data-star="{{ s }}" role="radio" aria-checked="{{ 'true' if s == 5 else 'false' }}" aria-label="{{ s }} sao" style="min-width:44px;min-height:44px;justify-content:center;">
+              <i class="fa-solid fa-star" aria-hidden="true"></i>
+            </button>
+            {% endfor %}
+          </div>
+          <input type="hidden" id="revRatingValue" value="5">
+        </div>
+
+        <div style="margin-top: 12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <label for="revComment" class="seo-tool-label">Nhận xét thực tế về tốc độ &amp; chất lượng dịch vụ</label>
+            <small id="revCharCount" style="color:var(--text-muted);">0 / 500</small>
+          </div>
+          <textarea id="revComment" name="comment" class="seo-tool-input form-input" rows="3" maxlength="500" placeholder="Chia sẻ cảm nhận thật của bạn sau khi sử dụng DTH Portal..."></textarea>
+        </div>
+
+        <div style="margin-top: 14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+          <button type="submit" id="btnSubmitReview" class="seo-tool-btn btn-primary-gradient">
+            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+            <span>Gửi Đánh Giá Xác Minh</span>
+          </button>
+        </div>
+        <div id="reviewSubmitFeedback" class="seo-tool-result" role="status" aria-live="polite" hidden style="margin-top:12px;"></div>
+      </form>
+    </section>
+
+    <!-- Verified Reviews List -->
+    <section aria-label="Danh sách đánh giá đã xác minh" style="margin-top: 26px;">
+      <h2 style="margin-bottom: 14px;"><i class="fa-solid fa-comments" aria-hidden="true"></i> Phản Hồi Gần Đây Từ Khách Hàng</h2>
+      <div class="reviews-grid" id="reviewsGrid">
+        {% if rev_list %}
+          {% for rv in rev_list %}
+          <article class="review-verified-card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+              <div>
+                <strong><i class="fa-solid fa-user-check" aria-hidden="true"></i> {{ rv.zalo_masked|default('Khách DTH', true) }}</strong>
+                {% if rv.order_id_masked %}
+                <span class="seo-badge" style="margin-left:6px;">Đơn {{ rv.order_id_masked }}</span>
+                {% endif %}
+              </div>
+              <div class="review-stars" aria-label="{{ rv.rating|default(5, true) }} trên 5 sao">
+                {% set st = rv.rating|default(5, true)|int %}
+                {% for i in range(1, 6) %}
+                <i class="{% if i <= st %}fa-solid{% else %}fa-regular{% endif %} fa-star" aria-hidden="true"></i>
+                {% endfor %}
+              </div>
+            </div>
+            {% if rv.service_label or rv.service_type %}
+            <div style="margin-top:6px;">
+              <span class="seo-badge"><i class="fa-solid fa-tag" aria-hidden="true"></i> {{ rv.service_label|default(rv.service_type, true) }}</span>
+            </div>
+            {% endif %}
+            <p style="margin:10px 0 8px;">{{ rv.comment|default('Dịch vụ nhanh chóng, tự động và uy tín.', true) }}</p>
+            <div style="font-size:0.82rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đã xác minh đơn hàng</span>
+              {% if rv.created_at %}<span><i class="fa-regular fa-clock" aria-hidden="true"></i> {{ rv.created_at }}</span>{% endif %}
+            </div>
+          </article>
+          {% endfor %}
+        {% else %}
+          <div id="reviewsEmptyCard" class="seo-article-card" style="grid-column: 1 / -1; text-align:center;">
+            <i class="fa-regular fa-star" aria-hidden="true" style="font-size:1.8rem;margin-bottom:8px;"></i>
+            <h3 style="margin:0 0 6px;">Chưa có đánh giá công khai nào</h3>
+            <p style="margin:0;color:var(--text-muted);">Bạn đã từng đặt đơn thành công tại DTH Portal? Hãy dùng biểu mẫu phía trên để trở thành người đầu tiên để lại đánh giá xác minh!</p>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
+    <div class="site-legal-footer-inner">
+      <div class="site-legal-links">
+        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
+      </div>
+      <div class="site-legal-meta">DTH Portal • 100% Đánh giá xác minh đơn thật • Không tạo đánh giá ảo</div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      function esc(val) {
+        return String(val ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      var starBtns = Array.from(document.querySelectorAll("#revStarPicker .js-star-btn"));
+      var ratingInp = document.getElementById("revRatingValue");
+      var commentEl = document.getElementById("revComment");
+      var charCountEl = document.getElementById("revCharCount");
+
+      function paintStars(val) {
+        var n = Math.max(1, Math.min(5, Number(val) || 5));
+        if (ratingInp) ratingInp.value = String(n);
+        starBtns.forEach(function (btn) {
+          var s = Number(btn.getAttribute("data-star") || 0);
+          var active = s <= n;
+          btn.classList.toggle("is-selected", active);
+          btn.setAttribute("aria-checked", s === n ? "true" : "false");
+          var icon = btn.querySelector("i");
+          if (icon) {
+            icon.className = (active ? "fa-solid" : "fa-regular") + " fa-star";
+          }
+        });
+      }
+
+      starBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          paintStars(btn.getAttribute("data-star"));
+        });
+      });
+      paintStars(5);
+
+      commentEl?.addEventListener("input", function () {
+        if (charCountEl) charCountEl.textContent = String((commentEl.value || "").length) + " / 500";
+      });
+
+      var form = document.getElementById("reviewSubmitForm");
+      var btnSubmit = document.getElementById("btnSubmitReview");
+      var fb = document.getElementById("reviewSubmitFeedback");
+      var grid = document.getElementById("reviewsGrid");
+
+      form?.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        var orderId = (document.getElementById("revOrderId")?.value || "").trim();
+        var zaloLast4 = (document.getElementById("revZaloLast4")?.value || "").trim();
+        var rating = Number(ratingInp?.value || 5);
+        var comment = (commentEl?.value || "").trim();
+
+        if (!orderId || !zaloLast4) {
+          fb.hidden = false;
+          fb.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Vui lòng nhập đầy đủ Mã đơn hàng và 4 số cuối SĐT Zalo đã đặt đơn.</div></div>';
+          return;
+        }
+
+        btnSubmit.disabled = true;
+        fb.hidden = false;
+        fb.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Đang xác minh đơn hàng và lưu đánh giá...</p>';
+        try {
+          var resp = await fetch("/api/public/reviews", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({
+              order_id: orderId,
+              zalo_last4: zaloLast4,
+              zalo: zaloLast4,
+              rating: rating,
+              comment: comment
+            })
+          });
+          var data = await resp.json().catch(function () { return {}; });
+          if (!resp.ok || data.ok === false || data.success === false) {
+            fb.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(data.msg || data.error || "Không thể gửi đánh giá lúc này.") + '</div></div>';
+            return;
+          }
+
+          fb.innerHTML = '<div class="legal-callout is-safe"><i class="fa-solid fa-circle-check"></i><div>Cảm ơn bạn đã gửi đánh giá xác minh! Phản hồi của bạn đã được hiển thị ngay bên dưới.</div></div>';
+          var rv = data.review || {
+            zalo_masked: "Khách đã xác minh",
+            order_id_masked: orderId.slice(0, 4) + "***",
+            rating: rating,
+            comment: comment || "Dịch vụ tự động nhanh chóng và uy tín.",
+            service_label: data.service_label || "Dịch vụ DTH",
+            created_at: "Vừa xong"
+          };
+
+          var emptyCard = document.getElementById("reviewsEmptyCard");
+          if (emptyCard) emptyCard.remove();
+
+          var starsHtml = "";
+          var stNum = Math.max(1, Math.min(5, Number(rv.rating || rating)));
+          for (var i = 1; i <= 5; i++) {
+            starsHtml += '<i class="' + (i <= stNum ? 'fa-solid' : 'fa-regular') + ' fa-star" aria-hidden="true"></i>';
+          }
+
+          var card = document.createElement("article");
+          card.className = "review-verified-card";
+          card.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
+              '<div><strong><i class="fa-solid fa-user-check" aria-hidden="true"></i> ' + esc(rv.zalo_masked || "Khách DTH") + '</strong>' +
+              (rv.order_id_masked ? ' <span class="seo-badge" style="margin-left:6px;">Đơn ' + esc(rv.order_id_masked) + '</span>' : '') + '</div>' +
+              '<div class="review-stars">' + starsHtml + '</div>' +
+            '</div>' +
+            (rv.service_label || rv.service_type ? '<div style="margin-top:6px;"><span class="seo-badge"><i class="fa-solid fa-tag" aria-hidden="true"></i> ' + esc(rv.service_label || rv.service_type) + '</span></div>' : '') +
+            '<p style="margin:10px 0 8px;">' + esc(rv.comment || "Dịch vụ nhanh chóng, tự động và uy tín.") + '</p>' +
+            '<div style="font-size:0.82rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+              '<span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đã xác minh đơn hàng</span>' +
+              '<span><i class="fa-regular fa-clock" aria-hidden="true"></i> ' + esc(rv.created_at || "Vừa xong") + '</span>' +
+            '</div>';
+          if (grid) grid.prepend(card);
+
+          var cntEl = document.getElementById("reviewsTotalCount");
+          if (cntEl) cntEl.textContent = String((Number(cntEl.textContent) || 0) + 1);
+          form.reset();
+          paintStars(5);
+          if (charCountEl) charCountEl.textContent = "0 / 500";
+        } catch (_) {
+          fb.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Lỗi kết nối máy chủ khi gửi đánh giá. Vui lòng thử lại.</div></div>';
+        } finally {
+          btnSubmit.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

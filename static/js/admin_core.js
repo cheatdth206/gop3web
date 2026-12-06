@@ -98,7 +98,7 @@
   let gSidebarCountsLastTs = 0;
   const SIDEBAR_COUNTS_THROTTLE_MS = 4000;
   const AUTO_REFRESH_IDLE_LIMIT_MS = 5 * 60 * 1000; // Tự ngắt Auto sau 5 phút không thao tác
-  const NON_REALTIME_ADMIN_PAGES = new Set(["settings", "vouchers", "customers", "giftcodes"]);
+  const NON_REALTIME_ADMIN_PAGES = new Set(["settings", "vouchers", "customers", "giftcodes", "seo"]);
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -1395,6 +1395,7 @@
       { label: "Quản Lý Mã Quà Tặng (GiftCode SLL)", tag: "Khuyến mãi", icon: "fa-solid fa-gifts text-pink", href: "/admin/giftcodes" },
       { label: "Hồ Sơ Khách Hàng Thân Thiết (CRM / VIP)", tag: "CRM", icon: "fa-solid fa-users-viewfinder text-cyan", href: "/admin/customers" },
       { label: "Quản Lý Mã Hoàn Tiền (Refund Vouchers)", tag: "Tài chính", icon: "fa-solid fa-ticket text-emerald", href: "/admin/vouchers" },
+      { label: "SEO & Tăng Trưởng (GSC, IndexNow, Viết Bài SEO)", tag: "SEO", icon: "fa-solid fa-magnifying-glass-chart text-cyan", href: "/admin/seo" },
       { label: "Cài Đặt Hệ Thống (Bank, VIP, Blacklist, Popup)", tag: "Hệ thống", icon: "fa-solid fa-gears", href: "/admin/settings" },
       { label: "Quét Giao Dịch Ngân Hàng Ngay", tag: "Thao tác", icon: "fa-solid fa-building-columns text-emerald", run: () => triggerBankScan() },
       { label: "Đồng Bộ Tất Cả Đơn MXH Từ Web Mẹ", tag: "Thao tác", icon: "fa-solid fa-arrows-rotate text-cyan", run: () => syncAllMxhOrders() },

@@ -146,6 +146,11 @@
           <span>Mã Hoàn Tiền</span>
         </a>
 
+        <a href="/admin/seo" class="sidebar-tab {{ 'active' if current_page == 'seo' else '' }}" title="SEO &amp; Tăng Trưởng">
+          <i class="fa-solid fa-magnifying-glass-chart text-cyan"></i>
+          <span>SEO &amp; Tăng Trưởng</span>
+        </a>
+
         <a href="/admin/settings" class="sidebar-tab {{ 'active' if current_page == 'settings' else '' }}" title="Cài Đặt Hệ Thống">
           <i class="fa-solid fa-gears"></i>
           <span>Cài Đặt Hệ Thống</span>
@@ -246,7 +251,7 @@
       <i class="fa-solid fa-heart text-pink"></i>
       <span>Locket</span>
     </a>
-    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'premium', 'gifts', 'vouchers', 'settings'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
+    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'premium', 'gifts', 'giftcodes', 'customers', 'vouchers', 'seo', 'settings'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
       <i class="fa-solid fa-bars"></i>
       <span>Thêm</span>
     </button>

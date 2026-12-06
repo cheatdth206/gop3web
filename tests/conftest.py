@@ -21,6 +21,8 @@ def _reset_rate_limit_trackers():
             import app as app_mod
             if hasattr(app_mod, "_LOCKET_ORACLE_BUCKETS"):
                 app_mod._LOCKET_ORACLE_BUCKETS.clear()
+            if hasattr(app_mod, "reset_public_review_rate_limit"):
+                app_mod.reset_public_review_rate_limit()
         except Exception:
             pass
         try:

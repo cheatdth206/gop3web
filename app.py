@@ -23,6 +23,8 @@ import base64
 import urllib.request
 import threading
 import logging
+import inspect
+from xml.sax.saxutils import escape as xml_escape
 from urllib.parse import quote, urlencode, urlparse
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -53,7 +55,8 @@ import requests
 from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post, pooled_put
 from flask import (
     Flask, request, jsonify, render_template, redirect, url_for,
-    session, send_from_directory, send_file, make_response, Response
+    session, send_from_directory, send_file, make_response, Response,
+    g, abort
 )
 
 # Import module Locket API & Config Manager
@@ -61,7 +64,7 @@ from locket_api import LocketAPI, clean_locket_username, safe_print
 from config_manager import config_manager, format_currency_vnd
 import secrets
 import hmac
-from utils import generate_order_id, normalize_phone_vn
+from utils import generate_order_id, normalize_phone_vn, mask_phone, format_datetime_vn
 
 logger = logging.getLogger(__name__)
 
@@ -588,6 +591,17 @@ _LEGAL_CACHEABLE_PATHS = (
     "/chinh-sach-hoan-tien",
 )
 _LEGAL_EDGE_CACHE = "public, s-maxage=86400, stale-while-revalidate=604800"
+_SEO_EDGE_CACHE = "public, s-maxage=3600, stale-while-revalidate=86400"
+
+
+def _is_seo_edge_cacheable_response(response) -> bool:
+    return (
+        request.method == "GET"
+        and response.status_code == 200
+        and bool(getattr(g, "_seo_edge_cacheable", False))
+        and not _has_nocache_query()
+        and "no-store" not in response.headers.get("Cache-Control", "")
+    )
 
 
 class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
@@ -608,6 +622,10 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
             and request.path in _LEGAL_CACHEABLE_PATHS
             and response.status_code == 200
         ):
+            response.headers.pop("Vary", None)
+            response.headers.pop("Set-Cookie", None)
+            return
+        if _is_seo_edge_cacheable_response(response):
             response.headers.pop("Vary", None)
             response.headers.pop("Set-Cookie", None)
             return
@@ -723,6 +741,14 @@ def add_cache_headers(response):
         response.headers.pop("Vary", None)
         response.headers.pop("Set-Cookie", None)
         response.headers["Cache-Control"] = _LEGAL_EDGE_CACHE
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
+    elif _is_seo_edge_cacheable_response(response):
+        # Các trang & tệp tăng trưởng tìm kiếm (/llms.txt, /sitemap.xml, /<key>.txt, /danh-gia, /blog, /<seo_slug>)
+        # đệm Edge CDN 1h + SWR 24h, không phát sinh Vary / Set-Cookie
+        response.headers.pop("Vary", None)
+        response.headers.pop("Set-Cookie", None)
+        response.headers["Cache-Control"] = _SEO_EDGE_CACHE
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
     elif request.method == "GET" and request.path == "/api/tools/avatar-proxy" and response.status_code == 200:
@@ -3194,19 +3220,177 @@ def _compute_asset_version(cache_slot, rel_paths):
 ASSET_VER = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()[:8] or "20261205_v5"
 
 
+_SEO_VERIFICATION_TOKEN_RE = re.compile(r"[^A-Za-z0-9._-]")
+_SEO_CONFIG_DB_KEY = "seo_settings"
+
+
+def _get_seo_public_base_url() -> str:
+    env_url = (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    if env_url and env_url.startswith(("https://", "http://")):
+        return env_url
+    try:
+        from services.seo_pages import PUBLIC_BASE_URL as _SEO_PUB_BASE
+        if _SEO_PUB_BASE:
+            return str(_SEO_PUB_BASE).strip().rstrip("/")
+    except Exception:
+        pass
+    return "https://dth206.vercel.app"
+
+
+def _sanitize_seo_verification_token(raw_val) -> str:
+    cleaned = safe_str(raw_val, max_len=160).strip()
+    if not cleaned:
+        return ""
+    return _SEO_VERIFICATION_TOKEN_RE.sub("", cleaned)[:160]
+
+
+def _load_seo_settings_from_portal_config_db():
+    from sqlalchemy import text
+    engine = _get_config_db_engine()
+    if engine is None:
+        engine = getattr(models, "engine", None)
+    if engine is None:
+        return None
+    try:
+        with engine.begin() as connection:
+            dialect = str(getattr(engine.dialect, "name", "") or "").lower()
+            if dialect == "sqlite":
+                connection.execute(text(
+                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                    "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+                ))
+            else:
+                connection.execute(text(
+                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                    "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+                ))
+            row = connection.execute(
+                text("SELECT config_json FROM dth_portal_config WHERE config_key = :key"),
+                {"key": _SEO_CONFIG_DB_KEY},
+            ).first()
+        if row and row[0]:
+            parsed = json.loads(row[0])
+            if isinstance(parsed, dict):
+                return parsed
+    except Exception as exc:
+        logger.debug("SEO settings DB load skipped: %s", exc)
+    return None
+
+
+def _save_seo_settings_to_portal_config_db(payload: dict) -> bool:
+    from sqlalchemy import text
+    engine = _get_config_db_engine()
+    if engine is None:
+        engine = getattr(models, "engine", None)
+    if engine is None:
+        return False
+    serialized = json.dumps(payload, ensure_ascii=False)
+    try:
+        with engine.begin() as connection:
+            dialect = str(getattr(engine.dialect, "name", "") or "").lower()
+            if dialect == "sqlite":
+                connection.execute(text(
+                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                    "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+                ))
+                connection.execute(
+                    text(
+                        "INSERT INTO dth_portal_config (config_key, config_json, updated_at) "
+                        "VALUES (:key, :value, CURRENT_TIMESTAMP) "
+                        "ON CONFLICT(config_key) DO UPDATE SET "
+                        "config_json = excluded.config_json, updated_at = CURRENT_TIMESTAMP"
+                    ),
+                    {"key": _SEO_CONFIG_DB_KEY, "value": serialized},
+                )
+            else:
+                connection.execute(text(
+                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                    "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+                ))
+                connection.execute(
+                    text(
+                        "INSERT INTO dth_portal_config (config_key, config_json) "
+                        "VALUES (:key, :value) "
+                        "ON CONFLICT (config_key) DO UPDATE SET "
+                        "config_json = EXCLUDED.config_json, updated_at = NOW()"
+                    ),
+                    {"key": _SEO_CONFIG_DB_KEY, "value": serialized},
+                )
+        return True
+    except Exception as exc:
+        logger.warning("SEO settings DB save warning: %s", exc)
+        return False
+
+
+def get_seo_verification_settings() -> dict:
+    """Đọc mã xác minh Google Search Console & Bing (cache RAM 60s, không đụng flask.session)."""
+    cached = ram_cache_get("seo:verification_settings")
+    if isinstance(cached, dict):
+        return dict(cached)
+
+    raw_db = _load_seo_settings_from_portal_config_db()
+    if not isinstance(raw_db, dict):
+        try:
+            cfg = load_config()
+            raw_db = cfg.get("seo") if isinstance(cfg, dict) and isinstance(cfg.get("seo"), dict) else {}
+        except Exception:
+            raw_db = {}
+
+    result = {
+        "google_site_verification": _sanitize_seo_verification_token(
+            raw_db.get("google_site_verification", "")
+        ),
+        "bing_site_verification": _sanitize_seo_verification_token(
+            raw_db.get("bing_site_verification", "")
+        ),
+    }
+    ram_cache_set("seo:verification_settings", result, ttl=60.0)
+    return dict(result)
+
+
+def save_seo_verification_settings(google_site_verification="", bing_site_verification="") -> dict:
+    """Lưu mã xác minh Google Search Console & Bing bền vững vào dth_portal_config và xóa cache."""
+    payload = {
+        "google_site_verification": _sanitize_seo_verification_token(google_site_verification),
+        "bing_site_verification": _sanitize_seo_verification_token(bing_site_verification),
+    }
+    _save_seo_settings_to_portal_config_db(payload)
+    try:
+        cfg = load_config()
+        if isinstance(cfg, dict):
+            cfg["seo"] = dict(payload)
+            save_config(cfg, sync_github=False)
+    except Exception as exc:
+        logger.debug("SEO settings config mirror skipped: %s", exc)
+    invalidate_runtime_caches()
+    ram_cache_set("seo:verification_settings", payload, ttl=60.0)
+    return dict(payload)
+
+
 @app.context_processor
 def inject_asset_version():
-    """Inject deploy-scoped asset version so browser/CDN invalidates stale assets automatically."""
+    """Inject deploy-scoped asset version & SEO verification tags without touching flask.session."""
     from services.telegram_bot import get_telegram_bot_username
     try:
         bot_username = get_telegram_bot_username(allow_remote=False) or "dthlixi_bot"
     except TypeError:
         bot_username = get_telegram_bot_username() or "dthlixi_bot"
+    try:
+        seo_settings = get_seo_verification_settings()
+    except Exception:
+        seo_settings = {"google_site_verification": "", "bing_site_verification": ""}
     return {
         "asset_ver": ASSET_VER,
         "asset_version": ASSET_VER,
         "admin_asset_version": ASSET_VER,
         "telegram_bot_username": bot_username,
+        "google_site_verification": seo_settings.get("google_site_verification", ""),
+        "bing_site_verification": seo_settings.get("bing_site_verification", ""),
+        "site_base_url": _get_seo_public_base_url(),
     }
 
 
@@ -7978,6 +8162,899 @@ def admin_delete_order_url(order_id):
             f"{voucher_restored.get('code')} (còn {int(voucher_restored.get('remaining_after') or 0):,}đ)."
         )
     return jsonify({"success": True, "voucher_restored": voucher_restored, "msg": msg_out})
+
+# ==============================================================================
+# PHASE 13: TOOL-LED SEO, /llms.txt, /sitemap.xml, INDEXNOW, /danh-gia, /blog
+# ==============================================================================
+
+_PUBLIC_REVIEW_RATE_LOCK = threading.Lock()
+_PUBLIC_REVIEW_RATE_BUCKETS = {}
+_PUBLIC_REVIEW_RATE_LIMIT = 5
+_PUBLIC_REVIEW_RATE_WINDOW_SEC = 900.0
+
+_REVIEW_SERVICE_LABELS = {
+    "chungsuc": "Chung Sức Liên Quân",
+    "hotlike": "Tăng Độ Hot Liên Quân",
+    "locket": "Locket Gold iOS",
+    "mxh": "Dịch Vụ Mạng Xã Hội",
+    "premium": "Tài Khoản Premium",
+    "giftcode": "Quà Tặng / GiftCode",
+    "cart": "Đơn Giỏ Hàng",
+}
+
+_FALLBACK_RESERVED_SEO_SLUGS = frozenset({
+    "admin", "api", "static", "modules", "privacy", "chinh-sach-bao-mat",
+    "terms", "dieu-khoan", "refund-policy", "chinh-sach-hoan-tien",
+    "blog", "danh-gia", "uy-tin", "status", "track", "gift",
+    "sitemap.xml", "robots.txt", "llms.txt", "favicon.ico",
+    "favicon.png", "apple-touch-icon.png", "manifest.json",
+    "health", "ping", "cron", "cron.php", "download-config",
+})
+
+
+def reset_public_review_rate_limit() -> None:
+    """Reset per-IP rate-limit buckets for POST /api/public/reviews (for tests)."""
+    with _PUBLIC_REVIEW_RATE_LOCK:
+        _PUBLIC_REVIEW_RATE_BUCKETS.clear()
+
+
+def _get_public_review_client_ip() -> str:
+    try:
+        from routes.orders import get_client_ip as _orders_get_client_ip
+    except Exception:
+        _orders_get_client_ip = None
+
+    xvff = str(request.headers.get("X-Vercel-Forwarded-For") or "").strip()
+    if xvff:
+        parts = [p.strip() for p in xvff.split(",") if p.strip()]
+        if parts:
+            return parts[-1][:64]
+    remote_ip = str(request.remote_addr or "").strip() or "127.0.0.1"
+    if os.environ.get("VERCEL") == "1":
+        fallback = _orders_get_client_ip() if callable(_orders_get_client_ip) else remote_ip
+        return str(fallback or remote_ip)[:64]
+    xff = str(request.headers.get("X-Forwarded-For") or "").strip()
+    if xff and remote_ip in ("127.0.0.1", "::1"):
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        if parts:
+            return parts[-1][:64]
+    fallback = _orders_get_client_ip() if callable(_orders_get_client_ip) else remote_ip
+    return str(fallback or remote_ip)[:64]
+
+
+def _consume_public_review_rate_limit(client_ip: str) -> bool:
+    key = str(client_ip or "unknown").strip() or "unknown"
+    now_mono = time.monotonic()
+    cutoff = now_mono - _PUBLIC_REVIEW_RATE_WINDOW_SEC
+    with _PUBLIC_REVIEW_RATE_LOCK:
+        hits = [ts for ts in _PUBLIC_REVIEW_RATE_BUCKETS.get(key, []) if ts > cutoff]
+        if len(hits) >= _PUBLIC_REVIEW_RATE_LIMIT:
+            _PUBLIC_REVIEW_RATE_BUCKETS[key] = hits
+            return False
+        hits.append(now_mono)
+        _PUBLIC_REVIEW_RATE_BUCKETS[key] = hits
+        if len(_PUBLIC_REVIEW_RATE_BUCKETS) > 1000:
+            stale = [
+                k for k, v in _PUBLIC_REVIEW_RATE_BUCKETS.items()
+                if not v or v[-1] <= cutoff
+            ]
+            for k in stale:
+                _PUBLIC_REVIEW_RATE_BUCKETS.pop(k, None)
+        return True
+
+
+def _mask_order_id_public(order_id: str) -> str:
+    oid = str(order_id or "").strip().upper()
+    if len(oid) <= 4:
+        return (oid[:1] + "***") if oid else "DTH***"
+    if len(oid) <= 7:
+        return f"{oid[:2]}***{oid[-2:]}"
+    return f"{oid[:4]}***{oid[-2:]}"
+
+
+def _mask_reviewer_display(customer_name: str, fallback_phone: str = "") -> str:
+    raw = str(customer_name or "").strip()
+    if raw and "***" in raw:
+        return raw
+    digits = re.sub(r"\D+", "", raw or fallback_phone or "")
+    if len(digits) >= 8:
+        return mask_phone(digits)
+    if raw:
+        return raw[:48]
+    return "Khách Hàng VIP"
+
+
+def _strip_html_excerpt(html_text: str, max_len: int = 180) -> str:
+    plain = re.sub(r"<[^>]+>", " ", str(html_text or ""))
+    plain = re.sub(r"\s+", " ", plain).strip()
+    if len(plain) <= max_len:
+        return plain
+    return plain[: max_len - 1].rstrip() + "…"
+
+
+def _call_ping_indexnow_compat(urls, base_url=None, async_fire=False, force=False) -> dict:
+    from services.indexnow import ping_indexnow, get_indexnow_key
+    effective_base = (base_url or _get_seo_public_base_url()).rstrip("/")
+    clean_urls = [str(u).strip() for u in (urls or []) if str(u).strip()]
+    if not clean_urls:
+        return {
+            "ok": False,
+            "status_code": 0,
+            "submitted_count": 0,
+            "key": get_indexnow_key(),
+            "message": "Không có URL hợp lệ để gửi IndexNow.",
+        }
+    try:
+        sig = inspect.signature(ping_indexnow)
+        params = sig.parameters
+        kwargs = {}
+        if "base_url" in params:
+            kwargs["base_url"] = effective_base
+        elif "host_url" in params:
+            kwargs["host_url"] = effective_base
+        if "async_fire" in params:
+            kwargs["async_fire"] = bool(async_fire)
+        elif "async_mode" in params:
+            kwargs["async_mode"] = bool(async_fire)
+        if "force" in params:
+            kwargs["force"] = bool(force)
+        if "timeout" in params:
+            kwargs["timeout"] = 3.0
+        res = ping_indexnow(clean_urls, **kwargs)
+        if isinstance(res, dict):
+            return res
+        return {
+            "ok": bool(res),
+            "status_code": 200 if res else 0,
+            "submitted_count": len(clean_urls),
+            "key": get_indexnow_key(),
+            "message": "Đã gửi yêu cầu IndexNow.",
+        }
+    except Exception as exc:
+        logger.warning("IndexNow ping failed safely: %s", exc)
+        return {
+            "ok": False,
+            "status_code": 0,
+            "submitted_count": 0,
+            "key": get_indexnow_key(),
+            "message": f"Lỗi gửi IndexNow: {exc}",
+        }
+
+
+def _call_build_llms_txt_compat(base_url, static_pages, tool_pages, dynamic_articles, stats=None) -> str:
+    from services.indexnow import build_llms_txt
+    sig = inspect.signature(build_llms_txt)
+    params = sig.parameters
+    kwargs = {}
+    if "base_url" in params:
+        kwargs["base_url"] = base_url
+    if "static_pages" in params:
+        kwargs["static_pages"] = static_pages
+    if "tool_pages" in params:
+        kwargs["tool_pages"] = tool_pages
+    if "dynamic_articles" in params:
+        kwargs["dynamic_articles"] = dynamic_articles
+    if "stats" in params:
+        kwargs["stats"] = stats or {}
+    return build_llms_txt(**kwargs)
+
+
+def _normalize_seo_page_dict(raw_page: dict, source_default: str = "static") -> dict:
+    item = dict(raw_page or {})
+    slug = str(item.get("slug") or "").strip().lower()
+    is_tool = bool(item.get("is_tool") or item.get("tool_key"))
+    source = str(item.get("source") or ("tool" if is_tool else source_default))
+    is_dynamic = bool(item.get("is_dynamic") or source == "dynamic")
+    faqs = item.get("faqs")
+    if not isinstance(faqs, list):
+        faqs = []
+    meta_desc = str(item.get("meta_description") or "").strip()
+    excerpt = str(item.get("excerpt") or meta_desc or _strip_html_excerpt(item.get("content_html", ""))).strip()
+    item["slug"] = slug
+    item["url"] = f"/{slug}" if slug else "/"
+    item["is_tool"] = is_tool
+    item["is_dynamic"] = is_dynamic
+    item["source"] = source
+    item["category"] = str(item.get("category") or ("tool" if is_tool else "mxh")).strip().lower()
+    item["faqs"] = faqs
+    item["excerpt"] = excerpt
+    item["cta_label"] = str(item.get("cta_label") or "Đặt Đơn Ngay Tại DTH Portal").strip()
+    item["cta_url"] = str(item.get("cta_url") or "/").strip()
+    return item
+
+
+def _list_published_seo_articles_cached() -> list:
+    cached = ram_cache_get("seo:published_articles")
+    if isinstance(cached, list):
+        return [dict(x) for x in cached]
+
+    seo_model = getattr(models, "SeoArticle", None)
+    if seo_model is None:
+        return []
+
+    def _query_once():
+        db = models.SessionLocal()
+        try:
+            rows = (
+                db.query(seo_model)
+                .filter(seo_model.is_published == True)  # noqa: E712
+                .order_by(seo_model.updated_at.desc(), seo_model.id.desc())
+                .all()
+            )
+            return [_normalize_seo_page_dict(r.to_dict(), source_default="dynamic") for r in rows]
+        finally:
+            db.close()
+
+    try:
+        items = _query_once()
+    except Exception:
+        try:
+            models.init_db()
+            items = _query_once()
+        except Exception as exc:
+            logger.debug("Published SeoArticle query fallback empty: %s", exc)
+            items = []
+
+    ram_cache_set("seo:published_articles", items, ttl=60.0)
+    return [dict(x) for x in items]
+
+
+def _get_seo_catalog():
+    from services.seo_pages import get_all_tool_pages, get_all_static_pages
+    tool_pages = [_normalize_seo_page_dict(p, source_default="tool") for p in (get_all_tool_pages() or [])]
+    static_pages = [_normalize_seo_page_dict(p, source_default="static") for p in (get_all_static_pages() or [])]
+    dynamic_articles = _list_published_seo_articles_cached()
+    return tool_pages, static_pages, dynamic_articles
+
+
+def _build_seo_page_schemas(page: dict, base_url: str):
+    """Return (json_ld_blocks: list[dict], schema_json: str) for Tool/Article + FAQPage + BreadcrumbList."""
+    try:
+        from services.seo_pages import build_seo_json_ld as _ext_builder
+        blocks = _ext_builder(page, base_url=base_url)
+        if isinstance(blocks, list) and blocks:
+            normalized = []
+            for blk in blocks:
+                if isinstance(blk, dict):
+                    b_copy = dict(blk)
+                    b_copy.setdefault("@context", "https://schema.org")
+                    normalized.append(b_copy)
+            if normalized:
+                schema_json = json.dumps(
+                    {"@context": "https://schema.org", "@graph": normalized}
+                    if len(normalized) > 1 else normalized[0],
+                    ensure_ascii=False,
+                )
+                return normalized, schema_json
+    except Exception:
+        pass
+
+    base = base_url.rstrip("/")
+    slug = str(page.get("slug") or "").strip("/")
+    canonical_url = f"{base}/{slug}" if slug else base
+    publisher = {
+        "@type": "Organization",
+        "name": "DTH Portal",
+        "url": base,
+        "logo": {"@type": "ImageObject", "url": f"{base}/static/favicon.png"},
+    }
+    blocks = []
+
+    if page.get("is_tool"):
+        blocks.append({
+            "@context": "https://schema.org",
+            "@type": "SoftwareApplication",
+            "name": page.get("software_name") or page.get("h1_title") or page.get("meta_title") or "Công cụ DTH Portal",
+            "applicationCategory": page.get("software_category") or "UtilitiesApplication",
+            "operatingSystem": "Web, iOS, Android",
+            "url": canonical_url,
+            "description": page.get("meta_description") or page.get("excerpt") or "",
+            "inLanguage": "vi-VN",
+            "offers": {
+                "@type": "Offer",
+                "price": "0",
+                "priceCurrency": "VND",
+            },
+            "publisher": publisher,
+        })
+    else:
+        article_schema = {
+            "@context": "https://schema.org",
+            "@type": "Article",
+            "headline": page.get("h1_title") or page.get("meta_title") or "DTH Portal",
+            "description": page.get("meta_description") or page.get("excerpt") or "",
+            "mainEntityOfPage": {"@type": "WebPage", "@id": canonical_url},
+            "url": canonical_url,
+            "inLanguage": "vi-VN",
+            "author": publisher,
+            "publisher": publisher,
+        }
+        if page.get("updated_at"):
+            article_schema["dateModified"] = str(page["updated_at"])
+        blocks.append(article_schema)
+
+    faq_entities = []
+    for faq in (page.get("faqs") or []):
+        if isinstance(faq, dict):
+            q_txt = str(faq.get("q") or faq.get("question") or "").strip()
+            a_txt = str(faq.get("a") or faq.get("answer") or "").strip()
+            if q_txt and a_txt:
+                faq_entities.append({
+                    "@type": "Question",
+                    "name": q_txt,
+                    "acceptedAnswer": {"@type": "Answer", "text": a_txt},
+                })
+    if faq_entities:
+        blocks.append({
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            "mainEntity": faq_entities,
+        })
+
+    blocks.append({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Trang chủ", "item": f"{base}/"},
+            {"@type": "ListItem", "position": 2, "name": "Cẩm nang & Công cụ", "item": f"{base}/blog"},
+            {"@type": "ListItem", "position": 3, "name": page.get("h1_title") or slug, "item": canonical_url},
+        ],
+    })
+
+    schema_json = json.dumps(
+        {"@context": "https://schema.org", "@graph": blocks}
+        if len(blocks) > 1 else blocks[0],
+        ensure_ascii=False,
+    )
+    return blocks, schema_json
+
+
+def _collect_sitemap_entries(base_url=None) -> list:
+    base = (base_url or _get_seo_public_base_url()).rstrip("/")
+    today_iso = datetime.now(VN_TZ).strftime("%Y-%m-%d")
+    tool_pages, static_pages, dynamic_articles = _get_seo_catalog()
+
+    entries = [
+        {"loc": f"{base}/", "lastmod": today_iso, "changefreq": "daily", "priority": "1.0"},
+        {"loc": f"{base}/blog", "lastmod": today_iso, "changefreq": "daily", "priority": "0.9"},
+        {"loc": f"{base}/danh-gia", "lastmod": today_iso, "changefreq": "daily", "priority": "0.9"},
+        {"loc": f"{base}/status", "lastmod": today_iso, "changefreq": "hourly", "priority": "0.7"},
+        {"loc": f"{base}/privacy", "lastmod": today_iso, "changefreq": "monthly", "priority": "0.5"},
+        {"loc": f"{base}/terms", "lastmod": today_iso, "changefreq": "monthly", "priority": "0.5"},
+        {"loc": f"{base}/refund-policy", "lastmod": today_iso, "changefreq": "monthly", "priority": "0.5"},
+    ]
+    seen = {e["loc"] for e in entries}
+
+    def _pick_lastmod(item: dict) -> str:
+        raw_dt = str(item.get("updated_at") or "").strip()
+        if len(raw_dt) >= 10 and re.match(r"^\d{4}-\d{2}-\d{2}", raw_dt):
+            return raw_dt[:10]
+        return today_iso
+
+    for p in tool_pages:
+        loc = f"{base}/{p['slug']}"
+        if loc not in seen:
+            seen.add(loc)
+            entries.append({"loc": loc, "lastmod": _pick_lastmod(p), "changefreq": "weekly", "priority": "0.95"})
+
+    for p in static_pages:
+        loc = f"{base}/{p['slug']}"
+        if loc not in seen:
+            seen.add(loc)
+            entries.append({"loc": loc, "lastmod": _pick_lastmod(p), "changefreq": "weekly", "priority": "0.85"})
+
+    for p in dynamic_articles:
+        loc = f"{base}/{p['slug']}"
+        if loc not in seen:
+            seen.add(loc)
+            entries.append({"loc": loc, "lastmod": _pick_lastmod(p), "changefreq": "weekly", "priority": "0.8"})
+
+    return entries
+
+
+def _collect_sitemap_urls(base_url=None) -> list:
+    return [entry["loc"] for entry in _collect_sitemap_entries(base_url=base_url)]
+
+
+def _query_public_reviews_summary():
+    """Truy vấn thật đánh giá & tổng đơn hoàn thành từ DB (cache RAM 30s, xóa ngay khi có review mới)."""
+    cached = ram_cache_get("seo:public_reviews_summary")
+    if isinstance(cached, dict):
+        return dict(cached)
+
+    reviews_list = []
+    total_reviews = 0
+    avg_rating = 0.0
+    dist_counts = {5: 0, 4: 0, 3: 0, 2: 0, 1: 0}
+    total_completed_orders = 0
+
+    def _run_query():
+        nonlocal reviews_list, total_reviews, avg_rating, dist_counts, total_completed_orders
+        db = models.SessionLocal()
+        try:
+            all_revs = (
+                db.query(models.Review)
+                .order_by(models.Review.created_at.desc(), models.Review.id.desc())
+                .all()
+            )
+            total_reviews = len(all_revs)
+            rating_sum = 0
+            for idx, r in enumerate(all_revs):
+                star = max(1, min(5, safe_int(r.rating, default=5, min_v=1, max_v=5)))
+                dist_counts[star] = dist_counts.get(star, 0) + 1
+                rating_sum += star
+                if idx < 100:
+                    svc_key = str(r.service_type or "mxh").strip().lower()
+                    masked_disp = _mask_reviewer_display(r.customer_name)
+                    reviews_list.append({
+                        "id": r.id,
+                        "order_id_masked": _mask_order_id_public(r.order_id),
+                        "service_type": svc_key,
+                        "service_label": _REVIEW_SERVICE_LABELS.get(svc_key, svc_key.upper()),
+                        "rating": star,
+                        "comment": str(r.comment or "").strip(),
+                        "customer_name": masked_disp,
+                        "zalo_masked": masked_disp,
+                        "created_at": format_datetime_vn(r.created_at) if r.created_at else "",
+                    })
+            avg_rating = round(rating_sum / total_reviews, 1) if total_reviews > 0 else 0.0
+            total_completed_orders = (
+                db.query(models.Order)
+                .filter(models.Order.status.in_(("COMPLETED", "DONE")))
+                .count()
+            )
+        finally:
+            db.close()
+
+    try:
+        _run_query()
+    except Exception:
+        try:
+            models.init_db()
+            _run_query()
+        except Exception as exc:
+            logger.debug("Public reviews summary fallback empty: %s", exc)
+
+    rating_bars = []
+    for star in (5, 4, 3, 2, 1):
+        cnt = dist_counts.get(star, 0)
+        pct = round((cnt * 100.0) / total_reviews, 1) if total_reviews > 0 else 0.0
+        rating_bars.append({"star": star, "count": cnt, "pct": pct})
+
+    summary = {
+        "reviews": reviews_list,
+        "total_reviews": total_reviews,
+        "avg_rating": avg_rating,
+        "rating_distribution": dist_counts,
+        "rating_bars": rating_bars,
+        "total_completed_orders": total_completed_orders,
+    }
+    ram_cache_set("seo:public_reviews_summary", summary, ttl=30.0)
+    return dict(summary)
+
+
+@app.route("/llms.txt", methods=["GET"])
+def serve_llms_txt():
+    g._seo_edge_cacheable = True
+    base_url = _get_seo_public_base_url()
+    tool_pages, static_pages, dynamic_articles = _get_seo_catalog()
+    rev_stats = _query_public_reviews_summary()
+    body = _call_build_llms_txt_compat(
+        base_url=base_url,
+        static_pages=static_pages,
+        tool_pages=tool_pages,
+        dynamic_articles=dynamic_articles,
+        stats={
+            "total_reviews": rev_stats["total_reviews"],
+            "avg_rating": rev_stats["avg_rating"],
+            "total_completed_orders": rev_stats["total_completed_orders"],
+        },
+    )
+    return Response(body, mimetype="text/plain; charset=utf-8")
+
+
+@app.route("/sitemap.xml", methods=["GET"])
+def serve_sitemap_xml():
+    g._seo_edge_cacheable = True
+    entries = _collect_sitemap_entries()
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for item in entries:
+        lines.append("  <url>")
+        lines.append(f"    <loc>{xml_escape(item['loc'])}</loc>")
+        if item.get("lastmod"):
+            lines.append(f"    <lastmod>{xml_escape(str(item['lastmod']))}</lastmod>")
+        if item.get("changefreq"):
+            lines.append(f"    <changefreq>{xml_escape(str(item['changefreq']))}</changefreq>")
+        if item.get("priority"):
+            lines.append(f"    <priority>{xml_escape(str(item['priority']))}</priority>")
+        lines.append("  </url>")
+    lines.append("</urlset>")
+    return Response("\n".join(lines), mimetype="application/xml; charset=utf-8")
+
+
+@app.route("/<string:key_name>.txt", methods=["GET"])
+def serve_indexnow_key_txt(key_name):
+    from services.indexnow import get_indexnow_key
+    expected_key = str(get_indexnow_key() or "").strip()
+    candidate = str(key_name or "").strip()
+    if not expected_key or not candidate or not hmac.compare_digest(candidate, expected_key):
+        abort(404)
+    g._seo_edge_cacheable = True
+    return Response(expected_key, mimetype="text/plain; charset=utf-8")
+
+
+@app.route("/danh-gia", methods=["GET"])
+@app.route("/uy-tin", methods=["GET"])
+def public_reviews_page():
+    g._seo_edge_cacheable = True
+    base_url = _get_seo_public_base_url()
+    summary = _query_public_reviews_summary()
+    total_reviews = int(summary["total_reviews"])
+    avg_rating = float(summary["avg_rating"])
+
+    org_schema = {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "DTH Portal",
+        "url": f"{base_url}/",
+        "logo": f"{base_url}/static/favicon.png",
+        "description": "Cổng dịch vụ Liên Quân Mobile, Locket Gold iOS và tăng tương tác MXH tự động 24/7.",
+    }
+    # Tuân thủ tuyệt đối Google Rich Results: CHỈ gắn aggregateRating khi có >= 1 đánh giá thật
+    if total_reviews >= 1:
+        org_schema["aggregateRating"] = {
+            "@type": "AggregateRating",
+            "ratingValue": f"{avg_rating:.1f}",
+            "bestRating": "5",
+            "worstRating": "1",
+            "reviewCount": total_reviews,
+        }
+
+    website_schema = {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "DTH Portal",
+        "url": f"{base_url}/",
+    }
+    breadcrumb_schema = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Trang chủ", "item": f"{base_url}/"},
+            {"@type": "ListItem", "position": 2, "name": "Đánh giá khách hàng", "item": f"{base_url}/danh-gia"},
+        ],
+    }
+    json_ld_blocks = [org_schema, website_schema, breadcrumb_schema]
+    schema_json = json.dumps({"@context": "https://schema.org", "@graph": json_ld_blocks}, ensure_ascii=False)
+
+    return render_template(
+        "reviews.html",
+        reviews=summary["reviews"],
+        total_reviews=total_reviews,
+        review_count=total_reviews,
+        avg_rating=avg_rating,
+        average_rating=avg_rating,
+        rating_distribution=summary["rating_distribution"],
+        rating_bars=summary["rating_bars"],
+        total_completed_orders=summary["total_completed_orders"],
+        completed_orders_count=summary["total_completed_orders"],
+        json_ld_blocks=json_ld_blocks,
+        schema_json=schema_json,
+        canonical_url=f"{base_url}/danh-gia",
+        canonical_path="/danh-gia",
+        page_title="Đánh Giá Thực Tế & Độ Uy Tín Khách Hàng — DTH Portal",
+        page_description=(
+            "Tổng hợp đánh giá xác thực từ đơn hàng đã thanh toán tại DTH Portal. "
+            "Minh bạch 100%, không đánh giá ảo, hỗ trợ gửi nhận xét theo mã đơn."
+        ),
+    )
+
+
+@app.route("/api/public/reviews", methods=["POST"])
+def api_submit_public_review():
+    client_ip = _get_public_review_client_ip()
+    if not _consume_public_review_rate_limit(client_ip):
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Bạn gửi đánh giá quá nhanh. Vui lòng thử lại sau 15 phút.",
+            "msg": "Bạn gửi đánh giá quá nhanh. Vui lòng thử lại sau 15 phút.",
+        }), 429
+
+    data = safe_json_dict(request)
+    order_id = safe_str(data.get("order_id"), max_len=64).upper()
+    if not order_id:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Vui lòng nhập mã đơn hàng cần đánh giá.",
+            "msg": "Vui lòng nhập mã đơn hàng cần đánh giá.",
+        }), 400
+
+    raw_zalo_last4 = safe_str(data.get("zalo_last4"), max_len=32)
+    raw_zalo_full = safe_str(data.get("zalo") or data.get("phone"), max_len=32)
+    raw_verifier = raw_zalo_last4 or raw_zalo_full
+    verifier_digits = re.sub(r"\D+", "", raw_verifier)
+    if not verifier_digits or (len(verifier_digits) != 4 and len(verifier_digits) < 9):
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Vui lòng nhập 4 số cuối hoặc đầy đủ SĐT Zalo đã đặt đơn.",
+            "msg": "Vui lòng nhập 4 số cuối hoặc đầy đủ SĐT Zalo đã đặt đơn.",
+        }), 400
+
+    if data.get("rating") is None:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Vui lòng chọn số sao đánh giá (từ 1 đến 5 sao).",
+            "msg": "Vui lòng chọn số sao đánh giá (từ 1 đến 5 sao).",
+        }), 400
+
+    ok_r, rating, r_err = parse_strict_int_bounded(
+        data.get("rating"),
+        min_v=1,
+        max_v=5,
+        label="Số sao đánh giá",
+    )
+    if not ok_r:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": r_err,
+            "msg": r_err,
+        }), 400
+
+    comment = safe_str(data.get("comment"), max_len=500)
+
+    models.init_db()
+    db = models.SessionLocal()
+    try:
+        order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
+        if not order:
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": "Không tìm thấy mã đơn hàng này trong hệ thống.",
+                "msg": "Không tìm thấy mã đơn hàng này trong hệ thống.",
+            }), 404
+
+        if str(order.status or "").strip().upper() not in ("PAID", "PROCESSING", "COMPLETED", "DONE"):
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": "Chỉ đơn hàng đã thanh toán hoặc hoàn thành mới được gửi đánh giá.",
+                "msg": "Chỉ đơn hàng đã thanh toán hoặc hoàn thành mới được gửi đánh giá.",
+            }), 400
+
+        order_phone = normalize_phone_vn(order.zalo or "")
+        order_digits = re.sub(r"\D+", "", order_phone)
+        if not order_digits or len(order_digits) < 4:
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": "Đơn hàng này không có SĐT Zalo xác thực để đánh giá công khai.",
+                "msg": "Đơn hàng này không có SĐT Zalo xác thực để đánh giá công khai.",
+            }), 403
+
+        if len(verifier_digits) == 4:
+            matched = hmac.compare_digest(order_digits[-4:], verifier_digits)
+        else:
+            provided_norm = normalize_phone_vn(raw_verifier)
+            matched = bool(provided_norm and order_phone and hmac.compare_digest(order_phone, provided_norm))
+
+        if not matched:
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": "SĐT Zalo hoặc 4 số cuối không khớp với chủ đơn hàng.",
+                "msg": "SĐT Zalo hoặc 4 số cuối không khớp với chủ đơn hàng.",
+            }), 403
+
+        existing_rev = db.query(models.Review).filter(models.Review.order_id == order.order_id).first()
+        if existing_rev is not None:
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": "Đơn hàng này đã được đánh giá trước đó.",
+                "msg": "Đơn hàng này đã được đánh giá trước đó.",
+            }), 409
+
+        masked_customer = mask_phone(order_phone) if order_phone else "Khách Hàng VIP"
+        rev = models.Review(
+            order_id=order.order_id,
+            service_type=str(order.service_type or "mxh").strip().lower(),
+            rating=rating,
+            comment=comment,
+            customer_name=masked_customer,
+        )
+        order.rating = rating
+        order.review_comment = comment
+        db.add(rev)
+        db.commit()
+        db.refresh(rev)
+
+        invalidate_runtime_caches()
+
+        svc_key = str(rev.service_type or "mxh").strip().lower()
+        masked_disp = _mask_reviewer_display(rev.customer_name)
+        review_out = {
+            "id": rev.id,
+            "order_id_masked": _mask_order_id_public(rev.order_id),
+            "service_type": svc_key,
+            "service_label": _REVIEW_SERVICE_LABELS.get(svc_key, svc_key.upper()),
+            "rating": rev.rating,
+            "comment": str(rev.comment or ""),
+            "customer_name": masked_disp,
+            "zalo_masked": masked_disp,
+            "created_at": format_datetime_vn(rev.created_at) if rev.created_at else "",
+        }
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "review": review_out,
+            "msg": "Cảm ơn bạn đã gửi đánh giá xác thực!",
+        }), 201
+    except Exception as exc:
+        db.rollback()
+        logger.error("Error submitting public review: %s", exc)
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": "Không thể lưu đánh giá lúc này, vui lòng thử lại sau.",
+            "msg": "Không thể lưu đánh giá lúc này, vui lòng thử lại sau.",
+        }), 500
+    finally:
+        db.close()
+
+
+@app.route("/blog", methods=["GET"])
+def public_blog_index():
+    g._seo_edge_cacheable = True
+    base_url = _get_seo_public_base_url()
+    tool_pages, static_pages, dynamic_articles = _get_seo_catalog()
+    active_category = safe_str(request.args.get("category"), max_len=32).strip().lower() or "all"
+    if active_category not in ("all", "tool", "lienquan", "mxh", "gift_tips"):
+        active_category = "all"
+
+    all_articles = list(dynamic_articles) + list(static_pages)
+    if active_category == "all":
+        filtered_articles = all_articles
+    elif active_category == "tool":
+        filtered_articles = list(tool_pages)
+    else:
+        filtered_articles = [a for a in all_articles if a.get("category") == active_category]
+
+    collection_schema = {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": "Cẩm Nang Dịch Vụ & Bộ Công Cụ Miễn Phí — DTH Portal",
+        "url": f"{base_url}/blog",
+        "description": "Thư viện 6 công cụ MXH/Liên Quân miễn phí và cẩm nang hướng dẫn chi tiết từ DTH Portal.",
+    }
+    breadcrumb_schema = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Trang chủ", "item": f"{base_url}/"},
+            {"@type": "ListItem", "position": 2, "name": "Cẩm nang & Công cụ", "item": f"{base_url}/blog"},
+        ],
+    }
+    json_ld_blocks = [collection_schema, breadcrumb_schema]
+    schema_json = json.dumps({"@context": "https://schema.org", "@graph": json_ld_blocks}, ensure_ascii=False)
+
+    return render_template(
+        "blog_index.html",
+        tool_pages=tool_pages,
+        all_tool_pages=tool_pages,
+        static_pages=static_pages,
+        dynamic_articles=dynamic_articles,
+        articles=all_articles,
+        all_articles=all_articles,
+        filtered_articles=filtered_articles,
+        active_category=active_category,
+        json_ld_blocks=json_ld_blocks,
+        schema_json=schema_json,
+        canonical_url=f"{base_url}/blog",
+        canonical_path="/blog",
+        page_title="Cẩm Nang & Bộ 6 Công Cụ MXH, Liên Quân Miễn Phí — DTH Portal",
+        page_description=(
+            "Sử dụng miễn phí 6 công cụ tải TikTok không logo, check UID Liên Quân, lấy UID Facebook, "
+            "kiểm tra link công khai, tạo mã QR và đọc cẩm nang dịch vụ DTH Portal."
+        ),
+    )
+
+
+@app.route("/<string:seo_slug>", methods=["GET"])
+def serve_seo_slug_page(seo_slug):
+    slug = str(seo_slug or "").strip().lower()
+    if not slug or len(slug) > 140 or "." in slug or "/" in slug or not re.match(r"^[a-z0-9-]+$", slug):
+        abort(404)
+
+    from services.seo_pages import (
+        RESERVED_SLUGS,
+        get_tool_seo_page,
+        get_static_seo_page,
+        get_all_tool_pages,
+        get_all_static_pages,
+    )
+
+    reserved_all = set(_FALLBACK_RESERVED_SEO_SLUGS) | {str(s).strip().lower() for s in (RESERVED_SLUGS or ())}
+    if slug in reserved_all:
+        abort(404)
+
+    page = None
+    raw_tool = get_tool_seo_page(slug)
+    if raw_tool:
+        page = _normalize_seo_page_dict(raw_tool, source_default="tool")
+    else:
+        raw_static = get_static_seo_page(slug)
+        if raw_static:
+            page = _normalize_seo_page_dict(raw_static, source_default="static")
+        else:
+            seo_model = getattr(models, "SeoArticle", None)
+            if seo_model is not None:
+                db = models.SessionLocal()
+                try:
+                    art = (
+                        db.query(seo_model)
+                        .filter(
+                            seo_model.slug == slug,
+                            seo_model.is_published == True,  # noqa: E712
+                        )
+                        .first()
+                    )
+                    if art is not None:
+                        page = _normalize_seo_page_dict(art.to_dict(), source_default="dynamic")
+                        try:
+                            art.views_count = int(art.views_count or 0) + 1
+                            db.commit()
+                        except Exception:
+                            db.rollback()
+                except Exception as exc:
+                    logger.debug("SeoArticle lookup failed for %s: %s", slug, exc)
+                finally:
+                    db.close()
+
+    if not page:
+        abort(404)
+
+    g._seo_edge_cacheable = True
+    base_url = _get_seo_public_base_url()
+    all_tool_pages = [_normalize_seo_page_dict(p, source_default="tool") for p in (get_all_tool_pages() or [])]
+    all_static_pages = [_normalize_seo_page_dict(p, source_default="static") for p in (get_all_static_pages() or [])]
+    dynamic_articles = _list_published_seo_articles_cached()
+
+    same_cat = [
+        p for p in (all_tool_pages + dynamic_articles + all_static_pages)
+        if p.get("slug") != slug and p.get("category") == page.get("category")
+    ]
+    other_pool = [
+        p for p in (all_tool_pages + dynamic_articles + all_static_pages)
+        if p.get("slug") != slug and p.get("category") != page.get("category")
+    ]
+    related_pages = (same_cat + other_pool)[:6]
+
+    json_ld_blocks, schema_json = _build_seo_page_schemas(page, base_url=base_url)
+    template_name = "seo_tool_page.html" if page.get("is_tool") else "seo_page.html"
+
+    return render_template(
+        template_name,
+        page=page,
+        all_tool_pages=all_tool_pages,
+        tool_pages=all_tool_pages,
+        related_pages=related_pages,
+        json_ld_blocks=json_ld_blocks,
+        schema_json=schema_json,
+        canonical_url=f"{base_url}/{slug}",
+        canonical_path=f"/{slug}",
+        page_title=page.get("meta_title") or page.get("h1_title") or "DTH Portal",
+        page_description=page.get("meta_description") or page.get("excerpt") or "",
+    )
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))

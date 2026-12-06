@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261206_v1', true), true) %}
+  {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
+  {% set t_pages = tool_pages|default(all_tool_pages|default([], true), true) %}
+  {% set s_pages = static_pages|default([], true) %}
+  {% set d_pages = dynamic_articles|default(articles|default([], true), true) %}
+  {% set active_cat = (active_category|default(selected_category|default('all', true), true))|lower %}
+  {% set cat_map = {'lienquan': 'Liên Quân Mobile', 'mxh': 'Mạng Xã Hội', 'gift_tips': 'Mẹo & GiftCode', 'tool': 'Công Cụ Miễn Phí'} %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Cẩm Nang Dịch Vụ &amp; Bộ Công Cụ Miễn Phí • DTH Portal</title>
+  <meta name="description" content="Thư viện 6 công cụ miễn phí (Tải TikTok không logo, Check UID Liên Quân, Lấy UID, Bác sĩ Link, Tạo QR, Ảnh Story HD) và cẩm nang tăng tương tác tại DTH Portal.">
+  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+  {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+  <link rel="canonical" href="{{ base_url }}/blog">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#F4F6FB">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Cẩm Nang Dịch Vụ &amp; Bộ Công Cụ Miễn Phí • DTH Portal">
+  <meta property="og:description" content="Tổng hợp 6 công cụ miễn phí và hướng dẫn chi tiết Chung Sức Liên Quân, Độ Hot, Locket Gold, dịch vụ MXH tự động 24/7.">
+  <meta property="og:image" content="{{ base_url }}/static/favicon.png">
+  <meta property="og:url" content="{{ base_url }}/blog">
+
+  {% if schema_json %}
+    {% if schema_json is string %}
+  <script type="application/ld+json">{{ schema_json | safe }}</script>
+    {% else %}
+      {% for blk in schema_json %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+    {% endif %}
+  {% elif json_ld_blocks %}
+    {% for blk in json_ld_blocks %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+    {% endfor %}
+  {% endif %}
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#080A0F' : '#F4F6FB');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="blog-page seo-page" data-page="blog" data-active-category="{{ active_cat }}">
+  <div class="neo-aurora-bg" aria-hidden="true"></div>
+
+  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Thư Viện Cẩm Nang & Công Cụ">
+    <div class="legal-topbar-inner">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTH Portal">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Quay lại Trang chủ</span>
+      </a>
+      <div class="legal-brand">
+        <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+        <span>Cẩm Nang &amp; Công Cụ • DTH Portal</span>
+      </div>
+      <div class="legal-topbar-actions">
+        <a href="/danh-gia" class="action-btn" aria-label="Xem đánh giá khách hàng">
+          <i class="fa-solid fa-star" aria-hidden="true"></i>
+          <span>Đánh giá thật</span>
+        </a>
+        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container seo-page-main">
+    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Cẩm nang &amp; Công cụ SEO</span>
+    </nav>
+
+    <section class="blog-hero seo-hero">
+      <div class="seo-badge">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        <span>6 CÔNG CỤ MIỄN PHÍ • CẨM NANG CHUYÊN SÂU 2026</span>
+      </div>
+      <h1>Cẩm Nang Dịch Vụ &amp; Bộ Công Cụ Miễn Phí</h1>
+      <p>Sử dụng ngay 6 tiện ích miễn phí không quảng cáo và khám phá hướng dẫn chi tiết Chung Sức Liên Quân, Độ Hot, Locket Gold, dịch vụ Mạng Xã Hội tự động 24/7.</p>
+
+      <div class="seo-tool-input-row" style="max-width: 560px; margin-top: 14px;">
+        <input type="search" id="blogSearchInput" class="seo-tool-input form-input" placeholder="Tìm nhanh công cụ hoặc bài viết (VD: TikTok, UID, Locket, GiftCode)..." aria-label="Tìm kiếm công cụ và bài viết">
+      </div>
+    </section>
+
+    <!-- Section 1: 6 Free SEO Tools -->
+    {% if t_pages %}
+    <section id="blogToolsSection" aria-label="Bộ 6 Công Cụ Miễn Phí">
+      <h2 style="margin-bottom: 14px;"><i class="fa-solid fa-toolbox" aria-hidden="true"></i> 6 Công Cụ Miễn Phí Dùng Ngay</h2>
+      <div class="blog-grid blog-cards-grid" id="blogToolsGrid">
+        {% for tp in t_pages %}
+        <a href="/{{ tp.slug }}" class="blog-card" data-category="tool" data-search="{{ (tp.h1_title ~ ' ' ~ tp.meta_description ~ ' ' ~ tp.primary_keyword|default('', true))|lower }}">
+          <div class="seo-badge">
+            {% if tp.tool_key == 'tiktok_dl' %}<i class="fa-brands fa-tiktok" aria-hidden="true"></i>
+            {% elif tp.tool_key == 'hotlike_check' %}<i class="fa-solid fa-fire" aria-hidden="true"></i>
+            {% elif tp.tool_key == 'uid_extractor' %}<i class="fa-solid fa-fingerprint" aria-hidden="true"></i>
+            {% elif tp.tool_key == 'link_doctor' %}<i class="fa-solid fa-stethoscope" aria-hidden="true"></i>
+            {% elif tp.tool_key == 'qr_gen' %}<i class="fa-solid fa-qrcode" aria-hidden="true"></i>
+            {% else %}<i class="fa-solid fa-image" aria-hidden="true"></i>{% endif %}
+            <span>Công cụ miễn phí</span>
+          </div>
+          <h3>{{ tp.h1_title }}</h3>
+          <p>{{ tp.excerpt|default(tp.meta_description, true) }}</p>
+          <span class="blog-card-cta">Mở công cụ ngay <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- Section 2: Filter Bar + Guides & Articles -->
+    <section style="margin-top: 32px;" aria-label="Danh sách bài viết hướng dẫn và cẩm nang">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <h2 style="margin:0;"><i class="fa-solid fa-newspaper" aria-hidden="true"></i> Cẩm Nang &amp; Hướng Dẫn Chi Tiết</h2>
+        <div class="blog-filter-bar" id="blogFilterBar" role="tablist" aria-label="Lọc bài viết theo danh mục">
+          <button type="button" class="blog-filter-pill {% if active_cat in ['', 'all'] %}is-active{% endif %}" data-filter="all" role="tab" aria-selected="{{ 'true' if active_cat in ['', 'all'] else 'false' }}">
+            <i class="fa-solid fa-border-all" aria-hidden="true"></i> Tất cả
+          </button>
+          <button type="button" class="blog-filter-pill {% if active_cat == 'tool' %}is-active{% endif %}" data-filter="tool" role="tab" aria-selected="{{ 'true' if active_cat == 'tool' else 'false' }}">
+            <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Công cụ
+          </button>
+          <button type="button" class="blog-filter-pill {% if active_cat == 'lienquan' %}is-active{% endif %}" data-filter="lienquan" role="tab" aria-selected="{{ 'true' if active_cat == 'lienquan' else 'false' }}">
+            <i class="fa-solid fa-gamepad" aria-hidden="true"></i> Liên Quân
+          </button>
+          <button type="button" class="blog-filter-pill {% if active_cat == 'mxh' %}is-active{% endif %}" data-filter="mxh" role="tab" aria-selected="{{ 'true' if active_cat == 'mxh' else 'false' }}">
+            <i class="fa-solid fa-rocket" aria-hidden="true"></i> Mạng Xã Hội
+          </button>
+          <button type="button" class="blog-filter-pill {% if active_cat == 'gift_tips' %}is-active{% endif %}" data-filter="gift_tips" role="tab" aria-selected="{{ 'true' if active_cat == 'gift_tips' else 'false' }}">
+            <i class="fa-solid fa-gifts" aria-hidden="true"></i> Mẹo &amp; GiftCode
+          </button>
+        </div>
+      </div>
+
+      {% set guide_list = [] %}
+      {% for item in d_pages %}{% set _ = guide_list.append(item) %}{% endfor %}
+      {% for item in s_pages %}{% set _ = guide_list.append(item) %}{% endfor %}
+      {% if not guide_list and all_pages %}
+        {% for item in all_pages if not item.is_tool %}{% set _ = guide_list.append(item) %}{% endfor %}
+      {% endif %}
+
+      <div class="blog-grid blog-cards-grid" id="blogGuidesGrid">
+        {% for item in guide_list %}
+        {% set ckey = item.category|default('mxh', true) %}
+        <a href="/{{ item.slug }}" class="blog-card" data-category="{{ ckey }}" data-search="{{ (item.h1_title ~ ' ' ~ item.meta_description|default('', true) ~ ' ' ~ item.primary_keyword|default('', true))|lower }}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span class="seo-badge">{{ cat_map.get(ckey, 'Cẩm nang') }}</span>
+            {% if item.updated_at %}<small style="color:var(--text-muted);">{{ item.updated_at }}</small>{% endif %}
+          </div>
+          <h3>{{ item.h1_title|default(item.meta_title, true) }}</h3>
+          <p>{{ item.excerpt|default(item.meta_description, true) }}</p>
+          <span class="blog-card-cta">Đọc hướng dẫn <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+        </a>
+        {% endfor %}
+      </div>
+
+      <div id="blogEmptyState" class="seo-article-card" hidden style="text-align:center;margin-top:14px;">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true" style="font-size:1.5rem;margin-bottom:8px;"></i>
+        <p style="margin:0;">Không tìm thấy bài viết hoặc công cụ nào khớp từ khóa lọc hiện tại.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
+    <div class="site-legal-footer-inner">
+      <div class="site-legal-links">
+        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
+      </div>
+      <div class="site-legal-meta">DTH Portal • Hệ thống tự động 24/7 • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var filterBar = document.getElementById("blogFilterBar");
+      var searchInp = document.getElementById("blogSearchInput");
+      var toolsSec = document.getElementById("blogToolsSection");
+      var emptyEl = document.getElementById("blogEmptyState");
+      var activeFilter = (document.body.getAttribute("data-active-category") || "all").toLowerCase() || "all";
+
+      function applyFilters() {
+        var q = String(searchInp?.value || "").trim().toLowerCase();
+        var visibleGuides = 0;
+        var visibleTools = 0;
+
+        document.querySelectorAll("#blogToolsGrid .blog-card").forEach(function (card) {
+          var hay = card.getAttribute("data-search") || "";
+          var catOk = activeFilter === "all" || activeFilter === "tool";
+          var qOk = !q || hay.indexOf(q) !== -1;
+          var show = catOk && qOk;
+          card.hidden = !show;
+          if (show) visibleTools += 1;
+        });
+        if (toolsSec) {
+          toolsSec.hidden = visibleTools === 0;
+        }
+
+        document.querySelectorAll("#blogGuidesGrid .blog-card").forEach(function (card) {
+          var cat = (card.getAttribute("data-category") || "").toLowerCase();
+          var hay = card.getAttribute("data-search") || "";
+          var catOk = activeFilter === "all" || cat === activeFilter;
+          var qOk = !q || hay.indexOf(q) !== -1;
+          var show = catOk && qOk;
+          card.hidden = !show;
+          if (show) visibleGuides += 1;
+        });
+
+        if (emptyEl) {
+          emptyEl.hidden = (visibleGuides + visibleTools) > 0;
+        }
+      }
+
+      filterBar?.addEventListener("click", function (e) {
+        var btn = e.target.closest(".blog-filter-pill");
+        if (!btn) return;
+        activeFilter = (btn.getAttribute("data-filter") || "all").toLowerCase();
+        filterBar.querySelectorAll(".blog-filter-pill").forEach(function (el) {
+          var isAct = el === btn;
+          el.classList.toggle("is-active", isAct);
+          el.setAttribute("aria-selected", isAct ? "true" : "false");
+        });
+        applyFilters();
+      });
+
+      searchInp?.addEventListener("input", applyFilters);
+      applyFilters();
+    })();
+  </script>
+</body>
+</html>

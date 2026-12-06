@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261206_v1', true), true) %}
+  {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
+  {% set page_title = page.meta_title|default(page.h1_title|default('Cẩm Nang Dịch Vụ • DTH Portal', true), true) %}
+  {% set page_desc = page.meta_description|default('Cẩm nang hướng dẫn chi tiết dịch vụ Liên Quân, Locket Gold và Mạng Xã Hội tự động 24/7 tại DTH Portal.', true) %}
+  {% set page_slug = page.slug|default('', true) %}
+  {% set canon_url = canonical_url|default(base_url ~ '/' ~ page_slug, true) %}
+  {% set cat_map = {'lienquan': 'Liên Quân Mobile', 'mxh': 'Mạng Xã Hội', 'gift_tips': 'Mẹo & GiftCode', 'tool': 'Công Cụ Miễn Phí'} %}
+  {% set cat_key = page.category|default('mxh', true) %}
+  {% set cat_label = cat_map.get(cat_key, 'Cẩm Nang DTH') %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ page_desc }}">
+  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+  {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+  <link rel="canonical" href="{{ canon_url }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#F4F6FB">
+
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ page_desc }}">
+  <meta property="og:image" content="{{ base_url }}/static/favicon.png">
+  <meta property="og:url" content="{{ canon_url }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ page_title }}">
+  <meta name="twitter:description" content="{{ page_desc }}">
+
+  {% if schema_json %}
+    {% if schema_json is string %}
+  <script type="application/ld+json">{{ schema_json | safe }}</script>
+    {% else %}
+      {% for blk in schema_json %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+    {% endif %}
+  {% elif json_ld_blocks %}
+    {% for blk in json_ld_blocks %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+    {% endfor %}
+  {% endif %}
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#080A0F' : '#F4F6FB');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="seo-page" data-page="seo-article">
+  <div class="neo-aurora-bg" aria-hidden="true"></div>
+
+  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Bài Viết SEO">
+    <div class="legal-topbar-inner">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTH Portal">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Quay lại Trang chủ</span>
+      </a>
+      <div class="legal-brand">
+        <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+        <span>Cẩm Nang • DTH Portal</span>
+      </div>
+      <div class="legal-topbar-actions">
+        <a href="/blog" class="action-btn" aria-label="Xem tất cả bài viết và công cụ">
+          <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+          <span>Tất cả bài viết</span>
+        </a>
+        <a href="/danh-gia" class="action-btn" aria-label="Xem đánh giá khách hàng">
+          <i class="fa-solid fa-star" aria-hidden="true"></i>
+          <span>Đánh giá</span>
+        </a>
+        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container seo-page-main">
+    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+      <span aria-hidden="true">/</span>
+      <a href="/blog">Cẩm nang &amp; Công cụ</a>
+      <span aria-hidden="true">/</span>
+      <a href="/blog?category={{ cat_key }}">{{ cat_label }}</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{{ page.h1_title }}</span>
+    </nav>
+
+    <header class="seo-hero">
+      <div class="seo-badge">
+        <i class="fa-solid fa-bookmark" aria-hidden="true"></i>
+        <span>{{ cat_label }}</span>
+      </div>
+      <h1>{{ page.h1_title }}</h1>
+      <p>{{ page_desc }}</p>
+      <div class="legal-hero-meta" style="margin-top: 12px;">
+        {% if page.updated_at %}
+        <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Cập nhật: {{ page.updated_at }}</span>
+        {% endif %}
+        {% if page.primary_keyword %}
+        <span><i class="fa-solid fa-tag" aria-hidden="true"></i> Chủ đề: {{ page.primary_keyword }}</span>
+        {% endif %}
+        <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Cam kết 0 hỏi mật khẩu / OTP</span>
+      </div>
+    </header>
+
+    <!-- Auto Table of Contents (hydrated from H2 headings if >= 2 sections) -->
+    <nav id="seoArticleToc" class="seo-article-card" aria-label="Mục lục bài viết" hidden style="margin-bottom: 18px;">
+      <div style="font-weight: 800; font-size: 0.94rem; margin-bottom: 8px;">
+        <i class="fa-solid fa-list-ul" aria-hidden="true"></i> Mục lục nhanh
+      </div>
+      <ol id="seoArticleTocList" style="margin: 0; padding-left: 20px; display: grid; gap: 6px;"></ol>
+    </nav>
+
+    <!-- Main SEO Content Body -->
+    <article id="seoArticleBody" class="seo-article-card seo-article-body seo-prose">
+      {{ page.content_html | safe }}
+    </article>
+
+    <!-- CTA Banner -->
+    <section class="seo-tool-cta-bar seo-cta-banner" aria-label="Hành động đặt dịch vụ ngay">
+      <div>
+        <h2><i class="fa-solid fa-bolt" aria-hidden="true"></i> Trải nghiệm hệ thống nạp tự động 24/7 ngay hôm nay</h2>
+        <p>Thanh toán VietQR minh bạch • Tự động xử lý sau 10–30 giây • Hỗ trợ bảo hành rõ ràng qua Zalo &amp; Telegram.</p>
+      </div>
+      <a href="{{ page.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient">
+        <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
+        <span>{{ page.cta_label|default('Đặt Đơn Ngay', true) }}</span>
+      </a>
+    </section>
+
+    <!-- FAQ Accordion -->
+    {% if page.faqs %}
+    <section class="seo-faq-list" aria-label="Câu hỏi thường gặp">
+      <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
+      {% for faq in page.faqs %}
+      <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
+        <summary>
+          <span>{{ faq.q }}</span>
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </summary>
+        <div class="seo-faq-answer">{{ faq.a }}</div>
+      </details>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <!-- Related Guides & Tools -->
+    {% set rel_list = related_pages|default([], true) %}
+    {% if rel_list %}
+    <section aria-label="Bài viết và công cụ liên quan" style="margin-top: 28px;">
+      <h2 style="margin-bottom: 14px;"><i class="fa-solid fa-compass" aria-hidden="true"></i> Bài Viết &amp; Công Cụ Liên Quan</h2>
+      <div class="seo-related-grid">
+        {% for item in rel_list if item.slug != page_slug %}
+        <a href="/{{ item.slug }}" class="seo-related-card">
+          <span class="seo-badge">{% if item.is_tool %}Công cụ miễn phí{% else %}{{ cat_map.get(item.category, 'Cẩm nang') }}{% endif %}</span>
+          <h3>{{ item.h1_title|default(item.meta_title, true) }}</h3>
+          <p>{{ item.meta_description|default('', true) }}</p>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </main>
+
+  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
+    <div class="site-legal-footer-inner">
+      <div class="site-legal-links">
+        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
+      </div>
+      <div class="site-legal-meta">DTH Portal • Tuân thủ Nghị định 13/2023/NĐ-CP • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var body = document.getElementById("seoArticleBody");
+      var tocBox = document.getElementById("seoArticleToc");
+      var tocList = document.getElementById("seoArticleTocList");
+      if (!body || !tocBox || !tocList) return;
+      var headings = Array.from(body.querySelectorAll("h2"));
+      if (headings.length < 2) return;
+      headings.forEach(function (h, idx) {
+        if (!h.id) h.id = "muc-" + (idx + 1);
+        var li = document.createElement("li");
+        var a = document.createElement("a");
+        a.href = "#" + h.id;
+        a.textContent = (h.textContent || "").trim();
+        li.appendChild(a);
+        tocList.appendChild(li);
+      });
+      tocBox.hidden = false;
+    })();
+  </script>
+</body>
+</html>

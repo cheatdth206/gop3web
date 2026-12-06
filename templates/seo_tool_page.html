@@ -66,6 +66,7 @@
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/share_card_renderer.js', v=asset_ver) }}" defer></script>
 </head>
 <body class="seo-page" data-page="seo-tool" data-tool-key="{{ tool_key }}">
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -299,8 +300,8 @@
           </div>
         </form>
 
-        <div class="seo-story-preview">
-          <canvas id="seoStoryCanvas" width="1080" height="1920" aria-label="Bản xem trước ảnh thẻ Story HD 1080x1920" style="width:100%;max-width:290px;height:auto;border-radius:20px;box-shadow:0 18px 40px rgba(15,23,42,0.28);"></canvas>
+        <div class="seo-story-preview share-card-preview-stage" data-aspect-ratio="9:16">
+          <canvas id="seoStoryCanvas" width="1080" height="1920" data-aspect-ratio="9:16" aria-label="Bản xem trước ảnh thẻ Story HD 1080x1920"></canvas>
         </div>
       </div>
       {% endif %}

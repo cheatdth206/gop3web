@@ -487,21 +487,151 @@ def extract_transaction_details(item):
     return trans_id, amount, raw_desc
 
 
-def create_zalopay_qr(amount, order_code):
-    api_token = os.environ.get("THUEAPIBANK_ZALOPAY_TOKEN", "").strip()
-    if not api_token:
-        raise RuntimeError("THUEAPIBANK_ZALOPAY_TOKEN is not configured.")
+_BANK_API_URL_SECRET_RE = re.compile(r"(historyapizalopay/)([^/\s?&#'\"]+)", re.IGNORECASE)
 
-    response = pooled_post(
-        "https://thueapibank.vn/zalopay/qrcode",
-        data={
-            "token": api_token,
-            "amount": int(amount),
-            "message": str(order_code)
-        },
-        requests_mod=requests,
-        timeout=DEFAULT_HTTP_TIMEOUT,
-    )
+
+def _is_masked_secret(val) -> bool:
+    """Detect masked placeholder strings such as '••••••••1234', '********', or bullet masks."""
+    if not isinstance(val, str):
+        return False
+    s = val.strip()
+    if not s:
+        return False
+    return ("••" in s) or ("****" in s) or bool(re.fullmatch(r"[•\*]+", s))
+
+
+def mask_bank_api_key(raw_key: str) -> str:
+    """Mask bank API key safely: '' -> '', len <= 4 -> '••••••••', len > 4 -> '••••••••' + last 4 chars."""
+    s = str(raw_key or "").strip()
+    if not s:
+        return ""
+    if _is_masked_secret(s):
+        tail = s[-4:]
+        if len(s) > 4 and "•" not in tail and "*" not in tail:
+            return f"••••••••{tail}"
+        return "••••••••"
+    if len(s) <= 4:
+        return "••••••••"
+    return f"••••••••{s[-4:]}"
+
+
+def _sanitize_bank_secret_text(text: str, api_token: str = "") -> str:
+    """Scrub plaintext bank API token and historyapizalopay/<token> path from logs and exception strings."""
+    msg = str(text or "")
+    if not msg:
+        return ""
+    tok = str(api_token or "").strip()
+    if tok and len(tok) >= 4 and not _is_masked_secret(tok):
+        msg = msg.replace(tok, mask_bank_api_key(tok))
+
+    def _mask_url_match(match):
+        return f"{match.group(1)}{mask_bank_api_key(match.group(2))}"
+
+    return _BANK_API_URL_SECRET_RE.sub(_mask_url_match, msg)
+
+
+def _extract_valid_secret(raw_val) -> str:
+    if not isinstance(raw_val, str):
+        return ""
+    cleaned = raw_val.strip()
+    if not cleaned or _is_masked_secret(cleaned):
+        return ""
+    return cleaned
+
+
+def resolve_bank_api_key(cfg=None) -> tuple[str, str]:
+    """
+    Resolve Bank API key in strict priority order:
+      1. Saved DB /admin/settings config (`payment.bank_api_key`, `payment.thueapibank.token`, `payment.thueapibank_token`) -> 'settings'
+      2. Environment `BANK_API_KEY` -> 'env:BANK_API_KEY'
+      3. Environment `THUEBANK_API_KEY` -> 'env:THUEBANK_API_KEY'
+      4. Environment `THUEAPIBANK_ZALOPAY_TOKEN` -> 'env:THUEAPIBANK_ZALOPAY_TOKEN'
+      5. Environment `THUEAPIBANK_TOKEN` -> 'env:THUEAPIBANK_TOKEN'
+    Masked values ('••••', '****') and empty strings are always skipped.
+    """
+    resolved_cfg = cfg
+    if resolved_cfg is None:
+        try:
+            resolved_cfg = config_manager.load_config() or {}
+        except Exception:
+            resolved_cfg = {}
+
+    if isinstance(resolved_cfg, dict):
+        pay_cfg = resolved_cfg.get("payment") if isinstance(resolved_cfg.get("payment"), dict) else {}
+        tapi = pay_cfg.get("thueapibank") if isinstance(pay_cfg.get("thueapibank"), dict) else {}
+        for candidate in (
+            pay_cfg.get("bank_api_key"),
+            tapi.get("token"),
+            pay_cfg.get("thueapibank_token"),
+        ):
+            valid = _extract_valid_secret(candidate)
+            if valid:
+                return valid, "settings"
+
+    for env_name in (
+        "BANK_API_KEY",
+        "THUEBANK_API_KEY",
+        "THUEAPIBANK_ZALOPAY_TOKEN",
+        "THUEAPIBANK_TOKEN",
+    ):
+        valid = _extract_valid_secret(os.environ.get(env_name, ""))
+        if valid:
+            return valid, f"env:{env_name}"
+
+    return "", ""
+
+
+def get_bank_api_key_status(cfg=None) -> dict:
+    """Return safe Bank API Key status payload (NEVER includes plaintext key)."""
+    resolved_cfg = cfg
+    if resolved_cfg is None:
+        try:
+            resolved_cfg = config_manager.load_config() or {}
+        except Exception:
+            resolved_cfg = {}
+
+    pay_cfg = resolved_cfg.get("payment") if isinstance(resolved_cfg, dict) and isinstance(resolved_cfg.get("payment"), dict) else {}
+    tapi = pay_cfg.get("thueapibank") if isinstance(pay_cfg.get("thueapibank"), dict) else {}
+    api_key, source = resolve_bank_api_key(resolved_cfg)
+
+    last_scan_at = None
+    if _last_bank_fetch and _last_bank_fetch > 0:
+        try:
+            last_scan_at = datetime.fromtimestamp(_last_bank_fetch, tz=models.VN_TZ).strftime("%d/%m/%Y %H:%M:%S")
+        except Exception:
+            last_scan_at = None
+
+    return {
+        "configured": bool(api_key),
+        "source": source,
+        "masked_key": mask_bank_api_key(api_key),
+        "auto_sync_enabled": bool(tapi.get("enabled", True)),
+        "last_scan_at": last_scan_at,
+    }
+
+
+def create_zalopay_qr(amount, order_code, cfg=None):
+    env_zp_token = _extract_valid_secret(os.environ.get("THUEAPIBANK_ZALOPAY_TOKEN", ""))
+    if cfg is None and env_zp_token:
+        api_token = env_zp_token
+    else:
+        api_token, _source = resolve_bank_api_key(cfg)
+    if not api_token:
+        raise RuntimeError("Bank API key is not configured.")
+
+    try:
+        response = pooled_post(
+            "https://thueapibank.vn/zalopay/qrcode",
+            data={
+                "token": api_token,
+                "amount": int(amount),
+                "message": str(order_code)
+            },
+            requests_mod=requests,
+            timeout=DEFAULT_HTTP_TIMEOUT,
+        )
+    except Exception as exc:
+        raise RuntimeError(_sanitize_bank_secret_text(str(exc), api_token)) from None
     if response.status_code < 200 or response.status_code >= 300:
         raise RuntimeError(f"ZaloPay QR API returned HTTP {response.status_code}.")
 
@@ -1178,21 +1308,15 @@ def fetch_and_sync_zalopay_bank(force=False):
         if not force and now - _last_bank_fetch < _BANK_FETCH_MIN_INTERVAL:
             return {"status": "skipped", "msg": f"Cooldown {int(_BANK_FETCH_MIN_INTERVAL)}s active"}
 
-        cfg = config_manager.load_config()
-        pay_cfg = cfg.get("payment", {})
-        tapi = pay_cfg.get("thueapibank", {})
+        cfg = config_manager.load_config() or {}
+        pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
+        tapi = pay_cfg.get("thueapibank", {}) if isinstance(pay_cfg, dict) else {}
         if not tapi.get("enabled", True):
             return {"status": "disabled", "msg": "Quét ngân hàng tự động đang tắt"}
 
-        api_token = (
-            os.environ.get("THUEAPIBANK_ZALOPAY_TOKEN")
-            or tapi.get("token")
-            or pay_cfg.get("thueapibank_token")
-            or os.environ.get("THUEAPIBANK_TOKEN")
-            or ""
-        ).strip()
+        api_token, api_source = resolve_bank_api_key(cfg)
         if not api_token:
-            return {"status": "unconfigured", "msg": "Chưa cấu hình THUEAPIBANK_TOKEN"}
+            return {"status": "unconfigured", "msg": "Chưa cấu hình API Key Thuê Bank (Settings hoặc BANK_API_KEY / THUEBANK_API_KEY)"}
         api_url = f"https://thueapibank.vn/historyapizalopay/{api_token}"
 
         try:
@@ -1235,12 +1359,14 @@ def fetch_and_sync_zalopay_bank(force=False):
                         trans_list = trans_list[:15]
 
                 matched = match_and_process_transactions(trans_list)
-                return {"status": "success", "matched": matched, "count": len(trans_list)}
+                return {"status": "success", "matched": matched, "count": len(trans_list), "source": api_source}
 
             return {"status": "error", "http_code": r.status_code}
 
         except Exception as e:
-            return {"status": "error", "error": str(e)}
+            safe_err = _sanitize_bank_secret_text(str(e), api_token)
+            logger.warning("[fetch_and_sync_zalopay_bank Error] source=%s: %s", api_source or "unknown", safe_err)
+            return {"status": "error", "error": safe_err}
     finally:
         _bank_fetch_lock.release()
 

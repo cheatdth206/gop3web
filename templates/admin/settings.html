@@ -56,17 +56,64 @@
         </div>
       </div>
 
-      <div class="card-header section-gap-top">
-        <h3><i class="fa-solid fa-key text-gold"></i> Cổng Tự Động ThueAPIBank (ZaloPay)</h3>
+      {% set _bas = bank_api_status if (bank_api_status is defined and bank_api_status is mapping) else {} %}
+      <div class="card-header section-gap-top flex-between" style="flex-wrap: wrap; gap: 10px;">
+        <div>
+          <h3><i class="fa-solid fa-key text-gold" aria-hidden="true"></i> Cổng Tự Động Thuê API Bank (ZaloPay)</h3>
+          <p class="card-subtitle">Kết nối đối soát giao dịch ngân hàng tự động. Khóa được che bảo mật và giữ nguyên khi để trống.</p>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span
+            id="bankApiStatusBadge"
+            class="badge {{ 'badge-success' if _bas.get('configured') else 'badge-warning' }}"
+            style="{{ 'background: var(--status-completed-bg); color: var(--status-completed); border: 1px solid var(--status-completed-border);' if _bas.get('configured') else 'background: var(--status-pending-bg); color: var(--status-pending); border: 1px solid var(--status-pending-border);' }}"
+          >
+            {% if _bas.get('configured') %}
+              {% if _bas.get('source') == 'settings' %}
+                <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Đã cấu hình (Settings)
+              {% else %}
+                <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Đã cấu hình (ENV)
+              {% endif %}
+            {% else %}
+              <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Chưa cấu hình
+            {% endif %}
+          </span>
+        </div>
+      </div>
+
+      <div
+        id="bankApiStatusMetaBox"
+        style="background: var(--admin-surface-soft); border: 1px solid var(--admin-card-border); border-radius: var(--radius-md); padding: 10px 14px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.82rem; color: var(--admin-text-secondary);"
+      >
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span><i class="fa-solid fa-shield-halved text-cyan" aria-hidden="true"></i> Khóa hiện tại:</span>
+          <code id="bankApiMaskedPreview" class="font-mono" style="color: var(--admin-text);">{{ _bas.get('masked_key') or 'Chưa thiết lập' }}</code>
+          <span id="bankApiSourceHint" style="color: var(--admin-muted);">
+            {% if _bas.get('source') %}({{ _bas.get('source') }}){% endif %}
+          </span>
+        </div>
+        <div id="bankApiLastScanText" style="color: var(--admin-muted);">
+          <i class="fa-regular fa-clock" aria-hidden="true"></i>
+          Lần quét gần nhất: <strong id="bankApiLastScanVal">{{ _bas.get('last_scan_at') or 'Chưa quét trong phiên này' }}</strong>
+        </div>
       </div>
 
       <div class="form-row">
         <div class="form-col">
-          <label for="thueapiToken">Token ThueAPIBank:</label>
+          <label for="thueapiToken">API Key Thuê Bank (ThueAPIBank):</label>
           <div class="password-toggle-wrap">
-            <input type="password" id="thueapiToken" class="admin-input font-mono" placeholder="Nhập token ThueAPIBank..." autocomplete="off">
-            <button type="button" class="btn-toggle-pw" data-target="thueapiToken" aria-label="Hiện/Ẩn Token"><i class="fa-regular fa-eye"></i></button>
+            <input
+              type="password"
+              id="thueapiToken"
+              class="admin-input font-mono"
+              placeholder="{{ (_bas.get('masked_key') ~ ' — để trống để giữ nguyên khóa cũ') if _bas.get('masked_key') else 'Dán API Key Thuê Bank mới...' }}"
+              autocomplete="new-password"
+            >
+            <button type="button" class="btn-toggle-pw" data-target="thueapiToken" aria-label="Hiện/Ẩn API Key"><i class="fa-regular fa-eye"></i></button>
           </div>
+          <small class="text-muted" style="display:block; margin-top:6px; line-height:1.45;">
+            Dán trực tiếp khóa mới tại đây hoặc đặt biến môi trường <code>BANK_API_KEY</code> / <code>THUEBANK_API_KEY</code>. Để trống ô này khi bấm Lưu sẽ giữ nguyên khóa đã lưu.
+          </small>
         </div>
         <div class="form-col">
           <label for="thueapiPhone">Số Điện Thoại ZaloPay:</label>

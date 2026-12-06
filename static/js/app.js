@@ -8872,10 +8872,29 @@ function loadShareCardAvatar(rawAvatarUrl) {
 function renderShareCardCanvas() {
   const canvas = document.getElementById("shareCardCanvas");
   if (!canvas || typeof canvas.getContext !== "function") return;
+
+  const isSquare = gShareCardState.ratio === "square";
+  const aspectAttr = isSquare ? "1:1" : "9:16";
+  canvas.setAttribute("data-aspect-ratio", aspectAttr);
+  const stageEl = canvas.closest ? canvas.closest(".share-card-preview-stage") : null;
+  if (stageEl) stageEl.setAttribute("data-aspect-ratio", aspectAttr);
+
+  if (!gShareCardQrMatrix) {
+    gShareCardQrMatrix = buildQrV2LMatrix(SHARE_CARD_SITE_URL);
+  }
+
+  // Studio V2 Renderer (static/js/share_card_renderer.js)
+  if (window.DthShareCardRenderer && typeof window.DthShareCardRenderer.render === "function") {
+    window.DthShareCardRenderer.render(canvas, gShareCardState, {
+      qrMatrix: gShareCardQrMatrix,
+      siteUrl: SHARE_CARD_SITE_URL,
+    });
+    return;
+  }
+
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  const isSquare = gShareCardState.ratio === "square";
   const W = 1080;
   const H = isSquare ? 1080 : 1920;
   if (canvas.width !== W) canvas.width = W;
@@ -9286,8 +9305,12 @@ function updateShareCardControlsUi() {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
+  const normSkin = (s) => (window.DthShareCardRenderer && typeof window.DthShareCardRenderer.resolveSkinKey === "function")
+    ? window.DthShareCardRenderer.resolveSkinKey(s)
+    : String(s || "pearl").trim().toLowerCase();
+  const curSkinNorm = normSkin(gShareCardState.skin);
   document.querySelectorAll(".share-card-skin-btn").forEach((btn) => {
-    const active = btn.getAttribute("data-sc-skin") === gShareCardState.skin;
+    const active = normSkin(btn.getAttribute("data-sc-skin")) === curSkinNorm;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
@@ -9554,6 +9577,13 @@ function initShareCardStudio() {
   renderShareCardCanvas();
   if (gShareCardBound) return;
   gShareCardBound = true;
+  if (!window.DthShareCardRenderer) {
+    window.addEventListener("load", () => {
+      if (window.DthShareCardRenderer && document.getElementById("shareCardCanvas")) {
+        renderShareCardCanvas();
+      }
+    }, { once: true });
+  }
 
   const form = document.getElementById("shareCardLookupForm");
   form?.addEventListener("submit", fetchShareCardProfile);

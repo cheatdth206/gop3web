@@ -6740,13 +6740,20 @@ body .dth-pay-gift-box:hover::after,
   align-items: center;
   justify-content: center;
   gap: 14px;
-  padding: 20px;
+  width: 100%;
+  max-width: 100%;
+  padding: 20px 18px;
   border-radius: var(--radius-xl);
   min-height: 360px;
   min-width: 0;
+  box-sizing: border-box;
   background:
     radial-gradient(circle at 50% 24%, rgba(56, 189, 248, 0.14), rgba(167, 139, 250, 0.08) 46%, var(--holo-inner-bg) 78%) padding-box,
     linear-gradient(135deg, #2dd4bf 0%, #38bdf8 28%, #a78bfa 56%, #f59e0b 82%, #2dd4bf 100%) border-box;
+}
+
+.share-card-preview-stage[data-aspect-ratio="1:1"] {
+  padding: 20px;
 }
 
 [data-theme="dark"] .share-card-preview-stage {
@@ -6755,21 +6762,42 @@ body .dth-pay-gift-box:hover::after,
     linear-gradient(135deg, #2dd4bf 0%, #38bdf8 28%, #a78bfa 56%, #fbbf24 82%, #2dd4bf 100%) border-box;
 }
 
-#shareCardCanvas {
+#shareCardCanvas,
+#seoStoryCanvas {
   display: block;
-  max-width: 100%;
   width: auto;
-  max-height: 520px;
+  max-width: 100%;
   height: auto;
-  border-radius: 20px;
+  max-height: min(76vh, 680px);
+  margin: 0 auto;
+  border-radius: 22px;
+  object-fit: contain;
   box-shadow:
-    0 22px 48px -12px rgba(15, 23, 42, 0.30),
-    0 0 0 1px rgba(255, 255, 255, 0.22);
+    0 24px 52px -12px rgba(15, 23, 42, 0.32),
+    0 0 0 1px rgba(255, 255, 255, 0.24);
+  transition: box-shadow 0.2s ease;
 }
 
-[data-theme="dark"] #shareCardCanvas {
+#shareCardCanvas[data-aspect-ratio="9:16"],
+#shareCardCanvas[width="1080"][height="1920"],
+.share-card-preview-stage[data-aspect-ratio="9:16"] #shareCardCanvas,
+#seoStoryCanvas[data-aspect-ratio="9:16"],
+#seoStoryCanvas[width="1080"][height="1920"] {
+  aspect-ratio: 9 / 16;
+}
+
+#shareCardCanvas[data-aspect-ratio="1:1"],
+#shareCardCanvas[width="1080"][height="1080"],
+.share-card-preview-stage[data-aspect-ratio="1:1"] #shareCardCanvas,
+#seoStoryCanvas[data-aspect-ratio="1:1"],
+#seoStoryCanvas[width="1080"][height="1080"] {
+  aspect-ratio: 1 / 1;
+}
+
+[data-theme="dark"] #shareCardCanvas,
+[data-theme="dark"] #seoStoryCanvas {
   box-shadow:
-    0 24px 56px -12px rgba(0, 0, 0, 0.78),
+    0 26px 58px -12px rgba(0, 0, 0, 0.80),
     0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
@@ -6878,11 +6906,12 @@ body .dth-pay-gift-box:hover::after,
 
   .share-card-preview-stage {
     min-height: 300px;
-    padding: 16px;
+    padding: 14px;
   }
 
-  #shareCardCanvas {
-    max-height: 440px;
+  #shareCardCanvas,
+  #seoStoryCanvas {
+    max-height: 540px;
   }
 }
 
@@ -6934,6 +6963,8 @@ body .dth-pay-gift-box:hover::after,
     display: none;
   }
 
+  #shareCardCanvas,
+  #seoStoryCanvas,
   #btnShareCardDownload,
   #btnShareCardNative,
   #btnShareCardBoost,

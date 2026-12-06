@@ -7849,18 +7849,49 @@ def admin_update_payment_config():
     for k in ["bank_id", "bank_name", "account_number", "account_name", "display_name", "phone"]:
         if k in data:
             pay[k] = safe_str(data[k], max_len=128)
+
+    tapi = pay.setdefault("thueapibank", {})
+    incoming_keys = []
+    if "bank_api_key" in data:
+        incoming_keys.append(safe_str(data.get("bank_api_key"), max_len=512))
     if "thueapibank_token" in data:
-        tok_v = safe_str(data.get("thueapibank_token"), max_len=512)
-        if tok_v and not is_masked_secret(tok_v):
-            pay["thueapibank_token"] = tok_v
+        incoming_keys.append(safe_str(data.get("thueapibank_token"), max_len=512))
     if isinstance(data.get("thueapibank"), dict):
-        tapi = pay.setdefault("thueapibank", {})
         for k, v in data["thueapibank"].items():
-            if k in ("token", "signature") and (is_masked_secret(v) or not str(v or "").strip()):
+            if k == "token":
+                incoming_keys.append(safe_str(v, max_len=512))
+                continue
+            if k == "signature" and (is_masked_secret(v) or not str(v or "").strip()):
                 continue
             tapi[k] = v
+
+    # Preserve existing saved Bank API key when submitted value is empty or masked ('••••' / '****')
+    new_bank_key = ""
+    for cand in incoming_keys:
+        c = str(cand or "").strip()
+        if c and not is_masked_secret(c):
+            new_bank_key = c
+            break
+    if new_bank_key:
+        pay["bank_api_key"] = new_bank_key
+        pay["thueapibank_token"] = new_bank_key
+        tapi["token"] = new_bank_key
+
     save_config(cfg)
-    return jsonify({"success": True, "msg": "Cập nhật thông tin ngân hàng thành công!"})
+    bank_api_status = {}
+    try:
+        import services.bank as bank_svc
+        status_fn = getattr(bank_svc, "get_bank_api_key_status", None)
+        if callable(status_fn):
+            bank_api_status = status_fn(cfg) or {}
+    except Exception:
+        bank_api_status = {}
+    return jsonify({
+        "success": True,
+        "ok": True,
+        "msg": "Cập nhật thông tin ngân hàng thành công!",
+        "bank_api_status": bank_api_status,
+    })
 
 @app.route("/api/admin/config/telegram", methods=["POST"])
 @admin_required

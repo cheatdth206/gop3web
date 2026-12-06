@@ -1929,16 +1929,16 @@ def get_unmatched_transactions():
             except Exception:
                 db.rollback()
 
-        # Full-DB status counts via 1 grouped SQL query
+        # Full-DB status counts via 1 grouped SQL query (PostgreSQL pg8000 42803 safe: 0 bind params in SELECT/GROUP BY)
         unmatched_count = 0
         matched_count = 0
         ignored_count = 0
         count_rows = (
             db.query(
-                sa_func.upper(sa_func.coalesce(models.UnmatchedTransaction.status, "PENDING")),
+                models.UnmatchedTransaction.status,
                 sa_func.count(models.UnmatchedTransaction.id),
             )
-            .group_by(sa_func.upper(sa_func.coalesce(models.UnmatchedTransaction.status, "PENDING")))
+            .group_by(models.UnmatchedTransaction.status)
             .all()
         )
         for st_val, cnt_val in count_rows:
@@ -3606,6 +3606,26 @@ def _get_customer_bot_status_safe() -> dict:
     }
 
 
+def _get_bank_api_status_safe(cfg: dict | None = None) -> dict:
+    """Safely read Bank API key readiness status (NEVER exposes raw API key)."""
+    try:
+        import services.bank as bank_svc
+        status_fn = getattr(bank_svc, "get_bank_api_key_status", None)
+        if callable(status_fn):
+            res = status_fn(cfg)
+            if isinstance(res, dict):
+                return res
+    except Exception:
+        pass
+    return {
+        "configured": False,
+        "source": "",
+        "masked_key": "",
+        "auto_sync_enabled": False,
+        "last_scan_at": None,
+    }
+
+
 @admin_bp.route("/admin/settings", methods=["GET"])
 def admin_settings_page():
     if not is_admin_authenticated():
@@ -3613,6 +3633,7 @@ def admin_settings_page():
         return redirect(f"/admin/login?next={next_param}")
     ctx = _build_admin_page_ctx("settings")
     ctx["customer_bot_status"] = _get_customer_bot_status_safe()
+    ctx["bank_api_status"] = _get_bank_api_status_safe(ctx.get("cfg"))
     return render_template("admin/settings.html", **ctx)
 
 
@@ -4587,6 +4608,7 @@ def admin_bootstrap():
     }
 
     customer_bot_status = _get_customer_bot_status_safe()
+    bank_api_status = _get_bank_api_status_safe(cfg)
 
     res = jsonify({
         "ok": True,
@@ -4603,6 +4625,7 @@ def admin_bootstrap():
         "announcement": announcement,
         "telegram_webhook": telegram_webhook,
         "customer_bot_status": customer_bot_status,
+        "bank_api_status": bank_api_status,
         "affiliate": affiliate_cfg,
         "affiliate_stats": affiliate_stats,
     })

@@ -1775,8 +1775,8 @@
 
             <!-- Live HD Preview Stage + 3 Actions -->
             <div style="display: flex; flex-direction: column; gap: 14px; min-width: 0;">
-              <div class="share-card-preview-stage">
-                <canvas id="shareCardCanvas" width="1080" height="1920" aria-label="Bản xem trước thẻ khoe độ phân giải cao"></canvas>
+              <div class="share-card-preview-stage" data-aspect-ratio="9:16">
+                <canvas id="shareCardCanvas" width="1080" height="1920" data-aspect-ratio="9:16" aria-label="Bản xem trước thẻ khoe độ phân giải cao"></canvas>
               </div>
               <div class="share-card-actions">
                 <button type="button" id="btnShareCardDownload" class="btn-primary-gradient">
@@ -2828,6 +2828,7 @@
     };
   </script>
   <!-- Frontend Logic -->
+  <script src="{{ url_for('static', filename='js/share_card_renderer.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/seeding_scripts.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/smart_clipboard.js', v=asset_ver) }}" defer></script>

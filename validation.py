@@ -322,11 +322,27 @@ def is_safe_public_http_url(url: str) -> tuple[bool, str]:
 
 
 def is_masked_secret(val) -> bool:
-    """Return True if value is a placeholder mask ('********', '***', '••••') rather than a new real secret."""
+    """Return True if value is a placeholder mask ('********', '••••', '••••••••1234', '****1234')."""
     if not isinstance(val, str):
         return False
     s = val.strip()
-    return bool(s) and set(s) <= {"*", "•"}
+    if not s:
+        return False
+    if set(s) <= {"*", "•"}:
+        return True
+    return ("••" in s) or ("****" in s)
+
+
+def mask_last4_secret(val) -> str:
+    """Mask a secret keeping only its last 4 characters as '••••••••xxxx' (or '••••••••' if <= 4 chars)."""
+    s = str(val or "").strip()
+    if not s:
+        return ""
+    if is_masked_secret(s):
+        return s
+    if len(s) <= 4:
+        return "••••••••"
+    return "••••••••" + s[-4:]
 
 
 _TOP_LEVEL_SECRET_KEYS = {
@@ -334,11 +350,18 @@ _TOP_LEVEL_SECRET_KEYS = {
     "cron_secret_key",
 }
 
+_BANK_API_SECRET_PATHS = frozenset({
+    ("payment", "bank_api_key"),
+    ("payment", "thueapibank_token"),
+    ("payment", "thueapibank", "token"),
+})
+
 _NESTED_SECRET_PATHS = (
     ("autonhanh", "password"),
     ("autonhanh", "api_token"),
     ("autonhanh", "token"),
     ("tangtim", "api_key"),
+    ("payment", "bank_api_key"),
     ("payment", "thueapibank_token"),
     ("payment", "thueapibank", "token"),
     ("payment", "thueapibank", "signature"),
@@ -358,7 +381,7 @@ _NESTED_SECRET_PATHS = (
 )
 
 
-def _rewrite_config_secrets(cfg: dict, replacement: str) -> dict:
+def _rewrite_config_secrets(cfg: dict, replacement: str, keep_bank_last4: bool = False) -> dict:
     if not isinstance(cfg, dict):
         return {}
     out = copy.deepcopy(cfg)
@@ -374,18 +397,21 @@ def _rewrite_config_secrets(cfg: dict, replacement: str) -> dict:
                 break
             cur = nxt
         if isinstance(cur, dict) and cur.get(path[-1]):
-            cur[path[-1]] = replacement
+            if keep_bank_last4 and path in _BANK_API_SECRET_PATHS:
+                cur[path[-1]] = mask_last4_secret(cur[path[-1]])
+            else:
+                cur[path[-1]] = replacement
     return out
 
 
 def mask_config_secrets(cfg: dict) -> dict:
-    """Return a deep copy of config with all secrets masked as '********' for safe Admin UI reads."""
-    return _rewrite_config_secrets(cfg, SECRET_MASK)
+    """Return a deep copy of config with secrets masked ('••••••••xxxx' for Bank API keys, '********' for others)."""
+    return _rewrite_config_secrets(cfg, SECRET_MASK, keep_bank_last4=True)
 
 
 def redact_config_secrets_for_backup(cfg: dict) -> dict:
     """Return a deep copy of config with all secrets stripped to '' before pushing any GitHub backup."""
-    return _rewrite_config_secrets(cfg, "")
+    return _rewrite_config_secrets(cfg, "", keep_bank_last4=False)
 
 
 def resolve_trusted_public_base_url() -> str:

@@ -35,6 +35,59 @@
     if (el) el.value = val ?? "";
   }
 
+  function isMaskedBankSecret(val) {
+    const s = String(val || "").trim();
+    if (!s) return false;
+    return s.includes("••") || s.includes("****") || /^[•*]+$/.test(s);
+  }
+
+  function renderBankApiStatus(statusObj, payCfg) {
+    const st = (statusObj && typeof statusObj === "object") ? statusObj : {};
+    const pay = (payCfg && typeof payCfg === "object") ? payCfg : {};
+    const tapi = (pay.thueapibank && typeof pay.thueapibank === "object") ? pay.thueapibank : {};
+
+    const fallbackMasked = String(pay.bank_api_key || tapi.token || pay.thueapibank_token || "").trim();
+    const configured = st.configured !== undefined ? Boolean(st.configured) : Boolean(fallbackMasked);
+    const source = String(st.source || (fallbackMasked ? "settings" : "")).trim();
+    const maskedKey = String(st.masked_key || (fallbackMasked ? (isMaskedBankSecret(fallbackMasked) ? fallbackMasked : `••••••••${fallbackMasked.slice(-4)}`) : "")).trim();
+    const lastScan = String(st.last_scan_at || "").trim();
+
+    const badge = document.getElementById("bankApiStatusBadge");
+    if (badge) {
+      if (configured) {
+        const label = source === "settings" ? "Đã cấu hình (Settings)" : "Đã cấu hình (ENV)";
+        badge.className = "badge badge-success";
+        badge.style.background = "var(--status-completed-bg)";
+        badge.style.color = "var(--status-completed)";
+        badge.style.border = "1px solid var(--status-completed-border)";
+        badge.innerHTML = `<i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${C.escapeHtml(label)}`;
+      } else {
+        badge.className = "badge badge-warning";
+        badge.style.background = "var(--status-pending-bg)";
+        badge.style.color = "var(--status-pending)";
+        badge.style.border = "1px solid var(--status-pending-border)";
+        badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Chưa cấu hình';
+      }
+    }
+
+    const maskedEl = document.getElementById("bankApiMaskedPreview");
+    if (maskedEl) maskedEl.textContent = maskedKey || "Chưa thiết lập";
+
+    const sourceEl = document.getElementById("bankApiSourceHint");
+    if (sourceEl) sourceEl.textContent = source ? `(${source})` : "";
+
+    const lastScanEl = document.getElementById("bankApiLastScanVal");
+    if (lastScanEl) lastScanEl.textContent = lastScan || "Chưa quét trong phiên này";
+
+    const tokenInput = document.getElementById("thueapiToken");
+    if (tokenInput) {
+      tokenInput.value = "";
+      tokenInput.placeholder = maskedKey
+        ? `${maskedKey} — để trống để giữ nguyên khóa cũ`
+        : "Dán API Key Thuê Bank mới...";
+    }
+  }
+
   // ---------- 1. Config & Payment ----------
   function applyConfigData(data) {
     const cfg = (data && data.config) ? data.config : (data || {});
@@ -48,8 +101,9 @@
     setVal("bankName", pay.bank_name || "");
     setVal("accountNumber", pay.account_number || "");
     setVal("accountName", pay.account_name || "");
-    setVal("thueapiToken", tapi.token || "");
+    setVal("thueapiToken", "");
     setVal("thueapiPhone", tapi.phone || "");
+    renderBankApiStatus(data && data.bank_api_status ? data.bank_api_status : null, pay);
 
     setVal("tgChatId", tg.chat_id || "");
     setVal("ghRepo", gh.repo || "");
@@ -101,20 +155,33 @@
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
     }
     try {
+      const rawTokenInput = (document.getElementById("thueapiToken")?.value || "").trim();
+      const safeNewToken = isMaskedBankSecret(rawTokenInput) ? "" : rawTokenInput;
+      const payload = {
+        bank_id: (document.getElementById("bankId")?.value || "").trim(),
+        bank_name: (document.getElementById("bankName")?.value || "").trim(),
+        account_number: (document.getElementById("accountNumber")?.value || "").trim(),
+        account_name: (document.getElementById("accountName")?.value || "").trim(),
+        thueapibank: {
+          enabled: true,
+          token: safeNewToken,
+          phone: (document.getElementById("thueapiPhone")?.value || "").trim(),
+        },
+      };
+      if (safeNewToken) {
+        payload.bank_api_key = safeNewToken;
+      }
       const data = await C.adminFetch("/api/admin/config/payment", {
         method: "POST",
-        body: JSON.stringify({
-          bank_id: (document.getElementById("bankId")?.value || "").trim(),
-          bank_name: (document.getElementById("bankName")?.value || "").trim(),
-          account_number: (document.getElementById("accountNumber")?.value || "").trim(),
-          account_name: (document.getElementById("accountName")?.value || "").trim(),
-          thueapibank: {
-            enabled: true,
-            token: (document.getElementById("thueapiToken")?.value || "").trim(),
-            phone: (document.getElementById("thueapiPhone")?.value || "").trim(),
-          },
-        }),
+        body: JSON.stringify(payload),
       });
+      setVal("thueapiToken", "");
+      if (data && data.bank_api_status) {
+        renderBankApiStatus(data.bank_api_status, null);
+      } else if (safeNewToken) {
+        const masked = safeNewToken.length <= 4 ? "••••••••" : `••••••••${safeNewToken.slice(-4)}`;
+        renderBankApiStatus({ configured: true, source: "settings", masked_key: masked }, null);
+      }
       C.showToast(data.msg || "Lưu thông tin ngân hàng thành công!", "success");
     } catch (err) {
       if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu cấu hình ngân hàng.", "error");
@@ -1317,8 +1384,11 @@
         if (boot && typeof boot === "object") {
           const fallbacks = [];
 
-          if (boot.config !== undefined) applyConfigData({ config: boot.config });
-          else fallbacks.push(loadConfig());
+          if (boot.config !== undefined) applyConfigData({ config: boot.config, bank_api_status: boot.bank_api_status });
+          else {
+            if (boot.bank_api_status !== undefined) renderBankApiStatus(boot.bank_api_status, null);
+            fallbacks.push(loadConfig());
+          }
 
           if (boot.partner_topup !== undefined) applyPartnerTopupData({ partner_topup: boot.partner_topup });
           else fallbacks.push(loadPartnerTopup());

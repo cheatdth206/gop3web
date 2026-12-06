@@ -3,11 +3,11 @@
 <head>
   {% set asset_ver = asset_ver|default(asset_version|default('20261205_v5', true), true) %}
   <meta charset="UTF-8">
+  <meta name="google-site-verification" content="{{ google_site_verification or 'roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0' }}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>{{ cfg.site_title or 'DTH Services - Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' }}</title>
   
   <meta name="description" content="Tăng hot Liên Quân theo UID với số lượng tùy chọn từ 2.000 like. Nâng cấp Locket Gold và dịch vụ mạng xã hội uy tín.">
-  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">

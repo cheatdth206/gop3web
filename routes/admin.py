@@ -5741,8 +5741,8 @@ def admin_save_seo_settings():
     import app as app_mod
 
     data = safe_json_dict(request)
-    gsc = safe_str(data.get("google_site_verification"), max_len=160)
-    bing = safe_str(data.get("bing_site_verification"), max_len=160)
+    gsc = safe_str(data.get("google_site_verification"), max_len=512)
+    bing = safe_str(data.get("bing_site_verification"), max_len=512)
     saved = app_mod.save_seo_verification_settings(gsc, bing)
     _invalidate_runtime_caches_safe()
 

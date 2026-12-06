@@ -595,6 +595,10 @@ _LEGAL_EDGE_CACHE = "public, s-maxage=86400, stale-while-revalidate=604800"
 _SEO_EDGE_CACHE = "public, s-maxage=3600, stale-while-revalidate=86400"
 
 
+def _is_google_site_verification_ua() -> bool:
+    return "google-site-verification" in str(request.headers.get("User-Agent") or "").lower()
+
+
 def _is_home_edge_cacheable_response(response, sess=None) -> bool:
     if sess is not None and getattr(sess, "modified", False):
         return False
@@ -604,6 +608,7 @@ def _is_home_edge_cacheable_response(response, sess=None) -> bool:
         and request.endpoint == "index"
         and response.status_code == 200
         and not _has_nocache_query()
+        and not _is_google_site_verification_ua()
         and "no-store" not in response.headers.get("Cache-Control", "")
     )
 
@@ -3261,7 +3266,14 @@ ASSET_VER = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()[:8] or "2026
 
 
 _SEO_VERIFICATION_TOKEN_RE = re.compile(r"[^A-Za-z0-9._-]")
+_SEO_META_CONTENT_ATTR_RE = re.compile(
+    r"""\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'/>]+))""",
+    re.IGNORECASE,
+)
 _SEO_CONFIG_DB_KEY = "seo_settings"
+_DEFAULT_GOOGLE_SITE_VERIFICATION = "roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0"
+_GSC_VERIFICATION_FILENAME = "google70aa8656fc0d4244.html"
+_GSC_VERIFICATION_CONTENT = "google-site-verification: google70aa8656fc0d4244.html"
 
 
 def _get_seo_public_base_url() -> str:
@@ -3278,9 +3290,15 @@ def _get_seo_public_base_url() -> str:
 
 
 def _sanitize_seo_verification_token(raw_val) -> str:
-    cleaned = safe_str(raw_val, max_len=160).strip()
+    cleaned = safe_str(raw_val, max_len=512).strip()
     if not cleaned:
         return ""
+    lowered = cleaned.lower()
+    if "<meta" in lowered or ("content=" in lowered and any(ch in cleaned for ch in ("<", ">", '"', "'"))):
+        match = _SEO_META_CONTENT_ATTR_RE.search(cleaned)
+        if not match:
+            return ""
+        cleaned = (match.group(1) or match.group(2) or match.group(3) or "").strip()
     return _SEO_VERIFICATION_TOKEN_RE.sub("", cleaned)[:160]
 
 
@@ -3372,11 +3390,12 @@ def _save_seo_settings_to_portal_config_db(payload: dict) -> bool:
         return False
 
 
-def get_seo_verification_settings() -> dict:
+def get_seo_verification_settings(bypass_cache: bool = False) -> dict:
     """Đọc mã xác minh Google Search Console & Bing (cache RAM 60s, không đụng flask.session)."""
-    cached = ram_cache_get("seo:verification_settings")
-    if isinstance(cached, dict):
-        return dict(cached)
+    if not bypass_cache:
+        cached = ram_cache_get("seo:verification_settings")
+        if isinstance(cached, dict):
+            return dict(cached)
 
     raw_db = _load_seo_settings_from_portal_config_db()
     if not isinstance(raw_db, dict):
@@ -3386,10 +3405,9 @@ def get_seo_verification_settings() -> dict:
         except Exception:
             raw_db = {}
 
+    gsc_token = _sanitize_seo_verification_token(raw_db.get("google_site_verification", ""))
     result = {
-        "google_site_verification": _sanitize_seo_verification_token(
-            raw_db.get("google_site_verification", "")
-        ),
+        "google_site_verification": gsc_token or _DEFAULT_GOOGLE_SITE_VERIFICATION,
         "bing_site_verification": _sanitize_seo_verification_token(
             raw_db.get("bing_site_verification", "")
         ),
@@ -3400,21 +3418,27 @@ def get_seo_verification_settings() -> dict:
 
 def save_seo_verification_settings(google_site_verification="", bing_site_verification="") -> dict:
     """Lưu mã xác minh Google Search Console & Bing bền vững vào dth_portal_config và xóa cache."""
-    payload = {
-        "google_site_verification": _sanitize_seo_verification_token(google_site_verification),
-        "bing_site_verification": _sanitize_seo_verification_token(bing_site_verification),
+    sanitized_gsc = _sanitize_seo_verification_token(google_site_verification)
+    sanitized_bing = _sanitize_seo_verification_token(bing_site_verification)
+    stored_payload = {
+        "google_site_verification": sanitized_gsc,
+        "bing_site_verification": sanitized_bing,
     }
-    _save_seo_settings_to_portal_config_db(payload)
+    _save_seo_settings_to_portal_config_db(stored_payload)
     try:
         cfg = load_config()
         if isinstance(cfg, dict):
-            cfg["seo"] = dict(payload)
+            cfg["seo"] = dict(stored_payload)
             save_config(cfg, sync_github=False)
     except Exception as exc:
         logger.debug("SEO settings config mirror skipped: %s", exc)
     invalidate_runtime_caches()
-    ram_cache_set("seo:verification_settings", payload, ttl=60.0)
-    return dict(payload)
+    effective_payload = {
+        "google_site_verification": sanitized_gsc or _DEFAULT_GOOGLE_SITE_VERIFICATION,
+        "bing_site_verification": sanitized_bing,
+    }
+    ram_cache_set("seo:verification_settings", effective_payload, ttl=60.0)
+    return dict(effective_payload)
 
 
 @app.context_processor
@@ -3426,15 +3450,18 @@ def inject_asset_version():
     except TypeError:
         bot_username = get_telegram_bot_username() or "dthlixi_bot"
     try:
-        seo_settings = get_seo_verification_settings()
+        seo_settings = get_seo_verification_settings(bypass_cache=_is_google_site_verification_ua())
     except Exception:
-        seo_settings = {"google_site_verification": "", "bing_site_verification": ""}
+        seo_settings = {
+            "google_site_verification": _DEFAULT_GOOGLE_SITE_VERIFICATION,
+            "bing_site_verification": "",
+        }
     return {
         "asset_ver": ASSET_VER,
         "asset_version": ASSET_VER,
         "admin_asset_version": ASSET_VER,
         "telegram_bot_username": bot_username,
-        "google_site_verification": seo_settings.get("google_site_verification", ""),
+        "google_site_verification": seo_settings.get("google_site_verification") or _DEFAULT_GOOGLE_SITE_VERIFICATION,
         "bing_site_verification": seo_settings.get("bing_site_verification", ""),
         "site_base_url": _get_seo_public_base_url(),
     }
@@ -3587,6 +3614,15 @@ def serve_apple_touch_icon():
 @app.route("/robots.txt")
 def serve_robots_txt():
     return send_from_directory(os.path.join(app.root_path, "static"), "robots.txt", mimetype="text/plain")
+
+
+@app.route("/google70aa8656fc0d4244.html", methods=["GET"])
+def serve_google_site_verification_file():
+    return Response(
+        _GSC_VERIFICATION_CONTENT,
+        status=200,
+        content_type="text/html; charset=utf-8",
+    )
 
 
 @app.route("/api/public/config")
@@ -8255,6 +8291,7 @@ _FALLBACK_RESERVED_SEO_SLUGS = frozenset({
     "terms", "dieu-khoan", "refund-policy", "chinh-sach-hoan-tien",
     "blog", "danh-gia", "uy-tin", "status", "track", "gift",
     "sitemap.xml", "robots.txt", "llms.txt", "favicon.ico",
+    "google70aa8656fc0d4244.html",
     "favicon.png", "apple-touch-icon.png", "manifest.json",
     "health", "ping", "cron", "cron.php", "download-config",
 })

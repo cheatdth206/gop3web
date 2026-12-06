@@ -70,7 +70,8 @@
         { "type": "query", "key": "nocache" },
         { "type": "query", "key": "t" },
         { "type": "query", "key": "phone" },
-        { "type": "query", "key": "zalo" }
+        { "type": "query", "key": "zalo" },
+        { "type": "header", "key": "user-agent", "value": ".*Google-Site-Verification.*" }
       ],
       "headers": [
         {

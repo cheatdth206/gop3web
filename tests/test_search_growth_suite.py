@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -487,4 +488,76 @@ def test_admin_seo_gsc_and_bing_verification_meta_injected_globally_without_cook
             assert "cookie" not in (r.headers.get("Vary") or "").lower()
     finally:
         app_mod.save_seo_verification_settings(orig_gsc, orig_bing)
+        app_mod.invalidate_runtime_caches()
+
+
+def test_permanent_gsc_html_file_default_meta_extraction_and_ua_cache_bypass(client, monkeypatch):
+    default_token = "roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0"
+
+    # 1. Permanent GSC HTML file verification endpoint (200 OK, exact body, text/html; charset=utf-8)
+    r_file = client.get("/google70aa8656fc0d4244.html")
+    assert r_file.status_code == 200
+    ct = (r_file.headers.get("Content-Type") or "").lower()
+    assert "text/html" in ct and "charset=utf-8" in ct
+    assert r_file.get_data(as_text=True) == "google-site-verification: google70aa8656fc0d4244.html"
+
+    # Confirm Vercel catch-all routes /google70aa8656fc0d4244.html to Flask (immune to static excludeFiles)
+    vercel_cfg = json.loads((Path(__file__).resolve().parents[1] / "vercel.json").read_text(encoding="utf-8"))
+    catch_all = vercel_cfg["rewrites"][-1]
+    assert re.match(rf"^{catch_all['source']}$", "/google70aa8656fc0d4244.html") is not None
+    home_header_rule = next(r for r in vercel_cfg["headers"] if r.get("source") == "/")
+    assert any(
+        m.get("type") == "header"
+        and str(m.get("key") or "").lower() == "user-agent"
+        and "Google-Site-Verification" in str(m.get("value") or "")
+        for m in home_header_rule.get("missing", [])
+    )
+
+    _login_admin(client, monkeypatch)
+    orig = app_mod.get_seo_verification_settings()
+    orig_gsc = orig.get("google_site_verification", "")
+    orig_bing = orig.get("bing_site_verification", "")
+    try:
+        # 2. Empty DB setting -> always outputs permanent default token inside <head> before <body>
+        app_mod.save_seo_verification_settings("", "")
+        anon = app_mod.app.test_client()
+        r_home = anon.get("/")
+        assert r_home.status_code == 200
+        body = r_home.get_data(as_text=True)
+        head_only = body.split("</head>", 1)[0]
+        expected_meta = f'<meta name="google-site-verification" content="{default_token}">'
+        assert expected_meta in head_only
+
+        # 3. User-Agent containing Google-Site-Verification bypasses old home edge cache
+        r_gsc_ua = anon.get(
+            "/",
+            headers={"User-Agent": "Mozilla/5.0 (compatible; Google-Site-Verification/1.0)"},
+        )
+        assert r_gsc_ua.status_code == 200
+        cc_gsc = (r_gsc_ua.headers.get("Cache-Control") or "").lower()
+        assert "no-store" in cc_gsc and "s-maxage" not in cc_gsc
+        assert expected_meta in r_gsc_ua.get_data(as_text=True)
+
+        # 4. Admin pasting full <meta ... content="ABC" /> tag auto-extracts exact token
+        r_meta_save = client.post(
+            "/api/admin/seo/settings",
+            json={
+                "google_site_verification": '<meta name="google-site-verification" content="ABC_MetaTag-2026" />',
+                "bing_site_verification": "<meta content='BING_Tag-99' name='msvalidate.01'>",
+            },
+        )
+        assert r_meta_save.status_code == 200
+        saved_json = r_meta_save.get_json()
+        assert saved_json["ok"] is True
+        assert saved_json["google_site_verification"] == "ABC_MetaTag-2026"
+        assert saved_json["bing_site_verification"] == "BING_Tag-99"
+
+        r_home_custom = anon.get("/")
+        assert r_home_custom.status_code == 200
+        custom_body = r_home_custom.get_data(as_text=True)
+        assert '<meta name="google-site-verification" content="ABC_MetaTag-2026">' in custom_body
+        assert '<meta name="msvalidate.01" content="BING_Tag-99">' in custom_body
+    finally:
+        restored_gsc = "" if orig_gsc == default_token else orig_gsc
+        app_mod.save_seo_verification_settings(restored_gsc, orig_bing)
         app_mod.invalidate_runtime_caches()

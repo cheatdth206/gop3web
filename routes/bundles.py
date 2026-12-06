@@ -5,6 +5,7 @@ Exports `bundles_bp` registered by `app.py` via `_register_blueprint_if_availabl
 - Admin page & CRUD APIs (protected by `@admin_required` + global CSRF on `/api/admin/*`):
     GET    /admin/bundles
     GET    /api/admin/bundles
+    GET    /api/admin/bundles/catalog
     POST   /api/admin/bundles
     PUT    /api/admin/bundles/<int:bundle_id>
     DELETE /api/admin/bundles/<int:bundle_id>
@@ -40,7 +41,9 @@ bundles_bp = Blueprint("bundles_bp", __name__)
 
 def _no_store_response(payload: dict, status_code: int = 200):
     resp = jsonify(payload)
-    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Cache-Control"] = "private, no-cache, no-store, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
     return resp, status_code
 
 
@@ -74,6 +77,22 @@ def api_admin_list_bundles():
         "bundles": bundles,
         "stats": stats,
         "catalog": catalog,
+    }, 200)
+
+
+@bundles_bp.route("/api/admin/bundles/catalog", methods=["GET"])
+@admin_required
+def api_admin_bundles_catalog():
+    """
+    Unified 4-category active service catalog for Dynamic Bundle Builder:
+    `categories: { hot, locket, premium, mxh }` (100% active MXH packages, zero limit,
+    zero internal provider/partner leaks, strict `private, no-store`).
+    """
+    catalog = bundle_service.get_unified_bundle_catalog()
+    return _no_store_response({
+        "ok": True,
+        "success": True,
+        **catalog,
     }, 200)
 
 

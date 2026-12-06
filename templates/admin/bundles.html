@@ -167,9 +167,15 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
+    gap: 4px;
     padding: 10px 12px;
     border-radius: var(--radius-control);
-    border: 1px solid var(--status-completed-border);
+    border: 1px solid var(--status-neutral-border);
+    background: var(--status-neutral-bg);
+    color: var(--status-neutral);
+  }
+  .bundle-savings-box.is-positive {
+    border-color: var(--status-completed-border);
     background: var(--status-completed-bg);
     color: var(--status-completed);
   }
@@ -182,6 +188,52 @@
     border-color: var(--status-pending-border);
     background: var(--status-pending-bg);
     color: var(--status-pending);
+  }
+  .btn-bundle-pick-svc {
+    width: 100%;
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--admin-border-strong);
+    background: var(--admin-surface);
+    color: var(--admin-text);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+  }
+  .btn-bundle-pick-svc:hover {
+    border-color: var(--admin-primary);
+    background: var(--admin-active-bg);
+    color: var(--admin-active-text);
+  }
+  .btn-bundle-pick-svc:focus-visible {
+    outline: none;
+    box-shadow: var(--admin-focus-ring);
+  }
+  .btn-bundle-pick-svc-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bundle-picker-count {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--admin-muted);
+    white-space: nowrap;
+  }
+  .bundle-picker-loadmore {
+    width: 100%;
+    margin-top: 8px;
   }
   .bundle-savings-label {
     font-size: 0.75rem;
@@ -242,19 +294,6 @@
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     font-size: 0.95rem;
-  }
-  .bundle-savings-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 8px;
-    border-radius: var(--radius-badge);
-    border: 1px solid var(--status-completed-border);
-    background: var(--status-completed-bg);
-    color: var(--status-completed);
-    font-size: 0.75rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
   }
   .bundle-status-pill {
     display: inline-flex;
@@ -497,10 +536,10 @@
           <input type="number" id="bundlePromoPrice" class="admin-input tabular-nums" min="1000" step="1000" placeholder="VD: 35000" required>
         </div>
 
-        <div class="bundle-savings-box is-neutral" id="bundleSavingsBox">
+        <div class="bundle-savings-box is-neutral" id="bundleSavingsBox" role="status" aria-live="polite">
           <span class="bundle-savings-label">Mức tiết kiệm cho khách</span>
-          <strong class="bundle-savings-main" id="bundleSavingsPct">0%</strong>
-          <span class="bundle-savings-sub" id="bundleSavingsAmount">Tiết kiệm: 0đ</span>
+          <span class="bundle-savings-pill is-neutral" id="bundleSavingsPct">Nhập giá bán để tính tiết kiệm</span>
+          <span class="bundle-savings-sub" id="bundleSavingsAmount">Chưa nhập giá bán Combo ưu đãi</span>
         </div>
       </div>
 
@@ -557,6 +596,34 @@
           </tr>
         </tbody>
       </table>
+    </div>
+  </div>
+
+  <!-- Searchable Service Picker Modal -->
+  <div id="bundleServicePickerModal" class="bundle-picker-modal" hidden role="dialog" aria-modal="true" aria-labelledby="bundlePickerModalTitle">
+    <div class="bundle-picker-backdrop" data-picker-close="1"></div>
+    <div class="bundle-picker-dialog">
+      <div class="bundle-picker-header">
+        <div>
+          <h3 id="bundlePickerModalTitle">
+            <i class="fa-solid fa-magnifying-glass text-cyan" aria-hidden="true"></i>
+            <span id="bundlePickerCategoryTitle">Chọn gói từ danh mục</span>
+          </h3>
+          <p class="card-subtitle" id="bundlePickerSubtitle" style="margin: 2px 0 0;">Tìm theo tên gói, nền tảng, danh mục hoặc mã #ID (không phân biệt dấu tiếng Việt).</p>
+        </div>
+        <button type="button" class="modal-close-btn" id="btnCloseBundlePicker" data-picker-close="1" aria-label="Đóng hộp chọn dịch vụ">&times;</button>
+      </div>
+
+      <div class="bundle-picker-search-wrap">
+        <label for="bundlePickerSearchInput" class="sr-only">Tìm kiếm gói dịch vụ</label>
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input type="search" id="bundlePickerSearchInput" class="admin-input" placeholder="Gõ để tìm nhanh: follow tiktok, locket, lua, 3234..." autocomplete="off">
+        <span class="bundle-picker-count tabular-nums" id="bundlePickerCount">0 gói</span>
+      </div>
+
+      <div class="bundle-picker-platforms" id="bundlePickerPlatforms" role="tablist" aria-label="Lọc nhanh theo nền tảng" hidden></div>
+
+      <div class="bundle-picker-list" id="bundlePickerList" role="listbox" aria-label="Danh sách gói dịch vụ"></div>
     </div>
   </div>
 

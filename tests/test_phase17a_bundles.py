@@ -722,3 +722,307 @@ def test_dispatch_bundle_partial_failure_and_force_retry(isolated_env, monkeypat
     assert res_retry["skipped_count"] == 1
     assert res_retry["failed_count"] == 0
     assert attempt_log == [f"{parent_code}-1", f"{parent_code}-2", f"{parent_code}-2"]
+
+
+# ==============================================================================
+# 5. UNIFIED 4-CATEGORY CATALOG API (`GET /api/admin/bundles/catalog`)
+# ==============================================================================
+
+
+def test_admin_bundles_catalog_auth_and_no_store_headers(isolated_env):
+    pub = isolated_env["public_client"]
+    adm = isolated_env["admin_client"]
+
+    # Unauthenticated -> 401
+    r_unauth = pub.get("/api/admin/bundles/catalog")
+    assert r_unauth.status_code == 401
+
+    # Authenticated -> 200 with strict private no-store header
+    r_ok = adm.get("/api/admin/bundles/catalog")
+    assert r_ok.status_code == 200
+    cc = r_ok.headers.get("Cache-Control", "")
+    assert "private" in cc and "no-store" in cc and "no-cache" in cc
+    body = r_ok.get_json()
+    assert body["ok"] is True
+    assert body["success"] is True
+    assert set(body["categories"].keys()) == {"hot", "locket", "premium", "mxh"}
+
+
+def test_admin_bundles_catalog_unified_four_categories_no_limit_and_zero_leaks(isolated_env, monkeypatch):
+    adm = isolated_env["admin_client"]
+
+    # Build 145 active MXH packages across 6 platforms (> 120 to prove zero truncation)
+    # plus 15 inactive/maintenance MXH packages that must be excluded.
+    platforms_cycle = [
+        ("tiktok", "TikTok - Tăng Follow", "follow", "Follow TikTok Việt Nam"),
+        ("facebook", "Facebook - Cảm Xúc", "like", "Like Bài Viết Nhanh"),
+        ("instagram", "Instagram - Tăng Tim", "like", "Tim Ảnh Instagram"),
+        ("youtube", "YouTube - Tăng View", "view", "View Video YouTube Ổn Định"),
+        ("threads", "Threads - Tăng Follow", "follow", "Follow Threads Siêu Tốc"),
+        ("shopee", "Shopee - Tăng Follow", "follow", "Follow Shop Shopee"),
+    ]
+    mxh_services = [
+        {
+            "service_id": 124,
+            "platform": "facebook",
+            "category": "Facebook - Cảm Xúc",
+            "action": "like",
+            "name": "[19.403999999999996đ/lượt] Like TangTim VIP",
+            "price_per_unit": 27.88,
+            "base_price": 12.5,
+            "rate_usd_per_1k": 0.45,
+            "provider_service_id": "tt_secret_124",
+            "cost_price": 12500,
+            "min": 100,
+            "max": 50000,
+            "active": True,
+        }
+    ]
+    for i in range(1, 145):
+        plat, cat, act, title = platforms_cycle[i % len(platforms_cycle)]
+        mxh_services.append({
+            "service_id": 2000 + i,
+            "platform": plat,
+            "category": cat,
+            "action": act,
+            "name": f"{title} Gói #{i} (tikwm.com)",
+            "price_per_unit": round(10.0 + (i % 25) * 0.5, 2),
+            "base_price": 5.0,
+            "min": 100,
+            "max": 100000,
+            "active": True,
+            "is_active": True,
+        })
+    # Add 15 inactive / maintenance MXH items (must NOT appear)
+    for j in range(1, 16):
+        item = {
+            "service_id": 9000 + j,
+            "platform": "tiktok",
+            "category": "TikTok - Tăng View",
+            "name": f"Gói MXH Tắt #{j}",
+            "price_per_unit": 5.0,
+            "min": 100,
+            "max": 10000,
+        }
+        if j <= 5:
+            item["active"] = False
+        elif j <= 10:
+            item["is_active"] = False
+        else:
+            item["is_maintenance"] = True
+        mxh_services.append(item)
+
+    fake_cfg = {
+        "services_enabled": {"hotlike": True, "chungsuc": True, "locket": True, "premium": True, "mxh": True},
+        "hotlike_services": {
+            "balance_alert_threshold": 2000,
+            "fire": {
+                "enabled": True,
+                "name": "Hot Lửa Liên Quân AutoNhanh",
+                "min_quantity": 2000,
+                "mother_price_per_thousand": 8000,
+                "markup_percent": 125,
+                "sale_price_per_thousand": 10000,
+            },
+            "moment": {
+                "enabled": True,
+                "min_quantity": 2000,
+                "mother_price_per_thousand": 800,
+                "markup_percent": 200,
+            },
+            "flower": {
+                "enabled": True,
+                "name": "Tăng Hot Hoa Liên Quân",
+                "min_quantity": 2000,
+                "sale_price_per_thousand": 12000,
+            },
+            "chicken": {
+                "enabled": True,
+                "name": "Tăng Hot Gà Liên Quân",
+                "min_quantity": 2000,
+                "sale_price_per_thousand": 15000,
+            },
+            "gold": {
+                "enabled": True,
+                "name": "Tăng Hot Vàng Liên Quân",
+                "min_quantity": 2000,
+                "sale_price_per_thousand": 18000,
+            },
+            "hidden_hl": {
+                "enabled": False,
+                "name": "Gói Ẩn",
+                "sale_price_per_thousand": 9999,
+            },
+        },
+        "chungsuc_packages": {
+            "goi_340": {"name": "Full 3 Rương 340 Lượt", "price": 20000, "turns": 340, "active": True},
+            "goi_off": {"name": "Gói Chung Sức Đã Tắt", "price": 15000, "active": False},
+        },
+        "locket_packages": {
+            "with_dns": {"name": "Locket Gold Vĩnh Viễn (Có DNS)", "price": 30000, "has_dns": True, "active": True},
+            "no_dns": {"name": "Locket Gold 1 Lần (Không DNS)", "price": 15000, "has_dns": False, "active": True},
+            "archived": {"name": "Gói Locket Cũ", "price": 50000, "active": False},
+        },
+        "services": mxh_services,
+        "tangtim": {"margin_percent": 50, "usd_rate": 25500},
+    }
+
+    # Seed Premium services directly into isolated DB `AppConfig(key="premium_services")`
+    db = isolated_env["session_factory"]()
+    try:
+        db.add(models.AppConfig(
+            key="premium_services",
+            value=json.dumps({
+                "netflix": {
+                    "name": "Netflix Premium 4K",
+                    "active": True,
+                    "packages": {
+                        "1_thang": {"name": "1 Tháng Riêng Tư", "price": 69000, "active": True},
+                        "3_thang": {"name": "3 Tháng Riêng Tư", "price": 190000, "active": True},
+                        "old_pkg": {"name": "Gói Ngừng Bán", "price": 50000, "active": False},
+                    },
+                },
+                "spotify": {
+                    "name": "Spotify TangTim Premium",
+                    "active": True,
+                    "packages": {
+                        "1_thang": {"name": "1 Tháng Chính Chủ", "price": 29000, "active": True},
+                    },
+                },
+                "closed_app": {
+                    "name": "Ứng Dụng Đã Đóng",
+                    "active": False,
+                    "packages": {
+                        "1_thang": {"name": "1 Tháng", "price": 19000, "active": True},
+                    },
+                },
+            }, ensure_ascii=False),
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    monkeypatch.setattr(bundle_service.config_manager, "load_config", lambda: fake_cfg)
+
+    resp = adm.get("/api/admin/bundles/catalog")
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["ok"] is True
+    assert data["success"] is True
+
+    cats = data["categories"]
+    assert set(cats.keys()) == {"hot", "locket", "premium", "mxh"}
+
+    # Backward-compatible top-level keys preserved
+    for legacy_key in ("hot", "hotlike", "chungsuc", "locket", "premium", "mxh"):
+        assert isinstance(data.get(legacy_key), list), legacy_key
+
+    # Exact counts: 145 active MXH (> 120, ZERO truncation!), 6 hot (5 hotlike + 1 chungsuc), 2 locket, 3 premium
+    assert len(cats["mxh"]) == 145
+    assert len(cats["hot"]) == 6
+    assert len(data["hotlike"]) == 5
+    assert len(data["chungsuc"]) == 1
+    assert len(cats["locket"]) == 2
+    assert len(cats["premium"]) == 3
+    assert data["counts"]["mxh"] == 145
+    assert data["counts"]["total"] == 156
+
+    # Verify required fields & input types across EVERY item in ALL 4 categories
+    required_fields = {
+        "platform",
+        "category",
+        "package_id",
+        "name",
+        "full_label",
+        "unit_price",
+        "price_per",
+        "min_qty",
+        "max_qty",
+        "default_input_type",
+    }
+    for cat_key, expected_input in (
+        ("hot", "uid"),
+        ("locket", "username"),
+        ("premium", "username"),
+        ("mxh", "link"),
+    ):
+        assert len(cats[cat_key]) > 0
+        for item in cats[cat_key]:
+            missing = required_fields - set(item.keys())
+            assert not missing, f"Missing {missing} in {cat_key} item {item}"
+            assert item["default_input_type"] == expected_input
+            assert isinstance(item["unit_price"], int) and item["unit_price"] > 0
+            assert item["price_per"] in (1, 1000)
+            assert item["min_qty"] >= 1
+            assert item["max_qty"] >= item["min_qty"]
+            assert item["full_label"]
+
+    # Verify MXH #124 formatting, IEEE-754 prefix cleanup, and per-1k pricing
+    item_124 = next(it for it in cats["mxh"] if it["package_id"] == "124")
+    assert item_124["platform"] == "Facebook"
+    assert item_124["category"] == "Cảm Xúc"
+    assert item_124["unit_price"] == 27880
+    assert item_124["price_per"] == 1000
+    assert item_124["min_qty"] == 100
+    assert item_124["max_qty"] == 50000
+    assert "19.403999" not in item_124["name"]
+    assert "[Facebook • Cảm Xúc #124]" in item_124["full_label"]
+    assert "27.880đ / 1.000" in item_124["full_label"]
+
+    # Verify Hotlike `moment` dynamically calculated from mother_price * markup (800 * 200% = 1.600đ / 1.000)
+    moment_item = next(it for it in cats["hot"] if it["package_id"] == "moment")
+    assert moment_item["unit_price"] == 1600
+    assert moment_item["price_per"] == 1000
+    assert moment_item["min_qty"] == 2000
+
+    # Verify ZERO internal partner brands or cost keys leaked anywhere in response
+    blob = json.dumps(data, ensure_ascii=False).lower()
+    for forbidden in (
+        "autonhanh",
+        "tangtim",
+        "tikwm",
+        "mother_price",
+        "provider_cost",
+        "provider_service_id",
+        "cost_price",
+        "base_price",
+        "rate_usd_per_1k",
+    ):
+        assert forbidden not in blob, f"Forbidden internal term leaked: {forbidden}"
+
+
+def test_admin_bundles_catalog_excludes_chungsuc_when_disabled(isolated_env, monkeypatch):
+    adm = isolated_env["admin_client"]
+
+    # Case 1: Disabled via config services_enabled
+    fake_cfg = {
+        "services_enabled": {"hotlike": True, "chungsuc": False},
+        "hotlike_services": {
+            "fire": {"enabled": True, "min_quantity": 2000, "sale_price_per_thousand": 10000},
+        },
+        "chungsuc_packages": {
+            "goi_340": {"name": "Gói 340 Lượt", "price": 20000, "active": True},
+        },
+    }
+    monkeypatch.setattr(bundle_service.config_manager, "load_config", lambda: fake_cfg)
+
+    r1 = adm.get("/api/admin/bundles/catalog")
+    assert r1.status_code == 200
+    hot1 = r1.get_json()["categories"]["hot"]
+    assert len(hot1) == 1
+    assert all(it["service_type"] == "hotlike" for it in hot1)
+
+    # Case 2: Enabled in config, but disabled in DB `ServiceConfig(service_key="chungsuc", is_active=False)`
+    fake_cfg["services_enabled"]["chungsuc"] = True
+    db = isolated_env["session_factory"]()
+    try:
+        db.add(models.ServiceConfig(service_key="chungsuc", is_active=False, status_state="MAINTENANCE"))
+        db.commit()
+    finally:
+        db.close()
+
+    r2 = adm.get("/api/admin/bundles/catalog")
+    assert r2.status_code == 200
+    hot2 = r2.get_json()["categories"]["hot"]
+    assert len(hot2) == 1
+    assert all(it["service_type"] == "hotlike" for it in hot2)

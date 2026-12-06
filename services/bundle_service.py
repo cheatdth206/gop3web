@@ -41,6 +41,7 @@ from utils import (
 from validation import (
     build_zalo_error_payload,
     safe_amount,
+    safe_float,
     safe_int,
     safe_str,
     validate_required_vn_zalo,
@@ -753,177 +754,803 @@ def delete_bundle(bundle_id: int, db=None) -> tuple[dict, int]:
 
 
 # ==============================================================================
-# ADMIN CATALOG BUILDER HELPER (PROVIDER-FREE PRESETS)
+# ADMIN CATALOG BUILDER HELPER (UNIFIED 4-CATEGORY, ZERO LIMIT, PROVIDER-FREE)
 # ==============================================================================
 
+_MXH_EMBEDDED_PRICE_PREFIX_RE = re.compile(
+    r"^\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)?\s*(?:/\s*(?:lượt|luot|1k|1000|unit|cái|cai|sp|view|like|follow|sub)?)?\s*\]\s*",
+    flags=re.IGNORECASE,
+)
+_MXH_EMBEDDED_PRICE_INLINE_RE = re.compile(
+    r"\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)\s*/\s*(?:lượt|luot|1k|1000|unit)\s*\]\s*",
+    flags=re.IGNORECASE,
+)
 
-def get_service_catalog_for_builder() -> dict:
-    """Return selectable presets per service_type from live config_manager (zero provider/secret leak)."""
-    cfg = config_manager.load_config() or {}
-    catalog: dict[str, list[dict]] = {
-        "hotlike": [],
-        "chungsuc": [],
-        "locket": [],
-        "mxh": [],
-        "premium": [],
+_MXH_PLATFORM_LABELS = {
+    "tiktok": "TikTok",
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "youtube": "YouTube",
+    "threads": "Threads",
+    "shopee": "Shopee",
+    "telegram": "Telegram",
+    "twitter": "Twitter / X",
+    "other": "Khác",
+}
+
+_HOTLIKE_DEFAULT_NAMES = {
+    "fire": "Hot Lửa Liên Quân",
+    "moment": "Hot Like Khoảnh Khắc Liên Quân",
+    "flower": "Tăng Hot Hoa Liên Quân",
+    "hoa": "Tăng Hot Hoa Liên Quân",
+    "chicken": "Tăng Hot Gà Liên Quân",
+    "ga": "Tăng Hot Gà Liên Quân",
+    "gold": "Tăng Hot Vàng Liên Quân",
+    "vang": "Tăng Hot Vàng Liên Quân",
+}
+
+
+def _clean_mxh_catalog_name(raw_name) -> str:
+    text = str(raw_name or "").strip()
+    if not text:
+        return ""
+    while True:
+        updated = _MXH_EMBEDDED_PRICE_PREFIX_RE.sub("", text).strip()
+        if updated == text:
+            break
+        text = updated
+    text = _MXH_EMBEDDED_PRICE_INLINE_RE.sub(" ", text)
+    return _scrub_provider_terms(re.sub(r"\s{2,}", " ", text).strip())
+
+
+def _is_catalog_entry_active(entry: dict) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    for key in ("active", "is_active", "enabled"):
+        if key in entry and entry[key] is not None:
+            if not _coerce_bool(entry[key], True):
+                return False
+    if "is_maintenance" in entry and _coerce_bool(entry.get("is_maintenance"), False):
+        return False
+    return True
+
+
+def _classify_mxh_platform(raw_platform: str, raw_category: str, raw_name: str) -> tuple[str, str]:
+    p_low = safe_str(raw_platform, max_len=60).lower()
+    cat_l = safe_str(raw_category, max_len=160).lower()
+    name_l = safe_str(raw_name, max_len=240).lower()
+
+    def _match_text(txt: str) -> str:
+        if not txt:
+            return ""
+        if "tiktok" in txt or "tik tok" in txt or "douyin" in txt:
+            return "tiktok"
+        if "facebook" in txt or "fanpage" in txt or re.search(r"\bfb\b", txt):
+            return "facebook"
+        if "instagram" in txt or re.search(r"\b(ig|insta)\b", txt):
+            return "instagram"
+        if "youtube" in txt or "shorts" in txt or re.search(r"\b(yt|ytb)\b", txt):
+            return "youtube"
+        if "threads" in txt:
+            return "threads"
+        if "shopee" in txt or "shoppe" in txt:
+            return "shopee"
+        if "telegram" in txt or re.search(r"\btele\b", txt):
+            return "telegram"
+        if "twitter" in txt or "x.com" in txt or txt == "x":
+            return "twitter"
+        return ""
+
+    plat_key = _match_text(p_low) or _match_text(cat_l) or _match_text(name_l) or "other"
+    return plat_key, _MXH_PLATFORM_LABELS.get(plat_key, "Khác")
+
+
+def _resolve_mxh_category_label(raw_category: str, raw_action: str, raw_name: str, platform_label: str) -> str:
+    cleaned_cat = _scrub_provider_terms(safe_str(raw_category, max_len=140))
+    if cleaned_cat:
+        # Strip redundant leading platform prefix (e.g. "Facebook - Cảm Xúc" -> "Cảm Xúc")
+        plat_variants = [re.escape(platform_label)]
+        if platform_label == "TikTok":
+            plat_variants.append(r"tik\s*tok")
+        elif platform_label == "Facebook":
+            plat_variants.append(r"fb")
+        elif platform_label == "Instagram":
+            plat_variants.extend([r"ig", r"insta"])
+        elif platform_label == "YouTube":
+            plat_variants.extend([r"yt", r"ytb"])
+        elif platform_label == "Twitter / X":
+            plat_variants.extend([r"twitter", r"x"])
+        stripped = re.sub(
+            rf"^(?:{'|'.join(plat_variants)})\s*[-•:|/]*\s*",
+            "",
+            cleaned_cat,
+            flags=re.IGNORECASE,
+        ).strip()
+        if stripped:
+            return stripped
+        return cleaned_cat
+
+    hay = f"{safe_str(raw_action, max_len=40).lower()} {safe_str(raw_name, max_len=200).lower()}"
+    if any(k in hay for k in ("comment", "bình luận", "binh luan", "cmt")):
+        return "Tăng Comment"
+    if any(k in hay for k in ("follow", "theo dõi", "theo doi", "sub", "đăng ký", "đăng kí")):
+        return "Tăng Follow"
+    if any(k in hay for k in ("view", "lượt xem", "luot xem", "story", "mắt live", "xem")):
+        return "Tăng View"
+    if any(k in hay for k in ("share", "chia sẻ", "chia se", "lưu", "save", "yêu thích")):
+        return "Tăng Share"
+    if any(k in hay for k in ("cảm xúc", "cam xuc", "reaction", "haha", "wow", "care", "buồn", "phẫn nộ")):
+        return "Cảm Xúc"
+    if any(k in hay for k in ("tim", "thả tim", "tha tim")):
+        return "Tăng Tim"
+    if any(k in hay for k in ("like",)):
+        return "Tăng Tim" if platform_label in ("TikTok", "Instagram") else "Tăng Like"
+    return "Tương Tác"
+
+
+def _extract_mxh_price_per_1k(svc: dict, cfg: dict) -> int:
+    """Compute clean integer VND price per 1,000 units without leaking cost fields."""
+    explicit_1k = safe_float(svc.get("price_per_1k"), default=0.0, min_v=0.0, max_v=500_000_000.0)
+    if explicit_1k > 0:
+        return max(1, int(round(explicit_1k)))
+
+    raw_unit = safe_float(
+        svc.get("price_per_unit") if svc.get("price_per_unit") is not None else svc.get("unit_price"),
+        default=0.0,
+        min_v=0.0,
+        max_v=10_000_000.0,
+    )
+    if raw_unit > 0:
+        rounded_unit = round(raw_unit, 2)
+        if rounded_unit <= 0:
+            rounded_unit = 0.01
+        return max(1, int(round(rounded_unit * 1000.0)))
+
+    if svc.get("price") is not None:
+        raw_price = safe_float(svc.get("price"), default=0.0, min_v=0.0, max_v=500_000_000.0)
+        if raw_price > 0:
+            qty = max(1, safe_int(svc.get("default_qty") or svc.get("quantity"), default=1000, min_v=1))
+            return max(1, int(round((raw_price / qty) * 1000.0)))
+
+    tt = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
+    margin_pct = safe_float(tt.get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
+    mult = 1.0 + (margin_pct / 100.0)
+
+    base_p = safe_float(svc.get("base_price"), default=0.0, min_v=0.0, max_v=10_000_000.0)
+    if base_p > 0:
+        unit_v = round(base_p * mult, 2)
+        return max(1, int(round((unit_v if unit_v > 0 else 0.01) * 1000.0)))
+
+    rate_usd = safe_float(
+        svc.get("rate_usd_per_1k") if svc.get("rate_usd_per_1k") is not None else svc.get("rate"),
+        default=0.0,
+        min_v=0.0,
+        max_v=1_000_000.0,
+    )
+    if rate_usd > 0:
+        usd_rate = safe_float(tt.get("usd_rate", 25500), default=25500.0, min_v=1000.0, max_v=100_000.0)
+        unit_v = round((rate_usd * usd_rate / 1000.0) * mult, 2)
+        return max(1, int(round((unit_v if unit_v > 0 else 0.01) * 1000.0)))
+
+    return 10000
+
+
+def _resolve_hotlike_sale_per_1k(key: str, svc: dict) -> int:
+    sale_per_k = safe_int(svc.get("sale_price_per_thousand"), default=0, min_v=0, max_v=500_000_000)
+    if sale_per_k > 0:
+        return sale_per_k
+
+    markup = safe_int(svc.get("markup_percent"), default=200, min_v=0, max_v=1000)
+    mother_price = safe_int(svc.get("mother_price_per_thousand"), default=0, min_v=0, max_v=500_000_000)
+    if mother_price <= 0 and isinstance(svc.get("price_tiers"), list):
+        valid_tiers = []
+        for tier in svc["price_tiers"]:
+            if not isinstance(tier, dict):
+                continue
+            q = safe_int(tier.get("quantity"), default=0, min_v=0)
+            c = safe_int(tier.get("provider_cost"), default=0, min_v=0)
+            if q > 0 and c > 0:
+                valid_tiers.append((q, c))
+        if valid_tiers:
+            qty_min, cost_min = min(valid_tiers, key=lambda t: t[0])
+            mother_price = (cost_min * 1000 + qty_min - 1) // qty_min
+
+    if mother_price > 0:
+        computed = (mother_price * markup + 99) // 100
+        if computed > 0:
+            return computed
+
+    direct_price = safe_amount(
+        svc.get("unit_price") if svc.get("unit_price") is not None else svc.get("price"),
+        min_v=0,
+        max_v=500_000_000,
+        default=0,
+    )
+    if direct_price > 0:
+        return direct_price
+
+    return 5000 if key == "moment" else 10000
+
+
+def _load_catalog_source_config(db=None) -> tuple[dict, dict, dict[str, bool]]:
+    """
+    Load live configuration + DB `premium_services` + DB `ServiceConfig` flags.
+    Respects monkeypatches on either `app.load_config` or `config_manager.load_config`.
+    """
+    app_mod = sys.modules.get("app")
+    app_load_fn = getattr(app_mod, "load_config", None) if app_mod is not None else None
+    app_orig_load = getattr(app_mod, "_ORIGINAL_LOAD_CONFIG", None) if app_mod is not None else None
+    app_load_patched = callable(app_load_fn) and app_orig_load is not None and (app_load_fn is not app_orig_load)
+
+    cm_raw = config_manager.load_config()
+    cm_cfg = dict(cm_raw) if isinstance(cm_raw, dict) else {}
+    cm_load_patched = (
+        getattr(getattr(config_manager, "load_config", None), "__func__", None)
+        is not getattr(type(config_manager), "load_config", None)
+    )
+
+    if app_load_patched:
+        app_raw = app_load_fn()
+        cfg = dict(cm_cfg)
+        if isinstance(app_raw, dict):
+            cfg.update(app_raw)
+    elif cm_load_patched:
+        cfg = dict(cm_cfg)
+    else:
+        cfg = dict(cm_cfg)
+        if callable(app_load_fn):
+            try:
+                app_raw = app_load_fn()
+                if isinstance(app_raw, dict):
+                    for k, v in app_raw.items():
+                        if k not in cfg or cfg.get(k) in (None, "", [], {}):
+                            cfg[k] = v
+            except Exception:
+                pass
+
+    db_premium: dict = {}
+    db_service_flags: dict[str, bool] = {}
+
+    own_db = db is None
+    sess = None
+    try:
+        sess = _new_session() if own_db else db
+        if not app_load_patched:
+            try:
+                row = sess.query(models.AppConfig).filter_by(key="premium_services").first()
+                if row and row.value:
+                    parsed = json.loads(row.value)
+                    if isinstance(parsed, dict):
+                        db_premium = parsed
+            except Exception as exc:
+                logger.debug("[catalog db premium_services skipped] %s", exc)
+        try:
+            svc_rows = sess.query(models.ServiceConfig).all()
+            for r in svc_rows:
+                skey = str(getattr(r, "service_key", "") or "").strip().lower()
+                if skey:
+                    db_service_flags[skey] = bool(getattr(r, "is_active", True))
+        except Exception as exc:
+            logger.debug("[catalog db services_config skipped] %s", exc)
+    except Exception as exc:
+        logger.debug("[catalog db session skipped] %s", exc)
+    finally:
+        if own_db and sess is not None:
+            try:
+                sess.close()
+            except Exception:
+                pass
+
+    cfg_premium = cfg.get("premium_services") if isinstance(cfg.get("premium_services"), dict) else {}
+    effective_premium = db_premium if db_premium else cfg_premium
+    return cfg, effective_premium, db_service_flags
+
+
+def _build_catalog_item(
+    *,
+    service_type: str,
+    category_group: str,
+    package_id: str,
+    package_type: str,
+    name: str,
+    platform: str,
+    platform_key: str,
+    category: str,
+    unit_price: int,
+    price_per: int,
+    min_qty: int,
+    max_qty: int,
+    default_qty: int,
+    default_input_type: str,
+    full_label: str,
+) -> dict:
+    clean_name = _scrub_provider_terms(name) or f"Gói #{package_id}"
+    clean_pkg_id = _scrub_provider_terms(package_id)
+    clean_pkg_type = _scrub_provider_terms(package_type)
+    clean_platform = _scrub_provider_terms(platform)
+    clean_category = _scrub_provider_terms(category)
+    clean_full_label = _scrub_provider_terms(full_label)
+
+    p_per = 1000 if int(price_per or 1) >= 1000 else 1
+    u_price = max(0, int(unit_price or 0))
+    mn = max(1, int(min_qty or 1))
+    mx = max(mn, int(max_qty or mn))
+    dq = max(mn, min(mx, int(default_qty or mn)))
+    line_price = max(0, int(round((u_price * dq) / p_per))) if p_per >= 1000 else max(0, int(u_price * dq))
+
+    inp = default_input_type if default_input_type in ("uid", "link", "username") else "uid"
+    price_fmt = f"{format_currency_vnd(u_price)} / 1.000" if p_per >= 1000 else format_currency_vnd(u_price)
+
+    return {
+        "service_type": service_type,
+        "category_group": category_group,
+        "platform": clean_platform,
+        "platform_key": platform_key,
+        "category": clean_category,
+        "package_id": clean_pkg_id,
+        "package_type": clean_pkg_type,
+        "name": clean_name,
+        "package_name": clean_name,
+        "full_label": clean_full_label,
+        "unit_price": u_price,
+        "price_per": p_per,
+        "price_formatted": price_fmt,
+        "min_qty": mn,
+        "max_qty": mx,
+        "default_qty": dq,
+        "quantity": dq,
+        "default_line_price": line_price,
+        "default_input_type": inp,
+        "uid_required": inp == "uid",
+        "link_required": inp == "link",
+        "username_required": inp == "username",
     }
 
-    # 1. Hotlike
+
+def get_unified_bundle_catalog(db=None) -> dict:
+    """
+    Build the complete Unified 4-Category Catalog for Admin Dynamic Bundle Builder:
+    - `categories`: `{ hot, locket, premium, mxh }`
+    - `counts`: `{ hot, hotlike, chungsuc, locket, premium, mxh, total }`
+    - Backward-compatible top-level keys: `hot`, `hotlike`, `chungsuc`, `locket`, `premium`, `mxh`
+    - Zero MXH truncation (100% active MXH services), zero internal partner/cost leakage.
+    """
+    cfg, effective_premium, db_service_flags = _load_catalog_source_config(db=db)
+    services_enabled = cfg.get("services_enabled") if isinstance(cfg.get("services_enabled"), dict) else {}
+
+    def _is_global_enabled(svc_key: str) -> bool:
+        if svc_key in db_service_flags and db_service_flags[svc_key] is False:
+            return False
+        if svc_key in services_enabled and services_enabled[svc_key] is not None:
+            return _coerce_bool(services_enabled[svc_key], True)
+        return True
+
+    hotlike_items: list[dict] = []
+    chungsuc_items: list[dict] = []
+    locket_items: list[dict] = []
+    premium_items: list[dict] = []
+    mxh_items: list[dict] = []
+
+    # ------------------------------------------------------------------
+    # 1. HOT: Tăng Hot Liên Quân (Lửa, Khoảnh Khắc, Hoa, Gà, Vàng...) + Chung Sức nếu đang bật
+    # ------------------------------------------------------------------
+    seen_hot_ids: set[str] = set()
     hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
-    for key, default_name, default_price in (
-        ("fire", "Tăng Hot Lửa Liên Quân (2.000 hot)", 10000),
-        ("moment", "Tăng Like Khoảnh Khắc LQ (2.000 like)", 10000),
-    ):
-        svc = hl_cfg.get(key) if isinstance(hl_cfg.get(key), dict) else {}
-        min_qty = max(2000, safe_int(svc.get("min_quantity"), default=2000, min_v=2000, max_v=1_000_000))
-        sale_per_k = safe_int(svc.get("sale_price_per_thousand"), default=0, min_v=0)
-        unit_p = (sale_per_k * min_qty // 1000) if sale_per_k > 0 else default_price
-        catalog["hotlike"].append({
-            "package_id": key,
-            "package_type": key,
-            "package_name": _scrub_provider_terms(svc.get("name") or default_name),
-            "quantity": min_qty,
-            "unit_price": max(1000, int(unit_p)),
-            "uid_required": True,
-            "link_required": False,
-            "username_required": False,
-        })
 
-    # 2. Chung Sức
-    cs_pkgs = cfg.get("chungsuc_packages") or cfg.get("packages") or {}
-    if isinstance(cs_pkgs, dict):
-        for pid, pkg in cs_pkgs.items():
-            if not isinstance(pkg, dict):
+    ordered_hl_keys: list[str] = []
+    for k in ("fire", "moment", "flower", "hoa", "chicken", "ga", "gold", "vang"):
+        if k in hl_cfg and isinstance(hl_cfg.get(k), dict):
+            ordered_hl_keys.append(k)
+    for k, v in hl_cfg.items():
+        if isinstance(v, dict) and not str(k).startswith("_") and k not in ordered_hl_keys:
+            ordered_hl_keys.append(str(k))
+
+    if not ordered_hl_keys:
+        # Clean defaults when hotlike_services dict is absent
+        for k, dname, dprice in (
+            ("fire", "Hot Lửa Liên Quân", 10000),
+            ("moment", "Hot Like Khoảnh Khắc Liên Quân", 5000),
+        ):
+            seen_hot_ids.add(k)
+            hotlike_items.append(_build_catalog_item(
+                service_type="hotlike",
+                category_group="hot",
+                package_id=k,
+                package_type=k,
+                name=dname,
+                platform="Liên Quân",
+                platform_key="lienquan",
+                category="Tăng Hot",
+                unit_price=dprice,
+                price_per=1000,
+                min_qty=2000,
+                max_qty=1_000_000,
+                default_qty=2000,
+                default_input_type="uid",
+                full_label=f"[Liên Quân • Tăng Hot #{k}] {dname} — {format_currency_vnd(dprice)} / 1.000",
+            ))
+    else:
+        for key in ordered_hl_keys:
+            svc = hl_cfg.get(key)
+            if not isinstance(svc, dict) or not _is_catalog_entry_active(svc):
                 continue
-            price = safe_amount(pkg.get("price"), min_v=0, default=20000)
-            turns = safe_int(pkg.get("turns"), default=340, min_v=1)
-            catalog["chungsuc"].append({
-                "package_id": str(pid),
-                "package_type": "",
-                "package_name": _scrub_provider_terms(pkg.get("name") or f"Gói Chung Sức {pid}"),
-                "quantity": turns,
-                "unit_price": price or 20000,
-                "uid_required": True,
-                "link_required": False,
-                "username_required": False,
-            })
-    if not catalog["chungsuc"]:
-        catalog["chungsuc"].append({
-            "package_id": "goi_340",
-            "package_type": "",
-            "package_name": "Gói 340 Lượt Chung Sức",
-            "quantity": 340,
-            "unit_price": 20000,
-            "uid_required": True,
-            "link_required": False,
-            "username_required": False,
-        })
+            sid = safe_str(svc.get("id") or svc.get("package_id") or key, max_len=64)
+            if not sid or sid in seen_hot_ids:
+                continue
+            seen_hot_ids.add(sid)
 
-    # 3. Locket Gold
+            dname = _scrub_provider_terms(
+                safe_str(svc.get("name"), max_len=160)
+                or _HOTLIKE_DEFAULT_NAMES.get(key.lower(), f"Tăng Hot Liên Quân ({key})")
+            )
+            min_qty = safe_int(
+                svc.get("min_quantity") if svc.get("min_quantity") is not None else svc.get("min_qty"),
+                default=2000,
+                min_v=1,
+                max_v=10_000_000,
+            )
+            max_qty = safe_int(
+                svc.get("max_quantity") if svc.get("max_quantity") is not None else svc.get("max_qty"),
+                default=max(min_qty, 1_000_000),
+                min_v=min_qty,
+                max_v=10_000_000,
+            )
+            price_per = 1000
+            if svc.get("price_per") in (1, "1"):
+                price_per = 1
+                unit_price = safe_amount(
+                    svc.get("unit_price") if svc.get("unit_price") is not None else svc.get("price"),
+                    min_v=0,
+                    default=10000,
+                ) or 10000
+                default_qty = safe_int(svc.get("default_qty") or svc.get("quantity"), default=min_qty, min_v=min_qty, max_v=max_qty)
+                label_price = format_currency_vnd(unit_price)
+            else:
+                unit_price = _resolve_hotlike_sale_per_1k(key.lower(), svc)
+                default_qty = safe_int(svc.get("default_qty") or svc.get("quantity"), default=min_qty, min_v=min_qty, max_v=max_qty)
+                label_price = f"{format_currency_vnd(unit_price)} / 1.000"
+
+            hotlike_items.append(_build_catalog_item(
+                service_type="hotlike",
+                category_group="hot",
+                package_id=sid,
+                package_type=key,
+                name=dname,
+                platform="Liên Quân",
+                platform_key="lienquan",
+                category=_scrub_provider_terms(safe_str(svc.get("category"), max_len=60) or "Tăng Hot"),
+                unit_price=unit_price,
+                price_per=price_per,
+                min_qty=min_qty,
+                max_qty=max_qty,
+                default_qty=default_qty,
+                default_input_type="uid",
+                full_label=f"[Liên Quân • Tăng Hot #{sid}] {dname} — {label_price}",
+            ))
+
+    # Optional extra hotlike_packages list/dict (e.g. Hoa, Gà, Vàng packs if stored separately)
+    raw_hl_pkgs = cfg.get("hotlike_packages")
+    hl_pkg_entries: list[tuple[str, dict]] = []
+    if isinstance(raw_hl_pkgs, dict):
+        hl_pkg_entries = [(str(k), v) for k, v in raw_hl_pkgs.items() if isinstance(v, dict)]
+    elif isinstance(raw_hl_pkgs, list):
+        hl_pkg_entries = [
+            (str(p.get("package_id") or p.get("id") or f"hl_{i}"), p)
+            for i, p in enumerate(raw_hl_pkgs, start=1)
+            if isinstance(p, dict)
+        ]
+    for pid, pkg in hl_pkg_entries:
+        if not _is_catalog_entry_active(pkg) or pid in seen_hot_ids:
+            continue
+        seen_hot_ids.add(pid)
+        dname = _scrub_provider_terms(safe_str(pkg.get("name"), max_len=160) or f"Tăng Hot ({pid})")
+        is_per_1k = bool(pkg.get("sale_price_per_thousand") or safe_int(pkg.get("price_per"), default=1) >= 1000)
+        if is_per_1k:
+            unit_p = _resolve_hotlike_sale_per_1k(pid.lower(), pkg)
+            p_per = 1000
+            mn = safe_int(pkg.get("min_qty") or pkg.get("min_quantity"), default=1000, min_v=1)
+            mx = safe_int(pkg.get("max_qty") or pkg.get("max_quantity"), default=max(mn, 1_000_000), min_v=mn)
+            dq = safe_int(pkg.get("default_qty") or pkg.get("quantity"), default=mn, min_v=mn, max_v=mx)
+            lbl_price = f"{format_currency_vnd(unit_p)} / 1.000"
+        else:
+            unit_p = safe_amount(pkg.get("price") or pkg.get("unit_price"), min_v=0, default=10000) or 10000
+            p_per = 1
+            mn = safe_int(pkg.get("min_qty") or pkg.get("min_quantity"), default=1, min_v=1)
+            mx = safe_int(pkg.get("max_qty") or pkg.get("max_quantity"), default=max(mn, 100), min_v=mn)
+            dq = safe_int(pkg.get("default_qty") or pkg.get("quantity"), default=mn, min_v=mn, max_v=mx)
+            lbl_price = format_currency_vnd(unit_p)
+        hotlike_items.append(_build_catalog_item(
+            service_type="hotlike",
+            category_group="hot",
+            package_id=pid,
+            package_type=safe_str(pkg.get("package_type") or pid, max_len=64),
+            name=dname,
+            platform="Liên Quân",
+            platform_key="lienquan",
+            category=_scrub_provider_terms(safe_str(pkg.get("category"), max_len=60) or "Tăng Hot"),
+            unit_price=unit_p,
+            price_per=p_per,
+            min_qty=mn,
+            max_qty=mx,
+            default_qty=dq,
+            default_input_type="uid",
+            full_label=f"[Liên Quân • Tăng Hot #{pid}] {dname} — {lbl_price}",
+        ))
+
+    # Chung Sức Liên Quân (included in `hot` only when `chungsuc` is active/enabled)
+    chungsuc_enabled = _is_global_enabled("chungsuc")
+    if chungsuc_enabled:
+        cs_pkgs = cfg.get("chungsuc_packages") if isinstance(cfg.get("chungsuc_packages"), dict) else {}
+        if not cs_pkgs and isinstance(cfg.get("packages"), dict):
+            cs_pkgs = cfg.get("packages") or {}
+        for pid, pkg in cs_pkgs.items():
+            if not isinstance(pkg, dict) or not _is_catalog_entry_active(pkg):
+                continue
+            price = safe_amount(
+                pkg.get("price") if pkg.get("price") is not None else pkg.get("price_per_pack"),
+                min_v=0,
+                default=20000,
+            ) or 20000
+            dname = _scrub_provider_terms(safe_str(pkg.get("name"), max_len=160) or f"Gói Chung Sức {pid}")
+            max_q = safe_int(pkg.get("max_packs") or pkg.get("max_qty"), default=100, min_v=1, max_v=10_000)
+            chungsuc_items.append(_build_catalog_item(
+                service_type="chungsuc",
+                category_group="hot",
+                package_id=str(pid),
+                package_type=str(pid),
+                name=dname,
+                platform="Liên Quân",
+                platform_key="lienquan",
+                category="Chung Sức",
+                unit_price=price,
+                price_per=1,
+                min_qty=1,
+                max_qty=max_q,
+                default_qty=1,
+                default_input_type="uid",
+                full_label=f"[Liên Quân • Chung Sức #{pid}] {dname} — {format_currency_vnd(price)}",
+            ))
+        if not chungsuc_items:
+            chungsuc_items.append(_build_catalog_item(
+                service_type="chungsuc",
+                category_group="hot",
+                package_id="goi_340",
+                package_type="goi_340",
+                name="Gói 340 Lượt Chung Sức",
+                platform="Liên Quân",
+                platform_key="lienquan",
+                category="Chung Sức",
+                unit_price=20000,
+                price_per=1,
+                min_qty=1,
+                max_qty=100,
+                default_qty=1,
+                default_input_type="uid",
+                full_label="[Liên Quân • Chung Sức #goi_340] Gói 340 Lượt Chung Sức — 20.000đ",
+            ))
+
+    hot_items = [*hotlike_items, *chungsuc_items]
+
+    # ------------------------------------------------------------------
+    # 2. LOCKET: Toàn bộ gói Locket Gold đang bán
+    # ------------------------------------------------------------------
+    pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
     lk_pkgs = (
         cfg.get("locket_packages")
-        or (cfg.get("payment") or {}).get("locket_packages")
-        or (cfg.get("payment") or {}).get("packages")
+        or cfg.get("locket_pricing")
+        or pay_cfg.get("locket_packages")
+        or pay_cfg.get("packages")
         or {}
     )
     if isinstance(lk_pkgs, dict):
         for pid, pkg in lk_pkgs.items():
-            if not isinstance(pkg, dict):
+            if not isinstance(pkg, dict) or not _is_catalog_entry_active(pkg):
                 continue
-            catalog["locket"].append({
-                "package_id": str(pid),
-                "package_type": str(pid),
-                "package_name": _scrub_provider_terms(pkg.get("name") or f"Locket Gold ({pid})"),
-                "quantity": 1,
-                "unit_price": safe_amount(pkg.get("price"), min_v=0, default=30000) or 30000,
-                "uid_required": False,
-                "link_required": False,
-                "username_required": True,
-            })
-    if not catalog["locket"]:
-        catalog["locket"].extend([
-            {
-                "package_id": "with_dns",
-                "package_type": "with_dns",
-                "package_name": "Locket Gold VIP (Có DNS chống tụt)",
-                "quantity": 1,
-                "unit_price": 30000,
-                "uid_required": False,
-                "link_required": False,
-                "username_required": True,
-            },
-            {
-                "package_id": "no_dns",
-                "package_type": "no_dns",
-                "package_name": "Locket Gold Cơ Bản (Không DNS)",
-                "quantity": 1,
-                "unit_price": 15000,
-                "uid_required": False,
-                "link_required": False,
-                "username_required": True,
-            },
+            price = safe_amount(pkg.get("price"), min_v=0, default=30000) or 30000
+            dname = _scrub_provider_terms(safe_str(pkg.get("name"), max_len=160) or f"Locket Gold ({pid})")
+            sub_cat = "Vĩnh Viễn (Có DNS)" if (pkg.get("has_dns") or "with_dns" in str(pid).lower()) else "Cơ Bản"
+            locket_items.append(_build_catalog_item(
+                service_type="locket",
+                category_group="locket",
+                package_id=str(pid),
+                package_type=str(pid),
+                name=dname,
+                platform="Locket Gold",
+                platform_key="locket",
+                category=sub_cat,
+                unit_price=price,
+                price_per=1,
+                min_qty=1,
+                max_qty=10,
+                default_qty=1,
+                default_input_type="username",
+                full_label=f"[Locket Gold • {sub_cat} #{pid}] {dname} — {format_currency_vnd(price)}",
+            ))
+    if not locket_items:
+        p_with = safe_amount(cfg.get("locket_price_with_dns"), min_v=0, default=30000) or 30000
+        p_no = safe_amount(cfg.get("locket_price_no_dns"), min_v=0, default=15000) or 15000
+        locket_items.extend([
+            _build_catalog_item(
+                service_type="locket",
+                category_group="locket",
+                package_id="with_dns",
+                package_type="with_dns",
+                name="Locket Gold VIP (Có DNS chống tụt)",
+                platform="Locket Gold",
+                platform_key="locket",
+                category="Vĩnh Viễn (Có DNS)",
+                unit_price=p_with,
+                price_per=1,
+                min_qty=1,
+                max_qty=10,
+                default_qty=1,
+                default_input_type="username",
+                full_label=f"[Locket Gold • Vĩnh Viễn (Có DNS) #with_dns] Locket Gold VIP (Có DNS chống tụt) — {format_currency_vnd(p_with)}",
+            ),
+            _build_catalog_item(
+                service_type="locket",
+                category_group="locket",
+                package_id="no_dns",
+                package_type="no_dns",
+                name="Locket Gold Cơ Bản (Không DNS)",
+                platform="Locket Gold",
+                platform_key="locket",
+                category="Cơ Bản",
+                unit_price=p_no,
+                price_per=1,
+                min_qty=1,
+                max_qty=10,
+                default_qty=1,
+                default_input_type="username",
+                full_label=f"[Locket Gold • Cơ Bản #no_dns] Locket Gold Cơ Bản (Không DNS) — {format_currency_vnd(p_no)}",
+            ),
         ])
 
-    # 4. MXH (featured + first 30 active services)
-    seen_mxh = set()
-    mxh_sources = []
+    # ------------------------------------------------------------------
+    # 3. PREMIUM: Toàn bộ gói Tài khoản Premium đang mở bán
+    # ------------------------------------------------------------------
+    if isinstance(effective_premium, dict):
+        for plat_key, plat_data in effective_premium.items():
+            if not isinstance(plat_data, dict) or not _is_catalog_entry_active(plat_data):
+                continue
+            plat_name = _scrub_provider_terms(
+                safe_str(plat_data.get("name"), max_len=120) or str(plat_key).replace("_", " ").title()
+            )
+            plat_slug = normalize_bundle_slug(plat_key) or safe_str(plat_key, max_len=40).lower()
+            pkgs = plat_data.get("packages") or {}
+            pkg_iter = pkgs.items() if isinstance(pkgs, dict) else [
+                (str(p.get("id") or p.get("package_id") or i), p)
+                for i, p in enumerate(pkgs, start=1)
+                if isinstance(p, dict)
+            ]
+            for pid, pkg in pkg_iter:
+                if not isinstance(pkg, dict) or not _is_catalog_entry_active(pkg):
+                    continue
+                price = safe_amount(pkg.get("price"), min_v=0, default=25000) or 25000
+                raw_pkg_name = _scrub_provider_terms(safe_str(pkg.get("name"), max_len=140) or str(pid))
+                display_name = (
+                    raw_pkg_name
+                    if plat_name.lower() in raw_pkg_name.lower()
+                    else f"{plat_name} - {raw_pkg_name}"
+                )
+                premium_items.append(_build_catalog_item(
+                    service_type="premium",
+                    category_group="premium",
+                    package_id=str(pid),
+                    package_type=str(plat_key),
+                    name=display_name,
+                    platform=plat_name,
+                    platform_key=plat_slug,
+                    category="Tài khoản Premium",
+                    unit_price=price,
+                    price_per=1,
+                    min_qty=1,
+                    max_qty=20,
+                    default_qty=1,
+                    default_input_type="username",
+                    full_label=f"[{plat_name} • Tài khoản Premium #{pid}] {raw_pkg_name} — {format_currency_vnd(price)}",
+                ))
+
+    # ------------------------------------------------------------------
+    # 4. MXH: 100% gói Mạng Xã Hội đang bật (TUYỆT ĐỐI KHÔNG CẮT LIMIT!)
+    # ------------------------------------------------------------------
+    seen_mxh: set[str] = set()
+    mxh_sources: list[dict] = []
+    if isinstance(cfg.get("services"), list):
+        mxh_sources.extend(cfg.get("services"))
     if isinstance(cfg.get("featured_packages"), list):
         mxh_sources.extend(cfg.get("featured_packages"))
-    if isinstance(cfg.get("services"), list):
-        mxh_sources.extend(cfg.get("services")[:40])
+
     for svc in mxh_sources:
-        if not isinstance(svc, dict):
+        if not isinstance(svc, dict) or not _is_catalog_entry_active(svc):
             continue
-        if svc.get("active", True) is False:
-            continue
-        sid = safe_str(svc.get("service_id") or svc.get("service"), max_len=64)
+        sid = safe_str(svc.get("service_id") or svc.get("service") or svc.get("id") or svc.get("package_id"), max_len=64)
         if not sid or sid in seen_mxh:
             continue
         seen_mxh.add(sid)
-        qty = safe_int(svc.get("default_qty") or svc.get("min") or 1000, default=1000, min_v=1)
-        up = svc.get("price_per_unit") or svc.get("unit_price")
-        try:
-            line_price = int(round(float(up) * qty)) if up else safe_amount(svc.get("price"), min_v=0, default=10000)
-        except (TypeError, ValueError):
-            line_price = 10000
-        catalog["mxh"].append({
-            "package_id": sid,
-            "package_type": safe_str(svc.get("platform") or svc.get("category"), max_len=40),
-            "package_name": _scrub_provider_terms(svc.get("name") or f"Dịch vụ MXH #{sid}"),
-            "quantity": qty,
-            "unit_price": max(1000, int(line_price or 10000)),
-            "uid_required": False,
-            "link_required": True,
-            "username_required": False,
-        })
-        if len(catalog["mxh"]) >= 30:
-            break
 
-    # 5. Premium
-    prem_cfg = cfg.get("premium_services") if isinstance(cfg.get("premium_services"), dict) else {}
-    for plat_key, plat_data in prem_cfg.items():
-        if not isinstance(plat_data, dict):
-            continue
-        plat_name = _scrub_provider_terms(plat_data.get("name") or str(plat_key).title())
-        pkgs = plat_data.get("packages") or {}
-        pkg_iter = pkgs.items() if isinstance(pkgs, dict) else [
-            (str(p.get("id") or i), p) for i, p in enumerate(pkgs) if isinstance(p, dict)
-        ]
-        for pid, pkg in pkg_iter:
-            if not isinstance(pkg, dict):
-                continue
-            catalog["premium"].append({
-                "package_id": str(pid),
-                "package_type": str(plat_key),
-                "package_name": _scrub_provider_terms(f"{plat_name} - {pkg.get('name') or pid}"),
-                "quantity": 1,
-                "unit_price": safe_amount(pkg.get("price"), min_v=0, default=25000) or 25000,
-                "uid_required": False,
-                "link_required": False,
-                "username_required": True,
-            })
+        raw_name = svc.get("custom_name") or svc.get("name") or f"Dịch vụ MXH #{sid}"
+        clean_name = _clean_mxh_catalog_name(raw_name) or f"Dịch vụ MXH #{sid}"
 
-    return catalog
+        plat_key, plat_label = _classify_mxh_platform(
+            svc.get("platform") or "",
+            svc.get("category") or "",
+            clean_name,
+        )
+        cat_label = _resolve_mxh_category_label(
+            svc.get("category") or "",
+            svc.get("action") or "",
+            clean_name,
+            plat_label,
+        )
+
+        price_per_1k = _extract_mxh_price_per_1k(svc, cfg)
+        min_qty = safe_int(
+            svc.get("min") if svc.get("min") is not None else (svc.get("min_qty") or svc.get("min_quantity")),
+            default=100,
+            min_v=1,
+            max_v=10_000_000,
+        )
+        max_qty = safe_int(
+            svc.get("max") if svc.get("max") is not None else (svc.get("max_qty") or svc.get("max_quantity")),
+            default=max(min_qty, 1_000_000),
+            min_v=min_qty,
+            max_v=100_000_000,
+        )
+        if svc.get("default_qty") is not None:
+            default_qty = safe_int(svc.get("default_qty"), default=min(max_qty, max(min_qty, 1000)), min_v=min_qty, max_v=max_qty)
+        else:
+            default_qty = min(max_qty, max(min_qty, 1000))
+
+        mxh_items.append(_build_catalog_item(
+            service_type="mxh",
+            category_group="mxh",
+            package_id=sid,
+            package_type=plat_key,
+            name=clean_name,
+            platform=plat_label,
+            platform_key=plat_key,
+            category=cat_label,
+            unit_price=price_per_1k,
+            price_per=1000,
+            min_qty=min_qty,
+            max_qty=max_qty,
+            default_qty=default_qty,
+            default_input_type="link",
+            full_label=f"[{plat_label} • {cat_label} #{sid}] {clean_name} — {format_currency_vnd(price_per_1k)} / 1.000",
+        ))
+
+    categories = {
+        "hot": hot_items,
+        "locket": locket_items,
+        "premium": premium_items,
+        "mxh": mxh_items,
+    }
+    counts = {
+        "hot": len(hot_items),
+        "hotlike": len(hotlike_items),
+        "chungsuc": len(chungsuc_items),
+        "locket": len(locket_items),
+        "premium": len(premium_items),
+        "mxh": len(mxh_items),
+        "total": len(hot_items) + len(locket_items) + len(premium_items) + len(mxh_items),
+    }
+    return {
+        "categories": categories,
+        "counts": counts,
+        # Backward-compatible keys
+        "hot": hot_items,
+        "hotlike": hotlike_items,
+        "chungsuc": chungsuc_items,
+        "locket": locket_items,
+        "premium": premium_items,
+        "mxh": mxh_items,
+    }
+
+
+def get_service_catalog_for_builder(db=None) -> dict:
+    """Backward-compatible wrapper returning unified 4-category catalog + legacy keys."""
+    return get_unified_bundle_catalog(db=db)
 
 
 # ==============================================================================

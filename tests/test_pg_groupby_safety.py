@@ -33,7 +33,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 _FORBIDDEN_GROUPBY_CALLS = frozenset({"coalesce", "upper", "lower", "case"})
 _SKIP_DIRS = frozenset({".git", "__pycache__", ".pytest_cache", ".venv", "venv", "node_modules", "tests"})
 _RAW_GROUPBY_UNSAFE_RE = re.compile(
-    r"\bgroup\s+by\b[^\n;]*\b(?:coalesce|upper|lower|case)\s*\(",
+    r"\bgroup\s+by\b[^;]*\b(?:coalesce|upper|lower|case)\s*\(",
     re.IGNORECASE,
 )
 

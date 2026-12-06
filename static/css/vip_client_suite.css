@@ -417,9 +417,9 @@ body.dark-mode {
     gap: 1px;
   }
   .vip-currency-btn {
-    font-size: 0.65rem;
-    padding: 3px 5px;
-    min-height: 28px;
+    font-size: 0.62rem;
+    padding: 2px 5px;
+    min-height: 26px;
     letter-spacing: 0;
   }
   .vip-sp-grid {

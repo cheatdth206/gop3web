@@ -6,7 +6,7 @@
       "memory": 512,
       "maxDuration": 15,
       "includeFiles": "private_assets/**",
-      "excludeFiles": "{static/**,static/**/*.mp4,**/*.mov,**/*.zip,**/*.sqlite*,**/*.db,**/*.tmp,**/*.bak,**/*.log,**/*.md,tests/**,test_*.py,*_test.py,.pytest_cache/**,.pytest_tmp/**,pytest.ini,.agent-hq/**,.graphify/**,graphify*/**,docs/**,scripts/**,backups/**,screenshots/**,test_screenshots/**,p17*,desktop_*,ipad_*,_diag_*,**/__pycache__/**,.git/**,services/git_checkpoint.py,services/telegram_bridge.py,swarm_spider_radar.py,check_bank.py,cleanup_duplicate_locket.py,cron_worker.py,Procfile,requirements-dev.txt,orders.json,deleted_orders.json,config.json,config.example.json,data/*.json,marketing_fb_*.jpg,marketing_fb_*.png}"
+      "excludeFiles": "{static/css,static/js,tests,.pytest_cache,.agent-hq,.graphify,docs,scripts,backups,*screenshots}/**"
     }
   },
   "headers": [

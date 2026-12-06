@@ -32,6 +32,7 @@ html.dark {
   /* Light Mode Palette — Crisp Solid Surfaces (120fps GPU Optimized) */
   --bg-canvas: #F4F6FB;
   --bg-surface: #FFFFFF;
+  --bg-surface-1: #FFFFFF;
   --bg-surface-solid: #ffffff;
   --bg-surface-2: #eff3fa;
   --bg-elevated: #FFFFFF;
@@ -72,6 +73,14 @@ html.dark {
   --bg-tint-rose: rgba(244, 63, 94, 0.09);
   --border-tint-rose: rgba(225, 29, 72, 0.25);
   --text-tint-rose: #be123c;
+
+  --danger: #dc2626;
+  --bg-tint-danger: rgba(220, 38, 38, 0.09);
+  --border-tint-danger: rgba(220, 38, 38, 0.28);
+  --text-tint-danger: #b91c1c;
+
+  --bg-tint-pink: rgba(236, 72, 153, 0.09);
+  --border-tint-pink: rgba(219, 39, 119, 0.26);
 
   --bg-tint-violet: rgba(124, 58, 237, 0.09);
   --border-tint-violet: rgba(124, 58, 237, 0.25);
@@ -142,6 +151,7 @@ html[data-theme="dark"],
 html.dark {
   --bg-canvas: #080A0F;
   --bg-surface: #121620;
+  --bg-surface-1: #121620;
   --bg-surface-solid: #111520;
   --bg-surface-2: #161B28;
   --bg-elevated: #1B2232;
@@ -181,6 +191,14 @@ html.dark {
   --bg-tint-rose: rgba(244, 63, 94, 0.15);
   --border-tint-rose: rgba(251, 113, 133, 0.34);
   --text-tint-rose: #fda4af;
+
+  --danger: #e11d48;
+  --bg-tint-danger: rgba(244, 63, 94, 0.15);
+  --border-tint-danger: rgba(251, 113, 133, 0.36);
+  --text-tint-danger: #fda4af;
+
+  --bg-tint-pink: rgba(236, 72, 153, 0.15);
+  --border-tint-pink: rgba(244, 114, 182, 0.34);
 
   --bg-tint-violet: rgba(139, 92, 246, 0.16);
   --border-tint-violet: rgba(167, 139, 250, 0.34);

@@ -618,6 +618,14 @@ def _is_seo_edge_cacheable_response(response) -> bool:
     )
 
 
+def _is_seo_redirect_edge_cacheable_response(response) -> bool:
+    return (
+        request.method == "GET"
+        and response.status_code == 301
+        and bool(getattr(g, "_seo_redirect_edge_cacheable", False))
+    )
+
+
 class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
     """Edge-safe session interface with CHIPS (SameSite=None; Secure; HttpOnly; Partitioned) support on HTTPS."""
 
@@ -643,7 +651,7 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
             response.headers.pop("Vary", None)
             response.headers.pop("Set-Cookie", None)
             return
-        if _is_seo_edge_cacheable_response(response):
+        if _is_seo_edge_cacheable_response(response) or _is_seo_redirect_edge_cacheable_response(response):
             response.headers.pop("Vary", None)
             response.headers.pop("Set-Cookie", None)
             return
@@ -766,6 +774,13 @@ def add_cache_headers(response):
         response.headers.pop("Vary", None)
         response.headers.pop("Set-Cookie", None)
         response.headers["Cache-Control"] = _LEGAL_EDGE_CACHE
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
+    elif _is_seo_redirect_edge_cacheable_response(response):
+        # Redirect 301 canonical cho SEO alias (/buff-* -> /tang-*): đệm Edge 24h, 0 Vary / 0 Set-Cookie
+        response.headers.pop("Vary", None)
+        response.headers.pop("Set-Cookie", None)
+        response.headers["Cache-Control"] = "public, s-maxage=86400"
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
     elif _is_seo_edge_cacheable_response(response):
@@ -7655,7 +7670,7 @@ def admin_adjust_chungsuc_percent():
 def admin_sync_mxh_services():
     raw_services = tangtim_fetch_all_services()
     if not raw_services or not isinstance(raw_services, list):
-        return jsonify({"success": False, "msg": "Không thể kết nối máy chủ TangTim."}), 500
+        return jsonify({"success": False, "msg": "Không thể kết nối máy chủ TangTim."}), 502
 
     cfg = load_config()
     tt_cfg = cfg.get("tangtim", {})
@@ -7970,7 +7985,7 @@ def admin_sync_services_alias():
 def admin_sync_maintenance():
     raw_services = tangtim_fetch_all_services()
     if not raw_services or not isinstance(raw_services, list):
-        return jsonify({"success": False, "msg": "Không thể kết nối máy chủ TangTim."}), 500
+        return jsonify({"success": False, "msg": "Không thể kết nối máy chủ TangTim."}), 502
     cfg = load_config()
     existing = {str(s.get("service_id") or s.get("service")): s for s in cfg.get("services", [])}
     for rs in raw_services:
@@ -8460,6 +8475,18 @@ def _get_seo_catalog():
     return tool_pages, static_pages, dynamic_articles
 
 
+def _safe_json_ld(obj) -> str:
+    """Serialize JSON-LD safely for embedding inside <script type='application/ld+json'> (blocks </script> breakout XSS)."""
+    raw = json.dumps(obj, ensure_ascii=False)
+    return (
+        raw.replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def _build_seo_page_schemas(page: dict, base_url: str):
     """Return (json_ld_blocks: list[dict], schema_json: str) for Tool/Article + FAQPage + BreadcrumbList."""
     try:
@@ -8473,10 +8500,9 @@ def _build_seo_page_schemas(page: dict, base_url: str):
                     b_copy.setdefault("@context", "https://schema.org")
                     normalized.append(b_copy)
             if normalized:
-                schema_json = json.dumps(
+                schema_json = _safe_json_ld(
                     {"@context": "https://schema.org", "@graph": normalized}
-                    if len(normalized) > 1 else normalized[0],
-                    ensure_ascii=False,
+                    if len(normalized) > 1 else normalized[0]
                 )
                 return normalized, schema_json
     except Exception:
@@ -8554,10 +8580,9 @@ def _build_seo_page_schemas(page: dict, base_url: str):
         ],
     })
 
-    schema_json = json.dumps(
+    schema_json = _safe_json_ld(
         {"@context": "https://schema.org", "@graph": blocks}
-        if len(blocks) > 1 else blocks[0],
-        ensure_ascii=False,
+        if len(blocks) > 1 else blocks[0]
     )
     return blocks, schema_json
 
@@ -8781,7 +8806,7 @@ def public_reviews_page():
         ],
     }
     json_ld_blocks = [org_schema, website_schema, breadcrumb_schema]
-    schema_json = json.dumps({"@context": "https://schema.org", "@graph": json_ld_blocks}, ensure_ascii=False)
+    schema_json = _safe_json_ld({"@context": "https://schema.org", "@graph": json_ld_blocks})
 
     return render_template(
         "reviews.html",
@@ -8997,7 +9022,7 @@ def public_blog_index():
         ],
     }
     json_ld_blocks = [collection_schema, breadcrumb_schema]
-    schema_json = json.dumps({"@context": "https://schema.org", "@graph": json_ld_blocks}, ensure_ascii=False)
+    schema_json = _safe_json_ld({"@context": "https://schema.org", "@graph": json_ld_blocks})
 
     return render_template(
         "blog_index.html",
@@ -9027,13 +9052,25 @@ def serve_seo_slug_page(seo_slug):
     if not slug or len(slug) > 140 or "." in slug or "/" in slug or not re.match(r"^[a-z0-9-]+$", slug):
         abort(404)
 
-    from services.seo_pages import (
-        RESERVED_SLUGS,
-        get_tool_seo_page,
-        get_static_seo_page,
-        get_all_tool_pages,
-        get_all_static_pages,
-    )
+    import services.seo_pages as _seo_pages_mod
+    RESERVED_SLUGS = getattr(_seo_pages_mod, "RESERVED_SLUGS", ())
+    SEO_SLUG_ALIASES = getattr(_seo_pages_mod, "SEO_SLUG_ALIASES", {})
+    get_tool_seo_page = _seo_pages_mod.get_tool_seo_page
+    get_static_seo_page = _seo_pages_mod.get_static_seo_page
+    get_all_tool_pages = _seo_pages_mod.get_all_tool_pages
+    get_all_static_pages = _seo_pages_mod.get_all_static_pages
+
+    # Canonical 301 redirect for SEO slug aliases (e.g. /buff-do-hot-lien-quan -> /tang-do-hot-lien-quan)
+    # Checked BEFORE reserved_all because alias keys are also reserved against dynamic article creation.
+    if isinstance(SEO_SLUG_ALIASES, dict):
+        alias_target = str(SEO_SLUG_ALIASES.get(slug) or "").strip().lstrip("/").lower()
+        if alias_target and alias_target != slug:
+            g._seo_redirect_edge_cacheable = True
+            resp_301 = redirect(f"/{alias_target}", code=301)
+            resp_301.headers["Cache-Control"] = "public, s-maxage=86400"
+            resp_301.headers.pop("Vary", None)
+            resp_301.headers.pop("Set-Cookie", None)
+            return resp_301
 
     reserved_all = set(_FALLBACK_RESERVED_SEO_SLUGS) | {str(s).strip().lower() for s in (RESERVED_SLUGS or ())}
     if slug in reserved_all:

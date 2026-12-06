@@ -761,7 +761,7 @@ class GiftCodeCampaign(Base):
             "remaining_uses": rem_u,
             "one_per_ip": bool(self.one_per_ip),
             "one_per_target": bool(self.one_per_target),
-            "requires_zalo": len(self.get_allowed_targets()) > 0,
+            "requires_zalo": True,
             "is_restricted": len(self.get_allowed_targets()) > 0,
             "auto_fulfill": bool(self.auto_fulfill),
             "is_active": bool(self.is_active),
@@ -812,6 +812,20 @@ class GiftCodeRedemption(Base):
             "created_order_ids": order_ids if isinstance(order_ids, list) else [],
             "redeemed_at": format_datetime_vn(self.redeemed_at),
         }
+
+
+class GiftCodeTargetLock(Base):
+    """Khóa nguyên tử UNIQUE(gift_code_id, target_key) chống 10x Race Condition cho one_per_target."""
+    __tablename__ = "gift_code_target_locks"
+    __table_args__ = (
+        UniqueConstraint("gift_code_id", "target_key", name="uq_gift_code_target_lock"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    gift_code_id = Column(Integer, index=True, nullable=False)
+    target_key = Column(String(255), nullable=False)
+    redemption_id = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
 
 
 class AffiliateAccount(Base):
@@ -1568,11 +1582,32 @@ def init_db(force: bool = False):
             "created_at TIMESTAMP, "
             "updated_at TIMESTAMP)"
         )
+        gift_code_target_locks_ddl = (
+            "CREATE TABLE IF NOT EXISTS gift_code_target_locks ("
+            "id SERIAL PRIMARY KEY, "
+            "gift_code_id INTEGER NOT NULL, "
+            "target_key VARCHAR(255) NOT NULL, "
+            "redemption_id INTEGER, "
+            "created_at TIMESTAMPTZ, "
+            "CONSTRAINT uq_gift_code_target_lock UNIQUE (gift_code_id, target_key))"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS gift_code_target_locks ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "gift_code_id INTEGER NOT NULL, "
+            "target_key VARCHAR(255) NOT NULL, "
+            "redemption_id INTEGER, "
+            "created_at TIMESTAMP, "
+            "CONSTRAINT uq_gift_code_target_lock UNIQUE (gift_code_id, target_key))"
+        )
         migrations = [
             seo_articles_ddl,
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_seo_articles_slug ON seo_articles (slug)",
             "CREATE INDEX IF NOT EXISTS ix_seo_articles_category ON seo_articles (category)",
             "CREATE INDEX IF NOT EXISTS ix_seo_articles_is_published ON seo_articles (is_published)",
+            gift_code_target_locks_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_gift_code_target_locks_gift_code_id ON gift_code_target_locks (gift_code_id)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_gift_code_target_lock_idx ON gift_code_target_locks (gift_code_id, target_key)",
             "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
             "ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0",
             "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",
@@ -3266,16 +3301,19 @@ def get_profit_summary(conn=None, orders=None, cfg: dict = None) -> dict:
         b_all = _make_empty_profit_bucket()
 
         def _add_to_bucket(bucket: dict, stype: str, fin: dict):
+            is_gc = bool(fin.get("is_giftcode"))
             bucket["cash_revenue"] += fin["cash_paid_amount"]
             bucket["voucher_revenue"] += fin["voucher_used_amount"]
             bucket["gross_revenue"] += fin["gross_amount"]
             bucket["cost"] += fin["partner_cost_amount"]
-            bucket["paid_orders"] += 1
+            if not is_gc:
+                bucket["paid_orders"] += 1
             if fin["voucher_used_amount"] > 0:
                 bucket["voucher_orders_count"] += 1
             if stype in bucket["by_service"]:
                 sb = bucket["by_service"][stype]
-                sb["orders"] += 1
+                if not is_gc:
+                    sb["orders"] += 1
                 sb["cash_revenue"] += fin["cash_paid_amount"]
                 sb["voucher_revenue"] += fin["voucher_used_amount"]
                 sb["gross_revenue"] += fin["gross_amount"]
@@ -6247,6 +6285,10 @@ def get_traffic_analytics_summary(conn=None, orders=None, traffic_month: str = N
         for o in orders_list:
             st = str(getattr(o, "status", "") or "").strip().upper()
             if st not in paid_statuses:
+                continue
+            oid_up = str(getattr(o, "order_id", "") or "").strip().upper()
+            ex_o = _parse_order_extra_safe(o)
+            if oid_up.startswith("GC") or bool(ex_o.get("is_giftcode")):
                 continue
             dt = getattr(o, "paid_at", None) or getattr(o, "created_at", None)
             if not dt:

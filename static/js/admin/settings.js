@@ -1294,7 +1294,7 @@
     gReloadAllPromise = (async () => {
       isReloadingSettings = true;
       try {
-        const boot = await C.adminFetch("/api/admin/settings-bundle");
+        const boot = await C.adminFetch("/api/admin/settings-bundle", { timeoutMs: 20000 });
         if (boot && typeof boot === "object") {
           const fallbacks = [];
 

@@ -1002,6 +1002,10 @@
       return data;
     }
 
+    if (!force && getActiveAdminPage() === "settings") {
+      return gSidebarCountsData;
+    }
+
     if (gSidebarCountsPromise) {
       return gSidebarCountsPromise;
     }
@@ -1559,11 +1563,14 @@
     };
 
     const closeDrawer = () => {
-      if (sidebar) sidebar.classList.remove("open", "mobile-open", "active");
+      if (sidebar) sidebar.classList.remove("open", "mobile-open", "active", "sidebar-open");
       if (backdrop) {
         backdrop.classList.remove("open", "active", "show");
         backdrop.style.display = "";
       }
+      document.body.classList.remove("sidebar-open");
+      document.documentElement.classList.remove("sidebar-open");
+      document.getElementById("adminLayout")?.classList.remove("sidebar-open");
       document.body.style.overflow = "";
     };
 
@@ -1571,6 +1578,16 @@
     btnBottomMenu?.addEventListener("click", openDrawer);
     btnClose?.addEventListener("click", closeDrawer);
     backdrop?.addEventListener("click", closeDrawer);
+
+    window.addEventListener(
+      "resize",
+      () => {
+        if (window.innerWidth >= 1024) {
+          closeDrawer();
+        }
+      },
+      { passive: true }
+    );
 
     sidebar?.querySelectorAll("a.sidebar-tab, button.sidebar-tab").forEach((item) => {
       item.addEventListener("click", () => {
@@ -2057,7 +2074,7 @@
     if (active && PAGE_REGISTRY[active]) {
       runActivePage(active);
     }
-    if (active && active !== "login") {
+    if (active && active !== "login" && active !== "settings") {
       refreshSidebarCounts();
     }
   }

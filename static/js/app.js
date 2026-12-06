@@ -32,6 +32,20 @@ const PRIVACY_CONSENT_STORAGE_KEY = "dth_privacy_consent_v1";
 const PRIVACY_CONSENT_VERSION = "v1";
 const PRIVACY_DSAR_ALLOWED_TYPES = ["access", "rectify", "delete_mask", "withdraw_consent"];
 const MXH_QTY_PRESETS = [100, 500, 1000, 2000, 5000, 10000];
+const MXH_VALID_ACTIONS = ["all", "like", "follow", "view", "share", "comment"];
+const MXH_ACTION_ALIASES = {
+  sub: "follow",
+  subscribe: "follow",
+  follower: "follow",
+  followers: "follow",
+  tim: "like",
+  heart: "like",
+  reaction: "like",
+  views: "view",
+  cmt: "comment",
+  comments: "comment",
+  shares: "share",
+};
 const MXH_PLATFORM_KEYS = [
   "tiktok",
   "facebook",
@@ -1065,6 +1079,10 @@ function switchTab(tabId) {
         } else {
           u.searchParams.delete("topic");
         }
+        if (tabKey !== "mxh") {
+          u.searchParams.delete("platform");
+          u.searchParams.delete("action");
+        }
         window.history.replaceState({ tab: tabKey }, "", u.toString());
       }
     } catch (e) {
@@ -1258,7 +1276,9 @@ function bootstrapApp() {
   try {
     const params = new URLSearchParams(window.location.search);
     const gcParam = (params.get("giftcode") || params.get("gc") || "").trim();
-    const rawReq = gcParam ? "giftcode" : (params.get("tab") || window.location.hash);
+    const rawPlatHint = (params.get("platform") || params.get("plat") || "").trim();
+    const hasValidMxhPlatHint = Boolean(rawPlatHint && MXH_PLATFORM_KEYS.includes(normalizeMxhPlatformKey(rawPlatHint) || rawPlatHint.toLowerCase()));
+    const rawReq = gcParam ? "giftcode" : (params.get("tab") || (hasValidMxhPlatHint ? "mxh" : "") || window.location.hash);
     const reqTab = rawReq ? normalizeTabKey(rawReq) : "";
     const se = window.gServicesEnabled || { hotlike: true, chungsuc: true, locket: true, mxh: true, premium: true };
     const enHotlike = se.hotlike !== false;
@@ -1291,6 +1311,10 @@ function bootstrapApp() {
 
     if (resolvedTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
       gGuideActiveTopic = guideTopicParam;
+    }
+
+    if (resolvedTab === "mxh") {
+      applyMxhDeepLinkParams(params, { renderIfLoaded: true });
     }
 
     ensureTabModuleInited(resolvedTab);
@@ -3037,6 +3061,7 @@ function applyMxhServicesData(data) {
   applyMxhMaintenanceStatus(data.hotlike_service_status);
   gMxhFeatured = data.featured || [];
   gMxhServices = data.services || [];
+  updateMxhFilterBadges();
   populateMxhCatalogSelect();
 }
 
@@ -3097,6 +3122,14 @@ function initMxh() {
   const qtyInput = document.getElementById("mxhQtyInput");
   const btnPaste = document.getElementById("btnPasteMXH");
   const btnSubmit = document.getElementById("btnSubmitMXH");
+
+  // Áp dụng deep-link ?tab=mxh&platform=<name>&action=<type> ngay trước lần vẽ #mxhSmartPicker đầu tiên
+  try {
+    const initParams = new URLSearchParams(window.location.search);
+    if (initParams.get("platform") || initParams.get("plat") || initParams.get("action") || initParams.get("act")) {
+      applyMxhDeepLinkParams(initParams, { renderIfLoaded: false });
+    }
+  } catch (_) {}
 
   // Lazy-load: chỉ fetch /api/mxh/services ngay nếu panel MXH đang active
   if (isPanelActive("panel-mxh")) {
@@ -6505,13 +6538,18 @@ function initUrlRouting() {
       }, 60);
       return;
     }
-    const tabParam = params.get("tab") || window.location.hash;
+    const rawPlatHint = (params.get("platform") || params.get("plat") || "").trim();
+    const hasValidMxhPlatHint = Boolean(rawPlatHint && MXH_PLATFORM_KEYS.includes(normalizeMxhPlatformKey(rawPlatHint) || rawPlatHint.toLowerCase()));
+    const tabParam = params.get("tab") || (hasValidMxhPlatHint ? "mxh" : "") || window.location.hash;
     const topicParam = (params.get("topic") || "").trim().toLowerCase();
     if (tabParam) {
       const normalized = normalizeTabKey(tabParam);
       if (validTabs.includes(normalized) && isServiceTabEnabled(normalized)) {
         if (normalized === "guide" && topicParam && GUIDE_VALID_TOPICS.includes(topicParam)) {
           gGuideActiveTopic = topicParam;
+        }
+        if (normalized === "mxh") {
+          applyMxhDeepLinkParams(params, { renderIfLoaded: false });
         }
         switchTab(normalized);
         if (normalized === "guide" && topicParam && GUIDE_VALID_TOPICS.includes(topicParam)) {
@@ -6538,6 +6576,9 @@ function initUrlRouting() {
         const tp = (p.get("topic") || "all").trim().toLowerCase();
         if (t === "guide" && GUIDE_VALID_TOPICS.includes(tp)) {
           gGuideActiveTopic = tp;
+        }
+        if (t === "mxh") {
+          applyMxhDeepLinkParams(p, { renderIfLoaded: true });
         }
         switchTab(t);
         if (t === "guide") {
@@ -7111,6 +7152,58 @@ function buildLinkDoctorPreviewMetaLine(preview) {
   const { headPart, descSnippet } = formatLinkDoctorPreviewParts(preview);
   if (headPart && descSnippet) return `${headPart} — "${descSnippet}"`;
   return headPart || (descSnippet ? `"${descSnippet}"` : "");
+}
+
+function applyMxhDeepLinkParams(params, options = {}) {
+  try {
+    if (!params || typeof params.get !== "function") return false;
+    const rawPlat = String(params.get("platform") || params.get("plat") || "").trim();
+    const rawAct = String(params.get("action") || params.get("act") || "").trim().toLowerCase();
+    if (!rawPlat && !rawAct) return false;
+
+    const normPlat = rawPlat ? (normalizeMxhPlatformKey(rawPlat) || rawPlat.toLowerCase()) : "";
+    const validPlat = normPlat && MXH_PLATFORM_KEYS.includes(normPlat) ? normPlat : "";
+    const mappedAct = MXH_ACTION_ALIASES[rawAct] || rawAct;
+    const validAct = mappedAct && MXH_VALID_ACTIONS.includes(mappedAct) ? mappedAct : "";
+
+    let changed = false;
+    if (validPlat) {
+      gMxhPlatform = validPlat;
+      gMxhOrigin = "all";
+      gMxhPickerCollapsed = false;
+      document.querySelectorAll("#mxhPlatformFilter .platform-pill").forEach((b) => {
+        const bPlat = normalizeMxhPlatformKey(b.dataset.platform) || String(b.dataset.platform || "").toLowerCase();
+        b.classList.toggle("active", bPlat === validPlat);
+      });
+      document.querySelectorAll("#mxhOriginFilter .origin-pill").forEach((b) => {
+        b.classList.toggle("active", b.dataset.origin === "all");
+      });
+      changed = true;
+    }
+
+    if (validAct) {
+      gMxhAction = validAct;
+      gMxhPickerCollapsed = false;
+      document.querySelectorAll("#mxhActionFilter .action-pill").forEach((b) => {
+        b.classList.toggle("active", String(b.dataset.action || "").toLowerCase() === validAct);
+      });
+      changed = true;
+    } else if (validPlat) {
+      gMxhAction = "all";
+      document.querySelectorAll("#mxhActionFilter .action-pill").forEach((b) => {
+        b.classList.toggle("active", b.dataset.action === "all");
+      });
+    }
+
+    if (changed && options.renderIfLoaded && Array.isArray(gMxhServices) && gMxhServices.length > 0) {
+      updateMxhFilterBadges();
+      populateMxhCatalogSelect("");
+    }
+    return changed;
+  } catch (e) {
+    console.warn("applyMxhDeepLinkParams error:", e);
+    return false;
+  }
 }
 
 function switchMxhPlatformProgrammatically(platformKey, initialAction = "all") {
@@ -12453,12 +12546,17 @@ const GiftCodePortal = (() => {
     el.textContent = msg;
   }
 
+  function getGiftCodeRewardKey(rw, fallbackServiceType = "") {
+    const st = String(fallbackServiceType || (rw && rw.service_type) || "hotlike").toLowerCase();
+    return String((rw && (rw.item_id || rw.id)) || st || "").trim();
+  }
+
   function getActiveRewards() {
     if (!gCurrentInspect || !gCurrentInspect.giftcode) return [];
     const gc = gCurrentInspect.giftcode;
     const list = Array.isArray(gc.rewards) ? gc.rewards : [];
     if (gc.reward_mode === "ALL_SERVICES") return list;
-    const chosen = list.find((r) => String(r.item_id) === String(gSelectedItemId));
+    const chosen = list.find((r) => getGiftCodeRewardKey(r) === String(gSelectedItemId));
     return chosen ? [chosen] : (list[0] ? [list[0]] : []);
   }
 
@@ -12475,7 +12573,7 @@ const GiftCodePortal = (() => {
       .map((rw) => {
         const st = String(rw.service_type || "hotlike").toLowerCase();
         const meta = SERVICE_META[st] || SERVICE_META.hotlike;
-        const iid = String(rw.item_id || st);
+        const iid = getGiftCodeRewardKey(rw, st);
         const inputId = `gcTargetInput_${iid.replace(/[^A-Za-z0-9_-]/g, "_")}`;
         const previewId = `gcTargetPreview_${iid.replace(/[^A-Za-z0-9_-]/g, "_")}`;
         let checkBtnHtml = "";
@@ -12511,7 +12609,7 @@ const GiftCodePortal = (() => {
       .map((rw) => {
         const st = String(rw.service_type || "hotlike").toLowerCase();
         const meta = SERVICE_META[st] || SERVICE_META.hotlike;
-        const iid = String(rw.item_id || "");
+        const iid = getGiftCodeRewardKey(rw, st);
         const selected = isAll || String(gSelectedItemId) === iid;
         const qtyLabel = Number(rw.quantity || 1) > 1 ? `SL: ${Number(rw.quantity).toLocaleString("vi-VN")}` : "";
         return `
@@ -12543,7 +12641,7 @@ const GiftCodePortal = (() => {
     card.hidden = false;
 
     const list = Array.isArray(gc.rewards) ? gc.rewards : [];
-    gSelectedItemId = list[0] ? String(list[0].item_id || "") : "";
+    gSelectedItemId = list[0] ? getGiftCodeRewardKey(list[0]) : "";
 
     const setElText = (id, txt) => {
       const e = document.getElementById(id);
@@ -12781,7 +12879,8 @@ const GiftCodePortal = (() => {
     const activeRewards = getActiveRewards();
     const targets = {};
     for (const rw of activeRewards) {
-      const iid = String(rw.item_id || "");
+      const st = String(rw.service_type || "hotlike").toLowerCase();
+      const iid = getGiftCodeRewardKey(rw, st);
       const inp = document.querySelector(`.gc-target-input[data-gc-item-id="${CSS.escape ? CSS.escape(iid) : iid}"]`);
       const val = String(inp?.value || "").trim();
       if (!val) {
@@ -12814,7 +12913,7 @@ const GiftCodePortal = (() => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code: gc.code,
-          selected_item_ids: activeRewards.map((r) => r.item_id),
+          selected_item_ids: activeRewards.map((r) => getGiftCodeRewardKey(r)),
           targets,
           zalo: zaloVal,
           device_vid: vid,

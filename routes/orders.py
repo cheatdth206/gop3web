@@ -2801,11 +2801,53 @@ def check_public_voucher():
 # ========================================================
 # CREATOR FREE TOOLS: TIKTOK NO WATERMARK & MP3
 # ========================================================
+_TIKTOK_DOWNLOAD_ALLOWED_HOSTS = frozenset({
+    "tiktok.com",
+    "www.tiktok.com",
+    "m.tiktok.com",
+    "vm.tiktok.com",
+    "vt.tiktok.com",
+})
+_TIKTOK_DOWNLOAD_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/124.0.0.0 Safari/537.36"
+)
+
+
+def _validate_tiktok_download_url(raw_url: str) -> tuple[bool, str]:
+    """Enforce strict http(s) + official TikTok hostname allowlist (blocks SSRF/open-proxy abuse)."""
+    url = str(raw_url or "").strip()
+    if not url or any(ch.isspace() or ord(ch) < 32 for ch in url):
+        return False, "Vui lòng nhập link video TikTok hợp lệ."
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except Exception:
+        return False, "Định dạng link TikTok không hợp lệ."
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        return False, "Link TikTok phải bắt đầu bằng http:// hoặc https://."
+    if parsed.username or parsed.password or "@" in (parsed.netloc or ""):
+        return False, "Định dạng link TikTok không hợp lệ."
+    try:
+        port = parsed.port
+    except ValueError:
+        return False, "Định dạng link TikTok không hợp lệ."
+    if port not in (None, 80, 443):
+        return False, "Link TikTok không được dùng cổng tùy chỉnh."
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if host not in _TIKTOK_DOWNLOAD_ALLOWED_HOSTS:
+        return False, "Chỉ hỗ trợ link video thuộc tên miền chính thức của TikTok (tiktok.com, vm.tiktok.com, vt.tiktok.com)."
+    return True, url
+
+
 @orders_bp.route("/api/tools/tiktok-download", methods=["GET", "POST"])
 def tiktok_download_tool():
     """
     Tải video TikTok không logo và nhạc nền MP3 chất lượng cao.
     """
+    from services.http_pool import pooled_get
+
     if request.method == "POST":
         data = safe_json_dict(request)
         raw_url = safe_str(data.get("url"), max_len=500)
@@ -2815,9 +2857,18 @@ def tiktok_download_tool():
     if not raw_url:
         return jsonify({"success": False, "msg": "Vui lòng nhập link video TikTok."}), 400
 
+    ok_url, checked_or_err = _validate_tiktok_download_url(raw_url)
+    if not ok_url:
+        return jsonify({"success": False, "msg": checked_or_err}), 400
+
     try:
-        api_url = f"https://www.tikwm.com/api/?url={urllib.parse.quote(raw_url)}"
-        resp = requests.get(api_url, timeout=7)
+        api_url = f"https://www.tikwm.com/api/?url={urllib.parse.quote(checked_or_err, safe='')}"
+        resp = pooled_get(
+            api_url,
+            requests_mod=requests,
+            timeout=7,
+            headers={"User-Agent": _TIKTOK_DOWNLOAD_UA, "Accept": "application/json"},
+        )
         res_json = resp.json() if resp.status_code == 200 else {}
 
         if isinstance(res_json, dict) and res_json.get("code") == 0 and isinstance(res_json.get("data"), dict):
@@ -5244,13 +5295,13 @@ def public_leaderboard():
                     ex = extra_raw if isinstance(extra_raw, dict) else json.loads(extra_raw)
                 except Exception:
                     ex = None
-            if isinstance(ex, dict) and ex.get("is_giftcode"):
+            if isinstance(ex, dict) and (ex.get("is_giftcode") or ex.get("paid_by_voucher")):
                 continue
-            if spend == 0 and isinstance(ex, dict):
+            if isinstance(ex, dict) and ex.get("cash_paid_amount") is not None:
                 try:
-                    spend = max(0, int(ex.get("voucher_discount") or 0))
-                except Exception:
-                    spend = 0
+                    spend = max(0, min(spend, int(ex.get("cash_paid_amount") or 0)))
+                except (TypeError, ValueError):
+                    pass
             if spend <= 0:
                 continue
 
@@ -5809,7 +5860,24 @@ def redeem_public_giftcode():
                 }), 409
 
         # Check 1-per-target (blocks switching 4G IP to reuse same UID/@username/link)
+        target_lock_cls = getattr(models, "GiftCodeTargetLock", None)
         if gc.one_per_target and norm_target_keys:
+            if target_lock_cls is not None:
+                dup_tlock = (
+                    db.query(target_lock_cls.id)
+                    .filter(
+                        target_lock_cls.gift_code_id == gc.id,
+                        target_lock_cls.target_key.in_(norm_target_keys),
+                    )
+                    .first()
+                )
+                if dup_tlock is not None:
+                    return jsonify({
+                        "ok": False,
+                        "success": False,
+                        "already_used_by_target": True,
+                        "msg": "⚠️ Tài khoản / UID / Link này đã nhận GiftCode này trước đó rồi!",
+                    }), 409
             existing_reds = (
                 db.query(models.GiftCodeRedemption.targets_norm_json)
                 .filter(models.GiftCodeRedemption.gift_code_id == gc.id)
@@ -5827,6 +5895,7 @@ def redeem_public_giftcode():
                 return jsonify({
                     "ok": False,
                     "success": False,
+                    "already_used_by_target": True,
                     "msg": "⚠️ Tài khoản / UID / Link này đã nhận GiftCode này trước đó rồi!",
                 }), 409
 
@@ -5884,6 +5953,28 @@ def redeem_public_giftcode():
                 "already_used_by_ip": True,
                 "msg": "⚠️ Địa chỉ mạng (IP) của bạn đã nhận GiftCode này trước đó (mỗi IP chỉ được nhận 1 lần).",
             }), 409
+
+        # Atomic DB-level UniqueConstraint(gift_code_id, target_key) lock for 1-per-target (anti 10x multi-IP race)
+        if gc.one_per_target and norm_target_keys and target_lock_cls is not None:
+            for tkey in dict.fromkeys(norm_target_keys):
+                db.add(
+                    target_lock_cls(
+                        gift_code_id=gc_id,
+                        target_key=str(tkey)[:255],
+                        redemption_id=red.id,
+                        created_at=now_dt,
+                    )
+                )
+            try:
+                db.flush()
+            except IntegrityError:
+                db.rollback()
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "already_used_by_target": True,
+                    "msg": "⚠️ Tài khoản / UID / Link này đã nhận GiftCode này trước đó rồi!",
+                }), 409
 
         # Create real #GCxxxxxx orders (cash_paid_amount=0, honest partner_cost_amount tracked!)
         for rw in chosen_rewards:

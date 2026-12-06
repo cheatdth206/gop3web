@@ -23,6 +23,26 @@ SEO_CATEGORY_LABELS = {
     "gift_tips": "Mẹo & GiftCode",
 }
 
+SEO_SLUG_ALIASES: dict[str, str] = {
+    "buff-do-hot-lien-quan": "tang-do-hot-lien-quan",
+    "buff-hot-lien-quan": "tang-do-hot-lien-quan",
+    "buff-chung-suc-lien-quan": "chung-suc-lien-quan-ss-sss",
+    "buff-tim-tiktok": "tang-tim-view-follow-tiktok",
+    "buff-view-tiktok": "tang-tim-view-follow-tiktok",
+    "buff-follow-tiktok": "tang-tim-view-follow-tiktok",
+    "buff-like-facebook": "tang-like-follow-facebook",
+    "buff-follow-facebook": "tang-like-follow-facebook",
+    "buff-view-youtube": "tang-view-sub-youtube",
+    "buff-sub-youtube": "tang-view-sub-youtube",
+    "buff-follow-instagram": "tang-like-follow-instagram",
+    "buff-like-instagram": "tang-like-follow-instagram",
+    "buff-follow-threads": "tang-tuong-tac-threads",
+    "buff-tim-threads": "tang-tuong-tac-threads",
+    "buff-follow-twitter": "tang-tuong-tac-x-twitter",
+    "buff-member-telegram": "tang-member-view-telegram",
+    "buff-follow-shopee": "tang-follow-like-shopee",
+}
+
 RESERVED_SLUGS = frozenset({
     "admin",
     "api",
@@ -49,7 +69,7 @@ RESERVED_SLUGS = frozenset({
     "health",
     "login",
     "logout",
-})
+} | set(SEO_SLUG_ALIASES.keys()))
 
 _DEFAULT_UPDATED_AT = "2026-04-15"
 
@@ -1459,7 +1479,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "h1_title": "Tăng Tương Tác Threads: Tim, Follow & Repost Tự Động 24/7",
         "excerpt": "Tạo dấu ấn thương hiệu sớm trên mạng xã hội Threads với dịch vụ tăng Tim, Follow và Repost xử lý tự động, an toàn tuyệt đối không yêu cầu mật khẩu.",
         "cta_label": "Đặt Tăng Tương Tác Threads Ngay",
-        "cta_url": "/?tab=mxh&platform=threads",
+        "cta_url": "/?tab=mxh&platform=threads&action=follow",
         "updated_at": _DEFAULT_UPDATED_AT,
         "content_html": """
 <h2>Threads — mảnh đất màu mỡ cho nội dung viral và xây dựng cộng đồng</h2>

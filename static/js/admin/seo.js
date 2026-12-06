@@ -408,15 +408,15 @@
 
         return `
           <tr>
-            <td><span class="seo-badge-source ${badgeClass}">${badgeText}</span></td>
-            <td>
+            <td data-label="Nguồn"><span class="seo-badge-source ${badgeClass}">${badgeText}</span></td>
+            <td data-label="Tiêu đề &amp; Đường dẫn">
               <div style="font-weight:700;margin-bottom:3px;">${C.escapeHtml(row.title)}</div>
               <code>/${C.escapeHtml(row.slug)}</code>
             </td>
-            <td>${C.escapeHtml(catText)}</td>
-            <td>${statusHtml}</td>
-            <td class="tabular-nums">${metricParts.join(" · ") || "—"}</td>
-            <td>
+            <td data-label="Danh mục">${C.escapeHtml(catText)}</td>
+            <td data-label="Trạng thái">${statusHtml}</td>
+            <td data-label="Điểm / Lượt xem" class="tabular-nums">${metricParts.join(" · ") || "—"}</td>
+            <td data-label="Thao tác">
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <a href="${safePath}" target="_blank" rel="noopener" class="btn-admin-secondary btn-sm" title="Mở xem trang công khai">
                   <i class="fa-solid fa-arrow-up-right-from-square"></i> Xem

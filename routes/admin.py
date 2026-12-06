@@ -970,7 +970,7 @@ def admin_get_stats():
             if r and r[0]
         }
 
-        paid_statuses = {"PAID", "PROCESSING", "COMPLETED"}
+        paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
         paid_orders_count = 0
         total_revenue = 0
         today_revenue = 0
@@ -986,6 +986,9 @@ def admin_get_stats():
             stype = str(o.service_type or "").strip().lower()
             st = str(o.status or "PENDING").strip().upper()
             amt = int(o.amount or 0)
+            is_gc_order = oid_up.startswith("GC") or (
+                bool(o.get_extra("is_giftcode")) if hasattr(o, "get_extra") else False
+            )
 
             if stype in svc_counts:
                 svc_counts[stype] += 1
@@ -1004,7 +1007,7 @@ def admin_get_stats():
             if is_g:
                 gift_count += 1
 
-            if st in paid_statuses:
+            if st in paid_statuses and not is_gc_order:
                 paid_orders_count += 1
                 total_revenue += amt
                 if stype in rev_by_type:
@@ -4550,6 +4553,26 @@ def admin_delete_giftcode_redemption(gc_id, rid):
         if not red:
             return jsonify({"ok": False, "success": False, "error": "Không tìm thấy bản ghi lượt nhận IP này."}), 404
         removed_ip = red.client_ip
+        target_lock_cls = getattr(models, "GiftCodeTargetLock", None)
+        if target_lock_cls is not None:
+            deleted_locks = (
+                db.query(target_lock_cls)
+                .filter(
+                    target_lock_cls.gift_code_id == gc_id,
+                    target_lock_cls.redemption_id == red.id,
+                )
+                .delete(synchronize_session=False)
+            )
+            if not deleted_locks and red.targets_norm_json:
+                try:
+                    tkeys = json.loads(red.targets_norm_json or "[]")
+                    if isinstance(tkeys, list) and tkeys:
+                        db.query(target_lock_cls).filter(
+                            target_lock_cls.gift_code_id == gc_id,
+                            target_lock_cls.target_key.in_([str(x) for x in tkeys]),
+                        ).delete(synchronize_session=False)
+                except Exception:
+                    pass
         db.delete(red)
         gc.used_count = max(0, int(gc.used_count or 0) - 1)
         gc.updated_at = models.now_gmt7()
@@ -4578,6 +4601,9 @@ def admin_delete_giftcode(gc_id):
         if not gc:
             return jsonify({"ok": False, "success": False, "error": "Không tìm thấy GiftCode."}), 404
         code_str = gc.code
+        target_lock_cls = getattr(models, "GiftCodeTargetLock", None)
+        if target_lock_cls is not None:
+            db.query(target_lock_cls).filter(target_lock_cls.gift_code_id == gc_id).delete(synchronize_session=False)
         db.query(models.GiftCodeRedemption).filter(models.GiftCodeRedemption.gift_code_id == gc_id).delete(synchronize_session=False)
         db.delete(gc)
         db.commit()
@@ -4610,6 +4636,9 @@ def admin_batch_delete_giftcodes():
 
     db = models.SessionLocal()
     try:
+        target_lock_cls = getattr(models, "GiftCodeTargetLock", None)
+        if target_lock_cls is not None:
+            db.query(target_lock_cls).filter(target_lock_cls.gift_code_id.in_(ids)).delete(synchronize_session=False)
         db.query(models.GiftCodeRedemption).filter(models.GiftCodeRedemption.gift_code_id.in_(ids)).delete(synchronize_session=False)
         deleted = db.query(models.GiftCodeCampaign).filter(models.GiftCodeCampaign.id.in_(ids)).delete(synchronize_session=False)
         db.commit()

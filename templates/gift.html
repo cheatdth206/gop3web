@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Nhận Quà Tặng Ẩn Danh • DTH Services</title>
-  <meta name="description" content="Mở hộp quà tặng ẩn danh từ bạn bè trên hệ thống DTH Services.">
+  <title>Nhận Quà Tặng Ẩn Danh • DTHub</title>
+  <meta name="description" content="Mở hộp quà tặng ẩn danh từ bạn bè trên hệ thống DTHub.">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <meta name="theme-color" content="#FFFFFF">
@@ -685,7 +686,7 @@
         <div class="status-pill error" style="margin: 0 auto;">Không thể mở quà tặng</div>
         <h2 class="gift-title" style="font-size: 1.25rem;">Liên kết quà tặng không tồn tại hoặc đã hết hạn</h2>
         <p class="gift-subtitle" id="giftErrorMsg">Vui lòng kiểm tra lại đường dẫn quà tặng bạn nhận được.</p>
-        <a href="/" class="btn-secondary">Quay về trang chủ DTH Services</a>
+        <a href="/" class="btn-secondary">Quay về trang chủ DTHub</a>
       </div>
     </section>
   </main>
@@ -997,7 +998,7 @@
         const serviceType = String(gift.service_type || "").toLowerCase();
 
         senderEl.textContent = gift.sender_name || "Người bạn ẩn danh";
-        const pkgName = gift.gift_name || gift.package_name || gift.service_name || "Quà tặng dịch vụ DTH";
+        const pkgName = gift.gift_name || gift.package_name || gift.service_name || "Quà tặng dịch vụ DTHub";
         pkgEl.textContent = pkgName;
 
         const qty = Number(gift.quantity || gift.turns || 0);
@@ -1082,7 +1083,7 @@
           statusPill.className = "status-pill claimed";
           statusPill.textContent = "Đã nhận quà";
           headlineEl.textContent = "Món quà này đã được mở";
-          sublineEl.textContent = "Cảm ơn bạn đã sử dụng dịch vụ quà tặng ẩn danh tại DTH Services.";
+          sublineEl.textContent = "Cảm ơn bạn đã sử dụng dịch vụ quà tặng ẩn danh tại DTHub.";
           claimedBox.style.display = "flex";
           claimedTitle.textContent = "Quà tặng đã được nhận";
           claimedDesc.textContent = gift.claim_message || "Món quà đã được kích hoạt cho tài khoản nhận. Nút nhận quà đã được khóa.";

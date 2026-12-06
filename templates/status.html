@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Trạng Thái Hệ Thống • DTH Services</title>
-  <meta name="description" content="Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTH Services.">
+  <title>Trạng Thái Hệ Thống • DTHub</title>
+  <meta name="description" content="Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTHub.">
   {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="DTH VIP">
+  <meta name="apple-mobile-web-app-title" content="DTHub">
   <script>
     (function () {
       try {
@@ -26,6 +26,7 @@
       } catch (e) {}
     })();
   </script>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -832,7 +833,7 @@
           </svg>
           <span>Quay về trang chủ</span>
         </a>
-        <span class="brand-tag">DTH // TELEMETRY</span>
+        <span class="brand-tag">DTHUB // TELEMETRY</span>
       </div>
       <div class="topbar-right">
         <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang giao diện tối" aria-pressed="false">
@@ -848,7 +849,7 @@
           <span id="overallStatusBadgeText">Đang kiểm tra hệ thống</span>
         </div>
         <span class="hero-kicker">Giám sát vận hành trực tiếp</span>
-        <h1 class="hero-title">Trạng Thái Hệ Thống DTH Services</h1>
+        <h1 class="hero-title">Trạng Thái Hệ Thống DTHub</h1>
         <p class="hero-summary-line" id="overallSummaryText">Đang đồng bộ dữ liệu vận hành theo thời gian thực trong 1 giờ gần nhất.</p>
         <div class="hero-telemetry">
           <div class="telemetry-chip">
@@ -903,7 +904,7 @@
           <span class="site-legal-sep" aria-hidden="true">•</span>
           <a href="/refund-policy" class="site-legal-link">Chính sách Bảo hành &amp; Hoàn tiền</a>
         </div>
-        <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • DTH Portal</div>
+        <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • DTHub</div>
       </div>
     </nav>
   </div>

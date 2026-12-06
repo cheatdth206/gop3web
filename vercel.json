@@ -55,7 +55,7 @@
       ]
     },
     {
-      "source": "/(favicon.ico|favicon.png|apple-touch-icon.png|manifest.json)",
+      "source": "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -155,11 +155,11 @@
       "destination": "/static/$1"
     },
     {
-      "source": "/(favicon.ico|favicon.png|apple-touch-icon.png|manifest.json)",
+      "source": "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json)",
       "destination": "/static/$1"
     },
     {
-      "source": "/((?!static/|favicon\\.ico|favicon\\.png|apple-touch-icon\\.png|manifest\\.json|robots\\.txt).*)",
+      "source": "/((?!static/|favicon\\.ico|favicon\\.png|favicon\\.svg|apple-touch-icon\\.png|manifest\\.json|robots\\.txt).*)",
       "destination": "/api/index.py"
     }
   ],

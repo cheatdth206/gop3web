@@ -71,7 +71,7 @@ def _sanitize_public_text(raw, max_len: int = 160) -> str:
     txt = str(raw or "").strip()
     if not txt:
         return ""
-    txt = _PROVIDER_NOISE_RE.sub("DTH", txt)
+    txt = _PROVIDER_NOISE_RE.sub("DTHub", txt)
     txt = re.sub(r"[\x00-\x1f\x7f]+", " ", txt)
     txt = re.sub(r"\s+", " ", txt).strip()
     return txt[:max_len]
@@ -440,7 +440,7 @@ def page_tool_lq_name():
     g._seo_edge_cacheable = True
     origin = _base_origin()
     canonical_url = f"{origin}/tao-ten-ki-tu-dac-biet-lien-quan"
-    title = "Tạo Tên Kí Tự Đặc Biệt Liên Quân, Chữ Kiểu Bio & Tải Ảnh Bìa YouTube HD • DTH Services"
+    title = "Tạo Tên Kí Tự Đặc Biệt Liên Quân, Chữ Kiểu Bio & Tải Ảnh Bìa YouTube HD • DTHub"
     description = (
         "Công cụ miễn phí tạo tên kí tự đặc biệt Liên Quân Mobile chuẩn giới hạn 12 ký tự, "
         "tạo chữ kiểu Unicode cho Bio Locket/TikTok/IG và tải ảnh bìa HD YouTube siêu nhanh."
@@ -450,7 +450,7 @@ def page_tool_lq_name():
         "@graph": [
             {
                 "@type": "WebApplication",
-                "name": "Tạo Tên Kí Tự Đặc Biệt Liên Quân & Chữ Kiểu Bio DTH",
+                "name": "Tạo Tên Kí Tự Đặc Biệt Liên Quân & Chữ Kiểu Bio DTHub",
                 "url": canonical_url,
                 "applicationCategory": "UtilitiesApplication",
                 "operatingSystem": "All",
@@ -484,7 +484,7 @@ def page_tool_lq_name():
 def page_tool_lq_pk():
     origin = _base_origin()
     canonical_url = f"{origin}/pk-do-hot-lien-quan"
-    title = "PK Độ Hot Liên Quân 1v1 — So Kè UID & Tải Thẻ Chiến Thắng HD • DTH Services"
+    title = "PK Độ Hot Liên Quân 1v1 — So Kè UID & Tải Thẻ Chiến Thắng HD • DTHub"
     description = (
         "Đấu trường PK Độ Hot Liên Quân 1v1 miễn phí: nhập 2 UID để so kè trực tiếp Độ Hot, "
         "tải ảnh Thẻ PK Thắng – Bại sắc nét chuẩn Feed 4:5 & Story 9:16 và bơm lửa vượt mặt đối thủ."
@@ -501,7 +501,7 @@ def page_tool_lq_pk():
         "@graph": [
             {
                 "@type": "WebApplication",
-                "name": "PK Độ Hot Liên Quân 1v1 DTH Services",
+                "name": "PK Độ Hot Liên Quân 1v1 DTHub",
                 "url": canonical_url,
                 "applicationCategory": "GameApplication",
                 "operatingSystem": "All",

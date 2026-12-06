@@ -10,11 +10,12 @@
   {% set dist = rating_distribution|default(stars_breakdown|default({}, true), true) %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Đánh Giá Khách Hàng Đã Xác Minh • DTH Portal</title>
-  <meta name="description" content="Xem đánh giá thật từ khách hàng đã mua dịch vụ Chung Sức Liên Quân, Tăng Hot, Locket Gold và MXH trên DTH Portal. Gửi đánh giá xác minh theo mã đơn hàng.">
+  <title>Đánh Giá Khách Hàng Đã Xác Minh • DTHub</title>
+  <meta name="description" content="Xem đánh giá thật từ khách hàng đã mua dịch vụ Chung Sức Liên Quân, Tăng Hot, Locket Gold và MXH trên DTHub. Gửi đánh giá xác minh theo mã đơn hàng.">
   {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
   <link rel="canonical" href="{{ base_url }}/danh-gia">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
@@ -22,8 +23,9 @@
   <meta name="theme-color" content="#FFFFFF">
 
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Đánh Giá Khách Hàng Đã Xác Minh • DTH Portal">
-  <meta property="og:description" content="Tổng hợp phản hồi thật từ khách hàng đã hoàn thành đơn hàng tự động 24/7 tại DTH Portal.">
+  <meta property="og:site_name" content="DTHub">
+  <meta property="og:title" content="Đánh Giá Khách Hàng Đã Xác Minh • DTHub">
+  <meta property="og:description" content="Tổng hợp phản hồi thật từ khách hàng đã hoàn thành đơn hàng tự động 24/7 tại DTHub.">
   <meta property="og:image" content="{{ base_url }}/static/favicon.png">
   <meta property="og:url" content="{{ base_url }}/danh-gia">
 
@@ -68,13 +70,13 @@
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Đánh Giá">
     <div class="legal-topbar-inner">
-      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTH Portal">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
         <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
         <span>Quay lại Trang chủ</span>
       </a>
       <div class="legal-brand">
         <i class="fa-solid fa-shield-heart" aria-hidden="true"></i>
-        <span>Uy Tín &amp; Đánh Giá • DTH Portal</span>
+        <span>Uy Tín &amp; Đánh Giá • DTHub</span>
       </div>
       <div class="legal-topbar-actions">
         <a href="/blog" class="action-btn" aria-label="Cẩm nang và Công cụ miễn phí">
@@ -102,7 +104,7 @@
           <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
           <span>100% ĐÁNH GIÁ XÁC MINH TỪ ĐƠN HÀNG THẬT</span>
         </div>
-        <h1>Đánh Giá Từ Khách Hàng DTH Portal</h1>
+        <h1>Đánh Giá Từ Khách Hàng DTHub</h1>
         <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:10px 0;">
           <strong id="reviewsAvgValue" style="font-size:2.6rem;line-height:1;font-weight:900;">
             {{ '%.1f'|format(rev_avg|float) if rev_count > 0 else '—' }}
@@ -181,7 +183,7 @@
             <label for="revComment" class="seo-tool-label">Nhận xét thực tế về tốc độ &amp; chất lượng dịch vụ</label>
             <small id="revCharCount" style="color:var(--text-muted);">0 / 500</small>
           </div>
-          <textarea id="revComment" name="comment" class="seo-tool-input form-input" rows="3" maxlength="500" placeholder="Chia sẻ cảm nhận thật của bạn sau khi sử dụng DTH Portal..."></textarea>
+          <textarea id="revComment" name="comment" class="seo-tool-input form-input" rows="3" maxlength="500" placeholder="Chia sẻ cảm nhận thật của bạn sau khi sử dụng DTHub..."></textarea>
         </div>
 
         <div style="margin-top: 14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
@@ -231,7 +233,7 @@
           <div id="reviewsEmptyCard" class="seo-article-card" style="grid-column: 1 / -1; text-align:center;">
             <i class="fa-regular fa-star" aria-hidden="true" style="font-size:1.8rem;margin-bottom:8px;"></i>
             <h3 style="margin:0 0 6px;">Chưa có đánh giá công khai nào</h3>
-            <p style="margin:0;color:var(--text-muted);">Bạn đã từng đặt đơn thành công tại DTH Portal? Hãy dùng biểu mẫu phía trên để trở thành người đầu tiên để lại đánh giá xác minh!</p>
+            <p style="margin:0;color:var(--text-muted);">Bạn đã từng đặt đơn thành công tại DTHub? Hãy dùng biểu mẫu phía trên để trở thành người đầu tiên để lại đánh giá xác minh!</p>
           </div>
         {% endif %}
       </div>
@@ -251,7 +253,7 @@
         <span class="site-legal-sep" aria-hidden="true">•</span>
         <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
       </div>
-      <div class="site-legal-meta">DTH Portal • 100% Đánh giá xác minh đơn thật • Không tạo đánh giá ảo</div>
+      <div class="site-legal-meta">DTHub • 100% Đánh giá xác minh đơn thật • Không tạo đánh giá ảo</div>
     </div>
   </footer>
 
@@ -344,7 +346,7 @@
             order_id_masked: orderId.slice(0, 4) + "***",
             rating: rating,
             comment: comment || "Dịch vụ tự động nhanh chóng và uy tín.",
-            service_label: data.service_label || "Dịch vụ DTH",
+            service_label: data.service_label || "Dịch vụ DTHub",
             created_at: "Vừa xong"
           };
 

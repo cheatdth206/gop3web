@@ -273,7 +273,7 @@ let gShareCardState = {
   ratio: "story",
   hotlike: {
     uid: "1029384756",
-    playerName: "DTH • Liên Quân VIP",
+    playerName: "DTHub • Liên Quân VIP",
     currentHot: 1288888,
     isOnline: true,
     postCount: 28,
@@ -281,7 +281,7 @@ let gShareCardState = {
   },
   locket: {
     username: "dth206",
-    displayName: "DTH Services",
+    displayName: "DTHub",
     hasGold: true,
     avatarUrl: "",
     avatarImg: null,
@@ -883,7 +883,7 @@ document.addEventListener("visibilitychange", () => {
 
 
 /**
- * DTH Portal - Unified Frontend JavaScript
+ * DTHub - Unified Frontend JavaScript
  * Integrates Chung Sức LQ, Locket Gold, Dịch vụ MXH & Smart VietQR Modal
  */
 // (Global state declarations hoisted to top of app.js for zero-TDZ boot)
@@ -3943,7 +3943,7 @@ async function pollTrackedOrder() {
       showToast(message, "info");
       if ("Notification" in window && Notification.permission === "granted") {
         try {
-          new Notification("DTH Portal - Cập nhật đơn hàng", {
+          new Notification("DTHub - Cập nhật đơn hàng", {
             body: message,
             tag: `dth-order-${gTrackedOrderId}`
           });
@@ -5150,7 +5150,7 @@ async function checkPaymentStatus(orderId) {
       const status = String(data.status || (data.is_paid ? "PAID" : "")).toUpperCase();
       if (data.is_paid || status === "PAID" || status === "COMPLETED") {
         if (localStorage.getItem(`dth_notify_${orderId}`) === "1" && "Notification" in window && Notification.permission === "granted") {
-          try { new Notification("DTH Services", { body: `Đơn #${orderId} đã ${status === "COMPLETED" ? "hoàn thành" : "thanh toán thành công"}!` }); } catch (_) {}
+          try { new Notification("DTHub", { body: `Đơn #${orderId} đã ${status === "COMPLETED" ? "hoàn thành" : "thanh toán thành công"}!` }); } catch (_) {}
         }
         clearPendingOrder();
         const paidOrder = data.order
@@ -6413,7 +6413,7 @@ function openReceiptModal(order) {
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 26px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("DTH SERVICES", canvas.width / 2, 45);
+  ctx.fillText("DTHub.", canvas.width / 2, 45);
   ctx.font = "14px sans-serif";
   ctx.fillText("HỆ THỐNG GIAO DỊCH TỰ ĐỘNG 24/7", canvas.width / 2, 75);
 
@@ -6448,9 +6448,9 @@ function openReceiptModal(order) {
   // Receipt rows
   const rows = [
     ["Mã đơn hàng:", `#${order.order_id || order.order_code || ""}`],
-    ["Dịch vụ:", order.package_name || order.service_name || "DTH Services"],
+    ["Dịch vụ:", order.package_name || order.service_name || "DTHub"],
     ["Tài khoản / Mục tiêu:", order.username ? `@${order.username}` : (order.zalo || "VIP")],
-    ["Phương thức:", order.paid_by_voucher ? "Voucher Hoàn Tiền DTH" : "VietQR Bản Việt (BVBank - ZaloPay)"],
+    ["Phương thức:", order.paid_by_voucher ? "Voucher Hoàn Tiền DTHub" : "VietQR Bản Việt (BVBank - ZaloPay)"],
     ["Thời gian:", order.paid_at || new Date().toLocaleString("vi-VN")],
     ["Trạng thái bàn giao:", "ĐÃ HOÀN TẤT (100%)"]
   ];
@@ -6490,7 +6490,7 @@ function openReceiptModal(order) {
   ctx.font = "italic 13px sans-serif";
   ctx.textAlign = "center";
   ctx.fillText("Biên lai điện tử có giá trị bảo hành trọn đời tại https://dth206.vercel.app", canvas.width / 2, y + 32);
-  ctx.fillText("Cảm ơn quý khách đã tin dùng dịch vụ của DTH Services!", canvas.width / 2, y + 56);
+  ctx.fillText("Cảm ơn quý khách đã tin dùng dịch vụ của DTHub!", canvas.width / 2, y + 56);
 }
 
 function closeReceiptModal() {
@@ -6513,7 +6513,7 @@ function shareReceipt() {
     if (navigator.share && blob) {
       const file = new File([blob], "bien_lai.png", { type: "image/png" });
       navigator.share({
-        title: "Biên Lai Thanh Toán DTH Services",
+        title: "Biên Lai Thanh Toán DTHub",
         text: `Đã thanh toán thành công đơn #${gCurrentOrder ? gCurrentOrder.order_id : ""}`,
         files: [file]
       }).catch(() => {});
@@ -6728,7 +6728,7 @@ async function enableBrowserNotify(orderCode) {
   const perm = await Notification.requestPermission();
   if (perm === "granted") {
     localStorage.setItem(`dth_notify_${orderCode}`, "1");
-    new Notification("DTH Services", { body: `Đang theo dõi tiến độ đơn #${orderCode}` });
+    new Notification("DTHub", { body: `Đang theo dõi tiến độ đơn #${orderCode}` });
     showToast(`Đã bật thông báo trình duyệt cho đơn #${orderCode}!`, "success");
   } else {
     showToast("Bạn đã từ chối quyền thông báo trên trình duyệt.", "warning");
@@ -8983,7 +8983,7 @@ function renderShareCardCanvas() {
   const modeIsHotlike = gShareCardState.mode !== "locket";
 
   // Brand tag pill (left)
-  const brandLabel = modeIsHotlike ? "DTH VIP  •  LIÊN QUÂN ARENA" : "DTH VIP  •  LOCKET GOLD";
+  const brandLabel = modeIsHotlike ? "DTHub VIP  •  LIÊN QUÂN ARENA" : "DTHub VIP  •  LOCKET GOLD";
   ctx.font = `800 22px ${FONT_SANS}`;
   const brandW = ctx.measureText(brandLabel).width + 52;
   drawRoundedRectPath(ctx, padX, topY, brandW, 50, 25);
@@ -9506,7 +9506,7 @@ function shareShareCardNative() {
     }
     const fileName = getShareCardFilename();
     const isHotlike = gShareCardState.mode !== "locket";
-    const shareTitle = isHotlike ? "Thẻ Độ Hot Liên Quân • DTH VIP" : "Thẻ Locket Gold Profile • DTH VIP";
+    const shareTitle = isHotlike ? "Thẻ Độ Hot Liên Quân • DTHub VIP" : "Thẻ Locket Gold Profile • DTHub VIP";
     const shareText = "Tạo thẻ khoe Story HD miễn phí tại https://dth206.vercel.app";
 
     try {
@@ -12867,7 +12867,7 @@ const GiftCodePortal = (() => {
       if (e) e.textContent = txt;
     };
     setElText("gcDisplayCode", gc.code || "");
-    setElText("gcRewardTitle", gc.title || "Quà Tặng Từ DTH Services");
+    setElText("gcRewardTitle", gc.title || "Quà Tặng Từ DTHub");
     setElText("gcModeBadge", gc.reward_mode === "ALL_SERVICES" ? "🎁 Nhận trọn bộ tất cả dịch vụ" : "✨ Chọn 1 dịch vụ yêu thích");
 
     const expEl = document.getElementById("gcRewardExpiry");
@@ -13324,7 +13324,7 @@ function ensurePrivacyConsentForOrder(scope) {
     // Allow isolated non-DOM harnesses where consent markup is absent
     return true;
   }
-  const errMsg = "Vui lòng tích đồng ý với Chính sách Quyền riêng tư & Điều khoản Dịch vụ của DTH Portal trước khi đặt đơn.";
+  const errMsg = "Vui lòng tích đồng ý với Chính sách Quyền riêng tư & Điều khoản Dịch vụ của DTHub trước khi đặt đơn.";
   if (row) {
     row.classList.add("is-error");
     const errEl = row.querySelector("[data-privacy-consent-error]") || document.getElementById(`privacyConsentErr_${scope}`);
@@ -13434,7 +13434,7 @@ function clearLocalPrivacyDataOnDevice() {
   const statusEl = document.getElementById("clearLocalPrivacyStatus");
   const detailText = removedCount > 0
     ? `Đã xóa sạch ${removedCount} mục dữ liệu lưu tạm trên thiết bị này (giỏ hàng, lịch sử gợi ý, SĐT Zalo, trạng thái đồng ý chính sách). Tùy chọn giao diện Sáng/Tối vẫn được giữ nguyên.`
-    : "Thiết bị này hiện không còn dữ liệu cá nhân lưu tạm nào của DTH Portal (đã sạch hoàn toàn).";
+    : "Thiết bị này hiện không còn dữ liệu cá nhân lưu tạm nào của DTHub (đã sạch hoàn toàn).";
   renderLegalInlineFeedback(
     statusEl,
     "success",

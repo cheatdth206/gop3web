@@ -21,7 +21,7 @@ def test_p0_root_route_never_redirects_to_admin():
     assert r1.status_code == 200
     assert r1.headers.get("Location") is None
     html1 = r1.get_data(as_text=True)
-    assert "DTH Services" in html1
+    assert "DTHub" in html1
     assert 'id="lookupInput"' in html1
     assert 'id="adminLoginForm"' not in html1
 

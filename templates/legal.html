@@ -6,18 +6,18 @@
   {% if doc_key not in ['privacy', 'terms', 'refund'] %}
     {% set doc_key = 'privacy' %}
   {% endif %}
-  {% set brand_name = site_name|default('DTH Portal', true) %}
+  {% set brand_name = site_name|default('DTHub', true) %}
   {% if doc_key == 'terms' %}
     {% set page_title = 'Điều Khoản Dịch Vụ & Quy Tắc Sử Dụng Hợp Pháp • ' ~ brand_name %}
-    {% set page_desc = 'Điều khoản dịch vụ, quy tắc sử dụng hợp pháp, tuyên bố miễn trừ thương hiệu độc lập và giới hạn trách nhiệm của DTH Portal.' %}
+    {% set page_desc = 'Điều khoản dịch vụ, quy tắc sử dụng hợp pháp, tuyên bố miễn trừ thương hiệu độc lập và giới hạn trách nhiệm của DTHub.' %}
     {% set canonical_path = '/terms' %}
   {% elif doc_key == 'refund' %}
     {% set page_title = 'Chính Sách Bảo Hành, Đổi Trả & Hoàn Tiền • ' ~ brand_name %}
-    {% set page_desc = 'Chính sách bảo hành bù số lượng, cơ chế Voucher hoàn tiền 100% và các điều kiện áp dụng minh bạch tại DTH Portal.' %}
+    {% set page_desc = 'Chính sách bảo hành bù số lượng, cơ chế Voucher hoàn tiền 100% và các điều kiện áp dụng minh bạch tại DTHub.' %}
     {% set canonical_path = '/refund-policy' %}
   {% else %}
     {% set page_title = 'Chính Sách Bảo Mật & Bảo Vệ Dữ Liệu Cá Nhân • ' ~ brand_name %}
-    {% set page_desc = 'Chính sách bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP và công cụ tự quản lý quyền dữ liệu trực tiếp trên DTH Portal.' %}
+    {% set page_desc = 'Chính sách bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP và công cụ tự quản lý quyền dữ liệu trực tiếp trên DTHub.' %}
     {% set canonical_path = '/privacy' %}
   {% endif %}
   <meta charset="UTF-8">
@@ -27,6 +27,7 @@
   {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
   <link rel="canonical" href="https://dth206.vercel.app{{ canonical_path }}">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
@@ -34,6 +35,7 @@
   <meta name="theme-color" content="#FFFFFF">
 
   <meta property="og:type" content="article">
+  <meta property="og:site_name" content="DTHub">
   <meta property="og:title" content="{{ page_title }}">
   <meta property="og:description" content="{{ page_desc }}">
   <meta property="og:url" content="https://dth206.vercel.app{{ canonical_path }}">
@@ -64,13 +66,13 @@
 <body class="legal-page" data-page="legal" data-active-doc="{{ doc_key }}">
   <header class="legal-topbar" data-screen-label="Thanh Điều Hướng Trung Tâm Pháp Lý">
     <div class="legal-topbar-inner">
-      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTH Portal">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
         <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
         <span>Quay lại Trang chủ</span>
       </a>
       <div class="legal-brand">
         <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
-        <span>Trung Tâm Pháp Lý • DTH Portal</span>
+        <span>Trung Tâm Pháp Lý • DTHub</span>
       </div>
       <div class="legal-topbar-actions">
         <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
@@ -135,7 +137,7 @@
           <span>Điểm cốt lõi cần biết trong 30 giây</span>
         </h2>
         <ul class="legal-tldr-list">
-          <li><strong>Tuyệt đối KHÔNG hỏi mật khẩu hay mã OTP:</strong> DTH Portal chỉ sử dụng UID game, <code>@username</code> hoặc liên kết công khai để xử lý đơn hàng.</li>
+          <li><strong>Tuyệt đối KHÔNG hỏi mật khẩu hay mã OTP:</strong> DTHub chỉ sử dụng UID game, <code>@username</code> hoặc liên kết công khai để xử lý đơn hàng.</li>
           <li><strong>Che khuyết SĐT mặc định:</strong> Số điện thoại Zalo của bạn luôn được ẩn một phần (dạng <code>0899***660</code>) trên bảng tra cứu công khai và Bảng Xếp Hạng.</li>
           <li><strong>Không bán dữ liệu &amp; không Cookie quảng cáo chéo trang:</strong> Dữ liệu chỉ dùng để thực hiện đơn, đối soát VietQR, bảo hành và ưu đãi VIP cho chính bạn.</li>
           <li><strong>Toàn quyền kiểm soát tức thì:</strong> Bạn có thể xóa toàn bộ dữ liệu lưu tạm trên trình duyệt bằng 1 chạm hoặc gửi yêu cầu thực thi quyền dữ liệu (phản hồi trong 72 giờ) ngay tại Mục 7 bên dưới.</li>
@@ -153,20 +155,20 @@
           <li><strong>Luật Bảo vệ quyền lợi người tiêu dùng năm 2023</strong> (Luật số 19/2023/QH15) về minh bạch thông tin, bảo vệ thông tin người tiêu dùng trong giao dịch từ xa.</li>
         </ul>
         <p class="legal-prose">
-          Chính sách này áp dụng cho mọi cá nhân truy cập, tra cứu đơn hàng, sử dụng công cụ miễn phí hoặc đặt dịch vụ số trên hệ thống <strong>DTH Portal</strong> (tên miền chính thức <code>dth206.vercel.app</code> và các trang thành phần trực thuộc).
+          Chính sách này áp dụng cho mọi cá nhân truy cập, tra cứu đơn hàng, sử dụng công cụ miễn phí hoặc đặt dịch vụ số trên hệ thống <strong>DTHub</strong> (tên miền chính thức <code>dth206.vercel.app</code> và các trang thành phần trực thuộc).
         </p>
       </section>
 
       <section class="legal-section" id="sec-2">
         <h2 class="legal-section-heading"><span class="legal-section-num">2</span> Danh Mục Dữ Liệu Cá Nhân Được Thu Thập</h2>
         <p class="legal-prose">
-          DTH Portal chỉ thu thập <strong>dữ liệu cá nhân cơ bản</strong> ở mức tối thiểu cần thiết để cung cấp dịch vụ. Hệ thống <strong>không thu thập dữ liệu cá nhân nhạy cảm</strong> (như hồ sơ y tế, sinh trắc học, tôn giáo, quan điểm chính trị hay thông tin thẻ thanh toán).
+          DTHub chỉ thu thập <strong>dữ liệu cá nhân cơ bản</strong> ở mức tối thiểu cần thiết để cung cấp dịch vụ. Hệ thống <strong>không thu thập dữ liệu cá nhân nhạy cảm</strong> (như hồ sơ y tế, sinh trắc học, tôn giáo, quan điểm chính trị hay thông tin thẻ thanh toán).
         </p>
 
         <div class="legal-callout is-safe">
           <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
           <div>
-            <strong>Cam kết bảo mật tài khoản tuyệt đối:</strong> DTH Portal <strong>KHÔNG BAO GIỜ</strong> yêu cầu mật khẩu game Garena/Liên Quân, mật khẩu tài khoản mạng xã hội, mật khẩu iCloud/Apple ID, mã xác thực OTP, số thẻ tín dụng hay thông tin đăng nhập ngân hàng của khách hàng dưới bất kỳ hình thức nào.
+            <strong>Cam kết bảo mật tài khoản tuyệt đối:</strong> DTHub <strong>KHÔNG BAO GIỜ</strong> yêu cầu mật khẩu game Garena/Liên Quân, mật khẩu tài khoản mạng xã hội, mật khẩu iCloud/Apple ID, mã xác thực OTP, số thẻ tín dụng hay thông tin đăng nhập ngân hàng của khách hàng dưới bất kỳ hình thức nào.
           </div>
         </div>
 
@@ -220,7 +222,7 @@
       <section class="legal-section" id="sec-4">
         <h2 class="legal-section-heading"><span class="legal-section-num">4</span> Cam Kết Không Mua Bán &amp; Phạm Vi Chia Sẻ Dữ Liệu</h2>
         <p class="legal-prose">
-          DTH Portal cam kết <strong>tuyệt đối không bán, cho thuê, trao đổi hay tiết lộ</strong> số điện thoại Zalo hoặc dữ liệu cá nhân của khách hàng cho bất kỳ bên thứ ba nào phục vụ mục đích quảng cáo, tiếp thị hoặc môi giới thương mại.
+          DTHub cam kết <strong>tuyệt đối không bán, cho thuê, trao đổi hay tiết lộ</strong> số điện thoại Zalo hoặc dữ liệu cá nhân của khách hàng cho bất kỳ bên thứ ba nào phục vụ mục đích quảng cáo, tiếp thị hoặc môi giới thương mại.
         </p>
         <p class="legal-prose">
           Trong quá trình hoàn thành đơn hàng bạn chủ động khởi tạo, hệ thống chỉ truyền <strong>duy nhất tham số mục tiêu công khai tối thiểu</strong> (như <code>UID</code> hoặc đường dẫn bài viết công khai và số lượng yêu cầu) đến cổng vận hành kỹ thuật tương ứng. Số điện thoại Zalo và thông tin cá nhân khác của bạn <strong>không bị gửi kèm</strong> ra các nhà cung cấp dịch vụ bên ngoài. Dữ liệu chỉ được cung cấp cho cơ quan Nhà nước có thẩm quyền khi có yêu cầu hợp pháp bằng văn bản theo quy định pháp luật Việt Nam.
@@ -230,7 +232,7 @@
       <section class="legal-section" id="sec-5">
         <h2 class="legal-section-heading"><span class="legal-section-num">5</span> Thời Hạn Lưu Trữ &amp; Biện Pháp Bảo Mật Kỹ Thuật</h2>
         <ul class="legal-list">
-          <li><strong>Mã hóa đường truyền HTTPS/TLS:</strong> Toàn bộ kết nối giữa thiết bị của bạn và DTH Portal được mã hóa đầu cuối qua giao thức HTTPS hiện đại.</li>
+          <li><strong>Mã hóa đường truyền HTTPS/TLS:</strong> Toàn bộ kết nối giữa thiết bị của bạn và DTHub được mã hóa đầu cuối qua giao thức HTTPS hiện đại.</li>
           <li><strong>Ký số xác thực HMAC:</strong> Các liên kết tải cấu hình iOS (DNS Profile / Module Shadowrocket) được bảo vệ bằng chữ ký số HMAC có thời hạn nhằm ngăn truy cập trái phép.</li>
           <li><strong>Tự động dọn dẹp dữ liệu tạm:</strong> Dữ liệu nhật ký kỹ thuật ngắn hạn, bộ nhớ đệm kiểm tra link (cache) và dữ liệu phiên tạm được hệ thống tự động dọn dẹp định kỳ trong chu kỳ <strong>3 đến 65 ngày</strong>.</li>
           <li><strong>Lưu trữ hồ sơ bảo hành:</strong> Thông tin đơn hàng đã thanh toán được lưu giữ ở trạng thái bảo vệ trong thời gian cần thiết để tra cứu lịch sử, bảo hành dịch vụ, giải quyết khiếu nại và thực hiện nghĩa vụ theo quy định pháp luật, hoặc cho đến khi bạn gửi yêu cầu ẩn/xóa hợp lệ.</li>
@@ -247,7 +249,7 @@
           <li><strong>Quyền truy cập &amp; cung cấp dữ liệu:</strong> Yêu cầu xem hoặc nhận bản sao thông tin đơn hàng gắn với SĐT Zalo của bạn.</li>
           <li><strong>Quyền chỉnh sửa (đính chính):</strong> Yêu cầu cập nhật, sửa đổi thông tin bị sai lệch trên hồ sơ đơn hàng.</li>
           <li><strong>Quyền rút lại sự đồng ý, hạn chế xử lý &amp; xóa dữ liệu:</strong> Yêu cầu ngừng sử dụng dữ liệu cho mục đích xếp hạng/tiếp thị hoặc ẩn/xóa dữ liệu cá nhân khỏi hệ thống (ngoại trừ phần pháp luật bắt buộc lưu giữ để đối soát).</li>
-          <li><strong>Quyền khiếu nại, tố cáo, khởi kiện:</strong> Phản ánh trực tiếp tới bộ phận bảo vệ dữ liệu của DTH Portal hoặc cơ quan quản lý Nhà nước có thẩm quyền nếu phát hiện vi phạm.</li>
+          <li><strong>Quyền khiếu nại, tố cáo, khởi kiện:</strong> Phản ánh trực tiếp tới bộ phận bảo vệ dữ liệu của DTHub hoặc cơ quan quản lý Nhà nước có thẩm quyền nếu phát hiện vi phạm.</li>
         </ul>
         <p class="legal-prose">
           <strong>Nghĩa vụ của Chủ thể dữ liệu:</strong> Cung cấp SĐT Zalo chính chủ để nhận hỗ trợ, bảo đảm liên kết/UID gửi lên là công khai hợp pháp và không xâm phạm quyền lợi hợp pháp của tổ chức, cá nhân khác; tự bảo vệ thông tin tài khoản và mã Voucher cá nhân của mình.
@@ -257,7 +259,7 @@
       <section class="legal-section" id="sec-tools">
         <h2 class="legal-section-heading"><span class="legal-section-num">7</span> Công Cụ Tự Quản Lý Dữ Liệu Cá Nhân</h2>
         <p class="legal-prose">
-          Bạn có thể chủ động kiểm soát dữ liệu trên trình duyệt của thiết bị hiện tại hoặc gửi yêu cầu thực thi quyền Chủ thể dữ liệu trực tiếp tới hệ thống quản trị DTH Portal (cam kết tiếp nhận và xử lý trong thời hạn tối đa <strong>72 giờ</strong> theo Nghị định 13/2023/NĐ-CP).
+          Bạn có thể chủ động kiểm soát dữ liệu trên trình duyệt của thiết bị hiện tại hoặc gửi yêu cầu thực thi quyền Chủ thể dữ liệu trực tiếp tới hệ thống quản trị DTHub (cam kết tiếp nhận và xử lý trong thời hạn tối đa <strong>72 giờ</strong> theo Nghị định 13/2023/NĐ-CP).
         </p>
 
         <div class="legal-tools-grid">
@@ -268,7 +270,7 @@
               <span>Dữ Liệu Lưu Tạm Trên Thiết Bị Này</span>
             </h3>
             <p class="legal-tool-desc">
-              Xóa ngay toàn bộ bộ nhớ trình duyệt (<code>localStorage</code> &amp; <code>sessionStorage</code>) do DTH Portal lưu trên máy này: gợi ý UID/Link/SĐT Zalo, giỏ hàng tạm, lịch sử đơn gần đây, mã giới thiệu và trạng thái đồng ý chính sách (<code>dth_privacy_consent_v1</code>).
+              Xóa ngay toàn bộ bộ nhớ trình duyệt (<code>localStorage</code> &amp; <code>sessionStorage</code>) do DTHub lưu trên máy này: gợi ý UID/Link/SĐT Zalo, giỏ hàng tạm, lịch sử đơn gần đây, mã giới thiệu và trạng thái đồng ý chính sách (<code>dth_privacy_consent_v1</code>).
             </p>
             <button type="button" id="btnClearLocalPrivacyData" class="legal-btn-danger-outline">
               <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
@@ -328,7 +330,7 @@
         <h2 class="legal-section-heading"><span class="legal-section-num">8</span> Liên Hệ Bộ Phận Phụ Trách Bảo Vệ Dữ Liệu</h2>
         <div class="legal-contact-card">
           <p class="legal-prose">
-            Mọi thắc mắc, khiếu nại hoặc yêu cầu hỗ trợ khẩn cấp liên quan đến quyền riêng tư và bảo vệ dữ liệu cá nhân trên <strong>DTH Portal</strong>, vui lòng liên hệ trực tiếp bộ phận phụ trách bảo vệ dữ liệu:
+            Mọi thắc mắc, khiếu nại hoặc yêu cầu hỗ trợ khẩn cấp liên quan đến quyền riêng tư và bảo vệ dữ liệu cá nhân trên <strong>DTHub</strong>, vui lòng liên hệ trực tiếp bộ phận phụ trách bảo vệ dữ liệu:
           </p>
           <div class="legal-contact-links">
             <a href="https://zalo.me/0899195660" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
@@ -371,7 +373,7 @@
         <div class="legal-hero-meta">
           <span><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> Hiệu lực: 01/01/2026</span>
           <span><i class="fa-solid fa-code-branch" aria-hidden="true"></i> Phiên bản: v1.0</span>
-          <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> DTH Portal</span>
+          <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> DTHub</span>
         </div>
       </header>
 
@@ -382,7 +384,7 @@
         </h2>
         <ul class="legal-tldr-list">
           <li><strong>Chỉ phục vụ nội dung hợp pháp:</strong> Nghiêm cấm tuyệt đối đặt đơn cho nội dung vi phạm pháp luật Việt Nam, lừa đảo, cờ bạc, tín dụng đen, văn hóa phẩm đồi trụy hoặc giả mạo — vi phạm sẽ bị từ chối &amp; Blacklist không hoàn tiền.</li>
-          <li><strong>Dịch vụ độc lập:</strong> DTH Portal là nền tảng cung cấp tiện ích số độc lập, không trực thuộc Garena, Meta, ByteDance, Google hay Locket Labs.</li>
+          <li><strong>Dịch vụ độc lập:</strong> DTHub là nền tảng cung cấp tiện ích số độc lập, không trực thuộc Garena, Meta, ByteDance, Google hay Locket Labs.</li>
           <li><strong>Mở chế độ Công khai trước khi đặt:</strong> Khách hàng có trách nhiệm kiểm tra chính xác UID/liên kết và giữ bài viết ở trạng thái Công khai trong suốt thời gian đơn chạy.</li>
         </ul>
       </section>
@@ -390,7 +392,7 @@
       <section class="legal-section" id="sec-1">
         <h2 class="legal-section-heading"><span class="legal-section-num">1</span> Chấp Thuận Điều Khoản Dịch Vụ</h2>
         <p class="legal-prose">
-          Khi bạn truy cập, khởi tạo đơn hàng hoặc xác nhận thanh toán trên <strong>DTH Portal</strong>, bạn xác nhận đã đọc, hiểu và đồng ý chịu sự ràng buộc bởi toàn bộ Điều khoản Dịch vụ này cùng <a href="/privacy">Chính sách Bảo mật</a> và <a href="/refund-policy">Chính sách Bảo hành &amp; Hoàn tiền</a>. Nếu bạn không đồng ý với bất kỳ điều khoản nào, vui lòng dừng sử dụng dịch vụ trước khi thanh toán.
+          Khi bạn truy cập, khởi tạo đơn hàng hoặc xác nhận thanh toán trên <strong>DTHub</strong>, bạn xác nhận đã đọc, hiểu và đồng ý chịu sự ràng buộc bởi toàn bộ Điều khoản Dịch vụ này cùng <a href="/privacy">Chính sách Bảo mật</a> và <a href="/refund-policy">Chính sách Bảo hành &amp; Hoàn tiền</a>. Nếu bạn không đồng ý với bất kỳ điều khoản nào, vui lòng dừng sử dụng dịch vụ trước khi thanh toán.
         </p>
       </section>
 
@@ -399,7 +401,7 @@
         <div class="legal-callout is-warning">
           <i class="fa-solid fa-ban" aria-hidden="true"></i>
           <div>
-            <strong>Chính sách Không Khoan Nhượng:</strong> Hệ thống nghiêm cấm tuyệt đối việc sử dụng dịch vụ cho mọi liên kết, tài khoản hoặc nội dung vi phạm pháp luật Việt Nam. Khi phát hiện vi phạm, DTH Portal có toàn quyền <strong>hủy đơn ngay lập tức, từ chối phục vụ vĩnh viễn và đưa vào danh sách chặn (Blacklist) không hoàn tiền</strong>, đồng thời phối hợp cung cấp thông tin khi cơ quan chức năng có yêu cầu hợp pháp.
+            <strong>Chính sách Không Khoan Nhượng:</strong> Hệ thống nghiêm cấm tuyệt đối việc sử dụng dịch vụ cho mọi liên kết, tài khoản hoặc nội dung vi phạm pháp luật Việt Nam. Khi phát hiện vi phạm, DTHub có toàn quyền <strong>hủy đơn ngay lập tức, từ chối phục vụ vĩnh viễn và đưa vào danh sách chặn (Blacklist) không hoàn tiền</strong>, đồng thời phối hợp cung cấp thông tin khi cơ quan chức năng có yêu cầu hợp pháp.
           </div>
         </div>
         <p class="legal-prose">Các nhóm nội dung và hành vi bị nghiêm cấm tuyệt đối bao gồm:</p>
@@ -409,7 +411,7 @@
           <li>Tổ chức hoặc quảng bá cờ bạc, cá độ trực tuyến, lô đề, tín dụng đen, cho vay nặng lãi trái phép, mua bán chất cấm hoặc hàng hóa bị pháp luật cấm lưu hành.</li>
           <li>Văn hóa phẩm đồi trụy, khiêu dâm, bạo lực cực đoan hoặc nội dung xâm hại trẻ em.</li>
           <li>Bôi nhọ danh dự, nhân phẩm, vu khống, quấy rối cá nhân hoặc giả mạo tổ chức, cơ quan, doanh nghiệp, cá nhân khác.</li>
-          <li>Tấn công kỹ thuật vào hệ thống DTH Portal (spam request, khai thác lỗ hổng, giả mạo chuyển khoản hoặc lạm dụng mã khuyến mãi).</li>
+          <li>Tấn công kỹ thuật vào hệ thống DTHub (spam request, khai thác lỗ hổng, giả mạo chuyển khoản hoặc lạm dụng mã khuyến mãi).</li>
         </ul>
       </section>
 
@@ -418,7 +420,7 @@
         <div class="legal-callout is-info">
           <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
           <div>
-            <strong>DTH Portal hoạt động hoàn toàn độc lập:</strong> Chúng tôi <strong>không trực thuộc, không được tài trợ và không đại diện</strong> cho Garena (Liên Quân Mobile), Meta Platforms (Facebook, Instagram, Threads), ByteDance (TikTok), Google LLC (YouTube), X Corp (Twitter/X), Telegram FZ-LLC, Sea Limited (Shopee) hay Locket Labs, Inc. Mọi tên thương hiệu, biểu tượng và nhãn hiệu sản phẩm được nhắc đến đều thuộc quyền sở hữu hợp pháp của các chủ sở hữu tương ứng và chỉ dùng nhằm mô tả tính tương thích của dịch vụ.
+            <strong>DTHub hoạt động hoàn toàn độc lập:</strong> Chúng tôi <strong>không trực thuộc, không được tài trợ và không đại diện</strong> cho Garena (Liên Quân Mobile), Meta Platforms (Facebook, Instagram, Threads), ByteDance (TikTok), Google LLC (YouTube), X Corp (Twitter/X), Telegram FZ-LLC, Sea Limited (Shopee) hay Locket Labs, Inc. Mọi tên thương hiệu, biểu tượng và nhãn hiệu sản phẩm được nhắc đến đều thuộc quyền sở hữu hợp pháp của các chủ sở hữu tương ứng và chỉ dùng nhằm mô tả tính tương thích của dịch vụ.
           </div>
         </div>
       </section>
@@ -448,10 +450,10 @@
       <section class="legal-section" id="sec-6">
         <h2 class="legal-section-heading"><span class="legal-section-num">6</span> Giới Hạn Trách Nhiệm &amp; Kênh Liên Hệ Hỗ Trợ</h2>
         <p class="legal-prose">
-          Các nền tảng mạng xã hội và trò chơi có thể thay đổi thuật toán hiển thị hoặc chính sách vận hành bất cứ lúc nào ngoài tầm kiểm soát của DTH Portal. DTH Portal chịu trách nhiệm hoàn thành đúng số lượng và cam kết bảo hành được ghi rõ trên từng gói dịch vụ; mức bồi hoàn tối đa trong mọi trường hợp không vượt quá tổng giá trị thực tế khách hàng đã thanh toán cho đơn hàng phát sinh sự cố.
+          Các nền tảng mạng xã hội và trò chơi có thể thay đổi thuật toán hiển thị hoặc chính sách vận hành bất cứ lúc nào ngoài tầm kiểm soát của DTHub. DTHub chịu trách nhiệm hoàn thành đúng số lượng và cam kết bảo hành được ghi rõ trên từng gói dịch vụ; mức bồi hoàn tối đa trong mọi trường hợp không vượt quá tổng giá trị thực tế khách hàng đã thanh toán cho đơn hàng phát sinh sự cố.
         </p>
         <div class="legal-contact-card">
-          <p class="legal-prose">Cần giải đáp về Điều khoản Dịch vụ hoặc hỗ trợ đơn hàng? Liên hệ đội ngũ DTH Portal:</p>
+          <p class="legal-prose">Cần giải đáp về Điều khoản Dịch vụ hoặc hỗ trợ đơn hàng? Liên hệ đội ngũ DTHub:</p>
           <div class="legal-contact-links">
             <a href="https://zalo.me/0899195660" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
               <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
@@ -549,7 +551,7 @@
           <li>Tự ý chuyển bài viết, video hoặc tài khoản sang chế độ <strong>Riêng tư (Private / Chỉ mình tôi / Bạn bè)</strong> trong khi đơn hàng đang chạy hoặc trong thời gian bảo hành.</li>
           <li>Xóa bài viết, ẩn video, khóa tài khoản hoặc bị nền tảng gỡ nội dung do vi phạm tiêu chuẩn cộng đồng.</li>
           <li>Thay đổi <code>@username</code> hoặc đường dẫn tùy chỉnh của tài khoản/kênh khi đơn chưa hoàn tất.</li>
-          <li>Đặt chồng chéo nhiều đơn hàng cho cùng một đường dẫn/UID cùng lúc tại DTH Portal hoặc kết hợp với đơn vị khác khiến số đếm ban đầu bị xung đột.</li>
+          <li>Đặt chồng chéo nhiều đơn hàng cho cùng một đường dẫn/UID cùng lúc tại DTHub hoặc kết hợp với đơn vị khác khiến số đếm ban đầu bị xung đột.</li>
           <li>Nhập sai định dạng đường dẫn, sai UID trò chơi, sai loại gói (ví dụ: mua gói Like bài viết nhưng dán link trang cá nhân sau khi bỏ qua cảnh báo).</li>
           <li>Liên kết chứa nội dung vi phạm pháp luật bị hủy theo Điều 2 <a href="/terms">Điều khoản Dịch vụ</a>.</li>
         </ul>
@@ -559,7 +561,7 @@
         <h2 class="legal-section-heading"><span class="legal-section-num">4</span> Chính Sách Riêng Cho Locket Gold &amp; Chợ Premium</h2>
         <ul class="legal-list">
           <li><strong>Locket Gold VIP (iOS):</strong> Hỗ trợ bảo hành hướng dẫn cài đặt lại cấu hình DNS Profile &amp; Module Shadowrocket trọn đời cho đúng tài khoản đã kích hoạt. Khách hàng cần thực hiện đúng hướng dẫn bật cấu hình giữ Gold trên thiết bị iOS.</li>
-          <li><strong>Chợ Premium (Nâng cấp tài khoản chính chủ):</strong> Áp dụng đúng thời hạn bảo hành hiển thị trên từng gói (1 tháng, 3 tháng, 1 năm...). Nếu phát sinh lỗi mất gói giữa kỳ do phía hệ thống, DTH Portal hỗ trợ gia hạn lại hoặc hoàn tiền theo tỷ lệ thời gian còn lại.</li>
+          <li><strong>Chợ Premium (Nâng cấp tài khoản chính chủ):</strong> Áp dụng đúng thời hạn bảo hành hiển thị trên từng gói (1 tháng, 3 tháng, 1 năm...). Nếu phát sinh lỗi mất gói giữa kỳ do phía hệ thống, DTHub hỗ trợ gia hạn lại hoặc hoàn tiền theo tỷ lệ thời gian còn lại.</li>
         </ul>
       </section>
 
@@ -567,7 +569,7 @@
         <h2 class="legal-section-heading"><span class="legal-section-num">5</span> Cách Gửi Yêu Cầu Bảo Hành &amp; Hoàn Tiền</h2>
         <div class="legal-contact-card">
           <p class="legal-prose">
-            Khi cần bảo hành hoặc đối soát hoàn tiền, bạn chỉ cần chuẩn bị <strong>Mã đơn hàng</strong> (xem tại <a href="/track">Tra cứu đơn hàng</a>) và nhắn trực tiếp tới kênh hỗ trợ chính thức của DTH Portal:
+            Khi cần bảo hành hoặc đối soát hoàn tiền, bạn chỉ cần chuẩn bị <strong>Mã đơn hàng</strong> (xem tại <a href="/track">Tra cứu đơn hàng</a>) và nhắn trực tiếp tới kênh hỗ trợ chính thức của DTHub:
           </p>
           <div class="legal-contact-links">
             <a href="https://zalo.me/0899195660" target="_blank" rel="noopener noreferrer" class="legal-contact-pill">
@@ -585,7 +587,7 @@
     {% endif %}
   </div>
 
-  <footer class="site-legal-footer" role="contentinfo" aria-label="Liên kết pháp lý DTH Portal">
+  <footer class="site-legal-footer" role="contentinfo" aria-label="Liên kết pháp lý DTHub">
     <div class="site-legal-footer-inner">
       <div class="site-legal-links">
         <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Chính sách Quyền riêng tư</a>

@@ -3,13 +3,13 @@
 <head>
   {% set asset_ver = asset_ver|default(asset_version|default('20261206_v1', true), true) %}
   {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
-  {% set page_title = page.meta_title|default(page.h1_title|default('Cẩm Nang Dịch Vụ • DTH Portal', true), true) %}
-  {% set page_desc = page.meta_description|default('Cẩm nang hướng dẫn chi tiết dịch vụ Liên Quân, Locket Gold và Mạng Xã Hội tự động 24/7 tại DTH Portal.', true) %}
+  {% set page_title = page.meta_title|default(page.h1_title|default('Cẩm Nang Dịch Vụ • DTHub', true), true) %}
+  {% set page_desc = page.meta_description|default('Cẩm nang hướng dẫn chi tiết dịch vụ Liên Quân, Locket Gold và Mạng Xã Hội tự động 24/7 tại DTHub.', true) %}
   {% set page_slug = page.slug|default('', true) %}
   {% set canon_url = canonical_url|default(base_url ~ '/' ~ page_slug, true) %}
   {% set cat_map = {'lienquan': 'Liên Quân Mobile', 'mxh': 'Mạng Xã Hội', 'gift_tips': 'Mẹo & GiftCode', 'tool': 'Công Cụ Miễn Phí'} %}
   {% set cat_key = page.category|default('mxh', true) %}
-  {% set cat_label = cat_map.get(cat_key, 'Cẩm Nang DTH') %}
+  {% set cat_label = cat_map.get(cat_key, 'Cẩm Nang DTHub') %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{ page_title }}</title>
@@ -17,6 +17,7 @@
   {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
   <link rel="canonical" href="{{ canon_url }}">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
@@ -24,6 +25,7 @@
   <meta name="theme-color" content="#FFFFFF">
 
   <meta property="og:type" content="article">
+  <meta property="og:site_name" content="DTHub">
   <meta property="og:title" content="{{ page_title }}">
   <meta property="og:description" content="{{ page_desc }}">
   <meta property="og:image" content="{{ base_url }}/static/favicon.png">
@@ -73,13 +75,13 @@
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Bài Viết SEO">
     <div class="legal-topbar-inner">
-      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTH Portal">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
         <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
         <span>Quay lại Trang chủ</span>
       </a>
       <div class="legal-brand">
         <i class="fa-solid fa-book-open" aria-hidden="true"></i>
-        <span>Cẩm Nang • DTH Portal</span>
+        <span>Cẩm Nang • DTHub</span>
       </div>
       <div class="legal-topbar-actions">
         <a href="/blog" class="action-btn" aria-label="Xem tất cả bài viết và công cụ">
@@ -200,7 +202,7 @@
         <span class="site-legal-sep" aria-hidden="true">•</span>
         <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
       </div>
-      <div class="site-legal-meta">DTH Portal • Tuân thủ Nghị định 13/2023/NĐ-CP • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
+      <div class="site-legal-meta">DTHub • Tuân thủ Nghị định 13/2023/NĐ-CP • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
     </div>
   </footer>
 

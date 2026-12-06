@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>{% if not_found %}Không Tìm Thấy Link Thanh Toán Hộ{% else %}Nhờ Thanh Toán Hộ • {{ pay_data.amount_formatted }}{% endif %} • DTH Services</title>
-  <meta name="description" content="Quét mã VietQR thanh toán hộ an toàn, tự động kích hoạt đơn hàng sau 5 giây trên hệ thống DTH Services.">
+  <title>{% if not_found %}Không Tìm Thấy Link Thanh Toán Hộ{% else %}Nhờ Thanh Toán Hộ • {{ pay_data.amount_formatted }}{% endif %} • DTHub</title>
+  <meta name="description" content="Quét mã VietQR thanh toán hộ an toàn, tự động kích hoạt đơn hàng sau 5 giây trên hệ thống DTHub.">
   <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <meta name="theme-color" content="#FFFFFF">
@@ -33,7 +34,7 @@
   <header class="pfm-topbar">
     <a href="/" class="pfm-nav-btn">
       <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-      <span>Trang chủ DTH</span>
+      <span>Trang chủ DTHub</span>
     </a>
     <button type="button" class="pfm-nav-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
       <span data-theme-icon aria-hidden="true"></span>
@@ -51,7 +52,7 @@
       <p class="pfm-subtitle">Đường dẫn có thể đã sai ký tự, đã hết hạn hoặc đơn hàng tương ứng không còn trên hệ thống.</p>
       <a href="/" class="pfm-btn-primary">
         <i class="fa-solid fa-house" aria-hidden="true"></i>
-        <span>Quay về trang chủ DTH Services</span>
+        <span>Quay về trang chủ DTHub</span>
       </a>
     </section>
     {% else %}
@@ -205,7 +206,7 @@
         </p>
         <a href="/" class="pfm-btn-primary">
           <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-          <span>Khám phá dịch vụ tại DTH Services</span>
+          <span>Khám phá dịch vụ tại DTHub</span>
         </a>
       </div>
 
@@ -220,7 +221,7 @@
         </p>
         <a href="/" class="pfm-btn-secondary">
           <i class="fa-solid fa-house" aria-hidden="true"></i>
-          <span>Về trang chủ DTH Services</span>
+          <span>Về trang chủ DTHub</span>
         </a>
       </div>
     </section>

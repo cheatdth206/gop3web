@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="DTHub">
+  <style>
+    .bg { fill: #151410; }
+    .mark { fill: #FFFFFF; }
+    .dot { fill: #FAC10A; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #FAC10A; }
+      .mark { fill: #151410; }
+      .dot { fill: #151410; }
+    }
+  </style>
+  <rect class="bg" width="32" height="32" rx="8" />
+  <path class="mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
+  <circle class="dot" cx="24.9" cy="22.1" r="2.4" />
+</svg>

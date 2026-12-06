@@ -156,7 +156,7 @@ def test_sitemap_xml_llms_txt_and_indexnow_key_verification(client):
     _assert_edge_1h_headers(resp_llms, "/llms.txt")
     assert "text/plain" in (resp_llms.content_type or "").lower()
     llms_text = resp_llms.get_data(as_text=True)
-    assert "DTH Portal" in llms_text
+    assert "DTHub" in llms_text
     assert "mật khẩu" in llms_text.lower() or "otp" in llms_text.lower()
     for slug in [p["slug"] for p in get_all_tool_pages()] + [p["slug"] for p in get_all_static_pages()]:
         assert f"/{slug}" in llms_text, f"Slug /{slug} missing from /llms.txt"

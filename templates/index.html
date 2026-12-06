@@ -2,13 +2,18 @@
 <html lang="vi">
 <head>
   {% set asset_ver = asset_ver|default(asset_version|default('20261205_v5', true), true) %}
+  {% set _raw_site_name = (cfg.site_name or '')|trim %}
+  {% set _brand_name = 'DTHub' if (not _raw_site_name or _raw_site_name.lower() in ('dth services', 'dth portal', 'dth206', 'dthub')) else _raw_site_name %}
+  {% set _raw_site_title = (cfg.site_title or '')|trim %}
+  {% set _page_title = _raw_site_title if (_raw_site_title and 'DTH Services' not in _raw_site_title and 'DTH Portal' not in _raw_site_title) else 'DTHub — Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' %}
   <meta charset="UTF-8">
   <meta name="google-site-verification" content="{{ google_site_verification or 'roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0' }}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>{{ cfg.site_title or 'DTH Services - Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' }}</title>
+  <title>{{ _page_title }}</title>
   
-  <meta name="description" content="Tăng hot Liên Quân theo UID với số lượng tùy chọn từ 2.000 like. Nâng cấp Locket Gold và dịch vụ mạng xã hội uy tín.">
+  <meta name="description" content="Tăng hot Liên Quân theo UID với số lượng tùy chọn từ 2.000 like. Nâng cấp Locket Gold và dịch vụ mạng xã hội uy tín tại DTHub.">
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
@@ -17,14 +22,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="DTH VIP">
+  <meta name="apple-mobile-web-app-title" content="DTHub">
 
   <!-- Open Graph Meta Tags -->
   <meta property="og:type" content="website">
-  <meta property="og:title" content="{{ cfg.site_title or 'DTH Services - Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' }}">
-  <meta property="og:description" content="Mua hot (like) Liên Quân theo UID, các gói từ 1.000 hot, bảng giá rõ ràng. Nâng cấp Locket Gold và dịch vụ mạng xã hội uy tín.">
+  <meta property="og:site_name" content="DTHub">
+  <meta property="og:title" content="{{ _page_title }}">
+  <meta property="og:description" content="Mua hot (like) Liên Quân theo UID, các gói từ 1.000 hot, bảng giá rõ ràng. Nâng cấp Locket Gold và dịch vụ mạng xã hội uy tín tại DTHub.">
   <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
   <meta property="og:url" content="https://dth206.vercel.app">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ _page_title }}">
   
   <!-- Fonts & Critical Origin Preconnects -->
   <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
@@ -83,12 +91,16 @@
   <header class="site-header" data-screen-label="Header Điều Hướng Chính">
     <div class="container header-container">
       <div class="brand-wrapper">
-        <a href="/" class="brand-link">
-          <div class="brand-icon">
-            <i class="fa-solid fa-bolt-lightning"></i>
+        <a href="/" class="brand-link" aria-label="{{ _brand_name }} Trang chủ">
+          <div class="brand-icon dthub-brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="36" height="36" class="dthub-logo-svg" focusable="false">
+              <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
+              <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
+              <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
+            </svg>
           </div>
           <div class="brand-text">
-            <div class="brand-title">{{ cfg.site_name or 'DTH Services' }}</div>
+            <div class="brand-title dthub-brand-wordmark">{{ _brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></div>
             <div class="brand-badge"><span class="pulse-dot"></span> HỆ THỐNG TỰ ĐỘNG 24/7</div>
           </div>
         </a>
@@ -190,7 +202,7 @@
       <button type="button" class="service-tab-btn tab-lookup {% if first_tab == 'lookup' %}active{% endif %}" id="tab-lookup" data-tab="lookup" role="tab" aria-selected="{% if first_tab == 'lookup' %}true{% else %}false{% endif %}" aria-controls="panel-lookup" aria-label="Tra Cứu Đơn Hàng">
         <i class="fa-solid fa-magnifying-glass"></i> <span>Tra Cứu Đơn</span>
       </button>
-      <button type="button" class="service-tab-btn tab-guide" id="tab-guide" data-tab="guide" role="tab" aria-selected="false" aria-controls="panel-guide" aria-label="Hướng Dẫn Sử Dụng DTH Portal">
+      <button type="button" class="service-tab-btn tab-guide" id="tab-guide" data-tab="guide" role="tab" aria-selected="false" aria-controls="panel-guide" aria-label="Hướng Dẫn Sử Dụng DTHub">
         <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i> <span>Hướng Dẫn</span>
       </button>
     </nav>
@@ -354,7 +366,7 @@
           <div class="privacy-consent-row" id="privacyConsentRow_hotlike" data-privacy-consent-scope="hotlike">
             <label class="privacy-consent-label" for="privacyConsentCb_hotlike">
               <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_hotlike" data-privacy-consent-checkbox>
-              <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+              <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTHub</span>
             </label>
             <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
               <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -470,7 +482,7 @@
             <div class="privacy-consent-row" id="privacyConsentRow_chungsuc" data-privacy-consent-scope="chungsuc">
               <label class="privacy-consent-label" for="privacyConsentCb_chungsuc">
                 <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_chungsuc" data-privacy-consent-checkbox>
-                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTHub</span>
               </label>
               <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
                 <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -669,7 +681,7 @@
             <div class="privacy-consent-row" id="privacyConsentRow_locket" data-privacy-consent-scope="locket">
               <label class="privacy-consent-label" for="privacyConsentCb_locket">
                 <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_locket" data-privacy-consent-checkbox>
-                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTHub</span>
               </label>
               <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
                 <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -1017,7 +1029,7 @@
             <div class="privacy-consent-row" id="privacyConsentRow_mxh" data-privacy-consent-scope="mxh">
               <label class="privacy-consent-label" for="privacyConsentCb_mxh">
                 <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_mxh" data-privacy-consent-checkbox>
-                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTHub</span>
               </label>
               <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
                 <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -1290,7 +1302,7 @@
             <div class="privacy-consent-row" id="privacyConsentRow_premium" data-privacy-consent-scope="premium">
               <label class="privacy-consent-label" for="privacyConsentCb_premium">
                 <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_premium" data-privacy-consent-checkbox>
-                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+                <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTHub</span>
               </label>
               <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
                 <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -1352,7 +1364,7 @@
     {% if en_top %}
     <section class="tab-content-panel" id="panel-top" data-brand-theme="top" data-screen-label="Bảng Xếp Hạng Top Đại Gia" role="tabpanel" aria-labelledby="tab-top">
       <div class="hero-section hero-top">
-        <div class="hero-badge gold-badge"><i class="fa-solid fa-trophy"></i> VINH DANH ĐẠI GIA DTH PORTAL</div>
+        <div class="hero-badge gold-badge"><i class="fa-solid fa-trophy"></i> VINH DANH ĐẠI GIA DTHUB</div>
         <h2 class="hero-title">Bảng Xếp Hạng Top Đại Gia</h2>
         <p class="hero-desc">Vinh danh các khách hàng có tổng chi tiêu cao nhất từ đơn hàng thành công. Số điện thoại được ẩn bảo mật tuyệt đối tại máy chủ.</p>
       </div>
@@ -1544,7 +1556,7 @@
       <div class="hero-section hero-giftcode">
         <div class="hero-badge"><i class="fa-solid fa-gifts"></i> QUÀ TẶNG SỰ KIỆN • MIỄN PHÍ 0Đ</div>
         <h2 class="hero-title">Nhập GiftCode Nhận Quà Tức Thì</h2>
-        <p class="hero-desc">Nhập mã GiftCode sự kiện từ DTH Services để xem trọn bộ dịch vụ được tặng và nhận quà miễn phí 0đ tự động.</p>
+        <p class="hero-desc">Nhập mã GiftCode sự kiện từ DTHub để xem trọn bộ dịch vụ được tặng và nhận quà miễn phí 0đ tự động.</p>
       </div>
 
       <div class="gc-shell">
@@ -1553,7 +1565,7 @@
             <i class="fa-solid fa-ticket text-pink"></i> Nhập Mã GiftCode Của Bạn
           </label>
           <div class="gc-search-row">
-            <input type="text" id="giftCodeInput" class="form-input gc-code-input" placeholder="VD: DTH206VIP, EVENT-ABC123..." maxlength="40" autocomplete="off" spellcheck="false">
+            <input type="text" id="giftCodeInput" class="form-input gc-code-input" placeholder="VD: DTHUBVIP, EVENT-ABC123..." maxlength="40" autocomplete="off" spellcheck="false">
             <button type="button" id="btnInspectGiftCode" class="btn-primary gc-inspect-btn">
               <i class="fa-solid fa-magnifying-glass"></i> Kiểm Tra Mã Quà
             </button>
@@ -1570,7 +1582,7 @@
                 <span class="gc-mode-pill" id="gcModeBadge">Chọn 1 dịch vụ</span>
                 <span class="gc-expiry-pill" id="gcRewardExpiry" hidden></span>
               </div>
-              <h3 class="gc-reward-title" id="gcRewardTitle">Quà Tặng Từ DTH Services</h3>
+              <h3 class="gc-reward-title" id="gcRewardTitle">Quà Tặng Từ DTHub</h3>
             </div>
             <div class="gc-remaining-box">
               <span class="gc-remaining-text" id="gcRemainingText">Còn 0 / 0 khách có thể nhận</span>
@@ -1914,7 +1926,7 @@
       <div class="guide-hero-card">
         <div class="guide-hero-badge">
           <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
-          <span>TRUNG TÂM HƯỚNG DẪN DTH PORTAL 24/7</span>
+          <span>TRUNG TÂM HƯỚNG DẪN DTHUB 24/7</span>
         </div>
         <h2 class="hero-title">Hướng Dẫn Sử Dụng Chi Tiết Từ A–Z</h2>
         <p class="hero-desc">
@@ -1928,7 +1940,7 @@
             id="guideSearchInput"
             placeholder="Tìm nhanh: cách lấy UID Liên Quân, nâng Locket, nhập GiftCode, dùng Voucher, gộp giỏ hàng..."
             autocomplete="off"
-            aria-label="Tìm nhanh hướng dẫn sử dụng DTH Portal"
+            aria-label="Tìm nhanh hướng dẫn sử dụng DTHub"
           >
           <button type="button" id="guideSearchClear" aria-label="Xóa từ khóa tìm kiếm" hidden>
             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
@@ -2326,11 +2338,11 @@
 
           <div class="guide-faq-item" data-guide-topic="lookup" data-guide-keywords="lien he ho tro admin zalo telegram chinh thuc kenh support 24/7">
             <button type="button" class="guide-faq-trigger" aria-expanded="false" aria-controls="guideFaqAns6">
-              <span>6. Liên hệ hỗ trợ &amp; bảo hành chính thức của DTH Portal qua kênh nào?</span>
+              <span>6. Liên hệ hỗ trợ &amp; bảo hành chính thức của DTHub qua kênh nào?</span>
               <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
             </button>
             <div class="guide-faq-answer" id="guideFaqAns6" hidden>
-              DTH Portal chỉ hỗ trợ chính thức qua 2 kênh gắn sẵn trên website là <strong>Zalo Hỗ Trợ</strong> và <strong>Telegram Admin</strong> ở thanh hỗ trợ bên dưới (hoặc trên Header). Khi nhắn tin, vui lòng gửi kèm <strong>Mã đơn hàng</strong> (VD: <code>HL...</code>, <code>LK...</code>, <code>TT...</code>, <code>CART...</code>) để được xử lý ưu tiên nhanh nhất.
+              DTHub chỉ hỗ trợ chính thức qua 2 kênh gắn sẵn trên website là <strong>Zalo Hỗ Trợ</strong> và <strong>Telegram Admin</strong> ở thanh hỗ trợ bên dưới (hoặc trên Header). Khi nhắn tin, vui lòng gửi kèm <strong>Mã đơn hàng</strong> (VD: <code>HL...</code>, <code>LK...</code>, <code>TT...</code>, <code>CART...</code>) để được xử lý ưu tiên nhanh nhất.
             </div>
           </div>
         </div>
@@ -2342,7 +2354,7 @@
           <i class="fa-solid fa-headset" aria-hidden="true"></i>
           <div>
             <strong>Cần hỗ trợ trực tiếp hoặc kiểm tra đơn gấp?</strong>
-            <span>Đội ngũ DTH Portal hỗ trợ kiểm tra &amp; bảo hành qua Zalo và Telegram chính thức.</span>
+            <span>Đội ngũ DTHub hỗ trợ kiểm tra &amp; bảo hành qua Zalo và Telegram chính thức.</span>
           </div>
         </div>
         <div class="guide-support-actions">
@@ -2723,7 +2735,7 @@
   <footer class="site-footer" data-screen-label="Chân Trang Thông Tin Liên Hệ">
     <div class="container footer-content">
       <div class="footer-brand">
-        <div class="footer-title">{{ cfg.site_name or 'DTH Services' }}</div>
+        <div class="footer-title dthub-brand-wordmark">{{ _brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></div>
         <p class="footer-desc">Hệ thống dịch vụ nạp tự động 24/7 uy tín, tốc độ và bảo mật hàng đầu Việt Nam.</p>
       </div>
       <div class="footer-links">
@@ -2753,7 +2765,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      &copy; 2026 {{ cfg.site_name or 'DTH Services' }}. All rights reserved.
+      &copy; 2026 {{ _brand_name }}. All rights reserved.
     </div>
   </footer>
 
@@ -2812,7 +2824,7 @@
       <i class="fa-solid fa-magnifying-glass"></i>
       <span>Tra Cứu</span>
     </button>
-    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-guide" data-tab="guide" role="tab" aria-selected="false" aria-controls="panel-guide" aria-label="Hướng Dẫn Sử Dụng DTH Portal">
+    <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-guide" data-tab="guide" role="tab" aria-selected="false" aria-controls="panel-guide" aria-label="Hướng Dẫn Sử Dụng DTHub">
       <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i>
       <span>Hướng Dẫn</span>
     </button>
@@ -2844,7 +2856,7 @@
       <div class="modal-header">
         <div class="modal-badge"><i class="fa-solid fa-receipt"></i> HÓA ĐƠN ĐIỆN TỬ VIP</div>
         <h3 class="modal-title" style="margin-top: 6px;">Biên Lai Thanh Toán</h3>
-        <p style="color: var(--text-muted); font-size: 0.85rem;">Hệ thống DTH Services 24/7</p>
+        <p style="color: var(--text-muted); font-size: 0.85rem;">Hệ thống DTHub 24/7</p>
       </div>
       <div class="modal-body" style="padding: 16px 10px;">
         <canvas id="receiptCanvas" width="600" height="760" style="width: 100%; max-width: 360px; height: auto; display: block; margin: 0 auto; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.12);"></canvas>
@@ -2915,6 +2927,51 @@
   </div>
 
   <style>
+    .brand-icon.dthub-brand-icon {
+      background: transparent;
+      border: none;
+      padding: 0;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .dthub-logo-svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .dthub-logo-bg {
+      fill: #151410;
+    }
+    .dthub-logo-mark {
+      fill: #FFFFFF;
+    }
+    .dthub-logo-dot {
+      fill: #FAC10A;
+    }
+    [data-theme="dark"] .dthub-logo-bg {
+      fill: #FAC10A;
+    }
+    [data-theme="dark"] .dthub-logo-mark {
+      fill: #151410;
+    }
+    [data-theme="dark"] .dthub-logo-dot {
+      fill: #151410;
+    }
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .dthub-brand-wordmark {
+      display: flex;
+      align-items: baseline;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    .dthub-brand-wordmark-dot {
+      color: #FAC10A;
+    }
     .header-actions .lookup-header-btn {
       background: #151410;
       color: #FFFFFF;
@@ -3398,7 +3455,7 @@
         <div class="privacy-consent-row is-compact" id="privacyConsentRow_cart" data-privacy-consent-scope="cart">
           <label class="privacy-consent-label" for="privacyConsentCb_cart">
             <input type="checkbox" class="privacy-consent-checkbox" id="privacyConsentCb_cart" data-privacy-consent-checkbox>
-            <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTH Portal</span>
+            <span class="privacy-consent-text">Tôi đồng ý với <a href="/privacy" target="_blank" rel="noopener noreferrer">Chính sách Quyền riêng tư</a> &amp; <a href="/terms" target="_blank" rel="noopener noreferrer">Điều khoản Dịch vụ</a> của DTHub</span>
           </label>
           <div class="privacy-consent-saved" data-privacy-consent-saved hidden>
             <i class="fa-solid fa-circle-check" aria-hidden="true"></i>

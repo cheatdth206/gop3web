@@ -122,6 +122,10 @@ def test_vercel_edge_caching_headers():
     assert "/static/(.*)" in headers_map
     assert headers_map["/static/(.*)"]["cache-control"] == STATIC_IMMUTABLE
 
+    favicon_source = "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json)"
+    assert favicon_source in headers_map
+    assert headers_map[favicon_source]["cache-control"] == STATIC_IMMUTABLE
+
     assert "/" in headers_map
     home_cc = headers_map["/"]["cache-control"]
     assert "public" in home_cc and "max-age=0" in home_cc and "s-maxage=60" in home_cc and "stale-while-revalidate=300" in home_cc
@@ -207,6 +211,7 @@ def test_vercel_edge_caching_headers():
     assert catch_all_pattern.match("/static/css/style.css") is None
     assert catch_all_pattern.match("/static/js/app.js") is None
     assert catch_all_pattern.match("/favicon.ico") is None
+    assert catch_all_pattern.match("/favicon.svg") is None
     assert catch_all_pattern.match("/robots.txt") is None
 
 
@@ -220,6 +225,8 @@ def test_admin_pages_version_static_ui_assets(monkeypatch):
     assert login_css is not None
     assert login_theme is not None
     assert login_css.group(1) == login_theme.group(1) == app_mod.ASSET_VER
+    assert f'href="/static/favicon.svg?v={app_mod.ASSET_VER}"' in login_html
+    assert "DTHub" in login_html
     assert '<style id="dthAdminProTheme"' not in login_html
 
     res = client.post("/api/admin/login", json={"password": "test-cache-admin-pw"})
@@ -244,6 +251,8 @@ def test_admin_pages_version_static_ui_assets(monkeypatch):
         assert core_m is not None, route
         assert page_m is not None, route
         assert css_m.group(1) == core_m.group(1) == page_m.group(1) == app_mod.ASSET_VER, route
+        assert f'href="/static/favicon.svg?v={app_mod.ASSET_VER}"' in html, route
+        assert "DTHub" in html, route
         assert '<style id="dthAdminProTheme"' not in html, route
 
 

@@ -3,8 +3,8 @@
 <head>
   {% set asset_ver = asset_ver|default(asset_version|default('20261206_v1', true), true) %}
   {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
-  {% set page_title = page.meta_title|default(page.h1_title|default('Công Cụ Miễn Phí • DTH Portal', true), true) %}
-  {% set page_desc = page.meta_description|default('Bộ công cụ hỗ trợ TikTok, Liên Quân, Facebook, QR Code và Story Card hoàn toàn miễn phí tại DTH Portal.', true) %}
+  {% set page_title = page.meta_title|default(page.h1_title|default('Công Cụ Miễn Phí • DTHub', true), true) %}
+  {% set page_desc = page.meta_description|default('Bộ công cụ hỗ trợ TikTok, Liên Quân, Facebook, QR Code và Story Card hoàn toàn miễn phí tại DTHub.', true) %}
   {% set page_slug = page.slug|default('', true) %}
   {% set canon_url = canonical_url|default(base_url ~ '/' ~ page_slug, true) %}
   {% set tool_key = page.tool_key|default('uid_extractor', true) %}
@@ -16,6 +16,7 @@
   {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
   <link rel="canonical" href="{{ canon_url }}">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
@@ -23,6 +24,7 @@
   <meta name="theme-color" content="#FFFFFF">
 
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DTHub">
   <meta property="og:title" content="{{ page_title }}">
   <meta property="og:description" content="{{ page_desc }}">
   <meta property="og:image" content="{{ base_url }}/static/favicon.png">
@@ -73,13 +75,13 @@
 
   <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Công Cụ SEO">
     <div class="legal-topbar-inner">
-      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTH Portal">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
         <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
         <span>Quay lại Trang chủ</span>
       </a>
       <div class="legal-brand">
         <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-        <span>Công Cụ Miễn Phí • DTH Portal</span>
+        <span>Công Cụ Miễn Phí • DTHub</span>
       </div>
       <div class="legal-topbar-actions">
         <a href="/blog" class="action-btn" aria-label="Cẩm nang và Công cụ SEO">
@@ -276,7 +278,7 @@
           <div class="seo-tool-grid" style="margin-top: 10px;">
             <div>
               <label for="storyDisplayName" class="seo-tool-label">Tên hiển thị trên thẻ:</label>
-              <input type="text" id="storyDisplayName" class="seo-tool-input form-input" value="DTH VIP Member" maxlength="36">
+              <input type="text" id="storyDisplayName" class="seo-tool-input form-input" value="DTHub VIP Member" maxlength="36">
             </div>
             <div>
               <label for="storyHandle" class="seo-tool-label">Username / UID:</label>
@@ -373,7 +375,7 @@
         <span class="site-legal-sep" aria-hidden="true">•</span>
         <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
       </div>
-      <div class="site-legal-meta">DTH Portal • Tự động 24/7 • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
+      <div class="site-legal-meta">DTHub • Tự động 24/7 • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
     </div>
   </footer>
 
@@ -767,7 +769,7 @@
 
           ctx.fillStyle = "#0b0f1c";
           ctx.font = "900 108px 'Plus Jakarta Sans', sans-serif";
-          var disp = (nameEl?.value || "DTH VIP").trim();
+          var disp = (nameEl?.value || "DTHub VIP").trim();
           ctx.fillText((disp[0] || "D").toUpperCase(), W / 2, 718);
 
           // Display name & handle
@@ -799,7 +801,7 @@
           // Footer brand mark
           ctx.fillStyle = "rgba(248, 250, 252, 0.78)";
           ctx.font = "700 30px 'JetBrains Mono', monospace";
-          ctx.fillText("dth206.vercel.app • DTH PORTAL 24/7", W / 2, 1690);
+          ctx.fillText("dth206.vercel.app • DTHUB 24/7", W / 2, 1690);
         }
 
         [tplEl, palEl, nameEl, handleEl, metricEl, tagEl].forEach(function (el) {

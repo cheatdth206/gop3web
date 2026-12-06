@@ -1,6 +1,6 @@
 {
-  "name": "DTH Portal",
-  "short_name": "DTH VIP",
+  "name": "DTHub — Dịch Vụ Số Tự Động 24/7",
+  "short_name": "DTHub",
   "description": "Cổng dịch vụ Tăng Hot Liên Quân, Locket Gold VIP, Chung Sức & Mạng Xã Hội tự động 24/7",
   "start_url": "/",
   "scope": "/",
@@ -9,6 +9,12 @@
   "background_color": "#FFFFFF",
   "theme_color": "#151410",
   "icons": [
+    {
+      "src": "/static/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "/static/favicon.png",
       "sizes": "64x64",

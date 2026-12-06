@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-DTH Portal - Hệ Thống Dịch Vụ Tổng Hợp 4-in-1
+DTHub - Hệ Thống Dịch Vụ Tổng Hợp 4-in-1
 1. Chung Sức Liên Quân Mobile (Mở Rương SS & SSS 2026 qua AutoNhanh)
 2. Nâng Cấp Locket Gold (Kích Hoạt & Cấu Hình Giữ Gold iOS)
 3. Dịch Vụ Mạng Xã Hội (TikTok, FaceBook, Instagram, YouTube qua TangTim API)
@@ -858,7 +858,7 @@ def add_cache_headers(response):
     if is_sensitive_fn(req_path) or is_vip_static:
         set_no_store_fn(response)
     elif (
-        (req_path.startswith("/static/") or req_path in ("/favicon.ico", "/favicon.png", "/apple-touch-icon.png"))
+        (req_path.startswith("/static/") or req_path in ("/favicon.ico", "/favicon.png", "/favicon.svg", "/apple-touch-icon.png"))
         and response.status_code < 400
     ):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
@@ -3596,27 +3596,27 @@ _LEGAL_DOC_META = {
     "privacy": {
         "active_doc": "privacy",
         "canonical_path": "/privacy",
-        "page_title": "Chính sách Bảo mật & Bảo vệ Dữ liệu Cá nhân — DTH Portal",
+        "page_title": "Chính sách Bảo mật & Bảo vệ Dữ liệu Cá nhân — DTHub",
         "page_description": (
             "Chính sách bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP và công cụ tự quản lý "
-            "quyền chủ thể dữ liệu trực tuyến tại DTH Portal."
+            "quyền chủ thể dữ liệu trực tuyến tại DTHub."
         ),
     },
     "terms": {
         "active_doc": "terms",
         "canonical_path": "/terms",
-        "page_title": "Điều khoản Dịch vụ & Quy tắc Sử dụng Hợp pháp — DTH Portal",
+        "page_title": "Điều khoản Dịch vụ & Quy tắc Sử dụng Hợp pháp — DTHub",
         "page_description": (
             "Điều khoản sử dụng hợp pháp, quy trình đặt đơn thanh toán VietQR và tuyên bố độc lập "
-            "thương hiệu tại DTH Portal."
+            "thương hiệu tại DTHub."
         ),
     },
     "refund": {
         "active_doc": "refund",
         "canonical_path": "/refund-policy",
-        "page_title": "Chính sách Bảo hành, Đổi trả & Hoàn tiền — DTH Portal",
+        "page_title": "Chính sách Bảo hành, Đổi trả & Hoàn tiền — DTHub",
         "page_description": (
-            "Quy định bảo hành, cấp Voucher hoàn tiền 100% và các điều kiện áp dụng tại DTH Portal."
+            "Quy định bảo hành, cấp Voucher hoàn tiền 100% và các điều kiện áp dụng tại DTHub."
         ),
     },
 }
@@ -3664,7 +3664,7 @@ def legal_refund_page():
 @app.route("/health")
 @app.route("/ping")
 def health():
-    return jsonify({"status": "ok", "app": "DTH Portal", "timestamp": int(time.time())})
+    return jsonify({"status": "ok", "app": "DTHub", "timestamp": int(time.time())})
 
 @app.route('/manifest.json')
 @app.route('/static/manifest.json')
@@ -3675,13 +3675,16 @@ def serve_manifest():
     if os.path.exists(manifest_path):
         return send_from_directory(os.path.join(app.root_path, 'static'), 'manifest.json', mimetype='application/manifest+json')
     manifest_data = {
-        "name": "DTH Services",
-        "short_name": "DTH",
+        "name": "DTHub — Dịch Vụ Số Tự Động 24/7",
+        "short_name": "DTHub",
         "start_url": "/",
         "display": "standalone",
-        "background_color": "#0b1120",
-        "theme_color": "#0284c7",
-        "icons": [{"src": "/static/favicon.png", "sizes": "192x192", "type": "image/png"}]
+        "background_color": "#FFFFFF",
+        "theme_color": "#151410",
+        "icons": [
+            {"src": "/static/favicon.svg", "sizes": "any", "type": "image/svg+xml"},
+            {"src": "/static/favicon.png", "sizes": "192x192", "type": "image/png"}
+        ]
     }
     res = make_response(jsonify(manifest_data))
     res.headers['Content-Type'] = 'application/manifest+json'
@@ -3694,6 +3697,10 @@ def serve_favicon_ico():
 @app.route("/favicon.png")
 def serve_favicon_png():
     return send_from_directory(os.path.join(app.root_path, "static"), "favicon.png", mimetype="image/png")
+
+@app.route("/favicon.svg")
+def serve_favicon_svg():
+    return send_from_directory(os.path.join(app.root_path, "static"), "favicon.svg", mimetype="image/svg+xml")
 
 @app.route("/apple-touch-icon.png")
 def serve_apple_touch_icon():
@@ -3730,7 +3737,7 @@ def public_config():
         hotlike_status = _get_public_hotlike_service_status()
     payload = {
         "success": True,
-        "site_name": cfg.get("site_name", "DTH Portal"),
+        "site_name": cfg.get("site_name") or "DTHub",
         "site_title": cfg.get("site_title", ""),
         "shop_info": cfg.get("shop_info", {}),
         "payment": {
@@ -8131,7 +8138,7 @@ def admin_update_telegram_config():
 @app.route("/api/admin/config/telegram/test", methods=["POST"])
 @admin_required
 def admin_test_telegram():
-    ok = send_telegram_msg("🤖 <b>[TEST TELEGRAM BOT]</b>\nKết nối từ DTH Portal hoạt động bình thường 100%!")
+    ok = send_telegram_msg("🤖 <b>[TEST TELEGRAM BOT]</b>\nKết nối từ DTHub hoạt động bình thường 100%!")
     if ok:
         return jsonify({"success": True, "msg": "Đã gửi tin nhắn test đến Telegram!"})
     return jsonify({"success": False, "msg": "Chưa bật Telegram hoặc thiếu Bot Token / Chat ID."}), 400
@@ -8579,7 +8586,7 @@ _FALLBACK_RESERVED_SEO_SLUGS = frozenset({
     "pk-do-hot-lien-quan", "cham-diem-kenh-tiktok",
     "sitemap.xml", "robots.txt", "llms.txt", "favicon.ico",
     "google70aa8656fc0d4244.html",
-    "favicon.png", "apple-touch-icon.png", "manifest.json",
+    "favicon.png", "favicon.svg", "apple-touch-icon.png", "manifest.json",
     "health", "ping", "cron", "cron.php", "download-config",
 })
 _SEO_RESERVED_SLUGS = _FALLBACK_RESERVED_SEO_SLUGS
@@ -8731,7 +8738,10 @@ def _call_build_llms_txt_compat(base_url, static_pages, tool_pages, dynamic_arti
         kwargs["dynamic_articles"] = dynamic_articles
     if "stats" in params:
         kwargs["stats"] = stats or {}
-    return build_llms_txt(**kwargs)
+    raw = build_llms_txt(**kwargs)
+    if isinstance(raw, str):
+        raw = re.sub(r"\bDTH\s+(?:Portal|Services)\b", "DTHub", raw)
+    return raw
 
 
 def _normalize_seo_page_dict(raw_page: dict, source_default: str = "static") -> dict:
@@ -8753,7 +8763,7 @@ def _normalize_seo_page_dict(raw_page: dict, source_default: str = "static") -> 
     item["category"] = str(item.get("category") or ("tool" if is_tool else "mxh")).strip().lower()
     item["faqs"] = faqs
     item["excerpt"] = excerpt
-    item["cta_label"] = str(item.get("cta_label") or "Đặt Đơn Ngay Tại DTH Portal").strip()
+    item["cta_label"] = str(item.get("cta_label") or "Đặt Đơn Ngay Tại DTHub").strip()
     item["cta_url"] = str(item.get("cta_url") or "/").strip()
     return item
 
@@ -8840,7 +8850,7 @@ def _build_seo_page_schemas(page: dict, base_url: str):
     canonical_url = f"{base}/{slug}" if slug else base
     publisher = {
         "@type": "Organization",
-        "name": "DTH Portal",
+        "name": "DTHub",
         "url": base,
         "logo": {"@type": "ImageObject", "url": f"{base}/static/favicon.png"},
     }
@@ -8850,7 +8860,7 @@ def _build_seo_page_schemas(page: dict, base_url: str):
         blocks.append({
             "@context": "https://schema.org",
             "@type": "SoftwareApplication",
-            "name": page.get("software_name") or page.get("h1_title") or page.get("meta_title") or "Công cụ DTH Portal",
+            "name": page.get("software_name") or page.get("h1_title") or page.get("meta_title") or "Công cụ DTHub",
             "applicationCategory": page.get("software_category") or "UtilitiesApplication",
             "operatingSystem": "Web, iOS, Android",
             "url": canonical_url,
@@ -8867,7 +8877,7 @@ def _build_seo_page_schemas(page: dict, base_url: str):
         article_schema = {
             "@context": "https://schema.org",
             "@type": "Article",
-            "headline": page.get("h1_title") or page.get("meta_title") or "DTH Portal",
+            "headline": page.get("h1_title") or page.get("meta_title") or "DTHub",
             "description": page.get("meta_description") or page.get("excerpt") or "",
             "mainEntityOfPage": {"@type": "WebPage", "@id": canonical_url},
             "url": canonical_url,
@@ -9159,7 +9169,7 @@ def public_reviews_page():
     org_schema = {
         "@context": "https://schema.org",
         "@type": "Organization",
-        "name": "DTH Portal",
+        "name": "DTHub",
         "url": f"{base_url}/",
         "logo": f"{base_url}/static/favicon.png",
         "description": "Cổng dịch vụ Liên Quân Mobile, Locket Gold iOS và tăng tương tác MXH tự động 24/7.",
@@ -9177,7 +9187,7 @@ def public_reviews_page():
     website_schema = {
         "@context": "https://schema.org",
         "@type": "WebSite",
-        "name": "DTH Portal",
+        "name": "DTHub",
         "url": f"{base_url}/",
     }
     breadcrumb_schema = {
@@ -9206,9 +9216,9 @@ def public_reviews_page():
         schema_json=schema_json,
         canonical_url=f"{base_url}/danh-gia",
         canonical_path="/danh-gia",
-        page_title="Đánh Giá Thực Tế & Độ Uy Tín Khách Hàng — DTH Portal",
+        page_title="Đánh Giá Thực Tế & Độ Uy Tín Khách Hàng — DTHub",
         page_description=(
-            "Tổng hợp đánh giá xác thực từ đơn hàng đã thanh toán tại DTH Portal. "
+            "Tổng hợp đánh giá xác thực từ đơn hàng đã thanh toán tại DTHub. "
             "Minh bạch 100%, không đánh giá ảo, hỗ trợ gửi nhận xét theo mã đơn."
         ),
     )
@@ -9392,9 +9402,9 @@ def public_blog_index():
     collection_schema = {
         "@context": "https://schema.org",
         "@type": "CollectionPage",
-        "name": "Cẩm Nang Dịch Vụ & Bộ Công Cụ Miễn Phí — DTH Portal",
+        "name": "Cẩm Nang Dịch Vụ & Bộ Công Cụ Miễn Phí — DTHub",
         "url": f"{base_url}/blog",
-        "description": "Thư viện 6 công cụ MXH/Liên Quân miễn phí và cẩm nang hướng dẫn chi tiết từ DTH Portal.",
+        "description": "Thư viện 6 công cụ MXH/Liên Quân miễn phí và cẩm nang hướng dẫn chi tiết từ DTHub.",
     }
     breadcrumb_schema = {
         "@context": "https://schema.org",
@@ -9421,10 +9431,10 @@ def public_blog_index():
         schema_json=schema_json,
         canonical_url=f"{base_url}/blog",
         canonical_path="/blog",
-        page_title="Cẩm Nang & Bộ 6 Công Cụ MXH, Liên Quân Miễn Phí — DTH Portal",
+        page_title="Cẩm Nang & Bộ 6 Công Cụ MXH, Liên Quân Miễn Phí — DTHub",
         page_description=(
             "Sử dụng miễn phí 6 công cụ tải TikTok không logo, check UID Liên Quân, lấy UID Facebook, "
-            "kiểm tra link công khai, tạo mã QR và đọc cẩm nang dịch vụ DTH Portal."
+            "kiểm tra link công khai, tạo mã QR và đọc cẩm nang dịch vụ DTHub."
         ),
     )
 
@@ -9528,7 +9538,7 @@ def serve_seo_slug_page(seo_slug):
         schema_json=schema_json,
         canonical_url=f"{base_url}/{slug}",
         canonical_path=f"/{slug}",
-        page_title=page.get("meta_title") or page.get("h1_title") or "DTH Portal",
+        page_title=page.get("meta_title") or page.get("h1_title") or "DTHub",
         page_description=page.get("meta_description") or page.get("excerpt") or "",
     )
 
@@ -9536,7 +9546,7 @@ def serve_seo_slug_page(seo_slug):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     print("=" * 65)
-    print(" 🚀 DTH PORTAL - HỆ THỐNG DỊCH VỤ TỔNG HỢP 3-IN-1")
+    print(" 🚀 DTHUB - HỆ THỐNG DỊCH VỤ TỔNG HỢP TỰ ĐỘNG 24/7")
     print(f" 🌐 Khởi động trên cổng: http://localhost:{port}")
     print("    • 🎮 Chung Sức Liên Quân Mobile")
     print("    • 💛 Nâng Cấp Locket Gold iOS")

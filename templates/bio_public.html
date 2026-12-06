@@ -3,11 +3,11 @@
 <head>
   {% set _asset_ver = asset_ver|default('20261206_v1', true) %}
   {% if not_found or not bio %}
-    {% set _title = 'Không Tìm Thấy Trang Bio • DTH206' %}
-    {% set _desc = 'Trang Bio cá nhân không tồn tại hoặc đã được chủ sở hữu ẩn. Tạo ngay trang Bio miễn phí tại DTH206.' %}
+    {% set _title = 'Không Tìm Thấy Trang Bio • DTHub' %}
+    {% set _desc = 'Trang Bio cá nhân không tồn tại hoặc đã được chủ sở hữu ẩn. Tạo ngay trang Bio miễn phí tại DTHub.' %}
   {% else %}
-    {% set _title = (bio.display_name or bio.username) ~ ' (@' ~ bio.username ~ ') • Bio DTH206' %}
-    {% set _desc = (bio.bio_text or ('Trang Bio cá nhân của ' ~ (bio.display_name or bio.username) ~ ' tại DTH206.'))[:160] %}
+    {% set _title = (bio.display_name or bio.username) ~ ' (@' ~ bio.username ~ ') • Bio DTHub' %}
+    {% set _desc = (bio.bio_text or ('Trang Bio cá nhân của ' ~ (bio.display_name or bio.username) ~ ' tại DTHub.'))[:160] %}
   {% endif %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -18,7 +18,7 @@
   {% else %}
   <link rel="canonical" href="{{ canonical_url }}">
   <meta property="og:type" content="profile">
-  <meta property="og:site_name" content="DTH206 Bio">
+  <meta property="og:site_name" content="DTHub Bio">
   <meta property="og:title" content="{{ _title }}">
   <meta property="og:description" content="{{ _desc }}">
   <meta property="og:image" content="{{ og_image }}">
@@ -29,6 +29,7 @@
   <meta name="twitter:image" content="{{ og_image }}">
   {% endif %}
 
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ _asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ _asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ _asset_ver }}">
   <meta name="theme-color" content="#FFFFFF">
@@ -84,7 +85,7 @@
         </a>
         <a href="/" class="bio-btn-secondary">
           <i class="fa-solid fa-house" aria-hidden="true"></i>
-          <span>Trang chủ DTH206</span>
+          <span>Trang chủ DTHub</span>
         </a>
       </div>
     </section>
@@ -198,7 +199,7 @@
   <footer class="bio-brand-footer">
     <a href="/" class="bio-brand-footer-link">
       <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-      <span>Tạo Bio miễn phí &amp; Nâng Locket Gold tại DTH206</span>
+      <span>Tạo Bio miễn phí &amp; Nâng Locket Gold tại DTHub</span>
     </a>
   </footer>
 

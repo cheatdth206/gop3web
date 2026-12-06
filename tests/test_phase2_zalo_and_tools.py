@@ -529,9 +529,13 @@ def test_pwa_manifest_json_valid_and_public_templates_link_it():
         assert r_man.status_code == 200
         manifest = json.loads(r_man.get_data(as_text=True))
     assert manifest["display"] == "standalone"
-    assert manifest["name"] == "DTH Portal"
-    assert manifest["short_name"] == "DTH VIP"
+    assert manifest["name"] == "DTHub — Dịch Vụ Số Tự Động 24/7"
+    assert manifest["short_name"] == "DTHub"
     assert manifest.get("icons") and len(manifest["icons"]) >= 1
+    assert any(
+        ic.get("src") == "/static/favicon.svg" and ic.get("type") == "image/svg+xml"
+        for ic in manifest["icons"]
+    )
 
     for page_path in ("/", "/status"):
         with client.get(page_path) as r_pg:

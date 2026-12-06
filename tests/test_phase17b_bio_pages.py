@@ -122,7 +122,7 @@ def test_bio_create_view_atomic_counter_seo_and_zero_secret_leak(isolated_db):
         assert 'property="og:image"' in html1
         assert 'property="og:url"' in html1
         assert 'rel="canonical"' in html1
-        assert "Tạo Bio miễn phí &amp; Nâng Locket Gold tại DTH206" in html1
+        assert "Tạo Bio miễn phí &amp; Nâng Locket Gold tại DTHub" in html1
         assert "1 lượt xem" in html1
         assert "123456789012" in html1
         assert "img.vietqr.io/image/MB-0912345678-compact2.png" in html1

@@ -1,5 +1,5 @@
 """
-DTH Portal Search Growth Suite — Tool-Led SEO Pages, Static SEO Articles,
+DTHub Search Growth Suite — Tool-Led SEO Pages, Static SEO Articles,
 XSS-Safe HTML Whitelist Sanitizer, JSON-LD Schema Builder & Live SEO Scorer.
 """
 
@@ -64,6 +64,7 @@ RESERVED_SLUGS = frozenset({
     "llms.txt",
     "favicon.ico",
     "favicon.png",
+    "favicon.svg",
     "apple-touch-icon.png",
     "manifest.json",
     "health",
@@ -332,7 +333,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "tải video tiktok không logo",
-        "meta_title": "Tải Video TikTok Không Logo & Nhạc MP3 Full HD Miễn Phí | DTH Portal",
+        "meta_title": "Tải Video TikTok Không Logo & Nhạc MP3 Full HD Miễn Phí | DTHub",
         "meta_description": "Công cụ tải video TikTok không logo, không watermark độ phân giải Full HD và tách nhạc MP3 miễn phí 100% trên iPhone, Android, máy tính không cần cài app.",
         "h1_title": "Tải Video TikTok Không Logo & Nhạc MP3 Full HD Miễn Phí",
         "excerpt": "Dán link TikTok tải ngay video gốc sắc nét không dính ID/logo và tách âm thanh MP3 tốc độ cao, hoàn toàn miễn phí không giới hạn lượt.",
@@ -342,8 +343,8 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "cta_url": "/?tab=mxh&platform=tiktok",
         "updated_at": _DEFAULT_UPDATED_AT,
         "content_html": """
-<h2>Giới thiệu công cụ tải video TikTok không logo miễn phí tại DTH Portal</h2>
-<p>Nhu cầu <strong>tải video TikTok không logo</strong> để lưu trữ kỷ niệm, biên tập nội dung tham khảo hoặc đăng chéo sang Reels, YouTube Shorts ngày càng phổ biến. Thay vì phải cài đặt các ứng dụng bên thứ ba nặng máy hoặc xem quảng cáo pop-up khó chịu, công cụ trực tuyến của <strong>DTH Portal</strong> cho phép bạn trích xuất trực tiếp tệp MP4 chất lượng cao không dính watermark ID người đăng cùng bản nhạc nền MP3 chỉ trong 3 giây.</p>
+<h2>Giới thiệu công cụ tải video TikTok không logo miễn phí tại DTHub</h2>
+<p>Nhu cầu <strong>tải video TikTok không logo</strong> để lưu trữ kỷ niệm, biên tập nội dung tham khảo hoặc đăng chéo sang Reels, YouTube Shorts ngày càng phổ biến. Thay vì phải cài đặt các ứng dụng bên thứ ba nặng máy hoặc xem quảng cáo pop-up khó chịu, công cụ trực tuyến của <strong>DTHub</strong> cho phép bạn trích xuất trực tiếp tệp MP4 chất lượng cao không dính watermark ID người đăng cùng bản nhạc nền MP3 chỉ trong 3 giây.</p>
 <p>Hệ thống chạy hoàn toàn trên nền tảng web di động và máy tính, hỗ trợ mọi định dạng liên kết TikTok phổ biến bao gồm link đầy đủ <code>tiktok.com/@user/video/...</code>, link rút gọn <code>vt.tiktok.com</code>, <code>vm.tiktok.com</code> cũng như liên kết chia sẻ từ ứng dụng TikTok trên iOS và Android.</p>
 
 <h2>Hướng dẫn 3 bước tải video TikTok không dính watermark trên điện thoại &amp; PC</h2>
@@ -353,13 +354,13 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
   <li><strong>Bước 3 — Chọn định dạng tải xuống:</strong> Sau khoảng 1 đến 3 giây xử lý, hệ thống trả về ảnh bìa, tên tác giả và các nút tải <strong>Video MP4 Không Logo (HD)</strong> hoặc <strong>Nhạc MP3 gốc</strong> để bạn lưu thẳng về thiết bị.</li>
 </ol>
 
-<h2>So sánh tính năng tải TikTok trên DTH Portal và ứng dụng mặc định</h2>
+<h2>So sánh tính năng tải TikTok trên DTHub và ứng dụng mặc định</h2>
 <table>
   <thead>
     <tr>
       <th>Tiêu chí</th>
       <th>Lưu trực tiếp trên app TikTok</th>
-      <th>Công cụ DTH Portal (Miễn phí)</th>
+      <th>Công cụ DTHub (Miễn phí)</th>
     </tr>
   </thead>
   <tbody>
@@ -394,11 +395,11 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
 </ul>
 
 <h3>Đẩy mạnh lượt xem &amp; tương tác cho kênh TikTok của bạn</h3>
-<p>Sau khi hoàn thiện video sắc nét và đăng tải lên kênh, nếu bạn muốn tạo đà tương tác ban đầu giúp thuật toán đề xuất mạnh hơn, hãy tham khảo dịch vụ <a href="/tang-tim-view-follow-tiktok">tăng tim, view, follow TikTok tự động 24/7</a> tại DTH Portal — cam kết không yêu cầu mật khẩu, chỉ cần dán link video và thanh toán VietQR là hệ thống xử lý ngay.</p>
+<p>Sau khi hoàn thiện video sắc nét và đăng tải lên kênh, nếu bạn muốn tạo đà tương tác ban đầu giúp thuật toán đề xuất mạnh hơn, hãy tham khảo dịch vụ <a href="/tang-tim-view-follow-tiktok">tăng tim, view, follow TikTok tự động 24/7</a> tại DTHub — cam kết không yêu cầu mật khẩu, chỉ cần dán link video và thanh toán VietQR là hệ thống xử lý ngay.</p>
 """.strip(),
         "faqs": [
             {
-                "q": "Tải video TikTok không logo tại DTH Portal có mất phí hay giới hạn số lượt không?",
+                "q": "Tải video TikTok không logo tại DTHub có mất phí hay giới hạn số lượt không?",
                 "a": "Công cụ hoàn toàn miễn phí 100% và không giới hạn số lượng video tải mỗi ngày. Bạn không cần đăng ký tài khoản hay cài tiện ích mở rộng.",
             },
             {
@@ -425,7 +426,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "độ hot liên quân",
-        "meta_title": "Check UID & Kiểm Tra Độ Hot Liên Quân Online | DTH Portal",
+        "meta_title": "Check UID & Kiểm Tra Độ Hot Liên Quân Online | DTHub",
         "meta_description": "Tra cứu miễn phí UID Liên Quân Mobile: kiểm tra tên nhân vật In-game, avatar và độ hot liên quân chính xác trước khi đặt tăng hot hoặc tim khoảnh khắc.",
         "h1_title": "Check UID & Kiểm Tra Tên Nhân Vật, Độ Hot Liên Quân Online",
         "excerpt": "Nhập dãy số UID Liên Quân để kiểm tra ngay tên nhân vật thật, avatar và độ hot hiện tại — tránh nhập nhầm tài khoản trước khi sử dụng dịch vụ.",
@@ -437,7 +438,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Tại sao nên kiểm tra độ hot Liên Quân và tên nhân vật theo UID trước khi đặt đơn?</h2>
 <p>Trong Liên Quân Mobile, mỗi tài khoản sở hữu một mã định danh số duy nhất gọi là <strong>UID (OpenID / Game ID)</strong>. Do người chơi có thể đổi tên chứa ký tự đặc biệt hoặc trùng tên hiển thị, việc <strong>kiểm tra độ hot Liên Quân</strong> trực tiếp bằng UID giúp bạn xác nhận chắc chắn 100% đúng tài khoản mục tiêu trước khi thực hiện tăng độ hot trang cá nhân, tặng quà hay tham gia sự kiện cộng đồng.</p>
-<p>Công cụ tra cứu của <strong>DTH Portal</strong> kết nối trực tiếp cổng kiểm tra nhân vật theo thời gian thực, trả về đúng tên nhân vật (IGN), ảnh đại diện và thông số hồ sơ chỉ với một dãy UID — hoàn toàn không cần cung cấp tài khoản Garena hay mật khẩu đăng nhập.</p>
+<p>Công cụ tra cứu của <strong>DTHub</strong> kết nối trực tiếp cổng kiểm tra nhân vật theo thời gian thực, trả về đúng tên nhân vật (IGN), ảnh đại diện và thông số hồ sơ chỉ với một dãy UID — hoàn toàn không cần cung cấp tài khoản Garena hay mật khẩu đăng nhập.</p>
 
 <h2>Cách lấy đúng mã UID trong game Liên Quân Mobile</h2>
 <ol>
@@ -479,15 +480,15 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
 <ul>
   <li><strong>Chỉ nhập chữ số:</strong> Mã UID hợp lệ chỉ gồm các ký tự số liền nhau, không chứa khoảng trắng hay ký tự đặc biệt.</li>
   <li><strong>Phân biệt UID và Tên nhân vật:</strong> Nếu bạn nhập tên nhân vật (IGN) thay vì UID, hệ thống sẽ không thể định vị chính xác vì nhiều người có thể đặt tên gần giống nhau.</li>
-  <li><strong>An toàn tuyệt đối 0 mật khẩu:</strong> Việc kiểm tra UID và sử dụng dịch vụ <a href="/tang-do-hot-lien-quan">tăng độ hot Liên Quân</a> hay <a href="/chung-suc-lien-quan-ss-sss">Chung Sức Liên Quân SS/SSS</a> tại DTH Portal chỉ cần UID hoặc mã mời sự kiện, không bao giờ yêu cầu mật khẩu hay mã OTP.</li>
+  <li><strong>An toàn tuyệt đối 0 mật khẩu:</strong> Việc kiểm tra UID và sử dụng dịch vụ <a href="/tang-do-hot-lien-quan">tăng độ hot Liên Quân</a> hay <a href="/chung-suc-lien-quan-ss-sss">Chung Sức Liên Quân SS/SSS</a> tại DTHub chỉ cần UID hoặc mã mời sự kiện, không bao giờ yêu cầu mật khẩu hay mã OTP.</li>
 </ul>
 
 <h3>Khoe chỉ số Độ Hot thật đẹp lên Story mạng xã hội</h3>
-<p>Sau khi kiểm tra thành công thông tin nhân vật của mình, bạn còn có thể dùng thêm công cụ <a href="/tao-anh-the-locket-lien-quan">tạo ảnh thẻ khoe Độ Hot Liên Quân &amp; Locket Gold</a> miễn phí ngay trên DTH Portal để xuất ảnh 1080×1920 sắc nét đăng Story Facebook, TikTok hoặc Locket.</p>
+<p>Sau khi kiểm tra thành công thông tin nhân vật của mình, bạn còn có thể dùng thêm công cụ <a href="/tao-anh-the-locket-lien-quan">tạo ảnh thẻ khoe Độ Hot Liên Quân &amp; Locket Gold</a> miễn phí ngay trên DTHub để xuất ảnh 1080×1920 sắc nét đăng Story Facebook, TikTok hoặc Locket.</p>
 """.strip(),
         "faqs": [
             {
-                "q": "Check UID Liên Quân trên DTH Portal có bị khóa tài khoản không?",
+                "q": "Check UID Liên Quân trên DTHub có bị khóa tài khoản không?",
                 "a": "Tuyệt đối không. Công cụ chỉ tra cứu thông tin hồ sơ công khai tương tự thao tác tìm bạn bè trong game, không can thiệp tệp game và không cần mật khẩu.",
             },
             {
@@ -514,7 +515,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "lấy uid facebook",
-        "meta_title": "Lấy UID Facebook, ID Bài Viết, TikTok & IG 1 Chạm | DTH Portal",
+        "meta_title": "Lấy UID Facebook, ID Bài Viết, TikTok & IG 1 Chạm | DTHub",
         "meta_description": "Công cụ lấy UID Facebook trang cá nhân, ID Fanpage, ID bài viết, Reel, TikTok, Instagram, Threads 1 chạm miễn phí, hỗ trợ chuẩn link rút gọn mới nhất.",
         "h1_title": "Công Cụ Lấy UID Facebook, ID Bài Viết, TikTok, Instagram, Threads 1 Chạm",
         "excerpt": "Tự động phân tích mọi định dạng link chia sẻ (/share/p/, /share/r/, vt.tiktok.com, ig.me...) sang Object ID / UID sạch chuẩn để đặt dịch vụ hoặc quản trị kênh.",
@@ -526,7 +527,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Công cụ lấy UID Facebook &amp; trích xuất ID đa nền tảng là gì?</h2>
 <p>Khi quản lý fanpage, chạy chiến dịch truyền thông hoặc đặt dịch vụ tăng tương tác mạng xã hội, các hệ thống kỹ thuật thường cần mã định danh số gốc gọi là <strong>UID (User ID)</strong> hoặc <strong>Object ID (Post ID, Reel ID, Video ID)</strong>. Tuy nhiên, Facebook và TikTok hiện nay thường sinh ra các đường dẫn chia sẻ rút gọn như <code>facebook.com/share/p/...</code>, <code>fb.watch/...</code> hay <code>vt.tiktok.com/...</code> khiến người dùng rất khó tìm thấy dãy số ID thật.</p>
-<p>Công cụ <strong>lấy UID Facebook và trích xuất ID đa nền tảng</strong> của <strong>DTH Portal</strong> tự động theo dõi chuyển hướng, giải mã cấu trúc đường dẫn và tách chính xác UID/Object ID cho hơn 7 nền tảng lớn: Facebook, TikTok, Instagram, Threads, YouTube, Shopee và Locket chỉ trong một cú chạm.</p>
+<p>Công cụ <strong>lấy UID Facebook và trích xuất ID đa nền tảng</strong> của <strong>DTHub</strong> tự động theo dõi chuyển hướng, giải mã cấu trúc đường dẫn và tách chính xác UID/Object ID cho hơn 7 nền tảng lớn: Facebook, TikTok, Instagram, Threads, YouTube, Shopee và Locket chỉ trong một cú chạm.</p>
 
 <h2>Danh sách nền tảng và định dạng link được hỗ trợ</h2>
 <table>
@@ -576,7 +577,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
 </ul>
 
 <h3>Bảo mật thông tin người dùng tuyệt đối</h3>
-<p>DTH Portal chỉ phân tích cấu trúc đường dẫn công khai bạn cung cấp. Công cụ không yêu cầu cài tiện ích đọc cookie trình duyệt, không cần đăng nhập Facebook và không lưu trữ dữ liệu tài khoản cá nhân.</p>
+<p>DTHub chỉ phân tích cấu trúc đường dẫn công khai bạn cung cấp. Công cụ không yêu cầu cài tiện ích đọc cookie trình duyệt, không cần đăng nhập Facebook và không lưu trữ dữ liệu tài khoản cá nhân.</p>
 """.strip(),
         "faqs": [
             {
@@ -592,7 +593,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
                 "a": "Một số hồ sơ khóa hoàn toàn có thể hạn chế dữ liệu công khai; tuy nhiên nếu link chứa sẵn thông số profile.php?id=... công cụ vẫn tách UID chính xác ngay lập tức.",
             },
             {
-                "q": "Tôi lấy UID xong có thể dùng trực tiếp để đặt đơn tại DTH Portal không?",
+                "q": "Tôi lấy UID xong có thể dùng trực tiếp để đặt đơn tại DTHub không?",
                 "a": "Có. Bạn chỉ cần nhấn nút Copy ID hoặc bấm nút chuyển sang trang Đặt Đơn MXH để dán vào và chạy tự động 24/7.",
             },
         ],
@@ -607,7 +608,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "kiểm tra link",
-        "meta_title": "Bác Sĩ Kiểm Tra Link Bài Viết Công Khai FB, TikTok | DTH Portal",
+        "meta_title": "Bác Sĩ Kiểm Tra Link Bài Viết Công Khai FB, TikTok | DTHub",
         "meta_description": "Bác sĩ kiểm tra link bài viết Facebook, TikTok, Instagram, YouTube đã mở công khai hay đang khóa riêng tư để tránh lỗi hủy đơn khi tăng tương tác MXH.",
         "h1_title": "Bác Sĩ Kiểm Tra Link Bài Viết Facebook, TikTok, YouTube Đã Mở Công Khai Chưa",
         "excerpt": "Chẩn đoán tức thì trạng thái hiển thị PUBLIC hay PRIVATE_OR_LOCKED của bài viết, xem trước ảnh bìa và tác giả để đảm bảo đơn tăng tương tác chạy mượt 100%.",
@@ -619,7 +620,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Vì sao cần kiểm tra link công khai trước khi tăng tương tác MXH?</h2>
 <p>Hơn 70% trường hợp đơn hàng tăng like, tăng tim hoặc tăng bình luận bị đứng tiến độ hoặc hoàn hủy xuất phát từ một nguyên nhân duy nhất: <strong>bài viết hoặc tài khoản đích chưa mở chế độ Công khai (Public)</strong>. Khi bài viết chỉ để chế độ <em>Bạn bè</em>, nhóm kín, giới hạn quốc gia/độ tuổi hoặc tài khoản bật <em>Riêng tư</em>, hệ thống tương tác bên ngoài không thể nhìn thấy nội dung để xử lý.</p>
-<p><strong>Bác Sĩ Kiểm Tra Link (Link Doctor)</strong> do <strong>DTH Portal</strong> phát triển giúp bạn <strong>kiểm tra link công khai</strong> trước khi thanh toán. Chỉ cần dán đường dẫn Facebook, TikTok, YouTube, Instagram hay Threads, hệ thống sẽ mô phỏng truy cập ẩn danh công khai để xác định trạng thái thật của liên kết.</p>
+<p><strong>Bác Sĩ Kiểm Tra Link (Link Doctor)</strong> do <strong>DTHub</strong> phát triển giúp bạn <strong>kiểm tra link công khai</strong> trước khi thanh toán. Chỉ cần dán đường dẫn Facebook, TikTok, YouTube, Instagram hay Threads, hệ thống sẽ mô phỏng truy cập ẩn danh công khai để xác định trạng thái thật của liên kết.</p>
 
 <h2>Giải thích 3 trạng thái chẩn đoán từ Bác Sĩ Kiểm Tra Link</h2>
 <table>
@@ -689,18 +690,18 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "tạo mã qr cá nhân đổi màu",
-        "meta_title": "Tạo Mã QR Cá Nhân Đổi Màu Đẹp Miễn Phí Không Quảng Cáo | DTH Portal",
+        "meta_title": "Tạo Mã QR Cá Nhân Đổi Màu Đẹp Miễn Phí Không Quảng Cáo | DTHub",
         "meta_description": "Tạo mã QR cá nhân đổi màu sắc tùy ý cho link Facebook, Zalo, TikTok, Wi-Fi, danh thiếp hoặc trang bán hàng. Miễn phí vĩnh viễn, tải PNG sắc nét không hết hạn.",
         "h1_title": "Tạo Mã QR Cá Nhân Đổi Màu Đẹp Miễn Phí Không Quảng Cáo",
         "excerpt": "Tùy chỉnh màu nền, màu điểm QR hài hòa nhận diện thương hiệu, tạo mã QR tĩnh vĩnh viễn không hết hạn và tải ảnh PNG độ nét cao miễn phí 100%.",
         "software_name": "DTH Custom Color QR Code Generator",
         "software_category": "DesignApplication",
-        "cta_label": "Khám Phá Kho Tiện Ích & Dịch Vụ DTH Portal",
+        "cta_label": "Khám Phá Kho Tiện Ích & Dịch Vụ DTHub",
         "cta_url": "/?tab=tools",
         "updated_at": _DEFAULT_UPDATED_AT,
         "content_html": """
-<h2>Lợi ích khi tạo mã QR cá nhân đổi màu trực tiếp tại DTH Portal</h2>
-<p>Mã QR đen trắng truyền thống tuy dễ dùng nhưng lại khá đơn điệu khi in lên danh thiếp, menu quán cà phê, ảnh bìa mạng xã hội hay thiệp mời. Công cụ <strong>tạo mã QR cá nhân đổi màu</strong> của <strong>DTH Portal</strong> giúp bạn phối màu điểm mã (foreground) và màu nền (background) theo đúng phong cách cá nhân hoặc bộ nhận diện thương hiệu chỉ trong vài giây.</p>
+<h2>Lợi ích khi tạo mã QR cá nhân đổi màu trực tiếp tại DTHub</h2>
+<p>Mã QR đen trắng truyền thống tuy dễ dùng nhưng lại khá đơn điệu khi in lên danh thiếp, menu quán cà phê, ảnh bìa mạng xã hội hay thiệp mời. Công cụ <strong>tạo mã QR cá nhân đổi màu</strong> của <strong>DTHub</strong> giúp bạn phối màu điểm mã (foreground) và màu nền (background) theo đúng phong cách cá nhân hoặc bộ nhận diện thương hiệu chỉ trong vài giây.</p>
 <p>Điểm vượt trội nhất là toàn bộ mã QR sinh ra đều là <strong>QR tĩnh trực tiếp (Static QR)</strong> mã hóa thẳng nội dung/URL của bạn — tuyệt đối không đi qua link chuyển hướng trung gian, <strong>không bao giờ hết hạn</strong>, không chèn quảng cáo chen ngang khi khách hàng quét và không yêu cầu trả phí duy trì hằng tháng.</p>
 
 <h2>4 bước tạo và tải mã QR màu sắc chuẩn dễ quét</h2>
@@ -757,11 +758,11 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
 </ul>
 
 <h3>Kết hợp QR cá nhân để tăng trưởng kênh mạng xã hội</h3>
-<p>Bạn có thể tạo mã QR dẫn thẳng về hồ sơ TikTok, Facebook, Shopee hoặc trang <a href="/danh-gia">đánh giá uy tín</a> để in trên bao bì sản phẩm. Nếu cần đẩy nhanh độ tin cậy ban đầu cho kênh mới, đừng bỏ qua <a href="/blog">bộ cẩm nang và dịch vụ tăng tương tác tự động</a> của DTH Portal.</p>
+<p>Bạn có thể tạo mã QR dẫn thẳng về hồ sơ TikTok, Facebook, Shopee hoặc trang <a href="/danh-gia">đánh giá uy tín</a> để in trên bao bì sản phẩm. Nếu cần đẩy nhanh độ tin cậy ban đầu cho kênh mới, đừng bỏ qua <a href="/blog">bộ cẩm nang và dịch vụ tăng tương tác tự động</a> của DTHub.</p>
 """.strip(),
         "faqs": [
             {
-                "q": "Mã QR tạo tại DTH Portal có bị hết hạn sau 7 ngày hoặc 14 ngày không?",
+                "q": "Mã QR tạo tại DTHub có bị hết hạn sau 7 ngày hoặc 14 ngày không?",
                 "a": "Không bao giờ hết hạn. Đây là mã QR tĩnh chứa trực tiếp dữ liệu bạn nhập, không qua máy chủ trung gian nên hoạt động vĩnh viễn.",
             },
             {
@@ -788,7 +789,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "tạo ảnh thẻ",
-        "meta_title": "Tạo Ảnh Thẻ Locket Gold & Độ Hot Liên Quân Story HD | DTH Portal",
+        "meta_title": "Tạo Ảnh Thẻ Locket Gold & Độ Hot Liên Quân Story HD | DTHub",
         "meta_description": "Công cụ tạo ảnh thẻ Story 9:16 (1080x1920) cực chất khoe huy hiệu Locket Gold hoặc chỉ số Độ Hot Liên Quân ngay trên trình duyệt, tải PNG HD miễn phí.",
         "h1_title": "Tạo Ảnh Thẻ Khoe Locket Gold & Độ Hot Liên Quân Lên Story HD",
         "excerpt": "Xuất ảnh thẻ dọc 1080×1920 sắc nét chuẩn Story TikTok, Instagram, Facebook khoe huy hiệu Locket Gold hoặc UID & Độ Hot Liên Quân chỉ trong 10 giây.",
@@ -800,7 +801,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Giới thiệu Studio tạo ảnh thẻ Locket Gold &amp; Độ Hot Liên Quân 1080×1920</h2>
 <p>Sau khi nâng cấp thành công huy hiệu <strong>Locket Gold</strong> hoặc đạt mốc <strong>Độ Hot Liên Quân</strong> ấn tượng, một bức ảnh thẻ thiết kế chỉn chu theo đúng khung dọc <strong>9:16 (1080×1920 pixel)</strong> sẽ giúp Story Facebook, Instagram và TikTok của bạn nổi bật hơn hẳn so với ảnh chụp màn hình thông thường.</p>
-<p>Công cụ <strong>tạo ảnh thẻ Locket &amp; Liên Quân</strong> tại <strong>DTH Portal</strong> render trực tiếp bằng HTML5 Canvas ngay trên trình duyệt thiết bị của bạn — cho tốc độ xuất ảnh PNG siêu nét, hiệu ứng ánh sáng holographic hiện đại và bảo vệ tuyệt đối quyền riêng tư vì ảnh không tải lên máy chủ ngoài.</p>
+<p>Công cụ <strong>tạo ảnh thẻ Locket &amp; Liên Quân</strong> tại <strong>DTHub</strong> render trực tiếp bằng HTML5 Canvas ngay trên trình duyệt thiết bị của bạn — cho tốc độ xuất ảnh PNG siêu nét, hiệu ứng ánh sáng holographic hiện đại và bảo vệ tuyệt đối quyền riêng tư vì ảnh không tải lên máy chủ ngoài.</p>
 
 <h2>Hướng dẫn tạo ảnh Story HD chỉ trong 3 bước đơn giản</h2>
 <ol>
@@ -846,11 +847,11 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
 <ul>
   <li><strong>Dùng tên hiển thị ngắn gọn:</strong> Các cái tên dưới 18 ký tự giúp bố cục thẻ cân đối, không bị thu nhỏ cỡ chữ trên màn hình điện thoại.</li>
   <li><strong>Kết hợp nhạc nền thịnh hành:</strong> Khi đăng lên Story Instagram/TikTok, thêm một đoạn âm thanh trending giúp tăng tỷ lệ người xem dừng lại và thả tim.</li>
-  <li><strong>Kiểm tra lại chỉ số thật trước khi xuất:</strong> Bạn có thể tra nhanh số liệu mới nhất qua công cụ <a href="/kiem-tra-do-hot-lien-quan">kiểm tra độ hot Liên Quân</a> hoặc tìm hiểu quy trình <a href="/locket-gold-ios-vinh-vien">kích hoạt Locket Gold iOS vĩnh viễn</a> an toàn không cần mật khẩu iCloud tại DTH Portal.</li>
+  <li><strong>Kiểm tra lại chỉ số thật trước khi xuất:</strong> Bạn có thể tra nhanh số liệu mới nhất qua công cụ <a href="/kiem-tra-do-hot-lien-quan">kiểm tra độ hot Liên Quân</a> hoặc tìm hiểu quy trình <a href="/locket-gold-ios-vinh-vien">kích hoạt Locket Gold iOS vĩnh viễn</a> an toàn không cần mật khẩu iCloud tại DTHub.</li>
 </ul>
 
-<h3>Trải nghiệm hệ sinh thái công cụ miễn phí của DTH Portal</h3>
-<p>Ngoài trình tạo ảnh Story HD, DTH Portal còn cung cấp miễn phí bộ tiện ích tải TikTok không logo, lấy UID đa nền tảng và tạo mã QR đổi màu tại <a href="/blog">Thư viện Cẩm nang &amp; Công cụ</a> — tất cả đều hoạt động mượt trên cả điện thoại 390px và máy tính.</p>
+<h3>Trải nghiệm hệ sinh thái công cụ miễn phí của DTHub</h3>
+<p>Ngoài trình tạo ảnh Story HD, DTHub còn cung cấp miễn phí bộ tiện ích tải TikTok không logo, lấy UID đa nền tảng và tạo mã QR đổi màu tại <a href="/blog">Thư viện Cẩm nang &amp; Công cụ</a> — tất cả đều hoạt động mượt trên cả điện thoại 390px và máy tính.</p>
 """.strip(),
         "faqs": [
             {
@@ -875,7 +876,7 @@ TOOL_SEO_PAGES: list[dict[str, Any]] = [
 
 
 # ---------------------------------------------------------------------------
-# 15 Static SEO Articles (Comprehensive Vietnamese Guides for DTH Portal)
+# 15 Static SEO Articles (Comprehensive Vietnamese Guides for DTHub)
 # ---------------------------------------------------------------------------
 
 STATIC_SEO_PAGES: list[dict[str, Any]] = [
@@ -888,7 +889,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "chung sức liên quân",
-        "meta_title": "Dịch Vụ Chung Sức Liên Quân SS/SSS Tự Động 24/7 An Toàn | DTH Portal",
+        "meta_title": "Dịch Vụ Chung Sức Liên Quân SS/SSS Tự Động 24/7 An Toàn | DTHub",
         "meta_description": "Hỗ trợ chạy sự kiện Chung Sức Liên Quân lấy skin bậc S+, SS, SSS siêu tốc chỉ cần mã mời, không yêu cầu mật khẩu Garena. Thanh toán VietQR tự động 24/7.",
         "h1_title": "Dịch Vụ Chung Sức Liên Quân SS/SSS Tự Động 24/7 — Chỉ Cần Mã Mời",
         "excerpt": "Hoàn thành nhanh mốc điểm sự kiện Chung Sức Liên Quân Mobile mà không cần cày clone hay chia sẻ mật khẩu, tự động đối soát VietQR trong vài giây.",
@@ -898,15 +899,15 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Tổng quan sự kiện Chung Sức Liên Quân Mobile và nhu cầu hỗ trợ nhanh</h2>
 <p>Sự kiện <strong>Chung Sức Liên Quân</strong> luôn là dịp săn trang phục bậc S+, SS và SSS được cộng đồng game thủ mong chờ nhất trong năm. Tuy nhiên, để chạm mốc điểm nhận rương cao nhất, người chơi phải chia sẻ mã mời cho hàng chục tài khoản khác hỗ trợ mỗi ngày. Với học sinh, sinh viên hoặc người đi làm bận rộn, việc tự tạo nick phụ hay đi nhờ chéo rất tốn thời gian và dễ bỏ lỡ hạn chót sự kiện.</p>
-<p><strong>DTH Portal</strong> cung cấp cổng hỗ trợ chạy Chung Sức tự động 24/7 giúp bạn gom đủ lượt hỗ trợ hợp lệ chỉ bằng <strong>mã mời sự kiện (Code Chung Sức)</strong>. Quy trình hoàn toàn khép kín, thanh toán VietQR xác nhận tức thì và theo dõi tiến độ trực tuyến mọi lúc.</p>
+<p><strong>DTHub</strong> cung cấp cổng hỗ trợ chạy Chung Sức tự động 24/7 giúp bạn gom đủ lượt hỗ trợ hợp lệ chỉ bằng <strong>mã mời sự kiện (Code Chung Sức)</strong>. Quy trình hoàn toàn khép kín, thanh toán VietQR xác nhận tức thì và theo dõi tiến độ trực tuyến mọi lúc.</p>
 
-<h2>Ưu điểm nổi bật khi chạy Chung Sức tại DTH Portal</h2>
+<h2>Ưu điểm nổi bật khi chạy Chung Sức tại DTHub</h2>
 <table>
   <thead>
     <tr>
       <th>Tiêu chí</th>
       <th>Tự đi nhờ / trao đổi chéo</th>
-      <th>DTH Portal Tự Động 24/7</th>
+      <th>DTHub Tự Động 24/7</th>
     </tr>
   </thead>
   <tbody>
@@ -931,7 +932,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 <h2>Hướng dẫn 3 bước lấy mã Chung Sức và đặt đơn chính xác</h2>
 <ol>
   <li><strong>Bước 1 — Sao chép mã mời trong game:</strong> Mở mục sự kiện Chung Sức trên giao diện chính Liên Quân Mobile, nhấn <em>Chia sẻ / Mời bạn</em> để sao chép đúng chuỗi mã sự kiện của bạn.</li>
-  <li><strong>Bước 2 — Chọn gói tại tab Chung Sức:</strong> Truy cập <a href="/?tab=chungsuc">cổng Chung Sức DTH Portal</a>, dán mã mời, nhập số Zalo nhận thông báo và chọn gói điểm/lượt phù hợp.</li>
+  <li><strong>Bước 2 — Chọn gói tại tab Chung Sức:</strong> Truy cập <a href="/?tab=chungsuc">cổng Chung Sức DTHub</a>, dán mã mời, nhập số Zalo nhận thông báo và chọn gói điểm/lượt phù hợp.</li>
   <li><strong>Bước 3 — Quét VietQR &amp; theo dõi trực tiếp:</strong> Chuyển khoản đúng nội dung QR; hệ thống tự động đối soát trong 5–15 giây và đẩy lượt chạy ngay lập tức. Bạn có thể kiểm tra tiến độ bất kỳ lúc nào qua mã đơn.</li>
 </ol>
 
@@ -944,7 +945,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 """.strip(),
         "faqs": [
             {
-                "q": "Chạy Chung Sức Liên Quân tại DTH Portal có cần đưa tài khoản mật khẩu Garena không?",
+                "q": "Chạy Chung Sức Liên Quân tại DTHub có cần đưa tài khoản mật khẩu Garena không?",
                 "a": "Tuyệt đối không. Hệ thống chỉ cần mã mời sự kiện (Code Chung Sức) công khai do game cấp, đảm bảo an toàn 100% cho tài khoản của bạn.",
             },
             {
@@ -970,7 +971,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "tăng độ hot liên quân",
-        "meta_title": "Tăng Độ Hot Liên Quân & Thả Tim Khoảnh Khắc UID | DTH Portal",
+        "meta_title": "Tăng Độ Hot Liên Quân & Thả Tim Khoảnh Khắc UID | DTHub",
         "meta_description": "Dịch vụ tăng độ hot Liên Quân Mobile và thả tim khoảnh khắc uy tín chỉ cần UID, kiểm tra đúng tên nhân vật trước khi đặt, xử lý tự động 24/7 an toàn.",
         "h1_title": "Tăng Độ Hot Liên Quân & Thả Tim Khoảnh Khắc Bằng UID Tự Động 24/7",
         "excerpt": "Đẩy nhanh chỉ số Độ Hot hồ sơ và tim bài đăng Khoảnh khắc Liên Quân chỉ bằng dãy UID công khai, có sẵn công cụ check đúng tên nhân vật trước khi thanh toán.",
@@ -980,9 +981,9 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Độ Hot Liên Quân là gì và vì sao game thủ muốn nâng cao chỉ số này?</h2>
 <p>Chỉ số <strong>Độ Hot Liên Quân</strong> hiển thị ngay trên trang hồ sơ cá nhân cùng bộ sưu tập tướng, skin và danh hiệu bậc rank. Một tài khoản sở hữu độ hot cao kết hợp nhiều lượt tim ở mục <em>Khoảnh khắc</em> luôn tạo ấn tượng mạnh về sự uy tín, năng động khi ghép tổ đội leo rank, tuyển thành viên quân đoàn hoặc giao lưu trên cộng đồng.</p>
-<p>Với dịch vụ <strong>tăng độ hot Liên Quân</strong> tự động tại <strong>DTH Portal</strong>, bạn không cần nhờ vả từng người vào trang cá nhân bấm thích thủ công. Hệ thống xử lý nhanh theo đúng mã <strong>UID</strong> bạn cung cấp, tích hợp sẵn tính năng kiểm tra tên nhân vật thật để triệt tiêu nguy cơ nhập nhầm tài khoản.</p>
+<p>Với dịch vụ <strong>tăng độ hot Liên Quân</strong> tự động tại <strong>DTHub</strong>, bạn không cần nhờ vả từng người vào trang cá nhân bấm thích thủ công. Hệ thống xử lý nhanh theo đúng mã <strong>UID</strong> bạn cung cấp, tích hợp sẵn tính năng kiểm tra tên nhân vật thật để triệt tiêu nguy cơ nhập nhầm tài khoản.</p>
 
-<h2>Các gói dịch vụ Độ Hot &amp; Khoảnh Khắc phổ biến tại DTH Portal</h2>
+<h2>Các gói dịch vụ Độ Hot &amp; Khoảnh Khắc phổ biến tại DTHub</h2>
 <table>
   <thead>
     <tr>
@@ -1018,9 +1019,9 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
   <li><strong>Bước 4 — Nhận kết quả &amp; khoe thành tích:</strong> Sau khi hoàn tất, bạn có thể vào <a href="/tao-anh-the-locket-lien-quan">Studio tạo ảnh thẻ Liên Quân</a> xuất ngay tấm ảnh Story HD cực chất.</li>
 </ol>
 
-<h2>Cam kết bảo mật &amp; bảo hành từ DTH Portal</h2>
+<h2>Cam kết bảo mật &amp; bảo hành từ DTHub</h2>
 <ul>
-  <li><strong>Không bao giờ hỏi mật khẩu:</strong> Mọi dịch vụ Liên Quân tại DTH Portal chỉ sử dụng UID công khai, bảo vệ tuyệt đối tài khoản Garena của bạn.</li>
+  <li><strong>Không bao giờ hỏi mật khẩu:</strong> Mọi dịch vụ Liên Quân tại DTHub chỉ sử dụng UID công khai, bảo vệ tuyệt đối tài khoản Garena của bạn.</li>
   <li><strong>Theo dõi minh bạch:</strong> Mã đơn tra cứu công khai cho biết rõ trạng thái chờ, đang chạy và hoàn thành.</li>
   <li><strong>Chính sách hoàn tiền rõ ràng:</strong> Nếu máy chủ sự kiện gặp sự cố bảo trì đột xuất khiến đơn không chạy được, hệ thống cấp ngay <a href="/san-giftcode-voucher-hoan-tien-dth">Voucher hoàn tiền</a> bảo toàn 100% giá trị đơn.</li>
 </ul>
@@ -1032,7 +1033,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
             },
             {
                 "q": "Nếu tôi lỡ nhập sai 1 chữ số trong UID thì sao?",
-                "a": "Đó là lý do DTH Portal tích hợp bước kiểm tra và hiện tên nhân vật thật ngay trước khi tạo đơn. Hãy luôn đối chiếu kỹ tên nhân vật hiển thị trước khi thanh toán.",
+                "a": "Đó là lý do DTHub tích hợp bước kiểm tra và hiện tên nhân vật thật ngay trước khi tạo đơn. Hãy luôn đối chiếu kỹ tên nhân vật hiển thị trước khi thanh toán.",
             },
             {
                 "q": "Đặt gói thả tim Khoảnh Khắc cần lưu ý điều gì?",
@@ -1053,7 +1054,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "locket gold ios vĩnh viễn",
-        "meta_title": "Kích Hoạt Locket Gold iOS Vĩnh Viễn An Toàn | DTH Portal",
+        "meta_title": "Kích Hoạt Locket Gold iOS Vĩnh Viễn An Toàn | DTHub",
         "meta_description": "Hướng dẫn kích hoạt Locket Gold iOS vĩnh viễn, mở khóa quay video dài, huy hiệu vàng và gỡ quảng cáo không cần đăng nhập Apple ID hay mật khẩu iCloud.",
         "h1_title": "Kích Hoạt Locket Gold iOS Vĩnh Viễn — Không Cần Mật Khẩu iCloud",
         "excerpt": "Mở khóa trọn bộ tính năng Locket Gold trên iPhone: huy hiệu Gold, quay video dài, lịch sử không giới hạn và đăng ảnh từ thư viện an toàn bằng cấu hình chuẩn.",
@@ -1063,15 +1064,15 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Locket Gold là gì và mang lại những đặc quyền nào cho người dùng iPhone?</h2>
 <p><strong>Locket Widget</strong> là ứng dụng chia sẻ khoảnh khắc trực tiếp lên màn hình chính được giới trẻ cực kỳ yêu thích. Phiên bản nâng cấp <strong>Locket Gold</strong> mở khóa toàn bộ giới hạn của bản miễn phí, giúp trải nghiệm kết nối bạn bè và người yêu trở nên thú vị hơn rất nhiều.</p>
-<p>Tại <strong>DTH Portal</strong>, giải pháp <strong>Locket Gold iOS vĩnh viễn</strong> được thiết kế tối ưu cho người dùng iPhone: kích hoạt nhanh trong vài phút, <strong>tuyệt đối không yêu cầu tài khoản Apple ID, mật khẩu iCloud hay mật khẩu Locket</strong>, kèm hướng dẫn cài đặt từng bước cực kỳ trực quan.</p>
+<p>Tại <strong>DTHub</strong>, giải pháp <strong>Locket Gold iOS vĩnh viễn</strong> được thiết kế tối ưu cho người dùng iPhone: kích hoạt nhanh trong vài phút, <strong>tuyệt đối không yêu cầu tài khoản Apple ID, mật khẩu iCloud hay mật khẩu Locket</strong>, kèm hướng dẫn cài đặt từng bước cực kỳ trực quan.</p>
 
-<h2>So sánh Locket Miễn phí và Locket Gold kích hoạt tại DTH Portal</h2>
+<h2>So sánh Locket Miễn phí và Locket Gold kích hoạt tại DTHub</h2>
 <table>
   <thead>
     <tr>
       <th>Tính năng</th>
       <th>Locket Miễn phí</th>
-      <th>Locket Gold (DTH Portal)</th>
+      <th>Locket Gold (DTHub)</th>
     </tr>
   </thead>
   <tbody>
@@ -1100,7 +1101,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 
 <h2>Quy trình kích hoạt Locket Gold iOS tự động 4 bước</h2>
 <ol>
-  <li><strong>Bước 1 — Nhập Username/UID Locket:</strong> Tại mục <a href="/?tab=locket">Locket Gold trên DTH Portal</a>, nhập username tài khoản Locket của bạn để hệ thống xác nhận đúng hồ sơ hiển thị.</li>
+  <li><strong>Bước 1 — Nhập Username/UID Locket:</strong> Tại mục <a href="/?tab=locket">Locket Gold trên DTHub</a>, nhập username tài khoản Locket của bạn để hệ thống xác nhận đúng hồ sơ hiển thị.</li>
   <li><strong>Bước 2 — Thanh toán VietQR 1 lần:</strong> Quét mã thanh toán tự động, không phát sinh cước gia hạn hằng tháng.</li>
   <li><strong>Bước 3 — Nhận cấu hình &amp; kích hoạt:</strong> Hệ thống tự động cấp đường dẫn cấu hình/hướng dẫn chi tiết ngay trên trang theo dõi đơn hàng.</li>
   <li><strong>Bước 4 — Khoe huy hiệu Gold cực chất:</strong> Sau khi lên Gold thành công, ghé ngay <a href="/tao-anh-the-locket-lien-quan">công cụ tạo ảnh thẻ Locket Gold 1080×1920</a> để xuất ảnh Story khoe cùng hội bạn thân.</li>
@@ -1115,7 +1116,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 """.strip(),
         "faqs": [
             {
-                "q": "Kích hoạt Locket Gold tại DTH Portal có cần đăng nhập iCloud lạ vào máy không?",
+                "q": "Kích hoạt Locket Gold tại DTHub có cần đăng nhập iCloud lạ vào máy không?",
                 "a": "Tuyệt đối không. Bạn không bao giờ phải đăng xuất iCloud cá nhân hay đăng nhập tài khoản Apple ID của người khác, loại bỏ 100% rủi ro khóa máy.",
             },
             {
@@ -1128,7 +1129,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
             },
             {
                 "q": "Tôi có thể mua tặng Locket Gold cho người yêu qua link ẩn danh được không?",
-                "a": "Được! DTH Portal hỗ trợ tạo thiệp Quà Tặng để người nhận tự nhập username Locket và kích hoạt dễ dàng.",
+                "a": "Được! DTHub hỗ trợ tạo thiệp Quà Tặng để người nhận tự nhập username Locket và kích hoạt dễ dàng.",
             },
         ],
     },
@@ -1141,7 +1142,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "follow tiktok",
-        "meta_title": "Tăng Tim, View & Follow TikTok Tự Động 24/7 | DTH Portal",
+        "meta_title": "Tăng Tim, View & Follow TikTok Tự Động 24/7 | DTHub",
         "meta_description": "Dịch vụ tăng tim, lượt xem video và tăng follow TikTok tự động 24/7 không cần mật khẩu, đa dạng server tốc độ cao, theo dõi tiến độ minh bạch mọi lúc.",
         "h1_title": "Tăng Tim, View & Follow TikTok Tự Động 24/7 — An Toàn, Không Mật Khẩu",
         "excerpt": "Tạo đà cắn đề xuất xu hướng TikTok với các gói tăng View, Tim, Follow, Save và Share tự động giá tối ưu, chỉ cần dán link video công khai.",
@@ -1151,7 +1152,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Tầm quan trọng của tương tác nền khi xây kênh TikTok mới</h2>
 <p>Thuật toán phân phối của TikTok đánh giá rất cao những tín hiệu tương tác trong 1 đến 3 giờ đầu sau khi video lên sóng: số lượt xem hoàn chỉnh, tỷ lệ thả tim, lưu video (Save) và lượt theo dõi kênh. Đối với kênh mới lập hoặc shop bán hàng TikTok Shop, việc chủ động sử dụng dịch vụ <strong>tăng tim view follow TikTok</strong> hợp lý giúp video vượt qua ngưỡng thử nghiệm ban đầu, tăng độ tin cậy thị giác khi người xem thật lướt qua.</p>
-<p>Tại <strong>DTH Portal</strong>, toàn bộ hệ thống tương tác TikTok vận hành hoàn toàn tự động 24/7, tích hợp sẵn công cụ chuẩn hóa link rút gọn <code>vt.tiktok.com</code> và kiểm tra trạng thái công khai trước khi đẩy đơn.</p>
+<p>Tại <strong>DTHub</strong>, toàn bộ hệ thống tương tác TikTok vận hành hoàn toàn tự động 24/7, tích hợp sẵn công cụ chuẩn hóa link rút gọn <code>vt.tiktok.com</code> và kiểm tra trạng thái công khai trước khi đẩy đơn.</p>
 
 <h2>Các gói dịch vụ TikTok được ưa chuộng nhất</h2>
 <table>
@@ -1193,7 +1194,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
   <li><strong>Kiểm tra công khai trước khi đặt:</strong> Tắt chế độ <em>Tài khoản riêng tư</em> và kiểm tra link qua <a href="/kiem-tra-link-cong-khai">Link Doctor</a> để đơn không bị lỗi hoàn hủy.</li>
 </ul>
 
-<h2>Quy trình đặt đơn TikTok siêu tốc tại DTH Portal</h2>
+<h2>Quy trình đặt đơn TikTok siêu tốc tại DTHub</h2>
 <ol>
   <li>Sao chép link video hoặc link kênh TikTok cần chạy.</li>
   <li>Chọn nền tảng TikTok ở tab <a href="/?tab=mxh&platform=tiktok">Tăng tương tác MXH</a>, chọn máy chủ phù hợp ngân sách và nhập số lượng.</li>
@@ -1207,15 +1208,15 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
             },
             {
                 "q": "Tôi dán link rút gọn vt.tiktok.com có đặt đơn được không?",
-                "a": "Hoàn toàn được. Hệ thống DTH Portal tự động giải mã link rút gọn sang link chuẩn trước khi xử lý.",
+                "a": "Hoàn toàn được. Hệ thống DTHub tự động giải mã link rút gọn sang link chuẩn trước khi xử lý.",
             },
             {
                 "q": "Nếu tôi đặt nhầm link video đang để riêng tư thì có mất tiền không?",
-                "a": "Khi máy chủ đối tác không thể truy cập video riêng tư và hủy đơn, DTH Portal hỗ trợ hoàn lại giá trị đơn bằng Voucher hoàn tiền theo chính sách minh bạch.",
+                "a": "Khi máy chủ đối tác không thể truy cập video riêng tư và hủy đơn, DTHub hỗ trợ hoàn lại giá trị đơn bằng Voucher hoàn tiền theo chính sách minh bạch.",
             },
             {
                 "q": "Có cần cung cấp mật khẩu TikTok khi sử dụng dịch vụ không?",
-                "a": "Không bao giờ. DTH Portal cam kết 100% dịch vụ chỉ dùng đường dẫn công khai, bảo vệ an toàn tuyệt đối cho kênh của bạn.",
+                "a": "Không bao giờ. DTHub cam kết 100% dịch vụ chỉ dùng đường dẫn công khai, bảo vệ an toàn tuyệt đối cho kênh của bạn.",
             },
         ],
     },
@@ -1228,7 +1229,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "follow facebook",
-        "meta_title": "Tăng Like Bài Viết & Follow Facebook Tự Động | DTH Portal",
+        "meta_title": "Tăng Like Bài Viết & Follow Facebook Tự Động | DTHub",
         "meta_description": "Dịch vụ tăng like bài viết, cảm xúc và tăng follow Facebook cá nhân, Fanpage tự động 24/7, tự tách UID từ link share mới nhất, không cần mật khẩu.",
         "h1_title": "Tăng Like Bài Viết, Follow Trang Cá Nhân & Follow Facebook Tự Động",
         "excerpt": "Xây dựng độ tin cậy cho Fanpage bán hàng và bài viết quảng cáo với hệ thống tăng Like, Cảm xúc, Follow Facebook tự động, hỗ trợ đầy đủ link /share/p/ và Reels.",
@@ -1238,9 +1239,9 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Vì sao bài viết và Fanpage Facebook cần tương tác nền vững chắc?</h2>
 <p>Trên Facebook, hành vi mua hàng và tương tác chịu ảnh hưởng rất lớn từ hiệu ứng bằng chứng xã hội (Social Proof). Một bài bán hàng có hàng trăm lượt thích và một Fanpage có hàng nghìn người theo dõi luôn dễ chiếm trọn niềm tin khách hàng mới hơn so với một trang trống trơn. Đó là lý do dịch vụ <strong>tăng like follow Facebook</strong> trở thành bước đệm quen thuộc của chủ shop online, KOLs và doanh nghiệp nhỏ.</p>
-<p>Tại <strong>DTH Portal</strong>, hệ thống hỗ trợ đầy đủ các định dạng bài đăng Facebook mới nhất, bao gồm bài viết thường, ảnh, album, Reels và link rút gọn <code>facebook.com/share/p/...</code> nhờ bộ trích xuất UID/Object ID tự động.</p>
+<p>Tại <strong>DTHub</strong>, hệ thống hỗ trợ đầy đủ các định dạng bài đăng Facebook mới nhất, bao gồm bài viết thường, ảnh, album, Reels và link rút gọn <code>facebook.com/share/p/...</code> nhờ bộ trích xuất UID/Object ID tự động.</p>
 
-<h2>Phân loại các nhóm dịch vụ Facebook tại DTH Portal</h2>
+<h2>Phân loại các nhóm dịch vụ Facebook tại DTHub</h2>
 <table>
   <thead>
     <tr>
@@ -1279,7 +1280,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
   <li><strong>Bước 2 — Kiểm tra trước bằng công cụ miễn phí:</strong> Dùng <a href="/lay-uid-facebook-tiktok">công cụ lấy UID Facebook 1 chạm</a> và <a href="/kiem-tra-link-cong-khai">Bác sĩ kiểm tra link công khai</a> để chắc chắn đường dẫn hợp lệ 100% trước khi thanh toán.</li>
 </ol>
 
-<h2>Cam kết dịch vụ Facebook của DTH Portal</h2>
+<h2>Cam kết dịch vụ Facebook của DTHub</h2>
 <ul>
   <li><strong>Không đụng chạm mật khẩu/token:</strong> Mọi đơn hàng chỉ cần đường dẫn bài viết hoặc UID trang cá nhân/Fanpage.</li>
   <li><strong>Giá hiển thị rõ ràng từng gói:</strong> Phân tách rõ máy chủ tiết kiệm và máy chủ tốc độ cao có bảo hành để bạn chủ động lựa chọn.</li>
@@ -1289,7 +1290,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "faqs": [
             {
                 "q": "Link Facebook dạng facebook.com/share/p/... có tăng like được không?",
-                "a": "Được. Hệ thống DTH Portal tự động giải mã đường dẫn /share/ mới sang định dạng Post ID chuẩn để đẩy đơn chính xác.",
+                "a": "Được. Hệ thống DTHub tự động giải mã đường dẫn /share/ mới sang định dạng Post ID chuẩn để đẩy đơn chính xác.",
             },
             {
                 "q": "Tại sao tôi đặt tăng follow Facebook cá nhân nhưng không thấy nhảy số?",
@@ -1301,7 +1302,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
             },
             {
                 "q": "Tôi muốn chọn cảm xúc Tim hoặc Thương thương thay vì Like thì sao?",
-                "a": "Trong danh mục dịch vụ Facebook trên DTH Portal có phân loại sẵn gói Like thường và gói Cảm xúc đa dạng để bạn chọn đúng nhu cầu.",
+                "a": "Trong danh mục dịch vụ Facebook trên DTHub có phân loại sẵn gói Like thường và gói Cảm xúc đa dạng để bạn chọn đúng nhu cầu.",
             },
         ],
     },
@@ -1314,7 +1315,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "subscriber youtube",
-        "meta_title": "Tăng View, Like & Subscriber YouTube An Toàn | DTH Portal",
+        "meta_title": "Tăng View, Like & Subscriber YouTube An Toàn | DTHub",
         "meta_description": "Giải pháp tăng lượt xem video YouTube, Shorts, tăng like và subscriber YouTube an toàn, hỗ trợ link youtu.be, thanh toán VietQR đối soát tự động 24/7.",
         "h1_title": "Tăng View, Like & Subscriber YouTube An Toàn — Hỗ Trợ Video & Shorts",
         "excerpt": "Thúc đẩy độ uy tín cho kênh YouTube và video Shorts mới phát hành với các máy chủ tăng View, Like, Subscriber ổn định, minh bạch tiến độ 24/7.",
@@ -1324,7 +1325,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Thách thức khi phát triển kênh YouTube từ con số 0</h2>
 <p>YouTube là nền tảng tìm kiếm video lớn nhất thế giới, đồng thời cũng có độ cạnh tranh cực kỳ cao. Những video đầu tiên của kênh mới thường rất khó thu hút người xem click vào nếu chỉ hiển thị vài chục lượt xem. Việc kết hợp nội dung chất lượng cao với chiến lược <strong>tăng view sub YouTube</strong> đúng cách giúp video tăng sức thuyết phục ngay từ khung hình thu nhỏ (thumbnail) và nhanh chóng mở rộng tệp khán giả tự nhiên.</p>
-<p><strong>DTH Portal</strong> cung cấp đa dạng gói dịch vụ YouTube từ tăng View video dài, View YouTube Shorts, Like video cho đến Subscriber đăng ký kênh, vận hành hoàn toàn tự động qua VietQR không cần quyền quản trị YouTube Studio.</p>
+<p><strong>DTHub</strong> cung cấp đa dạng gói dịch vụ YouTube từ tăng View video dài, View YouTube Shorts, Like video cho đến Subscriber đăng ký kênh, vận hành hoàn toàn tự động qua VietQR không cần quyền quản trị YouTube Studio.</p>
 
 <h2>Các gói tương tác YouTube phổ biến và điều kiện đi kèm</h2>
 <table>
@@ -1361,10 +1362,10 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
   <li><strong>Không đặt chồng nhiều đơn cùng lúc:</strong> Nên chờ đơn hiện tại hoàn thành rồi mới đặt đơn tiếp theo cho cùng một video/kênh để bộ đếm ghi nhận chính xác số lượng bắt đầu.</li>
 </ul>
 
-<h2>Quy trình đặt đơn YouTube tại DTH Portal</h2>
+<h2>Quy trình đặt đơn YouTube tại DTHub</h2>
 <ol>
   <li>Kiểm tra video đã mở chế độ Công khai thông qua <a href="/kiem-tra-link-cong-khai">Bác sĩ kiểm tra link</a>.</li>
-  <li>Truy cập <a href="/?tab=mxh&platform=youtube">mục YouTube trên DTH Portal</a>, dán đường dẫn video/kênh và chọn gói dịch vụ phù hợp.</li>
+  <li>Truy cập <a href="/?tab=mxh&platform=youtube">mục YouTube trên DTHub</a>, dán đường dẫn video/kênh và chọn gói dịch vụ phù hợp.</li>
   <li>Quét VietQR hoàn tất thanh toán và theo dõi tiến độ cập nhật tự động trên mã đơn của bạn.</li>
 </ol>
 """.strip(),
@@ -1396,7 +1397,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "reels instagram",
-        "meta_title": "Tăng Like, Follow & View Reels Instagram Tự Động | DTH Portal",
+        "meta_title": "Tăng Like, Follow & View Reels Instagram Tự Động | DTHub",
         "meta_description": "Dịch vụ tăng Follow, tăng Tim bài viết và View Reels Instagram tự động 24/7 chỉ cần username hoặc link bài đăng công khai, không yêu cầu mật khẩu.",
         "h1_title": "Tăng Like, Follow & View Reels Instagram Tự Động 24/7",
         "excerpt": "Nâng tầm hình ảnh cá nhân, local brand và shop thời trang trên Instagram với các gói tăng Follow, Tim ảnh, View Reels xử lý nhanh và bảo mật 100%.",
@@ -1406,9 +1407,9 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Xây dựng hình ảnh thương hiệu ấn tượng trên Instagram</h2>
 <p>Instagram là sân chơi thị giác hàng đầu của các thương hiệu thời trang, mỹ phẩm, studio sáng tạo và KOLs. Khi khách hàng tiềm năng ghé thăm trang cá nhân của bạn, con số <strong>Followers</strong> và lượt <strong>Tim bài viết / View Reels</strong> là ấn tượng đầu tiên quyết định họ có bấm theo dõi hay nhắn tin mua hàng hay không.</p>
-<p>Dịch vụ <strong>tăng like follow Instagram</strong> tại <strong>DTH Portal</strong> giúp bạn kiến tạo nền tảng tương tác đồng đều cho cả ảnh thường, bài đăng carousel lẫn video Reels — tự động 24/7, không cần mật khẩu tài khoản.</p>
+<p>Dịch vụ <strong>tăng like follow Instagram</strong> tại <strong>DTHub</strong> giúp bạn kiến tạo nền tảng tương tác đồng đều cho cả ảnh thường, bài đăng carousel lẫn video Reels — tự động 24/7, không cần mật khẩu tài khoản.</p>
 
-<h2>Các nhóm gói Instagram đang hỗ trợ tại DTH Portal</h2>
+<h2>Các nhóm gói Instagram đang hỗ trợ tại DTHub</h2>
 <table>
   <thead>
     <tr>
@@ -1444,7 +1445,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 </ul>
 
 <h2>Bắt đầu tăng trưởng Instagram chỉ trong 1 phút</h2>
-<p>Hãy kiểm tra liên kết bằng <a href="/kiem-tra-link-cong-khai">Link Doctor</a> để xác nhận hồ sơ đã mở công khai, sau đó truy cập <a href="/?tab=mxh&platform=instagram">cổng đặt đơn Instagram tại DTH Portal</a>, chọn gói phù hợp và thanh toán VietQR tự động. Nếu bạn đồng thời hoạt động trên mạng xã hội liên kết của Meta, xem thêm dịch vụ <a href="/tang-tuong-tac-threads">tăng tương tác Threads</a> để đồng bộ thương hiệu.</p>
+<p>Hãy kiểm tra liên kết bằng <a href="/kiem-tra-link-cong-khai">Link Doctor</a> để xác nhận hồ sơ đã mở công khai, sau đó truy cập <a href="/?tab=mxh&platform=instagram">cổng đặt đơn Instagram tại DTHub</a>, chọn gói phù hợp và thanh toán VietQR tự động. Nếu bạn đồng thời hoạt động trên mạng xã hội liên kết của Meta, xem thêm dịch vụ <a href="/tang-tuong-tac-threads">tăng tương tác Threads</a> để đồng bộ thương hiệu.</p>
 """.strip(),
         "faqs": [
             {
@@ -1460,7 +1461,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
                 "a": "Sau khi đơn đã hoàn thành 100% bạn có thể đổi bình thường; tuy nhiên tuyệt đối không đổi username trong lúc đơn đang xử lý vì hệ thống sẽ mất dấu hồ sơ.",
             },
             {
-                "q": "Dịch vụ Instagram tại DTH Portal có yêu cầu mật khẩu không?",
+                "q": "Dịch vụ Instagram tại DTHub có yêu cầu mật khẩu không?",
                 "a": "Không. Chỉ cần đường dẫn bài viết hoặc username công khai, đảm bảo an toàn tuyệt đối cho tài khoản.",
             },
         ],
@@ -1474,7 +1475,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "tăng tương tác threads",
-        "meta_title": "Tăng Tương Tác Threads — Tim, Follow & Repost 24/7 | DTH Portal",
+        "meta_title": "Tăng Tương Tác Threads — Tim, Follow & Repost 24/7 | DTHub",
         "meta_description": "Dịch vụ tăng tương tác Threads (Meta): tăng Follow kênh, tăng Tim bài đăng và Repost tự động 24/7 chỉ cần link công khai, giá tối ưu theo từng gói.",
         "h1_title": "Tăng Tương Tác Threads: Tim, Follow & Repost Tự Động 24/7",
         "excerpt": "Tạo dấu ấn thương hiệu sớm trên mạng xã hội Threads với dịch vụ tăng Tim, Follow và Repost xử lý tự động, an toàn tuyệt đối không yêu cầu mật khẩu.",
@@ -1484,7 +1485,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Threads — mảnh đất màu mỡ cho nội dung viral và xây dựng cộng đồng</h2>
 <p><strong>Threads</strong> (nền tảng thảo luận văn bản gắn liền với Instagram của Meta) đang tăng trưởng mạnh mẽ tại Việt Nam nhờ cơ chế phân phối bài đăng rộng mở cho cả những tài khoản mới. Chỉ một bài chia sẻ ngắn gọn, góc nhìn thú vị hoặc thông báo sản phẩm đúng thời điểm kèm lượng tương tác ban đầu tốt đã có thể nhanh chóng xuất hiện trên bảng tin hàng chục nghìn người dùng.</p>
-<p>Dịch vụ <strong>tăng tương tác Threads</strong> tại <strong>DTH Portal</strong> giúp các nhà sáng tạo nội dung, KOLs và thương hiệu tạo hiệu ứng mở màn ấn tượng với các gói tăng Tim, Follow và Repost hoạt động tự động 24/7.</p>
+<p>Dịch vụ <strong>tăng tương tác Threads</strong> tại <strong>DTHub</strong> giúp các nhà sáng tạo nội dung, KOLs và thương hiệu tạo hiệu ứng mở màn ấn tượng với các gói tăng Tim, Follow và Repost hoạt động tự động 24/7.</p>
 
 <h2>Danh mục gói tương tác Threads hiện có</h2>
 <table>
@@ -1538,7 +1539,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
             },
             {
                 "q": "Tăng Follow trên Threads có tự động tăng Follow trên Instagram không?",
-                "a": "Không, số lượng người theo dõi của Threads và Instagram được Meta quản lý tách biệt. Bạn có thể đặt riêng từng gói tại DTH Portal.",
+                "a": "Không, số lượng người theo dõi của Threads và Instagram được Meta quản lý tách biệt. Bạn có thể đặt riêng từng gói tại DTHub.",
             },
             {
                 "q": "Có cần đăng nhập tài khoản Instagram/Threads khi mua dịch vụ không?",
@@ -1555,7 +1556,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "follow x (twitter)",
-        "meta_title": "Tăng Like, View & Follow X (Twitter) Tự Động | DTH Portal",
+        "meta_title": "Tăng Like, View & Follow X (Twitter) Tự Động | DTHub",
         "meta_description": "Dịch vụ tăng tương tác và follow X (Twitter) chuyên nghiệp: tăng Like, View bài đăng, Retweet tự động 24/7 cho cả link x.com và twitter.com an toàn.",
         "h1_title": "Tăng Like, View, Retweet & Follow X (Twitter) Tự Động 24/7",
         "excerpt": "Đẩy mạnh độ phủ bài viết, dự án công nghệ, cộng đồng Web3 và thương hiệu toàn cầu trên X (Twitter) chỉ bằng đường dẫn công khai, đối soát VietQR tức thì.",
@@ -1565,9 +1566,9 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Tối ưu hiện diện thương hiệu và dự án trên nền tảng X (Twitter)</h2>
 <p><strong>X (trước đây là Twitter)</strong> là kênh thông tin thời gian thực quan trọng hàng đầu đối với cộng đồng công nghệ, khởi nghiệp, sáng tạo nội dung quốc tế và truyền thông sự kiện. Chỉ số lượt xem (Impressions), Like, Repost (Retweet) và lượng người theo dõi ảnh hưởng trực tiếp tới mức độ uy tín của dự án khi đối tác và cộng đồng quốc tế kiểm chứng tài khoản.</p>
-<p>Dịch vụ <strong>tăng tương tác X Twitter</strong> tại <strong>DTH Portal</strong> hỗ trợ đồng bộ cả liên kết <code>x.com</code> lẫn <code>twitter.com</code>, xử lý hoàn toàn tự động 24/7 với bảng giá minh bạch từng gói.</p>
+<p>Dịch vụ <strong>tăng tương tác X Twitter</strong> tại <strong>DTHub</strong> hỗ trợ đồng bộ cả liên kết <code>x.com</code> lẫn <code>twitter.com</code>, xử lý hoàn toàn tự động 24/7 với bảng giá minh bạch từng gói.</p>
 
-<h2>Các dịch vụ X (Twitter) đang phục vụ tại DTH Portal</h2>
+<h2>Các dịch vụ X (Twitter) đang phục vụ tại DTHub</h2>
 <table>
   <thead>
     <tr>
@@ -1599,7 +1600,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 <ol>
   <li>Đảm bảo tài khoản X không bật khóa bảo vệ bài viết (biểu tượng ổ khóa cạnh tên).</li>
   <li>Sao chép chính xác đường dẫn bài đăng hoặc trang hồ sơ công khai, kiểm tra lại qua <a href="/kiem-tra-link-cong-khai">Link Doctor</a> nếu cần.</li>
-  <li>Chọn mục <a href="/?tab=mxh&platform=twitter">X (Twitter) trên DTH Portal</a>, nhập link, chọn gói phù hợp và quét VietQR để kích hoạt tự động.</li>
+  <li>Chọn mục <a href="/?tab=mxh&platform=twitter">X (Twitter) trên DTHub</a>, nhập link, chọn gói phù hợp và quét VietQR để kích hoạt tự động.</li>
 </ol>
 
 <h2>Kinh nghiệm chạy tương tác X tự nhiên cho dự án dài hạn</h2>
@@ -1620,7 +1621,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
             },
             {
                 "q": "Dịch vụ có yêu cầu cấp quyền API hay kết nối ứng dụng OAuth vào tài khoản X không?",
-                "a": "Tuyệt đối không. Mọi dịch vụ tại DTH Portal chỉ cần đường dẫn công khai, bảo toàn 100% quyền kiểm soát tài khoản của bạn.",
+                "a": "Tuyệt đối không. Mọi dịch vụ tại DTHub chỉ cần đường dẫn công khai, bảo toàn 100% quyền kiểm soát tài khoản của bạn.",
             },
             {
                 "q": "Tôi có thể theo dõi tiến độ đơn hàng X như thế nào?",
@@ -1637,7 +1638,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "view bài viết telegram",
-        "meta_title": "Tăng Member & View Bài Viết Telegram Tự Động | DTH Portal",
+        "meta_title": "Tăng Member & View Bài Viết Telegram Tự Động | DTHub",
         "meta_description": "Dịch vụ tăng thành viên (Member) Channel, Group và tăng view bài viết Telegram tốc độ cao, vận hành tự động 24/7 không cần cấp quyền quản trị viên.",
         "h1_title": "Tăng Member Kênh, Nhóm & View Bài Viết Telegram Tự Động 24/7",
         "excerpt": "Xây dựng kênh thông báo và nhóm cộng đồng Telegram chuyên nghiệp với số lượng thành viên và lượt xem bài đăng đồng đều, triển khai tự động qua VietQR.",
@@ -1647,9 +1648,9 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Lợi thế xây dựng cộng đồng trên Telegram Channel &amp; Group</h2>
 <p><strong>Telegram</strong> là nền tảng nhắn tin và phát thông báo cộng đồng không bị bóp tương tác như các mạng xã hội truyền thống. Khi bạn mở một kênh thông báo ưu đãi, cộng đồng game, nhóm tài liệu học tập hoặc kênh hỗ trợ khách hàng, số lượng thành viên (Members/Subscribers) cùng lượt xem trên mỗi bài đăng đóng vai trò quyết định giúp người mới tin tưởng nhấn <em>Join</em> ngay lập tức.</p>
-<p>Dịch vụ <strong>tăng member view Telegram</strong> của <strong>DTH Portal</strong> đáp ứng linh hoạt cả <strong>Channel công khai</strong>, <strong>Group cộng đồng</strong> và <strong>View bài viết gần nhất</strong> với tốc độ xử lý nhanh, không yêu cầu thêm bot làm quản trị viên (Admin).</p>
+<p>Dịch vụ <strong>tăng member view Telegram</strong> của <strong>DTHub</strong> đáp ứng linh hoạt cả <strong>Channel công khai</strong>, <strong>Group cộng đồng</strong> và <strong>View bài viết gần nhất</strong> với tốc độ xử lý nhanh, không yêu cầu thêm bot làm quản trị viên (Admin).</p>
 
-<h2>Phân biệt các loại gói Telegram tại DTH Portal</h2>
+<h2>Phân biệt các loại gói Telegram tại DTHub</h2>
 <table>
   <thead>
     <tr>
@@ -1687,7 +1688,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 <h2>Quy trình đặt đơn Telegram 3 bước</h2>
 <ol>
   <li>Mở Telegram, vào thông tin Channel/Group để sao chép liên kết công khai (hoặc nhấn giữ bài viết → <em>Copy Post Link</em>).</li>
-  <li>Truy cập <a href="/?tab=mxh&platform=telegram">mục Telegram tại DTH Portal</a>, chọn máy chủ phù hợp và điền số lượng.</li>
+  <li>Truy cập <a href="/?tab=mxh&platform=telegram">mục Telegram tại DTHub</a>, chọn máy chủ phù hợp và điền số lượng.</li>
   <li>Quét mã VietQR để hệ thống tự động thực thi và theo dõi tiến độ theo thời gian thực.</li>
 </ol>
 """.strip(),
@@ -1719,7 +1720,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "follow shop",
-        "meta_title": "Tăng Follow Shop & Yêu Thích Sản Phẩm Shopee | DTH Portal",
+        "meta_title": "Tăng Follow Shop & Yêu Thích Sản Phẩm Shopee | DTHub",
         "meta_description": "Giải pháp tăng follow shop Shopee và lượt yêu thích sản phẩm uy tín, chỉ cần link gian hàng công khai, không cần mật khẩu Seller Center, tự động 24/7.",
         "h1_title": "Tăng Follow Shop & Yêu Thích Sản Phẩm Shopee — Nâng Độ Tin Cậy Gian Hàng",
         "excerpt": "Tạo uy tín ngay từ cái nhìn đầu tiên cho gian hàng Shopee mới mở bằng dịch vụ tăng Follow Shop và Tim sản phẩm minh bạch, không cần mật khẩu Seller Center.",
@@ -1729,9 +1730,9 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "content_html": """
 <h2>Vì sao Follow Shop và Tim sản phẩm lại quan trọng khi mới bán hàng trên Shopee?</h2>
 <p>Người mua hàng thương mại điện tử thường so sánh nhanh 3 yếu tố trước khi thêm vào giỏ: hình ảnh sản phẩm, đánh giá và <strong>lượng người theo dõi gian hàng (Followers)</strong>. Một gian hàng mới mở chỉ có vài chục lượt theo dõi rất dễ bị khách bỏ qua dù giá bán cạnh tranh. Việc sử dụng dịch vụ <strong>tăng follow like Shopee</strong> một cách hợp lý giúp gian hàng xây dựng diện mạo chuyên nghiệp và tăng tỷ lệ chuyển đổi tự nhiên.</p>
-<p>Tại <strong>DTH Portal</strong>, toàn bộ dịch vụ Shopee được thiết kế đơn giản, chỉ sử dụng liên kết gian hàng hoặc sản phẩm công khai — <strong>tuyệt đối không yêu cầu tài khoản Kênh Người Bán (Seller Center) hay mã OTP</strong>.</p>
+<p>Tại <strong>DTHub</strong>, toàn bộ dịch vụ Shopee được thiết kế đơn giản, chỉ sử dụng liên kết gian hàng hoặc sản phẩm công khai — <strong>tuyệt đối không yêu cầu tài khoản Kênh Người Bán (Seller Center) hay mã OTP</strong>.</p>
 
-<h2>Các gói hỗ trợ gian hàng Shopee tại DTH Portal</h2>
+<h2>Các gói hỗ trợ gian hàng Shopee tại DTHub</h2>
 <table>
   <thead>
     <tr>
@@ -1758,7 +1759,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 <ol>
   <li>Mở ứng dụng Shopee → vào trang chính gian hàng của bạn → nhấn dấu <em>ba chấm (…)</em> góc trên phải → chọn <em>Chia sẻ → Sao chép đường dẫn</em>.</li>
   <li>Nếu link là dạng rút gọn (<code>shp.ee</code> hoặc <code>vn.shp.ee</code>), hãy mở trên trình duyệt hoặc dán vào <a href="/lay-uid-facebook-tiktok">công cụ tách ID đa nền tảng</a> để lấy đường dẫn chuẩn <code>shopee.vn/...</code>.</li>
-  <li>Vào <a href="/?tab=mxh&platform=shopee">mục Shopee tại DTH Portal</a>, dán đường dẫn, chọn số lượng và thanh toán VietQR tự động.</li>
+  <li>Vào <a href="/?tab=mxh&platform=shopee">mục Shopee tại DTHub</a>, dán đường dẫn, chọn số lượng và thanh toán VietQR tự động.</li>
 </ol>
 
 <h2>Kết hợp tối ưu để tăng đơn hàng thật bền vững</h2>
@@ -1795,16 +1796,16 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "tài khoản premium",
-        "meta_title": "Tài Khoản Premium Netflix, Spotify, Canva Pro | DTH Portal",
+        "meta_title": "Tài Khoản Premium Netflix, Spotify, Canva Pro | DTHub",
         "meta_description": "Khám phá hệ sinh thái tài khoản Premium bản quyền cho học tập, thiết kế và giải trí: Netflix 4K, Spotify, Canva Pro, YouTube bảo hành minh bạch 24/7.",
         "h1_title": "Tài Khoản Premium Netflix, Spotify, Canva Pro & YouTube — Tiết Kiệm & Bảo Hành",
-        "excerpt": "Tổng hợp thông tin các gói nâng cấp Premium phục vụ học tập, thiết kế đồ họa và giải trí không quảng cáo với chi phí tối ưu cùng chế độ bảo hành rõ ràng tại DTH Portal.",
+        "excerpt": "Tổng hợp thông tin các gói nâng cấp Premium phục vụ học tập, thiết kế đồ họa và giải trí không quảng cáo với chi phí tối ưu cùng chế độ bảo hành rõ ràng tại DTHub.",
         "cta_label": "Xem Trạng Thái & Gói Premium Tại DTH",
         "cta_url": "/?tab=premium",
         "updated_at": _DEFAULT_UPDATED_AT,
         "content_html": """
 <h2>Giải pháp tối ưu chi phí cho nhu cầu học tập, sáng tạo và giải trí</h2>
-<p>Sử dụng các nền tảng bản quyền giúp nâng cao hiệu suất công việc và trải nghiệm giải trí không quảng cáo, tuy nhiên mức giá đăng ký lẻ từng ứng dụng mỗi tháng lại khá cao với sinh viên và người dùng cá nhân. Hệ sinh thái <strong>tài khoản Premium Netflix, Spotify, Canva Pro &amp; YouTube</strong> được DTH Portal tuyển chọn nhằm mang lại mức chi phí hợp lý đi kèm quy trình bảo hành minh bạch theo từng gói.</p>
+<p>Sử dụng các nền tảng bản quyền giúp nâng cao hiệu suất công việc và trải nghiệm giải trí không quảng cáo, tuy nhiên mức giá đăng ký lẻ từng ứng dụng mỗi tháng lại khá cao với sinh viên và người dùng cá nhân. Hệ sinh thái <strong>tài khoản Premium Netflix, Spotify, Canva Pro &amp; YouTube</strong> được DTHub tuyển chọn nhằm mang lại mức chi phí hợp lý đi kèm quy trình bảo hành minh bạch theo từng gói.</p>
 <p>Bạn có thể theo dõi tình trạng mở bán theo thời gian thực của Chợ Premium ngay trên <a href="/status">trang Trạng thái Hệ thống</a> và bảng điều khiển trang chủ.</p>
 
 <h2>Những nền tảng Premium được quan tâm nhiều nhất</h2>
@@ -1844,16 +1845,16 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 <ul>
   <li><strong>Tuân thủ đúng quy định hồ sơ (Profile):</strong> Với các gói dùng chung hồ sơ riêng biệt, luôn sử dụng đúng slot được cấp, không tự ý thay đổi thông tin thanh toán hay mật khẩu gốc.</li>
   <li><strong>Ưu tiên nâng cấp chính chủ qua lời mời nhóm (Family/Team):</strong> Các dịch vụ như YouTube Premium, Spotify hoặc Canva Pro thường hỗ trợ mời trực tiếp qua Email cá nhân giúp bạn giữ nguyên dữ liệu thiết kế và playlist riêng.</li>
-  <li><strong>Theo dõi bảo hành bằng mã đơn:</strong> Mọi đơn hàng trên DTH Portal đều có hóa đơn điện tử kèm thời hạn sử dụng rõ ràng; kiểm tra chi tiết tại <a href="/bang-gia-chinh-sach-bao-hanh-dth-portal">Chính sách Bảo hành &amp; Hoàn tiền</a>.</li>
+  <li><strong>Theo dõi bảo hành bằng mã đơn:</strong> Mọi đơn hàng trên DTHub đều có hóa đơn điện tử kèm thời hạn sử dụng rõ ràng; kiểm tra chi tiết tại <a href="/bang-gia-chinh-sach-bao-hanh-dth-portal">Chính sách Bảo hành &amp; Hoàn tiền</a>.</li>
 </ul>
 
 <h3>Mẹo săn ưu đãi giảm giá khi mở bán Premium</h3>
-<p>Đừng quên theo dõi trang <a href="/san-giftcode-voucher-hoan-tien-dth">GiftCode &amp; Voucher Hoàn Tiền</a> hoặc tích lũy hạng khách hàng thân thiết theo số Zalo đặt đơn để hưởng chiết khấu VIP tự động trên toàn bộ hệ thống DTH Portal.</p>
+<p>Đừng quên theo dõi trang <a href="/san-giftcode-voucher-hoan-tien-dth">GiftCode &amp; Voucher Hoàn Tiền</a> hoặc tích lũy hạng khách hàng thân thiết theo số Zalo đặt đơn để hưởng chiết khấu VIP tự động trên toàn bộ hệ thống DTHub.</p>
 """.strip(),
         "faqs": [
             {
                 "q": "Vì sao đôi lúc mục Chợ Premium hiển thị đang bảo trì hoặc cập nhật bảng giá?",
-                "a": "DTH Portal chỉ mở bán khi kho gói bản quyền ổn định và đảm bảo đủ điều kiện bảo hành trọn thời hạn cho khách hàng. Bạn có thể kiểm tra trực tiếp tại trang /status.",
+                "a": "DTHub chỉ mở bán khi kho gói bản quyền ổn định và đảm bảo đủ điều kiện bảo hành trọn thời hạn cho khách hàng. Bạn có thể kiểm tra trực tiếp tại trang /status.",
             },
             {
                 "q": "Nâng cấp Canva Pro hoặc YouTube Premium có bị mất dữ liệu cũ không?",
@@ -1865,7 +1866,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
             },
             {
                 "q": "Tôi có thể thanh toán gói Premium bằng Voucher hoàn tiền không?",
-                "a": "Có. Voucher hoàn tiền DTH Portal áp dụng trừ trực tiếp cho mọi dịch vụ đang mở bán trên hệ thống.",
+                "a": "Có. Voucher hoàn tiền DTHub áp dụng trừ trực tiếp cho mọi dịch vụ đang mở bán trên hệ thống.",
             },
         ],
     },
@@ -1878,16 +1879,16 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "voucher hoàn tiền",
-        "meta_title": "Săn GiftCode 0đ & Voucher Hoàn Tiền DTH Portal",
-        "meta_description": "Hướng dẫn nhận quà miễn phí 0đ bằng GiftCode DTH Portal và cách dùng voucher hoàn tiền tự động trừ trực tiếp nhiều lần vào đơn hàng tiếp theo.",
-        "h1_title": "Săn GiftCode 0đ & Hướng Dẫn Sử Dụng Voucher Hoàn Tiền DTH Portal",
+        "meta_title": "Săn GiftCode 0đ & Voucher Hoàn Tiền DTHub",
+        "meta_description": "Hướng dẫn nhận quà miễn phí 0đ bằng GiftCode DTHub và cách dùng voucher hoàn tiền tự động trừ trực tiếp nhiều lần vào đơn hàng tiếp theo.",
+        "h1_title": "Săn GiftCode 0đ & Hướng Dẫn Sử Dụng Voucher Hoàn Tiền DTHub",
         "excerpt": "Tận dụng tối đa chương trình GiftCode tri ân 0đ và cơ chế Voucher hoàn tiền linh hoạt — dùng được nhiều lần đến khi hết số dư không mất phí.",
         "cta_label": "Mở Trang Đổi GiftCode 0đ Ngay",
         "cta_url": "/gift",
         "updated_at": _DEFAULT_UPDATED_AT,
         "content_html": """
-<h2>Hệ thống GiftCode 0đ &amp; Voucher Hoàn Tiền tại DTH Portal hoạt động ra sao?</h2>
-<p>Nhằm tri ân cộng đồng khách hàng gắn bó và đảm bảo quyền lợi tối đa trong mọi tình huống vận hành, <strong>DTH Portal</strong> xây dựng song song hai tiện ích đặc biệt: <strong>GiftCode sự kiện 0đ</strong> (phát quà trải nghiệm miễn phí đa dịch vụ) và <strong>Voucher Hoàn Tiền</strong> (tự động bảo toàn số dư khi đơn hàng bị hủy hoặc thanh toán dư).</p>
+<h2>Hệ thống GiftCode 0đ &amp; Voucher Hoàn Tiền tại DTHub hoạt động ra sao?</h2>
+<p>Nhằm tri ân cộng đồng khách hàng gắn bó và đảm bảo quyền lợi tối đa trong mọi tình huống vận hành, <strong>DTHub</strong> xây dựng song song hai tiện ích đặc biệt: <strong>GiftCode sự kiện 0đ</strong> (phát quà trải nghiệm miễn phí đa dịch vụ) và <strong>Voucher Hoàn Tiền</strong> (tự động bảo toàn số dư khi đơn hàng bị hủy hoặc thanh toán dư).</p>
 <p>Hiểu rõ cách sử dụng <strong>GiftCode &amp; Voucher hoàn tiền DTH</strong> giúp bạn tiết kiệm đáng kể chi phí mỗi khi đặt tăng tương tác MXH, Chung Sức hay Độ Hot Liên Quân.</p>
 
 <h2>So sánh GiftCode 0đ và Voucher Hoàn Tiền</h2>
@@ -1920,7 +1921,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 
 <h2>Hướng dẫn đổi GiftCode 0đ thành công trong 30 giây</h2>
 <ol>
-  <li>Truy cập cổng <a href="/gift">Đổi GiftCode DTH Portal</a> và nhập chính xác mã quà tặng bạn săn được.</li>
+  <li>Truy cập cổng <a href="/gift">Đổi GiftCode DTHub</a> và nhập chính xác mã quà tặng bạn săn được.</li>
   <li>Hệ thống hiển thị ngay danh sách phần thưởng đi kèm và số lượt còn lại theo thời gian thực.</li>
   <li>Chọn gói quà mong muốn, điền đúng UID/Link mục tiêu (nên kiểm tra trước qua <a href="/kiem-tra-link-cong-khai">Link Doctor</a>) và xác nhận nhận quà 0đ tự động.</li>
 </ol>
@@ -1939,7 +1940,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
             },
             {
                 "q": "Voucher hoàn tiền dùng 1 lần chưa hết số tiền thì phần dư có bị mất không?",
-                "a": "Không hề mất. DTH Portal hỗ trợ trừ dần số dư linh hoạt — phần tiền còn lại được lưu giữ nguyên trên chính mã Voucher đó cho các đơn hàng kế tiếp.",
+                "a": "Không hề mất. DTHub hỗ trợ trừ dần số dư linh hoạt — phần tiền còn lại được lưu giữ nguyên trên chính mã Voucher đó cho các đơn hàng kế tiếp.",
             },
             {
                 "q": "Khi đơn thanh toán 100% bằng Voucher hoàn tiền có cần quét VietQR nữa không?",
@@ -1960,7 +1961,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "mở công khai bài viết",
-        "meta_title": "Hướng Dẫn Mở Công Khai Bài Viết FB, TikTok, IG | DTH Portal",
+        "meta_title": "Hướng Dẫn Mở Công Khai Bài Viết FB, TikTok, IG | DTHub",
         "meta_description": "Hướng dẫn mở công khai bài viết và trang cá nhân Facebook, TikTok, Instagram, YouTube chi tiết giúp đơn tăng tương tác MXH chạy mượt 100% không bị hủy.",
         "h1_title": "Hướng Dẫn Mở Công Khai Bài Viết Facebook, TikTok, Instagram Trước Khi Buff",
         "excerpt": "Checklist cài đặt quyền riêng tư chuẩn cho 4 nền tảng MXH lớn nhất để loại bỏ hoàn toàn lỗi hủy đơn do khóa trang cá nhân hoặc giới hạn bạn bè.",
@@ -2013,7 +2014,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 
 <h2>Kiểm chứng chắc chắn 100% trước khi thanh toán</h2>
 <ul>
-  <li><strong>Cách 1 — Dùng Bác Sĩ Kiểm Tra Link:</strong> Dán đường dẫn vào công cụ <a href="/kiem-tra-link-cong-khai">kiểm tra link công khai miễn phí</a> của DTH Portal; khi thấy kết quả <strong>PUBLIC</strong> và hiện đúng ảnh bìa/tác giả là bạn hoàn toàn yên tâm.</li>
+  <li><strong>Cách 1 — Dùng Bác Sĩ Kiểm Tra Link:</strong> Dán đường dẫn vào công cụ <a href="/kiem-tra-link-cong-khai">kiểm tra link công khai miễn phí</a> của DTHub; khi thấy kết quả <strong>PUBLIC</strong> và hiện đúng ảnh bìa/tác giả là bạn hoàn toàn yên tâm.</li>
   <li><strong>Cách 2 — Thử tab Ẩn danh:</strong> Mở trình duyệt ẩn danh (chưa đăng nhập tài khoản) và dán link; nếu thấy trọn vẹn nội dung và nút Like/Follow thì link đã sẵn sàng.</li>
 </ul>
 """.strip(),
@@ -2045,17 +2046,17 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
         "is_dynamic": False,
         "is_published": True,
         "primary_keyword": "chính sách bảo hành",
-        "meta_title": "Bảng Giá & Chính Sách Bảo Hành Hoàn Tiền | DTH Portal",
-        "meta_description": "Tìm hiểu bảng giá công khai, chiết khấu VIP, thanh toán VietQR tự động và chính sách bảo hành hoàn tiền 100% minh bạch tại cổng dịch vụ DTH Portal.",
-        "h1_title": "Bảng Giá Minh Bạch & Chính Sách Bảo Hành Hoàn Tiền DTH Portal",
+        "meta_title": "Bảng Giá & Chính Sách Bảo Hành Hoàn Tiền | DTHub",
+        "meta_description": "Tìm hiểu bảng giá công khai, chiết khấu VIP, thanh toán VietQR tự động và chính sách bảo hành hoàn tiền 100% minh bạch tại cổng dịch vụ DTHub.",
+        "h1_title": "Bảng Giá Minh Bạch & Chính Sách Bảo Hành Hoàn Tiền DTHub",
         "excerpt": "Toàn bộ thông tin về cơ chế tính giá theo thời gian thực, ưu đãi hạng VIP theo SĐT Zalo, bảo vệ giao dịch chống trùng lặp và quy định hoàn tiền rõ ràng.",
         "cta_label": "Xem Đánh Giá Khách Hàng Thật",
         "cta_url": "/danh-gia",
         "updated_at": _DEFAULT_UPDATED_AT,
         "content_html": """
-<h2>Nguyên tắc minh bạch giá cả &amp; vận hành tự động tại DTH Portal</h2>
-<p>Sự tin tưởng của khách hàng là nền tảng để <strong>DTH Portal</strong> vận hành ổn định 24/7. Mọi dịch vụ trên hệ thống — từ Liên Quân Mobile, Locket Gold cho đến tăng tương tác đa nền tảng MXH — đều niêm yết đơn giá rõ ràng trước khi tạo mã thanh toán, tuyệt đối không phát sinh phụ phí ẩn và <strong>không bao giờ yêu cầu mật khẩu hay mã OTP</strong> của khách hàng.</p>
-<p>Bài viết này tổng hợp đầy đủ <strong>bảng giá và chính sách bảo hành DTH Portal</strong> giúp bạn nắm rõ quyền lợi bảo vệ giao dịch trên từng đơn hàng.</p>
+<h2>Nguyên tắc minh bạch giá cả &amp; vận hành tự động tại DTHub</h2>
+<p>Sự tin tưởng của khách hàng là nền tảng để <strong>DTHub</strong> vận hành ổn định 24/7. Mọi dịch vụ trên hệ thống — từ Liên Quân Mobile, Locket Gold cho đến tăng tương tác đa nền tảng MXH — đều niêm yết đơn giá rõ ràng trước khi tạo mã thanh toán, tuyệt đối không phát sinh phụ phí ẩn và <strong>không bao giờ yêu cầu mật khẩu hay mã OTP</strong> của khách hàng.</p>
+<p>Bài viết này tổng hợp đầy đủ <strong>bảng giá và chính sách bảo hành DTHub</strong> giúp bạn nắm rõ quyền lợi bảo vệ giao dịch trên từng đơn hàng.</p>
 
 <h2>Khung bảng giá tham khảo các nhóm dịch vụ chính</h2>
 <table>
@@ -2099,7 +2100,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 </ul>
 
 <h2>Tham khảo pháp lý và đánh giá xác thực từ khách hàng đã mua</h2>
-<p>Mọi giao dịch tại DTH Portal đều được bảo vệ công khai bởi <a href="/terms">Điều khoản sử dụng</a>, <a href="/privacy">Chính sách bảo mật</a> và <a href="/refund-policy">Chính sách hoàn tiền</a>. Bạn cũng có thể xem hàng loạt phản hồi thật được xác minh bằng mã đơn đã thanh toán tại trang <a href="/danh-gia">Đánh giá khách hàng</a>.</p>
+<p>Mọi giao dịch tại DTHub đều được bảo vệ công khai bởi <a href="/terms">Điều khoản sử dụng</a>, <a href="/privacy">Chính sách bảo mật</a> và <a href="/refund-policy">Chính sách hoàn tiền</a>. Bạn cũng có thể xem hàng loạt phản hồi thật được xác minh bằng mã đơn đã thanh toán tại trang <a href="/danh-gia">Đánh giá khách hàng</a>.</p>
 """.strip(),
         "faqs": [
             {
@@ -2116,7 +2117,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
             },
             {
                 "q": "Tôi có thể xem trạng thái hoạt động các dịch vụ trước khi chuyển khoản ở đâu?",
-                "a": "Bạn có thể kiểm tra tức thì tại trang /status hoặc trực tiếp trên từng tab dịch vụ tại trang chủ DTH Portal.",
+                "a": "Bạn có thể kiểm tra tức thì tại trang /status hoặc trực tiếp trên từng tab dịch vụ tại trang chủ DTHub.",
             },
         ],
     },
@@ -2265,12 +2266,12 @@ def build_seo_json_ld(
     base = str(base_url or PUBLIC_BASE_URL).strip().rstrip("/") or PUBLIC_BASE_URL
     slug = str(page.get("slug") or "").strip().lstrip("/")
     page_url = f"{base}/{slug}" if slug else base
-    h1_title = str(page.get("h1_title") or page.get("meta_title") or "DTH Portal").strip()
+    h1_title = str(page.get("h1_title") or page.get("meta_title") or "DTHub").strip()
     description = str(page.get("meta_description") or page.get("excerpt") or h1_title).strip()
     updated_iso = str(page.get("updated_at_iso") or page.get("updated_at") or _DEFAULT_UPDATED_AT).strip()
     publisher = {
         "@type": "Organization",
-        "name": "DTH Portal",
+        "name": "DTHub",
         "url": base,
     }
 
@@ -2336,7 +2337,7 @@ def build_seo_json_ld(
             {
                 "@type": "ListItem",
                 "position": 1,
-                "name": "Trang chủ DTH Portal",
+                "name": "Trang chủ DTHub",
                 "item": f"{base}/",
             },
             {

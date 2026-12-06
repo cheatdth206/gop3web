@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DTH SERVICES — Studio Share Card Renderer V2 (Pure HTML5 Canvas 2D Engine)
+   DTHub — Studio Share Card Renderer V2 (Pure HTML5 Canvas 2D Engine)
    Aesthetic: "Kính Tối Cực Quang Esports" + 4 Exclusive Skins x 2 Ratios x 2 Modes
    Exports: window.DthShareCardRenderer = { render, SKINS, BRAND_LABEL, autoFitText, resolveSkinKey }
    Zero Network Calls | Zero Tainted Canvas | 1080x1920 (9:16) & 1080x1080 (1:1)
@@ -8,15 +8,15 @@
   "use strict";
 
   const BRAND_LABEL = {
-    hotlike: "DTH VIP • LIÊN QUÂN ARENA",
-    locket: "DTH VIP • LOCKET GOLD",
+    hotlike: "DTHub VIP • LIÊN QUÂN ARENA",
+    locket: "DTHub VIP • LOCKET GOLD",
     siteHost: "dth206.vercel.app",
     siteUrl: "https://dth206.vercel.app",
     qrHeadline: "QUÉT QR TẠO THẺ MIỄN PHÍ",
     footerSub: "Tăng Hot Liên Quân • Locket Gold VIP • MXH 24/7",
   };
 
-  const FONT_SANS = '"Plus Jakarta Sans", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  const FONT_SANS = '"Inter", "Plus Jakarta Sans", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
   const SKINS = {

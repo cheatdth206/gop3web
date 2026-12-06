@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>{% if order %}Tiến Độ Đơn Hàng #{{ order.order_id }} - DTH Services{% else %}Tra Cứu Đơn Hàng - DTH Services{% endif %}</title>
+  <title>{% if order %}Tiến Độ Đơn Hàng #{{ order.order_id }} - DTHub{% else %}Tra Cứu Đơn Hàng - DTHub{% endif %}</title>
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <meta name="theme-color" content="#FFFFFF">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="DTH VIP">
+  <meta name="apple-mobile-web-app-title" content="DTHub">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#141310':'#FFFFFF');}catch(e){}})();</script>
@@ -515,7 +516,7 @@
       <i class="fa-solid fa-moon"></i>
     </button>
     <div class="brand-header">
-      <div class="brand-badge"><i class="fa-solid fa-shield-halved"></i> DTH SERVICES • BẢO MẬT 100%</div>
+      <div class="brand-badge"><i class="fa-solid fa-shield-halved"></i> DTHUB • BẢO MẬT 100%</div>
       {% if order %}
       <h1 class="order-title">Tiến Độ Đơn Hàng #{{ order.order_id }}</h1>
       <p class="order-sub">{{ order.service_name }}</p>
@@ -766,7 +767,7 @@
         <i class="fa-regular fa-bell"></i> Bật thông báo trình duyệt
       </button>
       <a href="/" class="btn-action btn-primary">
-        <i class="fa-solid fa-house"></i> Về Trang Chủ DTH
+        <i class="fa-solid fa-house"></i> Về Trang Chủ DTHub
       </a>
     </div>
 
@@ -779,7 +780,7 @@
       <i class="fa-solid fa-magnifying-glass" style="font-size: 2.4rem; color: var(--blue); margin-bottom: 10px; display: block;"></i>
       <p style="color: var(--text-muted); font-size: 0.92rem;">{{ error or 'Chọn một đơn gần đây phía trên hoặc nhập mã đơn để tra cứu ngay.' }}</p>
       <a href="/" class="btn-action btn-primary" style="margin-top: 16px; display: inline-flex;">
-        <i class="fa-solid fa-house"></i> Về Trang Chủ DTH Services
+        <i class="fa-solid fa-house"></i> Về Trang Chủ DTHub
       </a>
     </div>
     {% endif %}
@@ -794,7 +795,7 @@
         <span class="site-legal-sep" aria-hidden="true">•</span>
         <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Chính sách Bảo hành &amp; Hoàn tiền</a>
       </div>
-      <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • DTH Portal</div>
+      <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • DTHub</div>
     </div>
   </footer>
 
@@ -876,7 +877,7 @@
       const perm = await Notification.requestPermission();
       if (perm === "granted") {
         localStorage.setItem(`dth_notify_${orderCode}`, "1");
-        new Notification("DTH Services", { body: `Đang theo dõi tiến độ đơn #${orderCode}` });
+        new Notification("DTHub", { body: `Đang theo dõi tiến độ đơn #${orderCode}` });
       }
     }
     function copyVoucherCode(code) {

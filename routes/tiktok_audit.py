@@ -75,7 +75,7 @@ def tool_tiktok_audit_page():
     g._seo_edge_cacheable = True
     base_url = (resolve_trusted_public_base_url() or request.host_url or "https://dth206.vercel.app").rstrip("/")
     canonical_url = f"{base_url}/cham-diem-kenh-tiktok"
-    page_title = "Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok 0–100 Miễn Phí — DTH Portal"
+    page_title = "Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok 0–100 Miễn Phí — DTHub"
     page_description = (
         "Chấm điểm sức khỏe kênh TikTok miễn phí theo thang 0–100: phân tích tỷ lệ Tim/View, "
         "Bình luận, Chia sẻ, tần suất đăng, bắt bệnh bóp tương tác và tính chính xác lượng Tim/View cần bù."

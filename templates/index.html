@@ -43,8 +43,8 @@
   <link rel="preconnect" href="https://img.vietqr.io">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
   
   <!-- Inline anti-FOUC theme & active tab init before stylesheets -->
   <script>
@@ -75,6 +75,7 @@
   
   <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026) -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/share_card_studio.css', v=asset_ver) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}"></noscript>
 </head>
@@ -1717,7 +1718,7 @@
         </a>
       </div>
 
-      <div style="max-width: 980px; margin: 0 auto; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); border-radius: 24px; padding: 24px; box-shadow: var(--shadow-card);">
+      <div style="max-width: 1080px; margin: 0 auto; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); border-radius: 24px; padding: 24px; box-shadow: var(--shadow-card);">
         <!-- Free Tools Nav -->
         <div class="free-tools-nav" style="display: flex; gap: 8px; justify-content: center; margin-bottom: 24px; flex-wrap: wrap;">
           <button type="button" class="btn-tool-tab active" data-tool="sharecard" onclick="switchFreeToolTab('sharecard')">
@@ -1737,113 +1738,108 @@
           </button>
         </div>
 
-        <!-- Tool 0: Share Card Studio (Thẻ Khoe Độ Hot Liên Quân & Locket Gold Profile) -->
-        <div class="tool-content-pane" id="toolPaneShareCard">
+        <!-- Tool 0: Share Card Studio (Thẻ Khoe Độ Hot Liên Quân & Locket Gold Profile — 14 Curated Themes) -->
+        <div class="tool-content-pane share-card-studio-root" id="toolPaneShareCard" data-share-card-studio data-default-mode="hotlike">
           <div class="share-card-workspace">
             <div class="share-card-controls">
-              <div>
-                <h3 style="margin: 0 0 6px; font-size: 1.05rem; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
-                  <i class="fa-solid fa-sparkles" aria-hidden="true" style="color: var(--text-tint-violet);"></i>
+              <div class="sc-studio-header">
+                <h3 class="sc-studio-title">
+                  <span class="sc-studio-title-ico" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.9 5.8L20 10l-5.2 3.4L16.4 20 12 16.5 7.6 20l1.6-6.6L4 10l6.1-1.2L12 3z"/></svg>
+                  </span>
                   <span>Tạo Thẻ Khoe Độ Hot Liên Quân &amp; Profile Locket Lên Story</span>
                 </h3>
-                <p style="margin: 0; font-size: 0.84rem; color: var(--text-muted); line-height: 1.5;">
-                  Kết xuất ảnh HD trực tiếp trên thiết bị (1080×1920 Story hoặc 1080×1080 Vuông), sắc nét tuyệt đối, chia sẻ 1 chạm lên Story.
+                <p class="sc-studio-desc">
+                  14 giao diện sưu tầm chuẩn Apple Wallet &amp; Esports Foil • Xuất ảnh PNG 2K gốc (1080×1920 &amp; 1080×1080) sắc nét từng pixel.
                 </p>
               </div>
 
               <!-- Mode Switch -->
-              <div>
-                <span style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px;">
-                  <i class="fa-solid fa-layer-group" aria-hidden="true"></i> Chọn Loại Thẻ
+              <div class="sc-control-block">
+                <span class="sc-control-label">
+                  <svg class="sc-inline-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                  <span>Chọn Loại Thẻ</span>
                 </span>
                 <div class="share-card-mode-switch" role="tablist" aria-label="Chọn loại thẻ khoe Story">
                   <button type="button" class="share-card-mode-btn active" data-sc-mode="hotlike" role="tab" aria-selected="true">
-                    <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i>
+                    <svg class="sc-btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
                     <span>Độ Hot Liên Quân</span>
                   </button>
                   <button type="button" class="share-card-mode-btn" data-sc-mode="locket" role="tab" aria-selected="false">
-                    <i class="fa-solid fa-crown" aria-hidden="true"></i>
+                    <svg class="sc-btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>
                     <span>Locket Gold Profile</span>
                   </button>
                 </div>
               </div>
 
               <!-- Lookup Form -->
-              <form id="shareCardLookupForm" novalidate>
-                <label for="shareCardTargetInput" id="shareCardTargetLabel" style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">
-                  <i class="fa-solid fa-gamepad" aria-hidden="true"></i> Nhập UID Liên Quân để lấy Độ Hot thật
+              <form id="shareCardLookupForm" class="sc-control-block" novalidate>
+                <label for="shareCardTargetInput" id="shareCardTargetLabel" class="sc-control-label">
+                  <svg class="sc-inline-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/></svg>
+                  <span>Nhập UID Liên Quân để lấy Độ Hot thật</span>
                 </label>
-                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                  <input type="text" id="shareCardTargetInput" class="form-input" inputmode="numeric" autocomplete="off" placeholder="Nhập UID Liên Quân (VD: 1234567890)..." aria-label="UID Liên Quân hoặc Username Locket để tạo thẻ" style="flex: 1; min-width: 190px;">
-                  <button type="submit" id="btnShareCardFetch" class="btn-primary-gradient" style="padding: 0 18px; min-height: 44px; font-weight: 700; white-space: nowrap; width: auto;">
-                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span>Lấy Dữ Liệu</span>
+                <div class="sc-lookup-row">
+                  <input type="text" id="shareCardTargetInput" class="form-input sc-lookup-input" inputmode="numeric" autocomplete="off" placeholder="Nhập UID Liên Quân (VD: 1879586756)..." aria-describedby="shareCardStatusHint">
+                  <button type="submit" id="btnShareCardFetch" class="sc-lookup-btn">
+                    <svg class="sc-btn-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <span>Lấy Dữ Liệu</span>
                   </button>
                 </div>
-                <p id="shareCardStatusHint" role="status" aria-live="polite" style="margin: 8px 0 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">
+                <p id="shareCardStatusHint" class="sc-status-hint" role="status" aria-live="polite">
                   Đang hiển thị mẫu xem trước HD. Nhập UID thật để cập nhật tên nhân vật, Độ Hot và danh hiệu tức thì.
                 </p>
               </form>
 
-              <!-- 4 Card Skins -->
-              <div>
-                <span style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px;">
-                  <i class="fa-solid fa-palette" aria-hidden="true"></i> Chọn Giao Diện Thẻ (4 Skin Độc Quyền)
-                </span>
-                <div class="share-card-skin-grid" role="radiogroup" aria-label="Chọn giao diện thẻ Share Card">
-                  <button type="button" class="share-card-skin-btn active" data-sc-skin="pearl" aria-pressed="true">
-                    <span class="sc-swatch sc-swatch-pearl" aria-hidden="true"></span>
-                    <span>Holographic Pearl</span>
-                  </button>
-                  <button type="button" class="share-card-skin-btn" data-sc-skin="titanium" aria-pressed="false">
-                    <span class="sc-swatch sc-swatch-titanium" aria-hidden="true"></span>
-                    <span>Titanium Gold</span>
-                  </button>
-                  <button type="button" class="share-card-skin-btn" data-sc-skin="sakura" aria-pressed="false">
-                    <span class="sc-swatch sc-swatch-sakura" aria-hidden="true"></span>
-                    <span>Sakura Locket</span>
-                  </button>
-                  <button type="button" class="share-card-skin-btn" data-sc-skin="cyber" aria-pressed="false">
-                    <span class="sc-swatch sc-swatch-cyber" aria-hidden="true"></span>
-                    <span>Arena Cyber</span>
-                  </button>
+              <!-- 14 Themes Collection + 4 Group Filters -->
+              <div class="sc-control-block">
+                <div class="sc-control-head">
+                  <span class="sc-control-label">
+                    <svg class="sc-inline-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                    <span>Bộ Sưu Tập Giao Diện (14 Theme)</span>
+                  </span>
+                  <span class="sc-active-theme-pill" id="shareCardActiveThemeName">Titanium Gold</span>
                 </div>
+                <div class="sc-group-bar" id="shareCardGroupBar" role="group" aria-label="Lọc nhóm giao diện thẻ"></div>
+                <div class="share-card-skin-grid sc-theme-grid" id="shareCardThemeGrid" role="group" aria-label="Chọn giao diện thẻ Share Card"></div>
               </div>
 
               <!-- 2 Export Ratios -->
-              <div>
-                <span style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px;">
-                  <i class="fa-solid fa-crop-simple" aria-hidden="true"></i> Tỉ Lệ Khung Hình Xuất Ảnh HD
+              <div class="sc-control-block">
+                <span class="sc-control-label">
+                  <svg class="sc-inline-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+                  <span>Tỉ Lệ Khung Hình Xuất Ảnh HD</span>
                 </span>
-                <div class="share-card-ratio-switch" role="radiogroup" aria-label="Chọn tỉ lệ ảnh xuất">
+                <div class="share-card-ratio-switch" role="group" aria-label="Chọn tỉ lệ ảnh xuất">
                   <button type="button" class="share-card-ratio-btn active" data-sc-ratio="story" aria-pressed="true">
-                    <i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i>
+                    <svg class="sc-btn-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10 18h4"/></svg>
                     <span>Story 9:16 (1080×1920)</span>
                   </button>
                   <button type="button" class="share-card-ratio-btn" data-sc-ratio="square" aria-pressed="false">
-                    <i class="fa-regular fa-square" aria-hidden="true"></i>
+                    <svg class="sc-btn-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>
                     <span>Vuông 1:1 (1080×1080)</span>
                   </button>
                 </div>
               </div>
             </div>
 
-            <!-- Live HD Preview Stage + 3 Actions -->
-            <div style="display: flex; flex-direction: column; gap: 14px; min-width: 0;">
+            <!-- Right Column: Sticky Live HD Preview + 3 Actions -->
+            <div class="share-card-preview-col">
               <div class="share-card-preview-stage" data-aspect-ratio="9:16">
                 <canvas id="shareCardCanvas" width="1080" height="1920" data-aspect-ratio="9:16" aria-label="Bản xem trước thẻ khoe độ phân giải cao"></canvas>
+                <div class="sc-preview-meta" id="shareCardPreviewMeta">1080 × 1920 px (9:16) • Titanium Gold • PNG HD</div>
               </div>
               <div class="share-card-actions">
-                <button type="button" id="btnShareCardDownload" class="btn-primary-gradient">
-                  <i class="fa-solid fa-download" aria-hidden="true"></i>
-                  <span>Tải Ảnh HD Về Máy</span>
+                <button type="button" id="btnShareCardDownload">
+                  <svg class="sc-btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Tải PNG HD</span>
                 </button>
-                <button type="button" id="btnShareCardNative" class="btn-secondary">
-                  <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
-                  <span>Chia Sẻ Lên Story Ngay</span>
+                <button type="button" id="btnShareCardNative">
+                  <svg class="sc-btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                  <span>Chia Sẻ Story</span>
                 </button>
-                <button type="button" id="btnShareCardBoost" class="btn-primary-gradient">
-                  <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i>
-                  <span>Tăng Thêm Độ Hot</span>
+                <button type="button" id="btnShareCardBoost">
+                  <svg class="sc-btn-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+                  <span>Tăng Thêm Độ Hot Ngay</span>
                 </button>
               </div>
             </div>
@@ -2882,7 +2878,9 @@
     };
   </script>
   <!-- Frontend Logic -->
+  <script src="{{ url_for('static', filename='js/share_card_themes.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/share_card_renderer.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/share_card_controller.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/seeding_scripts.js', v=asset_ver) }}" defer></script>
   <script src="{{ url_for('static', filename='js/smart_clipboard.js', v=asset_ver) }}" defer></script>

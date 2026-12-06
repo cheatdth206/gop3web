@@ -444,6 +444,7 @@ _register_blueprint_if_available("routes.bio_pages", "bio_pages_bp")
 _register_blueprint_if_available("routes.viral_tools", "viral_tools_bp")
 _register_blueprint_if_available("routes.tiktok_audit", "tiktok_audit_bp")
 _register_blueprint_if_available("routes.telegram_customer_bot", "telegram_customer_bot_bp")
+_register_blueprint_if_available("routes.telegram_broadcast", "telegram_broadcast_bp")
 
 def _extract_host_from_url(url_val: str) -> str:
     try:
@@ -6081,6 +6082,7 @@ def get_telegram_admin_menu():
         "• <code>/popup_on</code> / <code>/popup_off</code> : Bật / Tắt popup\n"
         "• <code>/popup_clear</code> : Xóa sạch nội dung popup\n"
         "• <code>/popup_status</code> : Xem trạng thái popup web\n"
+        "• <code>/broadcast</code> : Trung tâm gửi thông báo khách hàng\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "👇 <i>Hoặc bấm nút phím tắt bên dưới:</i>"
     )
@@ -6102,6 +6104,9 @@ def get_telegram_admin_menu():
             [
                 {"text": "📊 Báo Cáo Doanh Thu", "callback_data": "btn:stats"},
                 {"text": "📢 Quản Lý Popup", "callback_data": "btn:popup_status"}
+            ],
+            [
+                {"text": "📢 Thông Báo Khách", "callback_data": "bc:menu"}
             ]
         ]
     }
@@ -6495,6 +6500,18 @@ def telegram_webhook():
                 return jsonify({"ok": True, "ignored": True, "text": res_text}), 200
             return jsonify({"ok": True, "ignored": True, "text": res_text}), 200
 
+        if cb_data.startswith("bc:"):
+            from services.telegram_admin_broadcast_commands import handle_admin_broadcast_callback
+            bc_cb_res = handle_admin_broadcast_callback(
+                cb,
+                cfg=cfg,
+                site_base_url=base_url,
+                base_url=base_url,
+            )
+            if isinstance(bc_cb_res, dict) and bc_cb_res.get("denied"):
+                return jsonify({"ok": True, "ignored": True}), 200
+            return jsonify({"ok": True}), 200
+
         if not is_telegram_admin_user(from_id, cfg):
             try:
                 pooled_post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
@@ -6639,8 +6656,39 @@ def telegram_webhook():
     # 2. Xử lý Tin nhắn thường / Lệnh text
     message = update.get("message") or {}
     text = str(message.get("text") or "").strip()
+    caption = str(message.get("caption") or "").strip()
+    has_photo = bool(message.get("photo"))
+    reply_msg = message.get("reply_to_message") if isinstance(message.get("reply_to_message"), dict) else {}
+    reply_to_text = str(reply_msg.get("text") or reply_msg.get("caption") or "")
     from_id = str((message.get("from") or {}).get("id") or "")
-    chat_id = message.get("chat", {}).get("id") or admin_chat_id
+    raw_chat_id = (message.get("chat") or {}).get("id")
+    chat_id = raw_chat_id or admin_chat_id
+
+    if isinstance(message, dict) and raw_chat_id is not None and (text or caption or has_photo):
+        action_parts_bc = parse_force_reply_action(message)
+        is_non_bc_force_reply = bool(
+            action_parts_bc and not str(action_parts_bc[0] or "").strip().upper().startswith("BC_")
+        )
+        if not is_non_bc_force_reply:
+            from services.telegram_admin_broadcast_commands import (
+                get_admin_broadcast_state,
+                handle_admin_broadcast_message,
+                is_broadcast_command_or_state,
+            )
+            bc_text = text or caption
+            if is_broadcast_command_or_state(raw_chat_id, text=bc_text, reply_to_text=reply_to_text) or (
+                has_photo and bool(get_admin_broadcast_state(raw_chat_id))
+            ):
+                bc_res = handle_admin_broadcast_message(
+                    message,
+                    cfg=cfg,
+                    site_base_url=base_url,
+                    base_url=base_url,
+                )
+                if isinstance(bc_res, dict) and bc_res.get("handled"):
+                    if bc_res.get("denied"):
+                        return jsonify({"ok": True, "ignored": True}), 200
+                    return jsonify({"ok": True}), 200
 
     if not text and not message.get("document"):
         return jsonify({"ok": True})

@@ -16,7 +16,7 @@ from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
 
 logger = logging.getLogger(__name__)
 
-CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:")
+CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:", "bc:")
 
 _SERVICE_LABELS = {
     "chungsuc": "Chung Sức",
@@ -451,6 +451,7 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
         {"command": "delvoucher", "description": "Xóa vĩnh viễn mã hoàn tiền (/delvoucher MÃ)"},
         {"command": "bank", "description": "Quét ngân hàng ngay"},
         {"command": "popup", "description": "Quản lý popup thông báo"},
+        {"command": "broadcast", "description": "Gửi thông báo & khuyến mãi tới khách hàng"},
         {"command": "system", "description": "Hệ thống & sao lưu GitHub"},
     ]
     cmd_res = tg_api_call("setMyCommands", payload={"commands": commands_list}, timeout=8)
@@ -1059,6 +1060,7 @@ def _render_home_screen(cfg: dict = None, site_base_url: str = "") -> tuple[str,
             {"text": "⚙️ Hệ Thống & Sao Lưu", "callback_data": "m:sys"},
         ],
         [
+            {"text": "📢 Thông Báo Khách", "callback_data": "bc:menu"},
             {"text": "🔄 Làm Mới", "callback_data": "m:home"},
         ],
     ])
@@ -2970,6 +2972,15 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
     message_id = msg_obj.get("message_id")
 
     active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    if cb_data.startswith("bc:"):
+        from services.telegram_admin_broadcast_commands import handle_admin_broadcast_callback
+        return handle_admin_broadcast_callback(
+            cb,
+            cfg=active_cfg,
+            site_base_url=site_base_url,
+            base_url=base_url or site_base_url,
+        )
+
     if not _is_admin(from_id, active_cfg):
         tg_answer_callback(cb_id, "⚠️ Bạn không có quyền quản trị!", show_alert=True)
         return {"ok": False, "forbidden": True, "text": "Không có quyền thao tác."}
@@ -3923,11 +3934,36 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
     if not chat_id:
         return {"ok": False, "handled": False}
 
+    action_parts = parse_force_reply_action(message)
+    is_non_bc_force_reply = bool(
+        action_parts and not str(action_parts[0] or "").strip().upper().startswith("BC_")
+    )
+    if not is_non_bc_force_reply:
+        raw_text = str(message.get("text") or "").strip()
+        caption_text = str(message.get("caption") or "").strip()
+        reply_msg = message.get("reply_to_message") if isinstance(message.get("reply_to_message"), dict) else {}
+        reply_to_text = str(reply_msg.get("text") or reply_msg.get("caption") or "")
+        has_photo = bool(message.get("photo"))
+        if raw_text or caption_text or has_photo:
+            from services.telegram_admin_broadcast_commands import (
+                get_admin_broadcast_state,
+                handle_admin_broadcast_message,
+                is_broadcast_command_or_state,
+            )
+            if is_broadcast_command_or_state(chat_id, text=(raw_text or caption_text), reply_to_text=reply_to_text) or (
+                has_photo and bool(get_admin_broadcast_state(chat_id))
+            ):
+                return handle_admin_broadcast_message(
+                    message,
+                    cfg=active_cfg,
+                    site_base_url=site_base_url,
+                    base_url=base_url or site_base_url,
+                )
+
     if not _is_admin(from_id, active_cfg):
         return {"ok": False, "handled": False, "is_admin": False}
 
     # 1. Check stateless ForceReply action first
-    action_parts = parse_force_reply_action(message)
     if action_parts:
         res = _handle_force_reply_submission(action_parts, message, chat_id)
         return {**res, "handled": True, "is_admin": True}

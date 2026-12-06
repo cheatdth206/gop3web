@@ -313,6 +313,87 @@ def _update_customer_session(
     db.commit()
 
 
+def _extract_telegram_user_profile(obj: dict | None, fallback_chat: dict | None = None) -> tuple[str, str]:
+    """Extract clean `(username, first_name)` from a Telegram message or callback_query payload."""
+    from_obj = obj.get("from") if isinstance(obj, dict) and isinstance(obj.get("from"), dict) else {}
+    chat_obj = fallback_chat if isinstance(fallback_chat, dict) else {}
+    username = str(from_obj.get("username") or chat_obj.get("username") or "").strip().lstrip("@")[:80]
+    first_name = str(from_obj.get("first_name") or chat_obj.get("first_name") or "").strip()[:120]
+    return username, first_name
+
+
+def _sync_broadcast_subscriber_safe(
+    chat_id: str,
+    username: str = "",
+    first_name: str = "",
+    zalo_phone: str = "",
+    db=None,
+) -> dict | None:
+    """Safely register/update `TelegramSubscriber` (never breaks main customer bot flow)."""
+    try:
+        from services.telegram_broadcast_service import register_or_update_subscriber
+
+        return register_or_update_subscriber(
+            chat_id=chat_id,
+            username=username,
+            first_name=first_name,
+            zalo_phone=zalo_phone,
+            db=db,
+        )
+    except Exception as exc:
+        logger.warning("[customer_bot subscriber sync warning] chat=%s: %s", chat_id, exc)
+        return None
+
+
+def _handle_subscriber_mute_toggle(db, chat_id: str, mute: bool) -> dict:
+    """Handle `/mute`, `sub:mute`, `/unmute`, `sub:unmute` for Customer Broadcast opt-in/out."""
+    is_mute = bool(mute)
+    sub_info = None
+    try:
+        from services.telegram_broadcast_service import set_subscriber_mute_status
+
+        sub_info = set_subscriber_mute_status(chat_id=chat_id, mute=is_mute, db=db)
+    except Exception as exc:
+        logger.warning("[customer_bot mute toggle warning] chat=%s mute=%s: %s", chat_id, is_mute, exc)
+
+    if is_mute:
+        msg = (
+            "<b>Đã tắt nhận tin khuyến mãi &amp; ưu đãi.</b>\n"
+            "Bạn vẫn có thể tra cứu đơn hàng hoặc đặt dịch vụ tự động 24/7 tại đây.\n"
+            "Nếu muốn nhận lại Giftcode &amp; Flash Sale, hãy bấm nút bên dưới hoặc gửi lệnh <code>/unmute</code>."
+        )
+        kb = {
+            "inline_keyboard": [
+                [{"text": "Bật lại nhận tin khuyến mãi", "callback_data": "sub:unmute"}],
+                [{"text": "Quay lại Menu chính", "callback_data": "menu:cancel"}],
+            ]
+        }
+        send_customer_message(chat_id, msg, reply_markup=kb)
+        return {
+            "action": "subscriber_muted",
+            "is_subscribed": False,
+            "subscriber": sub_info,
+        }
+
+    msg = (
+        "<b>Đã bật lại thông báo ưu đãi &amp; khuyến mãi DTH Services!</b>\n"
+        "Bạn sẽ nhận được Giftcode, Flash Sale và cập nhật mới nhất sớm nhất.\n"
+        "Gửi <code>/mute</code> bất cứ lúc nào nếu bạn muốn tạm tắt."
+    )
+    kb = {
+        "inline_keyboard": [
+            [{"text": "Tắt nhận tin khuyến mãi", "callback_data": "sub:mute"}],
+            [{"text": "Menu đặt đơn chính", "callback_data": "menu:cancel"}],
+        ]
+    }
+    send_customer_message(chat_id, msg, reply_markup=kb)
+    return {
+        "action": "subscriber_unmuted",
+        "is_subscribed": True,
+        "subscriber": sub_info,
+    }
+
+
 # ==============================================================================
 # 4. CATALOG, FIREWALL & VIETQR HELPERS
 # ==============================================================================
@@ -787,6 +868,8 @@ def _handle_zalo_and_create_order(
     sess_row: models.TelegramCustomerSession,
     chat_id: str,
     raw_zalo: str,
+    username: str = "",
+    first_name: str = "",
 ) -> dict:
     draft = sess_row.get_draft()
     selected = draft.get("selected_package") if isinstance(draft.get("selected_package"), dict) else None
@@ -882,6 +965,13 @@ def _handle_zalo_and_create_order(
 
     # Reset conversational session to IDLE and remember verified Zalo phone
     _update_customer_session(db, sess_row, STATE_IDLE, draft={}, zalo_phone=zalo_norm)
+    _sync_broadcast_subscriber_safe(
+        chat_id=chat_id,
+        username=username,
+        first_name=first_name,
+        zalo_phone=zalo_norm,
+        db=db,
+    )
 
     caption = (
         f"<b>ĐƠN HÀNG MỚI #{_esc(order_id)}</b>\n"
@@ -948,8 +1038,24 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             if not chat_id:
                 return {"handled": False, "reason": "missing_chat_id"}
 
+            cb_username, cb_first_name = _extract_telegram_user_profile(cb, fallback_chat=chat_obj)
+            _sync_broadcast_subscriber_safe(
+                chat_id=chat_id,
+                username=cb_username,
+                first_name=cb_first_name,
+                db=sess,
+            )
+
             answer_callback_query(cb_id)
             sess_row = _get_or_create_customer_session(sess, chat_id)
+
+            if cb_data == "sub:mute":
+                res = _handle_subscriber_mute_toggle(sess, chat_id, mute=True)
+                return {"handled": True, **res}
+
+            if cb_data == "sub:unmute":
+                res = _handle_subscriber_mute_toggle(sess, chat_id, mute=False)
+                return {"handled": True, **res}
 
             if cb_data == "menu:cancel":
                 res = _handle_start_or_cancel(sess, sess_row, chat_id, cancelled=True)
@@ -990,7 +1096,14 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 return {"handled": True, **res}
 
             if cb_data == "zalo:reuse":
-                res = _handle_zalo_and_create_order(sess, sess_row, chat_id, sess_row.zalo_phone or "")
+                res = _handle_zalo_and_create_order(
+                    sess,
+                    sess_row,
+                    chat_id,
+                    sess_row.zalo_phone or "",
+                    username=cb_username,
+                    first_name=cb_first_name,
+                )
                 return {"handled": True, **res}
 
             return {"handled": False, "reason": "unknown_callback", "callback_data": cb_data}
@@ -1006,6 +1119,14 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         if not chat_id:
             return {"handled": False, "reason": "missing_chat_id"}
 
+        msg_username, msg_first_name = _extract_telegram_user_profile(message, fallback_chat=chat_obj)
+        _sync_broadcast_subscriber_safe(
+            chat_id=chat_id,
+            username=msg_username,
+            first_name=msg_first_name,
+            db=sess,
+        )
+
         sess_row = _get_or_create_customer_session(sess, chat_id)
         low_text = text.lower()
         cmd = low_text.split()[0].split("@")[0] if low_text else ""
@@ -1018,11 +1139,26 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             res = _handle_start_or_cancel(sess, sess_row, chat_id, cancelled=True)
             return {"handled": True, **res}
 
+        if cmd in ("/mute", "/tatthongbao"):
+            res = _handle_subscriber_mute_toggle(sess, chat_id, mute=True)
+            return {"handled": True, **res}
+
+        if cmd in ("/unmute", "/batthongbao"):
+            res = _handle_subscriber_mute_toggle(sess, chat_id, mute=False)
+            return {"handled": True, **res}
+
         cur_state = str(sess_row.state or STATE_IDLE).strip().upper()
 
         # State-specific handling
         if cur_state == STATE_AWAITING_ZALO:
-            res = _handle_zalo_and_create_order(sess, sess_row, chat_id, text)
+            res = _handle_zalo_and_create_order(
+                sess,
+                sess_row,
+                chat_id,
+                text,
+                username=msg_username,
+                first_name=msg_first_name,
+            )
             return {"handled": True, **res}
 
         if cur_state == STATE_AWAITING_LQ_UID:

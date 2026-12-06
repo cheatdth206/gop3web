@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_06_p18_hot_indexes_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_06_p19_tg_broadcast_v1"
 
 GLOBAL_BANK_SCAN_COOLDOWN_SECONDS = 12.0
 _GLOBAL_BANK_SCAN_KEY = "global_last_bank_scan_ts"
@@ -1369,6 +1369,104 @@ class TelegramCustomerSession(Base):
         }
 
 
+class TelegramSubscriber(Base):
+    """Danh sách khách hàng đăng ký nhận tin nhắn / ưu đãi qua Telegram Customer Bot."""
+    __tablename__ = "telegram_subscribers"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    chat_id = Column(String(64), unique=True, index=True, nullable=False)
+    username = Column(String(80), default="", nullable=False)
+    first_name = Column(String(120), default="", nullable=False)
+    zalo_phone = Column(String(32), default="", index=True, nullable=False)
+    is_subscribed = Column(Boolean, default=True, index=True, nullable=False)
+    is_blocked = Column(Boolean, default=False, index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+    last_active_at = Column(DateTime(timezone=True), default=now_gmt7)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "chat_id": str(self.chat_id or ""),
+            "username": str(self.username or ""),
+            "first_name": str(self.first_name or ""),
+            "zalo_phone": str(self.zalo_phone or ""),
+            "is_subscribed": bool(self.is_subscribed),
+            "is_blocked": bool(self.is_blocked),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+            "last_active_at": format_datetime_vn(self.last_active_at) if self.last_active_at else None,
+            "last_active_at_iso": _dt_to_iso(self.last_active_at),
+        }
+
+
+class TelegramBroadcastCampaign(Base):
+    """Chiến dịch gửi thông báo / khuyến mãi hàng loạt qua Telegram Customer Bot."""
+    __tablename__ = "telegram_broadcast_campaigns"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    title = Column(String(160), default="", nullable=False)
+    message_html = Column(Text, default="", nullable=False)
+    photo_url = Column(String(512), default="", nullable=False)
+    cta_label = Column(String(80), default="", nullable=False)
+    cta_url = Column(String(512), default="", nullable=False)
+    target_segment = Column(String(40), default="all_active", nullable=False)
+    total_targets = Column(Integer, default=0, nullable=False)
+    sent_count = Column(Integer, default=0, nullable=False)
+    failed_count = Column(Integer, default=0, nullable=False)
+    blocked_count = Column(Integer, default=0, nullable=False)
+    status = Column(String(32), default="DRAFT", index=True, nullable=False)
+    created_by = Column(String(64), default="", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "title": str(self.title or ""),
+            "message_html": str(self.message_html or ""),
+            "photo_url": str(self.photo_url or ""),
+            "cta_label": str(self.cta_label or ""),
+            "cta_url": str(self.cta_url or ""),
+            "target_segment": str(self.target_segment or "all_active"),
+            "total_targets": int(self.total_targets or 0),
+            "sent_count": int(self.sent_count or 0),
+            "failed_count": int(self.failed_count or 0),
+            "blocked_count": int(self.blocked_count or 0),
+            "status": str(self.status or "DRAFT"),
+            "created_by": str(self.created_by or ""),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+            "completed_at": format_datetime_vn(self.completed_at) if self.completed_at else None,
+            "completed_at_iso": _dt_to_iso(self.completed_at),
+        }
+
+
+class TelegramBroadcastLog(Base):
+    """Nhật ký gửi từng người nhận của một chiến dịch Telegram Broadcast (chống gửi trùng)."""
+    __tablename__ = "telegram_broadcast_logs"
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "chat_id", name="uq_tg_broadcast_campaign_chat"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    campaign_id = Column(Integer, index=True, nullable=False)
+    chat_id = Column(String(64), index=True, nullable=False)
+    status = Column(String(32), default="SENT", nullable=False)
+    error_message = Column(Text, default="", nullable=False)
+    sent_at = Column(DateTime(timezone=True), default=now_gmt7)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "campaign_id": self.campaign_id,
+            "chat_id": str(self.chat_id or ""),
+            "status": str(self.status or "SENT"),
+            "error_message": str(self.error_message or ""),
+            "sent_at": format_datetime_vn(self.sent_at) if self.sent_at else None,
+            "sent_at_iso": _dt_to_iso(self.sent_at),
+        }
+
+
 # Database Engine Setup (Warm Container Pool for PostgreSQL + Safe SQLite Fallback)
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -2215,6 +2313,86 @@ def init_db(force: bool = False):
             "zalo_phone VARCHAR(32) NOT NULL DEFAULT '', "
             "updated_at TIMESTAMP)"
         )
+        telegram_subscribers_ddl = (
+            "CREATE TABLE IF NOT EXISTS telegram_subscribers ("
+            "id SERIAL PRIMARY KEY, "
+            "chat_id VARCHAR(64) NOT NULL UNIQUE, "
+            "username VARCHAR(80) NOT NULL DEFAULT '', "
+            "first_name VARCHAR(120) NOT NULL DEFAULT '', "
+            "zalo_phone VARCHAR(32) NOT NULL DEFAULT '', "
+            "is_subscribed BOOLEAN NOT NULL DEFAULT TRUE, "
+            "is_blocked BOOLEAN NOT NULL DEFAULT FALSE, "
+            "created_at TIMESTAMPTZ, "
+            "last_active_at TIMESTAMPTZ)"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS telegram_subscribers ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "chat_id VARCHAR(64) NOT NULL UNIQUE, "
+            "username VARCHAR(80) NOT NULL DEFAULT '', "
+            "first_name VARCHAR(120) NOT NULL DEFAULT '', "
+            "zalo_phone VARCHAR(32) NOT NULL DEFAULT '', "
+            "is_subscribed BOOLEAN NOT NULL DEFAULT 1, "
+            "is_blocked BOOLEAN NOT NULL DEFAULT 0, "
+            "created_at TIMESTAMP, "
+            "last_active_at TIMESTAMP)"
+        )
+        telegram_broadcast_campaigns_ddl = (
+            "CREATE TABLE IF NOT EXISTS telegram_broadcast_campaigns ("
+            "id SERIAL PRIMARY KEY, "
+            "title VARCHAR(160) NOT NULL DEFAULT '', "
+            "message_html TEXT NOT NULL DEFAULT '', "
+            "photo_url VARCHAR(512) NOT NULL DEFAULT '', "
+            "cta_label VARCHAR(80) NOT NULL DEFAULT '', "
+            "cta_url VARCHAR(512) NOT NULL DEFAULT '', "
+            "target_segment VARCHAR(40) NOT NULL DEFAULT 'all_active', "
+            "total_targets INTEGER NOT NULL DEFAULT 0, "
+            "sent_count INTEGER NOT NULL DEFAULT 0, "
+            "failed_count INTEGER NOT NULL DEFAULT 0, "
+            "blocked_count INTEGER NOT NULL DEFAULT 0, "
+            "status VARCHAR(32) NOT NULL DEFAULT 'DRAFT', "
+            "created_by VARCHAR(64) NOT NULL DEFAULT '', "
+            "created_at TIMESTAMPTZ, "
+            "completed_at TIMESTAMPTZ)"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS telegram_broadcast_campaigns ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "title VARCHAR(160) NOT NULL DEFAULT '', "
+            "message_html TEXT NOT NULL DEFAULT '', "
+            "photo_url VARCHAR(512) NOT NULL DEFAULT '', "
+            "cta_label VARCHAR(80) NOT NULL DEFAULT '', "
+            "cta_url VARCHAR(512) NOT NULL DEFAULT '', "
+            "target_segment VARCHAR(40) NOT NULL DEFAULT 'all_active', "
+            "total_targets INTEGER NOT NULL DEFAULT 0, "
+            "sent_count INTEGER NOT NULL DEFAULT 0, "
+            "failed_count INTEGER NOT NULL DEFAULT 0, "
+            "blocked_count INTEGER NOT NULL DEFAULT 0, "
+            "status VARCHAR(32) NOT NULL DEFAULT 'DRAFT', "
+            "created_by VARCHAR(64) NOT NULL DEFAULT '', "
+            "created_at TIMESTAMP, "
+            "completed_at TIMESTAMP)"
+        )
+        telegram_broadcast_logs_ddl = (
+            "CREATE TABLE IF NOT EXISTS telegram_broadcast_logs ("
+            "id SERIAL PRIMARY KEY, "
+            "campaign_id INTEGER NOT NULL, "
+            "chat_id VARCHAR(64) NOT NULL, "
+            "status VARCHAR(32) NOT NULL DEFAULT 'SENT', "
+            "error_message TEXT NOT NULL DEFAULT '', "
+            "sent_at TIMESTAMPTZ, "
+            "CONSTRAINT uq_tg_broadcast_campaign_chat UNIQUE (campaign_id, chat_id))"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS telegram_broadcast_logs ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "campaign_id INTEGER NOT NULL, "
+            "chat_id VARCHAR(64) NOT NULL, "
+            "status VARCHAR(32) NOT NULL DEFAULT 'SENT', "
+            "error_message TEXT NOT NULL DEFAULT '', "
+            "sent_at TIMESTAMP, "
+            "CONSTRAINT uq_tg_broadcast_campaign_chat UNIQUE (campaign_id, chat_id))"
+        )
         migrations = [
             seo_articles_ddl,
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_seo_articles_slug ON seo_articles (slug)",
@@ -2245,6 +2423,17 @@ def init_db(force: bool = False):
             "CREATE INDEX IF NOT EXISTS ix_user_bio_pages_is_active ON user_bio_pages (is_active)",
             telegram_customer_sessions_ddl,
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_telegram_customer_sessions_chat_id ON telegram_customer_sessions (chat_id)",
+            telegram_subscribers_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_telegram_subscribers_chat_id ON telegram_subscribers (chat_id)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_subscribers_zalo_phone ON telegram_subscribers (zalo_phone)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_subscribers_is_subscribed ON telegram_subscribers (is_subscribed)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_subscribers_is_blocked ON telegram_subscribers (is_blocked)",
+            telegram_broadcast_campaigns_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_telegram_broadcast_campaigns_status ON telegram_broadcast_campaigns (status)",
+            telegram_broadcast_logs_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_telegram_broadcast_logs_campaign_id ON telegram_broadcast_logs (campaign_id)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_broadcast_logs_chat_id ON telegram_broadcast_logs (chat_id)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_tg_broadcast_campaign_chat_idx ON telegram_broadcast_logs (campaign_id, chat_id)",
             "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
             "ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0",
             "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",

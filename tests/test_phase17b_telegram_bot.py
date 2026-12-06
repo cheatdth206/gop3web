@@ -527,3 +527,139 @@ def test_lq_uid_to_hotlike_order_creation_and_zalo_reuse(bot_env, monkeypatch):
     assert res3["photo_sent"] is True
     assert any(c["method"] == "sendPhoto" for c in tg_calls)
 
+
+# ==============================================================================
+# 5. BROADCAST SUBSCRIBER AUTO-SYNC, ZALO LINKING & /MUTE / SUB:MUTE / /UNMUTE
+# ==============================================================================
+
+
+def test_customer_bot_auto_registers_subscriber_syncs_zalo_and_mute_unmute(bot_env, monkeypatch):
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+    chat_id = 999123
+
+    monkeypatch.setattr(
+        bank_svc,
+        "create_zalopay_qr",
+        lambda amount, code: {
+            "qr_url": f"data:image/png;base64,{TINY_PNG_B64}",
+            "bank_name": "BVBank - ZaloPay",
+            "bank_number": "99ZP24261M43061759",
+            "bank_holder_name": "ZALOPAY_DINH TUAN HUNG",
+        },
+    )
+
+    # 1. /start automatically creates TelegramSubscriber with username & first_name and is_subscribed=True
+    start_upd = {
+        "update_id": 2001,
+        "message": {
+            "message_id": 20,
+            "chat": {"id": chat_id, "type": "private", "username": "khach_vip_99", "first_name": "Minh"},
+            "from": {"id": chat_id, "username": "khach_vip_99", "first_name": "Minh"},
+            "text": "/start",
+        },
+    }
+    r_start = client.post("/api/telegram/customer-webhook", json=start_upd, headers=_wh_headers())
+    assert r_start.status_code == 200
+
+    db = bot_env["session_factory"]()
+    try:
+        sub = db.query(models.TelegramSubscriber).filter_by(chat_id=str(chat_id)).first()
+        assert sub is not None
+        assert sub.username == "khach_vip_99"
+        assert sub.first_name == "Minh"
+        assert sub.is_subscribed is True
+        assert sub.is_blocked is False
+        assert sub.zalo_phone == ""
+        assert sub.last_active_at is not None
+    finally:
+        db.close()
+
+    # 2. Valid Zalo during checkout updates TelegramSubscriber.zalo_phone automatically
+    client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(chat_id, "https://www.tiktok.com/@vip/video/555666"),
+        headers=_wh_headers(),
+    )
+    client.post(
+        "/api/telegram/customer-webhook",
+        json=_cb_update(chat_id, "pkg:sel:0"),
+        headers=_wh_headers(),
+    )
+    r_ord = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(chat_id, "0934567890"),
+        headers=_wh_headers(),
+    )
+    assert r_ord.status_code == 200
+    assert r_ord.get_json()["result"]["action"] == "order_created"
+
+    db = bot_env["session_factory"]()
+    try:
+        sub = db.query(models.TelegramSubscriber).filter_by(chat_id=str(chat_id)).first()
+        assert sub is not None
+        assert sub.zalo_phone == "0934567890"
+        assert sub.is_subscribed is True
+    finally:
+        db.close()
+
+    # 3. /mute command disables promotional broadcasts & offers inline `sub:unmute` button
+    r_mute = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "/mute"), headers=_wh_headers())
+    assert r_mute.status_code == 200
+    res_mute = r_mute.get_json()["result"]
+    assert res_mute["action"] == "subscriber_muted"
+    assert res_mute["is_subscribed"] is False
+    mute_kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    assert any(btn.get("callback_data") == "sub:unmute" for row in mute_kb for btn in row)
+
+    db = bot_env["session_factory"]()
+    try:
+        sub = db.query(models.TelegramSubscriber).filter_by(chat_id=str(chat_id)).first()
+        assert sub.is_subscribed is False
+        # Simulate previously blocked flag to verify /unmute clears is_blocked too
+        sub.is_blocked = True
+        db.commit()
+    finally:
+        db.close()
+
+    # 4. /unmute command re-enables broadcasts & clears is_blocked
+    r_unmute = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "/unmute"), headers=_wh_headers())
+    assert r_unmute.status_code == 200
+    res_unmute = r_unmute.get_json()["result"]
+    assert res_unmute["action"] == "subscriber_unmuted"
+    assert res_unmute["is_subscribed"] is True
+    unmute_kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
+    assert any(btn.get("callback_data") == "sub:mute" for row in unmute_kb for btn in row)
+
+    db = bot_env["session_factory"]()
+    try:
+        sub = db.query(models.TelegramSubscriber).filter_by(chat_id=str(chat_id)).first()
+        assert sub.is_subscribed is True
+        assert sub.is_blocked is False
+    finally:
+        db.close()
+
+    # 5. Inline callback `sub:mute` -> disables, and `sub:unmute` -> re-enables
+    r_cb_mute = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "sub:mute"), headers=_wh_headers())
+    assert r_cb_mute.status_code == 200
+    assert r_cb_mute.get_json()["result"]["action"] == "subscriber_muted"
+
+    db = bot_env["session_factory"]()
+    try:
+        assert db.query(models.TelegramSubscriber).filter_by(chat_id=str(chat_id)).first().is_subscribed is False
+    finally:
+        db.close()
+
+    r_cb_unmute = client.post("/api/telegram/customer-webhook", json=_cb_update(chat_id, "sub:unmute"), headers=_wh_headers())
+    assert r_cb_unmute.status_code == 200
+    assert r_cb_unmute.get_json()["result"]["action"] == "subscriber_unmuted"
+
+    db = bot_env["session_factory"]()
+    try:
+        sub = db.query(models.TelegramSubscriber).filter_by(chat_id=str(chat_id)).first()
+        assert sub.is_subscribed is True
+        assert sub.is_blocked is False
+        assert sub.zalo_phone == "0934567890"
+    finally:
+        db.close()
+

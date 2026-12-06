@@ -1,0 +1,677 @@
+{% extends "admin/base.html" %}
+{% set active_page = "telegram_broadcast" %}
+
+{% block title %}Thông Báo Telegram Khách Hàng{% endblock %}
+{% block page_title %}Thông Báo &amp; Khuyến Mãi Telegram{% endblock %}
+
+{% block head_extra %}
+<style>
+  /* Linear / Stripe Studio Scoped Styles for Telegram Customer Broadcast Console
+     100% admin.css tokens • 0 backdrop-filter • 0px overflow 390px-1440px • Light/Dark WCAG AA */
+  #panel-telegram-broadcast {
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: clip;
+  }
+
+  #panel-telegram-broadcast .stat-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  #panel-telegram-broadcast .stat-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--admin-muted);
+    line-height: 1.3;
+  }
+
+  #panel-telegram-broadcast .stat-value {
+    font-size: 1.45rem;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+
+  #panel-telegram-broadcast .stat-sub {
+    font-size: 0.76rem;
+    color: var(--admin-muted);
+    line-height: 1.35;
+  }
+
+  .tgbc-bot-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 12px 15px;
+    margin-bottom: 16px;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--admin-card-border);
+    background: var(--admin-card);
+    box-shadow: var(--admin-card-shadow);
+    font-size: 0.84rem;
+  }
+
+  .tgbc-bot-banner.is-ready {
+    border-color: var(--status-completed-border);
+    background: var(--status-completed-bg);
+    color: var(--status-completed);
+  }
+
+  .tgbc-bot-banner.is-warn {
+    border-color: var(--status-pending-border);
+    background: var(--status-pending-bg);
+    color: var(--status-pending);
+  }
+
+  .tgbc-bot-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 240px;
+    font-weight: 600;
+  }
+
+  .tgbc-studio-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+    gap: 16px;
+    align-items: start;
+    margin-top: 16px;
+  }
+
+  .tgbc-template-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 10px 12px;
+    margin-bottom: 14px;
+    border-radius: var(--radius-control);
+    background: var(--admin-surface-elevated);
+    border: 1px solid var(--admin-border);
+  }
+
+  .tgbc-template-label {
+    font-size: 0.77rem;
+    font-weight: 700;
+    color: var(--admin-muted);
+    margin-right: 4px;
+  }
+
+  .tgbc-tpl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--admin-border-strong);
+    background: var(--admin-surface);
+    color: var(--admin-text);
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  }
+
+  .tgbc-tpl-btn:hover {
+    border-color: var(--admin-primary);
+    background: var(--admin-active-bg);
+    color: var(--admin-active-text);
+  }
+
+  .tgbc-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .tgbc-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .tgbc-field.is-full {
+    grid-column: 1 / -1;
+  }
+
+  .tgbc-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--admin-text-secondary);
+  }
+
+  .tgbc-format-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 4px;
+  }
+
+  .tgbc-fmt-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 30px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: var(--radius-badge);
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface-elevated);
+    color: var(--admin-text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+  }
+
+  .tgbc-fmt-btn:hover {
+    border-color: var(--admin-primary);
+    color: var(--admin-text);
+    background: var(--admin-hover-bg);
+  }
+
+  .tgbc-textarea {
+    min-height: 136px;
+    resize: vertical;
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  .tgbc-composer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--admin-border);
+  }
+
+  /* Live Telegram Message Preview Phone/Bubble */
+  .tgbc-preview-stage {
+    padding: 16px;
+    border-radius: var(--radius-card);
+    background: var(--admin-bg);
+    border: 1px solid var(--admin-border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .tgbc-preview-bot-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--admin-border);
+  }
+
+  .tgbc-preview-bot-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    background: var(--admin-primary-btn-bg);
+    color: var(--admin-on-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+
+  .tgbc-preview-bot-name {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--admin-text);
+  }
+
+  .tgbc-preview-bot-sub {
+    display: block;
+    font-size: 0.73rem;
+    color: var(--admin-muted);
+  }
+
+  .tgbc-bubble {
+    border-radius: 14px 14px 14px 4px;
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-strong);
+    box-shadow: var(--admin-card-shadow);
+    overflow: hidden;
+  }
+
+  .tgbc-bubble-photo {
+    display: block;
+    width: 100%;
+    max-height: 220px;
+    object-fit: cover;
+    border-bottom: 1px solid var(--admin-border);
+    background: var(--admin-surface-elevated);
+  }
+
+  .tgbc-bubble-photo[hidden] {
+    display: none !important;
+  }
+
+  .tgbc-bubble-body {
+    padding: 12px 14px;
+    font-size: 0.85rem;
+    line-height: 1.55;
+    color: var(--admin-text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .tgbc-bubble-body a {
+    color: var(--admin-primary);
+    text-decoration: underline;
+  }
+
+  .tgbc-bubble-body code,
+  .tgbc-bubble-body pre {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--admin-surface-elevated);
+    border: 1px solid var(--admin-border);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+  }
+
+  .tgbc-bubble-meta {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 14px 8px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--admin-muted);
+  }
+
+  .tgbc-inline-kb {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .tgbc-inline-kb-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--admin-active-border);
+    background: var(--admin-active-bg);
+    color: var(--admin-active-text);
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .tgbc-inline-kb-btn.is-mute {
+    border-color: var(--admin-border);
+    background: var(--admin-surface);
+    color: var(--admin-muted);
+    font-weight: 600;
+  }
+
+  /* Batch Progress Panel */
+  .tgbc-progress-card {
+    margin-top: 16px;
+    padding: 16px;
+    border-radius: var(--radius-card);
+    background: var(--admin-card);
+    border: 1px solid var(--admin-active-border);
+    box-shadow: var(--admin-card-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .tgbc-progress-card[hidden] {
+    display: none !important;
+  }
+
+  .tgbc-progress-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--admin-surface-elevated);
+    border: 1px solid var(--admin-border);
+    overflow: hidden;
+  }
+
+  .tgbc-progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--admin-primary-btn-bg);
+    transition: width 0.25s ease;
+  }
+
+  .tgbc-progress-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.79rem;
+    color: var(--admin-text-secondary);
+  }
+
+  .tgbc-progress-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  @media (max-width: 1024px) {
+    .tgbc-studio-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .tgbc-form-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .tgbc-composer-actions > button,
+    .tgbc-progress-actions > button {
+      flex: 1 1 100%;
+      width: 100%;
+      min-height: 40px;
+      justify-content: center;
+    }
+
+    .tgbc-tpl-btn {
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tgbc-tpl-btn,
+    .tgbc-fmt-btn,
+    .tgbc-progress-fill {
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-telegram-broadcast">
+  <!-- Bot Connection Readiness Strip -->
+  <div id="tgBcBotBanner" class="tgbc-bot-banner" role="status" aria-live="polite">
+    <div class="tgbc-bot-banner-left">
+      <i class="fa-solid fa-robot" aria-hidden="true"></i>
+      <span id="tgBcBotStatusText">Đang kiểm tra trạng thái Customer Telegram Bot...</span>
+    </div>
+    <button type="button" class="btn-admin-action" id="btnTgBcRefreshOverview">
+      <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+      <span>Làm Mới</span>
+    </button>
+  </div>
+
+  <!-- 4 Audience KPI Cards -->
+  <div class="stats-cards-grid stats-grid-gap">
+    <div class="stat-card">
+      <div class="stat-icon icon-today"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></div>
+      <div class="stat-info">
+        <span class="stat-label">Đang Nhận Tin</span>
+        <strong class="stat-value tabular-nums text-emerald" id="tgBcStatReachable">0</strong>
+        <span class="stat-sub" id="tgBcStatWithZalo">Có SĐT Zalo: 0</span>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-revenue"><i class="fa-solid fa-users" aria-hidden="true"></i></div>
+      <div class="stat-info">
+        <span class="stat-label">Tổng Khách Liên Kết</span>
+        <strong class="stat-value tabular-nums" id="tgBcStatTotal">0</strong>
+        <span class="stat-sub">Đã tương tác Bot khách</span>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-pending"><i class="fa-solid fa-bell-slash" aria-hidden="true"></i></div>
+      <div class="stat-info">
+        <span class="stat-label">Đã Tắt Tin KM</span>
+        <strong class="stat-value tabular-nums text-warning" id="tgBcStatMuted">0</strong>
+        <span class="stat-sub">Tôn trọng /mute</span>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-failed"><i class="fa-solid fa-ban" aria-hidden="true"></i></div>
+      <div class="stat-info">
+        <span class="stat-label">Đã Chặn Bot</span>
+        <strong class="stat-value tabular-nums text-danger" id="tgBcStatBlocked">0</strong>
+        <span class="stat-sub">Tự lọc 403 Forbidden</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Batch Progress Card -->
+  <div id="tgBcProgressCard" class="tgbc-progress-card" hidden>
+    <div class="card-header flex-between" style="margin-bottom: 0;">
+      <div>
+        <h3 id="tgBcProgressTitle"><i class="fa-solid fa-tower-broadcast text-cyan" aria-hidden="true"></i> Đang phát chiến dịch</h3>
+        <p class="card-subtitle" id="tgBcProgressSubtitle">Tự động chia lô an toàn 25 khách / lượt để bảo vệ Bot khỏi giới hạn 429 Telegram.</p>
+      </div>
+      <span class="admin-status-pill status-processing" id="tgBcProgressStatusPill">ĐANG CHẠY</span>
+    </div>
+    <div class="tgbc-progress-track">
+      <div class="tgbc-progress-fill" id="tgBcProgressFill"></div>
+    </div>
+    <div class="tgbc-progress-stats" id="tgBcProgressStats">
+      <span>Mục tiêu: <strong id="tgBcProgTotal">0</strong></span>
+      <span class="text-emerald">Thành công: <strong id="tgBcProgSent">0</strong></span>
+      <span class="text-danger">Chặn Bot: <strong id="tgBcProgBlocked">0</strong></span>
+      <span class="text-warning">Lỗi: <strong id="tgBcProgFailed">0</strong></span>
+      <span>Còn lại: <strong id="tgBcProgRemain">0</strong></span>
+    </div>
+    <div class="tgbc-progress-actions">
+      <button type="button" class="btn-admin-action" id="btnTgBcPauseLoop">
+        <i class="fa-solid fa-pause" aria-hidden="true"></i>
+        <span>Tạm Dừng Tự Nối Lô</span>
+      </button>
+      <button type="button" class="btn-admin-primary" id="btnTgBcResumeBatch" hidden>
+        <i class="fa-solid fa-play" aria-hidden="true"></i>
+        <span>Gửi Tiếp Phần Còn Lại</span>
+      </button>
+      <button type="button" class="btn-sm btn-delete" id="btnTgBcCancelActive">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        <span>Hủy Chiến Dịch</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Studio Composer + Live Telegram Preview -->
+  <div class="tgbc-studio-grid">
+    <div class="admin-card">
+      <div class="card-header flex-between">
+        <div>
+          <h3><i class="fa-solid fa-bullhorn text-cyan" aria-hidden="true"></i> Soạn Chiến Dịch Phát Hàng Loạt</h3>
+          <p class="card-subtitle">Hỗ trợ định dạng HTML chuẩn Telegram, ảnh banner HTTPS/file_id và nút Inline CTA.</p>
+        </div>
+      </div>
+
+      <!-- 3 Quick Templates -->
+      <div class="tgbc-template-bar" id="tgBcTemplateBar">
+        <span class="tgbc-template-label"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Mẫu nhanh:</span>
+      </div>
+
+      <form id="tgBcComposerForm" novalidate>
+        <div class="tgbc-form-grid">
+          <div class="tgbc-field">
+            <label class="tgbc-label" for="tgBcTitle">Tiêu đề chiến dịch (quản trị nội bộ)</label>
+            <input type="text" id="tgBcTitle" class="admin-input" maxlength="160" placeholder="VD: Flash Sale Cuối Tuần DTH206" required>
+          </div>
+
+          <div class="tgbc-field">
+            <label class="tgbc-label" for="tgBcSegment">Nhóm khách nhận tin</label>
+            <select id="tgBcSegment" class="admin-select">
+              <option value="all_active">Tất cả khách đang bật nhận tin</option>
+              <option value="with_zalo">Chỉ khách đã liên kết SĐT Zalo</option>
+            </select>
+          </div>
+
+          <div class="tgbc-field is-full">
+            <label class="tgbc-label" for="tgBcPhotoUrl">Ảnh Banner HTTPS hoặc Telegram file_id (tùy chọn)</label>
+            <input type="text" id="tgBcPhotoUrl" class="admin-input" maxlength="512" placeholder="https://example.com/banner.jpg (để trống nếu chỉ gửi tin nhắn chữ)">
+          </div>
+
+          <div class="tgbc-field is-full">
+            <label class="tgbc-label" for="tgBcMessageHtml">Nội dung tin nhắn (Telegram HTML)</label>
+            <div class="tgbc-format-toolbar" aria-label="Chèn nhanh định dạng HTML Telegram">
+              <button type="button" class="tgbc-fmt-btn" data-wrap-open="<b>" data-wrap-close="</b>" title="In đậm"><b>B</b></button>
+              <button type="button" class="tgbc-fmt-btn" data-wrap-open="<i>" data-wrap-close="</i>" title="In nghiêng"><i>I</i></button>
+              <button type="button" class="tgbc-fmt-btn" data-wrap-open="<u>" data-wrap-close="</u>" title="Gạch chân"><u>U</u></button>
+              <button type="button" class="tgbc-fmt-btn" data-wrap-open="<code>" data-wrap-close="</code>" title="Mã code">&lt;code&gt;</button>
+              <button type="button" class="tgbc-fmt-btn" data-wrap-open='<a href="https://dth206.vercel.app">' data-wrap-close="</a>" title="Chèn liên kết">Link</button>
+            </div>
+            <textarea id="tgBcMessageHtml" class="admin-input tgbc-textarea" placeholder="Nhập nội dung khuyến mãi hoặc thông báo gửi tới khách hàng..." required></textarea>
+          </div>
+
+          <div class="tgbc-field">
+            <label class="tgbc-label" for="tgBcCtaLabel">Nhãn nút Inline CTA (tùy chọn)</label>
+            <input type="text" id="tgBcCtaLabel" class="admin-input" maxlength="80" placeholder="VD: Nhận Ưu Đãi Ngay">
+          </div>
+
+          <div class="tgbc-field">
+            <label class="tgbc-label" for="tgBcCtaUrl">Đường dẫn CTA HTTPS (tùy chọn)</label>
+            <input type="url" id="tgBcCtaUrl" class="admin-input" maxlength="512" placeholder="https://dth206.vercel.app/">
+          </div>
+        </div>
+
+        <div class="tgbc-composer-actions">
+          <button type="button" class="btn-admin-action" id="btnTgBcTestDraft">
+            <i class="fa-solid fa-flask text-purple" aria-hidden="true"></i>
+            <span>Gửi Thử Cho Admin</span>
+          </button>
+          <button type="button" class="btn-admin-secondary" id="btnTgBcSaveDraft">
+            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+            <span>Lưu Chiến Dịch</span>
+          </button>
+          <button type="submit" class="btn-admin-primary" id="btnTgBcLaunch">
+            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+            <span>Tạo &amp; Phát Hàng Loạt</span>
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Live Telegram Preview Card -->
+    <div class="admin-card">
+      <div class="card-header flex-between">
+        <div>
+          <h3><i class="fa-brands fa-telegram text-cyan" aria-hidden="true"></i> Xem Trước Kiểu Telegram</h3>
+          <p class="card-subtitle">Mô phỏng trực tiếp bố cục tin nhắn &amp; nút bấm hiển thị trên máy khách.</p>
+        </div>
+      </div>
+
+      <div class="tgbc-preview-stage">
+        <div class="tgbc-preview-bot-head">
+          <span class="tgbc-preview-bot-avatar" aria-hidden="true"><i class="fa-brands fa-telegram"></i></span>
+          <div>
+            <span class="tgbc-preview-bot-name">DTH206 Customer Bot</span>
+            <span class="tgbc-preview-bot-sub">bot chính thức • tự động</span>
+          </div>
+        </div>
+
+        <div class="tgbc-bubble">
+          <img id="tgBcPreviewPhoto" class="tgbc-bubble-photo" alt="Xem trước ảnh banner" hidden referrerpolicy="no-referrer">
+          <div id="tgBcPreviewBody" class="tgbc-bubble-body">Nhập nội dung bên trái để xem trước tin nhắn Telegram trực tiếp...</div>
+          <div class="tgbc-bubble-meta">12:00 <i class="fa-solid fa-check-double" aria-hidden="true" style="margin-left:4px;"></i></div>
+        </div>
+
+        <div class="tgbc-inline-kb">
+          <div id="tgBcPreviewCta" class="tgbc-inline-kb-btn" hidden>
+            <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+            <span id="tgBcPreviewCtaText"></span>
+          </div>
+          <div class="tgbc-inline-kb-btn is-mute">
+            <i class="fa-solid fa-bell-slash" aria-hidden="true"></i>
+            <span>Tắt nhận tin KM</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Campaign History Table -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-clock-rotate-left text-gold" aria-hidden="true"></i> Lịch Sử Chiến Dịch Phát Tin</h3>
+        <p class="card-subtitle">Theo dõi số lượng gửi thành công, chặn Bot (403), và bấm Gửi Tiếp nếu chiến dịch đang tạm dừng.</p>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive">
+      <table class="admin-table" id="tgBcCampaignsTable">
+        <thead>
+          <tr>
+            <th class="col-nowrap">ID</th>
+            <th>Chiến Dịch</th>
+            <th class="col-nowrap">Phân Khúc</th>
+            <th class="col-nowrap">Tiến Độ</th>
+            <th class="col-nowrap">Trạng Thái</th>
+            <th class="col-nowrap">Thời Gian</th>
+            <th class="col-nowrap">Thao Tác</th>
+          </tr>
+        </thead>
+        <tbody id="tgBcCampaignsBody">
+          <tr><td colspan="7" class="text-center text-muted">Đang tải danh sách chiến dịch...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Recent Subscribers Table -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-address-book text-emerald" aria-hidden="true"></i> Khách Hàng Liên Kết Gần Đây</h3>
+        <p class="card-subtitle">30 khách hàng tương tác gần nhất với Customer Telegram Bot.</p>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive">
+      <table class="admin-table" id="tgBcSubscribersTable">
+        <thead>
+          <tr>
+            <th class="col-nowrap">Chat ID</th>
+            <th>Khách Hàng</th>
+            <th class="col-nowrap">SĐT Zalo</th>
+            <th class="col-nowrap">Trạng Thái</th>
+            <th class="col-nowrap">Hoạt Động Cuối</th>
+          </tr>
+        </thead>
+        <tbody id="tgBcSubscribersBody">
+          <tr><td colspan="5" class="text-center text-muted">Đang tải danh sách khách hàng...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin_telegram_broadcast.js', v=asset_ver) }}"></script>
+{% endblock %}

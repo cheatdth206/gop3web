@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
-  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json', v=asset_ver) }}">
   <meta name="theme-color" content="#F4F6FB">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -26,7 +26,9 @@
   <meta property="og:image" content="https://dth206.vercel.app/static/favicon.png">
   <meta property="og:url" content="https://dth206.vercel.app">
   
-  <!-- Fonts -->
+  <!-- Fonts & Critical Origin Preconnects -->
+  <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
+  <link rel="dns-prefetch" href="https://img.vietqr.io">
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://img.vietqr.io">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -63,7 +65,8 @@
   
   <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026) -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}"></noscript>
 </head>
 <body>
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -541,7 +544,7 @@
 
             <!-- Profile Preview Box (Auto loaded) -->
             <div class="locket-profile-box" id="locketProfilePreview" style="display: none;">
-              <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="locketAvatarImg" class="locket-avatar" alt="Locket Avatar" loading="lazy" decoding="async">
+              <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="locketAvatarImg" class="locket-avatar" alt="Locket Avatar" width="56" height="56" loading="lazy" decoding="async">
               <div class="locket-meta">
                 <h4 id="locketDisplayName">---</h4>
                 <p>Username: <strong id="locketUsernameText">@---</strong></p>

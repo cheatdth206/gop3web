@@ -58,8 +58,8 @@ def _assert_edge_1h_headers(resp, path_label: str):
     assert resp.status_code == 200, f"{path_label} returned {resp.status_code}"
     cc = resp.headers.get("Cache-Control", "")
     assert "public" in cc, f"{path_label} missing 'public' in Cache-Control: {cc!r}"
-    assert "s-maxage=3600" in cc, f"{path_label} missing 's-maxage=3600': {cc!r}"
-    assert "stale-while-revalidate=86400" in cc, f"{path_label} missing SWR 86400: {cc!r}"
+    assert "s-maxage=300" in cc, f"{path_label} missing 's-maxage=300': {cc!r}"
+    assert "stale-while-revalidate=1800" in cc, f"{path_label} missing SWR 1800: {cc!r}"
     assert "no-store" not in cc
     assert resp.headers.get("Set-Cookie") is None
     assert not resp.headers.getlist("Set-Cookie")

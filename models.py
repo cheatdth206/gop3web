@@ -6,7 +6,6 @@ import json
 import hmac
 import hashlib
 import secrets
-import ssl
 import threading
 import logging
 import calendar
@@ -24,8 +23,10 @@ from utils import format_currency_vnd, format_datetime_vn, to_unix_ms, now_utc_m
 
 _db_logger = logging.getLogger("models")
 _DB_INITIALIZED = False
+_DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
+CURRENT_SCHEMA_VERSION = "2026_12_06_p18_hot_indexes_v1"
 
 GLOBAL_BANK_SCAN_COOLDOWN_SECONDS = 12.0
 _GLOBAL_BANK_SCAN_KEY = "global_last_bank_scan_ts"
@@ -45,6 +46,15 @@ class AppConfig(Base):
 
     key = Column(String(64), primary_key=True)
     value = Column(Text, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
+
+
+class DthSchemaMeta(Base):
+    """Lightweight schema version stamp so serverless cold starts skip redundant ALTER TABLE DDL."""
+    __tablename__ = "dth_schema_meta"
+
+    meta_key = Column(String(64), primary_key=True)
+    meta_value = Column(String(128), nullable=False)
     updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
 
 class Order(Base):
@@ -1365,8 +1375,8 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 _PG_WARM_POOL_CONFIG = {
     "pool_size": 5,
     "max_overflow": 5,
-    "pool_recycle": 300,
-    "pool_pre_ping": False,
+    "pool_recycle": 240,
+    "pool_pre_ping": True,
 }
 
 _TRANSIENT_DB_ERRORS = (OperationalError, InterfaceError)
@@ -1417,7 +1427,7 @@ def normalize_postgres_database_url(raw_url: str) -> str:
 
 
 def build_db_engine(raw_database_url=None):
-    """Build SQLAlchemy engine: PostgreSQL warm QueuePool(5+5, recycle=300s, pre_ping=False) or safe SQLite."""
+    """Build SQLAlchemy engine: PostgreSQL Serverless QueuePool(5+5, recycle=240s, pre_ping=True) or safe SQLite."""
     raw = str(raw_database_url or "").strip()
     if raw:
         normalized = normalize_postgres_database_url(raw)
@@ -1437,11 +1447,12 @@ def build_db_engine(raw_database_url=None):
         if sslmode is not None:
             sslmode = str(sslmode).lower()
             if sslmode in ("require", "verify-ca", "verify-full"):
+                import ssl
                 connect_args["ssl_context"] = ssl.create_default_context()
             elif sslmode != "disable":
                 raise ValueError(f"Unsupported PostgreSQL sslmode for pg8000: {sslmode}")
 
-        # Warm container QueuePool: reuse warm TLS sockets on Vercel/Serverless & avoid per-query SELECT 1 latency.
+        # Warm Serverless QueuePool with pre_ping=True and 240s recycle to drop dead idle TLS sockets cleanly.
         pg_engine = create_engine(
             db_url,
             poolclass=QueuePool,
@@ -1930,23 +1941,80 @@ def _safe_migrate_sql(conn, sql, is_postgres: bool = False):
             pass
 
 
+HOT_INDEX_STATEMENTS = (
+    "CREATE INDEX IF NOT EXISTS ix_orders_created_at ON orders (created_at)",
+    "CREATE INDEX IF NOT EXISTS ix_orders_status ON orders (status)",
+    "CREATE INDEX IF NOT EXISTS ix_orders_zalo ON orders (zalo)",
+    "CREATE INDEX IF NOT EXISTS ix_unmatched_transactions_status ON unmatched_transactions (status)",
+    "CREATE INDEX IF NOT EXISTS ix_daily_traffic_stats_date ON daily_traffic_stats (stat_date)",
+    "CREATE INDEX IF NOT EXISTS ix_services_config_is_active ON services_config (is_active)",
+    "CREATE INDEX IF NOT EXISTS ix_service_bundles_is_active ON service_bundles (is_active)",
+)
+
+
+def ensure_hot_indexes(conn, is_postgres: bool = False) -> None:
+    """Create idempotent hot-path query indexes across PostgreSQL & SQLite."""
+    for idx_sql in HOT_INDEX_STATEMENTS:
+        _safe_migrate_sql(conn, idx_sql, is_postgres=is_postgres)
+
+    try:
+        has_page_visits = False
+        if is_postgres:
+            has_page_visits = bool(
+                conn.execute(text("SELECT to_regclass('public.page_visits')")).scalar()
+            )
+        else:
+            has_page_visits = bool(
+                conn.execute(
+                    text("SELECT name FROM sqlite_master WHERE type='table' AND name='page_visits'")
+                ).scalar()
+            )
+        if has_page_visits:
+            _safe_migrate_sql(
+                conn,
+                "CREATE INDEX IF NOT EXISTS ix_page_visits_created_at ON page_visits (created_at)",
+                is_postgres=is_postgres,
+            )
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+
+
 def init_db(force: bool = False):
     """
     Cold-start-safe DB initialization.
-    - Guarded by process-level _DB_INITIALIZED + threading.Lock().
+    - Guarded by process-level _DB_INITIALIZED + engine identity + threading.Lock().
+    - Checks lightweight `dth_schema_meta` version stamp first so warm/cold containers skip
+      redundant ALTER TABLE DDL when schema is already at CURRENT_SCHEMA_VERSION.
     - On PostgreSQL, acquires non-blocking pg_try_advisory_lock(882062026) on a dedicated
       connection so concurrent Vercel Serverless cold starts NEVER race on create_all().
     - Gracefully catches 42P07 / 23505 (already exists / pg_type_typname_nsp_index).
     """
-    global _DB_INITIALIZED
-    if _DB_INITIALIZED and not force:
+    global _DB_INITIALIZED, _DB_INITIALIZED_ENGINE_ID
+    cur_eng_id = id(engine)
+    if _DB_INITIALIZED and not force and _DB_INITIALIZED_ENGINE_ID == cur_eng_id:
         return
 
     with _DB_INIT_LOCK:
-        if _DB_INITIALIZED and not force:
+        cur_eng_id = id(engine)
+        if _DB_INITIALIZED and not force and _DB_INITIALIZED_ENGINE_ID == cur_eng_id:
             return
 
         is_postgres = engine.dialect.name in ("postgresql", "postgres")
+        dth_schema_meta_ddl = (
+            "CREATE TABLE IF NOT EXISTS dth_schema_meta ("
+            "meta_key VARCHAR(64) PRIMARY KEY, "
+            "meta_value VARCHAR(128) NOT NULL, "
+            "updated_at TIMESTAMPTZ)"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS dth_schema_meta ("
+            "meta_key VARCHAR(64) PRIMARY KEY, "
+            "meta_value VARCHAR(128) NOT NULL, "
+            "updated_at TIMESTAMP)"
+        )
         seo_articles_ddl = (
             "CREATE TABLE IF NOT EXISTS seo_articles ("
             "id SERIAL PRIMARY KEY, "
@@ -2220,6 +2288,22 @@ def init_db(force: bool = False):
         got_pg_lock = False
         try:
             conn = engine.connect()
+            # Fast-path cold-start check: skip redundant DDL/ALTER TABLE if DB schema version already matches
+            if not force:
+                try:
+                    existing_ver = conn.execute(
+                        text("SELECT meta_value FROM dth_schema_meta WHERE meta_key = 'schema_version'")
+                    ).scalar()
+                    if str(existing_ver or "") == CURRENT_SCHEMA_VERSION:
+                        _DB_INITIALIZED = True
+                        _DB_INITIALIZED_ENGINE_ID = cur_eng_id
+                        return
+                except Exception:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+
             if is_postgres:
                 try:
                     got_pg_lock = bool(
@@ -2239,6 +2323,7 @@ def init_db(force: bool = False):
                 if not got_pg_lock:
                     # Another serverless container currently holds the init lock and is running DDL.
                     _DB_INITIALIZED = True
+                    _DB_INITIALIZED_ENGINE_ID = cur_eng_id
                     return
 
             try:
@@ -2254,8 +2339,11 @@ def init_db(force: bool = False):
                 else:
                     raise
 
+            _safe_migrate_sql(conn, dth_schema_meta_ddl, is_postgres=is_postgres)
             for sql in migrations:
                 _safe_migrate_sql(conn, sql, is_postgres=is_postgres)
+
+            ensure_hot_indexes(conn, is_postgres=is_postgres)
 
             gift_link_col_migrations = [
                 (
@@ -2304,6 +2392,24 @@ def init_db(force: bool = False):
                 for col_name, alter_sql in gift_link_col_migrations:
                     if col_name.lower() not in existing_gift_cols:
                         _safe_migrate_sql(conn, alter_sql, is_postgres=False)
+
+            # Stamp schema version so subsequent serverless cold starts hit fast-path
+            try:
+                stamp_ts = now_gmt7() if is_postgres else now_gmt7().isoformat()
+                conn.execute(
+                    text(
+                        "INSERT INTO dth_schema_meta (meta_key, meta_value, updated_at) "
+                        "VALUES (:k, :v, :ts) "
+                        "ON CONFLICT (meta_key) DO UPDATE SET meta_value = excluded.meta_value, updated_at = excluded.updated_at"
+                    ),
+                    {"k": "schema_version", "v": CURRENT_SCHEMA_VERSION, "ts": stamp_ts},
+                )
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
         except (ProgrammingError, IntegrityError, OperationalError) as exc:
             if conn is not None:
                 try:
@@ -2313,6 +2419,7 @@ def init_db(force: bool = False):
             if _is_concurrent_ddl_error(exc):
                 _db_logger.debug("[init_db] Concurrent cold-start schema error handled gracefully: %s", exc)
                 _DB_INITIALIZED = True
+                _DB_INITIALIZED_ENGINE_ID = cur_eng_id
                 return
             raise
         finally:
@@ -2381,6 +2488,7 @@ def init_db(force: bool = False):
             pass
 
         _DB_INITIALIZED = True
+        _DB_INITIALIZED_ENGINE_ID = cur_eng_id
 
 
 def _fallback_classify_unmatched_desc(description: str) -> str:

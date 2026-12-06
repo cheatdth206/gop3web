@@ -31,6 +31,7 @@ from validation import is_masked_secret, mask_config_secrets, redact_config_secr
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 _FORBIDDEN_GROUPBY_CALLS = frozenset({"coalesce", "upper", "lower", "case"})
+_GROUPBY_AND_HAVING_METHODS = frozenset({"group_by", "having"})
 _SKIP_DIRS = frozenset({".git", "__pycache__", ".pytest_cache", ".venv", "venv", "node_modules", "tests"})
 _RAW_GROUPBY_UNSAFE_RE = re.compile(
     r"\bgroup\s+by\b[^;]*\b(?:coalesce|upper|lower|case)\s*\(",
@@ -46,6 +47,94 @@ def _collect_repo_python_files() -> list[Path]:
             continue
         files.append(py_path)
     return files
+
+
+def _extract_string_expr(node: ast.AST, env: dict[str, ast.AST] | None = None, seen: set[str] | None = None) -> str | None:
+    """Reconstruct static text from Constant, BinOp(+), and JoinedStr (f-string) AST nodes."""
+    seen_set = seen or set()
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.Name) and env and node.id in env and node.id not in seen_set:
+        return _extract_string_expr(env[node.id], env, seen_set | {node.id})
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _extract_string_expr(node.left, env, seen_set)
+        right = _extract_string_expr(node.right, env, seen_set)
+        if left is not None or right is not None:
+            return f"{left or ''}{right or ''}"
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for val in node.values:
+            if isinstance(val, ast.Constant) and isinstance(val.value, str):
+                parts.append(val.value)
+            elif isinstance(val, ast.FormattedValue):
+                resolved = _extract_string_expr(val.value, env, seen_set)
+                parts.append(resolved if resolved is not None else ast.unparse(val.value))
+        return "".join(parts)
+    return None
+
+
+def _iter_scope_nodes_shallow(node: ast.AST):
+    """Yield AST nodes inside a scope without descending into nested function/class definitions."""
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        yield child
+        yield from _iter_scope_nodes_shallow(child)
+
+
+def _scan_source_for_unsafe_groupby(src: str, rel_label: str) -> list[str]:
+    """Scan Python source AST for unsafe `.group_by(...)`/`.having(...)` and raw SQL `GROUP BY`."""
+    violations: list[str] = []
+    tree = ast.parse(src, filename=rel_label)
+
+    def _collect_scope_bindings(scope_node: ast.AST, parent_env: dict[str, ast.AST]) -> dict[str, ast.AST]:
+        env = dict(parent_env)
+        for sub in _iter_scope_nodes_shallow(scope_node):
+            if isinstance(sub, ast.Assign):
+                for tgt in sub.targets:
+                    if isinstance(tgt, ast.Name):
+                        env[tgt.id] = sub.value
+            elif isinstance(sub, ast.AnnAssign) and isinstance(sub.target, ast.Name) and sub.value is not None:
+                env[sub.target.id] = sub.value
+        return env
+
+    def _inspect_clause_arg(arg_node: ast.AST, call_lineno: int, method_name: str, env: dict[str, ast.AST], seen: set[str]):
+        for sub in ast.walk(arg_node):
+            if isinstance(sub, ast.Constant):
+                violations.append(
+                    f"{rel_label}:{call_lineno} literal bind param in {method_name}: {sub.value!r}"
+                )
+            elif isinstance(sub, ast.Call):
+                fn_name = ""
+                if isinstance(sub.func, ast.Attribute):
+                    fn_name = sub.func.attr.lower()
+                elif isinstance(sub.func, ast.Name):
+                    fn_name = sub.func.id.lower()
+                if fn_name in _FORBIDDEN_GROUPBY_CALLS:
+                    violations.append(
+                        f"{rel_label}:{call_lineno} forbidden '{fn_name}()' in {method_name}"
+                    )
+            elif isinstance(sub, ast.Name) and sub.id in env and sub.id not in seen:
+                seen.add(sub.id)
+                _inspect_clause_arg(env[sub.id], call_lineno, method_name, env, seen)
+
+    def _walk_scope(scope_node: ast.AST, parent_env: dict[str, ast.AST]):
+        local_env = _collect_scope_bindings(scope_node, parent_env)
+        for node in _iter_scope_nodes_shallow(scope_node):
+            extracted = _extract_string_expr(node, local_env)
+            if extracted and _RAW_GROUPBY_UNSAFE_RE.search(extracted):
+                violations.append(
+                    f"{rel_label}:{getattr(node, 'lineno', 0)} unsafe raw SQL GROUP BY expression: {extracted!r}"
+                )
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _GROUPBY_AND_HAVING_METHODS:
+                for arg in node.args:
+                    _inspect_clause_arg(arg, node.lineno, node.func.attr, local_env, set())
+        for child in ast.iter_child_nodes(scope_node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                _walk_scope(child, local_env)
+
+    _walk_scope(tree, {})
+    return violations
 
 
 @pytest.fixture()
@@ -89,39 +178,42 @@ def _login_admin(client, monkeypatch):
 
 
 def test_ast_repo_wide_groupby_pg8000_safety():
-    """No `.group_by(...)` or raw SQL `GROUP BY` in repo may pass coalesce/upper/lower/case or literal bind params."""
+    """No `.group_by(...)`, `.having(...)`, or raw SQL `GROUP BY` in repo may use coalesce/upper/lower/case or bind params."""
+    # Self-check: prove detector catches inline, variable-bound, .having(), concatenated, and f-string anti-patterns
+    assert _scan_source_for_unsafe_groupby(
+        'q.group_by(func.upper(func.coalesce(UnmatchedTransaction.status, "PENDING")))',
+        "synthetic_inline.py",
+    )
+    assert _scan_source_for_unsafe_groupby(
+        'def f(db):\n    expr = func.coalesce(UnmatchedTransaction.status, "PENDING")\n    return db.query(expr).group_by(expr).all()\n',
+        "synthetic_var.py",
+    )
+    assert _scan_source_for_unsafe_groupby(
+        'sql = "SELECT status FROM t " + "GROUP BY UPPER(COALESCE(status, \'PENDING\'))"',
+        "synthetic_concat.py",
+    )
+    assert _scan_source_for_unsafe_groupby(
+        'fn = "UPPER"\nsql = f"SELECT status FROM t GROUP BY {fn}(status)"',
+        "synthetic_fstring.py",
+    )
+    assert _scan_source_for_unsafe_groupby(
+        'q.group_by(Col).having(func.coalesce(Col, "X") != "Y")',
+        "synthetic_having.py",
+    )
+    # Clean raw column grouping passes
+    assert not _scan_source_for_unsafe_groupby(
+        'db.query(UnmatchedTransaction.status, func.count(UnmatchedTransaction.id)).group_by(UnmatchedTransaction.status).all()',
+        "synthetic_clean.py",
+    )
+
     violations: list[str] = []
     py_files = _collect_repo_python_files()
     assert len(py_files) > 5
 
     for py_path in py_files:
         src = py_path.read_text(encoding="utf-8", errors="replace")
-        rel_path = py_path.relative_to(ROOT_DIR)
-        tree = ast.parse(src, filename=str(py_path))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if _RAW_GROUPBY_UNSAFE_RE.search(node.value):
-                    violations.append(
-                        f"{rel_path}:{node.lineno} unsafe raw SQL GROUP BY expression: {node.value!r}"
-                    )
-            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "group_by"):
-                continue
-            for arg in node.args:
-                for sub in ast.walk(arg):
-                    if isinstance(sub, ast.Constant):
-                        violations.append(
-                            f"{rel_path}:{node.lineno} literal bind param in group_by: {sub.value!r}"
-                        )
-                    elif isinstance(sub, ast.Call):
-                        fn_name = ""
-                        if isinstance(sub.func, ast.Attribute):
-                            fn_name = sub.func.attr.lower()
-                        elif isinstance(sub.func, ast.Name):
-                            fn_name = sub.func.id.lower()
-                        if fn_name in _FORBIDDEN_GROUPBY_CALLS:
-                            violations.append(
-                                f"{rel_path}:{node.lineno} forbidden '{fn_name}()' in group_by"
-                            )
+        rel_path = py_path.relative_to(ROOT_DIR).as_posix()
+        violations.extend(_scan_source_for_unsafe_groupby(src, rel_path))
 
     assert not violations, "Unsafe PostgreSQL GROUP BY detected:\n" + "\n".join(violations)
 
@@ -130,7 +222,7 @@ def test_postgresql_dialect_compile_unmatched_status_groupby(isolated_db, monkey
     """Compile both the ORM query and the live endpoint statement with PostgreSQL/pg8000 dialects -> 0 bind params."""
     db = isolated_db()
     try:
-        # Prove why the old pattern failed pg8000 (2 separate bind params in SELECT and GROUP BY -> SQLSTATE 42803)
+        # 1a) Prove why the old 2-call pattern failed pg8000 (2 separate bind params in SELECT and GROUP BY -> SQLSTATE 42803)
         legacy_buggy_query = (
             db.query(
                 sa_func.upper(sa_func.coalesce(models.UnmatchedTransaction.status, "PENDING")),
@@ -138,9 +230,21 @@ def test_postgresql_dialect_compile_unmatched_status_groupby(isolated_db, monkey
             )
             .group_by(sa_func.upper(sa_func.coalesce(models.UnmatchedTransaction.status, "PENDING")))
         )
-        legacy_compiled = legacy_buggy_query.statement.compile(dialect=postgresql.dialect())
-        assert len(legacy_compiled.params) == 2
+        legacy_pg = legacy_buggy_query.statement.compile(dialect=postgresql.dialect())
+        legacy_pg8000 = legacy_buggy_query.statement.compile(dialect=pg8000_dialect.dialect())
+        assert len(legacy_pg.params) == 2
+        assert len(legacy_pg8000.positiontup or ()) == 2
 
+        # 1b) Prove even reusing a single SQLAlchemy expression object STILL emits 2 positional `%s` placeholders in pg8000!
+        shared_expr = sa_func.upper(sa_func.coalesce(models.UnmatchedTransaction.status, "PENDING"))
+        reused_expr_query = (
+            db.query(shared_expr, sa_func.count(models.UnmatchedTransaction.id))
+            .group_by(shared_expr)
+        )
+        reused_pg8000 = reused_expr_query.statement.compile(dialect=pg8000_dialect.dialect())
+        assert len(reused_pg8000.positiontup or ()) == 2
+
+        # 2) Direct column GROUP BY has 0 bind params and 0 positional placeholders
         direct_query = (
             db.query(
                 models.UnmatchedTransaction.status,
@@ -150,16 +254,20 @@ def test_postgresql_dialect_compile_unmatched_status_groupby(isolated_db, monkey
         )
         for dialect_obj in (postgresql.dialect(), pg8000_dialect.dialect()):
             compiled = direct_query.statement.compile(dialect=dialect_obj)
-            sql_lower = str(compiled).lower()
+            sql_lower = " ".join(str(compiled).lower().split())
+            assert sql_lower.startswith("select unmatched_transactions.status, count(unmatched_transactions.id)")
             assert "group by unmatched_transactions.status" in sql_lower
             assert "coalesce" not in sql_lower
             assert "upper(" not in sql_lower
             assert "lower(" not in sql_lower
             assert not compiled.params, f"Expected 0 bind parameters in GROUP BY query, got {compiled.params}"
+            assert not getattr(compiled, "positiontup", None), (
+                f"Expected 0 positional placeholders in GROUP BY query, got {compiled.positiontup}"
+            )
     finally:
         db.close()
 
-    # Now intercept the ACTUAL SQLAlchemy Select emitted by live GET /api/admin/unmatched-transactions
+    # 3) Intercept the ACTUAL SQLAlchemy Select emitted by live GET /api/admin/unmatched-transactions
     captured_groupby_stmts = []
 
     def _capture_orm_stmt(orm_execute_state):
@@ -185,38 +293,54 @@ def test_postgresql_dialect_compile_unmatched_status_groupby(isolated_db, monkey
     live_stmt = captured_groupby_stmts[0]
     for dialect_obj in (postgresql.dialect(), pg8000_dialect.dialect()):
         live_compiled = live_stmt.compile(dialect=dialect_obj)
-        live_sql_lower = str(live_compiled).lower()
+        live_sql_lower = " ".join(str(live_compiled).lower().split())
+        assert live_sql_lower.startswith("select unmatched_transactions.status")
+        assert "count(unmatched_transactions.id)" in live_sql_lower
         assert "group by unmatched_transactions.status" in live_sql_lower
         assert "coalesce" not in live_sql_lower
         assert "upper(" not in live_sql_lower
         assert "lower(" not in live_sql_lower
         assert "case(" not in live_sql_lower
+        assert "%s" not in live_sql_lower
         assert not live_compiled.params, (
             f"Live /api/admin/unmatched-transactions GROUP BY query must have 0 bind params, got {live_compiled.params}"
+        )
+        assert not getattr(live_compiled, "positiontup", None), (
+            f"Live /api/admin/unmatched-transactions GROUP BY query must have 0 positional placeholders, got {live_compiled.positiontup}"
         )
 
 
 def test_unmatched_transactions_counts_mixed_null_and_case_statuses(isolated_db, monkeypatch):
-    """Ensure SQL NULL, '', whitespace, lower/upper/trimmed statuses aggregate accurately."""
+    """Ensure SQL NULL, '', whitespace, lower/upper/trimmed statuses with count > 1 aggregate accurately."""
     now_dt = models.now_gmt7()
     db = isolated_db()
     try:
+        # Include MULTIPLE rows per identical raw status so SQL COUNT(id) > 1 is actually exercised
         samples = [
             ("TX_NULL_1", None),
+            ("TX_NULL_2", None),
             ("TX_EMPTY_1", ""),
+            ("TX_EMPTY_2", ""),
             ("TX_SPACE_1", "   "),
-            ("TX_PEND_LOW", "pending"),
+            ("TX_SPACE_2", "   "),
+            ("TX_PEND_LOW_1", "pending"),
+            ("TX_PEND_LOW_2", "pending"),
             ("TX_PEND_UP", "PENDING"),
             ("TX_PEND_PAD", " pending "),
             ("TX_REFUNDED", "REFUNDED"),
-            ("TX_MATCH_LOW", "matched"),
+            ("TX_MATCH_LOW_1", "matched"),
+            ("TX_MATCH_LOW_2", "matched"),
             ("TX_MATCH_UP", "MATCHED"),
             ("TX_MATCH_PAD", " matched "),
-            ("TX_IGN_LOW", "ignored"),
+            ("TX_IGN_LOW_1", "ignored"),
+            ("TX_IGN_LOW_2", "ignored"),
             ("TX_IGN_UP", "IGNORED"),
             ("TX_IGN_PAD", " ignored "),
         ]
+        null_ids = []
         for idx, (tid, st) in enumerate(samples):
+            if st is None:
+                null_ids.append(tid)
             db.add(
                 models.UnmatchedTransaction(
                     trans_id=tid,
@@ -228,8 +352,9 @@ def test_unmatched_transactions_counts_mixed_null_and_case_statuses(isolated_db,
                 )
             )
         db.commit()
-        # Explicitly write a genuine SQL NULL into status to prove NULL groups aggregate into unmatched_count
-        db.execute(text("UPDATE unmatched_transactions SET status = NULL WHERE trans_id = 'TX_NULL_1'"))
+        # Explicitly write genuine SQL NULLs into status to prove NULL groups (with count=2) aggregate into unmatched_count
+        for nid in null_ids:
+            db.execute(text("UPDATE unmatched_transactions SET status = NULL WHERE trans_id = :tid"), {"tid": nid})
         db.commit()
     finally:
         db.close()
@@ -241,17 +366,87 @@ def test_unmatched_transactions_counts_mixed_null_and_case_statuses(isolated_db,
     assert resp.status_code == 200
     data = resp.get_json()
     assert data["ok"] is True
-    assert data["unmatched_count"] == 7  # None + '' + '   ' + 'pending' + 'PENDING' + ' pending ' + 'REFUNDED'
-    assert data["matched_count"] == 3    # 'matched' + 'MATCHED' + ' matched '
-    assert data["ignored_count"] == 3    # 'ignored' + 'IGNORED' + ' ignored '
-    assert data["total_count"] == 13
+    assert data["unmatched_count"] == 11  # 2xNone + 2x'' + 2x'   ' + 2x'pending' + 1x'PENDING' + 1x' pending ' + 1x'REFUNDED'
+    assert data["matched_count"] == 4     # 2x'matched' + 1x'MATCHED' + 1x' matched '
+    assert data["ignored_count"] == 4     # 2x'ignored' + 1x'IGNORED' + 1x' ignored '
+    assert data["total_count"] == 19
 
     by_tid = {item["trans_id"]: item for item in data["transactions"]}
     assert by_tid["TX_NULL_1"]["status"] is None
+    assert by_tid["TX_NULL_2"]["status"] is None
     assert by_tid["TX_NULL_1"]["status_group"] == "UNMATCHED"
-    assert by_tid["TX_PEND_LOW"]["status_group"] == "UNMATCHED"
-    assert by_tid["TX_MATCH_LOW"]["status_group"] == "MATCHED"
-    assert by_tid["TX_IGN_LOW"]["status_group"] == "IGNORED"
+    assert by_tid["TX_SPACE_1"]["status_group"] == "UNMATCHED"
+    assert by_tid["TX_PEND_LOW_1"]["status_group"] == "UNMATCHED"
+    assert by_tid["TX_MATCH_LOW_1"]["status_group"] == "MATCHED"
+    assert by_tid["TX_IGN_LOW_1"]["status_group"] == "IGNORED"
+
+
+def test_unmatched_transactions_groupby_counts_full_db_beyond_limit_100(isolated_db, monkeypatch):
+    """Ensure full-DB GROUP BY counts include rows beyond the 100-item display limit."""
+    now_dt = models.now_gmt7()
+    db = isolated_db()
+    try:
+        for idx in range(52):
+            db.add(
+                models.UnmatchedTransaction(
+                    trans_id=f"TX_BULK_NULL_{idx}",
+                    amount=10000 + idx,
+                    description=f"Khach chuyen khoan {idx}",
+                    trans_time=now_dt,
+                    bank_name="BVBank - ZaloPay",
+                    status="PENDING",
+                )
+            )
+        for idx in range(50):
+            db.add(
+                models.UnmatchedTransaction(
+                    trans_id=f"TX_BULK_PEND_{idx}",
+                    amount=20000 + idx,
+                    description=f"Khach chuyen khoan low {idx}",
+                    trans_time=now_dt,
+                    bank_name="BVBank - ZaloPay",
+                    status="pending",
+                )
+            )
+        for idx in range(2):
+            db.add(
+                models.UnmatchedTransaction(
+                    trans_id=f"TX_BULK_MATCH_{idx}",
+                    amount=30000 + idx,
+                    description=f"Khach chuyen khoan match {idx}",
+                    trans_time=now_dt,
+                    bank_name="BVBank - ZaloPay",
+                    status="matched",
+                )
+            )
+        db.add(
+            models.UnmatchedTransaction(
+                trans_id="TX_BULK_IGN_0",
+                amount=40000,
+                description="Khach chuyen khoan ign 0",
+                trans_time=now_dt,
+                bank_name="BVBank - ZaloPay",
+                status="ignored",
+            )
+        )
+        db.commit()
+        db.execute(text("UPDATE unmatched_transactions SET status = NULL WHERE trans_id LIKE 'TX_BULK_NULL_%'"))
+        db.commit()
+    finally:
+        db.close()
+
+    client = app_mod.app.test_client()
+    _login_admin(client, monkeypatch)
+
+    resp = client.get("/api/admin/unmatched-transactions")
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["ok"] is True
+    assert len(data["transactions"]) == 100
+    assert data["unmatched_count"] == 102
+    assert data["matched_count"] == 2
+    assert data["ignored_count"] == 1
+    assert data["total_count"] == 105
 
 
 def test_bank_api_key_masking_settings_bundle_and_payment_save_preservation(isolated_db, monkeypatch):

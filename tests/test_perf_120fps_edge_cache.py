@@ -48,7 +48,7 @@ def test_homepage_edge_cache_and_bypass_queries(client):
     assert resp.status_code == 200
     cc = resp.headers.get("Cache-Control", "")
     assert "public" in cc
-    assert "s-maxage=30" in cc
+    assert "s-maxage=60" in cc
     assert "stale-while-revalidate=300" in cc
     assert "no-store" not in cc
     assert "Vary" not in resp.headers
@@ -87,11 +87,11 @@ def test_vercel_json_sin1_home_and_public_api_rules():
     home_rule = next((r for r in headers_list if r["source"] == "/"), None)
     assert home_rule is not None, "Missing '/' Edge cache rule in vercel.json"
     home_cc = {h["key"].lower(): h["value"] for h in home_rule["headers"]}["cache-control"]
-    assert "public" in home_cc and "s-maxage=30" in home_cc and "stale-while-revalidate=300" in home_cc
+    assert "public" in home_cc and "s-maxage=60" in home_cc and "stale-while-revalidate=300" in home_cc
     home_missing = {m.get("key") for m in home_rule.get("missing", []) if m.get("type") == "query"}
     assert {"fresh", "nocache", "t", "phone", "zalo"}.issubset(home_missing)
 
-    pub_source = "/api/(public/recent-history|public/config|public/leaderboard|announcement|packages|chungsuc/packages|mxh/services|premium/services)"
+    pub_source = "/api/(public/recent-history|public/config|public/leaderboard|public/services|public/trending-packages|public/bundles|announcement|packages|chungsuc/packages|mxh/services|premium/services)"
     pub_rule = next((r for r in headers_list if r["source"] == pub_source), None)
     assert pub_rule is not None
     pub_cc = {h["key"].lower(): h["value"] for h in pub_rule["headers"]}["cache-control"]
@@ -109,8 +109,8 @@ def test_postgres_engine_uses_warm_queuepool_without_pre_ping():
         assert isinstance(pg_eng.pool, QueuePool), f"Expected QueuePool, got {type(pg_eng.pool)}"
         assert pg_eng.pool.size() == 5
         assert pg_eng.pool._max_overflow == 5
-        assert pg_eng.pool._recycle == 300
-        assert pg_eng.pool._pre_ping is False
+        assert pg_eng.pool._recycle == 240
+        assert pg_eng.pool._pre_ping is True
     finally:
         pg_eng.dispose()
 

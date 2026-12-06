@@ -1943,7 +1943,7 @@ def get_unmatched_transactions():
         )
         for st_val, cnt_val in count_rows:
             cnt = int(cnt_val or 0)
-            st_up = str(st_val or "PENDING").strip().upper()
+            st_up = str(st_val or "PENDING").strip().upper() or "PENDING"
             if st_up == "MATCHED":
                 matched_count += cnt
             elif st_up == "IGNORED":
@@ -1965,7 +1965,7 @@ def get_unmatched_transactions():
         unmatched_dts = [
             _to_vn_dt_safe(i.trans_time) or now_gmt7()
             for i in items
-            if str(getattr(i, "status", "PENDING") or "PENDING").strip().upper() not in ("MATCHED", "IGNORED")
+            if (str(getattr(i, "status", "PENDING") or "PENDING").strip().upper() or "PENDING") not in ("MATCHED", "IGNORED")
         ]
         if unmatched_dts:
             candidate_pool = _build_unmatched_candidate_pool(
@@ -1979,7 +1979,7 @@ def get_unmatched_transactions():
         serialized = []
         for row in items:
             d = _json_safe(row.to_dict())
-            st_up = str(row.status or "PENDING").strip().upper()
+            st_up = str(row.status or "PENDING").strip().upper() or "PENDING"
             if "status_group" not in d:
                 d["status_group"] = "MATCHED" if st_up == "MATCHED" else ("IGNORED" if st_up == "IGNORED" else "UNMATCHED")
             if "trans_time_iso" not in d:

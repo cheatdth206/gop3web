@@ -9,13 +9,60 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time
 from typing import Any
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
 
 import models
 
 storefront_boost_bp = Blueprint("storefront_boost", __name__)
+
+_STOREFRONT_BOOST_TTL_SEC = 45.0
+_STOREFRONT_BOOST_CACHE_LOCK = threading.Lock()
+_STOREFRONT_BOOST_CACHE: dict[tuple, tuple[float, dict]] = {}
+
+
+def invalidate_storefront_boost_cache() -> None:
+    """Clear in-memory 45s TTL cache for trending packages and active bundles."""
+    with _STOREFRONT_BOOST_CACHE_LOCK:
+        _STOREFRONT_BOOST_CACHE.clear()
+
+
+def _cache_key(slot: str) -> tuple:
+    eng = getattr(models, "engine", None)
+    return (slot, id(eng), str(getattr(eng, "url", "")))
+
+
+def _is_fresh_bypass() -> bool:
+    try:
+        return str(request.args.get("fresh") or request.args.get("nocache") or "").strip().lower() in ("1", "true", "yes")
+    except RuntimeError:
+        return False
+
+
+def _get_cached_payload(slot: str) -> dict | None:
+    if _is_fresh_bypass():
+        return None
+    key = _cache_key(slot)
+    now_mono = time.monotonic()
+    with _STOREFRONT_BOOST_CACHE_LOCK:
+        hit = _STOREFRONT_BOOST_CACHE.get(key)
+        if hit and (now_mono - hit[0]) < _STOREFRONT_BOOST_TTL_SEC:
+            return hit[1]
+    return None
+
+
+def _set_cached_payload(slot: str, payload: dict) -> None:
+    key = _cache_key(slot)
+    now_mono = time.monotonic()
+    with _STOREFRONT_BOOST_CACHE_LOCK:
+        if len(_STOREFRONT_BOOST_CACHE) > 32:
+            expired = [k for k, (ts, _) in _STOREFRONT_BOOST_CACHE.items() if (now_mono - ts) >= _STOREFRONT_BOOST_TTL_SEC]
+            for k in expired:
+                _STOREFRONT_BOOST_CACHE.pop(k, None)
+        _STOREFRONT_BOOST_CACHE[key] = (now_mono, payload)
 
 _PAID_STATUSES = ("PAID", "PROCESSING", "COMPLETED", "DONE")
 
@@ -195,6 +242,10 @@ def _aggregate_trending(rows: list, cutoff_ms: int) -> list[dict]:
 @storefront_boost_bp.route("/api/public/trending-packages", methods=["GET"])
 def public_trending_packages():
     """Return Top 5 real purchased packages in the last 24h (auto-fallback to 7d if < 3 items)."""
+    cached = _get_cached_payload("trending_packages")
+    if cached is not None:
+        return jsonify(cached)
+
     now_ms = models.now_utc_ms()
     cutoff_24h_ms = now_ms - 24 * 60 * 60 * 1000
     cutoff_7d_ms = now_ms - 7 * 24 * 60 * 60 * 1000
@@ -264,14 +315,14 @@ def public_trending_packages():
             window = "7d"
             items = _aggregate_trending(normalized_rows, cutoff_7d_ms)
 
-        return jsonify(
-            {
-                "ok": True,
-                "success": True,
-                "window": window,
-                "items": items,
-            }
-        )
+        payload = {
+            "ok": True,
+            "success": True,
+            "window": window,
+            "items": items,
+        }
+        _set_cached_payload("trending_packages", payload)
+        return jsonify(payload)
     finally:
         db.close()
 
@@ -335,6 +386,10 @@ def _sanitize_public_bundle(raw_bundle: dict) -> dict:
 @storefront_boost_bp.route("/api/public/bundles", methods=["GET"])
 def public_bundles():
     """Return active ServiceBundle combos sorted by sort_order asc, id desc (zero provider info)."""
+    cached = _get_cached_payload("public_bundles")
+    if cached is not None:
+        return jsonify(cached)
+
     db = models.SessionLocal()
     try:
         rows = (
@@ -344,14 +399,14 @@ def public_bundles():
             .all()
         )
         bundles = [_sanitize_public_bundle(row.to_public_dict()) for row in rows]
-        return jsonify(
-            {
-                "ok": True,
-                "success": True,
-                "count": len(bundles),
-                "bundles": bundles,
-                "items": bundles,
-            }
-        )
+        payload = {
+            "ok": True,
+            "success": True,
+            "count": len(bundles),
+            "bundles": bundles,
+            "items": bundles,
+        }
+        _set_cached_payload("public_bundles", payload)
+        return jsonify(payload)
     finally:
         db.close()

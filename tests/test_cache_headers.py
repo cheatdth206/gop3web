@@ -2,8 +2,16 @@ import json
 import re
 from pathlib import Path
 
+from flask import Response
+
 import app as app_mod
 from app import app
+from services.cache_headers import (
+    PRIVATE_NO_STORE_VALUE,
+    is_sensitive_private_path,
+    set_edge_cache,
+    set_no_store,
+)
 
 
 STATIC_IMMUTABLE = "public, max-age=31536000, immutable"
@@ -50,23 +58,28 @@ def test_static_assets_are_cached_and_apis_are_no_store():
         with client.get(path) as response:
             assert response.headers["Cache-Control"] == STATIC_IMMUTABLE, path
 
-    # Homepage `/` uses 30s Vercel Edge Cache with 0 Vary / 0 Set-Cookie; `?fresh=1` bypasses with no-store
+    # Homepage `/` uses 60s Vercel Edge Cache with 0 Vary / 0 Set-Cookie; `?fresh=1` bypasses with no-store
     with client.get("/") as response:
         cc_home = response.headers["Cache-Control"]
-        assert "public" in cc_home and "s-maxage=30" in cc_home and "stale-while-revalidate=300" in cc_home
+        assert "public" in cc_home and "s-maxage=60" in cc_home and "stale-while-revalidate=300" in cc_home
         assert "Vary" not in response.headers
         assert "Set-Cookie" not in response.headers
     with client.get("/?fresh=1") as response:
         assert "no-store" in response.headers["Cache-Control"]
 
-    # Dynamic APIs must not be cached
+    # Private & transactional pages/APIs must NEVER be publicly cached
     for path in (
+        "/admin",
+        "/pay/nonexistent-token",
+        "/gift/nonexistent-token",
         "/api/payment/check/XYZ",
         "/api/cron",
     ):
         with client.get(path) as response:
-            assert "no-cache" in response.headers["Cache-Control"], path
-            assert "no-store" in response.headers["Cache-Control"], path
+            cc_priv = response.headers.get("Cache-Control", "")
+            assert "no-cache" in cc_priv, path
+            assert "no-store" in cc_priv, path
+            assert "private" in cc_priv, path
 
     # Public read endpoints allow Vercel Edge CDN caching with zero Vary / Set-Cookie
     for path in (
@@ -89,6 +102,9 @@ def test_static_assets_are_cached_and_apis_are_no_store():
 def test_vercel_edge_caching_headers():
     vercel_config = json.loads((Path(__file__).resolve().parents[1] / "vercel.json").read_text(encoding="utf-8"))
 
+    # Singapore Edge region pinning
+    assert vercel_config.get("regions") == ["sin1"]
+
     # Functions configuration
     assert "functions" in vercel_config
     assert "api/index.py" in vercel_config["functions"]
@@ -108,9 +124,20 @@ def test_vercel_edge_caching_headers():
 
     assert "/" in headers_map
     home_cc = headers_map["/"]["cache-control"]
-    assert "public" in home_cc and "s-maxage=30" in home_cc and "stale-while-revalidate=300" in home_cc
+    assert "public" in home_cc and "max-age=0" in home_cc and "s-maxage=60" in home_cc and "stale-while-revalidate=300" in home_cc
+    home_rule = next(r for r in headers_list if r["source"] == "/")
+    home_missing_q = {m.get("key") for m in home_rule.get("missing", []) if m.get("type") == "query"}
+    assert {"fresh", "nocache", "t", "phone", "zalo"}.issubset(home_missing_q)
+    assert any(
+        m.get("type") == "header" and str(m.get("key") or "").lower() == "user-agent" and "Google-Site-Verification" in str(m.get("value") or "")
+        for m in home_rule.get("missing", [])
+    )
 
-    public_source = "/api/(public/recent-history|public/config|public/leaderboard|announcement|packages|chungsuc/packages|mxh/services|premium/services)"
+    public_source = (
+        "/api/(public/recent-history|public/config|public/leaderboard|"
+        "public/services|public/trending-packages|public/bundles|"
+        "announcement|packages|chungsuc/packages|mxh/services|premium/services)"
+    )
     assert public_source in headers_map
     public_cc = headers_map[public_source]["cache-control"]
     assert "max-age=30" in public_cc
@@ -118,10 +145,20 @@ def test_vercel_edge_caching_headers():
     assert "stale-while-revalidate=600" in public_cc
 
     assert "/api/(.*)" in headers_map
+    assert "private" in headers_map["/api/(.*)"]["cache-control"]
     assert "no-store" in headers_map["/api/(.*)"]["cache-control"]
 
     assert "/api/admin/(.*)" in headers_map
+    assert "private" in headers_map["/api/admin/(.*)"]["cache-control"]
     assert "no-store" in headers_map["/api/admin/(.*)"]["cache-control"]
+
+    assert "/(admin|pay|gift)(.*)" in headers_map
+    priv_pages_cc = headers_map["/(admin|pay|gift)(.*)"]["cache-control"]
+    assert "private" in priv_pages_cc
+    assert "no-cache" in priv_pages_cc
+    assert "no-store" in priv_pages_cc
+    assert "must-revalidate" in priv_pages_cc
+    assert "max-age=0" in priv_pages_cc
 
     # Ordering: /api/(.*) before public override, /api/admin/(.*) after public override
     assert header_sources.index("/api/(.*)") < header_sources.index(public_source)
@@ -208,3 +245,61 @@ def test_admin_pages_version_static_ui_assets(monkeypatch):
         assert page_m is not None, route
         assert css_m.group(1) == core_m.group(1) == page_m.group(1) == app_mod.ASSET_VER, route
         assert '<style id="dthAdminProTheme"' not in html, route
+
+
+def test_cache_headers_helper_contract():
+    resp_pub = Response("ok", status=200)
+    resp_pub.headers["Set-Cookie"] = "session=secret"
+    resp_pub.headers["Pragma"] = "no-cache"
+    resp_pub.headers["Expires"] = "0"
+    resp_pub.headers["Vary"] = "Cookie"
+
+    set_edge_cache(resp_pub, s_maxage=60, swr=300, max_age=0)
+    assert resp_pub.headers["Cache-Control"] == "public, max-age=0, s-maxage=60, stale-while-revalidate=300"
+    assert "Set-Cookie" not in resp_pub.headers
+    assert "Pragma" not in resp_pub.headers
+    assert "Expires" not in resp_pub.headers
+    assert "Vary" not in resp_pub.headers
+
+    resp_priv = Response("secret", status=200)
+    set_no_store(resp_priv)
+    assert resp_priv.headers["Cache-Control"] == PRIVATE_NO_STORE_VALUE
+    assert resp_priv.headers["Pragma"] == "no-cache"
+    assert resp_priv.headers["Expires"] == "0"
+
+    for sensitive in (
+        "/admin",
+        "/admin/settings",
+        "/api/admin/stats",
+        "/api/order/create",
+        "/api/orders/HL123456/status",
+        "/api/cart/checkout",
+        "/api/bundles/order",
+        "/api/payment/check/HL123",
+        "/pay/abc123",
+        "/gift/tok123",
+        "/api/gift/tok123/claim",
+        "/api/giftcode/redeem",
+        "/api/giftcode/inspect",
+        "/api/telegram/customer-webhook",
+        "/api/cron/expire-orders",
+        "/static/videos/guide_module.mp4",
+        "/modules/dth.sgmodule",
+    ):
+        assert is_sensitive_private_path(sensitive) is True, sensitive
+
+    for public_path in (
+        "/",
+        "/blog",
+        "/sitemap.xml",
+        "/llms.txt",
+        "/tao-bio-mien-phi",
+        "/pk-do-hot-lien-quan",
+        "/cham-diem-kenh-tiktok",
+        "/api/public/services",
+        "/api/public/bundles",
+        "/api/public/trending-packages",
+        "/api/packages",
+        "/static/css/style.css",
+    ):
+        assert is_sensitive_private_path(public_path) is False, public_path

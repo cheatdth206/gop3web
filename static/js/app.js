@@ -944,7 +944,7 @@ function isPanelActive(panelId) {
   return Boolean(el && el.classList.contains("active"));
 }
 
-function scheduleIdleTask(fn, fallbackDelayMs = 350) {
+function scheduleIdleTask(fn, fallbackDelayMs = 1200, timeoutMs = 1500) {
   if (typeof fn !== "function") return;
   const safeRun = () => {
     try {
@@ -954,7 +954,7 @@ function scheduleIdleTask(fn, fallbackDelayMs = 350) {
     }
   };
   if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-    window.requestIdleCallback(safeRun, { timeout: 1200 });
+    window.requestIdleCallback(safeRun, { timeout: timeoutMs });
   } else {
     window.setTimeout(safeRun, fallbackDelayMs);
   }
@@ -1339,29 +1339,22 @@ function bootstrapApp() {
 
   try { checkAndRestorePendingOrder(); } catch (e) { console.error("checkAndRestorePendingOrder error:", e); }
 
-  // 3. Đẩy toàn bộ tác vụ nền & các tab phụ chưa hiển thị sang idle time (0 chặn First Paint)
+  // 3. Đẩy toàn bộ tác vụ phụ không cần ở First Paint sang requestIdleCallback (timeout 1500ms / fallback 1200ms)
+  // Các tab ẩn (tools, top, mxh, guide, chungsuc, locket, premium, giftcode, lookup) tự lazy-hydrate khi khách bấm mở tab.
   if (!gIdleBootTasksScheduled) {
     gIdleBootTasksScheduled = true;
     scheduleIdleTask(() => {
+      try { SmartTargetMemory.init(); } catch (e) { console.error("SmartTargetMemory.init error:", e); }
+      try { initPayForMeModalControls(); } catch (e) { console.error("initPayForMeModalControls error:", e); }
+      try { initStorefrontBoostKit(); } catch (e) { console.error("initStorefrontBoostKit error:", e); }
+    }, 450, 1500);
+
+    scheduleIdleTask(() => {
+      try { TrafficBeacon.track(); } catch (e) { console.error("TrafficBeacon.track error:", e); }
       try { initVipTierCheckers(); } catch (e) { console.error("initVipTierCheckers error:", e); }
       try { initLiveTicker(); } catch (e) { console.error("initLiveTicker error:", e); }
       try { checkAndShowAnnouncement(); } catch (e) { console.error("checkAndShowAnnouncement error:", e); }
-      try { SmartTargetMemory.init(); } catch (e) { console.error("SmartTargetMemory.init error:", e); }
-      try { TrafficBeacon.track(); } catch (e) { console.error("TrafficBeacon.track error:", e); }
-      try { initPayForMeModalControls(); } catch (e) { console.error("initPayForMeModalControls error:", e); }
-      try { initStorefrontBoostKit(); } catch (e) { console.error("initStorefrontBoostKit error:", e); }
-      // Khởi tạo nhẹ các tab nền còn lại khi trình duyệt rảnh (giữ 100% tương thích deep-action)
-      const bgTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "lookup", "giftcode", "top", "guide", "tools"];
-      bgTabs.forEach((tKey) => {
-        if (tKey === resolvedTab || gTabModuleInited[tKey]) return;
-        if (tKey === "tools" || tKey === "guide") {
-          // Canvas ShareCard & Guide search chỉ dựng khi tab được mở hoặc trình duyệt thật sự rảnh sau đợt 2
-          scheduleIdleTask(() => ensureTabModuleInited(tKey), 700);
-        } else {
-          ensureTabModuleInited(tKey);
-        }
-      });
-    }, 350);
+    }, 1200, 1500);
   }
 }
 
@@ -9574,12 +9567,14 @@ function initShareCardStudio() {
   const pane = document.getElementById("toolPaneShareCard");
   if (!pane) return;
   updateShareCardControlsUi();
-  renderShareCardCanvas();
+  if (isPanelActive("panel-tools")) {
+    renderShareCardCanvas();
+  }
   if (gShareCardBound) return;
   gShareCardBound = true;
   if (!window.DthShareCardRenderer) {
     window.addEventListener("load", () => {
-      if (window.DthShareCardRenderer && document.getElementById("shareCardCanvas")) {
+      if (isPanelActive("panel-tools") && window.DthShareCardRenderer && document.getElementById("shareCardCanvas")) {
         renderShareCardCanvas();
       }
     }, { once: true });

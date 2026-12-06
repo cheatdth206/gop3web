@@ -20,7 +20,7 @@ import re
 import time
 import urllib.parse
 
-from flask import Blueprint, jsonify, make_response, render_template, request
+from flask import Blueprint, g, jsonify, make_response, render_template, request
 
 import config_manager
 import models
@@ -437,6 +437,7 @@ def compute_lq_pk_verdict(player_a: dict, player_b: dict) -> dict:
 # ==============================================================================
 @viral_tools_bp.route("/tao-ten-ki-tu-dac-biet-lien-quan", methods=["GET"])
 def page_tool_lq_name():
+    g._seo_edge_cacheable = True
     origin = _base_origin()
     canonical_url = f"{origin}/tao-ten-ki-tu-dac-biet-lien-quan"
     title = "Tạo Tên Kí Tự Đặc Biệt Liên Quân, Chữ Kiểu Bio & Tải Ảnh Bìa YouTube HD • DTH Services"
@@ -492,6 +493,8 @@ def page_tool_lq_pk():
     raw_b = str(request.args.get("uid_b") or "").strip()
     prefill_uid_a = raw_a if _UID_RE.fullmatch(raw_a) else ""
     prefill_uid_b = raw_b if _UID_RE.fullmatch(raw_b) else ""
+    if not prefill_uid_a and not prefill_uid_b:
+        g._seo_edge_cacheable = True
 
     json_ld = {
         "@context": "https://schema.org",

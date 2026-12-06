@@ -9,7 +9,7 @@ import json
 import threading
 import time
 
-from flask import Blueprint, current_app, jsonify, make_response, render_template, request
+from flask import Blueprint, current_app, g, jsonify, make_response, render_template, request
 
 from services.tiktok_audit_service import (
     TikTokAuditError,
@@ -72,6 +72,7 @@ def _safe_json_ld_str(obj: dict) -> str:
 
 @tiktok_audit_bp.route("/cham-diem-kenh-tiktok", methods=["GET"])
 def tool_tiktok_audit_page():
+    g._seo_edge_cacheable = True
     base_url = (resolve_trusted_public_base_url() or request.host_url or "https://dth206.vercel.app").rstrip("/")
     canonical_url = f"{base_url}/cham-diem-kenh-tiktok"
     page_title = "Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok 0–100 Miễn Phí — DTH Portal"

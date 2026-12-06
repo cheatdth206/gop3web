@@ -20,12 +20,9 @@ import time
 import uuid
 import re
 import base64
-import urllib.request
 import threading
 import logging
-import inspect
 import importlib
-from xml.sax.saxutils import escape as xml_escape
 from urllib.parse import quote, urlencode, urlparse
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -623,6 +620,7 @@ from flask.sessions import SecureCookieSessionInterface
 _PUBLIC_CACHEABLE_PATHS = (
     "/api/public/recent-history",
     "/api/public/config",
+    "/api/public/services",
     "/api/public/leaderboard",
     "/api/public/trending-packages",
     "/api/public/bundles",
@@ -632,7 +630,7 @@ _PUBLIC_CACHEABLE_PATHS = (
     "/api/mxh/services",
     "/api/premium/services",
 )
-_HOME_EDGE_CACHE = "public, s-maxage=30, stale-while-revalidate=300"
+_HOME_EDGE_CACHE = "public, max-age=0, s-maxage=60, stale-while-revalidate=300"
 _PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=60, stale-while-revalidate=600"
 _LEGAL_CACHEABLE_PATHS = (
     "/privacy",
@@ -642,8 +640,59 @@ _LEGAL_CACHEABLE_PATHS = (
     "/refund-policy",
     "/chinh-sach-hoan-tien",
 )
-_LEGAL_EDGE_CACHE = "public, s-maxage=86400, stale-while-revalidate=604800"
-_SEO_EDGE_CACHE = "public, s-maxage=3600, stale-while-revalidate=86400"
+_LEGAL_EDGE_CACHE = "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800"
+_SEO_EDGE_CACHE = "public, max-age=0, s-maxage=300, stale-while-revalidate=1800"
+
+
+def _fallback_is_sensitive_private_path(path: str) -> bool:
+    p = str(path or "").strip().lower()
+    if not p:
+        return False
+    if p in ("/admin", "/pay", "/gift"):
+        return True
+    return p.startswith((
+        "/admin/",
+        "/api/admin/",
+        "/api/order",
+        "/api/cart",
+        "/api/bundles/order",
+        "/api/payment",
+        "/pay/",
+        "/gift/",
+        "/api/gift",
+        "/api/telegram/",
+        "/api/cron",
+    ))
+
+
+def _fallback_set_edge_cache(resp, s_maxage: int = 60, swr: int = 300, max_age: int = 0):
+    resp.headers.pop("Vary", None)
+    resp.headers.pop("Set-Cookie", None)
+    resp.headers.pop("Pragma", None)
+    resp.headers.pop("Expires", None)
+    resp.headers["Cache-Control"] = (
+        f"public, max-age={int(max_age)}, s-maxage={int(s_maxage)}, stale-while-revalidate={int(swr)}"
+    )
+    return resp
+
+
+def _fallback_set_no_store(resp):
+    resp.headers["Cache-Control"] = "private, no-cache, no-store, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    return resp
+
+
+def _get_cache_header_helpers():
+    try:
+        from services.cache_headers import (
+            is_sensitive_private_path as _svc_is_sensitive,
+            set_edge_cache as _svc_set_edge,
+            set_no_store as _svc_set_no_store,
+        )
+        return _svc_is_sensitive, _svc_set_edge, _svc_set_no_store
+    except Exception:
+        return _fallback_is_sensitive_private_path, _fallback_set_edge_cache, _fallback_set_no_store
 
 
 def _is_google_site_verification_ua() -> bool:
@@ -797,73 +846,60 @@ def add_cache_headers(response):
     ):
         invalidate_runtime_caches()
 
-    if request.path.startswith("/static/") or request.path in ("/favicon.ico", "/favicon.png", "/apple-touch-icon.png"):
+    is_sensitive_fn, set_edge_fn, set_no_store_fn = _get_cache_header_helpers()
+    req_path = request.path or ""
+    is_vip_static = (
+        req_path.startswith(_PROTECTED_STATIC_VIP_PREFIXES)
+        or req_path in _PROTECTED_STATIC_VIP_PATHS
+        or req_path.endswith((".mobileconfig", ".sgmodule"))
+    )
+
+    if is_sensitive_fn(req_path) or is_vip_static:
+        set_no_store_fn(response)
+    elif (
+        (req_path.startswith("/static/") or req_path in ("/favicon.ico", "/favicon.png", "/apple-touch-icon.png"))
+        and response.status_code < 400
+    ):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
     elif _is_home_edge_cacheable_response(response):
-        # Bật Vercel Edge Cache 6ms cho trang chủ GET / (0 Vary, 0 Set-Cookie, không đụng session)
-        response.headers.pop("Vary", None)
-        response.headers.pop("Set-Cookie", None)
-        response.headers["Cache-Control"] = _HOME_EDGE_CACHE
-        response.headers.pop("Pragma", None)
-        response.headers.pop("Expires", None)
+        # Vercel Edge Cache cho trang chủ GET / (0 Vary, 0 Set-Cookie, không đụng session)
+        set_edge_fn(response, s_maxage=60, swr=300, max_age=0)
     elif (
         request.method == "GET"
-        and request.path in _PUBLIC_CACHEABLE_PATHS
+        and req_path in _PUBLIC_CACHEABLE_PATHS
         and response.status_code == 200
         and not _has_nocache_query()
         and "no-store" not in response.headers.get("Cache-Control", "")
     ):
-        # Cho phép Vercel Edge CDN đệm triệt để các GET công khai (xóa Vary & Set-Cookie, không chạm session)
-        response.headers.pop("Vary", None)
-        response.headers.pop("Set-Cookie", None)
-        response.headers["Cache-Control"] = _PUBLIC_EDGE_CACHE
-        response.headers.pop("Pragma", None)
-        response.headers.pop("Expires", None)
+        # Vercel Edge CDN cho các GET danh mục công khai (xóa Vary & Set-Cookie, tương thích test_cache_headers)
+        set_edge_fn(response, s_maxage=60, swr=600, max_age=30)
     elif (
         request.method == "GET"
-        and request.path in _LEGAL_CACHEABLE_PATHS
+        and req_path in _LEGAL_CACHEABLE_PATHS
         and response.status_code == 200
     ):
-        # Trang pháp lý chuẩn SEO đệm Edge CDN 24h (0ms CPU Python, không phát sinh Set-Cookie / Vary)
-        response.headers.pop("Vary", None)
-        response.headers.pop("Set-Cookie", None)
-        response.headers["Cache-Control"] = _LEGAL_EDGE_CACHE
-        response.headers.pop("Pragma", None)
-        response.headers.pop("Expires", None)
+        set_edge_fn(response, s_maxage=86400, swr=604800, max_age=0)
     elif _is_seo_redirect_edge_cacheable_response(response):
-        # Redirect 301 canonical cho SEO alias (/buff-* -> /tang-*): đệm Edge 24h, 0 Vary / 0 Set-Cookie
         response.headers.pop("Vary", None)
         response.headers.pop("Set-Cookie", None)
         response.headers["Cache-Control"] = "public, s-maxage=86400"
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
     elif _is_seo_edge_cacheable_response(response):
-        # Các trang & tệp tăng trưởng tìm kiếm (/llms.txt, /sitemap.xml, /<key>.txt, /danh-gia, /blog, /<seo_slug>)
-        # đệm Edge CDN 1h + SWR 24h, không phát sinh Vary / Set-Cookie
-        response.headers.pop("Vary", None)
-        response.headers.pop("Set-Cookie", None)
-        response.headers["Cache-Control"] = _SEO_EDGE_CACHE
-        response.headers.pop("Pragma", None)
-        response.headers.pop("Expires", None)
-    elif request.method == "GET" and request.path == "/api/tools/avatar-proxy" and response.status_code == 200:
+        # Các trang SEO / Công cụ / /blog / /sitemap.xml / /llms.txt đệm Edge 5 phút + SWR 30 phút
+        set_edge_fn(response, s_maxage=300, swr=1800, max_age=0)
+    elif request.method == "GET" and req_path == "/api/tools/avatar-proxy" and response.status_code == 200:
         response.headers.pop("Set-Cookie", None)
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
         if not response.headers.get("Cache-Control"):
             response.headers["Cache-Control"] = "public, max-age=86400, s-maxage=86400"
-    elif request.path.startswith("/api/"):
-        if "no-store" not in response.headers.get("Cache-Control", ""):
-            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-        response.headers["Pragma"] = "no-cache"
-        response.headers["Expires"] = "0"
     else:
-        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
-        response.headers["Pragma"] = "no-cache"
-        response.headers["Expires"] = "0"
+        set_no_store_fn(response)
 
-    if request.path == "/admin" or request.path.startswith("/admin/"):
+    if req_path == "/admin" or req_path.startswith("/admin/"):
         response.headers.pop("X-Frame-Options", None)
 
     _append_partitioned_to_set_cookie_headers(response)
@@ -3713,6 +3749,125 @@ def public_config():
     }
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         ram_cache_set("public:config", payload, ttl=60.0)
+    return jsonify(payload)
+
+
+_PUBLIC_SERVICES_FORBIDDEN_KEYS = frozenset({
+    "provider", "provider_id", "provider_service_id", "partner", "partner_id",
+    "partner_service_id", "cost", "cost_amount", "cost_price", "base_price",
+    "rate_usd_per_1k", "api_key", "api_token", "token", "password", "secret",
+    "supplier", "supplier_id", "upstream", "upstream_id", "internal_note",
+})
+_PUBLIC_SERVICES_FORBIDDEN_PREFIXES = (
+    "provider_", "partner_", "cost_", "internal_", "supplier_", "upstream_", "autonhanh", "tangtim", "tikwm",
+)
+_PUBLIC_SERVICES_PARTNER_RE = re.compile(
+    r"\b(?:autonhanh(?:\.com)?|tangtim(?:\.vn)?|tikwm(?:\.com)?)\b",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_public_catalog_obj(obj):
+    if isinstance(obj, dict):
+        cleaned = {}
+        for k, v in obj.items():
+            k_low = str(k or "").strip().lower()
+            if k_low in _PUBLIC_SERVICES_FORBIDDEN_KEYS or k_low.startswith(_PUBLIC_SERVICES_FORBIDDEN_PREFIXES):
+                continue
+            cleaned[k] = _sanitize_public_catalog_obj(v)
+        return cleaned
+    if isinstance(obj, list):
+        return [_sanitize_public_catalog_obj(item) for item in obj]
+    if isinstance(obj, str):
+        if _PUBLIC_SERVICES_PARTNER_RE.search(obj):
+            return re.sub(r"\s{2,}", " ", _PUBLIC_SERVICES_PARTNER_RE.sub("", obj)).strip()
+        return obj
+    return obj
+
+
+@app.route("/api/public/services", methods=["GET"])
+def public_services_catalog():
+    """Danh mục dịch vụ công khai tổng hợp (RAM TTL cache 45s, 0 HTTP ngoài, 0 lộ provider/giá vốn)."""
+    force_fresh = _has_nocache_query()
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
+        cached = ram_cache_get("public:services_catalog")
+        if cached is not None:
+            return jsonify(cached)
+
+    cfg = load_config()
+    is_sale, sale_pct = is_sale_active()
+    services_enabled = get_services_enabled(cfg.get("services_enabled"))
+
+    try:
+        hotlike_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
+    except TypeError:
+        hotlike_status = _get_public_hotlike_service_status()
+    hotlike_services, hotlike_default = build_hotlike_public_services(cfg, hotlike_status)
+
+    locket_cfg = cfg.get("locket_packages") or cfg.get("locket_pricing") or {}
+    if not isinstance(locket_cfg, dict) or not locket_cfg:
+        locket_cfg = {
+            "with_dns": {"name": "Locket Gold Giữ Vĩnh Viễn", "price": int(cfg.get("locket_price_with_dns", 30000) or 30000)},
+            "no_dns": {"name": "Locket Gold Cơ Bản", "price": int(cfg.get("locket_price_no_dns", 15000) or 15000)},
+        }
+
+    raw_mxh = [
+        format_mxh_service_for_client(s, cfg=cfg, is_sale=is_sale, sale_pct=sale_pct)
+        for s in (cfg.get("services") or [])
+        if isinstance(s, dict) and s.get("active", True) is not False and not s.get("is_maintenance", False)
+    ]
+    premium_services = _load_premium_services_from_db(cfg.get("premium_services", {}))
+
+    bundles_out = []
+    try:
+        db = models.SessionLocal()
+        try:
+            bundle_rows = (
+                db.query(models.ServiceBundle)
+                .filter(models.ServiceBundle.is_active == True)  # noqa: E712
+                .order_by(models.ServiceBundle.sort_order.asc(), models.ServiceBundle.id.desc())
+                .all()
+            )
+            bundles_out = [b.to_public_dict() for b in bundle_rows]
+        finally:
+            db.close()
+    except Exception:
+        bundles_out = []
+
+    payload = _sanitize_public_catalog_obj({
+        "ok": True,
+        "success": True,
+        "is_sale": is_sale,
+        "sale_discount": sale_pct,
+        "services_enabled": services_enabled,
+        "catalog": {
+            "hotlike": {
+                "enabled": bool(services_enabled.get("hotlike", True)),
+                "default_service": hotlike_default,
+                "services": hotlike_services,
+            },
+            "chungsuc": {
+                "enabled": bool(services_enabled.get("chungsuc", True)),
+                "packages": cfg.get("chungsuc_packages", {}),
+            },
+            "locket": {
+                "enabled": bool(services_enabled.get("locket", True)),
+                "packages": locket_cfg,
+            },
+            "mxh": {
+                "enabled": bool(services_enabled.get("mxh", True)),
+                "services": raw_mxh,
+            },
+            "premium": {
+                "enabled": bool(services_enabled.get("premium", True)),
+                "services": premium_services,
+            },
+            "bundles": bundles_out,
+        },
+    })
+
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
+        ram_cache_set("public:services_catalog", payload, ttl=45.0)
     return jsonify(payload)
 
 @app.route("/api/announcement", methods=["GET"])
@@ -8475,6 +8630,7 @@ def _call_ping_indexnow_compat(urls, base_url=None, async_fire=False, force=Fals
             "message": "Không có URL hợp lệ để gửi IndexNow.",
         }
     try:
+        import inspect
         sig = inspect.signature(ping_indexnow)
         params = sig.parameters
         kwargs = {}
@@ -8512,6 +8668,7 @@ def _call_ping_indexnow_compat(urls, base_url=None, async_fire=False, force=Fals
 
 
 def _call_build_llms_txt_compat(base_url, static_pages, tool_pages, dynamic_articles, stats=None) -> str:
+    import inspect
     from services.indexnow import build_llms_txt
     sig = inspect.signature(build_llms_txt)
     params = sig.parameters
@@ -8910,6 +9067,7 @@ def serve_llms_txt():
 
 @app.route("/sitemap.xml", methods=["GET"])
 def serve_sitemap_xml():
+    from xml.sax.saxutils import escape as xml_escape
     g._seo_edge_cacheable = True
     entries = _collect_sitemap_entries()
     lines = [

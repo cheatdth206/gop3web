@@ -15,7 +15,7 @@ import json
 import re
 from urllib.parse import quote, urlsplit
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, g, jsonify, render_template, request
 
 import models
 
@@ -352,6 +352,8 @@ def bio_builder_page():
     edit_username = str(request.args.get("edit") or "").strip().lower()
     if edit_username and not _USERNAME_RE.match(edit_username):
         edit_username = ""
+    if not edit_username:
+        g._seo_edge_cacheable = True
     return render_template(
         "bio_builder.html",
         themes=BIO_THEMES,

@@ -6,7 +6,8 @@
    • Precision    : JetBrains Mono tabular-nums & crisp 0.15s tab switching
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap');
+/* Google Fonts are loaded non-blocking via <link> + preconnect + display=swap in HTML <head>
+   (no serial render-blocking @import waterfall in critical CSS). */
 
 /* ==========================================================================
    1. TOKENS & COLOR SYSTEM
@@ -12519,4 +12520,27 @@ html.dark .review-stars {
     animation: none !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ==========================================================================
+   PHASE 18 — BELOW-THE-FOLD CONTENT-VISIBILITY (INSTANT FIRST PAINT)
+   Strictly scoped to non-modal, non-canvas below-the-fold sections only.
+   ========================================================================== */
+.site-footer,
+.site-legal-footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
+.seo-article-card,
+.seo-faq-list,
+.seo-related-grid {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+
+#panel-guide .guide-grid,
+#panel-guide .guide-faq-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
 }

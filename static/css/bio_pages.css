@@ -1,6 +1,6 @@
 /* ==========================================================================
    PHASE 17B — TRACK 2A: FREE PERSONAL BIO PAGES (/tao-bio-mien-phi & /u/<user>)
-   iOS Liquid Holographic GPU-Safe • Full Light & Dark Parity • WCAG AA >= 4.5:1
+   Lowsite Warm Stone Editorial Chrome + 5 Preserved User Bio Card Themes
    Zero backdrop-filter • Zero background-attachment: fixed • Zero undefined var()
    ========================================================================== */
 
@@ -9,62 +9,62 @@ html[data-theme="light"],
 [data-theme="light"] {
   color-scheme: light;
 
-  --bio-font-display: "Plus Jakarta Sans", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --bio-font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --bio-font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --bio-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --bio-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --bio-canvas: #F3F6FC;
-  --bio-canvas-mesh: radial-gradient(circle at 12% 10%, rgba(37, 99, 235, 0.13), transparent 46%),
-    radial-gradient(circle at 88% 12%, rgba(6, 182, 212, 0.13), transparent 44%),
-    radial-gradient(circle at 50% 94%, rgba(124, 58, 237, 0.10), transparent 50%);
+  --bio-canvas: #FFFFFF;
+  --bio-canvas-mesh: none;
 
   --bio-surface: #FFFFFF;
-  --bio-surface-2: #F4F7FC;
-  --bio-surface-hover: #EBF1FA;
-  --bio-input-bg: #FFFFFF;
+  --bio-surface-2: #F5F4F1;
+  --bio-surface-hover: #ECEAE4;
+  --bio-input-bg: #F5F4F1;
 
-  --bio-border: rgba(15, 23, 42, 0.09);
-  --bio-border-strong: rgba(15, 23, 42, 0.17);
-  --bio-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --bio-border: #E4E3DE;
+  --bio-border-strong: #CBC9C2;
+  --bio-specular: none;
 
-  --bio-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 14px 32px -12px rgba(15, 23, 42, 0.10);
-  --bio-shadow-hero: 0 2px 6px rgba(15, 23, 42, 0.06), 0 22px 46px -14px rgba(37, 99, 235, 0.16);
-  --bio-shadow-btn: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 18px -8px rgba(37, 99, 235, 0.25);
+  --bio-shadow-card: 0 1px 2px rgba(21, 20, 16, 0.04);
+  --bio-shadow-hero: 0 4px 16px -6px rgba(21, 20, 16, 0.08);
+  --bio-shadow-btn: 0 1px 2px rgba(21, 20, 16, 0.06);
 
-  --bio-text: #0F172A;
-  --bio-text-secondary: #334155;
-  --bio-text-muted: #475569;
+  --bio-text: #151410;
+  --bio-text-secondary: #3C3A35;
+  --bio-text-muted: #605D57;
 
-  --bio-accent: #2563EB;
-  --bio-accent-hover: #1D4ED8;
-  --bio-accent-2: #0891B2;
+  --bio-accent: #151410;
+  --bio-accent-hover: #2B2923;
+  --bio-accent-2: #FAC10A;
   --bio-on-accent: #FFFFFF;
-  --bio-accent-soft: rgba(37, 99, 235, 0.10);
-  --bio-accent-border: rgba(37, 99, 235, 0.28);
-  --bio-accent-text: #1D4ED8;
-  --bio-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.24);
+  --bio-brand: #FAC10A;
+  --bio-on-brand: #151410;
+  --bio-accent-soft: #F5F4F1;
+  --bio-accent-border: #CBC9C2;
+  --bio-accent-text: #151410;
+  --bio-focus-ring: 0 0 0 3px rgba(21, 20, 16, 0.18);
 
-  --bio-ok-bg: rgba(16, 185, 129, 0.11);
-  --bio-ok-border: rgba(4, 120, 87, 0.28);
-  --bio-ok-text: #047857;
+  --bio-ok-bg: rgba(21, 128, 61, 0.10);
+  --bio-ok-border: rgba(21, 128, 61, 0.28);
+  --bio-ok-text: #15803D;
 
-  --bio-warn-bg: rgba(245, 158, 11, 0.12);
-  --bio-warn-border: rgba(180, 83, 9, 0.28);
-  --bio-warn-text: #92400E;
+  --bio-warn-bg: #FAC10A;
+  --bio-warn-border: #E0AC06;
+  --bio-warn-text: #151410;
 
-  --bio-danger-bg: rgba(220, 38, 38, 0.09);
-  --bio-danger-border: rgba(220, 38, 38, 0.28);
-  --bio-danger-text: #B91C1C;
-  --bio-danger-solid: #DC2626;
+  --bio-danger-bg: rgba(198, 47, 61, 0.09);
+  --bio-danger-border: rgba(198, 47, 61, 0.28);
+  --bio-danger-text: #C62F3D;
+  --bio-danger-solid: #C62F3D;
 
-  --bio-hero-gradient: linear-gradient(135deg, rgba(37, 99, 235, 0.12) 0%, rgba(6, 182, 212, 0.12) 52%, rgba(124, 58, 237, 0.10) 100%);
-  --bio-avatar-ring: linear-gradient(135deg, #2563EB 0%, #06B6D4 55%, #7C3AED 100%);
+  --bio-hero-gradient: linear-gradient(135deg, #F5F4F1 0%, #ECEAE4 100%);
+  --bio-avatar-ring: #151410;
 
-  --bio-radius-sm: 10px;
-  --bio-radius-md: 14px;
-  --bio-radius-lg: 20px;
-  --bio-radius-xl: 26px;
-  --bio-radius-pill: 9999px;
+  --bio-radius-sm: 8px;
+  --bio-radius-md: 12px;
+  --bio-radius-lg: 12px;
+  --bio-radius-xl: 12px;
+  --bio-radius-pill: 999px;
 }
 
 html[data-theme="dark"],
@@ -72,58 +72,77 @@ html[data-theme="dark"],
 html.dark {
   color-scheme: dark;
 
-  --bio-canvas: #080B12;
-  --bio-canvas-mesh: radial-gradient(circle at 12% 10%, rgba(59, 130, 246, 0.18), transparent 46%),
-    radial-gradient(circle at 88% 12%, rgba(6, 182, 212, 0.15), transparent 44%),
-    radial-gradient(circle at 50% 94%, rgba(139, 92, 246, 0.14), transparent 50%);
+  --bio-canvas: #141310;
+  --bio-canvas-mesh: none;
 
-  --bio-surface: #111622;
-  --bio-surface-2: #171E2E;
-  --bio-surface-hover: #1E273B;
-  --bio-input-bg: #0C101A;
+  --bio-surface: #1D1C18;
+  --bio-surface-2: #25231E;
+  --bio-surface-hover: #2E2C27;
+  --bio-input-bg: #181713;
 
-  --bio-border: rgba(255, 255, 255, 0.09);
-  --bio-border-strong: rgba(255, 255, 255, 0.18);
-  --bio-specular: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --bio-border: #2E2C27;
+  --bio-border-strong: #44413A;
+  --bio-specular: none;
 
-  --bio-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 16px 34px -12px rgba(0, 0, 0, 0.68);
-  --bio-shadow-hero: 0 2px 8px rgba(0, 0, 0, 0.50), 0 24px 50px -14px rgba(0, 0, 0, 0.80);
-  --bio-shadow-btn: 0 2px 6px rgba(0, 0, 0, 0.42), 0 10px 22px -8px rgba(37, 99, 235, 0.36);
+  --bio-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.36);
+  --bio-shadow-hero: 0 6px 20px -8px rgba(0, 0, 0, 0.52);
+  --bio-shadow-btn: 0 1px 3px rgba(0, 0, 0, 0.35);
 
-  --bio-text: #F1F5F9;
-  --bio-text-secondary: #CBD5E1;
-  --bio-text-muted: #94A3B8;
+  --bio-text: #F5F4F1;
+  --bio-text-secondary: #D1CEC6;
+  --bio-text-muted: #A39F96;
 
+  --bio-accent: #F5F4F1;
+  --bio-accent-hover: #E4E3DE;
+  --bio-accent-2: #FAC10A;
+  --bio-on-accent: #151410;
+  --bio-brand: #FAC10A;
+  --bio-on-brand: #151410;
+  --bio-accent-soft: #25231E;
+  --bio-accent-border: #44413A;
+  --bio-accent-text: #F5F4F1;
+  --bio-focus-ring: 0 0 0 3px rgba(250, 193, 10, 0.36);
+
+  --bio-ok-bg: rgba(34, 197, 94, 0.16);
+  --bio-ok-border: rgba(74, 222, 128, 0.34);
+  --bio-ok-text: #4ADE80;
+
+  --bio-warn-bg: #FAC10A;
+  --bio-warn-border: #E0AC06;
+  --bio-warn-text: #151410;
+
+  --bio-danger-bg: rgba(239, 68, 68, 0.16);
+  --bio-danger-border: rgba(248, 113, 113, 0.36);
+  --bio-danger-text: #FCA5A5;
+  --bio-danger-solid: #C62F3D;
+
+  --bio-hero-gradient: linear-gradient(135deg, #25231E 0%, #1D1C18 100%);
+  --bio-avatar-ring: #FAC10A;
+}
+
+/* 5 Preserved User-Selectable Bio Card Themes (applied on .bio-card[data-bio-theme="..."]) */
+[data-bio-theme="liquid_aurora"] {
   --bio-accent: #2563EB;
   --bio-accent-hover: #1D4ED8;
-  --bio-accent-2: #22D3EE;
   --bio-on-accent: #FFFFFF;
-  --bio-accent-soft: rgba(59, 130, 246, 0.16);
-  --bio-accent-border: rgba(96, 165, 250, 0.36);
+  --bio-accent-soft: rgba(37, 99, 235, 0.10);
+  --bio-accent-border: rgba(37, 99, 235, 0.28);
+  --bio-accent-text: #1D4ED8;
+  --bio-hero-gradient: linear-gradient(135deg, rgba(37, 99, 235, 0.12) 0%, rgba(6, 182, 212, 0.12) 52%, rgba(124, 58, 237, 0.10) 100%);
+  --bio-avatar-ring: linear-gradient(135deg, #2563EB 0%, #06B6D4 55%, #7C3AED 100%);
+}
+
+html[data-theme="dark"] [data-bio-theme="liquid_aurora"],
+[data-theme="dark"] [data-bio-theme="liquid_aurora"] {
   --bio-accent-text: #93C5FD;
-  --bio-focus-ring: 0 0 0 3px rgba(59, 130, 246, 0.36);
-
-  --bio-ok-bg: rgba(16, 185, 129, 0.16);
-  --bio-ok-border: rgba(52, 211, 153, 0.34);
-  --bio-ok-text: #6EE7B7;
-
-  --bio-warn-bg: rgba(245, 158, 11, 0.16);
-  --bio-warn-border: rgba(251, 191, 36, 0.34);
-  --bio-warn-text: #FCD34D;
-
-  --bio-danger-bg: rgba(244, 63, 94, 0.16);
-  --bio-danger-border: rgba(251, 113, 133, 0.36);
-  --bio-danger-text: #FDA4AF;
-  --bio-danger-solid: #E11D48;
-
   --bio-hero-gradient: linear-gradient(135deg, rgba(59, 130, 246, 0.22) 0%, rgba(6, 182, 212, 0.18) 52%, rgba(139, 92, 246, 0.20) 100%);
   --bio-avatar-ring: linear-gradient(135deg, #3B82F6 0%, #22D3EE 55%, #A78BFA 100%);
 }
 
-/* 5 Holographic Bio Card Themes (applied on .bio-card[data-bio-theme="..."]) */
 [data-bio-theme="sunset_rose"] {
   --bio-accent: #E11D48;
   --bio-accent-hover: #BE123C;
+  --bio-on-accent: #FFFFFF;
   --bio-accent-soft: rgba(225, 29, 72, 0.11);
   --bio-accent-border: rgba(225, 29, 72, 0.30);
   --bio-accent-text: #BE123C;
@@ -140,6 +159,7 @@ html[data-theme="dark"] [data-bio-theme="sunset_rose"],
 [data-bio-theme="cyber_violet"] {
   --bio-accent: #7C3AED;
   --bio-accent-hover: #6D28D9;
+  --bio-on-accent: #FFFFFF;
   --bio-accent-soft: rgba(124, 58, 237, 0.11);
   --bio-accent-border: rgba(124, 58, 237, 0.30);
   --bio-accent-text: #6D28D9;
@@ -156,6 +176,7 @@ html[data-theme="dark"] [data-bio-theme="cyber_violet"],
 [data-bio-theme="emerald_mint"] {
   --bio-accent: #047857;
   --bio-accent-hover: #065F46;
+  --bio-on-accent: #FFFFFF;
   --bio-accent-soft: rgba(16, 185, 129, 0.11);
   --bio-accent-border: rgba(4, 120, 87, 0.30);
   --bio-accent-text: #047857;
@@ -172,6 +193,7 @@ html[data-theme="dark"] [data-bio-theme="emerald_mint"],
 [data-bio-theme="obsidian_gold"] {
   --bio-accent: #B45309;
   --bio-accent-hover: #92400E;
+  --bio-on-accent: #FFFFFF;
   --bio-accent-soft: rgba(245, 158, 11, 0.13);
   --bio-accent-border: rgba(180, 83, 9, 0.32);
   --bio-accent-text: #92400E;
@@ -727,9 +749,9 @@ a {
   min-height: 40px;
   padding: 6px 16px;
   border-radius: var(--bio-radius-pill);
-  background: var(--bio-accent-soft);
-  border: 1px solid var(--bio-accent-border);
-  color: var(--bio-accent-text);
+  background: var(--bio-brand);
+  border: 1px solid #E0AC06;
+  color: var(--bio-on-brand);
   font-size: 0.82rem;
   font-weight: 800;
   text-align: center;

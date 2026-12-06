@@ -6,8 +6,8 @@
   const TOGGLE_SELECTOR = "#btnThemeToggle, #adminThemeToggle, [data-theme-toggle]";
 
   const THEME_COLORS = {
-    light: "#f6f8fc",
-    dark: "#070b14",
+    light: "#FFFFFF",
+    dark: "#141310",
   };
 
   const ICONS = {

@@ -15,7 +15,7 @@
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="#F4F6FB">
+  <meta name="theme-color" content="#FFFFFF">
 
   <meta property="og:type" content="website">
   <meta property="og:title" content="{{ page_title }}">
@@ -35,7 +35,7 @@
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <script>
@@ -46,26 +46,81 @@
         root.setAttribute('data-theme', t);
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#080A0F' : '#F4F6FB');
+        if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
       } catch (e) {}
     })();
   </script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <style>
-    /* Scoped Neo-Bento styles for TikTok Channel Health Auditor — flat GPU-safe surfaces, 0px overflow 390px-1440px */
+    /* Scoped Warm Stone Editorial styles for TikTok Channel Health Auditor — flat GPU-safe surfaces, 0px overflow 390px-1440px */
+    :root {
+      --tta-surface: #FFFFFF;
+      --tta-surface-2: #F5F4F1;
+      --tta-input-bg: #FFFFFF;
+      --tta-border: #E4E3DE;
+      --tta-border-hover: #CBC9C2;
+      --tta-fg: #151410;
+      --tta-secondary: #3A3833;
+      --tta-muted: #605D57;
+      --tta-primary-bg: #151410;
+      --tta-primary-hover: #2B2923;
+      --tta-primary-text: #FFFFFF;
+      --tta-brand: #FAC10A;
+      --tta-brand-ink: #151410;
+      --tta-brand-bg: #FEF9E2;
+      --tta-brand-border: #EED46B;
+      --tta-brand-text: #7A5800;
+      --tta-success-bg: #ECFDF3;
+      --tta-success-border: #BBF7D0;
+      --tta-success-text: #15803D;
+      --tta-danger-bg: #FEF2F2;
+      --tta-danger-border: #FECACA;
+      --tta-danger-text: #C62F3D;
+      --tta-shadow: 0 1px 2px rgba(21, 20, 16, 0.04);
+      --tta-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --tta-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    [data-theme="dark"] {
+      --tta-surface: #1D1C18;
+      --tta-surface-2: #25231E;
+      --tta-input-bg: #141310;
+      --tta-border: #2E2C27;
+      --tta-border-hover: #44413A;
+      --tta-fg: #F5F4F1;
+      --tta-secondary: #D4D1C8;
+      --tta-muted: #A39F96;
+      --tta-primary-bg: #FAC10A;
+      --tta-primary-hover: #E5AF08;
+      --tta-primary-text: #151410;
+      --tta-brand: #FAC10A;
+      --tta-brand-ink: #151410;
+      --tta-brand-bg: rgba(250, 193, 10, 0.14);
+      --tta-brand-border: rgba(250, 193, 10, 0.34);
+      --tta-brand-text: #FAC10A;
+      --tta-success-bg: rgba(34, 197, 94, 0.14);
+      --tta-success-border: rgba(34, 197, 94, 0.30);
+      --tta-success-text: #86EFAC;
+      --tta-danger-bg: rgba(239, 68, 68, 0.14);
+      --tta-danger-border: rgba(239, 68, 68, 0.30);
+      --tta-danger-text: #FCA5A5;
+      --tta-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    }
+
     .tta-main {
       max-width: 1080px;
       margin: 0 auto;
       padding: 20px 16px 56px;
       overflow-x: clip;
+      font-family: var(--tta-font-sans);
     }
 
     .tta-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-xl);
-      box-shadow: var(--shadow-bento);
+      background: var(--tta-surface);
+      border: 1px solid var(--tta-border);
+      border-radius: 12px;
+      box-shadow: var(--tta-shadow);
       padding: 22px;
       margin-bottom: 18px;
       min-width: 0;
@@ -80,12 +135,12 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 14px;
-      border-radius: var(--radius-pill);
-      background: var(--bg-tint-cyan);
-      border: 1px solid var(--border-tint-cyan);
-      color: var(--text-tint-cyan);
-      font-size: 0.76rem;
+      padding: 5px 13px;
+      border-radius: 999px;
+      background: var(--tta-brand);
+      border: 1px solid rgba(21, 20, 16, 0.12);
+      color: var(--tta-brand-ink);
+      font-size: 0.74rem;
       font-weight: 700;
       letter-spacing: 0.03em;
       text-transform: uppercase;
@@ -93,10 +148,12 @@
     }
 
     .tta-hero h1 {
-      font-family: var(--font-display);
-      font-size: clamp(1.5rem, 3.6vw, 2.2rem);
+      font-family: var(--tta-font-sans);
+      font-size: clamp(1.5rem, 3.6vw, 2.15rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
       line-height: 1.2;
-      color: var(--text-primary);
+      color: var(--tta-fg);
       margin: 0 0 10px;
     }
 
@@ -105,7 +162,7 @@
       margin: 0 auto 20px;
       font-size: 0.96rem;
       line-height: 1.55;
-      color: var(--text-secondary);
+      color: var(--tta-secondary);
     }
 
     .tta-search-form {
@@ -130,27 +187,27 @@
       left: 14px;
       top: 50%;
       transform: translateY(-50%);
-      color: var(--text-muted);
+      color: var(--tta-muted);
       pointer-events: none;
     }
 
     .tta-input {
       width: 100%;
-      min-height: 48px;
+      min-height: 46px;
       padding: 10px 14px 10px 40px;
-      border-radius: var(--radius-md);
-      border: 1.5px solid var(--border-strong);
-      background: var(--bg-input);
-      color: var(--text-primary);
-      font-family: var(--font-sans);
+      border-radius: 10px;
+      border: 1px solid var(--tta-border-hover);
+      background: var(--tta-input-bg);
+      color: var(--tta-fg);
+      font-family: var(--tta-font-sans);
       font-size: 0.96rem;
       box-sizing: border-box;
     }
 
     .tta-input:focus {
-      outline: 2px solid var(--blue-primary);
+      outline: 2px solid var(--tta-brand);
       outline-offset: 1px;
-      border-color: var(--blue-primary);
+      border-color: var(--tta-fg);
     }
 
     .tta-submit-btn {
@@ -158,23 +215,24 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      min-height: 48px;
+      min-height: 46px;
       padding: 0 22px;
-      border: none;
-      border-radius: var(--radius-md);
-      background: var(--tab-gradient);
-      color: #ffffff;
-      font-family: var(--font-display);
+      border: 1px solid var(--tta-primary-bg);
+      border-radius: 10px;
+      background: var(--tta-primary-bg);
+      color: var(--tta-primary-text);
+      font-family: var(--tta-font-sans);
       font-weight: 700;
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
-      transition: transform 0.15s ease, opacity 0.15s ease;
+      transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
     }
 
     .tta-submit-btn:hover:not(:disabled) {
-      transform: translateY(-1px);
+      background: var(--tta-primary-hover);
+      border-color: var(--tta-primary-hover);
     }
 
     .tta-submit-btn:disabled {
@@ -189,28 +247,28 @@
       justify-content: center;
       gap: 8px 16px;
       font-size: 0.8rem;
-      color: var(--text-muted);
+      color: var(--tta-muted);
     }
 
     .tta-status-box {
       margin-top: 16px;
       padding: 13px 16px;
-      border-radius: var(--radius-md);
+      border-radius: 10px;
       font-size: 0.9rem;
       line-height: 1.45;
       text-align: left;
-      border: 1px solid var(--border-tint-blue);
-      background: var(--bg-tint-blue);
-      color: var(--text-tint-blue);
+      border: 1px solid var(--tta-border-hover);
+      background: var(--tta-surface-2);
+      color: var(--tta-fg);
     }
 
     .tta-status-box.is-error {
-      border-color: var(--border-tint-danger);
-      background: var(--bg-tint-danger);
-      color: var(--text-tint-danger);
+      border-color: var(--tta-danger-border);
+      background: var(--tta-danger-bg);
+      color: var(--tta-danger-text);
     }
 
-    /* Overview Bento: Score Gauge + Profile + 5 Pillar Bars */
+    /* Overview: Score Gauge + Profile + 5 Pillar Bars */
     .tta-overview-grid {
       display: grid;
       grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
@@ -224,9 +282,9 @@
       align-items: center;
       text-align: center;
       padding: 18px 14px;
-      border-radius: var(--radius-lg);
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      background: var(--tta-surface-2);
+      border: 1px solid var(--tta-border);
     }
 
     .tta-gauge-wrap {
@@ -245,13 +303,13 @@
 
     .tta-gauge-track {
       fill: none;
-      stroke: var(--border-strong);
+      stroke: var(--tta-border-hover);
       stroke-width: 12;
     }
 
     .tta-gauge-progress {
       fill: none;
-      stroke: var(--blue-primary);
+      stroke: var(--tta-primary-bg);
       stroke-width: 12;
       stroke-linecap: round;
       stroke-dasharray: 471.24;
@@ -269,18 +327,18 @@
     }
 
     .tta-gauge-score {
-      font-family: var(--font-mono);
+      font-family: var(--tta-font-mono);
       font-size: 2.5rem;
       font-weight: 800;
       line-height: 1;
-      color: var(--text-primary);
+      color: var(--tta-fg);
       font-variant-numeric: tabular-nums;
     }
 
     .tta-gauge-outof {
       font-size: 0.78rem;
       font-weight: 600;
-      color: var(--text-muted);
+      color: var(--tta-muted);
       margin-top: 4px;
     }
 
@@ -288,35 +346,35 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 14px;
-      border-radius: var(--radius-pill);
-      font-size: 0.84rem;
+      padding: 5px 13px;
+      border-radius: 999px;
+      font-size: 0.82rem;
       font-weight: 700;
       border: 1px solid transparent;
     }
 
     .tta-grade-excellent {
-      background: var(--bg-tint-emerald);
-      border-color: var(--border-tint-emerald);
-      color: var(--text-tint-emerald);
+      background: var(--tta-success-bg);
+      border-color: var(--tta-success-border);
+      color: var(--tta-success-text);
     }
 
     .tta-grade-good {
-      background: var(--bg-tint-blue);
-      border-color: var(--border-tint-blue);
-      color: var(--text-tint-blue);
+      background: var(--tta-surface);
+      border-color: var(--tta-border-hover);
+      color: var(--tta-fg);
     }
 
     .tta-grade-average {
-      background: var(--bg-tint-gold);
-      border-color: var(--border-tint-gold);
-      color: var(--text-tint-gold);
+      background: var(--tta-brand-bg);
+      border-color: var(--tta-brand-border);
+      color: var(--tta-brand-text);
     }
 
     .tta-grade-critical {
-      background: var(--bg-tint-danger);
-      border-color: var(--border-tint-danger);
-      color: var(--text-tint-danger);
+      background: var(--tta-danger-bg);
+      border-color: var(--tta-danger-border);
+      color: var(--tta-danger-text);
     }
 
     .tta-profile-head {
@@ -328,19 +386,19 @@
     }
 
     .tta-avatar-box {
-      width: 60px;
-      height: 60px;
+      width: 58px;
+      height: 58px;
       border-radius: 50%;
       overflow: hidden;
       flex-shrink: 0;
-      border: 2px solid var(--border-strong);
-      background: var(--bg-tint-blue);
-      color: var(--text-tint-blue);
+      border: 1px solid var(--tta-border-hover);
+      background: var(--tta-surface-2);
+      color: var(--tta-fg);
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: 800;
-      font-size: 1.25rem;
+      font-size: 1.2rem;
     }
 
     .tta-avatar-box img {
@@ -357,9 +415,9 @@
 
     .tta-profile-name {
       margin: 0 0 2px;
-      font-size: 1.15rem;
+      font-size: 1.12rem;
       font-weight: 800;
-      color: var(--text-primary);
+      color: var(--tta-fg);
       word-break: break-word;
     }
 
@@ -367,10 +425,10 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-family: var(--font-mono);
+      font-family: var(--tta-font-mono);
       font-size: 0.84rem;
-      color: var(--text-tint-blue);
-      text-decoration: none;
+      color: var(--tta-secondary);
+      text-decoration: underline;
     }
 
     .tta-profile-stats {
@@ -379,7 +437,7 @@
       gap: 8px 16px;
       margin-top: 8px;
       font-size: 0.83rem;
-      color: var(--text-secondary);
+      color: var(--tta-secondary);
       font-variant-numeric: tabular-nums;
     }
 
@@ -400,27 +458,27 @@
       gap: 8px;
       font-size: 0.8rem;
       margin-bottom: 5px;
-      color: var(--text-secondary);
+      color: var(--tta-secondary);
     }
 
     .tta-pillar-top strong {
-      font-family: var(--font-mono);
-      color: var(--text-primary);
+      font-family: var(--tta-font-mono);
+      color: var(--tta-fg);
       font-variant-numeric: tabular-nums;
     }
 
     .tta-bar-track {
       height: 8px;
-      border-radius: var(--radius-pill);
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      background: var(--tta-surface-2);
+      border: 1px solid var(--tta-border);
       overflow: hidden;
     }
 
     .tta-bar-fill {
       height: 100%;
-      border-radius: var(--radius-pill);
-      background: var(--tab-gradient);
+      border-radius: 999px;
+      background: var(--tta-primary-bg);
       width: 0%;
       transition: width 0.5s ease;
     }
@@ -434,10 +492,10 @@
     }
 
     .tta-kpi-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-bento);
+      background: var(--tta-surface);
+      border: 1px solid var(--tta-border);
+      border-radius: 12px;
+      box-shadow: var(--tta-shadow);
       padding: 16px;
       min-width: 0;
     }
@@ -449,15 +507,15 @@
       gap: 8px;
       font-size: 0.8rem;
       font-weight: 600;
-      color: var(--text-muted);
+      color: var(--tta-muted);
       margin-bottom: 8px;
     }
 
     .tta-kpi-val {
-      font-family: var(--font-mono);
+      font-family: var(--tta-font-mono);
       font-size: 1.45rem;
       font-weight: 800;
-      color: var(--text-primary);
+      color: var(--tta-fg);
       font-variant-numeric: tabular-nums;
       line-height: 1.15;
     }
@@ -465,35 +523,35 @@
     .tta-kpi-sub {
       margin-top: 6px;
       font-size: 0.78rem;
-      color: var(--text-secondary);
+      color: var(--tta-secondary);
       line-height: 1.35;
     }
 
     .tta-kpi-card.is-danger {
-      border-color: var(--border-tint-danger);
-      background: var(--bg-tint-danger);
+      border-color: var(--tta-danger-border);
+      background: var(--tta-danger-bg);
     }
 
     .tta-kpi-card.is-danger .tta-kpi-val {
-      color: var(--text-tint-danger);
+      color: var(--tta-danger-text);
     }
 
     .tta-kpi-card.is-warn {
-      border-color: var(--border-tint-gold);
-      background: var(--bg-tint-gold);
+      border-color: var(--tta-brand-border);
+      background: var(--tta-brand-bg);
     }
 
     .tta-kpi-card.is-warn .tta-kpi-val {
-      color: var(--text-tint-gold);
+      color: var(--tta-brand-text);
     }
 
     .tta-kpi-card.is-good {
-      border-color: var(--border-tint-emerald);
-      background: var(--bg-tint-emerald);
+      border-color: var(--tta-success-border);
+      background: var(--tta-success-bg);
     }
 
     .tta-kpi-card.is-good .tta-kpi-val {
-      color: var(--text-tint-emerald);
+      color: var(--tta-success-text);
     }
 
     /* Diagnostics & Prescription Grid */
@@ -509,10 +567,11 @@
       align-items: center;
       gap: 9px;
       margin: 0 0 14px;
-      font-family: var(--font-display);
-      font-size: 1.06rem;
+      font-family: var(--tta-font-sans);
+      font-size: 1.04rem;
       font-weight: 800;
-      color: var(--text-primary);
+      letter-spacing: -0.01em;
+      color: var(--tta-fg);
     }
 
     .tta-bottleneck-list {
@@ -522,20 +581,20 @@
     }
 
     .tta-bottleneck-item {
-      border-radius: var(--radius-md);
-      border: 1px solid var(--border-subtle);
-      background: var(--bg-surface-2);
+      border-radius: 10px;
+      border: 1px solid var(--tta-border);
+      background: var(--tta-surface-2);
       padding: 13px 14px;
     }
 
     .tta-bottleneck-item.sev-high {
-      border-color: var(--border-tint-danger);
-      background: var(--bg-tint-danger);
+      border-color: var(--tta-danger-border);
+      background: var(--tta-danger-bg);
     }
 
     .tta-bottleneck-item.sev-medium {
-      border-color: var(--border-tint-gold);
-      background: var(--bg-tint-gold);
+      border-color: var(--tta-brand-border);
+      background: var(--tta-brand-bg);
     }
 
     .tta-bn-top {
@@ -550,39 +609,39 @@
     .tta-bn-title {
       font-weight: 700;
       font-size: 0.9rem;
-      color: var(--text-primary);
+      color: var(--tta-fg);
     }
 
     .tta-sev-badge {
       padding: 2px 9px;
-      border-radius: var(--radius-pill);
+      border-radius: 999px;
       font-size: 0.72rem;
       font-weight: 700;
       text-transform: uppercase;
-      border: 1px solid var(--border-subtle);
-      background: var(--bg-surface);
-      color: var(--text-secondary);
+      border: 1px solid var(--tta-border);
+      background: var(--tta-surface);
+      color: var(--tta-secondary);
     }
 
     .tta-bn-detail {
       margin: 0;
       font-size: 0.84rem;
       line-height: 1.5;
-      color: var(--text-secondary);
+      color: var(--tta-secondary);
     }
 
     .tta-rx-card {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      border: 1.5px solid var(--border-tint-blue);
-      background: var(--bg-surface);
+      border: 1px solid var(--tta-border-hover);
+      background: var(--tta-surface);
     }
 
     .tta-rx-summary {
       font-size: 0.9rem;
       line-height: 1.55;
-      color: var(--text-secondary);
+      color: var(--tta-secondary);
       margin: 0 0 14px;
     }
 
@@ -595,22 +654,22 @@
 
     .tta-rx-box {
       padding: 12px;
-      border-radius: var(--radius-md);
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      background: var(--tta-surface-2);
+      border: 1px solid var(--tta-border);
     }
 
     .tta-rx-box span {
       display: block;
       font-size: 0.76rem;
-      color: var(--text-muted);
+      color: var(--tta-muted);
       margin-bottom: 4px;
     }
 
     .tta-rx-box strong {
-      font-family: var(--font-mono);
+      font-family: var(--tta-font-mono);
       font-size: 1.15rem;
-      color: var(--text-primary);
+      color: var(--tta-fg);
       font-variant-numeric: tabular-nums;
     }
 
@@ -628,22 +687,33 @@
       gap: 8px;
       min-height: 44px;
       padding: 10px 16px;
-      border-radius: var(--radius-md);
+      border-radius: 10px;
       font-weight: 700;
       font-size: 0.9rem;
       text-decoration: none;
       text-align: center;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
     }
 
     .tta-cta-primary {
-      background: var(--tab-gradient);
-      color: #ffffff;
+      background: var(--tta-primary-bg);
+      border: 1px solid var(--tta-primary-bg);
+      color: var(--tta-primary-text);
+    }
+
+    .tta-cta-primary:hover {
+      background: var(--tta-primary-hover);
+      border-color: var(--tta-primary-hover);
     }
 
     .tta-cta-secondary {
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-strong);
-      color: var(--text-primary);
+      background: var(--tta-surface-2);
+      border: 1px solid var(--tta-border-hover);
+      color: var(--tta-fg);
+    }
+
+    .tta-cta-secondary:hover {
+      border-color: var(--tta-fg);
     }
 
     /* Recent Videos Table (Responsive stacked cards at <= 720px with data-label) */
@@ -665,21 +735,21 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.03em;
-      color: var(--text-muted);
-      border-bottom: 1px solid var(--border-strong);
+      color: var(--tta-muted);
+      border-bottom: 1px solid var(--tta-border-hover);
       white-space: nowrap;
     }
 
     .tta-table td {
       padding: 11px 10px;
-      border-bottom: 1px solid var(--border-subtle);
-      color: var(--text-primary);
+      border-bottom: 1px solid var(--tta-border);
+      color: var(--tta-fg);
       vertical-align: middle;
     }
 
     .tta-vid-title {
       font-weight: 600;
-      color: var(--text-primary);
+      color: var(--tta-fg);
       text-decoration: none;
       display: inline-block;
       max-width: 260px;
@@ -687,7 +757,6 @@
     }
 
     .tta-vid-title:hover {
-      color: var(--text-tint-blue);
       text-decoration: underline;
     }
 
@@ -696,8 +765,8 @@
       align-items: center;
       gap: 4px;
       padding: 3px 9px;
-      border-radius: var(--radius-pill);
-      font-family: var(--font-mono);
+      border-radius: 999px;
+      font-family: var(--tta-font-mono);
       font-size: 0.78rem;
       font-weight: 700;
       border: 1px solid transparent;
@@ -705,21 +774,21 @@
     }
 
     .tta-rate-healthy {
-      background: var(--bg-tint-emerald);
-      border-color: var(--border-tint-emerald);
-      color: var(--text-tint-emerald);
+      background: var(--tta-success-bg);
+      border-color: var(--tta-success-border);
+      color: var(--tta-success-text);
     }
 
     .tta-rate-warn {
-      background: var(--bg-tint-gold);
-      border-color: var(--border-tint-gold);
-      color: var(--text-tint-gold);
+      background: var(--tta-brand-bg);
+      border-color: var(--tta-brand-border);
+      color: var(--tta-brand-text);
     }
 
     .tta-rate-critical {
-      background: var(--bg-tint-danger);
-      border-color: var(--border-tint-danger);
-      color: var(--text-tint-danger);
+      background: var(--tta-danger-bg);
+      border-color: var(--tta-danger-border);
+      color: var(--tta-danger-text);
     }
 
     .tta-mini-boost {
@@ -727,10 +796,10 @@
       align-items: center;
       gap: 5px;
       padding: 6px 11px;
-      border-radius: var(--radius-sm);
-      background: var(--bg-tint-rose);
-      border: 1px solid var(--border-tint-rose);
-      color: var(--text-tint-rose);
+      border-radius: 8px;
+      background: var(--tta-brand);
+      border: 1px solid rgba(21, 20, 16, 0.14);
+      color: var(--tta-brand-ink);
       font-size: 0.78rem;
       font-weight: 700;
       text-decoration: none;
@@ -745,22 +814,22 @@
 
     .tta-faq-item {
       padding: 15px;
-      border-radius: var(--radius-md);
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      background: var(--tta-surface-2);
+      border: 1px solid var(--tta-border);
     }
 
     .tta-faq-item h3 {
       margin: 0 0 6px;
       font-size: 0.92rem;
-      color: var(--text-primary);
+      color: var(--tta-fg);
     }
 
     .tta-faq-item p {
       margin: 0;
       font-size: 0.84rem;
       line-height: 1.5;
-      color: var(--text-secondary);
+      color: var(--tta-secondary);
     }
 
     @media (max-width: 900px) {
@@ -780,7 +849,7 @@
       }
       .tta-card {
         padding: 16px;
-        border-radius: var(--radius-lg);
+        border-radius: 12px;
       }
       .tta-input-row {
         flex-direction: column;
@@ -812,9 +881,9 @@
         box-sizing: border-box;
       }
       .tta-table tr {
-        border: 1px solid var(--border-subtle);
-        border-radius: var(--radius-md);
-        background: var(--bg-surface-2);
+        border: 1px solid var(--tta-border);
+        border-radius: 10px;
+        background: var(--tta-surface-2);
         padding: 10px 12px;
         margin-bottom: 10px;
       }
@@ -825,7 +894,7 @@
         gap: 10px;
         padding: 6px 0;
         text-align: right;
-        border-bottom: 1px solid var(--border-subtle);
+        border-bottom: 1px solid var(--tta-border);
       }
       .tta-table td:last-child {
         border-bottom: none;
@@ -835,7 +904,7 @@
         content: attr(data-label);
         font-size: 0.76rem;
         font-weight: 700;
-        color: var(--text-muted);
+        color: var(--tta-muted);
         text-align: left;
         flex-shrink: 0;
       }

@@ -109,14 +109,14 @@
     const style = document.createElement("style");
     style.id = "dthPricingAdvisorStyles";
     style.textContent = [
-      ".pa-widget-card{background:var(--admin-card);border:1px solid var(--admin-border);border-radius:var(--radius-card);padding:18px;max-width:100%;overflow-x:clip;}",
+      ".pa-widget-card{background:var(--admin-card);border:1px solid var(--admin-border);border-radius:var(--radius-card);padding:18px;max-width:100%;overflow-x:clip;font-family:var(--font-sans);color:var(--admin-text);}",
       ".pa-header{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;}",
       ".pa-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}",
       ".pa-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px;}",
       ".pa-kpi-box{border:1px solid var(--admin-border);background:var(--admin-surface-elevated);border-radius:var(--radius-control);padding:10px 12px;min-width:0;}",
       ".pa-kpi-label{display:block;font-size:0.75rem;color:var(--admin-muted);margin-bottom:4px;}",
-      ".pa-kpi-val{display:block;font-size:1.05rem;font-weight:700;color:var(--admin-text);font-variant-numeric:tabular-nums;}",
-      ".fw-sub-meta{display:block;font-size:0.76rem;color:var(--admin-muted);margin-top:2px;}",
+      ".pa-kpi-val{display:block;font-family:var(--font-mono);font-size:1.05rem;font-weight:700;color:var(--admin-text);font-variant-numeric:tabular-nums;}",
+      ".fw-sub-meta{display:block;font-size:0.76rem;color:var(--admin-muted);margin-top:2px;font-variant-numeric:tabular-nums;}",
       ".pa-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}",
       ".pa-group-box{border:1px solid var(--admin-border);border-radius:var(--radius-control);padding:14px;background:var(--admin-surface);min-width:0;}",
       ".pa-group-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px 0;font-size:0.92rem;font-weight:700;color:var(--admin-text);}",
@@ -124,12 +124,12 @@
       ".pa-rec-item{border:1px solid var(--admin-border);background:var(--admin-surface-elevated);border-radius:var(--radius-control);padding:12px;min-width:0;}",
       ".pa-rec-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;}",
       ".pa-rec-name{font-weight:700;font-size:0.88rem;color:var(--admin-text);word-break:break-word;}",
-      ".pa-delta-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--radius-badge);font-size:0.74rem;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid transparent;}",
+      ".pa-delta-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--radius-badge);font-family:var(--font-mono);font-size:0.74rem;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid transparent;}",
       ".pa-delta-down{color:var(--status-pending);background:var(--status-pending-bg);border-color:var(--status-pending-border);}",
       ".pa-delta-up{color:var(--status-completed);background:var(--status-completed-bg);border-color:var(--status-completed-border);}",
       ".pa-rec-metrics{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:0.78rem;color:var(--admin-text-secondary);margin-bottom:6px;font-variant-numeric:tabular-nums;}",
       ".pa-rec-reason{margin:0;font-size:0.8rem;line-height:1.45;color:var(--admin-muted);}",
-      ".pa-empty-box{border:1px dashed var(--admin-border-strong);border-radius:var(--radius-control);padding:18px 14px;text-align:center;color:var(--admin-muted);font-size:0.84rem;}",
+      ".pa-empty-box{border:1px dashed var(--admin-border-strong);border-radius:var(--radius-control);padding:18px 14px;text-align:center;color:var(--admin-muted);font-size:0.84rem;background:var(--admin-surface-elevated);}",
       "@media(max-width:960px){.pa-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.pa-columns{grid-template-columns:minmax(0,1fr);}}",
       "@media(max-width:640px){.pa-summary-grid{grid-template-columns:minmax(0,1fr);}.pa-widget-card{padding:14px;}}",
     ].join("");

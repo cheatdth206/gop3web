@@ -6705,7 +6705,7 @@ function openBankingApp(appName, explicitBankBin) {
 }
 
 function renderOrderNotifyActions(orderCode, botUsername, telegramStartParam = "", telegramLinkUrl = "") {
-  const bot = String(botUsername || window.gTelegramBotUsername || "dthlixi_bot").replace(/^@/, "").replace(/[^a-zA-Z0-9_]/g, "") || "dthlixi_bot";
+  const bot = String(botUsername || window.gTelegramBotUsername || "huonglyai_bot").replace(/^@/, "").replace(/[^a-zA-Z0-9_]/g, "") || "huonglyai_bot";
   const cleanCode = String(orderCode || "").trim();
   const explicitUrl = String(telegramLinkUrl || "").trim();
   let resolvedHref = `https://t.me/${encodeURIComponent(bot)}?start=web`;
@@ -6717,7 +6717,7 @@ function renderOrderNotifyActions(orderCode, botUsername, telegramStartParam = "
       resolvedHref = `https://t.me/${encodeURIComponent(bot)}?start=${encodeURIComponent(startParam)}`;
     }
   }
-  const telegramLink = `<a href="${escapeHtmlSafe(resolvedHref)}" target="_blank" rel="noopener noreferrer" class="dth-tg-notify-cta" aria-label="Nhận thông báo đơn này và Lì xì GiftCode qua Telegram"><i class="fa-brands fa-telegram" aria-hidden="true"></i><span>Nhận thông báo đơn này &amp; Lì xì GiftCode qua Telegram</span></a>`;
+  const telegramLink = `<a href="${escapeHtmlSafe(resolvedHref)}" target="_blank" rel="noopener noreferrer" class="dth-tg-notify-cta" aria-label="Nhận thông báo đơn &amp; GiftCode qua Telegram"><i class="fa-brands fa-telegram" aria-hidden="true"></i><span>Nhận thông báo đơn &amp; GiftCode qua Telegram</span></a>`;
   return `
     <div class="notify-actions dth-notify-actions-wrap">
       ${telegramLink}

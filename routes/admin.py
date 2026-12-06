@@ -3230,7 +3230,14 @@ def admin_bulk_orders_bp():
                 succeeded.append(code)
             db.commit()
             for code in succeeded:
-                _trigger_affiliate_commission_safe(db, rows_map.get(code))
+                ord_obj = rows_map.get(code)
+                _trigger_affiliate_commission_safe(db, ord_obj)
+                if ord_obj is not None:
+                    try:
+                        from services.telegram_customer_service import notify_customer_order_status
+                        notify_customer_order_status(ord_obj, "COMPLETED", db=db)
+                    except Exception:
+                        pass
         except Exception as exc:
             db.rollback()
             return jsonify({

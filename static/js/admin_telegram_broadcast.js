@@ -129,16 +129,69 @@
   }
 
   function renderBotBanner(botStatus) {
+    const st = botStatus || {};
     const banner = document.getElementById("tgBcBotBanner");
     const textEl = document.getElementById("tgBcBotStatusText");
+    const ready = Boolean(st.has_token);
+    const botHandle = "@" + String(st.bot_username || "huonglyai_bot").replace(/^@/, "");
+
+    const handleEl = document.getElementById("tgBcQuickBotHandle");
+    if (handleEl) handleEl.textContent = botHandle;
+
+    const previewNameEl = document.getElementById("tgBcPreviewBotName");
+    if (previewNameEl) previewNameEl.textContent = botHandle;
+
+    const tokenHintEl = document.getElementById("tgBcTokenHint");
+    if (tokenHintEl) {
+      if (st.token_masked) {
+        const srcLbl = st.token_source === "db" ? "CSDL Setting" : "Env CUSTOMER_TELEGRAM_BOT_TOKEN";
+        tokenHintEl.textContent = "Token hiện tại: " + st.token_masked + " (nguồn: " + srcLbl + ")";
+      } else {
+        tokenHintEl.textContent = "Chưa có Token — hãy dán Bot Token của @huonglyai_bot vào ô trên rồi bấm nối Webhook.";
+      }
+    }
+
+    const whInput = document.getElementById("tgBcWebhookUrlInput");
+    if (whInput && (st.expected_url || st.webhook_url)) {
+      whInput.value = st.expected_url || st.webhook_url;
+    }
+
+    const syncBadge = document.getElementById("tgBcSyncBadge");
+    const syncBox = document.getElementById("tgBcSyncResultBox");
+    const whInfo = (st.webhook_info && typeof st.webhook_info === "object") ? st.webhook_info : {};
+    const actualUrl = String(st.webhook_url || whInfo.url || "").trim();
+    const expectedUrl = String(st.expected_url || "https://dth206.vercel.app/api/telegram/customer-webhook").trim();
+    const lastErr = String(st.last_error_message || whInfo.last_error_message || "").trim();
+    const connected = Boolean(ready && actualUrl);
+
+    if (syncBadge) {
+      syncBadge.className = "badge-status " + (connected ? "badge-green" : (ready ? "badge-yellow" : "badge-red"));
+      syncBadge.textContent = connected ? ("Đã kết nối " + botHandle) : (ready ? "Có Token • Chưa nối Webhook" : "Chưa cấu hình");
+    }
+
+    if (syncBox) {
+      syncBox.classList.remove("is-ok", "is-err");
+      if (connected) {
+        syncBox.classList.add(lastErr ? "is-err" : "is-ok");
+        const urlLabel = actualUrl === expectedUrl ? "URL chuẩn" : ("URL: " + actualUrl);
+        const errLabel = lastErr || "Không có";
+        syncBox.innerHTML =
+          '<i class="fa-solid ' + (lastErr ? "fa-triangle-exclamation" : "fa-circle-check") + '" aria-hidden="true"></i> ' +
+          "<span>Đã kết nối <strong>" + escapeHtml(botHandle) + "</strong> &bull; " + escapeHtml(urlLabel) + " &bull; Lỗi gần nhất: " + escapeHtml(errLabel) + "</span>";
+      } else if (ready) {
+        syncBox.innerHTML =
+          '<i class="fa-solid fa-plug" aria-hidden="true"></i> ' +
+          "<span>Đã phát hiện Token cho <strong>" + escapeHtml(botHandle) + "</strong>. Nhấn nút bên phải để nối Webhook tự động.</span>";
+      }
+    }
+
     if (!banner || !textEl) return;
-    const ready = Boolean(botStatus && botStatus.has_token);
     banner.classList.toggle("is-ready", ready);
     banner.classList.toggle("is-warn", !ready);
     if (ready) {
-      textEl.textContent = "Customer Telegram Bot đã sẵn sàng phát thông báo (Webhook: " + (botStatus.webhook_path || "/api/telegram/customer-webhook") + ").";
+      textEl.textContent = "Bot khách " + botHandle + " đã sẵn sàng phát thông báo (Webhook: " + (st.webhook_path || "/api/telegram/customer-webhook") + ").";
     } else {
-      textEl.textContent = "Chưa phát hiện biến môi trường CUSTOMER_TELEGRAM_BOT_TOKEN — vẫn có thể lưu chiến dịch nháp và cấu hình Token để phát tin.";
+      textEl.textContent = "Chưa có Token cho " + botHandle + " — nhập Token ở khung trên hoặc khai báo CUSTOMER_TELEGRAM_BOT_TOKEN.";
     }
   }
 
@@ -453,9 +506,71 @@
     updateLivePreview();
   }
 
+  async function syncCustomerWebhook() {
+    const btn = document.getElementById("btnTgBcSyncWebhook");
+    const tokenInput = document.getElementById("tgBcBotTokenInput");
+    const syncBox = document.getElementById("tgBcSyncResultBox");
+    const syncBadge = document.getElementById("tgBcSyncBadge");
+    if (!btn) return;
+
+    const rawToken = String(tokenInput?.value || "").trim();
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> <span>Đang nối Webhook &amp; kiểm tra...</span>';
+
+    try {
+      const res = await adminFetch("/api/admin/telegram-broadcast/sync-webhook", {
+        method: "POST",
+        body: JSON.stringify({ bot_token: rawToken }),
+      });
+      if (tokenInput && rawToken) tokenInput.value = "";
+      if (syncBox) {
+        syncBox.classList.remove("is-err");
+        syncBox.classList.add("is-ok");
+        syncBox.innerHTML =
+          '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> ' +
+          "<span>" + escapeHtml(res.status_text || res.msg || "Đã kết nối Webhook thành công!") + "</span>";
+      }
+      if (syncBadge) {
+        syncBadge.className = "badge-status badge-green";
+        syncBadge.textContent = "Đã kết nối @" + String(res.bot_username || "huonglyai_bot").replace(/^@/, "");
+      }
+      showToast(res.status_text || res.msg || "Đã nối Webhook thành công!", "success");
+      await loadOverview(true);
+    } catch (err) {
+      if (syncBox) {
+        syncBox.classList.remove("is-ok");
+        syncBox.classList.add("is-err");
+        syncBox.innerHTML =
+          '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' +
+          "<span>" + escapeHtml(err.message || "Không thể kết nối Webhook.") + "</span>";
+      }
+      showToast(err.message || "Không thể nối Webhook Telegram.", "error");
+    } finally {
+      if (btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
   function bindEvents() {
     document.getElementById("btnTgBcRefreshOverview")?.addEventListener("click", function () {
       loadOverview(false);
+    });
+
+    document.getElementById("btnTgBcSyncWebhook")?.addEventListener("click", syncCustomerWebhook);
+
+    document.getElementById("btnToggleTgBcToken")?.addEventListener("click", function () {
+      const inp = document.getElementById("tgBcBotTokenInput");
+      const icon = this.querySelector("i");
+      if (!inp) return;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      if (icon) {
+        icon.classList.toggle("fa-eye", !show);
+        icon.classList.toggle("fa-eye-slash", show);
+      }
     });
 
     ["tgBcTitle", "tgBcPhotoUrl", "tgBcMessageHtml", "tgBcCtaLabel", "tgBcCtaUrl"].forEach(function (id) {

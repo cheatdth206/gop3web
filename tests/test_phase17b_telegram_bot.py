@@ -202,32 +202,61 @@ def test_isolation_from_admin_bot_and_status_no_leak(bot_env, monkeypatch):
 
     r_unconf = client.post("/api/telegram/customer-webhook", json=_msg_update(500, "/start"))
     assert r_unconf.status_code == 503
+    unconf_json = r_unconf.get_json()
+    assert unconf_json["ok"] is False
+    assert unconf_json["error"] == "missing_token"
 
 
-def test_webhook_secret_token_enforcement(bot_env):
+def test_webhook_secret_token_enforcement(bot_env, monkeypatch):
     client = bot_env["client"]
 
-    # Missing secret -> 403
-    assert client.post("/api/telegram/customer-webhook", json=_msg_update(101, "/start")).status_code == 403
-    # Admin webhook secret -> 403 (strict isolation!)
+    # 1. Manual webhook mode (no strict lock in DB, even with or without env secret):
+    #    - Omitting X-Telegram-Bot-Api-Secret-Token MUST still process valid Telegram update (no 403/503 trap!)
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET", raising=False)
+    r_no_sec_env = client.post("/api/telegram/customer-webhook", json=_msg_update(100, "/start"))
+    assert r_no_sec_env.status_code == 200
+    assert r_no_sec_env.get_json()["result"]["action"] == "start"
+
+    monkeypatch.setenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET", CUST_SECRET)
+    r_manual_no_hdr = client.post("/api/telegram/customer-webhook", json=_msg_update(101, "/start"))
+    assert r_manual_no_hdr.status_code == 200
+    assert r_manual_no_hdr.get_json()["result"]["action"] == "start"
+
+    # 2. If caller supplies an invalid secret header while secret is configured -> ALWAYS 403
     assert client.post(
         "/api/telegram/customer-webhook",
         json=_msg_update(101, "/start"),
         headers=_wh_headers("admin_secret_must_not_work"),
     ).status_code == 403
-    # Wrong secret -> 403
     assert client.post(
         "/api/telegram/customer-webhook",
         json=_msg_update(101, "/start"),
         headers=_wh_headers("wrong-secret"),
     ).status_code == 403
+
+    # 3. Strict mode locked in DB (after 1-click webhook sync): missing header -> 403
+    db = bot_env["session_factory"]()
+    try:
+        cust_bot_svc._write_db_settings_map({cust_bot_svc.SETTING_KEY_WEBHOOK_STRICT: "1"}, db=db)
+    finally:
+        db.close()
+
+    assert client.post("/api/telegram/customer-webhook", json=_msg_update(101, "/start")).status_code == 403
+    assert client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(101, "/start"),
+        headers=_wh_headers("wrong-secret"),
+    ).status_code == 403
+
     # Valid secret + invalid JSON payload -> 400 (never 500)
     assert client.post(
         "/api/telegram/customer-webhook",
         json=["not", "a", "dict"],
         headers=_wh_headers(),
     ).status_code == 400
+
     # Valid secret + /start -> 200
+    bot_env["tg_calls"].clear()
     r_valid = client.post(
         "/api/telegram/customer-webhook",
         json=_msg_update(101, "/start"),
@@ -252,13 +281,16 @@ def test_start_cancel_and_lq_uid_lookup_scrubs_partner_names(bot_env, monkeypatc
     tg_calls = bot_env["tg_calls"]
     chat_id = 777001
 
-    # /start shows main Inline Keyboard with 3 menu buttons
+    # /start shows main Inline Keyboard with 5 menu buttons
     r_start = client.post("/api/telegram/customer-webhook", json=_msg_update(chat_id, "/start"), headers=_wh_headers())
     assert r_start.status_code == 200
     kb = tg_calls[-1]["json"]["reply_markup"]["inline_keyboard"]
     btn_texts = [row[0]["text"] for row in kb]
     assert any("UID Liên Quân" in t for t in btn_texts)
     assert any("TikTok" in t for t in btn_texts)
+    assert any("Đặt Đơn Nhanh" in t for t in btn_texts)
+    assert any("GiftCode" in t for t in btn_texts)
+    assert any("Tắt Thông Báo KM" in t for t in btn_texts)
     assert any("Hỗ trợ" in t for t in btn_texts)
 
     # Tap "Tra cứu UID Liên Quân" -> DB state moves to AWAITING_LQ_UID
@@ -673,16 +705,16 @@ def test_signed_order_deeplink_start_web_order_link_and_forged_rejection(bot_env
     client = bot_env["client"]
     tg_calls = bot_env["tg_calls"]
 
-    # 1. Default bot username is dthlixi_bot + env override works + <= 64 chars
+    # 1. Default bot username is huonglyai_bot + env override works + <= 64 chars
     monkeypatch.delenv("CUSTOMER_TELEGRAM_BOT_USERNAME", raising=False)
     default_url = cust_bot_svc.build_telegram_order_deeplink("TT2026ABC1")
-    assert default_url.startswith("https://t.me/dthlixi_bot?start=ord_TT2026ABC1_")
+    assert default_url.startswith("https://t.me/huonglyai_bot?start=ord_TT2026ABC1_")
     start_val = default_url.split("?start=", 1)[1]
     assert len(start_val) <= 64
     ok_sig, parsed_oid = cust_bot_svc.verify_telegram_order_start_param(start_val)
     assert ok_sig is True and parsed_oid == "TT2026ABC1"
 
-    monkeypatch.setenv("CUSTOMER_TELEGRAM_BOT_USERNAME", "@custom_dth_bot")
+    monkeypatch.setenv("CUSTOMER_TELEGRAM_BOT_USERNAME", "https://t.me/@custom_dth_bot")
     custom_url = cust_bot_svc.build_telegram_order_deeplink("HL999888")
     assert custom_url.startswith("https://t.me/custom_dth_bot?start=ord_HL999888_")
     monkeypatch.delenv("CUSTOMER_TELEGRAM_BOT_USERNAME", raising=False)
@@ -800,4 +832,242 @@ def test_signed_order_deeplink_start_web_order_link_and_forged_rejection(bot_env
         {"order_id": "TT2026ABC1", "zalo": "0915223344", "amount": 15000}, "PAID"
     )
     assert r_skip["sent"] == 0 and r_skip["skipped"] is True
+
+
+def test_huonglyai_bot_1click_sync_overview_backfill_and_broadcast_e2e(bot_env, monkeypatch):
+    """
+    Full E2E verification for @huonglyai_bot:
+    1) Web home & deep-links point to https://t.me/huonglyai_bot (zero legacy bot handle anywhere)
+    2) POST /api/admin/telegram-broadcast/sync-webhook handles 429 retry_after, verifies getMe/setWebhook/getWebhookInfo,
+       saves token/username/secret in DB Setting (masked on overview, zero plaintext leak)
+    3) /start, /start web, /start ord_... (with & without secret header before/after sync) immediately increment
+       /api/admin/telegram-broadcast/overview subscriber counts >= 1
+    4) Creating broadcast & calling send-batch delivers via DB token, and notify_customer_order_status sends PAID/COMPLETED!
+    """
+    import time as _time
+    import services.telegram_broadcast_service as bc_svc
+
+    client = bot_env["client"]
+    with client.session_transaction() as sess:
+        sess["is_admin"] = True
+        sess["admin_expires_at"] = _time.time() + 3600
+
+    csrf_hdrs = {"X-Requested-With": "XMLHttpRequest"}
+
+    # 1. Public homepage renders @huonglyai_bot and ZERO legacy bot username
+    r_home = client.get("/")
+    assert r_home.status_code == 200
+    home_html = r_home.get_data(as_text=True)
+    assert "https://t.me/huonglyai_bot?start=web" in home_html
+    assert ("dthlixi" + "_bot") not in home_html
+
+    # Clear env vars to prove DB Setting storage works completely independently!
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_BOT_USERNAME", raising=False)
+
+    # 2. Seed one legacy TelegramCustomerSession to verify overview auto-backfill
+    db = bot_env["session_factory"]()
+    try:
+        db.add(
+            models.TelegramCustomerSession(
+                chat_id="555001",
+                state="IDLE",
+                draft_json="{}",
+                zalo_phone="0901112233",
+            )
+        )
+        db.add(
+            models.Order(
+                order_id="HL2026E2E",
+                service_type="hotlike",
+                package_id="fire",
+                package_name="Tăng 2.000 Hot Lửa",
+                amount=20000,
+                amount_formatted="20.000đ",
+                status="PENDING",
+                zalo="0988112233",
+                token="tok_e2e_1",
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    # 3. Pre-sync webhook still processes /start WITHOUT secret header if DB token exists
+    db_tok = "777888999:DB_STORED_HUONGLYAI_TOKEN_9999"
+    sync_calls = []
+    sleeps = []
+    monkeypatch.setattr(cust_bot_svc.time, "sleep", lambda s: sleeps.append(s))
+
+    def _fake_get(url, timeout=10, **kw):
+        method = str(url).rsplit("/", 1)[-1]
+        sync_calls.append(("GET", method, url, None))
+        resp = MagicMock()
+        if method == "getMe":
+            resp.status_code = 200
+            resp.json.return_value = {"ok": True, "result": {"id": 777888999, "is_bot": True, "username": "huonglyai_bot"}}
+            return resp
+        if method == "getWebhookInfo":
+            resp.status_code = 200
+            resp.json.return_value = {
+                "ok": True,
+                "result": {
+                    "url": "https://dth206.vercel.app/api/telegram/customer-webhook",
+                    "pending_update_count": 0,
+                    "last_error_message": "",
+                },
+            }
+            return resp
+        resp.status_code = 200
+        resp.json.return_value = {"ok": True, "result": {}}
+        return resp
+
+    set_attempts = {"n": 0}
+
+    def _fake_post(url, *, json=None, data=None, files=None, requests_mod=None, timeout=10, **kw):
+        method = str(url).rsplit("/", 1)[-1]
+        sync_calls.append(("POST", method, url, json))
+        resp = MagicMock()
+        if method == "setWebhook":
+            set_attempts["n"] += 1
+            if set_attempts["n"] == 1:
+                resp.status_code = 429
+                resp.json.return_value = {
+                    "ok": False,
+                    "error_code": 429,
+                    "description": "Too Many Requests: retry after 1",
+                    "parameters": {"retry_after": 1},
+                }
+                return resp
+            resp.status_code = 200
+            resp.json.return_value = {"ok": True, "result": True}
+            return resp
+        resp.status_code = 200
+        resp.content = b'{"ok":true,"result":{"message_id":99}}'
+        resp.json.return_value = {"ok": True, "result": {"message_id": 99}}
+        return resp
+
+    monkeypatch.setattr(cust_bot_svc, "pooled_get", _fake_get)
+    monkeypatch.setattr(cust_bot_svc, "pooled_post", _fake_post)
+
+    # 4. Run 1-click sync-webhook (handles 429 retry_after -> waits >= 1.2s -> succeeds!)
+    r_sync = client.post(
+        "/api/admin/telegram-broadcast/sync-webhook",
+        json={"bot_token": db_tok},
+        headers=csrf_hdrs,
+    )
+    assert r_sync.status_code == 200
+    sync_json = r_sync.get_json()
+    assert sync_json["ok"] is True
+    assert sync_json["bot_username"] == "huonglyai_bot"
+    assert sync_json["webhook_url"] == "https://dth206.vercel.app/api/telegram/customer-webhook"
+    assert sync_json["url_matches"] is True
+    assert "Đã kết nối @huonglyai_bot" in sync_json["status_text"]
+    assert "Lỗi gần nhất: Không có" in sync_json["status_text"]
+    assert db_tok not in json.dumps(sync_json)
+    assert sync_json["token_masked"] == "••••••••9999"
+    assert any(s >= 1.2 for s in sleeps)
+
+    set_payloads = [p for (_m, meth, _u, p) in sync_calls if meth == "setWebhook"]
+    assert len(set_payloads) == 2
+    assert set_payloads[-1]["url"] == "https://dth206.vercel.app/api/telegram/customer-webhook"
+    db_secret = cust_bot_svc.get_customer_bot_config()["webhook_secret"]
+    assert db_secret and set_payloads[-1]["secret_token"] == db_secret
+
+    # 5. Overview backfills TelegramCustomerSession (555001) & exposes only masked token
+    r_ov1 = client.get("/api/admin/telegram-broadcast/overview")
+    assert r_ov1.status_code == 200
+    ov1 = r_ov1.get_json()
+    assert db_tok not in json.dumps(ov1)
+    assert db_secret not in json.dumps(ov1)
+    assert ov1["bot_status"]["token_masked"] == "••••••••9999"
+    assert ov1["bot_status"]["bot_username"] == "huonglyai_bot"
+    assert ov1["audience_stats"]["total_subscribers"] >= 1
+
+    # 6. Customers send /start, /start web, and /start ord_<hmac8> (using DB secret)
+    r_s1 = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(666101, "/start"),
+        headers={"X-Telegram-Bot-Api-Secret-Token": db_secret},
+    )
+    assert r_s1.status_code == 200
+    r_s2 = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(666102, "/start web"),
+        headers={"X-Telegram-Bot-Api-Secret-Token": db_secret},
+    )
+    assert r_s2.status_code == 200
+    ord_param = cust_bot_svc.build_telegram_order_start_param("HL2026E2E")
+    r_s3 = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(666103, f"/start {ord_param}"),
+        headers={"X-Telegram-Bot-Api-Secret-Token": db_secret},
+    )
+    assert r_s3.status_code == 200
+    assert r_s3.get_json()["result"]["action"] == "order_linked"
+
+    r_ov2 = client.get("/api/admin/telegram-broadcast/overview")
+    assert r_ov2.status_code == 200
+    ov2 = r_ov2.get_json()
+    assert ov2["audience_stats"]["total_subscribers"] == 4
+    assert ov2["audience_stats"]["active_reachable"] == 4
+
+    # 7. Create campaign & send-batch via DB-stored token
+    bc_posts = []
+
+    def _fake_bc_post(url, *, json=None, timeout=None, **kw):
+        bc_posts.append((url, dict(json or {})))
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = {"ok": True, "result": {"message_id": 888}}
+        return resp
+
+    monkeypatch.setattr(bc_svc, "pooled_post", _fake_bc_post)
+
+    r_camp = client.post(
+        "/api/admin/telegram-broadcast/campaigns",
+        json={
+            "title": "Quà GiftCode @huonglyai_bot",
+            "message_html": "<b>Tặng GiftCode 0đ cho thành viên mới!</b>",
+            "cta_label": "Mở DTHub",
+            "cta_url": "https://dth206.vercel.app/?tab=giftcode",
+            "target_segment": "all_active",
+        },
+        headers=csrf_hdrs,
+    )
+    assert r_camp.status_code == 201
+    cid = r_camp.get_json()["campaign"]["id"]
+
+    r_batch = client.post(
+        f"/api/admin/telegram-broadcast/campaigns/{cid}/send-batch",
+        json={"batch_size": 25},
+        headers=csrf_hdrs,
+    )
+    assert r_batch.status_code == 200
+    b_res = r_batch.get_json()
+    assert b_res["ok"] is True
+    assert b_res["batch_sent"] == 4
+    assert b_res["campaign"]["sent_count"] == 4
+    assert b_res["campaign"]["status"] == "COMPLETED"
+    assert all(db_tok in u for (u, _p) in bc_posts)
+
+    # 8. Payment/completion status auto-notifies linked customer 666103 using DB token!
+    sync_calls.clear()
+    db = bot_env["session_factory"]()
+    try:
+        ord_row = db.get(models.Order, "HL2026E2E")
+        r_paid = cust_bot_svc.notify_customer_order_status(ord_row, "PAID", db=db)
+        assert r_paid["sent"] == 1
+        r_done = cust_bot_svc.notify_customer_order_status(ord_row, "COMPLETED", db=db)
+        assert r_done["sent"] == 1
+    finally:
+        db.close()
+
+    notify_msgs = [p for (_m, meth, u, p) in sync_calls if meth == "sendMessage" and db_tok in u]
+    assert len(notify_msgs) == 2
+    assert notify_msgs[0]["chat_id"] == "666103"
+    assert "#HL2026E2E" in notify_msgs[0]["text"]
+    assert "#HL2026E2E" in notify_msgs[1]["text"]
+
 

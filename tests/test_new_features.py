@@ -1738,7 +1738,7 @@ def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, 
     """
     Verify /api/telegram/webhook handles:
       - Signed "/start order_LKIYG7J2_<sig>" with valid webhook secret -> links telegram_chat_id & confirms tracking
-      - Second different chat_id trying "/start@dthlixi_bot order_LKIYG7J2_<sig>" -> BLOCKED from overwriting telegram_chat_id (Critical #7)
+      - Second different chat_id trying "/start@huonglyai_bot order_LKIYG7J2_<sig>" -> BLOCKED from overwriting telegram_chat_id (Critical #7)
       - Same owner chat_id re-sending -> confirms tracking immediately
       - "/start" -> returns usage hint
       - Non-200 Telegram sendMessage response logs status + body instead of failing silently
@@ -1748,7 +1748,7 @@ def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, 
     import services.telegram_admin_bot as tg_admin
 
     assert extract_telegram_order_code("/start order_LKIYG7J2") == "LKIYG7J2"
-    assert extract_telegram_order_code("/start@dthlixi_bot order_LKIYG7J2") == "LKIYG7J2"
+    assert extract_telegram_order_code("/start@huonglyai_bot order_LKIYG7J2") == "LKIYG7J2"
     assert extract_telegram_order_code("order_LKIYG7J2") == "LKIYG7J2"
     assert extract_telegram_order_code("#lkiyg7j2") == "LKIYG7J2"
     assert extract_telegram_order_code("https://dth206.vercel.app/track/LKIYG7J2") == "LKIYG7J2"
@@ -1830,7 +1830,7 @@ def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, 
                 "message": {
                     "from": {"id": 80445566},
                     "chat": {"id": 80445566},
-                    "text": f"/start@dthlixi_bot {signed_param}",
+                    "text": f"/start@huonglyai_bot {signed_param}",
                 }
             },
         )
@@ -1840,7 +1840,7 @@ def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, 
         assert o2.telegram_chat_id == "80112233"
         assert "Không thể ghi đè" in http_calls[-1][1]["text"]
 
-        # 2b. Same owner chat_id re-sending "/start@dthlixi_bot ..." confirms tracking cleanly
+        # 2b. Same owner chat_id re-sending "/start@huonglyai_bot ..." confirms tracking cleanly
         r2 = client.post(
             "/api/telegram/webhook",
             headers={"X-Telegram-Bot-Api-Secret-Token": wh_secret},
@@ -1848,7 +1848,7 @@ def test_telegram_webhook_start_deep_link_lkiyg7j2_and_empty_start(monkeypatch, 
                 "message": {
                     "from": {"id": 80112233},
                     "chat": {"id": 80112233},
-                    "text": f"/start@dthlixi_bot {signed_param}",
+                    "text": f"/start@huonglyai_bot {signed_param}",
                 }
             },
         )

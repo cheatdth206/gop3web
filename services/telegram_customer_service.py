@@ -23,6 +23,7 @@ import os
 import re
 import secrets
 import sys
+import time
 import urllib.parse
 from datetime import timedelta
 
@@ -31,7 +32,7 @@ from sqlalchemy.exc import IntegrityError
 
 from config_manager import config_manager
 import models
-from services.http_pool import pooled_post
+from services.http_pool import pooled_get, pooled_post
 from utils import (
     clean_mxh_link,
     format_currency_vnd,
@@ -49,6 +50,14 @@ from validation import (
 logger = logging.getLogger("telegram_customer_service")
 
 WEBHOOK_PATH = "/api/telegram/customer-webhook"
+DEFAULT_CUSTOMER_BOT_USERNAME = "huonglyai_bot"
+DEFAULT_PUBLIC_BASE_URL = "https://dth206.vercel.app"
+
+SETTING_KEY_BOT_TOKEN = "customer_telegram_bot_token"
+SETTING_KEY_WEBHOOK_SECRET = "customer_telegram_webhook_secret"
+SETTING_KEY_BOT_USERNAME = "customer_telegram_bot_username"
+SETTING_KEY_WEBHOOK_STRICT = "customer_telegram_webhook_strict"
+SETTING_KEY_WEBHOOK_INFO = "customer_telegram_webhook_info"
 
 # Persistent state machine states
 STATE_IDLE = "IDLE"
@@ -101,21 +110,170 @@ _STATUS_LABELS_VI = {
 # ==============================================================================
 
 
-def _get_customer_bot_token() -> str:
-    """Read token strictly from CUSTOMER_TELEGRAM_BOT_TOKEN (NEVER fallback to TELEGRAM_BOT_TOKEN)."""
-    return str(os.environ.get("CUSTOMER_TELEGRAM_BOT_TOKEN") or "").strip()
-
-
-def _get_customer_webhook_secret() -> str:
-    """Read webhook secret strictly from CUSTOMER_TELEGRAM_WEBHOOK_SECRET."""
-    return str(os.environ.get("CUSTOMER_TELEGRAM_WEBHOOK_SECRET") or "").strip()
-
-
-def get_customer_bot_username() -> str:
-    """Read public Customer Bot username from CUSTOMER_TELEGRAM_BOT_USERNAME (default: dthlixi_bot)."""
-    raw = str(os.environ.get("CUSTOMER_TELEGRAM_BOT_USERNAME") or "dthlixi_bot").strip().lstrip("@")
+def _clean_bot_username(raw_val: str) -> str:
+    raw = str(raw_val or "").strip()
+    if not raw:
+        return DEFAULT_CUSTOMER_BOT_USERNAME
+    raw = re.sub(r"^https?://(?:t\.me|telegram\.me)/", "", raw, flags=re.IGNORECASE)
+    raw = re.sub(r"^(?:t\.me|telegram\.me)/", "", raw, flags=re.IGNORECASE)
+    raw = raw.split("?", 1)[0].split("/", 1)[0].strip().lstrip("@")
     cleaned = re.sub(r"[^A-Za-z0-9_]", "", raw)
-    return cleaned or "dthlixi_bot"
+    return cleaned or DEFAULT_CUSTOMER_BOT_USERNAME
+
+
+def _is_masked_placeholder(val: str) -> bool:
+    s = str(val or "").strip()
+    if not s:
+        return True
+    return ("••" in s) or ("****" in s) or s.startswith("...")
+
+
+def mask_bot_token(token: str) -> str:
+    tok = str(token or "").strip()
+    if not tok:
+        return ""
+    if len(tok) > 4:
+        return f"••••••••{tok[-4:]}"
+    return "••••••••"
+
+
+def _scrub_token_text(text: str, token: str = "") -> str:
+    out = str(text or "")
+    tok = str(token or "").strip()
+    if tok:
+        out = out.replace(tok, "[REDACTED_TOKEN]")
+    out = re.sub(r"/bot[0-9]{5,}:[A-Za-z0-9_-]{8,}/", "/bot[REDACTED_TOKEN]/", out)
+    return out
+
+
+def _read_db_settings_map(keys: tuple[str, ...], db=None) -> dict[str, str]:
+    own_db = db is None
+    sess = None
+    try:
+        sess = _new_session() if own_db else db
+        rows = (
+            sess.query(models.AppConfig)
+            .filter(models.AppConfig.key.in_(list(keys)))
+            .all()
+        )
+        return {str(r.key): str(r.value or "") for r in rows}
+    except Exception:
+        return {}
+    finally:
+        if own_db and sess is not None:
+            try:
+                sess.close()
+            except Exception:
+                pass
+
+
+def _write_db_settings_map(updates: dict[str, str], db=None) -> None:
+    if not updates:
+        return
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        now_dt = now_gmt7()
+        existing = {
+            str(r.key): r
+            for r in sess.query(models.AppConfig)
+            .filter(models.AppConfig.key.in_(list(updates.keys())))
+            .all()
+        }
+        for k, v in updates.items():
+            key_str = str(k)[:64]
+            val_str = str(v if v is not None else "")
+            row = existing.get(key_str)
+            if row is None:
+                sess.add(models.AppConfig(key=key_str, value=val_str, updated_at=now_dt))
+            else:
+                row.value = val_str
+                row.updated_at = now_dt
+        sess.commit()
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        if own_db:
+            sess.close()
+
+
+def get_customer_bot_config(db=None) -> dict:
+    """
+    Unified Customer Bot configuration reader shared by Webhook, Auto Order Alert & Broadcast Sender.
+    Priority: DB Setting (`models.AppConfig`) -> Environment Variable -> safe default (`huonglyai_bot`).
+    NEVER falls back to Admin Bot (`TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET`).
+    """
+    db_vals = _read_db_settings_map(
+        (
+            SETTING_KEY_BOT_TOKEN,
+            SETTING_KEY_WEBHOOK_SECRET,
+            SETTING_KEY_BOT_USERNAME,
+            SETTING_KEY_WEBHOOK_STRICT,
+        ),
+        db=db,
+    )
+
+    db_tok = str(db_vals.get(SETTING_KEY_BOT_TOKEN) or "").strip()
+    env_tok = str(os.environ.get("CUSTOMER_TELEGRAM_BOT_TOKEN") or "").strip()
+    if db_tok and not _is_masked_placeholder(db_tok):
+        token = db_tok
+        token_source = "db"
+    elif env_tok and not _is_masked_placeholder(env_tok):
+        token = env_tok
+        token_source = "env"
+    else:
+        token = ""
+        token_source = ""
+
+    db_sec = str(db_vals.get(SETTING_KEY_WEBHOOK_SECRET) or "").strip()
+    env_sec = str(os.environ.get("CUSTOMER_TELEGRAM_WEBHOOK_SECRET") or "").strip()
+    if db_sec and not _is_masked_placeholder(db_sec):
+        webhook_secret = db_sec
+        secret_source = "db"
+    elif env_sec and not _is_masked_placeholder(env_sec):
+        webhook_secret = env_sec
+        secret_source = "env"
+    else:
+        webhook_secret = ""
+        secret_source = ""
+
+    db_user = str(db_vals.get(SETTING_KEY_BOT_USERNAME) or "").strip()
+    env_user = str(os.environ.get("CUSTOMER_TELEGRAM_BOT_USERNAME") or "").strip()
+    bot_username = _clean_bot_username(db_user or env_user or DEFAULT_CUSTOMER_BOT_USERNAME)
+
+    webhook_strict = str(db_vals.get(SETTING_KEY_WEBHOOK_STRICT) or "").strip() in ("1", "true", "True", "yes")
+
+    return {
+        "token": token,
+        "token_source": token_source,
+        "token_masked": mask_bot_token(token),
+        "has_token": bool(token),
+        "webhook_secret": webhook_secret,
+        "secret_source": secret_source,
+        "has_webhook_secret": bool(webhook_secret),
+        "webhook_strict": webhook_strict,
+        "bot_username": bot_username,
+        "webhook_path": WEBHOOK_PATH,
+    }
+
+
+def _get_customer_bot_token(db=None) -> str:
+    """Read token via unified get_customer_bot_config() (NEVER fallback to TELEGRAM_BOT_TOKEN)."""
+    return get_customer_bot_config(db=db)["token"]
+
+
+def _get_customer_webhook_secret(db=None) -> str:
+    """Read webhook secret via unified get_customer_bot_config()."""
+    return get_customer_bot_config(db=db)["webhook_secret"]
+
+
+def get_customer_bot_username(db=None) -> str:
+    """Read public Customer Bot username via get_customer_bot_config() (default: huonglyai_bot)."""
+    return get_customer_bot_config(db=db)["bot_username"]
 
 
 def _get_deeplink_signing_secret() -> bytes:
@@ -145,7 +303,7 @@ def build_telegram_order_start_param(order_code: str) -> str:
 
 
 def build_telegram_order_deeplink(order_code: str = "") -> str:
-    """Build 1-tap signed Telegram deep-link URL to @dthlixi_bot (or CUSTOMER_TELEGRAM_BOT_USERNAME)."""
+    """Build 1-tap signed Telegram deep-link URL to @huonglyai_bot (or configured bot_username)."""
     bot_username = get_customer_bot_username()
     param = build_telegram_order_start_param(order_code) if str(order_code or "").strip() else "web"
     return f"https://t.me/{bot_username}?start={param}"
@@ -170,15 +328,259 @@ def verify_telegram_order_start_param(start_param: str) -> tuple[bool, str]:
     return True, clean_code
 
 
-def get_customer_bot_status() -> dict:
+def get_customer_bot_status(db=None) -> dict:
     """Return safe configuration status for Customer Bot without ever exposing token/secret values."""
-    has_token = bool(_get_customer_bot_token())
-    has_secret = bool(_get_customer_webhook_secret())
+    cfg = get_customer_bot_config(db=db)
     return {
-        "configured": bool(has_token and has_secret),
-        "has_token": has_token,
-        "has_webhook_secret": has_secret,
+        "configured": bool(cfg["has_token"] and cfg["has_webhook_secret"]),
+        "has_token": bool(cfg["has_token"]),
+        "has_webhook_secret": bool(cfg["has_webhook_secret"]),
         "webhook_path": WEBHOOK_PATH,
+    }
+
+
+def _resolve_customer_webhook_url() -> str:
+    env_pub = str(os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    base = env_pub if env_pub.startswith("https://") else DEFAULT_PUBLIC_BASE_URL
+    return f"{base}{WEBHOOK_PATH}"
+
+
+def get_customer_bot_admin_status(db=None) -> dict:
+    """Return rich non-secret status for Admin Broadcast & Settings UI."""
+    cfg = get_customer_bot_config(db=db)
+    db_vals = _read_db_settings_map((SETTING_KEY_WEBHOOK_INFO,), db=db)
+    webhook_info = {}
+    raw_info = str(db_vals.get(SETTING_KEY_WEBHOOK_INFO) or "").strip()
+    if raw_info:
+        try:
+            parsed = json.loads(raw_info)
+            if isinstance(parsed, dict):
+                webhook_info = parsed
+        except Exception:
+            webhook_info = {}
+    expected_url = _resolve_customer_webhook_url()
+    wh_url = str(webhook_info.get("url") or "").strip()
+    last_err = str(webhook_info.get("last_error_message") or "").strip()
+    return {
+        "configured": bool(cfg["has_token"] and cfg["has_webhook_secret"]),
+        "has_token": bool(cfg["has_token"]),
+        "has_webhook_secret": bool(cfg["has_webhook_secret"]),
+        "webhook_strict": bool(cfg["webhook_strict"]),
+        "webhook_path": WEBHOOK_PATH,
+        "expected_url": expected_url,
+        "webhook_url": wh_url,
+        "url_matches": bool(wh_url and wh_url == expected_url),
+        "bot_username": cfg["bot_username"],
+        "token_masked": cfg["token_masked"],
+        "token_source": cfg["token_source"],
+        "secret_source": cfg["secret_source"],
+        "last_error_message": last_err,
+        "pending_update_count": int(webhook_info.get("pending_update_count") or 0),
+        "synced_at": str(webhook_info.get("synced_at") or ""),
+        "webhook_info": webhook_info,
+    }
+
+
+def _call_telegram_bot_method_with_retry(
+    token: str,
+    method: str,
+    payload: dict | None = None,
+    use_get: bool = False,
+    http_get=None,
+    http_post=None,
+    timeout: float = 10.0,
+) -> tuple[bool, int, dict, str]:
+    """Call Telegram Bot API method with automatic retry on HTTP 429 retry_after."""
+    url = f"https://api.telegram.org/bot{token}/{method.lstrip('/')}"
+    last_code = 0
+    last_body: dict = {}
+    last_err = ""
+
+    for attempt in range(2):
+        try:
+            if use_get:
+                if callable(http_get):
+                    resp = http_get(url, timeout=timeout)
+                else:
+                    resp = pooled_get(url, requests_mod=requests, timeout=timeout)
+            else:
+                if callable(http_post):
+                    resp = http_post(url, json=(payload or {}), timeout=timeout)
+                else:
+                    resp = pooled_post(url, json=(payload or {}), requests_mod=requests, timeout=timeout)
+        except Exception as exc:
+            return False, 0, {}, _scrub_token_text(f"Lỗi kết nối Telegram: {exc}", token)
+
+        status_code = int(getattr(resp, "status_code", 0) or 0)
+        try:
+            body = resp.json() if hasattr(resp, "json") else {}
+            if not isinstance(body, dict):
+                body = {}
+        except Exception:
+            body = {}
+
+        if status_code == 200 and body.get("ok") is True:
+            return True, 200, body, ""
+
+        effective_code = int(body.get("error_code") or status_code or 0)
+        err_desc = _scrub_token_text(
+            str(body.get("description") or f"Telegram API HTTP {status_code}"),
+            token,
+        )
+
+        if effective_code == 429 and attempt == 0:
+            params = body.get("parameters") if isinstance(body.get("parameters"), dict) else {}
+            try:
+                ra = float(params.get("retry_after") or 1.2)
+            except (TypeError, ValueError):
+                ra = 1.2
+            if ra <= 5.0:
+                time.sleep(max(1.2, ra))
+                last_code, last_body, last_err = effective_code, body, err_desc
+                continue
+            return False, 429, body, f"Telegram giới hạn tốc độ (retry_after={int(ra)}s)."
+
+        return False, effective_code, body, err_desc
+
+    return False, last_code, last_body, last_err
+
+
+def sync_customer_bot_webhook(
+    bot_token: str = "",
+    bot_username: str = "",
+    db=None,
+    http_get=None,
+    http_post=None,
+) -> dict:
+    """
+    1-Click Customer Bot Webhook Sync:
+    1. Resolve token (supplied plaintext -> DB Setting -> CUSTOMER_TELEGRAM_BOT_TOKEN env).
+    2. Call `getMe` to validate token & resolve actual bot username.
+    3. Save token (if supplied), real username, and generated/existing webhook_secret in DB Setting.
+    4. Call `setWebhook` targeting `https://dth206.vercel.app/api/telegram/customer-webhook` with `secret_token`
+       (auto-waiting 1.2s+ and retrying on 429 retry_after).
+    5. Enable strict secret verification (`customer_telegram_webhook_strict = "1"`) & call `getWebhookInfo`.
+    """
+    cur_cfg = get_customer_bot_config(db=db)
+    raw_input_token = str(bot_token or "").strip()
+    using_new_token = bool(raw_input_token and not _is_masked_placeholder(raw_input_token))
+    token = raw_input_token if using_new_token else cur_cfg["token"]
+
+    if not token:
+        return {
+            "ok": False,
+            "success": False,
+            "error": "missing_token",
+            "status_code": 400,
+            "msg": "Chưa có Bot Token khách hàng. Hãy nhập Token từ @BotFather hoặc khai báo CUSTOMER_TELEGRAM_BOT_TOKEN.",
+        }
+
+    ok_me, code_me, body_me, err_me = _call_telegram_bot_method_with_retry(
+        token=token,
+        method="getMe",
+        use_get=True,
+        http_get=http_get,
+        http_post=http_post,
+        timeout=10.0,
+    )
+    if not ok_me:
+        return {
+            "ok": False,
+            "success": False,
+            "error": "get_me_failed",
+            "status_code": 400 if code_me != 429 else 429,
+            "msg": f"Không thể xác thực Token Bot (getMe): {err_me}",
+        }
+
+    me_res = body_me.get("result") if isinstance(body_me.get("result"), dict) else {}
+    real_username = _clean_bot_username(
+        me_res.get("username") or bot_username or cur_cfg["bot_username"]
+    )
+
+    webhook_secret = cur_cfg["webhook_secret"] or secrets.token_urlsafe(32)
+    webhook_url = _resolve_customer_webhook_url()
+
+    ok_set, code_set, _body_set, err_set = _call_telegram_bot_method_with_retry(
+        token=token,
+        method="setWebhook",
+        payload={
+            "url": webhook_url,
+            "secret_token": webhook_secret,
+            "allowed_updates": ["message", "edited_message", "callback_query"],
+            "drop_pending_updates": False,
+        },
+        use_get=False,
+        http_get=http_get,
+        http_post=http_post,
+        timeout=10.0,
+    )
+    if not ok_set:
+        return {
+            "ok": False,
+            "success": False,
+            "error": "set_webhook_failed",
+            "status_code": 400 if code_set != 429 else 429,
+            "webhook_url": webhook_url,
+            "bot_username": real_username,
+            "msg": f"Gọi setWebhook thất bại: {err_set}",
+        }
+
+    ok_info, _code_info, body_info, err_info = _call_telegram_bot_method_with_retry(
+        token=token,
+        method="getWebhookInfo",
+        use_get=True,
+        http_get=http_get,
+        http_post=http_post,
+        timeout=10.0,
+    )
+    wh_res = body_info.get("result") if ok_info and isinstance(body_info.get("result"), dict) else {}
+    actual_url = str(wh_res.get("url") or webhook_url).strip()
+    pending_cnt = int(wh_res.get("pending_update_count") or 0)
+    last_err_msg = str(wh_res.get("last_error_message") or "").strip()
+    synced_at = models.format_datetime_vn(now_gmt7()) or now_gmt7().strftime("%Y-%m-%d %H:%M:%S")
+
+    info_snapshot = {
+        "url": actual_url,
+        "expected_url": webhook_url,
+        "bot_username": real_username,
+        "pending_update_count": pending_cnt,
+        "last_error_message": last_err_msg,
+        "synced_at": synced_at,
+    }
+    db_updates = {
+        SETTING_KEY_BOT_USERNAME: real_username,
+        SETTING_KEY_WEBHOOK_SECRET: webhook_secret,
+        SETTING_KEY_WEBHOOK_STRICT: "1",
+        SETTING_KEY_WEBHOOK_INFO: json.dumps(info_snapshot, ensure_ascii=False),
+    }
+    if using_new_token:
+        db_updates[SETTING_KEY_BOT_TOKEN] = token
+    _write_db_settings_map(db_updates, db=db)
+
+    url_matches = (actual_url == webhook_url)
+    url_status = "URL chuẩn" if url_matches else f"URL thực tế: {actual_url}"
+    err_label = last_err_msg if last_err_msg else "Không có"
+    status_text = f"Đã kết nối @{real_username} • {url_status} • Lỗi gần nhất: {err_label}"
+
+    return {
+        "ok": True,
+        "success": True,
+        "configured": True,
+        "has_token": True,
+        "has_webhook_secret": True,
+        "webhook_strict": True,
+        "token_masked": mask_bot_token(token),
+        "token_source": "db" if using_new_token else (cur_cfg["token_source"] or "env"),
+        "bot_username": real_username,
+        "webhook_path": WEBHOOK_PATH,
+        "webhook_url": actual_url,
+        "expected_url": webhook_url,
+        "url_matches": url_matches,
+        "pending_update_count": pending_cnt,
+        "last_error_message": last_err_msg,
+        "synced_at": synced_at,
+        "status_text": status_text,
+        "msg": status_text if ok_info else f"Đã nối Webhook @{real_username} (getWebhookInfo: {err_info})",
     }
 
 
@@ -431,10 +833,14 @@ def notify_customer_order_status(
       - `PAID` / `PAYMENT_CONFIRMED` : Payment matched & order processing started
       - `COMPLETED` / `DONE`         : Order completed
       - `VOUCHER_REFUND`             : Order refunded to discount voucher
-    Silently no-ops if `CUSTOMER_TELEGRAM_BOT_TOKEN` is unconfigured.
+    Silently no-ops if Customer Bot token is unconfigured.
     """
+    own_db = db is None
+    sess = None
     try:
-        if not _get_customer_bot_token():
+        sess = _new_session() if own_db else db
+        bot_token = get_customer_bot_config(db=sess)["token"]
+        if not bot_token:
             return {"ok": True, "sent": 0, "skipped": True, "reason": "token_not_configured"}
 
         if order is None:
@@ -445,7 +851,7 @@ def notify_customer_order_status(
             raw_zalo = str(order.get("zalo") or order.get("zalo_phone") or "").strip()
             pkg_name = str(order.get("package_name") or order.get("service_name") or order.get("service_type") or "Dịch vụ DTHub").strip()
             amount = safe_int(order.get("amount") or order.get("total_amount"), default=0, min_v=0)
-            direct_chat_id = str(order.get("telegram_chat_id") or "").strip()
+            direct_chat_id = str(order.get("customer_tg_chat_id") or order.get("telegram_chat_id") or "").strip()
         else:
             oid = str(getattr(order, "order_id", None) or getattr(order, "batch_code", None) or "").strip().upper()
             raw_zalo = str(getattr(order, "zalo", None) or "").strip()
@@ -462,7 +868,9 @@ def notify_customer_order_status(
             direct_chat_id = ""
             if hasattr(order, "get_extra"):
                 try:
-                    direct_chat_id = str(order.get_extra("telegram_chat_id") or "").strip()
+                    direct_chat_id = str(
+                        order.get_extra("customer_tg_chat_id") or order.get_extra("telegram_chat_id") or ""
+                    ).strip()
                 except Exception:
                     direct_chat_id = ""
 
@@ -517,8 +925,6 @@ def notify_customer_order_status(
             ]
         }
 
-        own_db = db is None
-        sess = _new_session() if own_db else db
         sent_count = 0
         try:
             target_subs: dict[str, models.TelegramSubscriber | None] = {}
@@ -567,14 +973,17 @@ def notify_customer_order_status(
             except Exception:
                 pass
             logger.warning("[notify_customer_order_status db warning] order=%s: %s", oid, db_exc)
-        finally:
-            if own_db:
-                sess.close()
 
         return {"ok": True, "sent": sent_count, "event_type": ev, "order_id": oid}
     except Exception as exc:
         logger.warning("[notify_customer_order_status error] %s", exc)
         return {"ok": False, "sent": 0, "error": str(exc)}
+    finally:
+        if own_db and sess is not None:
+            try:
+                sess.close()
+            except Exception:
+                pass
 
 
 def _handle_subscriber_mute_toggle(db, chat_id: str, mute: bool) -> dict:
@@ -632,13 +1041,14 @@ def _handle_subscriber_mute_toggle(db, chat_id: str, mute: bool) -> dict:
 
 
 def _main_menu_keyboard() -> dict:
-    public_base = str(os.environ.get("PUBLIC_BASE_URL") or "https://dth206.vercel.app").strip().rstrip("/")
+    public_base = str(os.environ.get("PUBLIC_BASE_URL") or DEFAULT_PUBLIC_BASE_URL).strip().rstrip("/")
     return {
         "inline_keyboard": [
-            [{"text": "Tra cứu UID Liên Quân", "callback_data": "menu:lq_uid"}],
-            [{"text": "Đặt Tăng Tương Tác TikTok", "callback_data": "menu:tiktok"}],
-            [{"text": "Hỗ trợ & Tra cứu đơn", "callback_data": "menu:support"}],
-            [{"text": "Mở Website DTHub", "url": public_base}],
+            [{"text": "🔥 Đặt Đơn Nhanh (TikTok)", "callback_data": "menu:tiktok"}],
+            [{"text": "🔍 Kiểm Tra UID Liên Quân", "callback_data": "menu:lq_uid"}],
+            [{"text": "🎁 Nhận GiftCode Trên Web", "url": f"{public_base}/?tab=giftcode"}],
+            [{"text": "💬 Hỗ trợ & Tra cứu đơn", "callback_data": "menu:support"}],
+            [{"text": "🔕 Tắt Thông Báo KM", "callback_data": "sub:mute"}],
         ]
     }
 
@@ -932,12 +1342,23 @@ def _handle_start_or_cancel(
             pkg_label = str(order_obj.package_name or order_obj.service_type or "Dịch vụ DTHub")
             amt_val = int(order_obj.amount or 0)
             st_raw = str(order_obj.status or "PENDING").upper()
+            if hasattr(order_obj, "set_extra"):
+                try:
+                    order_obj.set_extra("customer_tg_chat_id", str(chat_id).strip()[:64])
+                    db.commit()
+                except Exception:
+                    db.rollback()
         else:
             linked_zalo = _normalize_zalo_digits(getattr(batch_obj, "zalo", "") or "")
-            if not linked_zalo:
-                first_child = db.query(models.Order).filter(models.Order.batch_code == order_code).first()
-                if first_child is not None:
-                    linked_zalo = _normalize_zalo_digits(getattr(first_child, "zalo", "") or "")
+            first_child = db.query(models.Order).filter(models.Order.batch_code == order_code).first()
+            if not linked_zalo and first_child is not None:
+                linked_zalo = _normalize_zalo_digits(getattr(first_child, "zalo", "") or "")
+            if first_child is not None and hasattr(first_child, "set_extra"):
+                try:
+                    first_child.set_extra("customer_tg_chat_id", str(chat_id).strip()[:64])
+                    db.commit()
+                except Exception:
+                    db.rollback()
             pkg_label = f"Giỏ hàng {int(batch_obj.item_count or 1)} dịch vụ"
             amt_val = int(batch_obj.total_amount or 0)
             st_raw = str(batch_obj.status or "PENDING").upper()
@@ -1370,20 +1791,24 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             cb_data = str(cb.get("data") or "").strip()
             msg_obj = cb.get("message") if isinstance(cb.get("message"), dict) else {}
             chat_obj = msg_obj.get("chat") if isinstance(msg_obj.get("chat"), dict) else {}
+            chat_type = str(chat_obj.get("type") or "").strip().lower()
+            if chat_type and chat_type != "private":
+                return {"handled": False, "reason": "non_private_chat"}
             chat_id = str(chat_obj.get("id") or (cb.get("from") or {}).get("id") or "").strip()
             if not chat_id:
                 return {"handled": False, "reason": "missing_chat_id"}
 
             cb_username, cb_first_name = _extract_telegram_user_profile(cb, fallback_chat=chat_obj)
+            sess_row = _get_or_create_customer_session(sess, chat_id)
             _sync_broadcast_subscriber_safe(
                 chat_id=chat_id,
                 username=cb_username,
                 first_name=cb_first_name,
+                zalo_phone=str(sess_row.zalo_phone or ""),
                 db=sess,
             )
 
             answer_callback_query(cb_id)
-            sess_row = _get_or_create_customer_session(sess, chat_id)
 
             if cb_data == "sub:mute":
                 res = _handle_subscriber_mute_toggle(sess, chat_id, mute=True)
@@ -1450,20 +1875,23 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             return {"handled": False, "reason": "unsupported_update_type"}
 
         chat_obj = message.get("chat") if isinstance(message.get("chat"), dict) else {}
+        chat_type = str(chat_obj.get("type") or "").strip().lower()
+        if chat_type and chat_type != "private":
+            return {"handled": False, "reason": "non_private_chat"}
         chat_id = str(chat_obj.get("id") or "").strip()
         text = str(message.get("text") or message.get("caption") or "").strip()
         if not chat_id:
             return {"handled": False, "reason": "missing_chat_id"}
 
         msg_username, msg_first_name = _extract_telegram_user_profile(message, fallback_chat=chat_obj)
+        sess_row = _get_or_create_customer_session(sess, chat_id)
         _sync_broadcast_subscriber_safe(
             chat_id=chat_id,
             username=msg_username,
             first_name=msg_first_name,
+            zalo_phone=str(sess_row.zalo_phone or ""),
             db=sess,
         )
-
-        sess_row = _get_or_create_customer_session(sess, chat_id)
         low_text = text.lower()
         cmd = low_text.split()[0].split("@")[0] if low_text else ""
 

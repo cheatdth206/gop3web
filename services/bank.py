@@ -967,6 +967,20 @@ def match_and_process_transactions(trans_list):
                                     logger.warning("[batch notify_payment_success Error] #%s: %s", bo_oid, notify_err)
                                 fresh_order.is_notified = True
                             db.commit()
+                            try:
+                                if confirmed_oids:
+                                    first_bo = db.get(models.Order, confirmed_oids[0])
+                                    if first_bo is not None:
+                                        from services.telegram_customer_service import notify_customer_order_status
+                                        notify_customer_order_status({
+                                            "order_id": bc,
+                                            "zalo": first_bo.zalo or "",
+                                            "package_name": f"Giỏ hàng {len(confirmed_oids)} dịch vụ",
+                                            "amount": batch_total,
+                                            "customer_tg_chat_id": first_bo.get_extra("customer_tg_chat_id") if hasattr(first_bo, "get_extra") else "",
+                                        }, "PAID", db=db)
+                            except Exception as cust_notify_err:
+                                logger.warning("[batch notify_customer_order_status Error] #%s: %s", bc, cust_notify_err)
                             db.expire_all()
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             processed_db_ids.add(s_trans_id)
@@ -1638,6 +1652,19 @@ def reconcile_manual_unmatched_transaction(
                 }, s_trans_id)
             except Exception as notify_err:
                 logger.warning("[manual batch notify_payment_success Error] #%s: %s", s_order_id, notify_err)
+
+            try:
+                from services.telegram_customer_service import notify_customer_order_status
+                first_ch = batch_children[0] if batch_children else None
+                notify_customer_order_status({
+                    "order_id": s_order_id,
+                    "zalo": (first_ch.zalo if first_ch else "") or "",
+                    "package_name": f"Giỏ hàng gộp ({len(batch_children)} món)",
+                    "amount": total_batch_amt,
+                    "customer_tg_chat_id": (first_ch.get_extra("customer_tg_chat_id") if (first_ch and hasattr(first_ch, "get_extra")) else ""),
+                }, "PAID", db=db)
+            except Exception as cust_notify_err:
+                logger.warning("[manual batch notify_customer_order_status Error] #%s: %s", s_order_id, cust_notify_err)
 
             return {
                 "ok": True,

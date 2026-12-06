@@ -1256,7 +1256,7 @@ def create_order():
         tg_link_url = build_telegram_order_deeplink(db_order.order_id)
         tg_start_param = build_telegram_order_start_param(db_order.order_id)
     except Exception:
-        tg_link_url = "https://t.me/dthlixi_bot?start=web"
+        tg_link_url = "https://t.me/huonglyai_bot?start=web"
         tg_start_param = ""
     client_res["telegram_link_url"] = tg_link_url
     client_res["telegram_start_param"] = tg_start_param
@@ -1397,7 +1397,7 @@ def serialize_full_lookup_order(order_obj, client_ip: str, db=None, include_sign
                 from services.telegram_customer_service import build_telegram_order_deeplink
                 item["telegram_link_url"] = build_telegram_order_deeplink(oid_val)
             except Exception:
-                item["telegram_link_url"] = "https://t.me/dthlixi_bot?start=web"
+                item["telegram_link_url"] = "https://t.me/huonglyai_bot?start=web"
 
     if item.get("show_locket_vip_config"):
         dns_u = item.get("signed_config_url") or item.get("dns_link")
@@ -4100,7 +4100,7 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
         batch_tg_link = build_telegram_order_deeplink(batch_code)
         batch_tg_start = build_telegram_order_start_param(batch_code)
     except Exception:
-        batch_tg_link = "https://t.me/dthlixi_bot?start=web"
+        batch_tg_link = "https://t.me/huonglyai_bot?start=web"
         batch_tg_start = "web"
 
     payload = {

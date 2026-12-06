@@ -92,7 +92,17 @@ def _scrub_token(text_val: str, token: str = "") -> str:
 
 
 def resolve_customer_bot_token(cfg=None) -> str:
-    """Read Customer Bot token strictly from CUSTOMER_TELEGRAM_BOT_TOKEN or cfg.telegram.customer_bot_token."""
+    """
+    Read Customer Bot token via unified `get_customer_bot_config()`
+    (DB Setting -> CUSTOMER_TELEGRAM_BOT_TOKEN env -> optional cfg.telegram.customer_bot_token).
+    """
+    try:
+        from services.telegram_customer_service import get_customer_bot_config
+        unified_tok = str((get_customer_bot_config() or {}).get("token") or "").strip()
+        if unified_tok:
+            return unified_tok
+    except Exception:
+        pass
     env_tok = str(os.getenv("CUSTOMER_TELEGRAM_BOT_TOKEN") or "").strip()
     if env_tok:
         return env_tok
@@ -237,10 +247,9 @@ def register_or_update_subscriber(
                 sub.first_name = clean_first
             if clean_zalo:
                 sub.zalo_phone = clean_zalo
+            sub.is_blocked = False
             if is_subscribed is not None:
                 sub.is_subscribed = bool(is_subscribed)
-                if sub.is_subscribed:
-                    sub.is_blocked = False
             sub.last_active_at = now_dt
 
         sess.commit()
@@ -291,6 +300,65 @@ def set_subscriber_mute_status(chat_id, mute: bool, db=None) -> dict:
     except Exception:
         sess.rollback()
         raise
+    finally:
+        if own_db:
+            sess.close()
+
+
+def backfill_subscribers_from_sessions(db=None) -> dict:
+    """
+    Idempotent backfill: sync every `TelegramCustomerSession.chat_id` into `TelegramSubscriber`
+    so zero prior customers are missed in Broadcast overview or campaigns.
+    """
+    own_db = db is None
+    sess = models.SessionLocal() if own_db else db
+    inserted = 0
+    updated = 0
+    try:
+        session_rows = sess.query(models.TelegramCustomerSession).all()
+        if not session_rows:
+            return {"ok": True, "inserted": 0, "updated": 0}
+
+        existing_map = {
+            str(r.chat_id or "").strip(): r
+            for r in sess.query(models.TelegramSubscriber).all()
+            if str(r.chat_id or "").strip()
+        }
+        now_dt = models.now_gmt7()
+        for srow in session_rows:
+            cid = str(getattr(srow, "chat_id", "") or "").strip()[:64]
+            if not cid:
+                continue
+            s_zalo = _normalize_zalo_digits(getattr(srow, "zalo_phone", "") or "")
+            sub = existing_map.get(cid)
+            if sub is None:
+                ts = getattr(srow, "updated_at", None) or now_dt
+                new_sub = models.TelegramSubscriber(
+                    chat_id=cid,
+                    username="",
+                    first_name="",
+                    zalo_phone=s_zalo,
+                    is_subscribed=True,
+                    is_blocked=False,
+                    created_at=ts,
+                    last_active_at=ts,
+                )
+                sess.add(new_sub)
+                existing_map[cid] = new_sub
+                inserted += 1
+            elif s_zalo and not str(sub.zalo_phone or "").strip():
+                sub.zalo_phone = s_zalo
+                updated += 1
+
+        if inserted > 0 or updated > 0:
+            sess.commit()
+        return {"ok": True, "inserted": inserted, "updated": updated}
+    except IntegrityError:
+        sess.rollback()
+        return {"ok": True, "inserted": inserted, "updated": updated}
+    except Exception:
+        sess.rollback()
+        return {"ok": False, "inserted": 0, "updated": 0}
     finally:
         if own_db:
             sess.close()
@@ -416,6 +484,7 @@ def create_campaign(
     own_db = db is None
     sess = models.SessionLocal() if own_db else db
     try:
+        backfill_subscribers_from_sessions(db=sess)
         eligible = _query_eligible_subscribers(sess, seg)
         camp = models.TelegramBroadcastCampaign(
             title=clean_title,
@@ -735,7 +804,9 @@ def execute_campaign_batch(
         if not bot_token:
             return {
                 "ok": False,
-                "error": "Chưa cấu hình CUSTOMER_TELEGRAM_BOT_TOKEN để gửi tin cho khách hàng.",
+                "status_code": 400,
+                "error": "Chưa cấu hình Token Bot Khách (@huonglyai_bot) để gửi tin cho khách hàng.",
+                "msg": "Chưa cấu hình Token Bot Khách (@huonglyai_bot) để gửi tin cho khách hàng.",
                 "campaign": camp.to_dict(),
                 "remaining_count": 0,
                 "has_more": False,
@@ -743,6 +814,7 @@ def execute_campaign_batch(
                 "retry_after": 0,
             }
 
+        backfill_subscribers_from_sessions(db=sess)
         pending_subs = _query_eligible_subscribers(
             sess,
             camp.target_segment,
@@ -754,6 +826,21 @@ def execute_campaign_batch(
             camp.total_targets = computed_total
 
         if not pending_subs:
+            if already_processed == 0:
+                return {
+                    "ok": False,
+                    "status_code": 400,
+                    "error": "Chưa có người nhận hợp lệ nào trong danh sách (khách cần bấm /start tại @huonglyai_bot trước khi phát tin).",
+                    "msg": "Chưa có người nhận hợp lệ nào (0 subscriber) để phát thông báo.",
+                    "campaign": camp.to_dict(),
+                    "batch_sent": 0,
+                    "batch_failed": 0,
+                    "batch_blocked": 0,
+                    "remaining_count": 0,
+                    "has_more": False,
+                    "rate_limited": False,
+                    "retry_after": 0,
+                }
             camp.status = "COMPLETED"
             camp.completed_at = camp.completed_at or models.now_gmt7()
             sess.commit()

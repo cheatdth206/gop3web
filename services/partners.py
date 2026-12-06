@@ -2587,6 +2587,7 @@ def sync_smm_order_live(order_obj, db=None, force=False):
             pass
 
     # 3. Status Mapping (High #9: NEVER map Partial/Canceled/Cancelled/Refunded to COMPLETED)
+    prev_status = str(getattr(order_obj, "status", "") or "").strip().upper()
     partial_keywords = ('partial', 'hoàn thành một phần', 'hoan thanh mot phan')
     failed_keywords = (
         'canceled', 'cancelled', 'refunded', 'failed', 'error',
@@ -2643,6 +2644,13 @@ def sync_smm_order_live(order_obj, db=None, force=False):
             db.commit()
         except Exception as ex_c:
             print(f"[sync_smm_order_live commit warning] {ex_c}")
+
+    if prev_status != "COMPLETED" and str(getattr(order_obj, "status", "") or "").strip().upper() == "COMPLETED":
+        try:
+            from services.telegram_customer_service import notify_customer_order_status
+            notify_customer_order_status(order_obj, "COMPLETED", db=db)
+        except Exception:
+            pass
 
     return True
 
@@ -2886,6 +2894,7 @@ def sync_autonhanh_order_live(order_obj, db=None, force=False):
     elif qty and getattr(order_obj, "delivered", None) is not None:
         order_obj.remains = max(0, qty - order_obj.delivered)
 
+    prev_status = str(getattr(order_obj, "status", "") or "").strip().upper()
     mother_status = progress.get("status", "")
     payment_status = progress.get("payment_status", "")
 
@@ -2921,6 +2930,13 @@ def sync_autonhanh_order_live(order_obj, db=None, force=False):
             db.commit()
         except Exception as ex_c:
             logger.warning("sync_autonhanh_order_live commit warning: %s", ex_c)
+
+    if prev_status != "COMPLETED" and str(getattr(order_obj, "status", "") or "").strip().upper() == "COMPLETED":
+        try:
+            from services.telegram_customer_service import notify_customer_order_status
+            notify_customer_order_status(order_obj, "COMPLETED", db=db)
+        except Exception:
+            pass
 
     # Notify customer via Telegram if linked (/start order_<CODE>)
     try:

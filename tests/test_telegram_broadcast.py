@@ -270,3 +270,64 @@ def test_execute_campaign_batch_429_short_retry_and_long_pause_resume(isolated_d
     assert cancelled["status"] == "CANCELLED"
     r_after_cancel = bc_svc.execute_campaign_batch(c2["id"], http_post=fake_post)
     assert r_after_cancel["ok"] is False
+
+
+def test_backfill_sessions_to_subscribers_and_empty_audience_error(isolated_db, monkeypatch):
+    import services.telegram_customer_service as cust_svc
+
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_BOT_USERNAME", raising=False)
+    monkeypatch.setattr(bc_svc, "_load_cfg_safe", lambda cfg=None: {})
+
+    # 1. Create empty-audience campaign -> execute_campaign_batch returns clear error if missing token or 0 recipients
+    c_empty = bc_svc.create_campaign(title="No Users Yet", message_html="Test empty")
+    assert c_empty["total_targets"] == 0
+
+    res_no_tok = bc_svc.execute_campaign_batch(c_empty["id"])
+    assert res_no_tok["ok"] is False
+    assert "Token" in res_no_tok["error"]
+
+    # Configure token via DB AppConfig (Setting) -> unified config reads DB first
+    db = isolated_db()
+    try:
+        cust_svc._write_db_settings_map(
+            {
+                cust_svc.SETTING_KEY_BOT_TOKEN: "888777666:DB_CFG_TEST_TOKEN_4321",
+                cust_svc.SETTING_KEY_BOT_USERNAME: "https://t.me/@huonglyai_bot",
+            },
+            db=db,
+        )
+        cfg = cust_svc.get_customer_bot_config(db=db)
+        assert cfg["token"] == "888777666:DB_CFG_TEST_TOKEN_4321"
+        assert cfg["token_source"] == "db"
+        assert cfg["token_masked"] == "••••••••4321"
+        assert cfg["bot_username"] == "huonglyai_bot"
+    finally:
+        db.close()
+
+    res_zero_subs = bc_svc.execute_campaign_batch(c_empty["id"])
+    assert res_zero_subs["ok"] is False
+    assert "người nhận" in res_zero_subs["error"].lower() or "subscriber" in res_zero_subs["msg"].lower()
+
+    # 2. Seed TelegramCustomerSession rows and test idempotent backfill
+    db = isolated_db()
+    try:
+        db.add(models.TelegramCustomerSession(chat_id="30001", state="IDLE", draft_json="{}", zalo_phone="0911223344"))
+        db.add(models.TelegramCustomerSession(chat_id="30002", state="IDLE", draft_json="{}", zalo_phone="+84922334455"))
+        db.commit()
+    finally:
+        db.close()
+
+    bf1 = bc_svc.backfill_subscribers_from_sessions()
+    assert bf1["ok"] is True
+    assert bf1["inserted"] == 2
+
+    bf2 = bc_svc.backfill_subscribers_from_sessions()
+    assert bf2["ok"] is True
+    assert bf2["inserted"] == 0
+
+    stats = bc_svc.get_broadcast_audience_stats()
+    assert stats["total_subscribers"] == 2
+    assert stats["active_reachable"] == 2
+    assert stats["with_zalo_count"] == 2
+

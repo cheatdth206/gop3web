@@ -663,12 +663,17 @@
   <div class="admin-card section-gap-top" id="sec-customer-telegram-bot">
     <div class="card-header flex-between" style="flex-wrap: wrap; gap: 10px;">
       <div>
-        <h3><i class="fa-brands fa-telegram text-cyan" aria-hidden="true"></i> Bot Đặt Đơn Khách Hàng Telegram (Customer Order Bot)</h3>
-        <p class="card-subtitle">Tách biệt hoàn toàn với Admin Bot: cho phép khách tra cứu UID Liên Quân, dán link TikTok chọn gói qua Inline Keyboard và nhận ảnh VietQR ngay trong Telegram.</p>
+        <h3><i class="fa-brands fa-telegram text-cyan" aria-hidden="true"></i> Bot Khách Hàng Telegram (@{{ telegram_bot_username or 'huonglyai_bot' }})</h3>
+        <p class="card-subtitle">Tách biệt hoàn toàn với Admin Bot: cho phép khách bấm <code>/start</code> nhận thông báo đơn, tra cứu UID Liên Quân, dán link TikTok đặt đơn &amp; nhận Broadcast từ <code>@{{ telegram_bot_username or 'huonglyai_bot' }}</code>.</p>
       </div>
-      <span id="customerBotOverallBadge" class="badge-status {% if _cb.get('configured') %}badge-green{% else %}badge-red{% endif %}">
-        {% if _cb.get('configured') %}Đã cấu hình{% else %}Chưa cấu hình{% endif %}
-      </span>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <a href="/admin/telegram-broadcast" class="btn-admin-primary btn-sm">
+          <i class="fa-solid fa-bolt" aria-hidden="true"></i> Nối Webhook 1 Chạm &amp; Broadcast
+        </a>
+        <span id="customerBotOverallBadge" class="badge-status {% if _cb.get('configured') %}badge-green{% else %}badge-red{% endif %}">
+          {% if _cb.get('configured') %}Đã cấu hình{% else %}Chưa cấu hình{% endif %}
+        </span>
+      </div>
     </div>
 
     <div class="admin-form">

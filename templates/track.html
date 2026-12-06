@@ -760,8 +760,8 @@
       <button type="button" class="btn-action btn-secondary" onclick="copyShareLink()">
         <i class="fa-solid fa-share-nodes"></i> Sao Chép Link
       </button>
-      <a href="https://t.me/{{ telegram_bot_username or 'dthlixi_bot' }}?start={{ order.telegram_start_param or ('order_' ~ order.order_id) }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
-        <i class="fa-brands fa-telegram"></i> Nhận báo tiến độ qua Telegram
+      <a href="{{ order.telegram_link_url or ('https://t.me/' ~ (telegram_bot_username or 'huonglyai_bot') ~ '?start=' ~ (order.telegram_start_param or ('ord_' ~ order.order_id))) }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
+        <i class="fa-brands fa-telegram" aria-hidden="true"></i> Nhận thông báo đơn &amp; GiftCode qua Telegram
       </a>
       <button type="button" class="btn-action btn-secondary" data-notify-order="{{ order.order_id }}">
         <i class="fa-regular fa-bell"></i> Bật thông báo trình duyệt

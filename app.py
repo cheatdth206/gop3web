@@ -3553,9 +3553,9 @@ def inject_asset_version():
     """Inject deploy-scoped asset version & SEO verification tags without touching flask.session."""
     try:
         from services.telegram_customer_service import get_customer_bot_username
-        bot_username = get_customer_bot_username() or "dthlixi_bot"
+        bot_username = get_customer_bot_username() or "huonglyai_bot"
     except Exception:
-        bot_username = "dthlixi_bot"
+        bot_username = "huonglyai_bot"
     try:
         seo_settings = get_seo_verification_settings(bypass_cache=_is_google_site_verification_ua())
     except Exception:

@@ -76,6 +76,60 @@
     font-weight: 600;
   }
 
+  .tgbc-connect-card {
+    margin-bottom: 16px;
+  }
+
+  .tgbc-connect-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 12px;
+    align-items: end;
+  }
+
+  .tgbc-connect-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--admin-border);
+  }
+
+  .tgbc-sync-status-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--admin-text-secondary);
+    min-width: 0;
+    flex: 1 1 260px;
+    overflow-wrap: anywhere;
+  }
+
+  .tgbc-sync-status-line.is-ok {
+    color: var(--status-completed);
+  }
+
+  .tgbc-sync-status-line.is-err {
+    color: var(--status-failed);
+  }
+
+  @media (max-width: 820px) {
+    .tgbc-connect-grid {
+      grid-template-columns: 1fr;
+    }
+
+    #btnTgBcSyncWebhook {
+      width: 100%;
+      min-height: 44px;
+      justify-content: center;
+    }
+  }
+
   .tgbc-studio-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
@@ -416,6 +470,64 @@
 
 {% block content %}
 <section class="admin-panel active" id="panel-telegram-broadcast">
+  <!-- Quick Config & 1-Click Webhook Sync Card -->
+  <div class="admin-card tgbc-connect-card" id="tgBcQuickConnectCard">
+    <div class="card-header flex-between" style="flex-wrap: wrap; gap: 10px;">
+      <div>
+        <h3>
+          <i class="fa-brands fa-telegram text-cyan" aria-hidden="true"></i>
+          Cấu hình &amp; Kết nối nhanh <span id="tgBcQuickBotHandle">@{{ telegram_bot_username or 'huonglyai_bot' }}</span>
+        </h3>
+        <p class="card-subtitle">
+          Lưu Token an toàn vào CSDL (chỉ hiển thị dạng che <code>••••••••xxxx</code>) và tự động nối Webhook về <code>https://dth206.vercel.app/api/telegram/customer-webhook</code>.
+        </p>
+      </div>
+      <span id="tgBcSyncBadge" class="badge-status badge-red">Chưa kiểm tra</span>
+    </div>
+
+    <div class="tgbc-connect-grid">
+      <div class="tgbc-field">
+        <label class="tgbc-label" for="tgBcBotTokenInput">Token Bot Khách (@huonglyai_bot)</label>
+        <div class="password-toggle-wrap">
+          <input
+            type="password"
+            id="tgBcBotTokenInput"
+            class="admin-input font-mono"
+            autocomplete="off"
+            placeholder="Nhập Bot Token mới hoặc để trống dùng CUSTOMER_TELEGRAM_BOT_TOKEN"
+          >
+          <button type="button" class="btn-toggle-pw" id="btnToggleTgBcToken" aria-label="Hiện hoặc ẩn Token Bot Khách">
+            <i class="fa-regular fa-eye" aria-hidden="true"></i>
+          </button>
+        </div>
+        <small id="tgBcTokenHint" class="text-muted">Đang kiểm tra trạng thái Token...</small>
+      </div>
+
+      <div class="tgbc-field">
+        <label class="tgbc-label" for="tgBcWebhookUrlInput">Webhook Endpoint Tự Động</label>
+        <input
+          type="text"
+          id="tgBcWebhookUrlInput"
+          class="admin-input font-mono"
+          value="https://dth206.vercel.app/api/telegram/customer-webhook"
+          readonly
+        >
+        <small class="text-muted">Mọi <code>/start</code> từ <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}" target="_blank" rel="noopener noreferrer">@{{ telegram_bot_username or 'huonglyai_bot' }}</a> tự động đồng bộ vào Broadcast.</small>
+      </div>
+    </div>
+
+    <div class="tgbc-connect-actions">
+      <div id="tgBcSyncResultBox" class="tgbc-sync-status-line" role="status" aria-live="polite">
+        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+        <span>Nhấn nút bên phải để kiểm tra <code>getMe</code>, nối <code>setWebhook</code> và xác nhận <code>getWebhookInfo</code>.</span>
+      </div>
+      <button type="button" class="btn-admin-primary" id="btnTgBcSyncWebhook">
+        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+        <span>⚡ Tự Động Nối Webhook &amp; Kiểm Tra Ngay</span>
+      </button>
+    </div>
+  </div>
+
   <!-- Bot Connection Readiness Strip -->
   <div id="tgBcBotBanner" class="tgbc-bot-banner" role="status" aria-live="polite">
     <div class="tgbc-bot-banner-left">
@@ -590,8 +702,8 @@
         <div class="tgbc-preview-bot-head">
           <span class="tgbc-preview-bot-avatar" aria-hidden="true"><i class="fa-brands fa-telegram"></i></span>
           <div>
-            <span class="tgbc-preview-bot-name">DTH206 Customer Bot</span>
-            <span class="tgbc-preview-bot-sub">bot chính thức • tự động</span>
+            <span class="tgbc-preview-bot-name" id="tgBcPreviewBotName">@{{ telegram_bot_username or 'huonglyai_bot' }}</span>
+            <span class="tgbc-preview-bot-sub">bot khách hàng chính thức • tự động</span>
           </div>
         </div>
 

@@ -91,6 +91,11 @@ def _load_broadcast_service():
 def _get_bot_readiness() -> dict:
     try:
         cust_svc = importlib.import_module("services.telegram_customer_service")
+        admin_fn = getattr(cust_svc, "get_customer_bot_admin_status", None)
+        if callable(admin_fn):
+            st = admin_fn() or {}
+            if isinstance(st, dict):
+                return st
         fn = getattr(cust_svc, "get_customer_bot_status", None)
         if callable(fn):
             st = fn() or {}
@@ -99,6 +104,7 @@ def _get_bot_readiness() -> dict:
                 "has_token": bool(st.get("has_token")),
                 "has_webhook_secret": bool(st.get("has_webhook_secret")),
                 "webhook_path": str(st.get("webhook_path") or "/api/telegram/customer-webhook"),
+                "bot_username": "huonglyai_bot",
             }
     except Exception:
         pass
@@ -107,6 +113,7 @@ def _get_bot_readiness() -> dict:
         "has_token": False,
         "has_webhook_secret": False,
         "webhook_path": "/api/telegram/customer-webhook",
+        "bot_username": "huonglyai_bot",
     }
 
 
@@ -154,6 +161,13 @@ def _strip_secret_keys(obj: Any) -> Any:
             if any(sec in kl for sec in ("token", "secret", "password", "api_key")):
                 if kl in ("has_token", "has_webhook_secret"):
                     out[k] = bool(v)
+                elif kl == "token_masked":
+                    raw_m = str(v or "").strip()
+                    if raw_m and "••" not in raw_m:
+                        raw_m = ("••••••••" + raw_m[-4:]) if len(raw_m) > 4 else "••••••••"
+                    out[k] = raw_m
+                elif kl in ("token_source", "secret_source"):
+                    out[k] = str(v or "")
                 continue
             out[k] = _strip_secret_keys(v)
         return out
@@ -178,6 +192,9 @@ def api_admin_broadcast_overview():
     svc = _load_broadcast_service()
     db = models.SessionLocal()
     try:
+        if svc is not None and callable(getattr(svc, "backfill_subscribers_from_sessions", None)):
+            svc.backfill_subscribers_from_sessions(db=db)
+
         if svc is not None and callable(getattr(svc, "get_broadcast_audience_stats", None)):
             audience_stats = svc.get_broadcast_audience_stats(db=db) or {}
         else:
@@ -254,6 +271,36 @@ def api_admin_broadcast_overview():
                 }
             )
         )
+    finally:
+        db.close()
+
+
+@telegram_broadcast_bp.route("/api/admin/telegram-broadcast/sync-webhook", methods=["POST"])
+@admin_required
+def api_admin_sync_customer_webhook():
+    """1-click verify Customer Bot token via getMe, save DB Setting, setWebhook & getWebhookInfo."""
+    try:
+        cust_svc = importlib.import_module("services.telegram_customer_service")
+    except Exception:
+        return _no_store_json(
+            {"ok": False, "success": False, "msg": "Dịch vụ Customer Telegram Bot chưa sẵn sàng."},
+            503,
+        )
+
+    data = safe_json_dict(request)
+    raw_token = str(data.get("bot_token") or data.get("token") or "").strip()
+    raw_username = safe_str(data.get("bot_username") or data.get("username") or "", max_len=120)
+
+    db = models.SessionLocal()
+    try:
+        res = cust_svc.sync_customer_bot_webhook(
+            bot_token=raw_token,
+            bot_username=raw_username,
+            db=db,
+        ) or {}
+        ok = bool(res.get("ok"))
+        status_code = 200 if ok else int(res.get("status_code") or 400)
+        return _no_store_json(_strip_secret_keys(res), status_code)
     finally:
         db.close()
 

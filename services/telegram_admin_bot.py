@@ -1810,6 +1810,12 @@ def _action_order_set_status(oid: str, st_code: str) -> tuple[bool, str]:
             o.updated_at = now_dt
         db.commit()
         _sync_order_json_mirror(oid, {"status": target_st})
+        if target_st in ("COMPLETED", "PAID") and prev_st != target_st:
+            try:
+                from services.telegram_customer_service import notify_customer_order_status
+                notify_customer_order_status(o, target_st, db=db)
+            except Exception:
+                pass
         return True, f"Đã đổi trạng thái đơn #{oid}: {prev_st} → {target_st}{voucher_note}"
     except Exception as exc:
         db.rollback()
@@ -1837,6 +1843,11 @@ def _action_order_refund(oid: str) -> tuple[bool, str]:
                 if str(o.status or "").upper() not in ("CANCELLED", "COMPLETED", "DONE"):
                     o.status = "CANCELLED"
                 db.commit()
+                try:
+                    from services.telegram_customer_service import notify_customer_order_status
+                    notify_customer_order_status(o, "VOUCHER_REFUND", extra_info=v_res, db=db)
+                except Exception:
+                    pass
                 parts.append(
                     f"🎟 Đã hoàn <b>{_esc(_fmt_vnd(amt_orig))}</b> về voucher gốc "
                     f"<code>{_esc(code_orig)}</code> (Số dư mới: <b>{_esc(_fmt_vnd(rem_after))}</b>)"

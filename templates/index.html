@@ -116,8 +116,8 @@
           <span class="lookup-label-pc">Tra cứu đơn</span>
           <span class="lookup-label-mobile">Tra cứu</span>
         </button>
-        <a href="https://t.me/{{ telegram_bot_username or 'dthlixi_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="action-btn tg-giftcode-btn header-desktop-link" aria-label="Nhận GiftCode và thông báo đơn qua Telegram">
-          <i class="fa-solid fa-bell" aria-hidden="true"></i> <span>Nhận GiftCode Telegram</span>
+        <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="action-btn tg-giftcode-btn header-desktop-link" title="Nhận thông báo đơn &amp; GiftCode qua Telegram" aria-label="Nhận thông báo đơn &amp; GiftCode qua Telegram">
+          <i class="fa-solid fa-bell" aria-hidden="true"></i> <span>Nhận thông báo &amp; GiftCode</span>
         </a>
         <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer" class="action-btn zalo-btn header-desktop-link" aria-label="Liên hệ hỗ trợ qua Zalo">
           <i class="fa-solid fa-comment-dots" aria-hidden="true"></i> <span>Zalo</span>
@@ -141,9 +141,9 @@
             <span>Hỗ trợ</span>
           </button>
           <div class="header-support-popover" id="headerSupportPopover" role="menu" aria-label="Kênh hỗ trợ DTHub" hidden>
-            <a href="https://t.me/{{ telegram_bot_username or 'dthlixi_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="header-support-item header-support-item--highlight" role="menuitem">
+            <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="header-support-item header-support-item--highlight" role="menuitem">
               <i class="fa-solid fa-bell" aria-hidden="true"></i>
-              <span>Nhận GiftCode Telegram</span>
+              <span>Nhận thông báo đơn &amp; GiftCode qua Telegram</span>
             </a>
             <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer" class="header-support-item" role="menuitem">
               <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
@@ -2873,7 +2873,7 @@
   <script>
     window.gServicesEnabled = {{ services_enabled | tojson }};
     window.dthPopupAnnouncement = {{ popup_announcement | tojson }};
-    window.gTelegramBotUsername = {{ (telegram_bot_username or 'dthlixi_bot') | tojson }};
+    window.gTelegramBotUsername = {{ (telegram_bot_username or 'huonglyai_bot') | tojson }};
     window.gPaymentConfig = {
       bank_bin: {{ ((cfg.payment.bank_id if cfg and cfg.payment else None) or '970454') | tojson }},
       bank_id: {{ ((cfg.payment.bank_id if cfg and cfg.payment else None) or '970454') | tojson }},

@@ -49,6 +49,9 @@ class AppConfig(Base):
     updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
 
 
+Setting = AppConfig
+
+
 class DthSchemaMeta(Base):
     """Lightweight schema version stamp so serverless cold starts skip redundant ALTER TABLE DDL."""
     __tablename__ = "dth_schema_meta"
@@ -60,12 +63,12 @@ class DthSchemaMeta(Base):
 def _safe_build_tg_deeplink(order_code) -> str:
     code = str(order_code or "").strip()
     if not code:
-        return "https://t.me/dthlixi_bot?start=web"
+        return "https://t.me/huonglyai_bot?start=web"
     try:
         from services.telegram_customer_service import build_telegram_order_deeplink
         return build_telegram_order_deeplink(code)
     except Exception:
-        return "https://t.me/dthlixi_bot?start=web"
+        return "https://t.me/huonglyai_bot?start=web"
 
 
 def _safe_build_tg_start_param(order_code) -> str:
@@ -3574,7 +3577,7 @@ def build_public_lookup_item(order):
             from services.telegram_customer_service import build_telegram_order_deeplink
             tg_link_url = build_telegram_order_deeplink(oid_val)
         except Exception:
-            tg_link_url = "https://t.me/dthlixi_bot?start=web"
+            tg_link_url = "https://t.me/huonglyai_bot?start=web"
 
     d.update({
         "order_code": oid_val,

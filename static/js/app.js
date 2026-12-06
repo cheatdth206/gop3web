@@ -10417,7 +10417,36 @@ function initStorefrontBoostKit() {
   }
 }
 
+function normalizeBrandDisplayName(rawName) {
+  const base = String(rawName || "").trim().replace(/\.+$/, "").trim();
+  if (!base) return "DTHub";
+  const low = base.toLowerCase();
+  if (
+    low === "dthub" ||
+    low === "dth206" ||
+    low.startsWith("dth portal") ||
+    low.startsWith("dth services") ||
+    low.startsWith("dth206")
+  ) {
+    return "DTHub";
+  }
+  return base;
+}
+
+window.normalizeBrandDisplayName = normalizeBrandDisplayName;
+
 window.addEventListener("load", () => {
+  try {
+    document.querySelectorAll(".dthub-brand-wordmark").forEach((el) => {
+      const dot = el.querySelector(".dthub-brand-wordmark-dot");
+      if (!dot) return;
+      const host = dot.parentElement || el;
+      const firstNode = host.firstChild;
+      if (firstNode && firstNode.nodeType === Node.TEXT_NODE) {
+        firstNode.textContent = normalizeBrandDisplayName(firstNode.textContent);
+      }
+    });
+  } catch (_) {}
   try { initStorefrontBoostKit(); } catch (_) {}
 });
 window.openPaymentModal = openPaymentModal;

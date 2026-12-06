@@ -1103,10 +1103,17 @@ def _apply_config_defaults(data):
         if not shop_info.get(k):
             shop_info[k] = v
     data["shop_info"] = shop_info
+    try:
+        from config_manager import normalize_legacy_brand_fields
+        normalize_legacy_brand_fields(data)
+    except Exception:
+        data["site_name"] = "DTHub"
     return data
 
+_APP_BRAND_DB_MIGRATED_ONCE = False
+
 def load_config():
-    global _config_cache_mem, _config_cache_mtime, _config_cache_ts
+    global _config_cache_mem, _config_cache_mtime, _config_cache_ts, _APP_BRAND_DB_MIGRATED_ONCE
     now = time.time()
     if _config_cache_mem is not None and (now - _config_cache_ts) < _config_cache_ttl:
         return _config_cache_mem
@@ -1117,7 +1124,19 @@ def load_config():
         try:
             data = _load_config_from_postgres()
             if isinstance(data, dict):
+                brand_dirty = False
+                try:
+                    from config_manager import normalize_legacy_brand_fields
+                    brand_dirty = normalize_legacy_brand_fields(data)
+                except Exception:
+                    pass
                 data = _apply_config_defaults(data)
+                if brand_dirty and not _APP_BRAND_DB_MIGRATED_ONCE:
+                    _APP_BRAND_DB_MIGRATED_ONCE = True
+                    try:
+                        _save_config_to_postgres(data)
+                    except Exception:
+                        pass
                 _config_cache_mem = data
                 _config_cache_ts = now
                 config_manager._data = data
@@ -3735,9 +3754,14 @@ def public_config():
         hotlike_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
     except TypeError:
         hotlike_status = _get_public_hotlike_service_status()
+    try:
+        from config_manager import normalize_brand_name
+        safe_site_name = normalize_brand_name(cfg.get("site_name") or cfg.get("shop_name") or cfg.get("brand_name"))
+    except Exception:
+        safe_site_name = "DTHub"
     payload = {
         "success": True,
-        "site_name": cfg.get("site_name") or "DTHub",
+        "site_name": safe_site_name,
         "site_title": cfg.get("site_title", ""),
         "shop_info": cfg.get("shop_info", {}),
         "payment": {

@@ -2,10 +2,12 @@
 <html lang="vi">
 <head>
   {% set asset_ver = asset_ver|default(asset_version|default('20261206_v6', true), true) %}
-  {% set _raw_site_name = (cfg.site_name or '')|trim %}
-  {% set _brand_name = 'DTHub' if (not _raw_site_name or _raw_site_name.lower() in ('dth services', 'dth portal', 'dth206', 'dthub')) else _raw_site_name %}
+  {% set _raw_site_name = (cfg.site_name or cfg.shop_name or cfg.brand_name or '')|trim %}
+  {% set _clean_site_base = _raw_site_name.rstrip('.')|trim %}
+  {% set _low_site = _clean_site_base.lower() %}
+  {% set _brand_name = 'DTHub' if (not _clean_site_base or _low_site in ('dth services', 'dth portal', 'dth portal - dịch vụ tổng hợp', 'dth portal - dich vu tong hop', 'dth206', 'dthub') or _low_site.startswith('dth portal') or _low_site.startswith('dth services') or _low_site.startswith('dth206')) else _clean_site_base %}
   {% set _raw_site_title = (cfg.site_title or '')|trim %}
-  {% set _page_title = _raw_site_title if (_raw_site_title and 'DTH Services' not in _raw_site_title and 'DTH Portal' not in _raw_site_title) else 'DTHub — Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' %}
+  {% set _page_title = _raw_site_title if (_raw_site_title and 'dth services' not in _raw_site_title.lower() and 'dth portal' not in _raw_site_title.lower()) else 'DTHub — Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' %}
   <meta charset="UTF-8">
   <meta name="google-site-verification" content="{{ google_site_verification or 'roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0' }}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">

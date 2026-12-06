@@ -252,10 +252,63 @@ DEFAULT_CONFIG = {
     "popup_announcement": {
         "enabled": True,
         "title": "🎉 THÔNG BÁO TỪ HỆ THỐNG",
-        "content": "Chào mừng bạn đến với DTH Services! Chúc bạn một ngày tốt lành.",
+        "content": "Chào mừng bạn đến với DTHub! Chúc bạn một ngày tốt lành.",
         "updated_at": 1730718000
     }
 }
+
+_LEGACY_BRAND_EXACT = frozenset({
+    "dth portal",
+    "dth portal - dịch vụ tổng hợp",
+    "dth portal - dich vu tong hop",
+    "dth services",
+    "dth206",
+    "dthub",
+})
+_BRAND_SETTING_MIGRATED_ONCE = False
+
+
+def normalize_brand_name(raw_name, default: str = "DTHub") -> str:
+    """Normalize legacy DTH Portal/DTH Services/DTH206 brand names to DTHub and strip trailing dots."""
+    base = str(raw_name or "").strip().rstrip(".").strip()
+    if not base:
+        return default
+    low = base.lower()
+    if low in _LEGACY_BRAND_EXACT or low.startswith(("dth portal", "dth services", "dth206")):
+        return default
+    return base
+
+
+def normalize_legacy_brand_fields(data: dict) -> bool:
+    """Normalize legacy brand keys inside a config dict in-place. Returns True if modified."""
+    if not isinstance(data, dict):
+        return False
+    changed = False
+    for key in ("site_name", "shop_name", "brand_name"):
+        if key in data and data.get(key) is not None:
+            old_val = str(data.get(key) or "")
+            new_val = normalize_brand_name(old_val)
+            if old_val != new_val:
+                data[key] = new_val
+                changed = True
+    if not data.get("site_name"):
+        data["site_name"] = "DTHub"
+
+    raw_title = str(data.get("site_title") or "").strip()
+    if raw_title and ("dth portal" in raw_title.lower() or "dth services" in raw_title.lower()):
+        data["site_title"] = "DTHub — Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH"
+        changed = True
+
+    shop_info = data.get("shop_info")
+    if isinstance(shop_info, dict):
+        for key in ("site_name", "shop_name", "brand_name"):
+            if key in shop_info and shop_info.get(key) is not None:
+                old_val = str(shop_info.get(key) or "")
+                new_val = normalize_brand_name(old_val)
+                if old_val != new_val:
+                    shop_info[key] = new_val
+                    changed = True
+    return changed
 
 
 def format_currency_vnd(amount):
@@ -351,6 +404,15 @@ class ConfigManager:
             self._deep_update(merged, gh_loaded)
         if db_loaded and isinstance(db_loaded, dict):
             self._deep_update(merged, db_loaded)
+
+        brand_changed = normalize_legacy_brand_fields(merged)
+        global _BRAND_SETTING_MIGRATED_ONCE
+        if brand_changed and db_loaded and not _BRAND_SETTING_MIGRATED_ONCE:
+            _BRAND_SETTING_MIGRATED_ONCE = True
+            try:
+                _save_portal_config_to_db(merged)
+            except Exception:
+                pass
 
         if not isinstance(merged.get("margin_guard"), dict):
             merged["margin_guard"] = json.loads(json.dumps(DEFAULT_CONFIG["margin_guard"]))

@@ -581,7 +581,8 @@ _PUBLIC_CACHEABLE_PATHS = (
     "/api/mxh/services",
     "/api/premium/services",
 )
-_PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=60, stale-while-revalidate=180"
+_HOME_EDGE_CACHE = "public, s-maxage=30, stale-while-revalidate=300"
+_PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=60, stale-while-revalidate=600"
 _LEGAL_CACHEABLE_PATHS = (
     "/privacy",
     "/chinh-sach-bao-mat",
@@ -592,6 +593,19 @@ _LEGAL_CACHEABLE_PATHS = (
 )
 _LEGAL_EDGE_CACHE = "public, s-maxage=86400, stale-while-revalidate=604800"
 _SEO_EDGE_CACHE = "public, s-maxage=3600, stale-while-revalidate=86400"
+
+
+def _is_home_edge_cacheable_response(response, sess=None) -> bool:
+    if sess is not None and getattr(sess, "modified", False):
+        return False
+    return (
+        request.method == "GET"
+        and request.path == "/"
+        and request.endpoint == "index"
+        and response.status_code == 200
+        and not _has_nocache_query()
+        and "no-store" not in response.headers.get("Cache-Control", "")
+    )
 
 
 def _is_seo_edge_cacheable_response(response) -> bool:
@@ -617,6 +631,10 @@ class _EdgeSafeSessionInterface(SecureCookieSessionInterface):
         return True
 
     def save_session(self, app_obj, sess, response):
+        if _is_home_edge_cacheable_response(response, sess=sess):
+            response.headers.pop("Vary", None)
+            response.headers.pop("Set-Cookie", None)
+            return
         if (
             request.method == "GET"
             and request.path in _LEGAL_CACHEABLE_PATHS
@@ -674,11 +692,11 @@ def ram_cache_get(key):
         return val
 
 
-def ram_cache_set(key, value, ttl=30.0):
+def ram_cache_set(key, value, ttl=60.0):
     try:
         ttl_s = max(0.5, float(ttl))
     except (TypeError, ValueError):
-        ttl_s = 30.0
+        ttl_s = 60.0
     with _RAM_CACHE_LOCK:
         _RAM_CACHE[key] = (time.monotonic() + ttl_s, value)
 
@@ -717,6 +735,13 @@ def add_cache_headers(response):
 
     if request.path.startswith("/static/") or request.path in ("/favicon.ico", "/favicon.png", "/apple-touch-icon.png"):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
+    elif _is_home_edge_cacheable_response(response):
+        # Bật Vercel Edge Cache 6ms cho trang chủ GET / (0 Vary, 0 Set-Cookie, không đụng session)
+        response.headers.pop("Vary", None)
+        response.headers.pop("Set-Cookie", None)
+        response.headers["Cache-Control"] = _HOME_EDGE_CACHE
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
     elif (
@@ -889,7 +914,7 @@ def sync_file_to_github_async(filename):
 
 _config_cache_mem = None
 _config_cache_mtime = 0
-_config_cache_ttl = 30.0  # Giữ cache 30s trong RAM instance để tránh đọc đĩa liên tục
+_config_cache_ttl = 60.0  # Giữ cache 60s trong RAM instance để tránh truy vấn PostgreSQL lặp lại
 _config_cache_ts = 0
 
 _DEFAULT_CONFIG = {
@@ -1025,36 +1050,19 @@ def _get_config_db_engine():
     raw_url = (os.environ.get("DATABASE_URL") or "").strip()
     if not raw_url:
         return None
-    if raw_url.startswith("postgres://"):
-        raw_url = "postgresql+pg8000://" + raw_url[len("postgres://"):]
-    elif raw_url.startswith("postgresql://"):
-        raw_url = "postgresql+pg8000://" + raw_url[len("postgresql://"):]
+    raw_url = models.normalize_postgres_database_url(raw_url)
     if not raw_url.startswith(("postgresql://", "postgresql+")):
         return None
+    # Reuse warm QueuePool from models.engine whenever URL matches (zero duplicate pools/TLS sockets)
+    if getattr(models, "DATABASE_URL", None) == raw_url and getattr(models, "engine", None) is not None:
+        return models.engine
     if _config_db_engine is None or _config_db_url != raw_url:
-        import ssl as _ssl
-        from sqlalchemy import create_engine
-        from sqlalchemy.engine import make_url
-        from sqlalchemy.pool import NullPool
-        db_url = make_url(raw_url)
-        query = dict(db_url.query)
-        sslmode = str(query.pop("sslmode", "") or "").lower()
-        query.pop("channel_binding", None)
-        db_url = db_url.set(query=query)
-        connect_args = {}
-        if sslmode in ("require", "verify-ca", "verify-full"):
-            connect_args["ssl_context"] = _ssl.create_default_context()
         if _config_db_engine is not None:
             try:
                 _config_db_engine.dispose()
             except Exception:
                 pass
-        _config_db_engine = create_engine(
-            db_url,
-            poolclass=NullPool,
-            pool_pre_ping=True,
-            connect_args=connect_args,
-        )
+        _config_db_engine = models.build_db_engine(raw_url)
         _config_db_url = raw_url
         _config_table_ensured = False
     return _config_db_engine
@@ -1066,21 +1074,26 @@ def _load_config_from_postgres():
     engine = _get_config_db_engine()
     if engine is None:
         return None
-    with engine.begin() as connection:
-        if not _config_table_ensured:
-            try:
-                connection.execute(text(
-                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-                    "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
-                ))
-            except Exception:
-                pass
-            _config_table_ensured = True
-        row = connection.execute(
-            text("SELECT config_json FROM dth_portal_config WHERE config_key = :key"),
-            {"key": "site"}
-        ).first()
+
+    def _query():
+        global _config_table_ensured
+        with engine.begin() as connection:
+            if not _config_table_ensured:
+                try:
+                    connection.execute(text(
+                        "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                        "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                        "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+                    ))
+                except Exception:
+                    pass
+                _config_table_ensured = True
+            return connection.execute(
+                text("SELECT config_json FROM dth_portal_config WHERE config_key = :key"),
+                {"key": "site"}
+            ).first()
+
+    row = models.run_with_db_retry(_query, target_engine=engine)
     return json.loads(row[0]) if row else None
 
 
@@ -1089,22 +1102,27 @@ def _save_config_to_postgres(cfg):
     engine = _get_config_db_engine()
     if engine is None:
         return False
-    with engine.begin() as connection:
-        connection.execute(text(
-            "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-            "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-            "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
-        ))
-        connection.execute(
-            text(
-                "INSERT INTO dth_portal_config (config_key, config_json) "
-                "VALUES (:key, :value) "
-                "ON CONFLICT (config_key) DO UPDATE SET "
-                "config_json = EXCLUDED.config_json, updated_at = NOW()"
-            ),
-            {"key": "site", "value": json.dumps(cfg, ensure_ascii=False)}
-        )
-    return True
+    serialized = json.dumps(cfg, ensure_ascii=False)
+
+    def _write():
+        with engine.begin() as connection:
+            connection.execute(text(
+                "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+            ))
+            connection.execute(
+                text(
+                    "INSERT INTO dth_portal_config (config_key, config_json) "
+                    "VALUES (:key, :value) "
+                    "ON CONFLICT (config_key) DO UPDATE SET "
+                    "config_json = EXCLUDED.config_json, updated_at = NOW()"
+                ),
+                {"key": "site", "value": serialized}
+            )
+        return True
+
+    return models.run_with_db_retry(_write, target_engine=engine)
 
 
 def save_config(cfg, sync_github=True):
@@ -3067,7 +3085,11 @@ def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
         return merged
 
     if not allow_remote:
-        # Strict 0-outbound-HTTP path for GET /: read strictly from warm memory cache + DB state.
+        # Strict 0-outbound-HTTP path for GET /: read strictly from warm 60s RAM cache + DB state.
+        if not force_refresh and load_config is _ORIGINAL_LOAD_CONFIG:
+            hot_cached = ram_cache_get("public:hotlike_service_status")
+            if isinstance(hot_cached, dict):
+                return dict(hot_cached)
         cached = None
         try:
             from services.partners import get_cached_autonanh_service_status
@@ -3075,7 +3097,10 @@ def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
         except Exception:
             cached = None
         merged = dict(cached) if isinstance(cached, dict) else {"service_code": "FOLLOWHOT", "source": "db_cache"}
-        return _finalize_hotlike_merged(merged)
+        finalized = _finalize_hotlike_merged(merged)
+        if not force_refresh and load_config is _ORIGINAL_LOAD_CONFIG:
+            ram_cache_set("public:hotlike_service_status", finalized, ttl=60.0)
+        return finalized
 
     try:
         status = get_autonanh_service_status("FOLLOWHOT", force_refresh=force_refresh)
@@ -3252,24 +3277,27 @@ def _load_seo_settings_from_portal_config_db():
     if engine is None:
         return None
     try:
-        with engine.begin() as connection:
-            dialect = str(getattr(engine.dialect, "name", "") or "").lower()
-            if dialect == "sqlite":
-                connection.execute(text(
-                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-                    "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
-                ))
-            else:
-                connection.execute(text(
-                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-                    "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
-                ))
-            row = connection.execute(
-                text("SELECT config_json FROM dth_portal_config WHERE config_key = :key"),
-                {"key": _SEO_CONFIG_DB_KEY},
-            ).first()
+        def _load_seo():
+            with engine.begin() as connection:
+                dialect = str(getattr(engine.dialect, "name", "") or "").lower()
+                if dialect == "sqlite":
+                    connection.execute(text(
+                        "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                        "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                        "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+                    ))
+                else:
+                    connection.execute(text(
+                        "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                        "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                        "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+                    ))
+                return connection.execute(
+                    text("SELECT config_json FROM dth_portal_config WHERE config_key = :key"),
+                    {"key": _SEO_CONFIG_DB_KEY},
+                ).first()
+
+        row = models.run_with_db_retry(_load_seo, target_engine=engine)
         if row and row[0]:
             parsed = json.loads(row[0])
             if isinstance(parsed, dict):
@@ -3288,39 +3316,42 @@ def _save_seo_settings_to_portal_config_db(payload: dict) -> bool:
         return False
     serialized = json.dumps(payload, ensure_ascii=False)
     try:
-        with engine.begin() as connection:
-            dialect = str(getattr(engine.dialect, "name", "") or "").lower()
-            if dialect == "sqlite":
-                connection.execute(text(
-                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-                    "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
-                ))
-                connection.execute(
-                    text(
-                        "INSERT INTO dth_portal_config (config_key, config_json, updated_at) "
-                        "VALUES (:key, :value, CURRENT_TIMESTAMP) "
-                        "ON CONFLICT(config_key) DO UPDATE SET "
-                        "config_json = excluded.config_json, updated_at = CURRENT_TIMESTAMP"
-                    ),
-                    {"key": _SEO_CONFIG_DB_KEY, "value": serialized},
-                )
-            else:
-                connection.execute(text(
-                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-                    "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
-                ))
-                connection.execute(
-                    text(
-                        "INSERT INTO dth_portal_config (config_key, config_json) "
-                        "VALUES (:key, :value) "
-                        "ON CONFLICT (config_key) DO UPDATE SET "
-                        "config_json = EXCLUDED.config_json, updated_at = NOW()"
-                    ),
-                    {"key": _SEO_CONFIG_DB_KEY, "value": serialized},
-                )
-        return True
+        def _write_seo():
+            with engine.begin() as connection:
+                dialect = str(getattr(engine.dialect, "name", "") or "").lower()
+                if dialect == "sqlite":
+                    connection.execute(text(
+                        "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                        "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                        "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+                    ))
+                    connection.execute(
+                        text(
+                            "INSERT INTO dth_portal_config (config_key, config_json, updated_at) "
+                            "VALUES (:key, :value, CURRENT_TIMESTAMP) "
+                            "ON CONFLICT(config_key) DO UPDATE SET "
+                            "config_json = excluded.config_json, updated_at = CURRENT_TIMESTAMP"
+                        ),
+                        {"key": _SEO_CONFIG_DB_KEY, "value": serialized},
+                    )
+                else:
+                    connection.execute(text(
+                        "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                        "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                        "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+                    ))
+                    connection.execute(
+                        text(
+                            "INSERT INTO dth_portal_config (config_key, config_json) "
+                            "VALUES (:key, :value) "
+                            "ON CONFLICT (config_key) DO UPDATE SET "
+                            "config_json = EXCLUDED.config_json, updated_at = NOW()"
+                        ),
+                        {"key": _SEO_CONFIG_DB_KEY, "value": serialized},
+                    )
+            return True
+
+        return models.run_with_db_retry(_write_seo, target_engine=engine)
     except Exception as exc:
         logger.warning("SEO settings DB save warning: %s", exc)
         return False
@@ -3554,6 +3585,10 @@ def public_config():
     cfg = load_config()
     pay = cfg.get("payment", {})
     is_sale, sale_pct = is_sale_active()
+    try:
+        hotlike_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
+    except TypeError:
+        hotlike_status = _get_public_hotlike_service_status()
     payload = {
         "success": True,
         "site_name": cfg.get("site_name", "DTH Portal"),
@@ -3571,24 +3606,32 @@ def public_config():
         "sale_discount": sale_pct,
         "sale_campaign": cfg.get("sale_campaign", {}),
         "services_enabled": get_services_enabled(cfg.get("services_enabled")),
-        "hotlike_service_status": _get_public_hotlike_service_status(),
+        "hotlike_service_status": hotlike_status,
         "affiliate": models.get_affiliate_config(cfg),
     }
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
-        ram_cache_set("public:config", payload, ttl=25.0)
+        ram_cache_set("public:config", payload, ttl=60.0)
     return jsonify(payload)
 
 @app.route("/api/announcement", methods=["GET"])
 def api_get_announcement():
+    force_fresh = _has_nocache_query()
+    if not force_fresh:
+        cached = ram_cache_get("public:announcement")
+        if isinstance(cached, dict):
+            return jsonify(cached)
     ann = config_manager.get_popup_announcement()
-    return jsonify({
+    payload = {
         "success": True,
         "data": ann,
         "enabled": ann.get("enabled", False),
         "title": ann.get("title", ""),
         "content": ann.get("content", ""),
         "updated_at": ann.get("updated_at", 0)
-    })
+    }
+    if not force_fresh:
+        ram_cache_set("public:announcement", payload, ttl=60.0)
+    return jsonify(payload)
 
 
 @app.route("/api/public/recent-history")
@@ -3600,23 +3643,25 @@ def public_recent_history():
         cached = ram_cache_get("public:recent_history")
         if cached is not None:
             return jsonify({"success": True, "items": cached})
-        if _recent_history_cache is not None and (now - _recent_history_ts) < 30:
+        if _recent_history_cache is not None and (now - _recent_history_ts) < 60:
             return jsonify({"success": True, "items": _recent_history_cache})
 
     completed = []
     try:
-        db = models.SessionLocal()
-        try:
-            db_orders = (
-                db.query(models.Order)
-                .filter(models.Order.status.in_(("COMPLETED", "PROCESSING", "PAID")))
-                .order_by(models.Order.created_at.desc())
-                .limit(15)
-                .all()
-            )
-            completed = [o.to_dict() for o in db_orders]
-        finally:
-            db.close()
+        def _query_recent():
+            db = models.SessionLocal()
+            try:
+                db_orders = (
+                    db.query(models.Order)
+                    .filter(models.Order.status.in_(("COMPLETED", "PROCESSING", "PAID")))
+                    .order_by(models.Order.created_at.desc())
+                    .limit(15)
+                    .all()
+                )
+                return [o.to_dict() for o in db_orders]
+            finally:
+                db.close()
+        completed = models.run_with_db_retry(_query_recent)
     except Exception as e:
         print(f"[recent_history DB error] {e}")
 
@@ -3648,7 +3693,7 @@ def public_recent_history():
     _recent_history_cache = items
     _recent_history_ts = now
     if not force_fresh:
-        ram_cache_set("public:recent_history", items, ttl=30.0)
+        ram_cache_set("public:recent_history", items, ttl=60.0)
     return jsonify({"success": True, "items": items})
 
 # ==========================================
@@ -3657,6 +3702,11 @@ def public_recent_history():
 @app.route("/api/chungsuc/packages")
 @app.route("/api/packages")
 def get_chungsuc_packages():
+    force_fresh = _has_nocache_query()
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
+        cached = ram_cache_get("public:chungsuc_packages")
+        if isinstance(cached, dict):
+            return jsonify(cached)
     cfg = load_config()
     pkgs = cfg.get("chungsuc_packages", {})
     try:
@@ -3664,13 +3714,16 @@ def get_chungsuc_packages():
     except TypeError:
         hotlike_service_status = _get_public_hotlike_service_status()
     hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
-    return jsonify({
+    payload = {
         "success": True,
         "packages": pkgs,
         "hotlike_services": hotlike_services,
         "default_hotlike_service": hotlike_default_service,
         "hotlike_service_status": hotlike_service_status
-    })
+    }
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
+        ram_cache_set("public:chungsuc_packages", payload, ttl=60.0)
+    return jsonify(payload)
 
 def _generate_payment_qr_url(cfg, order_code, amount, bank_id, acc_no, acc_name):
     pay = (cfg or {}).get("payment") or {}
@@ -5153,7 +5206,7 @@ def get_mxh_services():
         "hotlike_service_status": hotlike_service_status
     }
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
-        ram_cache_set("public:mxh_services", payload, ttl=30.0)
+        ram_cache_set("public:mxh_services", payload, ttl=60.0)
     return jsonify(payload)
 
 @app.route("/api/mxh/order", methods=["POST"])
@@ -5519,7 +5572,7 @@ def get_premium_services():
         "services": services
     }
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
-        ram_cache_set("public:premium_services", payload, ttl=30.0)
+        ram_cache_set("public:premium_services", payload, ttl=60.0)
     res = jsonify(payload)
     if force_fresh:
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -8629,7 +8682,7 @@ def _query_public_reviews_summary():
         "rating_bars": rating_bars,
         "total_completed_orders": total_completed_orders,
     }
-    ram_cache_set("seo:public_reviews_summary", summary, ttl=30.0)
+    ram_cache_set("seo:public_reviews_summary", summary, ttl=60.0)
     return dict(summary)
 
 

@@ -212,6 +212,25 @@ let gMxhPickerFilter = "all";
 let gMxhPickerCollapsed = false;
 let gMxhPickerBound = false;
 let gMxhLastFilteredServices = [];
+const MXH_RENDER_CHUNK_SIZE = 24;
+let gMxhFilteredServices = [];
+let gMxhRenderedCount = 0;
+let gMxhScrollRafPending = false;
+let gMxhListScrollBound = false;
+let gIsInitialBootSwitch = false;
+let gIdleBootTasksScheduled = false;
+const gTabModuleInited = {
+  hotlike: false,
+  chungsuc: false,
+  locket: false,
+  mxh: false,
+  premium: false,
+  lookup: false,
+  tools: false,
+  guide: false,
+  top: false,
+  giftcode: false,
+};
 let gMxhSuppressSelectChange = false;
 let gLinkDoctorTimer = null;
 let gLinkDoctorAbortCtrl = null;
@@ -909,8 +928,55 @@ function isPanelActive(panelId) {
   return Boolean(el && el.classList.contains("active"));
 }
 
+function scheduleIdleTask(fn, fallbackDelayMs = 350) {
+  if (typeof fn !== "function") return;
+  const safeRun = () => {
+    try {
+      fn();
+    } catch (err) {
+      console.error("scheduleIdleTask error:", err);
+    }
+  };
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(safeRun, { timeout: 1200 });
+  } else {
+    window.setTimeout(safeRun, fallbackDelayMs);
+  }
+}
+
+function ensureTabModuleInited(tabKey) {
+  const key = normalizeTabKey(tabKey);
+  if (!key || gTabModuleInited[key]) return;
+  gTabModuleInited[key] = true;
+  if (key === "hotlike") {
+    try { initHotLikeUi(); } catch (e) { console.error("initHotLikeUi error:", e); }
+  } else if (key === "chungsuc") {
+    try { initChungSuc(); } catch (e) { console.error("initChungSuc error:", e); }
+  } else if (key === "locket") {
+    try { initLocket(); } catch (e) { console.error("initLocket error:", e); }
+  } else if (key === "mxh") {
+    try { initMxh(); } catch (e) { console.error("initMxh error:", e); }
+    try { initSmmSmartTools(); } catch (e) { console.error("initSmmSmartTools error:", e); }
+  } else if (key === "premium") {
+    try { initPremium(); } catch (e) { console.error("initPremium error:", e); }
+  } else if (key === "lookup") {
+    try { initLookup(); } catch (e) { console.error("initLookup error:", e); }
+  } else if (key === "tools") {
+    try { initFreeTools(); } catch (e) { console.error("initFreeTools error:", e); }
+    try { initQrColorSync(); } catch (e) { console.error("initQrColorSync error:", e); }
+  } else if (key === "guide") {
+    try { initUserGuideCenter(); } catch (e) { console.error("initUserGuideCenter error:", e); }
+  } else if (key === "top") {
+    try { initLeaderboardUi(); } catch (e) { console.error("initLeaderboardUi error:", e); }
+    try { initAffiliateReferralHub(); } catch (e) { console.error("initAffiliateReferralHub error:", e); }
+  } else if (key === "giftcode") {
+    try { GiftCodePortal.init(); } catch (e) { console.error("GiftCodePortal.init error:", e); }
+  }
+}
+
 function ensureTabDataLoaded(tabKey) {
   const key = normalizeTabKey(tabKey);
+  ensureTabModuleInited(key);
   if (key === "chungsuc") {
     if (typeof ensureChungSucPackagesLoaded === "function") ensureChungSucPackagesLoaded(false);
   } else if (key === "mxh") {
@@ -972,7 +1038,7 @@ function switchTab(tabId) {
     });
 
     ensureTabDataLoaded(tabKey);
-    if (window.TrafficBeacon && typeof window.TrafficBeacon.track === "function") {
+    if (!gIsInitialBootSwitch && window.TrafficBeacon && typeof window.TrafficBeacon.track === "function") {
       window.TrafficBeacon.track(tabKey, true);
     }
 
@@ -1007,11 +1073,13 @@ function switchTab(tabId) {
       } catch (err) {}
     }
 
-    // 4. Cuộn mượt lên đầu trang
-    try {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (e) {
-      window.scrollTo(0, 0);
+    // 4. Cuộn mượt lên đầu trang (chỉ khi người dùng bấm chuyển tab, không flush layout lúc boot)
+    if (!gIsInitialBootSwitch) {
+      try {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (e) {
+        window.scrollTo(0, 0);
+      }
     }
   } catch (err) {
     console.error("switchTab critical error:", err);
@@ -1175,37 +1243,18 @@ document.addEventListener("click", (e) => {
 // INITIALIZATION BOOTSTRAP (Zero-Freeze & Fault-Tolerant)
 // ==========================================
 function bootstrapApp() {
-  // 1. Khởi tạo Tabs & Routing trước tiên để UI luôn tương tác được
+  // 1. Critical Path đồng bộ: Tabs, Routing, Banner, Giỏ hàng, Thanh toán & Đồng bộ Zalo
   try { initTabs(); } catch (e) { console.error("initTabs error:", e); }
   try { initUrlRouting(); } catch (e) { console.error("initUrlRouting error:", e); }
-
-  // 2. Khởi tạo Banner
   try { checkInAppBrowser(); } catch (e) { console.error("checkInAppBrowser error:", e); }
-
-  // 3. Khởi tạo các module dịch vụ độc lập (Lỗi module này không làm ảnh hưởng module khác)
-  try { initHotLikeUi(); } catch (e) { console.error("initHotLikeUi error:", e); }
-  try { initChungSuc(); } catch (e) { console.error("initChungSuc error:", e); }
-  try { initLocket(); } catch (e) { console.error("initLocket error:", e); }
-  try { initMxh(); } catch (e) { console.error("initMxh error:", e); }
-  try { initPremium(); } catch (e) { console.error("initPremium error:", e); }
-  try { initLookup(); } catch (e) { console.error("initLookup error:", e); }
   try { initPaymentModal(); } catch (e) { console.error("initPaymentModal error:", e); }
-  try { initLiveTicker(); } catch (e) { console.error("initLiveTicker error:", e); }
-  try { checkAndRestorePendingOrder(); } catch (e) { console.error("checkAndRestorePendingOrder error:", e); }
-
-  try { initVipTierCheckers(); } catch (e) { console.error("initVipTierCheckers error:", e); }
   try { initMandatoryZaloSync(); } catch (e) { console.error("initMandatoryZaloSync error:", e); }
   try { captureAffiliateRefFromUrl(); } catch (e) { console.error("captureAffiliateRefFromUrl error:", e); }
-  try { initAffiliateReferralHub(); } catch (e) { console.error("initAffiliateReferralHub error:", e); }
   try { initVoucherSystem(); } catch (e) { console.error("initVoucherSystem error:", e); }
-  try { initSmmSmartTools(); } catch (e) { console.error("initSmmSmartTools error:", e); }
-  try { initFreeTools(); } catch (e) { console.error("initFreeTools error:", e); }
-  try { initUserGuideCenter(); } catch (e) { console.error("initUserGuideCenter error:", e); }
-  try { initQrColorSync(); } catch (e) { console.error("initQrColorSync error:", e); }
-  try { checkAndShowAnnouncement(); } catch (e) { console.error("checkAndShowAnnouncement error:", e); }
   try { renderCartBadge(); } catch (e) { console.error("renderCartBadge error:", e); }
 
-  // 4. Kích hoạt đúng tab ban đầu dựa trên tham số URL hoặc trạng thái dịch vụ (5 cờ độc lập)
+  // 2. Xác định & khởi tạo ĐÚNG 1 tab đang hiển thị đầu tiên (First Paint tối ưu)
+  let resolvedTab = "hotlike";
   try {
     const params = new URLSearchParams(window.location.search);
     const gcParam = (params.get("giftcode") || params.get("gc") || "").trim();
@@ -1223,33 +1272,66 @@ function bootstrapApp() {
 
     const allowedTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "top", "giftcode", "lookup", "tools", "guide"];
     const guideTopicParam = (params.get("topic") || "").trim().toLowerCase();
+
     if (reqTab && allowedTabs.includes(reqTab)) {
-      if (reqTab === "hotlike" && !enHotlike) {
-        switchTab(firstEnabledTab);
-      } else if (reqTab === "chungsuc" && !enChungsuc) {
-        switchTab(firstEnabledTab);
-      } else if (reqTab === "locket" && !enLocket) {
-        switchTab(firstEnabledTab);
-      } else if (reqTab === "mxh" && !enMxh) {
-        switchTab(firstEnabledTab);
-      } else if (reqTab === "premium" && !enPremium) {
-        switchTab(firstEnabledTab);
+      if (
+        (reqTab === "hotlike" && !enHotlike) ||
+        (reqTab === "chungsuc" && !enChungsuc) ||
+        (reqTab === "locket" && !enLocket) ||
+        (reqTab === "mxh" && !enMxh) ||
+        (reqTab === "premium" && !enPremium)
+      ) {
+        resolvedTab = firstEnabledTab;
       } else {
-        if (reqTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
-          gGuideActiveTopic = guideTopicParam;
-        }
-        switchTab(reqTab);
-        if (reqTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
-          openGuideTopic(guideTopicParam, { scroll: true, syncUrl: false });
-        }
+        resolvedTab = reqTab;
       }
     } else {
-      switchTab(firstEnabledTab);
+      resolvedTab = firstEnabledTab;
+    }
+
+    if (resolvedTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
+      gGuideActiveTopic = guideTopicParam;
+    }
+
+    ensureTabModuleInited(resolvedTab);
+    gIsInitialBootSwitch = true;
+    try {
+      switchTab(resolvedTab);
+    } finally {
+      gIsInitialBootSwitch = false;
+    }
+
+    if (resolvedTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
+      openGuideTopic(guideTopicParam, { scroll: true, syncUrl: false });
     }
   } catch (e) {
     console.error("Initial tab resolution error:", e);
   }
-  try { initLeaderboardUi(); } catch (e) { console.error("initLeaderboardUi error:", e); }
+
+  try { checkAndRestorePendingOrder(); } catch (e) { console.error("checkAndRestorePendingOrder error:", e); }
+
+  // 3. Đẩy toàn bộ tác vụ nền & các tab phụ chưa hiển thị sang idle time (0 chặn First Paint)
+  if (!gIdleBootTasksScheduled) {
+    gIdleBootTasksScheduled = true;
+    scheduleIdleTask(() => {
+      try { initVipTierCheckers(); } catch (e) { console.error("initVipTierCheckers error:", e); }
+      try { initLiveTicker(); } catch (e) { console.error("initLiveTicker error:", e); }
+      try { checkAndShowAnnouncement(); } catch (e) { console.error("checkAndShowAnnouncement error:", e); }
+      try { SmartTargetMemory.init(); } catch (e) { console.error("SmartTargetMemory.init error:", e); }
+      try { TrafficBeacon.track(); } catch (e) { console.error("TrafficBeacon.track error:", e); }
+      // Khởi tạo nhẹ các tab nền còn lại khi trình duyệt rảnh (giữ 100% tương thích deep-action)
+      const bgTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "lookup", "giftcode", "top", "guide", "tools"];
+      bgTabs.forEach((tKey) => {
+        if (tKey === resolvedTab || gTabModuleInited[tKey]) return;
+        if (tKey === "tools" || tKey === "guide") {
+          // Canvas ShareCard & Guide search chỉ dựng khi tab được mở hoặc trình duyệt thật sự rảnh sau đợt 2
+          scheduleIdleTask(() => ensureTabModuleInited(tKey), 700);
+        } else {
+          ensureTabModuleInited(tKey);
+        }
+      });
+    }, 350);
+  }
 }
 
 // ==========================================
@@ -2673,6 +2755,68 @@ function renderMxhSelectedSummary() {
   bodyEl.hidden = gMxhPickerCollapsed;
 }
 
+function createMxhServerCardElement(meta, selectedId) {
+  const isSel = meta.serviceId === selectedId;
+  const card = document.createElement("div");
+  card.className = `mxh-server-card${isSel ? " is-selected" : ""}${meta.isMaintenance ? " is-maintenance" : ""}`;
+  card.setAttribute("role", "option");
+  card.tabIndex = 0;
+  card.setAttribute("aria-selected", isSel ? "true" : "false");
+  card.dataset.serviceId = String(meta.serviceId);
+  const maintTag = meta.isMaintenance ? `<span class="badge-maintenance">Bảo trì</span>` : "";
+  card.innerHTML = `
+    <div class="mxh-server-main">
+      <div class="mxh-server-title-row">
+        <span class="mxh-server-id">#${escapeHtmlSafe(meta.serviceId)}</span>
+        <strong class="mxh-server-name">${escapeHtmlSafe(meta.cleanTitle)}</strong>
+        ${maintTag}
+      </div>
+      <div class="mxh-server-badges">
+        <span class="mxh-badge-origin"><i class="fa-solid fa-globe" aria-hidden="true"></i> ${escapeHtmlSafe(meta.originLabel)}</span>
+        <span class="mxh-badge-speed"><i class="fa-solid fa-bolt" aria-hidden="true"></i> ${escapeHtmlSafe(meta.speedLabel)}</span>
+        <span class="mxh-badge-warranty"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> ${escapeHtmlSafe(meta.warrantyLabel)}</span>
+        <span class="mxh-badge-limits"><i class="fa-solid fa-sliders" aria-hidden="true"></i> ${escapeHtmlSafe(meta.limitsLabel)}</span>
+      </div>
+    </div>
+    <div class="mxh-server-price-col">
+      <span class="mxh-price-unit">${escapeHtmlSafe(meta.unitLabel)}</span>
+      <span class="mxh-price-1k">${escapeHtmlSafe(meta.per1kLabel)}</span>
+    </div>
+  `;
+  return card;
+}
+
+function appendNextMxhChunk(listEl) {
+  if (!listEl) return 0;
+  const oldBtn = listEl.querySelector(".mxh-load-more-btn");
+  if (oldBtn) oldBtn.remove();
+
+  const total = gMxhFilteredServices.length;
+  if (gMxhRenderedCount >= total) return 0;
+
+  const selectedId = gMxhSelectedService ? String(gMxhSelectedService.service_id) : "";
+  const end = Math.min(total, gMxhRenderedCount + MXH_RENDER_CHUNK_SIZE);
+  const frag = document.createDocumentFragment();
+  for (let i = gMxhRenderedCount; i < end; i++) {
+    frag.appendChild(createMxhServerCardElement(gMxhFilteredServices[i].meta, selectedId));
+  }
+  const appended = end - gMxhRenderedCount;
+  gMxhRenderedCount = end;
+
+  const remaining = total - gMxhRenderedCount;
+  if (remaining > 0) {
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.className = "mxh-load-more-btn";
+    moreBtn.dataset.action = "mxh-load-more";
+    moreBtn.innerHTML = `<i class="fa-solid fa-angles-down" aria-hidden="true"></i> <span>Xem thêm ${remaining} máy chủ khác</span>`;
+    frag.appendChild(moreBtn);
+  }
+
+  listEl.appendChild(frag);
+  return appended;
+}
+
 function renderMxhSmartPicker() {
   const quickEl = document.getElementById("mxhQuickPicksGrid");
   const listEl = document.getElementById("mxhServerList");
@@ -2689,6 +2833,8 @@ function renderMxhSmartPicker() {
   });
 
   if (baseList.length === 0) {
+    gMxhFilteredServices = [];
+    gMxhRenderedCount = 0;
     quickEl.innerHTML = "";
     quickEl.hidden = true;
     listEl.innerHTML = `<div class="mxh-server-empty"><i class="fa-solid fa-box-open" aria-hidden="true"></i> Nền tảng này đang cập nhật thêm dịch vụ mới.</div>`;
@@ -2712,7 +2858,7 @@ function renderMxhSmartPicker() {
     })
     .join("");
 
-  // Tier 2 + Tier 3: Filter & Search over baseList
+  // Tier 2 + Tier 3: Filter & Search over baseList (Chunked max 24 cards per batch)
   const q = String(gMxhPickerSearch || "").trim().toLowerCase();
   let visible = baseList.map((s) => ({ service: s, meta: parseMxhServiceMeta(s) }));
 
@@ -2732,39 +2878,15 @@ function renderMxhSmartPicker() {
   }
 
   visible.sort((a, b) => a.meta.unitPrice - b.meta.unitPrice);
+  gMxhFilteredServices = visible;
+  gMxhRenderedCount = 0;
+  listEl.innerHTML = "";
+  listEl.scrollTop = 0;
 
   if (visible.length === 0) {
     listEl.innerHTML = `<div class="mxh-server-empty"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Không tìm thấy gói phù hợp với từ khóa "${escapeHtmlSafe(gMxhPickerSearch)}".</div>`;
   } else {
-    listEl.innerHTML = visible
-      .map(({ meta }) => {
-        const isSel = meta.serviceId === selectedId;
-        const maintTag = meta.isMaintenance
-          ? `<span class="badge-maintenance">Bảo trì</span>`
-          : "";
-        return `
-          <div class="mxh-server-card${isSel ? " is-selected" : ""}${meta.isMaintenance ? " is-maintenance" : ""}" role="option" tabindex="0" aria-selected="${isSel ? "true" : "false"}" data-service-id="${escapeHtmlSafe(meta.serviceId)}">
-            <div class="mxh-server-main">
-              <div class="mxh-server-title-row">
-                <span class="mxh-server-id">#${escapeHtmlSafe(meta.serviceId)}</span>
-                <strong class="mxh-server-name">${escapeHtmlSafe(meta.cleanTitle)}</strong>
-                ${maintTag}
-              </div>
-              <div class="mxh-server-badges">
-                <span class="mxh-badge-origin"><i class="fa-solid fa-globe" aria-hidden="true"></i> ${escapeHtmlSafe(meta.originLabel)}</span>
-                <span class="mxh-badge-speed"><i class="fa-solid fa-bolt" aria-hidden="true"></i> ${escapeHtmlSafe(meta.speedLabel)}</span>
-                <span class="mxh-badge-warranty"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> ${escapeHtmlSafe(meta.warrantyLabel)}</span>
-                <span class="mxh-badge-limits"><i class="fa-solid fa-sliders" aria-hidden="true"></i> ${escapeHtmlSafe(meta.limitsLabel)}</span>
-              </div>
-            </div>
-            <div class="mxh-server-price-col">
-              <span class="mxh-price-unit">${escapeHtmlSafe(meta.unitLabel)}</span>
-              <span class="mxh-price-1k">${escapeHtmlSafe(meta.per1kLabel)}</span>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
+    appendNextMxhChunk(listEl);
   }
 
   renderMxhSelectedSummary();
@@ -2850,12 +2972,41 @@ function initMxhSmartPicker() {
       return;
     }
 
+    const loadMoreBtn = e.target.closest(".mxh-load-more-btn, [data-action='mxh-load-more']");
+    if (loadMoreBtn) {
+      e.preventDefault();
+      appendNextMxhChunk(document.getElementById("mxhServerList"));
+      return;
+    }
+
     const pickEl = e.target.closest(".mxh-quick-pick-card[data-service-id], .mxh-server-card[data-service-id]");
     if (pickEl) {
       e.preventDefault();
       selectMxhServiceFromPicker(pickEl.dataset.serviceId, true);
     }
   });
+
+  const serverListEl = document.getElementById("mxhServerList");
+  if (serverListEl && !gMxhListScrollBound) {
+    gMxhListScrollBound = true;
+    serverListEl.addEventListener(
+      "scroll",
+      () => {
+        if (gMxhScrollRafPending) return;
+        if (gMxhRenderedCount >= gMxhFilteredServices.length) return;
+        gMxhScrollRafPending = true;
+        window.requestAnimationFrame(() => {
+          gMxhScrollRafPending = false;
+          if (!serverListEl.isConnected) return;
+          const distToBottom = serverListEl.scrollHeight - serverListEl.scrollTop - serverListEl.clientHeight;
+          if (distToBottom <= 160 && gMxhRenderedCount < gMxhFilteredServices.length) {
+            appendNextMxhChunk(serverListEl);
+          }
+        });
+      },
+      { passive: true }
+    );
+  }
 
   picker.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
@@ -13154,11 +13305,8 @@ function runDthPortalBoot() {
     try { initLegalCenterPage(); } catch (e) { console.error("initLegalCenterPage error:", e); }
     return;
   }
-  try { bootstrapApp(); } catch (e) { console.error("bootstrapApp error:", e); }
   try { initPrivacyConsentControls(); } catch (e) { console.error("initPrivacyConsentControls error:", e); }
-  try { SmartTargetMemory.init(); } catch (e) { console.error("SmartTargetMemory.init error:", e); }
-  try { GiftCodePortal.init(); } catch (e) { console.error("GiftCodePortal.init error:", e); }
-  try { TrafficBeacon.track(); } catch (e) { console.error("TrafficBeacon.track error:", e); }
+  try { bootstrapApp(); } catch (e) { console.error("bootstrapApp error:", e); }
 }
 
 if (document.readyState === "loading") {

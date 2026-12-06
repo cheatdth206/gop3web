@@ -64,6 +64,22 @@
       ]
     },
     {
+      "source": "/",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, s-maxage=30, stale-while-revalidate=300"
+        }
+      ]
+    },
+    {
       "source": "/robots.txt",
       "headers": [
         {
@@ -93,7 +109,7 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=30, s-maxage=60, stale-while-revalidate=180"
+          "value": "public, max-age=30, s-maxage=60, stale-while-revalidate=600"
         }
       ]
     },

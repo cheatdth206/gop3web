@@ -13,12 +13,12 @@ import calendar
 import ipaddress
 from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import (
-    create_engine, Column, String, Integer, Float, Boolean, Text, DateTime, ForeignKey, Index, UniqueConstraint, desc, text, func, or_, inspect as sa_inspect
+    create_engine, event, Column, String, Integer, Float, Boolean, Text, DateTime, ForeignKey, Index, UniqueConstraint, desc, text, func, or_, inspect as sa_inspect
 )
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
+from sqlalchemy.exc import IntegrityError, InterfaceError, OperationalError, ProgrammingError
 from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import NullPool, QueuePool
 from utils import format_currency_vnd, format_datetime_vn, to_unix_ms, now_utc_ms
 
 _db_logger = logging.getLogger("models")
@@ -944,54 +944,153 @@ class SeoArticle(Base):
         }
 
 
-# Database Engine Setup
+# Database Engine Setup (Warm Container Pool for PostgreSQL + Safe SQLite Fallback)
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
-if DATABASE_URL:
-    # Normalize postgres protocol for SQLAlchemy
-    if DATABASE_URL.startswith("postgres://"):
-        DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+pg8000://", 1)
-    elif DATABASE_URL.startswith("postgresql://") and not ("+" in DATABASE_URL.split("://")[0]):
-        DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+pg8000://", 1)
-    
-    db_url = make_url(DATABASE_URL)
-    connect_args = {}
-    query = dict(db_url.query)
-    sslmode = query.pop("sslmode", None)
-    query.pop("channel_binding", None)
-    db_url = db_url.set(query=query)
-    if sslmode is not None:
-        sslmode = str(sslmode).lower()
+_PG_WARM_POOL_CONFIG = {
+    "pool_size": 5,
+    "max_overflow": 5,
+    "pool_recycle": 300,
+    "pool_pre_ping": False,
+}
 
-        if sslmode in ("require", "verify-ca", "verify-full"):
-            connect_args["ssl_context"] = ssl.create_default_context()
-        elif sslmode != "disable":
-            raise ValueError(f"Unsupported PostgreSQL sslmode for pg8000: {sslmode}")
+_TRANSIENT_DB_ERRORS = (OperationalError, InterfaceError)
 
-    # Serverless: use NullPool + pool_pre_ping to prevent exhausting or dropping connections on Postgres/pg8000
-    engine = create_engine(
-        db_url,
-        poolclass=NullPool,
-        pool_pre_ping=True,
-        connect_args=connect_args,
+
+def _is_disconnected_db_error(exc: Exception) -> bool:
+    """Detect dropped/stale PostgreSQL/pg8000 socket errors eligible for 1 safe dispose+reconnect retry."""
+    if getattr(exc, "connection_invalidated", False):
+        return True
+    orig = getattr(exc, "orig", None)
+    combined = f"{exc} {orig or ''}".lower()
+    return any(
+        marker in combined
+        for marker in (
+            "connection",
+            "closed",
+            "broken pipe",
+            "reset by peer",
+            "eof",
+            "terminated",
+            "server closed",
+            "ssl",
+            "timeout",
+            "interface",
+            "network",
+            "discarded",
+            "cannot operate on a closed",
+        )
     )
-else:
+
+
+def _attach_pg_disconnect_listener(pg_engine) -> None:
+    """Mark broken pg8000 sockets as disconnected so QueuePool evicts them immediately without pool_pre_ping."""
+    @event.listens_for(pg_engine, "handle_error")
+    def _on_pg_error(exception_context):
+        exc = exception_context.sqlalchemy_exception or exception_context.original_exception
+        if exc is not None and _is_disconnected_db_error(exc):
+            exception_context.is_disconnect = True
+
+
+def normalize_postgres_database_url(raw_url: str) -> str:
+    url = str(raw_url or "").strip()
+    if url.startswith("postgres://"):
+        return "postgresql+pg8000://" + url[len("postgres://"):]
+    if url.startswith("postgresql://") and "+" not in url.split("://", 1)[0]:
+        return "postgresql+pg8000://" + url[len("postgresql://"):]
+    return url
+
+
+def build_db_engine(raw_database_url=None):
+    """Build SQLAlchemy engine: PostgreSQL warm QueuePool(5+5, recycle=300s, pre_ping=False) or safe SQLite."""
+    raw = str(raw_database_url or "").strip()
+    if raw:
+        normalized = normalize_postgres_database_url(raw)
+        db_url = make_url(normalized)
+        if db_url.drivername.startswith("sqlite"):
+            return create_engine(
+                db_url,
+                connect_args={"check_same_thread": False, "timeout": 30},
+                pool_pre_ping=True,
+            )
+
+        connect_args = {}
+        query = dict(db_url.query)
+        sslmode = query.pop("sslmode", None)
+        query.pop("channel_binding", None)
+        db_url = db_url.set(query=query)
+        if sslmode is not None:
+            sslmode = str(sslmode).lower()
+            if sslmode in ("require", "verify-ca", "verify-full"):
+                connect_args["ssl_context"] = ssl.create_default_context()
+            elif sslmode != "disable":
+                raise ValueError(f"Unsupported PostgreSQL sslmode for pg8000: {sslmode}")
+
+        # Warm container QueuePool: reuse warm TLS sockets on Vercel/Serverless & avoid per-query SELECT 1 latency.
+        pg_engine = create_engine(
+            db_url,
+            poolclass=QueuePool,
+            pool_size=_PG_WARM_POOL_CONFIG["pool_size"],
+            max_overflow=_PG_WARM_POOL_CONFIG["max_overflow"],
+            pool_recycle=_PG_WARM_POOL_CONFIG["pool_recycle"],
+            pool_pre_ping=_PG_WARM_POOL_CONFIG["pool_pre_ping"],
+            connect_args=connect_args,
+        )
+        _attach_pg_disconnect_listener(pg_engine)
+        return pg_engine
+
     # SQLite local & Vercel fallback
     base_dir = os.path.dirname(os.path.abspath(__file__))
     is_vercel = os.environ.get("VERCEL") == "1"
     if is_vercel:
-        import logging
-        logging.warning("[DATABASE WARNING] Running on Serverless/Vercel with SQLite fallback (/tmp/dth_services.db). Data will be ephemeral across function cold starts! Please configure DATABASE_URL (PostgreSQL) for persistent production storage.")
+        logging.warning(
+            "[DATABASE WARNING] Running on Serverless/Vercel with SQLite fallback (/tmp/dth_services.db). "
+            "Data will be ephemeral across function cold starts! Please configure DATABASE_URL (PostgreSQL) for persistent production storage."
+        )
     db_path = "/tmp/dth_services.db" if is_vercel else os.path.join(base_dir, "dth_services.db")
-    engine = create_engine(
+    return create_engine(
         f"sqlite:///{db_path}",
         connect_args={"check_same_thread": False, "timeout": 30},
-        pool_pre_ping=True
+        pool_pre_ping=True,
     )
+
+
+if DATABASE_URL:
+    DATABASE_URL = normalize_postgres_database_url(DATABASE_URL)
+
+engine = build_db_engine(DATABASE_URL)
 
 SessionLocal = scoped_session(
     sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
 )
+
+
+def dispose_stale_engine(target_engine=None) -> None:
+    """Safely dispose stale pooled connections and clear thread-local scoped session."""
+    eng = target_engine or engine
+    try:
+        SessionLocal.remove()
+    except Exception:
+        pass
+    try:
+        eng.dispose()
+    except Exception:
+        pass
+
+
+def run_with_db_retry(fn, *, target_engine=None):
+    """Execute a DB operation with 1 safe dispose+reconnect retry on OperationalError/InterfaceError."""
+    try:
+        return fn()
+    except _TRANSIENT_DB_ERRORS as exc:
+        if not _is_disconnected_db_error(exc):
+            raise
+        _db_logger.warning(
+            "[DB Retry] Idle/stale DB connection error (%s); disposing pool and retrying once.",
+            exc,
+        )
+        dispose_stale_engine(target_engine)
+        return fn()
 
 
 def link_telegram_chat_to_order(order_code, chat_id, conn=None):

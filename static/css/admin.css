@@ -935,7 +935,6 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
   display: inline-block;
   flex-shrink: 0;
-  animation: adminLivePulse 2.2s infinite ease-in-out;
 }
 
 .topbar-pending-pill {
@@ -1061,7 +1060,6 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   inset: 0;
   z-index: 890;
   background: var(--admin-backdrop-bg);
-  backdrop-filter: blur(4px);
 }
 
 .sidebar-backdrop.show,
@@ -3043,9 +3041,7 @@ textarea.admin-input {
   padding: 9px 12px;
   margin-bottom: 16px;
   border-radius: var(--radius-card);
-  background: var(--admin-topbar-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--admin-card);
   border: 1px solid var(--admin-card-border);
   box-shadow: var(--admin-card-shadow);
 }
@@ -3283,8 +3279,6 @@ textarea.admin-input {
   justify-content: center;
   padding: 18px;
   background: var(--admin-backdrop-bg);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 .modal-backdrop.active,
@@ -4704,8 +4698,8 @@ textarea.admin-input {
     grid-template-columns: repeat(5, 1fr);
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
     background: var(--admin-topbar-bg);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border-top: 1px solid var(--admin-card-border);
   }
 
@@ -4969,8 +4963,7 @@ textarea.admin-input {
   height: 8px;
   border-radius: 50%;
   background: #10b981;
-  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65);
-  animation: trafficOnlinePulse 2s infinite;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
 }
 
 @keyframes trafficOnlinePulse {

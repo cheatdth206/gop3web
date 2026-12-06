@@ -31,7 +31,8 @@
   <link rel="preconnect" href="https://img.vietqr.io">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet"></noscript>
   
   <!-- Inline anti-FOUC theme & active tab init before stylesheets -->
   <script>
@@ -54,8 +55,9 @@
     })();
   </script>
 
-  <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Font Awesome (Non-blocking load) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
 
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   
@@ -511,7 +513,7 @@
 
             <!-- Profile Preview Box (Auto loaded) -->
             <div class="locket-profile-box" id="locketProfilePreview" style="display: none;">
-              <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="locketAvatarImg" class="locket-avatar" alt="Locket Avatar">
+              <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="locketAvatarImg" class="locket-avatar" alt="Locket Avatar" loading="lazy" decoding="async">
               <div class="locket-meta">
                 <h4 id="locketDisplayName">---</h4>
                 <p>Username: <strong id="locketUsernameText">@---</strong></p>
@@ -1722,7 +1724,7 @@
           </div>
           <div id="toolTiktokResult" class="hidden" hidden style="display: none; margin-top: 16px; background: var(--bg-tint-emerald); border: 1.5px solid var(--border-tint-emerald); border-radius: 12px; padding: 16px;">
             <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
-              <img id="toolTiktokCover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Video Cover" style="width: 80px; height: 110px; object-fit: cover; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);" width="80" height="110" loading="lazy">
+              <img id="toolTiktokCover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Video Cover" style="width: 80px; height: 110px; object-fit: cover; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);" width="80" height="110" loading="lazy" decoding="async">
               <div style="flex: 1; min-width: 200px;">
                 <h4 id="toolTiktokTitle" style="margin: 0 0 6px 0; font-size: 0.95rem; font-weight: 800; color: var(--text-primary);">Tiêu đề video</h4>
                 <p id="toolTiktokAuthor" style="margin: 0 0 12px 0; font-size: 0.84rem; color: var(--text-muted);">@author</p>
@@ -1768,7 +1770,7 @@
           </form>
           <div id="toolQrResult" class="hidden" style="display: none; margin-top: 20px; text-align: center;">
             <div class="qr-scan-frame" style="display: inline-block; padding: 16px; border-radius: 14px; border: 1px solid var(--border-subtle);">
-              <img id="toolQrImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="lazy">
+              <img id="toolQrImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Mã QR Cá Nhân" style="display: block; max-width: 220px; height: auto;" width="220" height="220" loading="lazy" decoding="async">
             </div>
             <div style="margin-top: 12px;">
               <button type="button" class="btn-primary-gradient" onclick="downloadQRImage()" style="padding: 8px 20px; font-size: 0.88rem;">
@@ -2348,7 +2350,7 @@
         <!-- QR Code Column -->
         <div class="qr-code-wrapper">
           <div class="qr-scan-frame">
-            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" style="width: 240px; height: 240px; max-width: 100%; aspect-ratio: 1/1; object-fit: contain;">
+            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" id="qrImage" data-alt-id="payModalQrImg" class="qr-img" alt="VietQR Payment" width="240" height="240" loading="lazy" decoding="async" style="width: 240px; height: 240px; max-width: 100%; aspect-ratio: 1/1; object-fit: contain;">
           </div>
           <button type="button" class="btn-download-qr" id="btnDownloadQr" onclick="downloadQrImage()" aria-label="Tải ảnh QR chuyển khoản về máy">
             <i class="fa-solid fa-download"></i> Tải ảnh QR

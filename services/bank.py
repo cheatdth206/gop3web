@@ -554,6 +554,22 @@ def _is_gift_pending_order(db, order) -> bool:
     return gift_marked or ("GIFT_PENDING" in targets)
 
 
+def _has_bundle_order_maps(db, batch_code: str) -> bool:
+    """Return True if `batch_code` is a Dynamic Bundle parent code with BundleOrderMap entries."""
+    bcode = str(batch_code or "").strip().upper()
+    if not bcode or not hasattr(models, "BundleOrderMap"):
+        return False
+    try:
+        return (
+            db.query(models.BundleOrderMap.id)
+            .filter(models.BundleOrderMap.parent_order_code == bcode)
+            .first()
+            is not None
+        )
+    except Exception:
+        return False
+
+
 def _award_affiliate_commission_safe(db, order):
     """Safely trigger idempotent affiliate commission payout without disrupting bank reconciliation."""
     if not order:
@@ -824,15 +840,19 @@ def match_and_process_transactions(trans_list):
                                     if child_order:
                                         _award_affiliate_commission_safe(db, child_order)
                                 db.expire_all()
-                                from services.fulfillment import fulfill_cart_batch
-                                fulfill_cart_batch(
-                                    bc,
-                                    force=False,
-                                    resolve_uid_remote=True,
-                                    autonhanh_fn=autonhanh_process_order,
-                                    tangtim_fn=tangtim_process_order,
-                                    notify_fail=True,
-                                )
+                                if _has_bundle_order_maps(db, bc):
+                                    from services.bundle_service import dispatch_bundle_children
+                                    dispatch_bundle_children(bc, db=db, force=False)
+                                else:
+                                    from services.fulfillment import fulfill_cart_batch
+                                    fulfill_cart_batch(
+                                        bc,
+                                        force=False,
+                                        resolve_uid_remote=True,
+                                        autonhanh_fn=autonhanh_process_order,
+                                        tangtim_fn=tangtim_process_order,
+                                        notify_fail=True,
+                                    )
                                 db.expire_all()
                         else:
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
@@ -1459,15 +1479,19 @@ def reconcile_manual_unmatched_transaction(
                 _award_affiliate_commission_safe(db, ch)
 
             _an_fn, _tt_fn, _nt_fn = _resolve_partner_and_notify_fns()
-            from services.fulfillment import fulfill_cart_batch
-            fulfill_cart_batch(
-                s_order_id,
-                force=True,
-                resolve_uid_remote=True,
-                autonhanh_fn=_an_fn,
-                tangtim_fn=_tt_fn,
-                notify_fail=True,
-            )
+            if _has_bundle_order_maps(db, s_order_id):
+                from services.bundle_service import dispatch_bundle_children
+                dispatch_bundle_children(s_order_id, db=db, force=False)
+            else:
+                from services.fulfillment import fulfill_cart_batch
+                fulfill_cart_batch(
+                    s_order_id,
+                    force=True,
+                    resolve_uid_remote=True,
+                    autonhanh_fn=_an_fn,
+                    tangtim_fn=_tt_fn,
+                    notify_fail=True,
+                )
             db.expire_all()
             fulfilled_ids = [ch.order_id for ch in batch_children]
 

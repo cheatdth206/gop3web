@@ -1,0 +1,616 @@
+{% extends "admin/base.html" %}
+{% set active_page = "firewall" %}
+
+{% block title %}Tường Lửa Chống Spam &amp; Gợi Ý Giá{% endblock %}
+{% block page_title %}Tường Lửa Spam &amp; Cố Vấn Giá{% endblock %}
+
+{% block head_extra %}
+<style>
+  /* Linear / Stripe Studio scoped styles — crisp flat hairline cards, 0px overflow 390px-1440px */
+  #panel-firewall {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .fw-form-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.8fr) minmax(0, 1.2fr);
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .fw-form-grid-row2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: end;
+  }
+
+  .fw-duration-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .fw-dur-btn {
+    flex: 1 1 110px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--admin-input-border);
+    background: var(--admin-input-bg);
+    color: var(--admin-text-secondary);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .fw-dur-btn:hover {
+    border-color: var(--admin-border-strong);
+    background: var(--admin-hover-bg);
+    color: var(--admin-text);
+  }
+
+  .fw-dur-btn.active {
+    border-color: var(--admin-active-border);
+    background: var(--admin-active-bg);
+    color: var(--admin-active-text);
+  }
+
+  .fw-preset-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .fw-preset-chip {
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface-elevated);
+    color: var(--admin-text-secondary);
+    font-size: 0.76rem;
+    font-weight: 500;
+    padding: 4px 9px;
+    border-radius: var(--radius-badge);
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .fw-preset-chip:hover {
+    border-color: var(--admin-primary);
+    color: var(--admin-text);
+  }
+
+  .fw-filter-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .fw-search-wrap {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+
+  .fw-pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .fw-type-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: var(--radius-badge);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface-elevated);
+    color: var(--admin-text);
+    white-space: nowrap;
+  }
+
+  .fw-type-ip {
+    color: var(--status-processing);
+    background: var(--status-processing-bg);
+    border-color: var(--status-processing-border);
+  }
+
+  .fw-type-phone {
+    color: var(--status-pending);
+    background: var(--status-pending-bg);
+    border-color: var(--status-pending-border);
+  }
+
+  .fw-type-target {
+    color: var(--status-failed);
+    background: var(--status-failed-bg);
+    border-color: var(--status-failed-border);
+  }
+
+  .fw-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: var(--radius-badge);
+    font-size: 0.76rem;
+    font-weight: 600;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+
+  .fw-status-active {
+    color: var(--status-failed);
+    background: var(--status-failed-bg);
+    border-color: var(--status-failed-border);
+  }
+
+  .fw-status-expired {
+    color: var(--status-pending);
+    background: var(--status-pending-bg);
+    border-color: var(--status-pending-border);
+  }
+
+  .fw-status-inactive {
+    color: var(--status-neutral);
+    background: var(--status-neutral-bg);
+    border-color: var(--status-neutral-border);
+  }
+
+  .fw-value-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    word-break: break-all;
+  }
+
+  .fw-copy-btn {
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface);
+    color: var(--admin-muted);
+    border-radius: var(--radius-badge);
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+
+  .fw-copy-btn:hover {
+    color: var(--admin-text);
+    border-color: var(--admin-border-strong);
+  }
+
+  .fw-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .fw-sub-meta {
+    display: block;
+    font-size: 0.76rem;
+    color: var(--admin-muted);
+    margin-top: 2px;
+  }
+
+  /* Smart Pricing Advisor reusable widget */
+  .pa-widget-card {
+    background: var(--admin-card);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--radius-card);
+    padding: 18px;
+  }
+
+  .pa-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .pa-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pa-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .pa-kpi-box {
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface-elevated);
+    border-radius: var(--radius-control);
+    padding: 10px 12px;
+    min-width: 0;
+  }
+
+  .pa-kpi-label {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--admin-muted);
+    margin-bottom: 4px;
+  }
+
+  .pa-kpi-val {
+    display: block;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--admin-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pa-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .pa-group-box {
+    border: 1px solid var(--admin-border);
+    border-radius: var(--radius-control);
+    padding: 14px;
+    background: var(--admin-surface);
+    min-width: 0;
+  }
+
+  .pa-group-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 12px 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--admin-text);
+  }
+
+  .pa-rec-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pa-rec-item {
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface-elevated);
+    border-radius: var(--radius-control);
+    padding: 12px;
+    min-width: 0;
+  }
+
+  .pa-rec-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .pa-rec-name {
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: var(--admin-text);
+    word-break: break-word;
+  }
+
+  .pa-delta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--radius-badge);
+    font-size: 0.74rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid transparent;
+  }
+
+  .pa-delta-down {
+    color: var(--status-pending);
+    background: var(--status-pending-bg);
+    border-color: var(--status-pending-border);
+  }
+
+  .pa-delta-up {
+    color: var(--status-completed);
+    background: var(--status-completed-bg);
+    border-color: var(--status-completed-border);
+  }
+
+  .pa-rec-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 0.78rem;
+    color: var(--admin-text-secondary);
+    margin-bottom: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pa-rec-reason {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--admin-muted);
+  }
+
+  .pa-empty-box {
+    border: 1px dashed var(--admin-border-strong);
+    border-radius: var(--radius-control);
+    padding: 18px 14px;
+    text-align: center;
+    color: var(--admin-muted);
+    font-size: 0.84rem;
+  }
+
+  @media (max-width: 960px) {
+    .fw-form-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .fw-form-grid-row2 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pa-summary-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pa-columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .pa-summary-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pa-widget-card {
+      padding: 14px;
+    }
+    #firewallRulesTable thead {
+      display: none;
+    }
+    #firewallRulesTable,
+    #firewallRulesTable tbody,
+    #firewallRulesTable tr,
+    #firewallRulesTable td {
+      display: block;
+      width: 100%;
+    }
+    #firewallRulesTable tr {
+      border: 1px solid var(--admin-border);
+      border-radius: var(--radius-control);
+      margin-bottom: 10px;
+      padding: 10px 12px;
+      background: var(--admin-surface);
+    }
+    #firewallRulesTable td {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--admin-border);
+      text-align: right;
+    }
+    #firewallRulesTable td:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    #firewallRulesTable td::before {
+      content: attr(data-label);
+      font-weight: 600;
+      font-size: 0.76rem;
+      color: var(--admin-muted);
+      text-align: left;
+      flex-shrink: 0;
+    }
+    #firewallRulesTable td.fw-empty-cell {
+      display: block;
+      text-align: center;
+    }
+    #firewallRulesTable td.fw-empty-cell::before {
+      content: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fw-dur-btn,
+    .fw-preset-chip,
+    .fw-copy-btn {
+      transition: none !important;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-firewall" data-screen-label="admin-firewall">
+  <!-- 4 Summary Stat Cards -->
+  <div class="stats-cards-grid">
+    <div class="stat-card">
+      <div class="stat-icon icon-pending"><i class="fa-solid fa-shield-halved"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Đang chặn hiệu lực</span>
+        <strong class="stat-value text-danger tabular-nums" id="fwStatActive">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-orders"><i class="fa-solid fa-infinity"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Chặn vĩnh viễn</span>
+        <strong class="stat-value text-gold tabular-nums" id="fwStatPermanent">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-revenue"><i class="fa-solid fa-clock"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Chặn tạm có thời hạn</span>
+        <strong class="stat-value text-cyan tabular-nums" id="fwStatTemp">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-today"><i class="fa-solid fa-list-check"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tổng quy tắc tường lửa</span>
+        <strong class="stat-value tabular-nums" id="fwStatTotal">0</strong>
+        <small class="fw-sub-meta" id="fwStatByType">IP: 0 &bull; SĐT: 0 &bull; Target: 0</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Add Firewall Rule Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-ban text-danger"></i> Thêm Quy Tắc Chặn Nhanh</h3>
+        <p class="card-subtitle">Chặn tức thì theo IP/CIDR, Số điện thoại Zalo (tự chuẩn hóa 10 số VN) hoặc UID / Username / Link MXH. Cache RAM tự làm mới ngay sau khi lưu.</p>
+      </div>
+    </div>
+
+    <form id="firewallCreateForm" class="admin-form" novalidate>
+      <div class="fw-form-grid">
+        <div class="form-col">
+          <label for="fwRuleType">Loại đối tượng chặn <span class="text-danger">*</span></label>
+          <select id="fwRuleType" name="rule_type" class="admin-select">
+            <option value="ip">Địa chỉ IP / CIDR</option>
+            <option value="phone">Số điện thoại Zalo</option>
+            <option value="target">UID / Username / Link MXH</option>
+          </select>
+        </div>
+
+        <div class="form-col">
+          <label for="fwRuleValue">Giá trị cần chặn <span class="text-danger">*</span></label>
+          <input type="text" id="fwRuleValue" name="value" class="admin-input font-mono" maxlength="255" placeholder="VD: 113.160.12.34 hoặc 113.160.12.0/24" autocomplete="off" required>
+        </div>
+
+        <div class="form-col">
+          <label>Thời hạn chặn</label>
+          <input type="hidden" id="fwRuleDuration" name="duration" value="24h">
+          <div class="fw-duration-group" id="fwDurationButtons" role="group" aria-label="Chọn thời hạn chặn">
+            <button type="button" class="fw-dur-btn active" data-duration="24h">
+              <i class="fa-solid fa-clock"></i> 24 giờ
+            </button>
+            <button type="button" class="fw-dur-btn" data-duration="permanent">
+              <i class="fa-solid fa-infinity"></i> Vĩnh viễn
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="fw-form-grid-row2">
+        <div class="form-col">
+          <label for="fwRuleReason">Lý do chặn (hiển thị ngắn gọn khi từ chối đơn)</label>
+          <input type="text" id="fwRuleReason" name="reason" class="admin-input" maxlength="500" placeholder="VD: Spam tạo đơn ảo liên tục không thanh toán">
+          <div class="fw-preset-strip" aria-label="Mẫu lý do nhanh">
+            <button type="button" class="fw-preset-chip" data-reason="Spam tạo đơn ảo liên tục không thanh toán">Spam đơn ảo</button>
+            <button type="button" class="fw-preset-chip" data-reason="Lạm dụng chương trình GiftCode nhiều lần">Lạm dụng GiftCode</button>
+            <button type="button" class="fw-preset-chip" data-reason="Phát hiện hành vi gian lận thanh toán">Gian lận thanh toán</button>
+            <button type="button" class="fw-preset-chip" data-reason="Tài khoản vi phạm quy định sử dụng hệ thống">Vi phạm quy định</button>
+          </div>
+        </div>
+
+        <div class="form-actions" style="margin:0;">
+          <button type="submit" id="btnAddFirewallRule" class="btn-admin-primary">
+            <i class="fa-solid fa-shield-halved"></i> Thêm Chặn Ngay
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- Firewall Rules Table Card -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-table-list text-cyan"></i> Danh Sách Quy Tắc Tường Lửa</h3>
+        <p class="card-subtitle">Hỗ trợ lọc theo loại, trạng thái hiệu lực, bật/tắt nhanh hoặc gỡ chặn tức thì.</p>
+      </div>
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-action" id="btnReloadFirewall">
+          <i class="fa-solid fa-rotate"></i> Tải lại
+        </button>
+      </div>
+    </div>
+
+    <div class="fw-filter-toolbar">
+      <div class="fw-search-wrap">
+        <label for="fwSearchInput" class="sr-only">Tìm kiếm quy tắc tường lửa</label>
+        <input type="text" id="fwSearchInput" class="admin-input" placeholder="Tìm theo IP, SĐT Zalo, UID/Link hoặc lý do... (/)">
+      </div>
+
+      <div class="fw-pill-group status-pills-row" id="fwTypePills" role="tablist" aria-label="Lọc theo loại quy tắc">
+        <button type="button" class="status-pill active" data-rule-type="all">Tất cả loại</button>
+        <button type="button" class="status-pill" data-rule-type="ip">IP</button>
+        <button type="button" class="status-pill" data-rule-type="phone">SĐT Zalo</button>
+        <button type="button" class="status-pill" data-rule-type="target">UID / Link</button>
+      </div>
+
+      <div class="fw-pill-group status-pills-row" id="fwStatusPills" role="tablist" aria-label="Lọc theo trạng thái">
+        <button type="button" class="status-pill active" data-status="all">Tất cả</button>
+        <button type="button" class="status-pill" data-status="active">Đang chặn</button>
+        <button type="button" class="status-pill" data-status="expired">Hết hạn</button>
+        <button type="button" class="status-pill" data-status="inactive">Đã tắt</button>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive table-responsive">
+      <table class="admin-table" id="firewallRulesTable">
+        <thead>
+          <tr>
+            <th class="col-nowrap" data-label="Loại">Loại</th>
+            <th data-label="Giá trị chặn">Giá trị chặn</th>
+            <th data-label="Lý do">Lý do</th>
+            <th class="col-nowrap" data-label="Thời hạn">Thời hạn</th>
+            <th class="col-nowrap" data-label="Trạng thái">Trạng thái</th>
+            <th class="col-nowrap" data-label="Ngày tạo">Ngày tạo</th>
+            <th class="col-nowrap" data-label="Thao tác">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="firewallRulesTableBody">
+          <tr>
+            <td colspan="7" class="fw-empty-cell" data-label="Trạng thái" style="text-align:center;padding:24px;color:var(--admin-muted);">
+              <i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách quy tắc tường lửa...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Smart Pricing Advisor Embedded Studio Section -->
+  <div class="section-gap-top" id="firewallPricingAdvisorMount" aria-live="polite"></div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin_firewall_advisor.js', v=asset_ver) }}"></script>
+{% endblock %}

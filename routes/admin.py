@@ -2562,6 +2562,50 @@ def approve_admin_order_in_db(order_id):
                 db.refresh(order)
 
         if not order:
+            # Support approving a Combo parent batch code (e.g. CARTB...) directly via approve endpoint
+            if hasattr(models, "BundleOrderMap"):
+                bmaps = (
+                    db.query(models.BundleOrderMap)
+                    .filter(models.BundleOrderMap.parent_order_code == oid)
+                    .all()
+                )
+                if bmaps:
+                    now_dt_b = now_gmt7()
+                    child_codes = [str(m.child_order_code).strip().upper() for m in bmaps if m.child_order_code]
+                    child_orders = (
+                        db.query(models.Order)
+                        .filter(models.Order.order_id.in_(child_codes))
+                        .all()
+                        if child_codes
+                        else []
+                    )
+                    for ch in child_orders:
+                        if str(ch.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED"):
+                            ch.status = "PAID"
+                            ch.partner_status = "APPROVED"
+                            ch.paid_at = ch.paid_at or now_dt_b
+                            if hasattr(ch, "updated_at"):
+                                ch.updated_at = now_dt_b
+                    db.commit()
+                    for ch in child_orders:
+                        _trigger_affiliate_commission_safe(db, ch)
+                    from services.bundle_service import dispatch_bundle_children
+                    dispatch_res = dispatch_bundle_children(oid, db=db, force=False)
+                    _invalidate_runtime_caches_safe()
+                    return {
+                        "ok": bool(dispatch_res.get("ok")),
+                        "success": bool(dispatch_res.get("ok")),
+                        "is_bundle": True,
+                        "batch_code": oid,
+                        "order_id": oid,
+                        "dispatch": dispatch_res,
+                        "msg": (
+                            f"Đã duyệt & xử lý Combo #{oid} "
+                            f"({dispatch_res.get('dispatched_count', 0)} đẩy mới, "
+                            f"{dispatch_res.get('skipped_count', 0)} đã xử lý trước đó, "
+                            f"{dispatch_res.get('failed_count', 0)} lỗi)."
+                        ),
+                    }, 200
             return {"ok": False, "success": False, "error": f"Không tìm thấy đơn #{oid}.", "msg": f"Không tìm thấy đơn #{oid}."}, 404
 
         cur_status = str(order.status or "PENDING").strip().upper()
@@ -2655,6 +2699,24 @@ def approve_admin_order_in_db(order_id):
 
         db.expire_all()
         order = db.get(models.Order, oid) or order
+        if hasattr(models, "BundleOrderMap"):
+            try:
+                child_bmap = (
+                    db.query(models.BundleOrderMap)
+                    .filter(models.BundleOrderMap.child_order_code == oid)
+                    .first()
+                )
+                if child_bmap is not None:
+                    post_st = str(order.status or "").strip().upper()
+                    if post_st in ("COMPLETED", "DONE"):
+                        child_bmap.status = "COMPLETED"
+                    elif post_st in ("PROCESSING", "PAID") and not partner_warning:
+                        child_bmap.status = "DISPATCHED"
+                    elif post_st == "FAILED":
+                        child_bmap.status = "FAILED"
+                    db.commit()
+            except Exception:
+                db.rollback()
         _invalidate_runtime_caches_safe()
 
         msg = f"Đã duyệt đơn #{oid} ({order.status})."
@@ -3185,6 +3247,72 @@ def admin_bulk_orders_bp():
             "failed": failed,
             "msg": f"Đã hoàn tất {len(succeeded)}/{len(order_codes)} đơn hàng!",
         }), 200
+
+    # Dynamic Bundle Builder: dispatch Combo parent batches idempotently via dispatch_bundle_children()
+    if batch_code and action in ("approve", "push") and hasattr(models, "BundleOrderMap"):
+        db_bchk = models.SessionLocal()
+        try:
+            has_bmaps = (
+                db_bchk.query(models.BundleOrderMap.id)
+                .filter(models.BundleOrderMap.parent_order_code == batch_code)
+                .first()
+                is not None
+            )
+            if has_bmaps:
+                now_dt_b = now_gmt7()
+                b_children = (
+                    db_bchk.query(models.Order)
+                    .filter(models.Order.order_id.in_(order_codes))
+                    .all()
+                )
+                for ch in b_children:
+                    if str(ch.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED"):
+                        ch.status = "PAID"
+                        ch.partner_status = "APPROVED"
+                        ch.paid_at = ch.paid_at or now_dt_b
+                        if hasattr(ch, "updated_at"):
+                            ch.updated_at = now_dt_b
+                db_bchk.commit()
+                for ch in b_children:
+                    _trigger_affiliate_commission_safe(db_bchk, ch)
+        finally:
+            db_bchk.close()
+
+        if has_bmaps:
+            from services.bundle_service import dispatch_bundle_children
+            d_res = dispatch_bundle_children(batch_code, db=None, force=(action == "push"))
+            _invalidate_runtime_caches_safe()
+            res_items = list(d_res.get("results") or [])
+            succeeded = [str(r.get("child_order_code") or "") for r in res_items if r.get("ok")]
+            failed = [
+                {
+                    "order_id": str(r.get("child_order_code") or ""),
+                    "order_code": str(r.get("child_order_code") or ""),
+                    "error": str(r.get("error") or "Lỗi xử lý đơn con"),
+                }
+                for r in res_items
+                if not r.get("ok")
+            ]
+            act_label = "duyệt" if action == "approve" else "đẩy"
+            return jsonify({
+                "ok": bool(d_res.get("ok")),
+                "success": bool(d_res.get("ok")),
+                "action": action,
+                "is_bundle": True,
+                "batch_code": batch_code,
+                "total_count": len(res_items),
+                "success_count": len(succeeded),
+                "failed_count": len(failed),
+                "succeeded": succeeded,
+                "failed": failed,
+                "dispatch": d_res,
+                "msg": (
+                    f"Đã {act_label} Combo #{batch_code}: "
+                    f"{d_res.get('dispatched_count', 0)} đẩy mới, "
+                    f"{d_res.get('skipped_count', 0)} đã xử lý, "
+                    f"{len(failed)} lỗi."
+                ),
+            }), 200
 
     # Concurrent approve / push inside 1 HTTP request using ThreadPoolExecutor(max_workers=4)
     app_obj = current_app._get_current_object()

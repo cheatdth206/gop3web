@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{% if not_found %}Không Tìm Thấy Link Thanh Toán Hộ{% else %}Nhờ Thanh Toán Hộ • {{ pay_data.amount_formatted }}{% endif %} • DTH Services</title>
+  <meta name="description" content="Quét mã VietQR thanh toán hộ an toàn, tự động kích hoạt đơn hàng sau 5 giây trên hệ thống DTH Services.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <meta name="theme-color" content="#f5f8ff">
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
+        var root = document.documentElement;
+        root.setAttribute("data-theme", t);
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "dark" ? "#070b14" : "#f5f8ff");
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/gift_3d_pay.css', v=asset_ver) }}">
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="pfm-body">
+  <header class="pfm-topbar">
+    <a href="/" class="pfm-nav-btn">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+      <span>Trang chủ DTH</span>
+    </a>
+    <button type="button" class="pfm-nav-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
+      <span data-theme-icon aria-hidden="true"></span>
+      <span data-theme-label data-theme-label-dark="Sáng" data-theme-label-light="Tối">Tối</span>
+    </button>
+  </header>
+
+  <main class="pfm-main">
+    {% if not_found or not pay_data %}
+    <section class="pfm-card pfm-not-found" aria-labelledby="pfmNotFoundTitle">
+      <div class="pfm-emblem is-error" aria-hidden="true">
+        <i class="fa-solid fa-link-slash"></i>
+      </div>
+      <h1 id="pfmNotFoundTitle" class="pfm-title">Liên kết nhờ thanh toán không tồn tại</h1>
+      <p class="pfm-subtitle">Đường dẫn có thể đã sai ký tự, đã hết hạn hoặc đơn hàng tương ứng không còn trên hệ thống.</p>
+      <a href="/" class="pfm-btn-primary">
+        <i class="fa-solid fa-house" aria-hidden="true"></i>
+        <span>Quay về trang chủ DTH Services</span>
+      </a>
+    </section>
+    {% else %}
+    <section class="pfm-card" id="pfmCard" data-pay-token="{{ pay_token }}">
+      <!-- Hero Invitation Header -->
+      <div class="pfm-hero">
+        <div class="pfm-emblem" aria-hidden="true">
+          <i class="fa-solid fa-hand-holding-heart"></i>
+        </div>
+        <div class="pfm-status-row">
+          <span class="pfm-status-pill {% if pay_data.is_paid %}is-paid{% elif pay_data.is_expired %}is-expired{% else %}is-pending{% endif %}" id="pfmStatusPill" role="status" aria-live="polite">
+            {% if pay_data.is_paid %}
+              <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Đã thanh toán thành công
+            {% elif pay_data.is_expired %}
+              <i class="fa-solid fa-clock" aria-hidden="true"></i> Đơn đã hết hạn
+            {% else %}
+              <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Đang chờ thanh toán
+            {% endif %}
+          </span>
+          <span class="pfm-countdown-chip" id="pfmCountdownWrap"{% if pay_data.is_paid or pay_data.is_expired or not pay_data.expires_at_iso %} hidden{% endif %}>
+            <i class="fa-regular fa-clock" aria-hidden="true"></i>
+            <span id="pfmCountdown" class="pfm-mono">--:--</span>
+          </span>
+        </div>
+
+        <h1 class="pfm-title">
+          <span class="pfm-alias-highlight" id="pfmSenderAlias">{{ pay_data.sender_alias }}</span>
+          nhờ bạn thanh toán hộ
+        </h1>
+        <p class="pfm-subtitle">Người thương / Bạn thân gửi bạn mã VietQR bên dưới. Hệ thống sẽ tự động duyệt và kích hoạt dịch vụ ngay sau khi nhận được chuyển khoản.</p>
+
+        {% if pay_data.message %}
+        <blockquote class="pfm-message-box" id="pfmMessageBox">
+          <i class="fa-solid fa-quote-left pfm-quote-icon" aria-hidden="true"></i>
+          <span id="pfmMessageText">{{ pay_data.message }}</span>
+        </blockquote>
+        {% endif %}
+      </div>
+
+      <!-- Order Summary Strip (Strictly PII-free) -->
+      <div class="pfm-summary-card">
+        <div class="pfm-summary-head">
+          <span class="pfm-summary-label">
+            <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>
+            Gói dịch vụ cần thanh toán
+          </span>
+          <strong class="pfm-amount-hero pfm-mono" id="pfmAmountHero">{{ pay_data.amount_formatted }}</strong>
+        </div>
+        <div class="pfm-package-summary" id="pfmPackageSummary">{{ pay_data.package_summary }}</div>
+        {% if pay_data.is_cart and pay_data.items_preview %}
+        <ul class="pfm-items-list" aria-label="Danh sách món trong giỏ hàng">
+          {% for it in pay_data.items_preview %}
+          <li class="pfm-item-row">
+            <span class="pfm-item-name">
+              <i class="fa-solid fa-check" aria-hidden="true"></i>
+              {{ it.package_name }}
+            </span>
+            {% if it.quantity and it.quantity > 1 %}
+            <span class="pfm-item-qty pfm-mono">SL: {{ "{:,}".format(it.quantity) }}</span>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        <div class="pfm-privacy-note">
+          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+          <span>Thông tin cá nhân và SĐT của người đặt được bảo mật ẩn hoàn toàn.</span>
+        </div>
+      </div>
+
+      <!-- Active VietQR Payment Panel -->
+      <div class="pfm-qr-section" id="pfmQrSection"{% if pay_data.is_paid or pay_data.is_expired %} hidden{% endif %}>
+        <div class="pfm-qr-frame">
+          {% if pay_data.qr_url %}
+          <img src="{{ pay_data.qr_url }}" alt="Mã VietQR thanh toán hộ {{ pay_data.amount_formatted }}" id="pfmQrImg" class="pfm-qr-img" loading="eager">
+          {% else %}
+          <div class="pfm-qr-fallback">
+            <i class="fa-solid fa-qrcode" aria-hidden="true"></i>
+            <span>Vui lòng chuyển khoản thủ công theo thông tin bên dưới</span>
+          </div>
+          {% endif %}
+          <div class="pfm-qr-caption">
+            <i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i>
+            Mở app Ngân hàng hoặc ví điện tử bất kỳ để quét VietQR
+          </div>
+        </div>
+
+        <div class="pfm-bank-rows">
+          <div class="pfm-bank-row">
+            <span class="pfm-bank-label">Ngân hàng</span>
+            <strong class="pfm-bank-val" id="pfmBankName">{{ pay_data.bank_info.bank_name or 'VietQR' }}</strong>
+          </div>
+          <div class="pfm-bank-row">
+            <span class="pfm-bank-label">Chủ tài khoản</span>
+            <strong class="pfm-bank-val" id="pfmAccountName">{{ pay_data.bank_info.account_name or 'DTH SERVICES' }}</strong>
+          </div>
+          <div class="pfm-bank-row">
+            <span class="pfm-bank-label">Số tài khoản</span>
+            <div class="pfm-copy-group">
+              <strong class="pfm-bank-val pfm-mono" id="pfmAccountNumber">{{ pay_data.bank_info.account_number or '—' }}</strong>
+              {% if pay_data.bank_info.account_number %}
+              <button type="button" class="pfm-copy-btn" data-pfm-copy="{{ pay_data.bank_info.account_number }}" data-pfm-copy-label="Số tài khoản">
+                <i class="fa-regular fa-copy" aria-hidden="true"></i>
+                <span>Sao chép</span>
+              </button>
+              {% endif %}
+            </div>
+          </div>
+          <div class="pfm-bank-row">
+            <span class="pfm-bank-label">Số tiền chính xác</span>
+            <div class="pfm-copy-group">
+              <strong class="pfm-bank-val pfm-mono pfm-text-accent" id="pfmAmountCopyVal">{{ pay_data.amount_formatted }}</strong>
+              <button type="button" class="pfm-copy-btn" data-pfm-copy="{{ pay_data.amount }}" data-pfm-copy-label="Số tiền">
+                <i class="fa-regular fa-copy" aria-hidden="true"></i>
+                <span>Sao chép</span>
+              </button>
+            </div>
+          </div>
+          <div class="pfm-bank-row is-highlight">
+            <span class="pfm-bank-label">Nội dung chuyển khoản</span>
+            <div class="pfm-copy-group">
+              <strong class="pfm-bank-val pfm-mono pfm-code-pill" id="pfmTransferContent">{{ pay_data.bank_info.transfer_content or pay_data.order_code }}</strong>
+              <button type="button" class="pfm-copy-btn is-primary" data-pfm-copy="{{ pay_data.bank_info.transfer_content or pay_data.order_code }}" data-pfm-copy-label="Nội dung CK">
+                <i class="fa-regular fa-copy" aria-hidden="true"></i>
+                <span>Sao chép</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pfm-actions-row">
+          <button type="button" class="pfm-btn-primary" id="btnPfmCheckNow">
+            <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+            <span>Tôi đã chuyển khoản — Kiểm tra ngay</span>
+          </button>
+        </div>
+        <p class="pfm-sync-hint" id="pfmSyncHint">
+          <i class="fa-solid fa-circle-dot pfm-pulse-icon" aria-hidden="true"></i>
+          Hệ thống tự động kiểm tra giao dịch mỗi 5 giây...
+        </p>
+      </div>
+
+      <!-- Paid Success Celebration Screen -->
+      <div class="pfm-result-box is-paid" id="pfmPaidSection"{% if not pay_data.is_paid %} hidden{% endif %}>
+        <div class="pfm-result-icon" aria-hidden="true">
+          <i class="fa-solid fa-circle-check"></i>
+        </div>
+        <h2 class="pfm-result-title">Thanh toán hộ thành công!</h2>
+        <p class="pfm-result-desc">
+          Hệ thống đã nhận đủ <strong class="pfm-mono">{{ pay_data.amount_formatted }}</strong> cho đơn hàng của <strong>{{ pay_data.sender_alias }}</strong> và đang tự động kích hoạt dịch vụ ngay lập tức. Cảm ơn bạn rất nhiều!
+        </p>
+        <a href="/" class="pfm-btn-primary">
+          <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+          <span>Khám phá dịch vụ tại DTH Services</span>
+        </a>
+      </div>
+
+      <!-- Expired Notice -->
+      <div class="pfm-result-box is-expired" id="pfmExpiredSection"{% if not pay_data.is_expired or pay_data.is_paid %} hidden{% endif %}>
+        <div class="pfm-result-icon" aria-hidden="true">
+          <i class="fa-solid fa-hourglass-end"></i>
+        </div>
+        <h2 class="pfm-result-title">Đơn hàng đã hết thời gian thanh toán</h2>
+        <p class="pfm-result-desc">
+          Mã QR này đã quá hạn. Hãy nhắn cho <strong>{{ pay_data.sender_alias }}</strong> tạo đơn mới để nhận mã VietQR mới nhất nhé.
+        </p>
+        <a href="/" class="pfm-btn-secondary">
+          <i class="fa-solid fa-house" aria-hidden="true"></i>
+          <span>Về trang chủ DTH Services</span>
+        </a>
+      </div>
+    </section>
+
+    <script type="application/json" id="pfmInitialData">{{ pay_data | tojson }}</script>
+    <script src="{{ url_for('static', filename='js/pay_for_me.js', v=asset_ver) }}" defer></script>
+    {% endif %}
+  </main>
+
+  <div class="pfm-toast" id="pfmToast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

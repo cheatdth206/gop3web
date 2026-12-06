@@ -11,6 +11,7 @@ import threading
 import logging
 import calendar
 import ipaddress
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import (
     create_engine, event, Column, String, Integer, Float, Boolean, Text, DateTime, ForeignKey, Index, UniqueConstraint, desc, text, func, or_, inspect as sa_inspect
@@ -491,6 +492,28 @@ class RefundVoucher(Base):
         }
 
 
+def hash_gift_riddle_answer(raw_answer: str) -> str:
+    """Normalize a gift riddle answer (NFC + strip + collapse spaces + lowercase) and return SHA-256 hex."""
+    if raw_answer is None:
+        return ""
+    normalized = unicodedata.normalize("NFC", str(raw_answer))
+    normalized = re.sub(r"\s+", " ", normalized.strip()).lower()
+    if not normalized:
+        return ""
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def verify_gift_riddle_answer(raw_answer: str, expected_hash: str) -> bool:
+    """Constant-time verification of a gift riddle answer against its stored SHA-256 hex digest."""
+    exp = str(expected_hash or "").strip().lower()
+    if not exp:
+        return False
+    candidate = hash_gift_riddle_answer(raw_answer)
+    if not candidate:
+        return False
+    return hmac.compare_digest(candidate, exp)
+
+
 class GiftLink(Base):
     __tablename__ = "gift_links"
 
@@ -502,10 +525,51 @@ class GiftLink(Base):
     quantity = Column(Integer, default=1, nullable=False)
     sender_name = Column(String(80), default="", nullable=False)
     wish_message = Column(Text, default="", nullable=False)
+    card_theme = Column(String(32), default="birthday", nullable=False)
+    music_box_enabled = Column(Boolean, default=True, nullable=False)
+    riddle_question = Column(String(200), default="", nullable=False)
+    riddle_answer_hash = Column(String(128), default="", nullable=False)
+    unlock_at = Column(DateTime(timezone=True), nullable=True)
     claim_status = Column(String(32), default="WAITING_PAYMENT", nullable=False)
     claimed_target = Column(String(255), nullable=True)
     claimed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now_gmt7)
+
+    def to_public_dict(self) -> dict:
+        """Public-safe gift payload (NEVER leaks riddle_answer_hash, order_code, or buyer PII)."""
+        unlock_dt = _parse_dt_vn(self.unlock_at)
+        is_locked = bool(unlock_dt is not None and unlock_dt > now_gmt7())
+        riddle_hash = str(self.riddle_answer_hash or "").strip()
+        return {
+            "service_code": self.service_code,
+            "package_name": self.package_name,
+            "quantity": int(self.quantity or 1),
+            "sender_name": self.sender_name or "",
+            "wish_message": self.wish_message or "",
+            "claim_status": self.claim_status,
+            "card_theme": str(self.card_theme or "birthday").strip() or "birthday",
+            "music_box_enabled": True if self.music_box_enabled is None else bool(self.music_box_enabled),
+            "has_riddle": bool(riddle_hash),
+            "riddle_question": str(self.riddle_question or "").strip(),
+            "unlock_at": format_datetime_vn(unlock_dt) if unlock_dt else None,
+            "unlock_at_iso": _dt_to_iso(unlock_dt) if unlock_dt else None,
+            "is_locked_by_time": is_locked,
+        }
+
+    def to_dict(self) -> dict:
+        """Admin/internal dict representation (still never exposes riddle_answer_hash)."""
+        data = self.to_public_dict()
+        data.update({
+            "id": self.id,
+            "gift_token": self.gift_token,
+            "order_code": self.order_code,
+            "claimed_target": self.claimed_target,
+            "claimed_at": format_datetime_vn(self.claimed_at) if self.claimed_at else None,
+            "claimed_at_iso": _dt_to_iso(self.claimed_at),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+        })
+        return data
 
 
 class CartBatch(Base):
@@ -964,6 +1028,190 @@ class SeoArticle(Base):
             "created_at": format_datetime_vn(self.created_at),
             "updated_at": format_datetime_vn(updated_dt),
             "updated_at_iso": _dt_to_iso(updated_dt),
+        }
+
+
+class FirewallRule(Base):
+    """Tường lửa chống spam/abuse chặn theo IP/CIDR, số điện thoại hoặc target/UID."""
+    __tablename__ = "firewall_rules"
+    __table_args__ = (
+        Index("ix_firewall_type_val_active", "rule_type", "value", "is_active"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    rule_type = Column(String(24), index=True, nullable=False)  # "ip" | "phone" | "target"
+    value = Column(String(255), index=True, nullable=False)
+    reason = Column(Text, default="", nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=True)  # None = permanent
+    is_active = Column(Boolean, default=True, index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+
+    def to_dict(self) -> dict:
+        exp_dt = _parse_dt_vn(self.expires_at)
+        is_permanent = exp_dt is None
+        is_expired = bool((not is_permanent) and exp_dt <= now_gmt7())
+        return {
+            "id": self.id,
+            "rule_type": str(self.rule_type or "").strip().lower(),
+            "value": str(self.value or ""),
+            "reason": str(self.reason or ""),
+            "expires_at": format_datetime_vn(exp_dt) if exp_dt else None,
+            "expires_at_iso": _dt_to_iso(exp_dt) if exp_dt else None,
+            "is_active": bool(self.is_active),
+            "is_permanent": is_permanent,
+            "is_expired": is_expired,
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+        }
+
+
+class ServiceBundle(Base):
+    """Gói Combo Ưu Đãi kết hợp nhiều dịch vụ với mức giá khuyến mãi."""
+    __tablename__ = "service_bundles"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    slug = Column(String(80), unique=True, index=True, nullable=False)
+    title = Column(String(160), nullable=False)
+    description = Column(Text, default="", nullable=False)
+    items_json = Column(Text, default="[]", nullable=False)
+    promo_price = Column(Integer, default=0, nullable=False)
+    original_price = Column(Integer, default=0, nullable=False)
+    is_active = Column(Boolean, default=True, index=True, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
+
+    def get_items(self) -> list:
+        try:
+            raw = json.loads(self.items_json or "[]")
+        except Exception:
+            return []
+        if not isinstance(raw, list):
+            return []
+        return [dict(item) for item in raw if isinstance(item, dict)]
+
+    def to_dict(self) -> dict:
+        items = self.get_items()
+        promo = int(self.promo_price or 0)
+        orig = int(self.original_price or 0)
+        savings = max(0, orig - promo)
+        discount_pct = int(round((savings / orig) * 100)) if orig > 0 and savings > 0 else 0
+        return {
+            "id": self.id,
+            "slug": str(self.slug or "").strip(),
+            "title": str(self.title or ""),
+            "description": str(self.description or ""),
+            "items_json": self.items_json or "[]",
+            "items": items,
+            "promo_price": promo,
+            "promo_price_formatted": format_currency_vnd(promo),
+            "original_price": orig,
+            "original_price_formatted": format_currency_vnd(orig),
+            "savings": savings,
+            "savings_formatted": format_currency_vnd(savings),
+            "discount_pct": discount_pct,
+            "is_active": bool(self.is_active),
+            "sort_order": int(self.sort_order or 0),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+            "updated_at": format_datetime_vn(self.updated_at) if self.updated_at else None,
+            "updated_at_iso": _dt_to_iso(self.updated_at),
+        }
+
+    def to_public_dict(self) -> dict:
+        """Public storefront representation stripping provider/partner/cost metadata."""
+        hidden_keys = {
+            "provider", "provider_id", "provider_service_id", "partner", "partner_id",
+            "partner_service_id", "cost", "cost_amount", "cost_price", "api_key",
+            "internal_note", "supplier", "supplier_id", "upstream", "upstream_id",
+        }
+        hidden_prefixes = ("provider_", "partner_", "cost_", "internal_", "supplier_", "upstream_", "_")
+        public_items = []
+        for item in self.get_items():
+            safe_item = {}
+            for k, v in item.items():
+                k_low = str(k or "").strip().lower()
+                if k_low in hidden_keys or k_low.startswith(hidden_prefixes):
+                    continue
+                safe_item[k] = v
+            public_items.append(safe_item)
+
+        promo = int(self.promo_price or 0)
+        orig = int(self.original_price or 0)
+        savings = max(0, orig - promo)
+        discount_pct = int(round((savings / orig) * 100)) if orig > 0 and savings > 0 else 0
+        return {
+            "id": self.id,
+            "slug": str(self.slug or "").strip(),
+            "title": str(self.title or ""),
+            "description": str(self.description or ""),
+            "items": public_items,
+            "promo_price": promo,
+            "promo_price_formatted": format_currency_vnd(promo),
+            "original_price": orig,
+            "original_price_formatted": format_currency_vnd(orig),
+            "savings": savings,
+            "savings_formatted": format_currency_vnd(savings),
+            "discount_pct": discount_pct,
+            "sort_order": int(self.sort_order or 0),
+        }
+
+
+class BundleOrderMap(Base):
+    """Ánh xạ đơn Combo cha (parent_order_code) với từng đơn dịch vụ con (child_order_code)."""
+    __tablename__ = "bundle_order_maps"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    bundle_id = Column(Integer, index=True, nullable=True)
+    bundle_slug = Column(String(80), nullable=True)
+    parent_order_code = Column(String(64), index=True, nullable=False)
+    child_order_code = Column(String(64), unique=True, index=True, nullable=False)
+    service_type = Column(String(32), default="", nullable=False)
+    status = Column(String(32), default="PENDING", index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "bundle_id": self.bundle_id,
+            "bundle_slug": str(self.bundle_slug or "") if self.bundle_slug else None,
+            "parent_order_code": str(self.parent_order_code or ""),
+            "child_order_code": str(self.child_order_code or ""),
+            "service_type": str(self.service_type or ""),
+            "status": str(self.status or "PENDING"),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+        }
+
+
+class PayForMeLink(Base):
+    """Liên kết 'Nhờ Thanh Toán Hộ' hiển thị mã VietQR công khai không lộ thông tin cá nhân người đặt."""
+    __tablename__ = "pay_for_me_links"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    token = Column(String(64), unique=True, index=True, nullable=False)
+    order_code = Column(String(64), index=True, nullable=False)
+    is_cart = Column(Boolean, default=False, nullable=False)
+    sender_alias = Column(String(80), default="", nullable=False)
+    message = Column(Text, default="", nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7)
+
+    def to_dict(self) -> dict:
+        exp_dt = _parse_dt_vn(self.expires_at)
+        is_expired = bool(exp_dt is not None and exp_dt <= now_gmt7())
+        return {
+            "id": self.id,
+            "token": str(self.token or ""),
+            "order_code": str(self.order_code or ""),
+            "is_cart": bool(self.is_cart),
+            "sender_alias": str(self.sender_alias or ""),
+            "message": str(self.message or ""),
+            "expires_at": format_datetime_vn(exp_dt) if exp_dt else None,
+            "expires_at_iso": _dt_to_iso(exp_dt) if exp_dt else None,
+            "is_expired": is_expired,
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
         }
 
 
@@ -1609,6 +1857,98 @@ def init_db(force: bool = False):
             "created_at TIMESTAMP, "
             "CONSTRAINT uq_gift_code_target_lock UNIQUE (gift_code_id, target_key))"
         )
+        firewall_rules_ddl = (
+            "CREATE TABLE IF NOT EXISTS firewall_rules ("
+            "id SERIAL PRIMARY KEY, "
+            "rule_type VARCHAR(24) NOT NULL, "
+            "value VARCHAR(255) NOT NULL, "
+            "reason TEXT NOT NULL DEFAULT '', "
+            "expires_at TIMESTAMPTZ, "
+            "is_active BOOLEAN NOT NULL DEFAULT TRUE, "
+            "created_at TIMESTAMPTZ)"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS firewall_rules ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "rule_type VARCHAR(24) NOT NULL, "
+            "value VARCHAR(255) NOT NULL, "
+            "reason TEXT NOT NULL DEFAULT '', "
+            "expires_at TIMESTAMP, "
+            "is_active BOOLEAN NOT NULL DEFAULT 1, "
+            "created_at TIMESTAMP)"
+        )
+        service_bundles_ddl = (
+            "CREATE TABLE IF NOT EXISTS service_bundles ("
+            "id SERIAL PRIMARY KEY, "
+            "slug VARCHAR(80) NOT NULL UNIQUE, "
+            "title VARCHAR(160) NOT NULL, "
+            "description TEXT NOT NULL DEFAULT '', "
+            "items_json TEXT NOT NULL DEFAULT '[]', "
+            "promo_price INTEGER NOT NULL DEFAULT 0, "
+            "original_price INTEGER NOT NULL DEFAULT 0, "
+            "is_active BOOLEAN NOT NULL DEFAULT TRUE, "
+            "sort_order INTEGER NOT NULL DEFAULT 0, "
+            "created_at TIMESTAMPTZ, "
+            "updated_at TIMESTAMPTZ)"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS service_bundles ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "slug VARCHAR(80) NOT NULL UNIQUE, "
+            "title VARCHAR(160) NOT NULL, "
+            "description TEXT NOT NULL DEFAULT '', "
+            "items_json TEXT NOT NULL DEFAULT '[]', "
+            "promo_price INTEGER NOT NULL DEFAULT 0, "
+            "original_price INTEGER NOT NULL DEFAULT 0, "
+            "is_active BOOLEAN NOT NULL DEFAULT 1, "
+            "sort_order INTEGER NOT NULL DEFAULT 0, "
+            "created_at TIMESTAMP, "
+            "updated_at TIMESTAMP)"
+        )
+        bundle_order_maps_ddl = (
+            "CREATE TABLE IF NOT EXISTS bundle_order_maps ("
+            "id SERIAL PRIMARY KEY, "
+            "bundle_id INTEGER, "
+            "bundle_slug VARCHAR(80), "
+            "parent_order_code VARCHAR(64) NOT NULL, "
+            "child_order_code VARCHAR(64) NOT NULL UNIQUE, "
+            "service_type VARCHAR(32) NOT NULL DEFAULT '', "
+            "status VARCHAR(32) NOT NULL DEFAULT 'PENDING', "
+            "created_at TIMESTAMPTZ)"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS bundle_order_maps ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "bundle_id INTEGER, "
+            "bundle_slug VARCHAR(80), "
+            "parent_order_code VARCHAR(64) NOT NULL, "
+            "child_order_code VARCHAR(64) NOT NULL UNIQUE, "
+            "service_type VARCHAR(32) NOT NULL DEFAULT '', "
+            "status VARCHAR(32) NOT NULL DEFAULT 'PENDING', "
+            "created_at TIMESTAMP)"
+        )
+        pay_for_me_links_ddl = (
+            "CREATE TABLE IF NOT EXISTS pay_for_me_links ("
+            "id SERIAL PRIMARY KEY, "
+            "token VARCHAR(64) NOT NULL UNIQUE, "
+            "order_code VARCHAR(64) NOT NULL, "
+            "is_cart BOOLEAN NOT NULL DEFAULT FALSE, "
+            "sender_alias VARCHAR(80) NOT NULL DEFAULT '', "
+            "message TEXT NOT NULL DEFAULT '', "
+            "expires_at TIMESTAMPTZ, "
+            "created_at TIMESTAMPTZ)"
+            if is_postgres
+            else
+            "CREATE TABLE IF NOT EXISTS pay_for_me_links ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "token VARCHAR(64) NOT NULL UNIQUE, "
+            "order_code VARCHAR(64) NOT NULL, "
+            "is_cart BOOLEAN NOT NULL DEFAULT 0, "
+            "sender_alias VARCHAR(80) NOT NULL DEFAULT '', "
+            "message TEXT NOT NULL DEFAULT '', "
+            "expires_at TIMESTAMP, "
+            "created_at TIMESTAMP)"
+        )
         migrations = [
             seo_articles_ddl,
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_seo_articles_slug ON seo_articles (slug)",
@@ -1617,6 +1957,22 @@ def init_db(force: bool = False):
             gift_code_target_locks_ddl,
             "CREATE INDEX IF NOT EXISTS ix_gift_code_target_locks_gift_code_id ON gift_code_target_locks (gift_code_id)",
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_gift_code_target_lock_idx ON gift_code_target_locks (gift_code_id, target_key)",
+            firewall_rules_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_firewall_rules_rule_type ON firewall_rules (rule_type)",
+            "CREATE INDEX IF NOT EXISTS ix_firewall_rules_value ON firewall_rules (value)",
+            "CREATE INDEX IF NOT EXISTS ix_firewall_rules_is_active ON firewall_rules (is_active)",
+            "CREATE INDEX IF NOT EXISTS ix_firewall_type_val_active ON firewall_rules (rule_type, value, is_active)",
+            service_bundles_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_service_bundles_slug ON service_bundles (slug)",
+            "CREATE INDEX IF NOT EXISTS ix_service_bundles_is_active ON service_bundles (is_active)",
+            bundle_order_maps_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_bundle_order_maps_bundle_id ON bundle_order_maps (bundle_id)",
+            "CREATE INDEX IF NOT EXISTS ix_bundle_order_maps_parent_order_code ON bundle_order_maps (parent_order_code)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_bundle_order_maps_child_order_code ON bundle_order_maps (child_order_code)",
+            "CREATE INDEX IF NOT EXISTS ix_bundle_order_maps_status ON bundle_order_maps (status)",
+            pay_for_me_links_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_pay_for_me_links_token ON pay_for_me_links (token)",
+            "CREATE INDEX IF NOT EXISTS ix_pay_for_me_links_order_code ON pay_for_me_links (order_code)",
             "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
             "ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0",
             "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",
@@ -1696,6 +2052,54 @@ def init_db(force: bool = False):
 
             for sql in migrations:
                 _safe_migrate_sql(conn, sql, is_postgres=is_postgres)
+
+            gift_link_col_migrations = [
+                (
+                    "card_theme",
+                    "ALTER TABLE gift_links ADD COLUMN IF NOT EXISTS card_theme VARCHAR(32) NOT NULL DEFAULT 'birthday'"
+                    if is_postgres
+                    else "ALTER TABLE gift_links ADD COLUMN card_theme VARCHAR(32) NOT NULL DEFAULT 'birthday'",
+                ),
+                (
+                    "music_box_enabled",
+                    "ALTER TABLE gift_links ADD COLUMN IF NOT EXISTS music_box_enabled BOOLEAN NOT NULL DEFAULT TRUE"
+                    if is_postgres
+                    else "ALTER TABLE gift_links ADD COLUMN music_box_enabled BOOLEAN NOT NULL DEFAULT 1",
+                ),
+                (
+                    "riddle_question",
+                    "ALTER TABLE gift_links ADD COLUMN IF NOT EXISTS riddle_question VARCHAR(200) NOT NULL DEFAULT ''"
+                    if is_postgres
+                    else "ALTER TABLE gift_links ADD COLUMN riddle_question VARCHAR(200) NOT NULL DEFAULT ''",
+                ),
+                (
+                    "riddle_answer_hash",
+                    "ALTER TABLE gift_links ADD COLUMN IF NOT EXISTS riddle_answer_hash VARCHAR(128) NOT NULL DEFAULT ''"
+                    if is_postgres
+                    else "ALTER TABLE gift_links ADD COLUMN riddle_answer_hash VARCHAR(128) NOT NULL DEFAULT ''",
+                ),
+                (
+                    "unlock_at",
+                    "ALTER TABLE gift_links ADD COLUMN IF NOT EXISTS unlock_at TIMESTAMPTZ"
+                    if is_postgres
+                    else "ALTER TABLE gift_links ADD COLUMN unlock_at TIMESTAMP",
+                ),
+            ]
+            if is_postgres:
+                for _col_name, alter_sql in gift_link_col_migrations:
+                    _safe_migrate_sql(conn, alter_sql, is_postgres=True)
+            else:
+                existing_gift_cols = set()
+                try:
+                    pragma_rows = conn.execute(text("PRAGMA table_info(gift_links)")).fetchall()
+                    existing_gift_cols = {
+                        str(row[1]).strip().lower() for row in pragma_rows if len(row) > 1
+                    }
+                except Exception:
+                    existing_gift_cols = set()
+                for col_name, alter_sql in gift_link_col_migrations:
+                    if col_name.lower() not in existing_gift_cols:
+                        _safe_migrate_sql(conn, alter_sql, is_postgres=False)
         except (ProgrammingError, IntegrityError, OperationalError) as exc:
             if conn is not None:
                 try:
@@ -5162,7 +5566,21 @@ def refund_voucher_for_order_item(conn=None, order_obj_or_id=None, reason: str =
             db.close()
 
 
-def create_gift_record(conn, order_code, service_code, quantity, sender_name, wish_message, package_name=None) -> str:
+def create_gift_record(
+    conn,
+    order_code,
+    service_code,
+    quantity,
+    sender_name,
+    wish_message,
+    package_name=None,
+    card_theme="birthday",
+    music_box_enabled=True,
+    riddle_question="",
+    riddle_answer=None,
+    riddle_answer_hash=None,
+    unlock_at=None,
+) -> str:
     """Create a GiftLink row for an order and return its generated gift_token."""
     oc = str(order_code or "").strip()[:32]
     sc = str(service_code or "").strip()[:32]
@@ -5170,6 +5588,16 @@ def create_gift_record(conn, order_code, service_code, quantity, sender_name, wi
     qty = int(quantity or 1)
     sender = str(sender_name or "").strip()[:80]
     wish = str(wish_message or "")
+    theme_val = str(card_theme or "birthday").strip().lower()[:32] or "birthday"
+    music_val = True if music_box_enabled is None else bool(music_box_enabled)
+    riddle_q = str(riddle_question or "").strip()[:200]
+    if riddle_answer_hash is not None and str(riddle_answer_hash).strip():
+        riddle_hash = str(riddle_answer_hash).strip().lower()[:128]
+    elif riddle_answer is not None and str(riddle_answer).strip():
+        riddle_hash = hash_gift_riddle_answer(riddle_answer)
+    else:
+        riddle_hash = ""
+    unlock_dt = _parse_dt_vn(unlock_at) if unlock_at is not None else None
     token = secrets.token_urlsafe(18)
     paid_statuses = ("PAID", "COMPLETED", "DONE", "PROCESSING")
 
@@ -5190,6 +5618,11 @@ def create_gift_record(conn, order_code, service_code, quantity, sender_name, wi
                 quantity=qty,
                 sender_name=sender,
                 wish_message=wish,
+                card_theme=theme_val,
+                music_box_enabled=music_val,
+                riddle_question=riddle_q,
+                riddle_answer_hash=riddle_hash,
+                unlock_at=unlock_dt,
                 claim_status=claim_status,
                 created_at=now_gmt7(),
             )
@@ -5211,9 +5644,13 @@ def create_gift_record(conn, order_code, service_code, quantity, sender_name, wi
             claim_status = "READY" if is_paid else "WAITING_PAYMENT"
             cur.execute(
                 f"INSERT INTO gift_links "
-                f"(gift_token, order_code, service_code, package_name, quantity, sender_name, wish_message, claim_status, created_at) "
-                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
-                (token, oc, sc, pkg, qty, sender, wish, claim_status, now_gmt7()),
+                f"(gift_token, order_code, service_code, package_name, quantity, sender_name, wish_message, "
+                f"card_theme, music_box_enabled, riddle_question, riddle_answer_hash, unlock_at, claim_status, created_at) "
+                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
+                (
+                    token, oc, sc, pkg, qty, sender, wish,
+                    theme_val, music_val, riddle_q, riddle_hash, unlock_dt, claim_status, now_gmt7(),
+                ),
             )
             db.commit()
             return token
@@ -5480,14 +5917,7 @@ def get_public_gift_info(conn, token) -> dict | None:
             gift = db.query(GiftLink).filter(GiftLink.gift_token == tok).first()
             if not gift:
                 return None
-            info = {
-                "service_code": gift.service_code,
-                "package_name": gift.package_name,
-                "quantity": int(gift.quantity or 1),
-                "sender_name": gift.sender_name or "",
-                "wish_message": gift.wish_message or "",
-                "claim_status": gift.claim_status,
-            }
+            info = gift.to_public_dict()
             if str(gift.claim_status or "").upper() == "CLAIMED" and str(gift.service_code or "").lower() == "locket":
                 parent_order = db.query(Order).filter(Order.order_id == gift.order_code).first() if gift.order_code else None
                 if is_claimed_locket_vip_gift(gift, parent_order):
@@ -5498,13 +5928,18 @@ def get_public_gift_info(conn, token) -> dict | None:
         cur = db.cursor()
         try:
             cur.execute(
-                f"SELECT service_code, package_name, quantity, sender_name, wish_message, claim_status, order_code, claimed_target "
+                f"SELECT service_code, package_name, quantity, sender_name, wish_message, claim_status, "
+                f"order_code, claimed_target, card_theme, music_box_enabled, riddle_question, "
+                f"riddle_answer_hash, unlock_at "
                 f"FROM gift_links WHERE gift_token = {ph} LIMIT 1",
                 (tok,),
             )
             row = cur.fetchone()
             if not row:
                 return None
+            music_raw = _row_val(row, 9, "music_box_enabled")
+            riddle_hash = str(_row_val(row, 11, "riddle_answer_hash") or "").strip()
+            unlock_dt = _parse_dt_vn(_row_val(row, 12, "unlock_at"))
             info = {
                 "service_code": _row_val(row, 0, "service_code"),
                 "package_name": _row_val(row, 1, "package_name"),
@@ -5512,6 +5947,13 @@ def get_public_gift_info(conn, token) -> dict | None:
                 "sender_name": _row_val(row, 3, "sender_name") or "",
                 "wish_message": _row_val(row, 4, "wish_message") or "",
                 "claim_status": _row_val(row, 5, "claim_status"),
+                "card_theme": str(_row_val(row, 8, "card_theme") or "birthday").strip() or "birthday",
+                "music_box_enabled": True if music_raw is None else bool(music_raw),
+                "has_riddle": bool(riddle_hash),
+                "riddle_question": str(_row_val(row, 10, "riddle_question") or "").strip(),
+                "unlock_at": format_datetime_vn(unlock_dt) if unlock_dt else None,
+                "unlock_at_iso": _dt_to_iso(unlock_dt) if unlock_dt else None,
+                "is_locked_by_time": bool(unlock_dt is not None and unlock_dt > now_gmt7()),
             }
             order_code_val = _row_val(row, 6, "order_code")
             claimed_target_val = _row_val(row, 7, "claimed_target") or ""

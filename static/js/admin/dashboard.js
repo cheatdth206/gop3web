@@ -1864,6 +1864,12 @@
     C.registerReloadHandler(() => refreshAll({ force: true }));
     startUnmatchedLiveEngine();
     refreshAll();
+    try {
+      const paMount = document.getElementById("dashPricingAdvisorMount");
+      if (paMount && window.DthPricingAdvisor && typeof window.DthPricingAdvisor.loadInto === "function") {
+        window.DthPricingAdvisor.loadInto(paMount, { days: 7 });
+      }
+    } catch (_) {}
   }
 
   C.registerPage("dashboard", init);

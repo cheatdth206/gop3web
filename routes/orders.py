@@ -1,7 +1,9 @@
 import os
 import re
+import sys
 import html
 import hmac
+import importlib
 import math
 import time
 import json
@@ -163,6 +165,115 @@ def get_client_ip():
 _PRIVACY_CONSENT_REQUIRED_MSG = (
     "Vui lòng xác nhận đồng ý với Chính sách Quyền riêng tư & Điều khoản Dịch vụ trước khi đặt đơn."
 )
+
+_VALID_GIFT_CARD_THEMES = frozenset({"birthday", "confess", "apology", "bestie"})
+
+
+def _check_firewall_guard(ip: str = "", phone: str = "", target: str = "", db=None) -> tuple[bool, str]:
+    """Safely invoke `services.firewall_service.check_firewall_block` across all order/giftcode paths."""
+    fw_mod = sys.modules.get("services.firewall_service")
+    if fw_mod is None:
+        try:
+            fw_mod = importlib.import_module("services.firewall_service")
+        except Exception:
+            fw_mod = None
+    check_fn = getattr(fw_mod, "check_firewall_block", None) if fw_mod is not None else None
+    if not callable(check_fn):
+        return False, ""
+    try:
+        blocked, reason, _matched = check_fn(ip=ip, phone=phone, target=target, db=db)
+        if blocked:
+            return True, str(reason or "Yêu cầu bị chặn bởi tường lửa bảo vệ hệ thống.")
+    except Exception as exc:
+        try:
+            current_app.logger.warning("[firewall guard warning] %s", exc)
+        except RuntimeError:
+            pass
+    return False, ""
+
+
+def _build_firewall_block_response(reason_msg: str):
+    msg = str(reason_msg or "Yêu cầu bị chặn bởi tường lửa bảo vệ hệ thống.").strip()
+    return jsonify({
+        "ok": False,
+        "success": False,
+        "blocked": True,
+        "code": "FIREWALL_BLOCKED",
+        "msg": msg,
+        "error": msg,
+    }), 403
+
+
+def _parse_gift_3d_options(src) -> dict:
+    """Parse optional 3D Gift card fields (theme, music box, riddle, unlock_at) safely."""
+    if not isinstance(src, dict):
+        return {
+            "card_theme": "birthday",
+            "music_box_enabled": True,
+            "riddle_question": "",
+            "riddle_answer_hash": "",
+            "unlock_at": None,
+        }
+    raw_theme = safe_str(
+        src.get("card_theme") if src.get("card_theme") is not None else src.get("gift_theme"),
+        max_len=32,
+    ).lower()
+    card_theme = raw_theme if raw_theme in _VALID_GIFT_CARD_THEMES else "birthday"
+
+    raw_music = (
+        src.get("music_box_enabled")
+        if src.get("music_box_enabled") is not None
+        else src.get("gift_music")
+    )
+    if raw_music is None:
+        music_box_enabled = True
+    elif isinstance(raw_music, bool):
+        music_box_enabled = raw_music
+    elif isinstance(raw_music, (int, float)):
+        music_box_enabled = bool(raw_music)
+    elif isinstance(raw_music, str):
+        music_box_enabled = raw_music.strip().lower() not in ("false", "0", "no", "off", "")
+    else:
+        music_box_enabled = True
+
+    riddle_question = safe_str(
+        src.get("riddle_question") if src.get("riddle_question") is not None else src.get("gift_riddle_q"),
+        max_len=200,
+    )
+    raw_riddle_answer = safe_str(
+        src.get("riddle_answer")
+        if src.get("riddle_answer") is not None
+        else (src.get("gift_riddle_a") if src.get("gift_riddle_a") is not None else src.get("answer")),
+        max_len=200,
+    )
+    riddle_answer_hash = (
+        models.hash_gift_riddle_answer(raw_riddle_answer)
+        if raw_riddle_answer and hasattr(models, "hash_gift_riddle_answer")
+        else ""
+    )
+
+    raw_unlock = src.get("unlock_at") if src.get("unlock_at") not in (None, "") else src.get("gift_unlock_at")
+    unlock_at = None
+    if raw_unlock not in (None, ""):
+        unlock_at = models._parse_dt_vn(raw_unlock) if hasattr(models, "_parse_dt_vn") else None
+
+    return {
+        "card_theme": card_theme,
+        "music_box_enabled": bool(music_box_enabled),
+        "riddle_question": riddle_question,
+        "riddle_answer_hash": riddle_answer_hash,
+        "unlock_at": unlock_at,
+    }
+
+
+def _extract_raw_order_target(payload: dict) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    for key in ("target", "uid", "username", "target_user", "link", "code", "invite_code", "email", "account"):
+        val = safe_str(payload.get(key), max_len=500)
+        if val and val.upper() != "GIFT_PENDING":
+            return val
+    return ""
 
 
 def is_privacy_consent_explicitly_rejected(data: dict) -> bool:
@@ -346,17 +457,26 @@ def create_order():
     is_gift = bool(data.get("is_gift"))
     sender_name = safe_str(data.get("sender_name"), max_len=80)
     wish_message = safe_str(data.get("wish_message"), max_len=500)
+    gift_3d_opts = _parse_gift_3d_options(data) if is_gift else {}
     voucher_code = safe_str(data.get("voucher_code"), max_len=64).upper()
     ref_code = models.normalize_affiliate_ref_code(
         data.get("ref_code") or data.get("ref") or request.args.get("ref") or request.args.get("ref_code")
     )
 
-    # 4. Check Blacklist (IP & Phone)
+    # 4. Check Blacklist & Firewall (IP, Phone & Raw Target)
     raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
     zalo_for_guard = safe_str(raw_zalo_input, max_len=64)
+    raw_target_for_guard = "" if is_gift else _extract_raw_order_target(data)
     is_blocked, block_reason = models.is_blacklisted(ip=client_ip, phone=zalo_for_guard)
     if is_blocked:
         return jsonify({"success": False, "msg": f"Truy cập bị từ chối: {block_reason}"}), 403
+    fw_blocked, fw_reason = _check_firewall_guard(
+        ip=client_ip,
+        phone=zalo_for_guard,
+        target=raw_target_for_guard,
+    )
+    if fw_blocked:
+        return _build_firewall_block_response(fw_reason)
 
     # 5. Anti-spam auto blacklist detection (>= 10 unpaid consecutive orders)
     db = models.SessionLocal()
@@ -946,9 +1066,16 @@ def create_order():
             expires_at=now_gmt7() + timedelta(minutes=15)
         )
 
-    # 8b. Guard against zero/negative priced paid orders (Critical #14) & attach sanitized Affiliate ref_code
+    # 8b. Guard against zero/negative priced paid orders (Critical #14), normalized Firewall target check & Affiliate ref_code
     if not db_order or int(db_order.amount or 0) <= 0:
         return jsonify({"success": False, "msg": "Giá trị đơn hàng không hợp lệ (<= 0đ)."}), 400
+    for resolved_tgt in (db_order.uid, db_order.username, db_order.code, db_order.link, db_order.target):
+        t_clean = str(resolved_tgt or "").strip()
+        if not t_clean or t_clean.upper() == "GIFT_PENDING":
+            continue
+        fw_t_blocked, fw_t_reason = _check_firewall_guard(ip=client_ip, phone=zalo_raw, target=t_clean)
+        if fw_t_blocked:
+            return _build_firewall_block_response(fw_t_reason)
     if ref_code:
         try:
             _ex_ref = json.loads(db_order.extra_data) if db_order.extra_data else {}
@@ -1050,6 +1177,11 @@ def create_order():
             sender_name,
             wish_message,
             package_name=db_order.package_name,
+            card_theme=gift_3d_opts.get("card_theme", "birthday"),
+            music_box_enabled=gift_3d_opts.get("music_box_enabled", True),
+            riddle_question=gift_3d_opts.get("riddle_question", ""),
+            riddle_answer_hash=gift_3d_opts.get("riddle_answer_hash", ""),
+            unlock_at=gift_3d_opts.get("unlock_at"),
         )
         gift_url = f"/gift/{gift_token}"
 
@@ -1105,6 +1237,12 @@ def create_order():
         client_res["is_gift"] = True
         client_res["gift_token"] = gift_token
         client_res["gift_url"] = gift_url
+        client_res["card_theme"] = gift_3d_opts.get("card_theme", "birthday")
+        client_res["music_box_enabled"] = bool(gift_3d_opts.get("music_box_enabled", True))
+        client_res["has_riddle"] = bool(gift_3d_opts.get("riddle_answer_hash"))
+        client_res["riddle_question"] = gift_3d_opts.get("riddle_question", "")
+        if gift_3d_opts.get("unlock_at") is not None and hasattr(models, "_dt_to_iso"):
+            client_res["unlock_at_iso"] = models._dt_to_iso(gift_3d_opts.get("unlock_at"))
 
     exp_dt = db_order.expires_at or (db_order.created_at + timedelta(minutes=15) if db_order.created_at else now_gmt7() + timedelta(minutes=15))
     server_ms = models.now_utc_ms()
@@ -3658,6 +3796,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             "link": None,
             "target": uid,
             "avatar_url": None,
+            "gift_3d": _parse_gift_3d_options(item) if is_gift else None,
             "extra_fields": {
                 "hotlike_type": service_key,
                 **({
@@ -3719,6 +3858,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             "link": None,
             "target": username,
             "avatar_url": str(item.get("avatar") or "").strip() or None,
+            "gift_3d": _parse_gift_3d_options(item) if is_gift else None,
             "extra_fields": {
                 "is_gift": True,
                 "sender_name": str(item.get("sender_name") or "").strip()[:80],
@@ -3810,6 +3950,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             "link": link,
             "target": link,
             "avatar_url": None,
+            "gift_3d": _parse_gift_3d_options(item) if is_gift else None,
             "extra_fields": {
                 "comments": item.get("comments"),
                 **({
@@ -3957,6 +4098,10 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
     return payload
 
 
+class CartFirewallBlockedError(Exception):
+    """Raised when an item target, phone, or IP matches an active FirewallRule."""
+
+
 class CartItemValidationError(ValueError):
     """Structured per-item cart validation failure for HTTP 400 UI highlighting."""
 
@@ -4042,6 +4187,18 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
         for c in calculated_items:
             c["item_amount"] = int(c["amount"] or 0)
             c["voucher_discount"] = 0
+            for cand_t in (c.get("uid"), c.get("username"), c.get("code"), c.get("link"), c.get("target")):
+                t_val = str(cand_t or "").strip()
+                if not t_val or t_val.upper() == "GIFT_PENDING":
+                    continue
+                fw_c_blocked, fw_c_reason = _check_firewall_guard(
+                    ip=client_ip,
+                    phone=cleaned_zalo,
+                    target=t_val,
+                    db=db,
+                )
+                if fw_c_blocked:
+                    raise CartFirewallBlockedError(fw_c_reason)
         total_amount = sum(int(c["amount"]) for c in calculated_items)
         batch_code = f"CART{secrets.token_hex(3).upper()}"
         created_dt = now_gmt7()
@@ -4179,6 +4336,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             created_orders.append(db_order)
             if is_item_gift:
                 gift_token = secrets.token_urlsafe(18)
+                g3d = c.get("gift_3d") if isinstance(c.get("gift_3d"), dict) else {}
                 db.add(models.GiftLink(
                     gift_token=gift_token,
                     order_code=order_id,
@@ -4187,6 +4345,11 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                     quantity=int(c["quantity"] or 1),
                     sender_name=str(extra_fields.get("sender_name") or ""),
                     wish_message=str(extra_fields.get("wish_message") or ""),
+                    card_theme=str(g3d.get("card_theme") or "birthday"),
+                    music_box_enabled=bool(g3d.get("music_box_enabled", True)),
+                    riddle_question=str(g3d.get("riddle_question") or ""),
+                    riddle_answer_hash=str(g3d.get("riddle_answer_hash") or ""),
+                    unlock_at=g3d.get("unlock_at"),
                     claim_status="READY" if paid_by_voucher else "WAITING_PAYMENT",
                     created_at=created_dt,
                 ))
@@ -4340,6 +4503,23 @@ def cart_checkout():
     if is_blocked:
         return jsonify({"ok": False, "success": False, "msg": f"Truy cập bị từ chối: {block_reason}"}), 403
 
+    fw_blocked, fw_reason = _check_firewall_guard(ip=client_ip, phone=zalo_for_guard)
+    if fw_blocked:
+        return _build_firewall_block_response(fw_reason)
+    if isinstance(items, list):
+        for raw_it in items:
+            if not isinstance(raw_it, dict) or raw_it.get("is_gift"):
+                continue
+            raw_it_tgt = _extract_raw_order_target(raw_it)
+            if raw_it_tgt:
+                fw_it_blocked, fw_it_reason = _check_firewall_guard(
+                    ip=client_ip,
+                    phone=zalo_for_guard,
+                    target=raw_it_tgt,
+                )
+                if fw_it_blocked:
+                    return _build_firewall_block_response(fw_it_reason)
+
     zalo, zalo_err = validate_required_vn_zalo(raw_zalo_input)
     if zalo_err:
         return jsonify(build_zalo_error_payload(zalo_err)), 400
@@ -4366,6 +4546,8 @@ def cart_checkout():
             voucher_code=voucher_code,
             ref_code=ref_code,
         )
+    except CartFirewallBlockedError as exc:
+        return _build_firewall_block_response(str(exc))
     except CartItemValidationError as exc:
         reason = str(exc)
         current_app.logger.warning(
@@ -4661,6 +4843,56 @@ def api_claim_gift(gift_token):
         public_info = models.get_public_gift_info(None, gift_token)
         if not public_info:
             return jsonify({"ok": False, "success": False, "msg": "Link quà tặng không tồn tại."}), 404
+
+        # Gift 3D Gate: enforce unlock_at time-lock (423) and riddle verification (403)
+        db_gate = models.SessionLocal()
+        try:
+            gift_row = db_gate.query(models.GiftLink).filter(models.GiftLink.gift_token == str(gift_token).strip()).first()
+            if gift_row is not None:
+                now_vn = now_gmt7()
+                unlock_dt = models._parse_dt_vn(getattr(gift_row, "unlock_at", None)) if hasattr(models, "_parse_dt_vn") else None
+                if unlock_dt is not None and unlock_dt > now_vn:
+                    seconds_remaining = max(1, int((unlock_dt - now_vn).total_seconds()))
+                    return jsonify({
+                        "ok": False,
+                        "success": False,
+                        "code": "LOCKED_BY_TIME",
+                        "is_locked_by_time": True,
+                        "unlock_at": format_datetime_vn(unlock_dt),
+                        "unlock_at_iso": models._dt_to_iso(unlock_dt) if hasattr(models, "_dt_to_iso") else unlock_dt.isoformat(),
+                        "seconds_remaining": seconds_remaining,
+                        "msg": "Món quà đang được khóa hẹn giờ mở. Vui lòng chờ đến giờ mở khóa!",
+                    }), 423
+
+                expected_riddle_hash = str(getattr(gift_row, "riddle_answer_hash", "") or "").strip()
+                if expected_riddle_hash:
+                    provided_proof = safe_str(data.get("unlock_proof"), max_len=256)
+                    raw_riddle_ans = (
+                        data.get("riddle_answer")
+                        if data.get("riddle_answer") is not None
+                        else data.get("answer")
+                    )
+                    proof_ok = False
+                    if provided_proof:
+                        try:
+                            from routes.pay_for_me import verify_riddle_unlock_proof
+                            proof_ok = bool(verify_riddle_unlock_proof(str(gift_token).strip(), expected_riddle_hash, provided_proof))
+                        except Exception:
+                            proof_ok = False
+                    answer_ok = False
+                    if not proof_ok and raw_riddle_ans is not None and str(raw_riddle_ans).strip():
+                        answer_ok = bool(models.verify_gift_riddle_answer(str(raw_riddle_ans), expected_riddle_hash))
+                    if not (proof_ok or answer_ok):
+                        return jsonify({
+                            "ok": False,
+                            "success": False,
+                            "code": "RIDDLE_REQUIRED",
+                            "has_riddle": True,
+                            "riddle_question": str(getattr(gift_row, "riddle_question", "") or "").strip(),
+                            "msg": "Vui lòng giải đúng câu đố bảo mật trước khi nhận món quà này!",
+                        }), 403
+        finally:
+            db_gate.close()
 
         svc_type = str(public_info.get("service_code") or "").strip().lower()
         if svc_type == "hotlike":
@@ -5736,6 +5968,10 @@ def redeem_public_giftcode():
         return jsonify(build_zalo_error_payload(zalo_err)), 400
     zalo_raw = zalo_norm
 
+    fw_gc_blocked, fw_gc_reason = _check_firewall_guard(ip=client_ip, phone=zalo_norm or zalo_raw)
+    if fw_gc_blocked:
+        return _build_firewall_block_response(fw_gc_reason)
+
     code = models.normalize_giftcode_code(safe_str(data.get("code") or data.get("giftcode"), max_len=64))
     if not code:
         _record_giftcode_failed_attempt(client_ip)
@@ -5815,7 +6051,7 @@ def redeem_public_giftcode():
                 norm_target_keys.append(tkey)
             summary_parts.append(f"{stype.upper()}: {clean_t}")
 
-        # Blacklist check (IP, Zalo & all targets)
+        # Blacklist & Firewall check (IP, Zalo & all targets)
         blocked, block_reason = models.check_giftcode_blacklist(
             ip=client_ip,
             zalo_phone=zalo_norm or zalo_raw,
@@ -5823,6 +6059,16 @@ def redeem_public_giftcode():
         )
         if blocked:
             return jsonify({"ok": False, "success": False, "msg": block_reason}), 403
+
+        for gc_tgt in raw_targets_list:
+            fw_t_blocked, fw_t_reason = _check_firewall_guard(
+                ip=client_ip,
+                phone=zalo_norm or zalo_raw,
+                target=gc_tgt,
+                db=db,
+            )
+            if fw_t_blocked:
+                return _build_firewall_block_response(fw_t_reason)
 
         # Allowed targets check (optional whitelist)
         allowed_list = gc.get_allowed_targets()

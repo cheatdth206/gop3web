@@ -179,6 +179,8 @@ let gMxhServices = [];
 let gMxhSelectedService = null;
 let gMxhPlatform = "tiktok";
 let gMxhAction = "all";
+let gPayForMeControlsBound = false;
+let gStorefrontBoostInited = false;
 let gMxhOrigin = "all";
 let gCurrentOrder = null;
 let gHotlikeMaintenanceState = { is_maintenance: false, reason: "" };
@@ -1343,6 +1345,8 @@ function bootstrapApp() {
       try { checkAndShowAnnouncement(); } catch (e) { console.error("checkAndShowAnnouncement error:", e); }
       try { SmartTargetMemory.init(); } catch (e) { console.error("SmartTargetMemory.init error:", e); }
       try { TrafficBeacon.track(); } catch (e) { console.error("TrafficBeacon.track error:", e); }
+      try { initPayForMeModalControls(); } catch (e) { console.error("initPayForMeModalControls error:", e); }
+      try { initStorefrontBoostKit(); } catch (e) { console.error("initStorefrontBoostKit error:", e); }
       // Khởi tạo nhẹ các tab nền còn lại khi trình duyệt rảnh (giữ 100% tương thích deep-action)
       const bgTabs = ["hotlike", "chungsuc", "locket", "mxh", "premium", "lookup", "giftcode", "top", "guide", "tools"];
       bgTabs.forEach((tKey) => {
@@ -2446,6 +2450,7 @@ async function handleLocketSubmit(forceNew = false) {
     is_gift: isGift,
     sender_name: senderName,
     wish_message: wishMessage,
+    ...(isGift ? collectGift3DOptions("locket") : {}),
     voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("locket") : "",
     privacy_consent: true,
     ...(refCode ? { ref_code: refCode } : {})
@@ -3452,6 +3457,13 @@ function selectMxhService(service) {
 
   if (isCmt) {
     if (cmtGroup) cmtGroup.style.display = "block";
+    try {
+      const seedMount = document.getElementById("dthSeedingScriptsMount");
+      if (seedMount && seedMount.dataset.seedingMounted !== "1" && window.DthSeedingScripts && typeof window.DthSeedingScripts.mount === "function") {
+        window.DthSeedingScripts.mount("#mxhCommentsInput", seedMount);
+        seedMount.dataset.seedingMounted = "1";
+      }
+    } catch (_) {}
     qtyInput.readOnly = true;
     qtyInput.style.background = "var(--bg-surface-2)";
     qtyInput.style.cursor = "not-allowed";
@@ -3682,6 +3694,7 @@ async function handleMxhSubmit() {
     is_gift: isGift,
     sender_name: senderName,
     wish_message: wishMessage,
+    ...(isGift ? collectGift3DOptions("mxh") : {}),
     voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("mxh") : "",
     privacy_consent: true,
     ...(refCode ? { ref_code: refCode } : {})
@@ -4884,6 +4897,18 @@ function openPaymentModal(order) {
   if (notifyMount) {
     notifyMount.innerHTML = renderOrderNotifyActions(orderId, window.gTelegramBotUsername || "", order.telegram_start_param || "");
   }
+  // Reset Pay-For-Me inline controls for each new order modal
+  try {
+    const pfmForm = document.getElementById("payModalPayForMeForm");
+    const pfmResRow = document.getElementById("pfmModalResultRow");
+    const pfmUrlInp = document.getElementById("pfmModalUrlInput");
+    const pfmToggle = document.getElementById("btnTogglePayForMePanel");
+    if (pfmForm) pfmForm.style.display = "none";
+    if (pfmResRow) pfmResRow.style.display = "none";
+    if (pfmUrlInp) pfmUrlInp.value = "";
+    if (pfmToggle) pfmToggle.setAttribute("aria-expanded", "false");
+    initPayForMeModalControls();
+  } catch (_) {}
   const giftBox = document.getElementById("payModalGiftBox");
   const giftInput = document.getElementById("payModalGiftUrlInput");
   const modalGiftEntries = collectOrderGiftEntries(order);
@@ -10128,6 +10153,7 @@ async function createHotlikeOrder() {
         is_gift: isGift,
         sender_name: senderName,
         wish_message: wishMessage,
+        ...(isGift ? collectGift3DOptions("hotlike") : {}),
         voucher_code: typeof getAppliedVoucherCode === "function" ? getAppliedVoucherCode("hotlike") : "",
         idempotency_key: idempotencyKey,
         privacy_consent: true,
@@ -10196,8 +10222,129 @@ async function createHotlikeOrder() {
 window.createHotlikeOrder = createHotlikeOrder;
 
 // ==========================================
-// 7. QUÀ TẶNG ẨN DANH & GIỎ HÀNG THANH TOÁN GỘP
+// 7. QUÀ TẶNG ẨN DANH, THIỆP 3D, PAY-FOR-ME & CONVERSION KIT
 // ==========================================
+function collectGift3DOptions(scope) {
+  const s = String(scope || "locket").trim().toLowerCase();
+  const themeVal = String(document.getElementById(`${s}GiftTheme`)?.value || "birthday").trim().toLowerCase();
+  const musicEl = document.getElementById(`${s}GiftMusicBox`);
+  const musicEnabled = musicEl ? Boolean(musicEl.checked) : true;
+  const riddleQuestion = String(document.getElementById(`${s}GiftRiddleQ`)?.value || "").trim().slice(0, 200);
+  const riddleAnswer = String(document.getElementById(`${s}GiftRiddleA`)?.value || "").trim().slice(0, 120);
+  const rawUnlock = String(document.getElementById(`${s}GiftUnlockAt`)?.value || "").trim();
+  let unlockAt = "";
+  if (rawUnlock) {
+    unlockAt = rawUnlock.length === 16 ? `${rawUnlock}:00+07:00` : `${rawUnlock}+07:00`;
+  }
+  return {
+    card_theme: ["birthday", "confess", "apology", "bestie"].includes(themeVal) ? themeVal : "birthday",
+    music_box_enabled: musicEnabled,
+    ...(riddleQuestion ? { riddle_question: riddleQuestion } : {}),
+    ...(riddleAnswer ? { riddle_answer: riddleAnswer } : {}),
+    ...(unlockAt ? { unlock_at: unlockAt } : {}),
+  };
+}
+
+function initPayForMeModalControls() {
+  if (gPayForMeControlsBound) return;
+  const toggleBtn = document.getElementById("btnTogglePayForMePanel");
+  const formEl = document.getElementById("payModalPayForMeForm");
+  const createBtn = document.getElementById("btnCreatePayForMeLink");
+  const copyBtn = document.getElementById("btnCopyPfmUrl");
+  if (!toggleBtn || !formEl || !createBtn) return;
+  gPayForMeControlsBound = true;
+
+  toggleBtn.addEventListener("click", () => {
+    const isHidden = formEl.style.display === "none" || !formEl.style.display;
+    formEl.style.display = isHidden ? "flex" : "none";
+    toggleBtn.setAttribute("aria-expanded", isHidden ? "true" : "false");
+    if (isHidden) {
+      document.getElementById("pfmModalAliasInput")?.focus();
+    }
+  });
+
+  copyBtn?.addEventListener("click", () => {
+    const urlVal = document.getElementById("pfmModalUrlInput")?.value || "";
+    if (urlVal) copyToClipboard(urlVal, "Đã sao chép link nhờ thanh toán hộ!");
+  });
+
+  createBtn.addEventListener("click", async () => {
+    const orderCode = String(gCurrentOrderId || document.getElementById("payModalOrderId")?.textContent || "").trim();
+    if (!orderCode || orderCode === "---") {
+      showToast("Chưa xác định được mã đơn hàng hiện tại.", "warning");
+      return;
+    }
+    const isCart = Boolean(
+      (gCurrentOrder && (gCurrentOrder.is_cart_batch || gCurrentOrder.is_cart)) ||
+      orderCode.toUpperCase().startsWith("CART")
+    );
+    const senderAlias = String(document.getElementById("pfmModalAliasInput")?.value || "").trim();
+    const message = String(document.getElementById("pfmModalMessageInput")?.value || "").trim();
+
+    const origHtml = createBtn.innerHTML;
+    createBtn.disabled = true;
+    createBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> <span>Đang tạo link...</span>';
+    try {
+      const { res, data } = await safeFetchJson("/api/pay-for-me/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_code: orderCode,
+          is_cart: isCart,
+          sender_alias: senderAlias,
+          message: message,
+        }),
+      });
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && (data.msg || data.error)) || "Không thể tạo link nhờ thanh toán hộ.");
+      }
+      const fullUrl = data.full_url || `${window.location.origin}${data.url || ""}`;
+      const urlInp = document.getElementById("pfmModalUrlInput");
+      const resRow = document.getElementById("pfmModalResultRow");
+      if (urlInp) urlInp.value = fullUrl;
+      if (resRow) resRow.style.display = "flex";
+      copyToClipboard(fullUrl, "Đã tạo & sao chép link nhờ trả hộ!");
+    } catch (err) {
+      showToast(err?.message || "Không thể tạo link nhờ thanh toán hộ.", "error");
+    } finally {
+      createBtn.disabled = false;
+      createBtn.innerHTML = origHtml;
+    }
+  });
+}
+
+function initStorefrontBoostKit() {
+  if (gStorefrontBoostInited) return;
+  const hasClip = Boolean(window.DthSmartClipboard && typeof window.DthSmartClipboard.mount === "function");
+  const hasTrend = Boolean(window.DthTrendingPackages && typeof window.DthTrendingPackages.mountAll === "function");
+  if (!hasClip && !hasTrend) return;
+  gStorefrontBoostInited = true;
+
+  if (hasClip) {
+    try {
+      const clipMount = document.getElementById("dthSmartClipboardMount");
+      if (clipMount) window.DthSmartClipboard.mount(clipMount);
+    } catch (e) {
+      console.warn("DthSmartClipboard mount error:", e);
+    }
+  }
+  if (hasTrend) {
+    try {
+      window.DthTrendingPackages.mountAll({
+        trendingContainer: "#dthTrendingPackagesMount",
+        bundlesContainer: "#dthBundlesShowcaseMount",
+      });
+    } catch (e) {
+      console.warn("DthTrendingPackages mount error:", e);
+    }
+  }
+}
+
+window.addEventListener("load", () => {
+  try { initStorefrontBoostKit(); } catch (_) {}
+});
+window.openPaymentModal = openPaymentModal;
+
 function toggleGiftFields(scope) {
   const scopeConfig = {
     hotlike: {
@@ -10375,7 +10522,8 @@ function addToCart(type) {
       amount: price,
       is_gift: isGift,
       sender_name: senderName,
-      wish_message: wishMessage
+      wish_message: wishMessage,
+      ...(isGift ? collectGift3DOptions("hotlike") : {})
     };
   } else if (type === "chungsuc") {
     const rawCode = (document.getElementById("csCodeInput")?.value || "").trim();
@@ -10471,6 +10619,7 @@ function addToCart(type) {
       is_gift: isGift,
       sender_name: senderName,
       wish_message: wishMessage,
+      ...(isGift ? collectGift3DOptions("locket") : {}),
       _dupLocketWarn: hasDuplicateLocket
     };
   } else if (type === "mxh") {
@@ -10521,7 +10670,8 @@ function addToCart(type) {
       amount: parsedTotal,
       is_gift: isGift,
       sender_name: senderName,
-      wish_message: wishMessage
+      wish_message: wishMessage,
+      ...(isGift ? collectGift3DOptions("mxh") : {})
     };
   }
 

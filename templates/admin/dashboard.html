@@ -389,6 +389,9 @@
     </div>
   </div>
 
+  <!-- Smart Pricing Advisor (Phase 17A) -->
+  <div id="dashPricingAdvisorMount" class="section-gap-top"></div>
+
   <!-- Unmatched Transactions Queue -->
   <div class="admin-card section-gap-top">
     <div class="card-header flex-between">
@@ -468,5 +471,6 @@
 {% endblock %}
 
 {% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin_firewall_advisor.js', v=asset_ver) }}"></script>
 <script src="{{ url_for('static', filename='js/admin/dashboard.js', v=asset_ver) }}"></script>
 {% endblock %}

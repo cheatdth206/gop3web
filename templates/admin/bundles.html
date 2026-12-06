@@ -1,0 +1,593 @@
+{% extends "admin/base.html" %}
+{% set active_page = "bundles" %}
+
+{% block title %}Combo Ưu Đãi{% endblock %}
+{% block page_title %}Trình Ghép Gói Combo Ưu Đãi{% endblock %}
+
+{% block head_extra %}
+<style>
+  /* Scoped Studio styles for Dynamic Bundle Builder (100% admin.css tokens, GPU-safe flat surfaces) */
+  .bundle-edit-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    border-radius: var(--radius-control);
+    background: var(--status-processing-bg);
+    border: 1px solid var(--status-processing-border);
+    color: var(--status-processing);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .bundle-edit-banner[hidden] {
+    display: none;
+  }
+
+  .bundle-quick-add-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+    border-radius: var(--radius-control);
+    background: var(--admin-surface-soft);
+    border: 1px solid var(--admin-border);
+    margin-bottom: 12px;
+  }
+  .bundle-quick-add-label {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--admin-text-secondary);
+    margin-right: 4px;
+  }
+  .btn-bundle-add-svc {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--admin-border-strong);
+    background: var(--admin-surface);
+    color: var(--admin-text);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+  }
+  .btn-bundle-add-svc:hover {
+    border-color: var(--admin-primary);
+    background: var(--admin-active-bg);
+    color: var(--admin-active-text);
+  }
+  .btn-bundle-add-svc:focus-visible {
+    outline: none;
+    box-shadow: var(--admin-focus-ring);
+  }
+
+  .bundle-items-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .bundle-item-card {
+    border: 1px solid var(--admin-border);
+    border-radius: var(--radius-card);
+    background: var(--admin-surface-soft);
+    padding: 12px 14px;
+  }
+  .bundle-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--admin-border);
+  }
+  .bundle-item-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--admin-text);
+  }
+  .bundle-item-idx {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: var(--radius-badge);
+    background: var(--admin-active-bg);
+    color: var(--admin-active-text);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .bundle-item-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .bundle-item-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .bundle-col-3 { grid-column: span 3; }
+  .bundle-col-4 { grid-column: span 4; }
+  .bundle-col-5 { grid-column: span 5; }
+  .bundle-col-6 { grid-column: span 6; }
+  .bundle-col-12 { grid-column: span 12; }
+
+  .bundle-field-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--admin-text-secondary);
+    margin-bottom: 4px;
+  }
+  .bundle-req-flags {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--admin-border);
+    font-size: 0.8125rem;
+    color: var(--admin-text-secondary);
+  }
+  .bundle-req-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .bundle-pricing-panel {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface-elevated);
+    margin-bottom: 14px;
+  }
+  .bundle-savings-box {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 10px 12px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--status-completed-border);
+    background: var(--status-completed-bg);
+    color: var(--status-completed);
+  }
+  .bundle-savings-box.is-neutral {
+    border-color: var(--status-neutral-border);
+    background: var(--status-neutral-bg);
+    color: var(--status-neutral);
+  }
+  .bundle-savings-box.is-warning {
+    border-color: var(--status-pending-border);
+    background: var(--status-pending-bg);
+    color: var(--status-pending);
+  }
+  .bundle-savings-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    opacity: 0.9;
+  }
+  .bundle-savings-main {
+    font-size: 1.125rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+  }
+  .bundle-savings-sub {
+    font-size: 0.75rem;
+    margin-top: 2px;
+  }
+
+  .bundle-slug-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: var(--radius-badge);
+    background: var(--status-neutral-bg);
+    border: 1px solid var(--status-neutral-border);
+    color: var(--admin-text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    max-width: 100%;
+    word-break: break-all;
+  }
+  .bundle-svc-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .bundle-svc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: var(--radius-badge);
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface-soft);
+    color: var(--admin-text);
+    font-size: 0.75rem;
+    font-weight: 600;
+    max-width: 100%;
+  }
+  .bundle-price-orig {
+    color: var(--admin-muted);
+    text-decoration: line-through;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.875rem;
+  }
+  .bundle-price-promo {
+    color: var(--admin-gold);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.95rem;
+  }
+  .bundle-savings-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: var(--radius-badge);
+    border: 1px solid var(--status-completed-border);
+    background: var(--status-completed-bg);
+    color: var(--status-completed);
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .bundle-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: var(--radius-badge);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .bundle-status-pill.is-active {
+    background: var(--status-completed-bg);
+    border: 1px solid var(--status-completed-border);
+    color: var(--status-completed);
+  }
+  .bundle-status-pill.is-inactive {
+    background: var(--status-neutral-bg);
+    border: 1px solid var(--status-neutral-border);
+    color: var(--status-neutral);
+  }
+  .bundle-action-row {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .bundle-desc-snippet {
+    font-size: 0.78rem;
+    color: var(--admin-muted);
+    margin-top: 4px;
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bundle-items-empty {
+    padding: 18px;
+    text-align: center;
+    border: 1px dashed var(--admin-border-strong);
+    border-radius: var(--radius-card);
+    color: var(--admin-muted);
+    font-size: 0.875rem;
+  }
+  .bundle-recalc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .btn-bundle-link {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: var(--admin-primary);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-bundle-link:hover {
+    text-decoration: underline;
+  }
+  .bundle-toggle-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--admin-text);
+    cursor: pointer;
+  }
+
+  @media (max-width: 960px) {
+    .bundle-col-3, .bundle-col-4, .bundle-col-5, .bundle-col-6 {
+      grid-column: span 6;
+    }
+    .bundle-pricing-panel {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 640px) {
+    .bundle-col-3, .bundle-col-4, .bundle-col-5, .bundle-col-6 {
+      grid-column: span 12;
+    }
+    .bundle-desc-snippet {
+      max-width: 100%;
+      white-space: normal;
+    }
+    .bundle-action-row {
+      justify-content: flex-end;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn-bundle-add-svc {
+      transition: none;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-bundles" data-screen-label="admin-bundles">
+  <!-- 4 Summary Stat Cards -->
+  <div class="stats-cards-grid">
+    <div class="stat-card">
+      <div class="stat-icon icon-orders"><i class="fa-solid fa-layer-group"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tổng số Combo</span>
+        <strong class="stat-value tabular-nums" id="bundleStatTotal">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-today"><i class="fa-solid fa-circle-check"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Đang mở bán</span>
+        <strong class="stat-value text-emerald tabular-nums" id="bundleStatActive">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-pending"><i class="fa-solid fa-eye-slash"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Đang tạm ẩn</span>
+        <strong class="stat-value text-warning tabular-nums" id="bundleStatInactive">0</strong>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-revenue"><i class="fa-solid fa-tags"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tiết kiệm trung bình</span>
+        <strong class="stat-value text-gold tabular-nums" id="bundleStatAvgDiscount">0%</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dynamic Bundle Composer Card -->
+  <div class="admin-card section-gap-top" id="bundleEditorCard">
+    <div class="card-header flex-between">
+      <div>
+        <h3 id="bundleFormHeading">
+          <i class="fa-solid fa-wand-magic-sparkles text-gold"></i> Tạo Gói Combo Ưu Đãi Mới
+        </h3>
+        <p class="card-subtitle">
+          Ghép nhiều dịch vụ lẻ thành 1 gói Combo thanh toán qua 1 mã VietQR duy nhất, tự tính giá gốc và phần trăm tiết kiệm.
+        </p>
+      </div>
+      <button type="button" class="btn-admin-secondary" id="btnResetBundleForm">
+        <i class="fa-solid fa-rotate-left"></i> Làm mới biểu mẫu
+      </button>
+    </div>
+
+    <div class="bundle-edit-banner" id="bundleEditBanner" hidden>
+      <span>
+        <i class="fa-solid fa-pen-to-square"></i>
+        Đang chỉnh sửa Combo: <strong id="bundleEditBannerTitle"></strong>
+      </span>
+      <button type="button" class="btn-sm btn-secondary" id="btnCancelEditBundle">
+        <i class="fa-solid fa-xmark"></i> Hủy chỉnh sửa
+      </button>
+    </div>
+
+    <form id="bundleBuilderForm" class="admin-form" novalidate>
+      <input type="hidden" id="bundleEditId" value="">
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="bundleTitle">Tên gói Combo <span class="text-danger">*</span></label>
+          <input type="text" id="bundleTitle" class="admin-input" maxlength="160" placeholder="VD: Combo Bùng Nổ Liên Quân + Locket Gold" required>
+        </div>
+        <div class="form-col">
+          <label for="bundleSlug">Slug đường dẫn (a-z, 0-9, -) <span class="text-danger">*</span></label>
+          <input type="text" id="bundleSlug" class="admin-input font-mono" maxlength="80" placeholder="Tu dong tao tu ten Combo, vd: combo-lien-quan-locket">
+        </div>
+        <div class="form-col" style="max-width: 170px;">
+          <label for="bundleSortOrder">Thứ tự ưu tiên</label>
+          <input type="number" id="bundleSortOrder" class="admin-input tabular-nums" value="0" min="-1000" max="100000">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-col">
+          <label for="bundleDescription">Mô tả ngắn hiển thị trang chủ</label>
+          <textarea id="bundleDescription" class="admin-input" rows="2" maxlength="1000" placeholder="Mô tả quyền lợi nổi bật, tốc độ xử lý và mức tiết kiệm của gói Combo..."></textarea>
+        </div>
+        <div class="form-col" style="max-width: 240px;">
+          <label>Trạng thái mở bán</label>
+          <label class="bundle-toggle-wrap">
+            <input type="checkbox" id="bundleIsActive" checked>
+            <span>Hiển thị ngay trên trang khách</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Quick Add Service Strip -->
+      <div class="bundle-quick-add-bar" role="group" aria-label="Thêm dịch vụ vào Combo">
+        <span class="bundle-quick-add-label">
+          <i class="fa-solid fa-plus-circle text-emerald"></i> Thêm dịch vụ lẻ:
+        </span>
+        <button type="button" class="btn-bundle-add-svc" data-add-service="hotlike">
+          <i class="fa-solid fa-fire text-warning"></i> Tăng Hot
+        </button>
+        <button type="button" class="btn-bundle-add-svc" data-add-service="chungsuc">
+          <i class="fa-solid fa-gamepad text-gold"></i> Chung Sức LQ
+        </button>
+        <button type="button" class="btn-bundle-add-svc" data-add-service="locket">
+          <i class="fa-solid fa-heart text-pink"></i> Locket Gold
+        </button>
+        <button type="button" class="btn-bundle-add-svc" data-add-service="mxh">
+          <i class="fa-solid fa-rocket text-cyan"></i> Mạng Xã Hội
+        </button>
+        <button type="button" class="btn-bundle-add-svc" data-add-service="premium">
+          <i class="fa-solid fa-crown text-gold"></i> Chợ Premium
+        </button>
+      </div>
+
+      <!-- Dynamic Items List -->
+      <div id="bundleItemsList" class="bundle-items-stack" aria-live="polite"></div>
+
+      <!-- Live Pricing & Savings Strip -->
+      <div class="bundle-pricing-panel">
+        <div>
+          <div class="bundle-recalc-row">
+            <label for="bundleOriginalPrice" class="bundle-field-label" style="margin-bottom:0;">
+              Tổng giá gốc (VNĐ)
+            </label>
+            <button type="button" class="btn-bundle-link" id="btnRecalcOriginalPrice">
+              <i class="fa-solid fa-calculator"></i> Tự cộng từ dịch vụ
+            </button>
+          </div>
+          <input type="number" id="bundleOriginalPrice" class="admin-input tabular-nums" min="0" step="1000" value="0" placeholder="Tự động cộng giá lẻ">
+        </div>
+
+        <div>
+          <label for="bundlePromoPrice" class="bundle-field-label">
+            Giá bán Combo ưu đãi (VNĐ) <span class="text-danger">*</span>
+          </label>
+          <input type="number" id="bundlePromoPrice" class="admin-input tabular-nums" min="1000" step="1000" placeholder="VD: 35000" required>
+        </div>
+
+        <div class="bundle-savings-box is-neutral" id="bundleSavingsBox">
+          <span class="bundle-savings-label">Mức tiết kiệm cho khách</span>
+          <strong class="bundle-savings-main" id="bundleSavingsPct">0%</strong>
+          <span class="bundle-savings-sub" id="bundleSavingsAmount">Tiết kiệm: 0đ</span>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" id="btnSaveBundle" class="btn-admin-primary">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu &amp; Tạo Gói Combo
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Bundles List Table -->
+  <div class="admin-card section-gap-top">
+    <div class="card-header flex-between">
+      <div>
+        <h3><i class="fa-solid fa-list-check text-cyan"></i> Danh Sách Gói Combo</h3>
+        <p class="card-subtitle">Quản lý giá ưu đãi, bật/tắt mở bán hoặc chỉnh sửa danh sách dịch vụ trong từng Combo.</p>
+      </div>
+      <div class="filter-actions">
+        <button type="button" class="btn-admin-action" id="btnReloadBundles">
+          <i class="fa-solid fa-rotate"></i> Tải lại
+        </button>
+      </div>
+    </div>
+
+    <div class="orders-filter-bar">
+      <div class="filter-group filter-search">
+        <label for="bundleSearchInput" class="sr-only">Tìm kiếm Combo</label>
+        <input type="text" id="bundleSearchInput" class="admin-input" placeholder="Tìm theo tên Combo, slug hoặc tên dịch vụ...">
+      </div>
+      <div class="status-pills-row" id="bundleStatusPills" role="tablist" aria-label="Lọc trạng thái Combo">
+        <button type="button" class="status-pill active" data-status="all">Tất cả</button>
+        <button type="button" class="status-pill" data-status="active">Đang mở bán</button>
+        <button type="button" class="status-pill" data-status="inactive">Đang tạm ẩn</button>
+      </div>
+    </div>
+
+    <div class="admin-table-responsive table-responsive">
+      <table class="admin-table" id="bundlesTable">
+        <thead>
+          <tr>
+            <th data-label="Combo">Gói Combo</th>
+            <th data-label="Dịch vụ trong gói">Dịch vụ trong gói</th>
+            <th class="col-nowrap" data-label="Giá gốc">Giá gốc</th>
+            <th class="col-nowrap" data-label="Giá Combo">Giá Combo</th>
+            <th class="col-nowrap" data-label="Tiết kiệm">Tiết kiệm</th>
+            <th class="col-nowrap" data-label="Trạng thái">Trạng thái</th>
+            <th class="col-nowrap" data-label="Hành động">Hành động</th>
+          </tr>
+        </thead>
+        <tbody id="bundlesTableBody">
+          <tr>
+            <td colspan="7" class="text-center text-muted" data-label="Trạng thái">Đang tải danh sách gói Combo...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Delete Bundle Confirmation Modal -->
+  <div class="modal-backdrop" id="bundleDeleteModal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="bundleDeleteModalTitle">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 id="bundleDeleteModalTitle">
+          <i class="fa-solid fa-trash-can text-danger"></i> Xác Nhận Xóa Combo
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal="bundleDeleteModal" aria-label="Đóng hộp thoại">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin: 0; line-height: 1.55;">
+          Bạn có chắc chắn muốn xóa gói Combo <strong id="bundleDeleteTargetName"></strong> không?
+          Các đơn hàng đã tạo trước đó vẫn được giữ nguyên trong lịch sử.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-admin-secondary" data-close-modal="bundleDeleteModal">Hủy</button>
+        <button type="button" class="btn-admin-danger" id="btnConfirmDeleteBundle">
+          <i class="fa-solid fa-trash-can"></i> Xóa Combo
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script id="bundleCatalogSeed" type="application/json">{{ (bundle_catalog or {}) | tojson }}</script>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin_bundles.js', v=asset_ver) }}"></script>
+{% endblock %}

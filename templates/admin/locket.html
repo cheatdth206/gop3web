@@ -229,5 +229,7 @@
 {% endblock %}
 
 {% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin_firewall_advisor.js', v=asset_ver) }}"></script>
+<script src="{{ url_for('static', filename='js/admin/orders_common.js', v=asset_ver) }}"></script>
 <script src="{{ url_for('static', filename='js/admin/locket.js', v=asset_ver) }}"></script>
 {% endblock %}

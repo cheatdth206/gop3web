@@ -24,6 +24,7 @@ import urllib.request
 import threading
 import logging
 import inspect
+import importlib
 from xml.sax.saxutils import escape as xml_escape
 from urllib.parse import quote, urlencode, urlparse
 from datetime import datetime, timedelta, timezone
@@ -407,6 +408,42 @@ app.register_blueprint(orders_bp)
 app.register_blueprint(payments_bp)
 app.register_blueprint(admin_bp)
 
+
+def _register_blueprint_if_available(module_name: str, bp_attr: str) -> bool:
+    """Safely import and register an optional Flask Blueprint when its module exists."""
+    try:
+        mod = importlib.import_module(module_name)
+    except ModuleNotFoundError as exc:
+        if exc.name == module_name or (exc.name and module_name.startswith(f"{exc.name}.")):
+            logger.debug("Optional blueprint module not available yet: %s", module_name)
+            return False
+        logger.warning(
+            "Failed to import optional blueprint %s (missing dependency %s): %s",
+            module_name,
+            exc.name,
+            exc,
+        )
+        return False
+    except Exception as exc:
+        logger.warning("Failed to load optional blueprint %s.%s: %s", module_name, bp_attr, exc)
+        return False
+
+    bp = getattr(mod, bp_attr, None)
+    if bp is None:
+        logger.warning("Optional blueprint attribute %s not found in %s", bp_attr, module_name)
+        return False
+
+    if bp.name in app.blueprints:
+        return True
+    app.register_blueprint(bp)
+    return True
+
+
+_register_blueprint_if_available("routes.firewall", "firewall_bp")
+_register_blueprint_if_available("routes.bundles", "bundles_bp")
+_register_blueprint_if_available("routes.pay_for_me", "pay_for_me_bp")
+_register_blueprint_if_available("routes.storefront_boost", "storefront_boost_bp")
+
 def _extract_host_from_url(url_val: str) -> str:
     try:
         parsed = urlparse(str(url_val or "").strip())
@@ -575,6 +612,8 @@ _PUBLIC_CACHEABLE_PATHS = (
     "/api/public/recent-history",
     "/api/public/config",
     "/api/public/leaderboard",
+    "/api/public/trending-packages",
+    "/api/public/bundles",
     "/api/announcement",
     "/api/packages",
     "/api/chungsuc/packages",
@@ -8289,12 +8328,13 @@ _REVIEW_SERVICE_LABELS = {
 _FALLBACK_RESERVED_SEO_SLUGS = frozenset({
     "admin", "api", "static", "modules", "privacy", "chinh-sach-bao-mat",
     "terms", "dieu-khoan", "refund-policy", "chinh-sach-hoan-tien",
-    "blog", "danh-gia", "uy-tin", "status", "track", "gift",
+    "blog", "danh-gia", "uy-tin", "status", "track", "gift", "pay",
     "sitemap.xml", "robots.txt", "llms.txt", "favicon.ico",
     "google70aa8656fc0d4244.html",
     "favicon.png", "apple-touch-icon.png", "manifest.json",
     "health", "ping", "cron", "cron.php", "download-config",
 })
+_SEO_RESERVED_SLUGS = _FALLBACK_RESERVED_SEO_SLUGS
 
 
 def reset_public_review_rate_limit() -> None:
@@ -9109,7 +9149,11 @@ def serve_seo_slug_page(seo_slug):
             resp_301.headers.pop("Set-Cookie", None)
             return resp_301
 
-    reserved_all = set(_FALLBACK_RESERVED_SEO_SLUGS) | {str(s).strip().lower() for s in (RESERVED_SLUGS or ())}
+    reserved_all = (
+        set(_SEO_RESERVED_SLUGS)
+        | set(_FALLBACK_RESERVED_SEO_SLUGS)
+        | {str(s).strip().lower() for s in (RESERVED_SLUGS or ())}
+    )
     if slug in reserved_all:
         abort(404)
 

@@ -25,6 +25,7 @@
       } catch (e) {}
     })();
   </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/gift_3d_pay.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <style>
     :root {
@@ -626,6 +627,8 @@
           <p class="gift-subtitle" id="giftSubline">Món quà đã được chuẩn bị riêng cho bạn. Điền thông tin bên dưới để kích hoạt ngay.</p>
         </div>
 
+        <div id="gift3dCardMount" style="display: none;"></div>
+
         <div class="gift-meta-grid">
           <div class="meta-tile">
             <span class="meta-label">Người gửi</span>
@@ -714,6 +717,7 @@
     </div>
   </div>
 
+  <script src="{{ url_for('static', filename='js/gift_3d_card.js', v=asset_ver) }}"></script>
   <script>
     (function () {
       const TEMPLATE_TOKEN = {{ (gift_token or "") | tojson }};
@@ -745,8 +749,11 @@
       const claimedTitle = document.getElementById("giftClaimedTitle");
       const claimedDesc = document.getElementById("giftClaimedDesc");
       const locketLinksEl = document.getElementById("giftLocketLinks");
+      const gift3dMountEl = document.getElementById("gift3dCardMount");
 
       let currentGift = null;
+      let gift3dInstance = null;
+      let giftUnlockProof = "";
 
       function syncThemeUi() {
         const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
@@ -1032,13 +1039,45 @@
         locketLinksEl.style.display = "none";
         showInlineAlert("");
 
+        if (gift3dInstance && window.DthGift3DCard && typeof window.DthGift3DCard.destroy === "function") {
+          try { window.DthGift3DCard.destroy(gift3dInstance); } catch (_) {}
+          gift3dInstance = null;
+        }
+        let lockedBy3DGate = false;
+        if (gift3dMountEl && window.DthGift3DCard && typeof window.DthGift3DCard.mount === "function") {
+          gift3dMountEl.style.display = "block";
+          gift3dInstance = window.DthGift3DCard.mount(gift3dMountEl, {
+            giftToken: giftToken,
+            gift: {
+              ...gift,
+              package_name: pkgName,
+              sender_name: gift.sender_name || "Người bạn ẩn danh",
+              wish_message: wish,
+            },
+            onUnlocked: (info) => {
+              giftUnlockProof = String((info && info.unlock_proof) || giftUnlockProof || "");
+              if (String((currentGift && currentGift.claim_status) || status).toUpperCase() === "READY") {
+                claimForm.style.display = "flex";
+                btnClaim.disabled = false;
+                sublineEl.textContent = "Hộp quà đã mở khóa! Nhập tài khoản hoặc liên kết đích để kích hoạt ngay.";
+                setTimeout(() => { try { targetInput.focus(); } catch (_) {} }, 120);
+              }
+            },
+          });
+          if (gift3dInstance && typeof gift3dInstance.isLocked === "function" && gift3dInstance.isLocked() && !giftUnlockProof) {
+            lockedBy3DGate = true;
+          }
+        }
+
         if (status === "READY") {
           statusPill.className = "status-pill ready";
-          statusPill.textContent = "Sẵn sàng nhận quà";
+          statusPill.textContent = lockedBy3DGate ? "Đang chờ mở khóa quà" : "Sẵn sàng nhận quà";
           headlineEl.textContent = "Bạn nhận được một món quà đặc biệt";
-          sublineEl.textContent = "Nhập tài khoản hoặc liên kết đích của bạn để kích hoạt ngay.";
-          claimForm.style.display = "flex";
-          btnClaim.disabled = false;
+          sublineEl.textContent = lockedBy3DGate
+            ? "Hoàn thành điều kiện mở khóa trên thiệp quà 3D để mở form nhận quà."
+            : "Nhập tài khoản hoặc liên kết đích của bạn để kích hoạt ngay.";
+          claimForm.style.display = lockedBy3DGate ? "none" : "flex";
+          btnClaim.disabled = lockedBy3DGate;
         } else if (status === "WAITING_PAYMENT") {
           statusPill.className = "status-pill waiting";
           statusPill.textContent = "Đang chờ thanh toán";
@@ -1120,7 +1159,8 @@
               target: target,
               uid: target,
               username: target,
-              link: target
+              link: target,
+              ...(giftUnlockProof ? { unlock_proof: giftUnlockProof } : {})
             })
           });
           const data = await res.json();

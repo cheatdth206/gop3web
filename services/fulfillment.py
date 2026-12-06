@@ -1091,6 +1091,47 @@ def fulfill_cart_batch(
     if not bcode:
         return {"ok": False, "batch_code": bcode, "status": "PENDING", "results": [], "failed_ids": []}
 
+    # Dynamic Bundle Builder integration: delegate Combo batches to strictly idempotent dispatcher
+    if hasattr(models, "BundleOrderMap"):
+        db_bchk = _new_independent_session()
+        try:
+            has_bundle_maps = (
+                db_bchk.query(models.BundleOrderMap.id)
+                .filter(models.BundleOrderMap.parent_order_code == bcode)
+                .first()
+                is not None
+            )
+        except Exception:
+            has_bundle_maps = False
+        finally:
+            db_bchk.close()
+
+        if has_bundle_maps:
+            from services.bundle_service import dispatch_bundle_children
+            b_res = dispatch_bundle_children(bcode, db=None, force=force)
+            try:
+                import app as _app_mod
+                if hasattr(_app_mod, "invalidate_runtime_caches"):
+                    _app_mod.invalidate_runtime_caches()
+            except Exception:
+                pass
+            child_results = list(b_res.get("results") or [])
+            failed_ids = [
+                str(r.get("child_order_code") or r.get("order_id") or "")
+                for r in child_results
+                if not r.get("ok")
+            ]
+            return {
+                "ok": bool(b_res.get("ok")),
+                "batch_code": bcode,
+                "is_bundle": True,
+                "status": b_res.get("status") or "PROCESSING",
+                "results": child_results,
+                "failed_ids": failed_ids,
+                "dispatched_count": int(b_res.get("dispatched_count") or 0),
+                "skipped_count": int(b_res.get("skipped_count") or 0),
+            }
+
     db = _new_independent_session()
     try:
         if hasattr(models.Order, "batch_code"):

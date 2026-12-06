@@ -63,6 +63,7 @@
   
   <!-- Main Stylesheet (Neo-Bento & Aurora Glass 2026) -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront_boost.css', v=asset_ver) }}">
 </head>
 <body>
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -191,6 +192,11 @@
       </button>
     </nav>
 
+    <!-- Storefront Conversion Kit: Smart Clipboard Bar, Top 5 Trending & Combo Bundles -->
+    <div id="dthSmartClipboardMount" class="dth-boost-mount"></div>
+    <div id="dthTrendingPackagesMount" class="dth-boost-mount"></div>
+    <div id="dthBundlesShowcaseMount" class="dth-boost-mount"></div>
+
     <!-- ========================================== -->
     <!-- TAB 1A: TĂNG HOT (LIKE) LIÊN QUÂN          -->
     <!-- ========================================== -->
@@ -280,6 +286,28 @@
             <div id="hotlikeGiftFields" class="dth-gift-fields" style="display: none;">
               <input type="text" id="hotlikeSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng">
               <input type="text" id="hotlikeWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng">
+              <div class="dth-gift3d-options" data-gift3d-scope="hotlike" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px dashed var(--border-subtle);">
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                  <label for="hotlikeGiftTheme" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Chủ đề Thiệp 3D:</label>
+                  <select id="hotlikeGiftTheme" class="form-input" style="flex:1;min-width:150px;padding:7px 10px;font-size:0.84rem;" aria-label="Chủ đề thiệp quà 3D Tăng Hot">
+                    <option value="birthday">Sinh nhật (Vàng kim)</option>
+                    <option value="confess">Tỏ tình (Hồng đào)</option>
+                    <option value="apology">Dỗ người yêu (Xanh pastel)</option>
+                    <option value="bestie">Tri kỷ (Tím cyan)</option>
+                  </select>
+                </div>
+                <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:600;cursor:pointer;">
+                  <input type="checkbox" id="hotlikeGiftMusicBox" checked>
+                  <i class="fa-solid fa-music" aria-hidden="true"></i>
+                  <span>Bật Nhạc Hộp khi mở thiệp</span>
+                </label>
+                <input type="text" id="hotlikeGiftRiddleQ" class="form-input" maxlength="200" placeholder="Câu hỏi mật khẩu mở quà (tùy chọn)" aria-label="Câu hỏi mật khẩu mở quà Tăng Hot">
+                <input type="text" id="hotlikeGiftRiddleA" class="form-input" maxlength="120" placeholder="Đáp án câu đố (không phân biệt hoa/thường)" aria-label="Đáp án câu đố Tăng Hot">
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                  <label for="hotlikeGiftUnlockAt" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-regular fa-clock" aria-hidden="true"></i> Hẹn giờ mở (tùy chọn):</label>
+                  <input type="datetime-local" id="hotlikeGiftUnlockAt" class="form-input" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;" aria-label="Hẹn giờ mở quà Tăng Hot">
+                </div>
+              </div>
             </div>
           </div>
 
@@ -571,6 +599,28 @@
               <div id="locketGiftFields" class="dth-gift-fields" style="display: none;">
                 <input type="text" id="locketSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng Locket">
                 <input type="text" id="locketWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng Locket">
+                <div class="dth-gift3d-options" data-gift3d-scope="locket" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px dashed var(--border-subtle);">
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                    <label for="locketGiftTheme" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Chủ đề Thiệp 3D:</label>
+                    <select id="locketGiftTheme" class="form-input" style="flex:1;min-width:150px;padding:7px 10px;font-size:0.84rem;" aria-label="Chủ đề thiệp quà 3D Locket">
+                      <option value="birthday">Sinh nhật (Vàng kim)</option>
+                      <option value="confess">Tỏ tình (Hồng đào)</option>
+                      <option value="apology">Dỗ người yêu (Xanh pastel)</option>
+                      <option value="bestie">Tri kỷ (Tím cyan)</option>
+                    </select>
+                  </div>
+                  <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:600;cursor:pointer;">
+                    <input type="checkbox" id="locketGiftMusicBox" checked>
+                    <i class="fa-solid fa-music" aria-hidden="true"></i>
+                    <span>Bật Nhạc Hộp khi mở thiệp</span>
+                  </label>
+                  <input type="text" id="locketGiftRiddleQ" class="form-input" maxlength="200" placeholder="Câu hỏi mật khẩu mở quà (tùy chọn)" aria-label="Câu hỏi mật khẩu mở quà Locket">
+                  <input type="text" id="locketGiftRiddleA" class="form-input" maxlength="120" placeholder="Đáp án câu đố (không phân biệt hoa/thường)" aria-label="Đáp án câu đố Locket">
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                    <label for="locketGiftUnlockAt" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-regular fa-clock" aria-hidden="true"></i> Hẹn giờ mở (tùy chọn):</label>
+                    <input type="datetime-local" id="locketGiftUnlockAt" class="form-input" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;" aria-label="Hẹn giờ mở quà Locket">
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -844,6 +894,7 @@
                 <span style="font-size: 0.8rem; color: var(--text-muted);">(Nhập nội dung bình luận mỗi dòng 1 bình luận)</span>
               </div>
               <textarea id="mxhCommentsInput" class="form-input" rows="5" placeholder="Nhập nội dung bình luận mỗi dòng 1 bình luận..." style="font-family: inherit; line-height: 1.5; resize: vertical;" aria-label="Nội dung bình luận mẫu mỗi dòng một bình luận"></textarea>
+              <div id="dthSeedingScriptsMount" style="margin-top: 10px;"></div>
             </div>
 
             <!-- Quantity -->
@@ -888,6 +939,28 @@
               <div id="mxhGiftFields" class="dth-gift-fields" style="display: none;">
                 <input type="text" id="mxhSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng MXH">
                 <input type="text" id="mxhWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng MXH">
+                <div class="dth-gift3d-options" data-gift3d-scope="mxh" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px dashed var(--border-subtle);">
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                    <label for="mxhGiftTheme" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Chủ đề Thiệp 3D:</label>
+                    <select id="mxhGiftTheme" class="form-input" style="flex:1;min-width:150px;padding:7px 10px;font-size:0.84rem;" aria-label="Chủ đề thiệp quà 3D MXH">
+                      <option value="birthday">Sinh nhật (Vàng kim)</option>
+                      <option value="confess">Tỏ tình (Hồng đào)</option>
+                      <option value="apology">Dỗ người yêu (Xanh pastel)</option>
+                      <option value="bestie">Tri kỷ (Tím cyan)</option>
+                    </select>
+                  </div>
+                  <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:600;cursor:pointer;">
+                    <input type="checkbox" id="mxhGiftMusicBox" checked>
+                    <i class="fa-solid fa-music" aria-hidden="true"></i>
+                    <span>Bật Nhạc Hộp khi mở thiệp</span>
+                  </label>
+                  <input type="text" id="mxhGiftRiddleQ" class="form-input" maxlength="200" placeholder="Câu hỏi mật khẩu mở quà (tùy chọn)" aria-label="Câu hỏi mật khẩu mở quà MXH">
+                  <input type="text" id="mxhGiftRiddleA" class="form-input" maxlength="120" placeholder="Đáp án câu đố (không phân biệt hoa/thường)" aria-label="Đáp án câu đố MXH">
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                    <label for="mxhGiftUnlockAt" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-regular fa-clock" aria-hidden="true"></i> Hẹn giờ mở (tùy chọn):</label>
+                    <input type="datetime-local" id="mxhGiftUnlockAt" class="form-input" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;" aria-label="Hẹn giờ mở quà MXH">
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2461,6 +2534,27 @@
               </button>
             </div>
           </div>
+
+          <!-- Pay-For-Me: Gửi Link Nhờ Người Khác Thanh Toán Hộ -->
+          <div id="payModalPayForMeBox" style="margin-top: 12px; padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); background: var(--bg-surface-2);">
+            <button type="button" id="btnTogglePayForMePanel" class="btn-copy" style="width: 100%; justify-content: center; gap: 8px; padding: 9px 12px; font-weight: 700;" aria-expanded="false" aria-controls="payModalPayForMeForm">
+              <i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i>
+              <span>Gửi Link Nhờ Trả Hộ</span>
+            </button>
+            <div id="payModalPayForMeForm" style="display: none; margin-top: 10px; flex-direction: column; gap: 8px;">
+              <input type="text" id="pfmModalAliasInput" class="form-input" maxlength="60" placeholder="Tên gợi nhớ của bạn (VD: Mèo Con, Anh Khoa...)" aria-label="Tên gợi nhớ khi gửi link nhờ trả hộ">
+              <input type="text" id="pfmModalMessageInput" class="form-input" maxlength="240" placeholder="Lời nhắn gửi người trả hộ (tùy chọn)..." aria-label="Lời nhắn gửi người trả hộ">
+              <button type="button" id="btnCreatePayForMeLink" class="btn-primary-gradient" style="width: 100%; padding: 9px 14px; font-size: 0.86rem; font-weight: 700; border-radius: 10px; cursor: pointer;">
+                <i class="fa-solid fa-link" aria-hidden="true"></i> <span>Tạo &amp; Sao Chép Link Nhờ Trả Hộ</span>
+              </button>
+              <div id="pfmModalResultRow" style="display: none; gap: 6px; align-items: center;">
+                <input type="text" id="pfmModalUrlInput" class="form-input" readonly style="flex: 1; font-size: 0.8rem;" aria-label="Đường dẫn nhờ thanh toán hộ">
+                <button type="button" id="btnCopyPfmUrl" class="btn-copy" aria-label="Sao chép link nhờ trả hộ">
+                  <i class="fa-regular fa-copy" aria-hidden="true"></i> Copy
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2684,6 +2778,9 @@
   </script>
   <!-- Frontend Logic -->
   <script src="{{ url_for('static', filename='js/app.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/seeding_scripts.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/smart_clipboard.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/trending_packages.js', v=asset_ver) }}" defer></script>
 
   <!-- Receipt Card Modal (Biên lai điện tử) -->
   <div class="modal-backdrop" id="receiptModal" data-screen-label="Modal Biên Lai Điện Tử" style="display: none;">

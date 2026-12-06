@@ -1,8 +1,9 @@
 /* ==========================================================================
-   DTHub — Studio Share Card Renderer V2 (Pure HTML5 Canvas 2D Engine)
-   Aesthetic: "Kính Tối Cực Quang Esports" + 4 Exclusive Skins x 2 Ratios x 2 Modes
-   Exports: window.DthShareCardRenderer = { render, SKINS, BRAND_LABEL, autoFitText, resolveSkinKey }
-   Zero Network Calls | Zero Tainted Canvas | 1080x1920 (9:16) & 1080x1080 (1:1)
+   DTHub — Studio Collector Card Graphics Engine (Pure HTML5 2D Canvas)
+   Aesthetic: Apple Wallet Titanium Pass & Esports Collector Foil Card
+   Native Resolutions: Story 9:16 (1080x1920) & Square 1:1 (1080x1080)
+   Depends on: window.DthShareCardThemes (static/js/share_card_themes.js)
+   Exports: window.DthShareCardRenderer
    ========================================================================== */
 (function (global) {
   "use strict";
@@ -13,215 +14,69 @@
     siteHost: "dth206.vercel.app",
     siteUrl: "https://dth206.vercel.app",
     qrHeadline: "QUÉT QR TẠO THẺ MIỄN PHÍ",
-    footerSub: "Tăng Hot Liên Quân • Locket Gold VIP • MXH 24/7",
+    footerSub: "Tăng Hot Liên Quân • Locket Gold VIP",
   };
 
-  const FONT_SANS = '"Inter", "Plus Jakarta Sans", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-
-  const SKINS = {
-    arena_cyber: {
-      key: "arena_cyber",
-      name: "Arena Cyber",
-      isDark: true,
-      bgStops: ["#040611", "#090F24", "#150E36", "#050916"],
-      orbs: [
-        { x: 0.14, y: 0.12, r: 0.60, color: "rgba(34, 211, 238, 0.28)" },
-        { x: 0.88, y: 0.22, r: 0.54, color: "rgba(168, 85, 247, 0.30)" },
-        { x: 0.50, y: 0.88, r: 0.62, color: "rgba(236, 72, 153, 0.20)" },
-        { x: 0.24, y: 0.64, r: 0.44, color: "rgba(59, 130, 246, 0.20)" },
-      ],
-      prismRibbon: ["rgba(34, 211, 238, 0)", "rgba(34, 211, 238, 0.20)", "rgba(139, 92, 246, 0.26)", "rgba(236, 72, 153, 0.20)", "rgba(251, 191, 36, 0.16)", "rgba(251, 191, 36, 0)"],
-      embers: [
-        { x: 0.11, y: 0.19, r: 5, color: "#FDE047" },
-        { x: 0.89, y: 0.14, r: 7, color: "#38BDF8" },
-        { x: 0.18, y: 0.44, r: 4, color: "#F59E0B" },
-        { x: 0.84, y: 0.48, r: 6, color: "#E879F9" },
-        { x: 0.14, y: 0.72, r: 6, color: "#FBBF24" },
-        { x: 0.90, y: 0.79, r: 5, color: "#22D3EE" },
-        { x: 0.72, y: 0.10, r: 4, color: "#FDE68A" },
-        { x: 0.31, y: 0.86, r: 5, color: "#F472B6" },
-        { x: 0.64, y: 0.32, r: 3.5, color: "#FACC15" },
-        { x: 0.38, y: 0.24, r: 4, color: "#67E8F9" },
-      ],
-      foilRim: ["#22D3EE", "#60A5FA", "#A855F7", "#F472B6", "#FACC15", "#22D3EE"],
-      cardFillTop: "rgba(11, 18, 40, 0.90)",
-      cardFillBottom: "rgba(15, 16, 42, 0.94)",
-      cardSubFill: "rgba(6, 11, 26, 0.72)",
-      cardSubFillAlt: "rgba(18, 28, 58, 0.74)",
-      cardInnerBorder: "rgba(148, 163, 184, 0.22)",
-      gridLine: "rgba(56, 189, 248, 0.055)",
-      specularTop: "rgba(186, 230, 253, 0.78)",
-      flareColor: "#E0F2FE",
-      textPrimary: "#F8FAFC",
-      textSecondary: "#CBD5E1",
-      textMuted: "#94A3B8",
-      accent: "#38BDF8",
-      accentSoft: "rgba(14, 165, 233, 0.18)",
-      accentBorder: "rgba(56, 189, 248, 0.48)",
-      scoreGrad: ["#67E8F9", "#FDE047", "#F472B6"],
-      scoreGlow: "rgba(56, 189, 248, 0.36)",
-      goldGrad: ["#FEF08A", "#F59E0B", "#B45309"],
-      goldBadgeBg: ["#78350F", "#451A03"],
-      goldText: "#FEF3C7",
-      goldBorder: "#FBBF24",
-      haloColors: ["rgba(34, 211, 238, 0.36)", "rgba(168, 85, 247, 0.28)"],
-      crestGrad: ["#0284C7", "#7C3AED", "#DB2777"],
-      qrDark: "#0B1120",
-    },
-
-    holo_pearl: {
-      key: "holo_pearl",
-      name: "Holographic Pearl",
-      isDark: false,
-      bgStops: ["#EEF4FF", "#E9EDFF", "#FCE7F3", "#E6FAFF"],
-      orbs: [
-        { x: 0.15, y: 0.12, r: 0.58, color: "rgba(56, 189, 248, 0.32)" },
-        { x: 0.86, y: 0.22, r: 0.54, color: "rgba(167, 139, 250, 0.30)" },
-        { x: 0.52, y: 0.88, r: 0.60, color: "rgba(244, 114, 182, 0.24)" },
-      ],
-      prismRibbon: ["rgba(56, 189, 248, 0)", "rgba(56, 189, 248, 0.18)", "rgba(167, 139, 250, 0.20)", "rgba(244, 114, 182, 0.16)", "rgba(251, 191, 36, 0.14)", "rgba(251, 191, 36, 0)"],
-      embers: [
-        { x: 0.12, y: 0.16, r: 6, color: "#FFFFFF" },
-        { x: 0.88, y: 0.20, r: 8, color: "#BAE6FD" },
-        { x: 0.16, y: 0.78, r: 7, color: "#DDD6FE" },
-        { x: 0.86, y: 0.74, r: 6, color: "#FBCFE8" },
-      ],
-      foilRim: ["#38BDF8", "#818CF8", "#E879F9", "#F59E0B", "#34D399", "#38BDF8"],
-      cardFillTop: "rgba(255, 255, 255, 0.94)",
-      cardFillBottom: "rgba(248, 250, 255, 0.96)",
-      cardSubFill: "rgba(239, 244, 255, 0.92)",
-      cardSubFillAlt: "rgba(245, 247, 255, 0.95)",
-      cardInnerBorder: "rgba(30, 41, 59, 0.11)",
-      gridLine: "rgba(37, 99, 235, 0.04)",
-      specularTop: "rgba(255, 255, 255, 0.98)",
-      flareColor: "#FFFFFF",
-      textPrimary: "#0B1224",
-      textSecondary: "#334155",
-      textMuted: "#475569",
-      accent: "#1D4ED8",
-      accentSoft: "rgba(37, 99, 235, 0.11)",
-      accentBorder: "rgba(37, 99, 235, 0.34)",
-      scoreGrad: ["#1D4ED8", "#6D28D9", "#BE185D"],
-      scoreGlow: "rgba(99, 102, 241, 0.22)",
-      goldGrad: ["#FDE68A", "#F59E0B", "#B45309"],
-      goldBadgeBg: ["#FEF3C7", "#FDE68A"],
-      goldText: "#92400E",
-      goldBorder: "#D97706",
-      haloColors: ["rgba(56, 189, 248, 0.34)", "rgba(167, 139, 250, 0.26)"],
-      crestGrad: ["#1D4ED8", "#7C3AED", "#DB2777"],
-      qrDark: "#0B1224",
-    },
-
-    titanium_gold: {
-      key: "titanium_gold",
-      name: "Titanium Gold",
-      isDark: true,
-      bgStops: ["#05060A", "#10131C", "#1E160A", "#080A0F"],
-      orbs: [
-        { x: 0.18, y: 0.14, r: 0.56, color: "rgba(251, 191, 36, 0.26)" },
-        { x: 0.84, y: 0.28, r: 0.50, color: "rgba(217, 119, 6, 0.22)" },
-        { x: 0.48, y: 0.86, r: 0.58, color: "rgba(245, 158, 11, 0.18)" },
-      ],
-      prismRibbon: ["rgba(251, 191, 36, 0)", "rgba(253, 224, 71, 0.16)", "rgba(245, 158, 11, 0.22)", "rgba(180, 83, 9, 0.16)", "rgba(251, 191, 36, 0)"],
-      embers: [
-        { x: 0.13, y: 0.18, r: 5, color: "#FEF08A" },
-        { x: 0.87, y: 0.16, r: 6, color: "#F59E0B" },
-        { x: 0.20, y: 0.54, r: 4, color: "#FDE047" },
-        { x: 0.82, y: 0.62, r: 5, color: "#FBBF24" },
-        { x: 0.16, y: 0.84, r: 6, color: "#D97706" },
-        { x: 0.88, y: 0.82, r: 4, color: "#FEF3C7" },
-      ],
-      foilRim: ["#FEF08A", "#F59E0B", "#B45309", "#FDE047", "#D97706", "#FEF08A"],
-      cardFillTop: "rgba(16, 18, 26, 0.93)",
-      cardFillBottom: "rgba(22, 19, 14, 0.96)",
-      cardSubFill: "rgba(10, 11, 16, 0.78)",
-      cardSubFillAlt: "rgba(30, 26, 18, 0.78)",
-      cardInnerBorder: "rgba(251, 191, 36, 0.24)",
-      gridLine: "rgba(251, 191, 36, 0.045)",
-      specularTop: "rgba(254, 240, 138, 0.78)",
-      flareColor: "#FEF9C3",
-      textPrimary: "#FAFAF9",
-      textSecondary: "#E7E5E4",
-      textMuted: "#A8A29E",
-      accent: "#FBBF24",
-      accentSoft: "rgba(245, 158, 11, 0.18)",
-      accentBorder: "rgba(251, 191, 36, 0.48)",
-      scoreGrad: ["#FEF9C3", "#FBBF24", "#EA580C"],
-      scoreGlow: "rgba(245, 158, 11, 0.36)",
-      goldGrad: ["#FEF9C3", "#FBBF24", "#B45309"],
-      goldBadgeBg: ["#78350F", "#3B1806"],
-      goldText: "#FEF3C7",
-      goldBorder: "#FACC15",
-      haloColors: ["rgba(251, 191, 36, 0.38)", "rgba(234, 88, 12, 0.22)"],
-      crestGrad: ["#F59E0B", "#D97706", "#92400E"],
-      qrDark: "#111318",
-    },
-
-    sakura_locket: {
-      key: "sakura_locket",
-      name: "Sakura Locket",
-      isDark: false,
-      bgStops: ["#FFF1F6", "#FCE7F3", "#F3E8FF", "#FFE4E6"],
-      orbs: [
-        { x: 0.16, y: 0.14, r: 0.58, color: "rgba(244, 114, 182, 0.34)" },
-        { x: 0.86, y: 0.24, r: 0.54, color: "rgba(192, 132, 252, 0.30)" },
-        { x: 0.50, y: 0.88, r: 0.58, color: "rgba(251, 146, 60, 0.22)" },
-      ],
-      prismRibbon: ["rgba(244, 114, 182, 0)", "rgba(244, 114, 182, 0.20)", "rgba(192, 132, 252, 0.22)", "rgba(251, 146, 60, 0.16)", "rgba(244, 114, 182, 0)"],
-      embers: [
-        { x: 0.12, y: 0.18, r: 9, color: "rgba(255, 255, 255, 0.85)" },
-        { x: 0.88, y: 0.16, r: 11, color: "rgba(251, 207, 232, 0.85)" },
-        { x: 0.16, y: 0.62, r: 8, color: "rgba(233, 213, 255, 0.85)" },
-        { x: 0.85, y: 0.72, r: 10, color: "rgba(254, 215, 170, 0.75)" },
-        { x: 0.28, y: 0.86, r: 7, color: "rgba(255, 255, 255, 0.85)" },
-      ],
-      foilRim: ["#FB7185", "#F472B6", "#C084FC", "#FBBF24", "#FB7185"],
-      cardFillTop: "rgba(255, 255, 255, 0.93)",
-      cardFillBottom: "rgba(255, 245, 250, 0.96)",
-      cardSubFill: "rgba(253, 242, 248, 0.92)",
-      cardSubFillAlt: "rgba(250, 245, 255, 0.94)",
-      cardInnerBorder: "rgba(190, 24, 93, 0.15)",
-      gridLine: "rgba(219, 39, 119, 0.04)",
-      specularTop: "rgba(255, 255, 255, 0.98)",
-      flareColor: "#FFF1F2",
-      textPrimary: "#2D0F24",
-      textSecondary: "#6B214A",
-      textMuted: "#833963",
-      accent: "#BE185D",
-      accentSoft: "rgba(219, 39, 119, 0.12)",
-      accentBorder: "rgba(219, 39, 119, 0.34)",
-      scoreGrad: ["#BE185D", "#9333EA", "#EA580C"],
-      scoreGlow: "rgba(219, 39, 119, 0.22)",
-      goldGrad: ["#FDE68A", "#F59E0B", "#B45309"],
-      goldBadgeBg: ["#FEF3C7", "#FDE68A"],
-      goldText: "#92400E",
-      goldBorder: "#D97706",
-      haloColors: ["rgba(244, 114, 182, 0.36)", "rgba(192, 132, 252, 0.28)"],
-      crestGrad: ["#EC4899", "#A855F7", "#F97316"],
-      qrDark: "#2D0F24",
-    },
-  };
-
-  const SKIN_ALIASES = {
-    cyber: "arena_cyber",
-    arena_cyber: "arena_cyber",
-    pearl: "holo_pearl",
-    holo_pearl: "holo_pearl",
-    titanium: "titanium_gold",
-    titanium_gold: "titanium_gold",
-    sakura: "sakura_locket",
-    sakura_locket: "sakura_locket",
-  };
+  // Geometric sans-serif pair with round, un-slashed zero ("0") and crisp Vietnamese glyphs
+  const FONT_SANS = '"Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  const FONT_DISPLAY = '"Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
   let gCachedQrUrl = "";
   let gCachedQrMatrix = null;
   let gFontsReadyBound = false;
   let gLastRenderArgs = null;
+  const gPatternCache = Object.create(null);
 
-  function resolveSkinKey(rawSkin) {
-    const k = String(rawSkin || "holo_pearl").trim().toLowerCase();
-    return SKIN_ALIASES[k] || "holo_pearl";
+  // ==========================================================================
+  // THEME & DOMAIN HELPERS
+  // ==========================================================================
+  function getThemesApi() {
+    return global.DthShareCardThemes || null;
+  }
+
+  function resolveSkinKey(rawKey) {
+    const api = getThemesApi();
+    if (api && typeof api.resolveThemeKey === "function") {
+      return api.resolveThemeKey(rawKey);
+    }
+    return String(rawKey || "titanium_gold").trim().toLowerCase();
+  }
+
+  function resolveTheme(rawKey) {
+    const api = getThemesApi();
+    if (api && typeof api.getTheme === "function") {
+      return api.getTheme(rawKey);
+    }
+    // Safe minimal fallback if themes registry hasn't loaded yet
+    return {
+      key: "titanium_gold",
+      name: "Titanium Gold",
+      group: "exclusive",
+      isLight: false,
+      textureType: "brushed_metal",
+      bgStops: ["#0E0E10", "#181613"],
+      orbs: [{ x: 0.2, y: 0.14, r: 0.55, color: "rgba(229,193,88,0.18)" }],
+      cardSurface: { top: "#151416", bottom: "#100F0D" },
+      metallicBorder: {
+        stops: ["#B88A28", "#E5C158", "#FFF2B2", "#B88A28"],
+        width: 2,
+        innerSpecular: "rgba(255,242,178,0.22)",
+        topCatchlight: "rgba(255,246,204,0.7)",
+        cornerFlare: true,
+        flareColor: "#FFF6CC",
+      },
+      textPrimary: "#F8F6F1",
+      textSecondary: "#DCD5C7",
+      textMuted: "#A89F8D",
+      scoreGradient: { stops: ["#FFF5C2", "#E5C158", "#B88A28"], glow: "rgba(229,193,88,0.28)" },
+      badge: { bgTop: "#423112", bgBottom: "#231907", border: "#E5C158", text: "#FFF2B2", icon: "#F3D372", shadow: "rgba(229,193,88,0.26)" },
+      brandPill: { bg: "rgba(229,193,88,0.13)", border: "rgba(229,193,88,0.42)", text: "#F3D57C" },
+      statusPill: { bg: "rgba(255,255,255,0.05)", border: "rgba(255,242,178,0.18)", text: "#F8F6F1" },
+      vaultBox: { fillTop: "rgba(11,10,12,0.8)", fillBottom: "rgba(24,21,16,0.84)", border: "rgba(229,193,88,0.24)", insetShadow: "rgba(0,0,0,0.42)" },
+      statBox: { fill: "rgba(27,25,22,0.76)", border: "rgba(229,193,88,0.18)", labelColor: "#A89F8D", valueColor: "#F8F6F1" },
+      qrFrame: { tileBg: "#FFFFFF", tileBorder: "rgba(255,242,178,0.25)", fg: "#12110E", footerFill: "rgba(24,22,18,0.82)", footerBorder: "rgba(229,193,88,0.28)", headlineColor: "#E5C158", domainColor: "#FAF8F3", subColor: "#B8B0A0" },
+      avatarHalo: { bloom: ["rgba(229,193,88,0.34)", "rgba(184,138,40,0.12)"], outerRing: ["#FFF2B2", "#E5C158", "#B88A28"], innerRing: "rgba(255,242,178,0.55)", crestGrad: ["#2D2518", "#18140E", "#0E0D0C"], flameStops: ["#FFF7CC", "#F5C451", "#C47D18"], heartStops: ["#FFF4C4", "#E5C158", "#B88A28"] },
+    };
   }
 
   function getHotlikeRankTier(hotScore) {
@@ -234,24 +89,30 @@
 
   function formatNumberVi(n) {
     const val = Math.max(0, Math.floor(Number(n) || 0));
-    try {
-      return val.toLocaleString("vi-VN");
-    } catch (_) {
-      return String(val);
-    }
+    return String(val).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   }
 
   // ==========================================================================
-  // TYPOGRAPHY AUTO-FIT HELPER (ZERO CLIPPING / ZERO OVERFLOW)
+  // TYPOGRAPHY & AUTO-FIT ENGINE (ZERO OVERFLOW / CRISP TRACKING)
   // ==========================================================================
-  function autoFitText(ctx, text, maxWidth, maxPx, minPx, weight, family) {
-    const raw = String(text ?? "");
-    const w = weight || "800";
-    const fam = family || FONT_SANS;
-    const upper = Math.max(12, Math.round(Number(maxPx) || 48));
-    const lower = Math.max(10, Math.min(upper, Math.round(Number(minPx) || 18)));
-    const limitW = Math.max(40, Number(maxWidth) || 600);
+  function setLetterSpacingSafe(ctx, px) {
+    if ("letterSpacing" in ctx) {
+      try {
+        ctx.letterSpacing = px ? `${px}px` : "0px";
+      } catch (_) {}
+    }
+  }
 
+  function autoFitText(ctx, text, maxWidth, maxFont, minFont, weight, family, letterSpacingPx) {
+    const raw = String(text ?? "").trim();
+    const w = weight || "700";
+    const fam = family || FONT_SANS;
+    const upper = Math.max(12, Math.round(Number(maxFont) || 48));
+    const lower = Math.max(10, Math.min(upper, Math.round(Number(minFont) || 20)));
+    const limitW = Math.max(40, Number(maxWidth) || 800);
+    const tracking = Number(letterSpacingPx) || 0;
+
+    setLetterSpacingSafe(ctx, tracking);
     let size = upper;
     ctx.font = `${w} ${size}px ${fam}`;
     while (size > lower && ctx.measureText(raw).width > limitW) {
@@ -274,15 +135,16 @@
     };
   }
 
-  function drawAutoFitText(ctx, text, x, y, maxWidth, maxPx, minPx, weight, family) {
-    const fit = autoFitText(ctx, text, maxWidth, maxPx, minPx, weight, family);
+  function drawAutoFitText(ctx, text, x, y, maxWidth, maxFont, minFont, weight, family, letterSpacingPx) {
+    const fit = autoFitText(ctx, text, maxWidth, maxFont, minFont, weight, family, letterSpacingPx);
     ctx.font = fit.font;
     ctx.fillText(fit.text, x, y);
+    setLetterSpacingSafe(ctx, 0);
     return fit;
   }
 
   // ==========================================================================
-  // PURE VECTOR QR MATRIX V2-L (ZERO NETWORK, ZERO TAINTED CANVAS)
+  // GENUINE ISO/IEC 18004 QR VERSION 2-L VECTOR MATRIX (25x25)
   // ==========================================================================
   function buildQrV2LMatrix(text) {
     const SIZE = 25;
@@ -407,7 +269,7 @@
       upward = !upward;
     }
 
-    const FMT = 0x77c4;
+    const FMT = 0x77c4; // Level L (01) + Mask 0 (000)
     for (let i = 0; i < 15; i++) {
       const bit = (FMT >> (14 - i)) & 1;
       const [r1, c1] = fmtCoords1[i];
@@ -419,8 +281,28 @@
   }
 
   // ==========================================================================
-  // GEOMETRY & VECTOR GRAPHICS PRIMITIVES
+  // GEOMETRY PRIMITIVES (CONTINUOUS SQUIRCLE + VECTOR ART)
   // ==========================================================================
+  function squircleRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+    // Smooth Apple-style corner shoulders using cubic Beziers
+    const k = rad * 0.55228475;
+    const s = Math.min(rad * 1.12, w / 2, h / 2);
+    const c = s - k;
+
+    ctx.beginPath();
+    ctx.moveTo(x + s, y);
+    ctx.lineTo(x + w - s, y);
+    ctx.bezierCurveTo(x + w - c, y, x + w, y + c, x + w, y + s);
+    ctx.lineTo(x + w, y + h - s);
+    ctx.bezierCurveTo(x + w, y + h - c, x + w - c, y + h, x + w - s, y + h);
+    ctx.lineTo(x + s, y + h);
+    ctx.bezierCurveTo(x + c, y + h, x, y + h - c, x, y + h - s);
+    ctx.lineTo(x, y + s);
+    ctx.bezierCurveTo(x, y + c, x + c, y, x + s, y);
+    ctx.closePath();
+  }
+
   function roundedRectPath(ctx, x, y, w, h, r) {
     const rad = Math.max(0, Math.min(r, w / 2, h / 2));
     ctx.beginPath();
@@ -436,21 +318,406 @@
     ctx.closePath();
   }
 
-  function drawSpecularStarFlare(ctx, x, y, armLen, color) {
+  function buildLinearGrad(ctx, x0, y0, x1, y1, stops) {
+    const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+    const arr = Array.isArray(stops) && stops.length ? stops : ["#FFFFFF", "#E2E8F0"];
+    if (arr.length === 1) {
+      grad.addColorStop(0, arr[0]);
+      grad.addColorStop(1, arr[0]);
+      return grad;
+    }
+    arr.forEach((col, i) => {
+      grad.addColorStop(i / (arr.length - 1), col);
+    });
+    return grad;
+  }
+
+  // ==========================================================================
+  // PROCEDURAL MATERIAL PATTERNS (CACHED OFFSCREEN TILES FOR 60FPS RENDER)
+  // ==========================================================================
+  function getOffscreenPattern(ctx, key, width, height, painter) {
+    if (typeof document === "undefined") return null;
+    if (!gPatternCache[key]) {
+      const tile = document.createElement("canvas");
+      tile.width = width;
+      tile.height = height;
+      const tctx = tile.getContext("2d");
+      if (tctx) painter(tctx, width, height);
+      gPatternCache[key] = tile;
+    }
+    try {
+      return ctx.createPattern(gPatternCache[key], "repeat");
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function drawBackdropTexture(ctx, W, H, theme, isSquare) {
+    const type = theme.textureType || "matte_apple";
+
+    if (type === "pearl_iridescent") {
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.42);
+      ctx.rotate(-0.46);
+      const ribbon = ctx.createLinearGradient(-W, -280, W, 280);
+      ribbon.addColorStop(0, "rgba(56, 189, 248, 0)");
+      ribbon.addColorStop(0.24, "rgba(125, 211, 252, 0.22)");
+      ribbon.addColorStop(0.48, "rgba(196, 181, 253, 0.24)");
+      ribbon.addColorStop(0.72, "rgba(249, 168, 212, 0.20)");
+      ribbon.addColorStop(1, "rgba(253, 224, 71, 0)");
+      ctx.fillStyle = ribbon;
+      ctx.fillRect(-W * 1.15, -250, W * 2.3, 500);
+      ctx.restore();
+      return;
+    }
+
+    if (type === "sakura_bokeh") {
+      const bokeh = [
+        { x: 0.12, y: 0.12, r: 52, a: 0.52, c: "#FFFFFF" },
+        { x: 0.88, y: 0.16, r: 66, a: 0.42, c: "#F8BBD0" },
+        { x: 0.10, y: 0.62, r: 44, a: 0.36, c: "#E1BEE7" },
+        { x: 0.91, y: 0.72, r: 58, a: 0.44, c: "#FCE4EC" },
+        { x: 0.22, y: 0.90, r: 48, a: 0.46, c: "#FFFFFF" },
+        { x: 0.78, y: 0.92, r: 40, a: 0.36, c: "#F48FB1" },
+      ];
+      ctx.save();
+      bokeh.forEach((b) => {
+        const bx = b.x * W;
+        const by = b.y * H;
+        const br = b.r * (isSquare ? 0.8 : 1.0);
+        ctx.globalAlpha = b.a;
+        const g = ctx.createRadialGradient(bx, by, br * 0.15, bx, by, br);
+        g.addColorStop(0, b.c);
+        g.addColorStop(0.75, b.c);
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // Delicate sakura petal silhouettes in outer corners
+      const petals = [
+        { x: 0.08, y: 0.24, s: 18, rot: 0.6 },
+        { x: 0.93, y: 0.36, s: 22, rot: -0.9 },
+        { x: 0.07, y: 0.82, s: 20, rot: 1.3 },
+        { x: 0.92, y: 0.84, s: 16, rot: -0.4 },
+      ];
+      ctx.globalAlpha = 0.55;
+      petals.forEach((p) => {
+        ctx.save();
+        ctx.translate(p.x * W, p.y * H);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = "#F48FB1";
+        ctx.beginPath();
+        ctx.moveTo(0, -p.s);
+        ctx.bezierCurveTo(p.s * 0.9, -p.s * 0.4, p.s * 0.7, p.s * 0.8, 0, p.s);
+        ctx.bezierCurveTo(-p.s * 0.7, p.s * 0.8, -p.s * 0.9, -p.s * 0.4, 0, -p.s);
+        ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+      return;
+    }
+
+    if (type === "cyber_hud") {
+      ctx.save();
+      // Subtle cyber tactical backdrop grid
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.05)";
+      ctx.lineWidth = 1;
+      const step = 48;
+      ctx.beginPath();
+      for (let gx = 0; gx <= W; gx += step) {
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, H);
+      }
+      for (let gy = 0; gy <= H; gy += step) {
+        ctx.moveTo(0, gy);
+        ctx.lineTo(W, gy);
+      }
+      ctx.stroke();
+
+      // Luminous energy dust sparks
+      const sparks = [
+        { x: 0.09, y: 0.16, r: 5, c: "#00F0FF" },
+        { x: 0.92, y: 0.14, r: 6, c: "#A855F7" },
+        { x: 0.06, y: 0.52, r: 4, c: "#38BDF8" },
+        { x: 0.94, y: 0.58, r: 5, c: "#C084FC" },
+        { x: 0.12, y: 0.92, r: 6, c: "#00F0FF" },
+        { x: 0.88, y: 0.90, r: 5, c: "#7C3AED" },
+      ];
+      sparks.forEach((sp) => {
+        const sx = sp.x * W;
+        const sy = sp.y * H;
+        const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sp.r * 3.8);
+        sg.addColorStop(0, sp.c);
+        sg.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sp.r * 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+      return;
+    }
+
+    if (type === "y2k_grid") {
+      ctx.save();
+      const horizonY = Math.round(H * 0.62);
+      ctx.strokeStyle = "rgba(163, 230, 53, 0.10)";
+      ctx.lineWidth = 1.25;
+      // Horizontal perspective lines
+      for (let i = 0; i <= 14; i++) {
+        const t = Math.pow(i / 14, 1.85);
+        const ly = horizonY + t * (H - horizonY);
+        ctx.beginPath();
+        ctx.moveTo(0, ly);
+        ctx.lineTo(W, ly);
+        ctx.stroke();
+      }
+      // Radial vanishing rays
+      const vpX = W / 2;
+      for (let k = -9; k <= 9; k++) {
+        ctx.beginPath();
+        ctx.moveTo(vpX + k * 42, horizonY);
+        ctx.lineTo(vpX + k * 210, H);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (type === "sky_clouds") {
+      ctx.save();
+      const clouds = [
+        { x: 0.18, y: 0.10, rx: 240, ry: 110, a: 0.62 },
+        { x: 0.84, y: 0.16, rx: 260, ry: 120, a: 0.56 },
+        { x: 0.12, y: 0.86, rx: 280, ry: 130, a: 0.60 },
+        { x: 0.86, y: 0.90, rx: 250, ry: 120, a: 0.54 },
+      ];
+      clouds.forEach((cl) => {
+        ctx.save();
+        ctx.translate(cl.x * W, cl.y * H);
+        ctx.scale(1, cl.ry / cl.rx);
+        const cg = ctx.createRadialGradient(0, 0, 10, 0, 0, cl.rx);
+        cg.addColorStop(0, `rgba(255, 255, 255, ${cl.a})`);
+        cg.addColorStop(1, "rgba(255, 255, 255, 0)");
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(0, 0, cl.rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+      return;
+    }
+
+    if (type === "sand_paper") {
+      const grain = getOffscreenPattern(ctx, "sand_paper_bg_v1", 128, 128, (pctx, pw, ph) => {
+        let seed = 4219;
+        const rand = () => {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        };
+        for (let i = 0; i < 650; i++) {
+          const px = Math.floor(rand() * pw);
+          const py = Math.floor(rand() * ph);
+          pctx.fillStyle = rand() > 0.5 ? "rgba(92, 68, 46, 0.045)" : "rgba(255, 253, 248, 0.09)";
+          pctx.fillRect(px, py, 1.5, 1.5);
+        }
+      });
+      if (grain) {
+        ctx.save();
+        ctx.fillStyle = grain;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawCardInteriorTexture(ctx, cardX, cardY, cardW, cardH, theme) {
+    const type = theme.textureType || "matte_apple";
+
+    if (type === "brushed_metal") {
+      const pat = getOffscreenPattern(ctx, "brushed_titanium_v1", 240, 120, (pctx, pw, ph) => {
+        let seed = 1337;
+        const rand = () => {
+          seed = (seed * 48271) % 2147483647;
+          return (seed - 1) / 2147483646;
+        };
+        for (let y = 0; y < ph; y += 2) {
+          const alpha = 0.012 + rand() * 0.026;
+          pctx.fillStyle = rand() > 0.45 ? `rgba(255, 242, 198, ${alpha})` : `rgba(0, 0, 0, ${alpha * 1.4})`;
+          pctx.fillRect(0, y, pw, 1);
+        }
+      });
+      if (pat) {
+        ctx.fillStyle = pat;
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+      }
+      // Anodized diagonal metallic sweep
+      const sweep = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH * 0.65);
+      sweep.addColorStop(0, "rgba(255, 244, 200, 0.06)");
+      sweep.addColorStop(0.38, "rgba(255, 244, 200, 0)");
+      sweep.addColorStop(0.70, "rgba(229, 193, 88, 0.035)");
+      sweep.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = sweep;
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+      return;
+    }
+
+    if (type === "carbon_weave") {
+      // Authentic 2x2 diagonal twill carbon fiber micro-tile
+      const pat = getOffscreenPattern(ctx, "carbon_twill_v1", 24, 24, (pctx) => {
+        pctx.fillStyle = "#0D0F13";
+        pctx.fillRect(0, 0, 24, 24);
+        const cells = [
+          [0, 0], [12, 0], [6, 6], [18, 6],
+          [0, 12], [12, 12], [6, 18], [18, 18],
+        ];
+        cells.forEach(([cx, cy], idx) => {
+          const g = pctx.createLinearGradient(cx, cy, cx + 10, cy + 5);
+          if (idx % 2 === 0) {
+            g.addColorStop(0, "rgba(255, 255, 255, 0.065)");
+            g.addColorStop(1, "rgba(255, 255, 255, 0.01)");
+          } else {
+            g.addColorStop(0, "rgba(203, 213, 225, 0.045)");
+            g.addColorStop(1, "rgba(0, 0, 0, 0.14)");
+          }
+          pctx.fillStyle = g;
+          pctx.fillRect(cx, cy, 11, 5);
+        });
+      });
+      if (pat) {
+        ctx.fillStyle = pat;
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+      }
+      // Subtle platinum light band across carbon weave
+      const sheen = ctx.createLinearGradient(cardX, cardY, cardX + cardW * 0.9, cardY + cardH * 0.6);
+      sheen.addColorStop(0, "rgba(255, 255, 255, 0.06)");
+      sheen.addColorStop(0.45, "rgba(255, 255, 255, 0)");
+      sheen.addColorStop(1, "rgba(148, 163, 184, 0.03)");
+      ctx.fillStyle = sheen;
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+      return;
+    }
+
+    if (type === "sand_paper") {
+      const grain = getOffscreenPattern(ctx, "sand_paper_card_v1", 128, 128, (pctx, pw, ph) => {
+        let seed = 9001;
+        const rand = () => {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        };
+        for (let i = 0; i < 520; i++) {
+          const px = Math.floor(rand() * pw);
+          const py = Math.floor(rand() * ph);
+          pctx.fillStyle = rand() > 0.55 ? "rgba(110, 82, 54, 0.036)" : "rgba(255, 255, 255, 0.075)";
+          pctx.fillRect(px, py, 1.5, 1.5);
+        }
+      });
+      if (grain) {
+        ctx.fillStyle = grain;
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+      }
+      return;
+    }
+
+    if (type === "emerald_classic") {
+      // Classic understated diamond guilloché micro-pattern
+      const pat = getOffscreenPattern(ctx, "emerald_guilloche_v1", 40, 40, (pctx) => {
+        pctx.strokeStyle = "rgba(216, 185, 121, 0.045)";
+        pctx.lineWidth = 1;
+        pctx.beginPath();
+        pctx.moveTo(20, 0);
+        pctx.lineTo(40, 20);
+        pctx.lineTo(20, 40);
+        pctx.lineTo(0, 20);
+        pctx.closePath();
+        pctx.stroke();
+      });
+      if (pat) {
+        ctx.fillStyle = pat;
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+      }
+      return;
+    }
+
+    if (type === "cyber_hud") {
+      // Crisp 28px HUD micro-grid + glowing tactical corner notches
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.045)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let gx = cardX; gx <= cardX + cardW; gx += 32) {
+        ctx.moveTo(gx, cardY);
+        ctx.lineTo(gx, cardY + cardH);
+      }
+      for (let gy = cardY; gy <= cardY + cardH; gy += 32) {
+        ctx.moveTo(cardX, gy);
+        ctx.lineTo(cardX + cardW, gy);
+      }
+      ctx.stroke();
+
+      // Glowing corner HUD brackets inside card
+      ctx.save();
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.65)";
+      ctx.lineWidth = 3;
+      const m = 24;
+      const len = 34;
+      const corners = [
+        [[cardX + m, cardY + m + len], [cardX + m, cardY + m], [cardX + m + len, cardY + m]],
+        [[cardX + cardW - m - len, cardY + m], [cardX + cardW - m, cardY + m], [cardX + cardW - m, cardY + m + len]],
+        [[cardX + m, cardY + cardH - m - len], [cardX + m, cardY + cardH - m], [cardX + m + len, cardY + cardH - m]],
+        [[cardX + cardW - m - len, cardY + cardH - m], [cardX + cardW - m, cardY + cardH - m], [cardX + cardW - m, cardY + cardH - m - len]],
+      ];
+      corners.forEach((pts) => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        ctx.lineTo(pts[1][0], pts[1][1]);
+        ctx.lineTo(pts[2][0], pts[2][1]);
+        ctx.stroke();
+      });
+      ctx.restore();
+      return;
+    }
+
+    if (type === "y2k_grid") {
+      const sheen = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH * 0.55);
+      sheen.addColorStop(0, "rgba(226, 232, 240, 0.06)");
+      sheen.addColorStop(0.35, "rgba(163, 230, 53, 0.035)");
+      sheen.addColorStop(0.65, "rgba(255, 255, 255, 0)");
+      sheen.addColorStop(1, "rgba(226, 232, 240, 0.03)");
+      ctx.fillStyle = sheen;
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+      return;
+    }
+
+    if (type === "pearl_iridescent" || type === "sky_clouds" || type === "rose_velvet" || type === "sunset_aura") {
+      const silk = ctx.createLinearGradient(cardX, cardY, cardX + cardW * 0.85, cardY + cardH * 0.55);
+      silk.addColorStop(0, theme.isLight ? "rgba(255, 255, 255, 0.52)" : "rgba(255, 255, 255, 0.06)");
+      silk.addColorStop(0.45, "rgba(255, 255, 255, 0)");
+      silk.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = silk;
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+    }
+  }
+
+  // ==========================================================================
+  // STUDIO VECTOR ICONS & SPECULAR FLARES
+  // ==========================================================================
+  function drawCornerSpecularFlare(ctx, x, y, armLen, color) {
+    if (!color || color === "transparent") return;
     ctx.save();
-    // Soft luminous bloom
     const glow = ctx.createRadialGradient(x, y, 0, x, y, armLen * 1.15);
-    glow.addColorStop(0, "rgba(255, 255, 255, 0.92)");
-    glow.addColorStop(0.35, "rgba(186, 230, 253, 0.35)");
+    glow.addColorStop(0, "rgba(255, 255, 255, 0.85)");
+    glow.addColorStop(0.38, "rgba(255, 255, 255, 0.24)");
     glow.addColorStop(1, "rgba(255, 255, 255, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(x, y, armLen * 1.15, 0, Math.PI * 2);
     ctx.fill();
 
-    // 4-point crisp diamond star
-    const w = armLen * 0.16;
-    ctx.fillStyle = color || "#FFFFFF";
+    const w = armLen * 0.14;
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(x, y - armLen);
     ctx.quadraticCurveTo(x + w * 0.6, y - w * 0.6, x + armLen, y);
@@ -465,136 +732,158 @@
   function drawVectorCrown(ctx, cx, cy, size, fill) {
     ctx.save();
     ctx.translate(cx, cy);
-    const w = size * 0.92;
-    const h = size * 0.62;
-    ctx.fillStyle = fill || "#FACC15";
+    const w = size * 0.94;
+    const h = size * 0.64;
+    ctx.fillStyle = fill || "#F5C451";
     ctx.beginPath();
-    ctx.moveTo(-w / 2, h / 2);
-    ctx.lineTo(-w / 2 - size * 0.06, -h * 0.24);
+    ctx.moveTo(-w * 0.48, h * 0.48);
+    ctx.lineTo(-w * 0.56, -h * 0.22);
     ctx.lineTo(-w * 0.20, h * 0.08);
-    ctx.lineTo(0, -h / 2);
+    ctx.lineTo(0, -h * 0.50);
     ctx.lineTo(w * 0.20, h * 0.08);
-    ctx.lineTo(w / 2 + size * 0.06, -h * 0.24);
-    ctx.lineTo(w / 2, h / 2);
+    ctx.lineTo(w * 0.56, -h * 0.22);
+    ctx.lineTo(w * 0.48, h * 0.48);
     ctx.closePath();
+    ctx.fill();
+    // Crisp crown base bar
+    roundedRectPath(ctx, -w * 0.46, h * 0.54, w * 0.92, Math.max(2.5, size * 0.11), 2);
     ctx.fill();
     ctx.restore();
   }
 
-  function drawLayeredEnergyFlame(ctx, cx, cy, radius) {
+  function drawLayeredEnergyFlame(ctx, cx, cy, radius, palette) {
+    const stops = Array.isArray(palette) && palette.length >= 3 ? palette : ["#FFF7CC", "#F59E0B", "#DC2626"];
     ctx.save();
-    ctx.translate(cx, cy);
+    ctx.translate(cx, cy + radius * 0.04);
     const s = radius / 62;
 
-    // Outer blazing crimson-amber flame
-    const gOuter = ctx.createLinearGradient(0, -56 * s, 0, 48 * s);
-    gOuter.addColorStop(0, "#FEF08A");
-    gOuter.addColorStop(0.45, "#F97316");
-    gOuter.addColorStop(1, "#DC2626");
+    // Layer 1: Outer luminous aura flame
+    const gOuter = ctx.createLinearGradient(0, -58 * s, 0, 50 * s);
+    gOuter.addColorStop(0, stops[0]);
+    gOuter.addColorStop(0.48, stops[1]);
+    gOuter.addColorStop(1, stops[2]);
     ctx.fillStyle = gOuter;
-    ctx.shadowColor = "rgba(249, 115, 22, 0.55)";
-    ctx.shadowBlur = 24;
+    ctx.shadowColor = stops[1];
+    ctx.shadowBlur = 22;
     ctx.beginPath();
-    ctx.moveTo(0, -54 * s);
-    ctx.bezierCurveTo(26 * s, -26 * s, 44 * s, -4 * s, 40 * s, 20 * s);
-    ctx.bezierCurveTo(36 * s, 40 * s, 20 * s, 50 * s, 0, 50 * s);
-    ctx.bezierCurveTo(-22 * s, 50 * s, -38 * s, 38 * s, -40 * s, 18 * s);
-    ctx.bezierCurveTo(-42 * s, 0, -28 * s, -16 * s, -16 * s, -28 * s);
-    ctx.bezierCurveTo(-18 * s, -12 * s, -10 * s, -6 * s, -8 * s, -22 * s);
-    ctx.bezierCurveTo(-4 * s, -38 * s, 0, -48 * s, 0, -54 * s);
+    ctx.moveTo(0, -56 * s);
+    ctx.bezierCurveTo(26 * s, -28 * s, 45 * s, -4 * s, 40 * s, 20 * s);
+    ctx.bezierCurveTo(36 * s, 41 * s, 20 * s, 51 * s, 0, 51 * s);
+    ctx.bezierCurveTo(-22 * s, 51 * s, -38 * s, 38 * s, -41 * s, 18 * s);
+    ctx.bezierCurveTo(-43 * s, -1 * s, -28 * s, -17 * s, -15 * s, -30 * s);
+    ctx.bezierCurveTo(-18 * s, -13 * s, -10 * s, -6 * s, -8 * s, -22 * s);
+    ctx.bezierCurveTo(-4 * s, -39 * s, 0, -49 * s, 0, -56 * s);
     ctx.closePath();
     ctx.fill();
 
-    // Inner white-gold core flame
+    // Layer 2: Mid-depth sculpted body
     ctx.shadowBlur = 0;
-    const gInner = ctx.createLinearGradient(0, -18 * s, 0, 40 * s);
-    gInner.addColorStop(0, "#FFFFFF");
-    gInner.addColorStop(0.55, "#FEF08A");
-    gInner.addColorStop(1, "#F59E0B");
-    ctx.fillStyle = gInner;
+    const gMid = ctx.createLinearGradient(0, -30 * s, 0, 44 * s);
+    gMid.addColorStop(0, "#FFFFFF");
+    gMid.addColorStop(0.45, stops[0]);
+    gMid.addColorStop(1, stops[1]);
+    ctx.fillStyle = gMid;
     ctx.beginPath();
-    ctx.moveTo(2 * s, -16 * s);
-    ctx.bezierCurveTo(18 * s, 2 * s, 22 * s, 18 * s, 16 * s, 32 * s);
-    ctx.bezierCurveTo(10 * s, 42 * s, -10 * s, 42 * s, -16 * s, 30 * s);
-    ctx.bezierCurveTo(-20 * s, 18 * s, -10 * s, 4 * s, 2 * s, -16 * s);
+    ctx.moveTo(2 * s, -24 * s);
+    ctx.bezierCurveTo(22 * s, -2 * s, 27 * s, 18 * s, 19 * s, 34 * s);
+    ctx.bezierCurveTo(12 * s, 45 * s, -12 * s, 45 * s, -20 * s, 32 * s);
+    ctx.bezierCurveTo(-24 * s, 17 * s, -12 * s, 1 * s, 2 * s, -24 * s);
+    ctx.closePath();
+    ctx.fill();
+
+    // Layer 3: White-hot inner core
+    ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+    ctx.beginPath();
+    ctx.moveTo(1 * s, -2 * s);
+    ctx.bezierCurveTo(10 * s, 11 * s, 11 * s, 25 * s, 6 * s, 33 * s);
+    ctx.bezierCurveTo(2 * s, 38 * s, -4 * s, 38 * s, -7 * s, 32 * s);
+    ctx.bezierCurveTo(-10 * s, 24 * s, -6 * s, 11 * s, 1 * s, -2 * s);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
 
-  function drawLayeredLocketHeart(ctx, cx, cy, radius) {
+  function drawLayeredLocketEmblem(ctx, cx, cy, radius, palette) {
+    const stops = Array.isArray(palette) && palette.length >= 3 ? palette : ["#FFF4C4", "#F5C451", "#B88A28"];
     ctx.save();
-    ctx.translate(cx, cy + radius * 0.05);
+    ctx.translate(cx, cy + radius * 0.08);
     const s = radius / 58;
 
-    const gHeart = ctx.createLinearGradient(-40 * s, -42 * s, 40 * s, 44 * s);
-    gHeart.addColorStop(0, "#FEF08A");
-    gHeart.addColorStop(0.45, "#F472B6");
-    gHeart.addColorStop(1, "#A855F7");
+    // Layer 1: Sculpted 3D Heart Medallion
+    const gHeart = ctx.createLinearGradient(-42 * s, -44 * s, 42 * s, 46 * s);
+    gHeart.addColorStop(0, stops[0]);
+    gHeart.addColorStop(0.50, stops[1]);
+    gHeart.addColorStop(1, stops[2]);
     ctx.fillStyle = gHeart;
-    ctx.shadowColor = "rgba(244, 114, 182, 0.55)";
-    ctx.shadowBlur = 24;
+    ctx.shadowColor = stops[1];
+    ctx.shadowBlur = 22;
     ctx.beginPath();
-    ctx.moveTo(0, 40 * s);
-    ctx.bezierCurveTo(-48 * s, 12 * s, -52 * s, -34 * s, -22 * s, -40 * s);
-    ctx.bezierCurveTo(-6 * s, -42 * s, 0, -28 * s, 0, -22 * s);
-    ctx.bezierCurveTo(0, -28 * s, 6 * s, -42 * s, 22 * s, -40 * s);
-    ctx.bezierCurveTo(52 * s, -34 * s, 48 * s, 12 * s, 0, 40 * s);
+    ctx.moveTo(0, 42 * s);
+    ctx.bezierCurveTo(-48 * s, 14 * s, -54 * s, -32 * s, -22 * s, -39 * s);
+    ctx.bezierCurveTo(-6 * s, -42 * s, 0, -28 * s, 0, -21 * s);
+    ctx.bezierCurveTo(0, -28 * s, 6 * s, -42 * s, 22 * s, -39 * s);
+    ctx.bezierCurveTo(54 * s, -32 * s, 48 * s, 14 * s, 0, 42 * s);
     ctx.closePath();
     ctx.fill();
 
-    // Inner specular highlight
+    // Layer 2: Soft upper specular glass highlight
     ctx.shadowBlur = 0;
-    ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
     ctx.beginPath();
-    ctx.ellipse(-18 * s, -18 * s, 11 * s, 6 * s, -0.6, 0, Math.PI * 2);
+    ctx.ellipse(-18 * s, -16 * s, 12 * s, 6.5 * s, -0.58, 0, Math.PI * 2);
     ctx.fill();
+
+    // Layer 3: Crisp metallic crown resting cleanly inside heart center
+    drawVectorCrown(ctx, 0, 2 * s, 30 * s, "rgba(255, 255, 255, 0.92)");
     ctx.restore();
-  }
-
-  function drawQrTile(ctx, qrMatrix, qrImg, x, y, size, darkColor) {
-    ctx.save();
-    ctx.shadowColor = "rgba(0, 0, 0, 0.22)";
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetY = 6;
-    roundedRectPath(ctx, x, y, size, size, 22);
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fill();
-    ctx.restore();
-
-    roundedRectPath(ctx, x, y, size, size, 22);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(15, 23, 42, 0.10)";
-    ctx.stroke();
-
-    const quietPad = Math.round(size * 0.11); // Clean quiet-zone around QR matrix
-    const inner = size - quietPad * 2;
-
-    if (qrImg && qrImg.naturalWidth > 0 && qrImg.naturalHeight > 0) {
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(qrImg, x + quietPad, y + quietPad, inner, inner);
-      ctx.restore();
-      return;
-    }
-
-    if (!Array.isArray(qrMatrix) || !qrMatrix.length) return;
-    const n = qrMatrix.length;
-    const cell = inner / n;
-    ctx.fillStyle = darkColor || "#0B1120";
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (qrMatrix[r][c]) {
-          const rx = x + quietPad + c * cell;
-          const ry = y + quietPad + r * cell;
-          ctx.fillRect(rx, ry, Math.ceil(cell), Math.ceil(cell));
-        }
-      }
-    }
   }
 
   // ==========================================================================
-  // CORE STUDIO V2 RENDERER
+  // CRISP INTEGER-SNAPPED VECTOR QR FRAME (152x152 MATRIX + 14px QUIET-ZONE)
+  // ==========================================================================
+  function drawQrPassTile(ctx, qrMatrix, x, y, tileSize, theme) {
+    const qf = theme.qrFrame;
+    const radius = 20;
+
+    // Soft elevation shadow behind white QR pass tile
+    ctx.save();
+    ctx.shadowColor = theme.isLight ? "rgba(17, 17, 17, 0.08)" : "rgba(0, 0, 0, 0.34)";
+    ctx.shadowBlur = theme.isLight ? 14 : 20;
+    ctx.shadowOffsetY = 5;
+    roundedRectPath(ctx, x, y, tileSize, tileSize, radius);
+    ctx.fillStyle = qf.tileBg || "#FFFFFF";
+    ctx.fill();
+    ctx.restore();
+
+    // Mandatory crisp hairline border on light themes: 1px solid rgba(17,17,17,0.12)
+    roundedRectPath(ctx, x, y, tileSize, tileSize, radius);
+    ctx.lineWidth = theme.isLight ? 1.5 : 1.5;
+    ctx.strokeStyle = theme.isLight ? "rgba(17, 17, 17, 0.12)" : (qf.tileBorder || "rgba(255, 255, 255, 0.24)");
+    ctx.stroke();
+
+    if (!Array.isArray(qrMatrix) || !qrMatrix.length) return;
+    const n = qrMatrix.length; // 25 modules
+    // Enforce >= 14px quiet-zone & crisp integer pixel cell size (6px * 25 = 150px inside 180px tile -> 15px quiet-zone!)
+    const targetInner = tileSize - 28; // 14px quiet-zone each side
+    const cell = Math.max(4, Math.floor(targetInner / n));
+    const matrixPx = cell * n;
+    const offsetX = Math.round(x + (tileSize - matrixPx) / 2);
+    const offsetY = Math.round(y + (tileSize - matrixPx) / 2);
+
+    ctx.save();
+    ctx.fillStyle = qf.fg || "#111111";
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (qrMatrix[r][c]) {
+          ctx.fillRect(offsetX + c * cell, offsetY + r * cell, cell, cell);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  // ==========================================================================
+  // CORE COLLECTOR CARD RENDERER (9:16 1080x1920 & 1:1 1080x1080)
   // ==========================================================================
   function render(canvasEl, stateInput, options) {
     const canvas = typeof canvasEl === "string" ? document.querySelector(canvasEl) : canvasEl;
@@ -608,14 +897,16 @@
     gLastRenderArgs = { canvas, state, opts };
     if (!gFontsReadyBound && typeof document !== "undefined" && document.fonts && document.fonts.ready) {
       gFontsReadyBound = true;
-      document.fonts.ready.then(function () {
-        if (gLastRenderArgs && gLastRenderArgs.canvas && gLastRenderArgs.canvas.isConnected) {
-          render(gLastRenderArgs.canvas, gLastRenderArgs.state, gLastRenderArgs.opts);
-        }
-      }).catch(function () {});
+      document.fonts.ready
+        .then(function () {
+          if (gLastRenderArgs && gLastRenderArgs.canvas && gLastRenderArgs.canvas.isConnected) {
+            render(gLastRenderArgs.canvas, gLastRenderArgs.state, gLastRenderArgs.opts);
+          }
+        })
+        .catch(function () {});
     }
 
-    const isSquare = state.ratio === "square";
+    const isSquare = state.ratio === "square" || state.ratio === "1:1";
     const W = 1080;
     const H = isSquare ? 1080 : 1920;
     const aspectAttr = isSquare ? "1:1" : "9:16";
@@ -626,8 +917,8 @@
     const stageEl = canvas.closest ? canvas.closest(".share-card-preview-stage") : null;
     if (stageEl) stageEl.setAttribute("data-aspect-ratio", aspectAttr);
 
-    const skinKey = resolveSkinKey(state.skin);
-    const theme = SKINS[skinKey] || SKINS.arena_cyber;
+    const skinKey = resolveSkinKey(state.skin || state.theme);
+    const theme = resolveTheme(skinKey);
     const modeIsHotlike = state.mode !== "locket";
     const siteUrl = String(opts.siteUrl || BRAND_LABEL.siteUrl);
     const siteHost = String(opts.siteHost || BRAND_LABEL.siteHost);
@@ -639,17 +930,12 @@
     } catch (_) {}
 
     // ------------------------------------------------------------------
-    // 1. FULL-BLEED CANVAS BACKDROP + AURORA ORBS + DIAGONAL PRISM RIBBON
+    // 1. STUDIO BACKDROP + AMBIENT ORBS + MATERIAL TEXTURE
     // ------------------------------------------------------------------
-    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    theme.bgStops.forEach((col, i) => {
-      bgGrad.addColorStop(i / Math.max(1, theme.bgStops.length - 1), col);
-    });
-    ctx.fillStyle = bgGrad;
+    ctx.fillStyle = buildLinearGrad(ctx, 0, 0, W, H, theme.bgStops);
     ctx.fillRect(0, 0, W, H);
 
-    // Ambient luminous radial aurora clouds
-    theme.orbs.forEach((orb) => {
+    (theme.orbs || []).forEach((orb) => {
       const ox = orb.x * W;
       const oy = orb.y * H;
       const orad = orb.r * W;
@@ -660,189 +946,170 @@
       ctx.fillRect(0, 0, W, H);
     });
 
-    // Diagonal iridescent prism aurora ribbon
-    ctx.save();
-    ctx.translate(W * 0.5, H * 0.44);
-    ctx.rotate(-0.42);
-    const ribbonGrad = ctx.createLinearGradient(-W, -280, W, 280);
-    theme.prismRibbon.forEach((col, i) => {
-      ribbonGrad.addColorStop(i / Math.max(1, theme.prismRibbon.length - 1), col);
-    });
-    ctx.fillStyle = ribbonGrad;
-    ctx.fillRect(-W * 1.1, -240, W * 2.2, 480);
-    ctx.restore();
-
-    // Glowing ember sparks / soft bokeh particles around margins
-    (theme.embers || []).forEach((em) => {
-      const ex = em.x * W;
-      const ey = em.y * H;
-      const er = em.r * (isSquare ? 1.0 : 1.25);
-      const eg = ctx.createRadialGradient(ex, ey, 0, ex, ey, er * 3.2);
-      eg.addColorStop(0, em.color);
-      eg.addColorStop(0.45, em.color);
-      eg.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = eg;
-      ctx.beginPath();
-      ctx.arc(ex, ey, er * 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    });
+    drawBackdropTexture(ctx, W, H, theme, isSquare);
 
     // ------------------------------------------------------------------
-    // 2. FULL-WIDTH 928px MAIN GLASS CARD (x = 76, r = 56) + 3-TIER SHADOW
+    // 2. MAIN CARD BODY — 928px WIDE (x = 76, 86% WIDTH), SQUIRCLE r = 56
+    //    3-TIER DEEP SHADOW + DOUBLE METALLIC STROKE + INNER SPECULAR
     // ------------------------------------------------------------------
     const cardW = 928;
-    const cardX = 76; // (1080 - 928) / 2
-    const cardY = isSquare ? 46 : 82;
-    const cardH = H - cardY * 2;
+    const cardX = 76;
+    const cardY = isSquare ? 40 : 76;
+    const cardH = H - cardY * 2; // 1768 (9:16) | 1000 (1:1)
     const cardR = 56;
 
-    // 3-tier deep elevation shadows
-    const shadows = theme.isDark
+    const cardFillGrad = buildLinearGrad(
+      ctx,
+      cardX,
+      cardY,
+      cardX + cardW,
+      cardY + cardH,
+      [theme.cardSurface.top, theme.cardSurface.bottom]
+    );
+
+    const shadows = theme.isLight
       ? [
-          { blur: 78, y: 36, col: "rgba(0, 0, 0, 0.62)" },
-          { blur: 34, y: 16, col: "rgba(0, 0, 0, 0.46)" },
-          { blur: 12, y: 4, col: "rgba(0, 0, 0, 0.34)" },
+          { blur: 68, y: 28, col: "rgba(15, 23, 42, 0.11)" },
+          { blur: 24, y: 10, col: "rgba(15, 23, 42, 0.07)" },
+          { blur: 6, y: 2, col: "rgba(15, 23, 42, 0.05)" },
         ]
       : [
-          { blur: 64, y: 28, col: "rgba(15, 23, 42, 0.14)" },
-          { blur: 24, y: 12, col: "rgba(37, 99, 235, 0.10)" },
-          { blur: 8, y: 3, col: "rgba(15, 23, 42, 0.08)" },
+          { blur: 84, y: 38, col: "rgba(0, 0, 0, 0.64)" },
+          { blur: 32, y: 14, col: "rgba(0, 0, 0, 0.44)" },
+          { blur: 10, y: 4, col: "rgba(0, 0, 0, 0.30)" },
         ];
-
-    const cardFillGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-    cardFillGrad.addColorStop(0, theme.cardFillTop);
-    cardFillGrad.addColorStop(1, theme.cardFillBottom);
 
     shadows.forEach((sh) => {
       ctx.save();
       ctx.shadowColor = sh.col;
       ctx.shadowBlur = sh.blur;
       ctx.shadowOffsetY = sh.y;
-      roundedRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
+      squircleRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
       ctx.fillStyle = cardFillGrad;
       ctx.fill();
       ctx.restore();
     });
 
-    // Clip interior for ultra-fine micro-grid & diagonal silk sheen
+    // Clip interior & paint material texture
     ctx.save();
-    roundedRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
+    squircleRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
     ctx.clip();
-
-    // Micro-grid texture (28px crisp spacing)
-    ctx.strokeStyle = theme.gridLine;
-    ctx.lineWidth = 1;
-    const gridStep = 28;
-    ctx.beginPath();
-    for (let gx = cardX; gx <= cardX + cardW; gx += gridStep) {
-      ctx.moveTo(gx, cardY);
-      ctx.lineTo(gx, cardY + cardH);
-    }
-    for (let gy = cardY; gy <= cardY + cardH; gy += gridStep) {
-      ctx.moveTo(cardX, gy);
-      ctx.lineTo(cardX + cardW, gy);
-    }
-    ctx.stroke();
-
-    // Specular silk diagonal highlight inside glass
-    const silkGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW * 0.85, cardY + cardH * 0.55);
-    silkGrad.addColorStop(0, theme.isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(255, 255, 255, 0.52)");
-    silkGrad.addColorStop(0.42, "rgba(255, 255, 255, 0)");
-    silkGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.fillStyle = silkGrad;
-    ctx.fillRect(cardX, cardY, cardW, cardH);
+    drawCardInteriorTexture(ctx, cardX, cardY, cardW, cardH, theme);
     ctx.restore();
 
-    // Double holographic metallic rim
-    const rimGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-    theme.foilRim.forEach((col, i) => {
-      rimGrad.addColorStop(i / Math.max(1, theme.foilRim.length - 1), col);
-    });
-    roundedRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
-    ctx.lineWidth = 5;
+    // Outer metallic stroke (1.5px minimalist / 2.0-2.2px luxury-foil)
+    const mb = theme.metallicBorder;
+    const rimGrad = buildLinearGrad(ctx, cardX, cardY, cardX + cardW, cardY + cardH, mb.stops);
+    squircleRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
+    ctx.lineWidth = mb.width || 1.5;
     ctx.strokeStyle = rimGrad;
     ctx.stroke();
 
-    // Inner hairline bevel
-    roundedRectPath(ctx, cardX + 10, cardY + 10, cardW - 20, cardH - 20, cardR - 10);
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = theme.cardInnerBorder;
+    // 1px Inner specular highlight rim
+    squircleRectPath(ctx, cardX + 2.5, cardY + 2.5, cardW - 5, cardH - 5, cardR - 2.5);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = mb.innerSpecular || "rgba(255, 255, 255, 0.14)";
     ctx.stroke();
 
-    // Top specular catchlight bar
-    ctx.save();
-    const topLight = ctx.createLinearGradient(cardX + 120, cardY, cardX + cardW - 120, cardY);
-    topLight.addColorStop(0, "rgba(255,255,255,0)");
-    topLight.addColorStop(0.5, theme.specularTop);
-    topLight.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.strokeStyle = topLight;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cardX + 120, cardY + 3);
-    ctx.lineTo(cardX + cardW - 120, cardY + 3);
-    ctx.stroke();
-    ctx.restore();
+    // Refined top-edge catchlight bar
+    if (mb.topCatchlight) {
+      ctx.save();
+      const topBarLight = ctx.createLinearGradient(cardX + 140, cardY, cardX + cardW - 140, cardY);
+      topBarLight.addColorStop(0, "rgba(255, 255, 255, 0)");
+      topBarLight.addColorStop(0.5, mb.topCatchlight);
+      topBarLight.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.strokeStyle = topBarLight;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cardX + 140, cardY + 2);
+      ctx.lineTo(cardX + cardW - 140, cardY + 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    // 4-point star specular flares on rim corners
-    drawSpecularStarFlare(ctx, cardX + 34, cardY + 34, 34, theme.flareColor);
-    drawSpecularStarFlare(ctx, cardX + cardW - 34, cardY + cardH - 34, 28, theme.flareColor);
+    // Subtle specular corner flares ONLY on Luxury / Exclusive / Cyber / Y2K
+    if (mb.cornerFlare) {
+      drawCornerSpecularFlare(ctx, cardX + 28, cardY + 28, isSquare ? 22 : 28, mb.flareColor);
+      drawCornerSpecularFlare(ctx, cardX + cardW - 28, cardY + cardH - 28, isSquare ? 18 : 22, mb.flareColor);
+    }
 
     // ------------------------------------------------------------------
-    // 3. TOP BAR — 2 GLASS PILLS (LEFT BRAND, RIGHT ONLINE STATUS)
+    // 3. HEADER BAR — BRAND PILL (LEFT) & GLOWING ONLINE PILL (RIGHT)
     // ------------------------------------------------------------------
-    const innerPad = 48;
+    const innerPad = isSquare ? 44 : 48;
     const innerX = cardX + innerPad;
-    const innerW = cardW - innerPad * 2; // 832px
-    const topBarY = cardY + (isSquare ? 34 : 52);
-    const pillH = isSquare ? 48 : 54;
+    const innerW = cardW - innerPad * 2; // 832 (9:16) | 840 (1:1)
+    const topBarY = cardY + (isSquare ? 34 : 56);
+    const pillH = isSquare ? 46 : 56;
+    const headerFontPx = isSquare ? 19 : 23;
 
     const leftBrandText = modeIsHotlike
       ? String(opts.brandLabelHotlike || BRAND_LABEL.hotlike)
       : String(opts.brandLabelLocket || BRAND_LABEL.locket);
 
-    ctx.font = `800 ${isSquare ? 20 : 22}px ${FONT_SANS}`;
-    const leftPillW = Math.min(innerW * 0.62, ctx.measureText(leftBrandText).width + 52);
+    setLetterSpacingSafe(ctx, 0.9);
+    ctx.font = `600 ${headerFontPx}px ${FONT_SANS}`;
+    const leftPillW = Math.min(innerW * 0.62, Math.ceil(ctx.measureText(leftBrandText).width + (isSquare ? 44 : 54)));
+    setLetterSpacingSafe(ctx, 0);
+
     roundedRectPath(ctx, innerX, topBarY, leftPillW, pillH, pillH / 2);
-    ctx.fillStyle = theme.accentSoft;
+    ctx.fillStyle = theme.brandPill.bg;
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = theme.accentBorder;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = theme.brandPill.border;
     ctx.stroke();
 
-    ctx.fillStyle = theme.accent;
+    ctx.fillStyle = theme.brandPill.text;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    drawAutoFitText(ctx, leftBrandText, innerX + 24, topBarY + pillH / 2 + 1, leftPillW - 44, isSquare ? 20 : 22, 15, "800", FONT_SANS);
+    drawAutoFitText(
+      ctx,
+      leftBrandText,
+      innerX + (isSquare ? 22 : 26),
+      topBarY + pillH / 2 + 1,
+      leftPillW - (isSquare ? 40 : 48),
+      headerFontPx,
+      15,
+      "600",
+      FONT_SANS,
+      0.9
+    );
 
-    // Right glowing status pill
     const hlState = state.hotlike || {};
     const lkState = state.locket || {};
     let statusLabel = "ĐANG ONLINE";
     let statusDot = "#10B981";
+    let statusDotGlow = "rgba(16, 185, 129, 0.55)";
     if (modeIsHotlike) {
       const isOn = hlState.isOnline !== false;
       statusLabel = isOn ? "ĐANG ONLINE" : "NGOẠI TUYẾN";
       statusDot = isOn ? "#10B981" : "#94A3B8";
+      statusDotGlow = isOn ? "rgba(16, 185, 129, 0.55)" : "rgba(148, 163, 184, 0.30)";
     } else {
-      statusLabel = lkState.hasGold !== false ? "ĐANG ONLINE" : "PROFILE VERIFIED";
-      statusDot = lkState.hasGold !== false ? "#10B981" : "#38BDF8";
+      const hasGold = lkState.hasGold !== false;
+      statusLabel = hasGold ? "ĐANG ONLINE" : "PROFILE VIP";
+      statusDot = hasGold ? "#10B981" : "#38BDF8";
+      statusDotGlow = hasGold ? "rgba(16, 185, 129, 0.55)" : "rgba(56, 189, 248, 0.45)";
     }
 
-    ctx.font = `800 ${isSquare ? 19 : 21}px ${FONT_SANS}`;
-    const rightPillW = Math.min(innerW * 0.36, ctx.measureText(statusLabel).width + 66);
+    setLetterSpacingSafe(ctx, 0.8);
+    ctx.font = `600 ${headerFontPx}px ${FONT_SANS}`;
+    const rightPillW = Math.min(innerW * 0.36, Math.ceil(ctx.measureText(statusLabel).width + (isSquare ? 58 : 70)));
+    setLetterSpacingSafe(ctx, 0);
     const rightPillX = innerX + innerW - rightPillW;
+
     roundedRectPath(ctx, rightPillX, topBarY, rightPillW, pillH, pillH / 2);
-    ctx.fillStyle = theme.cardSubFill;
+    ctx.fillStyle = theme.statusPill.bg;
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = theme.cardInnerBorder;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = theme.statusPill.border;
     ctx.stroke();
 
-    // Glowing green dot (halo + bright core)
-    const dotCx = rightPillX + 26;
+    // Glowing emerald status dot
+    const dotCx = rightPillX + (isSquare ? 24 : 28);
     const dotCy = topBarY + pillH / 2;
     const dotHalo = ctx.createRadialGradient(dotCx, dotCy, 2, dotCx, dotCy, 15);
-    dotHalo.addColorStop(0, statusDot);
+    dotHalo.addColorStop(0, statusDotGlow);
     dotHalo.addColorStop(1, "rgba(16, 185, 129, 0)");
     ctx.fillStyle = dotHalo;
     ctx.beginPath();
@@ -851,55 +1118,60 @@
 
     ctx.fillStyle = statusDot;
     ctx.beginPath();
-    ctx.arc(dotCx, dotCy, 7.5, 0, Math.PI * 2);
+    ctx.arc(dotCx, dotCy, isSquare ? 6 : 7, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = theme.textPrimary;
+    ctx.fillStyle = theme.statusPill.text;
     ctx.textAlign = "left";
-    drawAutoFitText(ctx, statusLabel, rightPillX + 44, dotCy + 1, rightPillW - 58, isSquare ? 19 : 21, 14, "800", FONT_SANS);
+    drawAutoFitText(
+      ctx,
+      statusLabel,
+      rightPillX + (isSquare ? 40 : 46),
+      dotCy + 1,
+      rightPillW - (isSquare ? 52 : 62),
+      headerFontPx,
+      14,
+      "600",
+      FONT_SANS,
+      0.8
+    );
 
     // ------------------------------------------------------------------
-    // 4. CENTERPIECE: 3-LAYER ENERGY HALO + AVATAR / VECTOR EMBLEM + GOLD TITLE
+    // 4. CENTERPIECE AVATAR / 3D EMBLEM (232px 9:16 | 156px 1:1) + BADGE
     // ------------------------------------------------------------------
     const cx = W / 2;
-    const avatarR = isSquare ? 72 : 146;
-    const avatarY = isSquare ? (topBarY + pillH + 102) : (topBarY + pillH + 228);
+    const avatarR = isSquare ? 78 : 116; // Exact 156px / 232px diameter
+    const avatarY = isSquare ? (cardY + 176) : (cardY + 354);
+    const halo = theme.avatarHalo;
 
-    // Layer 1: Wide outer radial energy bloom
-    const haloBloom = ctx.createRadialGradient(cx, avatarY, avatarR * 0.65, cx, avatarY, avatarR + 58);
-    haloBloom.addColorStop(0, theme.haloColors[0]);
-    haloBloom.addColorStop(0.55, theme.haloColors[1]);
-    haloBloom.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = haloBloom;
+    // Halo Ring 1: Outer atmospheric radial bloom
+    const bloomR = avatarR + (isSquare ? 34 : 52);
+    const bloomGrad = ctx.createRadialGradient(cx, avatarY, avatarR * 0.65, cx, avatarY, bloomR);
+    bloomGrad.addColorStop(0, halo.bloom[0]);
+    bloomGrad.addColorStop(0.55, halo.bloom[1]);
+    bloomGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = bloomGrad;
     ctx.beginPath();
-    ctx.arc(cx, avatarY, avatarR + 58, 0, Math.PI * 2);
+    ctx.arc(cx, avatarY, bloomR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Layer 2: Prism outer energy ring + subtle dashed orbital accent
+    // Halo Ring 2: Metallic concentric outer ring
     ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, avatarY, avatarR + 22, 0, Math.PI * 2);
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = rimGrad;
+    ctx.arc(cx, avatarY, avatarR + (isSquare ? 14 : 20), 0, Math.PI * 2);
+    ctx.lineWidth = isSquare ? 2.5 : 3.5;
+    ctx.strokeStyle = buildLinearGrad(ctx, cx - avatarR, avatarY - avatarR, cx + avatarR, avatarY + avatarR, halo.outerRing);
     ctx.stroke();
 
-    ctx.setLineDash([28, 16]);
+    // Halo Ring 3: Precision inner hairline ring
     ctx.beginPath();
-    ctx.arc(cx, avatarY, avatarR + 34, -0.8, Math.PI * 1.4);
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = theme.accentBorder;
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Layer 3: Sharp inner specular ring
-    ctx.beginPath();
-    ctx.arc(cx, avatarY, avatarR + 10, 0, Math.PI * 2);
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = theme.specularTop;
+    ctx.arc(cx, avatarY, avatarR + (isSquare ? 6 : 9), 0, Math.PI * 2);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = halo.innerRing;
     ctx.stroke();
     ctx.restore();
 
-    // Avatar circle (real proxied avatar or layered 3D vector emblem)
+    // Circular Avatar Clip or Sculpted 3D Vector Emblem
     const activeAvatarImg = modeIsHotlike ? (hlState.avatarImg || null) : (lkState.avatarImg || null);
     ctx.save();
     ctx.beginPath();
@@ -915,210 +1187,288 @@
       const dh = ih * sc;
       ctx.drawImage(activeAvatarImg, cx - dw / 2, avatarY - dh / 2, dw, dh);
     } else {
-      const medGrad = ctx.createLinearGradient(cx - avatarR, avatarY - avatarR, cx + avatarR, avatarY + avatarR);
-      theme.crestGrad.forEach((c, i) => medGrad.addColorStop(i / Math.max(1, theme.crestGrad.length - 1), c));
-      ctx.fillStyle = medGrad;
+      ctx.fillStyle = buildLinearGrad(ctx, cx - avatarR, avatarY - avatarR, cx + avatarR, avatarY + avatarR, halo.crestGrad);
       ctx.fillRect(cx - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
 
-      // Gloss dome inside medallion
-      const dome = ctx.createRadialGradient(cx - avatarR * 0.28, avatarY - avatarR * 0.35, 4, cx, avatarY, avatarR);
-      dome.addColorStop(0, "rgba(255, 255, 255, 0.35)");
-      dome.addColorStop(0.5, "rgba(255, 255, 255, 0.05)");
-      dome.addColorStop(1, "rgba(0, 0, 0, 0.22)");
+      // Sculpted studio dome lighting (prevents flat circle look)
+      const dome = ctx.createRadialGradient(
+        cx - avatarR * 0.30,
+        avatarY - avatarR * 0.34,
+        avatarR * 0.06,
+        cx,
+        avatarY,
+        avatarR
+      );
+      dome.addColorStop(0, "rgba(255, 255, 255, 0.32)");
+      dome.addColorStop(0.52, "rgba(255, 255, 255, 0.04)");
+      dome.addColorStop(1, "rgba(0, 0, 0, 0.28)");
       ctx.fillStyle = dome;
       ctx.fillRect(cx - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
 
       if (modeIsHotlike) {
-        drawLayeredEnergyFlame(ctx, cx, avatarY, avatarR * 0.72);
+        drawLayeredEnergyFlame(ctx, cx, avatarY, avatarR * 0.68, halo.flameStops);
       } else {
-        drawLayeredLocketHeart(ctx, cx, avatarY, avatarR * 0.68);
+        drawLayeredLocketEmblem(ctx, cx, avatarY, avatarR * 0.68, halo.heartStops);
       }
     }
     ctx.restore();
 
-    // Floating Gold Crown emblem on Locket avatar
-    if (!modeIsHotlike) {
-      const embX = cx + avatarR * 0.72;
-      const embY = avatarY + avatarR * 0.70;
-      const embR = isSquare ? 24 : 38;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(embX, embY, embR, 0, Math.PI * 2);
-      const crownBg = ctx.createLinearGradient(embX - embR, embY - embR, embX + embR, embY + embR);
-      crownBg.addColorStop(0, "#FEF08A");
-      crownBg.addColorStop(0.5, "#F59E0B");
-      crownBg.addColorStop(1, "#B45309");
-      ctx.fillStyle = crownBg;
-      ctx.fill();
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = theme.isDark ? "#0B1228" : "#FFFFFF";
-      ctx.stroke();
-      drawVectorCrown(ctx, embX, embY + 1, embR * 0.95, "#FFFFFF");
-      ctx.restore();
-    }
+    // Crisp metallic border around avatar circumference
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, avatarY, avatarR, 0, Math.PI * 2);
+    ctx.lineWidth = isSquare ? 2.5 : 3;
+    ctx.strokeStyle = buildLinearGrad(ctx, cx - avatarR, avatarY - avatarR, cx + avatarR, avatarY + avatarR, halo.outerRing);
+    ctx.stroke();
+    ctx.restore();
 
-    // 3D Embossed Metallic Gold Title Badge directly below centerpiece
+    // Embossed Collector Title Badge anchored directly at foot of avatar ring
     const rank = getHotlikeRankTier(hlState.currentHot);
     const titleBadgeText = modeIsHotlike
       ? rank.title.toUpperCase()
       : (lkState.hasGold !== false ? "LOCKET GOLD VIP" : "LOCKET MEMBER VIP");
-    const badgeH = isSquare ? 46 : 66;
-    const badgeY = avatarY + avatarR + (isSquare ? 26 : 54);
+    const badgeH = isSquare ? 44 : 58;
+    const badgeFontPx = isSquare ? 19 : 24;
+    const badgeY = avatarY + avatarR - (isSquare ? 14 : 18);
 
-    ctx.font = `800 ${isSquare ? 22 : 28}px ${FONT_SANS}`;
-    const badgeW = Math.min(innerW - 24, ctx.measureText(titleBadgeText).width + 104);
+    setLetterSpacingSafe(ctx, 1.0);
+    ctx.font = `700 ${badgeFontPx}px ${FONT_SANS}`;
+    const badgeW = Math.min(innerW - 32, Math.ceil(ctx.measureText(titleBadgeText).width + (isSquare ? 82 : 104)));
+    setLetterSpacingSafe(ctx, 0);
     const badgeX = cx - badgeW / 2;
 
     ctx.save();
-    ctx.shadowColor = "rgba(245, 158, 11, 0.34)";
-    ctx.shadowBlur = 22;
+    ctx.shadowColor = theme.badge.shadow;
+    ctx.shadowBlur = 20;
     ctx.shadowOffsetY = 8;
     roundedRectPath(ctx, badgeX, badgeY, badgeW, badgeH, badgeH / 2);
-    const goldBgGrad = ctx.createLinearGradient(badgeX, badgeY, badgeX, badgeY + badgeH);
-    goldBgGrad.addColorStop(0, theme.goldBadgeBg[0]);
-    goldBgGrad.addColorStop(1, theme.goldBadgeBg[1]);
-    ctx.fillStyle = goldBgGrad;
+    ctx.fillStyle = buildLinearGrad(ctx, badgeX, badgeY, badgeX, badgeY + badgeH, [theme.badge.bgTop, theme.badge.bgBottom]);
     ctx.fill();
     ctx.restore();
 
-    const goldStroke = ctx.createLinearGradient(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH);
-    theme.goldGrad.forEach((c, i) => goldStroke.addColorStop(i / Math.max(1, theme.goldGrad.length - 1), c));
     roundedRectPath(ctx, badgeX, badgeY, badgeW, badgeH, badgeH / 2);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = goldStroke;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = theme.badge.border;
     ctx.stroke();
 
-    drawVectorCrown(ctx, badgeX + 34, badgeY + badgeH / 2, isSquare ? 22 : 28, theme.goldBorder);
-    ctx.fillStyle = theme.goldText;
+    // Subtle top bevel inside embossed badge
+    roundedRectPath(ctx, badgeX + 2, badgeY + 2, badgeW - 4, badgeH - 4, (badgeH - 4) / 2);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.stroke();
+
+    drawVectorCrown(ctx, badgeX + (isSquare ? 28 : 34), badgeY + badgeH / 2, isSquare ? 19 : 24, theme.badge.icon);
+    ctx.fillStyle = theme.badge.text;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    drawAutoFitText(ctx, titleBadgeText, cx + 14, badgeY + badgeH / 2 + 1, badgeW - 84, isSquare ? 22 : 28, 16, "800", FONT_SANS);
+    drawAutoFitText(
+      ctx,
+      titleBadgeText,
+      cx + (isSquare ? 12 : 14),
+      badgeY + badgeH / 2 + 1,
+      badgeW - (isSquare ? 72 : 88),
+      badgeFontPx,
+      14,
+      "700",
+      FONT_SANS,
+      1.0
+    );
 
     // ------------------------------------------------------------------
-    // 5. CHARACTER / PROFILE NAME (58px-64px Bold)
+    // 5. DISPLAY NAME (58px Bold 9:16 | 44px Bold 1:1 — autoFitText 800px)
     // ------------------------------------------------------------------
     const displayName = modeIsHotlike
-      ? String(hlState.playerName || "Chiến Binh Liên Quân").trim()
-      : String(lkState.displayName || lkState.username || "Locket Member").trim();
-    const nameY = badgeY + badgeH + (isSquare ? 42 : 86);
+      ? String(hlState.playerName || "DTHub • Liên Quân VIP").trim()
+      : String(lkState.displayName || lkState.username || "DTHub VIP").trim();
+    const nameY = isSquare ? (badgeY + badgeH + 44) : (badgeY + badgeH + 74);
 
     ctx.fillStyle = theme.textPrimary;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    drawAutoFitText(ctx, displayName, cx, nameY, innerW - 12, isSquare ? 58 : 64, 30, "800", FONT_SANS);
+    drawAutoFitText(
+      ctx,
+      displayName,
+      cx,
+      nameY,
+      800,
+      isSquare ? 44 : 58,
+      34,
+      "700",
+      FONT_DISPLAY
+    );
 
     // ------------------------------------------------------------------
-    // 6. RECESSED GLASS METRIC DECK (GIANT 112px-124px METALLIC SCORE)
+    // 6. HERO VAULT BOX (116px ExtraBold 9:16 | 84px ExtraBold 1:1)
     // ------------------------------------------------------------------
-    const footerH = isSquare ? 174 : 224;
-    const footerY = cardY + cardH - footerH - (isSquare ? 26 : 46);
+    const vaultR = isSquare ? 30 : 36;
+    const vaultY = isSquare ? (cardY + 374) : (cardY + 694);
+    const vaultH = isSquare ? 228 : 426;
 
-    const statsH = isSquare ? 92 : 164;
-    const statsGap = isSquare ? 18 : 24;
-    const statsY = footerY - statsH - (isSquare ? 18 : 44);
-
-    const deckY = nameY + (isSquare ? 36 : 78);
-    const deckH = Math.max(isSquare ? 180 : 320, statsY - deckY - (isSquare ? 18 : 44));
-
-    // Recessed deck fill + subtle inner rim
-    roundedRectPath(ctx, innerX, deckY, innerW, deckH, 36);
-    ctx.fillStyle = theme.cardSubFill;
+    roundedRectPath(ctx, innerX, vaultY, innerW, vaultH, vaultR);
+    ctx.fillStyle = buildLinearGrad(ctx, innerX, vaultY, innerX, vaultY + vaultH, [theme.vaultBox.fillTop, theme.vaultBox.fillBottom]);
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = theme.cardInnerBorder;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = theme.vaultBox.border;
     ctx.stroke();
 
-    // Inner recessed top edge shadow line
+    // Subtle recessed top edge depth
     ctx.save();
-    roundedRectPath(ctx, innerX + 2, deckY + 2, innerW - 4, deckH - 4, 34);
+    roundedRectPath(ctx, innerX + 1.5, vaultY + 1.5, innerW - 3, vaultH - 3, vaultR - 1.5);
     ctx.clip();
-    const insetGrad = ctx.createLinearGradient(0, deckY, 0, deckY + 34);
-    insetGrad.addColorStop(0, theme.isDark ? "rgba(0, 0, 0, 0.34)" : "rgba(15, 23, 42, 0.06)");
-    insetGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = insetGrad;
-    ctx.fillRect(innerX, deckY, innerW, 34);
+    const inset = ctx.createLinearGradient(0, vaultY, 0, vaultY + 28);
+    inset.addColorStop(0, theme.vaultBox.insetShadow);
+    inset.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = inset;
+    ctx.fillRect(innerX, vaultY, innerW, 28);
     ctx.restore();
 
-    const deckLabel = modeIsHotlike ? "TỔNG ĐỘ HOT HIỆN TẠI" : "HỒ SƠ LOCKET GOLD CHÍNH CHỦ";
+    // Vault Top Label (24px SemiBold 9:16 | 20px SemiBold 1:1)
+    const vaultLabel = modeIsHotlike ? "TỔNG ĐỘ HOT HIỆN TẠI" : "TRẠNG THÁI TÀI KHOẢN";
     ctx.fillStyle = theme.textMuted;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `800 ${isSquare ? 20 : 25}px ${FONT_SANS}`;
-    ctx.fillText(deckLabel, cx, deckY + (isSquare ? 34 : 58));
+    drawAutoFitText(
+      ctx,
+      vaultLabel,
+      cx,
+      vaultY + (isSquare ? 38 : 68),
+      innerW - 60,
+      isSquare ? 20 : 24,
+      16,
+      "600",
+      FONT_SANS,
+      2.2
+    );
 
-    // Giant Metallic Gradient Hero Value (112px-124px tabular-nums for Hot score!)
-    const scoreText = modeIsHotlike
+    // Giant Center Hero Metric (Round 0 via FONT_DISPLAY, ExtraBold 800)
+    const heroValueText = modeIsHotlike
       ? formatNumberVi(hlState.currentHot)
-      : `@${String(lkState.username || "dth206").replace(/^@+/, "")}`;
+      : (lkState.hasGold !== false ? "LOCKET GOLD" : "THÀNH VIÊN");
+    const heroY = vaultY + (isSquare ? 116 : 206);
+    const heroMaxPx = modeIsHotlike ? (isSquare ? 84 : 116) : (isSquare ? 62 : 84);
+    const heroMinPx = modeIsHotlike ? 48 : 38;
 
-    const scoreGrad = ctx.createLinearGradient(innerX + 90, deckY + 40, innerX + innerW - 90, deckY + deckH - 30);
-    theme.scoreGrad.forEach((c, i) => {
-      scoreGrad.addColorStop(i / Math.max(1, theme.scoreGrad.length - 1), c);
-    });
-
+    const scoreGrad = buildLinearGrad(
+      ctx,
+      innerX + 90,
+      vaultY + 32,
+      innerX + innerW - 90,
+      vaultY + vaultH - 28,
+      theme.scoreGradient.stops
+    );
     ctx.save();
-    ctx.shadowColor = theme.scoreGlow;
-    ctx.shadowBlur = 28;
+    if (theme.scoreGradient.glow) {
+      ctx.shadowColor = theme.scoreGradient.glow;
+      ctx.shadowBlur = 24;
+    }
     ctx.fillStyle = scoreGrad;
-    const heroMaxPx = modeIsHotlike ? (isSquare ? 112 : 124) : (isSquare ? 64 : 84);
-    const heroMinPx = modeIsHotlike ? 48 : 34;
-    const heroY = deckY + deckH * (isSquare ? 0.54 : 0.52);
-    drawAutoFitText(ctx, scoreText, cx, heroY, innerW - 60, heroMaxPx, heroMinPx, "900", FONT_MONO);
+    drawAutoFitText(
+      ctx,
+      heroValueText,
+      cx,
+      heroY,
+      innerW - 64,
+      heroMaxPx,
+      heroMinPx,
+      "800",
+      FONT_DISPLAY
+    );
     ctx.restore();
 
-    // Spacious sub-line inside metric deck
+    // Sub-line spaced clearly >= 24px below hero metric (28px Medium 9:16 | 23px Medium 1:1)
+    const cleanLkUser = String(lkState.username || "dth206").replace(/^@+/, "");
     const subLineText = modeIsHotlike
-      ? `UID: ${hlState.uid || "---"}${hlState.postCount != null && hlState.postCount !== "" ? `  •  ${hlState.postCount} bài viết` : ""}`
-      : `locket.cam/${String(lkState.username || "dth206").replace(/^@+/, "")}  •  Quay Video 60s • Không QC`;
+      ? `UID: ${hlState.uid || "---"}${hlState.postCount != null && hlState.postCount !== "" ? `  •  ${hlState.postCount} bài viết` : "  •  Liên Quân Mobile"}`
+      : `@${cleanLkUser}  •  locket.cam/${cleanLkUser}`;
+    const subLineY = vaultY + (isSquare ? 194 : 344);
+
     ctx.fillStyle = theme.textSecondary;
-    drawAutoFitText(ctx, subLineText, cx, deckY + deckH - (isSquare ? 26 : 48), innerW - 64, isSquare ? 21 : 26, 16, "700", FONT_MONO);
+    drawAutoFitText(
+      ctx,
+      subLineText,
+      cx,
+      subLineY,
+      innerW - 64,
+      isSquare ? 23 : 28,
+      17,
+      "500",
+      FONT_SANS
+    );
 
     // ------------------------------------------------------------------
-    // 7. 2 SYMMETRICAL SECONDARY GLASS STAT CARDS (2 COLUMNS, 28px-34px)
+    // 7. TWO SYMMETRICAL INFO TILES (gap = 24px)
     // ------------------------------------------------------------------
+    const statsGap = 24;
+    const statsY = isSquare ? (cardY + 624) : (cardY + 1168);
+    const statsH = isSquare ? 114 : 184;
     const colW = (innerW - statsGap) / 2;
+
     const statCards = modeIsHotlike
       ? [
           { label: "XẾP HẠNG SẢNH", value: rank.tag },
-          { label: "XÁC THỰC HỆ THỐNG", value: hlState.isSample ? "MẪU XEM TRƯỚC" : "DỮ LIỆU THẬT" },
+          { label: "XÁC THỰC HỆ THỐNG", value: hlState.isSample ? "MẪU XEM TRƯỚC" : "CHÍNH CHỦ VIP" },
         ]
       : [
           { label: "XẾP HẠNG SẢNH", value: lkState.hasGold !== false ? "GOLD VĨNH VIỄN" : "MEMBER VIP" },
-          { label: "XÁC THỰC HỆ THỐNG", value: lkState.isSample ? "MẪU XEM TRƯỚC" : "ĐÃ XÁC THỰC" },
+          { label: "XÁC THỰC HỆ THỐNG", value: lkState.isSample ? "MẪU XEM TRƯỚC" : "CHÍNH CHỦ VIP" },
         ];
 
     statCards.forEach((sc, idx) => {
       const sx = innerX + idx * (colW + statsGap);
-      roundedRectPath(ctx, sx, statsY, colW, statsH, 28);
-      ctx.fillStyle = theme.cardSubFillAlt;
+      roundedRectPath(ctx, sx, statsY, colW, statsH, isSquare ? 24 : 28);
+      ctx.fillStyle = theme.statBox.fill;
       ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = theme.cardInnerBorder;
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = theme.statBox.border;
       ctx.stroke();
 
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = theme.textMuted;
-      ctx.font = `700 ${isSquare ? 17 : 21}px ${FONT_SANS}`;
-      ctx.fillText(sc.label, sx + colW / 2, statsY + (isSquare ? 28 : 44));
+      ctx.fillStyle = theme.statBox.labelColor;
+      drawAutoFitText(
+        ctx,
+        sc.label,
+        sx + colW / 2,
+        statsY + (isSquare ? 36 : 56),
+        colW - 28,
+        isSquare ? 18 : 21,
+        14,
+        "500",
+        FONT_SANS,
+        1.1
+      );
 
-      ctx.fillStyle = theme.textPrimary;
-      drawAutoFitText(ctx, sc.value, sx + colW / 2, statsY + (isSquare ? 62 : 94), colW - 32, isSquare ? 28 : 34, 18, "800", FONT_SANS);
+      ctx.fillStyle = theme.statBox.valueColor;
+      drawAutoFitText(
+        ctx,
+        sc.value,
+        sx + colW / 2,
+        statsY + (isSquare ? 80 : 122),
+        colW - 28,
+        isSquare ? 25 : 30,
+        18,
+        "700",
+        FONT_DISPLAY
+      );
     });
 
     // ------------------------------------------------------------------
-    // 8. FLOATING GLASS QR FOOTER BAR (LEFT CTA + RIGHT 152x152 WHITE QR)
+    // 8. FOOTER QR PASS (LEFT INFO + RIGHT 152x152 QR IN 180x180 WHITE TILE)
     // ------------------------------------------------------------------
-    roundedRectPath(ctx, innerX, footerY, innerW, footerH, 34);
-    ctx.fillStyle = theme.cardSubFillAlt;
+    const footerH = isSquare ? 204 : 244;
+    const footerY = cardY + cardH - footerH - (isSquare ? 34 : 52);
+
+    roundedRectPath(ctx, innerX, footerY, innerW, footerH, isSquare ? 28 : 34);
+    ctx.fillStyle = theme.qrFrame.footerFill;
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = theme.accentBorder;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = theme.qrFrame.footerBorder;
     ctx.stroke();
 
-    const qrSize = isSquare ? 142 : 152;
-    const qrX = innerX + innerW - qrSize - 24;
-    const qrY = footerY + Math.round((footerH - qrSize) / 2);
+    // 180x180 white rounded tile = 150-152px crisp vector QR + 14-15px quiet-zone on all sides
+    const qrTileSize = 180;
+    const qrX = innerX + innerW - qrTileSize - (isSquare ? 18 : 32);
+    const qrY = footerY + Math.round((footerH - qrTileSize) / 2);
 
     let qrMatrix = opts.qrMatrix || null;
     if (!qrMatrix) {
@@ -1128,49 +1478,53 @@
       }
       qrMatrix = gCachedQrMatrix;
     }
-    drawQrTile(ctx, qrMatrix, opts.qrImage || null, qrX, qrY, qrSize, theme.qrDark);
+    drawQrPassTile(ctx, qrMatrix, qrX, qrY, qrTileSize, theme);
 
-    const fTextX = innerX + 32;
+    const fTextX = innerX + (isSquare ? 28 : 34);
     const fTextMaxW = qrX - fTextX - 24;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
 
-    ctx.fillStyle = theme.accent;
+    // Line 1: QUÉT QR TẠO THẺ MIỄN PHÍ (21px SemiBold)
+    ctx.fillStyle = theme.qrFrame.headlineColor;
     drawAutoFitText(
       ctx,
       String(opts.qrHeadline || BRAND_LABEL.qrHeadline),
       fTextX,
-      footerY + footerH * 0.28,
+      footerY + footerH * 0.27,
       fTextMaxW,
-      isSquare ? 21 : 24,
-      16,
-      "800",
-      FONT_SANS
+      isSquare ? 19 : 21,
+      15,
+      "600",
+      FONT_SANS,
+      1.1
     );
 
-    ctx.fillStyle = theme.textPrimary;
+    // Line 2: dth206.vercel.app (32px Bold)
+    ctx.fillStyle = theme.qrFrame.domainColor;
     drawAutoFitText(
       ctx,
       siteHost,
       fTextX,
-      footerY + footerH * 0.55,
+      footerY + footerH * 0.54,
       fTextMaxW,
-      isSquare ? 36 : 42,
-      24,
-      "900",
-      FONT_SANS
+      isSquare ? 30 : 34,
+      22,
+      "700",
+      FONT_DISPLAY
     );
 
-    ctx.fillStyle = theme.textMuted;
+    // Line 3: Service descriptor (22px Medium)
+    ctx.fillStyle = theme.qrFrame.subColor;
     drawAutoFitText(
       ctx,
       String(opts.footerSub || BRAND_LABEL.footerSub),
       fTextX,
-      footerY + footerH * 0.80,
+      footerY + footerH * 0.79,
       fTextMaxW,
-      isSquare ? 19 : 22,
+      isSquare ? 20 : 22,
       15,
-      "600",
+      "500",
       FONT_SANS
     );
 
@@ -1178,12 +1532,35 @@
     return true;
   }
 
+  async function renderAsync(canvasEl, stateInput, options) {
+    try {
+      if (typeof document !== "undefined" && document.fonts) {
+        await Promise.race([
+          Promise.all([
+            document.fonts.ready,
+            document.fonts.load(`700 58px ${FONT_DISPLAY}`).catch(() => {}),
+            document.fonts.load(`800 116px ${FONT_DISPLAY}`).catch(() => {}),
+            document.fonts.load(`600 24px ${FONT_SANS}`).catch(() => {}),
+          ]),
+          new Promise((resolve) => setTimeout(resolve, 900)),
+        ]);
+      }
+    } catch (_) {}
+    return render(canvasEl, stateInput, options);
+  }
+
   global.DthShareCardRenderer = {
     render,
-    SKINS,
+    renderAsync,
     BRAND_LABEL,
     autoFitText,
     resolveSkinKey,
+    getHotlikeRankTier,
+    formatNumberVi,
     buildQrV2LMatrix,
+    get SKINS() {
+      const api = getThemesApi();
+      return api ? api.THEMES_BY_KEY : {};
+    },
   };
 })(typeof window !== "undefined" ? window : globalThis);

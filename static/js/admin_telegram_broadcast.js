@@ -17,9 +17,20 @@
   };
   const showToast = C.showToast || function (msg) { console.log(msg); };
   const adminFetch = C.adminFetch || async function (url, opts) {
-    const res = await fetch(url, opts);
+    const reqOpts = Object.assign({ credentials: "include" }, opts || {});
+    const headers = new Headers(reqOpts.headers || {});
+    if (!headers.has("X-Requested-With")) headers.set("X-Requested-With", "XMLHttpRequest");
+    if (typeof reqOpts.body === "string" && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    try {
+      const tok = (window.sessionStorage && window.sessionStorage.getItem("dth_admin_token")) || "";
+      if (tok && !headers.has("X-Admin-Token")) headers.set("X-Admin-Token", tok);
+    } catch (_) {}
+    reqOpts.headers = headers;
+    const res = await fetch(url, reqOpts);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.msg || data.error || ("HTTP " + res.status));
+    if (!res.ok) throw new Error(data.error || data.msg || data.message || ("HTTP " + res.status));
     return data;
   };
 
@@ -29,6 +40,8 @@
   let gActiveCampaignId = null;
   let gAutoLoopRunning = false;
   let gPauseRequested = false;
+  let gOverviewPromise = null;
+  let gOverviewLastTs = 0;
 
   function isSafeHttpUrl(raw) {
     const val = String(raw || "").trim();
@@ -256,13 +269,17 @@
       : Math.max(0, total - done);
     const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : (campaign.status === "COMPLETED" ? 100 : 0);
 
-    document.getElementById("tgBcProgressTitle").innerHTML =
-      '<i class="fa-solid fa-tower-broadcast text-cyan" aria-hidden="true"></i> Chiến dịch #' + escapeHtml(campaign.id) + ": " + escapeHtml(campaign.title || "");
-    document.getElementById("tgBcProgTotal").textContent = total.toLocaleString("vi-VN");
-    document.getElementById("tgBcProgSent").textContent = sent.toLocaleString("vi-VN");
-    document.getElementById("tgBcProgBlocked").textContent = blocked.toLocaleString("vi-VN");
-    document.getElementById("tgBcProgFailed").textContent = failed.toLocaleString("vi-VN");
-    document.getElementById("tgBcProgRemain").textContent = remaining.toLocaleString("vi-VN");
+    const titleEl = document.getElementById("tgBcProgressTitle");
+    if (titleEl) {
+      titleEl.innerHTML =
+        '<i class="fa-solid fa-tower-broadcast text-cyan" aria-hidden="true"></i> Chiến dịch #' + escapeHtml(campaign.id) + ": " + escapeHtml(campaign.title || "");
+    }
+    const setTxt = function (id, val) { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt("tgBcProgTotal", total.toLocaleString("vi-VN"));
+    setTxt("tgBcProgSent", sent.toLocaleString("vi-VN"));
+    setTxt("tgBcProgBlocked", blocked.toLocaleString("vi-VN"));
+    setTxt("tgBcProgFailed", failed.toLocaleString("vi-VN"));
+    setTxt("tgBcProgRemain", remaining.toLocaleString("vi-VN"));
 
     const fill = document.getElementById("tgBcProgressFill");
     if (fill) fill.style.width = pct + "%";
@@ -372,9 +389,15 @@
       .join("");
   }
 
-  async function loadOverview(silent) {
+  async function loadOverview(silent, force = false) {
+    if (gOverviewPromise) return gOverviewPromise;
+    if (!force && gOverviewLastTs > 0 && (Date.now() - gOverviewLastTs) < 2000) {
+      return null;
+    }
+    gOverviewPromise = (async () => {
     try {
       const data = await adminFetch("/api/admin/telegram-broadcast/overview");
+      gOverviewLastTs = Date.now();
       renderBotBanner(data.bot_status);
       renderAudienceStats(data.audience_stats || {});
       renderTemplates(data.templates || []);
@@ -389,7 +412,11 @@
       }
     } catch (err) {
       if (!silent) showToast(err.message || "Không thể tải dữ liệu Telegram Broadcast.", "error");
+    } finally {
+      gOverviewPromise = null;
     }
+    })();
+    return gOverviewPromise;
   }
 
   async function createCampaignFromComposer() {
@@ -409,7 +436,7 @@
       body: JSON.stringify(p),
     });
     showToast(res.msg || "Đã tạo chiến dịch thành công!", "success");
-    await loadOverview(true);
+    await loadOverview(true, true);
     return res.campaign || null;
   }
 
@@ -556,7 +583,7 @@
 
   function bindEvents() {
     document.getElementById("btnTgBcRefreshOverview")?.addEventListener("click", function () {
-      loadOverview(false);
+      loadOverview(false, true);
     });
 
     document.getElementById("btnTgBcSyncWebhook")?.addEventListener("click", syncCustomerWebhook);
@@ -654,7 +681,7 @@
         );
         showToast(res.msg || "Đã hủy chiến dịch.", "info");
         if (res.campaign) renderProgressCard(res.campaign, { subtitle: "Chiến dịch đã bị hủy." });
-        await loadOverview(true);
+        await loadOverview(true, true);
       } catch (err) {
         showToast(err.message || "Không thể hủy chiến dịch.", "error");
       }
@@ -690,7 +717,7 @@
             body: JSON.stringify({}),
           });
           showToast(res.msg || "Đã hủy chiến dịch.", "info");
-          await loadOverview(true);
+          await loadOverview(true, true);
         } catch (err) {
           showToast(err.message || "Không thể hủy chiến dịch.", "error");
         } finally {
@@ -701,7 +728,9 @@
   }
 
   function boot() {
-    if (!document.getElementById("panel-telegram-broadcast")) return;
+    const panel = document.getElementById("panel-telegram-broadcast");
+    if (!panel || panel.dataset.tgbcBound === "1") return;
+    panel.dataset.tgbcBound = "1";
     bindEvents();
     updateLivePreview();
     loadOverview(false);

@@ -370,6 +370,12 @@ def get_broadcast_audience_stats(db=None) -> dict:
     sess = models.SessionLocal() if own_db else db
     try:
         rows = sess.query(models.TelegramSubscriber).all()
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()
@@ -414,6 +420,12 @@ def list_recent_subscribers(limit: int = 30, db=None) -> list[dict]:
             .all()
         )
         return [r.to_dict() for r in rows]
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()
@@ -527,6 +539,12 @@ def list_campaigns(limit: int = 30, db=None) -> list[dict]:
             .all()
         )
         return [r.to_dict() for r in rows]
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()
@@ -539,6 +557,12 @@ def get_campaign(campaign_id: int, db=None) -> dict | None:
     try:
         row = sess.query(models.TelegramBroadcastCampaign).filter_by(id=int(campaign_id)).first()
         return row.to_dict() if row is not None else None
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()

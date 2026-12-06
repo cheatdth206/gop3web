@@ -45,7 +45,7 @@ html[data-theme="light"],
 
   --sb-emerald-bg: rgba(21, 128, 61, 0.10);
   --sb-emerald-border: rgba(21, 128, 61, 0.28);
-  --sb-emerald-text: #15803D;
+  --sb-emerald-text: #126B33;
 
   --sb-gold-bg: #FAC10A;
   --sb-gold-border: #E0AC06;
@@ -68,7 +68,9 @@ html[data-theme="light"],
 
 html[data-theme="dark"],
 [data-theme="dark"],
-html.dark {
+html.dark,
+.dark,
+body.dark-mode {
   --sb-surface: #1D1C18;
   --sb-surface-2: #25231E;
   --sb-surface-hover: #2E2C27;

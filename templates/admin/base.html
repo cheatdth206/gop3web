@@ -53,7 +53,7 @@
       background-color: #FFFFFF;
       color: #151410;
     }
-    html[data-theme="dark"], html.dark {
+    html[data-theme="dark"], html.dark, .dark, body.dark-mode {
       color-scheme: dark;
       background-color: #141310;
       color: #F5F4F1;
@@ -74,13 +74,19 @@
     .dthub-brand-mark .dthub-svg-mark { fill: #FFFFFF; }
     .dthub-brand-mark .dthub-svg-dot { fill: #FAC10A; }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-bg,
-    html.dark .dthub-brand-mark .dthub-svg-bg { fill: #FAC10A; }
+    html.dark .dthub-brand-mark .dthub-svg-bg,
+    .dark .dthub-brand-mark .dthub-svg-bg,
+    body.dark-mode .dthub-brand-mark .dthub-svg-bg { fill: #FAC10A; }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-mark,
-    html.dark .dthub-brand-mark .dthub-svg-mark { fill: #151410; }
+    html.dark .dthub-brand-mark .dthub-svg-mark,
+    .dark .dthub-brand-mark .dthub-svg-mark,
+    body.dark-mode .dthub-brand-mark .dthub-svg-mark { fill: #151410; }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-dot,
-    html.dark .dthub-brand-mark .dthub-svg-dot { fill: #151410; }
+    html.dark .dthub-brand-mark .dthub-svg-dot,
+    .dark .dthub-brand-mark .dthub-svg-dot,
+    body.dark-mode .dthub-brand-mark .dthub-svg-dot { fill: #151410; }
     .dthub-wordmark { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; }
-    .dthub-brand-dot { color: #FAC10A; }
+    .dthub-brand-dot { color: var(--admin-gold); }
   </style>
   {% block head_extra %}{% endblock %}
 </head>
@@ -302,7 +308,7 @@
       <i class="fa-solid fa-heart text-pink"></i>
       <span>Locket</span>
     </a>
-    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'premium', 'gifts', 'giftcodes', 'customers', 'vouchers', 'bundles', 'firewall', 'telegram_broadcast', 'seo', 'settings'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
+    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'premium', 'gifts', 'giftcodes', 'customers', 'vouchers', 'bundles', 'firewall', 'telegram_broadcast', 'inbox', 'db_health', 'seo', 'settings'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
       <i class="fa-solid fa-bars"></i>
       <span>Thêm</span>
     </button>

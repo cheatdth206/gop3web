@@ -19,8 +19,11 @@ IMMUTABLE_STATIC_VALUE = "public, max-age=31536000, immutable"
 _SENSITIVE_EXACT_PATHS = frozenset({
     "/admin",
     "/api/admin",
+    "/api/vip",
+    "/api/pool",
     "/pay",
     "/gift",
+    "/gop-quy",
     "/download-config",
 })
 
@@ -28,6 +31,8 @@ _SENSITIVE_PREFIXES = (
     "/admin/",
     "/api/admin/",
     "/api/order",
+    "/api/vip/",
+    "/api/pool/",
     "/api/cart",
     "/api/bundles/order",
     "/api/payment",
@@ -36,6 +41,7 @@ _SENSITIVE_PREFIXES = (
     "/gift/",
     "/api/gift/",
     "/api/giftcode",
+    "/gop-quy/",
     "/api/telegram",
     "/api/cron",
     "/api/download",
@@ -69,6 +75,11 @@ def set_edge_cache(resp, s_maxage: int = 60, swr: int = 300, max_age: int = 0):
         f"public, max-age={max_a}, s-maxage={s_max}, stale-while-revalidate={swr_val}"
     )
     return resp
+
+
+def apply_edge_cache(resp, s_maxage: int = 120, swr: int = 600, max_age: int = 30):
+    """Apply Vercel Edge CDN caching (`s-maxage=120, stale-while-revalidate=600`) with zero Set-Cookie/Vary."""
+    return set_edge_cache(resp, s_maxage=s_maxage, swr=swr, max_age=max_age)
 
 
 def set_no_store(resp):

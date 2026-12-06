@@ -4,36 +4,40 @@
 {% block title %}Sức Khỏe DB Neon 1GB{% endblock %}
 {% block page_title %}Sức Khỏe Cơ Sở Dữ Liệu Neon PostgreSQL (Giới Hạn 1.024 MB){% endblock %}
 
-{% block content %}
+{% block head_extra %}
 <style>
   .dbh-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
-  .dbh-card { background:var(--admin-surface, #141414); border:1px solid var(--admin-border, rgba(255,255,255,0.1)); border-radius:16px; padding:18px; }
-  .dbh-bar-track { height:14px; border-radius:999px; background:var(--admin-surface-2, #1f1f23); overflow:hidden; margin:10px 0; }
-  .dbh-bar-fill { height:100%; background:linear-gradient(90deg, #10b981, #c5a059); transition:width 300ms ease; }
+  .dbh-card { background:var(--admin-card); border:1px solid var(--admin-border); border-radius:var(--radius-card); padding:18px; color:var(--admin-text); min-width:0; }
+  .dbh-bar-track { height:14px; border-radius:999px; background:var(--admin-surface-elevated); border:1px solid var(--admin-border); overflow:hidden; margin:10px 0; }
+  .dbh-bar-fill { height:100%; background:linear-gradient(90deg, var(--status-completed), var(--admin-brand-bg)); transition:width 300ms ease; }
   .dbh-table { width:100%; border-collapse:collapse; font-size:0.86rem; }
-  .dbh-table th, .dbh-table td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--admin-border, rgba(255,255,255,0.08)); }
+  .dbh-table th, .dbh-table td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--admin-row-border); color:var(--admin-text); }
+  .dbh-table th { color:var(--admin-table-head-text); background:var(--admin-table-head-bg); font-weight:700; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.03em; }
+  .dbh-meta-note { font-size:0.78rem; color:var(--admin-muted); }
   @media (max-width:860px) { .dbh-grid { grid-template-columns:1fr; } }
 </style>
+{% endblock %}
 
+{% block content %}
 <section class="admin-panel active" id="panel-db-health">
   <div class="dbh-grid">
     <div class="dbh-card">
       <div class="text-muted" style="font-size:0.8rem;">Dung lượng hiện dùng / Trần Neon</div>
-      <strong id="dbhTotalMb" style="font-size:1.55rem;display:block;margin-top:4px;">Đang đo...</strong>
+      <strong id="dbhTotalMb" class="tabular-nums" style="font-size:1.55rem;display:block;margin-top:4px;">Đang đo...</strong>
       <div class="dbh-bar-track"><div id="dbhUsageBar" class="dbh-bar-fill" style="width:0%;"></div></div>
-      <div id="dbhDialectMeta" style="font-size:0.78rem;opacity:0.8;"></div>
+      <div id="dbhDialectMeta" class="dbh-meta-note"></div>
     </div>
 
     <div class="dbh-card">
       <div class="text-muted" style="font-size:0.8rem;">Bản ghi nháp &amp; log cũ &gt; 90 ngày có thể dọn</div>
-      <strong id="dbhCleanableTotal" style="font-size:1.55rem;display:block;margin-top:4px;color:#c5a059;">0</strong>
-      <p style="margin:8px 0 0;font-size:0.78rem;opacity:0.8;">Chỉ quét log truy cập, phiên nháp bot hết hạn, link nhờ TT hộ hết hạn &amp; log chống gian lận cũ.</p>
+      <strong id="dbhCleanableTotal" class="tabular-nums" style="font-size:1.55rem;display:block;margin-top:4px;color:var(--admin-gold);">0</strong>
+      <p class="dbh-meta-note" style="margin:8px 0 0;">Chỉ quét log truy cập, phiên nháp bot hết hạn, link nhờ TT hộ hết hạn &amp; log chống gian lận cũ.</p>
     </div>
 
     <div class="dbh-card" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
       <div>
         <strong>Bảo Toàn 100% Dữ Liệu Tài Chính</strong>
-        <p style="margin:6px 0 0;font-size:0.78rem;opacity:0.8;">Tuyệt đối KHÔNG đụng vào Đơn hàng, Giao dịch ngân hàng, Voucher, GiftCode hay Khách hàng VIP.</p>
+        <p class="dbh-meta-note" style="margin:6px 0 0;">Tuyệt đối KHÔNG đụng vào Đơn hàng, Giao dịch ngân hàng, Voucher, GiftCode hay Khách hàng VIP.</p>
       </div>
       <button type="button" id="btnRunSafeCleanup" class="btn-admin-primary">
         <i class="fa-solid fa-broom"></i> Dọn Nháp &amp; Log Cũ &gt; 90 Ngày (An Toàn 100%)
@@ -44,7 +48,7 @@
   <div id="dbhCleanupResult" style="margin-bottom:16px;font-size:0.88rem;"></div>
 
   <div class="dbh-card" style="margin-bottom:18px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
       <strong><i class="fa-solid fa-table"></i> Kích Thước Từng Bảng Trong Database</strong>
       <button type="button" id="btnRefreshDbHealth" class="btn-admin-action btn-sm"><i class="fa-solid fa-rotate"></i> Đo lại</button>
     </div>
@@ -54,7 +58,7 @@
           <tr><th>Tên bảng</th><th>Số bản ghi</th><th>Dung lượng (MB)</th></tr>
         </thead>
         <tbody id="dbhTablesBody">
-          <tr><td colspan="3">Đang tải thông số bảng...</td></tr>
+          <tr><td colspan="3" class="text-muted">Đang tải thông số bảng...</td></tr>
         </tbody>
       </table>
     </div>
@@ -68,12 +72,14 @@
           <tr><th>Thời gian</th><th>Loại tín hiệu</th><th>IP / SĐT</th><th>Chi tiết</th><th>Chặn</th></tr>
         </thead>
         <tbody id="dbhAbuseBody">
-          <tr><td colspan="5">Đang tải nhật ký chống gian lận...</td></tr>
+          <tr><td colspan="5" class="text-muted">Đang tải nhật ký chống gian lận...</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 </section>
+{% endblock %}
 
+{% block page_scripts %}
 <script src="{{ url_for('static', filename='js/admin_vip_ops.js', v=asset_ver) }}" defer></script>
 {% endblock %}

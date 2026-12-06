@@ -1551,6 +1551,12 @@ def _lookup_uid_from_local_db(clean_uid: str):
                             "source": "db_history",
                             **extracted,
                         }
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            raise
         finally:
             db.close()
     except Exception as exc:
@@ -1862,6 +1868,10 @@ def _order_has_needs_sync_verify(order: dict, order_id: str) -> bool:
         db_o = db.query(models.Order).filter_by(order_id=order_id).first()
         return bool(db_o and db_o.get_extra("needs_sync_verify"))
     except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         return False
     finally:
         db.close()
@@ -1950,7 +1960,10 @@ def _find_existing_autonhanh_batch(
                 if pid_val and str(oid_val or "").strip().upper() != clean_oid:
                     already_linked_batch_ids.add(str(pid_val).strip())
     except Exception:
-        pass
+        try:
+            db_chk.rollback()
+        except Exception:
+            pass
     finally:
         db_chk.close()
 
@@ -2267,6 +2280,12 @@ def autonhanh_submit_hotlike_order(order, an_cfg=None):
                     if row_flag:
                         row_flag.set_extra("fail_alert_sent", True)
                         db_flag.commit()
+                except Exception:
+                    try:
+                        db_flag.rollback()
+                    except Exception:
+                        pass
+                    raise
                 finally:
                     db_flag.close()
         except Exception as e:
@@ -2329,6 +2348,12 @@ def autonhanh_process_order(order, force=False):
                     if row_f:
                         row_f.set_extra("fail_alert_sent", True)
                         db_f.commit()
+                except Exception:
+                    try:
+                        db_f.rollback()
+                    except Exception:
+                        pass
+                    raise
                 finally:
                     db_f.close()
         except Exception:
@@ -2358,6 +2383,12 @@ def autonhanh_process_order(order, force=False):
                     db_o.status = "PROCESSING"
                     db_o.set_extra("needs_sync_verify", False)
                     db.commit()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                raise
             finally:
                 db.close()
             return True, batch_id
@@ -2399,6 +2430,12 @@ def autonhanh_process_order(order, force=False):
                     db_o.status = "PROCESSING"
                     db_o.set_extra("needs_sync_verify", False)
                     db.commit()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                raise
             finally:
                 db.close()
             return True, batch_id
@@ -2423,6 +2460,11 @@ def autonhanh_process_order(order, force=False):
                 if db_o:
                     db_o.set_extra("needs_sync_verify", True)
                     db.commit()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
             finally:
                 db.close()
         return False, f"URL: {url} | HTTP N/A | Response: Read timed out: {str(e)[:200]}"
@@ -2434,6 +2476,11 @@ def autonhanh_process_order(order, force=False):
                 if db_o:
                     db_o.set_extra("needs_sync_verify", True)
                     db.commit()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
             finally:
                 db.close()
         return False, str(e)
@@ -2479,6 +2526,12 @@ def tangtim_process_order(order):
                     db_o.partner_order_id = str(tt_order_id)
                     db_o.set_extra("tangtim_order_id", tt_order_id)
                     db.commit()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                raise
             finally:
                 db.close()
             try:
@@ -2643,7 +2696,11 @@ def sync_smm_order_live(order_obj, db=None, force=False):
         try:
             db.commit()
         except Exception as ex_c:
-            print(f"[sync_smm_order_live commit warning] {ex_c}")
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            logger.warning("[sync_smm_order_live commit warning] %s", ex_c)
 
     if prev_status != "COMPLETED" and str(getattr(order_obj, "status", "") or "").strip().upper() == "COMPLETED":
         try:
@@ -2666,6 +2723,21 @@ _MOTHER_FORBIDDEN_FIELDS = frozenset({
 })
 
 
+_MOTHER_BRAND_SCRUB_RE = re.compile(
+    r"(?:https?://\S*(?:autonhanh|autonanh|tangtim|tikwm|hotlike\.vn)\S*|autonhanh(?:\.com)?|autonanh(?:\.com)?|tangtim(?:\.vn)?|tikwm(?:\.com)?|hotlike\.vn)",
+    re.IGNORECASE,
+)
+
+
+def _scrub_mother_public_text(val: str) -> str:
+    txt = str(val or "").strip()
+    if not txt:
+        return ""
+    if _MOTHER_BRAND_SCRUB_RE.search(txt):
+        txt = _MOTHER_BRAND_SCRUB_RE.sub("hệ thống", txt)
+    return txt[:240]
+
+
 def _sanitize_mother_log_entry(entry):
     if isinstance(entry, dict):
         cleaned = {}
@@ -2675,10 +2747,10 @@ def _sanitize_mother_log_entry(entry):
             if isinstance(v, dict):
                 cleaned[k] = _sanitize_mother_log_entry(v)
             elif k in ("code", "event", "type", "status", "message", "msg", "createdAt", "timestamp", "time", "at"):
-                cleaned[k] = v
+                cleaned[k] = _scrub_mother_public_text(v) if isinstance(v, str) else v
         return cleaned
     if isinstance(entry, str):
-        return entry.strip()[:240]
+        return _scrub_mother_public_text(entry)
     return None
 
 
@@ -2731,7 +2803,7 @@ def normalize_autonhanh_order_payload(raw_order):
     speed_per_min = _to_int_or_none(raw_order.get("followHotLastMinuteLikes"))
     is_online = bool(raw_order.get("hotTargetIsOnline"))
     is_paused = bool(raw_order.get("hotTargetPaused"))
-    pause_reason = str(raw_order.get("hotTargetPauseReason") or "").strip()
+    pause_reason = _scrub_mother_public_text(raw_order.get("hotTargetPauseReason") or "")
     if is_paused and not pause_reason:
         pause_reason = "UID đang online, vui lòng thoát game để hệ thống chạy tiếp."
 
@@ -2739,7 +2811,7 @@ def normalize_autonhanh_order_payload(raw_order):
         raw_order.get("postLikeAwaitingPosts")
         or raw_order.get("postLikeCapacityWaiting")
     )
-    post_like_message = str(raw_order.get("postLikeCapacityMessage") or "").strip()
+    post_like_message = _scrub_mother_public_text(raw_order.get("postLikeCapacityMessage") or "")
 
     raw_logs = raw_order.get("processingLog")
     recent_logs = []
@@ -2861,6 +2933,16 @@ def fetch_autonhanh_order_progress(partner_order_id, force_refresh=False):
         return dict(cached["data"]) if cached else None
 
     with _autonanh_order_progress_lock:
+        if pid not in _autonanh_order_progress_cache and len(_autonanh_order_progress_cache) >= 512:
+            now_m = time.monotonic()
+            expired_pids = [
+                k for k, v in _autonanh_order_progress_cache.items()
+                if (now_m - float(v.get("cached_at") or 0.0)) >= AUTONHANH_ORDER_PROGRESS_TTL
+            ]
+            for k in expired_pids:
+                _autonanh_order_progress_cache.pop(k, None)
+            if len(_autonanh_order_progress_cache) >= 512:
+                _autonanh_order_progress_cache.pop(next(iter(_autonanh_order_progress_cache)), None)
         _autonanh_order_progress_cache[pid] = {
             "cached_at": time.monotonic(),
             "data": normalized,
@@ -2929,6 +3011,10 @@ def sync_autonhanh_order_live(order_obj, db=None, force=False):
         try:
             db.commit()
         except Exception as ex_c:
+            try:
+                db.rollback()
+            except Exception:
+                pass
             logger.warning("sync_autonhanh_order_live commit warning: %s", ex_c)
 
     if prev_status != "COMPLETED" and str(getattr(order_obj, "status", "") or "").strip().upper() == "COMPLETED":

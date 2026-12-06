@@ -20,6 +20,7 @@
         var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
         var root = document.documentElement;
         root.setAttribute("data-theme", t);
+        root.classList.toggle("dark", t === "dark");
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute("content", t === "dark" ? "#141310" : "#FFFFFF");
@@ -46,10 +47,10 @@
       --primary-hover: #2B2923;
       --primary-text: #FFFFFF;
       --accent-blue: #151410;
-      --accent-emerald: #15803D;
+      --accent-emerald: #126B33;
       --accent-amber: #9A6700;
       --badge-ready-bg: #ECFDF3;
-      --badge-ready-text: #15803D;
+      --badge-ready-text: #126B33;
       --badge-wait-bg: #FEF9E2;
       --badge-wait-text: #7A5800;
       --badge-claimed-bg: #F5F4F1;
@@ -62,7 +63,11 @@
       --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
-    [data-theme="dark"] {
+    html[data-theme="dark"],
+    [data-theme="dark"],
+    html.dark,
+    .dark,
+    body.dark-mode {
       color-scheme: dark;
       --bg-page: #141310;
       --surface-card: #1D1C18;
@@ -245,6 +250,8 @@
     .meta-value {
       font-size: 0.98rem;
       font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       color: var(--text-main);
       word-break: break-word;
     }
@@ -765,13 +772,26 @@
           const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
           const next = current === "dark" ? "light" : "dark";
           document.documentElement.setAttribute("data-theme", next);
+          document.documentElement.classList.toggle("dark", next === "dark");
+          if (document.body) document.body.classList.toggle("dark-mode", next === "dark");
           try { localStorage.setItem("dth_theme", next); } catch (e) {}
         }
         syncThemeUi();
       });
+      window.addEventListener("dth:themechange", syncThemeUi);
       syncThemeUi();
 
+      function safeGiftUrl(rawUrl, allowShadowrocket) {
+        const s = String(rawUrl || "").trim();
+        if (!s) return "";
+        if (s.startsWith("/") && !s.startsWith("//")) return s;
+        if (/^https?:\/\//i.test(s)) return s;
+        if (allowShadowrocket && /^shadowrocket:\/\//i.test(s)) return s;
+        return "";
+      }
+
       function showInlineAlert(msg) {
+        if (!alertInline) return;
         if (!msg) {
           alertInline.style.display = "none";
           alertInline.textContent = "";
@@ -797,15 +817,17 @@
 
       function openGiftVideoModal(srUrl, modUrl) {
         if (!videoModal) return;
-        if (videoSrEl && srUrl) {
-          if (videoSrEl.getAttribute("src") !== srUrl) {
-            videoSrEl.setAttribute("src", srUrl);
+        const safeSr = safeGiftUrl(srUrl, false);
+        const safeMod = safeGiftUrl(modUrl, false);
+        if (videoSrEl && safeSr) {
+          if (videoSrEl.getAttribute("src") !== safeSr) {
+            videoSrEl.setAttribute("src", safeSr);
             try { videoSrEl.load(); } catch (e) {}
           }
         }
-        if (videoModEl && modUrl) {
-          if (videoModEl.getAttribute("src") !== modUrl) {
-            videoModEl.setAttribute("src", modUrl);
+        if (videoModEl && safeMod) {
+          if (videoModEl.getAttribute("src") !== safeMod) {
+            videoModEl.setAttribute("src", safeMod);
             try { videoModEl.load(); } catch (e) {}
           }
         }
@@ -949,17 +971,19 @@
         aIg.innerHTML = `<span style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><i class="fa-brands fa-instagram" aria-hidden="true" style="font-size:1.15rem;flex-shrink:0;"></i><span style="min-width:0;flex:1;">Nhắn "Tải shadowrocket" tới IG @dth206_. nhận ID Apple</span></span><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" style="font-size:0.85rem;flex-shrink:0;opacity:0.92;"></i>`;
         locketLinksEl.appendChild(aIg);
 
-        if (shadowUrl) {
+        const safeShadowUrl = safeGiftUrl(shadowUrl, true);
+        if (safeShadowUrl) {
           const aShadow = document.createElement("a");
-          aShadow.href = shadowUrl;
+          aShadow.href = safeShadowUrl;
           aShadow.className = "btn-primary";
           aShadow.style.textDecoration = "none";
           aShadow.textContent = "Cài Module Shadowrocket (1-Chạm)";
           locketLinksEl.appendChild(aShadow);
         }
-        if (finalDns) {
+        const safeFinalDns = safeGiftUrl(finalDns, false);
+        if (safeFinalDns) {
           const aDns = document.createElement("a");
-          aDns.href = finalDns;
+          aDns.href = safeFinalDns;
           aDns.className = "btn-secondary";
           aDns.style.textDecoration = "none";
           aDns.textContent = "Tải File DNS Locket Gold (.mobileconfig)";
@@ -1110,9 +1134,9 @@
         }
         try {
           const res = await fetch(`/api/gift/${encodeURIComponent(giftToken)}`, { cache: "no-store" });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok || data.success === false) {
-            throw new Error(data.msg || "Không tìm thấy thông tin quà tặng.");
+            throw new Error(data.msg || data.error || "Không tìm thấy thông tin quà tặng.");
           }
           renderGiftState(data);
         } catch (err) {
@@ -1123,7 +1147,9 @@
         }
       }
 
-      claimForm.addEventListener("submit", async () => {
+      claimForm?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!targetInput || !btnClaim) return;
         const target = targetInput.value.trim();
         if (!target) {
           showInlineAlert("Vui lòng nhập UID, Username Locket hoặc Link đích để nhận quà.");
@@ -1157,9 +1183,9 @@
               ...(giftUnlockProof ? { unlock_proof: giftUnlockProof } : {})
             })
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok || data.success === false) {
-            throw new Error(data.msg || "Không thể nhận quà lúc này. Vui lòng thử lại.");
+            throw new Error(data.msg || data.error || "Không thể nhận quà lúc này. Vui lòng thử lại.");
           }
           const merged = {
             ...(currentGift || {}),

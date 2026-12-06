@@ -11,6 +11,7 @@ from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
 import logging
 from datetime import datetime, timedelta
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from config_manager import config_manager
 import models
 from utils import now_gmt7
@@ -235,6 +236,8 @@ def _is_outgoing_transaction(tx) -> bool:
 
 _INTERNAL_SWEEP_PATTERNS = (
     "so du sinh loi",
+    "sinh loi tu dong",
+    "tra lai tu dong",
     "tui than tai",
     "nhan tien tu dong vao",
     "rut tien tu so du sinh loi",
@@ -674,6 +677,10 @@ def _is_gift_pending_order(db, order) -> bool:
         try:
             gift_marked = bool(models.mark_gift_ready_by_order(db, oid))
         except Exception as gift_err:
+            try:
+                db.rollback()
+            except Exception:
+                pass
             logger.error(f"[mark_gift_ready_by_order Error] #{oid}: {gift_err}")
     if hasattr(models, "is_gift_order") and models.is_gift_order(db, order):
         return True
@@ -697,6 +704,10 @@ def _has_bundle_order_maps(db, batch_code: str) -> bool:
             is not None
         )
     except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         return False
 
 
@@ -708,6 +719,11 @@ def _award_affiliate_commission_safe(db, order):
         from services.fulfillment import award_affiliate_commission_if_eligible
         return award_affiliate_commission_if_eligible(db, order)
     except Exception as aff_err:
+        try:
+            if db is not None:
+                db.rollback()
+        except Exception:
+            pass
         logger.warning(
             "[affiliate commission hook Error] #%s: %s",
             getattr(order, "order_id", "?"),
@@ -1121,16 +1137,19 @@ def match_and_process_transactions(trans_list):
 
                         unmatched_existing = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
                         if not unmatched_existing:
-                            db.add(models.UnmatchedTransaction(
-                                trans_id=s_trans_id,
-                                amount=amount,
-                                description=f"[LATE_EXPIRED #{oid}] {raw_desc[:450]}",
-                                bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
-                                trans_time=now_dt,
-                                status="PENDING",
-                                matched_order_id=oid,
-                            ))
-                            db.commit()
+                            try:
+                                db.add(models.UnmatchedTransaction(
+                                    trans_id=s_trans_id,
+                                    amount=amount,
+                                    description=f"[LATE_EXPIRED #{oid}] {raw_desc[:450]}",
+                                    bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+                                    trans_time=now_dt,
+                                    status="PENDING",
+                                    matched_order_id=oid,
+                                ))
+                                db.commit()
+                            except IntegrityError:
+                                db.rollback()
 
                         from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
                         kb_late = None
@@ -1291,25 +1310,35 @@ def match_and_process_transactions(trans_list):
                         if pool_res.get("triggered_order_code"):
                             matched_order_ids.append(pool_res["triggered_order_code"])
                 except Exception as pool_exc:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
                     logger.warning("[bank pool_pot hook warning] %s", pool_exc)
 
             if not matched_this_item and amount > 0:
                 unmatched_existing = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
                 if not unmatched_existing:
-                    db.add(models.UnmatchedTransaction(
-                        trans_id=s_trans_id,
-                        amount=amount,
-                        description=raw_desc[:500],
-                        bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
-                        trans_time=now_gmt7(),
-                        status="PENDING"
-                    ))
-                    db.commit()
+                    inserted_unmatched = False
                     try:
-                        from services.telegram_bot import notify_unmatched_transaction
-                        notify_unmatched_transaction(s_trans_id, amount, raw_desc, "BVBank - ZaloPay")
-                    except Exception:
-                        pass
+                        db.add(models.UnmatchedTransaction(
+                            trans_id=s_trans_id,
+                            amount=amount,
+                            description=raw_desc[:500],
+                            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+                            trans_time=now_gmt7(),
+                            status="PENDING"
+                        ))
+                        db.commit()
+                        inserted_unmatched = True
+                    except IntegrityError:
+                        db.rollback()
+                    if inserted_unmatched:
+                        try:
+                            from services.telegram_bot import notify_unmatched_transaction
+                            notify_unmatched_transaction(s_trans_id, amount, raw_desc, "BVBank - ZaloPay")
+                        except Exception:
+                            pass
 
         # Check for expired pending orders (> 15 minutes)
         models.expire_stale_qr_orders()
@@ -1468,16 +1497,39 @@ def reconcile_manual_unmatched_transaction(
 
     db = _new_independent_session()
     try:
-        unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
-        if unmatched is not None and str(unmatched.status or "").strip().upper() == "MATCHED":
+        def _already_matched_409(matched_oid=None):
             return {
                 "ok": False,
                 "success": False,
                 "code": "ALREADY_MATCHED",
                 "trans_id": s_trans_id,
-                "matched_order_id": unmatched.matched_order_id,
-                "msg": f"Giao dịch {s_trans_id} đã được gán trước đó ({unmatched.matched_order_id or 'MATCHED'}).",
+                "matched_order_id": matched_oid,
+                "msg": f"Giao dịch {s_trans_id} đã được gán trước đó ({matched_oid or 'MATCHED'}).",
             }, 409
+
+        def _claim_unmatched_row_atomically():
+            if unmatched is None:
+                return True, None
+            claimed = (
+                db.query(models.UnmatchedTransaction)
+                .filter(
+                    models.UnmatchedTransaction.trans_id == s_trans_id,
+                    models.UnmatchedTransaction.status != "MATCHED",
+                )
+                .update(
+                    {"status": "MATCHED", "matched_order_id": s_order_id},
+                    synchronize_session=False,
+                )
+            )
+            if claimed != 1:
+                db.rollback()
+                cur_u = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
+                return False, (cur_u.matched_order_id if cur_u is not None else None)
+            return True, None
+
+        unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
+        if unmatched is not None and str(unmatched.status or "").strip().upper() == "MATCHED":
+            return _already_matched_409(unmatched.matched_order_id)
 
         tx_amount = int(unmatched.amount or 0) if unmatched is not None else 0
         tx_desc = str(unmatched.description or "") if unmatched is not None else ""
@@ -1534,6 +1586,9 @@ def reconcile_manual_unmatched_transaction(
                     }, 409
 
                 if force_partial and not force_override:
+                    claimed_ok, prev_matched_oid = _claim_unmatched_row_atomically()
+                    if not claimed_ok:
+                        return _already_matched_409(prev_matched_oid)
                     now_dt = models.now_gmt7()
                     cumulative_paid = prev_batch_paid + tx_amount
                     remaining_amount = max(0, total_batch_amt - cumulative_paid)
@@ -1553,8 +1608,6 @@ def reconcile_manual_unmatched_transaction(
                     if cb_row and str(cb_row.status or "").strip().upper() not in _MANUAL_NON_DOWNGRADE_STATUSES:
                         cb_row.status = "PARTIAL_PAID"
 
-                    unmatched.status = "MATCHED"
-                    unmatched.matched_order_id = s_order_id
                     p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
                     if not p_tx:
                         db.add(models.ProcessedTransaction(
@@ -1564,7 +1617,12 @@ def reconcile_manual_unmatched_transaction(
                             bank_name="BVBank - ZaloPay",
                             matched_order_id=s_order_id,
                         ))
-                    db.commit()
+                    try:
+                        db.commit()
+                    except IntegrityError:
+                        db.rollback()
+                        cur_u = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
+                        return _already_matched_409(cur_u.matched_order_id if cur_u is not None else s_order_id)
                     KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
 
                     _notify_manual_partial_payment(
@@ -1594,6 +1652,10 @@ def reconcile_manual_unmatched_transaction(
                     }, 200
 
             # Full payment or force_override=True for Cart Batch
+            claimed_ok, prev_matched_oid = _claim_unmatched_row_atomically()
+            if not claimed_ok:
+                return _already_matched_409(prev_matched_oid)
+
             now_paid = models.now_gmt7()
             effective_batch_paid = prev_batch_paid + (tx_amount if tx_amount > 0 else total_batch_amt)
             updated_tx_ids = prev_batch_tx_ids if s_trans_id in prev_batch_tx_ids else (prev_batch_tx_ids + [s_trans_id])
@@ -1617,10 +1679,6 @@ def reconcile_manual_unmatched_transaction(
                     cb_row.status = "PAID"
                 cb_row.paid_at = cb_row.paid_at or now_paid
 
-            if unmatched is not None:
-                unmatched.status = "MATCHED"
-                unmatched.matched_order_id = s_order_id
-
             p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
             if not p_tx:
                 db.add(models.ProcessedTransaction(
@@ -1630,7 +1688,12 @@ def reconcile_manual_unmatched_transaction(
                     bank_name="BVBank - ZaloPay",
                     matched_order_id=s_order_id,
                 ))
-            db.commit()
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                cur_u = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
+                return _already_matched_409(cur_u.matched_order_id if cur_u is not None else s_order_id)
             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
 
             for ch in batch_children:
@@ -1725,6 +1788,9 @@ def reconcile_manual_unmatched_transaction(
                 }, 409
 
             if force_partial and not force_override:
+                claimed_ok, prev_matched_oid = _claim_unmatched_row_atomically()
+                if not claimed_ok:
+                    return _already_matched_409(prev_matched_oid)
                 now_dt = models.now_gmt7()
                 cumulative_paid = prev_paid_total + tx_amount
                 remaining_amount = max(0, expected_amount - cumulative_paid)
@@ -1745,8 +1811,6 @@ def reconcile_manual_unmatched_transaction(
                 order.paid_at = order.paid_at or now_dt
                 order.extra_data = json.dumps(extra_dict)
 
-                unmatched.status = "MATCHED"
-                unmatched.matched_order_id = s_order_id
                 p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
                 if not p_tx:
                     db.add(models.ProcessedTransaction(
@@ -1756,7 +1820,12 @@ def reconcile_manual_unmatched_transaction(
                         bank_name="BVBank - ZaloPay",
                         matched_order_id=s_order_id,
                     ))
-                db.commit()
+                try:
+                    db.commit()
+                except IntegrityError:
+                    db.rollback()
+                    cur_u = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
+                    return _already_matched_409(cur_u.matched_order_id if cur_u is not None else s_order_id)
                 KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
 
                 _notify_manual_partial_payment(
@@ -1786,6 +1855,10 @@ def reconcile_manual_unmatched_transaction(
                 }, 200
 
         # Full payment or force_override=True for Single Order
+        claimed_ok, prev_matched_oid = _claim_unmatched_row_atomically()
+        if not claimed_ok:
+            return _already_matched_409(prev_matched_oid)
+
         now_dt = models.now_gmt7()
         effective_paid = prev_paid_total + (tx_amount if tx_amount > 0 else expected_amount)
         extra_dict["partial_paid_total"] = effective_paid
@@ -1808,10 +1881,6 @@ def reconcile_manual_unmatched_transaction(
         order.paid_at = order.paid_at or now_dt
         order.extra_data = json.dumps(extra_dict)
 
-        if unmatched is not None:
-            unmatched.status = "MATCHED"
-            unmatched.matched_order_id = s_order_id
-
         p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
         if not p_tx:
             db.add(models.ProcessedTransaction(
@@ -1822,13 +1891,22 @@ def reconcile_manual_unmatched_transaction(
                 matched_order_id=s_order_id,
             ))
 
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            cur_u = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
+            return _already_matched_409(cur_u.matched_order_id if cur_u is not None else s_order_id)
         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
 
         if hasattr(models, "mark_gift_ready_by_order"):
             try:
                 models.mark_gift_ready_by_order(db, s_order_id)
             except Exception as gift_err:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
                 logger.warning("[manual mark_gift_ready Error] #%s: %s", s_order_id, gift_err)
 
         _award_affiliate_commission_safe(db, order)

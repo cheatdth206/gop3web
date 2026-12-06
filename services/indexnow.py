@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from services.http_pool import _ORIG_POST, pooled_post
+from services.http_pool import _ORIG_POST, pooled_post, validate_outbound_url
 from services.seo_pages import (
     PUBLIC_BASE_URL,
     get_all_static_pages,
@@ -56,10 +56,19 @@ def get_indexnow_key(secret_seed: str | None = None) -> str:
     return digest[:32]
 
 
+def _sanitize_public_base_url(raw_base: str | None) -> str:
+    candidate = str(raw_base or PUBLIC_BASE_URL).strip().rstrip("/") or PUBLIC_BASE_URL
+    try:
+        validate_outbound_url(candidate, resolve_dns=False)
+        return candidate
+    except Exception:
+        return PUBLIC_BASE_URL
+
+
 def _normalize_urls(urls: list[str] | tuple[str, ...] | None, base_url: str) -> list[str]:
     if not urls:
         return []
-    base = str(base_url or PUBLIC_BASE_URL).strip().rstrip("/") or PUBLIC_BASE_URL
+    base = _sanitize_public_base_url(base_url)
     parsed_base = urlparse(base)
     expected_host = (parsed_base.netloc or "").lower()
 
@@ -76,6 +85,10 @@ def _normalize_urls(urls: list[str] | tuple[str, ...] | None, base_url: str) -> 
         else:
             full = f"{base}/{item.lstrip('/')}"
 
+        try:
+            validate_outbound_url(full, resolve_dns=False)
+        except Exception:
+            continue
         parsed_u = urlparse(full)
         if parsed_u.scheme not in ("http", "https") or not parsed_u.netloc:
             continue
@@ -105,7 +118,7 @@ def ping_indexnow(
     Supports both sync and non-blocking background thread mode (`async_mode` / `async_fire`),
     strictly clamped timeout <= 3.0s, and safe exception handling so callers never crash.
     """
-    effective_base = str(base_url or host_url or PUBLIC_BASE_URL).strip().rstrip("/") or PUBLIC_BASE_URL
+    effective_base = _sanitize_public_base_url(base_url or host_url or PUBLIC_BASE_URL)
     parsed_host = urlparse(effective_base)
     host = (parsed_host.netloc or "dth206.vercel.app").lower()
     effective_key = (key or "").strip() or get_indexnow_key()

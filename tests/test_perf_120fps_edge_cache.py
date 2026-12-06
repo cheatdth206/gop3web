@@ -48,8 +48,8 @@ def test_homepage_edge_cache_and_bypass_queries(client):
     assert resp.status_code == 200
     cc = resp.headers.get("Cache-Control", "")
     assert "public" in cc
-    assert "s-maxage=60" in cc
-    assert "stale-while-revalidate=300" in cc
+    assert "s-maxage=120" in cc
+    assert "stale-while-revalidate=600" in cc
     assert "no-store" not in cc
     assert "Vary" not in resp.headers
     assert "Set-Cookie" not in resp.headers
@@ -67,7 +67,7 @@ def test_eight_public_apis_edge_60s_cache_and_fresh_bypass(client, api_path):
     cc = resp.headers.get("Cache-Control", "")
     assert "public" in cc
     assert "max-age=30" in cc
-    assert "s-maxage=60" in cc
+    assert "s-maxage=120" in cc
     assert "stale-while-revalidate=600" in cc
     assert "Vary" not in resp.headers
     assert "Set-Cookie" not in resp.headers
@@ -87,7 +87,7 @@ def test_vercel_json_sin1_home_and_public_api_rules():
     home_rule = next((r for r in headers_list if r["source"] == "/"), None)
     assert home_rule is not None, "Missing '/' Edge cache rule in vercel.json"
     home_cc = {h["key"].lower(): h["value"] for h in home_rule["headers"]}["cache-control"]
-    assert "public" in home_cc and "s-maxage=60" in home_cc and "stale-while-revalidate=300" in home_cc
+    assert "public" in home_cc and "s-maxage=120" in home_cc and "stale-while-revalidate=600" in home_cc
     home_missing = {m.get("key") for m in home_rule.get("missing", []) if m.get("type") == "query"}
     assert {"fresh", "nocache", "t", "phone", "zalo"}.issubset(home_missing)
 
@@ -95,7 +95,7 @@ def test_vercel_json_sin1_home_and_public_api_rules():
     pub_rule = next((r for r in headers_list if r["source"] == pub_source), None)
     assert pub_rule is not None
     pub_cc = {h["key"].lower(): h["value"] for h in pub_rule["headers"]}["cache-control"]
-    assert "public" in pub_cc and "max-age=30" in pub_cc and "s-maxage=60" in pub_cc and "stale-while-revalidate=600" in pub_cc
+    assert "public" in pub_cc and "max-age=30" in pub_cc and "s-maxage=120" in pub_cc and "stale-while-revalidate=600" in pub_cc
 
 
 # ==============================================================================

@@ -3,12 +3,26 @@
   "regions": ["sin1"],
   "functions": {
     "api/index.py": {
-      "maxDuration": 60,
+      "memory": 512,
+      "maxDuration": 15,
       "includeFiles": "private_assets/**",
-      "excludeFiles": "{static/**,static/**/*.mp4,**/*.mov,**/*.zip,**/*.sqlite*,**/*.db,tests/**,docs/**,scripts/**,backups/**,**/__pycache__/**,.git/**}"
+      "excludeFiles": "{static/**,static/**/*.mp4,**/*.mov,**/*.zip,**/*.sqlite*,**/*.db,**/*.tmp,**/*.bak,**/*.log,**/*.md,tests/**,test_*.py,*_test.py,.pytest_cache/**,.pytest_tmp/**,pytest.ini,.agent-hq/**,.graphify/**,graphify*/**,docs/**,scripts/**,backups/**,screenshots/**,test_screenshots/**,p17*,desktop_*,ipad_*,_diag_*,**/__pycache__/**,.git/**,services/git_checkpoint.py,services/telegram_bridge.py,swarm_spider_radar.py,check_bank.py,cleanup_duplicate_locket.py,cron_worker.py,Procfile,requirements-dev.txt,orders.json,deleted_orders.json,config.json,config.example.json,data/*.json,marketing_fb_*.jpg,marketing_fb_*.png}"
     }
   },
   "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    },
     {
       "source": "/static/(.*)",
       "headers": [
@@ -64,6 +78,15 @@
       ]
     },
     {
+      "source": "/robots.txt",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
       "source": "/",
       "missing": [
         { "type": "query", "key": "fresh" },
@@ -76,16 +99,7 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=0, s-maxage=60, stale-while-revalidate=300"
-        }
-      ]
-    },
-    {
-      "source": "/robots.txt",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=3600"
+          "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
         }
       ]
     },
@@ -110,7 +124,42 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=30, s-maxage=60, stale-while-revalidate=600"
+          "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
+        }
+      ]
+    },
+    {
+      "source": "/api/(public/home-feed|public/exchange-rate|public/verified-reviews|public/feature-flags|tools/trending-hashtags|services)",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
+        }
+      ]
+    },
+    {
+      "source": "/(blog|danh-gia|uy-tin|sitemap\\.xml|llms\\.txt|tao-bio-mien-phi|tao-ten-ki-tu-dac-biet-lien-quan|pk-do-hot-lien-quan|cham-diem-kenh-tiktok|hashtag-xu-huong|tao-khung-avatar|tao-gop-quy)",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" },
+        { "type": "query", "key": "uid_a" },
+        { "type": "query", "key": "uid_b" },
+        { "type": "query", "key": "edit" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
         }
       ]
     },
@@ -125,6 +174,15 @@
     },
     {
       "source": "/(admin|pay|gift)(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-cache, no-store, must-revalidate, max-age=0"
+        }
+      ]
+    },
+    {
+      "source": "/gop-quy(.*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -157,6 +215,10 @@
     {
       "source": "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json)",
       "destination": "/static/$1"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/static/robots.txt"
     },
     {
       "source": "/((?!static/|favicon\\.ico|favicon\\.png|favicon\\.svg|apple-touch-icon\\.png|manifest\\.json|robots\\.txt).*)",

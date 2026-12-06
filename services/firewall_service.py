@@ -151,6 +151,12 @@ def _load_active_rules_cached(db=None) -> list[dict]:
                 "ip_network": ip_net,
                 "dict": row.to_dict(),
             })
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()
@@ -344,6 +350,12 @@ def list_firewall_rules(
             .all()
         )
         all_dicts = [r.to_dict() for r in rows]
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()

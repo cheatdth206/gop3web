@@ -7,8 +7,8 @@
   const C = window.AdminCore;
   if (!C) return;
 
-  const UNMATCHED_LIVE_INTERVAL_MS = 15000;
-  const UNMATCHED_IDLE_PAUSE_MS = 600000; // 10 phút không tương tác tự tạm nghỉ
+  const UNMATCHED_LIVE_INTERVAL_MS = 45000;
+  const UNMATCHED_IDLE_PAUSE_MS = 300000; // 5 phút không tương tác tự tạm nghỉ
 
   let gUnmatchedItems = [];
   let gUnmatchedSearchTimer = null;
@@ -21,6 +21,8 @@
   let gUnmatchedPollTimer = null;
   let gUnmatchedTickerTimer = null;
   let gUnmatchedLastScanTs = 0;
+  let gUnmatchedLastFetchTs = 0;
+  let gUnmatchedPromise = null;
   let gUnmatchedCounts = null;
   let gUnmatchedKnownPendingIds = new Set();
   let gUnmatchedNewlyArrivedIds = new Set();
@@ -720,7 +722,7 @@
       } else if (gUnmatchedIdlePaused) {
         label.textContent = "Tạm nghỉ (không tương tác)";
       } else {
-        label.textContent = "Tự động cập nhật (15s)";
+        label.textContent = "Tự động cập nhật (45s)";
       }
     }
   }
@@ -1095,6 +1097,7 @@
   async function loadUnmatchedTransactions(options = {}) {
     const tbody = getUnmatchedTbody();
     if (!tbody) return null;
+    if (gUnmatchedPromise && options.silent) return gUnmatchedPromise;
     if (gUnmatchedInFlight && options.silent) return null;
 
     const liveScan = Boolean(options.liveScan);
@@ -1104,6 +1107,8 @@
     }
 
     gUnmatchedInFlight = true;
+    gUnmatchedLastFetchTs = Date.now();
+    gUnmatchedPromise = (async () => {
     try {
       const qs = liveScan ? "?live_scan=1" : "";
       const data = await C.adminFetch(`/api/admin/unmatched-transactions${qs}`, {
@@ -1179,7 +1184,10 @@
       return null;
     } finally {
       gUnmatchedInFlight = false;
+      gUnmatchedPromise = null;
     }
+    })();
+    return gUnmatchedPromise;
   }
 
   // ---------- Reusable Confirmation Modal (#unmatchedActionModal) ----------
@@ -1550,13 +1558,43 @@
     }
   }
 
+  let gUnmatchedEngineStarted = false;
+
+  function startUnmatchedTicker() {
+    if (gUnmatchedTickerTimer) clearInterval(gUnmatchedTickerTimer);
+    if (document.hidden) return;
+    gUnmatchedTickerTimer = setInterval(() => {
+      if (document.hidden) {
+        clearInterval(gUnmatchedTickerTimer);
+        gUnmatchedTickerTimer = null;
+        return;
+      }
+      if (gUnmatchedIdlePaused || (Date.now() - gUnmatchedLastActivityTs >= UNMATCHED_IDLE_PAUSE_MS)) {
+        return;
+      }
+      updateUnmatchedLastScanLabel();
+    }, 1000);
+  }
+
+  function stopUnmatchedTimers() {
+    if (gUnmatchedTickerTimer) {
+      clearInterval(gUnmatchedTickerTimer);
+      gUnmatchedTickerTimer = null;
+    }
+    if (gUnmatchedPollTimer) {
+      clearInterval(gUnmatchedPollTimer);
+      gUnmatchedPollTimer = null;
+    }
+  }
+
   function startUnmatchedLiveEngine() {
     syncUnmatchedLiveUI();
     updateUnmatchedLastScanLabel();
+    if (gUnmatchedEngineStarted) return;
+    gUnmatchedEngineStarted = true;
 
-    // Ticker 1s cập nhật "Quét lần cuối: Xs trước"
-    if (gUnmatchedTickerTimer) clearInterval(gUnmatchedTickerTimer);
-    gUnmatchedTickerTimer = setInterval(updateUnmatchedLastScanLabel, 1000);
+    // Ticker 1s cập nhật "Quét lần cuối: Xs trước" (tự tạm dừng khi document.hidden)
+    startUnmatchedTicker();
 
     // Poll 15s (live_scan=1 ở chế độ silent, tự nghỉ sau 10 phút không tương tác)
     if (gUnmatchedPollTimer) clearInterval(gUnmatchedPollTimer);
@@ -1592,17 +1630,26 @@
 
     // Tạm dừng khi ẩn tab và quét live_scan=1 ngay khi quay lại tab
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        gUnmatchedLastActivityTs = Date.now();
-        if (gUnmatchedIdlePaused) {
-          gUnmatchedIdlePaused = false;
-          syncUnmatchedLiveUI();
+      if (document.hidden) {
+        if (gUnmatchedTickerTimer) {
+          clearInterval(gUnmatchedTickerTimer);
+          gUnmatchedTickerTimer = null;
         }
-        if (gUnmatchedLiveEnabled) {
-          loadUnmatchedTransactions({ liveScan: true, silent: true });
-        }
+        return;
+      }
+      gUnmatchedLastActivityTs = Date.now();
+      updateUnmatchedLastScanLabel();
+      startUnmatchedTicker();
+      if (gUnmatchedIdlePaused) {
+        gUnmatchedIdlePaused = false;
+        syncUnmatchedLiveUI();
+      }
+      if (gUnmatchedLiveEnabled && (Date.now() - gUnmatchedLastFetchTs >= UNMATCHED_LIVE_INTERVAL_MS)) {
+        loadUnmatchedTransactions({ liveScan: true, silent: true });
       }
     });
+
+    window.addEventListener("pagehide", stopUnmatchedTimers, { passive: true });
   }
 
   function refreshAll(options = {}) {
@@ -1657,10 +1704,10 @@
         gUnmatchedLastActivityTs = Date.now();
         syncUnmatchedLiveUI();
         if (gUnmatchedLiveEnabled) {
-          C.showToast("Đã bật tự động quét dòng tiền mỗi 15 giây!", "success");
+          C.showToast("Đã bật tự động quét dòng tiền mỗi 45 giây!", "success");
           loadUnmatchedTransactions({ liveScan: true, silent: true });
         } else {
-          C.showToast("Đã tạm tắt tự động quét dòng tiền 15 giây.", "info");
+          C.showToast("Đã tạm tắt tự động quét dòng tiền 45 giây.", "info");
         }
       });
     }

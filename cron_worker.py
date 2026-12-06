@@ -28,6 +28,12 @@ def _count_pending_orders_db() -> int:
         return db.query(models.Order).filter(
             models.Order.status.in_(["PENDING", "PARTIAL_PAID"])
         ).count()
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         db.close()
 

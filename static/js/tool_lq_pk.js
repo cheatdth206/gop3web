@@ -189,8 +189,8 @@
       recDesc.textContent = "UID mục tiêu " + (v.loser_uid || pA.uid || "") + " sẽ được điền tự động khi bạn bấm nút bên cạnh.";
     }
     if (ctaBtn) {
-      const targetHref = String(v.cta_url || data.cta_url || "/?tab=lq");
-      ctaBtn.setAttribute("href", targetHref.startsWith("/") ? targetHref : "/?tab=lq");
+      const targetHref = String(v.cta_url || data.cta_url || "/?tab=hotlike");
+      ctaBtn.setAttribute("href", targetHref.startsWith("/") ? targetHref : "/?tab=hotlike");
     }
 
     renderPkCanvasCard(data, activeRatio);
@@ -390,7 +390,7 @@
     ctx.font = "800 24px 'Plus Jakarta Sans', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("DTH SERVICES • PK ĐỘ HOT LIÊN QUÂN", W / 2, topY + 29);
+    ctx.fillText("DTHUB • PK ĐỘ HOT LIÊN QUÂN", W / 2, topY + 29);
 
     // 3. Main Title & Verdict Ribbon
     const titleY = isStory ? 235 : 178;
@@ -530,14 +530,14 @@
     ctx.font = "700 28px 'Be Vietnam Pro', sans-serif";
     const rec = v.recommended_package || {};
     const recLine = rec.quantity
-      ? "Bơm ngay +" + formatNumber(rec.quantity) + " Hot Lửa tại DTH206 để lật kèo!"
-      : "Bơm Lửa Vượt Mặt Đối Thủ Ngay tại DTH Services!";
+      ? "Bơm ngay +" + formatNumber(rec.quantity) + " Hot Lửa tại DTHub để lật kèo!"
+      : "Bơm Lửa Vượt Mặt Đối Thủ Ngay tại DTHub!";
     drawTruncatedText(ctx, recLine, W / 2, diffY + (isStory ? 148 : 118), W - 200);
 
     // 7. Footer Watermark
     ctx.fillStyle = "#94a3b8";
     ctx.font = "700 24px 'Be Vietnam Pro', sans-serif";
-    ctx.fillText("dth206.com/pk-do-hot-lien-quan • Hệ thống Dịch Vụ Liên Quân Uy Tín", W / 2, H - (isStory ? 90 : 54));
+    ctx.fillText("dth206.vercel.app/pk-do-hot-lien-quan • Hệ thống Dịch Vụ Liên Quân Uy Tín", W / 2, H - (isStory ? 90 : 54));
   }
 
   function downloadCanvasPng() {
@@ -605,7 +605,7 @@
       });
       const data = await res.json().catch(function () { return {}; });
       if (!res.ok || !data.ok) {
-        setError(data.error || "Không thể so kè 2 UID lúc này, vui lòng thử lại.");
+        setError(data.error || data.msg || "Không thể so kè 2 UID lúc này, vui lòng thử lại.");
         return;
       }
       renderPkResults(data);

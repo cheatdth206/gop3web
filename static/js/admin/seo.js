@@ -15,6 +15,8 @@
   };
 
   let gOverview = null;
+  let gOverviewPromise = null;
+  let gOverviewLastTs = 0;
   let gDynamicById = new Map();
   let gAllUrlRows = [];
   let gSourceFilter = "all";
@@ -430,10 +432,16 @@
       .join("");
   }
 
-  async function loadOverview() {
+  async function loadOverview(force = false) {
+    if (gOverviewPromise) return gOverviewPromise;
+    if (!force && gOverview && gOverviewLastTs > 0 && (Date.now() - gOverviewLastTs) < 2000) {
+      return gOverview;
+    }
+    gOverviewPromise = (async () => {
     try {
       const data = await C.adminFetch("/api/admin/seo/overview", { method: "GET" });
       gOverview = data;
+      gOverviewLastTs = Date.now();
 
       const settings = data.settings || data;
       const gsc = settings.google_site_verification || "";
@@ -519,7 +527,11 @@
     } catch (err) {
       if (err && err.isAuthRedirect) return;
       C.showToast(err?.message || "Không thể tải dữ liệu SEO Studio.", "error");
+    } finally {
+      gOverviewPromise = null;
     }
+    })();
+    return gOverviewPromise;
   }
 
   async function handleSaveSettings(e) {
@@ -613,7 +625,7 @@
         "success"
       );
       resetEditor();
-      await loadOverview();
+      await loadOverview(true);
     } catch (err) {
       if (!err?.isAuthRedirect) C.showToast(err?.message || "Không thể lưu bài viết SEO.", "error");
     } finally {
@@ -632,7 +644,7 @@
       if (String($("seoArticleId")?.value || "") === String(articleId)) {
         resetEditor();
       }
-      await loadOverview();
+      await loadOverview(true);
     } catch (err) {
       if (!err?.isAuthRedirect) C.showToast(err?.message || "Không thể xóa bài viết.", "error");
     }
@@ -660,7 +672,7 @@
     $("seoArticleForm")?.addEventListener("submit", handleSaveArticle);
     $("btnSeoResetEditor")?.addEventListener("click", resetEditor);
     $("btnClearSeoForm")?.addEventListener("click", resetEditor);
-    $("btnReloadSeoOverview")?.addEventListener("click", loadOverview);
+    $("btnReloadSeoOverview")?.addEventListener("click", () => loadOverview(true));
     $("btnAddSeoFaq")?.addEventListener("click", () => addFaqRow("", ""));
 
     $("seoH1Title")?.addEventListener("input", () => {
@@ -741,8 +753,8 @@
     renderFaqRows([]);
     bindEvents();
     recomputeLiveScore();
-    C.registerReloadHandler(loadOverview);
-    loadOverview();
+    C.registerReloadHandler(() => loadOverview(true));
+    loadOverview(false);
   }
 
   C.registerPage("seo", initSeoPage);

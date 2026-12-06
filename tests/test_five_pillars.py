@@ -164,7 +164,7 @@ def test_pillar2_public_leaderboard_masking_and_personal_lookup():
         r = client.get("/api/public/leaderboard")
         assert r.status_code == 200
         cc = r.headers.get("Cache-Control", "")
-        assert "public" in cc and "max-age=30" in cc and "s-maxage=60" in cc and "stale-while-revalidate=600" in cc
+        assert "public" in cc and "max-age=30" in cc and "s-maxage=120" in cc and "stale-while-revalidate=600" in cc
         assert "Vary" not in r.headers
         assert "Set-Cookie" not in r.headers
 
@@ -439,7 +439,7 @@ def test_pillar5_settings_bundle_and_frontend_guards():
         assert r_pub.status_code == 200
         assert "Vary" not in r_pub.headers, pub_path
         assert "Set-Cookie" not in r_pub.headers, pub_path
-        assert "s-maxage=60" in r_pub.headers.get("Cache-Control", ""), pub_path
+        assert "s-maxage=120" in r_pub.headers.get("Cache-Control", ""), pub_path
 
     # Verify JS storefront & admin guards
     app_js = (ROOT_DIR / "static/js/app.js").read_text(encoding="utf-8")

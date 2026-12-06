@@ -2192,7 +2192,11 @@ def get_all_seo_pages_with_dynamic(
                 seen_slugs.add(slug_key)
     except Exception:
         # Fail gracefully if DB table is not initialized yet
-        pass
+        if sess is not None:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
     finally:
         if own_session and sess is not None:
             try:
@@ -2242,6 +2246,11 @@ def resolve_seo_page(slug: str, db_session: Any = None) -> dict[str, Any] | None
         if row is not None:
             return row.to_dict()
     except Exception:
+        if sess is not None:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
         return None
     finally:
         if own_session and sess is not None:

@@ -112,7 +112,10 @@ def _load_inactive_catalog_state(db) -> tuple[set[str], set[tuple[str, str]], se
             if skey and getattr(row, "is_active", True) is False:
                 disabled_services.add(skey)
     except Exception:
-        pass
+        try:
+            db.rollback()
+        except Exception:
+            pass
 
     cfg_data: dict = {}
     try:
@@ -460,12 +463,12 @@ def _aggregate_trending(rows: list, cutoff_ms: int, limit: int | None = 5) -> li
     return out
 
 
-@storefront_boost_bp.route("/api/public/trending-packages", methods=["GET"])
-def public_trending_packages():
-    """Return Top 5 real purchased packages in the last 24h (auto-fallback to 7d + smart active backfill)."""
-    cached = _get_cached_payload("trending_packages")
-    if cached is not None:
-        return jsonify(cached)
+def get_trending_packages_payload(force_fresh: bool = False) -> dict:
+    """Build Top 5 real purchased packages in the last 24h (auto-fallback to 7d + smart active backfill)."""
+    if not force_fresh:
+        cached = _get_cached_payload("trending_packages")
+        if cached is not None:
+            return cached
 
     now_ms = models.now_utc_ms()
     cutoff_24h_ms = now_ms - 24 * 60 * 60 * 1000
@@ -599,10 +602,20 @@ def public_trending_packages():
             "window": window,
             "items": items,
         }
-        _set_cached_payload("trending_packages", payload)
-        return jsonify(payload)
+        if not force_fresh:
+            _set_cached_payload("trending_packages", payload)
+        return payload
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
+
+
+@storefront_boost_bp.route("/api/public/trending-packages", methods=["GET"])
+def public_trending_packages():
+    """Return Top 5 real purchased packages in the last 24h (auto-fallback to 7d + smart active backfill)."""
+    return jsonify(get_trending_packages_payload(force_fresh=_is_fresh_bypass()))
 
 
 def _sanitize_public_bundle(raw_bundle: dict) -> dict:
@@ -661,12 +674,12 @@ def _sanitize_public_bundle(raw_bundle: dict) -> dict:
     return clean
 
 
-@storefront_boost_bp.route("/api/public/bundles", methods=["GET"])
-def public_bundles():
-    """Return active ServiceBundle combos sorted by sort_order asc, id desc (zero provider info)."""
-    cached = _get_cached_payload("public_bundles")
-    if cached is not None:
-        return jsonify(cached)
+def get_public_bundles_payload(force_fresh: bool = False) -> dict:
+    """Build active ServiceBundle combos sorted by sort_order asc, id desc (zero provider info)."""
+    if not force_fresh:
+        cached = _get_cached_payload("public_bundles")
+        if cached is not None:
+            return cached
 
     db = models.SessionLocal()
     try:
@@ -684,7 +697,17 @@ def public_bundles():
             "bundles": bundles,
             "items": bundles,
         }
-        _set_cached_payload("public_bundles", payload)
-        return jsonify(payload)
+        if not force_fresh:
+            _set_cached_payload("public_bundles", payload)
+        return payload
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
+
+
+@storefront_boost_bp.route("/api/public/bundles", methods=["GET"])
+def public_bundles():
+    """Return active ServiceBundle combos sorted by sort_order asc, id desc (zero provider info)."""
+    return jsonify(get_public_bundles_payload(force_fresh=_is_fresh_bypass()))

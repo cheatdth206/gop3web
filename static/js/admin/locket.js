@@ -152,7 +152,7 @@
             <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid, o)}</td>
             <td class="col-target" data-label="Khách Hàng">
               <div class="lk-user-cell">
-                <img src="${C.escapeHtml(avatar)}" alt="" class="lk-avatar-img" loading="lazy">
+                <img src="${C.escapeHtml(avatar)}" alt="" class="lk-avatar-img" loading="lazy" onerror="this.onerror=null;this.src='/static/favicon.svg';">
                 <div>
                   <div style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">
                     <strong class="text-pink font-semibold">${isPendingGiftTarget ? C.escapeHtml(user) : `@${C.escapeHtml(user || "N/A")}`}</strong>

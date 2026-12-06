@@ -118,7 +118,7 @@ _INTERNAL_PROBE_API_HOSTS: set[str] = {
     "www.noembed.com",
 }
 
-_FORBIDDEN_VENDOR_TOKENS: tuple[str, ...] = ("tikwm", "fxtwitter", "noembed")
+_FORBIDDEN_VENDOR_TOKENS: tuple[str, ...] = ("tikwm", "fxtwitter", "noembed", "autonhanh", "autonanh", "tangtim")
 
 _LINK_DOCTOR_PLATFORM_ALIASES: dict[str, str] = {
     "tiktok": "tiktok",

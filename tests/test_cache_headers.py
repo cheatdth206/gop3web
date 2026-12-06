@@ -58,10 +58,10 @@ def test_static_assets_are_cached_and_apis_are_no_store():
         with client.get(path) as response:
             assert response.headers["Cache-Control"] == STATIC_IMMUTABLE, path
 
-    # Homepage `/` uses 60s Vercel Edge Cache with 0 Vary / 0 Set-Cookie; `?fresh=1` bypasses with no-store
+    # Homepage `/` uses 120s Vercel Edge Cache with 0 Vary / 0 Set-Cookie; `?fresh=1` bypasses with no-store
     with client.get("/") as response:
         cc_home = response.headers["Cache-Control"]
-        assert "public" in cc_home and "s-maxage=60" in cc_home and "stale-while-revalidate=300" in cc_home
+        assert "public" in cc_home and "s-maxage=120" in cc_home and "stale-while-revalidate=600" in cc_home
         assert "Vary" not in response.headers
         assert "Set-Cookie" not in response.headers
     with client.get("/?fresh=1") as response:
@@ -84,7 +84,11 @@ def test_static_assets_are_cached_and_apis_are_no_store():
     # Public read endpoints allow Vercel Edge CDN caching with zero Vary / Set-Cookie
     for path in (
         "/api/packages",
+        "/api/public/home-feed",
         "/api/public/recent-history",
+        "/api/public/trending-packages",
+        "/api/public/bundles",
+        "/api/public/services",
         "/api/public/config",
         "/api/public/leaderboard",
         "/api/announcement",
@@ -94,9 +98,15 @@ def test_static_assets_are_cached_and_apis_are_no_store():
     ):
         with client.get(path) as response:
             cc = response.headers["Cache-Control"]
-            assert "public" in cc and "max-age=30" in cc and "s-maxage=60" in cc and "stale-while-revalidate=600" in cc, path
+            assert "public" in cc and "max-age=30" in cc and "s-maxage=120" in cc and "stale-while-revalidate=600" in cc, path
             assert "Vary" not in response.headers, path
             assert "Set-Cookie" not in response.headers, path
+
+    # Private / dynamic routes must stay strict private no-store
+    for priv_path in ("/api/vip/check?phone=0912345678", "/gop-quy/tok123"):
+        with client.get(priv_path) as response:
+            cc_priv = response.headers.get("Cache-Control", "")
+            assert "private" in cc_priv and "no-store" in cc_priv, priv_path
 
 
 def test_vercel_edge_caching_headers():
@@ -128,7 +138,7 @@ def test_vercel_edge_caching_headers():
 
     assert "/" in headers_map
     home_cc = headers_map["/"]["cache-control"]
-    assert "public" in home_cc and "max-age=0" in home_cc and "s-maxage=60" in home_cc and "stale-while-revalidate=300" in home_cc
+    assert "public" in home_cc and "max-age=30" in home_cc and "s-maxage=120" in home_cc and "stale-while-revalidate=600" in home_cc
     home_rule = next(r for r in headers_list if r["source"] == "/")
     home_missing_q = {m.get("key") for m in home_rule.get("missing", []) if m.get("type") == "query"}
     assert {"fresh", "nocache", "t", "phone", "zalo"}.issubset(home_missing_q)
@@ -145,7 +155,7 @@ def test_vercel_edge_caching_headers():
     assert public_source in headers_map
     public_cc = headers_map[public_source]["cache-control"]
     assert "max-age=30" in public_cc
-    assert "s-maxage=60" in public_cc
+    assert "s-maxage=120" in public_cc
     assert "stale-while-revalidate=600" in public_cc
 
     assert "/api/(.*)" in headers_map

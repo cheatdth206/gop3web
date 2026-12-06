@@ -6,6 +6,7 @@ Routes cho Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok 0–100:
 """
 
 import json
+import re
 import threading
 import time
 
@@ -26,6 +27,18 @@ _RATE_LIMIT_LOCK = threading.Lock()
 _RATE_LIMIT_BUCKETS: dict[str, list[float]] = {}
 _RATE_LIMIT_WINDOW_SEC = 60.0
 _RATE_LIMIT_MAX_REQ = 12
+_PARTNER_BRAND_RE = re.compile(
+    r"\b(?:autonhanh|auto\s*nhanh|tangtim|tang\s*tim|tikwm|thueapibank)(?:\.[a-z0-9-]+)?\b",
+    re.IGNORECASE,
+)
+
+
+def _scrub_public_err(raw_msg: str, fallback: str = "Không thể phân tích kênh TikTok lúc này.") -> str:
+    txt = str(raw_msg or "").strip()
+    if not txt:
+        return fallback
+    cleaned = _PARTNER_BRAND_RE.sub("hệ thống", txt).strip()
+    return cleaned or fallback
 
 
 def reset_tiktok_audit_rate_limit() -> None:
@@ -49,6 +62,13 @@ def _resolve_client_ip() -> str:
 def _consume_rate_limit(client_ip: str) -> bool:
     now_mono = time.monotonic()
     with _RATE_LIMIT_LOCK:
+        if len(_RATE_LIMIT_BUCKETS) > 2048:
+            stale = [
+                k for k, vals in _RATE_LIMIT_BUCKETS.items()
+                if not vals or (now_mono - vals[-1]) >= _RATE_LIMIT_WINDOW_SEC
+            ]
+            for k in stale:
+                _RATE_LIMIT_BUCKETS.pop(k, None)
         hits = [
             ts for ts in _RATE_LIMIT_BUCKETS.get(client_ip, [])
             if (now_mono - ts) < _RATE_LIMIT_WINDOW_SEC
@@ -166,20 +186,22 @@ def api_tiktok_channel_audit():
         result = audit_tiktok_channel(raw_input)
         return _no_store_json(result, 200)
     except ValueError as exc:
-        msg = str(exc)
+        msg = _scrub_public_err(str(exc), "Dữ liệu kênh TikTok không hợp lệ.")
         return _no_store_json(
             {"ok": False, "success": False, "code": "BAD_INPUT", "error": msg, "msg": msg},
             400,
         )
     except TikTokAuditNotFoundError as exc:
+        msg = _scrub_public_err(exc.message, "Không tìm thấy kênh TikTok này.")
         return _no_store_json(
-            {"ok": False, "success": False, "code": "NOT_FOUND", "error": exc.message, "msg": exc.message},
+            {"ok": False, "success": False, "code": "NOT_FOUND", "error": msg, "msg": msg},
             404,
         )
     except (TikTokAuditUpstreamError, TikTokAuditError) as exc:
         err_code = "UPSTREAM_TIMEOUT" if exc.status_code == 503 else "UPSTREAM_UNAVAILABLE"
+        msg = _scrub_public_err(exc.message, "Không thể phân tích kênh TikTok lúc này. Vui lòng thử lại sau.")
         return _no_store_json(
-            {"ok": False, "success": False, "code": err_code, "error": exc.message, "msg": exc.message},
+            {"ok": False, "success": False, "code": err_code, "error": msg, "msg": msg},
             exc.status_code,
         )
     except Exception as exc:

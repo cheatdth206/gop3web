@@ -66,6 +66,45 @@ def _resolve_private_vip_file(*parts: str):
 
 # In-memory IP rate limiter for order creation: max 5 orders / 60 seconds / IP
 _order_ip_tracker = {}
+_order_ip_lock = threading.Lock()
+
+_DANGEROUS_URL_SCHEME_RE = re.compile(r"^\s*(?:javascript|data|vbscript|file)\s*:", re.IGNORECASE)
+_PUBLIC_PARTNER_NOISE_RE = re.compile(
+    r"\b(?:autonhanh|auto\s*nhanh|tangtim|tang\s*tim|tikwm|thueapibank|followhot|postlike)(?:\.[a-z0-9-]+)?\b",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_optional_http_url(raw_val) -> str:
+    val = safe_str(raw_val, max_len=500)
+    if not val:
+        return ""
+    if not val.lower().startswith(("http://", "https://")):
+        return ""
+    if any(ch in val for ch in ('"', "'", "<", ">", "`", " ", "\t", "\r", "\n")):
+        return ""
+    return val
+
+
+def _has_dangerous_url_scheme(raw_val) -> bool:
+    s = str(raw_val or "").strip()
+    return bool(s and _DANGEROUS_URL_SCHEME_RE.match(s))
+
+
+def _atomic_expire_pending_order(db, order_id: str, allowed_statuses=("PENDING",)) -> bool:
+    """Atomically transition a PENDING/WAITING_PAYMENT order to EXPIRED without clobbering concurrent PAID."""
+    upd = (
+        db.query(models.Order)
+        .filter(
+            models.Order.order_id == order_id,
+            models.Order.status.in_(tuple(allowed_statuses)),
+        )
+        .update(
+            {"status": "EXPIRED", "updated_at": now_gmt7()},
+            synchronize_session=False,
+        )
+    )
+    return bool(upd and upd > 0)
 
 # In-memory rate limiter for Locket existing-order phone verification
 _locket_verify_fail_tracker = {}
@@ -308,17 +347,22 @@ def build_privacy_consent_error_payload() -> dict:
 
 
 def check_order_rate_limit(client_ip):
-    """Giới hạn tối đa 5 đơn/phút/IP."""
+    """Giới hạn tối đa 5 đơn/phút/IP (thread-safe, bounded memory)."""
     now_ts = time.time()
-    history = _order_ip_tracker.get(client_ip, [])
-    # Keep timestamps within 60 seconds
-    history = [t for t in history if now_ts - t < 60]
-    if len(history) >= 5:
+    with _order_ip_lock:
+        if len(_order_ip_tracker) > 2048:
+            stale = [k for k, v in _order_ip_tracker.items() if not v or (now_ts - v[-1]) >= 60]
+            for k in stale:
+                _order_ip_tracker.pop(k, None)
+        history = _order_ip_tracker.get(client_ip, [])
+        # Keep timestamps within 60 seconds
+        history = [t for t in history if now_ts - t < 60]
+        if len(history) >= 5:
+            _order_ip_tracker[client_ip] = history
+            return False
+        history.append(now_ts)
         _order_ip_tracker[client_ip] = history
-        return False
-    history.append(now_ts)
-    _order_ip_tracker[client_ip] = history
-    return True
+        return True
 
 def verify_turnstile(token, client_ip):
     """
@@ -561,7 +605,7 @@ def create_order():
             }), 503
         if isinstance(status, dict) and status.get("is_maintenance") is True:
             raw_r = str(status.get("reason") or "").strip()
-            if not raw_r or re.search(r"(?i)autonhanh|postlike|chungsuc|followhot", raw_r):
+            if not raw_r or re.search(r"(?i)autonhanh|postlike|chungsuc|followhot|tangtim|tikwm|thueapibank", raw_r):
                 raw_r = "Dịch vụ Tăng Hot hiện đang tạm bảo trì, vui lòng thử lại sau."
             return jsonify({
                 "ok": False,
@@ -790,7 +834,7 @@ def create_order():
         pkg_type = safe_str(data.get("package_type") or "with_dns", max_len=64)
         zalo = zalo_raw
         uid = safe_str(data.get("uid"), max_len=120)
-        avatar = safe_str(data.get("avatar"), max_len=500)
+        avatar = _sanitize_optional_http_url(data.get("avatar"))
 
         if is_gift and not val:
             username = "GIFT_PENDING"
@@ -900,8 +944,10 @@ def create_order():
         if is_gift and not raw_link:
             link = "GIFT_PENDING"
         else:
+            if _has_dangerous_url_scheme(raw_link):
+                return jsonify({"success": False, "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."}), 400
             link = clean_mxh_link(raw_link)
-            if not link:
+            if not link or _has_dangerous_url_scheme(link):
                 return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng hợp lệ."}), 400
 
         # Lọc đơn trùng (Anti-Overlap): Chặn tạo đơn mới nếu link đang có đơn PENDING hoặc PROCESSING
@@ -1532,14 +1578,15 @@ def check_order_status(order_id=None):
             res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
             return res
 
-        # Lazy expire check BEFORE bank sync so expired orders are never processed
+        # Lazy expire check BEFORE bank sync (atomic conditional UPDATE prevents clobbering concurrent PAID)
         if order.status == "PENDING" and exp_ms and server_ms >= exp_ms:
-            order.status = "EXPIRED"
-            models.release_refund_voucher_for_order(db, order.order_id)
-            bcode_lazy = getattr(order, "batch_code", None) or order.get_extra("batch_code")
-            if bcode_lazy:
-                models.release_refund_voucher_for_order(db, bcode_lazy)
+            if _atomic_expire_pending_order(db, order.order_id, allowed_statuses=("PENDING",)):
+                models.release_refund_voucher_for_order(db, order.order_id)
+                bcode_lazy = getattr(order, "batch_code", None) or order.get_extra("batch_code")
+                if bcode_lazy:
+                    models.release_refund_voucher_for_order(db, bcode_lazy)
             db.commit()
+            db.expire_all()
             order = db.get(models.Order, oid)
             if not order:
                 return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
@@ -1574,14 +1621,15 @@ def check_order_status(order_id=None):
                 finally:
                     _payment_check_sync_lock.release()
 
-        # Re-check lazy expire after sync
+        # Re-check lazy expire after sync (atomic conditional UPDATE)
         if order.status == "PENDING" and exp_ms and int(time.time() * 1000) >= exp_ms:
-            order.status = "EXPIRED"
-            models.release_refund_voucher_for_order(db, order.order_id)
-            bcode_lazy2 = getattr(order, "batch_code", None) or order.get_extra("batch_code")
-            if bcode_lazy2:
-                models.release_refund_voucher_for_order(db, bcode_lazy2)
+            if _atomic_expire_pending_order(db, order.order_id, allowed_statuses=("PENDING",)):
+                models.release_refund_voucher_for_order(db, order.order_id)
+                bcode_lazy2 = getattr(order, "batch_code", None) or order.get_extra("batch_code")
+                if bcode_lazy2:
+                    models.release_refund_voucher_for_order(db, bcode_lazy2)
             db.commit()
+            db.expire_all()
             order = db.get(models.Order, oid)
             if not order:
                 return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
@@ -1643,6 +1691,9 @@ def check_order_status(order_id=None):
         })
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -1761,24 +1812,27 @@ def lookup_orders():
                 )
                 if batch_children or cart_batch_row:
                     now_dt = now_gmt7()
-                    # Lazy expire pending batch orders past 15m
+                    # Lazy expire pending batch orders past 15m (atomic conditional UPDATE)
                     dirty_batch = False
                     for ch in batch_children:
                         ch_exp = ch.expires_at or (ch.created_at + timedelta(minutes=15) if ch.created_at else None)
                         if ch.status == "PENDING" and ch_exp:
                             exp_cmp = ch_exp if ch_exp.tzinfo is not None else ch_exp.replace(tzinfo=VN_TZ)
                             if now_dt > exp_cmp:
-                                ch.status = "EXPIRED"
-                                dirty_batch = True
-                                try:
-                                    models.release_refund_voucher_for_order(db, ch.order_id)
-                                    models.release_refund_voucher_for_order(db, q_clean)
-                                except Exception:
-                                    pass
+                                if _atomic_expire_pending_order(db, ch.order_id, allowed_statuses=("PENDING",)):
+                                    dirty_batch = True
+                                    try:
+                                        with db.begin_nested():
+                                            models.release_refund_voucher_for_order(db, ch.order_id)
+                                            models.release_refund_voucher_for_order(db, q_clean)
+                                    except Exception:
+                                        pass
                     if dirty_batch:
+                        db.commit()
+                        batch_children = _query_batch_orders(db, q_clean) or batch_children
                         if cart_batch_row and all(c.status == "EXPIRED" for c in batch_children):
                             cart_batch_row.status = "EXPIRED"
-                        db.commit()
+                            db.commit()
 
                     cfg_lu = config_manager.load_config() or {}
                     pay_lu = cfg_lu.get("payment") if isinstance(cfg_lu.get("payment"), dict) else {}
@@ -1795,6 +1849,7 @@ def lookup_orders():
                                 if hasattr(models, "CartBatch"):
                                     cart_batch_row = db.get(models.CartBatch, q_clean)
                         except Exception as ex_rescue:
+                            db.rollback()
                             print(f"[lookup_orders batch auto-rescue warning] {q_clean}: {ex_rescue}")
 
                         # Live sync external running orders (Hotlike/ChungSức/MXH) that already have partner_order_id
@@ -1803,14 +1858,15 @@ def lookup_orders():
                             ch_st = str(ch.status or "").upper()
                             if ch_st in ("PAID", "PROCESSING") and ch.partner_order_id:
                                 try:
-                                    if ch.service_type in ("hotlike", "chungsuc") or ch.order_id.startswith(("HL", "CS")):
-                                        from services.partners import sync_autonhanh_order_live
-                                        sync_autonhanh_order_live(ch, db=db, force=False)
-                                        synced_any_child = True
-                                    elif ch.service_type == "mxh" or ch.order_id.startswith("TT"):
-                                        from services.partners import sync_smm_order_live
-                                        sync_smm_order_live(ch, db=db, force=False)
-                                        synced_any_child = True
+                                    with db.begin_nested():
+                                        if ch.service_type in ("hotlike", "chungsuc") or ch.order_id.startswith(("HL", "CS")):
+                                            from services.partners import sync_autonhanh_order_live
+                                            sync_autonhanh_order_live(ch, db=db, force=False)
+                                            synced_any_child = True
+                                        elif ch.service_type == "mxh" or ch.order_id.startswith("TT"):
+                                            from services.partners import sync_smm_order_live
+                                            sync_smm_order_live(ch, db=db, force=False)
+                                            synced_any_child = True
                                 except Exception:
                                     pass
                         if synced_any_child:
@@ -1819,7 +1875,7 @@ def lookup_orders():
                                 from services.fulfillment import sync_cart_batch_status
                                 sync_cart_batch_status(db, q_clean)
                             except Exception:
-                                pass
+                                db.rollback()
                             batch_children = _query_batch_orders(db, q_clean) or batch_children
 
                         formatted_b = _format_batch_response(
@@ -1935,6 +1991,7 @@ def lookup_orders():
                 if o_ref and rescue_stuck_order_if_needed(db, o_ref, resolve_uid_remote=is_exact_order_id):
                     rescued_any = True
         except Exception as ex_res_single:
+            db.rollback()
             print(f"[lookup single auto-rescue warning] {ex_res_single}")
 
         if rescued_any:
@@ -1944,14 +2001,16 @@ def lookup_orders():
             if o.service_type in ("hotlike", "chungsuc") or o.order_id.startswith(("HL", "CS")):
                 if o.partner_order_id and o.status in ("PAID", "PROCESSING"):
                     try:
-                        from services.partners import sync_autonhanh_order_live
-                        sync_autonhanh_order_live(o, db=db, force=False)
+                        with db.begin_nested():
+                            from services.partners import sync_autonhanh_order_live
+                            sync_autonhanh_order_live(o, db=db, force=False)
                     except Exception as ex_sync:
                         print(f"[lookup hotlike sync error] {ex_sync}")
             elif (o.service_type == "mxh" or o.order_id.startswith("TT")) and o.status in ("PROCESSING", "PAID") and o.partner_order_id:
                 try:
-                    from services.partners import sync_smm_order_live
-                    sync_smm_order_live(o, db=db, force=True)
+                    with db.begin_nested():
+                        from services.partners import sync_smm_order_live
+                        sync_smm_order_live(o, db=db, force=True)
                 except Exception as ex_sync:
                     print(f"[lookup sync error] {ex_sync}")
         db.commit()
@@ -2001,6 +2060,9 @@ def lookup_orders():
         res = jsonify({"ok": True, "success": True, "orders": results, "results": results})
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -2028,6 +2090,9 @@ def sync_order_progress(order_id):
         res = jsonify({"success": True, "order": client_order})
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -2088,9 +2153,17 @@ def submit_review():
             comment=comment,
             customer_name=mask_phone(order.zalo) if order.zalo else "Khách Hàng VIP"
         )
+        from sqlalchemy.exc import IntegrityError
         db.add(rev)
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return jsonify({"success": False, "msg": "Đơn hàng này đã được đánh giá trước đó."}), 409
         return jsonify({"success": True, "msg": "Cảm ơn bạn đã gửi đánh giá!"})
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -2109,7 +2182,10 @@ def _authorize_locket_vip_download(db, oid: str = "", token: str = "", gift_toke
                     return True, order
             return True, None
     except Exception:
-        pass
+        try:
+            db.rollback()
+        except Exception:
+            pass
 
     if gift_token:
         gift = db.query(models.GiftLink).filter_by(gift_token=gift_token).first()
@@ -2810,6 +2886,7 @@ def smm_generate_comments():
 # ========================================================
 # VIP TIER CHECK ROUTE
 # ========================================================
+_UID_CHECK_LOCK = threading.Lock()
 _UID_CHECK_CACHE = {}
 _UID_CHECK_RATE = {}
 
@@ -2831,21 +2908,31 @@ def api_check_hotlike_uid():
 
     client_ip = get_client_ip()
     now = time.time()
-    hits = [t for t in _UID_CHECK_RATE.get(client_ip, []) if now - t < 60]
-    if len(hits) >= 20:
-        return jsonify({
-            "ok": False,
-            "success": False,
-            "error": "Bạn kiểm tra quá nhanh, vui lòng chờ vài giây.",
-            "msg": "Bạn kiểm tra quá nhanh, vui lòng chờ vài giây.",
-        }), 429
-    hits.append(now)
-    _UID_CHECK_RATE[client_ip] = hits
-
     cache_key = f"{mode}:{uid}"
-    cached = _UID_CHECK_CACHE.get(cache_key)
-    if cached and (now - cached[0]) < 60:
-        return jsonify({"ok": True, "success": True, **cached[1]}), 200
+    with _UID_CHECK_LOCK:
+        if len(_UID_CHECK_RATE) > 2048:
+            stale_r = [k for k, v in _UID_CHECK_RATE.items() if not v or (now - v[-1]) >= 60]
+            for k in stale_r:
+                _UID_CHECK_RATE.pop(k, None)
+        if len(_UID_CHECK_CACHE) > 2048:
+            stale_c = [k for k, v in _UID_CHECK_CACHE.items() if (now - v[0]) >= 60]
+            for k in stale_c:
+                _UID_CHECK_CACHE.pop(k, None)
+        hits = [t for t in _UID_CHECK_RATE.get(client_ip, []) if now - t < 60]
+        if len(hits) >= 20:
+            _UID_CHECK_RATE[client_ip] = hits
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "error": "Bạn kiểm tra quá nhanh, vui lòng chờ vài giây.",
+                "msg": "Bạn kiểm tra quá nhanh, vui lòng chờ vài giây.",
+            }), 429
+        hits.append(now)
+        _UID_CHECK_RATE[client_ip] = hits
+
+        cached = _UID_CHECK_CACHE.get(cache_key)
+        if cached and (now - cached[0]) < 60:
+            return jsonify({"ok": True, "success": True, **cached[1]}), 200
 
     from services.partners import fetch_mother_uid_profile
     profile = fetch_mother_uid_profile(uid=uid, mode=mode)
@@ -2853,7 +2940,8 @@ def api_check_hotlike_uid():
         profile = {"ok": False}
 
     if profile.get("not_found"):
-        err_msg = profile.get("error") or "Không tìm thấy nhân vật với UID này"
+        raw_err = str(profile.get("error") or "Không tìm thấy nhân vật với UID này")
+        err_msg = _PUBLIC_PARTNER_NOISE_RE.sub("hệ thống", raw_err).strip() or "Không tìm thấy nhân vật với UID này"
         return jsonify({
             "ok": False,
             "success": False,
@@ -2877,7 +2965,8 @@ def api_check_hotlike_uid():
             "warnings": [],
             "note": "UID hợp lệ (6–22 chữ số). Hệ thống tra cứu tên nhân vật đang tạm bận — bạn vẫn có thể đặt đơn bình thường!",
         }
-        _UID_CHECK_CACHE[cache_key] = (now, fallback_data)
+        with _UID_CHECK_LOCK:
+            _UID_CHECK_CACHE[cache_key] = (now, fallback_data)
         return jsonify({"ok": True, "success": True, **fallback_data}), 200
 
     warnings = []
@@ -2886,9 +2975,10 @@ def api_check_hotlike_uid():
     if mode == "moment" and profile.get("post_count") == 0:
         warnings.append("Tài khoản chưa có bài viết Khoảnh khắc, hãy đăng ít nhất 1 bài trước khi đặt.")
 
-    player_name = str(profile.get("player_name") or "").strip()
+    player_name = _PUBLIC_PARTNER_NOISE_RE.sub("", str(profile.get("player_name") or "").strip()).strip()
     verified = bool(profile.get("verified", bool(player_name)))
     lookup_available = bool(profile.get("lookup_available", verified))
+    clean_note = _PUBLIC_PARTNER_NOISE_RE.sub("hệ thống", str(profile.get("note") or "").strip()).strip()
     clean_data = {
         "uid": uid,
         "mode": mode,
@@ -2900,9 +2990,10 @@ def api_check_hotlike_uid():
         "is_online": bool(profile.get("is_online")),
         "post_count": profile.get("post_count"),
         "warnings": warnings,
-        "note": str(profile.get("note") or "").strip(),
+        "note": clean_note,
     }
-    _UID_CHECK_CACHE[cache_key] = (now, clean_data)
+    with _UID_CHECK_LOCK:
+        _UID_CHECK_CACHE[cache_key] = (now, clean_data)
     return jsonify({"ok": True, "success": True, **clean_data}), 200
 
 
@@ -3332,6 +3423,7 @@ def public_track_order(order_id=None):
                 sync_autonhanh_order_live(order, db=db, force=False)
                 db.refresh(order)
             except Exception as ex_sync:
+                db.rollback()
                 print(f"[track hotlike sync error] {ex_sync}")
 
         svc_display_map = {
@@ -3930,7 +4022,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             "username": username,
             "link": None,
             "target": username,
-            "avatar_url": str(item.get("avatar") or "").strip() or None,
+            "avatar_url": _sanitize_optional_http_url(item.get("avatar")) or None,
             "gift_3d": _parse_gift_3d_options(item) if is_gift else None,
             "extra_fields": {
                 "is_gift": True,
@@ -3948,8 +4040,10 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         is_gift = bool(item.get("is_gift"))
         service_id = item.get("service_id") or item.get("package_id")
         raw_link = "" if is_gift else str(item.get("link") or item.get("target") or "").strip()
+        if not is_gift and _has_dangerous_url_scheme(raw_link):
+            raise ValueError("Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://).")
         link = "GIFT_PENDING" if is_gift else clean_mxh_link(raw_link)
-        if not link:
+        if not link or (not is_gift and _has_dangerous_url_scheme(link)):
             raise ValueError("Vui lòng nhập Link hoặc Tên người dùng MXH hợp lệ.")
         try:
             quantity = _parse_cart_int(item.get("quantity"), 1000)
@@ -4504,6 +4598,9 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                     existing_batch = _query_batch_orders(db, existing_bcode) or [existing_race]
                     return _format_batch_response(existing_batch, existing_bcode, resolved_bank_name, resolved_acc_no, resolved_acc_name, vip_info=vip_info, reused=True, db=db)
             raise
+        except Exception:
+            db.rollback()
+            raise
 
         if paid_by_voucher:
             try:
@@ -4686,15 +4783,15 @@ def cart_checkout():
         try:
             from services.telegram_bot import send_telegram_msg
             status_line = (
-                f"🎟️ <i>Đã thanh toán 100% bằng Voucher ({batch_result.get('voucher_code')})!</i>"
+                f"🎟️ <i>Đã thanh toán 100% bằng Voucher ({html.escape(str(batch_result.get('voucher_code') or ''))})!</i>"
                 if batch_result.get("paid_by_voucher")
                 else "⏳ <i>Đang chờ khách thanh toán VietQR...</i>"
             )
             send_telegram_msg(
-                f"🛒 <b>[GIỎ HÀNG MỚI: #{batch_result['batch_code']}]</b>\n"
+                f"🛒 <b>[GIỎ HÀNG MỚI: #{html.escape(str(batch_result['batch_code']))}]</b>\n"
                 f"• Số đơn con: <b>{len(batch_result.get('orders') or [])}</b>\n"
-                f"• Tổng tiền: <b>{batch_result['amount_formatted']}</b>\n"
-                f"• Zalo: <code>{zalo or 'N/A'}</code>\n"
+                f"• Tổng tiền: <b>{html.escape(str(batch_result['amount_formatted']))}</b>\n"
+                f"• Zalo: <code>{html.escape(str(zalo or 'N/A'))}</code>\n"
                 f"{status_line}"
             )
         except Exception:
@@ -4732,12 +4829,13 @@ def get_cart_batch_status(batch_code):
             expired_any = False
             for o in batch_orders:
                 if str(o.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT"):
-                    o.status = "EXPIRED"
-                    models.release_refund_voucher_for_order(db, o.order_id)
-                    expired_any = True
+                    if _atomic_expire_pending_order(db, o.order_id, allowed_statuses=("PENDING", "WAITING_PAYMENT")):
+                        models.release_refund_voucher_for_order(db, o.order_id)
+                        expired_any = True
             if expired_any:
                 models.release_refund_voucher_for_order(db, bcode)
                 db.commit()
+                db.expire_all()
                 batch_orders = _query_batch_orders(db, bcode)
                 has_pending = any(
                     str(o.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID")
@@ -4778,12 +4876,13 @@ def get_cart_batch_status(batch_code):
             expired_any2 = False
             for o in batch_orders:
                 if str(o.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT"):
-                    o.status = "EXPIRED"
-                    models.release_refund_voucher_for_order(db, o.order_id)
-                    expired_any2 = True
+                    if _atomic_expire_pending_order(db, o.order_id, allowed_statuses=("PENDING", "WAITING_PAYMENT")):
+                        models.release_refund_voucher_for_order(db, o.order_id)
+                        expired_any2 = True
             if expired_any2:
                 models.release_refund_voucher_for_order(db, bcode)
                 db.commit()
+                db.expire_all()
                 batch_orders = _query_batch_orders(db, bcode)
 
         # NEVER call partner APIs while orders are PENDING/WAITING_PAYMENT.
@@ -4805,6 +4904,7 @@ def get_cart_batch_status(batch_code):
                     if rescue_stuck_batch_if_needed(db, bcode, resolve_uid_remote=False):
                         batch_orders = _query_batch_orders(db, bcode) or batch_orders
                 except Exception as ex_bs:
+                    db.rollback()
                     print(f"[get_cart_batch_status auto-rescue warning] {bcode}: {ex_bs}")
             else:
                 processing_with_partner = [
@@ -4820,7 +4920,7 @@ def get_cart_batch_status(batch_code):
                             sync_autonhanh_order_live(po.order_id)
                         batch_orders = _query_batch_orders(db, bcode) or batch_orders
                     except Exception:
-                        pass
+                        db.rollback()
 
         agg_status = compute_batch_aggregate_status(batch_orders)
         is_paid = agg_status in ("PAID", "PROCESSING", "COMPLETED", "DONE") or any(
@@ -4868,6 +4968,9 @@ def get_cart_batch_status(batch_code):
         })
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -5016,6 +5119,12 @@ def api_claim_gift(gift_token):
         if svc_type == "mxh":
             has_space = any(ch.isspace() for ch in clean_target)
             lower_target = clean_target.lower()
+            if _has_dangerous_url_scheme(raw_target) or _has_dangerous_url_scheme(clean_target):
+                return jsonify({
+                    "ok": False,
+                    "success": False,
+                    "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."
+                }), 400
             if has_space or len(clean_target) < 4:
                 return jsonify({
                     "ok": False,
@@ -5160,9 +5269,9 @@ def api_claim_gift(gift_token):
                     try:
                         from services.telegram_bot import send_telegram_msg
                         send_telegram_msg(
-                            f"🎁 <b>[QUÀ TẶNG ĐÃ ĐƯỢC NHẬN: #{order.order_id}]</b>\n"
-                            f"• Dịch vụ: <b>{order.package_name or service_code}</b>\n"
-                            f"• Tài khoản nhận: <code>{clean_target}</code>"
+                            f"🎁 <b>[QUÀ TẶNG ĐÃ ĐƯỢC NHẬN: #{html.escape(str(order.order_id))}]</b>\n"
+                            f"• Dịch vụ: <b>{html.escape(str(order.package_name or service_code))}</b>\n"
+                            f"• Tài khoản nhận: <code>{html.escape(str(clean_target))}</code>"
                         )
                     except Exception:
                         pass
@@ -5242,7 +5351,10 @@ def build_system_status_payload(conn=None) -> dict:
             )
         ).all()
     except Exception:
-        pass
+        try:
+            db.rollback()
+        except Exception:
+            pass
     finally:
         if own_session:
             db.close()
@@ -5922,8 +6034,10 @@ def _validate_and_clean_reward_target(service_type: str, raw_val: str) -> tuple[
             return False, "", "Mã mời Chung Sức không hợp lệ."
         return True, cleaned, ""
     if st == "mxh":
+        if _has_dangerous_url_scheme(raw):
+            return False, "", "Đường dẫn mạng xã hội không hợp lệ (chỉ chấp nhận http:// hoặc https://)."
         cleaned = clean_mxh_link(raw)
-        if not cleaned or len(cleaned) < 4 or any(ch.isspace() for ch in cleaned):
+        if not cleaned or _has_dangerous_url_scheme(cleaned) or len(cleaned) < 4 or any(ch.isspace() for ch in cleaned):
             return False, "", "Link/ID mạng xã hội không hợp lệ."
         return True, cleaned, ""
     # premium
@@ -6622,8 +6736,9 @@ def public_affiliate_track_click():
                     _AFFILIATE_CLICK_DEDUP.pop(oldest_key, None)
             _AFFILIATE_CLICK_DEDUP[dedup_key] = now_mono
 
+        from sqlalchemy import func as sa_func
         db.query(models.AffiliateAccount).filter(models.AffiliateAccount.id == acc.id).update(
-            {models.AffiliateAccount.clicks_count: models.AffiliateAccount.clicks_count + 1},
+            {models.AffiliateAccount.clicks_count: sa_func.coalesce(models.AffiliateAccount.clicks_count, 0) + 1},
             synchronize_session=False,
         )
         db.commit()

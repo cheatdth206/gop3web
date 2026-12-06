@@ -77,7 +77,10 @@ def _collect_tab_traffic(sess, cutoff_date_str: str) -> tuple[dict[str, int], in
                     if c_int > 0:
                         tab_views[tk] = tab_views.get(tk, 0) + c_int
     except Exception:
-        pass
+        try:
+            sess.rollback()
+        except Exception:
+            pass
 
     # Optional future PageVisit table support (silent fallback if model not present)
     page_visit_model = getattr(models, "PageVisit", None)
@@ -98,7 +101,10 @@ def _collect_tab_traffic(sess, cutoff_date_str: str) -> tuple[dict[str, int], in
                     tab_views[tab_name] = tab_views.get(tab_name, 0) + 1
                 total_pageviews += 1
         except Exception:
-            pass
+            try:
+                sess.rollback()
+            except Exception:
+                pass
 
     return tab_views, total_pageviews, total_unique_visitors
 
@@ -127,6 +133,12 @@ def generate_pricing_advice(days: int = 7, db=None) -> dict:
         tab_views_map, total_pageviews, total_unique_visitors = _collect_tab_traffic(
             sess, cutoff_date_str
         )
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()

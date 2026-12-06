@@ -27,6 +27,7 @@
         var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
         var root = document.documentElement;
         root.setAttribute("data-theme", t);
+        root.classList.toggle("dark", t === "dark");
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute("content", t === "dark" ? "#141310" : "#FFFFFF");
@@ -214,7 +215,7 @@
             <strong id="pkRecTitle">Bơm Lửa lật kèo vượt mặt đối thủ ngay lập tức!</strong>
             <p id="pkRecDesc">Chuyển thẳng sang trang đặt Tăng Độ Hot với UID người cần bơm đã điền sẵn.</p>
           </div>
-          <a href="/?tab=lq" class="vt-btn vt-btn-fire" id="pkOvertakeCta">
+          <a href="/?tab=hotlike" class="vt-btn vt-btn-fire" id="pkOvertakeCta">
             <i class="fa-solid fa-fire" aria-hidden="true"></i>
             <span>Bơm Lửa Vượt Mặt Đối Thủ Ngay</span>
           </a>

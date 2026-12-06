@@ -46,13 +46,19 @@
     if (typeof opts.body === "string" && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
+    try {
+      const tok = (global.sessionStorage && global.sessionStorage.getItem("dth_admin_token")) || "";
+      if (tok && !headers.has("X-Admin-Token")) {
+        headers.set("X-Admin-Token", tok);
+      }
+    } catch (_) {}
     opts.headers = headers;
     const res = await fetch(url, opts);
     const data = await res.json().catch(function () {
       return {};
     });
     if (!res.ok) {
-      const err = new Error(data.error || data.msg || ("Lỗi máy chủ (" + res.status + ")"));
+      const err = new Error(data.error || data.msg || data.message || ("Lỗi máy chủ (" + res.status + ")"));
       err.status = res.status;
       throw err;
     }
@@ -115,8 +121,8 @@
       ".pa-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px;}",
       ".pa-kpi-box{border:1px solid var(--admin-border);background:var(--admin-surface-elevated);border-radius:var(--radius-control);padding:10px 12px;min-width:0;}",
       ".pa-kpi-label{display:block;font-size:0.75rem;color:var(--admin-muted);margin-bottom:4px;}",
-      ".pa-kpi-val{display:block;font-family:var(--font-mono);font-size:1.05rem;font-weight:700;color:var(--admin-text);font-variant-numeric:tabular-nums;}",
-      ".fw-sub-meta{display:block;font-size:0.76rem;color:var(--admin-muted);margin-top:2px;font-variant-numeric:tabular-nums;}",
+      '.pa-kpi-val{display:block;font-family:var(--font-mono);font-size:1.05rem;font-weight:700;color:var(--admin-text);font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"zero" 0;}',
+      '.fw-sub-meta{display:block;font-size:0.76rem;color:var(--admin-muted);margin-top:2px;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"zero" 0;}',
       ".pa-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}",
       ".pa-group-box{border:1px solid var(--admin-border);border-radius:var(--radius-control);padding:14px;background:var(--admin-surface);min-width:0;}",
       ".pa-group-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px 0;font-size:0.92rem;font-weight:700;color:var(--admin-text);}",
@@ -124,10 +130,10 @@
       ".pa-rec-item{border:1px solid var(--admin-border);background:var(--admin-surface-elevated);border-radius:var(--radius-control);padding:12px;min-width:0;}",
       ".pa-rec-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;}",
       ".pa-rec-name{font-weight:700;font-size:0.88rem;color:var(--admin-text);word-break:break-word;}",
-      ".pa-delta-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--radius-badge);font-family:var(--font-mono);font-size:0.74rem;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid transparent;}",
+      '.pa-delta-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--radius-badge);font-family:var(--font-mono);font-size:0.74rem;font-weight:700;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"zero" 0;border:1px solid transparent;}',
       ".pa-delta-down{color:var(--status-pending);background:var(--status-pending-bg);border-color:var(--status-pending-border);}",
       ".pa-delta-up{color:var(--status-completed);background:var(--status-completed-bg);border-color:var(--status-completed-border);}",
-      ".pa-rec-metrics{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:0.78rem;color:var(--admin-text-secondary);margin-bottom:6px;font-variant-numeric:tabular-nums;}",
+      '.pa-rec-metrics{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:0.78rem;color:var(--admin-text-secondary);margin-bottom:6px;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"zero" 0;}',
       ".pa-rec-reason{margin:0;font-size:0.8rem;line-height:1.45;color:var(--admin-muted);}",
       ".pa-empty-box{border:1px dashed var(--admin-border-strong);border-radius:var(--radius-control);padding:18px 14px;text-align:center;color:var(--admin-muted);font-size:0.84rem;background:var(--admin-surface-elevated);}",
       "@media(max-width:960px){.pa-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.pa-columns{grid-template-columns:minmax(0,1fr);}}",
@@ -301,6 +307,8 @@
     }
   }
 
+  const gAdvisorInFlight = new Map();
+
   async function loadPricingAdvisorInto(containerEl, options) {
     const el =
       typeof containerEl === "string"
@@ -311,12 +319,14 @@
 
     const opts = options && typeof options === "object" ? options : {};
     const days = Math.max(1, Math.min(90, Number(opts.days || 7) || 7));
+    if (gAdvisorInFlight.has(days)) return gAdvisorInFlight.get(days);
 
     el.innerHTML =
       '<div class="pa-widget-card"><div class="pa-empty-box"><i class="fa-solid fa-spinner fa-spin"></i> Đang phân tích dữ liệu giá &amp; tỷ lệ chốt (' +
       escHtml(days) +
       " ngày)...</div></div>";
 
+    const req = (async () => {
     try {
       const data = await apiRequest("/api/admin/pricing-advisor?days=" + encodeURIComponent(days));
       renderPricingAdvisorInto(el, data, days, function (nextDays) {
@@ -329,7 +339,12 @@
         escHtml((err && err.message) || "Không thể tải Cố Vấn Giá.") +
         "</div></div>";
       return null;
+    } finally {
+      gAdvisorInFlight.delete(days);
     }
+    })();
+    gAdvisorInFlight.set(days, req);
+    return req;
   }
 
   /* ------------------------------------------------------------------------
@@ -665,8 +680,7 @@
 
   if (global.AdminCore && typeof global.AdminCore.registerPage === "function") {
     global.AdminCore.registerPage("firewall", initFirewallPage);
-  }
-  if (document.readyState === "loading") {
+  } else if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initFirewallPage);
   } else {
     initFirewallPage();

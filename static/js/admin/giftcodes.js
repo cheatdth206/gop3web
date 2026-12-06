@@ -322,10 +322,14 @@
 
   function openEditorModal(editGc = null) {
     const isEdit = Boolean(editGc);
-    document.getElementById("gcEditIdInput").value = isEdit ? String(editGc.id) : "";
-    document.getElementById("modalGcEditorTitle").innerHTML = isEdit
-      ? `<i class="fa-solid fa-pen text-cyan"></i> Sửa GiftCode <code>${C.escapeHtml(editGc.code)}</code>`
-      : '<i class="fa-solid fa-gifts text-pink"></i> Tạo GiftCode Quà Tặng Mới';
+    const editIdEl = document.getElementById("gcEditIdInput");
+    if (editIdEl) editIdEl.value = isEdit ? String(editGc.id) : "";
+    const titleEl = document.getElementById("modalGcEditorTitle");
+    if (titleEl) {
+      titleEl.innerHTML = isEdit
+        ? `<i class="fa-solid fa-pen text-cyan"></i> Sửa GiftCode <code>${C.escapeHtml(editGc.code)}</code>`
+        : '<i class="fa-solid fa-gifts text-pink"></i> Tạo GiftCode Quà Tặng Mới';
+    }
 
     const modeTabs = document.getElementById("gcCreateModeTabs");
     if (modeTabs) {
@@ -340,24 +344,29 @@
 
     setCreateMode("single");
     const codeInp = document.getElementById("gcCodeInput");
-    codeInp.value = isEdit ? editGc.code : "";
-    codeInp.disabled = isEdit;
-    document.getElementById("btnGenRandomGcCode").disabled = isEdit;
+    if (codeInp) {
+      codeInp.value = isEdit ? editGc.code : "";
+      codeInp.disabled = isEdit;
+    }
+    const genBtn = document.getElementById("btnGenRandomGcCode");
+    if (genBtn) genBtn.disabled = isEdit;
 
-    document.getElementById("gcMaxUsesInput").value = isEdit ? editGc.max_uses : 50;
-    document.getElementById("gcTitleInput").value = isEdit ? editGc.title : "Quà Tặng Tri Ân Cuối Tuần DTH";
-    document.getElementById("gcRewardModeSelect").value = isEdit ? editGc.reward_mode : "CHOOSE_ONE";
-    document.getElementById("gcOnePerIpCheck").checked = isEdit ? Boolean(editGc.one_per_ip) : true;
-    document.getElementById("gcOnePerTargetCheck").checked = isEdit ? Boolean(editGc.one_per_target) : true;
-    document.getElementById("gcAutoFulfillCheck").checked = isEdit ? Boolean(editGc.auto_fulfill) : true;
-    document.getElementById("gcExpiresAtInput").value = isEdit ? (editGc.expires_at_iso || "") : "";
-    document.getElementById("gcNoteInput").value = isEdit ? (editGc.note || "") : "";
-    document.getElementById("gcAllowedTargetsInput").value = isEdit
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
+    setVal("gcMaxUsesInput", isEdit ? editGc.max_uses : 50);
+    setVal("gcTitleInput", isEdit ? editGc.title : "Quà Tặng Tri Ân Cuối Tuần DTHub");
+    setVal("gcRewardModeSelect", isEdit ? editGc.reward_mode : "CHOOSE_ONE");
+    setChk("gcOnePerIpCheck", isEdit ? Boolean(editGc.one_per_ip) : true);
+    setChk("gcOnePerTargetCheck", isEdit ? Boolean(editGc.one_per_target) : true);
+    setChk("gcAutoFulfillCheck", isEdit ? Boolean(editGc.auto_fulfill) : true);
+    setVal("gcExpiresAtInput", isEdit ? (editGc.expires_at_iso || "") : "");
+    setVal("gcNoteInput", isEdit ? (editGc.note || "") : "");
+    setVal("gcAllowedTargetsInput", isEdit
       ? (Array.isArray(editGc.allowed_targets) ? editGc.allowed_targets.join("\n") : "")
-      : "";
+      : "");
 
     const rowsEl = document.getElementById("gcBuilderRows");
-    rowsEl.innerHTML = "";
+    if (rowsEl) rowsEl.innerHTML = "";
     if (isEdit && Array.isArray(editGc.rewards) && editGc.rewards.length) {
       editGc.rewards.forEach((rw) => addRewardBuilderRow(rw));
     } else {
@@ -377,7 +386,7 @@
     }
 
     const payload = {
-      title: document.getElementById("gcTitleInput")?.value?.trim() || "Quà Tặng Từ DTH Services",
+      title: document.getElementById("gcTitleInput")?.value?.trim() || "Quà Tặng Từ DTHub",
       reward_mode: document.getElementById("gcRewardModeSelect")?.value || "CHOOSE_ONE",
       rewards,
       one_per_ip: Boolean(document.getElementById("gcOnePerIpCheck")?.checked),
@@ -452,10 +461,14 @@
   }
 
   function openAdjustUsesModal(gc) {
-    document.getElementById("gcAdjustIdInput").value = String(gc.id);
-    document.getElementById("gcAdjustCodeDisplay").textContent = gc.code;
-    document.getElementById("gcAdjustStatsDisplay").textContent = `${gc.used_count} / ${gc.max_uses} (Còn ${gc.remaining_uses} suất)`;
-    document.getElementById("gcAdjustDeltaInput").value = "10";
+    const idEl = document.getElementById("gcAdjustIdInput");
+    const codeEl = document.getElementById("gcAdjustCodeDisplay");
+    const statsEl = document.getElementById("gcAdjustStatsDisplay");
+    const deltaEl = document.getElementById("gcAdjustDeltaInput");
+    if (idEl) idEl.value = String(gc.id);
+    if (codeEl) codeEl.textContent = gc.code;
+    if (statsEl) statsEl.textContent = `${gc.used_count} / ${gc.max_uses} (Còn ${gc.remaining_uses} suất)`;
+    if (deltaEl) deltaEl.value = "10";
     C.openModal("modalAdjustUses");
   }
 
@@ -546,7 +559,8 @@
 
     document.getElementById("btnGenRandomGcCode")?.addEventListener("click", () => {
       const rnd = Math.random().toString(36).slice(2, 8).toUpperCase();
-      document.getElementById("gcCodeInput").value = `DTH${rnd}`;
+      const inp = document.getElementById("gcCodeInput");
+      if (inp) inp.value = `DTH${rnd}`;
     });
 
     document.getElementById("btnCopyBatchCodes")?.addEventListener("click", () => {
@@ -609,7 +623,8 @@
     // Adjust Uses Modal Events
     document.querySelectorAll(".btn-gc-delta-preset").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.getElementById("gcAdjustDeltaInput").value = btn.getAttribute("data-delta") || "10";
+        const inp = document.getElementById("gcAdjustDeltaInput");
+        if (inp) inp.value = btn.getAttribute("data-delta") || "10";
       });
     });
 
@@ -744,6 +759,7 @@
       }
     });
 
+    C.registerReloadHandler(loadGiftCodes);
     loadGiftCodes();
   }
 

@@ -312,6 +312,15 @@ def _json_safe(val):
     return val
 
 
+def _safe_rollback(db) -> None:
+    """Safely rollback a SQLAlchemy session (tolerates broken sockets & test stubs without .rollback)."""
+    try:
+        if db is not None and hasattr(db, "rollback"):
+            db.rollback()
+    except Exception:
+        pass
+
+
 def admin_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -334,6 +343,13 @@ def admin_login():
     client_ip = get_client_ip()
     now_t = time.monotonic()
     with _ADMIN_LOGIN_FAIL_LOCK:
+        if len(_ADMIN_LOGIN_FAIL_TRACKER) > 2048:
+            stale_ips = [
+                k for k, v in _ADMIN_LOGIN_FAIL_TRACKER.items()
+                if not v or (now_t - v[-1]) >= _ADMIN_LOGIN_WINDOW_SEC
+            ]
+            for k in stale_ips:
+                _ADMIN_LOGIN_FAIL_TRACKER.pop(k, None)
         fails = [ts for ts in _ADMIN_LOGIN_FAIL_TRACKER.get(client_ip, []) if now_t - ts < _ADMIN_LOGIN_WINDOW_SEC]
         if fails:
             _ADMIN_LOGIN_FAIL_TRACKER[client_ip] = fails
@@ -367,6 +383,13 @@ def admin_login():
         })
 
     with _ADMIN_LOGIN_FAIL_LOCK:
+        if len(_ADMIN_LOGIN_FAIL_TRACKER) > 2048:
+            stale_ips = [
+                k for k, v in _ADMIN_LOGIN_FAIL_TRACKER.items()
+                if not v or (now_t - v[-1]) >= _ADMIN_LOGIN_WINDOW_SEC
+            ]
+            for k in stale_ips:
+                _ADMIN_LOGIN_FAIL_TRACKER.pop(k, None)
         fails = [ts for ts in _ADMIN_LOGIN_FAIL_TRACKER.get(client_ip, []) if now_t - ts < _ADMIN_LOGIN_WINDOW_SEC]
         fails.append(now_t)
         _ADMIN_LOGIN_FAIL_TRACKER[client_ip] = fails
@@ -579,6 +602,9 @@ def _build_feature_flags_dict() -> dict:
                     "reopen_at_ts": None,
                 }
         return flags
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -856,6 +882,9 @@ def update_feature_flags():
             "service": cfg.to_dict(),
             "services_enabled": get_services_enabled()
         })
+    except Exception:
+        db.rollback()
+        raise
     finally:
 
         db.close()
@@ -1106,6 +1135,7 @@ def admin_get_stats():
             "by_service": by_service,
         })
     except Exception as e:
+        _safe_rollback(db)
         return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
         db.close()
@@ -2039,6 +2069,7 @@ def get_unmatched_transactions():
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
     except Exception as e:
+        _safe_rollback(db)
         return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
         db.close()
@@ -2504,6 +2535,7 @@ def admin_get_orders():
         res.headers["Pragma"] = "no-cache"
         return res
     except Exception as e:
+        _safe_rollback(db)
         return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
         db.close()
@@ -2527,8 +2559,9 @@ def admin_sync_all_orders():
         ).all()
         for o in active_mxh:
             try:
-                if sync_smm_order_live(o, db=db, force=True):
-                    synced.append(o.order_id)
+                with db.begin_nested():
+                    if sync_smm_order_live(o, db=db, force=True):
+                        synced.append(o.order_id)
             except Exception:
                 pass
         db.commit()
@@ -2541,7 +2574,7 @@ def admin_sync_all_orders():
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
     except Exception as e:
-        db.rollback()
+        _safe_rollback(db)
         return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
         db.close()
@@ -2650,13 +2683,34 @@ def approve_admin_order_in_db(order_id):
                     return {"ok": False, "success": False, "error": msg, "msg": msg}, 409
 
         now_dt = now_gmt7()
-        order.status = "PAID"
-        order.partner_status = "APPROVED"
-        order.paid_at = order.paid_at or now_dt
-        if hasattr(order, "updated_at"):
-            order.updated_at = now_dt
+        # Atomic conditional UPDATE prevents concurrently COMPLETED/PROCESSING order from being reverted to PAID
+        from sqlalchemy import func as sa_func
+        upd_payload = {
+            models.Order.status: "PAID",
+            models.Order.partner_status: "APPROVED",
+            models.Order.paid_at: sa_func.coalesce(models.Order.paid_at, now_dt),
+        }
+        if hasattr(models.Order, "updated_at"):
+            upd_payload[models.Order.updated_at] = now_dt
+        claimed_rows = (
+            db.query(models.Order)
+            .filter(
+                models.Order.order_id == oid,
+                ~sa_func.upper(sa_func.coalesce(models.Order.status, "PENDING")).in_(
+                    ("COMPLETED", "DONE", "SUCCESS", "PROCESSING")
+                ),
+            )
+            .update(upd_payload, synchronize_session=False)
+        )
+        if claimed_rows != 1:
+            db.rollback()
+            fresh_o = db.get(models.Order, oid)
+            fresh_st = str(getattr(fresh_o, "status", cur_status) or cur_status).strip().upper()
+            msg = f"Đơn #{oid} đang ở trạng thái {fresh_st}, không thể duyệt trùng."
+            return {"ok": False, "success": False, "error": msg, "msg": msg}, 409
         db.commit()
-        db.refresh(order)
+        db.expire_all()
+        order = db.get(models.Order, oid) or order
         models.mark_gift_ready_by_order(db, oid)
         _trigger_affiliate_commission_safe(db, order)
 
@@ -2724,6 +2778,7 @@ def approve_admin_order_in_db(order_id):
                 else:
                     partner_warning = "Đơn đang được một tiến trình khác đẩy sang đối tác."
         except Exception as partner_exc:
+            db.rollback()
             partner_warning = f"Lỗi đẩy đối tác ({partner_exc}); đơn vẫn đã lưu trạng thái PAID/APPROVED."
 
         db.expire_all()
@@ -2874,7 +2929,7 @@ def admin_update_order_target_bp():
             try:
                 models.cleanup_or_sync_cart_batch(db, bcode)
             except Exception:
-                pass
+                db.rollback()
 
         _invalidate_runtime_caches_safe()
         return jsonify({
@@ -2977,7 +3032,7 @@ def admin_delete_order_bp():
             try:
                 models.cleanup_or_sync_cart_batch(db, deleted_batch_code)
             except Exception:
-                pass
+                db.rollback()
 
         if deleted_service == "locket" or oid.startswith(("LK", "DIRECT")):
             clean_u = clean_locket_username(deleted_username).lower() if deleted_username else ""
@@ -3111,7 +3166,7 @@ def _execute_bulk_delete_orders(order_codes):
             try:
                 models.cleanup_or_sync_cart_batch(db, bcode_sync)
             except Exception:
-                pass
+                db.rollback()
     except Exception as exc:
         db.rollback()
         return {"ok": False, "success": False, "error": str(exc), "msg": str(exc)}, 500
@@ -3266,7 +3321,7 @@ def admin_bulk_orders_bp():
                         from services.telegram_customer_service import notify_customer_order_status
                         notify_customer_order_status(ord_obj, "COMPLETED", db=db)
                     except Exception:
-                        pass
+                        db.rollback()
         except Exception as exc:
             db.rollback()
             return jsonify({
@@ -3326,6 +3381,9 @@ def admin_bulk_orders_bp():
                 db_bchk.commit()
                 for ch in b_children:
                     _trigger_affiliate_commission_safe(db_bchk, ch)
+        except Exception:
+            db_bchk.rollback()
+            raise
         finally:
             db_bchk.close()
 
@@ -3450,6 +3508,12 @@ def admin_github_sync_route():
     saved_repo = str(gh.get("repo") or cfg.get("github_repo") or "").strip()
     env_repo = str(os.environ.get("GITHUB_REPO") or "").strip()
     repo = str(data.get("repo") or "").strip() or saved_repo or env_repo or "cheatdth206/chungsuclienquan"
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or ".." in repo:
+        return jsonify({
+            "success": False,
+            "ok": False,
+            "msg": "Tên repository GitHub không hợp lệ (chỉ chấp nhận định dạng owner/repo).",
+        }), 400
     branch = str(data.get("branch") or gh.get("branch") or "main").strip() or "main"
     active_token = token or str(gh.get("token") or "").strip() or str(os.environ.get("GITHUB_TOKEN") or "").strip()
 
@@ -3557,7 +3621,7 @@ def _build_admin_page_ctx(active_page: str) -> dict:
 
     return {
         "active_page": active_page,
-        "cfg": cfg,
+        "cfg": mask_config_secrets(cfg if isinstance(cfg, dict) else {}),
         "is_sale": is_sale,
         "sale_pct": sale_pct,
         "services_enabled": services_enabled,
@@ -3961,6 +4025,7 @@ def admin_list_customers():
             "customers": _json_safe(customers),
         }), 200
     except Exception as exc:
+        _safe_rollback(db)
         return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
     finally:
         db.close()
@@ -4051,6 +4116,7 @@ def admin_customer_detail(phone):
             "vouchers": _json_safe(cust_vouchers),
         }), 200
     except Exception as exc:
+        _safe_rollback(db)
         return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
     finally:
         db.close()
@@ -4333,13 +4399,16 @@ def admin_partner_topup():
                 )
                 if not ok_amt:
                     return jsonify({"ok": False, "success": False, "error": amt_err}), 400
+            qr_img_val = safe_str(part.get("qr_image_url") if "qr_image_url" in part else merged[pkey].get("qr_image_url"), max_len=512)
+            if qr_img_val and not qr_img_val.lower().startswith(("http://", "https://")):
+                return jsonify({"ok": False, "success": False, "error": "URL ảnh QR phải bắt đầu bằng https:// hoặc http://."}), 400
             merged[pkey] = {
                 "bank_bin": safe_str(part.get("bank_bin") if "bank_bin" in part else merged[pkey].get("bank_bin"), max_len=32),
                 "account_no": safe_str(part.get("account_no") if "account_no" in part else merged[pkey].get("account_no"), max_len=64),
                 "account_name": safe_str(part.get("account_name") if "account_name" in part else merged[pkey].get("account_name"), max_len=120),
                 "transfer_memo": safe_str(part.get("transfer_memo") if "transfer_memo" in part else merged[pkey].get("transfer_memo"), max_len=160),
                 "topup_amount_vnd": amt,
-                "qr_image_url": safe_str(part.get("qr_image_url") if "qr_image_url" in part else merged[pkey].get("qr_image_url"), max_len=512),
+                "qr_image_url": qr_img_val,
             }
 
     cfg["partner_topup"] = merged
@@ -5110,6 +5179,9 @@ def admin_toggle_giftcode(gc_id):
             "giftcode": _json_safe(gc.to_admin_dict()),
             "msg": f"Đã {'mở lại' if gc.is_active else 'tạm khóa'} GiftCode {gc.code}!",
         }), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
     finally:
         db.close()
 
@@ -5165,6 +5237,9 @@ def admin_update_giftcode_allowed_targets(gc_id):
             "giftcode": _json_safe(gc.to_admin_dict()),
             "msg": f"Đã cập nhật danh sách người nhận chỉ định ({len(merged)} người) cho mã {gc.code}!",
         }), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc)}), 500
     finally:
         db.close()
 
@@ -5203,17 +5278,28 @@ def admin_delete_giftcode_redemption(gc_id, rid):
                 try:
                     tkeys = json.loads(red.targets_norm_json or "[]")
                     if isinstance(tkeys, list) and tkeys:
-                        db.query(target_lock_cls).filter(
-                            target_lock_cls.gift_code_id == gc_id,
-                            target_lock_cls.target_key.in_([str(x) for x in tkeys]),
-                        ).delete(synchronize_session=False)
+                        with db.begin_nested():
+                            db.query(target_lock_cls).filter(
+                                target_lock_cls.gift_code_id == gc_id,
+                                target_lock_cls.target_key.in_([str(x) for x in tkeys]),
+                            ).delete(synchronize_session=False)
                 except Exception:
                     pass
         db.delete(red)
-        gc.used_count = max(0, int(gc.used_count or 0) - 1)
-        gc.updated_at = models.now_gmt7()
+        from sqlalchemy import case as sa_case, func as sa_func
+        db.query(models.GiftCodeCampaign).filter(models.GiftCodeCampaign.id == gc_id).update(
+            {
+                models.GiftCodeCampaign.used_count: sa_case(
+                    (sa_func.coalesce(models.GiftCodeCampaign.used_count, 0) > 0, sa_func.coalesce(models.GiftCodeCampaign.used_count, 0) - 1),
+                    else_=0,
+                ),
+                models.GiftCodeCampaign.updated_at: models.now_gmt7(),
+            },
+            synchronize_session=False,
+        )
         db.commit()
-        db.refresh(gc)
+        db.expire_all()
+        gc = db.get(models.GiftCodeCampaign, gc_id) or gc
         return jsonify({
             "ok": True,
             "success": True,
@@ -5327,6 +5413,7 @@ def _build_affiliate_stats_payload(db, cfg: dict) -> dict:
             .all()
         )
     except Exception:
+        db.rollback()
         accounts = []
 
     total_accounts = len(accounts)
@@ -5351,6 +5438,7 @@ def _build_affiliate_stats_payload(db, cfg: dict) -> dict:
                     "status": str(rv.status or "ACTIVE").upper(),
                 }
         except Exception:
+            db.rollback()
             voucher_map = {}
 
     top_referrers = []
@@ -5374,6 +5462,7 @@ def _build_affiliate_stats_payload(db, cfg: dict) -> dict:
         )
         recent_logs = [_json_safe(lg.to_dict(include_referrer_phone=True)) for lg in logs]
     except Exception:
+        db.rollback()
         recent_logs = []
 
     return {
@@ -5527,9 +5616,9 @@ def _seo_sanitize_cta_url(raw_url: str, default_url: str = "/?tab=mxh") -> str:
     if not candidate:
         return default_url
     lower = candidate.lower()
-    if lower.startswith(("javascript:", "data:", "vbscript:")):
+    if lower.startswith(("javascript:", "data:", "vbscript:", "file:")):
         return default_url
-    if candidate.startswith("/") or lower.startswith(("https://", "http://")):
+    if (candidate.startswith("/") and not candidate.startswith("//")) or lower.startswith(("https://", "http://")):
         return candidate
     return default_url
 
@@ -5758,6 +5847,14 @@ def admin_create_seo_article():
         art_dict["seo_score"] = compute_seo_score(art_dict)
     except Exception as exc:
         db.rollback()
+        from sqlalchemy.exc import IntegrityError
+        if isinstance(exc, IntegrityError):
+            return _seo_no_store_response({
+                "ok": False,
+                "success": False,
+                "error": f"Đã tồn tại bài viết SEO với slug '/{slug}'.",
+                "msg": f"Đã tồn tại bài viết SEO với slug '/{slug}'.",
+            }, 409)
         return _seo_no_store_response({
             "ok": False,
             "success": False,
@@ -5896,6 +5993,14 @@ def admin_update_seo_article(article_id):
         is_pub_now = bool(art.is_published)
     except Exception as exc:
         db.rollback()
+        from sqlalchemy.exc import IntegrityError
+        if isinstance(exc, IntegrityError):
+            return _seo_no_store_response({
+                "ok": False,
+                "success": False,
+                "error": "Slug bài viết đã được sử dụng bởi bài viết khác.",
+                "msg": "Slug bài viết đã được sử dụng bởi bài viết khác.",
+            }, 409)
         return _seo_no_store_response({
             "ok": False,
             "success": False,

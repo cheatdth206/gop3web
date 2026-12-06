@@ -25,9 +25,12 @@ _BRUTE_LOCK = threading.Lock()
 _BRUTE_BUCKETS: dict[str, list[float]] = {}
 _BRUTE_WINDOW_SEC = 300.0  # 5 minutes
 _BRUTE_MAX_FAILS = 8
+_BRUTE_MAX_KEYS = 4096
 
 _FP_AFFILIATE_LOCK = threading.Lock()
 _AFFILIATE_IP_FP_MAP: dict[str, set[str]] = {}  # ref_code -> set of known owner ip/fp tokens
+_AFFILIATE_MAX_CODES = 2048
+_AFFILIATE_MAX_TOKENS_PER_CODE = 64
 
 
 def reset_anti_abuse_state() -> None:
@@ -87,11 +90,15 @@ def register_affiliate_owner_signal(ref_code: str, ip_address: str = "", fingerp
     if not code:
         return
     with _FP_AFFILIATE_LOCK:
+        if code not in _AFFILIATE_IP_FP_MAP and len(_AFFILIATE_IP_FP_MAP) >= _AFFILIATE_MAX_CODES:
+            oldest_key = next(iter(_AFFILIATE_IP_FP_MAP))
+            _AFFILIATE_IP_FP_MAP.pop(oldest_key, None)
         bucket = _AFFILIATE_IP_FP_MAP.setdefault(code, set())
-        if ip_address and ip_address not in ("127.0.0.1", ""):
-            bucket.add(f"ip:{ip_address.strip()}")
-        if fingerprint:
-            bucket.add(f"fp:{fingerprint.strip()[:120]}")
+        if len(bucket) < _AFFILIATE_MAX_TOKENS_PER_CODE:
+            if ip_address and ip_address not in ("127.0.0.1", ""):
+                bucket.add(f"ip:{ip_address.strip()}")
+            if fingerprint:
+                bucket.add(f"fp:{fingerprint.strip()[:120]}")
 
 
 def check_affiliate_self_referral(
@@ -163,6 +170,13 @@ def check_affiliate_self_referral(
             )
             return True, reason
         return False, ""
+    except Exception as exc:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        logger.warning("[check_affiliate_self_referral warning] %s", exc)
+        return False, ""
     finally:
         if own_db:
             sess.close()
@@ -173,7 +187,10 @@ def is_code_bruteforce_blocked(ip_address: str) -> bool:
     now_mono = time.monotonic()
     with _BRUTE_LOCK:
         hits = [ts for ts in _BRUTE_BUCKETS.get(ip, []) if (now_mono - ts) < _BRUTE_WINDOW_SEC]
-        _BRUTE_BUCKETS[ip] = hits
+        if hits:
+            _BRUTE_BUCKETS[ip] = hits
+        else:
+            _BRUTE_BUCKETS.pop(ip, None)
         return len(hits) > _BRUTE_MAX_FAILS
 
 
@@ -191,6 +208,15 @@ def record_code_bruteforce_failure(
     ip = safe_str(ip_address, max_len=64) or "unknown"
     now_mono = time.monotonic()
     with _BRUTE_LOCK:
+        if ip not in _BRUTE_BUCKETS and len(_BRUTE_BUCKETS) >= _BRUTE_MAX_KEYS:
+            stale = [
+                k for k, arr in _BRUTE_BUCKETS.items()
+                if not any((now_mono - ts) < _BRUTE_WINDOW_SEC for ts in arr)
+            ]
+            for k in stale:
+                _BRUTE_BUCKETS.pop(k, None)
+            if len(_BRUTE_BUCKETS) >= _BRUTE_MAX_KEYS:
+                _BRUTE_BUCKETS.pop(next(iter(_BRUTE_BUCKETS)), None)
         hits = [ts for ts in _BRUTE_BUCKETS.get(ip, []) if (now_mono - ts) < _BRUTE_WINDOW_SEC]
         hits.append(now_mono)
         _BRUTE_BUCKETS[ip] = hits
@@ -262,6 +288,13 @@ def check_limited_slot_pending_spam(
                 db=sess,
             )
             return True, reason
+        return False, ""
+    except Exception as exc:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        logger.warning("[check_limited_slot_pending_spam warning] %s", exc)
         return False, ""
     finally:
         if own_db:

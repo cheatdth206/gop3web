@@ -116,27 +116,35 @@ def execute_unified_cron(force_bank=False):
 
         touched_batches = set()
         for order in eligible_orders:
-            models.mark_gift_ready_by_order(db, order.order_id)
-            if models.is_gift_order(db, order):
-                if str(order.partner_status or "").upper() != "GIFT_READY":
-                    order.partner_status = "GIFT_READY"
-                    db.commit()
-                continue
-            if order_needs_rescue(order, db=db):
-                f_res = fulfill_single_order(
-                    order.order_id,
-                    force=False,
-                    resolve_uid_remote=True,
-                    autonhanh_fn=autonhanh_process_order,
-                    tangtim_fn=tangtim_process_order,
-                )
-                if f_res.get("ok") and not f_res.get("skipped"):
-                    pushed.append(order.order_id)
-                bcode = getattr(order, "batch_code", None) or order.get_extra("batch_code")
-                if bcode:
-                    touched_batches.add(bcode)
+            try:
+                models.mark_gift_ready_by_order(db, order.order_id)
+                if models.is_gift_order(db, order):
+                    if str(order.partner_status or "").upper() != "GIFT_READY":
+                        order.partner_status = "GIFT_READY"
+                        db.commit()
+                    continue
+                if order_needs_rescue(order, db=db):
+                    f_res = fulfill_single_order(
+                        order.order_id,
+                        force=False,
+                        resolve_uid_remote=True,
+                        autonhanh_fn=autonhanh_process_order,
+                        tangtim_fn=tangtim_process_order,
+                    )
+                    if f_res.get("ok") and not f_res.get("skipped"):
+                        pushed.append(order.order_id)
+                    bcode = getattr(order, "batch_code", None) or order.get_extra("batch_code")
+                    if bcode:
+                        touched_batches.add(bcode)
+            except Exception as ord_err:
+                db.rollback()
+                print(f"[execute_unified_cron order warning] {getattr(order, 'order_id', '?')}: {ord_err}")
         for bcode in touched_batches:
-            sync_cart_batch_status(db, bcode)
+            try:
+                sync_cart_batch_status(db, bcode)
+            except Exception as batch_err:
+                db.rollback()
+                print(f"[execute_unified_cron batch sync warning] {bcode}: {batch_err}")
 
         total = db.query(models.Order).count()
         completed = db.query(models.Order).filter_by(status="COMPLETED").count()
@@ -144,6 +152,7 @@ def execute_unified_cron(force_bank=False):
         pending = db.query(models.Order).filter_by(status="PENDING").count()
         paid = db.query(models.Order).filter_by(status="PAID").count()
     except Exception as e:
+        db.rollback()
         print(f"[execute_unified_cron Error] {e}")
         total = completed = processing = pending = paid = 0
     finally:
@@ -260,6 +269,9 @@ def client_confirm_paid():
                         post_ord.status = "FAILED"
                     post_ord.updated_at = models.now_gmt7()
                     post_db.commit()
+            except Exception as post_err:
+                post_db.rollback()
+                print(f"[confirm-paid post-dispatch warning] {post_err}")
             finally:
                 post_db.close()
 
@@ -296,11 +308,17 @@ def client_confirm_paid():
 
             if any(o.status == "PENDING" for o in batch_orders) and exp_ms and server_ms >= exp_ms:
                 expired_any = False
+                now_exp = models.now_gmt7()
                 for o in batch_orders:
                     if o.status == "PENDING":
-                        o.status = "EXPIRED"
-                        models.release_refund_voucher_for_order(db, o.order_id)
-                        expired_any = True
+                        upd_cnt = (
+                            db.query(models.Order)
+                            .filter(models.Order.order_id == o.order_id, models.Order.status == "PENDING")
+                            .update({"status": "EXPIRED", "updated_at": now_exp}, synchronize_session=False)
+                        )
+                        if upd_cnt:
+                            models.release_refund_voucher_for_order(db, o.order_id)
+                            expired_any = True
                 if expired_any:
                     models.release_refund_voucher_for_order(db, order_id)
                 db.commit()
@@ -396,12 +414,24 @@ def client_confirm_paid():
         exp_ms = models.to_unix_ms(exp_dt, assume_vn_if_naive=True) if exp_dt else None
         server_ms = models.now_utc_ms()
         if order.status == "PENDING" and exp_ms and server_ms >= exp_ms:
-            order.status = "EXPIRED"
-            models.release_refund_voucher_for_order(db, order.order_id)
-            bcode = getattr(order, "batch_code", None) or order.get_extra("batch_code")
-            if bcode:
-                models.release_refund_voucher_for_order(db, bcode)
+            upd_cnt = (
+                db.query(models.Order)
+                .filter(models.Order.order_id == order.order_id, models.Order.status == "PENDING")
+                .update({"status": "EXPIRED", "updated_at": models.now_gmt7()}, synchronize_session=False)
+            )
+            if upd_cnt:
+                models.release_refund_voucher_for_order(db, order.order_id)
+                bcode = getattr(order, "batch_code", None) or order.get_extra("batch_code")
+                if bcode:
+                    models.release_refund_voucher_for_order(db, bcode)
             db.commit()
+            order = (
+                db.query(models.Order)
+                .filter_by(order_id=order_id)
+                .populate_existing()
+                .first()
+            ) or order
+            is_paid = _order_is_paid(order)
 
         return jsonify({
             "success": True,
@@ -415,6 +445,7 @@ def client_confirm_paid():
             "order": enrich_order_with_signed_links(order, client_ip, db=db),
         })
     except Exception as e:
+        db.rollback()
         print(f"[confirm-paid error] {e}")
         return jsonify({"success": False, "is_paid": False, "msg": "Không thể kiểm tra thanh toán lúc này, vui lòng thử lại."}), 500
     finally:

@@ -31,7 +31,7 @@
       ".dth-qfw-pill:disabled{opacity:0.45;cursor:not-allowed;}",
       ".dth-qfw-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--admin-border,#e2e8f0);background:var(--admin-surface-elevated,#f8fafc);}",
       ".btn-quick-fw{background:var(--status-failed-bg,rgba(220,38,38,0.12));border:1px solid var(--status-failed-border,rgba(220,38,38,0.35));color:var(--status-failed,#dc2626);font-weight:700;}",
-      ".btn-quick-fw:hover{background:#dc2626;border-color:#dc2626;color:#fff;}",
+      ".btn-quick-fw:hover{background:#B52332;border-color:#B52332;color:#fff;}",
       "@media(max-width:640px){.dth-qfw-foot{flex-direction:column-reverse;align-items:stretch;}.dth-qfw-foot>button{width:100%;justify-content:center;}}",
     ].join("");
     document.head.appendChild(style);
@@ -265,7 +265,11 @@
     }, 20);
   }
 
+  let gQuickFwInitialized = false;
+
   function initOrdersQuickFirewall() {
+    if (gQuickFwInitialized) return;
+    gQuickFwInitialized = true;
     ensureQuickBlockStyles();
     scanOrderTables();
 

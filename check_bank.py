@@ -50,6 +50,12 @@ def _load_pending_orders_from_db():
             .all()
         )
         return [o.to_dict() for o in rows]
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         db.close()
 

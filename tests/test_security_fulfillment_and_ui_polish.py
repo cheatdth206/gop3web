@@ -217,7 +217,8 @@ def test_public_apis_hide_all_supplier_and_internal_errors_while_preserving_lock
 
 def test_vercel_max_duration_60_and_autonhanh_timeout_with_sync_verify_guard(monkeypatch):
     vercel_cfg = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
-    assert vercel_cfg["functions"]["api/index.py"]["maxDuration"] == 60
+    assert vercel_cfg["functions"]["api/index.py"]["memory"] == 512
+    assert vercel_cfg["functions"]["api/index.py"]["maxDuration"] == 15
     assert partners_mod.AUTONHANH_BATCH_TIMEOUT == (5, 25)
 
     tag = uuid.uuid4().hex[:6].upper()

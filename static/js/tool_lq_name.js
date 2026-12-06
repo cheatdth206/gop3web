@@ -534,7 +534,7 @@
     if (!input || !list) return;
 
     const raw = input.value;
-    const sample = raw.trim() ? raw : "DTH Services VIP";
+    const sample = raw.trim() ? raw : "DTHub VIP";
     if (countEl) countEl.textContent = Array.from(raw).length + " ký tự";
 
     list.innerHTML = "";
@@ -708,7 +708,7 @@
       });
       const data = await res.json().catch(function () { return {}; });
       if (!res.ok || !data.ok) {
-        setYtError(data.error || "Không thể trích xuất ảnh bìa từ liên kết này.");
+        setYtError(data.error || data.msg || "Không thể trích xuất ảnh bìa từ liên kết này.");
         return;
       }
       renderYtResult(data);

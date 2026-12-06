@@ -412,9 +412,9 @@
         <p class="card-subtitle">Giao dịch ngân hàng chuyển sai nội dung, thiếu mã đơn hoặc quá hạn 15 phút. Tự lọc giao dịch nội bộ ZaloPay và gợi ý đơn khớp số tiền 1 chạm.</p>
       </div>
       <div class="unmatched-live-controls">
-        <button type="button" class="btn-live-sync is-active" id="btnToggleUnmatchedLive" aria-pressed="true" title="Bật/tắt tự động quét ngân hàng và làm mới danh sách mỗi 15 giây">
+        <button type="button" class="btn-live-sync is-active" id="btnToggleUnmatchedLive" aria-pressed="true" title="Bật/tắt tự động quét ngân hàng và làm mới danh sách mỗi 45 giây">
           <span class="live-pulse-dot" aria-hidden="true"></span>
-          <span id="unmatchedLiveLabel">Tự động cập nhật (15s)</span>
+          <span id="unmatchedLiveLabel">Tự động cập nhật (45s)</span>
         </button>
         <span class="unmatched-last-scan" id="unmatchedLastScanText" aria-live="polite">Quét lần cuối: —</span>
         <button type="button" class="btn-admin-action" id="btnCleanupUnmatchedNoise" title="Dọn sạch giao dịch nội bộ ZaloPay (Số dư sinh lời, tiền ra) chưa gán">
@@ -477,10 +477,10 @@
     </div>
   </div>
 </section>
-<script src="{{ url_for('static', filename='js/admin_vip_ops.js', v=asset_ver) }}" defer></script>
 {% endblock %}
 
 {% block page_scripts %}
 <script src="{{ url_for('static', filename='js/admin_firewall_advisor.js', v=asset_ver) }}"></script>
+<script src="{{ url_for('static', filename='js/admin_vip_ops.js', v=asset_ver) }}" defer></script>
 <script src="{{ url_for('static', filename='js/admin/dashboard.js', v=asset_ver) }}"></script>
 {% endblock %}

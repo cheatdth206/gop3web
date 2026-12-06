@@ -46,6 +46,7 @@
         var root = document.documentElement;
         var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
         root.setAttribute('data-theme', t);
+        root.classList.toggle('dark', t === 'dark');
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
@@ -62,6 +63,7 @@
       --tta-input-bg: #FFFFFF;
       --tta-border: #E4E3DE;
       --tta-border-hover: #CBC9C2;
+      --tta-border-strong: #CBC9C2;
       --tta-fg: #151410;
       --tta-secondary: #3A3833;
       --tta-muted: #605D57;
@@ -75,7 +77,7 @@
       --tta-brand-text: #7A5800;
       --tta-success-bg: #ECFDF3;
       --tta-success-border: #BBF7D0;
-      --tta-success-text: #15803D;
+      --tta-success-text: #126B33;
       --tta-danger-bg: #FEF2F2;
       --tta-danger-border: #FECACA;
       --tta-danger-text: #C62F3D;
@@ -84,12 +86,17 @@
       --tta-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
-    [data-theme="dark"] {
+    html[data-theme="dark"],
+    [data-theme="dark"],
+    html.dark,
+    .dark,
+    body.dark-mode {
       --tta-surface: #1D1C18;
       --tta-surface-2: #25231E;
       --tta-input-bg: #141310;
       --tta-border: #2E2C27;
       --tta-border-hover: #44413A;
+      --tta-border-strong: #44413A;
       --tta-fg: #F5F4F1;
       --tta-secondary: #D4D1C8;
       --tta-muted: #A39F96;
@@ -335,6 +342,7 @@
       line-height: 1;
       color: var(--tta-fg);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
     }
 
     .tta-gauge-outof {
@@ -441,6 +449,7 @@
       font-size: 0.83rem;
       color: var(--tta-secondary);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
     }
 
     .tta-pillars {
@@ -467,6 +476,7 @@
       font-family: var(--tta-font-mono);
       color: var(--tta-fg);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
     }
 
     .tta-bar-track {
@@ -519,6 +529,7 @@
       font-weight: 800;
       color: var(--tta-fg);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       line-height: 1.15;
     }
 
@@ -673,6 +684,7 @@
       font-size: 1.15rem;
       color: var(--tta-fg);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
     }
 
     .tta-rx-actions {
@@ -771,6 +783,8 @@
       font-family: var(--tta-font-mono);
       font-size: 0.78rem;
       font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       border: 1px solid transparent;
       white-space: nowrap;
     }

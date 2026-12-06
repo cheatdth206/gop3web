@@ -8,12 +8,26 @@
   <meta name="description" content="Góp quỹ chung VietQR tự động: nhiều bạn bè cùng chuyển khoản theo mã GOP, tiến độ cập nhật tự động và tự kích hoạt đơn hàng ngay khi chạm 100%.">
   <link rel="canonical" href="{{ canonical_url }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <meta name="theme-color" content="#FFFFFF">
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', t);
+        root.classList.toggle('dark', t === 'dark');
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <style>
-    :root { --pp-bg:#FAF9F6; --pp-surface:#FFFFFF; --pp-surface-2:#F4F2EC; --pp-ink:#0B0B0B; --pp-muted:#52525B; --pp-gold:#9A742C; --pp-gold-soft:rgba(197,160,89,0.14); --pp-gold-border:rgba(197,160,89,0.38); --pp-green:#0F766E; --pp-border:rgba(11,11,11,0.1); }
-    [data-theme="dark"] { --pp-bg:#0B0B0B; --pp-surface:#141414; --pp-surface-2:#1C1C1F; --pp-ink:#FAF9F6; --pp-muted:#A1A1AA; --pp-gold:#D8B979; --pp-gold-soft:rgba(216,185,121,0.14); --pp-gold-border:rgba(216,185,121,0.34); --pp-green:#34D399; --pp-border:rgba(255,255,255,0.12); }
+    :root { --pp-bg:#FAF9F6; --pp-surface:#FFFFFF; --pp-surface-2:#F4F2EC; --pp-ink:#0B0B0B; --pp-muted:#52525B; --pp-gold:#7D5A18; --pp-gold-soft:rgba(197,160,89,0.14); --pp-gold-border:rgba(197,160,89,0.38); --pp-green:#0D645D; --pp-danger:#C62F3D; --pp-border:rgba(11,11,11,0.12); }
+    html[data-theme="dark"], [data-theme="dark"], html.dark, .dark, body.dark-mode { --pp-bg:#141310; --pp-surface:#1D1C18; --pp-surface-2:#25231E; --pp-ink:#F5F4F1; --pp-muted:#A39F96; --pp-gold:#FAC10A; --pp-gold-soft:rgba(250,193,10,0.14); --pp-gold-border:rgba(250,193,10,0.34); --pp-green:#34D399; --pp-danger:#FCA5A5; --pp-border:rgba(255,255,255,0.12); }
     body.pp-body { background:var(--pp-bg); color:var(--pp-ink); margin:0; font-family:Inter,system-ui,sans-serif; }
     .pp-wrap { max-width:920px; margin:0 auto; padding:24px 16px 64px; }
     .pp-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
@@ -25,9 +39,11 @@
     .pp-field { display:flex; flex-direction:column; gap:6px; }
     .pp-field.full { grid-column:1 / -1; }
     .pp-field label { font-size:0.82rem; font-weight:700; color:var(--pp-muted); }
-    .pp-field input, .pp-field select { padding:11px 13px; border-radius:11px; border:1px solid var(--pp-border); background:var(--pp-surface-2); color:var(--pp-ink); font-size:0.94rem; }
-    .pp-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:0 18px; border-radius:12px; border:none; background:var(--pp-ink); color:var(--pp-surface); font-weight:800; font-size:0.92rem; cursor:pointer; }
+    .pp-field input, .pp-field select { width:100%; padding:11px 13px; border-radius:11px; border:1px solid var(--pp-border); background:var(--pp-surface-2); color:var(--pp-ink); font-family:inherit; font-size:0.94rem; outline:none; transition:border-color 0.15s ease, box-shadow 0.15s ease; }
+    .pp-field input:focus-visible, .pp-field select:focus-visible { border-color:var(--pp-gold); box-shadow:0 0 0 3px var(--pp-gold-soft); }
+    .pp-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:0 18px; border-radius:12px; border:1px solid var(--pp-ink); background:var(--pp-ink); color:var(--pp-surface); font-weight:800; font-size:0.92rem; cursor:pointer; }
     .pp-btn-ghost { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:0 15px; border-radius:11px; border:1px solid var(--pp-border); background:var(--pp-surface-2); color:var(--pp-ink); font-weight:700; cursor:pointer; text-decoration:none; }
+    .pp-btn:focus-visible, .pp-btn-ghost:focus-visible, .pp-back:focus-visible { outline:2px solid var(--pp-gold); outline-offset:2px; }
     .pp-progress-track { height:14px; border-radius:999px; background:var(--pp-surface-2); border:1px solid var(--pp-border); overflow:hidden; margin:12px 0; }
     .pp-progress-fill { height:100%; background:linear-gradient(90deg, #C5A059, #E6CB92); transition:width 300ms ease; }
     .pp-contrib-item { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-radius:12px; background:var(--pp-surface-2); border:1px solid var(--pp-border); margin-bottom:8px; }
@@ -104,7 +120,7 @@
         Gói mục tiêu: <strong>{{ pot.package_name }}</strong> • Trưởng nhóm: <code>{{ pot.creator_phone }}</code>
       </p>
 
-      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">
         <span>Đã góp: <strong id="poolCurrentFormatted" style="font-size:1.25rem;color:var(--pp-gold);">{{ pot.current_amount_formatted }}</strong> / {{ pot.goal_amount_formatted }}</span>
         <strong id="poolProgressPct" style="font-size:1.15rem;">{{ pot.progress_pct }}%</strong>
       </div>
@@ -139,7 +155,7 @@
             <strong>{{ c.contributor_name }}</strong>
             <div style="font-size:0.78rem;color:var(--pp-muted);">{{ c.created_at }}</div>
           </div>
-          <strong style="color:var(--pp-gold);font-variant-numeric:tabular-nums;">+{{ c.amount_formatted }}</strong>
+          <strong style="color:var(--pp-gold);font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">+{{ c.amount_formatted }}</strong>
         </div>
         {% endfor %}
       {% else %}

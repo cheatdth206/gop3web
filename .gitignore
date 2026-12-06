@@ -38,3 +38,15 @@ data/activation_logs.json
 services/git_checkpoint.py
 services/telegram_bridge.py
 
+# Temp, backup & local QA artifacts
+*.tmp
+*.bak
+*.swp
+.pytest_tmp/
+screenshots/
+test_screenshots/
+playwright-report/
+test-results/
+scratch/
+
+

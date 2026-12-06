@@ -86,8 +86,9 @@
       arc.style.stroke = getGaugeColor(score);
     }
     if (gradeBadge) {
-      const code = String(data.grade_code || "average");
-      gradeBadge.className = "tta-grade-pill tta-grade-" + escHtml(code);
+      const rawCode = String(data.grade_code || "average").toLowerCase();
+      const code = ["excellent", "good", "average", "critical"].includes(rawCode) ? rawCode : "average";
+      gradeBadge.className = "tta-grade-pill tta-grade-" + code;
       const icon =
         code === "excellent"
           ? "fa-award"
@@ -119,7 +120,7 @@
 
     if (avatarBox) {
       const avUrl = safeHttpUrl(prof.avatar_url, false);
-      const initial = escHtml((nick.replace(/^@/, "").charAt(0) || "T").toUpperCase());
+      const initial = (nick.replace(/^@/, "").charAt(0) || "T").toUpperCase();
       if (avUrl && avUrl !== "#") {
         avatarBox.innerHTML = '<img src="' + escHtml(avUrl) + '" alt="' + escHtml(nick) + '" loading="lazy">';
         const img = avatarBox.querySelector("img");
@@ -340,16 +341,16 @@
           '" target="_blank" rel="noopener noreferrer">' +
           escHtml(v.title || "Video TikTok") +
           "</a></td>" +
-          '<td data-label="Lượt xem" style="font-family:var(--font-mono);">' +
+          '<td data-label="Lượt xem" style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-feature-settings:\'tnum\' 1,\'zero\' 0;">' +
           escHtml(fmtNum(v.play_count)) +
           "</td>" +
-          '<td data-label="Tim" style="font-family:var(--font-mono);">' +
+          '<td data-label="Tim" style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-feature-settings:\'tnum\' 1,\'zero\' 0;">' +
           escHtml(fmtNum(v.digg_count)) +
           "</td>" +
-          '<td data-label="Bình luận" style="font-family:var(--font-mono);">' +
+          '<td data-label="Bình luận" style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-feature-settings:\'tnum\' 1,\'zero\' 0;">' +
           escHtml(fmtNum(v.comment_count)) +
           "</td>" +
-          '<td data-label="Chia sẻ" style="font-family:var(--font-mono);">' +
+          '<td data-label="Chia sẻ" style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-feature-settings:\'tnum\' 1,\'zero\' 0;">' +
           escHtml(fmtNum(v.share_count)) +
           "</td>" +
           '<td data-label="Tim / View"><span class="tta-rate-pill ' +

@@ -90,9 +90,73 @@ if os.environ.get("VERCEL") == "1":
 
 _deleted_orders_mem = set()
 
+_DELETED_ORDERS_CONFIG_KEY = "deleted_order_ids"
+
+
+def _load_deleted_order_ids_from_db() -> set:
+    """Load permanently deleted order IDs from DB `app_config` (survives Vercel cold starts)."""
+    if "models" not in globals() or not hasattr(models, "SessionLocal"):
+        return set()
+    try:
+        cached = ram_cache_get("app:deleted_order_ids")
+        if isinstance(cached, (set, list, tuple)):
+            return set(cached)
+    except Exception:
+        pass
+    db = models.SessionLocal()
+    try:
+        row = db.get(models.AppConfig, _DELETED_ORDERS_CONFIG_KEY)
+        if row and row.value:
+            parsed = json.loads(row.value)
+            if isinstance(parsed, list):
+                out = {str(x).strip().upper() for x in parsed if str(x).strip()}
+                try:
+                    ram_cache_set("app:deleted_order_ids", list(out), ttl=60.0)
+                except Exception:
+                    pass
+                return out
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    finally:
+        db.close()
+    return set()
+
+
+def _persist_deleted_order_ids_to_db(ids_set: set) -> None:
+    """Persist deleted order IDs atomically into DB `app_config` (capped to latest 5000 IDs)."""
+    if "models" not in globals() or not hasattr(models, "SessionLocal"):
+        return
+    clean_list = sorted({str(x).strip().upper() for x in ids_set if str(x).strip()})[-5000:]
+    db = models.SessionLocal()
+    try:
+        payload = json.dumps(clean_list, ensure_ascii=False)
+        row = db.get(models.AppConfig, _DELETED_ORDERS_CONFIG_KEY)
+        if row is None:
+            db.add(models.AppConfig(key=_DELETED_ORDERS_CONFIG_KEY, value=payload, updated_at=models.now_gmt7()))
+        else:
+            row.value = payload
+            row.updated_at = models.now_gmt7()
+        db.commit()
+        try:
+            ram_cache_set("app:deleted_order_ids", clean_list, ttl=60.0)
+        except Exception:
+            pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    finally:
+        db.close()
+
+
 def get_deleted_order_ids():
     global _deleted_orders_mem
     s = set(_deleted_orders_mem)
+    s.update(_load_deleted_order_ids_from_db())
     for fpath in [DELETED_ORDERS_FILE, os.path.join(BASE_DIR, "deleted_orders.json")]:
         if os.path.exists(fpath):
             try:
@@ -246,6 +310,7 @@ def add_deleted_order_id(oid):
     d_ids = get_deleted_order_ids()
     d_ids.add(oid_clean)
     _deleted_orders_mem.update(d_ids)
+    _persist_deleted_order_ids_to_db(d_ids)
     try:
         with open(DELETED_ORDERS_FILE, "w", encoding="utf-8") as f:
             json.dump(list(d_ids), f, indent=2)
@@ -289,7 +354,7 @@ app = Flask(
 )
 _IS_PROD_HTTPS = os.environ.get("VERCEL") == "1" or os.environ.get("FLASK_ENV") == "production"
 app.config["JSON_AS_ASCII"] = False
-app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.config["TEMPLATES_AUTO_RELOAD"] = not _IS_PROD_HTTPS
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "None" if _IS_PROD_HTTPS else "Lax"
@@ -669,20 +734,26 @@ def block_direct_video_access():
 from flask.sessions import SecureCookieSessionInterface
 
 _PUBLIC_CACHEABLE_PATHS = (
+    "/api/public/home-feed",
     "/api/public/recent-history",
     "/api/public/config",
     "/api/public/services",
     "/api/public/leaderboard",
     "/api/public/trending-packages",
     "/api/public/bundles",
+    "/api/public/exchange-rate",
+    "/api/public/verified-reviews",
+    "/api/public/feature-flags",
+    "/api/tools/trending-hashtags",
     "/api/announcement",
     "/api/packages",
     "/api/chungsuc/packages",
     "/api/mxh/services",
+    "/api/services",
     "/api/premium/services",
 )
-_HOME_EDGE_CACHE = "public, max-age=0, s-maxage=60, stale-while-revalidate=300"
-_PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=60, stale-while-revalidate=600"
+_HOME_EDGE_CACHE = "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
+_PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
 _LEGAL_CACHEABLE_PATHS = (
     "/privacy",
     "/chinh-sach-bao-mat",
@@ -692,31 +763,41 @@ _LEGAL_CACHEABLE_PATHS = (
     "/chinh-sach-hoan-tien",
 )
 _LEGAL_EDGE_CACHE = "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800"
-_SEO_EDGE_CACHE = "public, max-age=0, s-maxage=300, stale-while-revalidate=1800"
+_SEO_EDGE_CACHE = "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
 
 
 def _fallback_is_sensitive_private_path(path: str) -> bool:
     p = str(path or "").strip().lower()
     if not p:
         return False
-    if p in ("/admin", "/pay", "/gift"):
+    if p in ("/admin", "/api/admin", "/api/vip", "/api/pool", "/pay", "/gift", "/gop-quy", "/download-config"):
         return True
     return p.startswith((
         "/admin/",
         "/api/admin/",
         "/api/order",
+        "/api/vip/",
+        "/api/pool/",
         "/api/cart",
         "/api/bundles/order",
         "/api/payment",
         "/pay/",
+        "/api/pay-for-me",
         "/gift/",
         "/api/gift",
-        "/api/telegram/",
+        "/api/giftcode",
+        "/gop-quy/",
+        "/api/telegram",
         "/api/cron",
-    ))
+        "/api/download",
+        "/api/video/guide",
+        "/modules/",
+        "/static/videos/",
+        "/static/modules/",
+    )) or p.endswith((".mobileconfig", ".sgmodule"))
 
 
-def _fallback_set_edge_cache(resp, s_maxage: int = 60, swr: int = 300, max_age: int = 0):
+def _fallback_set_edge_cache(resp, s_maxage: int = 120, swr: int = 600, max_age: int = 30):
     resp.headers.pop("Vary", None)
     resp.headers.pop("Set-Cookie", None)
     resp.headers.pop("Pragma", None)
@@ -734,14 +815,20 @@ def _fallback_set_no_store(resp):
     return resp
 
 
+def apply_edge_cache(response, s_maxage: int = 120, swr: int = 600, max_age: int = 30):
+    """Apply Vercel Edge CDN cache headers (`public, max-age=30, s-maxage=120, stale-while-revalidate=600`)."""
+    _, set_edge_fn, _ = _get_cache_header_helpers()
+    return set_edge_fn(response, s_maxage=s_maxage, swr=swr, max_age=max_age)
+
+
 def _get_cache_header_helpers():
     try:
         from services.cache_headers import (
             is_sensitive_private_path as _svc_is_sensitive,
-            set_edge_cache as _svc_set_edge,
+            apply_edge_cache as _svc_apply_edge,
             set_no_store as _svc_set_no_store,
         )
-        return _svc_is_sensitive, _svc_set_edge, _svc_set_no_store
+        return _svc_is_sensitive, _svc_apply_edge, _svc_set_no_store
     except Exception:
         return _fallback_is_sensitive_private_path, _fallback_set_edge_cache, _fallback_set_no_store
 
@@ -886,6 +973,11 @@ def invalidate_runtime_caches():
             status_cache["data"] = None
     except Exception:
         pass
+    try:
+        from routes.storefront_boost import invalidate_storefront_boost_cache
+        invalidate_storefront_boost_cache()
+    except Exception:
+        pass
 
 
 @app.after_request
@@ -908,7 +1000,18 @@ def add_cache_headers(response):
     if is_sensitive_fn(req_path) or is_vip_static:
         set_no_store_fn(response)
     elif (
-        (req_path.startswith("/static/") or req_path in ("/favicon.ico", "/favicon.png", "/favicon.svg", "/apple-touch-icon.png"))
+        (
+            req_path.startswith("/static/")
+            or req_path
+            in (
+                "/favicon.ico",
+                "/favicon.png",
+                "/favicon.svg",
+                "/apple-touch-icon.png",
+                "/manifest.json",
+                "/robots.txt",
+            )
+        )
         and response.status_code < 400
     ):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
@@ -916,7 +1019,7 @@ def add_cache_headers(response):
         response.headers.pop("Expires", None)
     elif _is_home_edge_cacheable_response(response):
         # Vercel Edge Cache cho trang chủ GET / (0 Vary, 0 Set-Cookie, không đụng session)
-        set_edge_fn(response, s_maxage=60, swr=300, max_age=0)
+        set_edge_fn(response, s_maxage=120, swr=600, max_age=30)
     elif (
         request.method == "GET"
         and req_path in _PUBLIC_CACHEABLE_PATHS
@@ -924,8 +1027,8 @@ def add_cache_headers(response):
         and not _has_nocache_query()
         and "no-store" not in response.headers.get("Cache-Control", "")
     ):
-        # Vercel Edge CDN cho các GET danh mục công khai (xóa Vary & Set-Cookie, tương thích test_cache_headers)
-        set_edge_fn(response, s_maxage=60, swr=600, max_age=30)
+        # Vercel Edge CDN cho các GET danh mục & home-feed công khai (xóa Vary & Set-Cookie)
+        set_edge_fn(response, s_maxage=120, swr=600, max_age=30)
     elif (
         request.method == "GET"
         and req_path in _LEGAL_CACHEABLE_PATHS
@@ -939,8 +1042,8 @@ def add_cache_headers(response):
         response.headers.pop("Pragma", None)
         response.headers.pop("Expires", None)
     elif _is_seo_edge_cacheable_response(response):
-        # Các trang SEO / Công cụ / /blog / /sitemap.xml / /llms.txt đệm Edge 5 phút + SWR 30 phút
-        set_edge_fn(response, s_maxage=300, swr=1800, max_age=0)
+        # Các trang SEO / Công cụ / /blog / /danh-gia / /sitemap.xml / /llms.txt đệm Edge 120s + SWR 600s
+        set_edge_fn(response, s_maxage=120, swr=600, max_age=30)
     elif request.method == "GET" and req_path == "/api/tools/avatar-proxy" and response.status_code == 200:
         response.headers.pop("Set-Cookie", None)
         response.headers.pop("Pragma", None)
@@ -953,6 +1056,8 @@ def add_cache_headers(response):
     if req_path == "/admin" or req_path.startswith("/admin/"):
         response.headers.pop("X-Frame-Options", None)
 
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     _append_partitioned_to_set_cookie_headers(response)
     return response
 
@@ -1245,26 +1350,33 @@ def _get_config_db_engine():
     return _config_db_engine
 
 
-def _load_config_from_postgres():
+def _ensure_app_portal_config_table(engine) -> None:
+    """Ensure `dth_portal_config` exists in an isolated tx so concurrent DDL races never abort caller tx (PG 25P02)."""
     global _config_table_ensured
+    if _config_table_ensured:
+        return
+    from sqlalchemy import text
+    try:
+        with engine.begin() as ddl_conn:
+            ddl_conn.execute(text(
+                "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+            ))
+    except Exception as exc:
+        logger.debug("dth_portal_config DDL notice: %s", exc)
+    _config_table_ensured = True
+
+
+def _load_config_from_postgres():
     from sqlalchemy import text
     engine = _get_config_db_engine()
     if engine is None:
         return None
 
     def _query():
-        global _config_table_ensured
+        _ensure_app_portal_config_table(engine)
         with engine.begin() as connection:
-            if not _config_table_ensured:
-                try:
-                    connection.execute(text(
-                        "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-                        "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-                        "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
-                    ))
-                except Exception:
-                    pass
-                _config_table_ensured = True
             return connection.execute(
                 text("SELECT config_json FROM dth_portal_config WHERE config_key = :key"),
                 {"key": "site"}
@@ -1282,12 +1394,8 @@ def _save_config_to_postgres(cfg):
     serialized = json.dumps(cfg, ensure_ascii=False)
 
     def _write():
+        _ensure_app_portal_config_table(engine)
         with engine.begin() as connection:
-            connection.execute(text(
-                "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-                "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-                "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
-            ))
             connection.execute(
                 text(
                     "INSERT INTO dth_portal_config (config_key, config_json) "
@@ -1368,6 +1476,12 @@ def load_orders():
                 oid = str(o.order_id).strip().upper()
                 if oid not in deleted_ids:
                     data[oid] = o.to_dict()
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            raise
         finally:
             db.close()
     except Exception as e:
@@ -3131,6 +3245,10 @@ def _get_local_hotlike_maintenance_status(cfg=None):
             status_state = str(getattr(sc, "status_state", "") or "").strip().upper()
             maintenance_msg = str(getattr(sc, "maintenance_msg", "") or "").strip()
     except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         logger.warning("Could not query local ServiceConfig for hotlike: %s", exc)
     finally:
         db.close()
@@ -3868,6 +3986,16 @@ def _sanitize_public_catalog_obj(obj):
     return obj
 
 
+def _sanitize_public_order_response(order_dict):
+    """Return a customer-safe copy of an order dict with zero partner names, cost_amount, tokens, or PII leaks."""
+    if not isinstance(order_dict, dict):
+        return order_dict
+    return models.sanitize_client_payload_dict(
+        order_dict,
+        preserve_vip_links=bool(order_dict.get("show_locket_vip_config")),
+    )
+
+
 @app.route("/api/public/services", methods=["GET"])
 def public_services_catalog():
     """Danh mục dịch vụ công khai tổng hợp (RAM TTL cache 45s, 0 HTTP ngoài, 0 lộ provider/giá vốn)."""
@@ -3912,6 +4040,12 @@ def public_services_catalog():
                 .all()
             )
             bundles_out = [b.to_public_dict() for b in bundle_rows]
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            raise
         finally:
             db.close()
     except Exception:
@@ -3970,67 +4104,129 @@ def api_get_announcement():
     return jsonify(payload)
 
 
-@app.route("/api/public/recent-history")
-def public_recent_history():
+_RECENT_HISTORY_TTL_SEC = 45.0
+
+
+def build_recent_history_items(force_fresh: bool = False) -> list:
+    """Fetch latest 15 paid/active orders using lightweight scalar-column projection + 45s RAM TTL cache."""
     global _recent_history_cache, _recent_history_ts
-    force_fresh = _has_nocache_query()
     now = time.time()
     if not force_fresh:
         cached = ram_cache_get("public:recent_history")
         if cached is not None:
-            return jsonify({"success": True, "items": cached})
-        if _recent_history_cache is not None and (now - _recent_history_ts) < 60:
-            return jsonify({"success": True, "items": _recent_history_cache})
+            return cached
+        if _recent_history_cache is not None and (now - _recent_history_ts) < _RECENT_HISTORY_TTL_SEC:
+            return _recent_history_cache
 
-    completed = []
+    rows = []
     try:
         def _query_recent():
             db = models.SessionLocal()
             try:
-                db_orders = (
-                    db.query(models.Order)
+                return (
+                    db.query(
+                        models.Order.order_id,
+                        models.Order.zalo,
+                        models.Order.service_type,
+                        models.Order.package_name,
+                        models.Order.username,
+                        models.Order.amount,
+                        models.Order.amount_formatted,
+                        models.Order.created_at,
+                    )
                     .filter(models.Order.status.in_(("COMPLETED", "PROCESSING", "PAID")))
                     .order_by(models.Order.created_at.desc())
                     .limit(15)
                     .all()
                 )
-                return [o.to_dict() for o in db_orders]
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                raise
             finally:
                 db.close()
-        completed = models.run_with_db_retry(_query_recent)
+        rows = models.run_with_db_retry(_query_recent)
     except Exception as e:
         print(f"[recent_history DB error] {e}")
 
     items = []
-    for o in completed[:15]:
-        zalo = str(o.get("zalo") or "")
+    for row in rows[:15]:
+        oid = str(row.order_id or "")
+        zalo = str(row.zalo or "")
         masked_zalo = (zalo[:3] + "***" + zalo[-3:]) if len(zalo) >= 7 else "098***"
-        stype = o.get("service_type") or ("chungsuc" if str(o.get("order_id")).startswith("CS") else ("locket" if str(o.get("order_id")).startswith("LK") else "mxh"))
+        stype = row.service_type or (
+            "chungsuc" if oid.startswith("CS") else ("locket" if oid.startswith("LK") else "mxh")
+        )
+        pkg_name = str(row.package_name or "").strip()
 
         if stype == "chungsuc":
-            desc = f"Mở thành công {o.get('package_name', 'Full Rương')}"
+            desc = f"Mở thành công {pkg_name or 'Full Rương'}"
         elif stype == "locket":
-            u = str(o.get("username") or "khách")
+            u = str(row.username or "khách")
             masked_u = (u[:2] + "***" + u[-2:]) if len(u) > 4 else u
             desc = f"Kích hoạt Locket Gold (@{masked_u})"
-        elif stype == "premium" or str(o.get("order_id", "")).startswith("PR"):
-            plat = o.get("platform_name") or "Chợ Premium"
-            desc = f"Mua thành công {o.get('package_name', plat)}"
+        elif stype == "premium" or oid.startswith("PR"):
+            desc = f"Mua thành công {pkg_name or 'Chợ Premium'}"
         else:
-            desc = f"Tăng thành công {o.get('package_name', 'tương tác MXH')}"
+            desc = f"Tăng thành công {pkg_name or 'tương tác MXH'}"
+
+        amt = int(row.amount or 0)
+        amt_fmt = row.amount_formatted or f"{amt:,}đ"
+        created_fmt = models.format_datetime_vn(row.created_at) if row.created_at else None
 
         items.append({
             "user": masked_zalo,
             "desc": desc,
-            "amount": o.get("amount_formatted") or f"{o.get('amount', 0):,}đ",
-            "time": o.get("created_time")
+            "amount": amt_fmt,
+            "time": created_fmt,
         })
 
     _recent_history_cache = items
     _recent_history_ts = now
     if not force_fresh:
-        ram_cache_set("public:recent_history", items, ttl=60.0)
+        ram_cache_set("public:recent_history", items, ttl=_RECENT_HISTORY_TTL_SEC)
+    return items
+
+
+@app.route("/api/public/recent-history")
+def public_recent_history():
+    items = build_recent_history_items(force_fresh=_has_nocache_query())
     return jsonify({"success": True, "items": items})
+
+
+@app.route("/api/public/home-feed", methods=["GET"])
+def public_home_feed():
+    """Unified Edge-cached home bootstrap feed: recent-history + trending-packages + bundles in 1 call."""
+    force_fresh = _has_nocache_query()
+    if not force_fresh:
+        cached = ram_cache_get("public:home_feed")
+        if isinstance(cached, dict):
+            return jsonify(cached)
+
+    from routes.storefront_boost import (
+        get_public_bundles_payload,
+        get_trending_packages_payload,
+    )
+
+    recent_items = build_recent_history_items(force_fresh=force_fresh)
+    trending_payload = get_trending_packages_payload(force_fresh=force_fresh)
+    bundles_payload = get_public_bundles_payload(force_fresh=force_fresh)
+
+    payload = {
+        "ok": True,
+        "success": True,
+        "recent_history": {
+            "success": True,
+            "items": recent_items,
+        },
+        "trending_packages": trending_payload,
+        "bundles": bundles_payload,
+    }
+    if not force_fresh:
+        ram_cache_set("public:home_feed", payload, ttl=45.0)
+    return jsonify(payload)
 
 # ==========================================
 # CHUNG SỨC LIÊN QUÂN ROUTES
@@ -4050,13 +4246,13 @@ def get_chungsuc_packages():
     except TypeError:
         hotlike_service_status = _get_public_hotlike_service_status()
     hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
-    payload = {
+    payload = _sanitize_public_catalog_obj({
         "success": True,
         "packages": pkgs,
         "hotlike_services": hotlike_services,
         "default_hotlike_service": hotlike_default_service,
         "hotlike_service_status": hotlike_service_status
-    }
+    })
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         ram_cache_set("public:chungsuc_packages", payload, ttl=60.0)
     return jsonify(payload)
@@ -4194,6 +4390,11 @@ def _fulfill_paid_voucher_order(service_type, order_dict, order_id, is_gift):
                     if o_row:
                         o_row.partner_status = "GIFT_READY"
                         db_g.commit()
+                except Exception:
+                    try:
+                        db_g.rollback()
+                    except Exception:
+                        pass
                 finally:
                     db_g.close()
             except Exception:
@@ -4766,7 +4967,7 @@ def create_hotlike_order():
         "bank_holder_name": payment_info["bank_holder_name"],
         "account_no": acc_no,
         "account_name": acc_name,
-        "order": order
+        "order": _sanitize_public_order_response(order)
     }
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
@@ -4973,7 +5174,7 @@ def create_chungsuc_order():
         "bank_name": order.get("bank_name"),
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
-        "order": order
+        "order": _sanitize_public_order_response(order)
     })
 
 # ==========================================
@@ -5173,11 +5374,15 @@ def create_locket_order():
 
     orders = load_orders()
     now_ts = time.time()
-    # Chống trùng đơn Locket: nếu cùng username và đơn cũ vẫn PENDING trong 15 phút, tái sử dụng đơn cũ
+    # Chống trùng đơn Locket: chỉ tái sử dụng đơn PENDING trong 15 phút nếu cùng chủ SĐT Zalo (tránh lộ SĐT/token người khác)
     if not is_gift and not voucher_code:
+        req_zalo_norm = normalize_phone_vn(zalo)
         for existing_oid, existing_order in list(orders.items()):
+            ex_zalo_norm = normalize_phone_vn(existing_order.get("zalo"))
+            same_owner = (not ex_zalo_norm) or (req_zalo_norm and hmac.compare_digest(ex_zalo_norm, req_zalo_norm))
             if (
-                existing_order.get("service_type") == "locket"
+                same_owner
+                and existing_order.get("service_type") == "locket"
                 and str(existing_order.get("username", "")).lower() == username.lower()
                 and existing_order.get("status") == "PENDING"
                 and (now_ts - parse_ts_seconds(existing_order.get("created_at"))) < 900
@@ -5190,7 +5395,7 @@ def create_locket_order():
                     "success": True,
                     "order_id": existing_oid,
                     "amount_formatted": existing_order.get("amount_formatted"),
-                    "order": existing_order,
+                    "order": _sanitize_public_order_response(existing_order),
                     "reused": True
                 })
 
@@ -5335,7 +5540,7 @@ def create_locket_order():
         "bank_holder_name": order.get("bank_holder_name"),
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
-        "order": order
+        "order": _sanitize_public_order_response(order)
     }
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
@@ -5532,15 +5737,14 @@ def get_mxh_services():
     featured_out = [_apply_sale(f) for f in featured]
     services_out = [_apply_sale(s) for s in clean_services]
 
-    payload = {
+    payload = _sanitize_public_catalog_obj({
         "success": True,
         "featured": featured_out,
         "services": services_out,
         "is_sale": is_sale,
         "sale_discount": sale_pct,
-        "margin_percent": cfg.get("tangtim", {}).get("margin_percent", 50),
         "hotlike_service_status": hotlike_service_status
-    }
+    })
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         ram_cache_set("public:mxh_services", payload, ttl=60.0)
     return jsonify(payload)
@@ -5817,7 +6021,7 @@ def create_mxh_order():
         "bank_holder_name": order.get("bank_holder_name"),
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
-        "order": order
+        "order": _sanitize_public_order_response(order)
     }
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
@@ -5883,6 +6087,10 @@ def _load_premium_services_from_db(fallback_services=None) -> dict:
             if isinstance(parsed, dict):
                 return parsed
     except Exception as e:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         logger.warning("Failed to load premium services from DB: %s", e)
     finally:
         db.close()
@@ -5900,7 +6108,7 @@ def get_premium_services():
     cfg = load_config()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     market_enabled = services_enabled.get("premium", True)
-    services = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    services = _sanitize_public_catalog_obj(_load_premium_services_from_db(cfg.get("premium_services", {})))
     payload = {
         "success": True,
         "market_enabled": market_enabled,
@@ -5969,11 +6177,15 @@ def create_premium_order():
 
     orders = load_orders()
     now_ts = time.time()
-    # Chống trùng đơn Chợ Premium: nếu cùng platform, email/account và gói vẫn PENDING trong 15 phút, tái sử dụng
+    # Chống trùng đơn Chợ Premium: chỉ tái sử dụng đơn PENDING trong 15 phút nếu cùng chủ SĐT Zalo
     if not voucher_code:
+        req_zalo_norm = normalize_phone_vn(zalo)
         for existing_oid, existing_order in list(orders.items()):
+            ex_zalo_norm = normalize_phone_vn(existing_order.get("zalo"))
+            same_owner = (not ex_zalo_norm) or (req_zalo_norm and hmac.compare_digest(ex_zalo_norm, req_zalo_norm))
             if (
-                existing_order.get("service_type") == "premium"
+                same_owner
+                and existing_order.get("service_type") == "premium"
                 and str(existing_order.get("platform", "")).lower() == platform.lower()
                 and str(existing_order.get("target", "")).lower() == target.lower()
                 and str(existing_order.get("package_id", "")) == str(pkg_id)
@@ -5986,7 +6198,7 @@ def create_premium_order():
                     "success": True,
                     "order_id": existing_oid,
                     "amount_formatted": existing_order.get("amount_formatted"),
-                    "order": existing_order,
+                    "order": _sanitize_public_order_response(existing_order),
                     "reused": True
                 })
 
@@ -6123,7 +6335,7 @@ def create_premium_order():
         "bank_holder_name": order.get("bank_holder_name"),
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
-        "order": order
+        "order": _sanitize_public_order_response(order)
     }
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
@@ -6293,6 +6505,7 @@ def handle_admin_list_orders(service_filter="all"):
     msg_lines = [f"📋 <b>DANH SÁCH {filter_title}:</b>\n━━━━━━━━━━━━━━━━━━"]
     kb_rows = []
 
+    import html as _html
     for o in active[:5]:
         oid = o.get("order_id")
         st = o.get("status")
@@ -6303,7 +6516,10 @@ def handle_admin_list_orders(service_filter="all"):
             code_or_link = code_or_link[:25] + "..."
 
         st_icon = "⏳" if st == "PENDING" else ("⚙️" if st == "PROCESSING" else ("✅" if st == "COMPLETED" else "⚠️"))
-        msg_lines.append(f"{st_icon} <b>#{oid}</b> | {pname}\n• Giá: <b>{amt}</b> [{st}] | Target: <code>{code_or_link}</code>")
+        msg_lines.append(
+            f"{st_icon} <b>#{_html.escape(str(oid or ''))}</b> | {_html.escape(str(pname))}\n"
+            f"• Giá: <b>{_html.escape(str(amt))}</b> [{_html.escape(str(st or ''))}] | Target: <code>{_html.escape(str(code_or_link))}</code>"
+        )
 
         order_btns = []
         if st in ("PENDING", "PAID"):
@@ -6379,23 +6595,26 @@ def handle_admin_duyet_command(oid):
 def handle_admin_update_target(oid, new_val):
     import html as _html
     oid = str(oid or "").strip().upper()
-    db = models.get_db()
+    db = models.SessionLocal()
     try:
         db_order = db.query(models.Order).filter_by(order_id=oid).first()
         if db_order:
             stype = str(db_order.service_type or "").lower()
-            old_val = db_order.target or ""
+            old_val = db_order.code or db_order.link or db_order.uid or db_order.username or db_order.target or ""
             if stype == "chungsuc" or oid.startswith("CS"):
                 clean_code = extract_invite_code(new_val)
                 if not clean_code or len(clean_code) < 4:
                     return f"❌ Mã mời Liên Quân không hợp lệ (nhập: <code>{_html.escape(str(new_val))}</code>)."
+                db_order.code = clean_code
+                db_order.raw_code = str(new_val)
                 db_order.target = clean_code
                 db_order.set_extra("code", clean_code)
                 db_order.set_extra("raw_code", str(new_val))
-                db_order.needs_customer_update = False
-                db_order.error_msg = None
+                db_order.set_extra("needs_customer_update", False)
+                db_order.set_extra("error_msg", None)
                 db_order.updated_at = models.now_gmt7()
                 db.commit()
+                invalidate_runtime_caches()
                 return (
                     f"🔄 <b>[ĐÃ CẬP NHẬT MÃ LIÊN QUÂN #{_html.escape(oid)}]</b>\n"
                     f"• Mã cũ: <code>{_html.escape(str(old_val))}</code>\n"
@@ -6405,12 +6624,14 @@ def handle_admin_update_target(oid, new_val):
                 new_link = str(new_val or "").strip()
                 if not (new_link.startswith("http://") or new_link.startswith("https://")):
                     return "❌ Link MXH phải bắt đầu bằng http:// hoặc https://"
+                db_order.link = new_link
                 db_order.target = new_link
                 db_order.set_extra("link", new_link)
-                db_order.needs_customer_update = False
-                db_order.error_msg = None
+                db_order.set_extra("needs_customer_update", False)
+                db_order.set_extra("error_msg", None)
                 db_order.updated_at = models.now_gmt7()
                 db.commit()
+                invalidate_runtime_caches()
                 return (
                     f"🔄 <b>[ĐÃ CẬP NHẬT LINK MXH #{_html.escape(oid)}]</b>\n"
                     f"• Link cũ: <code>{_html.escape(str(old_val))}</code>\n"
@@ -6421,15 +6642,28 @@ def handle_admin_update_target(oid, new_val):
                 if not clean_target:
                     return "❌ Target mới không được để trống."
                 db_order.target = clean_target
-                db_order.needs_customer_update = False
-                db_order.error_msg = None
+                if stype == "hotlike" or oid.startswith("HL"):
+                    db_order.uid = clean_target
+                    db_order.code = clean_target
+                elif stype == "locket" or oid.startswith("LK"):
+                    db_order.username = clean_locket_username(clean_target) or clean_target
+                db_order.set_extra("needs_customer_update", False)
+                db_order.set_extra("error_msg", None)
                 db_order.updated_at = models.now_gmt7()
                 db.commit()
+                invalidate_runtime_caches()
                 return (
                     f"🔄 <b>[ĐÃ CẬP NHẬT TARGET #{_html.escape(oid)}]</b>\n"
                     f"• Cũ: <code>{_html.escape(str(old_val))}</code>\n"
                     f"• Mới: <code>{_html.escape(clean_target)}</code>"
                 )
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        logger.warning("handle_admin_update_target failed for %s: %s", oid, exc)
+        return f"❌ Lỗi cập nhật target đơn <b>#{_html.escape(oid)}</b>."
     finally:
         db.close()
     return f"❌ Không tìm thấy đơn <b>#{_html.escape(oid)}</b> trong hệ thống."
@@ -6654,19 +6888,21 @@ def telegram_webhook():
             send_telegram_msg(msg, reply_markup=kb, chat_id=chat_id)
 
         elif cb_data.startswith("btn:sua:"):
+            import html as _html
             oid = cb_data.split("btn:sua:")[1].strip().upper()
             orders = load_orders()
             order = orders.get(oid, {})
             stype = order.get("service_type") or ("chungsuc" if oid.startswith("CS") else ("mxh" if oid.startswith("TT") else "locket"))
             target_lbl = "Mã mời Liên Quân" if stype == "chungsuc" else "Link MXH"
             cur_val = order.get("code") if stype == "chungsuc" else order.get("link", "")
+            safe_oid = _html.escape(oid)
             send_telegram_msg(
-                f"✏️ <b>[HƯỚNG DẪN SỬA {target_lbl.upper()} #{oid}]</b>\n"
+                f"✏️ <b>[HƯỚNG DẪN SỬA {target_lbl.upper()} #{safe_oid}]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
-                f"• Giá trị hiện tại: <code>{cur_val}</code>\n"
+                f"• Giá trị hiện tại: <code>{_html.escape(str(cur_val or ''))}</code>\n"
                 f"👉 Gửi tin nhắn theo cú pháp để sửa và đẩy lại ngay:\n\n"
-                f"<code>/sua {oid} &lt;giá_trị_mới&gt;</code>\n\n"
-                f"<i>Ví dụ: <code>/sua {oid} abcxyz123</code></i>",
+                f"<code>/sua {safe_oid} &lt;giá_trị_mới&gt;</code>\n\n"
+                f"<i>Ví dụ: <code>/sua {safe_oid} abcxyz123</code></i>",
                 chat_id=chat_id
             )
 
@@ -6857,7 +7093,7 @@ def telegram_webhook():
 
     elif cmd in ("/sua", "/update", "/doima", "/doilink"):
         if len(parts) < 3:
-            send_telegram_msg("⚠️ Cú pháp: <code>/sua <mã_đơn> <mã_hoặc_link_mới></code>\nVí dụ: <code>/sua CS22912 cCdjaJpazt</code>", chat_id=chat_id)
+            send_telegram_msg("⚠️ Cú pháp: <code>/sua &lt;mã_đơn&gt; &lt;mã_hoặc_link_mới&gt;</code>\nVí dụ: <code>/sua CS22912 cCdjaJpazt</code>", chat_id=chat_id)
         else:
             t_oid = parts[1].strip().upper()
             t_val = parts[2].strip()
@@ -6868,6 +7104,7 @@ def telegram_webhook():
         if not arg:
             send_telegram_msg("⚠️ Vui lòng nhập mã đơn. Ví dụ: <code>/hoanthanh CS22445</code>", chat_id=chat_id)
         else:
+            import html as _html
             oid = arg.upper()
             db_c = models.SessionLocal()
             try:
@@ -6881,9 +7118,16 @@ def telegram_webhook():
                     if bc_c:
                         models.cleanup_or_sync_cart_batch(db_c, bc_c)
                     invalidate_runtime_caches()
-                    send_telegram_msg(f"✅ Đã đánh dấu hoàn thành đơn <b>#{oid}</b>!", chat_id=chat_id)
+                    send_telegram_msg(f"✅ Đã đánh dấu hoàn thành đơn <b>#{_html.escape(oid)}</b>!", chat_id=chat_id)
                 else:
-                    send_telegram_msg(f"❌ Không tìm thấy mã đơn <b>#{oid}</b>.", chat_id=chat_id)
+                    send_telegram_msg(f"❌ Không tìm thấy mã đơn <b>#{_html.escape(oid)}</b>.", chat_id=chat_id)
+            except Exception as exc:
+                try:
+                    db_c.rollback()
+                except Exception:
+                    pass
+                logger.warning("Telegram /hoanthanh error for %s: %s", oid, exc)
+                send_telegram_msg(f"❌ Lỗi cập nhật hoàn thành đơn <b>#{_html.escape(oid)}</b>.", chat_id=chat_id)
             finally:
                 db_c.close()
 
@@ -6891,6 +7135,7 @@ def telegram_webhook():
         if not arg:
             send_telegram_msg("⚠️ Vui lòng nhập mã đơn. Ví dụ: <code>/huy CS22445</code>", chat_id=chat_id)
         else:
+            import html as _html
             oid = arg.upper()
             db_k = models.SessionLocal()
             try:
@@ -6902,9 +7147,16 @@ def telegram_webhook():
                     if bc_k:
                         models.cleanup_or_sync_cart_batch(db_k, bc_k)
                     invalidate_runtime_caches()
-                    send_telegram_msg(f"❌ Đã hủy đơn <b>#{oid}</b>!", chat_id=chat_id)
+                    send_telegram_msg(f"❌ Đã hủy đơn <b>#{_html.escape(oid)}</b>!", chat_id=chat_id)
                 else:
-                    send_telegram_msg(f"❌ Không tìm thấy mã đơn <b>#{oid}</b>.", chat_id=chat_id)
+                    send_telegram_msg(f"❌ Không tìm thấy mã đơn <b>#{_html.escape(oid)}</b>.", chat_id=chat_id)
+            except Exception as exc:
+                try:
+                    db_k.rollback()
+                except Exception:
+                    pass
+                logger.warning("Telegram /huy error for %s: %s", oid, exc)
+                send_telegram_msg(f"❌ Lỗi hủy đơn <b>#{_html.escape(oid)}</b>.", chat_id=chat_id)
             finally:
                 db_k.close()
 
@@ -7001,8 +7253,9 @@ def telegram_webhook():
         send_telegram_msg(msg, chat_id=chat_id)
 
     else:
+        import html as _html
         msg, kb = get_telegram_admin_menu()
-        send_telegram_msg(f"❓ Không rõ lệnh: <code>{text}</code>\n\n" + msg, reply_markup=kb, chat_id=chat_id)
+        send_telegram_msg(f"❓ Không rõ lệnh: <code>{_html.escape(text)}</code>\n\n" + msg, reply_markup=kb, chat_id=chat_id)
 
     return jsonify({"ok": True})
 
@@ -9617,6 +9870,10 @@ def serve_seo_slug_page(seo_slug):
                         except Exception:
                             db.rollback()
                 except Exception as exc:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
                     logger.debug("SeoArticle lookup failed for %s: %s", slug, exc)
                 finally:
                     db.close()

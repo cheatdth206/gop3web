@@ -240,7 +240,17 @@ def tg_api_call(method: str, payload=None, files=None, timeout: int = 8) -> dict
     bot_token = _get_bot_token()
     if not bot_token:
         return {"ok": False, "description": "Thiếu TELEGRAM_BOT_TOKEN"}
-    url = f"https://api.telegram.org/bot{bot_token}/{method.lstrip('/')}"
+    clean_method = str(method or "").strip().lstrip("/")
+    if not clean_method or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{1,63}", clean_method):
+        return {"ok": False, "description": "Phương thức Telegram API không hợp lệ"}
+
+    def _scrub_secret(raw_txt: str) -> str:
+        s = str(raw_txt or "")
+        if bot_token:
+            s = s.replace(bot_token, "[REDACTED]")
+        return re.sub(r"/bot[0-9]{5,}:[A-Za-z0-9_-]{8,}/", "/bot[REDACTED]/", s)
+
+    url = f"https://api.telegram.org/bot{bot_token}/{clean_method}"
     try:
         if files:
             data_fields = {}
@@ -255,15 +265,21 @@ def tg_api_call(method: str, payload=None, files=None, timeout: int = 8) -> dict
         try:
             data = resp.json()
         except ValueError:
-            data = {"ok": False, "description": (resp.text or "")[:300]}
+            data = {"ok": False, "description": _scrub_secret((resp.text or "")[:300])}
         if not isinstance(data, dict):
-            data = {"ok": False, "description": str(data)}
+            data = {"ok": False, "description": _scrub_secret(str(data))}
         if not data.get("ok"):
-            logger.warning("[tg_api_call %s] status=%s desc=%s", method, resp.status_code, data.get("description"))
+            logger.warning(
+                "[tg_api_call %s] status=%s desc=%s",
+                clean_method,
+                resp.status_code,
+                _scrub_secret(str(data.get("description") or "")),
+            )
         return data
     except Exception as exc:
-        logger.warning("[tg_api_call %s] exception=%s", method, exc)
-        return {"ok": False, "description": str(exc)}
+        safe_err = _scrub_secret(str(exc))
+        logger.warning("[tg_api_call %s] exception=%s", clean_method, safe_err)
+        return {"ok": False, "description": safe_err}
 
 
 def tg_send_message(chat_id, text: str, reply_markup=None) -> dict:
@@ -353,7 +369,9 @@ def tg_download_file_text(file_id: str) -> str:
         if r.status_code == 200:
             return r.content.decode("utf-8", errors="replace")
     except Exception as exc:
-        logger.warning("[tg_download_file_text] err=%s", exc)
+        safe_err = str(exc).replace(bot_token, "[REDACTED]")
+        safe_err = re.sub(r"/bot[0-9]{5,}:[A-Za-z0-9_-]{8,}/", "/bot[REDACTED]/", safe_err)
+        logger.warning("[tg_download_file_text] err=%s", safe_err)
     return ""
 
 
@@ -468,7 +486,8 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
         import models
         tg_block["webhook_updated_at"] = models.format_datetime_vn(models.now_gmt7())
     except Exception:
-        tg_block["webhook_updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        import models as _models_ts
+        tg_block["webhook_updated_at"] = _models_ts.now_gmt7().strftime("%Y-%m-%d %H:%M:%S")
     _save_cfg(active_cfg, sync_github=False)
 
     bot_username = ""
@@ -612,9 +631,9 @@ def build_low_balance_keyboard(partner: str = "autonhanh", order_id: str = "") -
 
 
 def _action_retry_pending_partner_orders(partner: str = "autonhanh") -> tuple[bool, str, dict]:
-    """Quét và đẩy bù hàng loạt các đơn đã thanh toán / lỗi thiếu vốn của đối tác tương ứng."""
+    """Quét và đẩy bù hàng loạt các đơn đã thanh toán / lỗi thiếu vốn của đối tác tương ứng (atomic lock)."""
     import models
-    from services.partners import autonhanh_process_order, autonhanh_submit_hotlike_order, tangtim_process_order
+    from services.fulfillment import fulfill_single_order
 
     pkey = str(partner or "autonhanh").strip().lower()
     target_services = ("mxh",) if pkey == "tangtim" else ("chungsuc", "hotlike")
@@ -639,6 +658,12 @@ def _action_retry_pending_partner_orders(partner: str = "autonhanh") -> tuple[bo
             if models.is_gift_order(db, o) and str(o.partner_status or "").upper() == "GIFT_READY":
                 continue
             candidates.append(o.to_dict())
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         db.close()
 
@@ -658,18 +683,13 @@ def _action_retry_pending_partner_orders(partner: str = "autonhanh") -> tuple[bo
     failed = []
     for od in candidates:
         oid = str(od.get("order_id") or "")
-        stype = str(od.get("service_type") or "").lower()
         try:
-            if stype == "hotlike":
-                ok_p, res_p = autonhanh_submit_hotlike_order(od)
-            elif stype == "chungsuc":
-                ok_p, res_p = autonhanh_process_order(od, force=True)
+            res = fulfill_single_order(oid, force=False, notify_fail=False)
+            if res.get("ok"):
+                if not res.get("skipped"):
+                    succeeded.append(oid)
             else:
-                ok_p, res_p = tangtim_process_order(od)
-            if ok_p:
-                succeeded.append(oid)
-            else:
-                failed.append((oid, str(res_p)[:80]))
+                failed.append((oid, str(res.get("error") or "Thất bại")[:80]))
         except Exception as exc:
             failed.append((oid, str(exc)[:80]))
 
@@ -717,6 +737,11 @@ def _get_locket_tokens_list(cfg: dict = None) -> list:
                 parsed = json.loads(row.value)
                 if isinstance(parsed, list):
                     _add_lines(parsed)
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
         finally:
             db.close()
     except Exception:
@@ -764,6 +789,12 @@ def _save_locket_tokens_list(new_tokens: list) -> tuple[int, int]:
             else:
                 db.add(models.AppConfig(key="locket_tokens", value=payload))
             db.commit()
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            raise
         finally:
             db.close()
     except Exception as exc:
@@ -856,6 +887,11 @@ def _manual_match_transaction(tid_or_prefix: str, order_id: str) -> tuple[bool, 
             )
         if unm:
             tid = unm.trans_id
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
     finally:
         db.close()
 
@@ -873,68 +909,10 @@ def _manual_match_transaction(tid_or_prefix: str, order_id: str) -> tuple[bool, 
     except Exception:
         pass
 
-    from services.telegram_bot import notify_payment_success
-    from services.partners import autonhanh_process_order, tangtim_process_order, LOCKET_SHADOW_MODULE_URL
-
-    db = models.SessionLocal()
-    try:
-        unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=tid).first()
-        order = db.query(models.Order).filter_by(order_id=oid).first()
-        if not order:
-            return False, f"Không tìm thấy đơn hàng #{_esc(oid)}."
-
-        order.status = "PAID"
-        order.bank_trans_id = tid
-        order.paid_at = models.now_gmt7()
-        if unmatched:
-            unmatched.status = "MATCHED"
-            unmatched.matched_order_id = oid
-        if not db.query(models.ProcessedTransaction).filter_by(transaction_id=tid).first():
-            db.add(models.ProcessedTransaction(
-                transaction_id=tid,
-                amount=unmatched.amount if unmatched else order.amount,
-                description=unmatched.description if unmatched else f"Manual match {oid}",
-                bank_name="BVBank - ZaloPay",
-                matched_order_id=oid,
-            ))
-        db.commit()
-        models.mark_gift_ready_by_order(db, oid)
-        order_dict = order.to_dict()
-        order_dict["is_notified"] = False
-        order_dict["telegram_paid_notified"] = False
-        try:
-            notify_payment_success(order_dict, tid)
-        except Exception:
-            pass
-        order.is_notified = True
-        db.commit()
-
-        if models.is_gift_order(db, order):
-            order.partner_status = "GIFT_READY"
-            db.commit()
-            return True, f"Đã gán GD <code>{_esc(tid)}</code> vào đơn quà tặng <b>#{_esc(oid)}</b>!"
-
-        stype = str(order.service_type or "").strip().lower()
-        if stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL")):
-            autonhanh_process_order(order_dict, force=True)
-        elif stype == "locket" or oid.startswith("LK"):
-            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
-            pkg_type = str(order.package_type or order.package_id or "").strip().lower()
-            order.status = "COMPLETED"
-            order.partner_status = "SUCCESS"
-            if pkg_type != "no_dns":
-                order.dns_link = f"/download-config?u={clean_u}&order_id={oid}"
-                order.module_link = LOCKET_SHADOW_MODULE_URL
-            order.completed_at = models.now_gmt7()
-            db.commit()
-        elif stype == "mxh" or oid.startswith("TT"):
-            tangtim_process_order(order_dict)
-        return True, f"Đã khớp GD <code>{_esc(tid)}</code> vào đơn <b>#{_esc(oid)}</b> và kích hoạt xử lý!"
-    except Exception as exc:
-        db.rollback()
-        return False, f"Lỗi khớp lệnh: {_esc(exc)}"
-    finally:
-        db.close()
+    from services.bank import reconcile_manual_unmatched_transaction
+    payload, sc = reconcile_manual_unmatched_transaction(tid, oid)
+    ok = bool(payload.get("ok")) and int(sc) < 400
+    return ok, str(payload.get("msg") or payload.get("error") or "")
 
 
 def _build_orders_csv_bytes() -> bytes:
@@ -1571,6 +1549,12 @@ def _action_order_retry(oid: str) -> tuple[bool, str]:
                 sync_cart_batch_status(None, bcode)
             _sync_order_json_mirror(oid, {"status": "COMPLETED", "partner_status": "SUCCESS", "dns_link": o.dns_link, "module_link": o.module_link})
             return True, f"Đã cấp DNS/Module Locket Gold cho đơn #{oid}."
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return False, f"Lỗi xử lý đơn #{oid}: {exc}"
     finally:
         db.close()
 
@@ -2675,7 +2659,7 @@ def _action_topup_voucher(code: str, amount, note: str = "") -> tuple[bool, str]
             note=(str(note or "").strip() or "Cộng tiền từ Telegram Admin Console"),
         )
         if not isinstance(res, dict) or not res.get("ok"):
-            return False, str((res or {}).get("error") or "Không thể cộng tiền vào mã voucher.")
+            return False, _esc(str((res or {}).get("error") or "Không thể cộng tiền vào mã voucher."))
         try:
             import app as app_mod
             inv = getattr(app_mod, "invalidate_runtime_caches", None)
@@ -2700,7 +2684,7 @@ def _action_topup_voucher(code: str, amount, note: str = "") -> tuple[bool, str]
             f"{reactivated_line}"
         )
     except Exception as exc:
-        return False, f"Lỗi cộng tiền voucher: {exc}"
+        return False, f"Lỗi cộng tiền voucher: {_esc(exc)}"
 
 
 def _render_voucher_new_menu() -> tuple[str, dict]:
@@ -3091,7 +3075,8 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
     if cb_data == "d:csv":
         tg_answer_callback(cb_id, "📥 Đang xuất file CSV...")
         csv_bytes = _build_orders_csv_bytes()
-        fname = f"dth_orders_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+        import models as _models_csv
+        fname = f"dth_orders_{_models_csv.now_gmt7().strftime('%Y%m%d_%H%M%S')}.csv"
         tg_send_document(chat_id, fname, csv_bytes, caption="📥 <b>Xuất toàn bộ đơn hàng DTH Portal</b>")
         return {"ok": True}
 
@@ -3707,6 +3692,13 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
             else:
                 msg = f"Không tìm thấy mục #{eid}."
                 ok = False
+        except Exception as exc:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            msg = f"Lỗi gỡ blacklist #{eid}: {exc}"
+            ok = False
         finally:
             db.close()
         tg_answer_callback(cb_id, msg[:200], show_alert=not ok)
@@ -3766,7 +3758,7 @@ def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -
         tid = ":".join(action_parts[1:]) if len(action_parts) > 1 else ""
         ok, msg = _manual_match_transaction(tid, text)
         kb = {"inline_keyboard": [[{"text": "⚠️ DS Dòng Tiền Lệch", "callback_data": "d:unm"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
-        tg_send_message(chat_id, f"{'✅' if ok else '❌'} {msg}", reply_markup=kb)
+        tg_send_message(chat_id, f"{'✅' if ok else '❌'} {_esc(msg)}", reply_markup=kb)
         return {"ok": ok}
 
     if act == "FIND":

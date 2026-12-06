@@ -56,6 +56,7 @@
         var root = document.documentElement;
         var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
         root.setAttribute('data-theme', t);
+        root.classList.toggle('dark', t === 'dark');
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
@@ -107,7 +108,7 @@
         </div>
         <h1>Đánh Giá Từ Khách Hàng DTHub</h1>
         <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:10px 0;">
-          <strong id="reviewsAvgValue" style="font-size:2.6rem;line-height:1;font-weight:900;">
+          <strong id="reviewsAvgValue" style="font-size:2.6rem;line-height:1;font-weight:900;font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">
             {{ '%.1f'|format(rev_avg|float) if rev_count > 0 else '—' }}
           </strong>
           <div class="review-stars" aria-label="Số sao trung bình">
@@ -117,7 +118,7 @@
             {% endfor %}
           </div>
         </div>
-        <p style="margin:0 0 12px;">
+        <p style="margin:0 0 12px;font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">
           <strong id="reviewsTotalCount">{{ rev_count }}</strong> đánh giá đã xác minh
           {% if completed_cnt %}
           • <strong>{{ '{:,}'.format(completed_cnt|int).replace(',', '.') }}</strong> đơn hàng đã hoàn thành
@@ -144,7 +145,7 @@
           <div class="reviews-dist-track">
             <div class="reviews-dist-fill" style="width: {{ pct }}%;"></div>
           </div>
-          <span class="reviews-dist-count">{{ cnt }}</span>
+          <span class="reviews-dist-count" style="font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">{{ cnt }}</span>
         </div>
         {% endfor %}
       </div>
@@ -182,7 +183,7 @@
         <div style="margin-top: 12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <label for="revComment" class="seo-tool-label">Nhận xét thực tế về tốc độ &amp; chất lượng dịch vụ</label>
-            <small id="revCharCount" style="color:var(--text-muted);">0 / 500</small>
+            <small id="revCharCount" style="color:var(--text-muted);font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">0 / 500</small>
           </div>
           <textarea id="revComment" name="comment" class="seo-tool-input form-input" rows="3" maxlength="500" placeholder="Chia sẻ cảm nhận thật của bạn sau khi sử dụng DTHub..."></textarea>
         </div>

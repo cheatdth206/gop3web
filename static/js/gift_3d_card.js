@@ -234,7 +234,7 @@
 
     const senderName = String(gift.sender_name || "Người bạn ẩn danh").trim();
     const wishMessage = String(gift.wish_message || "").trim();
-    const pkgName = String(gift.package_name || gift.gift_name || "Món quà đặc biệt từ DTH Services").trim();
+    const pkgName = String(gift.package_name || gift.gift_name || "Món quà đặc biệt từ DTHub").trim();
     const hasRiddle = Boolean(gift.has_riddle);
     const riddleQuestion = String(gift.riddle_question || "Nhập câu trả lời bí mật từ người gửi").trim();
 
@@ -421,6 +421,7 @@
     }
 
     function tickTimeLock() {
+      if (document.hidden) return;
       if (!isTimeLocked || !unlockAtMs) return;
       const remSec = Math.max(0, Math.ceil((unlockAtMs - Date.now()) / 1000));
       const parts = formatCountdownParts(remSec);
@@ -500,11 +501,11 @@
           syncGateUI();
           tickTimeLock();
           if (!countdownTimer) countdownTimer = setInterval(tickTimeLock, 1000);
-          showRiddleFeedback(data.msg || "Món quà đang được khóa hẹn giờ mở.", true);
+          showRiddleFeedback(data.msg || data.error || "Món quà đang được khóa hẹn giờ mở.", true);
           return;
         }
         if (!res.ok || !data.unlocked) {
-          showRiddleFeedback(data.msg || "Đáp án chưa chính xác! Vui lòng thử lại.", true);
+          showRiddleFeedback(data.msg || data.error || "Đáp án chưa chính xác! Vui lòng thử lại.", true);
           riddleInput.focus();
           riddleInput.select();
           return;

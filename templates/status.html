@@ -20,6 +20,7 @@
         var t = localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
         var root = document.documentElement;
         root.setAttribute("data-theme", t);
+        root.classList.toggle("dark", t === "dark");
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute("content", t === "dark" ? "#141310" : "#FFFFFF");
@@ -57,7 +58,7 @@
 
       --bg-tint-emerald: #ECFDF3;
       --border-tint-emerald: #BBF7D0;
-      --text-tint-emerald: #15803D;
+      --text-tint-emerald: #126B33;
 
       --bg-tint-rose: #FEF2F2;
       --border-tint-rose: #FECACA;
@@ -67,7 +68,7 @@
       --border-tint-violet: #D8D6CF;
       --text-tint-violet: #3A3833;
 
-      --dot-green: #15803D;
+      --dot-green: #126B33;
       --dot-yellow: #D97706;
       --dot-red: #C62F3D;
 
@@ -83,7 +84,11 @@
       --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
-    [data-theme="dark"] {
+    html[data-theme="dark"],
+    [data-theme="dark"],
+    html.dark,
+    .dark,
+    body.dark-mode {
       color-scheme: dark;
       --bg-canvas: #141310;
       --bg-surface: #1D1C18;
@@ -393,6 +398,7 @@
     .telemetry-val {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       font-weight: 700;
       color: var(--text-primary);
     }
@@ -434,6 +440,7 @@
     .refresh-hint {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       font-size: 0.74rem;
       color: var(--text-muted);
     }
@@ -596,6 +603,7 @@
     .service-code {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       font-size: 0.7rem;
       font-weight: 700;
       letter-spacing: 0.06em;
@@ -674,6 +682,7 @@
     .metric-val {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       font-size: 0.9rem;
       font-weight: 700;
       color: var(--text-primary);
@@ -735,6 +744,7 @@
     .legend-source {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       font-size: 0.76rem;
       color: var(--text-muted);
     }

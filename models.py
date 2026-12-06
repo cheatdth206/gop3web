@@ -173,7 +173,10 @@ class Order(Base):
                         if fresh is not None:
                             return getattr(fresh, attr, default)
                     except Exception:
-                        pass
+                        try:
+                            sess.rollback()
+                        except Exception:
+                            pass
                     finally:
                         sess.close()
                 return default
@@ -1801,6 +1804,10 @@ def normalize_postgres_database_url(raw_url: str) -> str:
     url = str(raw_url or "").strip()
     if url.startswith("postgres://"):
         return "postgresql+pg8000://" + url[len("postgres://"):]
+    if url.startswith("postgresql+psycopg2://"):
+        return "postgresql+pg8000://" + url[len("postgresql+psycopg2://"):]
+    if url.startswith("postgresql+psycopg://"):
+        return "postgresql+pg8000://" + url[len("postgresql+psycopg://"):]
     if url.startswith("postgresql://") and "+" not in url.split("://", 1)[0]:
         return "postgresql+pg8000://" + url[len("postgresql://"):]
     return url
@@ -2073,7 +2080,10 @@ def is_transaction_processed(trans_id: str) -> bool:
             KNOWN_PROCESSED_TRANSACTIONS.add(t_clean)
             return True
     except Exception:
-        pass
+        try:
+            db.rollback()
+        except Exception:
+            pass
     finally:
         db.close()
 
@@ -2334,6 +2344,7 @@ def _safe_migrate_sql(conn, sql, is_postgres: bool = False):
 HOT_INDEX_STATEMENTS = (
     "CREATE INDEX IF NOT EXISTS ix_orders_created_at ON orders (created_at)",
     "CREATE INDEX IF NOT EXISTS ix_orders_status ON orders (status)",
+    "CREATE INDEX IF NOT EXISTS ix_orders_status_created_at ON orders (status, created_at DESC)",
     "CREATE INDEX IF NOT EXISTS ix_orders_zalo ON orders (zalo)",
     "CREATE INDEX IF NOT EXISTS ix_unmatched_transactions_status ON unmatched_transactions (status)",
     "CREATE INDEX IF NOT EXISTS ix_daily_traffic_stats_date ON daily_traffic_stats (stat_date)",
@@ -2374,25 +2385,70 @@ def ensure_hot_indexes(conn, is_postgres: bool = False) -> None:
 
 def init_db(force: bool = False):
     """
-    Cold-start-safe DB initialization.
+    Cold-start-safe DB initialization optimized for Vercel Hobby Fluid CPU.
     - Guarded by process-level _DB_INITIALIZED + engine identity + threading.Lock().
-    - Checks lightweight `dth_schema_meta` version stamp first so warm/cold containers skip
-      redundant ALTER TABLE DDL when schema is already at CURRENT_SCHEMA_VERSION.
-    - On PostgreSQL, acquires non-blocking pg_try_advisory_lock(882062026) on a dedicated
+    - Unless `force=True` or `FORCE_DB_MIGRATE=1`:
+      * PostgreSQL fast-path: 1 ultra-light O(1) SQL check via `to_regclass('public.user_bio_pages')`
+        and `to_regclass('public.abuse_signal_logs')` — if present, skips ALL create_all/ALTER TABLE/inspect/seeding.
+      * SQLite fast-path: 1 lightweight `dth_schema_meta` version check.
+    - On PostgreSQL full migration, acquires non-blocking pg_try_advisory_lock(882062026) on a dedicated
       connection so concurrent Vercel Serverless cold starts NEVER race on create_all().
     - Gracefully catches 42P07 / 23505 (already exists / pg_type_typname_nsp_index).
     """
     global _DB_INITIALIZED, _DB_INITIALIZED_ENGINE_ID
+    env_force = str(os.environ.get("FORCE_DB_MIGRATE") or "").strip().lower() in ("1", "true", "yes")
+    effective_force = bool(force or env_force)
     cur_eng_id = id(engine)
-    if _DB_INITIALIZED and not force and _DB_INITIALIZED_ENGINE_ID == cur_eng_id:
+    if _DB_INITIALIZED and not effective_force and _DB_INITIALIZED_ENGINE_ID == cur_eng_id:
         return
 
     with _DB_INIT_LOCK:
         cur_eng_id = id(engine)
-        if _DB_INITIALIZED and not force and _DB_INITIALIZED_ENGINE_ID == cur_eng_id:
+        if _DB_INITIALIZED and not effective_force and _DB_INITIALIZED_ENGINE_ID == cur_eng_id:
             return
 
         is_postgres = engine.dialect.name in ("postgresql", "postgres")
+
+        # Ultra-light cold-start schema check BEFORE allocating any DDL strings or running ALTER TABLE loops
+        if not effective_force:
+            fast_conn = None
+            try:
+                fast_conn = engine.connect()
+                if is_postgres:
+                    tables_ready = bool(
+                        fast_conn.execute(
+                            text(
+                                "SELECT "
+                                "to_regclass('public.user_bio_pages') IS NOT NULL "
+                                "AND to_regclass('public.abuse_signal_logs') IS NOT NULL"
+                            )
+                        ).scalar()
+                    )
+                    if tables_ready:
+                        _DB_INITIALIZED = True
+                        _DB_INITIALIZED_ENGINE_ID = cur_eng_id
+                        return
+                else:
+                    existing_ver = fast_conn.execute(
+                        text("SELECT meta_value FROM dth_schema_meta WHERE meta_key = 'schema_version'")
+                    ).scalar()
+                    if str(existing_ver or "") == CURRENT_SCHEMA_VERSION:
+                        _DB_INITIALIZED = True
+                        _DB_INITIALIZED_ENGINE_ID = cur_eng_id
+                        return
+            except Exception:
+                if fast_conn is not None:
+                    try:
+                        fast_conn.rollback()
+                    except Exception:
+                        pass
+            finally:
+                if fast_conn is not None:
+                    try:
+                        fast_conn.close()
+                    except Exception:
+                        pass
+
         dth_schema_meta_ddl = (
             "CREATE TABLE IF NOT EXISTS dth_schema_meta ("
             "meta_key VARCHAR(64) PRIMARY KEY, "
@@ -2839,22 +2895,6 @@ def init_db(force: bool = False):
         got_pg_lock = False
         try:
             conn = engine.connect()
-            # Fast-path cold-start check: skip redundant DDL/ALTER TABLE if DB schema version already matches
-            if not force:
-                try:
-                    existing_ver = conn.execute(
-                        text("SELECT meta_value FROM dth_schema_meta WHERE meta_key = 'schema_version'")
-                    ).scalar()
-                    if str(existing_ver or "") == CURRENT_SCHEMA_VERSION:
-                        _DB_INITIALIZED = True
-                        _DB_INITIALIZED_ENGINE_ID = cur_eng_id
-                        return
-                except Exception:
-                    try:
-                        conn.rollback()
-                    except Exception:
-                        pass
-
             if is_postgres:
                 try:
                     got_pg_lock = bool(
@@ -2939,6 +2979,10 @@ def init_db(force: bool = False):
                         str(row[1]).strip().lower() for row in pragma_rows if len(row) > 1
                     }
                 except Exception:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
                     existing_gift_cols = set()
                 for col_name, alter_sql in gift_link_col_migrations:
                     if col_name.lower() not in existing_gift_cols:
@@ -2986,7 +3030,10 @@ def init_db(force: bool = False):
                         )
                         conn.commit()
                     except Exception:
-                        pass
+                        try:
+                            conn.rollback()
+                        except Exception:
+                            pass
                 try:
                     conn.close()
                 except Exception:
@@ -4028,7 +4075,7 @@ PUBLIC_DISPATCHING_NOTE = (
 
 _SENSITIVE_UPSTREAM_RE = re.compile(
     r"(?:"
-    r"autonhanh|autonanh|tangtim|"
+    r"autonhanh|autonanh|tangtim|tikwm|"
     r"web\s*mẹ|web\s*me|nguồn\s*sỉ|nguon\s*si|"
     r"https?://[^\s'\"<>]+|"
     r"/api/batches|/api/v2|api/hotlike|"
@@ -4055,9 +4102,13 @@ _CLIENT_FORBIDDEN_EXACT_KEYS = {
     "autonanh_status",
     "autonhanh_response",
     "autonanh_response",
+    "autonhanh_batch_id",
     "tangtim",
+    "tangtim_status",
     "tangtim_order_id",
+    "tikwm",
     "partner_order_id",
+    "provider_service_id",
     "batch",
     "token",
     "password",
@@ -4065,6 +4116,12 @@ _CLIENT_FORBIDDEN_EXACT_KEYS = {
     "upstream",
     "cancel_reason",
     "cost_amount",
+    "base_price",
+    "rate_usd_per_1k",
+    "ip_address",
+    "creator_ip",
+    "pin_hash",
+    "riddle_answer_hash",
     "allowed_targets",
     "allowed_targets_json",
     "ip_lock_key",
@@ -4082,10 +4139,14 @@ _CLIENT_FORBIDDEN_KEY_SUBSTRINGS = (
     "autonhanh",
     "autonanh",
     "tangtim",
+    "tikwm",
     "upstream",
     "secret",
     "password",
     "api_key",
+    "pin_hash",
+    "creator_ip",
+    "riddle_answer_hash",
 )
 
 _CLIENT_SAFE_URL_KEYS = {
@@ -4110,7 +4171,7 @@ _CLIENT_SAFE_URL_KEYS = {
     "avatar_url",
 }
 
-_SENSITIVE_VENDOR_HOST_RE = re.compile(r"(?:autonhanh|autonanh|tangtim)", re.IGNORECASE)
+_SENSITIVE_VENDOR_HOST_RE = re.compile(r"(?:autonhanh|autonanh|tangtim|tikwm)", re.IGNORECASE)
 
 
 def contains_internal_upstream_leak(text) -> bool:
@@ -4540,6 +4601,10 @@ def check_uid_activation_limit(uid):
 
         return True, ""
     except Exception as e:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         print(f"[check_uid_activation_limit Error] {e}")
         return True, ""
     finally:
@@ -4733,12 +4798,25 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
         override_row = None
         if norm_phone:
             try:
-                override_row = (
-                    db.query(CustomerNoteVip)
-                    .filter(CustomerNoteVip.zalo_phone == norm_phone)
-                    .first()
-                )
+                if own_session:
+                    override_row = (
+                        db.query(CustomerNoteVip)
+                        .filter(CustomerNoteVip.zalo_phone == norm_phone)
+                        .first()
+                    )
+                else:
+                    with db.begin_nested():
+                        override_row = (
+                            db.query(CustomerNoteVip)
+                            .filter(CustomerNoteVip.zalo_phone == norm_phone)
+                            .first()
+                        )
             except Exception:
+                if own_session:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
                 override_row = None
     finally:
         if own_session:
@@ -5387,6 +5465,12 @@ def issue_refund_voucher_internal(conn, order_code) -> dict:
                 cur.close()
             except Exception:
                 pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_session:
             db.close()
@@ -5637,6 +5721,12 @@ def create_refund_voucher_manual(
                 cur.close()
             except Exception:
                 pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_session:
             db.close()
@@ -6029,6 +6119,12 @@ def revoke_refund_voucher(conn, code: str) -> dict:
                 cur.close()
             except Exception:
                 pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_session:
             db.close()
@@ -6688,6 +6784,13 @@ def release_refund_voucher_for_order(conn=None, order_id: str = "") -> bool:
             else:
                 db.flush()
         return changed
+    except Exception:
+        if owns_db:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+        raise
     finally:
         if owns_db:
             db.close()
@@ -6847,6 +6950,13 @@ def refund_voucher_for_order_item(conn=None, order_obj_or_id=None, reason: str =
             "status": v_row.status,
             "reactivated": bool(was_used and v_row.status == "ACTIVE"),
         }
+    except Exception:
+        if owns_db:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+        raise
     finally:
         if owns_db:
             db.close()
@@ -6945,6 +7055,12 @@ def create_gift_record(
                 cur.close()
             except Exception:
                 pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_session:
             db.close()
@@ -6966,7 +7082,11 @@ def is_gift_order(conn, order_obj) -> bool:
     db = SessionLocal() if own_session else conn
     try:
         if _is_sa_session(db):
-            gift = db.query(GiftLink).filter(GiftLink.order_code == oid).first()
+            if own_session:
+                gift = db.query(GiftLink).filter(GiftLink.order_code == oid).first()
+            else:
+                with db.begin_nested():
+                    gift = db.query(GiftLink).filter(GiftLink.order_code == oid).first()
             return bool(gift and str(gift.claim_status or "").upper() != "CLAIMED")
         ph = _db_ph(db)
         cur = db.cursor()
@@ -6980,6 +7100,11 @@ def is_gift_order(conn, order_obj) -> bool:
             except Exception:
                 pass
     except Exception:
+        if own_session:
+            try:
+                db.rollback()
+            except Exception:
+                pass
         return False
     finally:
         if own_session:
@@ -7053,6 +7178,12 @@ def sync_gift_status_from_order(conn, gift_token_or_order_code) -> str | None:
                 cur.close()
             except Exception:
                 pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_session:
             db.close()
@@ -7091,6 +7222,12 @@ def mark_gift_ready_by_order(conn, order_code) -> bool:
                 cur.close()
             except Exception:
                 pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_session:
             db.close()
@@ -7363,6 +7500,12 @@ def claim_gift_record(conn, token, claimed_target) -> dict:
                 cur.close()
             except Exception:
                 pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_session:
             db.close()
@@ -7668,6 +7811,12 @@ def save_hotlike_maintenance_state(
                 cur.close()
             except Exception:
                 pass
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_session:
             db.close()
@@ -8066,7 +8215,11 @@ def get_traffic_analytics_summary(conn=None, orders=None, traffic_month: str = N
         online_cutoff = now_vn - timedelta(minutes=5)
         online_now = 0
         try:
-            pres_rows = db.query(VisitorPresence).all()
+            if own_session:
+                pres_rows = db.query(VisitorPresence).all()
+            else:
+                with db.begin_nested():
+                    pres_rows = db.query(VisitorPresence).all()
             for pr in pres_rows:
                 ls = pr.last_seen_at
                 if not ls:
@@ -8075,27 +8228,50 @@ def get_traffic_analytics_summary(conn=None, orders=None, traffic_month: str = N
                 if ls_vn >= online_cutoff:
                     online_now += 1
         except Exception:
+            if own_session:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
             online_now = 0
 
         # 2. Load daily_traffic_stats rows (small table: ~365 rows/year)
         daily_by_date = {}
         available_ym_set = {current_ym, _prev_year_month(current_ym)}
         try:
-            daily_rows = db.query(DailyTrafficStat).all()
+            if own_session:
+                daily_rows = db.query(DailyTrafficStat).all()
+            else:
+                with db.begin_nested():
+                    daily_rows = db.query(DailyTrafficStat).all()
             for row in daily_rows:
                 d_str = str(row.stat_date or "").strip()
                 if len(d_str) == 10:
                     daily_by_date[d_str] = row
                     available_ym_set.add(d_str[:7])
         except Exception:
+            if own_session:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
             daily_by_date = {}
 
         # 3. Load paid order counts grouped by YYYY-MM-DD (GMT+7) from existing orders list
         paid_statuses = {"PAID", "PROCESSING", "COMPLETED", "DONE"}
         if orders is None:
             try:
-                orders_list = db.query(Order).filter(Order.status.in_(list(paid_statuses))).all()
+                if own_session:
+                    orders_list = db.query(Order).filter(Order.status.in_(list(paid_statuses))).all()
+                else:
+                    with db.begin_nested():
+                        orders_list = db.query(Order).filter(Order.status.in_(list(paid_statuses))).all()
             except Exception:
+                if own_session:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
                 orders_list = []
         else:
             orders_list = orders
@@ -8126,7 +8302,11 @@ def get_traffic_analytics_summary(conn=None, orders=None, traffic_month: str = N
         rolling_30d_vids = set()
 
         try:
-            dedup_rows = db.query(MonthlyVisitorDedup).all()
+            if own_session:
+                dedup_rows = db.query(MonthlyVisitorDedup).all()
+            else:
+                with db.begin_nested():
+                    dedup_rows = db.query(MonthlyVisitorDedup).all()
             for r in dedup_rows:
                 r_ym = str(r.year_month or "").strip()
                 if _VALID_YM_RE.match(r_ym):
@@ -8141,7 +8321,11 @@ def get_traffic_analytics_summary(conn=None, orders=None, traffic_month: str = N
                 if str(r.last_visit_date or "") >= start_30d_str:
                     rolling_30d_vids.add(str(r.visitor_id or ""))
         except Exception:
-            pass
+            if own_session:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
 
         # 5. Build 30-day rolling series + aggregations
         last_30_days = []
@@ -8592,7 +8776,10 @@ def check_giftcode_blacklist(ip: str = "", zalo_phone: str = "", raw_targets: li
             if ev and ev in low_targets:
                 return True, entry.reason or "Tài khoản / mục tiêu nằm trong danh sách hạn chế."
     except Exception:
-        pass
+        try:
+            db.rollback()
+        except Exception:
+            pass
     finally:
         db.close()
     return False, ""
@@ -8867,6 +9054,13 @@ def get_or_create_affiliate_account(db, zalo_phone: str):
         else:
             sess.flush()
         return acc
+    except Exception:
+        if owns_db:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+        raise
     finally:
         if owns_db:
             sess.close()

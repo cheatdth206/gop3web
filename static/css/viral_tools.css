@@ -37,7 +37,7 @@
   --vt-player-b-border: #CBC9C2;
   --vt-ok-bg: #DCFCE7;
   --vt-ok-border: #86EFAC;
-  --vt-ok-text: #15803D;
+  --vt-ok-text: #126B33;
   --vt-warn-bg: #FEF3C7;
   --vt-warn-border: #F59E0B;
   --vt-warn-text: #92400E;
@@ -56,7 +56,9 @@
 }
 
 [data-theme="dark"],
-html.dark {
+html.dark,
+.dark,
+body.dark-mode {
   color-scheme: dark;
   --vt-bg: #141310;
   --vt-glow-a: transparent;
@@ -140,6 +142,7 @@ body.vt-body [hidden],
 .vt-mono {
   font-family: var(--vt-font-mono);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
 }
 
 /* Top Navigation Bar */
@@ -1033,6 +1036,8 @@ body.vt-body [hidden],
 .vt-pk-hot-value strong {
   font-size: 1.32rem;
   font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   color: var(--vt-text);
 }
 
@@ -1069,6 +1074,8 @@ body.vt-body [hidden],
   justify-content: space-between;
   font-size: 0.8rem;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   color: var(--vt-text-sub);
 }
 

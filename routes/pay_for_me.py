@@ -13,17 +13,21 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
+import sys
 import urllib.parse
 from datetime import timedelta
 
-from flask import Blueprint, jsonify, make_response, render_template, request
+from flask import Blueprint, current_app, jsonify, make_response, render_template, request
+from sqlalchemy.exc import IntegrityError
 
 import config_manager
 import models
 
+logger = logging.getLogger("routes.pay_for_me")
 pay_for_me_bp = Blueprint("pay_for_me_bp", __name__)
 
 _PAID_STATUSES = frozenset({"PAID", "DISPATCHING", "PROCESSING", "COMPLETED", "DONE"})
@@ -322,12 +326,34 @@ def _build_public_pay_payload(link: models.PayForMeLink, resolved: dict) -> dict
     }
 
 
+def _resolve_riddle_hmac_secret() -> str:
+    """Resolve consistent signing secret across both Flask request & offline test contexts."""
+    env_sec = str(os.environ.get("SECRET_KEY") or os.environ.get("FLASK_SECRET_KEY") or "").strip()
+    if env_sec:
+        return env_sec
+    try:
+        app_sec = str(current_app.secret_key or "").strip()
+        if app_sec:
+            return app_sec
+    except RuntimeError:
+        pass
+    app_mod = sys.modules.get("app")
+    if app_mod is not None:
+        mod_sec = str(getattr(getattr(app_mod, "app", None), "secret_key", "") or "").strip()
+        if mod_sec:
+            return mod_sec
+    try:
+        db_sec = str(models.get_or_create_persistent_secret_key() or "").strip()
+        if db_sec:
+            return db_sec
+    except Exception:
+        pass
+    seed = os.environ.get("DATABASE_URL") or os.environ.get("ADMIN_PASSWORD") or "dth-gift-riddle-v1"
+    return hashlib.sha256(f"dth-gift-riddle:{seed}".encode("utf-8")).hexdigest()
+
+
 def _build_riddle_unlock_proof(gift_token: str, expected_hash: str) -> str:
-    secret = (
-        os.environ.get("SECRET_KEY")
-        or os.environ.get("FLASK_SECRET_KEY")
-        or "dth-gift-riddle-fallback-key"
-    )
+    secret = _resolve_riddle_hmac_secret()
     msg = f"gift-riddle:{gift_token}:{expected_hash}".encode("utf-8")
     return hmac.new(secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
 
@@ -434,6 +460,19 @@ def create_pay_for_me_link():
             },
             200,
         )
+    except IntegrityError:
+        db.rollback()
+        return _no_store_response(
+            {"ok": False, "success": False, "msg": "Vui lòng thử tạo lại liên kết nhờ thanh toán hộ."},
+            409,
+        )
+    except Exception as exc:
+        db.rollback()
+        logger.warning("create_pay_for_me_link failed: %s", type(exc).__name__)
+        return _no_store_response(
+            {"ok": False, "success": False, "msg": "Không thể tạo liên kết nhờ thanh toán hộ lúc này."},
+            500,
+        )
     finally:
         db.close()
 
@@ -477,6 +516,9 @@ def pay_for_me_page(token):
         )
         resp.headers["Cache-Control"] = _NO_STORE_HEADER
         return resp
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -507,6 +549,9 @@ def pay_for_me_status(token):
             )
         payload = _build_public_pay_payload(link, resolved)
         return _no_store_response(payload, 200)
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -594,5 +639,8 @@ def verify_gift_riddle(token):
             },
             200,
         )
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()

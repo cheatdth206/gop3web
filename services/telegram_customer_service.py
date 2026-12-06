@@ -137,6 +137,10 @@ _ORDER_LOOKUP_RE = re.compile(
     r"^#?((?:CARTB?|HL|CS|LK|TT|PR|GC)[A-Z0-9-]{4,18})$",
     re.IGNORECASE,
 )
+_ORDER_CODE_INLINE_RE = re.compile(
+    r"#?\b((?:CARTB?|HL|CS|LK|TT|PR|GC)[A-Z0-9-]{4,18})\b",
+    re.IGNORECASE,
+)
 
 _STATUS_LABELS_VI = {
     "PENDING": "Chờ thanh toán",
@@ -207,6 +211,11 @@ def _read_db_settings_map(keys: tuple[str, ...], db=None) -> dict[str, str]:
         )
         return {str(r.key): str(r.value or "") for r in rows}
     except Exception:
+        if sess is not None:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
         return {}
     finally:
         if own_db and sess is not None:
@@ -693,8 +702,9 @@ def send_customer_message_with_id(
             return False, None, str((data or {}).get("description") or "Telegram sendMessage returned not-ok")
         return False, None, f"HTTP {resp.status_code}"
     except Exception as exc:
-        logger.warning("[customer_bot sendMessage error] chat=%s: %s", chat_id, exc)
-        return False, None, str(exc)
+        safe_err = _scrub_token_text(str(exc), token)
+        logger.warning("[customer_bot sendMessage error] chat=%s: %s", chat_id, safe_err)
+        return False, None, safe_err
 
 
 def send_customer_message(
@@ -749,7 +759,12 @@ def edit_customer_message(
             if isinstance(data, dict) and data.get("ok"):
                 return True, "ok"
     except Exception as exc:
-        logger.warning("[customer_bot editMessageText fallback] chat=%s msg=%s: %s", chat_id, message_id, exc)
+        logger.warning(
+            "[customer_bot editMessageText fallback] chat=%s msg=%s: %s",
+            chat_id,
+            message_id,
+            _scrub_token_text(str(exc), token),
+        )
     return send_customer_message(chat_id, text, reply_markup=reply_markup, parse_mode=parse_mode, timeout=timeout)
 
 
@@ -813,8 +828,9 @@ def send_customer_photo(
             return False, str((data or {}).get("description") or "Telegram sendPhoto returned not-ok")
         return False, f"HTTP {resp.status_code}"
     except Exception as exc:
-        logger.warning("[customer_bot sendPhoto error] chat=%s: %s", chat_id, exc)
-        return False, str(exc)
+        safe_err = _scrub_token_text(str(exc), token)
+        logger.warning("[customer_bot sendPhoto error] chat=%s: %s", chat_id, safe_err)
+        return False, safe_err
 
 
 def answer_callback_query(callback_query_id: str, text: str = "") -> bool:
@@ -1087,6 +1103,11 @@ def notify_customer_order_status(
 
         return {"ok": True, "sent": sent_count, "event_type": ev, "order_id": oid}
     except Exception as exc:
+        if sess is not None:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
         logger.warning("[notify_customer_order_status error] %s", exc)
         return {"ok": False, "sent": 0, "error": str(exc)}
     finally:
@@ -1656,6 +1677,11 @@ def _load_bundle_packages_for_bot(db) -> list[dict]:
                 "cost_amount": 0,
             })
     except Exception as exc:
+        try:
+            if db is not None:
+                db.rollback()
+        except Exception:
+            pass
         logger.warning("[customer_bot bundles load warning] %s", exc)
     return out
 
@@ -2711,11 +2737,11 @@ def _handle_zalo_and_create_order(
         f"• Mục tiêu: <code>{_esc(target_val)}</code>\n"
         f"• Số tiền: <b>{_esc(format_currency_vnd(amount))}</b>\n"
         f"• Ngân hàng: <b>{_esc(qr_info['bank_name'])}</b>\n"
-        f"• Số tài khoản: <code>{_esc(qr_info['account_number'])}</b>\n"
+        f"• Số tài khoản: <code>{_esc(qr_info['account_number'])}</code>\n"
         f"• Chủ TK: <b>{_esc(qr_info['account_name'])}</b>\n"
         f"• Nội dung CK (chính xác): <code>{_esc(order_id)}</code>\n\n"
         "Quét mã VietQR ở trên (hiệu lực 15 phút). Hệ thống tự động duyệt đơn sau 30–60 giây!"
-    ).replace("</code></b>", "</code>")
+    )
 
     photo_ok, _photo_err = send_customer_photo(
         chat_id,
@@ -2760,7 +2786,7 @@ def _handle_support_ticket_message(
     ticket_code = ""
     if hasattr(models, "SupportTicket") and hasattr(models, "SupportMessage"):
         try:
-            m_ord = _ORDER_LOOKUP_RE.search(clean_body)
+            m_ord = _ORDER_CODE_INLINE_RE.search(clean_body)
             ord_code = m_ord.group(1).upper() if m_ord else ""
             existing = (
                 db.query(models.SupportTicket)

@@ -364,7 +364,7 @@ class LocketAPI:
         appcheck = (tokens.get("firebase_appcheck") or "").strip()
         iid_token = (
             tokens.get("firebase_instance_id_token")
-            or "eWl1m6efzs1y_lZxYi_P4N:APA91bF1T3gRZ93UlCJFf-3_m6AnQjLt_EVkyXxlSP5GH5N3hR0ctEjUW6crqLrkIA-lXjZTK1o3x0nImAEX78sTMUx-OWCOn7WQ1XgNvuXpRt6k0F5pJe4"
+            or os.environ.get("FIREBASE_INSTANCE_ID_TOKEN", "")
         ).strip()
 
         # Proactively check if locket_bearer JWT is expired

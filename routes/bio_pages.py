@@ -16,6 +16,8 @@ import re
 from urllib.parse import quote, urlsplit
 
 from flask import Blueprint, g, jsonify, render_template, request
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 import models
 
@@ -191,7 +193,12 @@ def _sanitize_http_url(raw_url, *, required: bool = False) -> tuple[str, str | N
         return "", "Đường dẫn không được chứa thông tin đăng nhập."
 
     hostname = (parsed.hostname or "").strip().lower()
-    if not hostname or not _HOSTNAME_RE.match(hostname):
+    if (
+        not hostname
+        or not _HOSTNAME_RE.match(hostname)
+        or hostname in ("localhost", "ip6-localhost")
+        or hostname.endswith((".localhost", ".local", ".internal", ".arpa"))
+    ):
         return "", "Tên miền trong đường dẫn không hợp lệ."
 
     return val, None
@@ -404,9 +411,9 @@ def bio_public_page(username: str):
                 404,
             )
 
-        # Atomic SQL view increment
+        # Atomic SQL view increment (NULL-safe on PostgreSQL)
         db.query(models.UserBioPage).filter(models.UserBioPage.id == bio_row.id).update(
-            {models.UserBioPage.views_count: models.UserBioPage.views_count + 1},
+            {models.UserBioPage.views_count: func.coalesce(models.UserBioPage.views_count, 0) + 1},
             synchronize_session=False,
         )
         db.commit()
@@ -424,6 +431,9 @@ def bio_public_page(username: str):
             canonical_url=canonical_url,
             og_image=og_image,
         )
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -450,6 +460,9 @@ def api_get_bio(username: str):
 
         bio_data = _enrich_public_bio(bio_row.to_public_dict())
         return jsonify({"ok": True, "success": True, "bio": bio_data})
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -569,6 +582,18 @@ def api_create_bio():
                 }
             ),
             201,
+        )
+    except IntegrityError:
+        db.rollback()
+        return (
+            jsonify(
+                {
+                    "ok": False,
+                    "success": False,
+                    "msg": f"Username '{uname}' đã có người sử dụng. Vui lòng chọn tên khác.",
+                }
+            ),
+            409,
         )
     except Exception:
         db.rollback()

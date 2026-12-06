@@ -16,6 +16,7 @@ from flask import Blueprint, Response, jsonify, redirect, render_template, reque
 from sqlalchemy import or_, text
 
 import models
+from routes.admin import admin_required
 from utils import now_gmt7
 from validation import safe_int, safe_json_dict, safe_str
 
@@ -53,6 +54,7 @@ def admin_inbox_page():
 
 
 @admin_vip_ops_bp.route("/api/admin/inbox/tickets", methods=["GET"])
+@admin_required
 def api_admin_inbox_list():
     status_filter = safe_str(request.args.get("status"), max_len=24).upper()
     source_filter = safe_str(request.args.get("source"), max_len=24).lower()
@@ -83,11 +85,15 @@ def api_admin_inbox_list():
             "open_count": open_cnt,
             "tickets": [r.to_dict() for r in rows],
         })
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
 
 @admin_vip_ops_bp.route("/api/admin/inbox/tickets/<int:ticket_id>", methods=["GET"])
+@admin_required
 def api_admin_inbox_detail(ticket_id: int):
     db = models.SessionLocal()
     try:
@@ -162,11 +168,15 @@ def api_admin_inbox_detail(ticket_id: int):
                 "bank_transactions": bank_txs,
             },
         })
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
 
 @admin_vip_ops_bp.route("/api/admin/inbox/tickets/<int:ticket_id>/reply", methods=["POST"])
+@admin_required
 def api_admin_inbox_reply(ticket_id: int):
     data = safe_json_dict(request)
     body = safe_str(data.get("body") or data.get("message"), max_len=2000)
@@ -222,6 +232,7 @@ def api_admin_inbox_reply(ticket_id: int):
 
 
 @admin_vip_ops_bp.route("/api/admin/inbox/tickets/<int:ticket_id>/status", methods=["POST"])
+@admin_required
 def api_admin_inbox_status(ticket_id: int):
     data = safe_json_dict(request)
     new_status = safe_str(data.get("status"), max_len=24).upper()
@@ -238,6 +249,9 @@ def api_admin_inbox_status(ticket_id: int):
         db.commit()
         db.refresh(ticket)
         return jsonify({"ok": True, "ticket": ticket.to_dict()})
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "error": f"Không thể cập nhật trạng thái: {exc}"}), 500
     finally:
         db.close()
 
@@ -283,6 +297,7 @@ def compute_db_health_stats(db=None) -> dict:
                 try:
                     cnt = int(sess.execute(text(f'SELECT COUNT(*) FROM "{tname}"')).scalar() or 0)
                 except Exception:
+                    sess.rollback()
                     cnt = 0
                 est_bytes = max(4096, cnt * 512)
                 total_bytes += est_bytes
@@ -364,6 +379,9 @@ def compute_db_health_stats(db=None) -> dict:
                 ),
             },
         }
+    except Exception:
+        sess.rollback()
+        raise
     finally:
         if own_db:
             sess.close()
@@ -427,15 +445,16 @@ def run_safe_90day_cleanup(db=None) -> dict:
                 .delete(synchronize_session=False)
             )
 
-        # Also clean optional `page_visits` table if it exists in this DB (never roll back earlier deletes)
+        # Also clean optional `page_visits` table inside a SAVEPOINT so PG never hits 25P02
         try:
             from sqlalchemy import inspect as sa_inspect
             if sa_inspect(sess.get_bind()).has_table("page_visits"):
-                res_pv = sess.execute(
-                    text("DELETE FROM page_visits WHERE created_at < :cut"),
-                    {"cut": cutoff_90d},
-                )
-                deleted["page_visits"] = int(res_pv.rowcount or 0)
+                with sess.begin_nested():
+                    res_pv = sess.execute(
+                        text("DELETE FROM page_visits WHERE created_at < :cut"),
+                        {"cut": cutoff_90d},
+                    )
+                    deleted["page_visits"] = int(res_pv.rowcount or 0)
         except Exception:
             pass
 
@@ -474,11 +493,13 @@ def admin_db_health_page():
 
 
 @admin_vip_ops_bp.route("/api/admin/db-health/stats", methods=["GET"])
+@admin_required
 def api_admin_db_health_stats():
     return jsonify(compute_db_health_stats())
 
 
 @admin_vip_ops_bp.route("/api/admin/db-health/cleanup", methods=["POST"])
+@admin_required
 def api_admin_db_health_cleanup():
     res = run_safe_90day_cleanup()
     if not res.get("ok"):
@@ -493,6 +514,7 @@ def api_admin_db_health_cleanup():
 
 
 @admin_vip_ops_bp.route("/api/admin/vip/abuse-logs", methods=["GET"])
+@admin_required
 def api_admin_abuse_logs():
     limit = safe_int(request.args.get("limit"), default=50, min_v=1, max_v=200)
     db = models.SessionLocal()
@@ -504,11 +526,15 @@ def api_admin_abuse_logs():
             .all()
         )
         return jsonify({"ok": True, "logs": [r.to_dict() for r in rows]})
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
 
 @admin_vip_ops_bp.route("/api/admin/vip/send-report", methods=["POST"])
+@admin_required
 def api_admin_send_executive_report():
     from services.admin_executive_kpi import send_admin_executive_brief_telegram
     res = send_admin_executive_brief_telegram()
@@ -516,6 +542,7 @@ def api_admin_send_executive_report():
 
 
 @admin_vip_ops_bp.route("/api/admin/vip/send-kpi-card", methods=["POST"])
+@admin_required
 def api_admin_send_kpi_card():
     from services.admin_executive_kpi import send_admin_kpi_card_telegram
     res = send_admin_kpi_card_telegram()
@@ -523,6 +550,7 @@ def api_admin_send_kpi_card():
 
 
 @admin_vip_ops_bp.route("/api/admin/vip/kpi-card.png", methods=["GET"])
+@admin_required
 def api_admin_download_kpi_card_png():
     from services.admin_executive_kpi import render_luxury_kpi_card_png
     png_bytes = render_luxury_kpi_card_png()

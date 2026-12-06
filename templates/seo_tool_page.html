@@ -59,6 +59,7 @@
         var root = document.documentElement;
         var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
         root.setAttribute('data-theme', t);
+        root.classList.toggle('dark', t === 'dark');
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');

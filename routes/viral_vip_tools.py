@@ -19,7 +19,7 @@ import time
 import urllib.parse
 
 from flask import Blueprint, g, jsonify, render_template, request
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 
 import models
@@ -37,6 +37,16 @@ logger = logging.getLogger("viral_vip_tools")
 viral_vip_tools_bp = Blueprint("viral_vip_tools", __name__)
 
 _GOP_CODE_RE = re.compile(r"\b(GOP[A-Z0-9]{4,20})\b", re.IGNORECASE)
+_PARTNER_BRAND_RE = re.compile(
+    r"\b(?:autonhanh|auto\s*nhanh|tangtim|tang\s*tim|tikwm|thueapibank)(?:\.[a-z0-9-]+)?\b",
+    re.IGNORECASE,
+)
+_DANGEROUS_SCHEME_RE = re.compile(r"^\s*(?:javascript|data|vbscript|file)\s*:", re.IGNORECASE)
+
+
+def _scrub_public_pool_text(raw: str, max_len: int = 200) -> str:
+    txt = _PARTNER_BRAND_RE.sub("DTHub", str(raw or "").strip())
+    return re.sub(r"\s+", " ", txt).strip()[:max_len]
 
 # ==============================================================================
 # FEATURE 7: VN TRENDING HASHTAGS (24H ROTATION + IN-MEMORY TTL CACHE)
@@ -346,12 +356,19 @@ def process_pool_pot_bank_tx(
                 bank_name="BVBank - ZaloPay",
                 matched_order_id=pay_code,
             ))
-        pot.current_amount = int(pot.current_amount or 0) + amt
+        # Atomic SQL increment prevents lost updates when multiple friends transfer concurrently
+        db.query(models.PoolPot).filter(models.PoolPot.id == pot.id).update(
+            {models.PoolPot.current_amount: func.coalesce(models.PoolPot.current_amount, 0) + amt},
+            synchronize_session=False,
+        )
         db.commit()
         db.refresh(pot)
     except IntegrityError:
         db.rollback()
         return {"matched": True, "already_processed": True, "pay_code": pay_code, "pot_id": pot.id}
+    except Exception:
+        db.rollback()
+        raise
 
     triggered_oid = str(pot.triggered_order_code or "")
     newly_triggered = False
@@ -362,58 +379,66 @@ def process_pool_pot_bank_tx(
         candidate_oid = generate_order_id(prefix)
 
         # Atomic conditional state flip guarantees the target Order is triggered AT MOST ONCE
-        res_upd = db.execute(
-            text(
-                "UPDATE pool_pots SET status = 'COMPLETED', triggered_order_code = :oid "
-                "WHERE id = :pid AND status = 'COLLECTING'"
-            ),
-            {"oid": candidate_oid, "pid": pot.id},
-        )
-        if (res_upd.rowcount or 0) == 1:
-            extra_obj = {
-                "source": "pool_pot",
-                "pool_pot_id": pot.id,
-                "pool_pay_code": pot.pay_code,
-                "gross_amount": int(pot.goal_amount or 0),
-                "cash_paid_amount": int(pot.current_amount or 0),
-                "pkg_type": pot.package_id,
-                "service_id": pot.package_id,
-            }
-            order = models.Order(
-                order_id=candidate_oid,
-                service_type=stype,
-                package_id=pot.package_id or stype,
-                package_type=pot.package_id or stype,
-                package_name=pot.package_name or pot.title,
-                amount=int(pot.goal_amount or 0),
-                amount_formatted=format_currency_vnd(int(pot.goal_amount or 0)),
-                status="PAID",
-                partner_status="WAITING",
-                bank_trans_id=tid,
-                zalo=pot.creator_phone,
-                uid=pot.target_value if stype in ("hotlike", "chungsuc") else None,
-                code=pot.target_value if stype in ("hotlike", "chungsuc") else None,
-                username=pot.target_value if stype == "locket" else None,
-                link=pot.target_value if stype == "mxh" else None,
-                target=pot.target_value,
-                token=secrets.token_hex(16),
-                quantity=1,
-                remains=1,
-                extra_data=json.dumps(extra_obj, ensure_ascii=False),
-                created_at=now_dt,
-                paid_at=now_dt,
+        order_to_dispatch = None
+        try:
+            res_upd = db.execute(
+                text(
+                    "UPDATE pool_pots SET status = 'COMPLETED', triggered_order_code = :oid "
+                    "WHERE id = :pid AND status = 'COLLECTING'"
+                ),
+                {"oid": candidate_oid, "pid": pot.id},
             )
-            db.add(order)
-            db.commit()
-            db.refresh(pot)
-            db.refresh(order)
-            triggered_oid = candidate_oid
-            newly_triggered = True
-            _dispatch_triggered_pool_order(order.to_dict())
-        else:
+            if (res_upd.rowcount or 0) == 1:
+                extra_obj = {
+                    "source": "pool_pot",
+                    "pool_pot_id": pot.id,
+                    "pool_pay_code": pot.pay_code,
+                    "gross_amount": int(pot.goal_amount or 0),
+                    "cash_paid_amount": int(pot.current_amount or 0),
+                    "pkg_type": pot.package_id,
+                    "service_id": pot.package_id,
+                }
+                order = models.Order(
+                    order_id=candidate_oid,
+                    service_type=stype,
+                    package_id=pot.package_id or stype,
+                    package_type=pot.package_id or stype,
+                    package_name=pot.package_name or pot.title,
+                    amount=int(pot.goal_amount or 0),
+                    amount_formatted=format_currency_vnd(int(pot.goal_amount or 0)),
+                    status="PAID",
+                    partner_status="WAITING",
+                    bank_trans_id=tid,
+                    zalo=pot.creator_phone,
+                    uid=pot.target_value if stype in ("hotlike", "chungsuc") else None,
+                    code=pot.target_value if stype in ("hotlike", "chungsuc") else None,
+                    username=pot.target_value if stype == "locket" else None,
+                    link=pot.target_value if stype == "mxh" else None,
+                    target=pot.target_value,
+                    token=secrets.token_hex(16),
+                    quantity=1,
+                    remains=1,
+                    extra_data=json.dumps(extra_obj, ensure_ascii=False),
+                    created_at=now_dt,
+                    paid_at=now_dt,
+                )
+                db.add(order)
+                db.commit()
+                db.refresh(pot)
+                db.refresh(order)
+                triggered_oid = candidate_oid
+                newly_triggered = True
+                order_to_dispatch = order.to_dict()
+            else:
+                db.rollback()
+                db.refresh(pot)
+                triggered_oid = str(pot.triggered_order_code or "")
+        except Exception:
             db.rollback()
-            db.refresh(pot)
-            triggered_oid = str(pot.triggered_order_code or "")
+            raise
+
+        if order_to_dispatch is not None:
+            _dispatch_triggered_pool_order(order_to_dispatch)
 
     return {
         "matched": True,
@@ -430,6 +455,7 @@ def process_pool_pot_bank_tx(
 
 @viral_vip_tools_bp.route("/tao-gop-quy", methods=["GET"])
 def pool_pot_create_page():
+    g._seo_edge_cacheable = True
     base_url = (resolve_trusted_public_base_url() or request.host_url or "https://dth206.vercel.app").rstrip("/")
     return render_template(
         "pool_pot.html",
@@ -471,6 +497,9 @@ def pool_pot_detail_page(token: str):
             site_base_url=base_url,
             canonical_url=f"{base_url}/gop-quy/{pot.token}",
         )
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -478,12 +507,15 @@ def pool_pot_detail_page(token: str):
 @viral_vip_tools_bp.route("/api/pool/create", methods=["POST"])
 def api_pool_create():
     data = safe_json_dict(request)
-    title = safe_str(data.get("title"), max_len=160)
+    title = _scrub_public_pool_text(safe_str(data.get("title"), max_len=160), max_len=160)
     service_type = safe_str(data.get("service_type") or "hotlike", max_len=32).lower()
     if service_type not in ("hotlike", "locket", "mxh", "premium", "chungsuc"):
         service_type = "hotlike"
     package_id = safe_str(data.get("package_id") or service_type, max_len=64)
-    package_name = safe_str(data.get("package_name") or title or f"Gói {service_type}", max_len=200)
+    package_name = _scrub_public_pool_text(
+        safe_str(data.get("package_name") or title or f"Gói {service_type}", max_len=200),
+        max_len=200,
+    )
     target_value = safe_str(data.get("target_value") or data.get("target"), max_len=300)
     raw_phone = safe_str(data.get("creator_phone") or data.get("zalo"), max_len=32)
     goal_amount = safe_int(data.get("goal_amount"), default=0, min_v=0, max_v=50_000_000)
@@ -492,6 +524,8 @@ def api_pool_create():
         return jsonify({"ok": False, "error": "Vui lòng nhập tiêu đề quỹ góp (tối thiểu 3 ký tự)."}), 400
     if not target_value:
         return jsonify({"ok": False, "error": "Vui lòng nhập UID / Username / Link mục tiêu cần chạy đơn."}), 400
+    if _DANGEROUS_SCHEME_RE.match(target_value) or any(ch in target_value for ch in ("<", ">")):
+        return jsonify({"ok": False, "error": "Mục tiêu chứa định dạng đường dẫn không hợp lệ."}), 400
     if goal_amount < 10000:
         return jsonify({"ok": False, "error": "Mục tiêu góp quỹ tối thiểu là 10.000đ."}), 400
     zalo_norm, zalo_err = validate_required_vn_zalo(raw_phone)
@@ -530,7 +564,8 @@ def api_pool_create():
         }), 201
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": f"Không thể tạo quỹ góp: {exc}"}), 500
+        logger.warning("api_pool_create failed: %s", type(exc).__name__)
+        return jsonify({"ok": False, "error": "Không thể tạo quỹ góp lúc này. Vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -554,6 +589,9 @@ def api_pool_status(token: str):
             "pot": pot.to_dict(mask_creator=True),
             "contributions": [c.to_dict() for c in contribs],
         })
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -581,5 +619,8 @@ def api_pool_contribute_qr(token: str):
             "amount_formatted": format_currency_vnd(amount),
             "qr": qr_info,
         })
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()

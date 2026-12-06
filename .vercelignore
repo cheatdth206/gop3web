@@ -1,19 +1,33 @@
 # Tests and test cache
 tests/
+test_*.py
+*_test.py
 .pytest_cache/
+.pytest_tmp/
+pytest.ini
 screenshots/
 test_screenshots/
+playwright-report/
+test-results/
+p17*
+desktop_*
+ipad_*
+_diag_*
 
 # Python cache and compiled files
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *$py.class
 
-# Version control, IDE & local agent files
+# Version control, IDE, Knowledge Graph & local agent files
 .git/
 .github/
 .claude/
 .agents/
+.agent-hq/
+.graphify/
+graphify*/
 .cursor/
 .vscode/
 .idea/
@@ -22,6 +36,13 @@ Thumbs.db
 AGENTS.md
 GEMINI.md
 scripts/
+services/git_checkpoint.py
+services/telegram_bridge.py
+swarm_spider_radar.py
+check_bank.py
+cleanup_duplicate_locket.py
+cron_worker.py
+Procfile
 
 # Dependencies & dev requirements
 node_modules/
@@ -62,6 +83,8 @@ tangtim_status_cache.json
 services_tangtim.json
 orders.json
 deleted_orders.json
+temp_orders.json
+data/*.json
 
 # Windows batch files & local tools
 *.bat

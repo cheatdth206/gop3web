@@ -29,7 +29,7 @@
       background-color: #FFFFFF;
       color: #151410;
     }
-    html[data-theme="dark"], html.dark {
+    html[data-theme="dark"], html.dark, .dark, body.dark-mode {
       color-scheme: dark;
       background-color: #141310;
       color: #F5F4F1;
@@ -65,12 +65,18 @@
     .dthub-brand-mark .dthub-svg-mark { fill: #FFFFFF; }
     .dthub-brand-mark .dthub-svg-dot { fill: #FAC10A; }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-bg,
-    html.dark .dthub-brand-mark .dthub-svg-bg { fill: #FAC10A; }
+    html.dark .dthub-brand-mark .dthub-svg-bg,
+    .dark .dthub-brand-mark .dthub-svg-bg,
+    body.dark-mode .dthub-brand-mark .dthub-svg-bg { fill: #FAC10A; }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-mark,
-    html.dark .dthub-brand-mark .dthub-svg-mark { fill: #151410; }
+    html.dark .dthub-brand-mark .dthub-svg-mark,
+    .dark .dthub-brand-mark .dthub-svg-mark,
+    body.dark-mode .dthub-brand-mark .dthub-svg-mark { fill: #151410; }
     html[data-theme="dark"] .dthub-brand-mark .dthub-svg-dot,
-    html.dark .dthub-brand-mark .dthub-svg-dot { fill: #151410; }
-    .dthub-brand-dot { color: #FAC10A; }
+    html.dark .dthub-brand-mark .dthub-svg-dot,
+    .dark .dthub-brand-mark .dthub-svg-dot,
+    body.dark-mode .dthub-brand-mark .dthub-svg-dot { fill: #151410; }
+    .dthub-brand-dot { color: var(--admin-gold); }
     .login-topbar a.btn-topbar-action {
       width: auto;
       min-width: 0;
@@ -297,7 +303,10 @@
           const resp = await fetch("/api/admin/telegram/webapp-login", {
             method: "POST",
             credentials: "include",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "X-Requested-With": "XMLHttpRequest",
+            },
             body: JSON.stringify({ initData }),
           });
           const data = await resp.json().catch(() => ({}));
@@ -324,11 +333,16 @@
           const response = await fetch("/api/admin/login", {
             method: "POST",
             credentials: "include",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "X-Requested-With": "XMLHttpRequest",
+            },
             body: JSON.stringify({ password: pwInput.value }),
           });
-          const data = await response.json();
-          if (!response.ok || !data.success) throw new Error(data.msg || "Đăng nhập thất bại.");
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.success) {
+            throw new Error(data.error || data.msg || data.message || ("Đăng nhập thất bại (HTTP " + response.status + ")."));
+          }
           if (data.admin_token) {
             setStoredToken(data.admin_token);
           }

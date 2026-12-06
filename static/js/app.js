@@ -204,6 +204,12 @@ let gPaymentVisBound = false;
 let gLastPayPollInterval = 0;
 let gLiveTickerTimer = null;
 let gLiveTickerVisBound = false;
+let gLiveTickerIdlePaused = false;
+const CLIENT_IDLE_PAUSE_MS = 5 * 60 * 1000;
+let gClientLastActivityAt = Date.now();
+let gClientActivityBound = false;
+const VIP_CHECK_CACHE_TTL_MS = 5 * 60 * 1000;
+const gVipCheckInFlight = new Map();
 let gCurrentVideoTab = "shadowrocket";
 let gVipPaidOrder = null;
 let gPremiumServices = {};
@@ -674,7 +680,7 @@ function renderRecentOrdersSuggestion() {
 async function refreshOrderProgress(orderId, triggerEl = null) {
   showToast("Đang đồng bộ tiến độ thực tế từ máy chủ...", "info");
   try {
-    const res = await fetch(`/api/order/sync-progress/${encodeURIComponent(orderId)}?t=${Date.now()}`);
+    const res = await fetch(`/api/order/sync-progress/${encodeURIComponent(orderId)}`, { cache: "no-store" });
     const data = await res.json();
     if (data.success && data.order) {
       showToast("Đã cập nhật tiến độ mới nhất!", "success");
@@ -830,6 +836,7 @@ function applyButtonCooldown(btn, seconds = 4, loadingText = "Đang xử lý..."
   btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${escapeHtmlSafe(loadingText)}</span>`;
   let left = seconds;
   const timer = setInterval(() => {
+    if (document.hidden) return;
     left--;
     if (left <= 0) {
       clearInterval(timer);
@@ -1956,20 +1963,21 @@ function updateCsSummary() {
   const summaryTotal = document.getElementById("csSummaryTotal");
 
   if (gSelectedCsPkg === "goi_tuy_chon") {
-    const qty = Math.max(4, parseInt(document.getElementById("csCustomQty").value) || 4);
+    const qty = Math.max(4, parseInt(document.getElementById("csCustomQty")?.value, 10) || 4);
     const pPerPack = pkg.price_per_pack || 2222;
     const tPerPack = pkg.turns_per_pack || 38;
     const totalTurns = qty * tPerPack;
     const totalAmount = qty * pPerPack;
 
-    document.getElementById("csCustomTurns").textContent = totalTurns;
-    summaryName.textContent = `Gói Tùy Chọn (${qty} gói)`;
-    summaryTurns.textContent = `${totalTurns} Lượt`;
-    summaryTotal.textContent = totalAmount.toLocaleString("vi-VN") + "đ";
+    const csCustomTurnsEl = document.getElementById("csCustomTurns");
+    if (csCustomTurnsEl) csCustomTurnsEl.textContent = totalTurns;
+    if (summaryName) summaryName.textContent = `Gói Tùy Chọn (${qty} gói)`;
+    if (summaryTurns) summaryTurns.textContent = `${totalTurns} Lượt`;
+    if (summaryTotal) summaryTotal.textContent = totalAmount.toLocaleString("vi-VN") + "đ";
   } else {
-    summaryName.textContent = pkg.name;
-    summaryTurns.textContent = `${pkg.turns} Lượt`;
-    summaryTotal.textContent = pkg.price_formatted || (pkg.price.toLocaleString("vi-VN") + "đ");
+    if (summaryName) summaryName.textContent = pkg.name;
+    if (summaryTurns) summaryTurns.textContent = `${pkg.turns} Lượt`;
+    if (summaryTotal) summaryTotal.textContent = pkg.price_formatted || (pkg.price.toLocaleString("vi-VN") + "đ");
   }
 }
 
@@ -1997,7 +2005,7 @@ async function handleCsSubmit() {
     code: clean,
     package_id: gSelectedCsPkg,
     zalo: zalo,
-    custom_packs: gSelectedCsPkg === "goi_tuy_chon" ? (parseInt(document.getElementById("csCustomQty").value) || 4) : 0,
+    custom_packs: gSelectedCsPkg === "goi_tuy_chon" ? (parseInt(document.getElementById("csCustomQty")?.value, 10) || 4) : 0,
     privacy_consent: true,
     ...(refCode ? { ref_code: refCode } : {})
   };
@@ -3442,7 +3450,8 @@ function selectMxhService(service) {
     qtyInput.style.cursor = "not-allowed";
     const curLines = cmtInput ? cmtInput.value.split("\n").map(l => l.trim()).filter(l => l.length > 0) : [];
     const count = curLines.length;
-    document.getElementById("mxhCommentCount").textContent = count;
+    const cmtCountEl = document.getElementById("mxhCommentCount");
+    if (cmtCountEl) cmtCountEl.textContent = count;
     qtyInput.value = count > 0 ? count : (service.default_qty || minQ || 10);
     qtyHint.textContent = `Tối thiểu: ${minQ.toLocaleString("vi-VN")}, Tối đa: ${maxQ.toLocaleString("vi-VN")} (Tự động tính theo số dòng)`;
   } else {
@@ -3873,7 +3882,9 @@ function restoreOrderTracking() {
     if (!saved || typeof saved.orderId !== "string") return;
     if (!/^(CART|CS|HL|LK|TT|PR)[A-Z0-9]{4,12}$/i.test(saved.orderId)) return;
 
-    document.getElementById("lookupInput").value = saved.orderId;
+    const lookupInputEl = document.getElementById("lookupInput");
+    if (!lookupInputEl) return;
+    lookupInputEl.value = saved.orderId;
     startOrderTracking(saved.orderId, saved.status || "");
     pollTrackedOrder();
   } catch (e) {
@@ -3881,17 +3892,40 @@ function restoreOrderTracking() {
   }
 }
 
+function ensureClientActivityTracker(onWake) {
+  if (!gClientActivityBound) {
+    gClientActivityBound = true;
+    const markClientActive = () => {
+      gClientLastActivityAt = Date.now();
+      if (gLiveTickerIdlePaused) {
+        gLiveTickerIdlePaused = false;
+        if (typeof window._dthResumeLiveTicker === "function") {
+          window._dthResumeLiveTicker();
+        }
+      }
+    };
+    ["pointerdown", "keydown", "scroll", "touchstart"].forEach((evt) => {
+      window.addEventListener(evt, markClientActive, { passive: true });
+    });
+  }
+  if (typeof onWake === "function") {
+    window._dthResumeLiveTicker = onWake;
+  }
+}
+
 function startOrderTracking(orderId, status) {
   if (gOrderTrackingTimer) clearInterval(gOrderTrackingTimer);
+  ensureClientActivityTracker();
+  gClientLastActivityAt = Date.now();
   gTrackedOrderId = orderId;
   gTrackedOrderStatus = status;
   gTrackingRequestInFlight = false;
   persistTrackedOrder();
   updateOrderTrackingStatus();
   gOrderTrackingTimer = setInterval(() => {
-    if (!document.hidden) {
-      pollTrackedOrder();
-    }
+    if (document.hidden) return;
+    if (Date.now() - gClientLastActivityAt > CLIENT_IDLE_PAUSE_MS) return;
+    pollTrackedOrder();
   }, status === "PENDING" ? 90000 : 45000);
 }
 
@@ -4846,17 +4880,24 @@ function openPaymentModal(order) {
   if (footer) footer.style.display = "";
   if (succBox) { succBox.style.display = "none"; succBox.innerHTML = ""; }
 
-  document.getElementById("payModalOrderId").textContent = orderId;
-  document.getElementById("payModalServiceTitle").textContent = order.service_name || order.package_name || "Thanh Toán Đơn Hàng";
+  const payModalOrderIdEl = document.getElementById("payModalOrderId");
+  if (payModalOrderIdEl) payModalOrderIdEl.textContent = orderId;
+  const payModalServiceTitleEl = document.getElementById("payModalServiceTitle");
+  if (payModalServiceTitleEl) payModalServiceTitleEl.textContent = order.service_name || order.package_name || "Thanh Toán Đơn Hàng";
   const qrImg = document.getElementById("qrImage") || document.getElementById("payModalQrImg");
   if (!qrImg) throw new Error("Không tìm thấy vùng hiển thị mã QR.");
   qrImg.src = order.qr_url;
-  document.getElementById("payModalBankName").textContent = order.bank_name || "Ngân Hàng Bản Việt (BVBank - ZaloPay)";
-  document.getElementById("payModalAccNo").textContent = order.account_number || order.account_no || "99ZP24261M43061759";
-  document.getElementById("payModalAccName").textContent = order.account_name || "ZALOPAY_DINH TUAN HUNG";
+  const payModalBankNameEl = document.getElementById("payModalBankName");
+  if (payModalBankNameEl) payModalBankNameEl.textContent = order.bank_name || "Ngân Hàng Bản Việt (BVBank - ZaloPay)";
+  const payModalAccNoEl = document.getElementById("payModalAccNo");
+  if (payModalAccNoEl) payModalAccNoEl.textContent = order.account_number || order.account_no || "99ZP24261M43061759";
+  const payModalAccNameEl = document.getElementById("payModalAccName");
+  if (payModalAccNameEl) payModalAccNameEl.textContent = order.account_name || "ZALOPAY_DINH TUAN HUNG";
   const amount = Number(order.amount);
-  document.getElementById("payModalAmount").textContent = order.amount_formatted || `${(Number.isFinite(amount) ? amount : 0).toLocaleString("vi-VN")}đ`;
-  document.getElementById("payModalContent").textContent = order.content || orderId;
+  const payModalAmountEl = document.getElementById("payModalAmount");
+  if (payModalAmountEl) payModalAmountEl.textContent = order.amount_formatted || `${(Number.isFinite(amount) ? amount : 0).toLocaleString("vi-VN")}đ`;
+  const payModalContentEl = document.getElementById("payModalContent");
+  if (payModalContentEl) payModalContentEl.textContent = order.content || orderId;
 
   const paymentModal = document.getElementById("paymentModal");
   if (!paymentModal) throw new Error("Không tìm thấy cửa sổ thanh toán.");
@@ -4995,7 +5036,10 @@ function startPaymentTimer(expiresAtMs, clockOffsetMs) {
 
   const remaining = renderPaymentCountdown();
   if (remaining > 0) {
-    window.paymentCountdown = gCountdownTimer = setInterval(renderPaymentCountdown, 1000);
+    window.paymentCountdown = gCountdownTimer = setInterval(() => {
+      if (document.hidden) return;
+      renderPaymentCountdown();
+    }, 1000);
   }
 }
 
@@ -5120,7 +5164,10 @@ async function checkPaymentStatus(orderId) {
           }
           renderPaymentCountdown();
           if (!window.paymentCountdown && expMs > Date.now() + gPaymentClockOffset) {
-            window.paymentCountdown = gCountdownTimer = setInterval(renderPaymentCountdown, 1000);
+            window.paymentCountdown = gCountdownTimer = setInterval(() => {
+              if (document.hidden) return;
+              renderPaymentCountdown();
+            }, 1000);
           }
         }
       }
@@ -5234,7 +5281,8 @@ function handlePaymentSuccess(order) {
   const modal = document.getElementById("paymentModal");
   if (!modal || modal.style.display === "none") {
     switchTab("lookup");
-    document.getElementById("lookupInput").value = order.order_id;
+    const lookupInp = document.getElementById("lookupInput");
+    if (lookupInp) lookupInp.value = order.order_id;
     performLookup();
     return;
   }
@@ -5452,14 +5500,29 @@ function initLiveTicker() {
   const scheduleTicker = () => {
     clearTickerTimer();
     if (document.hidden) return;
+    if (Date.now() - gClientLastActivityAt > CLIENT_IDLE_PAUSE_MS) {
+      gLiveTickerIdlePaused = true;
+      return;
+    }
+    gLiveTickerIdlePaused = false;
     gLiveTickerTimer = setTimeout(() => {
       gLiveTickerTimer = null;
-      if (!document.hidden) {
-        fetchRecentTicker();
-        scheduleTicker();
+      if (document.hidden) return;
+      if (Date.now() - gClientLastActivityAt > CLIENT_IDLE_PAUSE_MS) {
+        gLiveTickerIdlePaused = true;
+        return;
       }
+      fetchRecentTicker();
+      scheduleTicker();
     }, TICKER_POLL_INTERVAL_MS);
   };
+
+  ensureClientActivityTracker(() => {
+    if (!document.hidden && !gLiveTickerTimer) {
+      scheduleTicker();
+    }
+  });
+  gClientLastActivityAt = Date.now();
 
   if (!document.hidden) {
     fetchRecentTicker();
@@ -5472,12 +5535,15 @@ function initLiveTicker() {
       if (document.hidden) {
         clearTickerTimer();
       } else {
+        gClientLastActivityAt = Date.now();
+        gLiveTickerIdlePaused = false;
         if (!getCachedRecentTickerItems()) {
           fetchRecentTicker();
         }
         scheduleTicker();
       }
     });
+    window.addEventListener("pagehide", clearTickerTimer, { passive: true });
   }
 }
 
@@ -5489,17 +5555,41 @@ function fetchRecentTicker() {
     return;
   }
 
+  const handleItems = (items) => {
+    if (Array.isArray(items) && items.length > 0) {
+      try {
+        sessionStorage.setItem(TICKER_CACHE_ITEMS_KEY, JSON.stringify(items));
+        sessionStorage.setItem(TICKER_CACHE_TS_KEY, String(Date.now()));
+      } catch (_) {}
+      const item = items[Math.floor(Math.random() * items.length)];
+      if (item) showLiveTickerToast(item.user, item.desc);
+      return true;
+    }
+    return false;
+  };
+
+  if (window.DthTrendingPackages && typeof window.DthTrendingPackages.fetchHomeFeed === "function") {
+    window.DthTrendingPackages.fetchHomeFeed()
+      .then((feed) => {
+        const rhItems = feed && feed.recent_history && Array.isArray(feed.recent_history.items)
+          ? feed.recent_history.items
+          : null;
+        if (!handleItems(rhItems)) {
+          const fallback = MOCK_FALLBACK_TICKERS[Math.floor(Math.random() * MOCK_FALLBACK_TICKERS.length)];
+          showLiveTickerToast(fallback.user, fallback.desc);
+        }
+      })
+      .catch(() => {
+        const fallback = MOCK_FALLBACK_TICKERS[Math.floor(Math.random() * MOCK_FALLBACK_TICKERS.length)];
+        showLiveTickerToast(fallback.user, fallback.desc);
+      });
+    return;
+  }
+
   fetch("/api/public/recent-history")
     .then(r => r.json())
     .then(data => {
-      if (data && data.success && Array.isArray(data.items) && data.items.length > 0) {
-        try {
-          sessionStorage.setItem(TICKER_CACHE_ITEMS_KEY, JSON.stringify(data.items));
-          sessionStorage.setItem(TICKER_CACHE_TS_KEY, String(Date.now()));
-        } catch (_) {}
-        const item = data.items[Math.floor(Math.random() * data.items.length)];
-        showLiveTickerToast(item.user, item.desc);
-      } else {
+      if (!handleItems(data && data.success ? data.items : null)) {
         const fallback = MOCK_FALLBACK_TICKERS[Math.floor(Math.random() * MOCK_FALLBACK_TICKERS.length)];
         showLiveTickerToast(fallback.user, fallback.desc);
       }
@@ -6750,7 +6840,7 @@ function initVipTierCheckers() {
       if (valid) {
         gVipDebounceTimers[cfg.inputId] = setTimeout(() => {
           checkPhoneVipTier(val, cfg.badgeId, cfg.param);
-        }, 400);
+        }, 600);
       } else {
         if (cfg.param === "uid") {
           window.gHotlikeUidVipPct = 0;
@@ -6774,47 +6864,93 @@ function initVipTierCheckers() {
   });
 }
 
+function getCachedVipCheckResult(param, value) {
+  try {
+    const key = `dth_vip_check_v1_${param}_${value}`;
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && Number.isFinite(parsed.ts) && (Date.now() - parsed.ts) < VIP_CHECK_CACHE_TTL_MS && parsed.data) {
+      return parsed.data;
+    }
+    sessionStorage.removeItem(key);
+  } catch (_) {}
+  return null;
+}
+
+function setCachedVipCheckResult(param, value, data) {
+  if (!data || !data.success) return;
+  try {
+    const key = `dth_vip_check_v1_${param}_${value}`;
+    sessionStorage.setItem(key, JSON.stringify({ ts: Date.now(), data }));
+  } catch (_) {}
+}
+
+function renderVipTierBadgeData(data, badgeEl, badgeId, param) {
+  if (!data || !badgeEl) return;
+  const pct = Number(data.discount_pct ?? data.discount_percent ?? 0);
+  if (param === "uid") {
+    window.gHotlikeUidVipPct = pct;
+    window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
+    if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
+  } else if (badgeId === "hotLikeVipBadge") {
+    window.gHotlikePhoneVipPct = pct;
+    window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
+    if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
+  }
+  if (badgeId === "hotLikeVipBadge") {
+    // Tuyệt đối KHÔNG hiện dòng nhắc hạng VIP dưới ô #hotLikeUid (giảm giá VIP vẫn tự áp vào Tóm tắt đơn hàng)
+    badgeEl.style.display = "none";
+    badgeEl.innerHTML = "";
+    return;
+  }
+  if (data.success && (data.is_vip || data.total_spent > 0)) {
+    badgeEl.style.display = "block";
+    const isGold = (data.tier === "GOLD");
+    const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(data.badge_color || "").trim())
+      ? String(data.badge_color).trim()
+      : "var(--border-strong)";
+    const nextHint = data.next_tier_name && data.next_tier_needed > 0
+      ? ` • Cần thêm ${escapeHtmlSafe(data.next_tier_needed_formatted)} để lên ${escapeHtmlSafe(data.next_tier_name)}`
+      : "";
+    badgeEl.innerHTML = `
+      <div style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 20px; font-size: 0.82rem; font-weight: 800; background: ${isGold ? 'var(--bg-tint-gold)' : 'var(--bg-surface-2)'}; color: ${isGold ? 'var(--text-tint-gold)' : 'var(--text-primary)'}; border: 1px solid ${safeColor};">
+        <i class="fa-solid fa-crown" style="color: ${safeColor};"></i>
+        <span>${escapeHtmlSafe(data.tier_label)}${pct > 0 ? ` (Giảm ${pct}%)` : ""}${nextHint}</span>
+      </div>
+    `;
+  } else {
+    badgeEl.style.display = "none";
+  }
+}
+
 async function checkPhoneVipTier(value, badgeId, param = "phone") {
   const badgeEl = document.getElementById(badgeId);
   if (!badgeEl) return;
 
+  const cached = getCachedVipCheckResult(param, value);
+  if (cached) {
+    renderVipTierBadgeData(cached, badgeEl, badgeId, param);
+    return;
+  }
+
+  const flightKey = `${param}:${value}`;
   try {
-    const res = await fetch(`/api/vip/check?${param}=${encodeURIComponent(value)}`);
-    const data = await res.json();
-    const pct = Number(data.discount_pct ?? data.discount_percent ?? 0);
-    if (param === "uid") {
-      window.gHotlikeUidVipPct = pct;
-      window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
-      if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
-    } else if (badgeId === "hotLikeVipBadge") {
-      window.gHotlikePhoneVipPct = pct;
-      window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
-      if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
+    let reqPromise = gVipCheckInFlight.get(flightKey);
+    if (!reqPromise) {
+      reqPromise = fetch(`/api/vip/check?${param}=${encodeURIComponent(value)}`)
+        .then((res) => res.json())
+        .then((data) => {
+          setCachedVipCheckResult(param, value, data);
+          return data;
+        })
+        .finally(() => {
+          gVipCheckInFlight.delete(flightKey);
+        });
+      gVipCheckInFlight.set(flightKey, reqPromise);
     }
-    if (badgeId === "hotLikeVipBadge") {
-      // Tuyệt đối KHÔNG hiện dòng nhắc hạng VIP dưới ô #hotLikeUid (giảm giá VIP vẫn tự áp vào Tóm tắt đơn hàng)
-      badgeEl.style.display = "none";
-      badgeEl.innerHTML = "";
-      return;
-    }
-    if (data.success && (data.is_vip || data.total_spent > 0)) {
-      badgeEl.style.display = "block";
-      const isGold = (data.tier === "GOLD");
-      const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(data.badge_color || "").trim())
-        ? String(data.badge_color).trim()
-        : "var(--border-strong)";
-      const nextHint = data.next_tier_name && data.next_tier_needed > 0
-        ? ` • Cần thêm ${escapeHtmlSafe(data.next_tier_needed_formatted)} để lên ${escapeHtmlSafe(data.next_tier_name)}`
-        : "";
-      badgeEl.innerHTML = `
-        <div style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 20px; font-size: 0.82rem; font-weight: 800; background: ${isGold ? 'var(--bg-tint-gold)' : 'var(--bg-surface-2)'}; color: ${isGold ? 'var(--text-tint-gold)' : 'var(--text-primary)'}; border: 1px solid ${safeColor};">
-          <i class="fa-solid fa-crown" style="color: ${safeColor};"></i>
-          <span>${escapeHtmlSafe(data.tier_label)}${pct > 0 ? ` (Giảm ${pct}%)` : ""}${nextHint}</span>
-        </div>
-      `;
-    } else {
-      badgeEl.style.display = "none";
-    }
+    const data = await reqPromise;
+    renderVipTierBadgeData(data, badgeEl, badgeId, param);
   } catch (e) {
     badgeEl.style.display = "none";
   }
@@ -7461,7 +7597,7 @@ function renderMxhLinkDoctorResult(data, checkedUrl = "") {
         ${safeThumb ? `<img src="${escapeHtmlSafe(safeThumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width: 60px; height: 60px; object-fit: cover; border-radius: 4px; flex-shrink: 0;">` : ""}
         <div style="flex: 1 1 auto; min-width: 0;">
           ${sanitizedAuthor ? `<div style="font-weight: 600; font-size: 0.875rem; color: inherit; word-break: break-word;">${sanitizedAuthor}</div>` : ""}
-          ${sanitizedCaption ? `<div style="font-size: 0.8rem; line-height: 1.4; color: rgba(0, 0, 0, 0.6); word-break: break-word; margin-top: ${sanitizedAuthor ? '4px' : '0'};">${sanitizedCaption}${captionSnippet.length > 120 ? '…' : ''}</div>` : ""}
+          ${sanitizedCaption ? `<div style="font-size: 0.8rem; line-height: 1.4; color: inherit; opacity: 0.86; word-break: break-word; margin-top: ${sanitizedAuthor ? '4px' : '0'};">${sanitizedCaption}${captionSnippet.length > 120 ? '…' : ''}</div>` : ""}
         </div>
       </div>
     ` : "";
@@ -11566,9 +11702,10 @@ function transferToolUidToMxh() {
 const TrafficBeacon = (() => {
   const VID_KEY = "dth_vid";
   const SID_KEY = "dth_sid";
+  const VISIT_SENT_KEY = "dth_visit_sent_session";
   const LAST_TS_KEY = "dth_last_visit_ts";
   const LAST_TAB_KEY = "dth_last_visit_tab";
-  const THROTTLE_MS = 180000; // Tối thiểu 180 giây (3 phút) và chỉ gửi lại khi đổi sang tab khác
+  const THROTTLE_MS = 180000; // Cờ phiên sessionStorage + mốc 180s bảo đảm mỗi phiên mở web chỉ gửi tối đa 1 lần
   let gVisitInFlight = false;
   let gPageLoadVisitSent = false;
 
@@ -11647,12 +11784,16 @@ const TrafficBeacon = (() => {
   }
 
   function track(explicitTab, isTabSwitch = false) {
-    if (document.hidden || gVisitInFlight) return false;
+    if (document.hidden || gVisitInFlight || gPageLoadVisitSent) return false;
     const now = Date.now();
     const currentTab = String(explicitTab || getActiveTabKey() || "hotlike").toLowerCase();
     let isNewSession = false;
 
     try {
+      if (sessionStorage.getItem(VISIT_SENT_KEY) === "1") {
+        gPageLoadVisitSent = true;
+        return false;
+      }
       let sid = sessionStorage.getItem(SID_KEY);
       if (!sid) {
         sid = genUuid();
@@ -11662,29 +11803,20 @@ const TrafficBeacon = (() => {
       const lastTs = Number(sessionStorage.getItem(LAST_TS_KEY) || 0);
       const lastTab = String(sessionStorage.getItem(LAST_TAB_KEY) || "").toLowerCase();
 
-      if (isTabSwitch) {
-        // Chỉ gửi lại khi khách CHỦ ĐỘNG đổi sang tab khác VÀ đã qua tối thiểu 180s (3 phút)
-        if (!gPageLoadVisitSent && lastTs === 0) {
-          // Trường hợp switchTab() chạy ngay lúc khởi tạo trước DOMContentLoaded: dùng chính nó làm beacon duy nhất của page load
-        } else if (currentTab === lastTab || (lastTs > 0 && now - lastTs < THROTTLE_MS)) {
-          return false;
-        }
-      } else {
-        // Trong 1 lần tải trang, chỉ gửi tối đa 1 beacon duy nhất
-        if (gPageLoadVisitSent) return false;
-        if (!isNewSession && lastTs > 0 && now - lastTs < THROTTLE_MS) {
-          gPageLoadVisitSent = true;
-          return false;
-        }
+      if (lastTs > 0 && (isTabSwitch || now - lastTs < THROTTLE_MS || currentTab === lastTab)) {
+        sessionStorage.setItem(VISIT_SENT_KEY, "1");
+        gPageLoadVisitSent = true;
+        return false;
       }
 
       // Khóa đồng bộ & ghi sessionStorage TRƯỚC KHI gọi sendBeacon / fetch để chống bắn đúp
       gVisitInFlight = true;
       gPageLoadVisitSent = true;
+      sessionStorage.setItem(VISIT_SENT_KEY, "1");
       sessionStorage.setItem(LAST_TS_KEY, String(now));
       sessionStorage.setItem(LAST_TAB_KEY, currentTab);
     } catch (_) {
-      if (gPageLoadVisitSent && !isTabSwitch) return false;
+      if (gPageLoadVisitSent) return false;
       gVisitInFlight = true;
       gPageLoadVisitSent = true;
     }

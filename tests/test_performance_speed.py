@@ -53,11 +53,11 @@ def test_public_edge_cache_and_sensitive_private_no_store_headers(isolated_db):
 
     # 1) Public read-only routes MUST emit Edge s-maxage with 0 Set-Cookie & 0 Vary
     public_checks = (
-        ("/", "s-maxage=60", "stale-while-revalidate=300"),
-        ("/blog", "s-maxage=300", "stale-while-revalidate=1800"),
-        ("/tao-bio-mien-phi", "s-maxage=300", "stale-while-revalidate=1800"),
-        ("/sitemap.xml", "s-maxage=300", "stale-while-revalidate=1800"),
-        ("/api/public/services", "s-maxage=60", "stale-while-revalidate=600"),
+        ("/", "s-maxage=120", "stale-while-revalidate=600"),
+        ("/blog", "s-maxage=120", "stale-while-revalidate=600"),
+        ("/tao-bio-mien-phi", "s-maxage=120", "stale-while-revalidate=600"),
+        ("/sitemap.xml", "s-maxage=120", "stale-while-revalidate=600"),
+        ("/api/public/services", "s-maxage=120", "stale-while-revalidate=600"),
     )
     for path, exp_smax, exp_swr in public_checks:
         resp = client.get(path)

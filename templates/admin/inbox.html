@@ -4,42 +4,54 @@
 {% block title %}Hộp Thư Hỗ Trợ Hợp Nhất{% endblock %}
 {% block page_title %}Hộp Thư Hỗ Trợ Hợp Nhất (Web + @huonglyai_bot){% endblock %}
 
-{% block content %}
+{% block head_extra %}
 <style>
+  .inbox-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+  .inbox-filters { display:flex; gap:8px; flex-wrap:wrap; flex:1 1 auto; min-width:0; }
+  .inbox-filters .admin-select { width:auto; min-width:140px; max-width:100%; }
+  .inbox-filters .admin-input { width:240px; max-width:100%; flex:0 1 240px; }
   .inbox-shell { display:grid; grid-template-columns:300px minmax(0,1fr) 310px; gap:16px; min-height:70vh; }
-  .inbox-col { background:var(--admin-surface, #141414); border:1px solid var(--admin-border, rgba(255,255,255,0.1)); border-radius:16px; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .inbox-col { background:var(--admin-card); border:1px solid var(--admin-border); border-radius:var(--radius-card); padding:14px; display:flex; flex-direction:column; gap:10px; min-width:0; color:var(--admin-text); }
   .inbox-list { overflow-y:auto; max-height:62vh; display:flex; flex-direction:column; gap:8px; }
-  .inbox-item { text-align:left; width:100%; padding:11px 12px; border-radius:12px; border:1px solid var(--admin-border, rgba(255,255,255,0.1)); background:var(--admin-surface-2, #1c1c1f); color:inherit; cursor:pointer; }
-  .inbox-item.active { border-color:#c5a059; background:rgba(197,160,89,0.12); }
+  .inbox-item { text-align:left; width:100%; padding:11px 12px; border-radius:var(--radius-control); border:1px solid var(--admin-border); background:var(--admin-surface-elevated); color:var(--admin-text); cursor:pointer; transition:border-color 0.15s ease, background-color 0.15s ease; }
+  .inbox-item:hover { border-color:var(--admin-border-strong); background:var(--admin-hover-bg); }
+  .inbox-item.active { border-color:var(--admin-active-border); background:var(--admin-active-bg); color:var(--admin-text); }
   .inbox-thread { flex:1; overflow-y:auto; max-height:52vh; display:flex; flex-direction:column; gap:10px; padding:6px 2px; }
-  .inbox-bubble { padding:10px 13px; border-radius:12px; max-width:86%; font-size:0.88rem; line-height:1.45; }
-  .inbox-bubble.customer { align-self:flex-start; background:var(--admin-surface-2, #1f1f23); border:1px solid var(--admin-border, rgba(255,255,255,0.08)); }
-  .inbox-bubble.admin { align-self:flex-end; background:rgba(197,160,89,0.18); border:1px solid rgba(197,160,89,0.45); }
-  .inbox-pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.7rem; font-weight:700; }
-  .inbox-pill.open { background:rgba(245,158,11,0.18); color:#f59e0b; }
-  .inbox-pill.answered { background:rgba(16,185,129,0.18); color:#10b981; }
-  .inbox-pill.closed { background:rgba(161,161,170,0.18); color:#a1a1aa; }
-  .inbox-reply-form { display:flex; gap:8px; margin-top:auto; }
-  .inbox-reply-form textarea { flex:1; min-height:48px; max-height:120px; border-radius:10px; padding:10px; border:1px solid var(--admin-border, rgba(255,255,255,0.12)); background:var(--admin-surface-2, #1c1c1f); color:inherit; }
-  .inbox-ctx-card { padding:10px 12px; border-radius:10px; background:var(--admin-surface-2, #1c1c1f); border:1px solid var(--admin-border, rgba(255,255,255,0.08)); font-size:0.82rem; }
+  .inbox-bubble { padding:10px 13px; border-radius:var(--radius-control); max-width:86%; font-size:0.88rem; line-height:1.45; color:var(--admin-text); word-break:break-word; }
+  .inbox-bubble.customer { align-self:flex-start; background:var(--admin-surface-elevated); border:1px solid var(--admin-border); }
+  .inbox-bubble.admin { align-self:flex-end; background:var(--admin-active-bg); border:1px solid var(--admin-active-border); }
+  .inbox-pill { display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:700; font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1, "zero" 0; border:1px solid transparent; }
+  .inbox-pill.open { background:var(--status-pending-bg); color:var(--status-pending); border-color:var(--status-pending-border); }
+  .inbox-pill.answered { background:var(--status-completed-bg); color:var(--status-completed); border-color:var(--status-completed-border); }
+  .inbox-pill.closed { background:var(--status-neutral-bg); color:var(--status-neutral); border-color:var(--status-neutral-border); }
+  .inbox-reply-form { display:flex; gap:8px; margin-top:auto; flex-wrap:wrap; align-items:flex-end; }
+  .inbox-reply-form textarea { flex:1 1 200px; min-height:48px; max-height:140px; border-radius:var(--radius-control); padding:10px 12px; border:1px solid var(--admin-input-border); background:var(--admin-input-bg); color:var(--admin-text); font-family:var(--font-sans); font-size:0.86rem; resize:vertical; }
+  .inbox-ctx-card { padding:10px 12px; border-radius:var(--radius-control); background:var(--admin-surface-elevated); border:1px solid var(--admin-border); color:var(--admin-text); font-size:0.82rem; word-break:break-word; }
+  .inbox-meta-muted { font-size:0.78rem; color:var(--admin-muted); }
   @media (max-width:1100px) { .inbox-shell { grid-template-columns:1fr; } }
+  @media (max-width:640px) {
+    .inbox-filters .admin-select,
+    .inbox-filters .admin-input { flex:1 1 100%; width:100%; min-width:0; }
+  }
 </style>
+{% endblock %}
 
+{% block content %}
 <section class="admin-panel active" id="panel-inbox">
-  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <select id="inboxStatusFilter" class="form-input" style="width:auto;min-width:140px;">
+  <div class="inbox-toolbar">
+    <div class="inbox-filters">
+      <select id="inboxStatusFilter" class="admin-select" aria-label="Lọc trạng thái phiếu hỗ trợ">
         <option value="">Tất cả trạng thái</option>
         <option value="OPEN" selected>Đang mở (OPEN)</option>
         <option value="ANSWERED">Đã trả lời</option>
         <option value="CLOSED">Đã đóng</option>
       </select>
-      <select id="inboxSourceFilter" class="form-input" style="width:auto;min-width:140px;">
+      <select id="inboxSourceFilter" class="admin-select" aria-label="Lọc nguồn phiếu hỗ trợ">
         <option value="">Tất cả nguồn</option>
         <option value="telegram">Telegram Bot</option>
         <option value="web">Web Hỗ Trợ</option>
       </select>
-      <input type="search" id="inboxSearchInput" class="form-input" style="width:220px;" placeholder="Tìm mã phiếu, Zalo, mã đơn...">
+      <input type="search" id="inboxSearchInput" class="admin-input" placeholder="Tìm mã phiếu, Zalo, mã đơn..." aria-label="Tìm kiếm phiếu hỗ trợ">
     </div>
     <button type="button" id="btnInboxRefresh" class="btn-admin-action"><i class="fa-solid fa-rotate"></i> Tải lại hộp thư</button>
   </div>
@@ -47,7 +59,7 @@
   <div class="inbox-shell">
     <!-- Left Column: Tickets -->
     <div class="inbox-col">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <strong><i class="fa-solid fa-inbox"></i> Danh sách phiếu</strong>
         <span id="inboxOpenBadge" class="inbox-pill open">0 OPEN</span>
       </div>
@@ -58,10 +70,10 @@
 
     <!-- Middle Column: Conversation Thread -->
     <div class="inbox-col">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--admin-border, rgba(255,255,255,0.08));padding-bottom:10px;">
-        <div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--admin-border);padding-bottom:10px;">
+        <div style="min-width:0;">
           <strong id="inboxActiveTitle">Chọn 1 phiếu hỗ trợ bên trái</strong>
-          <div id="inboxActiveMeta" style="font-size:0.78rem;opacity:0.75;"></div>
+          <div id="inboxActiveMeta" class="inbox-meta-muted"></div>
         </div>
         <div style="display:flex;gap:6px;">
           <button type="button" id="btnInboxMarkClosed" class="btn-admin-action btn-sm" hidden><i class="fa-solid fa-check-double"></i> Đóng phiếu</button>
@@ -73,7 +85,7 @@
       </div>
 
       <form id="inboxReplyForm" class="inbox-reply-form" hidden>
-        <textarea id="inboxReplyBody" placeholder="Nhập phản hồi cho khách (tự động gửi thẳng tới Telegram nếu khách nhắn từ @huonglyai_bot)..." required></textarea>
+        <textarea id="inboxReplyBody" class="admin-input" placeholder="Nhập phản hồi cho khách (tự động gửi thẳng tới Telegram nếu khách nhắn từ @huonglyai_bot)..." required></textarea>
         <button type="submit" id="btnInboxSendReply" class="btn-admin-primary"><i class="fa-solid fa-paper-plane"></i> Gửi</button>
       </form>
       <div id="inboxReplyFeedback" style="font-size:0.8rem;"></div>
@@ -88,6 +100,8 @@
     </div>
   </div>
 </section>
+{% endblock %}
 
+{% block page_scripts %}
 <script src="{{ url_for('static', filename='js/admin_vip_ops.js', v=asset_ver) }}" defer></script>
 {% endblock %}

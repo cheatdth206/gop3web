@@ -173,7 +173,19 @@
 [data-theme="dark"] .share-card-mode-btn.active,
 [data-theme="dark"] .share-card-mode-btn[aria-selected="true"],
 [data-theme="dark"] .share-card-ratio-btn.active,
-[data-theme="dark"] .share-card-ratio-btn[aria-pressed="true"] {
+[data-theme="dark"] .share-card-ratio-btn[aria-pressed="true"],
+html.dark .share-card-mode-btn.active,
+html.dark .share-card-mode-btn[aria-selected="true"],
+html.dark .share-card-ratio-btn.active,
+html.dark .share-card-ratio-btn[aria-pressed="true"],
+.dark .share-card-mode-btn.active,
+.dark .share-card-mode-btn[aria-selected="true"],
+.dark .share-card-ratio-btn.active,
+.dark .share-card-ratio-btn[aria-pressed="true"],
+.dark-mode .share-card-mode-btn.active,
+.dark-mode .share-card-mode-btn[aria-selected="true"],
+.dark-mode .share-card-ratio-btn.active,
+.dark-mode .share-card-ratio-btn[aria-pressed="true"] {
   background: var(--bg-surface-solid, #1D1C18);
   color: #F5F4F1;
   border-color: var(--border-strong, #44413A);
@@ -235,7 +247,7 @@
 }
 
 .sc-status-hint[data-state="verified"] {
-  color: var(--text-tint-emerald, #15803D);
+  color: var(--text-tint-emerald, #126B33);
   font-weight: 600;
 }
 
@@ -326,6 +338,8 @@
   border-radius: 999px;
   font-size: 0.7rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   background: rgba(128, 128, 128, 0.16);
   color: inherit;
 }
@@ -334,7 +348,10 @@
   background: rgba(255, 255, 255, 0.20);
 }
 
-[data-theme="dark"] .sc-group-pill.active .sc-group-count {
+[data-theme="dark"] .sc-group-pill.active .sc-group-count,
+html.dark .sc-group-pill.active .sc-group-count,
+.dark .sc-group-pill.active .sc-group-count,
+.dark-mode .sc-group-pill.active .sc-group-count {
   background: rgba(21, 20, 16, 0.18);
 }
 
@@ -371,7 +388,10 @@
   background: var(--bg-surface, #FFFFFF);
 }
 
-[data-theme="dark"] .share-card-skin-btn.sc-theme-item:hover {
+[data-theme="dark"] .share-card-skin-btn.sc-theme-item:hover,
+html.dark .share-card-skin-btn.sc-theme-item:hover,
+.dark .share-card-skin-btn.sc-theme-item:hover,
+.dark-mode .share-card-skin-btn.sc-theme-item:hover {
   background: var(--bg-surface, #1D1C18);
 }
 
@@ -383,7 +403,13 @@
 }
 
 [data-theme="dark"] .share-card-skin-btn.sc-theme-item.active,
-[data-theme="dark"] .share-card-skin-btn.sc-theme-item[aria-pressed="true"] {
+[data-theme="dark"] .share-card-skin-btn.sc-theme-item[aria-pressed="true"],
+html.dark .share-card-skin-btn.sc-theme-item.active,
+html.dark .share-card-skin-btn.sc-theme-item[aria-pressed="true"],
+.dark .share-card-skin-btn.sc-theme-item.active,
+.dark .share-card-skin-btn.sc-theme-item[aria-pressed="true"],
+.dark-mode .share-card-skin-btn.sc-theme-item.active,
+.dark-mode .share-card-skin-btn.sc-theme-item[aria-pressed="true"] {
   border-color: var(--brand, #FAC10A);
   background: var(--bg-surface, #1D1C18);
   box-shadow: 0 0 0 1px var(--brand, #FAC10A), 0 4px 14px -4px rgba(0, 0, 0, 0.50);
@@ -399,7 +425,10 @@
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), 0 2px 5px rgba(0, 0, 0, 0.14);
 }
 
-[data-theme="dark"] .sc-theme-item .sc-swatch {
+[data-theme="dark"] .sc-theme-item .sc-swatch,
+html.dark .sc-theme-item .sc-swatch,
+.dark .sc-theme-item .sc-swatch,
+.dark-mode .sc-theme-item .sc-swatch {
   border-color: rgba(255, 255, 255, 0.24);
 }
 
@@ -448,7 +477,10 @@
   transform: scale(1);
 }
 
-[data-theme="dark"] .sc-theme-item.active .sc-theme-check {
+[data-theme="dark"] .sc-theme-item.active .sc-theme-check,
+html.dark .sc-theme-item.active .sc-theme-check,
+.dark .sc-theme-item.active .sc-theme-check,
+.dark-mode .sc-theme-item.active .sc-theme-check {
   background: var(--brand, #FAC10A);
   color: var(--on-brand, #151410);
 }
@@ -511,7 +543,10 @@
   max-height: min(64dvh, 460px);
 }
 
-[data-theme="dark"] #shareCardCanvas {
+[data-theme="dark"] #shareCardCanvas,
+html.dark #shareCardCanvas,
+.dark #shareCardCanvas,
+.dark-mode #shareCardCanvas {
   box-shadow:
     0 28px 60px -14px rgba(0, 0, 0, 0.78),
     0 6px 18px -4px rgba(0, 0, 0, 0.48),
@@ -521,6 +556,8 @@
 .sc-preview-meta {
   font-size: 0.76rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   color: var(--text-muted, #605D57);
   text-align: center;
   letter-spacing: 0.01em;

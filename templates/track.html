@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
-  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#141310':'#FFFFFF');}catch(e){}})();</script>
+  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.classList.toggle('dark',t==='dark');r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#141310':'#FFFFFF');}catch(e){}})();</script>
   
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -32,7 +32,7 @@
       --text-muted: #605D57;
       --blue: #151410;
       --cyan: #3A3833;
-      --green: #15803D;
+      --green: #126B33;
       --gold: #9A6700;
       --danger: #C62F3D;
       --brand: #FAC10A;
@@ -46,7 +46,7 @@
       --card-shadow: 0 1px 3px rgba(21, 20, 16, 0.05), 0 8px 24px -12px rgba(21, 20, 16, 0.08);
       --bg-tint-emerald: #ECFDF3;
       --border-tint-emerald: #BBF7D0;
-      --text-tint-emerald: #15803D;
+      --text-tint-emerald: #126B33;
       --bg-tint-amber: #FEF9E2;
       --border-tint-amber: #EED46B;
       --text-tint-amber: #7A5800;
@@ -54,7 +54,11 @@
       --border-tint-danger: #FECACA;
       --text-tint-danger: #C62F3D;
     }
-    [data-theme="dark"] {
+    html[data-theme="dark"],
+    [data-theme="dark"],
+    html.dark,
+    .dark,
+    body.dark-mode {
       color-scheme: dark;
       --bg: #141310;
       --card-bg: #1D1C18;
@@ -112,6 +116,7 @@
     .font-mono {
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
     }
     .font-mono, .detail-value, .order-title {
       word-break: break-word !important;
@@ -235,7 +240,10 @@
       border-color: var(--green);
       color: #FFFFFF;
     }
-    [data-theme="dark"] .step-item.done .step-icon {
+    [data-theme="dark"] .step-item.done .step-icon,
+    html.dark .step-item.done .step-icon,
+    .dark .step-item.done .step-icon,
+    .dark-mode .step-item.done .step-icon {
       color: #141310;
     }
     .step-item.active { color: var(--text); font-weight: 700; }
@@ -455,9 +463,19 @@
     .hotlike-stat-val {
       font-family: 'JetBrains Mono', ui-monospace, monospace;
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       font-size: 0.92rem;
       font-weight: 700;
       color: var(--text);
+    }
+    #trackQueryInput {
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    #trackQueryInput:focus-visible {
+      border-color: var(--border-hover);
+      box-shadow: 0 0 0 3px rgba(250, 193, 10, 0.28);
     }
     .site-legal-footer {
       width: 100%;
@@ -969,7 +987,7 @@
       target.innerHTML = '<div style="text-align:center;padding:16px;color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải kết quả tra cứu...</div>';
       try {
         const res = await fetch(`/api/orders/lookup?q=${encodeURIComponent(q)}`);
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         const orders = data.orders || [];
         if (!orders.length) {
           target.innerHTML = '<div class="alert-banner alert-warning"><i class="fa-solid fa-circle-info"></i><div>Không tìm thấy đơn hàng nào khớp với từ khóa đã nhập.</div></div>';

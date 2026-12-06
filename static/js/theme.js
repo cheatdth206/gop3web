@@ -17,6 +17,8 @@
 
   let transitionTimer = null;
   let listenerBound = false;
+  let observerBound = false;
+  let isSyncing = false;
 
   function normalizeTheme(value) {
     return value === "dark" ? "dark" : "light";
@@ -34,6 +36,12 @@
     const root = document.documentElement;
     if (root && root.dataset && root.dataset.theme) {
       return normalizeTheme(root.dataset.theme);
+    }
+    if (root && root.classList.contains("dark")) {
+      return "dark";
+    }
+    if (document.body && document.body.classList.contains("dark-mode")) {
+      return "dark";
     }
     return getSavedTheme();
   }
@@ -130,9 +138,15 @@
     );
   }
 
+  function syncBodyClasses(isDark) {
+    if (!document.body) return;
+    document.body.classList.toggle("dark-mode", isDark);
+  }
+
   function applyTheme(theme, options) {
     const opts = options || {};
     const mode = normalizeTheme(theme);
+    const isDark = mode === "dark";
     const root = document.documentElement;
     const previous = root.dataset ? root.dataset.theme : root.getAttribute("data-theme");
 
@@ -140,10 +154,19 @@
       runSmoothTransition();
     }
 
-    root.dataset.theme = mode;
-    root.style.colorScheme = mode;
-    syncThemeColorMeta(mode);
-    syncToggleButtons(mode);
+    isSyncing = true;
+    try {
+      if (root.dataset.theme !== mode) {
+        root.dataset.theme = mode;
+      }
+      root.classList.toggle("dark", isDark);
+      root.style.colorScheme = mode;
+      syncBodyClasses(isDark);
+      syncThemeColorMeta(mode);
+      syncToggleButtons(mode);
+    } finally {
+      isSyncing = false;
+    }
 
     if (opts.emit !== false && previous && previous !== mode) {
       emitThemeChange(mode, previous);
@@ -183,8 +206,48 @@
     toggleTheme({ animate: true });
   }
 
+  function initThemeObserver() {
+    if (observerBound || typeof MutationObserver !== "function") return;
+    observerBound = true;
+    const root = document.documentElement;
+    const observer = new MutationObserver((mutations) => {
+      if (isSyncing) return;
+      let targetMode = null;
+      for (let i = 0; i < mutations.length; i += 1) {
+        const m = mutations[i];
+        if (m.target === root && m.attributeName === "data-theme") {
+          targetMode = normalizeTheme(root.dataset.theme);
+          break;
+        }
+        if (m.target === root && m.attributeName === "class") {
+          targetMode = root.classList.contains("dark") ? "dark" : "light";
+        }
+        if (document.body && m.target === document.body && m.attributeName === "class") {
+          targetMode = document.body.classList.contains("dark-mode") ? "dark" : "light";
+        }
+      }
+      if (!targetMode) return;
+      const isDark = targetMode === "dark";
+      const alreadySynced =
+        root.dataset.theme === targetMode &&
+        root.classList.contains("dark") === isDark &&
+        (!document.body || document.body.classList.contains("dark-mode") === isDark);
+      if (alreadySynced) return;
+      applyTheme(targetMode, { animate: false, emit: true });
+      observer.takeRecords();
+    });
+    if (root) {
+      observer.observe(root, { attributes: true, attributeFilter: ["data-theme", "class"] });
+    }
+    if (document.body) {
+      observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    }
+  }
+
   function initThemeToggle() {
-    syncToggleButtons(getTheme());
+    const mode = getTheme();
+    syncBodyClasses(mode === "dark");
+    syncToggleButtons(mode);
 
     const buttons = document.querySelectorAll(TOGGLE_SELECTOR);
     for (let i = 0; i < buttons.length; i += 1) {
@@ -195,6 +258,8 @@
       listenerBound = true;
       document.addEventListener("click", handleDocumentClick);
     }
+
+    initThemeObserver();
   }
 
   // Sync data-theme, colorScheme & meta immediately on script load without transition

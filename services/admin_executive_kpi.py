@@ -16,7 +16,12 @@ import logging
 import os
 from datetime import timedelta
 
-from PIL import Image, ImageDraw, ImageFont
+try:
+    from PIL import Image, ImageDraw, ImageFont
+except ImportError:
+    Image = None
+    ImageDraw = None
+    ImageFont = None
 
 import models
 from config_manager import config_manager
@@ -191,6 +196,12 @@ def build_daily_executive_brief(db=None) -> dict:
             "series_7d": series_7d,
             "html_text": "\n".join(lines),
         }
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()
@@ -221,13 +232,16 @@ def _load_font(size: int, bold: bool = False):
     return ImageFont.load_default()
 
 
-def render_luxury_kpi_card_png(db=None) -> bytes:
+def render_luxury_kpi_card_png(db=None, brief: dict | None = None) -> bytes:
     """
     Render a 1080×1350 Quiet Luxury KPI Card PNG:
       - Obsidian background (#0B0B0B), Elevated Frame (#141414), Champagne Gold (#C5A059 / #D8B979)
       - Today's Revenue, Net Profit, VietQR Conversion Rate, Operations Health, and 7-day bar chart.
     """
-    brief = build_daily_executive_brief(db=db)
+    if Image is None or ImageDraw is None or ImageFont is None:
+        raise RuntimeError("Pillow (PIL) không khả dụng trong môi trường serverless gọn nhẹ.")
+    if brief is None:
+        brief = build_daily_executive_brief(db=db)
     W, H = 1080, 1350
     bg = (11, 11, 11)
     card_bg = (20, 20, 22)
@@ -353,12 +367,12 @@ def send_admin_executive_brief_telegram(chat_id: str | None = None, db=None) -> 
 def send_admin_kpi_card_telegram(chat_id: str | None = None, db=None) -> dict:
     """Render 1080×1350 KPI PNG and upload to Admin Telegram Bot via multipart `sendPhoto`."""
     brief = build_daily_executive_brief(db=db)
-    png_bytes = render_luxury_kpi_card_png(db=db)
+    png_bytes = render_luxury_kpi_card_png(db=db, brief=brief)
     caption = (
-        f"📸 <b>DTHUB EXECUTIVE KPI CARD</b> ({brief['generated_at']})\n"
-        f"• Doanh thu hôm nay: <b>{brief['today_revenue_formatted']}</b>\n"
-        f"• Lãi ròng thực tế: <b>{brief['today_profit_formatted']}</b>\n"
-        f"• Chuyển đổi VietQR: <b>{brief['conversion_rate_pct']}%</b>"
+        f"📸 <b>DTHUB EXECUTIVE KPI CARD</b> ({html.escape(str(brief.get('generated_at', '')))})\n"
+        f"• Doanh thu hôm nay: <b>{html.escape(str(brief.get('today_revenue_formatted', '0đ')))}</b>\n"
+        f"• Lãi ròng thực tế: <b>{html.escape(str(brief.get('today_profit_formatted', '0đ')))}</b>\n"
+        f"• Chuyển đổi VietQR: <b>{html.escape(str(brief.get('conversion_rate_pct', 0)))}%</b>"
     )
     try:
         from services.telegram_admin_bot import tg_api_call

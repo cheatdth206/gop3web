@@ -219,8 +219,14 @@
     }
 
     if (!gState.is_paid && !gState.is_expired) {
-      gCountdownTimer = setInterval(tickCountdown, 1000);
-      gPollTimer = setInterval(() => pollStatus({ manual: false }), POLL_INTERVAL_MS);
+      gCountdownTimer = setInterval(() => {
+        if (document.hidden) return;
+        tickCountdown();
+      }, 1000);
+      gPollTimer = setInterval(() => {
+        if (document.hidden) return;
+        pollStatus({ manual: false });
+      }, POLL_INTERVAL_MS);
 
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden && gState && !gState.is_paid && !gState.is_expired) {

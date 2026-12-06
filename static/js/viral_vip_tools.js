@@ -7,6 +7,37 @@
 (function (global) {
   "use strict";
 
+  function escHtml(val) {
+    return String(val == null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeImgUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s) || /^data:image\//i.test(s) || (s.startsWith("/") && !s.startsWith("//"))) {
+      return s;
+    }
+    return "";
+  }
+
+  function safeNavUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (s.startsWith("/") && !s.startsWith("//")) return s;
+    try {
+      const u = new URL(s, window.location.origin);
+      if ((u.protocol === "http:" || u.protocol === "https:") && u.origin === window.location.origin) {
+        return u.href;
+      }
+    } catch (_) {}
+    return "";
+  }
+
   function copyText(txt, btnEl) {
     const val = String(txt || "").trim();
     if (!val) return;
@@ -88,12 +119,18 @@
           });
           const data = await res.json().catch(function () { return {}; });
           if (!res.ok || !data.ok) {
-            if (fb) { fb.textContent = data.error || "Không thể tạo quỹ góp."; fb.style.color = "#dc2626"; }
+            if (fb) { fb.textContent = data.error || data.msg || "Không thể tạo quỹ góp."; fb.style.color = "var(--pp-danger, #C62F3D)"; }
             return;
           }
-          window.location.href = data.share_url;
+          const nextUrl = safeNavUrl(data.share_url);
+          if (nextUrl) {
+            window.location.href = nextUrl;
+          } else if (fb) {
+            fb.textContent = "Đã tạo quỹ góp thành công!";
+            fb.style.color = "var(--pp-green, #0D645D)";
+          }
         } catch (_) {
-          if (fb) { fb.textContent = "Lỗi kết nối máy chủ."; fb.style.color = "#dc2626"; }
+          if (fb) { fb.textContent = "Lỗi kết nối máy chủ."; fb.style.color = "var(--pp-danger, #C62F3D)"; }
         } finally {
           if (submitBtn) submitBtn.disabled = false;
         }
@@ -126,44 +163,85 @@
             });
             const data = await res.json().catch(function () { return {}; });
             if (!res.ok || !data.ok) {
-              if (outEl) outEl.innerHTML = '<p style="color:#dc2626;">' + (data.error || "Không thể tạo mã QR.") + "</p>";
+              if (outEl) outEl.innerHTML = '<p style="color:var(--pp-danger, #C62F3D);">' + escHtml(data.error || data.msg || "Không thể tạo mã QR.") + "</p>";
               return;
             }
             const qr = data.qr || {};
+            const qrImgUrl = safeImgUrl(qr.qr_url);
             if (outEl) {
               outEl.innerHTML =
                 '<div style="text-align:center;padding:16px;border-radius:14px;background:var(--pp-surface-2);border:1px solid var(--pp-gold-border);">' +
-                  '<img src="' + qr.qr_url + '" alt="Mã VietQR góp quỹ" width="220" height="220" style="border-radius:12px;background:#fff;padding:6px;max-width:100%;height:auto;">' +
-                  '<p style="margin:10px 0 4px;font-weight:700;">Số tiền góp: ' + data.amount_formatted + "</p>" +
-                  '<p style="margin:0 0 4px;font-size:0.86rem;">Nội dung CK (bắt buộc): <strong><code>' + data.pay_code + "</code></strong></p>" +
-                  '<p style="margin:0;font-size:0.8rem;color:var(--pp-muted);">' + (qr.bank_name || "") + " • STK: " + (qr.account_number || "") + "</p>" +
+                  (qrImgUrl
+                    ? '<img src="' + escHtml(qrImgUrl) + '" alt="Mã VietQR góp quỹ" width="220" height="220" style="border-radius:12px;background:#fff;padding:6px;max-width:100%;height:auto;">'
+                    : "") +
+                  '<p style="margin:10px 0 4px;font-weight:700;font-variant-numeric:tabular-nums;font-feature-settings:\'tnum\' 1,\'zero\' 0;">Số tiền góp: ' + escHtml(data.amount_formatted || "") + "</p>" +
+                  '<p style="margin:0 0 4px;font-size:0.86rem;">Nội dung CK (bắt buộc): <strong><code>' + escHtml(data.pay_code || "") + "</code></strong></p>" +
+                  '<p style="margin:0;font-size:0.8rem;color:var(--pp-muted);">' + escHtml(qr.bank_name || "") + " • STK: " + escHtml(qr.account_number || "") + "</p>" +
                 "</div>";
             }
           } catch (_) {
-            if (outEl) outEl.innerHTML = '<p style="color:#dc2626;">Lỗi kết nối khi tạo VietQR.</p>';
+            if (outEl) outEl.innerHTML = '<p style="color:var(--pp-danger, #C62F3D);">Lỗi kết nối khi tạo VietQR.</p>';
           }
         });
       }
 
-      // Auto-refresh progress every 12s while COLLECTING
+      // Auto-refresh progress every 45s while COLLECTING (pauses when hidden or idle > 5 min)
       if (token && detailRoot.getAttribute("data-pool-status") === "COLLECTING") {
-        setInterval(function () {
+        const POOL_POLL_MS = 45000;
+        const POOL_IDLE_PAUSE_MS = 5 * 60 * 1000;
+        let lastPoolActivityAt = Date.now();
+        let poolPollInFlight = false;
+        let pollTimer = null;
+
+        const pollPoolStatus = function () {
+          if (document.hidden || poolPollInFlight) return;
+          if (Date.now() - lastPoolActivityAt > POOL_IDLE_PAUSE_MS) return;
+          poolPollInFlight = true;
           fetch("/api/pool/" + encodeURIComponent(token) + "/status")
-            .then(function (r) { return r.json(); })
+            .then(function (r) { return r.json().catch(function () { return {}; }); })
             .then(function (d) {
               if (!d || !d.ok || !d.pot) return;
               const pctEl = document.getElementById("poolProgressPct");
               const barEl = document.getElementById("poolProgressFill");
               const curEl = document.getElementById("poolCurrentFormatted");
-              if (pctEl) pctEl.textContent = d.pot.progress_pct + "%";
-              if (barEl) barEl.style.width = d.pot.progress_pct + "%";
-              if (curEl) curEl.textContent = d.pot.current_amount_formatted;
+              const pctNum = Math.max(0, Math.min(100, Number(d.pot.progress_pct) || 0));
+              if (pctEl) pctEl.textContent = pctNum + "%";
+              if (barEl) barEl.style.width = pctNum + "%";
+              if (curEl) curEl.textContent = d.pot.current_amount_formatted || "";
               if (d.pot.status === "COMPLETED") {
+                if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
                 window.location.reload();
               }
             })
-            .catch(function () {});
-        }, 12000);
+            .catch(function () {})
+            .finally(function () {
+              poolPollInFlight = false;
+            });
+        };
+
+        const markPoolActive = function () {
+          const wasIdle = (Date.now() - lastPoolActivityAt) > POOL_IDLE_PAUSE_MS;
+          lastPoolActivityAt = Date.now();
+          if (wasIdle && !document.hidden) pollPoolStatus();
+        };
+        ["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (evt) {
+          window.addEventListener(evt, markPoolActive, { passive: true });
+        });
+
+        pollTimer = setInterval(function () {
+          if (document.hidden) return;
+          pollPoolStatus();
+        }, POOL_POLL_MS);
+
+        document.addEventListener("visibilitychange", function () {
+          if (!document.hidden) {
+            lastPoolActivityAt = Date.now();
+            pollPoolStatus();
+          }
+        });
+        window.addEventListener("pagehide", function () {
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        }, { passive: true });
       }
     }
   }

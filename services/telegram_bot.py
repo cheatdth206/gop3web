@@ -198,10 +198,35 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
                 target_chat,
                 (r.text or "")[:500],
             )
-        return ok, str(data.get("description") or r.text)
+        return ok, _scrub_tg_secret(str(data.get("description") or r.text), bot_token)
     except Exception as e:
-        _logger.exception("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat, e)
-        return False, str(e)
+        safe_err = _scrub_tg_secret(str(e), bot_token)
+        _logger.warning("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat, safe_err)
+        return False, safe_err
+
+_TG_BOT_TOKEN_PATH_RE = re.compile(r"/bot[0-9]{5,}:[A-Za-z0-9_-]{8,}/")
+_CUSTOMER_PARTNER_BRAND_RE = re.compile(
+    r"(?:https?://\S*(?:autonhanh|autonanh|tangtim|tikwm|hotlike\.vn)\S*|autonhanh(?:\.com)?|autonanh(?:\.com)?|tangtim(?:\.vn)?|tikwm(?:\.com)?|hotlike\.vn)",
+    re.IGNORECASE,
+)
+
+
+def _scrub_tg_secret(text: str, token: str = "") -> str:
+    s = str(text or "")
+    tok = str(token or "").strip()
+    if tok:
+        s = s.replace(tok, "[REDACTED]")
+    return _TG_BOT_TOKEN_PATH_RE.sub("/bot[REDACTED]/", s)
+
+
+def _scrub_customer_partner_text(text: str) -> str:
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    if _CUSTOMER_PARTNER_BRAND_RE.search(s):
+        return _CUSTOMER_PARTNER_BRAND_RE.sub("hệ thống", s)
+    return s
+
 
 def _send_msg_with_optional_markup(sender_fn, text, reply_markup=None, chat_id=None):
     """Call sender_fn with optional reply_markup/chat_id, falling back cleanly for 1-arg test mocks."""
@@ -590,6 +615,10 @@ def handle_telegram_start(conn=None, chat_id: str = "", text: str = "") -> str:
                 except Exception:
                     pass
     except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         _logger.exception("Could not link Telegram chat to order %s", order_code)
         return f"Không thể bật theo dõi mã đơn {_esc(order_code)} lúc này. Vui lòng thử lại sau."
     finally:
@@ -638,7 +667,7 @@ def notify_customer_order_event(conn, order_code: str, event_type: str, message:
             return False
 
         oid_safe = _esc(oid)
-        msg_safe = _esc(message) if message else ""
+        msg_safe = _esc(_scrub_customer_partner_text(message)) if message else ""
         if ev in ("DONE", "COMPLETED", "SUCCESS"):
             body = f"🎉 <b>[ĐƠN #{oid_safe} ĐÃ HOÀN THÀNH]</b>\n{msg_safe or 'Hệ thống đã xử lý xong đơn hàng của bạn. Cảm ơn bạn đã sử dụng DTH Services!'}"
         elif ev == "FAILED":
@@ -654,6 +683,10 @@ def notify_customer_order_event(conn, order_code: str, event_type: str, message:
             db.commit()
         return bool(ok)
     except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         return False
     finally:
         if own_session:
@@ -791,6 +824,12 @@ def handle_admin_callback(conn, callback_query: dict) -> dict:
                     return {"ok": False, "text": f"Không tìm thấy đơn #{order_code}."}
                 order_dict = order.to_dict()
                 stype = str(order.service_type or "").strip().lower()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                raise
             finally:
                 if own_session:
                     db.close()
@@ -811,6 +850,12 @@ def handle_admin_callback(conn, callback_query: dict) -> dict:
                     ord_lk.module_link = ord_lk.module_link or LOCKET_SHADOW_MODULE_URL
                     ord_lk.completed_at = models.now_gmt7()
                     db_lk.commit()
+                except Exception:
+                    try:
+                        db_lk.rollback()
+                    except Exception:
+                        pass
+                    raise
                 finally:
                     if own_lk:
                         db_lk.close()
@@ -848,6 +893,12 @@ def handle_admin_callback(conn, callback_query: dict) -> dict:
                     or (order.get_extra("ip") if hasattr(order, "get_extra") else None)
                     or ""
                 ).strip()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                raise
             finally:
                 if own_session:
                     db.close()
@@ -995,9 +1046,9 @@ def send_telegram_photo(photo_url: str, caption: str, chat_id=None, timeout=8, r
     try:
         r = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
         data = r.json() if r.status_code == 200 else {}
-        return bool(data.get("ok", False)), str(data.get("description") or r.text)
+        return bool(data.get("ok", False)), _scrub_tg_secret(str(data.get("description") or r.text), bot_token)
     except Exception as exc:
-        return False, str(exc)
+        return False, _scrub_tg_secret(str(exc), bot_token)
 
 
 def send_low_balance_alert_with_qr(

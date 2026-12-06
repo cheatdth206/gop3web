@@ -144,12 +144,13 @@ _HIDDEN_PROVIDER_PREFIXES = (
 )
 
 _PROVIDER_BRAND_RE = re.compile(
-    r"(?:autonhanh(?:\.com)?|tangtim(?:\.vn)?|tikwm(?:\.com)?)",
+    r"(?:autonhanh(?:\.com)?|autonanh(?:\.com)?|tangtim(?:\.vn)?|tikwm(?:\.com)?|hotlike\.vn)",
     re.IGNORECASE,
 )
 
 _DISPATCH_LOCKS_GUARD = threading.Lock()
 _DISPATCH_LOCKS: dict[str, threading.Lock] = {}
+_DISPATCH_LOCKS_MAX = 1024
 
 
 def _get_parent_dispatch_lock(parent_order_code: str) -> threading.Lock:
@@ -157,6 +158,10 @@ def _get_parent_dispatch_lock(parent_order_code: str) -> threading.Lock:
     with _DISPATCH_LOCKS_GUARD:
         lock = _DISPATCH_LOCKS.get(key)
         if lock is None:
+            if len(_DISPATCH_LOCKS) >= _DISPATCH_LOCKS_MAX:
+                removable = [k for k, lk in _DISPATCH_LOCKS.items() if not lk.locked()]
+                for k in removable[: len(_DISPATCH_LOCKS) - _DISPATCH_LOCKS_MAX + 64]:
+                    _DISPATCH_LOCKS.pop(k, None)
             lock = threading.Lock()
             _DISPATCH_LOCKS[key] = lock
         return lock
@@ -445,6 +450,12 @@ def list_bundles(active_only: bool = False, q: str = "", status_filter: str = "a
                     continue
             result.append(serialized)
         return result
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()
@@ -475,6 +486,12 @@ def get_bundle_stats(db=None) -> dict:
             "avg_discount_pct": avg_discount,
             "total_orders": int(total_orders),
         }
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()
@@ -506,6 +523,12 @@ def get_bundle(slug_or_id, active_only: bool = False, db=None) -> models.Service
         if active_only and not bool(bundle.is_active):
             return None
         return bundle
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()
@@ -1023,6 +1046,10 @@ def _load_catalog_source_config(db=None) -> tuple[dict, dict, dict[str, bool]]:
                     if isinstance(parsed, dict):
                         db_premium = parsed
             except Exception as exc:
+                try:
+                    sess.rollback()
+                except Exception:
+                    pass
                 logger.debug("[catalog db premium_services skipped] %s", exc)
         try:
             svc_rows = sess.query(models.ServiceConfig).all()
@@ -1031,8 +1058,17 @@ def _load_catalog_source_config(db=None) -> tuple[dict, dict, dict[str, bool]]:
                 if skey:
                     db_service_flags[skey] = bool(getattr(r, "is_active", True))
         except Exception as exc:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
             logger.debug("[catalog db services_config skipped] %s", exc)
     except Exception as exc:
+        if sess is not None:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
         logger.debug("[catalog db session skipped] %s", exc)
     finally:
         if own_db and sess is not None:
@@ -2253,6 +2289,10 @@ def dispatch_bundle_children(
             try:
                 agg_status = fulfillment_mod.sync_cart_batch_status(sess, parent_code) or agg_status
             except Exception as sync_err:
+                try:
+                    sess.rollback()
+                except Exception:
+                    pass
                 logger.warning("[dispatch_bundle_children sync_cart_batch_status warning] %s: %s", parent_code, sync_err)
 
             # Consolidated Telegram notification (ONLY when at least 1 child was newly dispatched)
@@ -2291,6 +2331,12 @@ def dispatch_bundle_children(
                 "failed_count": failed_count,
                 "results": results,
             }
+        except Exception:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+            raise
         finally:
             if own_db:
                 sess.close()

@@ -24,10 +24,21 @@ def _get_pg_config_engine():
         return None
     if raw_url.startswith("postgres://"):
         raw_url = "postgresql+pg8000://" + raw_url[len("postgres://"):]
+    elif raw_url.startswith("postgresql+psycopg2://"):
+        raw_url = "postgresql+pg8000://" + raw_url[len("postgresql+psycopg2://"):]
+    elif raw_url.startswith("postgresql+psycopg://"):
+        raw_url = "postgresql+pg8000://" + raw_url[len("postgresql+psycopg://"):]
     elif raw_url.startswith("postgresql://"):
         raw_url = "postgresql+pg8000://" + raw_url[len("postgresql://"):]
     if not raw_url.startswith(("postgresql://", "postgresql+")):
         return None
+    models_mod = sys.modules.get("models")
+    if (
+        models_mod is not None
+        and getattr(models_mod, "DATABASE_URL", None) == raw_url
+        and getattr(models_mod, "engine", None) is not None
+    ):
+        return models_mod.engine
     if _PG_CONFIG_ENGINE is None or _PG_CONFIG_URL != raw_url:
         try:
             import ssl as _ssl
@@ -86,24 +97,32 @@ def _get_pg_config_engine():
     return _PG_CONFIG_ENGINE
 
 
-def _load_portal_config_from_db():
+def _ensure_pg_portal_config_table(engine) -> None:
+    """Create `dth_portal_config` in its own transaction so concurrent DDL races never poison caller tx (PG 25P02)."""
     global _PG_CONFIG_TABLE_ENSURED
+    if _PG_CONFIG_TABLE_ENSURED:
+        return
+    from sqlalchemy import text
+    try:
+        with engine.begin() as ddl_conn:
+            ddl_conn.execute(text(
+                "CREATE TABLE IF NOT EXISTS dth_portal_config ("
+                "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
+                "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+            ))
+    except Exception as exc:
+        logger.debug("[ConfigManager] dth_portal_config DDL notice: %s", exc)
+    _PG_CONFIG_TABLE_ENSURED = True
+
+
+def _load_portal_config_from_db():
     engine = _get_pg_config_engine()
     if engine is None:
         return None
     try:
         from sqlalchemy import text
+        _ensure_pg_portal_config_table(engine)
         with engine.begin() as conn:
-            if not _PG_CONFIG_TABLE_ENSURED:
-                try:
-                    conn.execute(text(
-                        "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-                        "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-                        "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
-                    ))
-                except Exception:
-                    pass
-                _PG_CONFIG_TABLE_ENSURED = True
             row = conn.execute(
                 text("SELECT config_json FROM dth_portal_config WHERE config_key = :key"),
                 {"key": "site"},
@@ -117,20 +136,13 @@ def _load_portal_config_from_db():
 
 
 def _save_portal_config_to_db(cfg: dict) -> bool:
-    global _PG_CONFIG_TABLE_ENSURED
     engine = _get_pg_config_engine()
     if engine is None or not isinstance(cfg, dict):
         return False
     try:
         from sqlalchemy import text
+        _ensure_pg_portal_config_table(engine)
         with engine.begin() as conn:
-            if not _PG_CONFIG_TABLE_ENSURED:
-                conn.execute(text(
-                    "CREATE TABLE IF NOT EXISTS dth_portal_config ("
-                    "config_key TEXT PRIMARY KEY, config_json TEXT NOT NULL, "
-                    "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
-                ))
-                _PG_CONFIG_TABLE_ENSURED = True
             conn.execute(
                 text(
                     "INSERT INTO dth_portal_config (config_key, config_json) "

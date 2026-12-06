@@ -291,8 +291,9 @@
     const badge = document.getElementById("adminMarketStatusBadge");
     if (!badge) return;
     badge.textContent = isEnabled ? "ĐANG BẬT" : "ĐANG TẮT";
-    badge.style.background = isEnabled ? "rgba(16,185,129,0.2)" : "rgba(239,68,68,0.2)";
-    badge.style.color = isEnabled ? "#34d399" : "#f87171";
+    badge.style.background = "";
+    badge.style.color = "";
+    badge.className = "badge-status " + (isEnabled ? "badge-green" : "badge-red");
   }
 
   function renderPackagesRows(sid, pkgs) {
@@ -357,19 +358,19 @@
         const color = s.color || "#2563eb";
         const icon = s.icon || "fa-solid fa-gem";
         return `
-          <div class="admin-service-block" data-service-id="${C.escapeHtml(sid)}" style="margin-bottom:20px;background:var(--admin-card, var(--surface, rgba(15,23,42,0.5)));border:1.5px solid ${C.escapeHtml(color)}44;border-radius:16px;padding:18px;">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--admin-border, var(--admin-card-border, rgba(148,163,184,0.2)));">
-              <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:260px;">
-                <div style="width:40px;height:40px;border-radius:10px;background:${C.escapeHtml(color)}22;color:${C.escapeHtml(color)};display:flex;align-items:center;justify-content:center;font-size:1.2rem;"><i class="${C.escapeHtml(icon)}"></i></div>
-                <div style="flex:1;">
-                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-                    <input type="text" class="admin-input svc-input-name" value="${C.escapeHtml(s.name || sid)}" style="font-weight:700;width:210px;">
+          <div class="admin-service-block" data-service-id="${C.escapeHtml(sid)}" style="margin-bottom:20px;background:var(--admin-card);border:1.5px solid ${C.escapeHtml(color)}44;border-radius:16px;padding:18px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--admin-border);">
+              <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;max-width:100%;">
+                <div style="width:40px;height:40px;flex-shrink:0;border-radius:10px;background:${C.escapeHtml(color)}22;color:${C.escapeHtml(color)};display:flex;align-items:center;justify-content:center;font-size:1.2rem;"><i class="${C.escapeHtml(icon)}"></i></div>
+                <div style="flex:1;min-width:0;">
+                  <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
+                    <input type="text" class="admin-input svc-input-name" value="${C.escapeHtml(s.name || sid)}" style="font-weight:700;width:210px;max-width:100%;">
                     <code>${C.escapeHtml(sid)}</code>
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <input type="text" class="admin-input svc-input-badge" value="${C.escapeHtml(s.badge || "")}" placeholder="Huy hiệu" style="width:150px;">
-                    <input type="text" class="admin-input svc-input-icon" value="${C.escapeHtml(icon)}" placeholder="Icon class" style="width:150px;">
-                    <input type="color" class="svc-input-color" value="${C.escapeHtml(color)}" style="width:32px;height:28px;border:none;border-radius:4px;">
+                    <input type="text" class="admin-input svc-input-badge" value="${C.escapeHtml(s.badge || "")}" placeholder="Huy hiệu" style="width:150px;max-width:100%;">
+                    <input type="text" class="admin-input svc-input-icon" value="${C.escapeHtml(icon)}" placeholder="Icon class" style="width:150px;max-width:100%;">
+                    <input type="color" class="svc-input-color" value="${C.escapeHtml(color)}" aria-label="Màu dịch vụ" style="width:32px;height:28px;border:1px solid var(--admin-border-strong);background:var(--admin-input-bg);padding:2px;border-radius:6px;">
                   </div>
                 </div>
               </div>
@@ -379,7 +380,7 @@
                 <button type="button" class="btn-sm btn-delete" data-action="delete-svc" data-svc-id="${C.escapeHtml(sid)}"><i class="fa-solid fa-trash"></i> Xóa</button>
               </div>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px;">
               <input type="text" class="admin-input svc-input-tagline" value="${C.escapeHtml(s.tagline || "")}" placeholder="Khẩu hiệu (Tagline)">
               <input type="text" class="admin-input svc-input-label" value="${C.escapeHtml(s.input_label || "Tài khoản / Email")}" placeholder="Nhãn input khách hàng">
             </div>
@@ -400,8 +401,8 @@
   async function loadPremiumConfig() {
     try {
       const [cfgRes, premRes] = await Promise.all([
-        C.adminFetch(`/api/admin/config?t=${Date.now()}`, { cache: "no-store" }).catch(() => null),
-        C.adminFetch(`/api/premium/services?t=${Date.now()}`, { cache: "no-store" }).catch(() => null),
+        C.adminFetch("/api/admin/config", { cache: "no-store" }).catch(() => null),
+        C.adminFetch("/api/premium/services?fresh=1", { cache: "no-store" }).catch(() => null),
       ]);
       const services =
         premRes?.services ||

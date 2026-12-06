@@ -142,7 +142,7 @@ def sanitize_public_text(raw_text: str, max_len: int = 240) -> str:
 
 
 def _sanitize_media_url(raw_url: str) -> str:
-    """Only allow valid http(s) URLs that do NOT reference internal partner/upstream domains."""
+    """Only allow valid public http(s) URLs that do NOT reference internal partner/upstream/private hosts."""
     u = str(raw_url or "").strip()
     if not u or len(u) > 1000:
         return ""
@@ -151,6 +151,8 @@ def _sanitize_media_url(raw_url: str) -> str:
     if _INTERNAL_BRANDS_RE.search(u):
         return ""
     try:
+        from services.http_pool import validate_outbound_url
+        validate_outbound_url(u, resolve_dns=False)
         parsed = urllib.parse.urlparse(u)
     except Exception:
         return ""
@@ -191,11 +193,13 @@ def parse_tiktok_audit_input(raw_input: str) -> dict:
             raise ValueError("Link TikTok không đúng định dạng.") from exc
         if parsed.scheme not in ("http", "https"):
             raise ValueError("Chỉ chấp nhận đường dẫn http:// hoặc https:// của TikTok.")
+        if parsed.username or parsed.password or "@" in (parsed.netloc or ""):
+            raise ValueError("Link TikTok chứa ký tự xác thực (@) không hợp lệ.")
         host = (parsed.hostname or "").strip().lower()
         if not host or not (host == "tiktok.com" or host.endswith(".tiktok.com")):
             raise ValueError("Vui lòng dán link thuộc tên miền tiktok.com (VD: @tiktok hoặc vt.tiktok.com/...).")
 
-        path = parsed.path or ""
+        path = "/" + (parsed.path or "").lstrip("/") if parsed.path else ""
         user_match = _TIKTOK_PATH_USER_RE.search(path)
         video_match = _TIKTOK_VIDEO_PATH_RE.search(path)
 

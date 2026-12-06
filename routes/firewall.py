@@ -4,6 +4,7 @@ Admin Routes cho Tường Lửa Chống Spam (/admin/firewall, /api/admin/firewa
 và Trợ Lý Tối Ưu Giá Thông Minh (/api/admin/pricing-advisor).
 """
 
+import math
 import re
 from flask import Blueprint, jsonify, make_response, request
 
@@ -42,6 +43,8 @@ def _parse_duration_hours(data: dict) -> float | None:
                 hrs = float(raw_dh)
             except (TypeError, ValueError) as exc:
                 raise ValueError("Tham số duration_hours phải là số hợp lệ.") from exc
+            if not math.isfinite(hrs):
+                raise ValueError("Tham số duration_hours phải là số hữu hạn hợp lệ.")
             if hrs < 0:
                 raise ValueError("Tham số duration_hours không được âm.")
             return None if hrs == 0 else min(hrs, 87600.0)
@@ -54,10 +57,14 @@ def _parse_duration_hours(data: dict) -> float | None:
     m_h = _DURATION_HOURS_RE.match(raw_dur)
     if m_h:
         hrs = float(m_h.group(1))
+        if not math.isfinite(hrs):
+            raise ValueError("Thời hạn không hợp lệ.")
         return None if hrs <= 0 else min(hrs, 87600.0)
     m_d = _DURATION_DAYS_RE.match(raw_dur)
     if m_d:
         hrs = float(m_d.group(1)) * 24.0
+        if not math.isfinite(hrs):
+            raise ValueError("Thời hạn không hợp lệ.")
         return None if hrs <= 0 else min(hrs, 87600.0)
     raise ValueError("Thời hạn không hợp lệ (chấp nhận '24h', 'permanent' hoặc số giờ duration_hours).")
 

@@ -102,7 +102,7 @@
   }
 
   function initPrivacyUrlSanitizer() {
-    const targetIds = ["mxhLinkInput", "locketUsername", "locketLinkInput"];
+    const targetIds = ["mxhLinkInput", "locketUserInput", "locketUsername", "locketLinkInput"];
     targetIds.forEach(function (id) {
       const input = document.getElementById(id);
       if (!input || input.dataset.vipSanitizerBound === "1") return;
@@ -367,6 +367,8 @@
       document.querySelector('[onclick*="\'' + svc + '\'"]');
     if (tabBtn && typeof tabBtn.click === "function") {
       tabBtn.click();
+    } else if (typeof global.switchTab === "function") {
+      global.switchTab(svc);
     } else if (typeof global.switchServiceTab === "function") {
       global.switchServiceTab(svc);
     }
@@ -388,14 +390,19 @@
           linkEl.focus();
         }
       } else if (svc === "hotlike") {
-        const uidEl = document.getElementById("hotlikeUidInput") || document.getElementById("hotlikeUid");
+        const uidEl =
+          document.getElementById("hotLikeUid") ||
+          document.getElementById("hotlikeUidInput") ||
+          document.getElementById("hotlikeUid");
         if (uidEl) {
           uidEl.value = "";
           uidEl.scrollIntoView({ behavior: "smooth", block: "center" });
           uidEl.focus();
         }
       } else if (svc === "locket") {
-        const lkEl = document.getElementById("locketUsername");
+        const lkEl =
+          document.getElementById("locketUserInput") ||
+          document.getElementById("locketUsername");
         if (lkEl) {
           lkEl.value = "";
           lkEl.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -495,6 +502,9 @@
     let selectedRating = 5;
     modal.querySelector("#vipRevCloseBtn").addEventListener("click", function () { modal.hidden = true; });
     modal.addEventListener("click", function (ev) { if (ev.target === modal) modal.hidden = true; });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && !modal.hidden) modal.hidden = true;
+    });
     modal.querySelector("#vipRevStarsRow").addEventListener("click", function (ev) {
       const b = ev.target && ev.target.closest ? ev.target.closest(".vip-star-btn") : null;
       if (!b) return;
@@ -522,8 +532,8 @@
         });
         const data = await res.json().catch(function () { return {}; });
         if (!res.ok || !data.ok) {
-          fb.textContent = data.error || "Không thể gửi đánh giá lúc này.";
-          fb.style.color = "#dc2626";
+          fb.textContent = data.error || data.msg || "Không thể gửi đánh giá lúc này.";
+          fb.style.color = "var(--text-tint-danger, #C62F3D)";
           return;
         }
         fb.textContent = data.msg || "Đã lưu đánh giá xác thực!";
@@ -532,7 +542,7 @@
         setTimeout(function () { modal.hidden = true; }, 1200);
       } catch (_) {
         fb.textContent = "Lỗi kết nối mạng. Vui lòng thử lại.";
-        fb.style.color = "#dc2626";
+        fb.style.color = "var(--text-tint-danger, #C62F3D)";
       }
     });
 
@@ -593,7 +603,10 @@
     }
 
     // Re-enhance dynamically rendered lookup order cards
-    const lookupHost = document.getElementById("lookupResultContainer") || document.getElementById("lookupOrdersList");
+    const lookupHost =
+      document.getElementById("lookupResultsContainer") ||
+      document.getElementById("lookupResultContainer") ||
+      document.getElementById("lookupOrdersList");
     if (lookupHost && typeof MutationObserver !== "undefined") {
       new MutationObserver(function () {
         enhanceLookupAndRecentOrderCards();

@@ -577,12 +577,31 @@ def _extract_partner_order_id(res) -> str | None:
     return None
 
 
+_USER_FACING_VENDOR_RE = re.compile(
+    r"(?:https?://\S*(?:autonhanh|autonanh|tangtim|tikwm|hotlike\.vn)\S*|autonhanh(?:\.com)?|autonanh(?:\.com)?|tangtim(?:\.vn)?|tikwm(?:\.com)?|hotlike\.vn)",
+    re.IGNORECASE,
+)
+
+
+def _scrub_partner_error_for_user(raw_err: str) -> str:
+    txt = str(raw_err or "").strip()
+    if not txt:
+        return "Hệ thống đang điều phối xử lý ưu tiên, vui lòng chờ giây lát."
+    if _USER_FACING_VENDOR_RE.search(txt):
+        return "Hệ thống đang điều phối xử lý ưu tiên, vui lòng kiểm tra lại sau ít phút."
+    return txt[:300]
+
+
 def _is_gift_order_pending(db, order_obj) -> bool:
     if hasattr(models, "mark_gift_ready_by_order"):
         try:
             models.mark_gift_ready_by_order(db, order_obj.order_id)
         except Exception:
-            pass
+            try:
+                if db is not None:
+                    db.rollback()
+            except Exception:
+                pass
     if hasattr(models, "is_gift_order") and models.is_gift_order(db, order_obj):
         return True
     for attr in ("target", "code", "username", "link", "uid"):
@@ -673,7 +692,12 @@ def fulfill_single_order(
                 try:
                     award_affiliate_commission_if_eligible(db, order)
                 except Exception as aff_err:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
                     logger.warning("[fulfill_single_order affiliate hook error] #%s: %s", oid, aff_err)
+                    order = db.get(models.Order, oid) or order
 
             stype = str(order.service_type or "").strip().lower()
             if not stype:
@@ -956,6 +980,10 @@ def fulfill_single_order(
                     try:
                         award_affiliate_commission_if_eligible(db, fresh)
                     except Exception as aff_err:
+                        try:
+                            db.rollback()
+                        except Exception:
+                            pass
                         logger.warning("[fulfill_single_order post-retry affiliate hook error] #%s: %s", oid, aff_err)
                 return {
                     "ok": True,
@@ -969,12 +997,13 @@ def fulfill_single_order(
             # Failure path: never leave spinning in DISPATCHING/PROCESSING/PAID forever
             err_text = str(res_or_err or "Đối tác từ chối đơn hoặc lỗi kết nối.").strip()[:500]
             _, _, is_timeout_err = _detect_partner_and_error_kind(fresh, err_text)
+            safe_user_note = _scrub_partner_error_for_user(err_text)
             fresh.status = "FAILED"
             fresh.partner_status = "FAILED"
             fresh.updated_at = now_gmt7()
             fresh.cancel_reason = err_text
             fresh.set_extra("error_msg", err_text)
-            fresh.set_extra("note", err_text)
+            fresh.set_extra("note", safe_user_note)
             fresh.set_extra("is_dispatched", False)
             fresh.set_extra("provider_pushed", False)
             if is_timeout_err:
@@ -990,6 +1019,12 @@ def fulfill_single_order(
                 "partner_status": "FAILED",
                 "error": err_text,
             }
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            raise
         finally:
             db.close()
 
@@ -1068,6 +1103,12 @@ def sync_cart_batch_status(db, batch_code: str) -> str:
                 cb.items_json = json.dumps(summary, ensure_ascii=False)
                 sess.commit()
         return agg
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()
@@ -1108,6 +1149,10 @@ def fulfill_cart_batch(
                 is not None
             )
         except Exception:
+            try:
+                db_bchk.rollback()
+            except Exception:
+                pass
             has_bundle_maps = False
         finally:
             db_bchk.close()
@@ -1164,6 +1209,12 @@ def fulfill_cart_batch(
             )
             for c in children
         ]
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         db.close()
 
@@ -1250,6 +1301,12 @@ def fulfill_cart_batch(
                                 "error": timeout_msg,
                             })
                         db_to.commit()
+                    except Exception:
+                        try:
+                            db_to.rollback()
+                        except Exception:
+                            pass
+                        raise
                     finally:
                         db_to.close()
                 except Exception as exc:
@@ -1325,6 +1382,12 @@ def rescue_stuck_batch_if_needed(db, batch_code: str, *, resolve_uid_remote: boo
                 sync_cart_batch_status(sess, bcode)
                 return True
         return False
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         if own_db:
             sess.close()

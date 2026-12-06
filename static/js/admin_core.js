@@ -98,7 +98,18 @@
   let gSidebarCountsLastTs = 0;
   const SIDEBAR_COUNTS_THROTTLE_MS = 4000;
   const AUTO_REFRESH_IDLE_LIMIT_MS = 5 * 60 * 1000; // Tự ngắt Auto sau 5 phút không thao tác
-  const NON_REALTIME_ADMIN_PAGES = new Set(["settings", "vouchers", "customers", "giftcodes", "seo"]);
+  const NON_REALTIME_ADMIN_PAGES = new Set([
+    "settings",
+    "vouchers",
+    "customers",
+    "giftcodes",
+    "seo",
+    "bundles",
+    "firewall",
+    "inbox",
+    "db_health",
+    "telegram_broadcast",
+  ]);
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -253,7 +264,7 @@
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-    const fetchOpts = { ...options };
+    const fetchOpts = { cache: "no-store", ...options };
     delete fetchOpts.timeoutMs;
     fetchOpts.credentials = "include";
 
@@ -2063,7 +2074,11 @@
     });
   }
 
+  let gBooted = false;
+
   function boot() {
+    if (gBooted) return;
+    gBooted = true;
     hydrateAdminTokenFromUrl();
     initTelegramWebApp();
     initSidebarDrawer();

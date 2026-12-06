@@ -158,6 +158,10 @@ def get_admin_broadcast_state(chat_id, db=None) -> dict | None:
             return None
         return data
     except Exception as exc:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
         logger.warning("[tg_bc_state get] err=%s", exc)
         return None
     finally:

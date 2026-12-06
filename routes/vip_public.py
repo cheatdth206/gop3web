@@ -9,18 +9,26 @@ Cluster 2 Public VIP APIs:
 
 from __future__ import annotations
 
+import logging
 import re
 import secrets
 import urllib.parse
 
 from flask import Blueprint, jsonify, request
+from sqlalchemy.exc import IntegrityError
 
 import models
 from config_manager import config_manager
 from utils import now_gmt7
 from validation import safe_int, safe_json_dict, safe_str
 
+logger = logging.getLogger("routes.vip_public")
 vip_public_bp = Blueprint("vip_public", __name__)
+
+_PARTNER_BRAND_RE = re.compile(
+    r"\b(?:autonhanh|auto\s*nhanh|tangtim|tang\s*tim|tikwm|thueapibank)(?:\.[a-z0-9-]+)?\b",
+    re.IGNORECASE,
+)
 
 _TRACKING_PARAMS_EXACT = frozenset({
     "_t",
@@ -92,6 +100,21 @@ def _mask_buyer_phone(phone: str) -> str:
     return "Khách DTHub"
 
 
+def _scrub_partner_brand(text: str, fallback: str = "Dịch vụ DTHub") -> str:
+    cleaned = _PARTNER_BRAND_RE.sub("DTHub", str(text or "").strip())
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned or fallback
+
+
+def _serialize_public_ticket(ticket) -> dict:
+    """Serialize SupportTicket for public endpoints with strict PII masking (no raw phone / chat_id)."""
+    d = ticket.to_dict()
+    raw_phone = str(d.get("zalo_phone") or "")
+    d["zalo_phone"] = _mask_buyer_phone(raw_phone) if raw_phone else ""
+    d["telegram_chat_id"] = ""
+    return d
+
+
 @vip_public_bp.route("/api/public/exchange-rate", methods=["GET"])
 def api_public_exchange_rate():
     cfg = config_manager.load_config() or {}
@@ -130,6 +153,9 @@ def api_list_verified_reviews():
             "avg_rating": avg_rating,
             "reviews": items,
         })
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -177,7 +203,10 @@ def api_create_verified_review():
                 "error": f"Đơn hàng #{order_code} đã được đánh giá xác thực trước đó (tối đa 1 đánh giá/đơn).",
             }), 409
 
-        svc_name = str(order.package_name or order.service_type or "Dịch vụ DTHub").strip()[:200]
+        svc_name = _scrub_partner_brand(
+            str(order.package_name or order.service_type or "Dịch vụ DTHub").strip(),
+            fallback="Dịch vụ DTHub",
+        )[:200]
         row = models.VerifiedReview(
             order_code=order_code,
             service_name=svc_name,
@@ -199,9 +228,16 @@ def api_create_verified_review():
             "review": row.to_dict(),
             "msg": "Cảm ơn bạn! Đánh giá đã được gắn huy hiệu Xác thực hệ thống.",
         }), 201
+    except IntegrityError:
+        db.rollback()
+        return jsonify({
+            "ok": False,
+            "error": f"Đơn hàng #{order_code} đã được đánh giá xác thực trước đó (tối đa 1 đánh giá/đơn).",
+        }), 409
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": f"Không thể lưu đánh giá: {exc}"}), 500
+        logger.warning("api_create_verified_review failed: %s", type(exc).__name__)
+        return jsonify({"ok": False, "error": "Không thể lưu đánh giá lúc này. Vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -251,13 +287,14 @@ def api_create_public_support_ticket():
         return jsonify({
             "ok": True,
             "success": True,
-            "ticket": ticket.to_dict(),
+            "ticket": _serialize_public_ticket(ticket),
             "message": msg.to_dict(),
             "msg": f"Đã tạo phiếu hỗ trợ #{ticket_code}. Admin sẽ phản hồi sớm nhất!",
         }), 201
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "error": f"Không thể gửi yêu cầu hỗ trợ: {exc}"}), 500
+        logger.warning("api_create_public_support_ticket failed: %s", type(exc).__name__)
+        return jsonify({"ok": False, "error": "Không thể gửi yêu cầu hỗ trợ lúc này. Vui lòng thử lại sau."}), 500
     finally:
         db.close()
 
@@ -281,8 +318,11 @@ def api_get_public_support_ticket(ticket_code: str):
         )
         return jsonify({
             "ok": True,
-            "ticket": ticket.to_dict(),
+            "ticket": _serialize_public_ticket(ticket),
             "messages": [m.to_dict() for m in messages],
         })
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()

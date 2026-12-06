@@ -213,7 +213,7 @@
       account_number: orderResp.account_number || bankInfo.account_number || bankInfo.account_no || "",
       account_name: orderResp.account_name || bankInfo.account_name || "",
       content: orderResp.content || bankInfo.content || orderResp.order_id || orderResp.batch_code || "",
-      service_name: bundle.title || "Combo Ưu Đãi DTH",
+      service_name: bundle.title || "Combo Ưu Đãi DTHub",
       expires_at: orderResp.expires_at,
       expires_at_ms: orderResp.expires_at_ms,
       server_time_ms: orderResp.server_time_ms
@@ -243,10 +243,13 @@
     const titleSpan = modal.querySelector("#dthBundleModalTitle span");
     if (titleSpan) titleSpan.textContent = "Thanh Toán Combo #" + orderPayload.order_id;
 
+    const safeQrUrl = (/^https?:\/\//i.test(orderPayload.qr_url) || /^data:image\//i.test(orderPayload.qr_url) || (orderPayload.qr_url.startsWith("/") && !orderPayload.qr_url.startsWith("//")))
+      ? orderPayload.qr_url
+      : "";
     body.innerHTML =
       '<div class="dth-bundle-qr-fallback">' +
-        (orderPayload.qr_url
-          ? '<img src="' + escapeHtml(orderPayload.qr_url) + '" alt="Mã VietQR thanh toán Combo">'
+        (safeQrUrl
+          ? '<img src="' + escapeHtml(safeQrUrl) + '" alt="Mã VietQR thanh toán Combo">'
           : "") +
         "<div><strong>Mã Combo:</strong> <code>" + escapeHtml(orderPayload.order_id) + "</code></div>" +
         "<div><strong>Số tiền:</strong> <strong class=\"dth-bundle-promo-price\">" + escapeHtml(orderPayload.amount_formatted) + "</strong></div>" +
@@ -362,7 +365,7 @@
         })
       })
         .then(function (resp) {
-          return resp.json().then(function (data) {
+          return resp.json().catch(function () { return {}; }).then(function (data) {
             return { ok: resp.ok, status: resp.status, data: data };
           });
         })
@@ -553,9 +556,80 @@
     containerEl.appendChild(section);
   }
 
+  const HOME_FEED_CACHE_KEY = "dth_home_feed_v1";
+  const HOME_FEED_CACHE_TS_KEY = "dth_home_feed_ts";
+  const HOME_FEED_CACHE_TTL_MS = 60000;
+  let gHomeFeedMem = null;
+  let gHomeFeedMemTs = 0;
+  let gHomeFeedInFlight = null;
+
+  function getCachedHomeFeed() {
+    const now = Date.now();
+    if (gHomeFeedMem && gHomeFeedMemTs > 0 && (now - gHomeFeedMemTs) < HOME_FEED_CACHE_TTL_MS) {
+      return gHomeFeedMem;
+    }
+    try {
+      const ts = Number(sessionStorage.getItem(HOME_FEED_CACHE_TS_KEY) || 0);
+      if (Number.isFinite(ts) && ts > 0 && (now - ts) < HOME_FEED_CACHE_TTL_MS) {
+        const raw = sessionStorage.getItem(HOME_FEED_CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && (parsed.ok || parsed.success)) {
+            gHomeFeedMem = parsed;
+            gHomeFeedMemTs = ts;
+            return parsed;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function persistHomeFeedCache(data) {
+    if (!data || (!data.ok && !data.success)) return;
+    const now = Date.now();
+    gHomeFeedMem = data;
+    gHomeFeedMemTs = now;
+    try {
+      sessionStorage.setItem(HOME_FEED_CACHE_KEY, JSON.stringify(data));
+      sessionStorage.setItem(HOME_FEED_CACHE_TS_KEY, String(now));
+      const rhItems = data.recent_history && Array.isArray(data.recent_history.items) ? data.recent_history.items : null;
+      if (rhItems && rhItems.length > 0) {
+        sessionStorage.setItem("dth_recent_history_items", JSON.stringify(rhItems));
+        sessionStorage.setItem("dth_recent_history_ts", String(now));
+      }
+    } catch (_) {}
+  }
+
+  function fetchHomeFeed() {
+    const cached = getCachedHomeFeed();
+    if (cached) return Promise.resolve(cached);
+    if (gHomeFeedInFlight) return gHomeFeedInFlight;
+
+    gHomeFeedInFlight = fetch("/api/public/home-feed", { credentials: "omit" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data && (data.ok || data.success)) {
+          persistHomeFeedCache(data);
+          return data;
+        }
+        return null;
+      })
+      .catch(function () { return null; })
+      .finally(function () {
+        gHomeFeedInFlight = null;
+      });
+    return gHomeFeedInFlight;
+  }
+
   function mountTrending(containerElOrSel, options) {
     const containerEl = resolveElement(containerElOrSel);
     if (!containerEl) return Promise.resolve(null);
+    const cachedFeed = getCachedHomeFeed();
+    if (cachedFeed && cachedFeed.trending_packages) {
+      renderTrendingInto(containerEl, cachedFeed.trending_packages, options);
+      return Promise.resolve(cachedFeed.trending_packages);
+    }
     return fetch("/api/public/trending-packages", { credentials: "omit" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
@@ -570,6 +644,11 @@
   function mountBundles(containerElOrSel, options) {
     const containerEl = resolveElement(containerElOrSel);
     if (!containerEl) return Promise.resolve(null);
+    const cachedFeed = getCachedHomeFeed();
+    if (cachedFeed && cachedFeed.bundles) {
+      renderBundlesInto(containerEl, cachedFeed.bundles, options);
+      return Promise.resolve(cachedFeed.bundles);
+    }
     return fetch("/api/public/bundles", { credentials: "omit" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
@@ -583,16 +662,42 @@
 
   function mountAll(cfg) {
     const c = cfg || {};
-    const tasks = [];
-    if (c.trendingContainer) tasks.push(mountTrending(c.trendingContainer, c.trendingOptions));
-    if (c.bundlesContainer) tasks.push(mountBundles(c.bundlesContainer, c.bundlesOptions));
-    return Promise.all(tasks);
+    const trendEl = c.trendingContainer ? resolveElement(c.trendingContainer) : null;
+    const bundleEl = c.bundlesContainer ? resolveElement(c.bundlesContainer) : null;
+    if (!trendEl && !bundleEl) return Promise.resolve([]);
+
+    return fetchHomeFeed().then(function (feed) {
+      const results = [];
+      if (trendEl) {
+        if (feed && feed.trending_packages && (feed.trending_packages.ok || feed.trending_packages.success)) {
+          renderTrendingInto(trendEl, feed.trending_packages, c.trendingOptions);
+          results.push(feed.trending_packages);
+        } else {
+          results.push(mountTrending(trendEl, c.trendingOptions));
+        }
+      }
+      if (bundleEl) {
+        if (feed && feed.bundles && (feed.bundles.ok || feed.bundles.success)) {
+          renderBundlesInto(bundleEl, feed.bundles, c.bundlesOptions);
+          results.push(feed.bundles);
+        } else {
+          results.push(mountBundles(bundleEl, c.bundlesOptions));
+        }
+      }
+      return Promise.all(results);
+    });
   }
+
+  global.DthHomeFeed = {
+    fetchHomeFeed: fetchHomeFeed,
+    getCachedHomeFeed: getCachedHomeFeed
+  };
 
   global.DthTrendingPackages = {
     mountTrending: mountTrending,
     mountBundles: mountBundles,
     mountAll: mountAll,
+    fetchHomeFeed: fetchHomeFeed,
     openBundleModal: openBundleModal,
     renderTrendingInto: renderTrendingInto,
     renderBundlesInto: renderBundlesInto

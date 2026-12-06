@@ -180,6 +180,18 @@ def _current_admin_actor() -> str:
     return safe_str(session.get("admin_username") or "admin", max_len=64) or "admin"
 
 
+def _is_valid_optional_http_url(raw_url: str) -> bool:
+    val = str(raw_url or "").strip()
+    if not val:
+        return True
+    low = val.lower()
+    if not low.startswith(("http://", "https://")):
+        return False
+    if any(ch in val for ch in ('"', "'", "<", ">", "`", " ", "\t", "\r", "\n")):
+        return False
+    return True
+
+
 @telegram_broadcast_bp.route("/admin/telegram-broadcast", methods=["GET"])
 def admin_telegram_broadcast_page():
     resp = make_response(_render_admin_subpage("admin/telegram_broadcast.html", "telegram_broadcast"))
@@ -271,6 +283,9 @@ def api_admin_broadcast_overview():
                 }
             )
         )
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -301,6 +316,9 @@ def api_admin_sync_customer_webhook():
         ok = bool(res.get("ok"))
         status_code = 200 if ok else int(res.get("status_code") or 400)
         return _no_store_json(_strip_secret_keys(res), status_code)
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -333,6 +351,16 @@ def api_admin_create_broadcast_campaign():
             {"ok": False, "success": False, "msg": "Vui lòng nhập nội dung tin nhắn gửi khách."},
             400,
         )
+    if not _is_valid_optional_http_url(photo_url):
+        return _no_store_json(
+            {"ok": False, "success": False, "msg": "URL ảnh đính kèm phải bắt đầu bằng https:// hoặc http://."},
+            400,
+        )
+    if not _is_valid_optional_http_url(cta_url):
+        return _no_store_json(
+            {"ok": False, "success": False, "msg": "URL nút CTA phải bắt đầu bằng https:// hoặc http://."},
+            400,
+        )
 
     db = models.SessionLocal()
     try:
@@ -358,8 +386,10 @@ def api_admin_create_broadcast_campaign():
             201,
         )
     except ValueError as exc:
+        db.rollback()
         return _no_store_json({"ok": False, "success": False, "msg": str(exc)}, 400)
     except Exception:
+        db.rollback()
         return _no_store_json(
             {"ok": False, "success": False, "msg": "Không thể tạo chiến dịch lúc này."},
             500,
@@ -392,6 +422,16 @@ def api_admin_preview_test_broadcast():
             {"ok": False, "success": False, "msg": "Vui lòng nhập nội dung tin nhắn trước khi gửi thử."},
             400,
         )
+    if not _is_valid_optional_http_url(preview_payload["photo_url"]):
+        return _no_store_json(
+            {"ok": False, "success": False, "msg": "URL ảnh đính kèm phải bắt đầu bằng https:// hoặc http://."},
+            400,
+        )
+    if not _is_valid_optional_http_url(preview_payload["cta_url"]):
+        return _no_store_json(
+            {"ok": False, "success": False, "msg": "URL nút CTA phải bắt đầu bằng https:// hoặc http://."},
+            400,
+        )
 
     db = models.SessionLocal()
     try:
@@ -411,7 +451,11 @@ def api_admin_preview_test_broadcast():
             status_code,
         )
     except ValueError as exc:
+        db.rollback()
         return _no_store_json({"ok": False, "success": False, "msg": str(exc)}, 400)
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -449,7 +493,11 @@ def api_admin_test_broadcast_campaign(cid: int):
             status_code,
         )
     except ValueError as exc:
+        db.rollback()
         return _no_store_json({"ok": False, "success": False, "msg": str(exc)}, 400)
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -492,7 +540,11 @@ def api_admin_send_broadcast_batch(cid: int):
             status_code,
         )
     except ValueError as exc:
+        db.rollback()
         return _no_store_json({"ok": False, "success": False, "msg": str(exc)}, 400)
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -526,6 +578,10 @@ def api_admin_cancel_broadcast_campaign(cid: int):
             )
         )
     except ValueError as exc:
+        db.rollback()
         return _no_store_json({"ok": False, "success": False, "msg": str(exc)}, 400)
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()

@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 import json
 import math
 import re
+import threading
 import time
 import urllib.parse
 
@@ -47,6 +48,7 @@ _YT_ALLOWED_HOSTS = frozenset({
     "www.youtube-nocookie.com",
 })
 
+_PK_RATE_LOCK = threading.Lock()
 _PK_RATE_BUCKETS: dict[str, list[float]] = {}
 _PK_RATE_LIMIT = 30
 _PK_RATE_WINDOW_SEC = 60.0
@@ -94,17 +96,18 @@ def _get_client_ip() -> str:
 
 def _check_pk_rate_limit(client_ip: str) -> bool:
     now = time.time()
-    if len(_PK_RATE_BUCKETS) > 1000:
-        stale = [k for k, vals in _PK_RATE_BUCKETS.items() if not vals or (now - vals[-1]) > _PK_RATE_WINDOW_SEC]
-        for k in stale:
-            _PK_RATE_BUCKETS.pop(k, None)
-    hits = [t for t in _PK_RATE_BUCKETS.get(client_ip, []) if (now - t) < _PK_RATE_WINDOW_SEC]
-    if len(hits) >= _PK_RATE_LIMIT:
+    with _PK_RATE_LOCK:
+        if len(_PK_RATE_BUCKETS) > 1000:
+            stale = [k for k, vals in _PK_RATE_BUCKETS.items() if not vals or (now - vals[-1]) > _PK_RATE_WINDOW_SEC]
+            for k in stale:
+                _PK_RATE_BUCKETS.pop(k, None)
+        hits = [t for t in _PK_RATE_BUCKETS.get(client_ip, []) if (now - t) < _PK_RATE_WINDOW_SEC]
+        if len(hits) >= _PK_RATE_LIMIT:
+            _PK_RATE_BUCKETS[client_ip] = hits
+            return False
+        hits.append(now)
         _PK_RATE_BUCKETS[client_ip] = hits
-        return False
-    hits.append(now)
-    _PK_RATE_BUCKETS[client_ip] = hits
-    return True
+        return True
 
 
 def _base_origin() -> str:

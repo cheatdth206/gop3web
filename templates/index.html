@@ -53,6 +53,7 @@
         var root = document.documentElement;
         var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
         root.setAttribute('data-theme', t);
+        root.classList.toggle('dark', t === 'dark');
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
@@ -1720,10 +1721,10 @@
 
         <a href="/hashtag-xu-huong" class="dth-free-tool-card" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow-card); min-width: 0;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-amber, rgba(197,160,89,0.14)); color: #9a742c; font-size: 1.05rem; flex-shrink: 0;">
+            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-gold); color: var(--text-tint-gold); font-size: 1.05rem; flex-shrink: 0;">
               <i class="fa-solid fa-hashtag" aria-hidden="true"></i>
             </span>
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: rgba(197,160,89,0.14); color: #9a742c;">24H TRENDING</span>
+            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--bg-tint-gold); color: var(--text-tint-gold);">24H TRENDING</span>
           </div>
           <strong style="font-size: 0.94rem; line-height: 1.35; overflow-wrap: anywhere;">Kho Hashtag Xu Hướng Việt Nam</strong>
           <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">Cập nhật mới mỗi 24h theo 7 chủ đề nóng, copy 1 chạm dễ ăn đề xuất TikTok &amp; Reels.</span>
@@ -1731,10 +1732,10 @@
 
         <a href="/tao-gop-quy" class="dth-free-tool-card" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow-card); min-width: 0;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: rgba(16,185,129,0.14); color: #0f766e; font-size: 1.05rem; flex-shrink: 0;">
+            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-emerald); color: var(--text-tint-emerald); font-size: 1.05rem; flex-shrink: 0;">
               <i class="fa-solid fa-piggy-bank" aria-hidden="true"></i>
             </span>
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: rgba(16,185,129,0.14); color: #0f766e;">GÓP QUỸ NHÓM</span>
+            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--bg-tint-emerald); color: var(--text-tint-emerald);">GÓP QUỸ NHÓM</span>
           </div>
           <strong style="font-size: 0.94rem; line-height: 1.35; overflow-wrap: anywhere;">Góp Quỹ Chung VietQR (Group PoolPot)</strong>
           <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">Tạo mã GOP chia sẻ bạn bè cùng góp từ 5.000đ, đủ 100% hệ thống tự chốt &amp; chạy đơn.</span>
@@ -1742,10 +1743,10 @@
 
         <a href="/tao-khung-avatar" class="dth-free-tool-card" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow-card); min-width: 0;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: rgba(197,160,89,0.16); color: #9a742c; font-size: 1.05rem; flex-shrink: 0;">
+            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-gold); color: var(--text-tint-gold); font-size: 1.05rem; flex-shrink: 0;">
               <i class="fa-solid fa-circle-user" aria-hidden="true"></i>
             </span>
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: rgba(197,160,89,0.16); color: #9a742c;">1080×1080 HD</span>
+            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--bg-tint-gold); color: var(--text-tint-gold);">1080×1080 HD</span>
           </div>
           <strong style="font-size: 0.94rem; line-height: 1.35; overflow-wrap: anywhere;">Xưởng Tạo Khung Avatar Phát Sáng VIP</strong>
           <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">6 khung vector phát sáng Thách Đấu, Locket Gold, Champagne VIP — tải PNG HD 1 chạm.</span>
@@ -2612,7 +2613,7 @@
           </div>
           <div class="dth-pay-gift-row">
             <input type="text" id="payModalGiftUrlInput" class="form-input" readonly aria-label="Link nhận quà tặng ẩn danh">
-            <button type="button" class="btn-copy" onclick="copyToClipboard(document.getElementById('payModalGiftUrlInput').value, 'Đã sao chép link quà tặng!')" aria-label="Sao chép link quà tặng">
+            <button type="button" class="btn-copy" onclick="copyToClipboard(document.getElementById('payModalGiftUrlInput')?.value || '', 'Đã sao chép link quà tặng!')" aria-label="Sao chép link quà tặng">
               Copy Link
             </button>
           </div>
@@ -3141,6 +3142,21 @@
       letter-spacing: -0.03em;
     }
     .dthub-brand-wordmark-dot {
+      color: #8A5A00;
+    }
+    :root {
+      --vip-gold-dark: #7D5A18;
+    }
+    html[data-theme="dark"],
+    [data-theme="dark"],
+    html.dark,
+    .dark,
+    body.dark-mode {
+      --vip-gold-dark: #E6CB92;
+    }
+    [data-theme="dark"] .dthub-brand-wordmark-dot,
+    .dark .dthub-brand-wordmark-dot,
+    .dark-mode .dthub-brand-wordmark-dot {
       color: #FAC10A;
     }
     .header-actions .lookup-header-btn {
@@ -3153,12 +3169,16 @@
       background: #2B2923;
       border-color: #2B2923;
     }
-    [data-theme="dark"] .header-actions .lookup-header-btn {
+    [data-theme="dark"] .header-actions .lookup-header-btn,
+    .dark .header-actions .lookup-header-btn,
+    .dark-mode .header-actions .lookup-header-btn {
       background: #F5F4F1;
       color: #151410;
       border-color: #F5F4F1;
     }
-    [data-theme="dark"] .header-actions .lookup-header-btn:hover {
+    [data-theme="dark"] .header-actions .lookup-header-btn:hover,
+    .dark .header-actions .lookup-header-btn:hover,
+    .dark-mode .header-actions .lookup-header-btn:hover {
       background: #E4E3DE;
       border-color: #E4E3DE;
     }
@@ -3184,7 +3204,11 @@
       border-color: #2B2923;
     }
     [data-theme="dark"] .btn-ai-comments,
-    [data-theme="dark"] .dth-btn-violet {
+    [data-theme="dark"] .dth-btn-violet,
+    .dark .btn-ai-comments,
+    .dark .dth-btn-violet,
+    .dark-mode .btn-ai-comments,
+    .dark-mode .dth-btn-violet {
       background: #FAC10A;
       color: #151410;
       border-color: #FAC10A;
@@ -3220,7 +3244,9 @@
       border-color: #151410;
       box-shadow: none;
     }
-    [data-theme="dark"] .btn-tool-tab.active {
+    [data-theme="dark"] .btn-tool-tab.active,
+    .dark .btn-tool-tab.active,
+    .dark-mode .btn-tool-tab.active {
       background: #FAC10A;
       color: #151410;
       border-color: #FAC10A;
@@ -3249,7 +3275,7 @@
     .dth-bank-pill--mb { background: #18008f; }
     .dth-bank-pill--vcb { background: #005a36; }
     .dth-bank-pill--tcb { background: #e11b22; }
-    .dth-bank-pill--zp { background: #008fe5; }
+    .dth-bank-pill--zp { background: #006BB8; }
     .dth-bank-pill--momo { background: #a50064; }
     .dth-bank-label {
       font-size: 0.74rem;
@@ -3343,7 +3369,9 @@
       accent-color: #151410;
       cursor: pointer;
     }
-    [data-theme="dark"] .dth-gift-toggle input[type="checkbox"] {
+    [data-theme="dark"] .dth-gift-toggle input[type="checkbox"],
+    .dark .dth-gift-toggle input[type="checkbox"],
+    .dark-mode .dth-gift-toggle input[type="checkbox"] {
       accent-color: #FAC10A;
     }
     .dth-gift-fields {
@@ -3440,7 +3468,9 @@
       cursor: pointer;
       transition: transform 0.16s ease, background-color 0.16s ease;
     }
-    [data-theme="dark"] .dth-cart-fab {
+    [data-theme="dark"] .dth-cart-fab,
+    .dark .dth-cart-fab,
+    .dark-mode .dth-cart-fab {
       background: #FAC10A;
       color: #151410;
       border-color: #FAC10A;
@@ -3468,11 +3498,14 @@
       font-size: 0.76rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       display: inline-flex;
       align-items: center;
       justify-content: center;
     }
-    [data-theme="dark"] .dth-cart-badge {
+    [data-theme="dark"] .dth-cart-badge,
+    .dark .dth-cart-badge,
+    .dark-mode .dth-cart-badge {
       background: #151410;
       color: #FAC10A;
       border-color: #151410;
@@ -3527,6 +3560,7 @@
       font-size: 0.86rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       color: var(--text-primary, #151410);
     }
     .dth-cart-remove-btn {
@@ -3552,6 +3586,7 @@
       font-size: 0.94rem;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       color: var(--text-primary, #151410);
     }
     [data-theme="dark"] .dth-gift-option-card,
@@ -3559,12 +3594,26 @@
     [data-theme="dark"] .dth-cart-summary,
     [data-theme="dark"] .btn-bank-app,
     [data-theme="dark"] .dth-btn-cart-add,
-    [data-theme="dark"] .dth-pay-gift-box {
+    [data-theme="dark"] .dth-pay-gift-box,
+    .dark .dth-gift-option-card,
+    .dark .dth-cart-item,
+    .dark .dth-cart-summary,
+    .dark .btn-bank-app,
+    .dark .dth-btn-cart-add,
+    .dark .dth-pay-gift-box,
+    .dark-mode .dth-gift-option-card,
+    .dark-mode .dth-cart-item,
+    .dark-mode .dth-cart-summary,
+    .dark-mode .btn-bank-app,
+    .dark-mode .dth-btn-cart-add,
+    .dark-mode .dth-pay-gift-box {
       background: #1D1C18;
       border-color: #2E2C27;
       box-shadow: none;
     }
-    [data-theme="dark"] .dth-cart-remove-btn {
+    [data-theme="dark"] .dth-cart-remove-btn,
+    .dark .dth-cart-remove-btn,
+    .dark-mode .dth-cart-remove-btn {
       color: #F87171;
       border-color: rgba(248, 113, 113, 0.45);
     }

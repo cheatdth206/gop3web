@@ -404,21 +404,23 @@
     }
 
     const winLabel = payload && payload.window === "24h" ? "24 giờ qua" : "7 ngày qua";
+    const shownItems = items.slice(0, 5);
+    const topCount = shownItems.length > 0 && shownItems.length < 5 ? shownItems.length : 5;
 
     const section = document.createElement("section");
     section.className = "dth-trending-section";
-    section.setAttribute("aria-label", "Top 5 gói dịch vụ bán chạy nhất");
+    section.setAttribute("aria-label", "Top " + topCount + " gói dịch vụ bán chạy nhất");
 
     section.innerHTML =
       '<div class="dth-boost-header">' +
         '<div class="dth-boost-title-wrap">' +
-          '<h3 class="dth-boost-heading"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> Top 5 Gói Đang Cháy Hàng</h3>' +
+          '<h3 class="dth-boost-heading"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> Top ' + topCount + ' Gói Đang Cháy Hàng</h3>' +
           '<span class="dth-boost-window-badge"><i class="fa-regular fa-clock" aria-hidden="true"></i> ' + escapeHtml(winLabel) + "</span>" +
         "</div>" +
         '<p class="dth-boost-subtitle">Thống kê từ đơn chốt thực tế — bấm 1 chạm nhảy thẳng sang gói tương ứng.</p>' +
       "</div>";
 
-    if (items.length === 0) {
+    if (shownItems.length === 0) {
       const empty = document.createElement("p");
       empty.className = "dth-boost-subtitle";
       empty.textContent = "Đang cập nhật dữ liệu xu hướng mới nhất.";
@@ -431,8 +433,10 @@
     const grid = document.createElement("div");
     grid.className = "dth-trending-grid";
 
-    items.slice(0, 5).forEach(function (item, idx) {
+    shownItems.forEach(function (item, idx) {
       const rank = Number(item.rank || idx + 1);
+      const countNum = Number(item.order_count || 0);
+      const countText = countNum > 0 ? escapeHtml(countNum) + " đơn" : "Đề xuất";
       const card = document.createElement("button");
       card.type = "button";
       card.className = "dth-trending-card";
@@ -441,7 +445,7 @@
       card.innerHTML =
         '<div class="dth-trending-card-top">' +
           '<span class="dth-trending-rank rank-' + rank + '">#' + rank + "</span>" +
-          '<span class="dth-trending-orders"><i class="' + serviceIconClass(item.service_type, item.platform) + '" aria-hidden="true"></i> ' + escapeHtml(item.order_count || 0) + " đơn</span>" +
+          '<span class="dth-trending-orders"><i class="' + serviceIconClass(item.service_type, item.platform) + '" aria-hidden="true"></i> ' + countText + "</span>" +
         "</div>" +
         '<div class="dth-trending-name">' + escapeHtml(item.package_name || "Gói phổ biến") + "</div>" +
         '<div class="dth-trending-footer">' +

@@ -114,7 +114,17 @@ html.dark {
   --sb-violet-text: #D1CEC6;
 }
 
-/* Shared box hygiene for all conversion widgets */
+/* Shared box hygiene & vertical rhythm for conversion widgets */
+.dth-boost-mount {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.dth-boost-mount:not(:empty) {
+  margin-bottom: 16px;
+}
+
 .dth-clipboard-bar,
 .dth-clipboard-bar *,
 .dth-trending-section,
@@ -162,8 +172,8 @@ html.dark {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 12px;
+  flex-wrap: nowrap;
+  gap: 10px 14px;
   min-width: 0;
 }
 
@@ -171,7 +181,7 @@ html.dark {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1 1 240px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -220,7 +230,8 @@ html.dark {
 .dth-clipboard-actions {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   gap: 8px;
   max-width: 100%;
   min-width: 0;
@@ -427,6 +438,7 @@ html.dark {
 .dth-trending-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 100%;
   gap: 10px;
   min-width: 0;
 }
@@ -474,8 +486,9 @@ html.dark {
   height: 22px;
   padding: 0 7px;
   border-radius: var(--sb-radius-pill);
-  font-family: var(--sb-font-mono);
+  font-family: var(--sb-font-sans);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   font-size: 0.72rem;
   font-weight: 800;
   background: var(--sb-blue-bg);
@@ -505,9 +518,10 @@ html.dark {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-family: var(--sb-font-mono);
+  font-family: var(--sb-font-sans);
   font-variant-numeric: tabular-nums;
-  font-size: 0.71rem;
+  font-feature-settings: "tnum" 1, "zero" 0;
+  font-size: 0.72rem;
   font-weight: 700;
   color: var(--sb-emerald-text);
   white-space: nowrap;
@@ -535,10 +549,12 @@ html.dark {
 }
 
 .dth-trending-price {
-  font-family: var(--sb-font-mono);
+  font-family: var(--sb-font-sans);
   font-variant-numeric: tabular-nums;
-  font-size: 0.84rem;
+  font-feature-settings: "tnum" 1, "zero" 0;
+  font-size: 0.88rem;
   font-weight: 800;
+  letter-spacing: -0.01em;
   color: var(--sb-blue-text);
 }
 
@@ -611,8 +627,9 @@ html.dark {
   background: var(--sb-brand);
   border: 1px solid var(--sb-gold-border);
   color: var(--sb-on-brand);
-  font-family: var(--sb-font-mono);
+  font-family: var(--sb-font-sans);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   font-size: 0.72rem;
   font-weight: 800;
   white-space: nowrap;
@@ -666,9 +683,10 @@ html.dark {
 }
 
 .dth-bundle-item-qty {
-  font-family: var(--sb-font-mono);
+  font-family: var(--sb-font-sans);
   font-variant-numeric: tabular-nums;
-  font-size: 0.72rem;
+  font-feature-settings: "tnum" 1, "zero" 0;
+  font-size: 0.73rem;
   font-weight: 700;
   color: var(--sb-text-muted);
   white-space: nowrap;
@@ -693,16 +711,19 @@ html.dark {
 }
 
 .dth-bundle-promo-price {
-  font-family: var(--sb-font-mono);
+  font-family: var(--sb-font-sans);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   font-size: 1.08rem;
   font-weight: 800;
+  letter-spacing: -0.015em;
   color: var(--sb-blue-text);
 }
 
 .dth-bundle-orig-price {
-  font-family: var(--sb-font-mono);
+  font-family: var(--sb-font-sans);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   font-size: 0.8rem;
   color: var(--sb-text-muted);
   text-decoration: line-through;
@@ -928,8 +949,9 @@ html.dark {
 }
 
 .dth-seeding-meta {
-  font-family: var(--sb-font-mono);
+  font-family: var(--sb-font-sans);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   font-size: 0.72rem;
   font-weight: 700;
   padding: 2px 8px;
@@ -986,8 +1008,9 @@ html.dark {
   border: none;
   background: transparent;
   color: var(--sb-text-secondary);
-  font-family: var(--sb-font-mono);
+  font-family: var(--sb-font-sans);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   font-size: 0.75rem;
   font-weight: 700;
   cursor: pointer;
@@ -1071,9 +1094,10 @@ html.dark {
 /* ==========================================================================
    5. RESPONSIVE BREAKPOINTS (0px OVERFLOW FROM 390px TO 1440px)
    ========================================================================== */
-@media (max-width: 1120px) {
+@media (max-width: 1099px) {
   .dth-trending-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
   }
 
   .dth-bundles-grid {
@@ -1089,8 +1113,26 @@ html.dark {
   }
 
   .dth-trending-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    display: grid;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 74%;
+    gap: 10px;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .dth-trending-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dth-trending-card {
+    scroll-snap-align: start;
   }
 
   .dth-bundles-grid {
@@ -1102,14 +1144,32 @@ html.dark {
     padding: 12px;
   }
 
+  .dth-clipboard-main {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .dth-clipboard-info {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
   .dth-clipboard-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
     width: 100%;
   }
 
   .dth-clipboard-btn,
   .dth-clipboard-btn-ghost {
-    flex: 1 1 auto;
-    min-height: 44px;
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 10px;
+    font-size: 0.8rem;
   }
 
   .dth-clipboard-fallback-input,
@@ -1151,12 +1211,6 @@ html.dark {
   .dth-bundle-modal-footer > button {
     width: 100%;
     min-height: 44px;
-  }
-}
-
-@media (max-width: 440px) {
-  .dth-trending-grid {
-    grid-template-columns: 1fr;
   }
 }
 

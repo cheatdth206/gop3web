@@ -243,6 +243,102 @@ def test_trending_packages_auto_fallback_7d_when_under_3_in_24h(isolated_db):
         assert data["items"][0]["order_count"] == 4
 
 
+def test_trending_packages_excludes_test_locket_draft_inactive_and_backfills_to_5(isolated_db):
+    db = isolated_db()
+    try:
+        # Disable chungsuc globally in ServiceConfig to verify inactive service exclusion
+        svc_cs = db.query(models.ServiceConfig).filter_by(service_key="chungsuc").first()
+        if svc_cs is None:
+            svc_cs = models.ServiceConfig(service_key="chungsuc", is_active=False, status_state="MAINTENANCE")
+            db.add(svc_cs)
+        else:
+            svc_cs.is_active = False
+
+        # High-volume noise & inactive packages that MUST be 100% blocked
+        noise_specs = [
+            ("locket", "lk_test_01", "Test Locket", 30000, 15, None),
+            ("mxh", "pkg_nhap", "Gói Nháp TikTok VIP", 20000, 12, {"platform": "tiktok"}),
+            ("hotlike", "demo_hl", "Demo Tăng Độ Hot", 15000, 10, None),
+            ("mxh", "sample_ig", "Sample Follow Instagram", 18000, 9, {"platform": "instagram"}),
+            ("premium", "inactive_yt", "YouTube Gói Tắt", 45000, 8, {"is_active": False}),
+            ("chungsuc", "cs_disabled", "Chung Sức Đang Tắt", 12000, 7, None),
+        ]
+        seq = 1
+        for stype, pid, pname, amt, cnt, extra in noise_specs:
+            for _ in range(cnt):
+                _seed_order(
+                    db,
+                    order_id=f"NOISE{seq:03d}",
+                    service_type=stype,
+                    package_id=pid,
+                    package_name=pname,
+                    amount=amt,
+                    status="COMPLETED",
+                    hours_ago=2.0,
+                    extra=extra,
+                )
+                seq += 1
+
+        # Seed only 2 genuine active packages (1 in 24h, 1 in 7d) -> must smartly backfill up to 5 real active packages
+        for i in range(5):
+            _seed_order(
+                db,
+                order_id=f"REAL24_{i}",
+                service_type="locket",
+                package_id="locket_gold_real",
+                package_name="Nâng Cấp Locket Gold Trọn Đời",
+                amount=30000,
+                status="PAID",
+                hours_ago=3.0,
+            )
+        for i in range(3):
+            _seed_order(
+                db,
+                order_id=f"REAL7D_{i}",
+                service_type="mxh",
+                package_id="tt_follow_real",
+                package_name="Tăng Follow TikTok Thật",
+                amount=25000,
+                status="COMPLETED",
+                hours_ago=72.0,
+                extra={"platform": "tiktok"},
+            )
+        db.commit()
+    finally:
+        db.close()
+
+    with app_mod.app.test_client() as client:
+        resp = client.get("/api/public/trending-packages?fresh=1")
+        assert resp.status_code == 200
+        raw_text = resp.get_data(as_text=True).lower()
+        data = resp.get_json()
+
+        assert data["ok"] is True
+        assert len(data["items"]) == 5
+        assert [it["rank"] for it in data["items"]] == [1, 2, 3, 4, 5]
+
+        # Zero test / draft / demo / sample / inactive items leaked in package_id or package_name
+        for blocked_term in ("test locket", "lk_test_01", "pkg_nhap", "demo_hl", "sample_ig", "sample follow", "inactive_yt", "cs_disabled"):
+            assert blocked_term not in raw_text
+        for it in data["items"]:
+            combined = f"{it.get('package_id', '')} {it.get('package_name', '')}".lower()
+            for kw in ("test", "nháp", "demo", "sample"):
+                assert kw not in combined
+
+        # Disabled service_type ("chungsuc") must not appear in either orders or catalog backfill
+        assert all(it["service_type"] != "chungsuc" for it in data["items"])
+
+        # Top 2 must be the genuine ordered packages in rank order
+        assert data["items"][0]["package_id"] == "locket_gold_real"
+        assert data["items"][0]["order_count"] == 5
+        assert data["items"][1]["package_id"] == "tt_follow_real"
+        assert data["items"][1]["order_count"] == 3
+
+        # Deduplicated package names across all 5 slots
+        seen_pairs = {(it["service_type"], it["package_name"].lower()) for it in data["items"]}
+        assert len(seen_pairs) == 5
+
+
 def test_public_bundles_active_only_sorted_and_hides_providers(isolated_db):
     db = isolated_db()
     try:

@@ -73,6 +73,197 @@ _PROVIDER_TOKEN_RE = re.compile(
 )
 _VN_PHONE_RE = re.compile(r"(?<!\d)(?:\+?84|0)[35789]\d{8}(?!\d)")
 _MULTI_SPACE_RE = re.compile(r"\s+")
+_NOISE_PKG_KEYWORDS = ("test", "nháp", "demo", "sample")
+
+
+def _is_noise_or_draft_text(raw: Any) -> bool:
+    low = str(raw or "").strip().lower()
+    if not low:
+        return False
+    return any(kw in low for kw in _NOISE_PKG_KEYWORDS)
+
+
+def _is_explicitly_false(val: Any) -> bool:
+    if val is False:
+        return True
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and val == 0:
+        return True
+    if isinstance(val, str) and val.strip().lower() in ("false", "0", "no", "off", "disabled", "inactive"):
+        return True
+    return False
+
+
+def _is_item_marked_inactive(entry: dict) -> bool:
+    for flag_key in ("is_active", "enabled", "active", "available"):
+        if flag_key in entry and _is_explicitly_false(entry.get(flag_key)):
+            return True
+    return False
+
+
+def _load_inactive_catalog_state(db) -> tuple[set[str], set[tuple[str, str]], set[str]]:
+    """Collect disabled service keys and explicitly inactive package IDs/names from DB & config."""
+    disabled_services: set[str] = set()
+    inactive_pkg_keys: set[tuple[str, str]] = set()
+    inactive_pkg_names: set[str] = set()
+
+    try:
+        for row in db.query(models.ServiceConfig).all():
+            skey = _normalize_service_type(getattr(row, "service_key", ""))
+            if skey and getattr(row, "is_active", True) is False:
+                disabled_services.add(skey)
+    except Exception:
+        pass
+
+    cfg_data: dict = {}
+    try:
+        from config_manager import config_manager
+        raw_cfg = config_manager.get_data()
+        if isinstance(raw_cfg, dict):
+            cfg_data = raw_cfg
+    except Exception:
+        cfg_data = {}
+
+    svc_enabled = cfg_data.get("services_enabled")
+    if isinstance(svc_enabled, dict):
+        for k, v in svc_enabled.items():
+            if _is_explicitly_false(v):
+                disabled_services.add(_normalize_service_type(k))
+
+    def _record_inactive_entry(stype: str, pkg_id: Any, entry: Any) -> None:
+        if not isinstance(entry, dict) or not _is_item_marked_inactive(entry):
+            return
+        pid = _sanitize_public_text(pkg_id or entry.get("id") or entry.get("package_id") or "", "").strip().lower()
+        pname = _sanitize_public_text(entry.get("name") or entry.get("package_name") or entry.get("title") or "", "").strip().lower()
+        if pid:
+            inactive_pkg_keys.add((stype, pid))
+        if pname:
+            inactive_pkg_keys.add((stype, pname))
+            inactive_pkg_names.add(pname)
+
+    for cfg_key, stype in (
+        ("hotlike_services", "hotlike"),
+        ("locket_packages", "locket"),
+        ("chungsuc_packages", "chungsuc"),
+        ("mxh_services", "mxh"),
+    ):
+        block = cfg_data.get(cfg_key)
+        if isinstance(block, dict):
+            for k, v in block.items():
+                _record_inactive_entry(stype, k, v)
+        elif isinstance(block, list):
+            for item in block:
+                if isinstance(item, dict):
+                    _record_inactive_entry(stype, item.get("id") or item.get("service_id") or item.get("key"), item)
+
+    prem_block = cfg_data.get("premium_services")
+    if isinstance(prem_block, dict):
+        platforms = prem_block.get("platforms") if isinstance(prem_block.get("platforms"), dict) else prem_block
+        if isinstance(platforms, dict):
+            for plat_key, plat_val in platforms.items():
+                if not isinstance(plat_val, dict):
+                    continue
+                plat_inactive = _is_item_marked_inactive(plat_val)
+                pkgs = plat_val.get("packages")
+                if isinstance(pkgs, list):
+                    for pkg in pkgs:
+                        if isinstance(pkg, dict) and (plat_inactive or _is_item_marked_inactive(pkg)):
+                            pid = _sanitize_public_text(pkg.get("id") or pkg.get("package_id") or plat_key, "").strip().lower()
+                            pname = _sanitize_public_text(pkg.get("name") or pkg.get("title") or "", "").strip().lower()
+                            if pid:
+                                inactive_pkg_keys.add(("premium", pid))
+                            if pname:
+                                inactive_pkg_keys.add(("premium", pname))
+                                inactive_pkg_names.add(pname)
+
+    return disabled_services, inactive_pkg_keys, inactive_pkg_names
+
+
+def _get_flagship_backfill_candidates(db, disabled_services: set[str]) -> list[dict]:
+    """Return active, sanitized flagship packages currently sold on DTHub for smart top-up to 5."""
+    candidates: list[dict] = []
+    try:
+        from services import bundle_service
+        catalog = bundle_service.get_unified_bundle_catalog(db=db)
+    except Exception:
+        catalog = {}
+
+    if isinstance(catalog, dict):
+        # Diversify first across core storefronts, then remaining active items
+        buckets_order = ("hotlike", "locket", "mxh", "chungsuc", "premium")
+        bucket_lists: list[list[dict]] = []
+        for bkey in buckets_order:
+            stype_norm = _normalize_service_type(bkey)
+            if stype_norm in disabled_services:
+                continue
+            raw_list = catalog.get(bkey)
+            if isinstance(raw_list, list) and raw_list:
+                bucket_lists.append(raw_list)
+
+        max_len = max((len(lst) for lst in bucket_lists), default=0)
+        interleaved: list[dict] = []
+        for idx in range(min(max_len, 12)):
+            for lst in bucket_lists:
+                if idx < len(lst) and isinstance(lst[idx], dict):
+                    interleaved.append(lst[idx])
+
+        for item in interleaved:
+            stype = _normalize_service_type(item.get("service_type"))
+            if stype in disabled_services:
+                continue
+            raw_id = str(item.get("package_id") or item.get("package_type") or "").strip()
+            raw_name = str(item.get("package_name") or item.get("name") or "").strip()
+            if _is_noise_or_draft_text(raw_id) or _is_noise_or_draft_text(raw_name):
+                continue
+            safe_id = _sanitize_public_text(raw_id, "")
+            safe_name = _sanitize_public_text(raw_name, fallback=_default_package_label(stype))
+            if _is_noise_or_draft_text(safe_id) or _is_noise_or_draft_text(safe_name):
+                continue
+            price = int(item.get("default_line_price") or item.get("unit_price") or 0)
+            if price <= 0:
+                continue
+            pkg_key = (safe_id or safe_name or stype).strip().lower()
+            plat = _detect_platform(stype, safe_name, {"platform": item.get("platform_key") or item.get("platform") or ""})
+            candidates.append(
+                {
+                    "service_type": stype,
+                    "package_id": safe_id or pkg_key,
+                    "package_name": safe_name,
+                    "pkg_key": pkg_key,
+                    "order_count": 0,
+                    "sample_price": price,
+                    "sample_price_formatted": models.format_currency_vnd(price),
+                    "target_tab": _service_to_target_tab(stype),
+                    "platform": plat,
+                }
+            )
+
+    # Static clean fallback definitions if runtime catalog has fewer than 5 active items
+    static_defaults = (
+        ("hotlike", "fire", "Hot Lửa Liên Quân", 20000, "lienquan"),
+        ("locket", "locket_gold_vip", "Nâng Cấp Locket Gold Vĩnh Viễn", 30000, "locket"),
+        ("mxh", "tiktok_tim_vip", "Tăng Tim Video TikTok Nhanh", 15000, "tiktok"),
+        ("chungsuc", "chungsuc_10", "Chung Sức Liên Quân Siêu Tốc", 15000, "lienquan"),
+        ("mxh", "fb_like_post", "Tăng Like Bài Viết Facebook", 15000, "facebook"),
+        ("premium", "youtube_premium_1m", "YouTube Premium Chính Chủ", 45000, "premium"),
+    )
+    for stype, pid, pname, price, plat in static_defaults:
+        if stype in disabled_services:
+            continue
+        candidates.append(
+            {
+                "service_type": stype,
+                "package_id": pid,
+                "package_name": pname,
+                "pkg_key": pid.lower(),
+                "order_count": 0,
+                "sample_price": price,
+                "sample_price_formatted": models.format_currency_vnd(price),
+                "target_tab": _service_to_target_tab(stype),
+                "platform": plat,
+            }
+        )
+
+    return candidates
 
 _PLATFORM_KEYWORDS = (
     ("tiktok", ("tiktok", "tik tok", "douyin")),
@@ -161,6 +352,32 @@ def _default_package_label(service_type: str) -> str:
     return labels.get(service_type, "Dịch Vụ DTH")
 
 
+_FRIENDLY_PKG_ID_LABELS: dict[tuple[str, str], str] = {
+    ("hotlike", "fire"): "Hot Lửa Liên Quân",
+    ("hotlike", "moment"): "Hot Khoảnh Khắc Liên Quân",
+    ("hotlike", "flower"): "Hot Hoa Liên Quân",
+    ("hotlike", "hoa"): "Hot Hoa Liên Quân",
+    ("hotlike", "chicken"): "Hot Gà Liên Quân",
+    ("hotlike", "ga"): "Hot Gà Liên Quân",
+    ("hotlike", "gold"): "Hot Vàng Liên Quân",
+    ("hotlike", "vang"): "Hot Vàng Liên Quân",
+    ("locket", "with_dns"): "Locket Gold + Chặn Thu Hồi",
+    ("locket", "no_dns"): "Nâng Cấp Locket Gold",
+    ("locket", "standard"): "Nâng Cấp Locket Gold",
+    ("locket", "vip"): "Locket Gold Vĩnh Viễn",
+}
+
+
+def _resolve_friendly_pkg_name(stype: str, raw_pkg_name: str, safe_pkg_id: str) -> str:
+    clean_name = _sanitize_public_text(raw_pkg_name, "")
+    if clean_name and clean_name.lower() not in {k[1] for k in _FRIENDLY_PKG_ID_LABELS}:
+        return clean_name
+    lookup_key = (stype, (clean_name or safe_pkg_id).strip().lower())
+    if lookup_key in _FRIENDLY_PKG_ID_LABELS:
+        return _FRIENDLY_PKG_ID_LABELS[lookup_key]
+    return clean_name or _sanitize_public_text(safe_pkg_id, "") or _default_package_label(stype)
+
+
 def _detect_platform(service_type: str, package_name: str, extra: dict) -> str:
     if service_type == "locket":
         return "locket"
@@ -185,7 +402,7 @@ def _detect_platform(service_type: str, package_name: str, extra: dict) -> str:
     return ""
 
 
-def _aggregate_trending(rows: list, cutoff_ms: int) -> list[dict]:
+def _aggregate_trending(rows: list, cutoff_ms: int, limit: int | None = 5) -> list[dict]:
     buckets: dict[tuple[str, str], dict] = {}
     for row in rows:
         ts_ms = row["ts_ms"]
@@ -198,6 +415,7 @@ def _aggregate_trending(rows: list, cutoff_ms: int) -> list[dict]:
                 "service_type": row["service_type"],
                 "package_id": row["package_id"],
                 "package_name": row["package_name"],
+                "pkg_key": row["pkg_key"],
                 "order_count": 1,
                 "sample_price": row["amount"],
                 "target_tab": row["target_tab"],
@@ -218,7 +436,9 @@ def _aggregate_trending(rows: list, cutoff_ms: int) -> list[dict]:
     ranked = sorted(
         buckets.values(),
         key=lambda item: (-item["order_count"], -item["_latest_ts_ms"], item["package_name"]),
-    )[:5]
+    )
+    if limit is not None:
+        ranked = ranked[:limit]
 
     out: list[dict] = []
     for idx, item in enumerate(ranked, start=1):
@@ -229,6 +449,7 @@ def _aggregate_trending(rows: list, cutoff_ms: int) -> list[dict]:
                 "service_type": item["service_type"],
                 "package_id": item["package_id"],
                 "package_name": item["package_name"],
+                "pkg_key": item["pkg_key"],
                 "order_count": int(item["order_count"]),
                 "sample_price": price,
                 "sample_price_formatted": models.format_currency_vnd(price),
@@ -241,7 +462,7 @@ def _aggregate_trending(rows: list, cutoff_ms: int) -> list[dict]:
 
 @storefront_boost_bp.route("/api/public/trending-packages", methods=["GET"])
 def public_trending_packages():
-    """Return Top 5 real purchased packages in the last 24h (auto-fallback to 7d if < 3 items)."""
+    """Return Top 5 real purchased packages in the last 24h (auto-fallback to 7d + smart active backfill)."""
     cached = _get_cached_payload("trending_packages")
     if cached is not None:
         return jsonify(cached)
@@ -252,6 +473,8 @@ def public_trending_packages():
 
     db = models.SessionLocal()
     try:
+        disabled_services, inactive_pkg_keys, inactive_pkg_names = _load_inactive_catalog_state(db)
+
         raw_rows = (
             db.query(
                 models.Order.order_id,
@@ -276,6 +499,8 @@ def public_trending_packages():
             extra = _parse_extra_dict(r.extra_data)
             if _is_giftcode_or_free_order(r.order_id, r.amount, extra):
                 continue
+            if _is_item_marked_inactive(extra) or extra.get("is_test") or extra.get("is_draft"):
+                continue
 
             ts_dt = r.paid_at or r.created_at
             if ts_dt is None:
@@ -285,13 +510,32 @@ def public_trending_packages():
                 continue
 
             stype = _normalize_service_type(r.service_type)
+            if stype in disabled_services:
+                continue
+
             raw_pkg_id = str(r.package_id or r.package_type or "").strip()
+            raw_pkg_name = str(r.package_name or "").strip()
+            if (
+                _is_noise_or_draft_text(raw_pkg_id)
+                or _is_noise_or_draft_text(raw_pkg_name)
+                or _is_noise_or_draft_text(r.package_type)
+            ):
+                continue
+
             safe_pkg_id = _sanitize_public_text(raw_pkg_id, "")
-            safe_pkg_name = _sanitize_public_text(
-                r.package_name or safe_pkg_id,
-                fallback=_default_package_label(stype),
-            )
+            safe_pkg_name = _resolve_friendly_pkg_name(stype, raw_pkg_name, safe_pkg_id)
+            if _is_noise_or_draft_text(safe_pkg_id) or _is_noise_or_draft_text(safe_pkg_name):
+                continue
+
             pkg_key = (safe_pkg_id or safe_pkg_name or stype).strip().lower()
+            name_low = safe_pkg_name.strip().lower()
+            if (
+                (stype, pkg_key) in inactive_pkg_keys
+                or (safe_pkg_id and (stype, safe_pkg_id.lower()) in inactive_pkg_keys)
+                or name_low in inactive_pkg_names
+            ):
+                continue
+
             platform = _detect_platform(stype, safe_pkg_name, extra)
 
             normalized_rows.append(
@@ -307,13 +551,47 @@ def public_trending_packages():
                 }
             )
 
-        items_24h = _aggregate_trending(normalized_rows, cutoff_24h_ms)
-        if len(items_24h) >= 3:
+        all_24h = _aggregate_trending(normalized_rows, cutoff_24h_ms, limit=None)
+        all_7d = _aggregate_trending(normalized_rows, cutoff_7d_ms, limit=None)
+
+        if len(all_24h) >= 3:
             window = "24h"
-            items = items_24h
+            selected = list(all_24h[:5])
         else:
             window = "7d"
-            items = _aggregate_trending(normalized_rows, cutoff_7d_ms)
+            selected = list(all_7d[:5])
+
+        seen_keys: set[tuple[str, str]] = set()
+        seen_names: set[tuple[str, str]] = set()
+        for it in selected:
+            seen_keys.add((it["service_type"], str(it.get("pkg_key") or it["package_id"]).strip().lower()))
+            seen_names.add((it["service_type"], str(it["package_name"]).strip().lower()))
+
+        def _try_append_backfill(pool: list[dict]) -> None:
+            for cand in pool:
+                if len(selected) >= 5:
+                    break
+                c_stype = cand["service_type"]
+                c_key = str(cand.get("pkg_key") or cand.get("package_id") or "").strip().lower()
+                c_name = str(cand.get("package_name") or "").strip().lower()
+                if not c_name or _is_noise_or_draft_text(c_key) or _is_noise_or_draft_text(c_name):
+                    continue
+                if (c_stype, c_key) in seen_keys or (c_stype, c_name) in seen_names:
+                    continue
+                seen_keys.add((c_stype, c_key))
+                seen_names.add((c_stype, c_name))
+                selected.append(dict(cand))
+
+        if len(selected) < 5 and window == "24h":
+            _try_append_backfill(all_7d)
+        if len(selected) < 5:
+            _try_append_backfill(_get_flagship_backfill_candidates(db, disabled_services))
+
+        items: list[dict] = []
+        for idx, it in enumerate(selected[:5], start=1):
+            clean_item = {k: v for k, v in it.items() if k != "pkg_key"}
+            clean_item["rank"] = idx
+            items.append(clean_item)
 
         payload = {
             "ok": True,

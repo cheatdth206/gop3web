@@ -330,7 +330,7 @@
           '<span class="dth-clipboard-icon" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i></span>' +
           '<div class="dth-clipboard-copy">' +
             '<span class="dth-clipboard-title">Nhận diện Link / UID vừa copy</span>' +
-            '<span class="dth-clipboard-hint">Tự nhận TikTok, Facebook, Instagram, YouTube, Threads, Locket hoặc UID Liên Quân và chuyển đúng dịch vụ 1 chạm.</span>' +
+            '<span class="dth-clipboard-hint">Tự nhận link MXH, Locket hoặc UID Liên Quân và chuyển đúng gói 1 chạm.</span>' +
           "</div>" +
         "</div>" +
         '<div class="dth-clipboard-actions">' +

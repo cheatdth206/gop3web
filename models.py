@@ -314,6 +314,13 @@ class UnmatchedTransaction(Base):
     matched_order_id = Column(String(32), index=True, nullable=True)
 
     def to_dict(self):
+        st_up = str(self.status or "PENDING").strip().upper()
+        if st_up == "MATCHED":
+            status_group = "MATCHED"
+        elif st_up == "IGNORED":
+            status_group = "IGNORED"
+        else:
+            status_group = "UNMATCHED"
         return {
             "id": self.id,
             "trans_id": self.trans_id,
@@ -322,7 +329,9 @@ class UnmatchedTransaction(Base):
             "description": self.description,
             "bank_name": self.bank_name,
             "trans_time": format_datetime_vn(self.trans_time),
+            "trans_time_iso": _dt_to_iso(self.trans_time),
             "status": self.status,
+            "status_group": status_group,
             "matched_order_id": self.matched_order_id
         }
 
@@ -1758,7 +1767,89 @@ def init_db(force: bool = False):
             finally:
                 db.close()
 
+        try:
+            purge_noise_unmatched_transactions(include_ignored=False)
+        except Exception:
+            pass
+
         _DB_INITIALIZED = True
+
+
+def _fallback_classify_unmatched_desc(description: str) -> str:
+    """Fallback classifier if services.bank cannot be imported during early bootstrap."""
+    import unicodedata
+    s = str(description or "").replace("đ", "d").replace("Đ", "D")
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    norm = re.sub(r"\s+", " ", s.lower()).strip()
+    if any(p in norm for p in (
+        "so du sinh loi", "tui than tai", "nhan tien tu dong vao",
+        "rut tien tu so du sinh loi", "nap tien vao so du sinh loi",
+        "tien loi tu so du sinh loi", "tien loi tu", "so du tich luy", "lai suat so du",
+    )):
+        return "INTERNAL_SWEEP"
+    if any(p in norm for p in (
+        "dung zalopay chuyen tien", "dung zalopay thanh toan", "chuyen tien den",
+        "thanh toan cho", "rut tien ve", "nap tien dien thoai",
+        "thanh toan hoa don", "chuyen khoan den", "mua the dien thoai",
+    )):
+        return "OUTGOING_TRANSFER"
+    return "INCOMING_CUSTOMER_PAYMENT"
+
+
+def purge_noise_unmatched_transactions(conn=None, include_ignored: bool = False) -> dict:
+    """
+    Xóa sạch các dòng UnmatchedTransaction chưa MATCHED thuộc loại INTERNAL_SWEEP
+    hoặc OUTGOING_TRANSFER (và nếu include_ignored=True thì xóa thêm dòng IGNORED).
+    Tuyệt đối giữ nguyên mọi dòng MATCHED và mọi giao dịch khách hàng thật.
+    """
+    try:
+        from services.bank import classify_bank_transaction as _classify
+    except Exception:
+        def _classify(tx_dict=None, description=None):
+            return _fallback_classify_unmatched_desc(description or "")
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    result = {
+        "deleted": 0,
+        "internal_sweep": 0,
+        "outgoing_transfer": 0,
+        "ignored_deleted": 0,
+    }
+    try:
+        rows = db.query(UnmatchedTransaction).filter(
+            UnmatchedTransaction.status != "MATCHED"
+        ).all()
+        for row in rows:
+            st_up = str(row.status or "PENDING").strip().upper()
+            if st_up == "MATCHED":
+                continue
+            kind = _classify({}, row.description)
+            if kind == "INTERNAL_SWEEP":
+                db.delete(row)
+                result["internal_sweep"] += 1
+                result["deleted"] += 1
+            elif kind == "OUTGOING_TRANSFER":
+                db.delete(row)
+                result["outgoing_transfer"] += 1
+                result["deleted"] += 1
+            elif include_ignored and st_up == "IGNORED":
+                db.delete(row)
+                result["ignored_deleted"] += 1
+                result["deleted"] += 1
+        if result["deleted"] > 0:
+            db.commit()
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        _db_logger.debug("[purge_noise_unmatched_transactions Warning] %s", exc)
+    finally:
+        if own_session and db is not None:
+            db.close()
+    return result
 
 
 def try_acquire_global_bank_scan_slot(

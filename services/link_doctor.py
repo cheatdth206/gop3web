@@ -2805,7 +2805,7 @@ def _ld_eval_tiktok_embed_v2(body: str, video_id: str) -> tuple[str, dict]:
 
 
 def _ld_probe_tiktok_media_api(raw_or_canon_url: str, deadline: float, http_get=None, dns_resolver=None) -> dict:
-    """Probe 1 (AWS primary): cookie-less TikTok media metadata API (`tiktok_media_api`)."""
+    """Probe 1 (AWS primary): cookie-less TikTok media metadata API (`tiktok_media_api`) with multi-probe fallback."""
     api_url = f"https://www.tikwm.com/api/?url={urllib.parse.quote(raw_or_canon_url, safe='')}"
     res = _ld_safe_fetch(
         api_url,
@@ -2883,7 +2883,11 @@ def _ld_probe_tiktok_media_api(raw_or_canon_url: str, deadline: float, http_get=
         msg = str(j.get("msg") or j.get("message") or "")
         if _ld_is_tiktok_rate_limit_msg(msg):
             return {"state": "RATE_LIMITED"}
-        return {"state": "REFUSED"}
+        return {
+            "state": "REFUSED",
+            "needs_fallback": True,
+            "embed_v2_url": f"https://www.tiktok.com/embed/v2/{extract_social_object_id(raw_or_canon_url, 'tiktok')}" if extract_social_object_id(raw_or_canon_url, "tiktok").isdigit() else None,
+        }
 
     return {"state": "INCONCLUSIVE"}
 

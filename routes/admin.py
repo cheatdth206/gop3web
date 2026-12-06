@@ -1706,214 +1706,618 @@ def export_orders_csv():
 
 
 
+_UNMATCHED_SERVICE_LABELS_VI = {
+    "chungsuc": "Chung Sức",
+    "hotlike": "Tăng Hot",
+    "locket": "Locket Gold",
+    "mxh": "Tương tác MXH",
+    "premium": "Chợ Premium",
+    "cart": "Giỏ hàng",
+}
+
+
+def _parse_bool_flag_admin(val, default: bool = False) -> bool:
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if s in ("1", "true", "yes", "on"):
+            return True
+        if s in ("0", "false", "no", "off", ""):
+            return False
+    return default
+
+
+def _to_vn_dt_safe(dt_val):
+    if dt_val is None:
+        return None
+    if isinstance(dt_val, datetime):
+        return dt_val.astimezone(models.VN_TZ) if dt_val.tzinfo is not None else dt_val.replace(tzinfo=models.VN_TZ)
+    return None
+
+
+def _build_unmatched_candidate_pool(db, min_tx_dt=None, max_tx_dt=None) -> list[dict]:
+    """
+    Build the candidate pool (standalone orders + grouped CART batches in PENDING/EXPIRED/PARTIAL_PAID)
+    using ONE single DB query (zero N+1):
+    - Filters within the ±72h window around unmatched transaction timestamps (plus timezone margin in SQL).
+    - Prioritizes active PENDING/PARTIAL_PAID orders ahead of EXPIRED orders so legacy expired rows
+      can never evict real active orders.
+    """
+    from sqlalchemy import case as sa_case
+
+    q = db.query(models.Order).filter(
+        models.Order.status.in_(["PENDING", "EXPIRED", "PARTIAL_PAID"])
+    )
+    if min_tx_dt is not None and max_tx_dt is not None:
+        # 80h SQL buffer absorbs any naive-vs-aware SQLite offset; exact ±72h is enforced in Python per tx
+        win_start = min_tx_dt - timedelta(hours=80)
+        win_end = max_tx_dt + timedelta(hours=80)
+        q = q.filter(
+            models.Order.created_at >= win_start,
+            models.Order.created_at <= win_end,
+        )
+
+    status_priority = sa_case(
+        (models.Order.status.in_(["PENDING", "PARTIAL_PAID"]), 0),
+        else_=1,
+    )
+    raw_orders = (
+        q.order_by(status_priority.asc(), models.Order.created_at.desc())
+        .limit(2000)
+        .all()
+    )
+    if not raw_orders:
+        return []
+
+    cart_groups: dict[str, list] = {}
+    pool: list[dict] = []
+
+    for o in raw_orders:
+        oid_up = str(getattr(o, "order_id", "") or "").strip().upper()
+        if not oid_up or oid_up.startswith("GC"):
+            continue
+        if hasattr(o, "get_extra") and o.get_extra("is_giftcode"):
+            continue
+
+        bcode = str(getattr(o, "batch_code", None) or "").strip().upper()
+        if not bcode and oid_up.startswith("CART") and "-" in oid_up:
+            bcode = oid_up.rsplit("-", 1)[0].strip().upper()
+        if bcode:
+            cart_groups.setdefault(bcode, []).append(o)
+            continue
+
+        st = str(getattr(o, "status", "PENDING") or "PENDING").strip().upper()
+        base_amt = max(0, int(getattr(o, "amount", 0) or 0))
+        req_amt = base_amt
+        if st == "PARTIAL_PAID" and hasattr(o, "get_extra"):
+            prev_paid = max(0, int(o.get_extra("partial_paid_total") or 0))
+            if 0 < prev_paid < base_amt:
+                req_amt = base_amt - prev_paid
+        if req_amt <= 0:
+            continue
+
+        stype = str(getattr(o, "service_type", "") or "").strip().lower()
+        svc_label = _UNMATCHED_SERVICE_LABELS_VI.get(stype, stype.upper() or "Dịch vụ")
+        created_vn = _to_vn_dt_safe(getattr(o, "created_at", None))
+        pool.append({
+            "order_id": oid_up,
+            "is_cart": False,
+            "amount": req_amt,
+            "zalo": str(getattr(o, "zalo", "") or ""),
+            "service_label": svc_label,
+            "status": st,
+            "created_at": format_datetime_vn(created_vn) if created_vn else "",
+            "child_count": 1,
+            "_dt": created_vn,
+        })
+
+    for bcode, children in cart_groups.items():
+        if not children:
+            continue
+        children.sort(key=lambda c: (_to_vn_dt_safe(getattr(c, "created_at", None)) or now_gmt7(), str(c.order_id or "")))
+        first_c = children[0]
+        batch_total = sum(max(0, int(getattr(c, "amount", 0) or 0)) for c in children)
+        statuses = {str(getattr(c, "status", "PENDING") or "PENDING").strip().upper() for c in children}
+        batch_st = "PARTIAL_PAID" if "PARTIAL_PAID" in statuses else ("PENDING" if "PENDING" in statuses else "EXPIRED")
+        req_amt = batch_total
+        if batch_st == "PARTIAL_PAID" and hasattr(first_c, "get_extra"):
+            prev_batch_paid = max(0, int(first_c.get_extra("batch_partial_paid_total") or 0))
+            if 0 < prev_batch_paid < batch_total:
+                req_amt = batch_total - prev_batch_paid
+        if req_amt <= 0:
+            continue
+
+        created_vn = _to_vn_dt_safe(getattr(first_c, "created_at", None))
+        pool.append({
+            "order_id": bcode,
+            "is_cart": True,
+            "amount": req_amt,
+            "zalo": str(getattr(first_c, "zalo", "") or ""),
+            "service_label": f"Giỏ hàng ({len(children)} món)",
+            "status": batch_st,
+            "created_at": format_datetime_vn(created_vn) if created_vn else "",
+            "child_count": len(children),
+            "_dt": created_vn,
+        })
+
+    return pool
+
+
+def _match_candidates_for_tx(tx_row, pool: list[dict], max_items: int = 3) -> list[dict]:
+    """Select up to `max_items` suggested orders within ±72h of tx_time (exact amount first, then closest amount)."""
+    if not pool:
+        return []
+    tx_amt = max(0, int(getattr(tx_row, "amount", 0) or 0))
+    tx_dt = _to_vn_dt_safe(getattr(tx_row, "trans_time", None)) or now_gmt7()
+    desc_up = re.sub(r"[^A-Z0-9]", "", str(getattr(tx_row, "description", "") or "").upper())
+
+    window_sec = 72 * 3600
+    exact_list = []
+    near_list = []
+    max_near_diff = max(20_000, int(tx_amt * 0.5)) if tx_amt > 0 else 50_000
+
+    for entry in pool:
+        ord_dt = entry.get("_dt")
+        time_diff = abs((ord_dt - tx_dt).total_seconds()) if ord_dt is not None else 0.0
+        if ord_dt is not None and time_diff > window_sec:
+            continue
+
+        oid = entry["order_id"]
+        amt = int(entry["amount"] or 0)
+        amt_diff = abs(amt - tx_amt)
+        is_exact = bool(tx_amt > 0 and amt == tx_amt)
+        mentioned_in_desc = bool(oid and len(oid) >= 5 and oid in desc_up)
+        status_rank = 0 if entry["status"] in ("PENDING", "PARTIAL_PAID") else 1
+
+        if is_exact:
+            exact_list.append(((0 if mentioned_in_desc else 1, time_diff, status_rank), entry, True))
+        elif mentioned_in_desc or (tx_amt > 0 and (amt_diff <= max_near_diff or (tx_amt < amt <= tx_amt * 3))):
+            near_list.append(((0 if mentioned_in_desc else 1, amt_diff, time_diff, status_rank), entry, False))
+
+    exact_list.sort(key=lambda x: x[0])
+    near_list.sort(key=lambda x: x[0])
+
+    selected = (exact_list + near_list)[:max_items]
+    out = []
+    for _, entry, is_exact in selected:
+        out.append({
+            "order_id": entry["order_id"],
+            "is_cart": bool(entry["is_cart"]),
+            "amount": int(entry["amount"]),
+            "zalo": entry["zalo"],
+            "service_label": entry["service_label"],
+            "status": entry["status"],
+            "created_at": entry["created_at"],
+            "exact_amount_match": bool(is_exact),
+            "child_count": int(entry["child_count"]),
+        })
+    return out
+
+
 @admin_bp.route("/api/admin/unmatched-transactions", methods=["GET"])
 @admin_required
 def get_unmatched_transactions():
-    """Lấy danh sách các giao dịch ngân hàng/ZaloPay chưa khớp lệnh."""
+    """
+    Lấy danh sách các giao dịch ngân hàng/ZaloPay chưa khớp lệnh:
+    - Hỗ trợ `?live_scan=1` gọi đồng bộ ngân hàng (tôn trọng cooldown 12s).
+    - Tự động dọn giao dịch nhiễu nội bộ/tiền ra trước khi truy vấn.
+    - Trả đầy đủ bộ đếm chuẩn toàn DB + gợi ý `candidate_orders` (1 query duy nhất, 0 N+1).
+    """
+    from sqlalchemy import func as sa_func
+    import services.bank as bank_svc
+
+    live_scan = _parse_bool_flag_admin(request.args.get("live_scan"), default=False)
+    scan_result = None
+    if live_scan:
+        try:
+            scan_result = bank_svc.fetch_and_sync_zalopay_bank(force=False)
+        except Exception as scan_err:
+            scan_result = {"status": "error", "error": str(scan_err)}
+
     db = models.SessionLocal()
     try:
-        items = db.query(models.UnmatchedTransaction).order_by(models.UnmatchedTransaction.trans_time.desc()).limit(50).all()
-        return jsonify({
+        purged_noise = {"deleted": 0, "internal_sweep": 0, "outgoing_transfer": 0, "ignored_deleted": 0}
+        purge_fn = getattr(models, "purge_noise_unmatched_transactions", None)
+        if callable(purge_fn):
+            try:
+                purged_noise = purge_fn(db, include_ignored=False) or purged_noise
+            except Exception:
+                db.rollback()
+
+        # Full-DB status counts via 1 grouped SQL query
+        unmatched_count = 0
+        matched_count = 0
+        ignored_count = 0
+        count_rows = (
+            db.query(
+                sa_func.upper(sa_func.coalesce(models.UnmatchedTransaction.status, "PENDING")),
+                sa_func.count(models.UnmatchedTransaction.id),
+            )
+            .group_by(sa_func.upper(sa_func.coalesce(models.UnmatchedTransaction.status, "PENDING")))
+            .all()
+        )
+        for st_val, cnt_val in count_rows:
+            cnt = int(cnt_val or 0)
+            st_up = str(st_val or "PENDING").strip().upper()
+            if st_up == "MATCHED":
+                matched_count += cnt
+            elif st_up == "IGNORED":
+                ignored_count += cnt
+            else:
+                unmatched_count += cnt
+        total_count = unmatched_count + matched_count + ignored_count
+
+        items = (
+            db.query(models.UnmatchedTransaction)
+            .order_by(
+                models.UnmatchedTransaction.trans_time.desc(),
+                models.UnmatchedTransaction.id.desc(),
+            )
+            .limit(100)
+            .all()
+        )
+
+        unmatched_dts = [
+            _to_vn_dt_safe(i.trans_time) or now_gmt7()
+            for i in items
+            if str(getattr(i, "status", "PENDING") or "PENDING").strip().upper() not in ("MATCHED", "IGNORED")
+        ]
+        if unmatched_dts:
+            candidate_pool = _build_unmatched_candidate_pool(
+                db,
+                min_tx_dt=min(unmatched_dts),
+                max_tx_dt=max(unmatched_dts),
+            )
+        else:
+            candidate_pool = []
+
+        serialized = []
+        for row in items:
+            d = _json_safe(row.to_dict())
+            st_up = str(row.status or "PENDING").strip().upper()
+            if "status_group" not in d:
+                d["status_group"] = "MATCHED" if st_up == "MATCHED" else ("IGNORED" if st_up == "IGNORED" else "UNMATCHED")
+            if "trans_time_iso" not in d:
+                dt_vn = _to_vn_dt_safe(row.trans_time)
+                d["trans_time_iso"] = dt_vn.isoformat() if dt_vn else None
+            if d["status_group"] == "UNMATCHED":
+                d["candidate_orders"] = _match_candidates_for_tx(row, candidate_pool, max_items=3)
+            else:
+                d["candidate_orders"] = []
+            serialized.append(d)
+
+        last_scan_fn = getattr(bank_svc, "get_last_bank_scan_at", None)
+        last_bank_scan_at = last_scan_fn() if callable(last_scan_fn) else None
+
+        res = jsonify({
             "ok": True,
             "success": True,
-            "transactions": [_json_safe(i.to_dict()) for i in items],
+            "transactions": serialized,
+            "total_count": total_count,
+            "unmatched_count": unmatched_count,
+            "matched_count": matched_count,
+            "ignored_count": ignored_count,
+            "last_bank_scan_at": last_bank_scan_at,
+            "server_time": now_gmt7().isoformat(),
+            "purged_noise": _json_safe(purged_noise),
+            "scan_result": _json_safe(scan_result),
         })
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res
     except Exception as e:
         return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
         db.close()
 
 
+def manual_match_transaction_core(
+    trans_id: str,
+    order_id: str,
+    force_partial: bool = False,
+    force_override: bool = False,
+) -> tuple[dict, int]:
+    """
+    Shared DRY core to match an unmatched bank transaction to a single order or CART batch.
+    Delegates to `services.bank.reconcile_manual_unmatched_transaction(...)` while preserving
+    100% backwards-compatible 2-arg call signature `(trans_id, order_id)`.
+    """
+    import services.bank as bank_svc
 
-def manual_match_transaction_core(trans_id: str, order_id: str) -> tuple[dict, int]:
-    """Shared DRY core to match an unmatched bank transaction to an order and trigger fulfillment."""
-    import re
-    from services.telegram_bot import notify_payment_success
-    from services.partners import autonhanh_process_order, tangtim_process_order, LOCKET_SHADOW_MODULE_URL
+    reconcile_fn = getattr(bank_svc, "reconcile_manual_unmatched_transaction", None)
+    if callable(reconcile_fn):
+        payload, status_code = reconcile_fn(
+            trans_id=str(trans_id or "").strip(),
+            order_id=str(order_id or "").strip(),
+            force_partial=bool(force_partial),
+            force_override=bool(force_override),
+        )
+        if status_code == 200:
+            _invalidate_runtime_caches_safe()
+        return _json_safe(payload), int(status_code)
 
-    s_trans_id = str(trans_id or "").strip()
-    s_order_id = str(order_id or "").strip().upper()
-
-    if not s_trans_id or not s_order_id:
-        return {"ok": False, "success": False, "msg": "Thiếu trans_id hoặc order_id."}, 400
-
-    db = models.SessionLocal()
-    try:
-        unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
-        order = db.query(models.Order).filter_by(order_id=s_order_id).first()
-
-        # Support matching CARTxxxxxx / batch_code directly across all child orders
-        if not order:
-            batch_children = (
-                db.query(models.Order)
-                .filter(models.Order.batch_code == s_order_id)
-                .order_by(models.Order.created_at.asc(), models.Order.order_id.asc())
-                .all()
-            )
-            if not batch_children:
-                batch_children = (
-                    db.query(models.Order)
-                    .filter(models.Order.order_id.like(f"{s_order_id}-%"))
-                    .order_by(models.Order.created_at.asc(), models.Order.order_id.asc())
-                    .all()
-                )
-            if batch_children:
-                now_paid = models.now_gmt7()
-                total_batch_amt = sum(int(ch.amount or 0) for ch in batch_children)
-                for ch in batch_children:
-                    ch.status = "PAID"
-                    ch.is_notified = True
-                    ch.bank_trans_id = s_trans_id
-                    ch.paid_at = now_paid
-                cb_row = db.query(models.CartBatch).filter_by(batch_code=s_order_id).first() if hasattr(models, "CartBatch") else None
-                if cb_row:
-                    cb_row.status = "PAID"
-                    cb_row.paid_at = now_paid
-                if unmatched:
-                    unmatched.status = "MATCHED"
-                    unmatched.matched_order_id = s_order_id
-                p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
-                if not p_tx:
-                    db.add(models.ProcessedTransaction(
-                        transaction_id=s_trans_id,
-                        amount=unmatched.amount if unmatched else total_batch_amt,
-                        description=unmatched.description if unmatched else f"Manual match to batch {s_order_id}",
-                        bank_name="BVBank - ZaloPay",
-                        matched_order_id=s_order_id
-                    ))
-                db.commit()
-                for ch in batch_children:
-                    _trigger_affiliate_commission_safe(db, ch)
-
-                from services.fulfillment import fulfill_cart_batch
-                fulfill_cart_batch(
-                    s_order_id,
-                    force=True,
-                    resolve_uid_remote=True,
-                    autonhanh_fn=autonhanh_process_order,
-                    tangtim_fn=tangtim_process_order,
-                    notify_fail=True,
-                )
-                db.expire_all()
-                fulfilled_ids = [ch.order_id for ch in batch_children]
-
-                try:
-                    notify_payment_success({
-                        "order_id": s_order_id,
-                        "service_type": "cart",
-                        "package_name": f"Giỏ hàng gộp ({len(batch_children)} món)",
-                        "amount": total_batch_amt,
-                        "zalo": batch_children[0].zalo or "",
-                    }, s_trans_id)
-                except Exception:
-                    pass
-
-                return {
-                    "ok": True,
-                    "success": True,
-                    "is_cart_batch": True,
-                    "batch_code": s_order_id,
-                    "matched_orders": fulfilled_ids,
-                    "msg": f"Đã gán thành công giao dịch {s_trans_id} vào giỏ hàng gộp {s_order_id} ({len(fulfilled_ids)} đơn con) và kích hoạt trả hàng tự động!",
-                }, 200
-
-            return {"ok": False, "success": False, "msg": f"Không tìm thấy đơn hàng {s_order_id}."}, 404
-
-        order.status = "PAID"
-        order.is_notified = True
-        order.bank_trans_id = s_trans_id
-        order.paid_at = models.now_gmt7()
-
-        if unmatched:
-            unmatched.status = "MATCHED"
-            unmatched.matched_order_id = s_order_id
-
-        p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
-        if not p_tx:
-            db.add(models.ProcessedTransaction(
-                transaction_id=s_trans_id,
-                amount=unmatched.amount if unmatched else order.amount,
-                description=unmatched.description if unmatched else f"Manual match to {s_order_id}",
-                bank_name="BVBank - ZaloPay",
-                matched_order_id=s_order_id
-            ))
-
-        db.commit()
-        models.mark_gift_ready_by_order(db, s_order_id)
-        _trigger_affiliate_commission_safe(db, order)
-
-        order_dict = order.to_dict()
-        notify_payment_success(order_dict, s_trans_id)
-
-        if models.is_gift_order(db, order):
-            order.partner_status = "GIFT_READY"
-            db.commit()
-            return {
-                "ok": True,
-                "success": True,
-                "msg": f"Đã gán thành công giao dịch {s_trans_id} vào đơn quà tặng {s_order_id}. Đang chờ người nhận mở quà!"
-            }, 200
-
-        stype = str(order.service_type or "").strip().lower()
-        if stype in ("chungsuc", "hotlike") or s_order_id.startswith(("CS", "HL")):
-            if models.claim_order_for_dispatch(s_order_id, stale_seconds=180, allowed_statuses=("PAID",)):
-                try:
-                    autonhanh_process_order(order_dict, force=True)
-                finally:
-                    db.expire_all()
-                    ref_o = db.get(models.Order, s_order_id)
-                    if ref_o and str(ref_o.status or "").upper() == "DISPATCHING":
-                        ref_o.status = "PAID"
-                        ref_o.updated_at = models.now_gmt7()
-                        db.commit()
-        elif stype == "locket" or s_order_id.startswith("LK"):
-            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
-            pkg_type = str(order.package_type or order.package_id or "").strip().lower()
-            if not order.token:
-                order.token = secrets.token_hex(16)
-            order.status = "COMPLETED"
-            order.partner_status = "SUCCESS"
-            if pkg_type != "no_dns":
-                order.dns_link = f"/download-config?u={clean_u}&order_id={s_order_id}&token={order.token}"
-                order.module_link = f"/api/download/sgmodule?order_id={s_order_id}&token={order.token}"
-            order.completed_at = models.now_gmt7()
-            db.commit()
-        elif stype == "mxh" or s_order_id.startswith("TT"):
-            if models.claim_order_for_dispatch(s_order_id, stale_seconds=180, allowed_statuses=("PAID",)):
-                try:
-                    tangtim_process_order(order_dict)
-                finally:
-                    db.expire_all()
-                    ref_o = db.get(models.Order, s_order_id)
-                    if ref_o and str(ref_o.status or "").upper() == "DISPATCHING":
-                        ref_o.status = "PAID"
-                        ref_o.updated_at = models.now_gmt7()
-                        db.commit()
-
-        order = db.get(models.Order, s_order_id) or order
-        return {
-            "ok": True,
-            "success": True,
-            "msg": f"Đã gán thành công giao dịch {s_trans_id} vào đơn {s_order_id} và kích hoạt trả hàng tự động!",
-            "order": _json_safe(order.to_dict())
-        }, 200
-    except Exception as e:
-        db.rollback()
-        return {"ok": False, "success": False, "error": str(e), "msg": str(e)}, 500
-    finally:
-        db.close()
+    return {"ok": False, "success": False, "msg": "Dịch vụ đối soát thủ công hiện chưa sẵn sàng."}, 503
 
 
 @admin_bp.route("/api/admin/match-transaction", methods=["POST"])
 @admin_required
 def admin_manual_match_transaction():
-    """Gán giao dịch chưa khớp vào đơn hàng cụ thể và kích hoạt trả hàng tự động 1-click."""
+    """Gán giao dịch chưa khớp vào đơn hàng cụ thể (hoặc lô CART) và kích hoạt trả hàng tự động 1-click."""
     data = safe_json_dict(request)
     payload, status_code = manual_match_transaction_core(
         safe_str(data.get("trans_id"), max_len=128),
         safe_str(data.get("order_id"), max_len=64),
+        force_partial=_parse_bool_flag_admin(data.get("force_partial"), default=False),
+        force_override=_parse_bool_flag_admin(data.get("force_override"), default=False),
     )
     return jsonify(payload), status_code
+
+
+@admin_bp.route("/api/admin/unmatched-transactions/<trans_id>/match", methods=["POST"])
+@admin_required
+def admin_match_unmatched_transaction_alias(trans_id):
+    """Alias RESTful cho thao tác gán giao dịch chưa khớp vào đơn hàng/lô CART."""
+    data = safe_json_dict(request)
+    payload, status_code = manual_match_transaction_core(
+        safe_str(trans_id, max_len=128),
+        safe_str(data.get("order_id") or data.get("order_code") or data.get("batch_code"), max_len=64),
+        force_partial=_parse_bool_flag_admin(data.get("force_partial"), default=False),
+        force_override=_parse_bool_flag_admin(data.get("force_override"), default=False),
+    )
+    return jsonify(payload), status_code
+
+
+@admin_bp.route("/api/admin/unmatched-transactions/<trans_id>/ignore", methods=["POST"])
+@admin_required
+def admin_ignore_unmatched_transaction(trans_id):
+    """Đánh dấu giao dịch chưa khớp sang trạng thái IGNORED (ẩn khỏi hàng đợi chính)."""
+    s_tid = safe_str(trans_id, max_len=128)
+    if not s_tid:
+        return jsonify({"ok": False, "success": False, "msg": "Thiếu mã giao dịch."}), 400
+
+    db = models.SessionLocal()
+    try:
+        row = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_tid).first()
+        if not row:
+            return jsonify({"ok": False, "success": False, "msg": f"Không tìm thấy giao dịch {s_tid}."}), 404
+        if str(row.status or "").strip().upper() == "MATCHED":
+            return jsonify({"ok": False, "success": False, "msg": f"Giao dịch {s_tid} đã được gán đơn/quy đổi, không thể bỏ qua."}), 409
+        row.status = "IGNORED"
+        db.commit()
+        db.refresh(row)
+        _invalidate_runtime_caches_safe()
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "trans_id": s_tid,
+            "status": "IGNORED",
+            "transaction": _json_safe(row.to_dict()),
+            "msg": f"Đã chuyển giao dịch {s_tid} sang mục Đã bỏ qua.",
+        }), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/unmatched-transactions/<trans_id>/unignore", methods=["POST"])
+@admin_required
+def admin_unignore_unmatched_transaction(trans_id):
+    """Khôi phục giao dịch IGNORED trở lại trạng thái PENDING (Chưa gán)."""
+    s_tid = safe_str(trans_id, max_len=128)
+    if not s_tid:
+        return jsonify({"ok": False, "success": False, "msg": "Thiếu mã giao dịch."}), 400
+
+    db = models.SessionLocal()
+    try:
+        row = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_tid).first()
+        if not row:
+            return jsonify({"ok": False, "success": False, "msg": f"Không tìm thấy giao dịch {s_tid}."}), 404
+        if str(row.status or "").strip().upper() == "MATCHED":
+            return jsonify({"ok": False, "success": False, "msg": f"Giao dịch {s_tid} đã được gán đơn/quy đổi, không thể khôi phục."}), 409
+        row.status = "PENDING"
+        db.commit()
+        db.refresh(row)
+        _invalidate_runtime_caches_safe()
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "trans_id": s_tid,
+            "status": "PENDING",
+            "transaction": _json_safe(row.to_dict()),
+            "msg": f"Đã khôi phục giao dịch {s_tid} về danh sách Chưa gán.",
+        }), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/unmatched-transactions/<trans_id>", methods=["DELETE"])
+@admin_required
+def admin_delete_unmatched_transaction(trans_id):
+    """Xóa vĩnh viễn giao dịch chưa gán (cấm xóa dòng đã MATCHED)."""
+    s_tid = safe_str(trans_id, max_len=128)
+    if not s_tid:
+        return jsonify({"ok": False, "success": False, "msg": "Thiếu mã giao dịch."}), 400
+
+    db = models.SessionLocal()
+    try:
+        row = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_tid).first()
+        if not row:
+            return jsonify({"ok": False, "success": False, "msg": f"Không tìm thấy giao dịch {s_tid}."}), 404
+        if str(row.status or "").strip().upper() == "MATCHED":
+            return jsonify({"ok": False, "success": False, "msg": f"Không thể xóa giao dịch {s_tid} đã được gán đơn hoặc quy đổi Voucher."}), 409
+        db.delete(row)
+        db.commit()
+        _invalidate_runtime_caches_safe()
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "trans_id": s_tid,
+            "msg": f"Đã xóa vĩnh viễn giao dịch {s_tid}.",
+        }), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/unmatched-transactions/cleanup-noise", methods=["POST"])
+@admin_required
+def admin_cleanup_noise_unmatched_transactions():
+    """Dọn sạch các giao dịch nội bộ (Số dư sinh lời/Túi thần tài) & tiền ra còn tồn trong bảng chưa khớp."""
+    data = safe_json_dict(request)
+    include_ignored = _parse_bool_flag_admin(data.get("include_ignored"), default=False)
+
+    db = models.SessionLocal()
+    try:
+        purge_fn = getattr(models, "purge_noise_unmatched_transactions", None)
+        if not callable(purge_fn):
+            return jsonify({"ok": False, "success": False, "msg": "Chức năng dọn giao dịch nhiễu chưa sẵn sàng."}), 503
+        stats = purge_fn(db, include_ignored=include_ignored) or {}
+        deleted_cnt = int(stats.get("deleted") or 0)
+        _invalidate_runtime_caches_safe()
+        return jsonify({
+            "ok": True,
+            "success": True,
+            **_json_safe(stats),
+            "deleted_count": deleted_cnt,
+            "msg": (
+                f"Đã dọn sạch {deleted_cnt} giao dịch nội bộ / không phải tiền khách."
+                if deleted_cnt > 0
+                else "Không phát hiện giao dịch nội bộ / rác nào cần dọn."
+            ),
+        }), 200
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+    finally:
+        db.close()
+
+
+@admin_bp.route("/api/admin/unmatched-transactions/<trans_id>/to-voucher", methods=["POST"])
+@admin_required
+def admin_convert_unmatched_transaction_to_voucher(trans_id):
+    """
+    Quy đổi nguyên tử (chống double-click/race) một giao dịch chưa khớp thành Mã Voucher hoàn tiền:
+    - Khóa bằng `UPDATE unmatched_transactions SET status='MATCHED' WHERE trans_id=? AND status!='MATCHED'`.
+    - Tạo Voucher hoàn tiền, gán `matched_order_id='VOUCHER:<code>'`, ghi `ProcessedTransaction` chống quét lại.
+    """
+    from sqlalchemy import func as sa_func
+    import services.bank as bank_svc
+
+    s_tid = safe_str(trans_id, max_len=128)
+    if not s_tid:
+        return jsonify({"ok": False, "success": False, "msg": "Thiếu mã giao dịch."}), 400
+
+    data = safe_json_dict(request)
+    raw_target = safe_str(
+        data.get("zalo") if data.get("zalo") is not None else (
+            data.get("bound_target") if data.get("bound_target") is not None else data.get("phone")
+        ),
+        max_len=128,
+    )
+    bound_target = None
+    if raw_target:
+        norm_p = models.normalize_phone(raw_target) if hasattr(models, "normalize_phone") else raw_target
+        digits = re.sub(r"\D+", "", str(norm_p or ""))
+        if digits.startswith("84") and len(digits) == 11:
+            digits = "0" + digits[2:]
+        bound_target = digits if re.fullmatch(r"0[35789]\d{8}", digits) else raw_target
+
+    custom_note = safe_str(data.get("note"), max_len=300)
+
+    db = models.SessionLocal()
+    try:
+        tx = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_tid).first()
+        if not tx:
+            return jsonify({"ok": False, "success": False, "msg": f"Không tìm thấy giao dịch {s_tid}."}), 404
+        if str(tx.status or "").strip().upper() == "MATCHED":
+            return jsonify({"ok": False, "success": False, "msg": f"Giao dịch {s_tid} đã được gán đơn hoặc quy đổi Voucher trước đó."}), 409
+
+        tx_amount = int(tx.amount or 0)
+        if tx_amount <= 0:
+            return jsonify({"ok": False, "success": False, "msg": "Số tiền giao dịch không hợp lệ để quy đổi Voucher."}), 400
+
+        tx_desc = str(tx.description or "")
+        tx_bank = str(tx.bank_name or "BVBank - ZaloPay")
+
+        # Atomic lock to prevent concurrent double-voucher issuance
+        claimed = (
+            db.query(models.UnmatchedTransaction)
+            .filter(
+                models.UnmatchedTransaction.trans_id == s_tid,
+                sa_func.upper(sa_func.coalesce(models.UnmatchedTransaction.status, "PENDING")) != "MATCHED",
+            )
+            .update(
+                {"status": "MATCHED", "matched_order_id": "VOUCHER:CLAIMING"},
+                synchronize_session=False,
+            )
+        )
+        if claimed != 1:
+            db.rollback()
+            return jsonify({"ok": False, "success": False, "msg": f"Giao dịch {s_tid} đã được gán đơn hoặc quy đổi Voucher trước đó."}), 409
+
+        note_val = custom_note or f"Quy đổi từ giao dịch bank {s_tid} ({format_currency_vnd(tx_amount)})"
+        voucher = models.create_refund_voucher_manual(
+            db,
+            amount=tx_amount,
+            order_code=f"TX:{s_tid}"[:32],
+            bound_target=bound_target,
+            note=note_val,
+        )
+        vcode = str(voucher.get("code") or "").strip().upper()
+        matched_tag = f"VOUCHER:{vcode}"[:32]
+
+        tx_ref = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_tid).first()
+        if tx_ref:
+            tx_ref.status = "MATCHED"
+            tx_ref.matched_order_id = matched_tag
+
+        existing_ptx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_tid).first()
+        if not existing_ptx:
+            db.add(models.ProcessedTransaction(
+                transaction_id=s_tid,
+                amount=tx_amount,
+                description=(tx_desc or f"Converted to Voucher {vcode}")[:500],
+                bank_name=tx_bank,
+                matched_order_id=matched_tag,
+            ))
+        db.commit()
+
+        try:
+            bank_svc.KNOWN_PROCESSED_TRANSACTIONS.add(s_tid)
+            models.KNOWN_PROCESSED_TRANSACTIONS.add(s_tid)
+        except Exception:
+            pass
+
+        _invalidate_runtime_caches_safe()
+        return jsonify({
+            "ok": True,
+            "success": True,
+            "trans_id": s_tid,
+            "voucher_code": vcode,
+            "voucher": _json_safe(voucher),
+            "amount": tx_amount,
+            "amount_formatted": format_currency_vnd(tx_amount),
+            "msg": f"Đã quy đổi giao dịch {s_tid} thành Voucher {vcode} ({format_currency_vnd(tx_amount)})!",
+        }), 200
+    except ValueError as ve:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "msg": str(ve)}), 400
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+    finally:
+        db.close()
 
 
 

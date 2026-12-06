@@ -7,9 +7,26 @@
   const C = window.AdminCore;
   if (!C) return;
 
+  const UNMATCHED_LIVE_INTERVAL_MS = 15000;
+  const UNMATCHED_IDLE_PAUSE_MS = 600000; // 10 phút không tương tác tự tạm nghỉ
+
   let gUnmatchedItems = [];
   let gUnmatchedSearchTimer = null;
-  let gUnmatchedFilter = "ALL";
+  let gUnmatchedFilter = "UNMATCHED";
+  let gUnmatchedLoadedOnce = false;
+  let gUnmatchedInFlight = false;
+  let gUnmatchedLiveEnabled = true;
+  let gUnmatchedIdlePaused = false;
+  let gUnmatchedLastActivityTs = Date.now();
+  let gUnmatchedPollTimer = null;
+  let gUnmatchedTickerTimer = null;
+  let gUnmatchedLastScanTs = 0;
+  let gUnmatchedCounts = null;
+  let gUnmatchedKnownPendingIds = new Set();
+  let gUnmatchedNewlyArrivedIds = new Set();
+  let gUnmatchedDrafts = new Map();
+  let gUnmatchedExpandedDescs = new Set();
+  let gUnmatchedModalReturnFocus = null;
   let gLastStatsPayload = null;
   let gActiveProfitPeriod = "today";
   let gActiveTrafficRange = "30d";
@@ -648,17 +665,94 @@
     return document.getElementById("unmatchedTransBody") || document.getElementById("dashUnmatchedBody");
   }
 
+  function getUnmatchedStatusGroup(item) {
+    const raw = String((item && (item.status_group || item.status)) || "").trim().toUpperCase();
+    if (raw === "MATCHED") return "MATCHED";
+    if (raw === "IGNORED") return "IGNORED";
+    return "UNMATCHED";
+  }
+
+  function parseTimestampMs(raw) {
+    if (!raw) return 0;
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      return raw < 1e12 ? raw * 1000 : raw;
+    }
+    const parsed = Date.parse(String(raw));
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+
+  function formatCandidateZaloShort(zalo) {
+    const clean = String(zalo || "").trim();
+    if (!clean) return "";
+    if (clean.length >= 9) return `${clean.slice(0, 4)}...${clean.slice(-3)}`;
+    return clean;
+  }
+
+  function updateUnmatchedLastScanLabel() {
+    const el = document.getElementById("unmatchedLastScanText");
+    if (!el) return;
+    if (!gUnmatchedLastScanTs) {
+      el.textContent = "Quét lần cuối: —";
+      return;
+    }
+    const diffSec = Math.max(0, Math.floor((Date.now() - gUnmatchedLastScanTs) / 1000));
+    if (diffSec < 60) {
+      el.textContent = `Quét lần cuối: ${diffSec}s trước`;
+    } else {
+      const mins = Math.floor(diffSec / 60);
+      const secs = diffSec % 60;
+      el.textContent = `Quét lần cuối: ${mins}p ${secs}s trước`;
+    }
+  }
+
+  function syncUnmatchedLiveUI() {
+    const btn = document.getElementById("btnToggleUnmatchedLive");
+    const label = document.getElementById("unmatchedLiveLabel");
+    const isRunning = gUnmatchedLiveEnabled && !gUnmatchedIdlePaused;
+    if (btn) {
+      btn.classList.toggle("is-active", isRunning);
+      btn.classList.toggle("is-paused", !isRunning);
+      btn.setAttribute("aria-pressed", gUnmatchedLiveEnabled ? "true" : "false");
+    }
+    if (label) {
+      if (!gUnmatchedLiveEnabled) {
+        label.textContent = "Tự động cập nhật: TẮT";
+      } else if (gUnmatchedIdlePaused) {
+        label.textContent = "Tạm nghỉ (không tương tác)";
+      } else {
+        label.textContent = "Tự động cập nhật (15s)";
+      }
+    }
+  }
+
   function updateUnmatchedCounters() {
-    let pending = 0;
-    let matched = 0;
+    let localPending = 0;
+    let localMatched = 0;
+    let localIgnored = 0;
     gUnmatchedItems.forEach((item) => {
-      if (String(item.status || "").toUpperCase() === "MATCHED") matched += 1;
-      else pending += 1;
+      const grp = getUnmatchedStatusGroup(item);
+      if (grp === "MATCHED") localMatched += 1;
+      else if (grp === "IGNORED") localIgnored += 1;
+      else localPending += 1;
     });
 
-    setText("unmatchedCountAll", String(gUnmatchedItems.length));
+    const total = gUnmatchedCounts && typeof gUnmatchedCounts.total === "number"
+      ? gUnmatchedCounts.total
+      : gUnmatchedItems.length;
+    const pending = gUnmatchedCounts && typeof gUnmatchedCounts.unmatched === "number"
+      ? gUnmatchedCounts.unmatched
+      : localPending;
+    const matched = gUnmatchedCounts && typeof gUnmatchedCounts.matched === "number"
+      ? gUnmatchedCounts.matched
+      : localMatched;
+    const ignored = gUnmatchedCounts && typeof gUnmatchedCounts.ignored === "number"
+      ? gUnmatchedCounts.ignored
+      : localIgnored;
+
+    setText("unmatchedCountAll", String(total));
     setText("unmatchedCountPending", String(pending));
     setText("unmatchedCountMatched", String(matched));
+    setText("unmatchedCountIgnored", String(ignored));
 
     const badgeEl = document.getElementById("unmatchedCountBadge");
     if (badgeEl) {
@@ -667,25 +761,232 @@
     }
   }
 
+  function buildCandidateChipsHtml(item, transId) {
+    const candidates = Array.isArray(item.candidate_orders) ? item.candidate_orders.slice(0, 3) : [];
+    const seenCodes = new Set(candidates.map((c) => String(c.order_id || "").trim().toUpperCase()));
+    const regexCode = extractSuggestedOrderCode(item);
+    const list = [...candidates];
+    if (regexCode && !seenCodes.has(regexCode)) {
+      list.unshift({
+        order_id: regexCode,
+        amount: item.amount || 0,
+        exact_amount_match: false,
+        from_desc: true,
+        is_cart: regexCode.startsWith("CART"),
+      });
+    }
+    if (!list.length) return "";
+
+    const chipsHtml = list
+      .slice(0, 3)
+      .map((cand) => {
+        const oid = String(cand.order_id || "").trim().toUpperCase();
+        if (!oid) return "";
+        const isExact = Boolean(cand.exact_amount_match);
+        const amtLabel = cand.amount ? C.formatVND(cand.amount) : "";
+        const zaloShort = formatCandidateZaloShort(cand.zalo);
+        const cartSuffix = cand.is_cart && Number(cand.child_count || 0) > 1 ? ` · ${cand.child_count} món` : "";
+        const prefix = isExact
+          ? `Khớp ${amtLabel}:`
+          : (cand.from_desc ? "Từ nội dung:" : `${amtLabel}:`);
+        const metaParts = [prefix, `#${oid}`];
+        if (zaloShort) metaParts.push(`(${zaloShort})`);
+        if (cartSuffix) metaParts.push(cartSuffix.trim());
+        const chipLabel = metaParts.join(" ");
+        const iconCls = isExact ? "fa-solid fa-bolt" : "fa-solid fa-wand-magic-sparkles";
+
+        return `
+          <div class="candidate-chip${isExact ? " is-exact" : ""}">
+            <button type="button" class="candidate-chip-fill" data-action="fill-suggested-order" data-trans-id="${C.escapeHtml(transId)}" data-suggested="${C.escapeHtml(oid)}" title="Điền mã #${C.escapeHtml(oid)} vào ô gán">
+              <i class="${iconCls}" aria-hidden="true"></i>
+              <span>${C.escapeHtml(chipLabel)}</span>
+            </button>
+            <button type="button" class="candidate-chip-instant" data-action="quick-match-order" data-trans-id="${C.escapeHtml(transId)}" data-suggested="${C.escapeHtml(oid)}" title="Gán ngay 1 chạm vào #${C.escapeHtml(oid)}">
+              <i class="fa-solid fa-check" aria-hidden="true"></i> Gán
+            </button>
+          </div>
+        `;
+      })
+      .filter(Boolean)
+      .join("");
+
+    return chipsHtml ? `<div class="candidate-chips-wrap">${chipsHtml}</div>` : "";
+  }
+
+  function buildMatchedBadgeHtml(matchedOrderId) {
+    const raw = String(matchedOrderId || "").trim();
+    if (!raw) {
+      return '<span class="unmatched-matched-badge"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Đã xử lý</span>';
+    }
+    if (raw.toUpperCase().startsWith("VOUCHER:")) {
+      const vCode = raw.slice(8).trim();
+      return `
+        <span class="unmatched-matched-badge is-voucher">
+          <i class="fa-solid fa-ticket" aria-hidden="true"></i>
+          <span>Voucher: <strong>${C.escapeHtml(vCode)}</strong></span>
+          <button type="button" class="copy-mini-btn" data-copy-text="${C.escapeHtml(vCode)}" data-copy-msg="Đã sao chép mã Voucher ${C.escapeHtml(vCode)}!" title="Sao chép mã Voucher" aria-label="Sao chép mã Voucher ${C.escapeHtml(vCode)}">
+            <i class="fa-regular fa-copy" aria-hidden="true"></i>
+          </button>
+        </span>
+      `;
+    }
+    return `
+      <span class="unmatched-matched-badge">
+        <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+        <span>Đã gán <strong>#${C.escapeHtml(raw)}</strong></span>
+        <button type="button" class="copy-mini-btn" data-copy-text="${C.escapeHtml(raw)}" data-copy-msg="Đã sao chép mã đơn #${C.escapeHtml(raw)}!" title="Sao chép mã đơn" aria-label="Sao chép mã đơn ${C.escapeHtml(raw)}">
+          <i class="fa-regular fa-copy" aria-hidden="true"></i>
+        </button>
+      </span>
+    `;
+  }
+
+  function computeUnmatchedRowSig(item, statusGroup, isExpanded, isNewlyArrived) {
+    const cands = Array.isArray(item.candidate_orders)
+      ? item.candidate_orders.map((c) => `${c.order_id}:${c.amount}:${c.exact_amount_match ? 1 : 0}`).join(",")
+      : "";
+    return [
+      statusGroup,
+      item.amount ?? "",
+      item.description ?? "",
+      item.matched_order_id ?? "",
+      item.trans_time_iso || item.trans_time || "",
+      cands,
+      isExpanded ? "1" : "0",
+      isNewlyArrived ? "1" : "0",
+    ].join("|");
+  }
+
+  function buildUnmatchedRowHtml(item, rowSig) {
+    const statusGroup = getUnmatchedStatusGroup(item);
+    const transId = String(item.trans_id || "");
+    const amountText = item.amount_formatted || C.formatVND(item.amount || 0);
+    const rawDesc = String(item.description || "-").trim() || "-";
+    const isExpanded = gUnmatchedExpandedDescs.has(transId);
+    const isNewlyArrived = statusGroup === "UNMATCHED" && gUnmatchedNewlyArrivedIds.has(transId);
+    const needsToggle = rawDesc.length > 78 || rawDesc.includes("\n");
+    const draftValue = gUnmatchedDrafts.has(transId)
+      ? String(gUnmatchedDrafts.get(transId) || "")
+      : String(item.matched_order_id || "");
+    const timeVal = item.trans_time_iso || item.trans_time;
+
+    let assignCellHtml = "";
+    let actionsCellHtml = "";
+
+    if (statusGroup === "UNMATCHED") {
+      const chipsHtml = buildCandidateChipsHtml(item, transId);
+      assignCellHtml = `
+        <input type="text" class="match-order-input" id="assign_order_${C.escapeHtml(transId)}" data-trans-id="${C.escapeHtml(transId)}" value="${C.escapeHtml(draftValue)}" placeholder="Nhập mã đơn hoặc #CART..." autocomplete="off">
+        ${chipsHtml}
+      `;
+      actionsCellHtml = `
+        <div class="unmatched-action-cluster">
+          <button type="button" class="btn-unmatched-match" data-action="match-transaction" data-trans-id="${C.escapeHtml(transId)}" title="Gán giao dịch này vào mã đơn đã nhập">
+            <i class="fa-solid fa-link" aria-hidden="true"></i> Gán Đơn
+          </button>
+          <button type="button" class="btn-unmatched-voucher" data-action="open-voucher-modal" data-trans-id="${C.escapeHtml(transId)}" title="Quy đổi số tiền giao dịch thành Voucher hoàn tiền">
+            <i class="fa-solid fa-ticket" aria-hidden="true"></i> Đổi Voucher
+          </button>
+          <button type="button" class="btn-unmatched-ignore" data-action="ignore-transaction" data-trans-id="${C.escapeHtml(transId)}" title="Chuyển sang danh sách Đã bỏ qua">
+            <i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Bỏ qua
+          </button>
+        </div>
+      `;
+    } else if (statusGroup === "IGNORED") {
+      assignCellHtml = `<span class="unmatched-matched-badge is-ignored"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Đã bỏ qua</span>`;
+      actionsCellHtml = `
+        <div class="unmatched-action-cluster">
+          <button type="button" class="btn-unmatched-restore" data-action="unignore-transaction" data-trans-id="${C.escapeHtml(transId)}" title="Khôi phục về danh sách Chưa gán">
+            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Khôi phục
+          </button>
+          <button type="button" class="btn-unmatched-delete" data-action="delete-transaction" data-trans-id="${C.escapeHtml(transId)}" title="Xóa vĩnh viễn giao dịch này khỏi danh sách">
+            <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Xóa
+          </button>
+        </div>
+      `;
+    } else {
+      const matchedId = String(item.matched_order_id || "").trim();
+      const targetCode = matchedId.toUpperCase().startsWith("VOUCHER:")
+        ? matchedId.slice(8).trim()
+        : (matchedId ? `#${matchedId}` : "—");
+      assignCellHtml = `<span class="font-mono text-muted">${C.escapeHtml(targetCode)}</span>`;
+      actionsCellHtml = `<div class="unmatched-action-cluster">${buildMatchedBadgeHtml(matchedId)}</div>`;
+    }
+
+    return `
+      <tr data-trans-id="${C.escapeHtml(transId)}" data-status-group="${C.escapeHtml(statusGroup)}" data-row-sig="${C.escapeHtml(rowSig)}"${isNewlyArrived ? ' class="row-newly-arrived"' : ""}>
+        <td class="col-nowrap" data-label="Mã GD Bank">
+          <button type="button" class="chip-copy-trigger" data-copy-text="${C.escapeHtml(transId)}" data-copy-msg="Đã sao chép mã GD ${C.escapeHtml(transId)}!" title="Sao chép mã giao dịch">
+            <span>${C.escapeHtml(transId)}</span>
+            <i class="fa-regular fa-copy" aria-hidden="true"></i>
+          </button>
+        </td>
+        <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold font-mono">${C.escapeHtml(amountText)}</strong></td>
+        <td data-label="Nội Dung Chuyển Khoản">
+          <div class="unmatched-desc-preview${isExpanded ? " is-expanded" : ""}" data-action="toggle-unmatched-desc" data-trans-id="${C.escapeHtml(transId)}" title="Nhấp để xem hoặc thu gọn toàn bộ nội dung chuyển khoản">${C.escapeHtml(rawDesc)}</div>
+          ${
+            needsToggle
+              ? `<button type="button" class="unmatched-desc-toggle" data-action="toggle-unmatched-desc" data-trans-id="${C.escapeHtml(transId)}">${isExpanded ? "Thu gọn" : "Xem đầy đủ"}</button>`
+              : ""
+          }
+        </td>
+        <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(timeVal))}</small></td>
+        <td data-label="Gán Vào Mã Đơn">${assignCellHtml}</td>
+        <td class="col-nowrap" data-label="Hành Động">${actionsCellHtml}</td>
+      </tr>
+    `;
+  }
+
+  function createElementFromRowHtml(html) {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html.trim();
+    return tpl.content.firstElementChild;
+  }
+
   function renderUnmatchedRows() {
     const tbody = getUnmatchedTbody();
     if (!tbody) return;
 
     updateUnmatchedCounters();
 
+    // Bảo toàn toàn bộ bản nháp Admin đang gõ trong các ô input trước khi đối chiếu DOM
+    const activeEl = document.activeElement;
+    let focusedTransId = "";
+    let focusedSelStart = null;
+    let focusedSelEnd = null;
+    if (activeEl && activeEl.classList && activeEl.classList.contains("match-order-input") && tbody.contains(activeEl)) {
+      focusedTransId = String(activeEl.getAttribute("data-trans-id") || "");
+      if (focusedTransId) gUnmatchedDrafts.set(focusedTransId, activeEl.value);
+      try {
+        focusedSelStart = activeEl.selectionStart;
+        focusedSelEnd = activeEl.selectionEnd;
+      } catch (_) {}
+    }
+    tbody.querySelectorAll(".match-order-input").forEach((inp) => {
+      const tid = String(inp.getAttribute("data-trans-id") || "");
+      if (tid && (inp.value || gUnmatchedDrafts.has(tid))) {
+        gUnmatchedDrafts.set(tid, inp.value);
+      }
+    });
+
     const q = (document.getElementById("unmatchedSearchInput")?.value || "").trim().toLowerCase();
     const filtered = gUnmatchedItems.filter((item) => {
-      const isMatched = String(item.status || "").toUpperCase() === "MATCHED";
-      if (gUnmatchedFilter === "UNMATCHED" && isMatched) return false;
-      if (gUnmatchedFilter === "MATCHED" && !isMatched) return false;
+      const grp = getUnmatchedStatusGroup(item);
+      if (gUnmatchedFilter === "UNMATCHED" && grp !== "UNMATCHED") return false;
+      if (gUnmatchedFilter === "MATCHED" && grp !== "MATCHED") return false;
+      if (gUnmatchedFilter === "IGNORED" && grp !== "IGNORED") return false;
 
       if (!q) return true;
+      const candText = Array.isArray(item.candidate_orders)
+        ? item.candidate_orders.map((c) => `${c.order_id || ""} ${c.zalo || ""}`).join(" ")
+        : "";
       const hay = [
         item.trans_id,
         item.amount,
         item.amount_formatted,
         item.description,
         item.matched_order_id,
+        candText,
       ]
         .map((v) => String(v ?? "").toLowerCase())
         .join(" ");
@@ -693,102 +994,393 @@
     });
 
     if (filtered.length === 0) {
-      C.renderEmptyRow(
-        tbody,
-        6,
+      const emptyMsg =
         gUnmatchedItems.length === 0
           ? "Không có giao dịch nào chưa khớp lệnh."
-          : "Không có giao dịch nào khớp bộ lọc hiện tại."
-      );
+          : gUnmatchedFilter === "UNMATCHED" && !q
+            ? "Tuyệt vời! Hiện không còn giao dịch nào đang chờ gán."
+            : "Không có giao dịch nào khớp bộ lọc hiện tại.";
+      const curOnly = tbody.children.length === 1 ? tbody.firstElementChild : null;
+      if (curOnly && curOnly.dataset && curOnly.dataset.emptyMsg === emptyMsg) {
+        return;
+      }
+      C.renderEmptyRow(tbody, 6, emptyMsg);
+      if (tbody.firstElementChild) {
+        tbody.firstElementChild.dataset.emptyMsg = emptyMsg;
+      }
       return;
     }
 
-    tbody.innerHTML = filtered
-      .map((item) => {
-        const isMatched = String(item.status || "").toUpperCase() === "MATCHED";
-        const transId = String(item.trans_id || "");
-        const amountText = item.amount_formatted || C.formatVND(item.amount || 0);
-        const suggestedCode = !isMatched ? extractSuggestedOrderCode(item) : "";
+    // Xóa các dòng placeholder (skeleton/empty) không mang data-trans-id
+    Array.from(tbody.children).forEach((child) => {
+      if (!child.getAttribute("data-trans-id")) {
+        child.remove();
+      }
+    });
 
-        return `
-          <tr data-trans-id="${C.escapeHtml(transId)}">
-            <td class="col-nowrap" data-label="Mã GD">
-              <button type="button" class="chip-copy-trigger" data-copy-text="${C.escapeHtml(transId)}" data-copy-msg="Đã sao chép mã GD ${C.escapeHtml(transId)}!" title="Sao chép mã giao dịch">
-                <span>${C.escapeHtml(transId)}</span>
-                <i class="fa-regular fa-copy" style="font-size:0.7rem;opacity:0.7;"></i>
-              </button>
-            </td>
-            <td class="col-nowrap" data-label="Số Tiền"><strong class="text-gold">${C.escapeHtml(amountText)}</strong></td>
-            <td data-label="Nội Dung">${C.shortLogPreview(item.description || "-", `Nội dung GD ${transId}`)}</td>
-            <td class="col-nowrap" data-label="Thời Gian"><small>${C.escapeHtml(C.formatTimeVN(item.trans_time))}</small></td>
-            <td data-label="Mã Đơn Gán">
-              ${
-                isMatched
-                  ? `<span class="admin-status-pill status-completed"><i class="fa-solid fa-circle-check"></i> Đã gán #${C.escapeHtml(item.matched_order_id)}</span>`
-                  : `
-                    <div style="display:flex;flex-direction:column;gap:5px;min-width:175px;">
-                      <input type="text" class="admin-input admin-input-sm match-order-input" id="assign_order_${C.escapeHtml(transId)}" data-trans-id="${C.escapeHtml(transId)}" value="${C.escapeHtml(item.matched_order_id || "")}" placeholder="Nhập mã (VD: CS...)" autocomplete="off">
-                      ${
-                        suggestedCode && !item.matched_order_id
-                          ? `
-                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                              <button type="button" class="copy-mini-btn" data-action="fill-suggested-order" data-trans-id="${C.escapeHtml(transId)}" data-suggested="${C.escapeHtml(suggestedCode)}" title="Điền mã gợi ý vào ô"><i class="fa-solid fa-wand-magic-sparkles text-blue"></i> Điền #${C.escapeHtml(suggestedCode)}</button>
-                              <button type="button" class="copy-mini-btn text-emerald" data-action="quick-match-order" data-trans-id="${C.escapeHtml(transId)}" data-suggested="${C.escapeHtml(suggestedCode)}" title="Điền và gán ngay vào đơn #${C.escapeHtml(suggestedCode)}"><i class="fa-solid fa-bolt"></i> Gán ngay</button>
-                            </div>
-                          `
-                          : ""
-                      }
-                    </div>
-                  `
+    const existingMap = new Map();
+    Array.from(tbody.children).forEach((tr) => {
+      const tid = tr.getAttribute("data-trans-id");
+      if (tid) existingMap.set(tid, tr);
+    });
+
+    const wantedIds = new Set(filtered.map((it) => String(it.trans_id || "")));
+    existingMap.forEach((tr, tid) => {
+      if (!wantedIds.has(tid)) {
+        tr.remove();
+        existingMap.delete(tid);
+      }
+    });
+
+    // Zero-Flicker Smart Patch: chỉ cập nhật đúng dòng thay đổi, tuyệt đối giữ nguyên input đang focus!
+    filtered.forEach((item, idx) => {
+      const transId = String(item.trans_id || "");
+      const statusGroup = getUnmatchedStatusGroup(item);
+      const isExpanded = gUnmatchedExpandedDescs.has(transId);
+      const isNewlyArrived = statusGroup === "UNMATCHED" && gUnmatchedNewlyArrivedIds.has(transId);
+      const rowSig = computeUnmatchedRowSig(item, statusGroup, isExpanded, isNewlyArrived);
+      const existingTr = existingMap.get(transId);
+
+      // Bảo vệ tuyệt đối node input đang focus + vị trí con trỏ của Admin
+      if (existingTr && focusedTransId === transId && statusGroup === "UNMATCHED") {
+        existingTr.classList.toggle("row-newly-arrived", isNewlyArrived);
+        const descEl = existingTr.querySelector(".unmatched-desc-preview");
+        if (descEl) descEl.classList.toggle("is-expanded", isExpanded);
+        const toggleBtn = existingTr.querySelector(".unmatched-desc-toggle");
+        if (toggleBtn) toggleBtn.textContent = isExpanded ? "Thu gọn" : "Xem đầy đủ";
+        const refNode = tbody.children[idx] || null;
+        if (existingTr !== refNode) {
+          tbody.insertBefore(existingTr, refNode);
+          if (focusedTransId && activeEl && document.activeElement !== activeEl && activeEl.isConnected) {
+            try {
+              activeEl.focus({ preventScroll: true });
+              if (focusedSelStart !== null && focusedSelEnd !== null) {
+                activeEl.setSelectionRange(focusedSelStart, focusedSelEnd);
               }
-            </td>
-            <td class="col-nowrap" data-label="Thao Tác">
-              ${
-                isMatched
-                  ? '<span class="text-dim">—</span>'
-                  : `<button type="button" class="btn-sm btn-accept" data-action="match-transaction" data-trans-id="${C.escapeHtml(transId)}"><i class="fa-solid fa-link"></i> Gán Đơn</button>`
+            } catch (_) {}
+          }
+        }
+        return;
+      }
+
+      if (existingTr && existingTr.getAttribute("data-row-sig") === rowSig) {
+        const refNode = tbody.children[idx] || null;
+        if (existingTr !== refNode) {
+          tbody.insertBefore(existingTr, refNode);
+          if (focusedTransId && activeEl && document.activeElement !== activeEl && activeEl.isConnected) {
+            try {
+              activeEl.focus({ preventScroll: true });
+              if (focusedSelStart !== null && focusedSelEnd !== null) {
+                activeEl.setSelectionRange(focusedSelStart, focusedSelEnd);
               }
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
+            } catch (_) {}
+          }
+        }
+        return;
+      }
+
+      const freshTr = createElementFromRowHtml(buildUnmatchedRowHtml(item, rowSig));
+      if (!freshTr) return;
+      if (existingTr) {
+        existingTr.replaceWith(freshTr);
+        existingMap.set(transId, freshTr);
+      } else {
+        const refNode = tbody.children[idx] || null;
+        tbody.insertBefore(freshTr, refNode);
+        existingMap.set(transId, freshTr);
+      }
+    });
   }
 
-  async function loadUnmatchedTransactions() {
+  async function loadUnmatchedTransactions(options = {}) {
     const tbody = getUnmatchedTbody();
-    if (!tbody) return;
-    C.renderSkeletonRows(tbody, 6, 3);
+    if (!tbody) return null;
+    if (gUnmatchedInFlight && options.silent) return null;
 
+    const liveScan = Boolean(options.liveScan);
+    const silent = Boolean(options.silent);
+    if (!gUnmatchedLoadedOnce && !silent) {
+      C.renderSkeletonRows(tbody, 6, 3);
+    }
+
+    gUnmatchedInFlight = true;
     try {
-      const data = await C.adminFetch("/api/admin/unmatched-transactions");
-      gUnmatchedItems = Array.isArray(data.transactions) ? data.transactions : [];
-      renderUnmatchedRows();
-    } catch (err) {
-      if (!err.isAuthRedirect) {
-        C.renderEmptyRow(tbody, 6, err.message || "Không thể tải danh sách giao dịch chưa khớp.");
+      const qs = liveScan ? "?live_scan=1" : "";
+      const data = await C.adminFetch(`/api/admin/unmatched-transactions${qs}`, {
+        timeoutMs: liveScan ? 18000 : 12000,
+      });
+      const nextItems = Array.isArray(data.transactions) ? data.transactions : [];
+
+      if (
+        typeof data.unmatched_count === "number" ||
+        typeof data.matched_count === "number" ||
+        typeof data.ignored_count === "number"
+      ) {
+        gUnmatchedCounts = {
+          total: Number(data.total_count ?? nextItems.length),
+          unmatched: Number(data.unmatched_count ?? 0),
+          matched: Number(data.matched_count ?? 0),
+          ignored: Number(data.ignored_count ?? 0),
+        };
+      } else {
+        gUnmatchedCounts = null;
       }
+
+      const scanTs = parseTimestampMs(data.last_bank_scan_at) || parseTimestampMs(data.server_time) || Date.now();
+      if (scanTs) {
+        gUnmatchedLastScanTs = scanTs;
+        updateUnmatchedLastScanLabel();
+      }
+
+      // Phát hiện giao dịch PENDING mới sau lần tải đầu tiên -> highlight + toast
+      const newlyArrived = [];
+      nextItems.forEach((item) => {
+        const tid = String(item.trans_id || "");
+        if (!tid) return;
+        const grp = getUnmatchedStatusGroup(item);
+        if (grp === "UNMATCHED") {
+          if (gUnmatchedLoadedOnce && !gUnmatchedKnownPendingIds.has(tid)) {
+            newlyArrived.push(item);
+            gUnmatchedNewlyArrivedIds.add(tid);
+            setTimeout(() => {
+              if (gUnmatchedNewlyArrivedIds.delete(tid)) {
+                const tr = tbody.querySelector(`tr[data-trans-id="${CSS.escape ? CSS.escape(tid) : tid}"]`);
+                if (tr) tr.classList.remove("row-newly-arrived");
+              }
+            }, 12000);
+          }
+          gUnmatchedKnownPendingIds.add(tid);
+        } else {
+          gUnmatchedNewlyArrivedIds.delete(tid);
+          gUnmatchedDrafts.delete(tid);
+        }
+      });
+
+      gUnmatchedItems = nextItems;
+      gUnmatchedLoadedOnce = true;
+      renderUnmatchedRows();
+
+      if (newlyArrived.length === 1) {
+        const amt = newlyArrived[0].amount_formatted || C.formatVND(newlyArrived[0].amount || 0);
+        C.showToast(`Có 1 giao dịch ngân hàng mới chưa khớp lệnh (+${amt})!`, "info");
+      } else if (newlyArrived.length > 1) {
+        C.showToast(`Có ${newlyArrived.length} giao dịch ngân hàng mới chưa khớp lệnh!`, "info");
+      }
+
+      return data;
+    } catch (err) {
+      if (!err.isAuthRedirect && !silent) {
+        if (!gUnmatchedLoadedOnce) {
+          C.renderEmptyRow(tbody, 6, err.message || "Không thể tải danh sách giao dịch chưa khớp.");
+        } else {
+          C.showToast(err.message || "Không thể làm mới danh sách giao dịch chưa khớp.", "error");
+        }
+      }
+      return null;
+    } finally {
+      gUnmatchedInFlight = false;
     }
   }
 
-  async function matchTransaction(transId, triggerBtn, explicitOrderCode) {
-    const row = triggerBtn?.closest("tr");
+  // ---------- Reusable Confirmation Modal (#unmatchedActionModal) ----------
+  function closeUnmatchedModal() {
+    const modal = document.getElementById("unmatchedActionModal");
+    if (!modal) return;
+    modal.hidden = true;
+    modal.classList.remove("is-open", "active");
+    if (gUnmatchedModalReturnFocus && typeof gUnmatchedModalReturnFocus.focus === "function" && gUnmatchedModalReturnFocus.isConnected) {
+      try { gUnmatchedModalReturnFocus.focus(); } catch (_) {}
+    }
+    gUnmatchedModalReturnFocus = null;
+  }
+
+  function openUnmatchedModal({ titleHtml, bodyHtml, actionsHtml, onBind, returnFocusEl }) {
+    const modal = document.getElementById("unmatchedActionModal");
+    const titleEl = document.getElementById("unmatchedModalTitle");
+    const bodyEl = document.getElementById("unmatchedModalBody");
+    const actionsEl = document.getElementById("unmatchedModalActions");
+    if (!modal || !titleEl || !bodyEl || !actionsEl) return;
+
+    gUnmatchedModalReturnFocus = returnFocusEl || document.activeElement;
+    titleEl.innerHTML = titleHtml;
+    bodyEl.innerHTML = bodyHtml;
+    actionsEl.innerHTML = actionsHtml;
+    modal.hidden = false;
+    modal.classList.add("is-open", "active");
+
+    if (typeof onBind === "function") {
+      onBind({ modal, bodyEl, actionsEl });
+    }
+    const firstFocus = modal.querySelector("input, button:not(.modal-close-btn)");
+    if (firstFocus && typeof firstFocus.focus === "function") {
+      setTimeout(() => firstFocus.focus(), 20);
+    }
+  }
+
+  function openShortfallModal(transId, orderId, shortfallData, returnFocusEl) {
+    const txAmt = Number(shortfallData.tx_amount || 0);
+    const reqAmt = Number(shortfallData.required_amount || 0);
+    const shortAmt = Number(shortfallData.shortfall_amount ?? Math.max(0, reqAmt - txAmt));
+    const isCart = Boolean(shortfallData.is_cart_batch || String(orderId).startsWith("CART"));
+    const serverMsg = shortfallData.msg || `Số tiền khách chuyển (${C.formatVND(txAmt)}) thấp hơn số tiền đơn cần (${C.formatVND(reqAmt)}).`;
+
+    openUnmatchedModal({
+      returnFocusEl,
+      titleHtml: '<i class="fa-solid fa-triangle-exclamation text-warning" aria-hidden="true"></i> Cảnh Báo Lệch Số Tiền Thanh Toán',
+      bodyHtml: `
+        <p class="unmatched-modal-desc">${C.escapeHtml(serverMsg)}</p>
+        <div class="unmatched-shortfall-grid">
+          <div>
+            <span class="label">Mã đơn mục tiêu</span>
+            <strong class="font-mono">#${C.escapeHtml(orderId)}${isCart ? " (Lô Giỏ)" : ""}</strong>
+          </div>
+          <div>
+            <span class="label">Khách đã chuyển</span>
+            <strong class="text-gold font-mono">${C.escapeHtml(C.formatVND(txAmt))}</strong>
+          </div>
+          <div>
+            <span class="label">Số tiền đơn cần</span>
+            <strong class="font-mono">${C.escapeHtml(C.formatVND(reqAmt))}</strong>
+          </div>
+          <div>
+            <span class="label">Còn thiếu</span>
+            <strong class="text-danger font-mono">-${C.escapeHtml(C.formatVND(shortAmt))}</strong>
+          </div>
+        </div>
+        <p class="text-muted" style="font-size:0.82rem;margin:10px 0 0;">
+          Chọn <strong>Cộng dồn 1 phần</strong> để ghi nhận thanh toán thiếu (PARTIAL_PAID) chờ khách chuyển bổ sung, hoặc <strong>Duyệt đủ đặc cách</strong> nếu bạn đồng ý kích hoạt trả hàng ngay.
+        </p>
+      `,
+      actionsHtml: `
+        <button type="button" class="btn-admin-secondary" id="btnUnmatchedModalCancel">Hủy</button>
+        <button type="button" class="btn-admin-action" id="btnUnmatchedForcePartial">
+          <i class="fa-solid fa-layer-group" aria-hidden="true"></i> Cộng dồn 1 phần (PARTIAL_PAID)
+        </button>
+        <button type="button" class="btn-admin-primary" id="btnUnmatchedForceOverride">
+          <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Duyệt đủ đặc cách
+        </button>
+      `,
+      onBind: ({ actionsEl }) => {
+        actionsEl.querySelector("#btnUnmatchedModalCancel")?.addEventListener("click", closeUnmatchedModal);
+        actionsEl.querySelector("#btnUnmatchedForcePartial")?.addEventListener("click", async (e) => {
+          const btn = e.currentTarget;
+          await matchTransaction(transId, btn, orderId, { forcePartial: true, skipConfirm: true });
+        });
+        actionsEl.querySelector("#btnUnmatchedForceOverride")?.addEventListener("click", async (e) => {
+          const btn = e.currentTarget;
+          await matchTransaction(transId, btn, orderId, { forceOverride: true, skipConfirm: true });
+        });
+      },
+    });
+  }
+
+  function openVoucherModal(transId, returnFocusEl) {
+    const item = gUnmatchedItems.find((it) => String(it.trans_id || "") === String(transId));
+    if (!item) return;
+    const amountText = item.amount_formatted || C.formatVND(item.amount || 0);
+    const defaultZalo = Array.isArray(item.candidate_orders) && item.candidate_orders[0] && item.candidate_orders[0].zalo
+      ? String(item.candidate_orders[0].zalo).trim()
+      : "";
+
+    openUnmatchedModal({
+      returnFocusEl,
+      titleHtml: '<i class="fa-solid fa-ticket text-emerald" aria-hidden="true"></i> Quy Đổi Giao Dịch Sang Voucher Hoàn Tiền',
+      bodyHtml: `
+        <div class="unmatched-shortfall-grid">
+          <div>
+            <span class="label">Mã giao dịch Bank</span>
+            <strong class="font-mono">${C.escapeHtml(transId)}</strong>
+          </div>
+          <div>
+            <span class="label">Mệnh giá Voucher</span>
+            <strong class="text-emerald font-mono">${C.escapeHtml(amountText)}</strong>
+          </div>
+        </div>
+        <div class="unmatched-modal-form" style="margin-top:12px;display:flex;flex-direction:column;gap:10px;">
+          <div>
+            <label for="unmatchedVoucherZaloInput" style="display:block;font-size:0.82rem;font-weight:600;margin-bottom:4px;">SĐT Zalo khách hàng (tùy chọn — để khóa mã theo SĐT)</label>
+            <input type="tel" id="unmatchedVoucherZaloInput" class="admin-input" value="${C.escapeHtml(defaultZalo)}" placeholder="VD: 0912345678 (để trống nếu dùng tự do)" autocomplete="off">
+          </div>
+          <div>
+            <label for="unmatchedVoucherNoteInput" style="display:block;font-size:0.82rem;font-weight:600;margin-bottom:4px;">Ghi chú nội bộ (tùy chọn)</label>
+            <input type="text" id="unmatchedVoucherNoteInput" class="admin-input" placeholder="VD: Khách chuyển nhầm nội dung, cấp voucher đặt lại" maxlength="200" autocomplete="off">
+          </div>
+        </div>
+      `,
+      actionsHtml: `
+        <button type="button" class="btn-admin-secondary" id="btnUnmatchedModalCancel">Hủy</button>
+        <button type="button" class="btn-admin-primary" id="btnUnmatchedConfirmVoucher">
+          <i class="fa-solid fa-ticket" aria-hidden="true"></i> Tạo Voucher &amp; Sao Chép
+        </button>
+      `,
+      onBind: ({ bodyEl, actionsEl }) => {
+        actionsEl.querySelector("#btnUnmatchedModalCancel")?.addEventListener("click", closeUnmatchedModal);
+        const submitVoucher = async () => {
+          const btn = actionsEl.querySelector("#btnUnmatchedConfirmVoucher");
+          if (!btn || btn.disabled) return;
+          const zalo = String(bodyEl.querySelector("#unmatchedVoucherZaloInput")?.value || "").trim();
+          const note = String(bodyEl.querySelector("#unmatchedVoucherNoteInput")?.value || "").trim();
+          const origHtml = btn.innerHTML;
+          btn.disabled = true;
+          btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Đang tạo Voucher...';
+          try {
+            const res = await C.adminFetch(`/api/admin/unmatched-transactions/${encodeURIComponent(transId)}/to-voucher`, {
+              method: "POST",
+              body: JSON.stringify({
+                ...(zalo ? { zalo, bound_target: zalo } : {}),
+                ...(note ? { note } : {}),
+              }),
+            });
+            const vCode = String(res.voucher_code || (res.voucher && res.voucher.code) || "").trim();
+            gUnmatchedDrafts.delete(transId);
+            closeUnmatchedModal();
+            if (vCode) {
+              await C.copyText(vCode, `Đã tạo & sao chép mã Voucher ${vCode} (${amountText})!`);
+            } else {
+              C.showToast(res.msg || `Đã quy đổi giao dịch ${transId} sang Voucher thành công!`, "success");
+            }
+            await Promise.all([loadUnmatchedTransactions({ liveScan: false, silent: true }), loadStats({ force: true })]);
+          } catch (err) {
+            if (!err.isAuthRedirect) C.showToast(err.message || "Không thể quy đổi giao dịch sang Voucher.", "error");
+          } finally {
+            if (btn && btn.isConnected) {
+              btn.disabled = false;
+              btn.innerHTML = origHtml;
+            }
+          }
+        };
+        actionsEl.querySelector("#btnUnmatchedConfirmVoucher")?.addEventListener("click", submitVoucher);
+        bodyEl.querySelector("#unmatchedVoucherZaloInput")?.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submitVoucher();
+          }
+        });
+      },
+    });
+  }
+
+  async function matchTransaction(transId, triggerBtn, explicitOrderCode, opts = {}) {
+    const row = triggerBtn?.closest?.("tr");
     const input =
       (row && row.querySelector(".match-order-input")) ||
       document.getElementById(`assign_order_${transId}`);
     if (explicitOrderCode && input) {
       input.value = explicitOrderCode;
+      gUnmatchedDrafts.set(transId, explicitOrderCode);
     }
-    const orderId = String(explicitOrderCode || input?.value || "")
+    const orderId = String(explicitOrderCode || input?.value || gUnmatchedDrafts.get(transId) || "")
       .trim()
       .replace(/^#+/, "")
       .toUpperCase();
     if (!orderId) {
-      C.showToast("Vui lòng nhập mã đơn hàng cần gán (CS..., HL..., LK..., TT..., PR...)", "warning");
+      C.showToast("Vui lòng nhập mã đơn hàng cần gán (CS..., HL..., LK..., TT..., PR..., CART...)", "warning");
       input?.focus();
       return;
     }
-    if (!confirm(`Xác nhận gán giao dịch ${transId} vào đơn #${orderId} và kích hoạt xử lý tự động?`)) return;
+    if (!opts.skipConfirm && !confirm(`Xác nhận gán giao dịch ${transId} vào đơn #${orderId} và kích hoạt xử lý tự động?`)) {
+      return;
+    }
 
     const btn =
       triggerBtn ||
@@ -796,18 +1388,137 @@
     const origHtml = btn ? btn.innerHTML : "";
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang gán...';
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Đang gán...';
     }
 
     try {
       const data = await C.adminFetch("/api/admin/match-transaction", {
         method: "POST",
-        body: JSON.stringify({ trans_id: transId, order_id: orderId }),
+        body: JSON.stringify({
+          trans_id: transId,
+          order_id: orderId,
+          force_partial: Boolean(opts.forcePartial),
+          force_override: Boolean(opts.forceOverride),
+        }),
       });
+      gUnmatchedDrafts.delete(transId);
+      closeUnmatchedModal();
       C.showToast(data.msg || `Đã gán giao dịch ${transId} vào đơn #${orderId}!`, "success");
-      await Promise.all([loadUnmatchedTransactions(), loadStats()]);
+      await Promise.all([loadUnmatchedTransactions({ liveScan: false, silent: true }), loadStats({ force: true })]);
     } catch (err) {
-      if (!err.isAuthRedirect) C.showToast(err.message || "Gán giao dịch thất bại.", "error");
+      if (err && err.isAuthRedirect) return;
+      if (
+        err &&
+        err.status === 409 &&
+        err.data &&
+        (err.data.code === "AMOUNT_SHORTFALL" || err.data.needs_confirmation)
+      ) {
+        openShortfallModal(transId, orderId, err.data, btn);
+        return;
+      }
+      C.showToast(err?.message || "Gán giao dịch thất bại.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  async function ignoreTransaction(transId, btn) {
+    if (!transId) return;
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
+    }
+    try {
+      const res = await C.adminFetch(`/api/admin/unmatched-transactions/${encodeURIComponent(transId)}/ignore`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      gUnmatchedDrafts.delete(transId);
+      C.showToast(res.msg || `Đã chuyển giao dịch ${transId} vào mục Đã bỏ qua.`, "info");
+      await loadUnmatchedTransactions({ liveScan: false, silent: true });
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể bỏ qua giao dịch.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  async function unignoreTransaction(transId, btn) {
+    if (!transId) return;
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
+    }
+    try {
+      const res = await C.adminFetch(`/api/admin/unmatched-transactions/${encodeURIComponent(transId)}/unignore`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      C.showToast(res.msg || `Đã khôi phục giao dịch ${transId} về Chưa gán.`, "success");
+      await loadUnmatchedTransactions({ liveScan: false, silent: true });
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể khôi phục giao dịch.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  async function deleteTransaction(transId, btn) {
+    if (!transId) return;
+    if (!confirm(`Xác nhận xóa vĩnh viễn giao dịch ${transId} khỏi hàng chờ chưa khớp?`)) return;
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
+    }
+    try {
+      const res = await C.adminFetch(`/api/admin/unmatched-transactions/${encodeURIComponent(transId)}`, {
+        method: "DELETE",
+      });
+      gUnmatchedDrafts.delete(transId);
+      gUnmatchedKnownPendingIds.delete(transId);
+      C.showToast(res.msg || `Đã xóa giao dịch ${transId}.`, "success");
+      await loadUnmatchedTransactions({ liveScan: false, silent: true });
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể xóa giao dịch.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  async function cleanupUnmatchedNoise(btn) {
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Đang dọn...';
+    }
+    try {
+      const res = await C.adminFetch("/api/admin/unmatched-transactions/cleanup-noise", {
+        method: "POST",
+        body: JSON.stringify({ include_ignored: false }),
+      });
+      const deleted = Number(res.deleted ?? res.purged ?? 0);
+      C.showToast(
+        res.msg || (deleted > 0 ? `Đã dọn sạch ${deleted} giao dịch nội bộ ZaloPay!` : "Danh sách đã sạch, không có giao dịch nội bộ thừa."),
+        deleted > 0 ? "success" : "info"
+      );
+      await loadUnmatchedTransactions({ liveScan: false, silent: true });
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể dọn giao dịch nội bộ.", "error");
     } finally {
       if (btn && btn.isConnected) {
         btn.disabled = false;
@@ -824,10 +1535,13 @@
     const origHtml = btn ? btn.innerHTML : "";
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải...';
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Đang quét...';
     }
     try {
-      await loadUnmatchedTransactions();
+      const res = await loadUnmatchedTransactions({ liveScan: true, silent: true });
+      if (res) {
+        C.showToast("Đã quét ngân hàng và cập nhật hàng chờ dòng tiền mới nhất!", "success");
+      }
     } finally {
       if (btn && btn.isConnected) {
         btn.disabled = false;
@@ -836,8 +1550,69 @@
     }
   }
 
+  function startUnmatchedLiveEngine() {
+    syncUnmatchedLiveUI();
+    updateUnmatchedLastScanLabel();
+
+    // Ticker 1s cập nhật "Quét lần cuối: Xs trước"
+    if (gUnmatchedTickerTimer) clearInterval(gUnmatchedTickerTimer);
+    gUnmatchedTickerTimer = setInterval(updateUnmatchedLastScanLabel, 1000);
+
+    // Poll 15s (live_scan=1 ở chế độ silent, tự nghỉ sau 10 phút không tương tác)
+    if (gUnmatchedPollTimer) clearInterval(gUnmatchedPollTimer);
+    gUnmatchedPollTimer = setInterval(() => {
+      if (!gUnmatchedLiveEnabled || document.hidden || gUnmatchedInFlight) return;
+      if (Date.now() - gUnmatchedLastActivityTs >= UNMATCHED_IDLE_PAUSE_MS) {
+        if (!gUnmatchedIdlePaused) {
+          gUnmatchedIdlePaused = true;
+          syncUnmatchedLiveUI();
+        }
+        return;
+      }
+      loadUnmatchedTransactions({ liveScan: true, silent: true });
+    }, UNMATCHED_LIVE_INTERVAL_MS);
+
+    // Watchdog phát hiện tương tác trở lại -> tự đánh thức ngay lập tức
+    const onUserActivity = () => {
+      const now = Date.now();
+      const wasPaused = gUnmatchedIdlePaused;
+      if (!wasPaused && now - gUnmatchedLastActivityTs < 1000) return;
+      gUnmatchedLastActivityTs = now;
+      if (wasPaused && gUnmatchedLiveEnabled) {
+        gUnmatchedIdlePaused = false;
+        syncUnmatchedLiveUI();
+        if (!document.hidden) {
+          loadUnmatchedTransactions({ liveScan: true, silent: true });
+        }
+      }
+    };
+    ["mousemove", "mousedown", "keydown", "touchstart", "click"].forEach((evt) => {
+      window.addEventListener(evt, onUserActivity, { passive: true });
+    });
+
+    // Tạm dừng khi ẩn tab và quét live_scan=1 ngay khi quay lại tab
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        gUnmatchedLastActivityTs = Date.now();
+        if (gUnmatchedIdlePaused) {
+          gUnmatchedIdlePaused = false;
+          syncUnmatchedLiveUI();
+        }
+        if (gUnmatchedLiveEnabled) {
+          loadUnmatchedTransactions({ liveScan: true, silent: true });
+        }
+      }
+    });
+  }
+
   function refreshAll(options = {}) {
-    return Promise.all([loadStats(options), loadUnmatchedTransactions()]);
+    return Promise.all([
+      loadStats(options),
+      loadUnmatchedTransactions({
+        liveScan: Boolean(options.liveScan),
+        silent: gUnmatchedLoadedOnce,
+      }),
+    ]);
   }
 
   function init() {
@@ -873,6 +1648,41 @@
       const btn = document.getElementById(id);
       if (btn) btn.addEventListener("click", () => refreshUnmatchedWithButton(btn));
     });
+
+    const btnToggleLive = document.getElementById("btnToggleUnmatchedLive");
+    if (btnToggleLive) {
+      btnToggleLive.addEventListener("click", () => {
+        gUnmatchedLiveEnabled = !gUnmatchedLiveEnabled;
+        gUnmatchedIdlePaused = false;
+        gUnmatchedLastActivityTs = Date.now();
+        syncUnmatchedLiveUI();
+        if (gUnmatchedLiveEnabled) {
+          C.showToast("Đã bật tự động quét dòng tiền mỗi 15 giây!", "success");
+          loadUnmatchedTransactions({ liveScan: true, silent: true });
+        } else {
+          C.showToast("Đã tạm tắt tự động quét dòng tiền 15 giây.", "info");
+        }
+      });
+    }
+
+    const btnCleanupNoise = document.getElementById("btnCleanupUnmatchedNoise");
+    if (btnCleanupNoise) {
+      btnCleanupNoise.addEventListener("click", () => cleanupUnmatchedNoise(btnCleanupNoise));
+    }
+
+    const unmatchedModal = document.getElementById("unmatchedActionModal");
+    if (unmatchedModal) {
+      document.getElementById("btnCloseUnmatchedModal")?.addEventListener("click", closeUnmatchedModal);
+      unmatchedModal.addEventListener("click", (e) => {
+        if (e.target === unmatchedModal) closeUnmatchedModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !unmatchedModal.hidden) {
+          e.preventDefault();
+          closeUnmatchedModal();
+        }
+      });
+    }
 
     const periodTabs = document.getElementById("dashProfitPeriodTabs");
     if (periodTabs) {
@@ -946,9 +1756,11 @@
       pillRow.addEventListener("click", (e) => {
         const pill = e.target.closest("[data-unmatched-filter]");
         if (!pill) return;
-        gUnmatchedFilter = (pill.getAttribute("data-unmatched-filter") || "ALL").toUpperCase();
+        gUnmatchedFilter = (pill.getAttribute("data-unmatched-filter") || "UNMATCHED").toUpperCase();
         pillRow.querySelectorAll(".status-pill").forEach((el) => {
-          el.classList.toggle("active", el === pill);
+          const isAct = el === pill;
+          el.classList.toggle("active", isAct);
+          el.setAttribute("aria-selected", isAct ? "true" : "false");
         });
         renderUnmatchedRows();
       });
@@ -964,11 +1776,30 @@
 
     const tbody = getUnmatchedTbody();
     if (tbody) {
+      tbody.addEventListener("input", (e) => {
+        const inp = e.target.closest(".match-order-input");
+        if (!inp) return;
+        const tid = String(inp.getAttribute("data-trans-id") || "");
+        if (tid) gUnmatchedDrafts.set(tid, inp.value);
+      });
+
       tbody.addEventListener("click", (e) => {
+        const descToggle = e.target.closest('[data-action="toggle-unmatched-desc"]');
+        if (descToggle) {
+          const tid = String(descToggle.getAttribute("data-trans-id") || "");
+          if (tid) {
+            if (gUnmatchedExpandedDescs.has(tid)) gUnmatchedExpandedDescs.delete(tid);
+            else gUnmatchedExpandedDescs.add(tid);
+            renderUnmatchedRows();
+          }
+          return;
+        }
+
         const fillBtn = e.target.closest('[data-action="fill-suggested-order"]');
         if (fillBtn) {
           const tid = fillBtn.getAttribute("data-trans-id");
           const code = fillBtn.getAttribute("data-suggested") || "";
+          if (tid) gUnmatchedDrafts.set(tid, code);
           const inp = document.getElementById(`assign_order_${tid}`);
           if (inp) {
             inp.value = code;
@@ -982,6 +1813,34 @@
           const tid = quickMatchBtn.getAttribute("data-trans-id");
           const code = quickMatchBtn.getAttribute("data-suggested") || "";
           if (tid && code) matchTransaction(tid, quickMatchBtn, code);
+          return;
+        }
+
+        const voucherBtn = e.target.closest('[data-action="open-voucher-modal"]');
+        if (voucherBtn && !voucherBtn.disabled) {
+          const tid = voucherBtn.getAttribute("data-trans-id");
+          if (tid) openVoucherModal(tid, voucherBtn);
+          return;
+        }
+
+        const ignoreBtn = e.target.closest('[data-action="ignore-transaction"]');
+        if (ignoreBtn && !ignoreBtn.disabled) {
+          const tid = ignoreBtn.getAttribute("data-trans-id");
+          if (tid) ignoreTransaction(tid, ignoreBtn);
+          return;
+        }
+
+        const restoreBtn = e.target.closest('[data-action="unignore-transaction"]');
+        if (restoreBtn && !restoreBtn.disabled) {
+          const tid = restoreBtn.getAttribute("data-trans-id");
+          if (tid) unignoreTransaction(tid, restoreBtn);
+          return;
+        }
+
+        const deleteBtn = e.target.closest('[data-action="delete-transaction"]');
+        if (deleteBtn && !deleteBtn.disabled) {
+          const tid = deleteBtn.getAttribute("data-trans-id");
+          if (tid) deleteTransaction(tid, deleteBtn);
           return;
         }
 
@@ -1003,6 +1862,7 @@
 
     window.addEventListener("admin:data-refresh", () => refreshAll({ force: true }));
     C.registerReloadHandler(() => refreshAll({ force: true }));
+    startUnmatchedLiveEngine();
     refreshAll();
   }
 

@@ -32,3 +32,9 @@ GEMINI.md
 *.bat
 data/*.json
 data/activation_logs.json
+
+# Agent HQ local studio artifacts (keep services/link_doctor.py tracked)
+.agent-hq/
+services/git_checkpoint.py
+services/telegram_bridge.py
+

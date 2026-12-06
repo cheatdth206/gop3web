@@ -3,7 +3,9 @@ import re
 import html
 import json
 import time
+import secrets
 import threading
+import unicodedata
 import requests
 from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
 import logging
@@ -14,6 +16,32 @@ import models
 from utils import now_gmt7
 from services.telegram_bot import notify_payment_success
 from services.partners import autonhanh_process_order, tangtim_process_order
+
+_ORIG_NOTIFY_PAYMENT_FN = notify_payment_success
+_ORIG_AUTONHANH_FN = autonhanh_process_order
+_ORIG_TANGTIM_FN = tangtim_process_order
+
+
+def _resolve_partner_and_notify_fns():
+    """Honor monkeypatches applied to either services.bank.* or services.partners/telegram_bot.*."""
+    import services.partners as _partners
+    import services.telegram_bot as _tg_bot
+    an_fn = (
+        autonhanh_process_order
+        if autonhanh_process_order is not _ORIG_AUTONHANH_FN
+        else getattr(_partners, "autonhanh_process_order", autonhanh_process_order)
+    )
+    tt_fn = (
+        tangtim_process_order
+        if tangtim_process_order is not _ORIG_TANGTIM_FN
+        else getattr(_partners, "tangtim_process_order", tangtim_process_order)
+    )
+    nt_fn = (
+        notify_payment_success
+        if notify_payment_success is not _ORIG_NOTIFY_PAYMENT_FN
+        else getattr(_tg_bot, "notify_payment_success", notify_payment_success)
+    )
+    return an_fn, tt_fn, nt_fn
 
 logger = logging.getLogger("bank_service")
 
@@ -188,14 +216,14 @@ def _is_outgoing_transaction(tx) -> bool:
             if norm in _OUTGOING_TYPE_VALUES or norm.startswith(("out_", "debit_", "send_", "withdraw")):
                 return True
 
-    # Explicit debitAmount > 0 with no positive creditAmount -> outgoing
+    # Explicit debitAmount / debit > 0 with no positive creditAmount / credit -> outgoing
     debit_val = None
-    for key in ("debitAmount", "debit_amount", "outAmount", "out_amount"):
+    for key in ("debitAmount", "debit_amount", "outAmount", "out_amount", "debit"):
         if tx.get(key) is not None and str(tx.get(key)).strip() != "":
             debit_val = _parse_signed_number(tx.get(key))
             break
     credit_val = None
-    for key in ("creditAmount", "credit_amount", "inAmount", "in_amount"):
+    for key in ("creditAmount", "credit_amount", "inAmount", "in_amount", "credit"):
         if tx.get(key) is not None and str(tx.get(key)).strip() != "":
             credit_val = _parse_signed_number(tx.get(key))
             break
@@ -203,6 +231,155 @@ def _is_outgoing_transaction(tx) -> bool:
         return True
 
     return False
+
+
+_INTERNAL_SWEEP_PATTERNS = (
+    "so du sinh loi",
+    "tui than tai",
+    "nhan tien tu dong vao",
+    "rut tien tu so du sinh loi",
+    "nap tien vao so du sinh loi",
+    "tien loi tu so du sinh loi",
+    "tien loi tu",
+    "so du tich luy",
+    "lai suat so du",
+)
+
+_OUTGOING_DESC_PATTERNS = (
+    "dung zalopay chuyen tien",
+    "dung zalopay thanh toan",
+    "chuyen tien den",
+    "thanh toan cho",
+    "rut tien ve",
+    "nap tien dien thoai",
+    "thanh toan hoa don",
+    "chuyen khoan den",
+    "mua the dien thoai",
+)
+
+_TX_AMOUNT_KEYS = (
+    "transferAmount",
+    "transfer_amount",
+    "trans_amount",
+    "transaction_amount",
+    "creditAmount",
+    "credit_amount",
+    "amount",
+    "charge_amount",
+    "subtotal_amount",
+    "price",
+)
+
+
+def _normalize_vi_ascii_desc(text: str) -> str:
+    """Lowercase Vietnamese text without diacritics (NFD + strip combining marks + đ/Đ -> d + collapsed spaces)."""
+    if not text:
+        return ""
+    s = str(text).replace("đ", "d").replace("Đ", "D")
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    return re.sub(r"\s+", " ", s.lower()).strip()
+
+
+def _unwrap_tx_dict(item):
+    tx = item
+    if isinstance(item, dict):
+        if "data" in item and isinstance(item["data"], dict):
+            tx = item["data"].get("transaction") or item["data"]
+        elif "transaction" in item and isinstance(item["transaction"], dict):
+            tx = item["transaction"]
+    return tx if isinstance(tx, dict) else {}
+
+
+def _collect_tx_desc_text(tx: dict, extra_desc=None) -> str:
+    parts = []
+    if extra_desc:
+        parts.append(str(extra_desc))
+    if isinstance(tx, dict):
+        for key in (
+            "description",
+            "transfer_description",
+            "transfer_content",
+            "transaction_content",
+            "trans_note",
+            "transaction_note",
+            "title",
+            "remark",
+            "message",
+            "order_info",
+            "content",
+            "comment",
+            "memo",
+        ):
+            val = tx.get(key)
+            if val:
+                parts.append(str(val))
+        tpl = tx.get("template_info") or {}
+        if isinstance(tpl, dict):
+            cfields = tpl.get("custom_fields") or []
+            if isinstance(cfields, list):
+                for fld in cfields:
+                    if isinstance(fld, dict):
+                        if fld.get("value"):
+                            parts.append(str(fld.get("value")))
+                        if fld.get("name"):
+                            parts.append(str(fld.get("name")))
+    return " ".join(parts)
+
+
+def _has_negative_amount(tx: dict) -> bool:
+    if not isinstance(tx, dict):
+        return False
+    for amt_key in _TX_AMOUNT_KEYS:
+        cand = tx.get(amt_key)
+        if cand is not None and str(cand).strip() != "":
+            if isinstance(cand, bool):
+                return False
+            if isinstance(cand, (int, float)):
+                return cand < 0
+            raw_text = str(cand).strip()
+            sign_probe = re.sub(r"^(?:VND|VNĐ|đ|Đ|\s)+", "", raw_text, flags=re.IGNORECASE)
+            if sign_probe.startswith(("-", "\u2212", "(")) or re.match(r"^\s*[-−]", raw_text):
+                return True
+            return False
+    return False
+
+
+def classify_bank_transaction(tx_dict=None, description=None) -> str:
+    """
+    Phân loại giao dịch ngân hàng/ZaloPay thành 3 nhóm:
+    - "INTERNAL_SWEEP": giao dịch nội bộ túi tích lũy / Số dư sinh lời / Túi Thần Tài
+    - "OUTGOING_TRANSFER": giao dịch chuyển ra / thanh toán / số tiền âm / debit
+    - "INCOMING_CUSTOMER_PAYMENT": tiền khách hàng chuyển vào hợp lệ
+    """
+    tx = _unwrap_tx_dict(tx_dict) if isinstance(tx_dict, dict) else {}
+    combined_raw = _collect_tx_desc_text(tx, extra_desc=description)
+    norm_desc = _normalize_vi_ascii_desc(combined_raw)
+
+    if norm_desc:
+        for pat in _INTERNAL_SWEEP_PATTERNS:
+            if pat in norm_desc:
+                return "INTERNAL_SWEEP"
+
+    if (tx and (_is_outgoing_transaction(tx) or _has_negative_amount(tx))):
+        return "OUTGOING_TRANSFER"
+
+    if norm_desc:
+        for pat in _OUTGOING_DESC_PATTERNS:
+            if pat in norm_desc:
+                return "OUTGOING_TRANSFER"
+
+    return "INCOMING_CUSTOMER_PAYMENT"
+
+
+def get_last_bank_scan_at() -> str | None:
+    """Trả thời điểm quét ngân hàng gần nhất dạng ISO-8601 (GMT+7) hoặc None nếu chưa quét."""
+    if not _last_bank_fetch or _last_bank_fetch <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(float(_last_bank_fetch), tz=models.VN_TZ).isoformat()
+    except Exception:
+        return None
 
 
 def extract_transaction_details(item):
@@ -253,8 +430,8 @@ def extract_transaction_details(item):
 
     raw_desc = " ".join(desc_parts)
 
-    # Critical #2: Reject outgoing/debit transfers completely (return amount = 0)
-    if _is_outgoing_transaction(tx):
+    # Double Gate 1: Reject internal sweep & outgoing/debit transfers completely (return amount = 0)
+    if classify_bank_transaction(tx, raw_desc) != "INCOMING_CUSTOMER_PAYMENT":
         return trans_id, 0, raw_desc
 
     raw_amt = None
@@ -485,6 +662,10 @@ def match_and_process_transactions(trans_list):
 
             trans_id, amount, raw_desc = extract_transaction_details(item)
             s_trans_id = str(trans_id).strip()
+
+            # Double Gate 2: Explicitly reject non-customer-incoming noise (internal sweep / outgoing)
+            if classify_bank_transaction(tx, raw_desc) != "INCOMING_CUSTOMER_PAYMENT":
+                continue
 
             # Critical #2: Strictly require positive incoming credit amount > 0
             if amount <= 0:
@@ -1052,3 +1233,485 @@ def check_bank_transactions(force=False):
 def check_mbbank_transactions(force=False):
     """Kiểm tra đối soát MBBank / BVBank tự động."""
     return fetch_and_sync_zalopay_bank(force=force)
+
+
+_MANUAL_NON_DOWNGRADE_STATUSES = frozenset({
+    "PAID",
+    "DISPATCHING",
+    "PROCESSING",
+    "COMPLETED",
+    "DONE",
+})
+
+
+def _notify_manual_partial_payment(order_id: str, expected_amt: int, tx_amount: int, cumulative_paid: int, trans_id: str, zalo: str = "", package_name: str = "", is_cart: bool = False):
+    try:
+        from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
+        remaining_amt = max(0, expected_amt - cumulative_paid)
+        title = (
+            f"⚠️ <b>[GÁN THỦ CÔNG — THANH TOÁN 1 PHẦN GIỎ #{html.escape(order_id)}]</b>"
+            if is_cart
+            else f"⚠️ <b>[GÁN THỦ CÔNG — THANH TOÁN 1 PHẦN ĐƠN #{html.escape(order_id)}]</b>"
+        )
+        msg = (
+            f"{title}\n"
+            f"• Dịch vụ: <b>{html.escape(str(package_name or 'N/A'))}</b>\n"
+            f"• Tổng cần thanh toán: <b>{expected_amt:,}đ</b>\n"
+            f"• Giao dịch vừa gán: <b>{tx_amount:,}đ</b>\n"
+            f"• Tổng ĐÃ nhận (cộng dồn): <b>{cumulative_paid:,}đ</b> (Còn thiếu: <b>{remaining_amt:,}đ</b>)\n"
+            f"• SĐT Zalo: <code>{html.escape(str(zalo or 'Không có'))}</code>\n"
+            f"• Mã GD Bank: <code>{html.escape(trans_id)}</code>"
+        )
+        _send_msg_with_optional_markup(send_telegram_msg, msg, reply_markup=None)
+    except Exception as exc:
+        logger.warning("[_notify_manual_partial_payment Error] #%s: %s", order_id, exc)
+
+
+def reconcile_manual_unmatched_transaction(
+    trans_id: str,
+    order_id: str,
+    force_partial: bool = False,
+    force_override: bool = False,
+) -> tuple[dict, int]:
+    """
+    Hàm lõi đối soát thủ công 1 giao dịch chưa khớp lệnh vào Đơn lẻ hoặc Lô giỏ hàng (CART...).
+    - Chặn 409 nếu UnmatchedTransaction đã ở trạng thái MATCHED.
+    - Kiểm tra lệch số tiền: trả 409 (needs_confirmation=True, code='AMOUNT_SHORTFALL') nếu tx_amount < required_amount
+      và chưa truyền force_partial / force_override.
+    - force_partial=True: cộng dồn partial_paid_total -> PARTIAL_PAID (cấm hạ cấp trạng thái đã thanh toán/hoàn thành).
+    - Đủ tiền hoặc force_override=True: duyệt PAID, lưu ProcessedTransaction, kích hoạt fulfill tự động,
+      tính hoa hồng Affiliate và thông báo Telegram.
+    """
+    s_trans_id = str(trans_id or "").strip()
+    s_order_id = str(order_id or "").strip().lstrip("#").strip().upper()
+
+    if not s_trans_id or not s_order_id:
+        return {"ok": False, "success": False, "msg": "Thiếu trans_id hoặc order_id."}, 400
+
+    db = _new_independent_session()
+    try:
+        unmatched = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
+        if unmatched is not None and str(unmatched.status or "").strip().upper() == "MATCHED":
+            return {
+                "ok": False,
+                "success": False,
+                "code": "ALREADY_MATCHED",
+                "trans_id": s_trans_id,
+                "matched_order_id": unmatched.matched_order_id,
+                "msg": f"Giao dịch {s_trans_id} đã được gán trước đó ({unmatched.matched_order_id or 'MATCHED'}).",
+            }, 409
+
+        tx_amount = int(unmatched.amount or 0) if unmatched is not None else 0
+        tx_desc = str(unmatched.description or "") if unmatched is not None else ""
+        order = db.query(models.Order).filter_by(order_id=s_order_id).first()
+
+        # ------------------------------------------------------------------
+        # BRANCH A: Cart Batch (CARTxxxxxx / batch_code)
+        # ------------------------------------------------------------------
+        if not order:
+            batch_children = (
+                db.query(models.Order)
+                .filter(models.Order.batch_code == s_order_id)
+                .order_by(models.Order.created_at.asc(), models.Order.order_id.asc())
+                .all()
+            )
+            if not batch_children:
+                batch_children = (
+                    db.query(models.Order)
+                    .filter(models.Order.order_id.like(f"{s_order_id}-%"))
+                    .order_by(models.Order.created_at.asc(), models.Order.order_id.asc())
+                    .all()
+                )
+            if not batch_children:
+                return {"ok": False, "success": False, "msg": f"Không tìm thấy đơn hàng {s_order_id}."}, 404
+
+            total_batch_amt = sum(int(ch.amount or 0) for ch in batch_children)
+            lead_extra = _parse_extra_dict(batch_children[0])
+            prev_batch_paid = int(lead_extra.get("batch_partial_paid_total") or 0)
+            prev_batch_tx_ids = [str(x) for x in (lead_extra.get("batch_partial_tx_ids") or [])]
+            is_batch_partial = any(str(ch.status or "").strip().upper() == "PARTIAL_PAID" for ch in batch_children)
+            required_amount = (
+                max(0, total_batch_amt - prev_batch_paid)
+                if is_batch_partial
+                else total_batch_amt
+            )
+
+            if unmatched is not None and tx_amount > 0 and required_amount > 0 and tx_amount < required_amount:
+                shortfall = required_amount - tx_amount
+                if not force_partial and not force_override:
+                    return {
+                        "ok": False,
+                        "success": False,
+                        "needs_confirmation": True,
+                        "code": "AMOUNT_SHORTFALL",
+                        "tx_amount": tx_amount,
+                        "required_amount": required_amount,
+                        "shortfall_amount": shortfall,
+                        "order_id": s_order_id,
+                        "is_cart_batch": True,
+                        "msg": (
+                            f"Số tiền giao dịch ({tx_amount:,}đ) nhỏ hơn số tiền cần thanh toán "
+                            f"của giỏ #{s_order_id} ({required_amount:,}đ, thiếu {shortfall:,}đ)."
+                        ),
+                    }, 409
+
+                if force_partial and not force_override:
+                    now_dt = models.now_gmt7()
+                    cumulative_paid = prev_batch_paid + tx_amount
+                    remaining_amount = max(0, total_batch_amt - cumulative_paid)
+                    updated_tx_ids = prev_batch_tx_ids if s_trans_id in prev_batch_tx_ids else (prev_batch_tx_ids + [s_trans_id])
+                    for ch in batch_children:
+                        ch_status = str(ch.status or "").strip().upper()
+                        ch_ex = _parse_extra_dict(ch)
+                        ch_ex["batch_partial_paid_total"] = cumulative_paid
+                        ch_ex["batch_partial_tx_ids"] = updated_tx_ids
+                        if ch_status not in _MANUAL_NON_DOWNGRADE_STATUSES:
+                            ch.status = "PARTIAL_PAID"
+                        ch.bank_trans_id = s_trans_id
+                        ch.paid_at = ch.paid_at or now_dt
+                        ch.extra_data = json.dumps(ch_ex)
+
+                    cb_row = db.query(models.CartBatch).filter_by(batch_code=s_order_id).first() if hasattr(models, "CartBatch") else None
+                    if cb_row and str(cb_row.status or "").strip().upper() not in _MANUAL_NON_DOWNGRADE_STATUSES:
+                        cb_row.status = "PARTIAL_PAID"
+
+                    unmatched.status = "MATCHED"
+                    unmatched.matched_order_id = s_order_id
+                    p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
+                    if not p_tx:
+                        db.add(models.ProcessedTransaction(
+                            transaction_id=s_trans_id,
+                            amount=tx_amount,
+                            description=tx_desc[:500] or f"Manual partial match to batch {s_order_id}",
+                            bank_name="BVBank - ZaloPay",
+                            matched_order_id=s_order_id,
+                        ))
+                    db.commit()
+                    KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+
+                    _notify_manual_partial_payment(
+                        s_order_id,
+                        total_batch_amt,
+                        tx_amount,
+                        cumulative_paid,
+                        s_trans_id,
+                        zalo=batch_children[0].zalo or "",
+                        package_name=f"Giỏ hàng gộp ({len(batch_children)} món)",
+                        is_cart=True,
+                    )
+                    return {
+                        "ok": True,
+                        "success": True,
+                        "is_cart_batch": True,
+                        "batch_code": s_order_id,
+                        "order_id": s_order_id,
+                        "partial_paid": True,
+                        "tx_amount": tx_amount,
+                        "cumulative_paid": cumulative_paid,
+                        "remaining_amount": remaining_amount,
+                        "msg": (
+                            f"Đã cộng dồn thanh toán 1 phần ({tx_amount:,}đ) vào giỏ #{s_order_id}. "
+                            f"Tổng đã nhận: {cumulative_paid:,}đ / {total_batch_amt:,}đ (còn thiếu {remaining_amount:,}đ)."
+                        ),
+                    }, 200
+
+            # Full payment or force_override=True for Cart Batch
+            now_paid = models.now_gmt7()
+            effective_batch_paid = prev_batch_paid + (tx_amount if tx_amount > 0 else total_batch_amt)
+            updated_tx_ids = prev_batch_tx_ids if s_trans_id in prev_batch_tx_ids else (prev_batch_tx_ids + [s_trans_id])
+            for ch in batch_children:
+                ch_status = str(ch.status or "").strip().upper()
+                ch_ex = _parse_extra_dict(ch)
+                ch_ex["batch_partial_paid_total"] = effective_batch_paid
+                ch_ex["batch_partial_tx_ids"] = updated_tx_ids
+                if force_override:
+                    ch_ex["manual_force_override"] = True
+                if ch_status not in ("PROCESSING", "COMPLETED", "DONE"):
+                    ch.status = "PAID"
+                ch.is_notified = True
+                ch.bank_trans_id = s_trans_id
+                ch.paid_at = ch.paid_at or now_paid
+                ch.extra_data = json.dumps(ch_ex)
+
+            cb_row = db.query(models.CartBatch).filter_by(batch_code=s_order_id).first() if hasattr(models, "CartBatch") else None
+            if cb_row:
+                if str(cb_row.status or "").strip().upper() not in ("PROCESSING", "COMPLETED", "DONE"):
+                    cb_row.status = "PAID"
+                cb_row.paid_at = cb_row.paid_at or now_paid
+
+            if unmatched is not None:
+                unmatched.status = "MATCHED"
+                unmatched.matched_order_id = s_order_id
+
+            p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
+            if not p_tx:
+                db.add(models.ProcessedTransaction(
+                    transaction_id=s_trans_id,
+                    amount=tx_amount if unmatched is not None else total_batch_amt,
+                    description=tx_desc[:500] or f"Manual match to batch {s_order_id}",
+                    bank_name="BVBank - ZaloPay",
+                    matched_order_id=s_order_id,
+                ))
+            db.commit()
+            KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+
+            for ch in batch_children:
+                _award_affiliate_commission_safe(db, ch)
+
+            _an_fn, _tt_fn, _nt_fn = _resolve_partner_and_notify_fns()
+            from services.fulfillment import fulfill_cart_batch
+            fulfill_cart_batch(
+                s_order_id,
+                force=True,
+                resolve_uid_remote=True,
+                autonhanh_fn=_an_fn,
+                tangtim_fn=_tt_fn,
+                notify_fail=True,
+            )
+            db.expire_all()
+            fulfilled_ids = [ch.order_id for ch in batch_children]
+
+            try:
+                _nt_fn({
+                    "order_id": s_order_id,
+                    "service_type": "cart",
+                    "package_name": f"Giỏ hàng gộp ({len(batch_children)} món)",
+                    "amount": total_batch_amt,
+                    "zalo": batch_children[0].zalo or "",
+                    "is_notified": False,
+                }, s_trans_id)
+            except Exception as notify_err:
+                logger.warning("[manual batch notify_payment_success Error] #%s: %s", s_order_id, notify_err)
+
+            return {
+                "ok": True,
+                "success": True,
+                "is_cart_batch": True,
+                "batch_code": s_order_id,
+                "order_id": s_order_id,
+                "partial_paid": False,
+                "force_override": bool(force_override),
+                "matched_orders": fulfilled_ids,
+                "msg": f"Đã gán thành công giao dịch {s_trans_id} vào giỏ hàng gộp {s_order_id} ({len(fulfilled_ids)} đơn con) và kích hoạt trả hàng tự động!",
+            }, 200
+
+        # ------------------------------------------------------------------
+        # BRANCH B: Single Order
+        # ------------------------------------------------------------------
+        expected_amount = int(order.amount or 0)
+        cur_status = str(order.status or "").strip().upper()
+        extra_dict = _parse_extra_dict(order)
+        prev_paid_total = int(extra_dict.get("partial_paid_total") or 0)
+        prev_partial_tx_ids = [str(x) for x in (extra_dict.get("partial_tx_ids") or [])]
+        prev_payments = list(extra_dict.get("partial_payments") or [])
+        required_amount = (
+            max(0, expected_amount - prev_paid_total)
+            if cur_status == "PARTIAL_PAID"
+            else expected_amount
+        )
+
+        if unmatched is not None and tx_amount > 0 and required_amount > 0 and tx_amount < required_amount:
+            shortfall = required_amount - tx_amount
+            if not force_partial and not force_override:
+                return {
+                    "ok": False,
+                    "success": False,
+                    "needs_confirmation": True,
+                    "code": "AMOUNT_SHORTFALL",
+                    "tx_amount": tx_amount,
+                    "required_amount": required_amount,
+                    "shortfall_amount": shortfall,
+                    "order_id": s_order_id,
+                    "is_cart_batch": False,
+                    "msg": (
+                        f"Số tiền giao dịch ({tx_amount:,}đ) nhỏ hơn số tiền cần thanh toán "
+                        f"của đơn #{s_order_id} ({required_amount:,}đ, thiếu {shortfall:,}đ)."
+                    ),
+                }, 409
+
+            if force_partial and not force_override:
+                now_dt = models.now_gmt7()
+                cumulative_paid = prev_paid_total + tx_amount
+                remaining_amount = max(0, expected_amount - cumulative_paid)
+                extra_dict["partial_paid_total"] = cumulative_paid
+                if s_trans_id not in prev_partial_tx_ids:
+                    extra_dict["partial_tx_ids"] = prev_partial_tx_ids + [s_trans_id]
+                extra_dict["partial_payments"] = prev_payments + [{
+                    "trans_id": s_trans_id,
+                    "amount": tx_amount,
+                    "at": now_dt.isoformat(),
+                    "manual": True,
+                }]
+
+                # Strictly forbid downgrading PAID / DISPATCHING / PROCESSING / COMPLETED / DONE
+                if cur_status not in _MANUAL_NON_DOWNGRADE_STATUSES:
+                    order.status = "PARTIAL_PAID"
+                order.bank_trans_id = s_trans_id
+                order.paid_at = order.paid_at or now_dt
+                order.extra_data = json.dumps(extra_dict)
+
+                unmatched.status = "MATCHED"
+                unmatched.matched_order_id = s_order_id
+                p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
+                if not p_tx:
+                    db.add(models.ProcessedTransaction(
+                        transaction_id=s_trans_id,
+                        amount=tx_amount,
+                        description=tx_desc[:500] or f"Manual partial match to {s_order_id}",
+                        bank_name="BVBank - ZaloPay",
+                        matched_order_id=s_order_id,
+                    ))
+                db.commit()
+                KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+
+                _notify_manual_partial_payment(
+                    s_order_id,
+                    expected_amount,
+                    tx_amount,
+                    cumulative_paid,
+                    s_trans_id,
+                    zalo=order.zalo or "",
+                    package_name=order.package_name or order.service_type or "",
+                    is_cart=False,
+                )
+                return {
+                    "ok": True,
+                    "success": True,
+                    "is_cart_batch": False,
+                    "order_id": s_order_id,
+                    "partial_paid": True,
+                    "tx_amount": tx_amount,
+                    "cumulative_paid": cumulative_paid,
+                    "remaining_amount": remaining_amount,
+                    "order": order.to_dict(),
+                    "msg": (
+                        f"Đã cộng dồn thanh toán 1 phần ({tx_amount:,}đ) vào đơn #{s_order_id}. "
+                        f"Tổng đã nhận: {cumulative_paid:,}đ / {expected_amount:,}đ (còn thiếu {remaining_amount:,}đ)."
+                    ),
+                }, 200
+
+        # Full payment or force_override=True for Single Order
+        now_dt = models.now_gmt7()
+        effective_paid = prev_paid_total + (tx_amount if tx_amount > 0 else expected_amount)
+        extra_dict["partial_paid_total"] = effective_paid
+        if s_trans_id not in prev_partial_tx_ids:
+            extra_dict["partial_tx_ids"] = prev_partial_tx_ids + [s_trans_id]
+        extra_dict["partial_payments"] = prev_payments + [{
+            "trans_id": s_trans_id,
+            "amount": tx_amount if tx_amount > 0 else expected_amount,
+            "at": now_dt.isoformat(),
+            "manual": True,
+            "force_override": bool(force_override),
+        }]
+        if force_override:
+            extra_dict["manual_force_override"] = True
+
+        if cur_status not in ("PROCESSING", "COMPLETED", "DONE"):
+            order.status = "PAID"
+        order.is_notified = True
+        order.bank_trans_id = s_trans_id
+        order.paid_at = order.paid_at or now_dt
+        order.extra_data = json.dumps(extra_dict)
+
+        if unmatched is not None:
+            unmatched.status = "MATCHED"
+            unmatched.matched_order_id = s_order_id
+
+        p_tx = db.query(models.ProcessedTransaction).filter_by(transaction_id=s_trans_id).first()
+        if not p_tx:
+            db.add(models.ProcessedTransaction(
+                transaction_id=s_trans_id,
+                amount=tx_amount if unmatched is not None else expected_amount,
+                description=tx_desc[:500] or f"Manual match to {s_order_id}",
+                bank_name="BVBank - ZaloPay",
+                matched_order_id=s_order_id,
+            ))
+
+        db.commit()
+        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+
+        if hasattr(models, "mark_gift_ready_by_order"):
+            try:
+                models.mark_gift_ready_by_order(db, s_order_id)
+            except Exception as gift_err:
+                logger.warning("[manual mark_gift_ready Error] #%s: %s", s_order_id, gift_err)
+
+        _award_affiliate_commission_safe(db, order)
+
+        _an_fn, _tt_fn, _nt_fn = _resolve_partner_and_notify_fns()
+        order_dict = order.to_dict()
+        notify_dict = dict(order_dict)
+        notify_dict["is_notified"] = False
+        notify_dict["telegram_paid_notified"] = False
+        try:
+            _nt_fn(notify_dict, s_trans_id)
+        except Exception as notify_err:
+            logger.warning("[manual notify_payment_success Error] #%s: %s", s_order_id, notify_err)
+
+        if hasattr(models, "is_gift_order") and models.is_gift_order(db, order):
+            order.partner_status = "GIFT_READY"
+            db.commit()
+            return {
+                "ok": True,
+                "success": True,
+                "is_cart_batch": False,
+                "order_id": s_order_id,
+                "partial_paid": False,
+                "force_override": bool(force_override),
+                "order": order.to_dict(),
+                "msg": f"Đã gán thành công giao dịch {s_trans_id} vào đơn quà tặng {s_order_id}. Đang chờ người nhận mở quà!",
+            }, 200
+
+        stype = str(order.service_type or "").strip().lower()
+        if stype in ("chungsuc", "hotlike") or s_order_id.startswith(("CS", "HL")):
+            if models.claim_order_for_dispatch(s_order_id, stale_seconds=180, allowed_statuses=("PAID",)):
+                try:
+                    _an_fn(order_dict, force=True)
+                finally:
+                    db.expire_all()
+                    ref_o = db.get(models.Order, s_order_id)
+                    if ref_o and str(ref_o.status or "").upper() == "DISPATCHING":
+                        ref_o.status = "PAID"
+                        ref_o.updated_at = models.now_gmt7()
+                        db.commit()
+        elif stype == "locket" or s_order_id.startswith("LK"):
+            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
+            pkg_type = str(order.package_type or order.package_id or "").strip().lower()
+            if not order.token:
+                order.token = secrets.token_hex(16)
+            order.status = "COMPLETED"
+            order.partner_status = "SUCCESS"
+            if pkg_type != "no_dns":
+                order.dns_link = f"/download-config?u={clean_u}&order_id={s_order_id}&token={order.token}"
+                order.module_link = f"/api/download/sgmodule?order_id={s_order_id}&token={order.token}"
+            order.completed_at = models.now_gmt7()
+            db.commit()
+        elif stype == "mxh" or s_order_id.startswith("TT"):
+            if models.claim_order_for_dispatch(s_order_id, stale_seconds=180, allowed_statuses=("PAID",)):
+                try:
+                    _tt_fn(order_dict)
+                finally:
+                    db.expire_all()
+                    ref_o = db.get(models.Order, s_order_id)
+                    if ref_o and str(ref_o.status or "").upper() == "DISPATCHING":
+                        ref_o.status = "PAID"
+                        ref_o.updated_at = models.now_gmt7()
+                        db.commit()
+
+        order = db.get(models.Order, s_order_id) or order
+        return {
+            "ok": True,
+            "success": True,
+            "is_cart_batch": False,
+            "order_id": s_order_id,
+            "partial_paid": False,
+            "force_override": bool(force_override),
+            "msg": f"Đã gán thành công giao dịch {s_trans_id} vào đơn {s_order_id} và kích hoạt trả hàng tự động!",
+            "order": order.to_dict(),
+        }, 200
+    except Exception as exc:
+        db.rollback()
+        logger.error("[reconcile_manual_unmatched_transaction Error] %s -> %s: %s", s_trans_id, s_order_id, exc)
+        return {"ok": False, "success": False, "error": str(exc), "msg": str(exc)}, 500
+    finally:
+        db.close()

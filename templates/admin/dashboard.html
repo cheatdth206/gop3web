@@ -397,23 +397,32 @@
           <i class="fa-solid fa-triangle-exclamation"></i> Dòng Tiền Chưa Khớp Lệnh
           <span class="unmatched-Counter-pill" id="unmatchedCountBadge">0 chờ gán</span>
         </h3>
-        <p class="card-subtitle">Giao dịch ngân hàng chuyển sai nội dung, thiếu mã đơn hoặc quá hạn 15 phút. Hệ thống tự động gợi ý mã đơn nếu phát hiện trong nội dung CK.</p>
+        <p class="card-subtitle">Giao dịch ngân hàng chuyển sai nội dung, thiếu mã đơn hoặc quá hạn 15 phút. Tự lọc giao dịch nội bộ ZaloPay và gợi ý đơn khớp số tiền 1 chạm.</p>
       </div>
-      <div class="inline-action-row">
+      <div class="unmatched-live-controls">
+        <button type="button" class="btn-live-sync is-active" id="btnToggleUnmatchedLive" aria-pressed="true" title="Bật/tắt tự động quét ngân hàng và làm mới danh sách mỗi 15 giây">
+          <span class="live-pulse-dot" aria-hidden="true"></span>
+          <span id="unmatchedLiveLabel">Tự động cập nhật (15s)</span>
+        </button>
+        <span class="unmatched-last-scan" id="unmatchedLastScanText" aria-live="polite">Quét lần cuối: —</span>
+        <button type="button" class="btn-admin-action" id="btnCleanupUnmatchedNoise" title="Dọn sạch giao dịch nội bộ ZaloPay (Số dư sinh lời, tiền ra) chưa gán">
+          <i class="fa-solid fa-broom"></i> Dọn GD Nội Bộ
+        </button>
         <button type="button" class="btn-admin-action" data-export-table="#unmatchedTransTable" data-export-filename="dong_tien_chua_khop.csv" title="Xuất bảng dòng tiền đang lọc ra CSV">
           <i class="fa-solid fa-file-export text-emerald"></i> Xuất CSV
         </button>
         <button type="button" class="btn-admin-secondary" id="btnRefreshUnmatchedTrans">
-          <i class="fa-solid fa-arrows-rotate"></i> Làm Mới
+          <i class="fa-solid fa-arrows-rotate"></i> Làm Mới &amp; Quét Bank
         </button>
       </div>
     </div>
 
     <div class="unmatched-toolbar-wrap">
       <div class="status-pills-row" id="unmatchedStatusPills" role="tablist" aria-label="Lọc trạng thái giao dịch">
-        <button type="button" class="status-pill active" data-unmatched-filter="ALL">Tất cả <span class="pill-count" id="unmatchedCountAll">0</span></button>
-        <button type="button" class="status-pill" data-unmatched-filter="UNMATCHED">Chưa gán <span class="pill-count" id="unmatchedCountPending">0</span></button>
-        <button type="button" class="status-pill" data-unmatched-filter="MATCHED">Đã gán <span class="pill-count" id="unmatchedCountMatched">0</span></button>
+        <button type="button" class="status-pill active" data-unmatched-filter="UNMATCHED" role="tab" aria-selected="true">Chưa gán <span class="pill-count" id="unmatchedCountPending">0</span></button>
+        <button type="button" class="status-pill" data-unmatched-filter="MATCHED" role="tab" aria-selected="false">Đã gán <span class="pill-count" id="unmatchedCountMatched">0</span></button>
+        <button type="button" class="status-pill" data-unmatched-filter="IGNORED" role="tab" aria-selected="false">Đã bỏ qua <span class="pill-count" id="unmatchedCountIgnored">0</span></button>
+        <button type="button" class="status-pill" data-unmatched-filter="ALL" role="tab" aria-selected="false">Tất cả <span class="pill-count" id="unmatchedCountAll">0</span></button>
       </div>
       <div class="unmatched-search-wrap">
         <label for="unmatchedSearchInput" class="sr-only">Tìm giao dịch chưa khớp</label>
@@ -429,7 +438,7 @@
             <th class="col-nowrap">Số Tiền</th>
             <th>Nội Dung Chuyển Khoản</th>
             <th class="col-nowrap">Thời Gian</th>
-            <th class="col-nowrap">Gán Vào Mã Đơn (#)</th>
+            <th class="col-nowrap">Gán Vào Mã Đơn</th>
             <th class="col-nowrap">Hành Động</th>
           </tr>
         </thead>
@@ -439,6 +448,20 @@
           </tr>
         </tbody>
       </table>
+    </div>
+  </div>
+
+  <!-- Reusable Confirmation Modal (Shortfall Reconciliation & Voucher Conversion) -->
+  <div id="unmatchedActionModal" class="unmatched-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="unmatchedModalTitle">
+    <div class="unmatched-modal-box">
+      <div class="modal-header flex-between">
+        <h3 id="unmatchedModalTitle" class="modal-title"><i class="fa-solid fa-circle-info text-cyan"></i> Xác Nhận Thao Tác</h3>
+        <button type="button" class="modal-close-btn" id="btnCloseUnmatchedModal" aria-label="Đóng hộp thoại">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div id="unmatchedModalBody" class="unmatched-modal-body"></div>
+      <div id="unmatchedModalActions" class="unmatched-modal-actions"></div>
     </div>
   </div>
 </section>

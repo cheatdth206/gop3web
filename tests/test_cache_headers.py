@@ -194,14 +194,14 @@ def test_vercel_edge_caching_headers():
         assert "private" in headers_map[vip_src]["cache-control"]
         assert "no-store" in headers_map[vip_src]["cache-control"]
 
-    # Functions bundle optimization: private_assets/** included; public static/** & static/**/*.mp4 excluded; templates/ preserved
+    # Functions bundle optimization: private_assets/** included; heavy static/css & static/js & tests excluded under Vercel's 256-char glob limit; templates/ preserved
     fn_cfg = vercel_config["functions"]["api/index.py"]
     assert fn_cfg.get("includeFiles") == "private_assets/**"
     excl = str(fn_cfg.get("excludeFiles") or "")
-    assert "static/**" in excl
-    assert "static/**/*.mp4" in excl
-    assert "tests/**" in excl
-    assert "templates/**" not in excl
+    assert len(excl) <= 256, f"vercel.json excludeFiles exceeds Vercel 256-char schema limit ({len(excl)})"
+    assert ("static/**" in excl) or ("static/css" in excl and "static/js" in excl)
+    assert ("tests/**" in excl) or ("tests," in excl) or (",tests" in excl)
+    assert "templates" not in excl
 
     # Rewrites: VIP paywalled paths MUST route to Flask (/api/index.py) so unauthorized access returns 403
     rewrites = vercel_config["rewrites"]

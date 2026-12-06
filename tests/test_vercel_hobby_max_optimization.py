@@ -62,10 +62,18 @@ def test_vercel_json_hobby_memory_duration_and_static_headers():
         rule["source"]: {h["key"].lower(): h["value"] for h in rule.get("headers", [])}
         for rule in cfg.get("headers", [])
     }
-    for static_src in ("/static/(.*)", "/favicon.svg", "/manifest.json", "/robots.txt"):
+    for static_src in (
+        "/static/(.*)",
+        "/(favicon.ico|favicon.png|favicon.svg|apple-touch-icon.png|manifest.json)",
+        "/robots.txt",
+    ):
         assert static_src in headers_map, f"Missing {static_src} static header rule"
         cc = headers_map[static_src]["cache-control"]
         assert "max-age=31536000" in cc and "immutable" in cc, static_src
+
+    home_feed_rule = "/api/(public/home-feed|public/exchange-rate|public/verified-reviews|public/feature-flags|tools/trending-hashtags|services)"
+    assert home_feed_rule in headers_map
+    assert "s-maxage=120" in headers_map[home_feed_rule]["cache-control"]
 
 
 def test_apply_edge_cache_helper_and_home_feed_endpoint(client):

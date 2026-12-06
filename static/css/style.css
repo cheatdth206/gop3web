@@ -10201,7 +10201,7 @@ html.dark .legal-contact-pill:visited {
   color: var(--text-muted);
   font-weight: 700;
   user-select: none;
-  opacity: 0.72;
+  opacity: 1;
 }
 
 .site-legal-meta {

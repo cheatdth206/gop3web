@@ -224,13 +224,14 @@
 
     function collectLinks() {
       const out = [];
+      if (!linksEditor) return out;
       linksEditor.querySelectorAll(".bio-link-edit-row").forEach(function (row) {
         const sel = row.querySelector("select");
         const inputs = row.querySelectorAll("input");
         const type = sel ? sel.value : "custom";
         const label = inputs[0] ? inputs[0].value.trim() : "";
         const url = inputs[1] ? inputs[1].value.trim() : "";
-        if (url || label) {
+        if (url) {
           out.push({ type: type, label: label, url: url });
         }
       });

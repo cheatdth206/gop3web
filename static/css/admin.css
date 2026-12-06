@@ -1407,7 +1407,8 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
 }
 
 .orders-live-divider {
-  color: var(--admin-border-strong);
+  color: var(--admin-muted);
+  opacity: 1;
 }
 
 /* Unmatched Toolbar */
@@ -1950,8 +1951,19 @@ html.sidebar-collapsed-init .sidebar-collapse-btn i,
   color: #FFFFFF;
 }
 
-button:disabled {
-  opacity: 0.55;
+button:disabled,
+.btn-admin-primary:disabled,
+.btn-primary:disabled,
+.btn-admin-action:disabled,
+.btn-admin-secondary:disabled,
+.btn-secondary:disabled,
+.btn-admin-danger:disabled,
+.btn-danger:disabled {
+  opacity: 1;
+  background: var(--admin-surface-elevated);
+  border-color: var(--admin-border-strong);
+  color: var(--admin-muted);
+  box-shadow: none;
   cursor: not-allowed;
   transform: none !important;
 }
@@ -2577,10 +2589,16 @@ textarea.admin-input {
 }
 
 .log-cell {
-  max-width: 220px;
+  max-width: 240px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .log-line {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
   font-family: var(--font-mono);
   font-size: 0.74rem;
   color: var(--admin-muted);
@@ -2747,7 +2765,7 @@ textarea.admin-input {
 .voucher-topup-note {
   font-family: var(--font-sans);
   font-weight: 500;
-  opacity: 0.9;
+  opacity: 1;
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3843,7 +3861,10 @@ textarea.admin-input {
 }
 
 .btn-cleanup-vouchers:disabled {
-  opacity: 0.55;
+  opacity: 1;
+  background: var(--admin-surface-elevated);
+  border-color: var(--admin-border-strong);
+  color: var(--admin-muted);
   cursor: not-allowed;
 }
 
@@ -3948,7 +3969,11 @@ textarea.admin-input {
 }
 
 .btn-admin-danger:disabled {
-  opacity: 0.65;
+  opacity: 1;
+  background: var(--admin-surface-elevated);
+  border-color: var(--admin-border-strong);
+  color: var(--admin-muted);
+  box-shadow: none;
   cursor: not-allowed;
 }
 
@@ -5202,7 +5227,10 @@ textarea.admin-input {
 }
 
 .btn-approve-cart-chip:disabled {
-  opacity: 0.65;
+  opacity: 1;
+  background: var(--admin-surface-elevated);
+  border-color: var(--admin-border-strong);
+  color: var(--admin-muted);
   cursor: wait;
 }
 
@@ -5343,7 +5371,8 @@ body.dark-mode .btn-approve-cart-chip {
 }
 
 .traffic-sub-dot {
-  opacity: 0.45;
+  color: var(--admin-muted);
+  opacity: 1;
 }
 
 .traffic-hero-actions {
@@ -7020,7 +7049,11 @@ table.seo-url-table,
 .btn-unmatched-ignore:disabled,
 .btn-unmatched-restore:disabled,
 .btn-unmatched-delete:disabled {
-  opacity: 0.55;
+  opacity: 1;
+  background: var(--admin-surface-elevated);
+  border-color: var(--admin-border-strong);
+  color: var(--admin-muted);
+  box-shadow: none;
   cursor: not-allowed;
 }
 

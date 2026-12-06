@@ -7,8 +7,7 @@
   const C = window.AdminCore;
   if (!C) return;
 
-  const DEFAULT_AVATAR =
-    "https://play-lh.googleusercontent.com/eRZLg00mAQGayCrFjDBklPIpW3qFHcmUs8PUQA4z7hVe-cDKMcRqecVHONAIexJGJZM";
+  const DEFAULT_AVATAR = "/static/favicon.svg";
   let gOrders = [];
   let gSearchTimer = null;
   let gOrderType = "normal";

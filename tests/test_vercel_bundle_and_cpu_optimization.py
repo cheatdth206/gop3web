@@ -29,26 +29,33 @@ def test_vercel_bundle_exclusion_ignore_and_lean_requirements():
     fn_cfg = vcfg["functions"]["api/index.py"]
     assert fn_cfg.get("includeFiles") == "private_assets/**"
     excl = str(fn_cfg.get("excludeFiles") or "")
-    for pat in (
-        "static/**",
-        "static/**/*.mp4",
-        "**/*.mov",
-        "**/*.zip",
-        "**/*.sqlite*",
-        "**/*.db",
-        "tests/**",
-        "docs/**",
-        "scripts/**",
-        "backups/**",
-        "**/__pycache__/**",
-        ".git/**",
-    ):
-        assert pat in excl, f"Missing {pat} in excludeFiles"
+    assert len(excl) <= 256, f"vercel.json excludeFiles exceeds Vercel 256-char schema limit ({len(excl)})"
+    assert ("static/**" in excl) or ("static/css" in excl and "static/js" in excl)
+    for token in ("tests", "docs", "scripts", "backups"):
+        assert token in excl, f"Missing {token} in excludeFiles"
     assert ",**/*.mp4" not in excl and "{**/*.mp4" not in excl
-    assert "templates/**" not in excl
+    assert "templates" not in excl
 
     vignore = (ROOT_DIR / ".vercelignore").read_text(encoding="utf-8")
-    for pat in (".venv/", "venv/", "node_modules/", ".cursor/", ".vscode/", ".idea/", "*.log", "*.db", "*.sqlite*"):
+    for pat in (
+        ".venv/",
+        "venv/",
+        "node_modules/",
+        ".cursor/",
+        ".vscode/",
+        ".idea/",
+        "*.log",
+        "*.db",
+        "*.sqlite*",
+        "*.mov",
+        "*.zip",
+        "__pycache__/",
+        ".git/",
+        "tests/",
+        "docs/",
+        "scripts/",
+        "backups/",
+    ):
         assert pat in vignore, f"Missing {pat} in .vercelignore"
     # Never ignore static/ from CDN upload!
     assert "\nstatic/\n" not in f"\n{vignore}\n"

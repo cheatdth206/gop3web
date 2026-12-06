@@ -2447,7 +2447,7 @@
       <!-- ======================================================= -->
   <!-- 📢 TECH-CUTE CYBER-KAWAII POPUP ANNOUNCEMENT MODAL      -->
   <!-- ======================================================= -->
-  <div class="modal-backdrop announcement-backdrop" id="popupAnnouncementModal" style="display: {% if popup_announcement.enabled and popup_announcement.content %}flex{% else %}none{% endif %};" data-screen-label="Modal Thông Báo Hệ Thống" role="dialog" aria-modal="true" aria-labelledby="announcementModalTitle">
+  <div class="modal-backdrop announcement-backdrop" id="popupAnnouncementModal" style="display: {% if popup_announcement.enabled and (popup_announcement.content or '')|trim %}flex{% else %}none{% endif %};" data-screen-label="Modal Thông Báo Hệ Thống" role="dialog" aria-modal="true" aria-labelledby="announcementModalTitle">
     <div class="modal-card announcement-card">
       <button type="button" class="modal-close-btn" onclick="closePopupAnnouncement()" aria-label="Đóng thông báo">&times;</button>
       
@@ -2483,19 +2483,34 @@
     (function () {
       const announcement = {{ popup_announcement | tojson }};
       const modal = document.getElementById("popupAnnouncementModal");
-      if (!modal || !announcement || !announcement.enabled || !String(announcement.content || "").trim()) return;
+      if (!modal) return;
       function getVersionStamp(ann) {
-        const rawUpdated = ann.updated_at !== undefined && ann.updated_at !== null
+        const rawUpdated = ann && ann.updated_at !== undefined && ann.updated_at !== null
           ? String(ann.updated_at).trim()
           : "";
         if (rawUpdated && rawUpdated !== "0") return rawUpdated;
-        const basis = String(ann.title || "") + "\n" + String(ann.content || "");
+        const basis = String((ann && ann.title) || "") + "\n" + String((ann && ann.content) || "");
         let hash = 0x811c9dc5;
         for (let i = 0; i < basis.length; i += 1) {
           hash ^= basis.charCodeAt(i);
           hash = Math.imul(hash, 0x01000193);
         }
         return "hash:" + (hash >>> 0).toString(16).padStart(8, "0");
+      }
+      if (typeof window.closePopupAnnouncement !== "function") {
+        window.closePopupAnnouncement = function () {
+          modal.style.display = "none";
+          try {
+            const stamp = getVersionStamp(announcement);
+            if (stamp) localStorage.setItem("dth_announcement_seen_version", stamp);
+          } catch (_) {
+            // Private browsing / restricted storage fallback
+          }
+        };
+      }
+      if (!announcement || !announcement.enabled || !String(announcement.content || "").trim()) {
+        modal.style.display = "none";
+        return;
       }
       try {
         const currentVersion = getVersionStamp(announcement);

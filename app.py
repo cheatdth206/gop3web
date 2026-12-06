@@ -6690,6 +6690,7 @@ def telegram_webhook():
             send_telegram_msg(f"🗑️ <b>[ĐÃ XÓA VĨNH VIỄN #{oid}]</b>\nĐơn hàng đã được xóa khỏi hệ thống và sẽ không bao giờ xuất hiện lại.", chat_id=chat_id)
 
         elif cb_data == "btn:popup_status":
+            import html as _html
             ann = models.get_popup_announcement()
             st_icon = "🟢 ĐANG BẬT" if ann.get("enabled") else "🔴 ĐÃ TẮT"
             raw_up = ann.get("updated_at")
@@ -6714,9 +6715,9 @@ def telegram_webhook():
                 f"📢 <b>[TRẠNG THÁI POPUP THÔNG BÁO]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
                 f"• Trạng thái: <b>{st_icon}</b>\n"
-                f"• Tiêu đề: <b>{ann.get('title', '')}</b>\n"
-                f"• Cập nhật: <code>{up_time}</code>\n"
-                f"• Nội dung:\n<blockquote>{ann.get('content') or '(Chưa có nội dung)'}</blockquote>\n"
+                f"• Tiêu đề: <b>{_html.escape(str(ann.get('title') or ''))}</b>\n"
+                f"• Cập nhật: <code>{_html.escape(str(up_time or ''))}</code>\n"
+                f"• Nội dung:\n<blockquote>{_html.escape(str(ann.get('content') or '(Chưa có nội dung)'))}</blockquote>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
                 f"<i>Lệnh: <code>/popup &lt;nội dung&gt;</code> để đổi thông báo và bật ngay.</i>",
                 reply_markup=kb,
@@ -6724,13 +6725,14 @@ def telegram_webhook():
             )
 
         elif cb_data == "btn:popup_toggle":
+            import html as _html
             ann = models.save_popup_announcement(action="toggle")
             st_text = "🟢 <b>ĐÃ BẬT</b>" if ann.get("enabled") else "🔴 <b>ĐÃ TẮT</b>"
             send_telegram_msg(
                 f"⚡ <b>[ĐÃ CHUYỂN TRẠNG THÁI POPUP]</b>\n"
                 f"• Trạng thái mới: {st_text}\n"
-                f"• Tiêu đề: <b>{ann.get('title', '')}</b>\n"
-                f"• Nội dung: <i>{ann.get('content') or '(Trống)'}</i>",
+                f"• Tiêu đề: <b>{_html.escape(str(ann.get('title') or ''))}</b>\n"
+                f"• Nội dung: <i>{_html.escape(str(ann.get('content') or '(Trống)'))}</i>",
                 chat_id=chat_id
             )
 
@@ -6934,6 +6936,7 @@ def telegram_webhook():
             chat_id=chat_id
         )
     elif cmd in ("/popup", "/thongbao"):
+        import html as _html
         content_text = text[len(parts[0]):].strip()
         if not content_text:
             send_telegram_msg("⚠️ Vui lòng nhập nội dung thông báo.\n<i>Ví dụ: <code>/popup Bảo trì nâng cấp hệ thống lúc 23:00 tối nay!</code></i>", chat_id=chat_id)
@@ -6943,21 +6946,22 @@ def telegram_webhook():
                 f"📢 <b>[CẬP NHẬT POPUP THÔNG BÁO]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
                 f"• Trạng thái: 🟢 <b>ĐANG BẬT</b>\n"
-                f"• Tiêu đề: <b>{ann.get('title', '')}</b>\n"
-                f"• Nội dung:\n<blockquote>{ann.get('content', '')}</blockquote>\n"
+                f"• Tiêu đề: <b>{_html.escape(str(ann.get('title') or ''))}</b>\n"
+                f"• Nội dung:\n<blockquote>{_html.escape(str(ann.get('content') or ''))}</blockquote>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
                 f"✅ Đã lưu và hiển thị ngay trên trang web khách hàng!",
                 chat_id=chat_id
             )
 
     elif cmd in ("/popup_on", "/popup_bat", "/popupon", "/popupbat"):
+        import html as _html
         ann = models.save_popup_announcement(enabled=True)
         send_telegram_msg(
             f"🟢 <b>[ĐÃ BẬT POPUP THÔNG BÁO]</b>\n"
             f"━━━━━━━━━━━━━━━━━━\n"
             f"• Trạng thái: 🟢 <b>ĐANG BẬT</b>\n"
-            f"• Tiêu đề: <b>{ann.get('title', '')}</b>\n"
-            f"• Nội dung: <i>{ann.get('content') or '(Chưa có nội dung)'}</i>\n"
+            f"• Tiêu đề: <b>{_html.escape(str(ann.get('title') or ''))}</b>\n"
+            f"• Nội dung: <i>{_html.escape(str(ann.get('content') or '(Chưa có nội dung)'))}</i>\n"
             f"━━━━━━━━━━━━━━━━━━\n"
             f"Khách truy cập web sẽ nhìn thấy popup thông báo này.",
             chat_id=chat_id
@@ -6984,9 +6988,10 @@ def telegram_webhook():
         )
 
     elif cmd in ("/popup_status", "/popupstatus", "/trangthaipopup"):
+        import html as _html
         ann = models.get_popup_announcement()
         enabled = ann.get("enabled", True)
-        content_txt = ann.get("content") or "(Chưa có nội dung)"
+        content_txt = _html.escape(str(ann.get("content") or "(Chưa có nội dung)"))
         status_txt = "🟢 ĐANG BẬT (/popup_off)" if enabled else "🔴 ĐANG TẮT (/popup_on)"
         msg = f"""📊 <b>TRẠNG THÁI POPUP TRÊN WEB</b>
 ━━━━━━━━━━━━━━━━━━

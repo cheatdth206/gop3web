@@ -3023,9 +3023,11 @@ def init_db(force: bool = False):
                             bank_name="BVBank - ZaloPay"
                         ))
 
-                # Idempotently seed default website popup keys in app_config (NEVER overwrites existing rows)
+                # Idempotently seed default website popup keys in app_config (NEVER overwrites existing rows).
+                # Use SAVEPOINT (`begin_nested`) so any non-fatal error never poisons outer PostgreSQL tx.
                 try:
-                    seed_default_popup_settings(db=db)
+                    with db.begin_nested():
+                        seed_default_popup_settings(db=db)
                 except Exception as _popup_seed_exc:
                     _db_logger.debug("[init_db] Popup seed warning (non-fatal): %s", _popup_seed_exc)
 
@@ -3545,22 +3547,34 @@ update_popup_announcement = save_popup_announcement
 def get_or_create_persistent_secret_key(db=None, *, target_engine=None) -> str:
     """
     Load `persistent_flask_secret_key` from `app_config`, or atomically generate & persist
-    `secrets.token_hex(32)` ONCE (race-safe via `ON CONFLICT (key) DO NOTHING` + re-read).
-    All concurrent serverless containers converge on the exact same persisted key.
+    `secrets.token_hex(32)` ONCE (race-safe via conditional `ON CONFLICT (key) DO UPDATE` + re-read).
+    All concurrent serverless containers converge on the exact same persisted key, and an empty/
+    whitespace corrupted row is atomically healed without ever overwriting a valid existing key.
     """
     select_sql = text("SELECT value FROM app_config WHERE key = :k")
     insert_sql = text(
         "INSERT INTO app_config (key, value, updated_at) "
         "VALUES (:k, :v, :ts) "
-        "ON CONFLICT (key) DO NOTHING"
+        "ON CONFLICT (key) DO UPDATE "
+        "SET value = excluded.value, updated_at = excluded.updated_at "
+        "WHERE app_config.value IS NULL OR TRIM(app_config.value) = ''"
     )
 
     def _run():
         sess, own_session, bind = _open_app_config_session(db=db, target_engine=target_engine)
         try:
-            ensure_app_config_table(bind)
+            try:
+                existing = sess.execute(select_sql, {"k": PERSISTENT_SECRET_KEY_NAME}).scalar()
+            except (OperationalError, ProgrammingError) as exc:
+                if not _is_missing_table_error(exc):
+                    raise
+                try:
+                    sess.rollback()
+                except Exception:
+                    pass
+                ensure_app_config_table(bind)
+                existing = sess.execute(select_sql, {"k": PERSISTENT_SECRET_KEY_NAME}).scalar()
 
-            existing = sess.execute(select_sql, {"k": PERSISTENT_SECRET_KEY_NAME}).scalar()
             if existing and str(existing).strip():
                 return str(existing).strip()
 
@@ -3572,6 +3586,8 @@ def get_or_create_persistent_secret_key(db=None, *, target_engine=None) -> str:
                     {"k": PERSISTENT_SECRET_KEY_NAME, "v": candidate, "ts": ts_col},
                 )
                 sess.commit()
+                if not own_session:
+                    sess.expire_all()
             except IntegrityError:
                 sess.rollback()
 

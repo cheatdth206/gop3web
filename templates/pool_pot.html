@@ -26,8 +26,11 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
   <style>
-    :root { --pp-bg:#FAF9F6; --pp-surface:#FFFFFF; --pp-surface-2:#F4F2EC; --pp-ink:#0B0B0B; --pp-muted:#52525B; --pp-gold:#7D5A18; --pp-gold-soft:rgba(197,160,89,0.14); --pp-gold-border:rgba(197,160,89,0.38); --pp-green:#0D645D; --pp-danger:#C62F3D; --pp-border:rgba(11,11,11,0.12); }
-    html[data-theme="dark"], [data-theme="dark"], html.dark, .dark, body.dark-mode { --pp-bg:#141310; --pp-surface:#1D1C18; --pp-surface-2:#25231E; --pp-ink:#F5F4F1; --pp-muted:#A39F96; --pp-gold:#FAC10A; --pp-gold-soft:rgba(250,193,10,0.14); --pp-gold-border:rgba(250,193,10,0.34); --pp-green:#34D399; --pp-danger:#FCA5A5; --pp-border:rgba(255,255,255,0.12); }
+    :root, html[data-theme="light"], [data-theme="light"] { color-scheme:light; --pp-bg:#FAF9F6; --pp-surface:#FFFFFF; --pp-surface-2:#F4F2EC; --pp-ink:#0B0B0B; --pp-muted:#52525B; --pp-gold:#7D5A18; --pp-gold-soft:rgba(197,160,89,0.14); --pp-gold-border:rgba(197,160,89,0.38); --pp-green:#0D645D; --pp-danger:#C62F3D; --pp-border:rgba(11,11,11,0.12); }
+    html[data-theme="dark"], [data-theme="dark"], html.dark, .dark, body.dark-mode { color-scheme:dark; --pp-bg:#141310; --pp-surface:#1D1C18; --pp-surface-2:#25231E; --pp-ink:#F5F4F1; --pp-muted:#A39F96; --pp-gold:#FAC10A; --pp-gold-soft:rgba(250,193,10,0.14); --pp-gold-border:rgba(250,193,10,0.34); --pp-green:#34D399; --pp-danger:#FCA5A5; --pp-border:rgba(255,255,255,0.12); }
+    .pp-top-right { display:inline-flex; align-items:center; gap:8px; }
+    .pp-theme-btn { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:10px; border:1px solid var(--pp-border); background:var(--pp-surface); color:var(--pp-ink); cursor:pointer; flex-shrink:0; }
+    .pp-theme-btn:focus-visible { outline:2px solid var(--pp-gold); outline-offset:2px; }
     body.pp-body { background:var(--pp-bg); color:var(--pp-ink); margin:0; font-family:Inter,system-ui,sans-serif; }
     .pp-wrap { max-width:920px; margin:0 auto; padding:24px 16px 64px; }
     .pp-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
@@ -54,9 +57,12 @@
   <main class="pp-wrap">
     <div class="pp-top">
       <a href="/" class="pp-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Trang chủ DTHub</a>
-      {% if mode == 'detail' %}
-      <a href="/tao-gop-quy" class="pp-btn-ghost"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tạo quỹ mới</a>
-      {% endif %}
+      <div class="pp-top-right">
+        {% if mode == 'detail' %}
+        <a href="/tao-gop-quy" class="pp-btn-ghost"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tạo quỹ mới</a>
+        {% endif %}
+        <button type="button" class="pp-theme-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối"></button>
+      </div>
     </div>
 
     {% if mode == 'create' %}

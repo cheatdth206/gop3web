@@ -3,9 +3,11 @@
    100% GPU-safe, opaque layered surfaces, crisp 1px borders
    ========================================================================== */
 
-:root {
+:root,
+html[data-theme="light"],
+[data-theme="light"] {
   --vip-gold: #c5a059;
-  --vip-gold-dark: #9a742c;
+  --vip-gold-dark: #7D5A18;
   --vip-gold-soft: rgba(197, 160, 89, 0.12);
   --vip-gold-border: rgba(197, 160, 89, 0.34);
   --vip-green: #0f766e;
@@ -18,7 +20,11 @@
   --vip-border: rgba(11, 11, 11, 0.1);
 }
 
-[data-theme="dark"] {
+html[data-theme="dark"],
+[data-theme="dark"],
+html.dark,
+.dark,
+body.dark-mode {
   --vip-gold: #d8b979;
   --vip-gold-dark: #e6cb92;
   --vip-gold-soft: rgba(216, 185, 121, 0.12);
@@ -406,6 +412,16 @@
 }
 
 @media (max-width: 640px) {
+  .vip-currency-toggle {
+    padding: 2px;
+    gap: 1px;
+  }
+  .vip-currency-btn {
+    font-size: 0.65rem;
+    padding: 3px 5px;
+    min-height: 28px;
+    letter-spacing: 0;
+  }
   .vip-sp-grid {
     grid-template-columns: 1fr;
   }
@@ -414,5 +430,13 @@
   }
   .vip-pa-body {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 380px) {
+  .vip-currency-btn {
+    font-size: 0.61rem;
+    padding: 2px 4px;
+    min-height: 26px;
   }
 }

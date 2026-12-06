@@ -57,7 +57,10 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
   <style>
     /* Scoped Warm Stone Editorial styles for TikTok Channel Health Auditor — flat GPU-safe surfaces, 0px overflow 390px-1440px */
-    :root {
+    :root,
+    html[data-theme="light"],
+    [data-theme="light"] {
+      color-scheme: light;
       --tta-surface: #FFFFFF;
       --tta-surface-2: #F5F4F1;
       --tta-input-bg: #FFFFFF;
@@ -91,6 +94,7 @@
     html.dark,
     .dark,
     body.dark-mode {
+      color-scheme: dark;
       --tta-surface: #1D1C18;
       --tta-surface-2: #25231E;
       --tta-input-bg: #141310;

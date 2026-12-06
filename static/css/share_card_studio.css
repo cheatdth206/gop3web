@@ -680,14 +680,14 @@
     gap: 14px;
   }
 
-  /* Compact 2-row horizontal swipeable theme strip so theme picker + live card stay visible together */
+  /* Compact 2-row horizontal swipeable theme strip so full theme names stay readable beside live card */
   .share-card-skin-grid,
   .sc-theme-grid {
     grid-template-columns: none;
     grid-auto-flow: column;
     grid-template-rows: repeat(2, auto);
-    grid-auto-columns: minmax(156px, 46vw);
-    gap: 7px;
+    grid-auto-columns: minmax(194px, max-content);
+    gap: 8px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x proximity;

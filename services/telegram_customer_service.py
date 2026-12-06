@@ -12,6 +12,8 @@ STRICT ISOLATION FROM ADMIN BOT:
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import html
 import importlib
 import json
@@ -109,6 +111,65 @@ def _get_customer_webhook_secret() -> str:
     return str(os.environ.get("CUSTOMER_TELEGRAM_WEBHOOK_SECRET") or "").strip()
 
 
+def get_customer_bot_username() -> str:
+    """Read public Customer Bot username from CUSTOMER_TELEGRAM_BOT_USERNAME (default: dthlixi_bot)."""
+    raw = str(os.environ.get("CUSTOMER_TELEGRAM_BOT_USERNAME") or "dthlixi_bot").strip().lstrip("@")
+    cleaned = re.sub(r"[^A-Za-z0-9_]", "", raw)
+    return cleaned or "dthlixi_bot"
+
+
+def _get_deeplink_signing_secret() -> bytes:
+    raw = (
+        str(os.environ.get("SECRET_KEY") or "").strip()
+        or str(os.environ.get("FLASK_SECRET_KEY") or "").strip()
+        or "dth_customer_tg_deeplink_secret_v1"
+    )
+    return raw.encode("utf-8")
+
+
+def _compute_order_hmac8(order_code: str) -> str:
+    clean_code = re.sub(r"[^A-Za-z0-9_-]", "", str(order_code or "").strip().lstrip("#")).upper()
+    digest = hmac.new(_get_deeplink_signing_secret(), clean_code.encode("utf-8"), hashlib.sha256).hexdigest()
+    return digest[:8]
+
+
+def build_telegram_order_start_param(order_code: str) -> str:
+    """Build signed Telegram ?start= payload (`ord_<order_code>_<hmac8>`, strictly <= 64 chars)."""
+    clean_code = re.sub(r"[^A-Za-z0-9_-]", "", str(order_code or "").strip().lstrip("#")).upper()
+    if not clean_code:
+        return "web"
+    # Telegram start payload hard limit is 64 chars: "ord_" (4) + code (<=51) + "_" (1) + hmac8 (8) = 64
+    clean_code = clean_code[:51]
+    sig8 = _compute_order_hmac8(clean_code)
+    return f"ord_{clean_code}_{sig8}"
+
+
+def build_telegram_order_deeplink(order_code: str = "") -> str:
+    """Build 1-tap signed Telegram deep-link URL to @dthlixi_bot (or CUSTOMER_TELEGRAM_BOT_USERNAME)."""
+    bot_username = get_customer_bot_username()
+    param = build_telegram_order_start_param(order_code) if str(order_code or "").strip() else "web"
+    return f"https://t.me/{bot_username}?start={param}"
+
+
+def verify_telegram_order_start_param(start_param: str) -> tuple[bool, str]:
+    """Verify `ord_<order_code>_<hmac8>` via constant-time HMAC comparison."""
+    raw = str(start_param or "").strip()
+    if not raw.lower().startswith("ord_"):
+        return False, ""
+    body = raw[4:]
+    if "_" not in body:
+        return False, ""
+    code_part, provided_sig = body.rsplit("_", 1)
+    clean_code = re.sub(r"[^A-Za-z0-9_-]", "", code_part).upper()
+    sig_clean = provided_sig.strip().lower()
+    if not clean_code or len(sig_clean) != 8 or not re.fullmatch(r"[0-9a-f]{8}", sig_clean):
+        return False, ""
+    expected = _compute_order_hmac8(clean_code).lower()
+    if not hmac.compare_digest(sig_clean.encode("ascii"), expected.encode("ascii")):
+        return False, ""
+    return True, clean_code
+
+
 def get_customer_bot_status() -> dict:
     """Return safe configuration status for Customer Bot without ever exposing token/secret values."""
     has_token = bool(_get_customer_bot_token())
@@ -149,6 +210,7 @@ def send_customer_message(
     text: str,
     reply_markup: dict | None = None,
     parse_mode: str = "HTML",
+    timeout: float = 8.0,
 ) -> tuple[bool, str]:
     token = _get_customer_bot_token()
     if not token:
@@ -166,7 +228,7 @@ def send_customer_message(
 
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     try:
-        resp = pooled_post(url, json=payload, requests_mod=requests, timeout=8)
+        resp = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
         if resp.status_code == 200:
             data = resp.json() if resp.content else {}
             if isinstance(data, dict) and data.get("ok"):
@@ -328,21 +390,191 @@ def _sync_broadcast_subscriber_safe(
     first_name: str = "",
     zalo_phone: str = "",
     db=None,
+    force_subscribe: bool = False,
 ) -> dict | None:
     """Safely register/update `TelegramSubscriber` (never breaks main customer bot flow)."""
     try:
         from services.telegram_broadcast_service import register_or_update_subscriber
 
-        return register_or_update_subscriber(
+        res = register_or_update_subscriber(
             chat_id=chat_id,
             username=username,
             first_name=first_name,
             zalo_phone=zalo_phone,
             db=db,
         )
+        if force_subscribe:
+            from services.telegram_broadcast_service import set_subscriber_mute_status
+            res = set_subscriber_mute_status(chat_id=chat_id, mute=False, db=db) or res
+        return res
     except Exception as exc:
         logger.warning("[customer_bot subscriber sync warning] chat=%s: %s", chat_id, exc)
         return None
+
+
+def _normalize_zalo_digits(raw_phone: str) -> str:
+    digits = re.sub(r"\D+", "", str(raw_phone or ""))
+    if digits.startswith("84") and len(digits) == 11:
+        digits = "0" + digits[2:]
+    return digits[:32]
+
+
+def notify_customer_order_status(
+    order,
+    event_type: str = "PAID",
+    extra_info: dict | None = None,
+    db=None,
+) -> dict:
+    """
+    Safely push instant order status alert to linked Telegram customers (`timeout=3s`, zero partner leaks).
+    Triggers cleanly on:
+      - `PAID` / `PAYMENT_CONFIRMED` : Payment matched & order processing started
+      - `COMPLETED` / `DONE`         : Order completed
+      - `VOUCHER_REFUND`             : Order refunded to discount voucher
+    Silently no-ops if `CUSTOMER_TELEGRAM_BOT_TOKEN` is unconfigured.
+    """
+    try:
+        if not _get_customer_bot_token():
+            return {"ok": True, "sent": 0, "skipped": True, "reason": "token_not_configured"}
+
+        if order is None:
+            return {"ok": True, "sent": 0, "skipped": True, "reason": "empty_order"}
+
+        if isinstance(order, dict):
+            oid = str(order.get("order_id") or order.get("order_code") or order.get("batch_code") or "").strip().upper()
+            raw_zalo = str(order.get("zalo") or order.get("zalo_phone") or "").strip()
+            pkg_name = str(order.get("package_name") or order.get("service_name") or order.get("service_type") or "Dịch vụ DTHub").strip()
+            amount = safe_int(order.get("amount") or order.get("total_amount"), default=0, min_v=0)
+            direct_chat_id = str(order.get("telegram_chat_id") or "").strip()
+        else:
+            oid = str(getattr(order, "order_id", None) or getattr(order, "batch_code", None) or "").strip().upper()
+            raw_zalo = str(getattr(order, "zalo", None) or "").strip()
+            pkg_name = str(
+                getattr(order, "package_name", None)
+                or getattr(order, "service_type", None)
+                or "Dịch vụ DTHub"
+            ).strip()
+            amount = safe_int(
+                getattr(order, "amount", None) or getattr(order, "total_amount", None),
+                default=0,
+                min_v=0,
+            )
+            direct_chat_id = ""
+            if hasattr(order, "get_extra"):
+                try:
+                    direct_chat_id = str(order.get_extra("telegram_chat_id") or "").strip()
+                except Exception:
+                    direct_chat_id = ""
+
+        clean_zalo = _normalize_zalo_digits(raw_zalo)
+        if not clean_zalo and not direct_chat_id:
+            return {"ok": True, "sent": 0, "skipped": True, "reason": "no_recipient_key"}
+
+        ev = str(event_type or "PAID").strip().upper()
+        info = extra_info if isinstance(extra_info, dict) else {}
+        safe_oid = _esc(oid or "DTH")
+        safe_pkg = _esc(pkg_name)
+        amt_str = _esc(format_currency_vnd(amount)) if amount > 0 else ""
+
+        if ev in ("COMPLETED", "DONE", "SUCCESS"):
+            lines = [
+                f"<b>Đơn hàng #{safe_oid} đã hoàn tất!</b>",
+                f"• Dịch vụ: <b>{safe_pkg}</b>",
+            ]
+            if amt_str:
+                lines.append(f"• Giá trị: <b>{amt_str}</b>")
+            lines.append("• Trạng thái: <b>Hoàn thành</b>")
+            lines.append("\nCảm ơn bạn đã tin tưởng DTHub. Bấm nút bên dưới nếu cần kiểm tra chi tiết hoặc đặt thêm đơn:")
+        elif ev in ("VOUCHER_REFUND", "REFUND_VOUCHER", "REFUNDED"):
+            v_code = str(info.get("code") or info.get("voucher_code") or "").strip().upper()
+            v_amt = safe_int(info.get("amount") or info.get("refund_amount"), default=amount, min_v=0)
+            lines = [
+                f"<b>Đơn hàng #{safe_oid} đã được hoàn mã Voucher!</b>",
+                f"• Dịch vụ: <b>{safe_pkg}</b>",
+            ]
+            if v_code:
+                lines.append(f"• Mã Voucher: <code>{_esc(v_code)}</code>")
+            if v_amt > 0:
+                lines.append(f"• Giá trị hoàn: <b>{_esc(format_currency_vnd(v_amt))}</b>")
+            lines.append("\nBạn có thể nhập mã Voucher này ở lần đặt tiếp theo trên DTHub để được trừ tiền ngay!")
+        else:
+            lines = [
+                f"<b>Đã nhận thanh toán đơn #{safe_oid}!</b>",
+                f"• Dịch vụ: <b>{safe_pkg}</b>",
+            ]
+            if amt_str:
+                lines.append(f"• Số tiền: <b>{amt_str}</b>")
+            lines.append("• Trạng thái: <b>Đã khớp chuyển khoản — hệ thống đang tự động chạy</b>")
+            lines.append("\nDTHub sẽ nhắn ngay cho bạn khi đơn hoàn tất!")
+
+        msg_text = "\n".join(lines)
+        public_base = str(os.environ.get("PUBLIC_BASE_URL") or "https://dth206.vercel.app").strip().rstrip("/")
+        track_url = f"{public_base}/track/{urllib.parse.quote(oid)}" if oid else public_base
+        kb = {
+            "inline_keyboard": [
+                [{"text": "Xem chi tiết đơn trên DTHub", "url": track_url}],
+                [{"text": "Đặt thêm dịch vụ nhanh", "callback_data": "menu:cancel"}],
+            ]
+        }
+
+        own_db = db is None
+        sess = _new_session() if own_db else db
+        sent_count = 0
+        try:
+            target_subs: dict[str, models.TelegramSubscriber | None] = {}
+            if clean_zalo:
+                rows = (
+                    sess.query(models.TelegramSubscriber)
+                    .filter(
+                        models.TelegramSubscriber.zalo_phone == clean_zalo,
+                        models.TelegramSubscriber.is_blocked == False,  # noqa: E712
+                    )
+                    .all()
+                )
+                for row in rows:
+                    cid = str(row.chat_id or "").strip()
+                    if cid:
+                        target_subs[cid] = row
+
+            if direct_chat_id and direct_chat_id not in target_subs:
+                direct_row = (
+                    sess.query(models.TelegramSubscriber)
+                    .filter(models.TelegramSubscriber.chat_id == direct_chat_id)
+                    .first()
+                )
+                if direct_row is None or not bool(direct_row.is_blocked):
+                    target_subs[direct_chat_id] = direct_row
+
+            for cid, sub_row in target_subs.items():
+                ok_send, err_send = send_customer_message(
+                    cid,
+                    msg_text,
+                    reply_markup=kb,
+                    timeout=3.0,
+                )
+                if ok_send:
+                    sent_count += 1
+                    if sub_row is not None:
+                        sub_row.last_active_at = now_gmt7()
+                elif "403" in str(err_send or "") or "blocked" in str(err_send or "").lower():
+                    if sub_row is not None:
+                        sub_row.is_blocked = True
+            if target_subs:
+                sess.commit()
+        except Exception as db_exc:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+            logger.warning("[notify_customer_order_status db warning] order=%s: %s", oid, db_exc)
+        finally:
+            if own_db:
+                sess.close()
+
+        return {"ok": True, "sent": sent_count, "event_type": ev, "order_id": oid}
+    except Exception as exc:
+        logger.warning("[notify_customer_order_status error] %s", exc)
+        return {"ok": False, "sent": 0, "error": str(exc)}
 
 
 def _handle_subscriber_mute_toggle(db, chat_id: str, mute: bool) -> dict:
@@ -400,11 +632,13 @@ def _handle_subscriber_mute_toggle(db, chat_id: str, mute: bool) -> dict:
 
 
 def _main_menu_keyboard() -> dict:
+    public_base = str(os.environ.get("PUBLIC_BASE_URL") or "https://dth206.vercel.app").strip().rstrip("/")
     return {
         "inline_keyboard": [
             [{"text": "Tra cứu UID Liên Quân", "callback_data": "menu:lq_uid"}],
             [{"text": "Đặt Tăng Tương Tác TikTok", "callback_data": "menu:tiktok"}],
             [{"text": "Hỗ trợ & Tra cứu đơn", "callback_data": "menu:support"}],
+            [{"text": "Mở Website DTHub", "url": public_base}],
         ]
     }
 
@@ -657,25 +891,127 @@ def _create_qr_for_bot_order(amount: int, order_id: str) -> dict:
 # ==============================================================================
 
 
-def _handle_start_or_cancel(db, sess_row: models.TelegramCustomerSession, chat_id: str, cancelled: bool = False) -> dict:
+def _handle_start_or_cancel(
+    db,
+    sess_row: models.TelegramCustomerSession,
+    chat_id: str,
+    cancelled: bool = False,
+    start_arg: str = "",
+    username: str = "",
+    first_name: str = "",
+) -> dict:
     _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+    raw_arg = str(start_arg or "").strip()
+
+    # Signed order deep-link: /start ord_<order_code>_<hmac8>
+    if not cancelled and raw_arg.lower().startswith("ord_"):
+        is_valid, order_code = verify_telegram_order_start_param(raw_arg)
+        if not is_valid:
+            send_customer_message(
+                chat_id,
+                "<b>Liên kết đơn hàng không hợp lệ hoặc đã hết hạn.</b>\n"
+                "Vui lòng mở lại nút <b>Nhận thông báo Telegram</b> ngay trên trang thanh toán hoặc tra cứu đơn tại DTHub!",
+                reply_markup=_main_menu_keyboard(),
+            )
+            return {"action": "deeplink_invalid_sig", "verified": False, "state": STATE_IDLE}
+
+        order_obj = db.get(models.Order, order_code)
+        batch_obj = db.get(models.CartBatch, order_code) if (order_obj is None and hasattr(models, "CartBatch")) else None
+        if order_obj is None and batch_obj is None:
+            send_customer_message(
+                chat_id,
+                f"Không tìm thấy đơn hàng <code>#{_esc(order_code)}</code> trên hệ thống. "
+                "Bạn vẫn đã được bật nhận GiftCode &amp; ưu đãi mới nhất từ DTHub!",
+                reply_markup=_main_menu_keyboard(),
+            )
+            return {"action": "order_link_not_found", "verified": True, "order_id": order_code, "state": STATE_IDLE}
+
+        linked_zalo = ""
+        if order_obj is not None:
+            linked_zalo = _normalize_zalo_digits(getattr(order_obj, "zalo", "") or "")
+            pkg_label = str(order_obj.package_name or order_obj.service_type or "Dịch vụ DTHub")
+            amt_val = int(order_obj.amount or 0)
+            st_raw = str(order_obj.status or "PENDING").upper()
+        else:
+            linked_zalo = _normalize_zalo_digits(getattr(batch_obj, "zalo", "") or "")
+            if not linked_zalo:
+                first_child = db.query(models.Order).filter(models.Order.batch_code == order_code).first()
+                if first_child is not None:
+                    linked_zalo = _normalize_zalo_digits(getattr(first_child, "zalo", "") or "")
+            pkg_label = f"Giỏ hàng {int(batch_obj.item_count or 1)} dịch vụ"
+            amt_val = int(batch_obj.total_amount or 0)
+            st_raw = str(batch_obj.status or "PENDING").upper()
+
+        if linked_zalo:
+            _update_customer_session(db, sess_row, STATE_IDLE, draft={}, zalo_phone=linked_zalo)
+        _sync_broadcast_subscriber_safe(
+            chat_id=chat_id,
+            username=username,
+            first_name=first_name,
+            zalo_phone=linked_zalo,
+            db=db,
+            force_subscribe=True,
+        )
+
+        st_label = _STATUS_LABELS_VI.get(st_raw, st_raw)
+        msg = (
+            f"<b>Liên kết đơn hàng #{_esc(order_code)} thành công!</b>\n"
+            f"• Dịch vụ: <b>{_esc(pkg_label)}</b>\n"
+            f"• Số tiền: <b>{_esc(format_currency_vnd(amt_val))}</b>\n"
+            f"• Trạng thái hiện tại: <b>{_esc(st_label)}</b>\n\n"
+            "Bot sẽ <b>tự động nhắn báo ngay lập tức</b> khi thanh toán khớp, khi đơn hoàn tất, "
+            "và gửi sớm nhất các đợt <b>Lì xì GiftCode &amp; Flash Sale</b> cho bạn!\n"
+            "<i>(Gửi /mute bất cứ lúc nào nếu muốn tắt tin khuyến mãi.)</i>"
+        )
+        send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard())
+        return {
+            "action": "order_linked",
+            "verified": True,
+            "order_id": order_code,
+            "zalo_linked": bool(linked_zalo),
+            "status": st_raw,
+            "state": STATE_IDLE,
+        }
+
+    if not cancelled:
+        _sync_broadcast_subscriber_safe(
+            chat_id=chat_id,
+            username=username,
+            first_name=first_name,
+            db=db,
+            force_subscribe=True,
+        )
+
     if cancelled:
         msg = (
             "Đã hủy thao tác hiện tại.\n\n"
-            "<b>DTH Services — Trợ Lý Đặt Đơn Tự Động</b>\n"
+            "<b>DTHub — Trợ Lý Đặt Đơn Tự Động</b>\n"
             "Chọn tính năng bên dưới hoặc dán trực tiếp link TikTok / mã đơn để bắt đầu:"
+        )
+    elif raw_arg.lower() == "web":
+        msg = (
+            "<b>Đã bật thông báo Lì xì GiftCode &amp; Đơn hàng DTHub thành công!</b>\n"
+            "Từ nay bạn sẽ nhận sớm nhất:\n"
+            "• Lì xì GiftCode miễn phí &amp; Flash Sale giới hạn\n"
+            "• Cảnh báo tự động ngay khi đơn khớp chuyển khoản hoặc hoàn tất\n"
+            "• Đặt nhanh dịch vụ TikTok / Liên Quân ngay trong Telegram\n\n"
+            "<i>(Gửi /mute nếu muốn tạm tắt tin khuyến mãi.)</i>\n"
+            "Chọn thao tác nhanh bên dưới:"
         )
     else:
         msg = (
-            "<b>Chào mừng bạn đến với DTH Services!</b>\n"
-            "Mình là trợ lý đặt đơn &amp; tra cứu tự động 24/7:\n"
+            "<b>Chào mừng bạn đến với DTHub!</b>\n"
+            "Bạn đã bật nhận thông báo <b>Lì xì GiftCode, Giảm giá &amp; Tiến độ đơn hàng 24/7</b>:\n"
             "• Tra cứu nhanh UID Liên Quân\n"
             "• Dán link TikTok đặt Tăng Tim / View / Follow lấy mã VietQR ngay\n"
             "• Gửi mã đơn (VD: <code>#TT123456</code>, <code>#HL123456</code>) để xem tiến độ\n\n"
             "Hãy chọn thao tác bên dưới:"
         )
     send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard())
-    return {"action": "cancel" if cancelled else "start", "state": STATE_IDLE}
+    return {
+        "action": "cancel" if cancelled else ("start_web" if raw_arg.lower() == "web" else "start"),
+        "state": STATE_IDLE,
+    }
 
 
 def _handle_order_status_lookup(db, chat_id: str, order_code: str) -> dict:
@@ -1132,7 +1468,17 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         cmd = low_text.split()[0].split("@")[0] if low_text else ""
 
         if cmd in ("/start", "/menu"):
-            res = _handle_start_or_cancel(sess, sess_row, chat_id, cancelled=False)
+            parts = text.split(None, 1)
+            start_arg = parts[1].strip() if len(parts) > 1 else ""
+            res = _handle_start_or_cancel(
+                sess,
+                sess_row,
+                chat_id,
+                cancelled=False,
+                start_arg=start_arg,
+                username=msg_username,
+                first_name=msg_first_name,
+            )
             return {"handled": True, **res}
 
         if cmd in ("/cancel", "/huy"):

@@ -3532,11 +3532,11 @@ def save_seo_verification_settings(google_site_verification="", bing_site_verifi
 @app.context_processor
 def inject_asset_version():
     """Inject deploy-scoped asset version & SEO verification tags without touching flask.session."""
-    from services.telegram_bot import get_telegram_bot_username
     try:
-        bot_username = get_telegram_bot_username(allow_remote=False) or "dthlixi_bot"
-    except TypeError:
-        bot_username = get_telegram_bot_username() or "dthlixi_bot"
+        from services.telegram_customer_service import get_customer_bot_username
+        bot_username = get_customer_bot_username() or "dthlixi_bot"
+    except Exception:
+        bot_username = "dthlixi_bot"
     try:
         seo_settings = get_seo_verification_settings(bypass_cache=_is_google_site_verification_ua())
     except Exception:

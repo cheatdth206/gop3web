@@ -762,6 +762,12 @@ def fulfill_single_order(
                     order.set_extra("note", None)
                     db.commit()
 
+                    try:
+                        from services.telegram_customer_service import notify_customer_order_status
+                        notify_customer_order_status(order, "COMPLETED")
+                    except Exception:
+                        pass
+
                     return {
                         "ok": True,
                         "skipped": False,

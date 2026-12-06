@@ -1248,6 +1248,19 @@ def create_order():
     server_ms = models.now_utc_ms()
     exp_ms = min(models.to_unix_ms(exp_dt, assume_vn_if_naive=True), server_ms + 900_000)
 
+    try:
+        from services.telegram_customer_service import (
+            build_telegram_order_deeplink,
+            build_telegram_order_start_param,
+        )
+        tg_link_url = build_telegram_order_deeplink(db_order.order_id)
+        tg_start_param = build_telegram_order_start_param(db_order.order_id)
+    except Exception:
+        tg_link_url = "https://t.me/dthlixi_bot?start=web"
+        tg_start_param = ""
+    client_res["telegram_link_url"] = tg_link_url
+    client_res["telegram_start_param"] = tg_start_param
+
     resp_payload = {
         "success": True,
         "order_id": db_order.order_id,
@@ -1262,6 +1275,8 @@ def create_order():
         "amount_formatted": db_order.amount_formatted,
         "content": db_order.order_id,
         "token": db_order.token,
+        "telegram_link_url": tg_link_url,
+        "telegram_start_param": tg_start_param,
         "vip": vip_info,
         "order": client_res
     }
@@ -1377,6 +1392,12 @@ def serialize_full_lookup_order(order_obj, client_ip: str, db=None, include_sign
                 item["telegram_start_param"] = build_telegram_start_param(oid_val)
             except Exception:
                 item["telegram_start_param"] = f"order_{oid_val}"
+        if not item.get("telegram_link_url"):
+            try:
+                from services.telegram_customer_service import build_telegram_order_deeplink
+                item["telegram_link_url"] = build_telegram_order_deeplink(oid_val)
+            except Exception:
+                item["telegram_link_url"] = "https://t.me/dthlixi_bot?start=web"
 
     if item.get("show_locket_vip_config"):
         dns_u = item.get("signed_config_url") or item.get("dns_link")
@@ -4071,6 +4092,17 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
             })
         serialized_orders.append(od)
 
+    try:
+        from services.telegram_customer_service import (
+            build_telegram_order_deeplink,
+            build_telegram_order_start_param,
+        )
+        batch_tg_link = build_telegram_order_deeplink(batch_code)
+        batch_tg_start = build_telegram_order_start_param(batch_code)
+    except Exception:
+        batch_tg_link = "https://t.me/dthlixi_bot?start=web"
+        batch_tg_start = "web"
+
     payload = {
         "ok": True,
         "success": True,
@@ -4078,6 +4110,8 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
         "batch_code": batch_code,
         "order_code": batch_code,
         "content": batch_code,
+        "telegram_link_url": batch_tg_link,
+        "telegram_start_param": batch_tg_start,
         "total_amount": total_amount,
         "amount": total_amount,
         "amount_formatted": format_currency_vnd(total_amount),

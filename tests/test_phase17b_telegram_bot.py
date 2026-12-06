@@ -663,3 +663,141 @@ def test_customer_bot_auto_registers_subscriber_syncs_zalo_and_mute_unmute(bot_e
     finally:
         db.close()
 
+
+# ==============================================================================
+# 6. SIGNED ORDER DEEP-LINK, /START WEB & ORD_ LINKING, AUTO STATUS ALERTS
+# ==============================================================================
+
+
+def test_signed_order_deeplink_start_web_order_link_and_forged_rejection(bot_env, monkeypatch):
+    client = bot_env["client"]
+    tg_calls = bot_env["tg_calls"]
+
+    # 1. Default bot username is dthlixi_bot + env override works + <= 64 chars
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_BOT_USERNAME", raising=False)
+    default_url = cust_bot_svc.build_telegram_order_deeplink("TT2026ABC1")
+    assert default_url.startswith("https://t.me/dthlixi_bot?start=ord_TT2026ABC1_")
+    start_val = default_url.split("?start=", 1)[1]
+    assert len(start_val) <= 64
+    ok_sig, parsed_oid = cust_bot_svc.verify_telegram_order_start_param(start_val)
+    assert ok_sig is True and parsed_oid == "TT2026ABC1"
+
+    monkeypatch.setenv("CUSTOMER_TELEGRAM_BOT_USERNAME", "@custom_dth_bot")
+    custom_url = cust_bot_svc.build_telegram_order_deeplink("HL999888")
+    assert custom_url.startswith("https://t.me/custom_dth_bot?start=ord_HL999888_")
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_BOT_USERNAME", raising=False)
+
+    # 2. /start web registers subscriber with is_subscribed=True, is_blocked=False
+    chat_web = 700101
+    r_web = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(chat_web, "/start web"),
+        headers=_wh_headers(),
+    )
+    assert r_web.status_code == 200
+    assert r_web.get_json()["result"]["action"] == "start_web"
+    db = bot_env["session_factory"]()
+    try:
+        sub_w = db.query(models.TelegramSubscriber).filter_by(chat_id=str(chat_web)).first()
+        assert sub_w is not None and sub_w.is_subscribed is True and sub_w.is_blocked is False
+    finally:
+        db.close()
+
+    # 3. Seed a real Order in DB, then test /start ord_<valid_code>_<hmac8>
+    db = bot_env["session_factory"]()
+    try:
+        db.add(
+            models.Order(
+                order_id="TT2026ABC1",
+                service_type="mxh",
+                package_id="tt_like_1000",
+                package_name="Tăng 1.000 Tim TikTok AutoNhanh",
+                amount=15000,
+                amount_formatted="15.000đ",
+                status="PENDING",
+                zalo="0915223344",
+                token="tok_abc1",
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    # 3a. Forged HMAC must be rejected without leaking order details or linking zalo_phone
+    chat_attacker = 700102
+    r_forged = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(chat_attacker, "/start ord_TT2026ABC1_00000000"),
+        headers=_wh_headers(),
+    )
+    assert r_forged.status_code == 200
+    assert r_forged.get_json()["result"]["action"] == "deeplink_invalid_sig"
+    assert r_forged.get_json()["result"]["verified"] is False
+    assert "0915223344" not in tg_calls[-1]["json"]["text"]
+    assert "TT2026ABC1" not in tg_calls[-1]["json"]["text"]
+    db = bot_env["session_factory"]()
+    try:
+        att_sub = db.query(models.TelegramSubscriber).filter_by(chat_id=str(chat_attacker)).first()
+        assert att_sub is None or att_sub.zalo_phone == ""
+    finally:
+        db.close()
+
+    # 3b. Valid HMAC links zalo_phone automatically into TelegramSubscriber and confirms order status
+    chat_buyer = 700103
+    r_link = client.post(
+        "/api/telegram/customer-webhook",
+        json=_msg_update(chat_buyer, f"/start {start_val}"),
+        headers=_wh_headers(),
+    )
+    assert r_link.status_code == 200
+    res_link = r_link.get_json()["result"]
+    assert res_link["action"] == "order_linked"
+    assert res_link["verified"] is True
+    assert res_link["order_id"] == "TT2026ABC1"
+    assert res_link["zalo_linked"] is True
+    sent_link_msg = tg_calls[-1]["json"]["text"]
+    assert "#TT2026ABC1" in sent_link_msg
+    assert "autonhanh" not in sent_link_msg.lower()
+
+    db = bot_env["session_factory"]()
+    try:
+        buyer_sub = db.query(models.TelegramSubscriber).filter_by(chat_id=str(chat_buyer)).first()
+        assert buyer_sub is not None
+        assert buyer_sub.zalo_phone == "0915223344"
+        assert buyer_sub.is_subscribed is True
+        assert buyer_sub.is_blocked is False
+    finally:
+        db.close()
+
+    # 4. notify_customer_order_status sends PAID, COMPLETED & VOUCHER_REFUND alerts (0 partner leaks)
+    tg_calls.clear()
+    db = bot_env["session_factory"]()
+    try:
+        ord_row = db.get(models.Order, "TT2026ABC1")
+        r_paid = cust_bot_svc.notify_customer_order_status(ord_row, "PAID", db=db)
+        assert r_paid["sent"] == 1
+        r_done = cust_bot_svc.notify_customer_order_status(ord_row, "COMPLETED", db=db)
+        assert r_done["sent"] == 1
+        r_vouch = cust_bot_svc.notify_customer_order_status(
+            ord_row, "VOUCHER_REFUND", extra_info={"code": "RF998877", "amount": 15000}, db=db
+        )
+        assert r_vouch["sent"] == 1
+    finally:
+        db.close()
+
+    assert len(tg_calls) == 3
+    all_texts = [c["json"]["text"] for c in tg_calls]
+    assert "#TT2026ABC1" in all_texts[0] and "thanh toán" in all_texts[0].lower()
+    assert "#TT2026ABC1" in all_texts[1] and "hoàn tất" in all_texts[1].lower()
+    assert "RF998877" in all_texts[2] and "voucher" in all_texts[2].lower()
+    for txt in all_texts:
+        for forbidden in ("autonhanh", "tangtim", "tikwm"):
+            assert forbidden not in txt.lower()
+
+    # Missing CUSTOMER_TELEGRAM_BOT_TOKEN silently skips without raising
+    monkeypatch.delenv("CUSTOMER_TELEGRAM_BOT_TOKEN", raising=False)
+    r_skip = cust_bot_svc.notify_customer_order_status(
+        {"order_id": "TT2026ABC1", "zalo": "0915223344", "amount": 15000}, "PAID"
+    )
+    assert r_skip["sent"] == 0 and r_skip["skipped"] is True
+

@@ -57,6 +57,28 @@ class DthSchemaMeta(Base):
     meta_value = Column(String(128), nullable=False)
     updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
 
+def _safe_build_tg_deeplink(order_code) -> str:
+    code = str(order_code or "").strip()
+    if not code:
+        return "https://t.me/dthlixi_bot?start=web"
+    try:
+        from services.telegram_customer_service import build_telegram_order_deeplink
+        return build_telegram_order_deeplink(code)
+    except Exception:
+        return "https://t.me/dthlixi_bot?start=web"
+
+
+def _safe_build_tg_start_param(order_code) -> str:
+    code = str(order_code or "").strip()
+    if not code:
+        return ""
+    try:
+        from services.telegram_bot import build_telegram_start_param
+        return build_telegram_start_param(code)
+    except Exception:
+        return f"order_{code}"
+
+
 class Order(Base):
     __tablename__ = "orders"
 
@@ -268,6 +290,8 @@ class Order(Base):
             "is_giftcode": bool(self.get_extra("is_giftcode")) or str(oid or "").upper().startswith("GC"),
             "giftcode": self.get_extra("giftcode"),
             "track_url": f"/track/{oid}" if oid else None,
+            "telegram_link_url": _safe_build_tg_deeplink(oid) if oid else None,
+            "telegram_start_param": _safe_build_tg_start_param(oid) if oid else None,
             "error_msg": self.get_extra("error_msg") or cancel_rsn,
             "note": self.get_extra("note") or self.get_extra("error_msg") or cancel_rsn,
         }
@@ -3539,17 +3563,24 @@ def build_public_lookup_item(order):
         d["zalo_masked"] = None
 
     tg_start_param = ""
+    tg_link_url = ""
     if oid_val:
         try:
             from services.telegram_bot import build_telegram_start_param
             tg_start_param = build_telegram_start_param(oid_val)
         except Exception:
             tg_start_param = f"order_{oid_val}"
+        try:
+            from services.telegram_customer_service import build_telegram_order_deeplink
+            tg_link_url = build_telegram_order_deeplink(oid_val)
+        except Exception:
+            tg_link_url = "https://t.me/dthlixi_bot?start=web"
 
     d.update({
         "order_code": oid_val,
         "track_url": f"/track/{oid_val}" if oid_val else None,
         "telegram_start_param": tg_start_param or None,
+        "telegram_link_url": tg_link_url or None,
         "service_label": service_labels.get(stype_val, "Dịch Vụ Số"),
         "target_masked": "" if (is_gift_flag and not raw_target) else mask_sensitive_target(raw_target, is_phone=(not is_gift_flag and raw_target == zalo_val)),
         "status_text": display_status_text,

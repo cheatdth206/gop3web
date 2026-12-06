@@ -2719,6 +2719,16 @@ def approve_admin_order_in_db(order_id):
                 db.rollback()
         _invalidate_runtime_caches_safe()
 
+        try:
+            from services.telegram_customer_service import notify_customer_order_status
+            post_status_up = str(order.status or "").strip().upper()
+            notify_customer_order_status(
+                order,
+                "COMPLETED" if post_status_up in ("COMPLETED", "DONE", "SUCCESS") else "PAID",
+            )
+        except Exception:
+            pass
+
         msg = f"Đã duyệt đơn #{oid} ({order.status})."
         if partner_warning:
             msg = f"Đã duyệt đơn #{oid} sang PAID, lưu ý: {partner_warning}"
@@ -2896,6 +2906,11 @@ def admin_delete_order_bp():
                 )
                 if v_res.get("refunded") and int(v_res.get("amount") or 0) > 0:
                     voucher_restored = v_res
+                    try:
+                        from services.telegram_customer_service import notify_customer_order_status
+                        notify_customer_order_status(db_order, "VOUCHER_REFUND", extra_info=v_res)
+                    except Exception:
+                        pass
                 elif ord_st == "PENDING":
                     models.release_refund_voucher_for_order(db, db_order.order_id)
                     if deleted_batch_code:

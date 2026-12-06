@@ -729,6 +729,12 @@ def _fulfill_paid_order(db, order, s_trans_id):
         logger.warning("[notify_payment_success Error] #%s: %s", oid, notify_err)
 
     try:
+        from services.telegram_customer_service import notify_customer_order_status
+        notify_customer_order_status(order_dict, "PAID")
+    except Exception as cust_notify_err:
+        logger.warning("[notify_customer_order_status PAID Error] #%s: %s", oid, cust_notify_err)
+
+    try:
         db.query(models.Order).filter(models.Order.order_id == oid).update(
             {"is_notified": True}, synchronize_session=False
         )
@@ -1798,6 +1804,12 @@ def reconcile_manual_unmatched_transaction(
         except Exception as notify_err:
             logger.warning("[manual notify_payment_success Error] #%s: %s", s_order_id, notify_err)
 
+        try:
+            from services.telegram_customer_service import notify_customer_order_status
+            notify_customer_order_status(order_dict, "PAID")
+        except Exception as cust_notify_err:
+            logger.warning("[manual notify_customer_order_status Error] #%s: %s", s_order_id, cust_notify_err)
+
         if hasattr(models, "is_gift_order") and models.is_gift_order(db, order):
             order.partner_status = "GIFT_READY"
             db.commit()
@@ -1836,6 +1848,11 @@ def reconcile_manual_unmatched_transaction(
                 order.module_link = f"/api/download/sgmodule?order_id={s_order_id}&token={order.token}"
             order.completed_at = models.now_gmt7()
             db.commit()
+            try:
+                from services.telegram_customer_service import notify_customer_order_status
+                notify_customer_order_status(order, "COMPLETED")
+            except Exception:
+                pass
         elif stype == "mxh" or s_order_id.startswith("TT"):
             if models.claim_order_for_dispatch(s_order_id, stale_seconds=180, allowed_statuses=("PAID",)):
                 try:

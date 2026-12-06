@@ -1504,7 +1504,7 @@ _PG_WARM_POOL_CONFIG = {
     "pool_pre_ping": True,
 }
 
-_TRANSIENT_DB_ERRORS = (OperationalError, InterfaceError)
+_TRANSIENT_DB_ERRORS = (OperationalError, InterfaceError, TimeoutError, OSError)
 
 
 def _is_disconnected_db_error(exc: Exception) -> bool:
@@ -1533,13 +1533,67 @@ def _is_disconnected_db_error(exc: Exception) -> bool:
     )
 
 
+def _wrap_pg_connection_safe_close(dbapi_connection) -> None:
+    """Wrap dbapi_connection.close so dead/timed-out pg8000 sockets never raise InterfaceError/TimeoutError on close."""
+    orig_close = getattr(dbapi_connection, "close", None)
+    if not callable(orig_close) or getattr(orig_close, "_dth_safe_close", False):
+        return
+
+    def _safe_close(*args, **kwargs):
+        try:
+            return orig_close(*args, **kwargs)
+        except Exception as exc:
+            cls_name = exc.__class__.__name__
+            if isinstance(exc, (InterfaceError, OperationalError, TimeoutError, OSError, BrokenPipeError)) or cls_name in (
+                "InterfaceError",
+                "OperationalError",
+                "DatabaseError",
+                "TimeoutError",
+            ):
+                for attr in ("_sock", "sock", "_usock"):
+                    raw_sock = getattr(dbapi_connection, attr, None)
+                    if raw_sock is not None and callable(getattr(raw_sock, "close", None)):
+                        try:
+                            raw_sock.close()
+                        except Exception:
+                            pass
+                return None
+            raise
+
+    _safe_close._dth_safe_close = True
+    try:
+        setattr(dbapi_connection, "close", _safe_close)
+    except Exception:
+        pass
+
+
 def _attach_pg_disconnect_listener(pg_engine) -> None:
-    """Mark broken pg8000 sockets as disconnected so QueuePool evicts them immediately without pool_pre_ping."""
+    """Mark broken pg8000 sockets as disconnected and swallow InterfaceError/TimeoutError on dead socket close."""
+    @event.listens_for(pg_engine, "connect")
+    def _on_pg_connect(dbapi_connection, _connection_record):
+        _wrap_pg_connection_safe_close(dbapi_connection)
+
     @event.listens_for(pg_engine, "handle_error")
     def _on_pg_error(exception_context):
         exc = exception_context.sqlalchemy_exception or exception_context.original_exception
         if exc is not None and _is_disconnected_db_error(exc):
             exception_context.is_disconnect = True
+
+
+def _should_use_pg_null_pool(db_url, raw_url: str = "") -> bool:
+    """Use NullPool on Serverless Vercel or Neon PgBouncer (-pooler + pg8000) to avoid frozen dead TCP sockets."""
+    is_serverless = (
+        os.environ.get("VERCEL") == "1"
+        or bool(str(os.environ.get("VERCEL_ENV") or "").strip())
+        or bool(str(os.environ.get("AWS_LAMBDA_FUNCTION_NAME") or "").strip())
+    )
+    if is_serverless:
+        return True
+    driver_low = str(getattr(db_url, "drivername", "") or "").lower()
+    host_low = str(getattr(db_url, "host", "") or "").lower()
+    raw_low = str(raw_url or "").lower()
+    is_pooler = ("-pooler" in host_low) or ("-pooler" in raw_low)
+    return bool(is_pooler and "pg8000" in driver_low)
 
 
 def normalize_postgres_database_url(raw_url: str) -> str:
@@ -1552,7 +1606,7 @@ def normalize_postgres_database_url(raw_url: str) -> str:
 
 
 def build_db_engine(raw_database_url=None):
-    """Build SQLAlchemy engine: PostgreSQL Serverless QueuePool(5+5, recycle=240s, pre_ping=True) or safe SQLite."""
+    """Build SQLAlchemy engine: NullPool on Serverless/pg8000-pooler, QueuePool(5+5) locally, or safe SQLite."""
     raw = str(raw_database_url or "").strip()
     if raw:
         normalized = normalize_postgres_database_url(raw)
@@ -1577,16 +1631,23 @@ def build_db_engine(raw_database_url=None):
             elif sslmode != "disable":
                 raise ValueError(f"Unsupported PostgreSQL sslmode for pg8000: {sslmode}")
 
-        # Warm Serverless QueuePool with pre_ping=True and 240s recycle to drop dead idle TLS sockets cleanly.
-        pg_engine = create_engine(
-            db_url,
-            poolclass=QueuePool,
-            pool_size=_PG_WARM_POOL_CONFIG["pool_size"],
-            max_overflow=_PG_WARM_POOL_CONFIG["max_overflow"],
-            pool_recycle=_PG_WARM_POOL_CONFIG["pool_recycle"],
-            pool_pre_ping=_PG_WARM_POOL_CONFIG["pool_pre_ping"],
-            connect_args=connect_args,
-        )
+        if _should_use_pg_null_pool(db_url, normalized):
+            pg_engine = create_engine(
+                db_url,
+                poolclass=NullPool,
+                connect_args=connect_args,
+            )
+        else:
+            # Local warm QueuePool with pre_ping=True and 240s recycle to drop dead idle TLS sockets cleanly.
+            pg_engine = create_engine(
+                db_url,
+                poolclass=QueuePool,
+                pool_size=_PG_WARM_POOL_CONFIG["pool_size"],
+                max_overflow=_PG_WARM_POOL_CONFIG["max_overflow"],
+                pool_recycle=_PG_WARM_POOL_CONFIG["pool_recycle"],
+                pool_pre_ping=_PG_WARM_POOL_CONFIG["pool_pre_ping"],
+                connect_args=connect_args,
+            )
         _attach_pg_disconnect_listener(pg_engine)
         return pg_engine
 

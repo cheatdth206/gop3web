@@ -115,6 +115,63 @@ def test_postgres_engine_uses_warm_queuepool_without_pre_ping():
         pg_eng.dispose()
 
 
+def test_postgres_engine_uses_nullpool_on_serverless_or_pg8000_pooler_and_safe_close(monkeypatch):
+    from sqlalchemy.pool import NullPool
+    import pg8000.exceptions as pg_exc
+
+    # 1. URL containing '-pooler' + pg8000 -> NullPool even outside Vercel
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    pooler_eng = models.build_db_engine(
+        "postgresql+pg8000://qa_user:qa_pass@ep-cool-mode-1234-pooler.us-east-2.aws.neon.tech:5432/neondb?sslmode=disable"
+    )
+    try:
+        assert isinstance(pooler_eng.pool, NullPool), f"Expected NullPool, got {type(pooler_eng.pool)}"
+    finally:
+        pooler_eng.dispose()
+
+    # 2. Serverless Vercel env -> NullPool even without '-pooler' in URL
+    monkeypatch.setenv("VERCEL", "1")
+    vercel_eng = models.build_db_engine("postgresql+pg8000://qa_user:qa_pass@127.0.0.1:5432/qa_db?sslmode=disable")
+    try:
+        assert isinstance(vercel_eng.pool, NullPool), f"Expected NullPool on VERCEL=1, got {type(vercel_eng.pool)}"
+    finally:
+        vercel_eng.dispose()
+    monkeypatch.delenv("VERCEL", raising=False)
+
+    # 3. Dead socket close wrapper suppresses pg8000 InterfaceError & TimeoutError safely
+    class _DeadSock:
+        def __init__(self):
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    class _DeadConn:
+        def __init__(self, err):
+            self._err = err
+            self._sock = _DeadSock()
+
+        def close(self):
+            raise self._err
+
+    for exc_obj in (pg_exc.InterfaceError("network socket closed"), TimeoutError("timed out closing socket"), OSError("broken pipe")):
+        c = _DeadConn(exc_obj)
+        models._wrap_pg_connection_safe_close(c)
+        assert c.close() is None
+        assert c._sock.closed is True
+
+
+def test_header_brand_has_no_pulse_status_dot():
+    app_mod.app.config["TESTING"] = True
+    client = app_mod.app.test_client()
+    resp = client.get("/")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "dthub-status-dot" not in body
+
+
 def test_run_with_db_retry_recovers_from_transient_operational_error():
     calls = {"attempts": 0, "disposed": 0}
 

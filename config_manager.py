@@ -31,7 +31,7 @@ def _get_pg_config_engine():
     if _PG_CONFIG_ENGINE is None or _PG_CONFIG_URL != raw_url:
         try:
             import ssl as _ssl
-            from sqlalchemy import create_engine
+            from sqlalchemy import create_engine, event
             from sqlalchemy.engine import make_url
             from sqlalchemy.pool import NullPool
 
@@ -51,9 +51,33 @@ def _get_pg_config_engine():
             _PG_CONFIG_ENGINE = create_engine(
                 db_url,
                 poolclass=NullPool,
-                pool_pre_ping=True,
                 connect_args=connect_args,
             )
+
+            @event.listens_for(_PG_CONFIG_ENGINE, "connect")
+            def _on_cfg_pg_connect(dbapi_conn, _rec):
+                orig_close = getattr(dbapi_conn, "close", None)
+                if not callable(orig_close) or getattr(orig_close, "_dth_safe_close", False):
+                    return
+
+                def _safe_close(*args, **kwargs):
+                    try:
+                        return orig_close(*args, **kwargs)
+                    except Exception as close_exc:
+                        if isinstance(close_exc, (TimeoutError, OSError, BrokenPipeError)) or close_exc.__class__.__name__ in (
+                            "InterfaceError",
+                            "OperationalError",
+                            "DatabaseError",
+                            "TimeoutError",
+                        ):
+                            return None
+                        raise
+
+                _safe_close._dth_safe_close = True
+                try:
+                    setattr(dbapi_conn, "close", _safe_close)
+                except Exception:
+                    pass
             _PG_CONFIG_URL = raw_url
             _PG_CONFIG_TABLE_ENSURED = False
         except Exception as exc:

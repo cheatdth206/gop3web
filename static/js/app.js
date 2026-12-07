@@ -4234,6 +4234,8 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   row.tabIndex = 0;
   row.setAttribute("aria-checked", isSel ? "true" : "false");
   row.dataset.serviceId = String(meta.serviceId);
+  row.dataset.action = String(service?.action || "");
+  row.dataset.category = String(service?.category || "");
   row.innerHTML = `
     <span class="mxh-radio-dot" aria-hidden="true"></span>
     <span class="mxh-radio-main">
@@ -5037,6 +5039,13 @@ function selectMxhService(service, options = {}) {
   if (!service) {
     gMxhSelectedService = null;
     updateMxhCalloutCards(null);
+    try {
+      document.dispatchEvent(
+        new CustomEvent("dth:mxh-updated", {
+          detail: { serviceId: "", name: "", action: "", category: "", platform: "" },
+        })
+      );
+    } catch (_) {}
     return;
   }
   gMxhSelectedService = service;
@@ -5217,6 +5226,19 @@ function selectMxhService(service, options = {}) {
   syncMxhQtyPresets(service, qtyInput ? qtyInput.value : minQ);
   updateMxhSummary();
   renderMxhSelectedSummary();
+  try {
+    document.dispatchEvent(
+      new CustomEvent("dth:mxh-updated", {
+        detail: {
+          serviceId: String(service.service_id || ""),
+          name: cleanName || service.name || "",
+          action: String(service.action || ""),
+          category: String(service.category || ""),
+          platform: String(service.platform || ""),
+        },
+      })
+    );
+  } catch (_) {}
 }
 
 function updateMxhSummary() {
@@ -5280,32 +5302,16 @@ function updateMxhSummary() {
   finalAmount = Math.max(2000, finalAmount);
   window.gMxhSubtotalAfterSale = finalAmount;
 
-  const activeRate = (gMxhSelectedService.has_sale && gMxhSelectedService.sale_price)
-    ? roundMxhUnitPrice(gMxhSelectedService.sale_price)
-    : baseRate;
-  const maxQtyLimit = Number(gMxhSelectedService.max || gMxhSelectedService.max_qty || 0);
-  const cannotIncreaseTo2k = maxQtyLimit > 0 && (Math.round(maxQtyLimit * activeRate) < 2000 || qty >= maxQtyLimit);
-
-  const totalAnchor = summaryTotal
-    ? (summaryTotal.closest(".mxh-total-hero-box") || summaryTotal.closest(".summary-row") || summaryTotal.parentElement)
-    : null;
-  let minQrHint = document.getElementById("mxhMinQrHintBadge");
-  if (qty > 0 && rawAmount > 0 && rawAmount < 2000) {
-    if (!minQrHint && totalAnchor && totalAnchor.parentElement) {
-      minQrHint = document.createElement("div");
-      minQrHint.id = "mxhMinQrHintBadge";
-      minQrHint.className = "mxh-min-qr-hint";
-      minQrHint.style.cssText = "margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); color: var(--text-tint-gold); font-size: 0.8rem; line-height: 1.45; display: flex; align-items: flex-start; gap: 8px;";
-      totalAnchor.insertAdjacentElement("afterend", minQrHint);
+  const minQrHint = document.getElementById("mxhMinQrHintBadge");
+  if (minQrHint) {
+    if (qty > 0 && rawAmount > 0 && rawAmount < 2000) {
+      minQrHint.innerHTML = `<i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Áp dụng sàn QR tối thiểu <strong>2.000đ</strong></span>`;
+      minQrHint.hidden = false;
+      minQrHint.style.display = "inline-flex";
+    } else {
+      minQrHint.hidden = true;
+      minQrHint.style.display = "none";
     }
-    if (minQrHint) {
-      minQrHint.innerHTML = cannotIncreaseTo2k
-        ? `<i class="fa-solid fa-circle-info" style="margin-top: 2px; flex-shrink: 0;"></i><span>Áp dụng mức quét VietQR tối thiểu <strong>2.000đ</strong> — mẹo: bấm <strong>Thêm vào giỏ</strong> để gộp cùng đơn khác tiết kiệm hơn!</span>`
-        : `<i class="fa-solid fa-circle-info" style="margin-top: 2px; flex-shrink: 0;"></i><span>Áp dụng mức quét VietQR tối thiểu <strong>2.000đ</strong> — tăng thêm số lượng để tối ưu đơn giá!</span>`;
-      minQrHint.style.display = "flex";
-    }
-  } else if (minQrHint) {
-    minQrHint.style.display = "none";
   }
   const voucherInfo = typeof renderVoucherSummaryRow === "function"
     ? renderVoucherSummaryRow("mxh", finalAmount)
@@ -9578,15 +9584,35 @@ function renderVipZaloInlineHints(norm) {
   }
 
   const hasUnlockedTier = Boolean(norm && norm.isVip && norm.discountPct > 0);
-  const html = hasUnlockedTier
-    ? `<span class="vip-hint-gem" aria-hidden="true">💎</span>` +
-      `<span class="vip-hint-text">Hạng hiện tại: <strong class="vip-hint-tier">${escapeHtmlSafe(norm.tierName)}</strong> <span class="vip-hint-rate">(-${norm.discountPct}%)</span></span>` +
+  const nextProgressHtml =
+    norm && norm.ok && !norm.isMaxTier && norm.nextTierName && norm.amountToNext > 0
+      ? `<span class="vip-hint-sep" aria-hidden="true">•</span>` +
+        `<span class="vip-hint-next">Thiếu <strong>${escapeHtmlSafe(formatVipVnd(norm.amountToNext))}</strong> lên <strong>${escapeHtmlSafe(norm.nextTierName)}</strong></span>`
+      : "";
+
+  let html = "";
+  if (hasUnlockedTier) {
+    html =
+      `<span class="vip-hint-gem" aria-hidden="true">💎</span>` +
+      `<span class="vip-hint-text"><strong class="vip-hint-tier">${escapeHtmlSafe(norm.tierName)}</strong> <span class="vip-hint-rate">(-${norm.discountPct}%)</span></span>` +
+      nextProgressHtml +
       `<span class="vip-hint-sep" aria-hidden="true">•</span>` +
-      `<span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>`
-    : `<span class="vip-hint-gem" aria-hidden="true">💎</span>` +
-      `<span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>` +
+      `<span class="vip-hint-cta">Xem mốc <span aria-hidden="true">→</span></span>`;
+  } else if (norm && norm.ok && nextProgressHtml) {
+    const baseLabel = norm.totalSpent > 0 && norm.tierName ? norm.tierName : "Chưa có hạng";
+    html =
+      `<span class="vip-hint-gem" aria-hidden="true">💎</span>` +
+      `<span class="vip-hint-text"><strong>${escapeHtmlSafe(baseLabel)}</strong></span>` +
+      nextProgressHtml +
       `<span class="vip-hint-sep" aria-hidden="true">•</span>` +
-      `<span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>`;
+      `<span class="vip-hint-cta">Xem mốc <span aria-hidden="true">→</span></span>`;
+  } else {
+    html =
+      `<span class="vip-hint-gem" aria-hidden="true">💎</span>` +
+      `<span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>` +
+      `<span class="vip-hint-sep" aria-hidden="true">•</span>` +
+      `<span class="vip-hint-cta">Xem mốc <span aria-hidden="true">→</span></span>`;
+  }
 
   hints.forEach((el) => {
     el.hidden = false;
@@ -9598,24 +9624,9 @@ function renderVipZaloInlineHints(norm) {
 
 function renderMxhVipBadgeElement(badgeEl, norm) {
   if (!badgeEl) return;
-  if (!gVipPublicEnabled || !norm || !norm.vipEnabled) {
-    badgeEl.style.display = "none";
-    badgeEl.innerHTML = "";
-    return;
-  }
-  if (norm.isVip || norm.totalSpent > 0) {
-    const nextHint = norm.nextTierName && norm.amountToNext > 0
-      ? ` • Cần thêm ${escapeHtmlSafe(formatVipVnd(norm.amountToNext))} để lên ${escapeHtmlSafe(norm.nextTierName)}`
-      : (norm.isMaxTier ? " • Hạng cao nhất" : "");
-    const label = norm.tierName || "Thành viên";
-    badgeEl.style.display = "inline-flex";
-    badgeEl.innerHTML =
-      `<i class="fa-solid fa-crown" aria-hidden="true"></i>` +
-      `<span>${escapeHtmlSafe(label)}${norm.discountPct > 0 ? ` (-${norm.discountPct}%)` : ""}${nextHint}</span>`;
-  } else {
-    badgeEl.style.display = "none";
-    badgeEl.innerHTML = "";
-  }
+  badgeEl.hidden = true;
+  badgeEl.style.display = "none";
+  badgeEl.innerHTML = "";
 }
 
 function renderVipAboveFoldStrip(norm = null) {
@@ -12560,7 +12571,8 @@ function handleToolEmbedMessage(event) {
     if (!Number.isFinite(rawHeight) || rawHeight <= 0) return;
     const iframe = document.getElementById("toolEmbedIframe");
     if (iframe) {
-      const clampedHeight = Math.max(420, Math.min(8000, Math.ceil(rawHeight)));
+      const clampedHeight = Math.max(520, Math.min(8000, Math.ceil(rawHeight)));
+      iframe.style.minHeight = "520px";
       iframe.style.height = `${clampedHeight}px`;
     }
     hideToolEmbedLoader();
@@ -12608,6 +12620,17 @@ function initFreeTools() {
     embedIframe.addEventListener("load", () => {
       hideToolEmbedLoader();
       syncToolEmbedIframeTheme();
+      try {
+        if (embedIframe.contentWindow && typeof embedIframe.contentWindow.postMessage === "function") {
+          embedIframe.contentWindow.postMessage(
+            { type: "dth-tool-height-request" },
+            window.location.origin
+          );
+        }
+      } catch (_) {}
+    });
+    embedIframe.addEventListener("error", () => {
+      hideToolEmbedLoader();
     });
   }
 
@@ -12724,16 +12747,26 @@ function switchFreeToolTab(tool, options = {}) {
       if (loadedSlug !== slug || !existingSrc) {
         if (loaderEl) {
           loaderEl.hidden = false;
-          loaderEl.style.display = "";
+          loaderEl.style.display = "flex";
         }
         if (gToolEmbedLoaderTimer) clearTimeout(gToolEmbedLoaderTimer);
         gToolEmbedLoaderTimer = setTimeout(hideToolEmbedLoader, 8000);
+        iframeEl.loading = "eager";
+        iframeEl.style.minHeight = "520px";
         iframeEl.style.height = "560px";
         iframeEl.dataset.embedSlug = slug;
         iframeEl.src = targetEmbedSrc;
       } else {
         hideToolEmbedLoader();
         syncToolEmbedIframeTheme(currentTheme);
+        try {
+          if (iframeEl.contentWindow && typeof iframeEl.contentWindow.postMessage === "function") {
+            iframeEl.contentWindow.postMessage(
+              { type: "dth-tool-height-request" },
+              window.location.origin
+            );
+          }
+        } catch (_) {}
       }
     }
   } else {

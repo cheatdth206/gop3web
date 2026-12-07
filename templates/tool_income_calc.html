@@ -211,12 +211,27 @@
         font-size: max(16px, 1rem) !important;
       }
     }
+    html.is-embedded,
+    html.is-embedded body,
+    html.is-embedded body.seo-page {
+      overflow: hidden !important;
+      height: auto !important;
+      min-height: 0 !important;
+      background: transparent !important;
+      background-image: none !important;
+    }
+    html.is-embedded .neo-aurora-bg,
     html.is-embedded .seo-topbar,
     html.is-embedded .seo-breadcrumb,
-    html.is-embedded .site-legal-footer {
+    html.is-embedded .site-legal-footer,
+    html.is-embedded #dthAssistantLauncher,
+    html.is-embedded #dthAssistantPanel,
+    html.is-embedded .dth-assistant-launcher,
+    html.is-embedded .dth-assistant-panel {
       display: none !important;
     }
     html.is-embedded .seo-page-main {
+      max-width: 100%;
       padding-top: 8px;
       padding-bottom: 16px;
     }
@@ -736,30 +751,144 @@
     })();
   </script>
 
+  <!-- Safe iframe resize, theme sync & _top link breakout when embedded in #toolsStudioTabs -->
   <script>
     (function () {
+      var TOOL_SLUG = "channel-income";
       var root = document.documentElement;
-      if (!root.classList.contains("is-embedded")) return;
-      function applyTheme(m) {
-        if (m !== "dark" && m !== "light") return;
-        root.setAttribute("data-theme", m);
-        root.classList.toggle("dark", m === "dark");
-        root.style.colorScheme = m;
+      if (!root.classList.contains("is-embedded")) {
+        var inFrame = false;
+        try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
+        if (!inFrame) return;
+        root.classList.add("is-embedded");
       }
-      function postH() {
-        if (!window.parent || window.parent === window) return;
-        var h = Math.max(300, Math.ceil((document.querySelector("main") || document.body).scrollHeight + 24));
-        try { window.parent.postMessage({ type: "dth-tool-height", height: h, tool: "channel-income" }, window.location.origin); } catch (_) {}
+      var receivedThemeSync = false;
+      function applyEmbedTheme(rawTheme) {
+        var mode = rawTheme === "dark" ? "dark" : (rawTheme === "light" ? "light" : "");
+        if (!mode) return;
+        var isDark = mode === "dark";
+        root.setAttribute("data-theme", mode);
+        root.classList.toggle("dark", isDark);
+        root.style.colorScheme = mode;
+        if (document.body) document.body.classList.toggle("dark-mode", isDark);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", isDark ? "#0F1117" : "#FAF9F6");
+        if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
+          try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
+        }
       }
-      window.addEventListener("message", function (ev) {
-        if (ev.origin !== window.location.origin || !ev.data) return;
-        if (ev.data.type === "dth-theme-sync") { applyTheme(ev.data.theme); postH(); }
-        if (ev.data.type === "dth-tool-height-request") postH();
+      function shouldBreakOutToTop(rawHref) {
+        var href = String(rawHref || "").trim();
+        if (!href || href.charAt(0) === "#" || href.indexOf("javascript:") === 0) return false;
+        try {
+          var url = new URL(href, window.location.origin);
+          if (url.origin !== window.location.origin) return false;
+          if (url.pathname === "/" || url.pathname === "") return true;
+          if (url.pathname.indexOf("/pay") === 0 || url.pathname.indexOf("/gift") === 0 || url.pathname.indexOf("/blog") === 0 || url.pathname.indexOf("/u/") === 0) return true;
+        } catch (e) {}
+        return false;
+      }
+      function upgradeTopLinks(scope) {
+        var container = scope || document;
+        if (!container || typeof container.querySelectorAll !== "function") return;
+        var links = container.querySelectorAll("a[href]");
+        for (var i = 0; i < links.length; i += 1) {
+          var a = links[i];
+          if (a.getAttribute("target") === "_blank") continue;
+          if (shouldBreakOutToTop(a.getAttribute("href"))) a.setAttribute("target", "_top");
+        }
+      }
+      document.addEventListener("click", function (ev) {
+        if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        var target = ev.target;
+        if (!target || typeof target.closest !== "function") return;
+        var anchor = target.closest("a[href]");
+        if (!anchor || anchor.getAttribute("target") === "_blank") return;
+        var rawHref = anchor.getAttribute("href");
+        if (!shouldBreakOutToTop(rawHref)) return;
+        anchor.setAttribute("target", "_top");
+        try {
+          if (window.top && window.top !== window) {
+            ev.preventDefault();
+            window.top.location.href = new URL(rawHref, window.location.origin).href;
+          }
+        } catch (e) {}
       });
-      if (typeof ResizeObserver === "function" && document.body) {
-        new ResizeObserver(postH).observe(document.body);
+      var lastHeight = 0;
+      var rafId = 0;
+      function measureHeight() {
+        var mainEl = document.querySelector("main") || document.body;
+        var bodyRect = document.body ? document.body.getBoundingClientRect().height : 0;
+        var mainRect = mainEl ? (mainEl.getBoundingClientRect().bottom + (window.scrollY || 0)) : 0;
+        var mainScroll = mainEl ? mainEl.scrollHeight : 0;
+        var bodyScroll = document.body ? document.body.scrollHeight : 0;
+        var h = Math.max(bodyRect, mainRect, mainScroll);
+        if (bodyScroll > h && bodyScroll !== window.innerHeight) h = bodyScroll;
+        return Math.max(520, Math.ceil(h + 16));
       }
-      window.addEventListener("load", postH);
+      function postHeight(force) {
+        if (!window.parent || window.parent === window) return;
+        var h = measureHeight();
+        if (!force && h === lastHeight) return;
+        lastHeight = h;
+        try {
+          window.parent.postMessage({ type: "dth-tool-height", height: h, tool: TOOL_SLUG }, window.location.origin);
+        } catch (e) {}
+      }
+      function scheduleHeightSync(force) {
+        if (rafId && !force) return;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(function () {
+          rafId = 0;
+          postHeight(Boolean(force));
+        });
+      }
+      window.addEventListener("message", function (event) {
+        if (event.origin !== window.location.origin) return;
+        var data = event.data;
+        if (!data || typeof data !== "object") return;
+        if (data.type === "dth-theme-sync") {
+          receivedThemeSync = true;
+          applyEmbedTheme(data.theme);
+          scheduleHeightSync(false);
+        } else if (data.type === "dth-tool-height-request") {
+          scheduleHeightSync(true);
+        }
+      });
+      function initEmbedObservers() {
+        if (window.__dthEmbedInitialTheme && !receivedThemeSync) {
+          applyEmbedTheme(window.__dthEmbedInitialTheme);
+        } else if (document.body) {
+          document.body.classList.toggle("dark-mode", root.getAttribute("data-theme") === "dark");
+        }
+        upgradeTopLinks(document);
+        scheduleHeightSync(true);
+        var mainEl = document.querySelector("main");
+        if (typeof ResizeObserver === "function") {
+          var ro = new ResizeObserver(function () { scheduleHeightSync(false); });
+          if (document.body) ro.observe(document.body);
+          if (mainEl && mainEl !== document.body) ro.observe(mainEl);
+        }
+        if (typeof MutationObserver === "function" && document.body) {
+          var mo = new MutationObserver(function (muts) {
+            for (var i = 0; i < muts.length; i += 1) {
+              if (muts[i].addedNodes && muts[i].addedNodes.length) { upgradeTopLinks(document); break; }
+            }
+            scheduleHeightSync(false);
+          });
+          mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "style", "class"] });
+        }
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(function () { scheduleHeightSync(false); });
+        }
+      }
+      window.addEventListener("load", function () { upgradeTopLinks(document); scheduleHeightSync(true); });
+      window.addEventListener("resize", function () { scheduleHeightSync(false); });
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initEmbedObservers, { once: true });
+      } else {
+        initEmbedObservers();
+      }
     })();
   </script>
 </body>

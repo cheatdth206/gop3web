@@ -648,8 +648,17 @@
       return { key: "follow", unit: "Follower", baseEst: 120, isFollow: true };
     }
     if (
+      norm === "xem" ||
       norm.includes("luot xem") ||
-      /(?:^|[^a-z0-9])(?:view(?:s)?|xem)(?:$|[^a-z0-9])/.test(norm)
+      norm.includes("tang xem") ||
+      norm.includes("mat xem") ||
+      norm.includes("nguoi xem") ||
+      norm.includes("xem video") ||
+      norm.includes("xem clip") ||
+      norm.includes("xem live") ||
+      norm.includes("xem story") ||
+      norm.includes("xem tin") ||
+      /(?:^|[^a-z0-9])(?:view(?:s|ers?)?)(?:$|[^a-z0-9])/.test(norm)
     ) {
       return { key: "view", unit: "Lượt xem", baseEst: 350, isFollow: false };
     }
@@ -683,8 +692,10 @@
   }
 
   function resolveMxhFullWidthAnchor(qtyInput) {
-    if (!qtyInput) return null;
-    const controlWrap = qtyInput.closest("#mxhQtyControlWrap, .dth-qty-control-group");
+    if (!qtyInput) return document.getElementById("mxhQtyControlWrap");
+    const controlWrap =
+      qtyInput.closest("#mxhQtyControlWrap, .dth-qty-control-group") ||
+      document.getElementById("mxhQtyControlWrap");
     if (controlWrap) return controlWrap;
     const twoColRow = qtyInput.closest(".mxh-link-qty-row");
     if (twoColRow) return twoColRow;
@@ -705,7 +716,11 @@
       box.className = "vip-social-proof-box";
       box.setAttribute("aria-live", "polite");
       if (anchor) anchor.insertAdjacentElement("afterend", box);
-    } else if (anchor && box.closest(".mxh-link-qty-row")) {
+    } else if (
+      anchor &&
+      (box.closest("#mxhQtyControlWrap, .mxh-link-qty-row, .mxh-link-group, .mxh-qty-group") ||
+        box.parentElement !== anchor.parentElement)
+    ) {
       anchor.insertAdjacentElement("afterend", box);
     }
 
@@ -716,6 +731,10 @@
         document.querySelector("#mxhServerList .mxh-radio-row.is-selected .mxh-radio-name") ||
         document.querySelector('#mxhServerList .mxh-radio-row[aria-checked="true"] .mxh-radio-name') ||
         document.querySelector(".mxh-server-card.selected, .mxh-server-card.active");
+      const selectedRadioRow =
+        document.querySelector("#mxhServerList .mxh-radio-row.is-selected") ||
+        document.querySelector('#mxhServerList .mxh-radio-row[aria-checked="true"]');
+      const rowAction = selectedRadioRow ? String(selectedRadioRow.getAttribute("data-action") || "").trim() : "";
       const catalogSelect = document.getElementById("mxhCatalogSelect") || document.getElementById("mxhServiceSelect");
       const checkedOpt =
         catalogSelect && catalogSelect.selectedIndex >= 0
@@ -740,6 +759,7 @@
       const serviceTypeParts = [
         detailAction,
         detailCategory,
+        rowAction && rowAction !== "all" ? rowAction : "",
         pillAction && pillAction !== "all" ? pillAction : ""
       ].filter(Boolean);
 
@@ -756,26 +776,19 @@
       const beforeVal = metric.baseEst;
       const afterVal = beforeVal + qty;
       const showLiveUnlock = metric.isFollow && afterVal >= 1000;
+      const liveTag = showLiveUnlock
+        ? '<span class="vip-live-unlock-badge"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Mở LIVE &amp; Giỏ Hàng</span>'
+        : "";
 
       box.innerHTML =
-        '<div class="vip-sp-head">' +
-          '<span class="vip-sp-title"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Mô Phỏng Độ Phủ: Trước &rarr; Sau Khi Chạy</span>' +
-          '<span class="vip-sp-delta">+' + escHtml(fmtNum(qty)) + " " + escHtml(metric.unit) + "</span>" +
-        "</div>" +
-        '<div class="vip-sp-grid">' +
-          '<div class="vip-sp-cell">' +
-            '<span class="vip-sp-label">Trước khi chạy (ước tính)</span>' +
-            '<span class="vip-sp-val">' + escHtml(fmtNum(beforeVal)) + " " + escHtml(metric.unit) + "</span>" +
-          "</div>" +
-          '<div class="vip-sp-arrow" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></div>' +
-          '<div class="vip-sp-cell is-after">' +
-            '<span class="vip-sp-label">Sau khi hoàn tất đơn</span>' +
-            '<span class="vip-sp-val">' + escHtml(fmtNum(afterVal)) + " " + escHtml(metric.unit) + "</span>" +
-          "</div>" +
-        "</div>" +
-        (showLiveUnlock
-          ? '<div class="vip-live-unlock-badge"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Đủ điều kiện Mở LIVE &amp; Giỏ Hàng TikTok Shop (&ge; 1.000 Follower)</div>'
-          : "");
+        '<div class="vip-sp-line">' +
+          '<span class="vip-sp-inline-icon" aria-hidden="true"><i class="fa-solid fa-chart-line"></i></span>' +
+          '<span class="vip-sp-inline-label">Trước: <strong class="vip-sp-inline-num">' + escHtml(fmtNum(beforeVal)) + '</strong></span>' +
+          '<span class="vip-sp-inline-arrow" aria-hidden="true">&rarr;</span>' +
+          '<span class="vip-sp-inline-label is-after">Sau: <strong class="vip-sp-inline-num">' + escHtml(fmtNum(afterVal)) + " " + escHtml(metric.unit) + '</strong></span>' +
+          '<span class="vip-sp-delta">(+' + escHtml(fmtNum(qty)) + ")</span>" +
+          liveTag +
+        "</div>";
     }
 
     if (box.dataset.vipPreviewBound !== "1") {
@@ -813,14 +826,15 @@
       });
 
       document.addEventListener("click", function (ev) {
+        if (!ev.target || !ev.target.closest) return;
         if (
-          ev.target &&
-          ev.target.closest &&
           ev.target.closest(
-            ".mxh-radio-row, .mxh-server-card, .mxh-cat-btn, .mxh-platform-btn, .platform-pill, .action-pill, .origin-pill, .dth-mxh-preset-card, .qty-preset-btn, .mxh-qty-chip, .dth-qty-chip"
+            ".mxh-radio-row, .mxh-server-card, .mxh-cat-btn, .mxh-platform-btn, .platform-pill, .action-pill, .origin-pill, .dth-mxh-preset-card"
           )
         ) {
           lastSelectionDetail = null;
+          setTimeout(renderPreview, 40);
+        } else if (ev.target.closest(".qty-preset-btn, .mxh-qty-chip, .dth-qty-chip")) {
           setTimeout(renderPreview, 40);
         }
       });
@@ -848,7 +862,17 @@
     const anchor =
       document.getElementById("vipSocialProofPreview") ||
       resolveMxhFullWidthAnchor(qtyInput);
-    if (!anchor || document.getElementById("vipPostingAdvisor")) return;
+    if (!anchor) return;
+    const existingWrap = document.getElementById("vipPostingAdvisor");
+    if (existingWrap) {
+      if (
+        existingWrap.closest("#mxhQtyControlWrap, .mxh-link-qty-row, .mxh-link-group, .mxh-qty-group") ||
+        existingWrap.parentElement !== anchor.parentElement
+      ) {
+        anchor.insertAdjacentElement("afterend", existingWrap);
+      }
+      return;
+    }
 
     const wrap = document.createElement("details");
     wrap.id = "vipPostingAdvisor";

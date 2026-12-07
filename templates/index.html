@@ -384,68 +384,70 @@
             <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
             <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="hotLikeZalo"{% if not _vip_enabled %} hidden{% endif %}>
               <span class="vip-hint-gem" aria-hidden="true">💎</span>
-              <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+              <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
               <span class="vip-hint-sep" aria-hidden="true">•</span>
-              <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+              <span class="vip-hint-cta">Xem mốc <span aria-hidden="true">→</span></span>
             </a>
           </div>
 
-          <div class="dth-gift-option-card">
-            <label class="dth-gift-toggle" for="hotlikeIsGift">
-              <input type="checkbox" id="hotlikeIsGift" onchange="toggleGiftFields('hotlike')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="20 12 20 22 4 22 4 12"></polyline>
-                <rect x="2" y="7" width="20" height="5" rx="1"></rect>
-                <line x1="12" y1="22" x2="12" y2="7"></line>
-                <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path>
-                <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path>
-              </svg>
-              <span>Gửi làm quà tặng ẩn danh</span>
-            </label>
-            <div id="hotlikeGiftFields" class="dth-gift-fields" style="display: none;">
-              <input type="text" id="hotlikeSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng">
-              <input type="text" id="hotlikeWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng">
-              <div class="dth-gift3d-options" data-gift3d-scope="hotlike" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px dashed var(--border-subtle);">
-                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                  <label for="hotlikeGiftTheme" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Chủ đề Thiệp 3D:</label>
-                  <select id="hotlikeGiftTheme" class="form-input" style="flex:1;min-width:150px;padding:7px 10px;font-size:0.84rem;" aria-label="Chủ đề thiệp quà 3D Tăng Hot">
-                    <option value="birthday">Sinh nhật (Vàng kim)</option>
-                    <option value="confess">Tỏ tình (Hồng đào)</option>
-                    <option value="apology">Dỗ người yêu (Xanh pastel)</option>
-                    <option value="bestie">Tri kỷ (Tím cyan)</option>
-                  </select>
-                </div>
-                <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:600;cursor:pointer;">
-                  <input type="checkbox" id="hotlikeGiftMusicBox" checked>
-                  <i class="fa-solid fa-music" aria-hidden="true"></i>
-                  <span>Bật Nhạc Hộp khi mở thiệp</span>
-                </label>
-                <input type="text" id="hotlikeGiftRiddleQ" class="form-input" maxlength="200" placeholder="Câu hỏi mật khẩu mở quà (tùy chọn)" aria-label="Câu hỏi mật khẩu mở quà Tăng Hot">
-                <input type="text" id="hotlikeGiftRiddleA" class="form-input" maxlength="120" placeholder="Đáp án câu đố (không phân biệt hoa/thường)" aria-label="Đáp án câu đố Tăng Hot">
-                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                  <label for="hotlikeGiftUnlockAt" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-regular fa-clock" aria-hidden="true"></i> Hẹn giờ mở (tùy chọn):</label>
-                  <input type="datetime-local" id="hotlikeGiftUnlockAt" class="form-input" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;" aria-label="Hẹn giờ mở quà Tăng Hot">
+          <div class="dth-gift-voucher-row">
+            <div class="dth-gift-option-card">
+              <label class="dth-gift-toggle" for="hotlikeIsGift">
+                <input type="checkbox" id="hotlikeIsGift" onchange="toggleGiftFields('hotlike')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 12 20 22 4 22 4 12"></polyline>
+                  <rect x="2" y="7" width="20" height="5" rx="1"></rect>
+                  <line x1="12" y1="22" x2="12" y2="7"></line>
+                  <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path>
+                  <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path>
+                </svg>
+                <span>Gửi làm quà tặng ẩn danh</span>
+              </label>
+              <div id="hotlikeGiftFields" class="dth-gift-fields" style="display: none;">
+                <input type="text" id="hotlikeSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng">
+                <input type="text" id="hotlikeWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng">
+                <div class="dth-gift3d-options" data-gift3d-scope="hotlike" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px dashed var(--border-subtle);">
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                    <label for="hotlikeGiftTheme" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Chủ đề Thiệp 3D:</label>
+                    <select id="hotlikeGiftTheme" class="form-input" style="flex:1;min-width:150px;padding:7px 10px;font-size:0.84rem;" aria-label="Chủ đề thiệp quà 3D Tăng Hot">
+                      <option value="birthday">Sinh nhật (Vàng kim)</option>
+                      <option value="confess">Tỏ tình (Hồng đào)</option>
+                      <option value="apology">Dỗ người yêu (Xanh pastel)</option>
+                      <option value="bestie">Tri kỷ (Tím cyan)</option>
+                    </select>
+                  </div>
+                  <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:600;cursor:pointer;">
+                    <input type="checkbox" id="hotlikeGiftMusicBox" checked>
+                    <i class="fa-solid fa-music" aria-hidden="true"></i>
+                    <span>Bật Nhạc Hộp khi mở thiệp</span>
+                  </label>
+                  <input type="text" id="hotlikeGiftRiddleQ" class="form-input" maxlength="200" placeholder="Câu hỏi mật khẩu mở quà (tùy chọn)" aria-label="Câu hỏi mật khẩu mở quà Tăng Hot">
+                  <input type="text" id="hotlikeGiftRiddleA" class="form-input" maxlength="120" placeholder="Đáp án câu đố (không phân biệt hoa/thường)" aria-label="Đáp án câu đố Tăng Hot">
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                    <label for="hotlikeGiftUnlockAt" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-regular fa-clock" aria-hidden="true"></i> Hẹn giờ mở (tùy chọn):</label>
+                    <input type="datetime-local" id="hotlikeGiftUnlockAt" class="form-input" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;" aria-label="Hẹn giờ mở quà Tăng Hot">
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div class="dth-voucher-box" data-voucher-scope="hotlike">
-            <button type="button" id="btnToggleVoucher_hotlike" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('hotlike')" aria-expanded="false" aria-controls="voucherBody_hotlike">
-              <span class="dth-voucher-toggle-left">
-                <i class="fa-solid fa-ticket"></i>
-                <span>Mã giảm giá / Voucher hoàn tiền</span>
-              </span>
-              <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
-            </button>
-            <div id="voucherBody_hotlike" class="dth-voucher-body" style="display: none;">
-              <div class="dth-voucher-input-row">
-                <input type="text" id="voucherInput_hotlike" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
-                <button type="button" id="btnApplyVoucher_hotlike" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('hotlike')">
-                  <i class="fa-solid fa-check"></i> Áp dụng
-                </button>
+            <div class="dth-voucher-box" data-voucher-scope="hotlike">
+              <button type="button" id="btnToggleVoucher_hotlike" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('hotlike')" aria-expanded="false" aria-controls="voucherBody_hotlike">
+                <span class="dth-voucher-toggle-left">
+                  <i class="fa-solid fa-ticket"></i>
+                  <span>Mã giảm giá / Voucher hoàn tiền</span>
+                </span>
+                <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
+              </button>
+              <div id="voucherBody_hotlike" class="dth-voucher-body" style="display: none;">
+                <div class="dth-voucher-input-row">
+                  <input type="text" id="voucherInput_hotlike" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
+                  <button type="button" id="btnApplyVoucher_hotlike" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('hotlike')">
+                    <i class="fa-solid fa-check"></i> Áp dụng
+                  </button>
+                </div>
+                <div id="voucherFeedback_hotlike" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
               </div>
-              <div id="voucherFeedback_hotlike" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
             </div>
           </div>
 
@@ -610,9 +612,9 @@
               <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
               <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="csZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
                 <span class="vip-hint-gem" aria-hidden="true">💎</span>
-                <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+                <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
                 <span class="vip-hint-sep" aria-hidden="true">•</span>
-                <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+                <span class="vip-hint-cta">Xem mốc <span aria-hidden="true">→</span></span>
               </a>
             </div>
 
@@ -784,68 +786,70 @@
               <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
               <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="locketZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
                 <span class="vip-hint-gem" aria-hidden="true">💎</span>
-                <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+                <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
                 <span class="vip-hint-sep" aria-hidden="true">•</span>
-                <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+                <span class="vip-hint-cta">Xem mốc <span aria-hidden="true">→</span></span>
               </a>
             </div>
 
-            <div class="dth-gift-option-card">
-              <label class="dth-gift-toggle" for="locketIsGift">
-                <input type="checkbox" id="locketIsGift" onchange="toggleGiftFields('locket')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="20 12 20 22 4 22 4 12"></polyline>
-                  <rect x="2" y="7" width="20" height="5" rx="1"></rect>
-                  <line x1="12" y1="22" x2="12" y2="7"></line>
-                  <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path>
-                  <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path>
-                </svg>
-                <span>Gửi làm quà tặng ẩn danh</span>
-              </label>
-              <div id="locketGiftFields" class="dth-gift-fields" style="display: none;">
-                <input type="text" id="locketSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng Locket">
-                <input type="text" id="locketWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng Locket">
-                <div class="dth-gift3d-options" data-gift3d-scope="locket" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px dashed var(--border-subtle);">
-                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                    <label for="locketGiftTheme" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Chủ đề Thiệp 3D:</label>
-                    <select id="locketGiftTheme" class="form-input" style="flex:1;min-width:150px;padding:7px 10px;font-size:0.84rem;" aria-label="Chủ đề thiệp quà 3D Locket">
-                      <option value="birthday">Sinh nhật (Vàng kim)</option>
-                      <option value="confess">Tỏ tình (Hồng đào)</option>
-                      <option value="apology">Dỗ người yêu (Xanh pastel)</option>
-                      <option value="bestie">Tri kỷ (Tím cyan)</option>
-                    </select>
-                  </div>
-                  <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:600;cursor:pointer;">
-                    <input type="checkbox" id="locketGiftMusicBox" checked>
-                    <i class="fa-solid fa-music" aria-hidden="true"></i>
-                    <span>Bật Nhạc Hộp khi mở thiệp</span>
-                  </label>
-                  <input type="text" id="locketGiftRiddleQ" class="form-input" maxlength="200" placeholder="Câu hỏi mật khẩu mở quà (tùy chọn)" aria-label="Câu hỏi mật khẩu mở quà Locket">
-                  <input type="text" id="locketGiftRiddleA" class="form-input" maxlength="120" placeholder="Đáp án câu đố (không phân biệt hoa/thường)" aria-label="Đáp án câu đố Locket">
-                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                    <label for="locketGiftUnlockAt" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-regular fa-clock" aria-hidden="true"></i> Hẹn giờ mở (tùy chọn):</label>
-                    <input type="datetime-local" id="locketGiftUnlockAt" class="form-input" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;" aria-label="Hẹn giờ mở quà Locket">
+            <div class="dth-gift-voucher-row">
+              <div class="dth-gift-option-card">
+                <label class="dth-gift-toggle" for="locketIsGift">
+                  <input type="checkbox" id="locketIsGift" onchange="toggleGiftFields('locket')">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 12 20 22 4 22 4 12"></polyline>
+                    <rect x="2" y="7" width="20" height="5" rx="1"></rect>
+                    <line x1="12" y1="22" x2="12" y2="7"></line>
+                    <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path>
+                    <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path>
+                  </svg>
+                  <span>Gửi làm quà tặng ẩn danh</span>
+                </label>
+                <div id="locketGiftFields" class="dth-gift-fields" style="display: none;">
+                  <input type="text" id="locketSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng Locket">
+                  <input type="text" id="locketWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng Locket">
+                  <div class="dth-gift3d-options" data-gift3d-scope="locket" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px dashed var(--border-subtle);">
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                      <label for="locketGiftTheme" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Chủ đề Thiệp 3D:</label>
+                      <select id="locketGiftTheme" class="form-input" style="flex:1;min-width:150px;padding:7px 10px;font-size:0.84rem;" aria-label="Chủ đề thiệp quà 3D Locket">
+                        <option value="birthday">Sinh nhật (Vàng kim)</option>
+                        <option value="confess">Tỏ tình (Hồng đào)</option>
+                        <option value="apology">Dỗ người yêu (Xanh pastel)</option>
+                        <option value="bestie">Tri kỷ (Tím cyan)</option>
+                      </select>
+                    </div>
+                    <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:600;cursor:pointer;">
+                      <input type="checkbox" id="locketGiftMusicBox" checked>
+                      <i class="fa-solid fa-music" aria-hidden="true"></i>
+                      <span>Bật Nhạc Hộp khi mở thiệp</span>
+                    </label>
+                    <input type="text" id="locketGiftRiddleQ" class="form-input" maxlength="200" placeholder="Câu hỏi mật khẩu mở quà (tùy chọn)" aria-label="Câu hỏi mật khẩu mở quà Locket">
+                    <input type="text" id="locketGiftRiddleA" class="form-input" maxlength="120" placeholder="Đáp án câu đố (không phân biệt hoa/thường)" aria-label="Đáp án câu đố Locket">
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                      <label for="locketGiftUnlockAt" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-regular fa-clock" aria-hidden="true"></i> Hẹn giờ mở (tùy chọn):</label>
+                      <input type="datetime-local" id="locketGiftUnlockAt" class="form-input" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;" aria-label="Hẹn giờ mở quà Locket">
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div class="dth-voucher-box" data-voucher-scope="locket">
-              <button type="button" id="btnToggleVoucher_locket" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('locket')" aria-expanded="false" aria-controls="voucherBody_locket">
-                <span class="dth-voucher-toggle-left">
-                  <i class="fa-solid fa-ticket"></i>
-                  <span>Mã giảm giá / Voucher hoàn tiền</span>
-                </span>
-                <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
-              </button>
-              <div id="voucherBody_locket" class="dth-voucher-body" style="display: none;">
-                <div class="dth-voucher-input-row">
-                  <input type="text" id="voucherInput_locket" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
-                  <button type="button" id="btnApplyVoucher_locket" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('locket')">
-                    <i class="fa-solid fa-check"></i> Áp dụng
-                  </button>
+              <div class="dth-voucher-box" data-voucher-scope="locket">
+                <button type="button" id="btnToggleVoucher_locket" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('locket')" aria-expanded="false" aria-controls="voucherBody_locket">
+                  <span class="dth-voucher-toggle-left">
+                    <i class="fa-solid fa-ticket"></i>
+                    <span>Mã giảm giá / Voucher hoàn tiền</span>
+                  </span>
+                  <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
+                </button>
+                <div id="voucherBody_locket" class="dth-voucher-body" style="display: none;">
+                  <div class="dth-voucher-input-row">
+                    <input type="text" id="voucherInput_locket" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
+                    <button type="button" id="btnApplyVoucher_locket" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('locket')">
+                      <i class="fa-solid fa-check"></i> Áp dụng
+                    </button>
+                  </div>
+                  <div id="voucherFeedback_locket" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
                 </div>
-                <div id="voucherFeedback_locket" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
               </div>
             </div>
 
@@ -1096,19 +1100,11 @@
                     <span class="step-num">2</span> Nhập Link: <span class="req">*</span>
                   </label>
                   <div class="dth-input-wrap">
-                    <input type="url" id="mxhLinkInput" class="form-input" placeholder="Dán link video TikTok, bài viết FB, kênh YouTube..." aria-label="Đường dẫn liên kết mạng xã hội cần tăng tương tác" required>
+                    <input type="url" id="mxhLinkInput" class="form-input" placeholder="Dán link TikTok, FB, IG, YouTube..." aria-label="Đường dẫn liên kết mạng xã hội cần tăng tương tác" required>
                     <div class="dth-inline-actions">
                       <button type="button" class="dth-inline-action-btn" id="btnPasteMXH" data-action="paste" data-target="mxhLinkInput" aria-label="Dán link bài viết hoặc video"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                       <button type="button" class="dth-inline-action-btn is-clear" id="btnClearMXH" data-action="clear" data-target="mxhLinkInput" aria-label="Xóa link"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
                     </div>
-                  </div>
-                  <small id="mxhGiftTargetHint" class="hotlike-field-hint" style="display: none; font-weight: 600;">Đang chọn gửi quà tặng: bạn có thể bỏ trống tài khoản/link nhận — người nhận sẽ tự nhập khi mở quà.</small>
-                  <div id="mxhLinkDoctorBox" aria-live="polite" hidden></div>
-                  <div id="mxhDetectedUidBadge" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-blue); font-weight: 700; background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); padding: 5px 12px; border-radius: 8px;">
-                    <i class="fa-solid fa-id-card" aria-hidden="true"></i> Object ID/UID: <code id="mxhDetectedUidText" class="font-mono"></code>
-                  </div>
-                  <div id="mxhPublicWarning" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-rose); font-weight: 700; background: var(--bg-tint-rose); border: 1px solid var(--border-tint-rose); padding: 7px 12px; border-radius: 8px;">
-                    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Link này đang ở chế độ Riêng tư (Private) hoặc không tồn tại! Vui lòng mở công khai trước khi tạo đơn.
                   </div>
                 </div>
 
@@ -1120,6 +1116,15 @@
                   </div>
                   <input type="number" id="mxhQtyInput" class="form-input mxh-qty-input" value="1000" min="100" step="100" inputmode="numeric" aria-label="Số lượng tương tác cần tăng" required>
                 </div>
+              </div>
+
+              <small id="mxhGiftTargetHint" class="hotlike-field-hint" style="display: none; font-weight: 600;">Đang chọn gửi quà tặng: bạn có thể bỏ trống tài khoản/link nhận — người nhận sẽ tự nhập khi mở quà.</small>
+              <div id="mxhLinkDoctorBox" aria-live="polite" hidden></div>
+              <div id="mxhDetectedUidBadge" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-blue); font-weight: 700; background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); padding: 5px 12px; border-radius: 8px;">
+                <i class="fa-solid fa-id-card" aria-hidden="true"></i> Object ID/UID: <code id="mxhDetectedUidText" class="font-mono"></code>
+              </div>
+              <div id="mxhPublicWarning" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-rose); font-weight: 700; background: var(--bg-tint-rose); border: 1px solid var(--border-tint-rose); padding: 7px 12px; border-radius: 8px;">
+                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Link này đang ở chế độ Riêng tư (Private) hoặc không tồn tại! Vui lòng mở công khai trước khi tạo đơn.
               </div>
 
               <input type="range" id="mxhQtySlider" class="dth-price-slider" min="100" max="50000" step="100" value="1000" aria-label="Kéo chọn nhanh số lượng tương tác MXH">
@@ -1164,69 +1169,71 @@
               <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
               <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="mxhZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
                 <span class="vip-hint-gem" aria-hidden="true">💎</span>
-                <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+                <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
                 <span class="vip-hint-sep" aria-hidden="true">•</span>
-                <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+                <span class="vip-hint-cta">Xem mốc <span aria-hidden="true">→</span></span>
               </a>
-              <div id="mxhVipBadge" class="vip-tier-badge" style="display:none; margin-top:6px;"></div>
+              <div id="mxhVipBadge" class="vip-tier-badge" hidden style="display: none;"></div>
             </div>
 
-            <div class="dth-gift-option-card">
-              <label class="dth-gift-toggle" for="mxhIsGift">
-                <input type="checkbox" id="mxhIsGift" onchange="toggleGiftFields('mxh')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="20 12 20 22 4 22 4 12"></polyline>
-                  <rect x="2" y="7" width="20" height="5" rx="1"></rect>
-                  <line x1="12" y1="22" x2="12" y2="7"></line>
-                  <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path>
-                  <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path>
-                </svg>
-                <span>Gửi làm quà tặng ẩn danh</span>
-              </label>
-              <div id="mxhGiftFields" class="dth-gift-fields" style="display: none;">
-                <input type="text" id="mxhSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng MXH">
-                <input type="text" id="mxhWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng MXH">
-                <div class="dth-gift3d-options" data-gift3d-scope="mxh" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px dashed var(--border-subtle);">
-                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                    <label for="mxhGiftTheme" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Chủ đề Thiệp 3D:</label>
-                    <select id="mxhGiftTheme" class="form-input" style="flex:1;min-width:150px;padding:7px 10px;font-size:0.84rem;" aria-label="Chủ đề thiệp quà 3D MXH">
-                      <option value="birthday">Sinh nhật (Vàng kim)</option>
-                      <option value="confess">Tỏ tình (Hồng đào)</option>
-                      <option value="apology">Dỗ người yêu (Xanh pastel)</option>
-                      <option value="bestie">Tri kỷ (Tím cyan)</option>
-                    </select>
-                  </div>
-                  <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:600;cursor:pointer;">
-                    <input type="checkbox" id="mxhGiftMusicBox" checked>
-                    <i class="fa-solid fa-music" aria-hidden="true"></i>
-                    <span>Bật Nhạc Hộp khi mở thiệp</span>
-                  </label>
-                  <input type="text" id="mxhGiftRiddleQ" class="form-input" maxlength="200" placeholder="Câu hỏi mật khẩu mở quà (tùy chọn)" aria-label="Câu hỏi mật khẩu mở quà MXH">
-                  <input type="text" id="mxhGiftRiddleA" class="form-input" maxlength="120" placeholder="Đáp án câu đố (không phân biệt hoa/thường)" aria-label="Đáp án câu đố MXH">
-                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                    <label for="mxhGiftUnlockAt" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-regular fa-clock" aria-hidden="true"></i> Hẹn giờ mở (tùy chọn):</label>
-                    <input type="datetime-local" id="mxhGiftUnlockAt" class="form-input" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;" aria-label="Hẹn giờ mở quà MXH">
+            <div class="dth-gift-voucher-row">
+              <div class="dth-gift-option-card">
+                <label class="dth-gift-toggle" for="mxhIsGift">
+                  <input type="checkbox" id="mxhIsGift" onchange="toggleGiftFields('mxh')">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 12 20 22 4 22 4 12"></polyline>
+                    <rect x="2" y="7" width="20" height="5" rx="1"></rect>
+                    <line x1="12" y1="22" x2="12" y2="7"></line>
+                    <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path>
+                    <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path>
+                  </svg>
+                  <span>Gửi làm quà tặng ẩn danh</span>
+                </label>
+                <div id="mxhGiftFields" class="dth-gift-fields" style="display: none;">
+                  <input type="text" id="mxhSenderName" class="form-input" maxlength="60" placeholder="Tên người gửi (bỏ trống để ẩn danh)" aria-label="Tên người gửi quà tặng MXH">
+                  <input type="text" id="mxhWishMessage" class="form-input" maxlength="200" placeholder="Lời chúc gửi đến người nhận..." aria-label="Lời chúc quà tặng MXH">
+                  <div class="dth-gift3d-options" data-gift3d-scope="mxh" style="display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px dashed var(--border-subtle);">
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                      <label for="mxhGiftTheme" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Chủ đề Thiệp 3D:</label>
+                      <select id="mxhGiftTheme" class="form-input" style="flex:1;min-width:150px;padding:7px 10px;font-size:0.84rem;" aria-label="Chủ đề thiệp quà 3D MXH">
+                        <option value="birthday">Sinh nhật (Vàng kim)</option>
+                        <option value="confess">Tỏ tình (Hồng đào)</option>
+                        <option value="apology">Dỗ người yêu (Xanh pastel)</option>
+                        <option value="bestie">Tri kỷ (Tím cyan)</option>
+                      </select>
+                    </div>
+                    <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.82rem;font-weight:600;cursor:pointer;">
+                      <input type="checkbox" id="mxhGiftMusicBox" checked>
+                      <i class="fa-solid fa-music" aria-hidden="true"></i>
+                      <span>Bật Nhạc Hộp khi mở thiệp</span>
+                    </label>
+                    <input type="text" id="mxhGiftRiddleQ" class="form-input" maxlength="200" placeholder="Câu hỏi mật khẩu mở quà (tùy chọn)" aria-label="Câu hỏi mật khẩu mở quà MXH">
+                    <input type="text" id="mxhGiftRiddleA" class="form-input" maxlength="120" placeholder="Đáp án câu đố (không phân biệt hoa/thường)" aria-label="Đáp án câu đố MXH">
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                      <label for="mxhGiftUnlockAt" style="font-size:0.8rem;font-weight:700;color:var(--text-muted);margin:0;"><i class="fa-regular fa-clock" aria-hidden="true"></i> Hẹn giờ mở (tùy chọn):</label>
+                      <input type="datetime-local" id="mxhGiftUnlockAt" class="form-input" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;" aria-label="Hẹn giờ mở quà MXH">
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div class="dth-voucher-box" data-voucher-scope="mxh">
-              <button type="button" id="btnToggleVoucher_mxh" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('mxh')" aria-expanded="false" aria-controls="voucherBody_mxh">
-                <span class="dth-voucher-toggle-left">
-                  <i class="fa-solid fa-ticket" aria-hidden="true"></i>
-                  <span>Mã giảm giá / Voucher hoàn tiền</span>
-                </span>
-                <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span>
-              </button>
-              <div id="voucherBody_mxh" class="dth-voucher-body" style="display: none;">
-                <div class="dth-voucher-input-row">
-                  <input type="text" id="voucherInput_mxh" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
-                  <button type="button" id="btnApplyVoucher_mxh" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('mxh')">
-                    <i class="fa-solid fa-check" aria-hidden="true"></i> Áp dụng
-                  </button>
+              <div class="dth-voucher-box" data-voucher-scope="mxh">
+                <button type="button" id="btnToggleVoucher_mxh" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('mxh')" aria-expanded="false" aria-controls="voucherBody_mxh">
+                  <span class="dth-voucher-toggle-left">
+                    <i class="fa-solid fa-ticket" aria-hidden="true"></i>
+                    <span>Mã giảm giá / Voucher hoàn tiền</span>
+                  </span>
+                  <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span>
+                </button>
+                <div id="voucherBody_mxh" class="dth-voucher-body" style="display: none;">
+                  <div class="dth-voucher-input-row">
+                    <input type="text" id="voucherInput_mxh" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
+                    <button type="button" id="btnApplyVoucher_mxh" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('mxh')">
+                      <i class="fa-solid fa-check" aria-hidden="true"></i> Áp dụng
+                    </button>
+                  </div>
+                  <div id="voucherFeedback_mxh" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
                 </div>
-                <div id="voucherFeedback_mxh" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
               </div>
             </div>
 
@@ -1235,21 +1242,22 @@
               <div class="mxh-total-hero-main">
                 <strong id="mxhSummaryTotal" class="mxh-total-hero-amount vip-num" data-vnd="8500">8.500đ</strong>
                 <span class="mxh-total-hero-label">Tổng tiền thanh toán</span>
+                <div id="mxhMinQrHintBadge" class="mxh-total-hero-floor-note" hidden style="display: none;"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Áp dụng sàn QR tối thiểu <strong>2.000đ</strong></span></div>
               </div>
               <div class="mxh-total-hero-breakdown">
-                <div class="mxh-breakdown-row">
+                <div class="mxh-breakdown-row mxh-breakdown-detail-row">
                   <span>Dịch vụ:</span>
                   <strong id="mxhSummaryName">1.000 Tim TikTok Việt</strong>
                 </div>
-                <div class="mxh-breakdown-row">
+                <div class="mxh-breakdown-row mxh-breakdown-detail-row">
                   <span>Số lượng:</span>
                   <strong id="mxhSummaryQty">1.000</strong>
                 </div>
-                <div class="mxh-breakdown-row" id="mxhBasePriceRow">
+                <div class="mxh-breakdown-row mxh-breakdown-detail-row" id="mxhBasePriceRow">
                   <span>Tạm tính:</span>
                   <strong id="mxhSummaryBaseAmount">8.500đ</strong>
                 </div>
-                <div class="mxh-breakdown-row" id="mxhSaleDiscountRow" style="display: none;">
+                <div class="mxh-breakdown-row mxh-breakdown-detail-row" id="mxhSaleDiscountRow" style="display: none;">
                   <span>Khuyến mãi:</span>
                   <strong id="mxhSummaryDiscount" class="mxh-discount-val">-0đ</strong>
                 </div>
@@ -1443,9 +1451,9 @@
               <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
               <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="premZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
                 <span class="vip-hint-gem" aria-hidden="true">💎</span>
-                <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+                <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
                 <span class="vip-hint-sep" aria-hidden="true">•</span>
-                <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+                <span class="vip-hint-cta">Xem mốc <span aria-hidden="true">→</span></span>
               </a>
             </div>
 
@@ -2532,7 +2540,7 @@
             <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
             <span>Đang tải công cụ...</span>
           </div>
-          <iframe id="toolEmbedIframe" class="tool-embed-iframe" title="Công cụ miễn phí DTHub" loading="lazy" scrolling="no"></iframe>
+          <iframe id="toolEmbedIframe" class="tool-embed-iframe" title="Công cụ miễn phí DTHub" loading="eager" scrolling="no"></iframe>
         </div>
 
       </div>
@@ -4088,14 +4096,18 @@
       cursor: pointer;
     }
     .dth-gift-option-card {
-      margin: 12px 0;
-      padding: 12px 14px;
+      margin: 10px 0;
+      padding: 10px 12px;
       border-radius: 12px;
       border: 1px solid var(--border-subtle, #E4E3DE);
       background: var(--bg-surface-2, #F5F4F1);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
+    }
+    .dth-gift-voucher-row > .dth-gift-option-card {
+      margin: 0;
+      padding: 9px 12px;
     }
     .dth-gift-toggle {
       display: inline-flex;
@@ -4594,9 +4606,9 @@
           <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
           <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="cartZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
             <span class="vip-hint-gem" aria-hidden="true">💎</span>
-            <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+            <span class="vip-hint-text">Tích lũy SĐT Zalo ưu đãi VIP</span>
             <span class="vip-hint-sep" aria-hidden="true">•</span>
-            <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+            <span class="vip-hint-cta">Xem mốc <span aria-hidden="true">→</span></span>
           </a>
         </div>
         <div class="dth-voucher-box" data-voucher-scope="cart">

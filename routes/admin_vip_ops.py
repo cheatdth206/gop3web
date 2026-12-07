@@ -45,6 +45,83 @@ def _require_admin_page():
 # ==============================================================================
 
 
+def _compute_ticket_needs_reply(status: str, last_message_sender: str) -> bool:
+    """
+    True when status == 'OPEN' OR (status != 'CLOSED' and last_message_sender == 'customer');
+    False when status == 'CLOSED' or (status == 'ANSWERED' and last_message_sender == 'admin').
+    """
+    st = str(status or "OPEN").strip().upper()
+    sender = str(last_message_sender or "").strip().lower()
+    if st == "CLOSED":
+        return False
+    if st == "OPEN":
+        return True
+    return sender == "customer"
+
+
+def _load_ticket_messages_map(db, ticket_ids: list[int]) -> dict[int, list]:
+    if not ticket_ids:
+        return {}
+    rows = (
+        db.query(models.SupportMessage)
+        .filter(models.SupportMessage.ticket_id.in_(ticket_ids))
+        .order_by(models.SupportMessage.created_at.asc(), models.SupportMessage.id.asc())
+        .all()
+    )
+    grouped: dict[int, list] = {}
+    for m in rows:
+        grouped.setdefault(m.ticket_id, []).append(m)
+    return grouped
+
+
+def _enrich_ticket_dict(ticket, messages: list) -> dict:
+    d = ticket.to_dict()
+    msgs = list(messages or [])
+    last_msg = msgs[-1] if msgs else None
+    last_body = str(last_msg.body or "") if last_msg is not None else str(ticket.subject or "")
+    last_sender = str(last_msg.sender or "").strip().lower() if last_msg is not None else ""
+    last_dt = (
+        last_msg.created_at
+        if (last_msg is not None and last_msg.created_at is not None)
+        else ticket.updated_at
+    )
+    last_at = models.format_datetime_vn(last_dt) if last_dt else None
+    last_at_iso = last_msg.to_dict().get("created_at_iso") if last_msg is not None else d.get("updated_at_iso")
+
+    d["last_message_body"] = last_body
+    d["last_message_sender"] = last_sender
+    d["last_message_at"] = last_at
+    d["last_message_at_iso"] = last_at_iso
+    d["message_count"] = len(msgs)
+    d["needs_reply"] = _compute_ticket_needs_reply(ticket.status, last_sender)
+    return d
+
+
+def _count_needs_reply_tickets(db) -> int:
+    active_rows = (
+        db.query(models.SupportTicket.id, models.SupportTicket.status)
+        .filter(models.SupportTicket.status != "CLOSED")
+        .all()
+    )
+    open_ids = []
+    check_ids = []
+    for tid, st in active_rows:
+        st_up = str(st or "OPEN").strip().upper()
+        if st_up == "OPEN":
+            open_ids.append(tid)
+        elif st_up != "CLOSED":
+            check_ids.append(tid)
+    total = len(open_ids)
+    if check_ids:
+        msgs_map = _load_ticket_messages_map(db, check_ids)
+        for tid in check_ids:
+            m_list = msgs_map.get(tid) or []
+            last_sender = str(m_list[-1].sender or "").strip().lower() if m_list else ""
+            if last_sender == "customer":
+                total += 1
+    return total
+
+
 @admin_vip_ops_bp.route("/admin/inbox", methods=["GET"])
 def admin_inbox_page():
     redir = _require_admin_page()
@@ -74,16 +151,21 @@ def api_admin_inbox_list():
                 or_(
                     models.SupportTicket.ticket_code.ilike(like_q),
                     models.SupportTicket.zalo_phone.ilike(like_q),
+                    models.SupportTicket.telegram_chat_id.ilike(like_q),
                     models.SupportTicket.order_code.ilike(like_q),
                     models.SupportTicket.subject.ilike(like_q),
                 )
             )
         rows = q.order_by(models.SupportTicket.updated_at.desc(), models.SupportTicket.id.desc()).limit(limit).all()
+        msgs_map = _load_ticket_messages_map(db, [r.id for r in rows])
+        enriched = [_enrich_ticket_dict(r, msgs_map.get(r.id, [])) for r in rows]
         open_cnt = db.query(models.SupportTicket).filter(models.SupportTicket.status == "OPEN").count()
+        needs_reply_cnt = _count_needs_reply_tickets(db)
         return jsonify({
             "ok": True,
             "open_count": open_cnt,
-            "tickets": [r.to_dict() for r in rows],
+            "needs_reply_count": needs_reply_cnt,
+            "tickets": enriched,
         })
     except Exception:
         db.rollback()
@@ -159,7 +241,7 @@ def api_admin_inbox_detail(ticket_id: int):
 
         return jsonify({
             "ok": True,
-            "ticket": ticket.to_dict(),
+            "ticket": _enrich_ticket_dict(ticket, messages),
             "messages": [m.to_dict() for m in messages],
             "customer_profile": {
                 "zalo_phone": ticket.zalo_phone,
@@ -203,6 +285,15 @@ def api_admin_inbox_reply(ticket_id: int):
         db.refresh(msg)
         db.refresh(ticket)
 
+        all_messages = (
+            db.query(models.SupportMessage)
+            .filter_by(ticket_id=ticket.id)
+            .order_by(models.SupportMessage.created_at.asc(), models.SupportMessage.id.asc())
+            .all()
+        )
+        enriched_ticket = _enrich_ticket_dict(ticket, all_messages)
+        enriched_ticket["needs_reply"] = False
+
         telegram_pushed = False
         telegram_err = ""
         if ticket.telegram_chat_id:
@@ -213,13 +304,25 @@ def api_admin_inbox_reply(ticket_id: int):
                     f"💬 <b>Phản hồi từ Admin DTHub (Phiếu #{_html.escape(ticket.ticket_code)})</b>\n"
                     f"{_html.escape(body)}"
                 )
-                telegram_pushed, telegram_err = send_customer_message(ticket.telegram_chat_id, tg_txt)
+                support_end_kb = {
+                    "inline_keyboard": [
+                        [{"text": "✅ Kết thúc hỗ trợ / Về Menu", "callback_data": "support:end"}],
+                    ]
+                }
+                try:
+                    telegram_pushed, telegram_err = send_customer_message(
+                        ticket.telegram_chat_id,
+                        tg_txt,
+                        reply_markup=support_end_kb,
+                    )
+                except TypeError:
+                    telegram_pushed, telegram_err = send_customer_message(ticket.telegram_chat_id, tg_txt)
             except Exception as exc:
                 telegram_err = str(exc)
 
         return jsonify({
             "ok": True,
-            "ticket": ticket.to_dict(),
+            "ticket": enriched_ticket,
             "message": msg.to_dict(),
             "telegram_pushed": telegram_pushed,
             "telegram_error": telegram_err,
@@ -248,7 +351,13 @@ def api_admin_inbox_status(ticket_id: int):
         ticket.updated_at = now_gmt7()
         db.commit()
         db.refresh(ticket)
-        return jsonify({"ok": True, "ticket": ticket.to_dict()})
+        all_messages = (
+            db.query(models.SupportMessage)
+            .filter_by(ticket_id=ticket.id)
+            .order_by(models.SupportMessage.created_at.asc(), models.SupportMessage.id.asc())
+            .all()
+        )
+        return jsonify({"ok": True, "ticket": _enrich_ticket_dict(ticket, all_messages)})
     except Exception as exc:
         db.rollback()
         return jsonify({"ok": False, "error": f"Không thể cập nhật trạng thái: {exc}"}), 500

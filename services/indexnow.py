@@ -312,6 +312,7 @@ def build_llms_txt(
         "",
         "## Trang Cốt Lõi, Uy Tín & Pháp Lý",
         f"- [Trang chủ & Đặt đơn tự động]({base}/): Cổng dịch vụ DTH Portal tự động 24/7.",
+        f"- [Đặc Quyền VIP DTHub]({base}/dac-quyen-vip): Bảng mốc hạng VIP tích lũy trọn đời theo SĐT Zalo, tự động giảm trực tiếp khi tạo đơn VietQR & Giỏ hàng, cộng gộp Voucher hoàn tiền.",
         f"- [Cẩm nang & Thư viện Công cụ SEO]({base}/blog): Toàn bộ 6 công cụ miễn phí và hướng dẫn sử dụng chi tiết.",
         f"- [Đánh giá khách hàng xác thực]({base}/danh-gia): Phản hồi thực tế đối chiếu trực tiếp từ mã đơn đã hoàn thành.",
         f"- [Trạng thái hệ thống 24/7]({base}/status): Giám sát thời gian thực tình trạng hoạt động từng dịch vụ.",

@@ -778,6 +778,7 @@ _PUBLIC_CACHEABLE_PATHS = (
     "/api/public/exchange-rate",
     "/api/public/verified-reviews",
     "/api/public/feature-flags",
+    "/api/public/vip-tiers",
     "/api/tools/trending-hashtags",
     "/api/announcement",
     "/api/packages",
@@ -4191,6 +4192,7 @@ def public_config():
         safe_site_name = "DTHub"
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     catalog_version = _get_public_catalog_version(cfg=cfg, services_enabled=services_enabled)
+    vip_tiers_meta = models.get_public_vip_tiers_payload(cfg=cfg)
     payload = {
         "success": True,
         "catalog_version": catalog_version,
@@ -4211,6 +4213,8 @@ def public_config():
         "services_enabled": services_enabled,
         "hotlike_service_status": hotlike_status,
         "affiliate": models.get_affiliate_config(cfg),
+        "vip_enabled": bool(vip_tiers_meta.get("vip_enabled", True)),
+        "vip_max_discount_pct": int(vip_tiers_meta.get("max_discount_pct", 0)),
     }
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         ram_cache_set("public:config", payload, ttl=60.0)
@@ -5478,6 +5482,10 @@ def create_chungsuc_order():
     if amount <= 0 or amount > 500_000_000:
         return jsonify({"success": False, "msg": "Giá gói không hợp lệ."}), 400
 
+    vip_info = models.get_vip_discount(None, phone=zalo, uid=clean_code)
+    vip_pct = int(vip_info.get("discount_pct") or 0)
+    amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
+
     bal_ok, bal_msg = check_upstream_balance_guard(
         cfg,
         "autonhanh",
@@ -5538,6 +5546,8 @@ def create_chungsuc_order():
         "amount": amount,
         "amount_formatted": format_currency_vnd(amount),
         "cost_amount": cost_amount,
+        "discount_pct": vip_pct,
+        "vip_tier": vip_info.get("tier"),
         "status": "PENDING",
         "zalo": zalo,
         "content": order_id,
@@ -5568,6 +5578,8 @@ def create_chungsuc_order():
             amount=amount,
             amount_formatted=format_currency_vnd(amount),
             cost_amount=cost_amount,
+            discount_pct=vip_pct,
+            vip_tier=vip_info.get("tier"),
             status="PENDING",
             partner_status="WAITING",
             zalo=zalo,
@@ -5626,6 +5638,8 @@ def create_chungsuc_order():
         "bank_name": order.get("bank_name"),
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
+        "discount_pct": vip_pct,
+        "vip_tier": vip_info.get("tier"),
         "order": _sanitize_public_order_response(order)
     })
 
@@ -6767,6 +6781,10 @@ def create_premium_order():
     if amount <= 0:
         return jsonify({"success": False, "msg": "Giá gói không hợp lệ."}), 400
 
+    vip_info = models.get_vip_discount(None, phone=zalo, uid=target)
+    vip_pct = int(vip_info.get("discount_pct") or 0)
+    amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
+
     pkg_name = pkg.get("name", f"Gói {platform.title()}")
     duration = pkg.get("duration", "1 Tháng")
     plat_name = plat_info.get("name", platform.title())
@@ -6820,6 +6838,8 @@ def create_premium_order():
         "quantity": 1,
         "amount": amount,
         "amount_formatted": format_currency_vnd(amount),
+        "discount_pct": vip_pct,
+        "vip_tier": vip_info.get("tier"),
         "status": "PAID" if paid_by_voucher else "PENDING",
         "content": order_id,
         "qr_url": qr_url,
@@ -6881,6 +6901,8 @@ def create_premium_order():
             qr_url=qr_url,
             idempotency_key=idem_key,
             cost_amount=safe_amount(pkg.get("cost_price") or pkg.get("provider_cost"), default=0),
+            discount_pct=vip_pct,
+            vip_tier=vip_info.get("tier"),
             extra_data=json.dumps(extra_payload),
             created_at=pr_created,
             paid_at=pr_created if paid_by_voucher else None,
@@ -6940,6 +6962,8 @@ def create_premium_order():
         "bank_holder_name": order.get("bank_holder_name"),
         "account_no": order.get("account_number"),
         "account_name": order.get("account_name"),
+        "discount_pct": vip_pct,
+        "vip_tier": vip_info.get("tier"),
         "order": _sanitize_public_order_response(order)
     }
     if v_res.get("applied"):
@@ -9572,7 +9596,7 @@ _REVIEW_SERVICE_LABELS = {
 _FALLBACK_RESERVED_SEO_SLUGS = frozenset({
     "admin", "api", "static", "modules", "privacy", "chinh-sach-bao-mat",
     "terms", "dieu-khoan", "refund-policy", "chinh-sach-hoan-tien",
-    "blog", "danh-gia", "uy-tin", "status", "track", "gift", "pay",
+    "blog", "danh-gia", "uy-tin", "dac-quyen-vip", "moc-vip", "status", "track", "gift", "pay",
     "u", "tao-bio-mien-phi", "tao-ten-ki-tu-dac-biet-lien-quan",
     "pk-do-hot-lien-quan", "cham-diem-kenh-tiktok",
     "sitemap.xml", "robots.txt", "llms.txt", "favicon.ico",
@@ -9995,6 +10019,7 @@ def _collect_sitemap_entries(base_url=None) -> list:
 
     entries = [
         {"loc": f"{base}/", "lastmod": today_iso, "changefreq": "daily", "priority": "1.0"},
+        {"loc": f"{base}/dac-quyen-vip", "lastmod": today_iso, "changefreq": "weekly", "priority": "0.9"},
         {"loc": f"{base}/blog", "lastmod": today_iso, "changefreq": "daily", "priority": "0.9"},
         {"loc": f"{base}/danh-gia", "lastmod": today_iso, "changefreq": "daily", "priority": "0.9"},
         {"loc": f"{base}/status", "lastmod": today_iso, "changefreq": "hourly", "priority": "0.7"},

@@ -45,6 +45,7 @@ from validation import (
 )
 from services.telegram_bot import notify_new_order
 from services.bank import create_zalopay_qr, fetch_and_sync_zalopay_bank
+from services.cache_headers import set_no_store
 from services.partners import get_autonanh_service_status
 from services import link_doctor
 
@@ -800,8 +801,7 @@ def create_order():
 
         # VIP Discount
         if vip_pct > 0:
-            discount_amount = int(amount * vip_pct / 100)
-            amount = round_price_vnd(amount - discount_amount, 1000)
+            amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
 
         cs_cost_amount = int(pkg.get("cost_price") or pkg.get("provider_cost") or 0)
         bal_ok, bal_msg = check_upstream_balance_guard(
@@ -1159,8 +1159,7 @@ def create_order():
 
         # VIP Discount
         if vip_pct > 0:
-            discount_amount = int(amount * vip_pct / 100)
-            amount = round_price_vnd(amount - discount_amount, 1000)
+            amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=1000)
 
         # Tái sử dụng mã VietQR cũ nếu trùng SĐT Zalo + dịch vụ + gói + target + số tiền
         if not is_gift and not voucher_code:
@@ -3482,33 +3481,153 @@ def api_check_hotlike_uid():
     return jsonify({"ok": True, "success": True, **clean_data}), 200
 
 
+_VN_VIP_PHONE_RE = re.compile(r"^0[35789]\d{8}$")
+_VIP_CHECK_RATE_LOCK = threading.Lock()
+_VIP_CHECK_RATE_BUCKETS = {}
+_VIP_CHECK_RATE_WINDOW_SEC = 60.0
+_VIP_CHECK_RATE_MAX_PER_MIN = 40
+
+
+def reset_vip_check_rate_limit() -> None:
+    """Reset in-memory per-IP rate-limit buckets for /api/vip/check (for tests)."""
+    with _VIP_CHECK_RATE_LOCK:
+        _VIP_CHECK_RATE_BUCKETS.clear()
+
+
+def _get_vip_check_client_ip() -> str:
+    xvff = str(request.headers.get("X-Vercel-Forwarded-For") or "").strip()
+    if xvff:
+        parts = [p.strip() for p in xvff.split(",") if p.strip()]
+        if parts:
+            return parts[-1][:64]
+    if os.environ.get("VERCEL") == "1":
+        return str(get_client_ip() or "127.0.0.1")[:64]
+    remote_ip = str(request.remote_addr or "").strip() or "127.0.0.1"
+    xff = str(request.headers.get("X-Forwarded-For") or "").strip()
+    if xff and remote_ip in ("127.0.0.1", "::1"):
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        if parts:
+            return parts[-1][:64]
+    return str(get_client_ip() or remote_ip)[:64]
+
+
+def _consume_vip_check_rate_limit(client_ip: str) -> bool:
+    key = str(client_ip or "unknown").strip() or "unknown"
+    now_mono = time.monotonic()
+    cutoff = now_mono - _VIP_CHECK_RATE_WINDOW_SEC
+    with _VIP_CHECK_RATE_LOCK:
+        if len(_VIP_CHECK_RATE_BUCKETS) > 2048:
+            stale = [k for k, v in _VIP_CHECK_RATE_BUCKETS.items() if not v or v[-1] <= cutoff]
+            for k in stale:
+                _VIP_CHECK_RATE_BUCKETS.pop(k, None)
+        arr = [ts for ts in _VIP_CHECK_RATE_BUCKETS.get(key, []) if ts > cutoff]
+        if len(arr) >= _VIP_CHECK_RATE_MAX_PER_MIN:
+            _VIP_CHECK_RATE_BUCKETS[key] = arr
+            return False
+        arr.append(now_mono)
+        _VIP_CHECK_RATE_BUCKETS[key] = arr
+        return True
+
+
+def _normalize_strict_vn_vip_phone(raw_phone: str) -> str:
+    compact = re.sub(r"[\s.\-()]+", "", str(raw_phone or "").strip())
+    if compact.startswith("+84") and len(compact) == 12:
+        compact = "0" + compact[3:]
+    elif compact.startswith("84") and len(compact) == 11:
+        compact = "0" + compact[2:]
+    return compact if _VN_VIP_PHONE_RE.fullmatch(compact) else ""
+
+
+def _mask_vip_phone(norm_phone: str) -> str:
+    if len(norm_phone) == 10 and norm_phone.isdigit():
+        return f"{norm_phone[:3]}****{norm_phone[-3:]}"
+    return ""
+
+
 @orders_bp.route("/api/vip/check", methods=["GET"])
 def check_vip_tier():
-    """Kiểm tra hạng VIP tự động theo SĐT Zalo hoặc UID (>= 100k: 5%, >= 300k: 10%)."""
-    phone = (request.args.get("phone") or request.args.get("zalo") or "").strip()
-    uid = (request.args.get("uid") or "").strip()
-    if not phone and not uid:
-        return jsonify({"ok": False, "success": False, "msg": "Vui lòng cung cấp số điện thoại hoặc UID."}), 400
+    """Kiểm tra hạng VIP động theo SĐT Zalo (strict regex VN) hoặc UID legacy — private no-store + rate-limit."""
+    client_ip = _get_vip_check_client_ip()
+    if not _consume_vip_check_rate_limit(client_ip):
+        err_429 = "Bạn tra cứu hạng VIP quá nhanh, vui lòng thử lại sau 1 phút."
+        resp_429 = make_response(jsonify({
+            "ok": False,
+            "success": False,
+            "error": err_429,
+            "msg": err_429,
+        }), 429)
+        set_no_store(resp_429)
+        return resp_429
 
-    vip_data = models.get_vip_discount(None, phone=phone, uid=uid)
-    needed = int(vip_data.get("next_tier_needed") or 0)
-    return jsonify({
+    raw_phone = (request.args.get("phone") or request.args.get("zalo") or "").strip()
+    uid = (request.args.get("uid") or "").strip()
+    if not raw_phone and not uid:
+        err_empty = "Vui lòng cung cấp số điện thoại Zalo hoặc UID."
+        resp_400 = make_response(jsonify({
+            "ok": False,
+            "success": False,
+            "error": err_empty,
+            "msg": err_empty,
+        }), 400)
+        set_no_store(resp_400)
+        return resp_400
+
+    norm_phone = _normalize_strict_vn_vip_phone(raw_phone) if raw_phone else ""
+    if raw_phone and not norm_phone and not uid:
+        err_phone = "Số điện thoại Zalo không hợp lệ (cần đúng 10 chữ số VN bắt đầu bằng 03, 05, 07, 08 hoặc 09)."
+        resp_400 = make_response(jsonify({
+            "ok": False,
+            "success": False,
+            "error": err_phone,
+            "msg": err_phone,
+        }), 400)
+        set_no_store(resp_400)
+        return resp_400
+
+    vip_data = models.get_vip_discount(None, phone=norm_phone, uid=uid)
+    current_tier_name = str(vip_data.get("current_tier_name") or vip_data.get("tier_label") or "Thành viên")
+    current_discount_pct = int(vip_data.get("current_discount_pct", vip_data.get("discount_pct", 0)) or 0)
+    next_tier_name = vip_data.get("next_tier_name")
+    next_tier_min_spent = int(vip_data.get("next_tier_min_spent") or 0)
+    next_tier_discount_pct = int(vip_data.get("next_tier_discount_pct") or 0)
+    amount_to_next_tier = max(0, int(vip_data.get("amount_to_next_tier", vip_data.get("next_tier_needed", 0)) or 0))
+    progress_pct = vip_data.get("progress_pct", 0)
+    is_max_tier = bool(vip_data.get("is_max_tier", False))
+    current_tier_index = int(vip_data.get("current_tier_index") or 0)
+    next_tier_index = vip_data.get("next_tier_index")
+
+    payload = {
         "ok": True,
         "success": True,
-        "phone": phone,
-        "uid": uid,
-        "tier": vip_data["tier"],
-        "tier_label": vip_data["tier_label"],
-        "discount_pct": vip_data["discount_pct"],
-        "discount_percent": vip_data["discount_percent"],
-        "total_spent": vip_data["total_spent"],
-        "total_spent_formatted": format_currency_vnd(vip_data["total_spent"]),
-        "next_tier_name": vip_data.get("next_tier_name"),
-        "next_tier_needed": needed,
-        "next_tier_needed_formatted": format_currency_vnd(needed) if needed > 0 else "0đ",
-        "badge_color": vip_data["badge_color"],
-        "is_vip": vip_data["is_vip"],
-    })
+        "vip_enabled": bool(vip_data.get("vip_enabled", True)),
+        "masked_phone": _mask_vip_phone(norm_phone),
+        "current_tier_name": current_tier_name,
+        "current_discount_pct": current_discount_pct,
+        "next_tier_name": next_tier_name,
+        "next_tier_min_spent": next_tier_min_spent,
+        "next_tier_discount_pct": next_tier_discount_pct,
+        "amount_to_next_tier": amount_to_next_tier,
+        "progress_pct": progress_pct,
+        "is_max_tier": is_max_tier,
+        "current_tier_index": current_tier_index,
+        "next_tier_index": next_tier_index,
+        # Safe backward-compatible aliases (zero orders/codes/links/CRM notes)
+        "tier": str(vip_data.get("tier") or "STANDARD"),
+        "tier_name": current_tier_name,
+        "tier_label": current_tier_name,
+        "discount_pct": current_discount_pct,
+        "discount_percent": current_discount_pct,
+        "is_vip": bool(vip_data.get("is_vip", False)),
+        "next_tier": next_tier_name,
+        "remaining_to_next": amount_to_next_tier,
+        "next_tier_needed": amount_to_next_tier,
+        "next_tier_needed_formatted": format_currency_vnd(amount_to_next_tier) if amount_to_next_tier > 0 else "0đ",
+        "badge_color": str(vip_data.get("badge_color") or "#64748b"),
+        "accent_tier": str(vip_data.get("accent_tier") or "stone"),
+    }
+    resp = make_response(jsonify(payload), 200)
+    set_no_store(resp)
+    return resp
 
 
 @orders_bp.route("/api/voucher/check", methods=["POST"])
@@ -6514,21 +6633,8 @@ def _load_dynamic_vip_tiers(force_fresh: bool = False) -> list:
     if "load_config" in getattr(config_manager, "__dict__", {}):
         try:
             cfg = config_manager.load_config() or {}
-            raw_tiers = cfg.get("vip_tiers") if isinstance(cfg, dict) else None
-            if isinstance(raw_tiers, list) and raw_tiers:
-                cleaned = []
-                for t in raw_tiers:
-                    if isinstance(t, dict) and t.get("min_spent") is not None and t.get("discount_pct") is not None:
-                        pct = int(t["discount_pct"])
-                        cleaned.append({
-                            "min_spent": int(t["min_spent"]),
-                            "discount_pct": pct,
-                            "tier": str(t.get("tier") or ("GOLD" if pct >= 10 else "SILVER")).strip(),
-                            "name": str(t.get("name") or "VIP").strip(),
-                            "badge_color": str(t.get("badge_color") or ("#f59e0b" if pct >= 10 else "#94a3b8")).strip(),
-                        })
-                if cleaned:
-                    return sorted(cleaned, key=lambda x: x["min_spent"], reverse=True)
+            if isinstance(cfg, dict) and isinstance(cfg.get("vip_tiers"), list) and cfg.get("vip_tiers"):
+                return models._load_vip_tiers(cfg=cfg)
         except Exception:
             pass
     return models._load_vip_tiers()

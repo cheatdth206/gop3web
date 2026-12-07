@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-Cluster 2 Public VIP APIs:
+Cluster 2 Public VIP APIs & Wave 4 Dynamic VIP Privilege Routes:
   - Smart URL Privacy Sanitizer (`sanitize_privacy_url`, exported for backend order creation too)
+  - Public Dynamic VIP Tiers (`GET /api/public/vip-tiers`)
+  - Quiet Luxury VIP Privileges Page (`GET /dac-quyen-vip` + `301` redirect `GET /moc-vip`)
   - Verified VietQR Buyer Reviews (`POST/GET /api/public/verified-reviews`)
   - Public Support Ticket Intake (`POST /api/public/support-tickets`, `GET /api/public/support-tickets/<ticket_code>`)
   - Reference USD Exchange Rate (`GET /api/public/exchange-rate`)
@@ -12,13 +14,15 @@ from __future__ import annotations
 import logging
 import re
 import secrets
+import sys
 import urllib.parse
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, make_response, redirect, render_template, request
 from sqlalchemy.exc import IntegrityError
 
 import models
 from config_manager import config_manager
+from services.cache_headers import set_edge_cache, set_no_store
 from utils import now_gmt7
 from validation import safe_int, safe_json_dict, safe_str
 
@@ -113,6 +117,109 @@ def _serialize_public_ticket(ticket) -> dict:
     d["zalo_phone"] = _mask_buyer_phone(raw_phone) if raw_phone else ""
     d["telegram_chat_id"] = ""
     return d
+
+
+def _has_vip_nocache_query() -> bool:
+    if "t" in request.args or "phone" in request.args or "zalo" in request.args:
+        return True
+    for key in ("fresh", "nocache"):
+        val = str(request.args.get(key) or "").strip().lower()
+        if val in ("1", "true", "yes"):
+            return True
+    return False
+
+
+def _resolve_public_vip_site_context() -> tuple[str, str]:
+    app_mod = sys.modules.get("app")
+    site_url = ""
+    if app_mod is not None:
+        base_fn = getattr(app_mod, "_get_seo_public_base_url", None)
+        if callable(base_fn):
+            try:
+                site_url = str(base_fn() or "").strip().rstrip("/")
+            except Exception:
+                site_url = ""
+    if not site_url:
+        try:
+            from services.seo_pages import PUBLIC_BASE_URL
+            site_url = str(PUBLIC_BASE_URL or "").strip().rstrip("/")
+        except Exception:
+            site_url = ""
+    site_url = site_url or "https://dth206.vercel.app"
+    asset_v = str(getattr(app_mod, "ASSET_VER", "") or "20261205_v5") if app_mod is not None else "20261205_v5"
+    return site_url, asset_v
+
+
+@vip_public_bp.route("/api/public/vip-tiers", methods=["GET"])
+def api_public_vip_tiers():
+    """Public Edge-Cached dynamic VIP tiers catalog (zero session, zero Set-Cookie, zero Vary)."""
+    payload = models.get_public_vip_tiers_payload()
+    resp = make_response(jsonify(payload), 200)
+    if _has_vip_nocache_query():
+        set_no_store(resp)
+    else:
+        set_edge_cache(resp, s_maxage=120, swr=600, max_age=30)
+    return resp
+
+
+@vip_public_bp.route("/dac-quyen-vip", methods=["GET"])
+def public_vip_privileges_page():
+    """Standalone Quiet Luxury VIP Privileges page with SSR dynamic tier matrix & Edge caching."""
+    nocache = _has_vip_nocache_query()
+    if not nocache:
+        g._seo_edge_cacheable = True
+    vip_tiers_payload = models.get_public_vip_tiers_payload()
+    site_url, asset_v = _resolve_public_vip_site_context()
+    max_pct = int(vip_tiers_payload.get("max_discount_pct") or 0)
+    pct_suffix = f" (Giảm đến {max_pct}%)" if max_pct > 0 else ""
+    page_title = f"Đặc Quyền VIP DTHub{pct_suffix} — Tích Lũy Trọn Đời Theo SĐT Zalo"
+    page_description = (
+        f"Bảng mốc đặc quyền hạng VIP DTHub: tích lũy trọn đời theo SĐT Zalo không reset, "
+        f"tự động giảm trực tiếp đến {max_pct}% khi tạo đơn VietQR & Giỏ hàng, cộng gộp Voucher hoàn tiền."
+        if max_pct > 0
+        else "Khám phá hệ thống đặc quyền thành viên VIP DTHub: tích lũy trọn đời theo SĐT Zalo, tự động áp dụng khi đặt đơn VietQR & Giỏ hàng."
+    )
+    canonical_url = f"{site_url}/dac-quyen-vip"
+    seo_meta = {
+        "title": page_title,
+        "description": page_description,
+        "canonical_url": canonical_url,
+        "og_title": page_title,
+        "og_description": page_description,
+        "og_url": canonical_url,
+        "og_type": "website",
+        "site_name": "DTHub",
+    }
+    html_body = render_template(
+        "vip_privileges.html",
+        vip_tiers_payload=vip_tiers_payload,
+        site_url=site_url,
+        seo_meta=seo_meta,
+        asset_v=asset_v,
+        canonical_url=canonical_url,
+        canonical_path="/dac-quyen-vip",
+        page_title=page_title,
+        page_description=page_description,
+    )
+    resp = make_response(html_body, 200)
+    if nocache:
+        set_no_store(resp)
+    else:
+        set_edge_cache(resp, s_maxage=120, swr=600, max_age=30)
+    return resp
+
+
+@vip_public_bp.route("/moc-vip", methods=["GET"])
+def redirect_moc_vip_to_dac_quyen_vip():
+    """Permanent 301 redirect from /moc-vip to canonical /dac-quyen-vip (edge cacheable, zero Set-Cookie)."""
+    g._seo_redirect_edge_cacheable = True
+    resp = redirect("/dac-quyen-vip", code=301)
+    resp.headers["Cache-Control"] = "public, s-maxage=86400"
+    resp.headers.pop("Vary", None)
+    resp.headers.pop("Set-Cookie", None)
+    resp.headers.pop("Pragma", None)
+    resp.headers.pop("Expires", None)
+    return resp
 
 
 @vip_public_bp.route("/api/public/exchange-rate", methods=["GET"])
@@ -245,7 +352,10 @@ def api_create_verified_review():
 @vip_public_bp.route("/api/public/support-tickets", methods=["POST"])
 def api_create_public_support_ticket():
     data = safe_json_dict(request)
-    zalo_phone = re.sub(r"\D", "", safe_str(data.get("zalo_phone") or data.get("zalo"), max_len=20))
+    raw_phone = safe_str(data.get("zalo_phone") or data.get("zalo") or data.get("phone"), max_len=20)
+    zalo_phone = re.sub(r"\D", "", raw_phone)
+    if zalo_phone.startswith("84") and len(zalo_phone) == 11:
+        zalo_phone = "0" + zalo_phone[2:]
     order_code = safe_str(data.get("order_code") or data.get("order_id"), max_len=64).lstrip("#").upper()
     subject = safe_str(data.get("subject"), max_len=180)
     body = safe_str(data.get("body") or data.get("message"), max_len=1500)
@@ -257,39 +367,38 @@ def api_create_public_support_ticket():
 
     db = models.SessionLocal()
     try:
-        now_dt = now_gmt7()
-        ticket_code = f"TK{secrets.token_hex(3).upper()}"
-        ticket = models.SupportTicket(
-            ticket_code=ticket_code,
+        from services.telegram_customer_service import upsert_customer_support_message
+
+        res = upsert_customer_support_message(
+            db,
             source="web",
-            telegram_chat_id="",
+            body=body,
             zalo_phone=zalo_phone,
             order_code=order_code,
-            subject=subject or body[:100],
-            status="OPEN",
-            created_at=now_dt,
-            updated_at=now_dt,
+            subject=subject,
+            reuse_window_hours=24,
+            notify_admin=True,
         )
-        db.add(ticket)
-        db.flush()
+        if not res.get("ok"):
+            return jsonify({"ok": False, "error": "Không thể gửi yêu cầu hỗ trợ lúc này. Vui lòng thử lại sau."}), 500
 
-        msg = models.SupportMessage(
-            ticket_id=ticket.id,
-            sender="customer",
-            body=body,
-            created_at=now_dt,
+        ticket = res["ticket"]
+        msg = res["message"]
+        ticket_code = str(res.get("ticket_code") or ticket.ticket_code or "")
+        created_new = bool(res.get("created_new", True))
+        msg_text = (
+            f"Đã tạo phiếu hỗ trợ #{ticket_code}. Admin sẽ phản hồi sớm nhất!"
+            if created_new
+            else f"Đã gửi tiếp tin nhắn vào phiếu hỗ trợ #{ticket_code}. Admin sẽ phản hồi sớm nhất!"
         )
-        db.add(msg)
-        db.commit()
-        db.refresh(ticket)
-        db.refresh(msg)
-
         return jsonify({
             "ok": True,
             "success": True,
+            "created_new": created_new,
+            "admin_notified": bool(res.get("admin_notified")),
             "ticket": _serialize_public_ticket(ticket),
             "message": msg.to_dict(),
-            "msg": f"Đã tạo phiếu hỗ trợ #{ticket_code}. Admin sẽ phản hồi sớm nhất!",
+            "msg": msg_text,
         }), 201
     except Exception as exc:
         db.rollback()

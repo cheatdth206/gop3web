@@ -725,7 +725,7 @@ pre {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: nowrap;
   min-width: 0;
 }
@@ -736,12 +736,12 @@ pre {
   justify-content: center;
   gap: 6px;
   height: 36px;
-  padding: 0 13px;
+  padding: 0 11px;
   border-radius: var(--radius-full);
   background: var(--bg-surface-2);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
-  font-size: 0.83rem;
+  font-size: 0.81rem;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
@@ -13708,6 +13708,304 @@ html.dark .review-stars {
   .tool-embed-copy-btn,
   .tool-embed-open-link,
   .lb-refresh-btn {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   WAVE 4 — QUIET LUXURY VIP TOUCHPOINTS (HEADER, FOOTER & ZALO INLINE HINTS)
+   • Light Mode : Champagne Cream #FAF6EC / Ink #6E4B0D (7.29:1 AAA)
+   • Dark Mode  : Warm Bronze #231F16 / Champagne #EED39B (11.2:1 AAA)
+   • Solid surfaces, explicit transitions, Inter tabular-nums & non-slashed 0
+   ========================================================================== */
+.js-vip-touchpoint[hidden],
+.js-vip-touchpoint.is-vip-disabled {
+  display: none !important;
+}
+
+.js-vip-max-pct,
+.vip-header-badge,
+.vip-footer-badge,
+.vip-zalo-inline-hint,
+.vip-hint-rate,
+#mxhVipBadge.vip-tier-badge {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
+}
+
+/* Header Quiet Luxury VIP Badge */
+.header-actions .vip-header-badge {
+  gap: 5px;
+  padding: 0 11px;
+  background: #FAF6EC;
+  border: 1px solid rgba(148, 108, 29, 0.42);
+  color: #6E4B0D;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  box-shadow: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.header-actions .vip-header-badge .vip-badge-gem {
+  font-size: 0.82rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.header-actions .vip-header-badge .vip-badge-pct-group {
+  font-weight: 800;
+}
+
+.header-actions .vip-header-badge:focus-visible,
+.footer-links .vip-footer-badge:focus-visible,
+.vip-zalo-inline-hint:focus-visible {
+  outline: 2px solid #946C1D;
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] .header-actions .vip-header-badge,
+html.dark .header-actions .vip-header-badge,
+.dark .header-actions .vip-header-badge,
+body.dark-mode .header-actions .vip-header-badge {
+  background: #231F16;
+  border-color: rgba(216, 185, 121, 0.38);
+  color: #EED39B;
+}
+
+[data-theme="dark"] .header-actions .vip-header-badge:focus-visible,
+html.dark .header-actions .vip-header-badge:focus-visible,
+.dark .header-actions .vip-header-badge:focus-visible,
+body.dark-mode .header-actions .vip-header-badge:focus-visible,
+[data-theme="dark"] .footer-links .vip-footer-badge:focus-visible,
+html.dark .footer-links .vip-footer-badge:focus-visible,
+.dark .footer-links .vip-footer-badge:focus-visible,
+body.dark-mode .footer-links .vip-footer-badge:focus-visible,
+[data-theme="dark"] .vip-zalo-inline-hint:focus-visible,
+html.dark .vip-zalo-inline-hint:focus-visible,
+.dark .vip-zalo-inline-hint:focus-visible,
+body.dark-mode .vip-zalo-inline-hint:focus-visible {
+  outline-color: #EED39B;
+}
+
+/* Footer Quiet Luxury VIP Badge */
+.footer-links .vip-footer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  max-width: 100%;
+  padding: 5px 12px;
+  border-radius: var(--radius-full);
+  background: #FAF6EC;
+  border: 1px solid rgba(148, 108, 29, 0.4);
+  color: #6E4B0D;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-decoration: none;
+  white-space: normal;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.footer-links .vip-footer-badge .vip-badge-gem {
+  font-size: 0.85rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .footer-links .vip-footer-badge,
+html.dark .footer-links .vip-footer-badge,
+.dark .footer-links .vip-footer-badge,
+body.dark-mode .footer-links .vip-footer-badge {
+  background: #231F16;
+  border-color: rgba(216, 185, 121, 0.38);
+  color: #EED39B;
+}
+
+/* Subtle VIP Reminder Line Below Order Zalo Phone Inputs */
+.vip-zalo-inline-hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: #FAF8F2;
+  border: 1px solid rgba(148, 108, 29, 0.24);
+  color: #5B461B;
+  font-size: 0.79rem;
+  font-weight: 500;
+  line-height: 1.42;
+  text-decoration: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.vip-zalo-inline-hint .vip-hint-gem {
+  font-size: 0.8rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.vip-zalo-inline-hint .vip-hint-sep {
+  opacity: 0.55;
+}
+
+.vip-zalo-inline-hint .vip-hint-tier,
+.vip-zalo-inline-hint .vip-hint-rate {
+  font-weight: 700;
+  color: #6E4B0D;
+}
+
+.vip-zalo-inline-hint .vip-hint-cta {
+  font-weight: 700;
+  color: #734E0E;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: rgba(115, 78, 14, 0.45);
+}
+
+.vip-zalo-inline-hint.is-vip-active {
+  background: #FAF3E0;
+  border-color: rgba(148, 108, 29, 0.44);
+  color: #5C3D06;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .vip-zalo-inline-hint,
+html.dark .vip-zalo-inline-hint,
+.dark .vip-zalo-inline-hint,
+body.dark-mode .vip-zalo-inline-hint {
+  background: #221F18;
+  border-color: rgba(216, 185, 121, 0.24);
+  color: #DDD5C5;
+}
+
+[data-theme="dark"] .vip-zalo-inline-hint .vip-hint-tier,
+html.dark .vip-zalo-inline-hint .vip-hint-tier,
+.dark .vip-zalo-inline-hint .vip-hint-tier,
+body.dark-mode .vip-zalo-inline-hint .vip-hint-tier,
+[data-theme="dark"] .vip-zalo-inline-hint .vip-hint-rate,
+html.dark .vip-zalo-inline-hint .vip-hint-rate,
+.dark .vip-zalo-inline-hint .vip-hint-rate,
+body.dark-mode .vip-zalo-inline-hint .vip-hint-rate {
+  color: #F4E4BC;
+}
+
+[data-theme="dark"] .vip-zalo-inline-hint .vip-hint-cta,
+html.dark .vip-zalo-inline-hint .vip-hint-cta,
+.dark .vip-zalo-inline-hint .vip-hint-cta,
+body.dark-mode .vip-zalo-inline-hint .vip-hint-cta {
+  color: #EAC985;
+  text-decoration-color: rgba(234, 201, 133, 0.5);
+}
+
+[data-theme="dark"] .vip-zalo-inline-hint.is-vip-active,
+html.dark .vip-zalo-inline-hint.is-vip-active,
+.dark .vip-zalo-inline-hint.is-vip-active,
+body.dark-mode .vip-zalo-inline-hint.is-vip-active {
+  background: #2A2315;
+  border-color: rgba(216, 185, 121, 0.46);
+  color: #F4E4BC;
+}
+
+#mxhVipBadge.vip-tier-badge {
+  max-width: 100%;
+  flex-wrap: wrap;
+  line-height: 1.38;
+}
+
+/* Pointer-fine hover effects ONLY (no sticky hover on touch devices) */
+@media (hover: hover) and (pointer: fine) {
+  .header-actions .vip-header-badge:hover,
+  .footer-links .vip-footer-badge:hover {
+    background: #151410;
+    border-color: #A4813E;
+    color: #F4E4BC;
+    transform: translateY(-1px);
+  }
+
+  [data-theme="dark"] .header-actions .vip-header-badge:hover,
+  html.dark .header-actions .vip-header-badge:hover,
+  .dark .header-actions .vip-header-badge:hover,
+  body.dark-mode .header-actions .vip-header-badge:hover,
+  [data-theme="dark"] .footer-links .vip-footer-badge:hover,
+  html.dark .footer-links .vip-footer-badge:hover,
+  .dark .footer-links .vip-footer-badge:hover,
+  body.dark-mode .footer-links .vip-footer-badge:hover {
+    background: #2E281B;
+    border-color: rgba(232, 204, 146, 0.65);
+    color: #FAF0D7;
+    transform: translateY(-1px);
+  }
+
+  .vip-zalo-inline-hint:hover {
+    background: #F4EBD3;
+    border-color: rgba(148, 108, 29, 0.52);
+    color: #4D3305;
+  }
+
+  .vip-zalo-inline-hint:hover .vip-hint-cta {
+    text-decoration-color: currentColor;
+  }
+
+  [data-theme="dark"] .vip-zalo-inline-hint:hover,
+  html.dark .vip-zalo-inline-hint:hover,
+  .dark .vip-zalo-inline-hint:hover,
+  body.dark-mode .vip-zalo-inline-hint:hover {
+    background: #2E2617;
+    border-color: rgba(232, 204, 146, 0.58);
+    color: #FAF0D7;
+  }
+}
+
+/* Compact Header VIP Badge on Tablet & Mobile (Zero Clipping, 0px Overflow) */
+@media (max-width: 1160px) {
+  .header-actions .vip-header-badge .vip-badge-prefix-word,
+  .header-actions .vip-header-badge .vip-badge-pct-prefix,
+  .header-actions .vip-header-badge .vip-badge-pct-suffix {
+    display: none;
+  }
+
+  .header-actions .vip-header-badge .vip-badge-pct-group::before {
+    content: "-";
+  }
+}
+
+@media (max-width: 768px) {
+  .header-actions .vip-header-badge {
+    width: auto;
+    min-width: 0;
+    height: 34px;
+    padding: 0 7px;
+    border-radius: 9px;
+    font-size: 0.72rem;
+    gap: 3px;
+  }
+
+  .header-actions .vip-header-badge .vip-badge-gem {
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 375px) {
+  .header-actions .vip-header-badge {
+    height: 32px;
+    padding: 0 6px;
+    font-size: 0.69rem;
+    gap: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-actions .vip-header-badge,
+  .footer-links .vip-footer-badge,
+  .vip-zalo-inline-hint {
     transition-duration: 0.01ms !important;
   }
 }

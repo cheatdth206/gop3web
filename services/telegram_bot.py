@@ -803,6 +803,10 @@ def handle_admin_callback(conn, callback_query: dict, cfg: dict = None) -> dict:
         return {"ok": False, "text": "Không có quyền thao tác."}
 
     data_str = str(callback_query.get("data") or "").strip()
+    if data_str.startswith("adm:tkr:"):
+        from services.telegram_admin_bot import handle_admin_ticket_reply_callback
+        return handle_admin_ticket_reply_callback(callback_query, cfg=cfg)
+
     parts = data_str.split(":", 2)
     if len(parts) != 3 or parts[0] != "adm":
         return {"ok": False, "text": "Dữ liệu callback không hợp lệ."}

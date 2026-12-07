@@ -154,6 +154,22 @@
       ]
     },
     {
+      "source": "/api/public/vip-tiers",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
+        }
+      ]
+    },
+    {
       "source": "/api/public/leaderboard",
       "missing": [
         { "type": "query", "key": "fresh" },
@@ -265,6 +281,31 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
+        }
+      ]
+    },
+    {
+      "source": "/dac-quyen-vip",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
+        }
+      ]
+    },
+    {
+      "source": "/moc-vip",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, s-maxage=86400"
         }
       ]
     },

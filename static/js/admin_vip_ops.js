@@ -56,14 +56,18 @@
   }
 
   // --------------------------------------------------------------------------
-  // 11. UNIFIED SUPPORT INBOX
+  // 11. UNIFIED SUPPORT INBOX (WAVE 5: REAL-TIME 8S LIVE SYNC + ZERO FLICKER)
   // --------------------------------------------------------------------------
   function initAdminInbox() {
-    const listEl = document.getElementById("inboxTicketsList");
+    const listEl = document.getElementById("inboxTicketsList") || document.getElementById("inboxTicketList");
     if (!listEl || listEl.dataset.vipBound === "1") return;
     listEl.dataset.vipBound = "1";
 
+    const LIVE_SYNC_INTERVAL_MS = 8000;
+    const LIVE_IDLE_LIMIT_MS = 5 * 60 * 1000; // 300000ms
+
     const statusSel = document.getElementById("inboxStatusFilter");
+    const statusChipsRoot = document.getElementById("inboxStatusChips");
     const sourceSel = document.getElementById("inboxSourceFilter");
     const searchInput = document.getElementById("inboxSearchInput");
     const refreshBtn = document.getElementById("btnInboxRefresh");
@@ -76,11 +80,480 @@
     const replyFb = document.getElementById("inboxReplyFeedback");
     const closeBtn = document.getElementById("btnInboxMarkClosed");
     const openBadge = document.getElementById("inboxOpenBadge");
+    const needsReplyBadge = document.getElementById("inboxNeedsReplyBadge");
+    const liveIndicatorEl = document.getElementById("inboxLiveIndicator");
+    const liveStatusTextEl = document.getElementById("inboxLiveStatusText");
 
     let activeTicketId = null;
+    let renderedThreadTicketId = null;
+    let renderedMessageKeys = new Set();
+    let activeHeaderSig = "";
+    let activeContextSig = "";
     let searchTimer = null;
+    let listReqSeq = 0;
+    let openReqSeq = 0;
+    let isLiveSyncing = false;
+    let liveTimer = null;
+    let lastActivityAt = Date.now();
+    let lastProgrammaticScrollAt = 0;
+    let wasPausedByIdle = false;
+    let initialAutoOpenDone = false;
+    let broadenedForQueryTicket = false;
+    let hasInitializedList = false;
 
-    async function loadTickets() {
+    const knownTicketMeta = new Map();
+    const draftsByTicket = new Map();
+
+    let pendingQueryTicket = "";
+    try {
+      pendingQueryTicket = String(new URLSearchParams(window.location.search).get("ticket") || "").trim();
+    } catch (_) {}
+
+    function isOnInboxPage() {
+      const root =
+        document.getElementById("inboxTicketsList") ||
+        document.getElementById("inboxTicketList") ||
+        document.getElementById("panel-inbox");
+      return Boolean(root && root.isConnected);
+    }
+
+    function syncSidebarInboxBadge(openCount) {
+      const num = Math.max(0, Math.round(Number(openCount) || 0));
+      if (window.AdminCore && typeof window.AdminCore.updateInboxBadgeCount === "function") {
+        window.AdminCore.updateInboxBadgeCount(num);
+        return;
+      }
+      const badge = document.getElementById("badgeCountInbox");
+      if (badge) {
+        badge.textContent = String(num);
+        badge.classList.toggle("has-unread", num > 0);
+      }
+    }
+
+    function isAlertSoundOn() {
+      if (window.AdminCore && typeof window.AdminCore.isAlertSoundEnabled === "function") {
+        return window.AdminCore.isAlertSoundEnabled();
+      }
+      try {
+        return localStorage.getItem("dth_admin_alert_sound") === "1";
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function playGentleNotifyBeep() {
+      if (!isAlertSoundOn()) return;
+      if (window.AdminCore && typeof window.AdminCore.playNotifyBeep === "function") {
+        window.AdminCore.playNotifyBeep();
+      }
+    }
+
+    function formatTimeLabel(val) {
+      if (val === null || val === undefined || val === "") return "";
+      const raw = String(val).trim();
+      if (!raw) return "";
+      if (window.AdminCore && typeof window.AdminCore.formatTimeVN === "function") {
+        const formatted = window.AdminCore.formatTimeVN(val);
+        return formatted === "-" ? "" : formatted;
+      }
+      return raw;
+    }
+
+    function formatMoney(amount, formatted) {
+      const preset = String(formatted || "").trim();
+      if (preset) return preset;
+      if (window.AdminCore && typeof window.AdminCore.formatVND === "function") {
+        return window.AdminCore.formatVND(amount);
+      }
+      return Math.round(Number(amount || 0)).toLocaleString("vi-VN") + "đ";
+    }
+
+    function isTicketNeedsReply(t) {
+      if (!t || typeof t !== "object") return false;
+      if (typeof t.needs_reply === "boolean") return t.needs_reply;
+      const st = String(t.status || "").toUpperCase();
+      const lastSender = String(t.last_message_sender || "").toLowerCase();
+      return st === "OPEN" && lastSender !== "admin";
+    }
+
+    function truncateSnippet(raw, maxLen) {
+      const clean = String(raw || "").replace(/\s+/g, " ").trim();
+      if (!clean) return "";
+      const limit = maxLen || 100;
+      return clean.length > limit ? clean.slice(0, limit - 1) + "…" : clean;
+    }
+
+    function getMessageKey(m, idx) {
+      if (m && m.id !== undefined && m.id !== null && m.id !== "") {
+        return "id:" + String(m.id);
+      }
+      return (
+        "idx:" +
+        String(idx) +
+        "|" +
+        String((m && m.sender) || "") +
+        "|" +
+        String((m && m.created_at) || "") +
+        "|" +
+        String((m && m.body) || "")
+      );
+    }
+
+    function setReplyFeedback(msg, kind) {
+      if (!replyFb) return;
+      replyFb.textContent = msg || "";
+      replyFb.className = "inbox-reply-feedback" + (kind ? " is-" + kind : "");
+    }
+
+    function syncStatusChips(val) {
+      if (!statusChipsRoot) return;
+      const norm = String(val || "").toUpperCase();
+      statusChipsRoot.querySelectorAll("[data-inbox-status]").forEach(function (btn) {
+        const bVal = String(btn.getAttribute("data-inbox-status") || "").toUpperCase();
+        const isActive = bVal === norm;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+      });
+    }
+
+    function updateLiveIndicator(state) {
+      if (!liveIndicatorEl) return;
+      const isPaused = state !== "live";
+      liveIndicatorEl.classList.toggle("is-paused", isPaused);
+      if (liveStatusTextEl) {
+        if (state === "idle") {
+          liveStatusTextEl.textContent = "Tạm nghỉ (>5p)";
+        } else if (state === "hidden") {
+          liveStatusTextEl.textContent = "Tạm dừng (ẩn tab)";
+        } else {
+          liveStatusTextEl.textContent = "Trực tiếp (8s)";
+        }
+      }
+    }
+
+    function scrollThreadToBottom(smooth) {
+      if (!threadEl) return;
+      const applyScroll = function () {
+        if (!threadEl.isConnected) return;
+        lastProgrammaticScrollAt = Date.now();
+        if (smooth && typeof threadEl.scrollTo === "function") {
+          try {
+            threadEl.scrollTo({ top: threadEl.scrollHeight, behavior: "smooth" });
+            return;
+          } catch (_) {}
+        }
+        threadEl.scrollTop = threadEl.scrollHeight;
+      };
+      applyScroll();
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(applyScroll);
+      }
+    }
+
+    function orderStatusClass(status) {
+      const st = String(status || "PENDING").trim().toUpperCase();
+      if (st === "COMPLETED" || st === "DONE" || st === "ACTIVE") return "is-completed";
+      if (st === "PROCESSING" || st === "PAID" || st === "USED") return "is-processing";
+      if (["FAILED", "ERROR", "CANCELLED", "EXPIRED", "REVOKED"].indexOf(st) !== -1) return "is-failed";
+      return "is-pending";
+    }
+
+    function buildTicketItemInnerHtml(t, needsReply) {
+      const stUpper = String(t.status || "OPEN").toUpperCase();
+      const stCls = stUpper.toLowerCase();
+      const isTg = String(t.source || "").toLowerCase() === "telegram";
+      const srcLabel = isTg ? "Telegram" : "Web";
+      const srcIcon = isTg ? "fa-brands fa-telegram" : "fa-solid fa-globe";
+
+      const lastSender = String(t.last_message_sender || "").toLowerCase();
+      const rawSnippet = truncateSnippet(t.last_message_body, 96);
+      const previewPrefix = rawSnippet ? (lastSender === "admin" ? "Admin: " : "") : "";
+      const previewHtml = rawSnippet
+        ? '<div class="inbox-item-preview">' +
+            (previewPrefix ? '<span class="inbox-preview-sender">' + esc(previewPrefix) + "</span>" : "") +
+            esc(rawSnippet) +
+          "</div>"
+        : "";
+
+      const lastTime = formatTimeLabel(t.last_message_at || t.updated_at || t.created_at);
+      const hasMsgCount = t.message_count !== undefined && t.message_count !== null && t.message_count !== "";
+      const msgCountNum = hasMsgCount ? Math.max(0, Math.round(Number(t.message_count) || 0)) : null;
+
+      const metaParts = [];
+      if (t.zalo_phone) metaParts.push(esc(t.zalo_phone));
+      if (t.order_code) metaParts.push("#" + esc(t.order_code));
+
+      return (
+        '<div class="inbox-item-head">' +
+          '<div class="inbox-item-code-wrap">' +
+            '<strong class="inbox-ticket-code tabular-nums">#' + esc(t.ticket_code) + "</strong>" +
+            '<span class="inbox-source-tag ' + (isTg ? "is-telegram" : "is-web") + '"><i class="' + srcIcon + '" aria-hidden="true"></i> ' + esc(srcLabel) + "</span>" +
+          "</div>" +
+          '<div class="inbox-item-badges">' +
+            (needsReply ? '<span class="inbox-badge-needs-reply"><i class="fa-solid fa-bolt" aria-hidden="true"></i> CHỜ TRẢ LỜI</span>' : "") +
+            '<span class="inbox-pill ' + esc(stCls) + '">' + esc(stUpper) + "</span>" +
+          "</div>" +
+        "</div>" +
+        '<div class="inbox-item-subject">' + esc(t.subject || "(Không tiêu đề)") + "</div>" +
+        previewHtml +
+        '<div class="inbox-item-foot">' +
+          '<span class="inbox-item-meta">' +
+            (metaParts.length ? metaParts.join(" • ") : "Khách hỗ trợ") +
+            (lastTime ? ' <span class="inbox-item-time tabular-nums">• ' + esc(lastTime) + "</span>" : "") +
+          "</span>" +
+          (msgCountNum !== null
+            ? '<span class="inbox-msg-count tabular-nums">' + esc(msgCountNum) + " tin</span>"
+            : "") +
+        "</div>"
+      );
+    }
+
+    function reconcileTicketList(rows) {
+      const prevScrollTop = listEl.scrollTop;
+      if (!rows.length) {
+        if (!listEl.querySelector(".inbox-empty-state") || listEl.querySelector(".inbox-item")) {
+          listEl.innerHTML = '<p class="inbox-empty-state">Không có phiếu hỗ trợ nào khớp bộ lọc.</p>';
+        }
+        return;
+      }
+
+      // Remove any non-item placeholder nodes cleanly
+      Array.from(listEl.children).forEach(function (child) {
+        if (!child.classList || !child.classList.contains("inbox-item")) {
+          child.remove();
+        }
+      });
+
+      const existingMap = new Map();
+      listEl.querySelectorAll("button.inbox-item[data-ticket-id]").forEach(function (el) {
+        existingMap.set(String(el.getAttribute("data-ticket-id")), el);
+      });
+
+      const seenIds = new Set();
+      rows.forEach(function (t, idx) {
+        const idStr = String(t.id);
+        seenIds.add(idStr);
+        const needsReply = isTicketNeedsReply(t);
+        const isActive = activeTicketId !== null && Number(t.id) === Number(activeTicketId);
+        const sig = [
+          t.ticket_code || "",
+          t.status || "",
+          t.subject || "",
+          t.source || "",
+          t.zalo_phone || "",
+          t.order_code || "",
+          t.last_message_body || "",
+          t.last_message_sender || "",
+          t.last_message_at || t.updated_at || "",
+          t.message_count != null ? String(t.message_count) : "",
+          needsReply ? "1" : "0",
+          isActive ? "1" : "0",
+        ].join("|");
+
+        let btn = existingMap.get(idStr);
+        if (!btn) {
+          btn = document.createElement("button");
+          btn.type = "button";
+        }
+        if (btn.dataset.renderSig !== sig) {
+          btn.className = "inbox-item" + (isActive ? " active" : "") + (needsReply ? " needs-reply" : "");
+          btn.setAttribute("data-ticket-id", idStr);
+          btn.setAttribute("data-ticket-code", String(t.ticket_code || ""));
+          btn.setAttribute("aria-current", isActive ? "true" : "false");
+          btn.innerHTML = buildTicketItemInnerHtml(t, needsReply);
+          btn.dataset.renderSig = sig;
+        }
+        const targetPos = listEl.children[idx] || null;
+        if (targetPos !== btn) {
+          listEl.insertBefore(btn, targetPos);
+        }
+      });
+
+      existingMap.forEach(function (el, idStr) {
+        if (!seenIds.has(idStr)) {
+          el.remove();
+        }
+      });
+
+      if (prevScrollTop > 0) {
+        lastProgrammaticScrollAt = Date.now();
+        listEl.scrollTop = prevScrollTop;
+      }
+    }
+
+    function syncActiveItemHighlight(tid) {
+      listEl.querySelectorAll("button.inbox-item[data-ticket-id]").forEach(function (el) {
+        const isNowActive = Number(el.getAttribute("data-ticket-id")) === Number(tid);
+        const wasActive = el.classList.contains("active");
+        if (isNowActive !== wasActive) {
+          el.classList.toggle("active", isNowActive);
+          el.setAttribute("aria-current", isNowActive ? "true" : "false");
+          if (el.dataset.renderSig) {
+            el.dataset.renderSig = el.dataset.renderSig.slice(0, -1) + (isNowActive ? "1" : "0");
+          }
+        }
+      });
+    }
+
+    function createMessageBubbleEl(m, opts) {
+      const isAdmin = String((m && m.sender) || "").toLowerCase() === "admin";
+      const div = document.createElement("div");
+      div.className =
+        "inbox-bubble " +
+        (isAdmin ? "admin" : "customer") +
+        (opts && opts.isNew ? " is-new" : "");
+      if (m && m.id !== undefined && m.id !== null) {
+        div.setAttribute("data-msg-id", String(m.id));
+      }
+      const timeTxt = formatTimeLabel(m && m.created_at);
+      div.innerHTML =
+        '<div class="inbox-bubble-meta">' +
+          '<span class="inbox-bubble-sender">' + (isAdmin ? "Admin DTHub" : "Khách hàng") + "</span>" +
+          (timeTxt ? '<span class="inbox-bubble-time tabular-nums">' + esc(timeTxt) + "</span>" : "") +
+        "</div>" +
+        '<div class="inbox-bubble-body">' + esc((m && m.body) || "") + "</div>";
+      return div;
+    }
+
+    function renderTicketHeader(t) {
+      const stUpper = String(t.status || "OPEN").toUpperCase();
+      const hdrSig = [t.id, t.ticket_code, t.subject, t.source, stUpper, t.zalo_phone, t.telegram_chat_id, t.order_code].join("|");
+      if (hdrSig === activeHeaderSig) return;
+      activeHeaderSig = hdrSig;
+
+      if (titleEl) {
+        titleEl.textContent = "#" + t.ticket_code + " — " + (t.subject || "Hỗ trợ khách hàng");
+      }
+      if (metaEl) {
+        const parts = [
+          "Nguồn: " + (String(t.source || "").toLowerCase() === "telegram" ? "Telegram (@huonglyai_bot)" : "Web"),
+          "Trạng thái: " + stUpper,
+        ];
+        if (t.zalo_phone) parts.push("Zalo: " + t.zalo_phone);
+        if (t.telegram_chat_id) parts.push("Tele ID: " + t.telegram_chat_id);
+        if (t.order_code) parts.push("Đơn: #" + t.order_code);
+        metaEl.textContent = parts.join(" • ");
+      }
+      if (replyForm) replyForm.hidden = false;
+      if (closeBtn) closeBtn.hidden = stUpper === "CLOSED";
+    }
+
+    function renderCustomerContext(prof, ticket) {
+      if (!ctxEl) return;
+      const safeProf = prof || {};
+      const orders = Array.isArray(safeProf.orders) ? safeProf.orders : [];
+      const txs = Array.isArray(safeProf.bank_transactions) ? safeProf.bank_transactions : [];
+      const ctxSig = JSON.stringify({
+        zalo: safeProf.zalo_phone || "",
+        tg: safeProf.telegram_chat_id || "",
+        oc: (ticket && ticket.order_code) || "",
+        orders: orders,
+        txs: txs,
+      });
+      if (ctxSig === activeContextSig) return;
+      activeContextSig = ctxSig;
+
+      let totalOrderAmt = 0;
+      let paidOrderCount = 0;
+      orders.forEach(function (o) {
+        const amt = Number(o.amount || 0);
+        if (Number.isFinite(amt) && amt > 0) totalOrderAmt += amt;
+        const st = String(o.status || "").toUpperCase();
+        if (["COMPLETED", "DONE", "PAID", "PROCESSING"].indexOf(st) !== -1) paidOrderCount += 1;
+      });
+
+      const zaloDisplay = safeProf.zalo_phone
+        ? (window.AdminCore && typeof window.AdminCore.zaloCellHtml === "function"
+            ? window.AdminCore.zaloCellHtml(safeProf.zalo_phone)
+            : '<strong class="tabular-nums">' + esc(safeProf.zalo_phone) + "</strong>")
+        : '<span class="inbox-ctx-muted">Chưa có</span>';
+
+      const tgDisplay = safeProf.telegram_chat_id
+        ? '<code class="tabular-nums">' + esc(safeProf.telegram_chat_id) + "</code>"
+        : '<span class="inbox-ctx-muted">—</span>';
+
+      let html =
+        '<div class="inbox-ctx-card">' +
+          '<div class="inbox-ctx-heading"><strong>Thông tin khách hàng</strong></div>' +
+          '<div class="inbox-ctx-kv"><span>Zalo</span><div>' + zaloDisplay + "</div></div>" +
+          '<div class="inbox-ctx-kv"><span>Tele Chat ID</span><div>' + tgDisplay + "</div></div>" +
+          (ticket && ticket.order_code
+            ? '<div class="inbox-ctx-kv"><span>Mã đơn gắn kèm</span><code class="tabular-nums">#' + esc(ticket.order_code) + "</code></div>"
+            : "") +
+          '<div class="inbox-ctx-stats">' +
+            '<div class="inbox-ctx-stat">' +
+              '<span class="inbox-ctx-stat-label">Đơn khớp</span>' +
+              '<strong class="inbox-ctx-stat-val tabular-nums">' + esc(orders.length) + "</strong>" +
+            "</div>" +
+            '<div class="inbox-ctx-stat">' +
+              '<span class="inbox-ctx-stat-label">Đã TT / Xử lý</span>' +
+              '<strong class="inbox-ctx-stat-val tabular-nums">' + esc(paidOrderCount) + "</strong>" +
+            "</div>" +
+            '<div class="inbox-ctx-stat inbox-ctx-stat-wide">' +
+              '<span class="inbox-ctx-stat-label">Tổng giá trị đơn</span>' +
+              '<strong class="inbox-ctx-stat-val inbox-amount tabular-nums">' + esc(formatMoney(totalOrderAmt, "")) + "</strong>" +
+            "</div>" +
+          "</div>" +
+        "</div>";
+
+      html +=
+        '<div class="inbox-ctx-card">' +
+          '<div class="inbox-ctx-heading"><strong>Đơn hàng gần đây</strong><span class="inbox-ctx-count tabular-nums">' + esc(orders.length) + "</span></div>";
+      if (!orders.length) {
+        html += '<div class="inbox-ctx-muted">Chưa tìm thấy đơn hàng khớp khách này.</div>';
+      } else {
+        orders.forEach(function (o) {
+          const stUpper = String(o.status || "PENDING").toUpperCase();
+          html +=
+            '<div class="inbox-ctx-row">' +
+              '<div class="inbox-ctx-row-top">' +
+                '<strong class="inbox-ctx-order-id tabular-nums">#' + esc(o.order_id) + "</strong>" +
+                '<span class="inbox-order-status ' + orderStatusClass(stUpper) + '">' + esc(stUpper) + "</span>" +
+              "</div>" +
+              '<div class="inbox-ctx-row-sub">' + esc(o.package_name || o.service_type || "Dịch vụ") + "</div>" +
+              '<div class="inbox-ctx-row-foot">' +
+                '<strong class="inbox-amount tabular-nums">' + esc(formatMoney(o.amount, o.amount_formatted)) + "</strong>" +
+                (o.created_at ? '<span class="inbox-ctx-time tabular-nums">' + esc(formatTimeLabel(o.created_at)) + "</span>" : "") +
+              "</div>" +
+            "</div>";
+        });
+      }
+      html += "</div>";
+
+      html +=
+        '<div class="inbox-ctx-card">' +
+          '<div class="inbox-ctx-heading"><strong>Giao dịch Bank đối soát</strong><span class="inbox-ctx-count tabular-nums">' + esc(txs.length) + "</span></div>";
+      if (!txs.length) {
+        html += '<div class="inbox-ctx-muted">Chưa có giao dịch ngân hàng đối soát.</div>';
+      } else {
+        txs.forEach(function (tx) {
+          html +=
+            '<div class="inbox-ctx-row">' +
+              '<div class="inbox-ctx-row-top">' +
+                '<code class="tabular-nums">' + esc(tx.trans_id) + "</code>" +
+                '<strong class="inbox-amount is-emerald tabular-nums">' + esc(formatMoney(tx.amount, "")) + "</strong>" +
+              "</div>" +
+              (tx.matched_order_id || tx.description
+                ? '<div class="inbox-ctx-row-sub">' +
+                    (tx.matched_order_id ? "Khớp #" + esc(tx.matched_order_id) : "") +
+                    (tx.matched_order_id && tx.description ? " • " : "") +
+                    (tx.description ? esc(truncateSnippet(tx.description, 80)) : "") +
+                  "</div>"
+                : "") +
+            "</div>";
+        });
+      }
+      html += "</div>";
+
+      ctxEl.innerHTML = html;
+    }
+
+    async function loadTickets(opts) {
+      const options = opts || {};
+      const isLiveSync = Boolean(options.isLiveSync);
+      const isInitial = Boolean(options.isInitial);
+      const reqId = ++listReqSeq;
+
       const qs = new URLSearchParams();
       if (statusSel && statusSel.value) qs.set("status", statusSel.value);
       if (sourceSel && sourceSel.value) qs.set("source", sourceSel.value);
@@ -88,103 +561,317 @@
 
       try {
         const d = await vipFetch("/api/admin/inbox/tickets?" + qs.toString());
+        if (reqId !== listReqSeq) return { ok: false, stale: true, hasNewCustomerMsg: false };
         if (!d || d.ok === false) {
-          listEl.innerHTML = '<p class="text-danger" style="font-size:0.84rem;">' + esc((d && (d.error || d.msg)) || "Không thể tải danh sách phiếu.") + "</p>";
-          return;
+          if (!isLiveSync) {
+            listEl.innerHTML = '<p class="text-danger inbox-empty-state">' + esc((d && (d.error || d.msg)) || "Không thể tải danh sách phiếu.") + "</p>";
+          }
+          return { ok: false, hasNewCustomerMsg: false };
         }
-        if (openBadge) openBadge.textContent = (d.open_count || 0) + " OPEN";
-        const rows = d.tickets || [];
-        if (!rows.length) {
-          listEl.innerHTML = '<p class="text-muted" style="font-size:0.84rem;">Không có phiếu hỗ trợ nào khớp bộ lọc.</p>';
-          return;
+
+        const openCount = Math.max(0, Math.round(Number(d.open_count || 0)));
+        const rows = Array.isArray(d.tickets) ? d.tickets : [];
+        const needsReplyCount =
+          typeof d.needs_reply_count === "number"
+            ? Math.max(0, Math.round(d.needs_reply_count))
+            : rows.filter(isTicketNeedsReply).length;
+
+        if (openBadge) openBadge.textContent = openCount + " OPEN";
+        if (needsReplyBadge) {
+          needsReplyBadge.textContent = needsReplyCount + " CHỜ TRẢ LỜI";
+          needsReplyBadge.hidden = needsReplyCount <= 0;
         }
-        listEl.innerHTML = rows.map(function (t) {
-          const stCls = String(t.status || "OPEN").toLowerCase();
-          const srcLabel = t.source === "telegram" ? "Telegram" : "Web";
-          return (
-            '<button type="button" class="inbox-item' + (t.id === activeTicketId ? " active" : "") + '" data-ticket-id="' + esc(t.id) + '">' +
-              '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">' +
-                '<strong class="tabular-nums">#' + esc(t.ticket_code) + "</strong>" +
-                '<span class="inbox-pill ' + esc(stCls) + '">' + esc(t.status) + "</span>" +
-              "</div>" +
-              '<div style="font-size:0.84rem;font-weight:600;margin-bottom:3px;">' + esc(t.subject || "(Không tiêu đề)") + "</div>" +
-              '<div style="font-size:0.74rem;color:var(--admin-muted);">' + esc(srcLabel) + (t.zalo_phone ? " • " + esc(t.zalo_phone) : "") + (t.order_code ? " • #" + esc(t.order_code) : "") + "</div>" +
-            "</button>"
-          );
-        }).join("");
+        syncSidebarInboxBadge(openCount);
+
+        let hasNewCustomerMsg = false;
+        rows.forEach(function (t) {
+          const tid = Number(t.id);
+          const prev = knownTicketMeta.get(tid);
+          const msgCount = t.message_count != null ? Number(t.message_count) : null;
+          const lastAt = String(t.last_message_at || t.updated_at || "");
+          const lastBody = String(t.last_message_body || "");
+          const lastSender = String(t.last_message_sender || "").toLowerCase();
+          const needsRep = isTicketNeedsReply(t);
+
+          if (hasInitializedList && isLiveSync) {
+            if (!prev) {
+              if (needsRep || lastSender === "customer") {
+                hasNewCustomerMsg = true;
+              }
+            } else {
+              const countIncreased = msgCount !== null && prev.message_count !== null && msgCount > prev.message_count;
+              const contentChanged = (lastAt && lastAt !== prev.last_message_at) || (lastBody && lastBody !== prev.last_message_body);
+              if ((countIncreased || contentChanged) && (lastSender === "customer" || (lastSender === "" && needsRep))) {
+                hasNewCustomerMsg = true;
+              }
+            }
+          }
+
+          knownTicketMeta.set(tid, {
+            message_count: msgCount,
+            last_message_at: lastAt,
+            last_message_body: lastBody,
+            last_message_sender: lastSender,
+            needs_reply: needsRep,
+          });
+        });
+        hasInitializedList = true;
+
+        reconcileTicketList(rows);
+
+        // Initial auto-open logic (?ticket=<code_or_id> or first ticket)
+        if (!isLiveSync && !initialAutoOpenDone) {
+          if (pendingQueryTicket) {
+            const targetNorm = pendingQueryTicket.toUpperCase();
+            const found = rows.find(function (t) {
+              return String(t.id) === pendingQueryTicket || String(t.ticket_code || "").toUpperCase() === targetNorm;
+            });
+            if (found) {
+              initialAutoOpenDone = true;
+              pendingQueryTicket = "";
+              await openTicket(found.id, { isLiveSync: false });
+            } else if (!broadenedForQueryTicket && statusSel && statusSel.value !== "") {
+              broadenedForQueryTicket = true;
+              statusSel.value = "";
+              syncStatusChips("");
+              return loadTickets({ isLiveSync: false, isInitial: true });
+            } else if (/^\d+$/.test(pendingQueryTicket)) {
+              const numericTid = Number(pendingQueryTicket);
+              initialAutoOpenDone = true;
+              pendingQueryTicket = "";
+              await openTicket(numericTid, { isLiveSync: false });
+            } else {
+              let fallbackOpened = false;
+              try {
+                const lookupRes = await vipFetch("/api/admin/inbox/tickets?q=" + encodeURIComponent(pendingQueryTicket) + "&limit=10");
+                const lookupRows = (lookupRes && Array.isArray(lookupRes.tickets)) ? lookupRes.tickets : [];
+                const exactHit = lookupRows.find(function (t) {
+                  return String(t.id) === pendingQueryTicket || String(t.ticket_code || "").toUpperCase() === targetNorm;
+                }) || lookupRows[0];
+                if (exactHit && exactHit.id) {
+                  initialAutoOpenDone = true;
+                  pendingQueryTicket = "";
+                  fallbackOpened = true;
+                  await openTicket(exactHit.id, { isLiveSync: false });
+                }
+              } catch (_) {}
+              if (!fallbackOpened) {
+                initialAutoOpenDone = true;
+                pendingQueryTicket = "";
+                if (rows.length > 0) {
+                  await openTicket(rows[0].id, { isLiveSync: false });
+                }
+              }
+            }
+          } else if (activeTicketId === null && rows.length > 0) {
+            initialAutoOpenDone = true;
+            await openTicket(rows[0].id, { isLiveSync: false });
+          } else if (isInitial && rows.length === 0) {
+            initialAutoOpenDone = true;
+          }
+        }
+
+        return { ok: true, rows: rows, hasNewCustomerMsg: hasNewCustomerMsg };
       } catch (err) {
-        if (err && err.isAuthRedirect) return;
-        listEl.innerHTML = '<p class="text-danger" style="font-size:0.84rem;">' + esc((err && err.message) || "Không thể tải danh sách phiếu.") + "</p>";
+        if (err && err.isAuthRedirect) return { ok: false, hasNewCustomerMsg: false };
+        if (!isLiveSync) {
+          listEl.innerHTML = '<p class="text-danger inbox-empty-state">' + esc((err && err.message) || "Không thể tải danh sách phiếu.") + "</p>";
+        }
+        return { ok: false, hasNewCustomerMsg: false };
       }
     }
 
-    async function openTicket(tid) {
-      activeTicketId = tid;
-      listEl.querySelectorAll(".inbox-item").forEach(function (el) {
-        el.classList.toggle("active", Number(el.getAttribute("data-ticket-id")) === Number(tid));
-      });
+    async function openTicket(tid, opts) {
+      const options = opts || {};
+      const isLiveSync = Boolean(options.isLiveSync);
+      const numericTid = Number(tid);
+      if (!numericTid || Number.isNaN(numericTid)) return { ok: false, hasNewCustomerMsg: false };
+
+      const isSameTicket = activeTicketId !== null && Number(activeTicketId) === numericTid;
+
+      // Save & restore unsent draft only when switching to a different ticket
+      if (!isSameTicket) {
+        if (activeTicketId !== null && replyBody) {
+          draftsByTicket.set(Number(activeTicketId), replyBody.value);
+        }
+        activeTicketId = numericTid;
+        activeHeaderSig = "";
+        activeContextSig = "";
+        setReplyFeedback("", "");
+        if (replyBody) {
+          replyBody.value = draftsByTicket.get(numericTid) || "";
+        }
+      }
+
+      syncActiveItemHighlight(numericTid);
+      const reqId = ++openReqSeq;
+
       try {
-        const d = await vipFetch("/api/admin/inbox/tickets/" + encodeURIComponent(tid));
+        const d = await vipFetch("/api/admin/inbox/tickets/" + encodeURIComponent(numericTid));
+        if (Number(activeTicketId) !== numericTid) return { ok: false, stale: true, hasNewCustomerMsg: false };
+        if (!isLiveSync && reqId !== openReqSeq) return { ok: false, stale: true, hasNewCustomerMsg: false };
+
         if (!d || d.ok === false || !d.ticket) {
-          if (replyFb) replyFb.textContent = (d && (d.error || d.msg)) || "Không thể tải chi tiết phiếu.";
-          return;
+          if (!isLiveSync) {
+            setReplyFeedback((d && (d.error || d.msg)) || "Không thể tải chi tiết phiếu.", "error");
+          }
+          return { ok: false, hasNewCustomerMsg: false };
         }
+
         const t = d.ticket;
-        if (titleEl) titleEl.textContent = "#" + t.ticket_code + " — " + (t.subject || "Hỗ trợ khách hàng");
-        if (metaEl) metaEl.textContent = "Nguồn: " + t.source + " • Trạng thái: " + t.status + (t.zalo_phone ? " • Zalo: " + t.zalo_phone : "") + (t.telegram_chat_id ? " • Tele ID: " + t.telegram_chat_id : "");
-        if (replyForm) replyForm.hidden = false;
-        if (closeBtn) closeBtn.hidden = t.status === "CLOSED";
+        renderTicketHeader(t);
 
-        const msgs = d.messages || [];
+        const msgs = Array.isArray(d.messages) ? d.messages : [];
+        let hasNewCustomerMsg = false;
+
         if (threadEl) {
-          threadEl.innerHTML = msgs.map(function (m) {
-            return (
-              '<div class="inbox-bubble ' + esc(m.sender) + '">' +
-                '<div style="font-size:0.72rem;font-weight:700;color:var(--admin-muted);margin-bottom:4px;">' +
-                  (m.sender === "admin" ? "Admin DTHub" : "Khách hàng") + " • " + esc(m.created_at || "") +
-                "</div>" +
-                "<div>" + esc(m.body) + "</div>" +
-              "</div>"
-            );
-          }).join("");
-          threadEl.scrollTop = threadEl.scrollHeight;
+          const canAppendIncrementally = isLiveSync && Number(renderedThreadTicketId) === numericTid;
+          if (canAppendIncrementally) {
+            const newMsgs = [];
+            msgs.forEach(function (m, idx) {
+              const key = getMessageKey(m, idx);
+              if (!renderedMessageKeys.has(key)) {
+                renderedMessageKeys.add(key);
+                newMsgs.push(m);
+              }
+            });
+            if (newMsgs.length > 0) {
+              const placeholder = threadEl.querySelector(".inbox-empty-state");
+              if (placeholder) placeholder.remove();
+              const frag = document.createDocumentFragment();
+              newMsgs.forEach(function (m) {
+                if (String((m && m.sender) || "").toLowerCase() !== "admin") {
+                  hasNewCustomerMsg = true;
+                }
+                frag.appendChild(createMessageBubbleEl(m, { isNew: true }));
+              });
+              threadEl.appendChild(frag);
+              scrollThreadToBottom(true);
+            }
+          } else {
+            renderedThreadTicketId = numericTid;
+            renderedMessageKeys = new Set();
+            threadEl.innerHTML = "";
+            if (!msgs.length) {
+              threadEl.innerHTML = '<p class="inbox-empty-state">Chưa có tin nhắn nào trong phiếu này.</p>';
+            } else {
+              const frag = document.createDocumentFragment();
+              msgs.forEach(function (m, idx) {
+                renderedMessageKeys.add(getMessageKey(m, idx));
+                frag.appendChild(createMessageBubbleEl(m, { isNew: false }));
+              });
+              threadEl.appendChild(frag);
+            }
+            scrollThreadToBottom(false);
+          }
         }
 
-        if (ctxEl) {
-          const prof = d.customer_profile || {};
-          const orders = prof.orders || [];
-          const txs = prof.bank_transactions || [];
-          let html = '<div class="inbox-ctx-card"><strong>Thông tin khách</strong><div>Zalo: ' + esc(prof.zalo_phone || "Chưa có") + "</div><div>Tele Chat ID: " + esc(prof.telegram_chat_id || "—") + "</div></div>";
-          html += '<div class="inbox-ctx-card"><strong>Đơn hàng gần đây (' + orders.length + ")</strong>";
-          if (!orders.length) {
-            html += '<div style="color:var(--admin-muted);margin-top:4px;">Chưa tìm thấy đơn khớp.</div>';
-          } else {
-            orders.forEach(function (o) {
-              html += '<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--admin-border);"><strong>#' + esc(o.order_id) + "</strong> (" + esc(o.status) + ")<br>" + esc(o.package_name) + ' — <strong class="tabular-nums">' + esc(o.amount_formatted) + "</strong></div>";
-            });
-          }
-          html += "</div>";
-          html += '<div class="inbox-ctx-card"><strong>Giao dịch Bank (' + txs.length + ")</strong>";
-          if (!txs.length) {
-            html += '<div style="color:var(--admin-muted);margin-top:4px;">Chưa có giao dịch đối soát.</div>';
-          } else {
-            txs.forEach(function (tx) {
-              html += '<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--admin-border);"><code>' + esc(tx.trans_id) + '</code> • <span class="tabular-nums">' + Number(tx.amount || 0).toLocaleString("vi-VN") + "đ</span></div>";
-            });
-          }
-          html += "</div>";
-          ctxEl.innerHTML = html;
-        }
+        renderCustomerContext(d.customer_profile || {}, t);
+        return { ok: true, hasNewCustomerMsg: hasNewCustomerMsg };
       } catch (err) {
-        if (err && err.isAuthRedirect) return;
-        notify((err && err.message) || "Không thể mở chi tiết phiếu hỗ trợ.", "error");
+        if (err && err.isAuthRedirect) return { ok: false, hasNewCustomerMsg: false };
+        if (!isLiveSync) {
+          notify((err && err.message) || "Không thể mở chi tiết phiếu hỗ trợ.", "error");
+        }
+        return { ok: false, hasNewCustomerMsg: false };
       }
     }
+
+    async function runLiveSyncTick(opts) {
+      if (!isOnInboxPage()) {
+        if (liveTimer) {
+          clearInterval(liveTimer);
+          liveTimer = null;
+        }
+        return;
+      }
+      if (document.hidden) {
+        updateLiveIndicator("hidden");
+        return;
+      }
+      const force = Boolean(opts && opts.force);
+      const idleMs = Date.now() - lastActivityAt;
+      if (!force && idleMs > LIVE_IDLE_LIMIT_MS) {
+        wasPausedByIdle = true;
+        updateLiveIndicator("idle");
+        return;
+      }
+      if (isLiveSyncing) return;
+      isLiveSyncing = true;
+      updateLiveIndicator("live");
+      try {
+        const listRes = await loadTickets({ isLiveSync: true });
+        let threadHasNewCustomer = false;
+        if (activeTicketId !== null) {
+          const threadRes = await openTicket(activeTicketId, { isLiveSync: true });
+          threadHasNewCustomer = Boolean(threadRes && threadRes.hasNewCustomerMsg);
+        }
+        const listHasNewCustomer = Boolean(listRes && listRes.hasNewCustomerMsg);
+        if (threadHasNewCustomer || listHasNewCustomer) {
+          playGentleNotifyBeep();
+        }
+      } finally {
+        isLiveSyncing = false;
+      }
+    }
+
+    function onUserActivity(ev) {
+      if (ev && ev.type === "scroll" && (Date.now() - lastProgrammaticScrollAt) < 400) {
+        return;
+      }
+      lastActivityAt = Date.now();
+      if (wasPausedByIdle && !document.hidden && isOnInboxPage()) {
+        wasPausedByIdle = false;
+        updateLiveIndicator("live");
+        runLiveSyncTick({ force: true });
+      }
+    }
+
+    ["pointerdown", "keydown", "scroll", "touchstart", "input"].forEach(function (evt) {
+      document.addEventListener(evt, onUserActivity, { passive: true, capture: evt === "scroll" });
+    });
+
+    document.addEventListener("visibilitychange", function () {
+      if (!isOnInboxPage()) return;
+      if (document.hidden) {
+        updateLiveIndicator("hidden");
+      } else {
+        lastActivityAt = Date.now();
+        wasPausedByIdle = false;
+        updateLiveIndicator("live");
+        runLiveSyncTick({ force: true });
+      }
+    });
+
+    window.addEventListener("pagehide", function () {
+      if (liveTimer) {
+        clearInterval(liveTimer);
+        liveTimer = null;
+      }
+    });
 
     listEl.addEventListener("click", function (ev) {
       const btn = ev.target && ev.target.closest ? ev.target.closest("[data-ticket-id]") : null;
-      if (btn) openTicket(Number(btn.getAttribute("data-ticket-id")));
+      if (btn) openTicket(Number(btn.getAttribute("data-ticket-id")), { isLiveSync: false });
     });
+
+    if (replyBody) {
+      replyBody.addEventListener("input", function () {
+        if (activeTicketId !== null) {
+          draftsByTicket.set(Number(activeTicketId), replyBody.value);
+        }
+      });
+      replyBody.addEventListener("keydown", function (ev) {
+        if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && replyForm) {
+          ev.preventDefault();
+          if (typeof replyForm.requestSubmit === "function") {
+            replyForm.requestSubmit();
+          } else {
+            replyForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+          }
+        }
+      });
+    }
 
     if (replyForm) {
       replyForm.addEventListener("submit", async function (ev) {
@@ -192,29 +879,48 @@
         if (!activeTicketId || !replyBody) return;
         const text = replyBody.value.trim();
         if (!text) return;
+        const targetTid = Number(activeTicketId);
         const sendBtn = document.getElementById("btnInboxSendReply");
         if (sendBtn) sendBtn.disabled = true;
-        if (replyFb) replyFb.textContent = "Đang gửi phản hồi...";
+        setReplyFeedback("Đang gửi phản hồi...", "info");
         try {
-          const d = await vipFetch("/api/admin/inbox/tickets/" + encodeURIComponent(activeTicketId) + "/reply", {
+          const d = await vipFetch("/api/admin/inbox/tickets/" + encodeURIComponent(targetTid) + "/reply", {
             method: "POST",
-            body: JSON.stringify({ body: text })
+            body: JSON.stringify({ body: text }),
           });
           if (!d || d.ok === false) {
-            if (replyFb) replyFb.textContent = (d && (d.error || d.msg)) || "Lỗi khi gửi phản hồi.";
+            setReplyFeedback((d && (d.error || d.msg)) || "Lỗi khi gửi phản hồi.", "error");
             return;
           }
           replyBody.value = "";
-          if (replyFb) {
-            replyFb.textContent = d.telegram_pushed
-              ? "Đã lưu và đẩy thẳng tin nhắn về Telegram @huonglyai_bot của khách!"
-              : "Đã lưu phản hồi thành công!";
+          draftsByTicket.delete(targetTid);
+
+          if (d.ticket && Number(activeTicketId) === targetTid) {
+            renderTicketHeader(d.ticket);
           }
-          await openTicket(activeTicketId);
-          await loadTickets();
+          if (d.message && threadEl && Number(activeTicketId) === targetTid) {
+            const msgKey = getMessageKey(d.message, renderedMessageKeys.size);
+            if (!renderedMessageKeys.has(msgKey)) {
+              renderedMessageKeys.add(msgKey);
+              const placeholder = threadEl.querySelector(".inbox-empty-state");
+              if (placeholder) placeholder.remove();
+              threadEl.appendChild(createMessageBubbleEl(d.message, { isNew: true }));
+              scrollThreadToBottom(true);
+            }
+          }
+
+          if (d.telegram_pushed) {
+            setReplyFeedback("Đã lưu và đẩy thẳng tin nhắn về Telegram @huonglyai_bot của khách!", "success");
+          } else if (d.telegram_error) {
+            setReplyFeedback("Đã lưu phản hồi trên web (cảnh báo gửi Telegram: " + d.telegram_error + ").", "warning");
+          } else {
+            setReplyFeedback("Đã lưu phản hồi thành công!", "success");
+          }
+
+          await loadTickets({ isLiveSync: true });
         } catch (err) {
           if (err && err.isAuthRedirect) return;
-          if (replyFb) replyFb.textContent = (err && err.message) || "Lỗi kết nối máy chủ.";
+          setReplyFeedback((err && err.message) || "Lỗi kết nối máy chủ.", "error");
         } finally {
           if (sendBtn) sendBtn.disabled = false;
         }
@@ -224,19 +930,23 @@
     if (closeBtn) {
       closeBtn.addEventListener("click", async function () {
         if (!activeTicketId) return;
+        const targetTid = Number(activeTicketId);
         closeBtn.disabled = true;
         try {
-          const d = await vipFetch("/api/admin/inbox/tickets/" + encodeURIComponent(activeTicketId) + "/status", {
+          const d = await vipFetch("/api/admin/inbox/tickets/" + encodeURIComponent(targetTid) + "/status", {
             method: "POST",
-            body: JSON.stringify({ status: "CLOSED" })
+            body: JSON.stringify({ status: "CLOSED" }),
           });
           if (d && d.ok === false) {
             notify(d.error || d.msg || "Không thể đóng phiếu hỗ trợ.", "error");
             return;
           }
           notify("Đã đóng phiếu hỗ trợ.", "success");
-          await openTicket(activeTicketId);
-          await loadTickets();
+          if (d && d.ticket) {
+            renderTicketHeader(d.ticket);
+          }
+          await openTicket(targetTid, { isLiveSync: true });
+          await loadTickets({ isLiveSync: true });
         } catch (err) {
           if (err && err.isAuthRedirect) return;
           notify((err && err.message) || "Không thể đóng phiếu hỗ trợ.", "error");
@@ -246,16 +956,71 @@
       });
     }
 
-    if (statusSel) statusSel.addEventListener("change", loadTickets);
-    if (sourceSel) sourceSel.addEventListener("change", loadTickets);
+    if (statusSel) {
+      syncStatusChips(statusSel.value);
+      statusSel.addEventListener("change", function () {
+        syncStatusChips(statusSel.value);
+        loadTickets({ isLiveSync: false });
+      });
+    }
+    if (statusChipsRoot) {
+      statusChipsRoot.addEventListener("click", function (ev) {
+        const chip = ev.target && ev.target.closest ? ev.target.closest("[data-inbox-status]") : null;
+        if (!chip) return;
+        const nextVal = chip.getAttribute("data-inbox-status") || "";
+        if (statusSel) statusSel.value = nextVal;
+        syncStatusChips(nextVal);
+        loadTickets({ isLiveSync: false });
+      });
+    }
+    if (sourceSel) {
+      sourceSel.addEventListener("change", function () {
+        loadTickets({ isLiveSync: false });
+      });
+    }
     if (searchInput) {
       searchInput.addEventListener("input", function () {
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(loadTickets, 250);
+        searchTimer = setTimeout(function () {
+          loadTickets({ isLiveSync: false });
+        }, 250);
       });
     }
-    if (refreshBtn) refreshBtn.addEventListener("click", loadTickets);
-    loadTickets();
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", async function () {
+        lastActivityAt = Date.now();
+        wasPausedByIdle = false;
+        updateLiveIndicator("live");
+        const icon = refreshBtn.querySelector("i");
+        if (icon) icon.classList.add("fa-spin");
+        try {
+          await loadTickets({ isLiveSync: false });
+          if (activeTicketId !== null) {
+            await openTicket(activeTicketId, { isLiveSync: true });
+          }
+        } finally {
+          if (icon) setTimeout(function () { icon.classList.remove("fa-spin"); }, 260);
+        }
+      });
+    }
+
+    if (window.AdminCore && typeof window.AdminCore.registerReloadHandler === "function") {
+      window.AdminCore.registerReloadHandler(async function () {
+        lastActivityAt = Date.now();
+        wasPausedByIdle = false;
+        updateLiveIndicator("live");
+        await loadTickets({ isLiveSync: false });
+        if (activeTicketId !== null) {
+          await openTicket(activeTicketId, { isLiveSync: true });
+        }
+      });
+    }
+
+    updateLiveIndicator("live");
+    loadTickets({ isLiveSync: false, isInitial: true });
+    liveTimer = window.setInterval(function () {
+      runLiveSyncTick({ force: false });
+    }, LIVE_SYNC_INTERVAL_MS);
   }
 
   // --------------------------------------------------------------------------

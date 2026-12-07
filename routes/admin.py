@@ -1107,11 +1107,26 @@ def admin_get_stats():
                     if dt_vn.date() == today:
                         today_revenue += amt
 
+        inbox_open_count = 0
+        if hasattr(models, "SupportTicket"):
+            try:
+                with db.begin_nested():
+                    inbox_open_count = int(
+                        db.query(models.SupportTicket)
+                        .filter(models.SupportTicket.status == "OPEN")
+                        .count()
+                        or 0
+                    )
+            except Exception:
+                inbox_open_count = 0
+
         counts = {
             "all": total_orders,
             **svc_counts,
             "gifts": gift_count,
             "gift": gift_count,
+            "inbox_open": inbox_open_count,
+            "support_open": inbox_open_count,
         }
 
         cfg = config_manager.load_config() or {}
@@ -4029,60 +4044,110 @@ def _crm_normalize_phone(raw_val) -> str:
 
 
 def _resolve_crm_vip(total_spent: int, override_row, tiers: list) -> dict:
+    spent = max(0, int(total_spent or 0))
+    sorted_tiers = models._normalize_vip_tier_list(tiers)
+    lowest_tier = sorted_tiers[0] if sorted_tiers else None
+
     matched = None
-    for t in tiers:
-        if total_spent >= int(t.get("min_spent") or 0):
-            if matched is None:
-                matched = t
+    next_tier = None
+    for t in sorted_tiers:
+        if spent >= int(t.get("min_spent") or 0):
+            matched = t
+        elif next_tier is None:
+            next_tier = t
+
     auto_tier = str(matched.get("tier") or "STANDARD") if matched else "STANDARD"
     auto_label = str(matched.get("name") or "Thành viên") if matched else "Thành viên"
     auto_pct = int(matched.get("discount_pct") or 0) if matched else 0
     auto_color = str(matched.get("badge_color") or "#64748b") if matched else "#64748b"
+    auto_accent = str(matched.get("accent_tier") or "stone") if matched else "stone"
+    auto_index = int(matched.get("tier_index") or 0) if matched else 0
+    auto_min = int(matched.get("min_spent") or 0) if matched else 0
 
     ov_tier = str(getattr(override_row, "vip_override_tier", "") or "").strip() if override_row else ""
     ov_pct_raw = getattr(override_row, "vip_override_discount_pct", None) if override_row else None
     has_override = bool(ov_tier or ov_pct_raw is not None)
     if has_override:
+        ov_matched = models._match_override_tier(ov_tier, sorted_tiers)
         ov_pct = 0
         if ov_pct_raw is not None:
             try:
                 ov_pct = max(0, min(50, int(ov_pct_raw)))
             except (TypeError, ValueError):
                 ov_pct = 0
-        elif ov_tier:
-            for t in tiers:
-                if str(t.get("tier") or "").upper() == ov_tier.upper() or str(t.get("name") or "").lower() == ov_tier.lower():
-                    ov_pct = int(t.get("discount_pct") or 0)
-                    break
+        elif ov_matched is not None:
+            ov_pct = int(ov_matched.get("discount_pct") or 0)
+
         if ov_pct >= auto_pct and (ov_pct > 0 or ov_tier):
             final_pct = max(auto_pct, ov_pct)
-            final_label = ov_tier or f"VIP Đặc Cách ({final_pct}%)"
-            final_color = "#f59e0b" if final_pct >= 10 else "#38bdf8"
-            for t in tiers:
-                if str(t.get("tier") or "").upper() == ov_tier.upper() or str(t.get("name") or "").lower() == ov_tier.lower():
-                    final_label = str(t.get("name") or final_label)
-                    final_color = str(t.get("badge_color") or final_color)
-                    break
+            max_cfg_pct = max((int(t.get("discount_pct") or 0) for t in sorted_tiers), default=0)
+            if ov_matched is not None:
+                final_tier_key = str(ov_matched.get("tier") or ov_tier or "CUSTOM_VIP")
+                final_label = str(ov_matched.get("name") or ov_tier)
+                final_color = str(ov_matched.get("badge_color") or "#c5a059")
+                final_accent = str(ov_matched.get("accent_tier") or "gold")
+                final_index = int(ov_matched.get("tier_index") or 0)
+                ov_next = next(
+                    (t for t in sorted_tiers if int(t.get("tier_index") or 0) > final_index and int(t.get("discount_pct") or 0) > final_pct),
+                    None,
+                )
+            else:
+                final_tier_key = ov_tier or "CUSTOM_VIP"
+                final_label = ov_tier or f"VIP Đặc Cách ({final_pct}%)"
+                final_color = "#c5a059" if final_pct >= max_cfg_pct else "#38bdf8"
+                final_accent = "sovereign" if final_pct >= max_cfg_pct else "champagne"
+                final_index = len(sorted_tiers) if (sorted_tiers and final_pct >= max_cfg_pct) else auto_index
+                ov_next = next(
+                    (t for t in sorted_tiers if int(t.get("discount_pct") or 0) > final_pct and int(t.get("min_spent") or 0) > spent),
+                    None,
+                )
+
+            base_min = int(ov_matched.get("min_spent") or 0) if ov_matched is not None else auto_min
+            if spent < base_min:
+                base_min = 0
+            needed, progress_pct, is_max_tier = models._compute_vip_progress(spent, base_min, ov_next)
             return {
-                "vip_tier": ov_tier or "CUSTOM_VIP",
+                "vip_tier": final_tier_key,
                 "vip_tier_label": final_label,
                 "vip_discount_pct": final_pct,
                 "badge_color": final_color,
+                "accent_tier": final_accent,
                 "is_vip": final_pct > 0,
                 "is_vip_override": True,
                 "vip_override_tier": ov_tier,
                 "vip_override_discount_pct": ov_pct_raw,
+                "next_tier_name": ov_next["name"] if ov_next else None,
+                "next_tier_min_spent": int(ov_next["min_spent"]) if ov_next else 0,
+                "next_tier_discount_pct": int(ov_next["discount_pct"]) if ov_next else 0,
+                "next_tier_needed": needed,
+                "amount_to_next_tier": needed,
+                "progress_pct": progress_pct,
+                "is_max_tier": is_max_tier,
+                "current_tier_index": final_index,
+                "next_tier_index": int(ov_next["tier_index"]) if ov_next else None,
             }
 
+    target_next = next_tier if matched else (next_tier or lowest_tier)
+    needed, progress_pct, is_max_tier = models._compute_vip_progress(spent, auto_min if matched else 0, target_next)
     return {
         "vip_tier": auto_tier,
         "vip_tier_label": auto_label,
         "vip_discount_pct": auto_pct,
         "badge_color": auto_color,
+        "accent_tier": auto_accent,
         "is_vip": auto_pct > 0,
         "is_vip_override": False,
         "vip_override_tier": ov_tier,
         "vip_override_discount_pct": ov_pct_raw,
+        "next_tier_name": target_next["name"] if target_next else None,
+        "next_tier_min_spent": int(target_next["min_spent"]) if target_next else 0,
+        "next_tier_discount_pct": int(target_next["discount_pct"]) if target_next else 0,
+        "next_tier_needed": needed,
+        "amount_to_next_tier": needed,
+        "progress_pct": progress_pct,
+        "is_max_tier": is_max_tier,
+        "current_tier_index": auto_index,
+        "next_tier_index": int(target_next["tier_index"]) if target_next else None,
     }
 
 

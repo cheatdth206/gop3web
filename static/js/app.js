@@ -3510,11 +3510,24 @@ function ensureMxhServicesLoaded(force = false, options = {}) {
       gTabDataLoaded.mxh = true;
       return Promise.resolve(gMxhServices);
     }
+    try {
+      const legacyRaw = sessionStorage.getItem("dth_mxh_services");
+      const legacyTs = sessionStorage.getItem("dth_mxh_services_ts");
+      if (legacyRaw && legacyTs && (Date.now() - parseInt(legacyTs, 10) < 600000)) {
+        const legacyParsed = JSON.parse(legacyRaw);
+        const itemVer = String((legacyParsed && legacyParsed.catalog_version) || "").trim();
+        const expectedVer = String(gKnownCatalogVersion || "").trim();
+        if (legacyParsed && legacyParsed.success && (!expectedVer || !itemVer || itemVer === expectedVer)) {
+          applyMxhServicesData(legacyParsed, { preserveUserState: Boolean(options.preserveUserState) });
+          gTabDataLoaded.mxh = true;
+          return Promise.resolve(gMxhServices);
+        }
+      }
+    } catch (_) {}
   }
 
   gTabDataLoading.mxh = true;
-  const url = force ? "/api/mxh/services?fresh=1" : "/api/mxh/services";
-  gMxhServicesPromise = fetch(url)
+  gMxhServicesPromise = (force ? fetch("/api/mxh/services?fresh=1") : fetch("/api/mxh/services"))
     .then(r => r.json())
     .then(data => {
       if (data && data.success) {
@@ -4461,6 +4474,9 @@ function syncLiveCatalogVersion(incomingVersion, configPayload = null) {
     if (configPayload.hotlike_service_status && typeof applyMxhMaintenanceStatus === "function") {
       applyMxhMaintenanceStatus(configPayload.hotlike_service_status);
     }
+    if (typeof applyPublicVipMeta === "function") {
+      applyPublicVipMeta(configPayload);
+    }
   }
 
   if (!versionChanged) return false;
@@ -4532,6 +4548,12 @@ async function pollLiveCatalogVersion(options = {}) {
     if (!res || !res.ok) return false;
     const data = await res.json().catch(() => null);
     if (!data || !data.success) return false;
+    if (typeof applyPublicVipMeta === "function") {
+      const synced = applyPublicVipMeta(data);
+      if (!synced && typeof ensurePublicVipMetaLoaded === "function") {
+        ensurePublicVipMetaLoaded({ preferTiersEndpoint: true });
+      }
+    }
     return syncLiveCatalogVersion(data.catalog_version, data);
   } catch (_) {
     return false;
@@ -6788,11 +6810,24 @@ function ensurePremiumServicesLoaded(force = false) {
       gTabDataLoaded.premium = true;
       return Promise.resolve(gPremiumServices);
     }
+    try {
+      const legacyRaw = sessionStorage.getItem("dth_premium_services");
+      const legacyTs = sessionStorage.getItem("dth_premium_services_ts");
+      if (legacyRaw && legacyTs && (Date.now() - parseInt(legacyTs, 10) < 120000)) {
+        const legacyData = JSON.parse(legacyRaw);
+        const itemVer = String((legacyData && legacyData.catalog_version) || "").trim();
+        const expectedVer = String(gKnownCatalogVersion || "").trim();
+        if (legacyData && legacyData.success && (!expectedVer || !itemVer || itemVer === expectedVer)) {
+          applyPremiumData(legacyData, false);
+          gTabDataLoaded.premium = true;
+          return Promise.resolve(gPremiumServices);
+        }
+      }
+    } catch (_) {}
   }
 
   gTabDataLoading.premium = true;
-  const url = force ? "/api/premium/services?fresh=1" : "/api/premium/services";
-  gPremServicesPromise = fetch(url)
+  gPremServicesPromise = (force ? fetch("/api/premium/services?fresh=1") : fetch("/api/premium/services"))
     .then(r => r.json())
     .then(data => {
       if (data && data.success) {
@@ -7673,49 +7708,282 @@ window.gHotlikeVipDiscountPct = 0;
 window.gHotlikeUidVipPct = 0;
 window.gHotlikePhoneVipPct = 0;
 
-function initVipTierCheckers() {
-  const configs = [
-    { inputId: "csZaloInput", badgeId: "csVipBadge", param: "phone" },
-    { inputId: "locketZaloInput", badgeId: "locketVipBadge", param: "phone" },
-    { inputId: "mxhZaloInput", badgeId: "mxhVipBadge", param: "phone" },
-    { inputId: "premZaloInput", badgeId: "premVipBadge", param: "phone" },
-    { inputId: "hotLikeUid", badgeId: "hotLikeVipBadge", param: "uid" },
-    { inputId: "hotLikeZalo", badgeId: "hotLikeVipBadge", param: "phone" }
-  ];
+let gVipPublicEnabled = !(window.gVipInitialMeta && window.gVipInitialMeta.vip_enabled === false);
+let gVipMaxDiscountPct =
+  window.gVipInitialMeta && Number(window.gVipInitialMeta.vip_max_discount_pct) > 0
+    ? Math.round(Number(window.gVipInitialMeta.vip_max_discount_pct))
+    : 25;
+let gVipPublicMetaSynced = false;
+let gVipPublicMetaPromise = null;
 
-  configs.forEach(cfg => {
-    const input = document.getElementById(cfg.inputId);
-    if (!input) return;
-    const runCheck = () => {
-      const rawVal = input.value.trim();
-      const val = cfg.param === "phone" ? rawVal.replace(/\D/g, "") : rawVal;
-      clearTimeout(gVipDebounceTimers[cfg.inputId]);
-      const valid = cfg.param === "phone" ? (val.length >= 10 && val.startsWith("0")) : (val.length >= 6);
-      if (valid) {
-        gVipDebounceTimers[cfg.inputId] = setTimeout(() => {
-          checkPhoneVipTier(val, cfg.badgeId, cfg.param);
-        }, 600);
-      } else {
-        if (cfg.param === "uid") {
-          window.gHotlikeUidVipPct = 0;
-          window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
-          if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
-        } else if (cfg.badgeId === "hotLikeVipBadge") {
-          window.gHotlikePhoneVipPct = 0;
-          window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
-          if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
-        }
-        if (cfg.badgeId !== "hotLikeVipBadge" || window.gHotlikeVipDiscountPct === 0) {
-          const b = document.getElementById(cfg.badgeId);
-          if (b) { b.style.display = "none"; b.innerHTML = ""; }
-        }
-      }
-    };
-    input.addEventListener("input", runCheck);
-    if (cfg.inputId === "hotLikeZalo" && input.value.trim()) {
-      runCheck();
+function applyPublicVipMeta(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  let hasMeta = false;
+
+  if (typeof payload.vip_enabled === "boolean") {
+    gVipPublicEnabled = payload.vip_enabled;
+    hasMeta = true;
+  }
+
+  let parsedMax = Number(payload.vip_max_discount_pct ?? payload.max_discount_pct);
+  if ((!Number.isFinite(parsedMax) || parsedMax <= 0) && Array.isArray(payload.tiers) && payload.tiers.length > 0) {
+    parsedMax = payload.tiers.reduce((best, tier) => {
+      const pct = Number(tier && (tier.discount_pct ?? tier.discount_percent));
+      return Number.isFinite(pct) && pct > best ? pct : best;
+    }, 0);
+  }
+  if (Number.isFinite(parsedMax) && parsedMax > 0) {
+    gVipMaxDiscountPct = Math.round(parsedMax);
+    hasMeta = true;
+  }
+
+  if (hasMeta) {
+    gVipPublicMetaSynced = true;
+  }
+
+  document.querySelectorAll(".js-vip-max-pct").forEach((el) => {
+    el.textContent = String(gVipMaxDiscountPct);
+  });
+
+  ["headerVipBadge", "footerVipBadge"].forEach((id) => {
+    const badgeLink = document.getElementById(id);
+    if (badgeLink) {
+      badgeLink.setAttribute("aria-label", `Đặc Quyền VIP giảm đến ${gVipMaxDiscountPct}%`);
     }
   });
+
+  document.querySelectorAll(".js-vip-touchpoint").forEach((el) => {
+    el.hidden = !gVipPublicEnabled;
+    el.classList.toggle("is-vip-disabled", !gVipPublicEnabled);
+  });
+
+  if (!gVipPublicEnabled) {
+    window.gHotlikePhoneVipPct = 0;
+    window.gHotlikeUidVipPct = 0;
+    window.gHotlikeVipDiscountPct = 0;
+    if (typeof window.updateHotLikeSummary === "function") {
+      window.updateHotLikeSummary();
+    }
+    const mxhBadge = document.getElementById("mxhVipBadge");
+    if (mxhBadge) {
+      mxhBadge.style.display = "none";
+      mxhBadge.innerHTML = "";
+    }
+  }
+
+  return hasMeta;
+}
+window.applyPublicVipMeta = applyPublicVipMeta;
+
+async function ensurePublicVipMetaLoaded(options = {}) {
+  const preferTiers = Boolean(options && options.preferTiersEndpoint);
+  if (gVipPublicMetaSynced && !preferTiers) return true;
+  if (gVipPublicMetaPromise) return gVipPublicMetaPromise;
+
+  gVipPublicMetaPromise = (async () => {
+    try {
+      if (!preferTiers && gConfig && typeof gConfig === "object") {
+        if (applyPublicVipMeta(gConfig)) return true;
+      }
+
+      if (!preferTiers) {
+        const cfgRes = await fetch("/api/public/config", { credentials: "omit" });
+        if (cfgRes && cfgRes.ok) {
+          const cfgData = await cfgRes.json().catch(() => null);
+          if (cfgData && applyPublicVipMeta(cfgData)) {
+            return true;
+          }
+        }
+      }
+
+      const tiersRes = await fetch("/api/public/vip-tiers", { credentials: "omit" });
+      if (tiersRes && tiersRes.ok) {
+        const tiersData = await tiersRes.json().catch(() => null);
+        if (tiersData && applyPublicVipMeta(tiersData)) {
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  })().finally(() => {
+    gVipPublicMetaPromise = null;
+  });
+
+  return gVipPublicMetaPromise;
+}
+window.ensurePublicVipMetaLoaded = ensurePublicVipMetaLoaded;
+
+function normalizeVipCheckPayload(data) {
+  if (!data || typeof data !== "object") return null;
+  const isOk = Boolean(data.ok !== undefined ? data.ok : data.success);
+  if (!isOk) return null;
+
+  const vipEnabled = data.vip_enabled !== false;
+  const rawPct = data.current_discount_pct ?? data.discount_pct ?? data.discount_percent ?? 0;
+  const discountPct = vipEnabled ? Math.max(0, Number(rawPct) || 0) : 0;
+  const rawTierName = String(
+    data.current_tier_name ?? data.tier_name ?? data.tier_label ?? ""
+  ).trim();
+  const isVip = vipEnabled && (discountPct > 0 || Boolean(data.is_vip));
+  const tierName = isVip ? (rawTierName || "VIP") : rawTierName;
+  const nextTierName = String(data.next_tier_name ?? data.next_tier ?? "").trim();
+  const amountToNext = Math.max(
+    0,
+    Number(data.amount_to_next_tier ?? data.remaining_to_next ?? data.next_tier_needed ?? 0) || 0
+  );
+  const nextNeededFormatted = data.next_tier_needed_formatted
+    ? String(data.next_tier_needed_formatted)
+    : (amountToNext > 0 ? `${amountToNext.toLocaleString("vi-VN")}đ` : "0đ");
+  const isMaxTier = Boolean(data.is_max_tier) || (isVip && !nextTierName && amountToNext === 0);
+  const totalSpent = Math.max(0, Number(data.total_spent ?? 0) || 0);
+
+  return {
+    ok: true,
+    vipEnabled,
+    isVip,
+    tierName,
+    discountPct,
+    nextTierName,
+    amountToNext,
+    nextNeededFormatted,
+    isMaxTier,
+    totalSpent,
+  };
+}
+window.normalizeVipCheckPayload = normalizeVipCheckPayload;
+
+function renderVipZaloInlineHints(norm) {
+  const hints = document.querySelectorAll(".vip-zalo-inline-hint");
+  if (!hints.length) return;
+
+  if (!gVipPublicEnabled || (norm && norm.vipEnabled === false)) {
+    applyPublicVipMeta({ vip_enabled: false });
+    return;
+  }
+
+  const hasUnlockedTier = Boolean(norm && norm.isVip && norm.discountPct > 0);
+  const html = hasUnlockedTier
+    ? `<span class="vip-hint-gem" aria-hidden="true">💎</span>` +
+      `<span class="vip-hint-text">Hạng hiện tại: <strong class="vip-hint-tier">${escapeHtmlSafe(norm.tierName)}</strong> <span class="vip-hint-rate">(-${norm.discountPct}%)</span></span>` +
+      `<span class="vip-hint-sep" aria-hidden="true">•</span>` +
+      `<span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>`
+    : `<span class="vip-hint-gem" aria-hidden="true">💎</span>` +
+      `<span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>` +
+      `<span class="vip-hint-sep" aria-hidden="true">•</span>` +
+      `<span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>`;
+
+  hints.forEach((el) => {
+    el.hidden = false;
+    el.classList.remove("is-vip-disabled");
+    el.classList.toggle("is-vip-active", hasUnlockedTier);
+    el.innerHTML = html;
+  });
+}
+
+function renderMxhVipBadgeElement(badgeEl, norm) {
+  if (!badgeEl) return;
+  if (!gVipPublicEnabled || !norm || !norm.vipEnabled) {
+    badgeEl.style.display = "none";
+    badgeEl.innerHTML = "";
+    return;
+  }
+  if (norm.isVip || norm.totalSpent > 0) {
+    const nextHint = norm.nextTierName && norm.amountToNext > 0
+      ? ` • Cần thêm ${escapeHtmlSafe(norm.nextNeededFormatted)} để lên ${escapeHtmlSafe(norm.nextTierName)}`
+      : (norm.isMaxTier ? " • Hạng cao nhất" : "");
+    const label = norm.tierName || "Thành viên";
+    badgeEl.style.display = "inline-flex";
+    badgeEl.innerHTML =
+      `<i class="fa-solid fa-crown" aria-hidden="true"></i>` +
+      `<span>${escapeHtmlSafe(label)}${norm.discountPct > 0 ? ` (-${norm.discountPct}%)` : ""}${nextHint}</span>`;
+  } else {
+    badgeEl.style.display = "none";
+    badgeEl.innerHTML = "";
+  }
+}
+
+const VIP_CHECKER_CONFIGS = [
+  { inputId: "csZaloInput", badgeId: "csVipBadge", param: "phone" },
+  { inputId: "locketZaloInput", badgeId: "locketVipBadge", param: "phone" },
+  { inputId: "mxhZaloInput", badgeId: "mxhVipBadge", param: "phone" },
+  { inputId: "premZaloInput", badgeId: "premVipBadge", param: "phone" },
+  { inputId: "cartZaloInput", badgeId: "cartVipBadge", param: "phone" },
+  { inputId: "hotLikeUid", badgeId: "hotLikeVipBadge", param: "uid" },
+  { inputId: "hotLikeZalo", badgeId: "hotLikeVipBadge", param: "phone" }
+];
+
+function checkVipForInput(inputEl, immediate = false) {
+  if (!inputEl || !inputEl.id) return;
+  const cfg = VIP_CHECKER_CONFIGS.find((item) => item.inputId === inputEl.id);
+  if (!cfg) return;
+
+  const rawVal = String(inputEl.value || "").trim();
+  const val = cfg.param === "phone" ? normalizeVnZalo(rawVal) : rawVal;
+  const timerKey = cfg.param === "phone" ? "__phone_shared__" : cfg.inputId;
+  clearTimeout(gVipDebounceTimers[timerKey]);
+
+  const valid = cfg.param === "phone"
+    ? /^0[35789]\d{8}$/.test(val)
+    : (val.length >= 6);
+
+  if (valid) {
+    if (immediate) {
+      checkPhoneVipTier(val, cfg.badgeId, cfg.param);
+    } else {
+      gVipDebounceTimers[timerKey] = setTimeout(() => {
+        checkPhoneVipTier(val, cfg.badgeId, cfg.param);
+      }, 600);
+    }
+    return;
+  }
+
+  if (cfg.param === "uid") {
+    window.gHotlikeUidVipPct = 0;
+    window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
+    if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
+  } else {
+    window.gHotlikePhoneVipPct = 0;
+    window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
+    if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
+    renderVipZaloInlineHints(null);
+    const mxhBadge = document.getElementById("mxhVipBadge");
+    if (mxhBadge) {
+      mxhBadge.style.display = "none";
+      mxhBadge.innerHTML = "";
+    }
+  }
+  if (cfg.badgeId !== "hotLikeVipBadge" || window.gHotlikeVipDiscountPct === 0) {
+    const b = document.getElementById(cfg.badgeId);
+    if (b) { b.style.display = "none"; b.innerHTML = ""; }
+  }
+}
+window.checkVipForInput = checkVipForInput;
+
+function initVipTierCheckers() {
+  if (!gVipPublicMetaSynced && (isPanelActive("panel-mxh") || !gCatalogPollInFlight)) {
+    ensurePublicVipMetaLoaded();
+  }
+
+  let prefilledPhone = "";
+  VIP_CHECKER_CONFIGS.forEach((cfg) => {
+    const input = document.getElementById(cfg.inputId);
+    if (!input) return;
+    if (!input.dataset.vipCheckerBound) {
+      input.dataset.vipCheckerBound = "1";
+      input.addEventListener("input", () => checkVipForInput(input, false));
+      input.addEventListener("change", () => checkVipForInput(input, false));
+    }
+    if (cfg.param === "phone" && !prefilledPhone) {
+      const normPhone = normalizeVnZalo(input.value);
+      if (/^0[35789]\d{8}$/.test(normPhone)) {
+        prefilledPhone = normPhone;
+      }
+    }
+  });
+
+  if (prefilledPhone) {
+    checkPhoneVipTier(prefilledPhone, "mxhVipBadge", "phone");
+  }
 }
 
 function getCachedVipCheckResult(param, value) {
@@ -7733,7 +8001,7 @@ function getCachedVipCheckResult(param, value) {
 }
 
 function setCachedVipCheckResult(param, value, data) {
-  if (!data || !data.success) return;
+  if (!data || (!data.ok && !data.success)) return;
   try {
     const key = `dth_vip_check_v1_${param}_${value}`;
     sessionStorage.setItem(key, JSON.stringify({ ts: Date.now(), data }));
@@ -7741,61 +8009,74 @@ function setCachedVipCheckResult(param, value, data) {
 }
 
 function renderVipTierBadgeData(data, badgeEl, badgeId, param) {
-  if (!data || !badgeEl) return;
-  const pct = Number(data.discount_pct ?? data.discount_percent ?? 0);
+  const norm = normalizeVipCheckPayload(data);
+  if (!norm) {
+    if (param === "phone") {
+      renderVipZaloInlineHints(null);
+    }
+    if (badgeEl && badgeId !== "hotLikeVipBadge") {
+      badgeEl.style.display = "none";
+      badgeEl.innerHTML = "";
+    }
+    return;
+  }
+
+  if (norm.vipEnabled === false) {
+    applyPublicVipMeta({ vip_enabled: false });
+    return;
+  }
+
+  const pct = norm.discountPct;
   if (param === "uid") {
     window.gHotlikeUidVipPct = pct;
     window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
     if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
-  } else if (badgeId === "hotLikeVipBadge") {
+  } else if (param === "phone" || badgeId === "hotLikeVipBadge") {
     window.gHotlikePhoneVipPct = pct;
     window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
     if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
   }
+
+  if (param === "phone") {
+    renderVipZaloInlineHints(norm);
+    const mxhBadge = document.getElementById("mxhVipBadge");
+    if (mxhBadge && badgeId !== "mxhVipBadge") {
+      renderMxhVipBadgeElement(mxhBadge, norm);
+    }
+  }
+
   if (badgeId === "hotLikeVipBadge") {
     // Tuyệt đối KHÔNG hiện dòng nhắc hạng VIP dưới ô #hotLikeUid (giảm giá VIP vẫn tự áp vào Tóm tắt đơn hàng)
-    badgeEl.style.display = "none";
-    badgeEl.innerHTML = "";
+    if (badgeEl) {
+      badgeEl.style.display = "none";
+      badgeEl.innerHTML = "";
+    }
     return;
   }
-  if (data.success && (data.is_vip || data.total_spent > 0)) {
-    badgeEl.style.display = "block";
-    const isGold = (data.tier === "GOLD");
-    const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(data.badge_color || "").trim())
-      ? String(data.badge_color).trim()
-      : "var(--border-strong)";
-    const nextHint = data.next_tier_name && data.next_tier_needed > 0
-      ? ` • Cần thêm ${escapeHtmlSafe(data.next_tier_needed_formatted)} để lên ${escapeHtmlSafe(data.next_tier_name)}`
-      : "";
-    badgeEl.innerHTML = `
-      <div style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 20px; font-size: 0.82rem; font-weight: 800; background: ${isGold ? 'var(--bg-tint-gold)' : 'var(--bg-surface-2)'}; color: ${isGold ? 'var(--text-tint-gold)' : 'var(--text-primary)'}; border: 1px solid ${safeColor};">
-        <i class="fa-solid fa-crown" style="color: ${safeColor};"></i>
-        <span>${escapeHtmlSafe(data.tier_label)}${pct > 0 ? ` (Giảm ${pct}%)` : ""}${nextHint}</span>
-      </div>
-    `;
-  } else {
-    badgeEl.style.display = "none";
-  }
+
+  renderMxhVipBadgeElement(badgeEl, norm);
 }
 
 async function checkPhoneVipTier(value, badgeId, param = "phone") {
-  const badgeEl = document.getElementById(badgeId);
-  if (!badgeEl) return;
+  const badgeEl = badgeId ? document.getElementById(badgeId) : null;
+  const cleanVal = param === "phone" ? normalizeVnZalo(value) : String(value || "").trim();
+  if (param === "phone" && !/^0[35789]\d{8}$/.test(cleanVal)) return;
+  if (param !== "phone" && !badgeEl && typeof window.updateHotLikeSummary !== "function") return;
 
-  const cached = getCachedVipCheckResult(param, value);
+  const cached = getCachedVipCheckResult(param, cleanVal);
   if (cached) {
     renderVipTierBadgeData(cached, badgeEl, badgeId, param);
     return;
   }
 
-  const flightKey = `${param}:${value}`;
+  const flightKey = `${param}:${cleanVal}`;
   try {
     let reqPromise = gVipCheckInFlight.get(flightKey);
     if (!reqPromise) {
-      reqPromise = fetch(`/api/vip/check?${param}=${encodeURIComponent(value)}`)
-        .then((res) => res.json())
+      reqPromise = fetch(`/api/vip/check?${param}=${encodeURIComponent(cleanVal)}`)
+        .then((res) => (res && res.ok ? res.json().catch(() => null) : null))
         .then((data) => {
-          setCachedVipCheckResult(param, value, data);
+          if (data) setCachedVipCheckResult(param, cleanVal, data);
           return data;
         })
         .finally(() => {
@@ -7806,7 +8087,7 @@ async function checkPhoneVipTier(value, badgeId, param = "phone") {
     const data = await reqPromise;
     renderVipTierBadgeData(data, badgeEl, badgeId, param);
   } catch (e) {
-    badgeEl.style.display = "none";
+    if (badgeEl) badgeEl.style.display = "none";
   }
 }
 

@@ -8,6 +8,18 @@
   {% set _brand_name = 'DTHub' if (not _clean_site_base or _low_site in ('dth services', 'dth portal', 'dth portal - dịch vụ tổng hợp', 'dth portal - dich vu tong hop', 'dth206', 'dthub') or _low_site.startswith('dth portal') or _low_site.startswith('dth services') or _low_site.startswith('dth206')) else _clean_site_base %}
   {% set _raw_site_title = (cfg.site_title or '')|trim %}
   {% set _page_title = _raw_site_title if (_raw_site_title and 'dth services' not in _raw_site_title.lower() and 'dth portal' not in _raw_site_title.lower()) else 'DTHub — Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' %}
+  {% set _vip_enabled = (cfg.get('vip_enabled', True) is not sameas false) if (cfg is mapping) else True %}
+  {% set _vip_tiers_cfg = cfg.get('vip_tiers', []) if (cfg is mapping) else [] %}
+  {% set _vip_max_ns = namespace(pct=0) %}
+  {% if _vip_tiers_cfg is iterable and _vip_tiers_cfg is not string %}
+    {% for _vt in _vip_tiers_cfg %}
+      {% if _vt is mapping and _vt.get('discount_pct') is not none %}
+        {% set _vp = _vt.get('discount_pct')|int(0) %}
+        {% if _vp > _vip_max_ns.pct %}{% set _vip_max_ns.pct = _vp %}{% endif %}
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+  {% set _vip_max_pct = _vip_max_ns.pct if _vip_max_ns.pct > 0 else 25 %}
   <meta charset="UTF-8">
   <meta name="google-site-verification" content="{{ google_site_verification or 'roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0' }}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -118,6 +130,11 @@
           <span class="lookup-label-pc">Tra cứu đơn</span>
           <span class="lookup-label-mobile">Tra cứu</span>
         </button>
+        <a href="/dac-quyen-vip" id="headerVipBadge" class="action-btn vip-header-badge js-vip-touchpoint"{% if not _vip_enabled %} hidden{% endif %} title="Đặc Quyền VIP — Xem bảng mốc ưu đãi &amp; tra cứu hạng thành viên" aria-label="Đặc Quyền VIP giảm đến {{ _vip_max_pct }}%">
+          <span class="vip-badge-gem" aria-hidden="true">💎</span>
+          <span class="vip-badge-name"><span class="vip-badge-prefix-word">Đặc Quyền </span>VIP</span>
+          <span class="vip-badge-pct-group"><span class="vip-badge-pct-prefix">(Giảm đến </span><span class="js-vip-max-pct">{{ _vip_max_pct }}</span>%<span class="vip-badge-pct-suffix">)</span></span>
+        </a>
         <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="action-btn tg-giftcode-btn header-desktop-link" title="Nhận thông báo đơn &amp; GiftCode qua Telegram" aria-label="Nhận thông báo đơn &amp; GiftCode qua Telegram">
           <i class="fa-solid fa-bell" aria-hidden="true"></i> <span>Nhận thông báo &amp; GiftCode</span>
         </a>
@@ -325,6 +342,12 @@
             <label for="hotLikeZalo"><span class="step-num">3</span> Số Zalo Nhận Thông Báo &amp; Hỗ Trợ <span class="req text-danger" aria-hidden="true">*</span></label>
             <input type="tel" id="hotLikeZalo" class="form-input" inputmode="tel" autocomplete="tel" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số Zalo nhận thông báo Tăng Hot" maxlength="15" required>
             <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+            <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="hotLikeZalo"{% if not _vip_enabled %} hidden{% endif %}>
+              <span class="vip-hint-gem" aria-hidden="true">💎</span>
+              <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+              <span class="vip-hint-sep" aria-hidden="true">•</span>
+              <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+            </a>
           </div>
 
           <div class="dth-gift-option-card">
@@ -503,6 +526,12 @@
               <label for="csZaloInput"><span class="step-num">3</span> Số Điện Thoại Zalo Hỗ Trợ &amp; Bảo Hiểm <span class="req text-danger" aria-hidden="true">*</span></label>
               <input type="tel" id="csZaloInput" class="form-input" inputmode="tel" autocomplete="tel" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo cho đơn Chung Sức" maxlength="15" required>
               <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+              <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="csZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
+                <span class="vip-hint-gem" aria-hidden="true">💎</span>
+                <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+                <span class="vip-hint-sep" aria-hidden="true">•</span>
+                <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+              </a>
             </div>
 
             <div class="order-summary-box">
@@ -638,6 +667,12 @@
               </label>
               <input type="tel" id="locketZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận hỗ trợ Locket Gold" required>
               <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+              <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="locketZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
+                <span class="vip-hint-gem" aria-hidden="true">💎</span>
+                <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+                <span class="vip-hint-sep" aria-hidden="true">•</span>
+                <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+              </a>
             </div>
 
             <div class="dth-gift-option-card">
@@ -947,6 +982,12 @@
               </label>
               <input type="tel" id="mxhZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông báo đơn hàng MXH" required>
               <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+              <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="mxhZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
+                <span class="vip-hint-gem" aria-hidden="true">💎</span>
+                <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+                <span class="vip-hint-sep" aria-hidden="true">•</span>
+                <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+              </a>
               <div id="mxhVipBadge" class="vip-tier-badge" style="display:none; margin-top:6px;"></div>
             </div>
 
@@ -1186,6 +1227,12 @@
               </label>
               <input type="tel" id="premZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông tin bàn giao" required>
               <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+              <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="premZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
+                <span class="vip-hint-gem" aria-hidden="true">💎</span>
+                <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+                <span class="vip-hint-sep" aria-hidden="true">•</span>
+                <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+              </a>
             </div>
 
             <!-- Step 4: Ghi Chú Đơn Hàng (Nếu Có) -->
@@ -2693,6 +2740,10 @@
         <p class="footer-desc">Hệ thống dịch vụ nạp tự động 24/7 uy tín, tốc độ và bảo mật hàng đầu Việt Nam.</p>
       </div>
       <div class="footer-links">
+        <a href="/dac-quyen-vip" id="footerVipBadge" class="vip-footer-badge js-vip-touchpoint"{% if not _vip_enabled %} hidden{% endif %} aria-label="Đặc Quyền VIP giảm đến {{ _vip_max_pct }}%">
+          <span class="vip-badge-gem" aria-hidden="true">💎</span>
+          <span>Đặc Quyền VIP (Giảm đến <span class="js-vip-max-pct">{{ _vip_max_pct }}</span>%)</span>
+        </a>
         <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-comment-dots"></i> Zalo: {{ cfg.shop_info.support_phone or '0899195660' }}</a>
         <a href="{{ cfg.shop_info.support_telegram or 'https://t.me/dth260106' }}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-telegram"></i> Telegram: @dth260106</a>
         <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-heart" style="color: var(--text-tint-rose);"></i> Locket: locket.cam/dth206</a>
@@ -2786,6 +2837,7 @@
 
   <script>
     window.gServicesEnabled = {{ services_enabled | tojson }};
+    window.gVipInitialMeta = { vip_enabled: {{ _vip_enabled | tojson }}, vip_max_discount_pct: {{ _vip_max_pct | tojson }} };
     window.dthPopupAnnouncement = {{ popup_announcement | tojson }};
     window.gTelegramBotUsername = {{ (telegram_bot_username or 'huonglyai_bot') | tojson }};
     window.gPaymentConfig = {
@@ -3509,6 +3561,12 @@
           <label for="cartZaloInput" style="font-weight: 700; font-size: 0.86rem;">Số Zalo liên hệ nhận hỗ trợ <span class="req text-danger" aria-hidden="true">*</span></label>
           <input type="tel" id="cartZaloInput" class="form-input" inputmode="tel" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số Zalo nhận hỗ trợ đơn gộp" required>
           <small class="zalo-trust-hint"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Bắt buộc để tự động tích chiết khấu VIP &amp; bảo hành đơn 24/7 (cam kết bảo mật SĐT)</small>
+          <a href="/dac-quyen-vip" class="vip-zalo-inline-hint js-vip-touchpoint" data-vip-hint-for="cartZaloInput"{% if not _vip_enabled %} hidden{% endif %}>
+            <span class="vip-hint-gem" aria-hidden="true">💎</span>
+            <span class="vip-hint-text">Tích lũy SĐT Zalo nhận ưu đãi</span>
+            <span class="vip-hint-sep" aria-hidden="true">•</span>
+            <span class="vip-hint-cta">Xem bảng mốc VIP <span aria-hidden="true">→</span></span>
+          </a>
         </div>
         <div class="dth-voucher-box" data-voucher-scope="cart">
           <button type="button" id="btnToggleVoucher_cart" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('cart')" aria-expanded="false" aria-controls="voucherBody_cart">

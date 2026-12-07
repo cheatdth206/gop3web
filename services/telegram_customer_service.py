@@ -25,7 +25,7 @@ import secrets
 import sys
 import time
 import urllib.parse
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import requests
 from sqlalchemy.exc import IntegrityError
@@ -70,6 +70,7 @@ STATE_AWAITING_PACKAGE = "AWAITING_PACKAGE"
 STATE_AWAITING_QUANTITY = "AWAITING_QUANTITY"
 STATE_AWAITING_ZALO = "AWAITING_ZALO"
 STATE_AWAITING_SUPPORT_MSG = "AWAITING_SUPPORT_MSG"
+STATE_SUPPORT_CHAT = "SUPPORT_CHAT"
 STATE_AWAITING_STOCK_QTY = "AWAITING_STOCK_QTY"
 STATE_AWAITING_STOCK_COUPON = "AWAITING_STOCK_COUPON"
 STATE_AWAITING_PREORDER_QTY = "AWAITING_PREORDER_QTY"
@@ -1273,6 +1274,14 @@ def _cancel_keyboard() -> dict:
     return {
         "inline_keyboard": [
             [{"text": "Hủy & Quay lại Menu chính", "callback_data": "menu:cancel"}],
+        ]
+    }
+
+
+def _support_chat_keyboard() -> dict:
+    return {
+        "inline_keyboard": [
+            [{"text": "✅ Kết thúc hỗ trợ / Về Menu", "callback_data": "support:end"}],
         ]
     }
 
@@ -2812,12 +2821,41 @@ def _handle_zalo_and_create_order(
         return {"action": "firewall_blocked", "blocked": True, "state": STATE_IDLE}
 
     stype = str(selected.get("service_type") or "mxh").strip().lower()
-    amount = max(2000, int(selected.get("amount") or 0))
+    base_amount = max(2000, int(selected.get("amount") or 0))
     qty = max(1, int(selected.get("quantity") or 1))
     cost_amount = max(0, int(selected.get("cost_amount") or 0))
     pkg_id = str(selected.get("package_id") or "").strip()
     pkg_type = str(selected.get("package_type") or "").strip() or None
     pkg_name = _scrub_partner_brands(str(selected.get("package_name") or "Dịch Vụ DTH"))
+
+    # Wave 4 Dynamic VIP Discount alignment
+    vip_pct = 0
+    vip_tier_name = ""
+    try:
+        if hasattr(models, "get_vip_discount"):
+            vip_info = (
+                models.get_vip_discount(
+                    None,
+                    phone=zalo_norm,
+                    uid=target_val if stype == "hotlike" else "",
+                )
+                or {}
+            )
+            vip_pct = max(0, min(50, int(vip_info.get("discount_pct", 0) or 0)))
+            vip_tier_name = str(
+                vip_info.get("current_tier_name") or vip_info.get("tier_label") or ""
+            ).strip()
+    except Exception as exc:
+        logger.warning("[customer_bot vip discount warning] %s", exc)
+        vip_pct = 0
+
+    amount = base_amount
+    if vip_pct > 0:
+        vip_disc_fn = getattr(models, "apply_vip_discount_vnd", None)
+        if not callable(vip_disc_fn):
+            from utils import apply_vip_discount_vnd as vip_disc_fn
+        round_step = 0 if stype == "hotlike" else 1000
+        amount = int(vip_disc_fn(base_amount, vip_pct, min_amount=1000, round_step=round_step))
 
     prefix_map = {
         "hotlike": "HL",
@@ -2838,8 +2876,10 @@ def _handle_zalo_and_create_order(
         "customer_tg_chat_id": str(chat_id),
         "pkg_type": pkg_type or pkg_id,
         "service_id": pkg_id,
-        "gross_amount": amount,
+        "gross_amount": base_amount,
         "cash_paid_amount": amount,
+        "vip_discount_pct": vip_pct,
+        "vip_discount_amount": max(0, base_amount - amount),
         "voucher_used_amount": 0,
         "partner_cost_amount": cost_amount,
     }
@@ -2868,7 +2908,7 @@ def _handle_zalo_and_create_order(
         quantity=qty,
         remains=qty,
         cost_amount=cost_amount,
-        discount_pct=0,
+        discount_pct=vip_pct,
         telegram_chat_id=str(chat_id),
         extra_data=json.dumps(extra_obj, ensure_ascii=False),
         created_at=now_dt,
@@ -2893,10 +2933,16 @@ def _handle_zalo_and_create_order(
     pay_kb_rows.extend(_main_menu_keyboard().get("inline_keyboard") or [])
     pay_kb = {"inline_keyboard": pay_kb_rows}
 
+    vip_line = (
+        f"• Ưu đãi VIP: <b>-{vip_pct}%{f' ({_esc(vip_tier_name)})' if vip_tier_name else ''}</b>\n"
+        if vip_pct > 0
+        else ""
+    )
     caption = (
         f"<b>ĐƠN HÀNG MỚI #{_esc(order_id)}</b>\n"
         f"• Dịch vụ: <b>{_esc(pkg_name)}</b>\n"
         f"• Mục tiêu: <code>{_esc(target_val)}</code>\n"
+        f"{vip_line}"
         f"• Số tiền: <b>{_esc(format_currency_vnd(amount))}</b>\n"
         f"• Ngân hàng: <b>{_esc(qr_info['bank_name'])}</b>\n"
         f"• Số tài khoản: <code>{_esc(qr_info['account_number'])}</code>\n"
@@ -2925,8 +2971,195 @@ def _handle_zalo_and_create_order(
         "order_id": order_id,
         "service_type": stype,
         "amount": amount,
+        "discount_pct": vip_pct,
         "photo_sent": bool(photo_ok),
         "state": STATE_IDLE,
+    }
+
+
+def _to_vn_aware_dt(dt_val):
+    """Normalize naive/aware datetimes (SQLite or PostgreSQL) to GMT+7 aware datetime."""
+    if dt_val is None:
+        return None
+    if isinstance(dt_val, str):
+        try:
+            dt_val = datetime.fromisoformat(dt_val.replace("Z", "+00:00"))
+        except Exception:
+            return None
+    if dt_val.tzinfo is None:
+        return dt_val.replace(tzinfo=models.VN_TZ)
+    return dt_val.astimezone(models.VN_TZ)
+
+
+def _is_ticket_within_hours(ticket, now_dt, hours: int = 24) -> bool:
+    ref_dt = _to_vn_aware_dt(getattr(ticket, "updated_at", None)) or _to_vn_aware_dt(getattr(ticket, "created_at", None))
+    if ref_dt is None:
+        return False
+    now_vn = _to_vn_aware_dt(now_dt) or now_gmt7()
+    return (now_vn - ref_dt) <= timedelta(hours=max(1, int(hours or 24)))
+
+
+def upsert_customer_support_message(
+    db,
+    *,
+    source: str = "telegram",
+    body: str,
+    telegram_chat_id: str = "",
+    zalo_phone: str = "",
+    order_code: str = "",
+    subject: str = "",
+    username: str = "",
+    first_name: str = "",
+    reuse_window_hours: int = 24,
+    notify_admin: bool = True,
+) -> dict:
+    """
+    Centralized, hardened SupportTicket + SupportMessage upsert shared by
+    Telegram Customer Bot (`@huonglyai_bot`) and Web Support Intake.
+
+    - Reuses customer's latest `OPEN`/`ANSWERED` ticket updated/created within 24h
+      (matched by `telegram_chat_id` for Telegram, or `source='web'` + `zalo_phone`/`order_code` for Web).
+    - Forces `ticket.status = 'OPEN'`, bumps `ticket.updated_at = now_gmt7()`, appends `SupportMessage`, commits.
+    - Creates a fresh `SupportTicket` if none exists in the 24h window or previous ticket is `CLOSED`.
+    - Immediately dispatches Admin Bot (`TELEGRAM_BOT_TOKEN`) alert with inline reply & web inbox buttons.
+    """
+    clean_body = safe_str(body, max_len=1500)
+    if not clean_body:
+        return {"ok": False, "error": "empty_body"}
+
+    src = "telegram" if str(source or "web").strip().lower() == "telegram" else "web"
+    cid = str(telegram_chat_id or "").strip()[:64]
+    clean_phone = _normalize_zalo_digits(zalo_phone)
+    clean_ord = safe_str(order_code, max_len=64).lstrip("#").upper()
+    if not clean_ord:
+        m_ord = _ORDER_CODE_INLINE_RE.search(clean_body)
+        if m_ord:
+            clean_ord = m_ord.group(1).upper()
+    clean_subject = safe_str(subject, max_len=180)
+
+    if not (hasattr(models, "SupportTicket") and hasattr(models, "SupportMessage")):
+        return {"ok": False, "error": "support_models_unavailable"}
+
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    now_dt = now_gmt7()
+    try:
+        candidates = []
+        if src == "telegram" and cid:
+            candidates = (
+                sess.query(models.SupportTicket)
+                .filter(
+                    models.SupportTicket.telegram_chat_id == cid,
+                    models.SupportTicket.status.in_(["OPEN", "ANSWERED"]),
+                )
+                .order_by(models.SupportTicket.updated_at.desc(), models.SupportTicket.id.desc())
+                .limit(5)
+                .all()
+            )
+        elif src == "web":
+            q_web = sess.query(models.SupportTicket).filter(
+                models.SupportTicket.source == "web",
+                models.SupportTicket.status.in_(["OPEN", "ANSWERED"]),
+            )
+            if clean_phone:
+                q_web = q_web.filter(models.SupportTicket.zalo_phone == clean_phone)
+            elif clean_ord:
+                q_web = q_web.filter(models.SupportTicket.order_code == clean_ord)
+            else:
+                q_web = None
+            if q_web is not None:
+                candidates = (
+                    q_web.order_by(models.SupportTicket.updated_at.desc(), models.SupportTicket.id.desc())
+                    .limit(5)
+                    .all()
+                )
+
+        existing = None
+        for cand in candidates:
+            if _is_ticket_within_hours(cand, now_dt, hours=reuse_window_hours):
+                existing = cand
+                break
+
+        created_new = existing is None
+        if existing is None:
+            ticket_code = f"TK{secrets.token_hex(3).upper()}"
+            for _ in range(5):
+                if sess.query(models.SupportTicket).filter_by(ticket_code=ticket_code).first() is None:
+                    break
+                ticket_code = f"TK{secrets.token_hex(3).upper()}"
+            ticket = models.SupportTicket(
+                ticket_code=ticket_code,
+                source=src,
+                telegram_chat_id=cid if src == "telegram" else "",
+                zalo_phone=clean_phone,
+                order_code=clean_ord,
+                subject=clean_subject or clean_body[:120],
+                status="OPEN",
+                created_at=now_dt,
+                updated_at=now_dt,
+            )
+            sess.add(ticket)
+            sess.flush()
+        else:
+            ticket = existing
+            prev_up = _to_vn_aware_dt(ticket.updated_at)
+            now_vn = _to_vn_aware_dt(now_dt)
+            if prev_up is not None and now_vn is not None and now_vn <= prev_up:
+                now_dt = prev_up + timedelta(microseconds=1000)
+            if clean_ord and not ticket.order_code:
+                ticket.order_code = clean_ord
+            if clean_phone and not ticket.zalo_phone:
+                ticket.zalo_phone = clean_phone
+            ticket.status = "OPEN"
+            ticket.updated_at = now_dt
+
+        msg = models.SupportMessage(
+            ticket_id=ticket.id,
+            sender="customer",
+            body=clean_body,
+            created_at=now_dt,
+        )
+        sess.add(msg)
+        sess.commit()
+        sess.refresh(ticket)
+        sess.refresh(msg)
+
+        ticket_snapshot = ticket.to_dict()
+        msg_snapshot = msg.to_dict()
+        tcode = str(ticket.ticket_code or "")
+        tid = ticket.id
+    except Exception as exc:
+        sess.rollback()
+        logger.warning("[upsert_customer_support_message error] %s", exc)
+        return {"ok": False, "error": str(exc)}
+    finally:
+        if own_db:
+            sess.close()
+
+    admin_alert = {"ok": False}
+    if notify_admin:
+        try:
+            from services.telegram_admin_bot import notify_admin_support_ticket
+            admin_alert = notify_admin_support_ticket(
+                ticket_snapshot,
+                clean_body,
+                username=username,
+                first_name=first_name,
+                created_new=created_new,
+            ) or {"ok": False}
+        except Exception as exc:
+            logger.warning("[upsert_customer_support_message admin alert warning] %s", exc)
+
+    return {
+        "ok": True,
+        "ticket": ticket if not own_db else ticket_snapshot,
+        "message": msg if not own_db else msg_snapshot,
+        "ticket_dict": ticket_snapshot,
+        "message_dict": msg_snapshot,
+        "ticket_code": tcode,
+        "ticket_id": tid,
+        "created_new": created_new,
+        "admin_notified": bool(admin_alert.get("ok")),
     }
 
 
@@ -2935,72 +3168,68 @@ def _handle_support_ticket_message(
     sess_row: models.TelegramCustomerSession,
     chat_id: str,
     body_text: str,
+    username: str = "",
+    first_name: str = "",
 ) -> dict:
     clean_body = safe_str(body_text, max_len=1500)
-    if len(clean_body) < 3:
+    if not clean_body:
         send_customer_message(
             chat_id,
-            "Vui lòng nhập nội dung cần hỗ trợ (tối thiểu 3 ký tự, kèm mã đơn nếu có):",
-            reply_markup=_cancel_keyboard(),
+            "Vui lòng nhập nội dung cần hỗ trợ (kèm mã đơn hàng nếu có):",
+            reply_markup=_support_chat_keyboard(),
         )
-        return {"action": "support_msg_too_short", "state": STATE_AWAITING_SUPPORT_MSG}
+        return {"action": "support_msg_too_short", "state": STATE_SUPPORT_CHAT}
 
-    ticket_code = ""
-    if hasattr(models, "SupportTicket") and hasattr(models, "SupportMessage"):
-        try:
-            m_ord = _ORDER_CODE_INLINE_RE.search(clean_body)
-            ord_code = m_ord.group(1).upper() if m_ord else ""
-            existing = (
-                db.query(models.SupportTicket)
-                .filter(
-                    models.SupportTicket.telegram_chat_id == str(chat_id),
-                    models.SupportTicket.status.in_(["OPEN", "ANSWERED"]),
-                )
-                .order_by(models.SupportTicket.updated_at.desc())
-                .first()
-            )
-            now_dt = now_gmt7()
-            if existing is None:
-                ticket_code = f"TK{secrets.token_hex(3).upper()}"
-                existing = models.SupportTicket(
-                    ticket_code=ticket_code,
-                    source="telegram",
-                    telegram_chat_id=str(chat_id),
-                    zalo_phone=str(sess_row.zalo_phone or ""),
-                    order_code=ord_code,
-                    subject=clean_body[:120],
-                    status="OPEN",
-                    created_at=now_dt,
-                    updated_at=now_dt,
-                )
-                db.add(existing)
-                db.flush()
-            else:
-                ticket_code = existing.ticket_code
-                if ord_code and not existing.order_code:
-                    existing.order_code = ord_code
-                existing.status = "OPEN"
-                existing.updated_at = now_dt
+    res = upsert_customer_support_message(
+        db,
+        source="telegram",
+        body=clean_body,
+        telegram_chat_id=str(chat_id),
+        zalo_phone=str(sess_row.zalo_phone or ""),
+        username=username,
+        first_name=first_name,
+        reuse_window_hours=24,
+        notify_admin=True,
+    )
+    ticket_code = str(res.get("ticket_code") or "")
+    ticket_id = res.get("ticket_id")
+    created_new = bool(res.get("created_new", True))
 
-            db.add(models.SupportMessage(
-                ticket_id=existing.id,
-                sender="customer",
-                body=clean_body,
-                created_at=now_dt,
-            ))
-            db.commit()
-        except Exception as exc:
-            db.rollback()
-            logger.warning("[customer_bot support ticket warning] %s", exc)
+    # Keep SUPPORT_CHAT active so consecutive customer messages never drop
+    _update_customer_session(
+        db,
+        sess_row,
+        STATE_SUPPORT_CHAT,
+        draft={"ticket_code": ticket_code} if ticket_code else {},
+    )
 
-    _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+    if not created_new and ticket_code:
+        reply_txt = (
+            f"💬 <b>Đã gửi tiếp tới Admin (#{_esc(ticket_code)})</b>\n"
+            "Admin đã nhận tin nhắn mới của bạn và sẽ phản hồi trực tiếp ngay tại đây. "
+            "Bạn có thể nhắn thêm hoặc bấm nút bên dưới để quay về Menu chính:"
+        )
+        action_name = "support_ticket_appended"
+    else:
+        reply_txt = (
+            f"✅ <b>Đã gửi yêu cầu hỗ trợ{f' #{_esc(ticket_code)}' if ticket_code else ''} tới Admin!</b>\n"
+            "Đội ngũ DTHub đã nhận được tin nhắn và sẽ phản hồi trực tiếp ngay tại khung chat Telegram này. "
+            "Bạn có thể tiếp tục nhắn thêm thông tin hoặc bấm nút bên dưới để quay về Menu chính:"
+        )
+        action_name = "support_ticket_created"
+
     send_customer_message(
         chat_id,
-        f"✅ <b>Đã gửi yêu cầu hỗ trợ{f' #{_esc(ticket_code)}' if ticket_code else ''} tới Admin!</b>\n"
-        "Đội ngũ DTHub đã nhận được tin nhắn và sẽ phản hồi trực tiếp ngay tại khung chat Telegram này nhé!",
-        reply_markup=_main_menu_keyboard(),
+        reply_txt,
+        reply_markup=_support_chat_keyboard(),
     )
-    return {"action": "support_ticket_created", "ticket_code": ticket_code, "state": STATE_IDLE}
+    return {
+        "action": action_name,
+        "ticket_code": ticket_code,
+        "ticket_id": ticket_id,
+        "created_new": created_new,
+        "state": STATE_SUPPORT_CHAT,
+    }
 
 
 # ==============================================================================
@@ -4017,13 +4246,23 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 return {"handled": True, "action": "support_info", "state": STATE_IDLE}
 
             if cb_data == "support:new_ticket":
-                _update_customer_session(sess, sess_row, STATE_AWAITING_SUPPORT_MSG, draft={})
+                _update_customer_session(sess, sess_row, STATE_SUPPORT_CHAT, draft={})
                 send_customer_message(
                     chat_id,
                     "📩 Hãy nhập <b>nội dung cần hỗ trợ</b> (kèm mã đơn hàng nếu có) gửi ngay tại đây — Admin sẽ phản hồi trực tiếp trong khung chat này:",
-                    reply_markup=_cancel_keyboard(),
+                    reply_markup=_support_chat_keyboard(),
                 )
-                return {"handled": True, "action": "prompt_support_msg", "state": STATE_AWAITING_SUPPORT_MSG}
+                return {"handled": True, "action": "prompt_support_msg", "state": STATE_SUPPORT_CHAT}
+
+            if cb_data == "support:end":
+                _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+                send_customer_message(
+                    chat_id,
+                    "✅ <b>Đã kết thúc phiên hỗ trợ và quay về Menu chính.</b>\n"
+                    "Bạn có thể chọn dịch vụ bên dưới hoặc nhắn lại bất cứ lúc nào cần hỗ trợ nhé!",
+                    reply_markup=_main_menu_keyboard(user_lang),
+                )
+                return {"handled": True, "action": "support_chat_ended", "state": STATE_IDLE}
 
             if cb_data == "grp:back":
                 draft = sess_row.get_draft()
@@ -4443,8 +4682,25 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             res = _handle_quantity_input(sess, sess_row, chat_id, text)
             return {"handled": True, **res}
 
-        if cur_state == STATE_AWAITING_SUPPORT_MSG:
-            res = _handle_support_ticket_message(sess, sess_row, chat_id, text)
+        if cur_state in (STATE_SUPPORT_CHAT, STATE_AWAITING_SUPPORT_MSG):
+            if text.startswith("/"):
+                res = _handle_start_or_cancel(
+                    sess,
+                    sess_row,
+                    chat_id,
+                    cancelled=False,
+                    username=msg_username,
+                    first_name=msg_first_name,
+                )
+                return {"handled": True, **res}
+            res = _handle_support_ticket_message(
+                sess,
+                sess_row,
+                chat_id,
+                text,
+                username=msg_username,
+                first_name=msg_first_name,
+            )
             return {"handled": True, **res}
 
         if cur_state == STATE_AWAITING_LQ_UID:
@@ -4481,6 +4737,24 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         compact_digits = re.sub(r"\s+", "", text)
         if cur_state == STATE_IDLE and re.fullmatch(r"\d{9,20}", compact_digits):
             res = _handle_lq_uid_lookup(sess, sess_row, chat_id, compact_digits)
+            return {"handled": True, **res}
+
+        # Normal/default state anti-drop: free text (not /command, not URL, not menu button)
+        # automatically creates or appends to the customer's active 24h SupportTicket!
+        if (
+            cur_state == STATE_IDLE
+            and text
+            and not text.startswith("/")
+            and not re.search(r"https?://", text, re.IGNORECASE)
+        ):
+            res = _handle_support_ticket_message(
+                sess,
+                sess_row,
+                chat_id,
+                text,
+                username=msg_username,
+                first_name=msg_first_name,
+            )
             return {"handled": True, **res}
 
         # Fallback help message

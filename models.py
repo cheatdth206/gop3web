@@ -5398,9 +5398,74 @@ def add_to_blacklist(b_type, value, reason="Spam đơn hàng"):
 
 
 DEFAULT_VIP_TIERS = [
-    {"min_spent": 300_000, "discount_pct": 10, "tier": "GOLD", "name": "VIP Vàng", "badge_color": "#f59e0b"},
     {"min_spent": 100_000, "discount_pct": 5, "tier": "SILVER", "name": "VIP Bạc", "badge_color": "#94a3b8"},
+    {"min_spent": 300_000, "discount_pct": 10, "tier": "GOLD", "name": "VIP Vàng", "badge_color": "#f59e0b"},
 ]
+
+_VIP_PAID_STATUSES = (
+    "PAID",
+    "DISPATCHING",
+    "PROCESSING",
+    "WAITING_DELIVERY",
+    "COMPLETED",
+    "DONE",
+    "SUCCESS",
+)
+
+_VIP_ACCENT_PALETTE = (
+    ("stone", "#78716c"),
+    ("bronze", "#b45309"),
+    ("silver", "#94a3b8"),
+    ("gold", "#c5a059"),
+    ("champagne", "#d4af37"),
+    ("platinum", "#a8a29e"),
+    ("obsidian", "#475569"),
+    ("diamond", "#38bdf8"),
+    ("sovereign", "#a855f7"),
+)
+
+_VIP_ACCENT_LADDERS = {
+    1: (3,),
+    2: (2, 3),
+    3: (1, 2, 3),
+    4: (1, 2, 3, 7),
+    5: (0, 1, 2, 3, 7),
+    6: (0, 1, 2, 3, 5, 7),
+    7: (0, 1, 2, 3, 4, 5, 7),
+    8: (0, 1, 2, 3, 4, 5, 6, 7),
+    9: (0, 1, 2, 3, 4, 5, 6, 7, 8),
+}
+
+
+def _normalize_vip_label_key(text: str) -> str:
+    raw = str(text or "").strip().replace("đ", "d").replace("Đ", "D")
+    nfkd = unicodedata.normalize("NFKD", raw)
+    no_marks = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", no_marks).strip().lower()
+
+
+def _derive_vip_tier_code(raw_tier, name: str, tier_index: int) -> str:
+    explicit = str(raw_tier or "").strip()
+    if explicit:
+        return explicit
+    folded = _normalize_vip_label_key(name)
+    slug = re.sub(r"[^a-z0-9]+", "_", folded).strip("_").upper()
+    return slug[:32] if slug else f"VIP_TIER_{tier_index}"
+
+
+def _resolve_vip_accent_sequence(count: int) -> list[tuple[str, str]]:
+    n = max(0, int(count or 0))
+    if n == 0:
+        return []
+    if n in _VIP_ACCENT_LADDERS:
+        return [_VIP_ACCENT_PALETTE[idx] for idx in _VIP_ACCENT_LADDERS[n]]
+    max_pal = len(_VIP_ACCENT_PALETTE) - 1
+    seq = []
+    for i in range(n):
+        pal_idx = int(round((i * max_pal) / max(1, n - 1)))
+        pal_idx = max(0, min(max_pal, pal_idx))
+        seq.append(_VIP_ACCENT_PALETTE[pal_idx])
+    return seq
 
 
 def normalize_phone(phone: str) -> str:
@@ -5429,51 +5494,161 @@ def _load_live_vip_config():
     return cfg if isinstance(cfg, dict) else {}
 
 
-def _load_vip_tiers():
+def _normalize_vip_tier_list(raw_tiers) -> list[dict]:
+    parsed = []
+    if isinstance(raw_tiers, list):
+        for t in raw_tiers:
+            if not isinstance(t, dict):
+                continue
+            if t.get("min_spent") is None or t.get("discount_pct") is None:
+                continue
+            try:
+                min_spent = max(0, int(t["min_spent"]))
+                discount_pct = max(0, min(50, int(t["discount_pct"])))
+            except (TypeError, ValueError):
+                continue
+            parsed.append({
+                "min_spent": min_spent,
+                "discount_pct": discount_pct,
+                "raw_tier": str(t.get("tier") or "").strip(),
+                "name": str(t.get("name") or "").strip() or f"VIP {discount_pct}%",
+                "raw_badge_color": str(t.get("badge_color") or "").strip(),
+                "raw_accent_tier": str(t.get("accent_tier") or "").strip().lower(),
+            })
+    if not parsed:
+        for t in DEFAULT_VIP_TIERS:
+            parsed.append({
+                "min_spent": int(t["min_spent"]),
+                "discount_pct": int(t["discount_pct"]),
+                "raw_tier": str(t.get("tier") or "").strip(),
+                "name": str(t.get("name") or "VIP").strip(),
+                "raw_badge_color": str(t.get("badge_color") or "").strip(),
+                "raw_accent_tier": str(t.get("accent_tier") or "").strip().lower(),
+            })
+
+    parsed.sort(key=lambda x: (x["min_spent"], x["discount_pct"]))
+    accents = _resolve_vip_accent_sequence(len(parsed))
+    out = []
+    for idx, item in enumerate(parsed, start=1):
+        default_accent, default_color = accents[idx - 1]
+        accent_tier = item["raw_accent_tier"] or default_accent
+        badge_color = item["raw_badge_color"] or default_color
+        out.append({
+            "tier_index": idx,
+            "tier": _derive_vip_tier_code(item["raw_tier"], item["name"], idx),
+            "name": item["name"],
+            "min_spent": item["min_spent"],
+            "discount_pct": item["discount_pct"],
+            "accent_tier": accent_tier,
+            "badge_color": badge_color,
+        })
+    return out
+
+
+def _load_vip_tiers(cfg=None) -> list[dict]:
+    """Load 100% dynamic VIP tiers from live config, sorted ascending by min_spent."""
     try:
-        cfg = _load_live_vip_config()
-        tiers = cfg.get("vip_tiers") if isinstance(cfg, dict) else None
-        if isinstance(tiers, list) and tiers:
-            cleaned = []
-            for t in tiers:
-                if isinstance(t, dict) and t.get("min_spent") is not None and t.get("discount_pct") is not None:
-                    cleaned.append({
-                        "min_spent": int(t["min_spent"]),
-                        "discount_pct": int(t["discount_pct"]),
-                        "tier": str(t.get("tier") or ("GOLD" if int(t["discount_pct"]) >= 10 else "SILVER")),
-                        "name": str(t.get("name") or "VIP"),
-                        "badge_color": str(t.get("badge_color") or "#f59e0b"),
-                    })
-            if cleaned:
-                return sorted(cleaned, key=lambda x: x["min_spent"], reverse=True)
+        live_cfg = cfg if isinstance(cfg, dict) else _load_live_vip_config()
+        raw_tiers = live_cfg.get("vip_tiers") if isinstance(live_cfg, dict) else None
+        return _normalize_vip_tier_list(raw_tiers)
     except Exception:
-        pass
-    return list(DEFAULT_VIP_TIERS)
+        return _normalize_vip_tier_list(DEFAULT_VIP_TIERS)
+
+
+def get_public_vip_tiers_payload(cfg=None) -> dict:
+    """Return public edge-cacheable VIP tiers payload sorted ascending by min_spent."""
+    live_cfg = cfg if isinstance(cfg, dict) else _load_live_vip_config()
+    vip_enabled = live_cfg.get("vip_enabled", True) is not False
+    tiers = _load_vip_tiers(cfg=live_cfg)
+    raw_max = max((int(t["discount_pct"]) for t in tiers), default=0)
+    max_discount_pct = raw_max if vip_enabled else 0
+    public_tiers = [
+        {
+            "tier_index": int(t["tier_index"]),
+            "tier": str(t["tier"]),
+            "name": str(t["name"]),
+            "min_spent": int(t["min_spent"]),
+            "discount_pct": int(t["discount_pct"]),
+            "accent_tier": str(t["accent_tier"]),
+            "badge_color": str(t["badge_color"]),
+        }
+        for t in tiers
+    ]
+    return {
+        "ok": True,
+        "vip_enabled": vip_enabled,
+        "max_discount_pct": max_discount_pct,
+        "tiers": public_tiers,
+    }
+
+
+def _compute_vip_progress(total_spent: int, current_min: int, next_tier) -> tuple[int, float | int, bool]:
+    if not next_tier:
+        return 0, 100, True
+    next_min = int(next_tier.get("min_spent") or 0)
+    needed = max(0, next_min - total_spent)
+    span = next_min - current_min
+    if span > 0:
+        raw_pct = ((total_spent - current_min) * 100.0) / span
+        pct = round(max(0.0, min(100.0, raw_pct)), 1)
+    else:
+        pct = 100.0 if needed == 0 else 0.0
+    if pct == int(pct):
+        pct = int(pct)
+    return needed, pct, False
+
+
+def _match_override_tier(ov_tier: str, tiers: list[dict]):
+    if not ov_tier:
+        return None
+    ov_up = ov_tier.upper()
+    ov_low = ov_tier.lower()
+    ov_folded = _normalize_vip_label_key(ov_tier)
+    for t in tiers:
+        if (
+            str(t.get("tier") or "").strip().upper() == ov_up
+            or str(t.get("name") or "").strip().lower() == ov_low
+            or _normalize_vip_label_key(t.get("name") or "") == ov_folded
+        ):
+            return t
+    return None
 
 
 def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
     """
     Tính chiết khấu VIP tự động từ tổng chi tiêu đơn đã thanh toán theo SĐT Zalo hoặc UID.
-    Mặc định: >= 100.000đ giảm 5%, >= 300.000đ giảm 10% (có thể chỉnh trong config).
+    Đọc 100% danh sách hạng VIP động cấu hình tại /admin/settings (sắp xếp tăng dần theo min_spent).
     """
     cfg = _load_live_vip_config()
     vip_enabled = cfg.get("vip_enabled", True) is not False
     norm_phone = normalize_phone(phone)
     norm_uid = str(uid or "").strip()
-    tiers = _load_vip_tiers()
-    lowest_tier = min(tiers, key=lambda t: t["min_spent"]) if tiers else DEFAULT_VIP_TIERS[-1]
+    tiers = _load_vip_tiers(cfg=cfg)
+    lowest_tier = tiers[0] if tiers else _normalize_vip_tier_list(DEFAULT_VIP_TIERS)[0]
 
     if not vip_enabled:
         return {
             "tier": "STANDARD",
             "tier_label": "Thành viên",
+            "tier_name": "Thành viên",
+            "current_tier_name": "Thành viên",
+            "current_discount_pct": 0,
             "discount_pct": 0,
             "discount_percent": 0,
             "total_spent": 0,
             "next_tier_name": None,
+            "next_tier_min_spent": 0,
+            "next_tier_discount_pct": 0,
             "next_tier_needed": 0,
+            "amount_to_next_tier": 0,
+            "progress_pct": 0,
+            "is_max_tier": False,
+            "current_tier_index": 0,
+            "next_tier_index": None,
             "badge_color": "#64748b",
+            "accent_tier": "stone",
             "is_vip": False,
+            "is_vip_override": False,
             "vip_enabled": False,
         }
 
@@ -5481,13 +5656,25 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
         return {
             "tier": "STANDARD",
             "tier_label": "Thành viên",
+            "tier_name": "Thành viên",
+            "current_tier_name": "Thành viên",
+            "current_discount_pct": 0,
             "discount_pct": 0,
             "discount_percent": 0,
             "total_spent": 0,
             "next_tier_name": lowest_tier["name"],
+            "next_tier_min_spent": lowest_tier["min_spent"],
+            "next_tier_discount_pct": lowest_tier["discount_pct"],
             "next_tier_needed": lowest_tier["min_spent"],
+            "amount_to_next_tier": lowest_tier["min_spent"],
+            "progress_pct": 0,
+            "is_max_tier": False,
+            "current_tier_index": 0,
+            "next_tier_index": lowest_tier["tier_index"],
             "badge_color": "#64748b",
+            "accent_tier": "stone",
             "is_vip": False,
+            "is_vip_override": False,
             "vip_enabled": True,
         }
 
@@ -5505,7 +5692,7 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
                 func.trim(Order.target) == norm_uid,
             ])
         paid_orders = db.query(Order).filter(
-            Order.status.in_(["PAID", "PROCESSING", "COMPLETED", "DONE"]),
+            Order.status.in_(_VIP_PAID_STATUSES),
             or_(*match_conds),
         ).all()
         total_spent = sum(int(o.amount or 0) for o in paid_orders)
@@ -5540,82 +5727,138 @@ def get_vip_discount(conn=None, phone: str = "", uid: str = "") -> dict:
     next_tier = None
     for t in tiers:
         if total_spent >= t["min_spent"]:
-            if matched_tier is None:
-                matched_tier = t
-        else:
+            matched_tier = t
+        elif next_tier is None:
             next_tier = t
 
     auto_tier_key = matched_tier["tier"] if matched_tier else "STANDARD"
     auto_tier_label = matched_tier["name"] if matched_tier else "Thành viên"
     auto_pct = int(matched_tier["discount_pct"]) if matched_tier else 0
     auto_color = matched_tier["badge_color"] if matched_tier else "#64748b"
+    auto_accent = matched_tier["accent_tier"] if matched_tier else "stone"
+    auto_index = int(matched_tier["tier_index"]) if matched_tier else 0
+    auto_min = int(matched_tier["min_spent"]) if matched_tier else 0
 
     # Apply CRM VIP Override (if configured for this Zalo phone) — take higher discount!
     ov_tier = str(getattr(override_row, "vip_override_tier", "") or "").strip() if override_row else ""
     ov_pct_raw = getattr(override_row, "vip_override_discount_pct", None) if override_row else None
     has_override = bool(ov_tier or ov_pct_raw is not None)
     if has_override:
+        ov_matched = _match_override_tier(ov_tier, tiers)
         ov_pct = 0
         if ov_pct_raw is not None:
             try:
                 ov_pct = max(0, min(50, int(ov_pct_raw)))
             except (TypeError, ValueError):
                 ov_pct = 0
-        elif ov_tier:
-            for t in tiers:
-                if str(t.get("tier") or "").strip().upper() == ov_tier.upper() or str(t.get("name") or "").strip().lower() == ov_tier.lower():
-                    ov_pct = int(t.get("discount_pct") or 0)
-                    break
+        elif ov_matched is not None:
+            ov_pct = int(ov_matched.get("discount_pct") or 0)
 
         if ov_pct >= auto_pct and (ov_pct > 0 or ov_tier):
             final_pct = max(auto_pct, ov_pct)
-            final_label = ov_tier or f"VIP Đặc Cách ({final_pct}%)"
-            final_tier_key = "CUSTOM_VIP"
-            final_color = "#f59e0b" if final_pct >= 10 else "#38bdf8"
-            for t in tiers:
-                if str(t.get("tier") or "").strip().upper() == ov_tier.upper() or str(t.get("name") or "").strip().lower() == ov_tier.lower():
-                    final_tier_key = str(t.get("tier") or final_tier_key)
-                    final_label = str(t.get("name") or final_label)
-                    final_color = str(t.get("badge_color") or final_color)
-                    break
+            max_cfg_pct = max((int(t["discount_pct"]) for t in tiers), default=0)
+            if ov_matched is not None:
+                final_tier_key = str(ov_matched["tier"])
+                final_label = str(ov_matched["name"])
+                final_color = str(ov_matched["badge_color"])
+                final_accent = str(ov_matched["accent_tier"])
+                final_index = int(ov_matched["tier_index"])
+                ov_next = next(
+                    (t for t in tiers if t["tier_index"] > final_index and t["discount_pct"] > final_pct),
+                    None,
+                )
+            else:
+                final_tier_key = "CUSTOM_VIP"
+                final_label = ov_tier or f"VIP Đặc Cách ({final_pct}%)"
+                final_color = "#c5a059" if final_pct >= max_cfg_pct else "#38bdf8"
+                final_accent = "sovereign" if final_pct >= max_cfg_pct else "champagne"
+                final_index = len(tiers) if (tiers and final_pct >= max_cfg_pct) else auto_index
+                ov_next = next(
+                    (t for t in tiers if t["discount_pct"] > final_pct and t["min_spent"] > total_spent),
+                    None,
+                )
+
+            base_min = int(ov_matched["min_spent"]) if ov_matched is not None else auto_min
+            if total_spent < base_min:
+                base_min = 0
+            needed, progress_pct, is_max_tier = _compute_vip_progress(total_spent, base_min, ov_next)
             return {
                 "tier": final_tier_key,
                 "tier_label": final_label,
+                "tier_name": final_label,
+                "current_tier_name": final_label,
+                "current_discount_pct": final_pct,
                 "discount_pct": final_pct,
                 "discount_percent": final_pct,
                 "total_spent": total_spent,
-                "next_tier_name": next_tier["name"] if next_tier else None,
-                "next_tier_needed": max(0, next_tier["min_spent"] - total_spent) if next_tier else 0,
+                "next_tier_name": ov_next["name"] if ov_next else None,
+                "next_tier_min_spent": int(ov_next["min_spent"]) if ov_next else 0,
+                "next_tier_discount_pct": int(ov_next["discount_pct"]) if ov_next else 0,
+                "next_tier_needed": needed,
+                "amount_to_next_tier": needed,
+                "progress_pct": progress_pct,
+                "is_max_tier": is_max_tier,
+                "current_tier_index": final_index,
+                "next_tier_index": int(ov_next["tier_index"]) if ov_next else None,
                 "badge_color": final_color,
+                "accent_tier": final_accent,
                 "is_vip": final_pct > 0,
                 "is_vip_override": True,
+                "vip_enabled": True,
             }
 
     if matched_tier:
+        needed, progress_pct, is_max_tier = _compute_vip_progress(total_spent, auto_min, next_tier)
         return {
             "tier": auto_tier_key,
             "tier_label": auto_tier_label,
+            "tier_name": auto_tier_label,
+            "current_tier_name": auto_tier_label,
+            "current_discount_pct": auto_pct,
             "discount_pct": auto_pct,
             "discount_percent": auto_pct,
             "total_spent": total_spent,
             "next_tier_name": next_tier["name"] if next_tier else None,
-            "next_tier_needed": max(0, next_tier["min_spent"] - total_spent) if next_tier else 0,
+            "next_tier_min_spent": int(next_tier["min_spent"]) if next_tier else 0,
+            "next_tier_discount_pct": int(next_tier["discount_pct"]) if next_tier else 0,
+            "next_tier_needed": needed,
+            "amount_to_next_tier": needed,
+            "progress_pct": progress_pct,
+            "is_max_tier": is_max_tier,
+            "current_tier_index": auto_index,
+            "next_tier_index": int(next_tier["tier_index"]) if next_tier else None,
             "badge_color": auto_color,
+            "accent_tier": auto_accent,
             "is_vip": auto_pct > 0,
             "is_vip_override": False,
+            "vip_enabled": True,
         }
 
+    target_next = next_tier if next_tier else lowest_tier
+    needed, progress_pct, is_max_tier = _compute_vip_progress(total_spent, 0, target_next)
     return {
         "tier": "STANDARD",
         "tier_label": "Thành viên",
+        "tier_name": "Thành viên",
+        "current_tier_name": "Thành viên",
+        "current_discount_pct": 0,
         "discount_pct": 0,
         "discount_percent": 0,
         "total_spent": total_spent,
-        "next_tier_name": next_tier["name"] if next_tier else lowest_tier["name"],
-        "next_tier_needed": max(0, (next_tier["min_spent"] if next_tier else lowest_tier["min_spent"]) - total_spent),
+        "next_tier_name": target_next["name"] if target_next else None,
+        "next_tier_min_spent": int(target_next["min_spent"]) if target_next else 0,
+        "next_tier_discount_pct": int(target_next["discount_pct"]) if target_next else 0,
+        "next_tier_needed": needed,
+        "amount_to_next_tier": needed,
+        "progress_pct": progress_pct,
+        "is_max_tier": is_max_tier,
+        "current_tier_index": 0,
+        "next_tier_index": int(target_next["tier_index"]) if target_next else None,
         "badge_color": "#64748b",
+        "accent_tier": "stone",
         "is_vip": False,
         "is_vip_override": False,
+        "vip_enabled": True,
     }
 
 

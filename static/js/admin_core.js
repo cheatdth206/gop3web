@@ -1084,6 +1084,27 @@
     syncBulkBar();
   }
 
+  function updateInboxBadgeCount(count) {
+    const num = Math.max(0, Math.round(Number(count) || 0));
+    const el = document.getElementById("badgeCountInbox");
+    if (el) {
+      el.textContent = String(num);
+      el.classList.toggle("has-unread", num > 0);
+      el.setAttribute(
+        "aria-label",
+        num > 0 ? `${num} phiếu hỗ trợ đang mở` : "Không có phiếu hỗ trợ đang mở"
+      );
+    }
+    if (gSidebarCountsData && typeof gSidebarCountsData === "object") {
+      if (!gSidebarCountsData.counts || typeof gSidebarCountsData.counts !== "object") {
+        gSidebarCountsData.counts = {};
+      }
+      gSidebarCountsData.counts.inbox_open = num;
+      gSidebarCountsData.counts.support_open = num;
+    }
+    return num;
+  }
+
   async function fetchAdminStatsShared(maxAgeMsOrOptions = SIDEBAR_COUNTS_THROTTLE_MS) {
     let force = false;
     let maxAgeMs = SIDEBAR_COUNTS_THROTTLE_MS;
@@ -1106,6 +1127,9 @@
       const data = await adminFetch(`/api/admin/stats?${qs.toString()}`);
       gSidebarCountsData = data;
       gSidebarCountsLastTs = Date.now();
+      if (data && data.counts) {
+        updateInboxBadgeCount(data.counts.inbox_open ?? data.counts.support_open ?? 0);
+      }
       return data;
     }
 
@@ -1136,6 +1160,7 @@
         setB("badgeCountMxh", c.mxh ?? 0);
         setB("badgeCountPr", c.premium ?? 0);
         setB("badgeCountGifts", c.gifts ?? c.gift ?? 0);
+        updateInboxBadgeCount(c.inbox_open ?? c.support_open ?? 0);
 
         const pendingNum = Number(stCounts.PENDING ?? 0);
         if (gLastPendingCount !== null && pendingNum > gLastPendingCount && isAlertSoundEnabled()) {
@@ -1506,6 +1531,7 @@
       { label: "Quản Lý Đơn Quà Tặng Ẩn Danh", tag: "Đơn quà", icon: "fa-solid fa-gift text-pink", href: "/admin/gifts" },
       { label: "Quản Lý Mã Quà Tặng (GiftCode SLL)", tag: "Khuyến mãi", icon: "fa-solid fa-gifts text-pink", href: "/admin/giftcodes" },
       { label: "Hồ Sơ Khách Hàng Thân Thiết (CRM / VIP)", tag: "CRM", icon: "fa-solid fa-users-viewfinder text-cyan", href: "/admin/customers" },
+      { label: "Hộp Thư Hỗ Trợ Hợp Nhất (Web + Telegram)", tag: "Hỗ trợ", icon: "fa-solid fa-inbox text-gold", href: "/admin/inbox" },
       { label: "Quản Lý Mã Hoàn Tiền (Refund Vouchers)", tag: "Tài chính", icon: "fa-solid fa-ticket text-emerald", href: "/admin/vouchers" },
       { label: "SEO & Tăng Trưởng (GSC, IndexNow, Viết Bài SEO)", tag: "SEO", icon: "fa-solid fa-magnifying-glass-chart text-cyan", href: "/admin/seo" },
       { label: "Cài Đặt Hệ Thống (Bank, VIP, Blacklist, Popup)", tag: "Hệ thống", icon: "fa-solid fa-gears", href: "/admin/settings" },
@@ -2226,6 +2252,9 @@
     copyText,
     showToast,
     playNotifyBeep,
+    isAlertSoundEnabled,
+    updateInboxBadgeCount,
+    setInboxBadgeCount: updateInboxBadgeCount,
     renderSkeletonRows,
     renderEmptyRow,
     openLogModal,

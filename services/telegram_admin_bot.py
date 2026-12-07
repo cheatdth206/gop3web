@@ -394,9 +394,306 @@ def parse_force_reply_action(message: dict):
         return None
     raw_text = str(reply_msg.get("text") or reply_msg.get("caption") or "")
     m = re.search(r"\[#ACTION:([^\]]+)\]", raw_text)
-    if not m:
-        return None
-    return m.group(1).strip().split(":")
+    if m:
+        return m.group(1).strip().split(":")
+    m_tkr = re.search(r"\[#TICKET_REPLY:#?([A-Za-z0-9_-]+)\]", raw_text, re.IGNORECASE)
+    if m_tkr:
+        return ["TICKET_REPLY", m_tkr.group(1).strip().upper()]
+    return None
+
+
+def build_support_ticket_alert_keyboard(ticket_code: str, site_base_url: str = "", cfg: dict = None) -> dict:
+    """Build Admin Bot inline keyboard for a customer support ticket alert (callback_data <= 64 bytes)."""
+    tcode = str(ticket_code or "").strip().lstrip("#").upper()
+    reply_cb = _safe_cb("adm:tkr:", tcode)
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+    inbox_base = _resolve_site_base_url(site_base_url, cfg=active_cfg) or "https://dth206.vercel.app"
+    row = [{"text": "💬 Trả lời khách ngay", "callback_data": reply_cb}]
+    if inbox_base.startswith(("http://", "https://")):
+        inbox_url = f"{inbox_base.rstrip('/')}/admin/inbox?ticket={urllib.parse.quote(tcode)}"
+        row.append({"text": "📥 Mở Hộp Thư Web", "url": inbox_url})
+    else:
+        row.append({"text": "📥 Mở Hộp Thư Web", "callback_data": reply_cb})
+    return {"inline_keyboard": [row]}
+
+
+def notify_admin_support_ticket(
+    ticket,
+    message_body: str,
+    *,
+    username: str = "",
+    first_name: str = "",
+    created_new: bool = True,
+    site_base_url: str = "",
+    cfg: dict = None,
+    chat_id=None,
+) -> dict:
+    """Immediately alert Admin Bot (`TELEGRAM_BOT_TOKEN`) whenever a customer opens/updates a SupportTicket."""
+    try:
+        if isinstance(ticket, dict):
+            tcode = str(ticket.get("ticket_code") or "").strip().lstrip("#").upper()
+            src_raw = str(ticket.get("source") or "web").strip().lower()
+            zalo_val = str(ticket.get("zalo_phone") or "").strip()
+            ord_code = str(ticket.get("order_code") or "").strip().upper()
+            tg_cid = str(ticket.get("telegram_chat_id") or "").strip()
+        else:
+            tcode = str(getattr(ticket, "ticket_code", "") or "").strip().lstrip("#").upper()
+            src_raw = str(getattr(ticket, "source", "web") or "web").strip().lower()
+            zalo_val = str(getattr(ticket, "zalo_phone", "") or "").strip()
+            ord_code = str(getattr(ticket, "order_code", "") or "").strip().upper()
+            tg_cid = str(getattr(ticket, "telegram_chat_id", "") or "").strip()
+
+        if not tcode:
+            return {"ok": False, "detail": "missing_ticket_code", "ticket_code": ""}
+
+        active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+        src_label = "Telegram (@huonglyai_bot)" if src_raw == "telegram" else "Web"
+        clean_user = str(username or "").strip().lstrip("@")
+        clean_first = str(first_name or "").strip()
+        user_disp = f"@{clean_user}" if clean_user else (clean_first or ("Khách Telegram" if src_raw == "telegram" else "Khách Web"))
+        zalo_disp = zalo_val or "Chưa có"
+        body_preview = str(message_body or "").strip()[:1000] or "(Trống)"
+        tag_hint = "Phiếu mới" if created_new else "Tin nhắn tiếp theo"
+
+        lines = [
+            f"📩 <b>[HỖ TRỢ KHÁCH HÀNG #{_esc(tcode)}]</b> ({_esc(tag_hint)})",
+            "━━━━━━━━━━━━━━━━━━",
+            f"• Nguồn: <b>{_esc(src_label)}</b>",
+            f"• SĐT Zalo: <code>{_esc(zalo_disp)}</code>",
+            f"• Tài khoản: <b>{_esc(user_disp)}</b>",
+        ]
+        if tg_cid:
+            lines.append(f"• Tele Chat ID: <code>{_esc(tg_cid)}</code>")
+        if ord_code:
+            lines.append(f"• Mã đơn: <code>#{_esc(ord_code)}</code>")
+        lines.append(f"• Nội dung:\n<blockquote>{_esc(body_preview)}</blockquote>")
+        alert_text = "\n".join(lines)
+        kb = build_support_ticket_alert_keyboard(tcode, site_base_url=site_base_url, cfg=active_cfg)
+
+        from services.telegram_bot import send_telegram_msg
+
+        target_chat = chat_id
+        if target_chat is None:
+            raw_admin_env = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
+            if "," in raw_admin_env:
+                first_part = next((p.strip() for p in raw_admin_env.split(",") if p.strip()), "")
+                if first_part:
+                    target_chat = first_part
+
+        try:
+            if target_chat is not None:
+                ok, detail = send_telegram_msg(alert_text, reply_markup=kb, chat_id=target_chat)
+            else:
+                ok, detail = send_telegram_msg(alert_text, reply_markup=kb)
+        except TypeError:
+            try:
+                ok, detail = send_telegram_msg(alert_text, reply_markup=kb)
+            except TypeError:
+                ok, detail = send_telegram_msg(alert_text)
+        return {
+            "ok": bool(ok),
+            "detail": str(detail or ""),
+            "ticket_code": tcode,
+            "reply_markup": kb,
+        }
+    except Exception as exc:
+        logger.warning("[notify_admin_support_ticket warning] %s", exc)
+        return {"ok": False, "detail": str(exc), "ticket_code": ""}
+
+
+def handle_admin_ticket_reply_callback(cb: dict, cfg: dict = None, site_base_url: str = "") -> dict:
+    """Handle Admin Bot inline callback `adm:tkr:<ticket_code>` by sending a ForceReply prompt."""
+    if not isinstance(cb, dict):
+        return {"ok": False, "text": "Invalid callback"}
+
+    cb_id = cb.get("id")
+    cb_data = str(cb.get("data") or "").strip()
+    from_id = str((cb.get("from") or {}).get("id") or "").strip()
+    msg_obj = cb.get("message") or {}
+    chat_id = (msg_obj.get("chat") or {}).get("id") or from_id
+    active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
+
+    if not _is_admin(from_id, active_cfg):
+        if cb_id:
+            tg_answer_callback(cb_id, "⚠️ Bạn không có quyền quản trị!", show_alert=True)
+        return {"ok": False, "forbidden": True, "text": "Không có quyền thao tác."}
+
+    ticket_code = cb_data.split("adm:tkr:", 1)[1].strip().lstrip("#").upper() if "adm:tkr:" in cb_data else ""
+    if not ticket_code:
+        if cb_id:
+            tg_answer_callback(cb_id, "❌ Thiếu mã phiếu hỗ trợ.", show_alert=True)
+        return {"ok": False, "text": "Thiếu mã phiếu hỗ trợ."}
+
+    import models
+    from sqlalchemy import func
+
+    db = models.SessionLocal()
+    try:
+        ticket = (
+            db.query(models.SupportTicket)
+            .filter(func.upper(models.SupportTicket.ticket_code) == ticket_code)
+            .first()
+        )
+        if ticket is None:
+            if cb_id:
+                tg_answer_callback(cb_id, f"❌ Không tìm thấy phiếu #{ticket_code}.", show_alert=True)
+            return {"ok": False, "text": f"Không tìm thấy phiếu hỗ trợ #{ticket_code}."}
+
+        latest_cust = (
+            db.query(models.SupportMessage)
+            .filter(
+                models.SupportMessage.ticket_id == ticket.id,
+                models.SupportMessage.sender == "customer",
+            )
+            .order_by(models.SupportMessage.created_at.desc(), models.SupportMessage.id.desc())
+            .first()
+        )
+        saved_code = str(ticket.ticket_code or ticket_code).upper()
+        ticket_id = ticket.id
+        src_label = "Telegram (@huonglyai_bot)" if str(ticket.source or "").lower() == "telegram" else "Web"
+        zalo_disp = str(ticket.zalo_phone or "").strip() or "Chưa có"
+        ord_disp = str(ticket.order_code or "").strip()
+        preview_body = str((latest_cust.body if latest_cust else ticket.subject) or "(Trống)").strip()[:350]
+    except Exception as exc:
+        db.rollback()
+        logger.warning("[handle_admin_ticket_reply_callback error] %s", exc)
+        if cb_id:
+            tg_answer_callback(cb_id, "❌ Lỗi tải thông tin phiếu.", show_alert=True)
+        return {"ok": False, "text": f"Lỗi tải thông tin phiếu #{ticket_code}."}
+    finally:
+        db.close()
+
+    if cb_id:
+        tg_answer_callback(cb_id, f"💬 Nhập nội dung trả lời cho #{saved_code}")
+
+    ord_line = f" | Đơn: <code>#{_esc(ord_disp)}</code>" if ord_disp else ""
+    prompt_text = (
+        f"<code>[#TICKET_REPLY:{_esc(saved_code)}]</code>\n\n"
+        f"💬 <b>TRẢ LỜI KHÁCH HÀNG — PHIẾU #{_esc(saved_code)}</b>\n"
+        f"• Nguồn: <b>{_esc(src_label)}</b> | Zalo: <code>{_esc(zalo_disp)}</code>{ord_line}\n"
+        f"• Tin khách gần nhất:\n<blockquote>{_esc(preview_body)}</blockquote>\n"
+        f"👉 <b>Reply trực tiếp</b> tin nhắn này để gửi câu trả lời ngay cho khách!"
+    )
+    force_markup = {
+        "force_reply": True,
+        "selective": True,
+        "input_field_placeholder": f"Nhập câu trả lời cho #{saved_code}..."[:64],
+    }
+    send_res = tg_send_message(chat_id, prompt_text, reply_markup=force_markup)
+    return {
+        "ok": True,
+        "action": "ticket_reply_prompted",
+        "ticket_code": saved_code,
+        "ticket_id": ticket_id,
+        "text": f"💬 Đã mở khung trả lời phiếu #{saved_code}.",
+        "send_result": send_res,
+    }
+
+
+def _action_admin_reply_support_ticket(ticket_code: str, reply_text: str, chat_id) -> dict:
+    """Save Admin's Telegram ForceReply answer to SupportTicket and push directly to customer bot."""
+    code = str(ticket_code or "").strip().lstrip("#").upper()
+    clean_body = str(reply_text or "").strip()[:2000]
+    if not code:
+        tg_send_message(chat_id, "❌ Thiếu mã phiếu hỗ trợ để trả lời.")
+        return {"ok": False, "error": "missing_ticket_code"}
+    if not clean_body:
+        tg_send_message(chat_id, f"❌ Nội dung trả lời cho phiếu <code>#{_esc(code)}</code> không được để trống.")
+        return {"ok": False, "error": "empty_reply"}
+
+    import models
+    from sqlalchemy import func
+    from utils import now_gmt7
+
+    db = models.SessionLocal()
+    try:
+        ticket = (
+            db.query(models.SupportTicket)
+            .filter(func.upper(models.SupportTicket.ticket_code) == code)
+            .first()
+        )
+        if ticket is None:
+            tg_send_message(chat_id, f"❌ Không tìm thấy phiếu hỗ trợ <code>#{_esc(code)}</code>.")
+            return {"ok": False, "error": "ticket_not_found", "ticket_code": code}
+
+        now_dt = now_gmt7()
+        msg = models.SupportMessage(
+            ticket_id=ticket.id,
+            sender="admin",
+            body=clean_body,
+            created_at=now_dt,
+        )
+        db.add(msg)
+        ticket.status = "ANSWERED"
+        ticket.updated_at = now_dt
+        db.commit()
+        db.refresh(ticket)
+        db.refresh(msg)
+
+        saved_code = str(ticket.ticket_code or code).upper()
+        ticket_id = ticket.id
+        tg_chat_id = str(ticket.telegram_chat_id or "").strip()
+        msg_id = msg.id
+    except Exception as exc:
+        db.rollback()
+        logger.warning("[_action_admin_reply_support_ticket error] %s", exc)
+        tg_send_message(chat_id, f"❌ Không thể lưu phản hồi phiếu <code>#{_esc(code)}</code>: {_esc(exc)}")
+        return {"ok": False, "error": str(exc), "ticket_code": code}
+    finally:
+        db.close()
+
+    telegram_pushed = False
+    telegram_err = ""
+    if tg_chat_id:
+        try:
+            from services.telegram_customer_service import send_customer_message
+            tg_txt = (
+                f"💬 <b>Phản hồi từ Admin DTHub (Phiếu #{_esc(saved_code)})</b>\n"
+                f"{_esc(clean_body)}"
+            )
+            support_end_kb = {
+                "inline_keyboard": [
+                    [{"text": "✅ Kết thúc hỗ trợ / Về Menu", "callback_data": "support:end"}],
+                ]
+            }
+            try:
+                telegram_pushed, telegram_err = send_customer_message(
+                    tg_chat_id,
+                    tg_txt,
+                    reply_markup=support_end_kb,
+                )
+            except TypeError:
+                telegram_pushed, telegram_err = send_customer_message(tg_chat_id, tg_txt)
+        except Exception as exc:
+            telegram_err = str(exc)
+
+    if tg_chat_id:
+        delivery_line = (
+            "📨 Đã đẩy thẳng câu trả lời về Telegram <b>@huonglyai_bot</b> của khách!"
+            if telegram_pushed
+            else f"⚠️ Đã lưu Hộp Thư Web nhưng đẩy Telegram chưa thành công ({_esc(telegram_err or 'offline')})."
+        )
+    else:
+        delivery_line = "🌐 Đã lưu phản hồi vào Hộp Thư Web (khách tra cứu theo mã phiếu)."
+
+    confirm_kb = build_support_ticket_alert_keyboard(saved_code)
+    tg_send_message(
+        chat_id,
+        f"✅ <b>Đã trả lời phiếu #{_esc(saved_code)}</b> (Trạng thái: <b>ANSWERED</b>)\n"
+        f"• Nội dung đã gửi:\n<blockquote>{_esc(clean_body[:600])}</blockquote>\n"
+        f"{delivery_line}",
+        reply_markup=confirm_kb,
+    )
+    return {
+        "ok": True,
+        "action": "ticket_replied",
+        "ticket_code": saved_code,
+        "ticket_id": ticket_id,
+        "message_id": msg_id,
+        "status": "ANSWERED",
+        "telegram_pushed": bool(telegram_pushed),
+        "telegram_error": str(telegram_err or ""),
+    }
 
 
 # ==============================================================================
@@ -4278,6 +4575,9 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
         tg_answer_callback(cb_id, "⚠️ Bạn không có quyền quản trị!", show_alert=True)
         return {"ok": False, "forbidden": True, "text": "Không có quyền thao tác."}
 
+    if cb_data.startswith("adm:tkr:"):
+        return handle_admin_ticket_reply_callback(cb, cfg=active_cfg, site_base_url=site_base_url)
+
     if cb_data.startswith("adm:"):
         from services.telegram_bot import handle_admin_callback
         try:
@@ -5067,6 +5367,10 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
 def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -> dict:
     act = str(action_parts[0] if action_parts else "").upper()
     text = str(message.get("text") or message.get("caption") or "").strip()
+
+    if act == "TICKET_REPLY":
+        tcode = action_parts[1] if len(action_parts) > 1 else ""
+        return _action_admin_reply_support_ticket(tcode, text, chat_id)
 
     if act == "MATCH":
         tid = ":".join(action_parts[1:]) if len(action_parts) > 1 else ""

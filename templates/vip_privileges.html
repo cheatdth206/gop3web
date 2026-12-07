@@ -107,12 +107,12 @@
       line-height: 1.35;
     }
     .dth-vip-pass-studio {
-      background: #161B22;
-      background: linear-gradient(135deg, #161B22 0%, #1C2128 55%, #262118 100%);
-      color: #F4F2EC;
-      border: 1px solid rgba(216, 185, 121, 0.36);
+      background: var(--bg-surface, var(--vip-surface-2));
+      color: var(--text-primary, var(--vip-ink));
+      border: 1px solid var(--border-subtle, var(--vip-gold-soft-border));
       border-radius: 20px;
       padding: 24px;
+      box-shadow: var(--vip-shadow-soft);
     }
     .vip-header-actions {
       display: inline-flex;
@@ -154,8 +154,8 @@
     }
     .vip-pass-studio-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.25fr) minmax(240px, 0.85fr);
-      gap: 20px;
+      grid-template-columns: minmax(0, 1fr) 280px;
+      gap: 24px;
       align-items: center;
     }
     .vip-pass-studio-controls {
@@ -164,68 +164,66 @@
       gap: 12px;
       min-width: 0;
     }
-    .vip-pass-studio-kicker {
-      font-size: 0.72rem;
-      font-weight: 700;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: #D8B979;
-    }
     .vip-pass-studio-title {
       margin: 0;
       font-size: clamp(1.18rem, 2.2vw, 1.48rem);
       font-weight: 800;
-      color: #F4F2EC;
+      color: var(--text-primary, var(--vip-ink));
       line-height: 1.25;
     }
     .vip-pass-studio-desc {
       margin: 0;
       font-size: 0.88rem;
-      color: #B5B0A6;
+      color: var(--text-secondary, var(--vip-ink-secondary));
       line-height: 1.55;
+      max-width: 560px;
+    }
+    .vip-pass-nick-wrap {
+      width: 100%;
+      max-width: 420px;
     }
     .vip-pass-nick-label {
-      font-size: 0.8rem;
+      font-size: 0.82rem;
       font-weight: 600;
-      color: #D4CFC5;
+      color: var(--text-primary, var(--vip-ink));
       display: block;
       margin-bottom: 6px;
     }
     .vip-pass-nick-input {
       width: 100%;
-      min-height: 46px;
+      min-height: 44px;
       padding: 10px 14px;
       border-radius: 12px;
-      border: 1px solid rgba(216, 185, 121, 0.36);
-      background: #0F1117;
-      color: #F4F2EC;
+      border: 1px solid var(--border-strong, var(--vip-border-strong));
+      background: var(--bg-input, var(--vip-surface-1));
+      color: var(--text-primary, var(--vip-ink));
       font-family: inherit;
-      font-size: max(16px, 1rem);
+      font-size: max(16px, 0.96rem);
       outline: none;
     }
     .vip-pass-nick-input:focus {
-      border-color: #D8B979;
-      box-shadow: 0 0 0 3px rgba(216, 185, 121, 0.22);
+      border-color: var(--vip-gold);
+      box-shadow: 0 0 0 3px var(--vip-gold-soft);
     }
     .vip-pass-download-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      min-height: 48px;
+      min-height: 46px;
       padding: 0 22px;
-      border: 1px solid #D8B979;
+      border: 1px solid var(--vip-btn-bg);
       border-radius: 12px;
-      background: linear-gradient(135deg, #C5A059 0%, #D8B979 100%);
-      color: #0F1117;
+      background: var(--vip-btn-bg);
+      color: var(--vip-btn-ink);
       font-family: inherit;
-      font-size: 0.94rem;
-      font-weight: 800;
+      font-size: 0.92rem;
+      font-weight: 700;
       cursor: pointer;
-      transition: transform 0.14s ease, filter 0.14s ease;
+      transition: transform 0.14s ease, background-color 0.14s ease, filter 0.14s ease;
     }
     .vip-pass-download-btn:hover {
-      filter: brightness(1.06);
+      background: var(--vip-btn-bg-hover);
       transform: translateY(-1px);
     }
     .vip-pass-preview-wrap {
@@ -234,24 +232,26 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
+      width: 100%;
       padding: 14px;
       border-radius: 16px;
-      background: #0F1117;
-      border: 1px solid rgba(216, 185, 121, 0.28);
+      background: var(--bg-card, var(--vip-surface-1));
+      border: 1px solid var(--border-subtle, var(--vip-border));
     }
     #vipPassPreviewCanvas {
       width: 100%;
-      max-width: 220px;
+      max-width: 244px;
       height: auto;
       aspect-ratio: 9 / 16;
       border-radius: 14px;
-      border: 1px solid rgba(216, 185, 121, 0.35);
       display: block;
+      margin: 0 auto;
       background: #0B0C10;
+      box-shadow: var(--vip-shadow-card);
     }
     .vip-pass-preview-status {
       font-size: 0.78rem;
-      color: #D8D3C9;
+      color: var(--text-secondary, var(--vip-ink-secondary));
       text-align: center;
       min-height: 18px;
     }
@@ -306,8 +306,22 @@
       --text-tint-gold: var(--vip-gold-ink);
     }
     @media (max-width: 820px) {
+      .dth-vip-pass-studio {
+        padding: 20px 16px;
+      }
       .vip-pass-studio-grid {
         grid-template-columns: minmax(0, 1fr);
+        justify-items: center;
+      }
+      .vip-pass-studio-controls {
+        width: 100%;
+      }
+      .vip-pass-nick-wrap {
+        max-width: 100%;
+      }
+      .vip-pass-preview-wrap {
+        max-width: 280px;
+        margin: 0 auto;
       }
       .vip-pass-download-btn {
         width: 100%;
@@ -602,13 +616,12 @@
         <div class="dth-vip-pass-studio">
           <div class="vip-pass-studio-grid">
             <div class="vip-pass-studio-controls">
-              <span class="vip-pass-studio-kicker">PRIVATE PRIVILEGE STUDIO • STORY PNG</span>
-              <h2 id="vipPassStudioHeading" class="vip-pass-studio-title">Xuất Thẻ Thành Viên VIP Chia Sẻ Story &amp; Mã QR Giới Thiệu</h2>
+              <h2 id="vipPassStudioHeading" class="vip-pass-studio-title">Tạo &amp; Tải Thẻ VIP Chia Sẻ Story</h2>
               <p class="vip-pass-studio-desc">
-                Tùy chỉnh biệt danh cá nhân và tải ngay ảnh thẻ <strong>DTHub Private Privilege Pass</strong> chất lượng cao kèm hạng VIP, phần trăm giảm giá và mã QR giới thiệu bạn bè nhận hoa hồng tự động.
+                Xuất thẻ đặc quyền cá nhân <strong>DTHub Private Privilege Pass</strong> sắc nét (1080×1920 PNG) với biệt danh tùy chỉnh, hạng VIP, mức giảm giá và mã QR giới thiệu ẩn danh.
               </p>
 
-              <div>
+              <div class="vip-pass-nick-wrap">
                 <label for="vipPassNicknameInput" class="vip-pass-nick-label">Biệt danh hiển thị trên thẻ (tùy chọn)</label>
                 <input
                   type="text"
@@ -620,7 +633,7 @@
                 >
               </div>
 
-              <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+              <div class="vip-pass-studio-actions">
                 <button type="button" id="btnDownloadVipPass" class="vip-pass-download-btn">
                   <span>📸 Tải Thẻ VIP Chia Sẻ Story</span>
                 </button>

@@ -15,6 +15,13 @@ html[data-theme="light"],
   --vip-surface-2: #FFFFFF;
   --vip-surface-3: #F7F5F0;
   --vip-header-bg: #FAF9F6;
+  --bg-surface: var(--vip-surface-2);
+  --bg-card: var(--vip-surface-1);
+  --bg-input: var(--vip-surface-1);
+  --text-primary: var(--vip-ink);
+  --text-secondary: var(--vip-ink-secondary);
+  --border-subtle: var(--vip-border);
+  --border-strong: var(--vip-border-strong);
 
   /* Typography & Ink */
   --vip-ink: #111111;
@@ -90,6 +97,13 @@ body.dark-mode {
   --vip-surface-2: #161B22;
   --vip-surface-3: #1C2128;
   --vip-header-bg: #0F1117;
+  --bg-surface: var(--vip-surface-2);
+  --bg-card: var(--vip-surface-3);
+  --bg-input: #0F1117;
+  --text-primary: var(--vip-ink);
+  --text-secondary: var(--vip-ink-secondary);
+  --border-subtle: var(--vip-border);
+  --border-strong: var(--vip-border-strong);
 
   /* Typography & Ink */
   --vip-ink: #F4F2EC;
@@ -1775,21 +1789,185 @@ body.dark-mode .vip-brand-mark-bg {
   }
 }
 
-/* Quiet Luxury VIP Pass Studio & Mobile Ergonomics */
+/* Quiet Luxury VIP Pass Studio & Theme-Aware Two-Column Layout */
 .dth-vip-pass-studio {
   position: relative;
   overflow: hidden;
   padding: 24px;
   border-radius: var(--vip-radius-lg);
-  background: linear-gradient(135deg, #161B22 0%, #1C2128 55%, #262118 100%);
-  border: 1px solid var(--vip-gold-soft-border);
-  color: #F4F2EC;
-  box-shadow: var(--vip-shadow-pass);
+  background: var(--bg-surface, var(--vip-surface-2));
+  border: 1px solid var(--border-subtle, var(--vip-gold-soft-border));
+  color: var(--text-primary, var(--vip-ink));
+  box-shadow: var(--vip-shadow-soft);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "zero" 0;
+}
+
+.vip-pass-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 24px;
+  align-items: center;
+}
+
+.vip-pass-studio-controls {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vip-pass-studio-title {
+  margin: 0;
+  font-size: clamp(1.18rem, 2.2vw, 1.48rem);
+  font-weight: 800;
+  color: var(--text-primary, var(--vip-ink));
+  line-height: 1.25;
+}
+
+.vip-pass-studio-desc {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary, var(--vip-ink-secondary));
+  line-height: 1.55;
+  max-width: 560px;
+}
+
+.vip-pass-nick-wrap {
+  width: 100%;
+  max-width: 420px;
+}
+
+.vip-pass-nick-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary, var(--vip-ink));
+  display: block;
+  margin-bottom: 6px;
+}
+
+.vip-pass-nick-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong, var(--vip-border-strong));
+  background: var(--bg-input, var(--vip-surface-1));
+  color: var(--text-primary, var(--vip-ink));
+  font-family: inherit;
+  font-size: max(16px, 0.96rem);
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.vip-pass-nick-input::placeholder {
+  color: var(--text-secondary, var(--vip-ink-secondary));
+  opacity: 0.85;
+}
+
+.vip-pass-nick-input:focus {
+  border-color: var(--vip-gold);
+  box-shadow: 0 0 0 3px var(--vip-gold-soft);
+}
+
+.vip-pass-studio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.vip-pass-download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--vip-btn-bg, #111111);
+  border-radius: 12px;
+  background: var(--vip-btn-bg, #111111);
+  color: var(--vip-btn-ink, #FAF9F6);
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease, filter 0.14s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vip-pass-download-btn:hover:not(:disabled) {
+    background: var(--vip-btn-bg-hover, #262522);
+    transform: translateY(-1px);
+  }
+}
+
+.vip-pass-download-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.vip-pass-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--bg-card, var(--vip-surface-1));
+  border: 1px solid var(--border-subtle, var(--vip-border));
+}
+
+#vipPassPreviewCanvas {
+  width: 100%;
+  max-width: 244px;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  border-radius: 14px;
+  display: block;
+  margin: 0 auto;
+  background: #0B0C10;
+  box-shadow: var(--vip-shadow-card);
+}
+
+.vip-pass-preview-status {
+  font-size: 0.78rem;
+  color: var(--text-secondary, var(--vip-ink-secondary));
+  text-align: center;
+  line-height: 1.4;
+  min-height: 18px;
+}
+
+@media (max-width: 820px) {
+  .dth-vip-pass-studio {
+    padding: 20px 16px;
+  }
+
+  .vip-pass-studio-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    justify-items: center;
+  }
+
+  .vip-pass-studio-controls {
+    width: 100%;
+  }
+
+  .vip-pass-nick-wrap {
+    max-width: 100%;
+  }
+
+  .vip-pass-download-btn {
+    width: 100%;
+  }
+
+  .vip-pass-preview-wrap {
+    max-width: 280px;
+    margin: 0 auto;
+  }
 }
 
 @media (max-width: 768px) {

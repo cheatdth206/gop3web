@@ -569,3 +569,141 @@ def test_vip_privileges_css_and_vercel_json_contract():
     assert "s-maxage=120" in headers_map["/dac-quyen-vip"]["cache-control"]
     assert "/moc-vip" in headers_map
     assert "s-maxage=86400" in headers_map["/moc-vip"]["cache-control"]
+
+
+# ==============================================================================
+# 6. ABOVE-THE-FOLD VIP (3 POSITIONS), INLINE #panel-vip (4 BLOCKS) & FOOTER SEO LINK
+# ==============================================================================
+
+
+def test_homepage_above_the_fold_vip_touchpoints_inline_panel_and_footer(isolated_vip_env):
+    client = isolated_vip_env["client"]
+    save_cfg = isolated_vip_env["save_cfg"]
+
+    r_home = client.get("/")
+    assert r_home.status_code == 200
+    html = r_home.get_data(as_text=True)
+
+    # Position 1: Header compact VIP badge (#headerVipBadge with data-open-vip-tab="1")
+    m_header = re.search(r'<a\b[^>]*id="headerVipBadge"[^>]*>.*?</a>', html, flags=re.S)
+    assert m_header is not None, "Missing #headerVipBadge on /"
+    header_tag = m_header.group(0)
+    assert 'href="/dac-quyen-vip"' in header_tag
+    assert 'data-open-vip-tab="1"' in header_tag
+    assert " hidden" not in header_tag.split(">", 1)[0]
+    assert 'class="js-vip-max-pct">25<' in header_tag
+
+    # Position 2: Service nav #tab-vip (data-tab="vip") inside .service-tabs-nav
+    m_nav = re.search(r'<nav\b[^>]*class="[^"]*service-tabs-nav[^"]*"[^>]*>(.*?)</nav>', html, flags=re.S)
+    assert m_nav is not None, "Missing .service-tabs-nav"
+    nav_html = m_nav.group(1)
+    m_tab = re.search(r'<button\b[^>]*id="tab-vip"[^>]*>', nav_html, flags=re.S)
+    assert m_tab is not None, "Missing #tab-vip inside .service-tabs-nav"
+    assert 'data-tab="vip"' in m_tab.group(0)
+    assert 'aria-controls="panel-vip"' in m_tab.group(0)
+    assert " hidden" not in m_tab.group(0)
+
+    # Position 3: Above-the-Fold VIP status strip (#vipAboveFoldStrip + #btnVipAtfStripOpen)
+    m_strip = re.search(
+        r'<div\b[^>]*id="vipAboveFoldStrip"[^>]*>.*?<button\b[^>]*id="btnVipAtfStripOpen"[^>]*>.*?</button>\s*</div>',
+        html,
+        flags=re.S,
+    )
+    assert m_strip is not None, "Missing #vipAboveFoldStrip / #btnVipAtfStripOpen"
+    strip_html = m_strip.group(0)
+    assert " hidden" not in strip_html.split(">", 1)[0]
+    assert 'id="vipAtfStripText"' in strip_html
+    assert 'id="vipAtfStripProgressWrap"' in strip_html
+    assert 'id="vipAtfStripProgressFill"' in strip_html
+    assert 'id="vipAtfStripProgressPct"' in strip_html
+    assert 'data-open-vip-tab="1"' in strip_html
+    assert 'js-vip-min-pct">2<' in strip_html
+    assert 'js-vip-max-pct">25<' in strip_html
+
+    # Inline #panel-vip with all 4 Luxury blocks
+    m_panel = re.search(r'<section\b[^>]*id="panel-vip"[^>]*>(.*?)</section>', html, flags=re.S)
+    assert m_panel is not None, "Missing inline #panel-vip section on /"
+    panel_html = m_panel.group(1)
+
+    # Block 1: Metallic Privilege Pass + Lookup Form
+    for marker in (
+        'id="homeVipPassCard"',
+        'id="homeVipPassTierName"',
+        'id="homeVipPassPhone"',
+        'id="homeVipPassDiscount"',
+        'id="homeVipPassProgressFill"',
+        'id="homeVipPassProgressLabel"',
+        'id="homeVipPassMaxBadge"',
+        'id="homeVipLookupForm"',
+        'id="homeVipPhoneInput"',
+        'id="homeVipLookupBtn"',
+        'id="homeVipLookupMsg"',
+    ):
+        assert marker in panel_html, f"Missing Block 1 marker {marker} in #panel-vip"
+
+    # Block 2: #homeVipTierGrid with all 9 dynamic tiers in ascending min_spent order
+    m_grid = re.search(r'<div\b[^>]*id="homeVipTierGrid"[^>]*>(.*?)</div>\s*</div>', panel_html, flags=re.S)
+    assert m_grid is not None, "Missing #homeVipTierGrid in #panel-vip"
+    assert 'data-tier-count="9"' in panel_html
+    tier_cards = re.findall(
+        r'<article\b[^>]*class="[^"]*home-vip-tier-card[^"]*"[^>]*>(.*?)</article>',
+        panel_html,
+        flags=re.S,
+    )
+    assert len(tier_cards) == 9, f"Expected 9 tier cards in #homeVipTierGrid, got {len(tier_cards)}"
+    rendered_min_spents = [
+        int(x) for x in re.findall(r'home-vip-tier-card"[^>]*data-min-spent="(\d+)"', panel_html)
+    ]
+    assert rendered_min_spents == [t["min_spent"] for t in NINE_DYNAMIC_VIP_TIERS]
+    for card_html, expected_tier in zip(tier_cards, NINE_DYNAMIC_VIP_TIERS):
+        assert expected_tier["name"] in card_html
+        assert f"-{expected_tier['discount_pct']}%" in card_html
+
+    # Block 3: #homeVipSimSection + slider + table + #btnHomeVipOrderNow
+    for marker in (
+        'id="homeVipSimSection"',
+        'id="homeVipSimSlider"',
+        'id="homeVipSimAmount"',
+        'id="homeVipSimTable"',
+        'id="btnHomeVipOrderNow"',
+    ):
+        assert marker in panel_html, f"Missing Block 3 marker {marker} in #panel-vip"
+    sim_rows = re.findall(r'class="home-vip-sim-row"', panel_html)
+    assert len(sim_rows) == 9, f"Expected 9 simulator rows, got {len(sim_rows)}"
+
+    # Block 4: #homeVipCommitments with 4 commitment cards
+    assert 'id="homeVipCommitments"' in panel_html
+    commit_cards = re.findall(r'class="home-vip-commit-card"', panel_html)
+    assert len(commit_cards) == 4, f"Expected 4 commitment cards, got {len(commit_cards)}"
+
+    # Footer: buried .vip-footer-badge MUST be absent; minimal plain SEO #footerVipBadge inside .site-legal-links
+    m_footer = re.search(r'<footer\b[^>]*>(.*?)</footer>', html, flags=re.S)
+    assert m_footer is not None, "Missing <footer> on /"
+    footer_html = m_footer.group(1)
+    assert "vip-footer-badge" not in footer_html, "Buried .vip-footer-badge must be removed from footer"
+
+    m_legal = re.search(r'<div\b[^>]*class="[^"]*site-legal-links[^"]*"[^>]*>(.*?)</div>', footer_html, flags=re.S)
+    assert m_legal is not None, "Missing .site-legal-links in footer"
+    legal_html = m_legal.group(1)
+    m_footer_vip = re.search(r'<a\b[^>]*id="footerVipBadge"[^>]*>(.*?)</a>', legal_html, flags=re.S)
+    assert m_footer_vip is not None, "Missing plain SEO #footerVipBadge inside .site-legal-links"
+    assert 'href="/dac-quyen-vip"' in m_footer_vip.group(0)
+    assert 'class="site-legal-link"' in m_footer_vip.group(0)
+    assert "Đặc Quyền VIP" in m_footer_vip.group(1)
+
+    # Standalone GET /dac-quyen-vip still returns 200 OK with Edge Cache & 0 Set-Cookie
+    r_standalone = client.get("/dac-quyen-vip")
+    assert r_standalone.status_code == 200
+    cc_standalone = r_standalone.headers.get("Cache-Control", "")
+    assert "public" in cc_standalone and "s-maxage=120" in cc_standalone and "stale-while-revalidate=600" in cc_standalone
+    assert "Set-Cookie" not in r_standalone.headers
+
+    # When vip_enabled=False, Above-the-Fold touchpoints are hidden in SSR
+    save_cfg(_make_wave4_config(vip_enabled=False))
+    r_home_off = client.get("/")
+    assert r_home_off.status_code == 200
+    html_off = r_home_off.get_data(as_text=True)
+    for elem_id in ("headerVipBadge", "tab-vip", "vipAboveFoldStrip"):
+        m_el = re.search(rf'<[a-z]+\b[^>]*id="{elem_id}"[^>]*>', html_off)
+        assert m_el is not None, f"Element #{elem_id} missing when vip_enabled=False"
+        assert " hidden" in m_el.group(0), f"Element #{elem_id} must carry hidden attr when vip_enabled=False"

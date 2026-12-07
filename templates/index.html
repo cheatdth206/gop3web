@@ -10,16 +10,29 @@
   {% set _page_title = _raw_site_title if (_raw_site_title and 'dth services' not in _raw_site_title.lower() and 'dth portal' not in _raw_site_title.lower()) else 'DTHub — Tăng Hot Liên Quân • Locket Gold • Dịch Vụ MXH' %}
   {% set _vip_enabled = (cfg.get('vip_enabled', True) is not sameas false) if (cfg is mapping) else True %}
   {% set _vip_tiers_cfg = cfg.get('vip_tiers', []) if (cfg is mapping) else [] %}
-  {% set _vip_max_ns = namespace(pct=0) %}
-  {% if _vip_tiers_cfg is iterable and _vip_tiers_cfg is not string %}
+  {% set _vip_clean_ns = namespace(items=[]) %}
+  {% if _vip_tiers_cfg is iterable and _vip_tiers_cfg is not string and _vip_tiers_cfg is not mapping %}
     {% for _vt in _vip_tiers_cfg %}
       {% if _vt is mapping and _vt.get('discount_pct') is not none %}
         {% set _vp = _vt.get('discount_pct')|int(0) %}
-        {% if _vp > _vip_max_ns.pct %}{% set _vip_max_ns.pct = _vp %}{% endif %}
+        {% set _vm = _vt.get('min_spent', 0)|int(0) %}
+        {% if _vp > 0 %}
+          {% set _ = _vip_clean_ns.items.append({
+            'min_spent': _vm,
+            'discount_pct': _vp,
+            'name': (_vt.get('name') or ('VIP ' ~ _vp ~ '%'))|string|trim,
+            'tier': (_vt.get('tier') or '')|string|trim,
+            'accent_tier': (_vt.get('accent_tier') or '')|string|trim|lower
+          }) %}
+        {% endif %}
       {% endif %}
     {% endfor %}
   {% endif %}
-  {% set _vip_max_pct = _vip_max_ns.pct if _vip_max_ns.pct > 0 else 25 %}
+  {% set _vip_tiers_sorted = _vip_clean_ns.items | sort(attribute='min_spent') %}
+  {% set _vip_accent_palette = ['stone', 'bronze', 'silver', 'gold', 'champagne', 'platinum', 'obsidian', 'diamond', 'sovereign'] %}
+  {% set _vip_min_pct = (_vip_tiers_sorted[0].discount_pct) if _vip_tiers_sorted else 2 %}
+  {% set _vip_max_pct = (_vip_tiers_sorted | map(attribute='discount_pct') | max) if _vip_tiers_sorted else 25 %}
+  {% set _vip_tier_count = (_vip_tiers_sorted | length) if _vip_tiers_sorted else 9 %}
   <meta charset="UTF-8">
   <meta name="google-site-verification" content="{{ google_site_verification or 'roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0' }}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -69,7 +82,7 @@
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
-        var validTabs = { hotlike: 1, chungsuc: 1, locket: 1, mxh: 1, premium: 1, top: 1, giftcode: 1, tools: 1, lookup: 1 };
+        var validTabs = { hotlike: 1, chungsuc: 1, locket: 1, mxh: 1, premium: 1, top: 1, vip: 1, giftcode: 1, tools: 1, lookup: 1 };
         var params = new URLSearchParams(window.location.search || '');
         var gcQuery = (params.get('giftcode') || params.get('gc') || '').trim();
         var qTab = (params.get('tab') || '').toLowerCase();
@@ -130,11 +143,7 @@
           <span class="lookup-label-pc">Tra cứu đơn</span>
           <span class="lookup-label-mobile">Tra cứu</span>
         </button>
-        <a href="/dac-quyen-vip" id="headerVipBadge" class="action-btn vip-header-badge js-vip-touchpoint"{% if not _vip_enabled %} hidden{% endif %} title="Đặc Quyền VIP — Xem bảng mốc ưu đãi &amp; tra cứu hạng thành viên" aria-label="Đặc Quyền VIP giảm đến {{ _vip_max_pct }}%">
-          <span class="vip-badge-gem" aria-hidden="true">💎</span>
-          <span class="vip-badge-name"><span class="vip-badge-prefix-word">Đặc Quyền </span>VIP</span>
-          <span class="vip-badge-pct-group"><span class="vip-badge-pct-prefix">(Giảm đến </span><span class="js-vip-max-pct">{{ _vip_max_pct }}</span>%<span class="vip-badge-pct-suffix">)</span></span>
-        </a>
+        <a href="/dac-quyen-vip" id="headerVipBadge" class="action-btn vip-header-badge js-vip-touchpoint" data-open-vip-tab="1"{% if not _vip_enabled %} hidden{% endif %} title="Đặc Quyền VIP — Xem 9 mốc ưu đãi ngay trên trang chủ" aria-label="Đặc Quyền VIP giảm đến {{ _vip_max_pct }}%"><span class="vip-badge-gem" aria-hidden="true">💎</span><span>VIP -<span class="js-vip-max-pct">{{ _vip_max_pct }}</span>%</span></a>
         <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="action-btn tg-giftcode-btn header-desktop-link" title="Nhận thông báo đơn &amp; GiftCode qua Telegram" aria-label="Nhận thông báo đơn &amp; GiftCode qua Telegram">
           <i class="fa-solid fa-bell" aria-hidden="true"></i> <span>Nhận thông báo &amp; GiftCode</span>
         </a>
@@ -216,7 +225,7 @@
     {% set first_tab = 'hotlike' if en_hotlike else ('chungsuc' if en_chungsuc else ('locket' if en_locket else ('mxh' if en_mxh else ('premium' if en_premium else 'lookup')))) %}
 
     <!-- Top Service Navigation Tabs -->
-    <nav class="service-nav-bar" id="mainServiceNav" aria-label="Thanh điều hướng dịch vụ chính" role="tablist" data-screen-label="Thanh Chọn Dịch Vụ">
+    <nav class="service-nav-bar service-tabs-nav" id="mainServiceNav" aria-label="Thanh điều hướng dịch vụ chính" role="tablist" data-screen-label="Thanh Chọn Dịch Vụ">
       {% if en_hotlike %}
       <button type="button" class="service-tab-btn tab-hotlike {% if first_tab == 'hotlike' %}active{% endif %}" id="tab-hotlike" data-tab="hotlike" role="tab" aria-selected="{% if first_tab == 'hotlike' %}true{% else %}false{% endif %}" aria-controls="panel-hotlike" aria-label="Dịch vụ Tăng Hot Liên Quân">
         <i class="fa-solid fa-fire-flame-curved"></i> <span>Tăng Hot Liên Quân</span>{% if hotlike_service_status.is_maintenance %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
@@ -253,6 +262,10 @@
       </button>
       {% endif %}
 
+      <button type="button" class="service-tab-btn tab-vip js-vip-touchpoint" id="tab-vip" data-tab="vip" role="tab" aria-selected="false" aria-controls="panel-vip" aria-label="Đặc Quyền VIP và 9 Mốc Hạng Thành Viên"{% if not _vip_enabled %} hidden{% endif %}>
+        <span class="tab-vip-gem" aria-hidden="true">💎</span> <span>Đặc Quyền VIP</span>
+      </button>
+
       <button type="button" class="service-tab-btn tab-giftcode" id="tab-giftcode" data-tab="giftcode" role="tab" aria-selected="false" aria-controls="panel-giftcode" aria-label="Nhập GiftCode Nhận Quà Miễn Phí">
         <i class="fa-solid fa-gifts text-pink"></i> <span>GiftCode</span>
       </button>
@@ -268,6 +281,21 @@
 
     <!-- Storefront Conversion Kit: Smart Clipboard Bar & Combo Bundles -->
     <div id="dthSmartClipboardMount" class="dth-boost-mount"></div>
+
+    <!-- Above-the-Fold Personalized VIP Status Strip -->
+    <div id="vipAboveFoldStrip" class="vip-atf-strip js-vip-touchpoint" data-vip-strip-state="guest" role="region" aria-label="Đặc Quyền Thành Viên VIP DTHub"{% if not _vip_enabled %} hidden{% endif %}>
+      <div class="vip-atf-strip-main">
+        <p id="vipAtfStripText" class="vip-atf-strip-text">💎 <strong>Đặc Quyền Thành Viên DTHub:</strong> Tích lũy tự động theo SĐT Zalo — Giảm trực tiếp <span class="vip-num js-vip-min-pct">{{ _vip_min_pct }}</span>% đến <span class="vip-num js-vip-max-pct">{{ _vip_max_pct }}</span>% mọi đơn hàng</p>
+        <div id="vipAtfStripProgressWrap" class="vip-atf-strip-progress-wrap" hidden>
+          <div class="vip-atf-strip-progress-track" aria-hidden="true">
+            <div id="vipAtfStripProgressFill" class="vip-atf-strip-progress-fill" style="width: 0%;"></div>
+          </div>
+          <span id="vipAtfStripProgressPct" class="vip-atf-strip-progress-pct vip-num">0%</span>
+        </div>
+      </div>
+      <button type="button" id="btnVipAtfStripOpen" class="vip-atf-strip-cta" data-open-vip-tab="1">Xem Bảng Mốc VIP ▸</button>
+    </div>
+
     <div id="dthBundlesShowcaseMount" class="dth-boost-mount"></div>
 
     <!-- ========================================== -->
@@ -1474,6 +1502,306 @@
       </div>
     </section>
     {% endif %}
+
+    <!-- ========================================== -->
+    <!-- TAB VIP: ĐẶC QUYỀN HẠNG THÀNH VIÊN VIP     -->
+    <!-- ========================================== -->
+    {%- macro vip_fmt_vnd(val) -%}{{ "{:,}".format((val|default(0, true))|int).replace(",", ".") }}đ{%- endmacro -%}
+    {%- macro vip_pad2(val) -%}{{ "{:02d}".format((val|default(1, true))|int) }}{%- endmacro -%}
+    {%- set _home_vip_default_sim = 200000 -%}
+    {%- set _home_vip_first_tier = _vip_tiers_sorted[0] if _vip_tiers_sorted else none -%}
+    <section class="tab-content-panel panel-vip-luxury" id="panel-vip" data-brand-theme="vip" data-screen-label="Đặc Quyền Hạng Thành Viên và 9 Mốc VIP" role="tabpanel" aria-labelledby="tab-vip">
+      <!-- Header Row -->
+      <header class="home-vip-head">
+        <div class="home-vip-head-copy">
+          <p class="home-vip-eyebrow">CHƯƠNG TRÌNH KHÁCH HÀNG THÂN THIẾT DTHUB</p>
+          <h2 class="home-vip-title">Đặc Quyền Hạng Thành Viên VIP</h2>
+          <p class="home-vip-subtitle">
+            Tích lũy vĩnh viễn theo SĐT Zalo — Tự động trừ trực tiếp từ <strong class="vip-num js-vip-min-pct">{{ _vip_min_pct }}</strong>% đến <strong class="vip-num js-vip-max-pct">{{ _vip_max_pct }}</strong>% ngay lúc tạo mã VietQR.
+          </p>
+        </div>
+        <a href="/dac-quyen-vip" class="home-vip-share-link">↗ Mở trang riêng &amp; Chia sẻ link VIP</a>
+      </header>
+
+      <!-- BLOCK 1: Metallic Privilege Pass + Zalo Phone Lookup -->
+      <div class="home-vip-hero-grid">
+        <article id="homeVipPassCard" class="home-vip-pass-card" data-pass-state="idle" aria-live="polite" aria-label="Thẻ Đặc Quyền Cá Nhân DTHub">
+          <div class="home-vip-pass-sheen" aria-hidden="true"></div>
+          <div class="home-vip-pass-top">
+            <div class="home-vip-pass-issuer">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 3h12l4 6-10 13L2 9Z"/>
+                <path d="M11 3 8 9l4 13 4-13-3-6"/>
+                <path d="M2 9h20"/>
+              </svg>
+              <span>DTHub • PRIVATE PRIVILEGE PASS</span>
+            </div>
+            <span class="home-vip-pass-chip">TÍCH LŨY TRỌN ĐỜI</span>
+          </div>
+
+          <div class="home-vip-pass-main">
+            <div class="home-vip-pass-identity">
+              <span class="home-vip-pass-kicker">HẠNG ĐẶC QUYỀN</span>
+              <h3 id="homeVipPassTierName" class="home-vip-pass-tier-name">Thành viên DTHub</h3>
+              <div class="home-vip-pass-phone-row">
+                <span class="home-vip-pass-phone-label">SĐT Zalo</span>
+                <span id="homeVipPassPhone" class="home-vip-pass-phone vip-num">••• •••• •••</span>
+              </div>
+            </div>
+
+            <div class="home-vip-pass-rate-wrap">
+              <span class="home-vip-pass-kicker">CHIẾT KHẤU</span>
+              <div id="homeVipPassDiscount" class="home-vip-pass-discount vip-num">-0%</div>
+            </div>
+          </div>
+
+          <div class="home-vip-pass-bottom">
+            <div class="home-vip-pass-progress-block">
+              <p id="homeVipPassProgressLabel" class="home-vip-pass-progress-label">
+                {%- if _home_vip_first_tier -%}
+                  Mốc khởi đầu: {{ _home_vip_first_tier.name }} (-{{ _home_vip_first_tier.discount_pct }}%) từ {{ vip_fmt_vnd(_home_vip_first_tier.min_spent) }}
+                {%- else -%}
+                  Nhập SĐT Zalo bên cạnh để xem hạng VIP và tiến độ nâng hạng của bạn.
+                {%- endif -%}
+              </p>
+              <div class="home-vip-pass-progress-track" aria-hidden="true">
+                <div id="homeVipPassProgressFill" class="home-vip-pass-progress-fill" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div id="homeVipPassMaxBadge" class="home-vip-max-badge" hidden>
+              <span class="home-vip-max-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z"/>
+                  <path d="M5 20h14"/>
+                </svg>
+              </span>
+              <div class="home-vip-max-copy">
+                <span class="home-vip-max-title">MAX PRIVILEGE UNLOCKED</span>
+                <span class="home-vip-max-sub">Bạn đang sở hữu mức chiết khấu đặc quyền cao nhất tại DTHub.</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <div class="home-vip-lookup-card">
+          <form id="homeVipLookupForm" class="home-vip-lookup-form" novalidate>
+            <label for="homeVipPhoneInput" class="home-vip-lookup-label">Kiểm tra hạng đặc quyền theo SĐT Zalo</label>
+            <p class="home-vip-lookup-desc">Nhập số điện thoại Zalo từng đặt hàng để xem tức thì hạng thành viên, phần trăm giảm giá và số tiền cần thêm cho mốc kế tiếp.</p>
+            <div class="home-vip-lookup-controls">
+              <input
+                type="tel"
+                id="homeVipPhoneInput"
+                name="phone"
+                class="home-vip-phone-input vip-num"
+                inputmode="tel"
+                autocomplete="tel"
+                maxlength="15"
+                placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)"
+                aria-describedby="homeVipLookupMsg homeVipLookupPrivacy"
+              >
+              <button type="submit" id="homeVipLookupBtn" class="home-vip-lookup-btn">Tra cứu ngay</button>
+            </div>
+            <div id="homeVipLookupMsg" class="home-vip-lookup-msg" role="status" aria-live="polite"></div>
+            <p id="homeVipLookupPrivacy" class="home-vip-lookup-privacy">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="m9 12 2 2 4-4"/>
+              </svg>
+              <span>Bảo mật tuyệt đối: chỉ hiển thị hạng VIP, mức ưu đãi và tiến độ ẩn danh.</span>
+            </p>
+          </form>
+        </div>
+      </div>
+
+      <!-- BLOCK 2: Dynamic Tier Matrix -->
+      <div class="home-vip-block" aria-labelledby="homeVipMatrixHeading">
+        <div class="home-vip-block-head">
+          <div>
+            <p class="home-vip-eyebrow">HỆ THỐNG CẤP BẬC</p>
+            <h3 id="homeVipMatrixHeading" class="home-vip-block-title">Bảng Mốc Đặc Quyền VIP</h3>
+          </div>
+          <span class="home-vip-count-pill vip-num"><span class="js-vip-tier-count">{{ _vip_tier_count }}</span> mốc ưu đãi</span>
+        </div>
+
+        <div id="homeVipTierGrid" class="home-vip-tier-grid" data-tier-count="{{ _vip_tiers_sorted|length }}">
+          {%- for _t in _vip_tiers_sorted -%}
+          {%- set _idx = loop.index -%}
+          {%- set _accent = _t.accent_tier if _t.accent_tier else _vip_accent_palette[(loop.index0 if loop.index0 < 9 else 8)] -%}
+          <article
+            class="home-vip-tier-card"
+            data-tier-index="{{ _idx }}"
+            data-tier-code="{{ _t.tier }}"
+            data-min-spent="{{ _t.min_spent }}"
+            data-discount-pct="{{ _t.discount_pct }}"
+            data-accent-tier="{{ _accent }}"
+          >
+            <div class="home-vip-tier-accent-line" aria-hidden="true"></div>
+            <div class="home-vip-tier-top">
+              <span class="home-vip-tier-ordinal vip-num">MỐC {{ vip_pad2(_idx) }}</span>
+              <span class="home-vip-tier-status" hidden></span>
+            </div>
+            <h4 class="home-vip-tier-name">{{ _t.name }}</h4>
+            <div class="home-vip-tier-rate-row">
+              <span class="home-vip-tier-discount vip-num">-{{ _t.discount_pct }}%</span>
+              <span class="home-vip-tier-rate-caption">trên mỗi đơn</span>
+            </div>
+            <div class="home-vip-tier-hairline" aria-hidden="true"></div>
+            <div class="home-vip-tier-threshold">
+              <span class="home-vip-tier-threshold-label">Tổng tích lũy từ</span>
+              <span class="home-vip-tier-threshold-value vip-num">{{ vip_fmt_vnd(_t.min_spent) }}</span>
+            </div>
+          </article>
+          {%- endfor -%}
+        </div>
+      </div>
+
+      <!-- BLOCK 3: Interactive Savings Simulator -->
+      <div id="homeVipSimSection" class="home-vip-block home-vip-sim-section" aria-labelledby="homeVipSimHeading">
+        <div class="home-vip-block-head">
+          <div>
+            <p class="home-vip-eyebrow">MÔ PHỎNG ƯU ĐÃI</p>
+            <h3 id="homeVipSimHeading" class="home-vip-block-title">Ước Tính Số Tiền Tiết Kiệm</h3>
+          </div>
+        </div>
+
+        <div class="home-vip-sim-shell">
+          <div class="home-vip-sim-controls">
+            <div class="home-vip-sim-header-row">
+              <label for="homeVipSimSlider" class="home-vip-sim-label">Giá trị đơn hàng dự kiến</label>
+              <output id="homeVipSimAmount" for="homeVipSimSlider" class="home-vip-sim-amount vip-num">{{ vip_fmt_vnd(_home_vip_default_sim) }}</output>
+            </div>
+
+            <div class="home-vip-slider-wrap">
+              <input
+                type="range"
+                id="homeVipSimSlider"
+                class="home-vip-sim-slider"
+                min="20000"
+                max="2000000"
+                step="10000"
+                value="{{ _home_vip_default_sim }}"
+                style="--slider-pct: 9.0909%;"
+                aria-label="Giá trị đơn hàng dự kiến từ 20.000đ đến 2.000.000đ"
+              >
+              <div class="home-vip-slider-scale" aria-hidden="true">
+                <span class="vip-num">20.000đ</span>
+                <span class="vip-num">500.000đ</span>
+                <span class="vip-num">1.000.000đ</span>
+                <span class="vip-num">2.000.000đ</span>
+              </div>
+            </div>
+
+            <div class="home-vip-sim-presets" role="group" aria-label="Chọn nhanh giá trị đơn hàng">
+              <button type="button" class="home-vip-sim-preset vip-num" data-amount="50000" data-sim-preset="50000" aria-pressed="false">50.000đ</button>
+              <button type="button" class="home-vip-sim-preset vip-num is-active" data-amount="200000" data-sim-preset="200000" aria-pressed="true">200.000đ</button>
+              <button type="button" class="home-vip-sim-preset vip-num" data-amount="500000" data-sim-preset="500000" aria-pressed="false">500.000đ</button>
+              <button type="button" class="home-vip-sim-preset vip-num" data-amount="1000000" data-sim-preset="1000000" aria-pressed="false">1.000.000đ</button>
+              <button type="button" class="home-vip-sim-preset vip-num" data-amount="2000000" data-sim-preset="2000000" aria-pressed="false">2.000.000đ</button>
+            </div>
+          </div>
+
+          <div id="homeVipSimTable" class="home-vip-sim-table" aria-live="polite" aria-label="Bảng ước tính chiết khấu theo từng hạng VIP">
+            {%- if _vip_tiers_sorted -%}
+            <div class="home-vip-sim-list-head" aria-hidden="true">
+              <span>Hạng VIP</span>
+              <span>Ưu đãi</span>
+              <span>Tiết kiệm</span>
+              <span>Thanh toán thực tế</span>
+            </div>
+            {%- for _t in _vip_tiers_sorted -%}
+            {%- set _saved = (_home_vip_default_sim * _t.discount_pct) // 100 -%}
+            {%- set _payable = _home_vip_default_sim - _saved -%}
+            <div class="home-vip-sim-row" data-sim-tier-index="{{ loop.index }}">
+              <div class="home-vip-sim-col-tier">
+                <span class="home-vip-sim-tier-name">{{ _t.name }}</span>
+              </div>
+              <div class="home-vip-sim-col-rate">
+                <span class="home-vip-sim-mobile-label">Ưu đãi</span>
+                <span class="home-vip-sim-rate-pill vip-num">-{{ _t.discount_pct }}%</span>
+              </div>
+              <div class="home-vip-sim-col-saved">
+                <span class="home-vip-sim-mobile-label">Tiết kiệm</span>
+                <span class="home-vip-sim-saved-val vip-num">-{{ vip_fmt_vnd(_saved) }}</span>
+              </div>
+              <div class="home-vip-sim-col-final">
+                <span class="home-vip-sim-mobile-label">Thanh toán</span>
+                <span class="home-vip-sim-final-val vip-num">{{ vip_fmt_vnd(_payable) }}</span>
+              </div>
+            </div>
+            {%- endfor -%}
+            {%- endif -%}
+          </div>
+
+          <div class="home-vip-sim-footer">
+            <button type="button" id="btnHomeVipOrderNow" class="home-vip-order-cta">Đặt Đơn Áp Chiết Khấu Ngay</button>
+            <p class="home-vip-sim-footnote">Chiết khấu VIP tự động áp dụng khi nhập SĐT Zalo lúc tạo mã VietQR trên Web &amp; Giỏ hàng.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOCK 4: 4 Transparent Lifetime Commitments -->
+      <div id="homeVipCommitments" class="home-vip-block home-vip-commitments" aria-labelledby="homeVipCommitHeading">
+        <div class="home-vip-block-head">
+          <div>
+            <p class="home-vip-eyebrow">CAM KẾT MINH BẠCH</p>
+            <h3 id="homeVipCommitHeading" class="home-vip-block-title">Bốn Nguyên Tắc Đặc Quyền Trọn Đời</h3>
+          </div>
+        </div>
+
+        <div class="home-vip-commit-grid">
+          <article class="home-vip-commit-card">
+            <div class="home-vip-commit-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="2" width="14" height="20" rx="2"/>
+                <path d="M12 18h.01"/>
+                <path d="m9.5 10.5 1.8 1.8 3.2-3.6"/>
+              </svg>
+            </div>
+            <h4 class="home-vip-commit-title">Tự nhận diện theo SĐT Zalo</h4>
+            <p class="home-vip-commit-desc">Không cần đăng ký tài khoản hay mật khẩu. Hệ thống tự nhận diện hạng đặc quyền ngay khi bạn nhập đúng SĐT Zalo.</p>
+          </article>
+
+          <article class="home-vip-commit-card">
+            <div class="home-vip-commit-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/>
+              </svg>
+            </div>
+            <h4 class="home-vip-commit-title">Tích lũy trọn đời không reset</h4>
+            <p class="home-vip-commit-desc">Mọi đơn hàng thanh toán thành công được cộng dồn vĩnh viễn. Không xóa điểm theo tháng, không hạ hạng thành viên.</p>
+          </article>
+
+          <article class="home-vip-commit-card">
+            <div class="home-vip-commit-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/>
+                <path d="M14 14h3v3"/>
+                <path d="M17 21h4v-4"/>
+                <path d="M14 21h.01"/>
+              </svg>
+            </div>
+            <h4 class="home-vip-commit-title">Trừ trực tiếp lúc tạo VietQR Web &amp; Giỏ hàng</h4>
+            <p class="home-vip-commit-desc">Chiết khấu VIP được trừ thẳng vào số tiền chuyển khoản ngay tại bước khởi tạo mã VietQR cho cả đơn lẻ và Giỏ hàng gộp.</p>
+          </article>
+
+          <article class="home-vip-commit-card">
+            <div class="home-vip-commit-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
+                <path d="M13 5v2"/>
+                <path d="M13 17v2"/>
+                <path d="M13 11v2"/>
+              </svg>
+            </div>
+            <h4 class="home-vip-commit-title">Cộng gộp Voucher hoàn tiền</h4>
+            <p class="home-vip-commit-desc">Ưu đãi chiết khấu VIP được áp dụng song song và cộng gộp cùng Voucher hoàn tiền hợp lệ trên cùng một đơn hàng.</p>
+          </article>
+        </div>
+      </div>
+    </section>
 
     <!-- ========================================== -->
     <!-- TAB 4: TRA CỨU ĐƠN HÀNG HỢP NHẤT            -->
@@ -2740,10 +3068,6 @@
         <p class="footer-desc">Hệ thống dịch vụ nạp tự động 24/7 uy tín, tốc độ và bảo mật hàng đầu Việt Nam.</p>
       </div>
       <div class="footer-links">
-        <a href="/dac-quyen-vip" id="footerVipBadge" class="vip-footer-badge js-vip-touchpoint"{% if not _vip_enabled %} hidden{% endif %} aria-label="Đặc Quyền VIP giảm đến {{ _vip_max_pct }}%">
-          <span class="vip-badge-gem" aria-hidden="true">💎</span>
-          <span>Đặc Quyền VIP (Giảm đến <span class="js-vip-max-pct">{{ _vip_max_pct }}</span>%)</span>
-        </a>
         <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-comment-dots"></i> Zalo: {{ cfg.shop_info.support_phone or '0899195660' }}</a>
         <a href="{{ cfg.shop_info.support_telegram or 'https://t.me/dth260106' }}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-telegram"></i> Telegram: @dth260106</a>
         <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-heart" style="color: var(--text-tint-rose);"></i> Locket: locket.cam/dth206</a>
@@ -2757,6 +3081,8 @@
           <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="site-legal-link"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Tên Kí Tự Liên Quân</a>
           <a href="/pk-do-hot-lien-quan" class="site-legal-link"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> PK Độ Hot 1v1</a>
           <a href="/cham-diem-kenh-tiktok" class="site-legal-link"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i> Chấm Điểm TikTok</a>
+          <span class="site-legal-sep" aria-hidden="true">•</span>
+          <a href="/dac-quyen-vip" id="footerVipBadge" class="site-legal-link">Đặc Quyền VIP</a>
           <span class="site-legal-sep" aria-hidden="true">•</span>
           <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
           <span class="site-legal-sep" aria-hidden="true">•</span>
@@ -2817,6 +3143,10 @@
       <span>Top VIP</span>
     </button>
     {% endif %}
+    <button type="button" class="mobile-bottom-nav-btn tab-vip js-vip-touchpoint" id="mobile-tab-vip" data-tab="vip" role="tab" aria-selected="false" aria-controls="panel-vip" aria-label="Đặc Quyền VIP và 9 Mốc Hạng Thành Viên"{% if not _vip_enabled %} hidden{% endif %}>
+      <span class="tab-vip-gem" aria-hidden="true">💎</span>
+      <span>VIP</span>
+    </button>
     <button type="button" class="mobile-bottom-nav-btn" id="mobile-tab-giftcode" data-tab="giftcode" role="tab" aria-selected="false" aria-controls="panel-giftcode" aria-label="Nhập GiftCode Nhận Quà">
       <i class="fa-solid fa-gifts text-pink"></i>
       <span>Quà</span>
@@ -2837,7 +3167,7 @@
 
   <script>
     window.gServicesEnabled = {{ services_enabled | tojson }};
-    window.gVipInitialMeta = { vip_enabled: {{ _vip_enabled | tojson }}, vip_max_discount_pct: {{ _vip_max_pct | tojson }} };
+    window.gVipInitialMeta = { vip_enabled: {{ _vip_enabled | tojson }}, vip_min_discount_pct: {{ _vip_min_pct | tojson }}, vip_max_discount_pct: {{ _vip_max_pct | tojson }}, vip_tier_count: {{ _vip_tier_count | tojson }} };
     window.dthPopupAnnouncement = {{ popup_announcement | tojson }};
     window.gTelegramBotUsername = {{ (telegram_bot_username or 'huonglyai_bot') | tojson }};
     window.gPaymentConfig = {

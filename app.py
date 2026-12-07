@@ -6215,8 +6215,6 @@ def create_locket_order():
         "account_name": order.get("account_name"),
         "order": _sanitize_public_order_response(order)
     }
-    if resolved_start_count is not None:
-        resp_payload["start_count"] = resolved_start_count
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
         resp_payload["voucher_discount"] = v_res["voucher_discount"]

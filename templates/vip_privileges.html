@@ -106,14 +106,6 @@
       font-size: 1.125rem;
       line-height: 1.35;
     }
-    .dth-vip-pass-studio {
-      background: var(--bg-surface, var(--vip-surface-2));
-      color: var(--text-primary, var(--vip-ink));
-      border: 1px solid var(--border-subtle, var(--vip-gold-soft-border));
-      border-radius: 20px;
-      padding: 24px;
-      box-shadow: var(--vip-shadow-soft);
-    }
     .vip-header-actions {
       display: inline-flex;
       align-items: center;
@@ -151,109 +143,6 @@
     #headerCurrencySwitch .dth-currency-opt[aria-pressed="true"] {
       background: var(--vip-btn-bg);
       color: var(--vip-btn-ink);
-    }
-    .vip-pass-studio-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 280px;
-      gap: 24px;
-      align-items: center;
-    }
-    .vip-pass-studio-controls {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      min-width: 0;
-    }
-    .vip-pass-studio-title {
-      margin: 0;
-      font-size: clamp(1.18rem, 2.2vw, 1.48rem);
-      font-weight: 800;
-      color: var(--text-primary, var(--vip-ink));
-      line-height: 1.25;
-    }
-    .vip-pass-studio-desc {
-      margin: 0;
-      font-size: 0.88rem;
-      color: var(--text-secondary, var(--vip-ink-secondary));
-      line-height: 1.55;
-      max-width: 560px;
-    }
-    .vip-pass-nick-wrap {
-      width: 100%;
-      max-width: 420px;
-    }
-    .vip-pass-nick-label {
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: var(--text-primary, var(--vip-ink));
-      display: block;
-      margin-bottom: 6px;
-    }
-    .vip-pass-nick-input {
-      width: 100%;
-      min-height: 44px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border-strong, var(--vip-border-strong));
-      background: var(--bg-input, var(--vip-surface-1));
-      color: var(--text-primary, var(--vip-ink));
-      font-family: inherit;
-      font-size: max(16px, 0.96rem);
-      outline: none;
-    }
-    .vip-pass-nick-input:focus {
-      border-color: var(--vip-gold);
-      box-shadow: 0 0 0 3px var(--vip-gold-soft);
-    }
-    .vip-pass-download-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      min-height: 46px;
-      padding: 0 22px;
-      border: 1px solid var(--vip-btn-bg);
-      border-radius: 12px;
-      background: var(--vip-btn-bg);
-      color: var(--vip-btn-ink);
-      font-family: inherit;
-      font-size: 0.92rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: transform 0.14s ease, background-color 0.14s ease, filter 0.14s ease;
-    }
-    .vip-pass-download-btn:hover {
-      background: var(--vip-btn-bg-hover);
-      transform: translateY(-1px);
-    }
-    .vip-pass-preview-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      width: 100%;
-      padding: 14px;
-      border-radius: 16px;
-      background: var(--bg-card, var(--vip-surface-1));
-      border: 1px solid var(--border-subtle, var(--vip-border));
-    }
-    #vipPassPreviewCanvas {
-      width: 100%;
-      max-width: 244px;
-      height: auto;
-      aspect-ratio: 9 / 16;
-      border-radius: 14px;
-      display: block;
-      margin: 0 auto;
-      background: #0B0C10;
-      box-shadow: var(--vip-shadow-card);
-    }
-    .vip-pass-preview-status {
-      font-size: 0.78rem;
-      color: var(--text-secondary, var(--vip-ink-secondary));
-      text-align: center;
-      min-height: 18px;
     }
     /* Support Assistant Contract Tokens on standalone VIP page */
     .dth-assistant-launcher {
@@ -304,28 +193,6 @@
       --border-tint-gold: var(--vip-gold-soft-border);
       --bg-tint-gold: var(--vip-gold-soft);
       --text-tint-gold: var(--vip-gold-ink);
-    }
-    @media (max-width: 820px) {
-      .dth-vip-pass-studio {
-        padding: 20px 16px;
-      }
-      .vip-pass-studio-grid {
-        grid-template-columns: minmax(0, 1fr);
-        justify-items: center;
-      }
-      .vip-pass-studio-controls {
-        width: 100%;
-      }
-      .vip-pass-nick-wrap {
-        max-width: 100%;
-      }
-      .vip-pass-preview-wrap {
-        max-width: 280px;
-        margin: 0 auto;
-      }
-      .vip-pass-download-btn {
-        width: 100%;
-      }
     }
     @media (max-width: 600px) {
       .vip-brand-title {
@@ -611,44 +478,89 @@
         </div>
       </section>
 
-      <!-- BLOCK 1.5: VIP Pass PNG Studio (DTHub Private Privilege Pass Story Card) -->
+      <!-- BLOCK 1.5: VIP Pass PNG Studio (Luxury Collector Card 9:16) -->
       <section id="vipPassStudioSection" class="vip-section" style="margin-top:32px;" aria-labelledby="vipPassStudioHeading">
         <div class="dth-vip-pass-studio">
           <div class="vip-pass-studio-grid">
             <div class="vip-pass-studio-controls">
+              <div class="vip-pass-studio-eyebrow">XUẤT THẺ ĐẶC QUYỀN CÁ NHÂN</div>
               <h2 id="vipPassStudioHeading" class="vip-pass-studio-title">Tạo &amp; Tải Thẻ VIP Chia Sẻ Story</h2>
               <p class="vip-pass-studio-desc">
-                Xuất thẻ đặc quyền cá nhân <strong>DTHub Private Privilege Pass</strong> sắc nét (1080×1920 PNG) với biệt danh tùy chỉnh, hạng VIP, mức giảm giá và mã QR giới thiệu ẩn danh.
+                Thiết kế thẻ kim loại <strong>Collector Card</strong> độ nét 2K (1080×1920) đồng bộ hạng đặc quyền, mức chiết khấu và mã QR giới thiệu ẩn danh.
               </p>
 
               <div class="vip-pass-nick-wrap">
-                <label for="vipPassNicknameInput" class="vip-pass-nick-label">Biệt danh hiển thị trên thẻ (tùy chọn)</label>
-                <input
-                  type="text"
-                  id="vipPassNicknameInput"
-                  class="vip-pass-nick-input"
-                  maxlength="32"
-                  placeholder="VD: Minh Khôi, Chủ Kênh DTH..."
-                  autocomplete="off"
-                >
+                <label for="vipPassNicknameInput" class="vip-pass-nick-label">Tên / Biệt danh in trên thẻ</label>
+                <div class="vip-pass-nick-input-wrap">
+                  <input
+                    type="text"
+                    id="vipPassNicknameInput"
+                    class="vip-pass-nick-input"
+                    maxlength="32"
+                    placeholder="VD: Minh Khôi, Chủ Kênh DTH..."
+                    autocomplete="off"
+                  >
+                  <button type="button" id="vipPassNickClearBtn" class="vip-pass-nick-clear" aria-label="Xóa tên hiển thị" hidden>× Xóa</button>
+                </div>
               </div>
+
+              <div class="vip-pass-skin-group">
+                <span class="vip-pass-group-label">Skin Thẻ</span>
+                <div id="vipPassSkinPicker" class="vip-pass-skin-list" role="group" aria-label="Chọn giao diện Skin Thẻ VIP">
+                  <button type="button" class="vip-skin-btn is-active" data-pass-skin="obsidian" aria-pressed="true">
+                    <span class="vip-skin-swatch is-obsidian" aria-hidden="true"></span>
+                    <span>Obsidian Gold</span>
+                  </button>
+                  <button type="button" class="vip-skin-btn" data-pass-skin="ivory" aria-pressed="false">
+                    <span class="vip-skin-swatch is-ivory" aria-hidden="true"></span>
+                    <span>Ivory Pearl</span>
+                  </button>
+                  <button type="button" class="vip-skin-btn" data-pass-skin="champagne" aria-pressed="false">
+                    <span class="vip-skin-swatch is-champagne" aria-hidden="true"></span>
+                    <span>Champagne Royal</span>
+                  </button>
+                </div>
+              </div>
+
+              <label class="vip-pass-phone-toggle" for="vipPassShowPhoneToggle">
+                <input type="checkbox" id="vipPassShowPhoneToggle" class="vip-pass-toggle-input" checked>
+                <span class="vip-pass-switch-ui" aria-hidden="true"></span>
+                <span class="vip-pass-toggle-text">Ẩn/Hiện SĐT xác thực</span>
+              </label>
 
               <div class="vip-pass-studio-actions">
                 <button type="button" id="btnDownloadVipPass" class="vip-pass-download-btn">
-                  <span>📸 Tải Thẻ VIP Chia Sẻ Story</span>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                  <span>Tải Ảnh PNG 2K</span>
+                </button>
+                <button type="button" id="btnShareVipPass" class="vip-pass-share-btn">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="18" cy="5" r="3"/>
+                    <circle cx="6" cy="12" r="3"/>
+                    <circle cx="18" cy="19" r="3"/>
+                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                  </svg>
+                  <span>Chia Sẻ Story</span>
                 </button>
               </div>
             </div>
 
             <div class="vip-pass-preview-wrap">
-              <canvas
-                id="vipPassPreviewCanvas"
-                width="1080"
-                height="1920"
-                aria-label="Xem trước thẻ DTHub Private Privilege Pass"
-              ></canvas>
+              <div class="vip-pass-stage">
+                <canvas
+                  id="vipPassPreviewCanvas"
+                  width="1080"
+                  height="1920"
+                  aria-label="Xem trước thẻ DTHub Private Privilege Collector Card"
+                ></canvas>
+              </div>
               <div id="vipPassStudioStatus" class="vip-pass-preview-status" role="status" aria-live="polite" data-vip-pass-status="1">
-                Sẵn sàng xuất ảnh thẻ PNG 1080×1920 kèm QR giới thiệu
+                Sẵn sàng xuất ảnh 2K (1080×1920 PNG)
               </div>
             </div>
           </div>

@@ -561,7 +561,6 @@ _TOOL_BY_SUBTOOL: dict[str, dict[str, Any]] = {t["subtool"]: t for t in _FREE_TO
 
 def get_free_tools_catalog(
     active_only: bool = True,
-    *,
     core_only: bool = False,
     studio_only: bool = False,
 ) -> list[dict[str, Any]]:
@@ -580,9 +579,22 @@ def get_free_tools_catalog(
     return out
 
 
-def get_free_tools_count(active_only: bool = True, core_only: bool = False) -> int:
+get_free_tools = get_free_tools_catalog
+
+
+def get_free_tools_count(
+    active_only: bool = True,
+    core_only: bool = False,
+    studio_only: bool = False,
+) -> int:
     """Return total count of free tools in the Single Source of Truth catalog."""
-    return len(get_free_tools_catalog(active_only=active_only, core_only=core_only))
+    return len(
+        get_free_tools_catalog(
+            active_only=active_only,
+            core_only=core_only,
+            studio_only=studio_only,
+        )
+    )
 
 
 def is_core_tool(tool_or_key: Any) -> bool:

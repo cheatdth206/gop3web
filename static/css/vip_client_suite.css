@@ -1,23 +1,24 @@
 /* ==========================================================================
-   DTHub VIP Client Suite (Quiet Luxury #FAF9F6 / #0B0B0B / #C5A059)
-   100% GPU-safe, opaque layered surfaces, crisp 1px borders
+   DTHub VIP Client Suite (Quiet Luxury 2026: #FAF9F6 / #111111 / #C5A059)
+   Dark Mode Layered: #0F1117 -> #161B22 -> #1C2128
+   100% GPU-safe, opaque layered surfaces, crisp 1px borders, 0 backdrop-filter
    ========================================================================== */
 
 :root,
 html[data-theme="light"],
 [data-theme="light"] {
   --vip-gold: #c5a059;
-  --vip-gold-dark: #7D5A18;
+  --vip-gold-dark: #7A5B1F;
   --vip-gold-soft: rgba(197, 160, 89, 0.12);
-  --vip-gold-border: rgba(197, 160, 89, 0.34);
-  --vip-green: #0f766e;
+  --vip-gold-border: rgba(197, 160, 89, 0.36);
+  --vip-green: #126B33;
   --vip-green-bg: #ecfdf5;
   --vip-green-border: #a7f3d0;
   --vip-surface: #ffffff;
   --vip-surface-muted: #faf9f6;
-  --vip-ink: #0b0b0b;
-  --vip-ink-sub: #52525b;
-  --vip-border: rgba(11, 11, 11, 0.1);
+  --vip-ink: #111111;
+  --vip-ink-sub: #5C5850;
+  --vip-border: rgba(17, 17, 17, 0.10);
 }
 
 html[data-theme="dark"],
@@ -27,16 +28,16 @@ html.dark,
 body.dark-mode {
   --vip-gold: #d8b979;
   --vip-gold-dark: #e6cb92;
-  --vip-gold-soft: rgba(216, 185, 121, 0.12);
-  --vip-gold-border: rgba(216, 185, 121, 0.3);
+  --vip-gold-soft: rgba(216, 185, 121, 0.14);
+  --vip-gold-border: rgba(216, 185, 121, 0.34);
   --vip-green: #34d399;
-  --vip-green-bg: rgba(16, 185, 129, 0.14);
+  --vip-green-bg: rgba(52, 211, 153, 0.14);
   --vip-green-border: rgba(52, 211, 153, 0.34);
-  --vip-surface: #141414;
-  --vip-surface-muted: #1b1b1d;
-  --vip-ink: #faf9f6;
-  --vip-ink-sub: #a1a1aa;
-  --vip-border: rgba(255, 255, 255, 0.12);
+  --vip-surface: #161B22;
+  --vip-surface-muted: #1C2128;
+  --vip-ink: #F4F2EC;
+  --vip-ink-sub: #9BA3B0;
+  --vip-border: rgba(244, 242, 236, 0.12);
 }
 
 /* 1. Currency Switcher Toggle (Header) */
@@ -62,6 +63,8 @@ body.dark-mode {
   border-radius: 999px;
   cursor: pointer;
   letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
   transition: background-color 150ms ease, color 150ms ease;
 }
 
@@ -77,6 +80,7 @@ body.dark-mode {
   font-weight: 600;
   color: var(--vip-gold-dark);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
 }
 
 /* 2. Privacy URL Sanitizer Pill */
@@ -161,6 +165,7 @@ body.dark-mode {
   font-weight: 800;
   color: var(--vip-ink);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
 }
 
 .vip-sp-arrow {
@@ -438,5 +443,72 @@ body.dark-mode {
     font-size: 0.61rem;
     padding: 2px 4px;
     min-height: 26px;
+  }
+}
+
+/* 7. Quiet Luxury Community Badges & VIP Pass Studio Preview (Stage 2) */
+.dth-community-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--vip-gold-soft);
+  border: 1px solid var(--vip-gold-border);
+  color: var(--vip-gold-dark);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
+  white-space: nowrap;
+}
+
+.dth-community-badge.is-expert {
+  background: rgba(29, 78, 216, 0.09);
+  border-color: rgba(29, 78, 216, 0.28);
+  color: #1D4ED8;
+}
+
+[data-theme="dark"] .dth-community-badge.is-expert,
+html.dark .dth-community-badge.is-expert,
+.dark .dth-community-badge.is-expert,
+body.dark-mode .dth-community-badge.is-expert {
+  background: rgba(96, 165, 250, 0.14);
+  border-color: rgba(96, 165, 250, 0.34);
+  color: #93C5FD;
+}
+
+.dth-community-badge.is-ambassador {
+  background: var(--vip-green-bg);
+  border-color: var(--vip-green-border);
+  color: var(--vip-green);
+}
+
+.dth-vip-pass-studio {
+  position: relative;
+  overflow: hidden;
+  padding: 24px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #161B22 0%, #1C2128 55%, #262118 100%);
+  border: 1px solid var(--vip-gold-border);
+  color: #F4F2EC;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (max-width: 768px) {
+  .vip-field input,
+  .vip-field textarea,
+  .vip-field select {
+    font-size: max(16px, 1rem);
+  }
+
+  .vip-modal-close,
+  .vip-star-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

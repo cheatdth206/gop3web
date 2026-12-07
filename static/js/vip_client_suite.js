@@ -1,14 +1,18 @@
 /* ==========================================================================
-   DTHub VIP Client Suite (6 Client Features — Vanilla ES6, Zero Dependencies)
+   DTHub VIP Client Suite (Vanilla ES6, Zero External Dependencies)
    1. Live Social Proof Preview ("Trước -> Sau khi chạy" + TikTok 1k LIVE badge)
    2. Smart URL Privacy Sanitizer (strip _t, _r, igsh, mibextid, si, utm_*, ...)
-   3. Verified VietQR Buyer Reviews (POST/GET /api/public/verified-reviews)
-   4. Multi-Currency Converter (VNĐ <-> USD + auto non-VN timezone detect)
+   3. Verified VietQR Buyer Reviews + Reward Voucher (3%–5%) 1-Tap Copy
+   4. Centralized Multi-Currency Store (window.DTHCurrency — VNĐ <-> USD)
    5. Smart Posting Window Advisor (5 niches, VN golden hours + 15m seeding tip)
    6. 1-Tap Spec Clone ("Dùng lại cấu hình này cho link mới")
    ========================================================================== */
 (function (global) {
   "use strict";
+
+  const CURRENCY_STORAGE_KEY = "dth_currency_v1";
+  const LEGACY_CURRENCY_KEY = "dth_currency";
+  const DEFAULT_VND_PER_USD = 25500;
 
   const TRACKING_EXACT = new Set([
     "_t", "_r", "is_from_webapp", "sender_device", "sender_web_id",
@@ -50,8 +54,31 @@
     }
   ];
 
-  let vndPerUsd = 25500;
+  let vndPerUsd = DEFAULT_VND_PER_USD;
   let activeCurrency = "VND";
+  let rateFetchedOnce = false;
+  let rateInFlight = null;
+  let currencyListenersBound = false;
+  let cachedPrefillOrderCode = "";
+  let reviewFetchHooked = false;
+
+  function hasDocument() {
+    return typeof document !== "undefined" && Boolean(document) && typeof document.querySelectorAll === "function";
+  }
+
+  function getStorage() {
+    try {
+      if (global && global.localStorage && typeof global.localStorage.getItem === "function") {
+        return global.localStorage;
+      }
+    } catch (_) {}
+    try {
+      if (typeof localStorage !== "undefined" && localStorage && typeof localStorage.getItem === "function") {
+        return localStorage;
+      }
+    } catch (_) {}
+    return null;
+  }
 
   function escHtml(s) {
     return String(s == null ? "" : s)
@@ -63,13 +90,469 @@
   }
 
   function fmtNum(n) {
-    return Number(n || 0).toLocaleString("vi-VN");
+    const num = Number(n || 0);
+    if (!Number.isFinite(num)) return "0";
+    return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   }
 
   function showToastSafe(msg, type) {
     if (typeof global.showToast === "function") {
-      global.showToast(msg, type || "info");
+      try {
+        global.showToast(msg, type || "info");
+        return;
+      } catch (_) {}
     }
+  }
+
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    if (typeof fetch !== "function") {
+      throw new Error("fetch_unavailable");
+    }
+    const ms = Math.max(500, Number(timeoutMs) || 5500);
+    const opts = Object.assign({}, options || {});
+    let ctrl = null;
+    let timer = null;
+    if (!opts.signal && typeof AbortController === "function") {
+      ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      timer = setTimeout(function () {
+        try { ctrl.abort(); } catch (_) {}
+      }, ms);
+    }
+    try {
+      return await fetch(url, opts);
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  }
+
+  async function copyTextSafe(text) {
+    const str = String(text || "").trim();
+    if (!str) return false;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(str);
+        return true;
+      }
+    } catch (_) {}
+    if (hasDocument() && document.body && typeof document.execCommand === "function") {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = str;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return Boolean(ok);
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  // --------------------------------------------------------------------------
+  // FEATURE 4: Centralized Multi-Currency Store (window.DTHCurrency)
+  // --------------------------------------------------------------------------
+  function normalizeCurrencyCode(code) {
+    return String(code || "").trim().toUpperCase() === "USD" ? "USD" : "VND";
+  }
+
+  function detectInitialCurrency() {
+    const storage = getStorage();
+    if (storage) {
+      try {
+        const saved = storage.getItem(CURRENCY_STORAGE_KEY) || storage.getItem(LEGACY_CURRENCY_KEY);
+        if (saved === "USD" || saved === "VND") {
+          return saved;
+        }
+      } catch (_) {}
+    }
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      if (tz && tz !== "Asia/Ho_Chi_Minh" && tz !== "Asia/Saigon") {
+        return "USD";
+      }
+    } catch (_) {}
+    return "VND";
+  }
+
+  function formatVndCore(absVnd) {
+    if (absVnd === 0) return "0đ";
+    if (absVnd > 0 && absVnd < 100 && !Number.isInteger(absVnd)) {
+      const rounded = Math.round((absVnd + Number.EPSILON) * 100) / 100;
+      if (Number.isInteger(rounded)) {
+        return rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "đ";
+      }
+      return rounded.toFixed(2).replace(/\.?0+$/, "") + "đ";
+    }
+    const intVal = Math.round(absVnd);
+    return intVal.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "đ";
+  }
+
+  function formatUsdCore(absVnd, rate, opts) {
+    if (absVnd === 0) return "$0.00";
+    const usd = absVnd / rate;
+    if (!Number.isFinite(usd) || usd <= 0) return "$0.00";
+
+    const explicitDec = opts && opts.decimals !== undefined && opts.decimals !== null ? Number(opts.decimals) : NaN;
+    if (Number.isFinite(explicitDec)) {
+      const dec = Math.max(0, Math.min(6, Math.round(explicitDec)));
+      const parts = usd.toFixed(dec).split(".");
+      parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      return "$" + (parts.length > 1 ? parts[0] + "." + parts[1] : parts[0]);
+    }
+
+    if (usd < 0.0001) {
+      return "<$0.0001";
+    }
+    if (usd < 0.01) {
+      return "$" + usd.toFixed(4);
+    }
+    const parts = usd.toFixed(2).split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return "$" + parts[0] + "." + parts[1];
+  }
+
+  function formatPrice(vndAmount, options) {
+    const opts = options && typeof options === "object" ? options : {};
+    const cur = opts.currency ? normalizeCurrencyCode(opts.currency) : activeCurrency;
+    const rateNum = Number(opts.rate);
+    const rate = Number.isFinite(rateNum) && rateNum >= 1000 ? rateNum : vndPerUsd;
+    const rawNum = Number(vndAmount);
+    const safeNum = Number.isFinite(rawNum) ? rawNum : 0;
+    const isNeg = safeNum < 0;
+    const absVnd = Math.abs(safeNum);
+    const rawPrefix = opts.prefix != null ? String(opts.prefix) : "";
+    const suffix = opts.suffix != null ? String(opts.suffix) : "";
+    const signPrefix = rawPrefix || (isNeg ? "-" : "");
+
+    const body = cur === "USD" ? formatUsdCore(absVnd, rate, opts) : formatVndCore(absVnd);
+    if (body.startsWith("<") && signPrefix === "-") {
+      return "-" + body.slice(1) + suffix;
+    }
+    return signPrefix + body + suffix;
+  }
+
+  function extractInlineAffixesFromElement(el) {
+    if (!el || !el.dataset) return { prefix: "", suffix: "" };
+    const attrPrefix = el.getAttribute("data-vnd-prefix") ?? el.getAttribute("data-prefix");
+    const attrSuffix = el.getAttribute("data-vnd-suffix") ?? el.getAttribute("data-suffix") ?? el.getAttribute("data-price-suffix");
+
+    if (el.dataset.dthVndAffixParsed !== "1") {
+      el.dataset.dthVndAffixParsed = "1";
+      let parsedPrefix = "";
+      let parsedSuffix = "";
+      const txt = String(el.textContent || "");
+      const m = txt.match(/^([^\d]*?)(\d[\d.,]*\s*(?:đ|vnđ|vnd))(.*)$/i);
+      if (m) {
+        parsedPrefix = m[1] || "";
+        parsedSuffix = m[3] || "";
+      }
+      el.dataset.dthVndParsedPrefix = parsedPrefix;
+      el.dataset.dthVndParsedSuffix = parsedSuffix;
+    }
+
+    return {
+      prefix: attrPrefix !== null ? attrPrefix : (el.dataset.dthVndParsedPrefix || ""),
+      suffix: attrSuffix !== null ? attrSuffix : (el.dataset.dthVndParsedSuffix || "")
+    };
+  }
+
+  function applyToRoot(rootEl) {
+    if (!hasDocument()) return 0;
+    const root = rootEl && typeof rootEl.querySelectorAll === "function" ? rootEl : document;
+    const nodes = [];
+    if (root !== document && typeof root.matches === "function" && root.matches("[data-vnd]")) {
+      nodes.push(root);
+    }
+    root.querySelectorAll("[data-vnd]").forEach(function (node) {
+      nodes.push(node);
+    });
+
+    let updated = 0;
+    nodes.forEach(function (el) {
+      if (!el || el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return;
+      const rawVnd = el.getAttribute("data-vnd");
+      if (rawVnd === null || rawVnd === "") return;
+      const numVnd = Number(String(rawVnd).replace(/\s+/g, ""));
+      if (!Number.isFinite(numVnd)) return;
+
+      const affixes = extractInlineAffixesFromElement(el);
+      const rawDecimals = el.getAttribute("data-vnd-decimals");
+      const decimals = rawDecimals !== null && rawDecimals !== "" ? Number(rawDecimals) : undefined;
+      const formatted = formatPrice(numVnd, {
+        prefix: affixes.prefix,
+        suffix: affixes.suffix,
+        decimals: decimals
+      });
+      if (el.textContent !== formatted) {
+        el.textContent = formatted;
+      }
+      if (el.dataset) {
+        el.dataset.dthCurrencyRendered = activeCurrency;
+        el.dataset.dthRateRendered = String(vndPerUsd);
+      }
+      updated += 1;
+    });
+    return updated;
+  }
+
+  function syncSwitchUI() {
+    if (!hasDocument()) return;
+    const cur = activeCurrency;
+
+    document.querySelectorAll("#headerCurrencySwitch .dth-currency-opt, #headerCurrencySwitch [data-currency], [data-currency-switch] [data-currency], .dth-currency-pill [data-currency]").forEach(function (btn) {
+      const code = normalizeCurrencyCode(btn.getAttribute("data-currency") || btn.textContent);
+      const active = code === cur;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+
+    const headerPill = document.getElementById("headerCurrencySwitch");
+    if (headerPill && !headerPill.querySelector("[data-currency], .dth-currency-opt")) {
+      headerPill.classList.toggle("is-usd", cur === "USD");
+      headerPill.setAttribute("aria-pressed", cur === "USD" ? "true" : "false");
+    }
+
+    document.querySelectorAll(".vip-currency-btn[data-cur]").forEach(function (btn) {
+      const code = normalizeCurrencyCode(btn.getAttribute("data-cur"));
+      const active = code === cur;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  }
+
+  function dispatchCurrencyChanged() {
+    const detail = { currency: activeCurrency, rate: vndPerUsd };
+    try {
+      const CustomEventCtor =
+        (global && typeof global.CustomEvent === "function" && global.CustomEvent) ||
+        (typeof CustomEvent === "function" && CustomEvent) ||
+        null;
+      let evt = null;
+      if (CustomEventCtor) {
+        evt = new CustomEventCtor("dth:currency-changed", { detail: detail });
+      } else if (hasDocument() && typeof document.createEvent === "function") {
+        evt = document.createEvent("CustomEvent");
+        evt.initCustomEvent("dth:currency-changed", false, false, detail);
+      } else {
+        evt = { type: "dth:currency-changed", detail: detail };
+      }
+      if (global && typeof global.dispatchEvent === "function") {
+        global.dispatchEvent(evt);
+      }
+    } catch (_) {}
+  }
+
+  function setCurrency(code, opts) {
+    const options = opts && typeof opts === "object" ? opts : {};
+    const next = normalizeCurrencyCode(code);
+    activeCurrency = next;
+
+    if (options.persist !== false) {
+      const storage = getStorage();
+      if (storage) {
+        try {
+          storage.setItem(CURRENCY_STORAGE_KEY, next);
+          storage.setItem(LEGACY_CURRENCY_KEY, next);
+        } catch (_) {}
+      }
+    }
+
+    syncSwitchUI();
+    applyToRoot(options.root || (hasDocument() ? document : null));
+    applyCurrencyAnnotations();
+
+    if (!options.silent) {
+      dispatchCurrencyChanged();
+    }
+    return activeCurrency;
+  }
+
+  function toggleCurrency(opts) {
+    return setCurrency(activeCurrency === "USD" ? "VND" : "USD", opts);
+  }
+
+  function setRate(nextRate, opts) {
+    const num = Number(nextRate);
+    if (!Number.isFinite(num) || num < 1000) return vndPerUsd;
+    const changed = num !== vndPerUsd;
+    vndPerUsd = num;
+    if (changed) {
+      applyToRoot(hasDocument() ? document : null);
+      applyCurrencyAnnotations();
+      if (!(opts && opts.silent)) {
+        dispatchCurrencyChanged();
+      }
+    }
+    return vndPerUsd;
+  }
+
+  async function refreshRate() {
+    if (typeof fetch !== "function") return vndPerUsd;
+    if (rateInFlight) return rateInFlight;
+    rateInFlight = fetchWithTimeout("/api/public/exchange-rate", {
+      method: "GET",
+      headers: { Accept: "application/json" }
+    }, 5500)
+      .then(function (r) {
+        if (!r || !r.ok) return null;
+        return r.json().catch(function () { return null; });
+      })
+      .then(function (d) {
+        rateFetchedOnce = true;
+        if (d && d.vnd_per_usd) {
+          const parsed = Number(d.vnd_per_usd);
+          if (Number.isFinite(parsed) && parsed >= 1000 && parsed !== vndPerUsd) {
+            vndPerUsd = parsed;
+            applyToRoot(hasDocument() ? document : null);
+            applyCurrencyAnnotations();
+            dispatchCurrencyChanged();
+          }
+        }
+        return vndPerUsd;
+      })
+      .catch(function () {
+        return vndPerUsd;
+      })
+      .finally(function () {
+        rateInFlight = null;
+      });
+    return rateInFlight;
+  }
+
+  function parseVndAmount(txt) {
+    const m = String(txt || "").match(/(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|vnđ|vnd)/i);
+    if (!m) return 0;
+    const digits = m[1].replace(/[.,]/g, "");
+    return parseInt(digits, 10) || 0;
+  }
+
+  function applyCurrencyAnnotations() {
+    if (!hasDocument()) return;
+    document.querySelectorAll(".vip-usd-hint").forEach(function (el) { el.remove(); });
+    if (activeCurrency !== "USD") return;
+
+    const selectors = [
+      ".price", ".pkg-price", ".bundle-price", ".server-price",
+      "#mxhTotalPrice", "#hotlikeTotalPrice", "#locketTotalPrice",
+      "#chungsucTotalPrice", "#cartTotalAmount", "[data-vnd-price]"
+    ];
+    document.querySelectorAll(selectors.join(",")).forEach(function (el) {
+      if (!el || el.querySelector(".vip-usd-hint")) return;
+      if (el.hasAttribute("data-vnd") || el.hasAttribute("data-currency-managed")) return;
+      if (typeof el.closest === "function" && el.closest("[data-vnd], [data-currency-managed]")) return;
+      const txt = String(el.textContent || "");
+      if (txt.includes("$")) return;
+      const rawAttr = el.getAttribute("data-vnd-price");
+      const vnd = rawAttr ? parseInt(rawAttr, 10) : parseVndAmount(txt);
+      if (vnd >= 1000) {
+        const span = document.createElement("span");
+        span.className = "vip-usd-hint";
+        span.textContent = "(~" + formatPrice(vnd, { currency: "USD" }) + ")";
+        el.appendChild(span);
+      }
+    });
+  }
+
+  function bindCurrencyDelegation() {
+    if (!hasDocument() || currencyListenersBound) return;
+    currencyListenersBound = true;
+
+    document.addEventListener("click", function (ev) {
+      const target = ev.target;
+      if (!target || typeof target.closest !== "function") return;
+      const opt = target.closest(
+        "#headerCurrencySwitch [data-currency], #headerCurrencySwitch .dth-currency-opt, [data-currency-switch] [data-currency], .dth-currency-pill [data-currency], #vipCurrencyToggle [data-cur]"
+      );
+      if (opt) {
+        const rawCode = opt.getAttribute("data-currency") || opt.getAttribute("data-cur") || opt.textContent;
+        setCurrency(/usd/i.test(String(rawCode || "")) ? "USD" : "VND");
+        return;
+      }
+      const pill = target.closest("#headerCurrencySwitch");
+      if (pill && !pill.querySelector("[data-currency], .dth-currency-opt")) {
+        toggleCurrency();
+      }
+    });
+
+    if (global && typeof global.addEventListener === "function") {
+      global.addEventListener("storage", function (ev) {
+        if (!ev) return;
+        if (ev.key === CURRENCY_STORAGE_KEY || ev.key === LEGACY_CURRENCY_KEY) {
+          const val = ev.newValue;
+          if (val === "VND" || val === "USD") {
+            setCurrency(val, { persist: false });
+          }
+        }
+      });
+    }
+  }
+
+  function initMultiCurrencyToggle() {
+    if (!hasDocument()) return;
+    bindCurrencyDelegation();
+
+    const isAdminPath =
+      typeof global.location !== "undefined" &&
+      global.location &&
+      String(global.location.pathname || "").startsWith("/admin");
+
+    if (!isAdminPath && !document.getElementById("headerCurrencySwitch") && !document.getElementById("vipCurrencyToggle")) {
+      const themeBtn = document.getElementById("btnThemeToggle");
+      if (themeBtn && !document.body?.classList.contains("vip-body")) {
+        const toggle = document.createElement("div");
+        toggle.id = "headerCurrencySwitch";
+        toggle.className = "dth-currency-pill vip-currency-toggle";
+        toggle.setAttribute("role", "group");
+        toggle.setAttribute("aria-label", "Chuyển đổi tiền tệ tham khảo VNĐ hoặc USD");
+        toggle.innerHTML =
+          '<button type="button" class="dth-currency-opt vip-currency-btn' + (activeCurrency === "VND" ? " is-active" : "") + '" data-currency="VND" aria-pressed="' + (activeCurrency === "VND" ? "true" : "false") + '">VNĐ</button>' +
+          '<button type="button" class="dth-currency-opt vip-currency-btn' + (activeCurrency === "USD" ? " is-active" : "") + '" data-currency="USD" aria-pressed="' + (activeCurrency === "USD" ? "true" : "false") + '">USD</button>';
+        themeBtn.insertAdjacentElement("beforebegin", toggle);
+      }
+    }
+
+    syncSwitchUI();
+    applyToRoot(document);
+    if (!rateFetchedOnce) {
+      refreshRate();
+    }
+    setTimeout(function () {
+      applyToRoot(document);
+      applyCurrencyAnnotations();
+    }, 350);
+  }
+
+  activeCurrency = detectInitialCurrency();
+
+  const DTHCurrency = {
+    STORAGE_KEY: CURRENCY_STORAGE_KEY,
+    DEFAULT_RATE: DEFAULT_VND_PER_USD,
+    getCurrency: function () { return activeCurrency; },
+    setCurrency: setCurrency,
+    toggle: toggleCurrency,
+    getRate: function () { return vndPerUsd; },
+    setRate: setRate,
+    refreshRate: refreshRate,
+    convert: function (vndAmount, rateOverride) {
+      const r = Number(rateOverride);
+      const effectiveRate = Number.isFinite(r) && r >= 1000 ? r : vndPerUsd;
+      const n = Number(vndAmount || 0);
+      return Number.isFinite(n) ? n / effectiveRate : 0;
+    },
+    formatPrice: formatPrice,
+    applyToRoot: applyToRoot,
+    syncSwitchUI: syncSwitchUI
+  };
+
+  global.DTHCurrency = DTHCurrency;
+  if (typeof globalThis !== "undefined" && globalThis !== global) {
+    try {
+      if (!globalThis.DTHCurrency) globalThis.DTHCurrency = DTHCurrency;
+    } catch (_) {}
   }
 
   // --------------------------------------------------------------------------
@@ -102,6 +585,7 @@
   }
 
   function initPrivacyUrlSanitizer() {
+    if (!hasDocument()) return;
     const targetIds = ["mxhLinkInput", "locketUserInput", "locketUsername", "locketLinkInput"];
     targetIds.forEach(function (id) {
       const input = document.getElementById(id);
@@ -142,6 +626,7 @@
   // FEATURE 1: Live Social Proof Preview ("Trước -> Sau khi chạy")
   // --------------------------------------------------------------------------
   function initLiveSocialProofPreview() {
+    if (!hasDocument()) return;
     const qtyInput = document.getElementById("mxhQtyInput") || document.getElementById("mxhQuantity");
     const linkInput = document.getElementById("mxhLinkInput");
     if (!qtyInput || !linkInput) return;
@@ -205,7 +690,7 @@
     qtyInput.addEventListener("input", renderPreview);
     qtyInput.addEventListener("change", renderPreview);
     document.addEventListener("click", function (ev) {
-      if (ev.target && ev.target.closest && ev.target.closest(".mxh-server-card, .mxh-cat-btn, .mxh-platform-btn, .qty-preset-btn")) {
+      if (ev.target && ev.target.closest && ev.target.closest(".mxh-server-card, .mxh-cat-btn, .mxh-platform-btn, .qty-preset-btn, .dth-qty-chip")) {
         setTimeout(renderPreview, 40);
       }
     });
@@ -216,6 +701,7 @@
   // FEATURE 5: Smart Posting Window Advisor (5 Niches)
   // --------------------------------------------------------------------------
   function initPostingWindowAdvisor() {
+    if (!hasDocument()) return;
     const anchor = document.getElementById("vipSocialProofPreview") || document.getElementById("mxhLinkDoctorBox");
     if (!anchor || document.getElementById("vipPostingAdvisor")) return;
 
@@ -270,100 +756,14 @@
   }
 
   // --------------------------------------------------------------------------
-  // FEATURE 4: Multi-Currency Converter (VNĐ <-> USD)
-  // --------------------------------------------------------------------------
-  function parseVndAmount(txt) {
-    const m = String(txt || "").match(/(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|vnđ|vnd)/i);
-    if (!m) return 0;
-    const digits = m[1].replace(/[.,]/g, "");
-    return parseInt(digits, 10) || 0;
-  }
-
-  function applyCurrencyAnnotations() {
-    document.querySelectorAll(".vip-usd-hint").forEach(function (el) { el.remove(); });
-    if (activeCurrency !== "USD") return;
-
-    const selectors = [
-      ".price", ".pkg-price", ".bundle-price", ".server-price",
-      "#mxhTotalPrice", "#hotlikeTotalPrice", "#locketTotalPrice",
-      "#chungsucTotalPrice", "#cartTotalAmount", "[data-vnd-price]"
-    ];
-    document.querySelectorAll(selectors.join(",")).forEach(function (el) {
-      if (!el || el.querySelector(".vip-usd-hint")) return;
-      const rawAttr = el.getAttribute("data-vnd-price");
-      const vnd = rawAttr ? parseInt(rawAttr, 10) : parseVndAmount(el.textContent);
-      if (vnd >= 1000) {
-        const usd = (vnd / vndPerUsd).toFixed(2);
-        const span = document.createElement("span");
-        span.className = "vip-usd-hint";
-        span.textContent = "(~$" + usd + ")";
-        el.appendChild(span);
-      }
-    });
-  }
-
-  function initMultiCurrencyToggle() {
-    const themeBtn = document.getElementById("btnThemeToggle");
-    if (!themeBtn || document.getElementById("vipCurrencyToggle")) return;
-
-    try {
-      const saved = localStorage.getItem("dth_currency");
-      if (saved === "USD" || saved === "VND") {
-        activeCurrency = saved;
-      } else {
-        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-        if (tz && tz !== "Asia/Ho_Chi_Minh" && tz !== "Asia/Saigon") {
-          activeCurrency = "USD";
-        }
-      }
-    } catch (_) {}
-
-    fetch("/api/public/exchange-rate")
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (d && d.vnd_per_usd) {
-          vndPerUsd = Number(d.vnd_per_usd) || 25500;
-          applyCurrencyAnnotations();
-        }
-      })
-      .catch(function () {});
-
-    const toggle = document.createElement("div");
-    toggle.id = "vipCurrencyToggle";
-    toggle.className = "vip-currency-toggle";
-    toggle.setAttribute("role", "group");
-    toggle.setAttribute("aria-label", "Chuyển đổi tiền tệ tham khảo VNĐ hoặc USD");
-    toggle.innerHTML =
-      '<button type="button" class="vip-currency-btn" data-cur="VND" aria-pressed="' + (activeCurrency === "VND" ? "true" : "false") + '">VNĐ</button>' +
-      '<button type="button" class="vip-currency-btn" data-cur="USD" aria-pressed="' + (activeCurrency === "USD" ? "true" : "false") + '">USD</button>';
-
-    themeBtn.insertAdjacentElement("beforebegin", toggle);
-
-    toggle.addEventListener("click", function (ev) {
-      const btn = ev.target && ev.target.closest ? ev.target.closest(".vip-currency-btn") : null;
-      if (!btn) return;
-      const cur = btn.getAttribute("data-cur");
-      if (cur !== "VND" && cur !== "USD") return;
-      activeCurrency = cur;
-      try { localStorage.setItem("dth_currency", cur); } catch (_) {}
-      toggle.querySelectorAll(".vip-currency-btn").forEach(function (b) {
-        b.setAttribute("aria-pressed", b.getAttribute("data-cur") === cur ? "true" : "false");
-      });
-      applyCurrencyAnnotations();
-    });
-
-    setTimeout(applyCurrencyAnnotations, 350);
-  }
-
-  // --------------------------------------------------------------------------
   // FEATURE 6: 1-Tap Spec Clone ("Dùng lại cấu hình này cho link mới")
   // --------------------------------------------------------------------------
   function cloneOrderSpec(spec) {
-    if (!spec || typeof spec !== "object") return;
+    if (!spec || typeof spec !== "object" || !hasDocument()) return;
     const svc = String(spec.service_type || "mxh").toLowerCase();
     const tabBtn =
       document.querySelector('[data-tab="' + svc + '"]') ||
-      document.querySelector('#tab-' + svc) ||
+      document.querySelector("#tab-" + svc) ||
       document.querySelector('[onclick*="\'' + svc + '\'"]');
     if (tabBtn && typeof tabBtn.click === "function") {
       tabBtn.click();
@@ -414,6 +814,7 @@
   }
 
   function enhanceLookupAndRecentOrderCards() {
+    if (!hasDocument()) return;
     const cards = document.querySelectorAll(".lookup-order-card, [data-order-card]");
     cards.forEach(function (card) {
       if (card.dataset.vipEnhanced === "1") return;
@@ -452,9 +853,179 @@
   }
 
   // --------------------------------------------------------------------------
-  // FEATURE 3: Verified VietQR Buyer Reviews Modal & /danh-gia Feed
+  // FEATURE 3: Verified VietQR Buyer Reviews + Reward Voucher (3%-5%)
   // --------------------------------------------------------------------------
+  function normalizePrefillOrderCode(raw) {
+    return String(raw || "").replace(/^#+/, "").trim().toUpperCase();
+  }
+
+  function resolvePrefillOrderCode() {
+    if (!hasDocument()) return "";
+    let fromUrl = "";
+    try {
+      const search = (global.location && global.location.search) || "";
+      const params = new URLSearchParams(search);
+      fromUrl = normalizePrefillOrderCode(params.get("order") || params.get("order_id") || params.get("order_code") || "");
+    } catch (_) {}
+
+    if (fromUrl) {
+      cachedPrefillOrderCode = fromUrl;
+      return fromUrl;
+    }
+
+    const attrTargets = [
+      document.getElementById("reviewSubmitForm"),
+      document.getElementById("revOrderId"),
+      document.getElementById("vipVerifiedReviewForm"),
+      document.getElementById("vipRevOrderCode"),
+      document.querySelector("[data-prefill-order]"),
+      document.body
+    ];
+    for (let i = 0; i < attrTargets.length; i += 1) {
+      const el = attrTargets[i];
+      if (!el || typeof el.getAttribute !== "function") continue;
+      const val = normalizePrefillOrderCode(el.getAttribute("data-prefill-order"));
+      if (val) {
+        cachedPrefillOrderCode = val;
+        return val;
+      }
+    }
+    return cachedPrefillOrderCode;
+  }
+
+  function applyPrefillOrderToReviewForms() {
+    if (!hasDocument()) return;
+    const code = resolvePrefillOrderCode();
+    if (!code) return;
+    ["revOrderId", "vipRevOrderCode"].forEach(function (id) {
+      const inp = document.getElementById(id);
+      if (inp && !String(inp.value || "").trim()) {
+        inp.value = code;
+      }
+    });
+  }
+
+  function normalizeRewardVoucherPayload(data) {
+    if (!data || typeof data !== "object") return null;
+    const rv = data.reward_voucher && typeof data.reward_voucher === "object"
+      ? data.reward_voucher
+      : (data.reward_voucher_code
+        ? { code: data.reward_voucher_code, amount: data.reward_amount || 0, pct: data.reward_pct || 0 }
+        : null);
+    if (!rv) return null;
+    const code = String(rv.code || "").trim().toUpperCase();
+    if (!code) return null;
+    const amount = Math.max(0, Number(rv.amount || 0) || 0);
+    const pct = Math.max(0, Number(rv.pct || 0) || 0);
+    return {
+      code: code,
+      amount: amount,
+      pct: pct,
+      alreadyIssued: Boolean(rv.already_issued)
+    };
+  }
+
+  function buildRewardVoucherCardEl(rewardVoucher) {
+    const rv = normalizeRewardVoucherPayload({ reward_voucher: rewardVoucher });
+    if (!rv) return null;
+
+    const card = document.createElement("div");
+    card.className = "vip-reward-voucher-box";
+    card.setAttribute("data-reward-voucher-code", rv.code);
+    card.style.cssText =
+      "margin-top:10px;padding:14px 16px;border-radius:14px;" +
+      "background:var(--vip-gold-soft, rgba(197,160,89,0.12));" +
+      "border:1px solid var(--vip-gold-border, rgba(197,160,89,0.36));" +
+      "color:var(--vip-ink, #111111);";
+
+    const pctLabel = rv.pct > 0 ? escHtml(rv.pct) + "%" : "3%–5%";
+    const amountHtml = rv.amount > 0
+      ? ' • Trị giá <strong class="vip-num" data-vnd="' + escHtml(rv.amount) + '">' + escHtml(formatPrice(rv.amount)) + "</strong>"
+      : "";
+
+    card.innerHTML =
+      '<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:0.92rem;color:var(--vip-gold-dark, #7A5B1F);margin-bottom:6px;">' +
+        '<i class="fa-solid fa-gift" aria-hidden="true"></i>' +
+        "<span>Chúc mừng! Bạn nhận ngay Mã Voucher Thưởng " + pctLabel + "</span>" +
+      "</div>" +
+      '<p style="margin:0 0 10px;font-size:0.84rem;line-height:1.45;color:var(--vip-ink-sub, #5C5850);">' +
+        (rv.alreadyIssued ? "Mã thưởng đã được cấp cho đơn hàng này" : "Dành riêng cho đánh giá xác thực của bạn") +
+        amountHtml +
+        " cho đơn tiếp theo." +
+      "</p>" +
+      '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">' +
+        '<code class="vip-num" style="padding:7px 12px;border-radius:10px;background:var(--vip-surface, #ffffff);border:1px solid var(--vip-gold-border, rgba(197,160,89,0.36));font-weight:800;font-size:0.98rem;letter-spacing:0.06em;color:var(--vip-ink, #111111);">' +
+          escHtml(rv.code) +
+        "</code>" +
+        '<button type="button" class="vip-verify-review-btn dth-copy-voucher-btn" data-copy-voucher="' + escHtml(rv.code) + '">' +
+          '<i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép mã</span>' +
+        "</button>" +
+      "</div>";
+
+    const copyBtn = card.querySelector("[data-copy-voucher]");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async function () {
+        const ok = await copyTextSafe(rv.code);
+        copyBtn.classList.add("is-copied-btn");
+        copyBtn.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> <span>Đã sao chép ✓</span>';
+        showToastSafe(ok ? "Đã sao chép mã voucher " + rv.code : "Mã voucher: " + rv.code, "success");
+      });
+    }
+    return card;
+  }
+
+  function renderRewardVoucherIntoContainer(containerEl, rewardVoucher) {
+    if (!hasDocument() || !containerEl) return null;
+    const rv = normalizeRewardVoucherPayload({ reward_voucher: rewardVoucher });
+    if (!rv) return null;
+    if (String(containerEl.textContent || "").includes(rv.code)) {
+      return containerEl.querySelector("[data-reward-voucher-code]") || null;
+    }
+    const existing = containerEl.querySelector(".vip-reward-voucher-box");
+    if (existing) existing.remove();
+    const card = buildRewardVoucherCardEl(rv);
+    if (!card) return null;
+    containerEl.hidden = false;
+    containerEl.appendChild(card);
+    return card;
+  }
+
+  function hookPageReviewSubmissionReward() {
+    if (!hasDocument() || reviewFetchHooked || typeof global.fetch !== "function") return;
+    if (!document.getElementById("reviewSubmitForm")) return;
+    reviewFetchHooked = true;
+
+    const nativeFetch = global.fetch;
+    global.fetch = function (input, init) {
+      const urlStr = typeof input === "string"
+        ? input
+        : (input && typeof input.url === "string" ? input.url : "");
+      const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+      const promise = nativeFetch.apply(this, arguments);
+
+      if (method === "POST" && /\/api\/public\/(?:verified-)?reviews\b/i.test(urlStr)) {
+        promise.then(function (res) {
+          if (!res || !res.ok || typeof res.clone !== "function") return;
+          res.clone().json().then(function (data) {
+            const rv = normalizeRewardVoucherPayload(data);
+            if (!rv) return;
+            setTimeout(function () {
+              const fb = document.getElementById("reviewSubmitFeedback");
+              const form = document.getElementById("reviewSubmitForm");
+              const host = fb || form;
+              if (!host) return;
+              if (String(host.textContent || "").includes(rv.code)) return;
+              renderRewardVoucherIntoContainer(host, rv);
+            }, 90);
+          }).catch(function () {});
+        }).catch(function () {});
+      }
+      return promise;
+    };
+  }
+
   function ensureVerifiedReviewModal() {
+    if (!hasDocument()) return null;
     let modal = document.getElementById("vipVerifiedReviewModal");
     if (modal) return modal;
 
@@ -493,6 +1064,7 @@
             '<textarea id="vipRevComment" rows="3" maxlength="600" placeholder="Tốc độ chạy đơn, chất lượng hỗ trợ..." required></textarea>' +
           "</div>" +
           '<div id="vipRevFeedback" style="font-size:0.82rem;margin-bottom:10px;"></div>' +
+          '<div id="vipRevRewardMount"></div>' +
           '<button type="submit" class="vip-submit-gold">Gửi Đánh Giá Xác Thực</button>' +
         "</form>" +
       "</div>";
@@ -517,10 +1089,12 @@
     modal.querySelector("#vipVerifiedReviewForm").addEventListener("submit", async function (ev) {
       ev.preventDefault();
       const fb = modal.querySelector("#vipRevFeedback");
+      const rewardMount = modal.querySelector("#vipRevRewardMount");
+      if (rewardMount) rewardMount.innerHTML = "";
       fb.textContent = "Đang xác thực mã đơn hàng trên hệ thống...";
       fb.style.color = "var(--vip-ink-sub)";
       try {
-        const res = await fetch("/api/public/verified-reviews", {
+        const res = await fetchWithTimeout("/api/public/verified-reviews", {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
           body: JSON.stringify({
@@ -529,7 +1103,7 @@
             rating: selectedRating,
             comment: modal.querySelector("#vipRevComment").value.trim()
           })
-        });
+        }, 8000);
         const data = await res.json().catch(function () { return {}; });
         if (!res.ok || !data.ok) {
           fb.textContent = data.error || data.msg || "Không thể gửi đánh giá lúc này.";
@@ -539,7 +1113,13 @@
         fb.textContent = data.msg || "Đã lưu đánh giá xác thực!";
         fb.style.color = "var(--vip-green)";
         loadVerifiedReviewsOnPage();
-        setTimeout(function () { modal.hidden = true; }, 1200);
+
+        const rv = normalizeRewardVoucherPayload(data);
+        if (rv && rewardMount) {
+          renderRewardVoucherIntoContainer(rewardMount, rv);
+        } else {
+          setTimeout(function () { modal.hidden = true; }, 1200);
+        }
       } catch (_) {
         fb.textContent = "Lỗi kết nối mạng. Vui lòng thử lại.";
         fb.style.color = "var(--text-tint-danger, #C62F3D)";
@@ -550,16 +1130,39 @@
   }
 
   function openVerifiedReviewModal(prefillOrderCode) {
+    if (!hasDocument()) return;
     const modal = ensureVerifiedReviewModal();
+    if (!modal) return;
     const input = modal.querySelector("#vipRevOrderCode");
-    if (input && prefillOrderCode) input.value = String(prefillOrderCode);
+    const fb = modal.querySelector("#vipRevFeedback");
+    const rewardMount = modal.querySelector("#vipRevRewardMount");
+    if (fb) fb.textContent = "";
+    if (rewardMount) rewardMount.innerHTML = "";
+    const code = normalizePrefillOrderCode(prefillOrderCode) || resolvePrefillOrderCode();
+    if (input && code) input.value = code;
     modal.hidden = false;
   }
 
+  function buildCommunityBadgeHtml(badge) {
+    const label = typeof badge === "string"
+      ? badge
+      : (badge && (badge.label || badge.name || badge.title) ? String(badge.label || badge.name || badge.title) : "");
+    const key = typeof badge === "object" && badge ? String(badge.key || badge.id || "").toLowerCase() : label.toLowerCase();
+    if (!label) return "";
+    let cls = "dth-community-badge";
+    if (key.includes("expert") || label.toLowerCase().includes("chuyên gia")) {
+      cls += " is-expert";
+    } else if (key.includes("ambassador") || label.toLowerCase().includes("đại sứ")) {
+      cls += " is-ambassador";
+    }
+    return '<span class="' + cls + '">' + escHtml(label) + "</span>";
+  }
+
   function loadVerifiedReviewsOnPage() {
+    if (!hasDocument()) return;
     const container = document.getElementById("vipVerifiedReviewsList");
-    if (!container) return;
-    fetch("/api/public/verified-reviews?limit=30")
+    if (!container || typeof fetch !== "function") return;
+    fetchWithTimeout("/api/public/verified-reviews?limit=30", { method: "GET" }, 6000)
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (!data || !data.ok) return;
@@ -571,10 +1174,15 @@
         }
         container.innerHTML = list.map(function (r) {
           const stars = "★".repeat(Math.max(1, Math.min(5, Number(r.rating || 5))));
+          const badges = Array.isArray(r.badges) ? r.badges : (r.badge ? [r.badge] : []);
+          const badgesHtml = badges.map(buildCommunityBadgeHtml).filter(Boolean).join(" ");
           return (
             '<article class="review-verified-card" style="padding:14px 16px;border-radius:14px;background:var(--vip-surface);border:1px solid var(--vip-border);margin-bottom:10px;">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">' +
-                '<span class="vip-verified-badge"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ' + escHtml(r.verified_badge) + "</span>" +
+                '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">' +
+                  '<span class="vip-verified-badge"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ' + escHtml(r.verified_badge) + "</span>" +
+                  badgesHtml +
+                "</div>" +
                 '<span style="color:var(--vip-gold-dark);font-weight:700;letter-spacing:1px;">' + escHtml(stars) + "</span>" +
               "</div>" +
               '<p style="margin:0 0 8px;font-size:0.9rem;line-height:1.5;color:var(--vip-ink);">' + escHtml(r.comment) + "</p>" +
@@ -589,13 +1197,32 @@
       .catch(function () {});
   }
 
+  function ensureVipPassEngineOnHome() {
+    if (!hasDocument()) return;
+    if (!document.getElementById("panel-vip")) return;
+    if (global.DTHVipPrivileges) return;
+    if (document.querySelector('script[src*="vip_privileges.js"]')) return;
+    if (!document.head) return;
+
+    const selfScript = document.querySelector('script[src*="vip_client_suite.js"]');
+    const verMatch = selfScript ? String(selfScript.getAttribute("src") || "").match(/[?&]v=([^&]+)/) : null;
+    const sc = document.createElement("script");
+    sc.src = "/static/js/vip_privileges.js" + (verMatch ? "?v=" + encodeURIComponent(verMatch[1]) : "");
+    sc.defer = true;
+    document.head.appendChild(sc);
+  }
+
   function initAll() {
+    if (!hasDocument()) return;
     initPrivacyUrlSanitizer();
     initLiveSocialProofPreview();
     initPostingWindowAdvisor();
     initMultiCurrencyToggle();
     enhanceLookupAndRecentOrderCards();
+    applyPrefillOrderToReviewForms();
+    hookPageReviewSubmissionReward();
     loadVerifiedReviewsOnPage();
+    ensureVipPassEngineOnHome();
 
     const openRevBtn = document.getElementById("btnOpenVerifiedReviewModal");
     if (openRevBtn) {
@@ -610,21 +1237,30 @@
     if (lookupHost && typeof MutationObserver !== "undefined") {
       new MutationObserver(function () {
         enhanceLookupAndRecentOrderCards();
+        applyToRoot(lookupHost);
         applyCurrencyAnnotations();
       }).observe(lookupHost, { childList: true, subtree: true });
     }
   }
 
-  global.DthVipClient = {
+  const suiteApi = {
     sanitizeTrackingUrl: sanitizeTrackingUrl,
     cloneOrderSpec: cloneOrderSpec,
     openVerifiedReviewModal: openVerifiedReviewModal,
-    applyCurrencyAnnotations: applyCurrencyAnnotations
+    applyCurrencyAnnotations: applyCurrencyAnnotations,
+    renderReviewRewardVoucher: renderRewardVoucherIntoContainer,
+    applyPrefillOrderToReviewForms: applyPrefillOrderToReviewForms,
+    currency: DTHCurrency
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initAll);
-  } else {
-    initAll();
+  global.DthVipClient = suiteApi;
+  global.DTHVipSuite = suiteApi;
+
+  if (hasDocument()) {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initAll);
+    } else {
+      initAll();
+    }
   }
-})(window);
+})(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));

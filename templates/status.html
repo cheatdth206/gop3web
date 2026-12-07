@@ -1,15 +1,20 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261207_v1', true), true) %}
+  {% set svc_enabled = services_enabled if (services_enabled is defined and services_enabled is mapping) else {} %}
+  {% set svc_catalog = services_catalog if (services_catalog is defined and services_catalog) else [] %}
+  {% set tools_cnt = (free_tools_count|default(16, true))|int %}
+  {% set bot_username = (telegram_bot_username|default('huonglyai_bot', true))|replace('@', '') %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Trạng Thái Hệ Thống • DTHub</title>
-  <meta name="description" content="Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTHub.">
+  <meta name="description" content="Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTHub và nhận thông báo Telegram ngay khi mở lại bảo trì.">
   {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#FAF9F6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,7 +28,7 @@
         root.classList.toggle("dark", t === "dark");
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#141310" : "#FFFFFF");
+        if (m) m.setAttribute("content", t === "dark" ? "#0F1117" : "#FAF9F6");
       } catch (e) {}
     })();
   </script>
@@ -34,50 +39,66 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Trạng Thái Hệ Thống DTHub",
+    "description": "Theo dõi trạng thái hoạt động trực tiếp của các dịch vụ trên DTHub và đăng ký nhận thông báo Telegram khi mở lại bảo trì.",
+    "url": "{{ (canonical_origin or 'https://dth206.vercel.app') ~ '/status' }}"
+  }
+  </script>
   <style>
-    :root {
+    :root,
+    html[data-theme="light"],
+    [data-theme="light"] {
       color-scheme: light;
-      --bg-canvas: #FFFFFF;
+      --bg-canvas: #FAF9F6;
       --bg-surface: #FFFFFF;
-      --bg-surface-2: #F5F4F1;
-      --text-primary: #151410;
+      --bg-surface-2: #F3F1EC;
+      --text-primary: #111111;
       --text-secondary: #3A3833;
-      --text-muted: #605D57;
-      --border-subtle: #E4E3DE;
-      --border-strong: #CBC9C2;
-      --brand: #FAC10A;
-      --brand-ink: #151410;
+      --text-muted: #5C5850;
+      --border-subtle: rgba(17, 17, 17, 0.09);
+      --border-strong: rgba(17, 17, 17, 0.18);
+      --brand: #C5A059;
+      --brand-ink: #111111;
+      --primary-bg: #111111;
+      --on-primary: #FAF9F6;
 
-      --bg-tint-blue: #F5F4F1;
-      --border-tint-blue: #E4E3DE;
-      --text-tint-blue: #151410;
+      --bg-tint-blue: #F3F1EC;
+      --border-tint-blue: rgba(17, 17, 17, 0.10);
+      --text-tint-blue: #111111;
 
-      --bg-tint-gold: #FEF9E2;
-      --border-tint-gold: #EED46B;
-      --text-tint-gold: #7A5800;
+      --bg-tint-gold: #F7EFE0;
+      --border-tint-gold: rgba(197, 160, 89, 0.42);
+      --text-tint-gold: #7A5B1F;
 
-      --bg-tint-emerald: #ECFDF3;
-      --border-tint-emerald: #BBF7D0;
+      --bg-tint-emerald: #ECFDF5;
+      --border-tint-emerald: #A7F3D0;
       --text-tint-emerald: #126B33;
 
       --bg-tint-rose: #FEF2F2;
       --border-tint-rose: #FECACA;
-      --text-tint-rose: #C62F3D;
+      --text-tint-rose: #B91C1C;
+      --danger: #C62F3D;
 
-      --bg-tint-violet: #F5F4F1;
-      --border-tint-violet: #D8D6CF;
+      --bg-tint-violet: #F3F1EC;
+      --border-tint-violet: rgba(17, 17, 17, 0.14);
       --text-tint-violet: #3A3833;
 
       --dot-green: #126B33;
-      --dot-yellow: #D97706;
+      --dot-yellow: #B45309;
       --dot-red: #C62F3D;
 
-      --btn-primary-bg: #151410;
-      --btn-primary-hover: #2B2923;
-      --btn-primary-text: #FFFFFF;
+      --btn-primary-bg: #111111;
+      --btn-primary-hover: #262522;
+      --btn-primary-text: #FAF9F6;
 
-      --shadow-bento: 0 1px 2px rgba(21, 20, 16, 0.04);
-      --shadow-bento-hover: 0 4px 12px rgba(21, 20, 16, 0.06);
+      --shadow-bento: 0 1px 2px rgba(17, 17, 17, 0.04);
+      --shadow-bento-hover: 0 6px 18px rgba(17, 17, 17, 0.07);
+      --shadow-modal: 0 20px 50px rgba(17, 17, 17, 0.22);
 
       --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -90,47 +111,51 @@
     .dark,
     body.dark-mode {
       color-scheme: dark;
-      --bg-canvas: #141310;
-      --bg-surface: #1D1C18;
-      --bg-surface-2: #25231E;
-      --text-primary: #F5F4F1;
+      --bg-canvas: #0F1117;
+      --bg-surface: #161B22;
+      --bg-surface-2: #1C2128;
+      --text-primary: #F4F2EC;
       --text-secondary: #D4D1C8;
-      --text-muted: #A39F96;
-      --border-subtle: #2E2C27;
-      --border-strong: #44413A;
-      --brand: #FAC10A;
-      --brand-ink: #151410;
+      --text-muted: #9BA3B0;
+      --border-subtle: rgba(244, 242, 236, 0.10);
+      --border-strong: rgba(244, 242, 236, 0.20);
+      --brand: #D8B979;
+      --brand-ink: #0F1117;
+      --primary-bg: #D8B979;
+      --on-primary: #0F1117;
 
-      --bg-tint-blue: #25231E;
-      --border-tint-blue: #3C3932;
-      --text-tint-blue: #F5F4F1;
+      --bg-tint-blue: #1C2128;
+      --border-tint-blue: rgba(244, 242, 236, 0.14);
+      --text-tint-blue: #F4F2EC;
 
-      --bg-tint-gold: rgba(250, 193, 10, 0.14);
-      --border-tint-gold: rgba(250, 193, 10, 0.34);
-      --text-tint-gold: #FAC10A;
+      --bg-tint-gold: rgba(216, 185, 121, 0.14);
+      --border-tint-gold: rgba(216, 185, 121, 0.36);
+      --text-tint-gold: #E6CB92;
 
       --bg-tint-emerald: rgba(34, 197, 94, 0.14);
-      --border-tint-emerald: rgba(34, 197, 94, 0.30);
+      --border-tint-emerald: rgba(34, 197, 94, 0.32);
       --text-tint-emerald: #86EFAC;
 
       --bg-tint-rose: rgba(239, 68, 68, 0.14);
-      --border-tint-rose: rgba(239, 68, 68, 0.30);
+      --border-tint-rose: rgba(248, 113, 113, 0.34);
       --text-tint-rose: #FCA5A5;
+      --danger: #F87171;
 
-      --bg-tint-violet: #25231E;
-      --border-tint-violet: #44413A;
+      --bg-tint-violet: #1C2128;
+      --border-tint-violet: rgba(244, 242, 236, 0.16);
       --text-tint-violet: #E4E3DE;
 
       --dot-green: #22C55E;
-      --dot-yellow: #FAC10A;
+      --dot-yellow: #FBBF24;
       --dot-red: #F87171;
 
-      --btn-primary-bg: #F5F4F1;
-      --btn-primary-hover: #E4E3DE;
-      --btn-primary-text: #151410;
+      --btn-primary-bg: #D8B979;
+      --btn-primary-hover: #E5C98E;
+      --btn-primary-text: #0F1117;
 
-      --shadow-bento: 0 1px 2px rgba(0, 0, 0, 0.28);
-      --shadow-bento-hover: 0 6px 16px rgba(0, 0, 0, 0.36);
+      --shadow-bento: 0 1px 3px rgba(0, 0, 0, 0.32);
+      --shadow-bento-hover: 0 8px 20px rgba(0, 0, 0, 0.42);
+      --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.56);
     }
 
     *, *::before, *::after {
@@ -149,8 +174,14 @@
       text-decoration: none;
     }
 
+    [hidden] {
+      display: none !important;
+    }
+
     body {
       font-family: var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       background-color: var(--bg-canvas);
       color: var(--text-primary);
       min-height: 100vh;
@@ -176,19 +207,13 @@
       gap: 12px;
       flex-wrap: wrap;
       padding: 10px 14px;
-      border-radius: 12px;
+      border-radius: 14px;
       background: var(--bg-surface);
       border: 1px solid var(--border-subtle);
       box-shadow: var(--shadow-bento);
     }
 
-    .topbar-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
+    .topbar-left,
     .topbar-right {
       display: flex;
       align-items: center;
@@ -220,7 +245,8 @@
     }
 
     .nav-btn:focus-visible,
-    .btn-refresh:focus-visible {
+    .btn-refresh:focus-visible,
+    .dth-maint-alert-btn:focus-visible {
       outline: 2px solid var(--brand);
       outline-offset: 2px;
     }
@@ -231,37 +257,13 @@
       gap: 7px;
       padding: 5px 10px;
       border-radius: 8px;
-      background: var(--brand);
-      border: 1px solid rgba(21, 20, 16, 0.12);
-      color: var(--brand-ink);
+      background: var(--bg-tint-gold);
+      border: 1px solid var(--border-tint-gold);
+      color: var(--text-tint-gold);
       font-family: var(--font-mono);
       font-size: 0.74rem;
       font-weight: 700;
       letter-spacing: 0.04em;
-    }
-
-    .theme-cluster {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .theme-mode-chip {
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--text-muted);
-      padding: 6px 10px;
-      border-radius: 8px;
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-subtle);
-      cursor: pointer;
-      user-select: none;
-      transition: color 0.16s ease, border-color 0.16s ease;
-    }
-
-    .theme-mode-chip:hover {
-      color: var(--text-primary);
-      border-color: var(--border-strong);
     }
 
     .theme-toggle-btn {
@@ -272,25 +274,13 @@
       white-space: nowrap;
     }
 
-    .sr-only-control {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
-
     /* Hero Status Banner */
     .hero-card {
       position: relative;
       overflow: hidden;
       background: var(--bg-surface);
       border: 1px solid var(--border-subtle);
-      border-radius: 12px;
+      border-radius: 16px;
       padding: 24px;
       box-shadow: var(--shadow-bento);
       display: grid;
@@ -299,21 +289,12 @@
       gap: 20px;
     }
 
-    .hero-card::before {
-      content: "";
-      position: absolute;
-      inset: 0 0 auto 0;
-      height: 3px;
-      background: var(--dot-green);
-      pointer-events: none;
+    .hero-card[data-overall="yellow"] {
+      border-color: rgba(245, 158, 11, 0.45);
     }
 
-    .hero-card[data-overall="yellow"]::before {
-      background: var(--dot-yellow);
-    }
-
-    .hero-card[data-overall="red"]::before {
-      background: var(--dot-red);
+    .hero-card[data-overall="red"] {
+      border-color: rgba(239, 68, 68, 0.45);
     }
 
     .hero-left {
@@ -393,6 +374,11 @@
       border: 1px solid var(--border-subtle);
       font-size: 0.82rem;
       color: var(--text-muted);
+      transition: border-color 0.16s ease;
+    }
+
+    a.telemetry-chip:hover {
+      border-color: var(--border-tint-gold);
     }
 
     .telemetry-val {
@@ -415,7 +401,8 @@
       align-items: center;
       justify-content: center;
       gap: 9px;
-      padding: 11px 20px;
+      min-height: 44px;
+      padding: 10px 20px;
       border-radius: 10px;
       border: 1px solid transparent;
       background: var(--btn-primary-bg);
@@ -520,7 +507,7 @@
       height: 100%;
       background: var(--bg-surface);
       border: 1px solid var(--border-subtle);
-      border-radius: 12px;
+      border-radius: 16px;
       padding: 20px;
       box-shadow: var(--shadow-bento);
       display: flex;
@@ -533,6 +520,10 @@
     .service-card:hover {
       border-color: var(--border-strong);
       box-shadow: var(--shadow-bento-hover);
+    }
+
+    .service-card[data-tone="red"] {
+      border-color: var(--border-tint-rose);
     }
 
     .service-card[data-service="chungsuc"] {
@@ -618,6 +609,8 @@
       color: var(--text-primary);
       line-height: 1.25;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .status-badge {
@@ -694,6 +687,182 @@
       text-wrap: pretty;
     }
 
+    .dth-maint-alert-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: var(--bg-tint-rose);
+      border: 1px solid var(--border-tint-rose);
+      color: var(--text-tint-rose);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .dth-maint-alert-btn:hover {
+      border-color: var(--dot-red);
+    }
+
+    /* Maintenance Alert Modal */
+    .maint-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9992;
+      background: rgba(15, 17, 23, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .maint-modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-tint-gold);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: var(--shadow-modal);
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .maint-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .maint-modal-title {
+      font-size: 1.04rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .maint-modal-close {
+      min-width: 40px;
+      min-height: 40px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .maint-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .maint-field label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .maint-field input {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: max(16px, 1rem);
+    }
+
+    .maint-feedback {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+    }
+
+    .maint-feedback.is-ok {
+      background: var(--bg-tint-emerald);
+      border-color: var(--border-tint-emerald);
+      color: var(--text-tint-emerald);
+    }
+
+    .maint-feedback.is-err {
+      background: var(--bg-tint-rose);
+      border-color: var(--border-tint-rose);
+      color: var(--text-tint-rose);
+    }
+
+    .maint-bot-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 42px;
+      margin-top: 8px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-tint-gold);
+      background: var(--bg-tint-gold);
+      color: var(--text-tint-gold);
+      font-size: 0.84rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    /* Assistant Widget Scoped Contract */
+    .dth-assistant-launcher {
+      position: fixed;
+      right: 16px;
+      bottom: 24px;
+      z-index: 9520;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 48px;
+      min-height: 48px;
+      padding: 0 16px;
+      border-radius: 999px;
+      background: var(--primary-bg);
+      color: var(--on-primary);
+      border: 1px solid var(--border-tint-gold);
+      font-size: 0.86rem;
+      font-weight: 700;
+      box-shadow: var(--shadow-modal);
+      cursor: pointer;
+    }
+
+    .dth-assistant-panel {
+      position: fixed;
+      right: 16px;
+      bottom: 84px;
+      z-index: 9550;
+      width: min(380px, calc(100vw - 32px));
+      max-height: min(540px, calc(100dvh - 116px));
+      border-radius: 20px;
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-modal);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
     /* Skeleton Card */
     .skeleton-line {
       height: 14px;
@@ -715,7 +884,7 @@
     .legend-bar {
       background: var(--bg-surface);
       border: 1px solid var(--border-subtle);
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 14px 18px;
       box-shadow: var(--shadow-bento);
       display: flex;
@@ -846,6 +1015,9 @@
         <span class="brand-tag">DTHUB // TELEMETRY</span>
       </div>
       <div class="topbar-right">
+        <a href="/blog" class="nav-btn" aria-label="Xem bộ {{ tools_cnt }} công cụ miễn phí">
+          <span>{{ tools_cnt }} Công Cụ Free</span>
+        </a>
         <button type="button" class="nav-btn theme-toggle-btn" id="btnThemeToggle" aria-label="Chuyển sang giao diện tối" aria-pressed="false">
           <span id="statusThemeLabel" data-theme-label data-theme-label-light="🌙 Giao diện tối" data-theme-label-dark="☀️ Giao diện sáng">🌙 Giao diện tối</span>
         </button>
@@ -858,9 +1030,8 @@
           <span class="pulse-dot green" id="overallPulseDot" aria-hidden="true"></span>
           <span id="overallStatusBadgeText">Đang kiểm tra hệ thống</span>
         </div>
-        <span class="hero-kicker">Giám sát vận hành trực tiếp</span>
         <h1 class="hero-title">Trạng Thái Hệ Thống DTHub</h1>
-        <p class="hero-summary-line" id="overallSummaryText">Đang đồng bộ dữ liệu vận hành theo thời gian thực trong 1 giờ gần nhất.</p>
+        <p class="hero-summary-line" id="overallSummaryText">Giám sát vận hành trực tiếp — đang đồng bộ dữ liệu theo thời gian thực trong 1 giờ gần nhất.</p>
         <div class="hero-telemetry">
           <div class="telemetry-chip">
             <span>Cập nhật:</span>
@@ -874,6 +1045,10 @@
             <span>TB hệ thống (1h):</span>
             <strong id="avgLatencyText" class="telemetry-val">--</strong>
           </div>
+          <a href="/blog" class="telemetry-chip">
+            <span>Công cụ miễn phí:</span>
+            <strong id="statusFreeToolsCount" class="telemetry-val">{{ tools_cnt }}</strong>
+          </a>
         </div>
       </div>
       <div class="hero-actions">
@@ -908,6 +1083,10 @@
     <nav class="site-legal-footer" aria-label="Liên kết pháp lý và chính sách">
       <div class="site-legal-footer-inner">
         <div class="site-legal-links">
+          <a href="/" class="site-legal-link">Trang chủ</a>
+          <span class="site-legal-sep" aria-hidden="true">•</span>
+          <a href="/blog" class="site-legal-link">Cẩm nang &amp; {{ tools_cnt }} Công cụ</a>
+          <span class="site-legal-sep" aria-hidden="true">•</span>
           <a href="/privacy" class="site-legal-link">Chính sách Quyền riêng tư</a>
           <span class="site-legal-sep" aria-hidden="true">•</span>
           <a href="/terms" class="site-legal-link">Điều khoản Dịch vụ</a>
@@ -919,8 +1098,55 @@
     </nav>
   </div>
 
+  <!-- Maintenance Telegram Alert Modal -->
+  <div id="statusMaintAlertModal" class="maint-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="maintModalTitle" hidden>
+    <div class="maint-modal-card">
+      <div class="maint-modal-head">
+        <h2 id="maintModalTitle" class="maint-modal-title">🔔 Nhắn tôi qua Telegram khi mở lại</h2>
+        <button type="button" id="maintModalCloseBtn" class="maint-modal-close" aria-label="Đóng hộp thoại">✕</button>
+      </div>
+      <p id="maintModalDesc" style="font-size:0.86rem;color:var(--text-secondary);margin:0;">
+        Nhập SĐT Zalo đã từng liên kết Bot hoặc @username Telegram để nhận tin nhắn tự động ngay khi dịch vụ hoạt động lại.
+      </p>
+      <form id="maintAlertForm" style="display:flex;flex-direction:column;gap:12px;" novalidate>
+        <input type="hidden" id="maintAlertServiceKey" value="">
+        <div class="maint-field">
+          <label for="maintAlertZaloInput">SĐT Zalo đặt đơn (hoặc để trống nếu điền @Telegram)</label>
+          <input type="tel" id="maintAlertZaloInput" inputmode="tel" maxlength="20" placeholder="VD: 0912345678">
+        </div>
+        <div class="maint-field">
+          <label for="maintAlertTelegramInput">@Username Telegram (tùy chọn)</label>
+          <input type="text" id="maintAlertTelegramInput" maxlength="64" placeholder="VD: @username_cua_ban">
+        </div>
+        <button type="submit" id="btnSubmitMaintAlert" class="btn-refresh" style="width:100%;">
+          Đăng ký nhận thông báo mở lại
+        </button>
+      </form>
+      <div id="maintAlertFeedback" class="maint-feedback" role="status" aria-live="polite" hidden></div>
+      <a id="maintAlertBotLink" href="https://t.me/{{ bot_username }}?start=web" target="_blank" rel="noopener noreferrer" class="maint-bot-link">
+        Mở Bot Telegram @{{ bot_username }} để nhận tin trực tiếp ↗
+      </a>
+    </div>
+  </div>
+
+  <script id="statusBootstrapConfig" type="application/json">{{ {
+    "services_enabled": svc_enabled,
+    "services_catalog": svc_catalog,
+    "free_tools_count": tools_cnt,
+    "bot_username": bot_username
+  } | tojson }}</script>
+
   <script>
     (function () {
+      let bootstrapCfg = {};
+      try {
+        const bootEl = document.getElementById("statusBootstrapConfig");
+        if (bootEl && bootEl.textContent) {
+          bootstrapCfg = JSON.parse(bootEl.textContent) || {};
+        }
+      } catch (_) {}
+
+      const BOT_USERNAME = String(bootstrapCfg.bot_username || "huonglyai_bot").replace(/^@/, "");
       const SERVICE_DEFS = [
         {
           key: "chungsuc",
@@ -978,13 +1204,14 @@
       const overallSummaryText = document.getElementById("overallSummaryText");
       const operationalCountEl = document.getElementById("operationalCountText");
       const avgLatencyEl = document.getElementById("avgLatencyText");
+      const freeToolsEl = document.getElementById("statusFreeToolsCount");
 
       function syncThemeUi() {
         const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
         document.documentElement.style.colorScheme = theme;
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) {
-          meta.setAttribute("content", theme === "dark" ? "#141310" : "#FFFFFF");
+          meta.setAttribute("content", theme === "dark" ? "#0F1117" : "#FAF9F6");
         }
         const label = document.getElementById("statusThemeLabel");
         if (label) {
@@ -1003,19 +1230,66 @@
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
       syncThemeUi();
 
+      function resolveEnabledMap(payload) {
+        const map = {};
+        if (bootstrapCfg && bootstrapCfg.services_enabled && typeof bootstrapCfg.services_enabled === "object") {
+          Object.keys(bootstrapCfg.services_enabled).forEach((k) => {
+            map[k] = bootstrapCfg.services_enabled[k] !== false;
+          });
+        }
+        if (bootstrapCfg && Array.isArray(bootstrapCfg.services_catalog)) {
+          bootstrapCfg.services_catalog.forEach((item) => {
+            if (item && item.key && item.enabled === false) {
+              map[item.key] = false;
+            }
+          });
+        }
+        if (payload && payload.services_enabled && typeof payload.services_enabled === "object") {
+          Object.keys(payload.services_enabled).forEach((k) => {
+            map[k] = payload.services_enabled[k] !== false;
+          });
+        }
+        if (payload && Array.isArray(payload.services_catalog)) {
+          payload.services_catalog.forEach((item) => {
+            if (item && item.key && item.enabled === false) {
+              map[item.key] = false;
+            }
+          });
+        }
+        return map;
+      }
+
+      function isServiceVisible(key, enabledMap, payload, entry) {
+        if (key === "chungsuc" || key === "premium") {
+          if (enabledMap[key] === false) return false;
+          if (entry && entry.enabled_in_config === false) return false;
+          if (key === "premium" && !entry && !(payload && payload.premium && typeof payload.premium === "object")) {
+            return false;
+          }
+        } else if (enabledMap[key] === false) {
+          return false;
+        }
+        return true;
+      }
+
       function normalizeState(item) {
-        if (!item) return { tone: "green", label: "Hoạt động" };
+        if (!item) return { tone: "green", label: "Hoạt động", partial: false };
         if (item.is_maintenance === true || item.enabled === false) {
-          return { tone: "red", label: item.label || "Bảo trì" };
+          return { tone: "red", label: item.label || "Bảo trì", partial: false };
         }
         const raw = String(item.status || item.state || item.health || "online").trim().toLowerCase();
+        const rawLbl = String(item.label || "").trim().toLowerCase();
         if (["maintenance", "down", "offline", "error", "disabled", "baotri", "bảo trì"].includes(raw)) {
-          return { tone: "red", label: item.label || "Bảo trì" };
+          return { tone: "red", label: item.label || "Bảo trì", partial: false };
         }
         if (["slow", "degraded", "warning", "delayed", "cham", "chậm"].includes(raw)) {
-          return { tone: "yellow", label: item.label || "Chậm" };
+          return {
+            tone: "yellow",
+            label: item.label || "Chậm",
+            partial: rawLbl.includes("1 phần") || item.partial_maintenance === true,
+          };
         }
-        return { tone: "green", label: item.label || "Hoạt động" };
+        return { tone: "green", label: item.label || "Hoạt động", partial: false };
       }
 
       function formatAvgSeconds(val) {
@@ -1072,7 +1346,7 @@
         if (redCount > 0 && greenCount === 0) {
           overallTone = "red";
           badgeLabel = "Hệ thống đang bảo trì";
-          summaryLabel = "Tất cả dịch vụ hiện đang tạm bảo trì hoặc gián đoạn.";
+          summaryLabel = "Các dịch vụ hiển thị hiện đang tạm bảo trì hoặc gián đoạn.";
         } else if (redCount > 0) {
           overallTone = "red";
           badgeLabel = "Có dịch vụ bảo trì";
@@ -1080,7 +1354,7 @@
         } else if (yellowCount > 0) {
           overallTone = "yellow";
           badgeLabel = "Một số dịch vụ chậm";
-          summaryLabel = `${yellowCount} nhóm dịch vụ đang có thời gian xử lý cao hơn mức thường lệ.`;
+          summaryLabel = `${yellowCount} nhóm dịch vụ đang có thời gian xử lý chậm hoặc bảo trì 1 phần.`;
         }
 
         heroCard.setAttribute("data-overall", overallTone);
@@ -1101,12 +1375,22 @@
         gridEl.innerHTML = "";
         const states = [];
         const avgValues = [];
+        const enabledMap = resolveEnabledMap(payload);
 
-        const activeDefs = [...SERVICE_DEFS];
+        if (payload && Number.isFinite(Number(payload.free_tools_count)) && freeToolsEl) {
+          freeToolsEl.textContent = String(payload.free_tools_count);
+        }
+
+        const candidateDefs = [...SERVICE_DEFS];
         const premiumEntry = findServiceEntry(payload, PREMIUM_SERVICE_DEF);
         if (premiumEntry || (payload && payload.premium && typeof payload.premium === "object")) {
-          activeDefs.splice(4, 0, PREMIUM_SERVICE_DEF);
+          candidateDefs.splice(4, 0, PREMIUM_SERVICE_DEF);
         }
+
+        const activeDefs = candidateDefs.filter((def) => {
+          const entry = findServiceEntry(payload, def);
+          return isServiceVisible(def.key, enabledMap, payload, entry);
+        });
 
         activeDefs.forEach((def) => {
           const entry = findServiceEntry(payload, def) || {};
@@ -1127,7 +1411,7 @@
             st.tone === "red"
               ? "Hệ thống đang tạm bảo trì hoặc gián đoạn."
               : !hasAvgData
-                ? (String(st.label || "").toLowerCase().includes("1 phần")
+                ? (st.partial
                   ? "Một phần dịch vụ đang tạm bảo trì, các gói còn lại hoạt động bình thường."
                   : "Hệ thống hoạt động ổn định, sẵn sàng nhận đơn.")
                 : st.tone === "yellow"
@@ -1138,6 +1422,9 @@
           const dotHtml = st.tone === "green"
             ? '<span class="pulse-dot green" aria-hidden="true"></span>'
             : `<span class="status-dot ${st.tone}" aria-hidden="true"></span>`;
+
+          const showMaintBtn = st.tone === "red" || st.partial;
+          const svcDisplayName = entry.name || def.label;
 
           const card = document.createElement("article");
           card.className = "service-card";
@@ -1162,12 +1449,18 @@
               <span class="metric-val"></span>
             </div>
             <p class="service-note"></p>
+            ${showMaintBtn ? `<button type="button" class="dth-maint-alert-btn" data-service-key="" data-service-label="">🔔 Nhắn tôi qua Telegram khi mở lại</button>` : ""}
           `;
           card.querySelector(".service-code").textContent = String(entry.code || def.code).toUpperCase();
-          card.querySelector(".service-name").textContent = entry.name || def.label;
+          card.querySelector(".service-name").textContent = svcDisplayName;
           card.querySelector(".status-label-text").textContent = st.label;
           card.querySelector(".metric-val").textContent = formatAvgSeconds(avgSec);
           card.querySelector(".service-note").textContent = noteText;
+          const alertBtn = card.querySelector(".dth-maint-alert-btn");
+          if (alertBtn) {
+            alertBtn.setAttribute("data-service-key", def.key);
+            alertBtn.setAttribute("data-service-label", svcDisplayName);
+          }
           gridEl.appendChild(card);
         });
 
@@ -1200,6 +1493,119 @@
           btnRefresh.disabled = false;
           refreshIcon.classList.remove("spin");
         }
+      }
+
+      /* Maintenance Alert Modal Logic */
+      const maintModal = document.getElementById("statusMaintAlertModal");
+      const maintTitle = document.getElementById("maintModalTitle");
+      const maintSvcInp = document.getElementById("maintAlertServiceKey");
+      const maintZaloInp = document.getElementById("maintAlertZaloInput");
+      const maintTgInp = document.getElementById("maintAlertTelegramInput");
+      const maintForm = document.getElementById("maintAlertForm");
+      const maintSubmitBtn = document.getElementById("btnSubmitMaintAlert");
+      const maintFeedback = document.getElementById("maintAlertFeedback");
+      const maintBotLink = document.getElementById("maintAlertBotLink");
+      const maintCloseBtn = document.getElementById("maintModalCloseBtn");
+      let lastFocusedBtn = null;
+
+      function openMaintModal(svcKey, svcLabel, triggerEl) {
+        if (!maintModal) return;
+        lastFocusedBtn = triggerEl || null;
+        if (maintSvcInp) maintSvcInp.value = svcKey;
+        if (maintTitle) maintTitle.textContent = `🔔 Nhắn tôi khi ${svcLabel} mở lại`;
+        if (maintBotLink) {
+          maintBotLink.href = `https://t.me/${encodeURIComponent(BOT_USERNAME)}?start=maint_${encodeURIComponent(svcKey)}`;
+        }
+        if (maintZaloInp && !maintZaloInp.value) {
+          try {
+            const saved = localStorage.getItem("dth_last_zalo") || localStorage.getItem("dth_zalo_phone") || "";
+            if (saved) maintZaloInp.value = saved;
+          } catch (_) {}
+        }
+        if (maintFeedback) {
+          maintFeedback.hidden = true;
+          maintFeedback.className = "maint-feedback";
+          maintFeedback.textContent = "";
+        }
+        maintModal.hidden = false;
+        if (maintZaloInp) maintZaloInp.focus();
+      }
+
+      function closeMaintModal() {
+        if (!maintModal) return;
+        maintModal.hidden = true;
+        if (lastFocusedBtn && typeof lastFocusedBtn.focus === "function") {
+          lastFocusedBtn.focus();
+        }
+      }
+
+      gridEl.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest(".dth-maint-alert-btn") : null;
+        if (!btn) return;
+        const svcKey = btn.getAttribute("data-service-key") || "";
+        const svcLabel = btn.getAttribute("data-service-label") || svcKey;
+        openMaintModal(svcKey, svcLabel, btn);
+      });
+
+      if (maintCloseBtn) maintCloseBtn.addEventListener("click", closeMaintModal);
+      if (maintModal) {
+        maintModal.addEventListener("click", (ev) => {
+          if (ev.target === maintModal) closeMaintModal();
+        });
+      }
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && maintModal && !maintModal.hidden) {
+          closeMaintModal();
+        }
+      });
+
+      if (maintForm) {
+        maintForm.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const serviceKey = (maintSvcInp && maintSvcInp.value || "").trim();
+          const zaloPhone = (maintZaloInp && maintZaloInp.value || "").trim();
+          const tgUser = (maintTgInp && maintTgInp.value || "").trim();
+          if (!zaloPhone && !tgUser) {
+            maintFeedback.hidden = false;
+            maintFeedback.className = "maint-feedback is-err";
+            maintFeedback.textContent = "Vui lòng nhập SĐT Zalo hoặc @username Telegram của bạn.";
+            return;
+          }
+          if (maintSubmitBtn) maintSubmitBtn.disabled = true;
+          maintFeedback.hidden = false;
+          maintFeedback.className = "maint-feedback";
+          maintFeedback.textContent = "Đang đăng ký nhận thông báo mở lại...";
+          try {
+            const res = await fetch("/api/public/maintenance-alert", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify({
+                service_key: serviceKey,
+                zalo_phone: zaloPhone,
+                telegram_username: tgUser
+              })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.ok === false) {
+              maintFeedback.className = "maint-feedback is-err";
+              maintFeedback.textContent = data.msg || data.error || "Không thể đăng ký lúc này. Vui lòng bấm nút mở Bot Telegram bên dưới.";
+              return;
+            }
+            if (zaloPhone) {
+              try { localStorage.setItem("dth_last_zalo", zaloPhone); } catch (_) {}
+            }
+            if (data.bot_link && maintBotLink) {
+              maintBotLink.href = data.bot_link;
+            }
+            maintFeedback.className = "maint-feedback is-ok";
+            maintFeedback.textContent = data.msg || "Đã lưu đăng ký! Hệ thống sẽ nhắn Telegram cho bạn ngay khi dịch vụ hoạt động lại.";
+          } catch (_) {
+            maintFeedback.className = "maint-feedback is-err";
+            maintFeedback.textContent = "Lỗi kết nối máy chủ. Bạn có thể bấm mở Bot Telegram bên dưới để theo dõi trực tiếp.";
+          } finally {
+            if (maintSubmitBtn) maintSubmitBtn.disabled = false;
+          }
+        });
       }
 
       btnRefresh.addEventListener("click", fetchStatus);

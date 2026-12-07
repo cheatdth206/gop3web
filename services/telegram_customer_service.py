@@ -174,11 +174,43 @@ def _clean_bot_username(raw_val: str) -> str:
     raw = str(raw_val or "").strip()
     if not raw:
         return DEFAULT_CUSTOMER_BOT_USERNAME
+    try:
+        parsed = urllib.parse.urlparse(raw)
+        if parsed.scheme.lower() == "tg":
+            qs = urllib.parse.parse_qs(parsed.query)
+            dom = str((qs.get("domain") or [""])[0] or "").strip()
+            if dom:
+                raw = dom
+    except Exception:
+        pass
     raw = re.sub(r"^https?://(?:t\.me|telegram\.me)/", "", raw, flags=re.IGNORECASE)
     raw = re.sub(r"^(?:t\.me|telegram\.me)/", "", raw, flags=re.IGNORECASE)
     raw = raw.split("?", 1)[0].split("/", 1)[0].strip().lstrip("@")
     cleaned = re.sub(r"[^A-Za-z0-9_]", "", raw)
     return cleaned or DEFAULT_CUSTOMER_BOT_USERNAME
+
+
+def _resolve_public_base_url() -> str:
+    """Resolve trusted public base URL via validation helper, env, or DEFAULT_PUBLIC_BASE_URL."""
+    try:
+        from validation import resolve_trusted_public_base_url
+        trusted = str(resolve_trusted_public_base_url() or "").strip().rstrip("/")
+        if trusted.startswith(("http://", "https://")):
+            return trusted
+    except Exception:
+        pass
+    env_pub = str(os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    if env_pub.startswith(("http://", "https://")):
+        return env_pub
+    return DEFAULT_PUBLIC_BASE_URL
+
+
+def _build_order_review_url(order_code: str = "") -> str:
+    base = _resolve_public_base_url()
+    oid = str(order_code or "").strip().upper()
+    if oid:
+        return f"{base}/danh-gia?order={urllib.parse.quote(oid)}"
+    return f"{base}/danh-gia"
 
 
 def _is_masked_placeholder(val: str) -> bool:
@@ -1090,6 +1122,10 @@ def notify_customer_order_status(
         safe_pkg = _esc(pkg_name)
         amt_str = _esc(format_currency_vnd(amount)) if amount > 0 else ""
 
+        public_base = _resolve_public_base_url()
+        track_url = f"{public_base}/track/{urllib.parse.quote(oid)}" if oid else public_base
+        review_url = _build_order_review_url(oid)
+
         if ev in ("COMPLETED", "DONE", "SUCCESS"):
             lines = [
                 f"<b>Đơn hàng #{safe_oid} đã hoàn tất!</b>",
@@ -1098,7 +1134,11 @@ def notify_customer_order_status(
             if amt_str:
                 lines.append(f"• Giá trị: <b>{amt_str}</b>")
             lines.append("• Trạng thái: <b>Hoàn thành</b>")
-            lines.append("\nCảm ơn bạn đã tin tưởng DTHub. Bấm nút bên dưới nếu cần kiểm tra chi tiết hoặc đặt thêm đơn:")
+            lines.append(
+                f"\n⭐ Đánh giá đơn 1 chạm tại <a href=\"{_esc(review_url)}\">{_esc(review_url)}</a> "
+                f"để nhận ngay <b>Voucher thưởng 3%–5%</b> (<code>2.000đ – 10.000đ</code>) cho đơn tiếp theo!"
+            )
+            lines.append("Cảm ơn bạn đã tin tưởng DTHub. Bấm nút bên dưới nếu cần đánh giá, kiểm tra chi tiết hoặc đặt thêm đơn:")
         elif ev in ("VOUCHER_REFUND", "REFUND_VOUCHER", "REFUNDED"):
             v_code = str(info.get("code") or info.get("voucher_code") or "").strip().upper()
             v_amt = safe_int(info.get("amount") or info.get("refund_amount"), default=amount, min_v=0)
@@ -1122,14 +1162,14 @@ def notify_customer_order_status(
             lines.append("\nDTHub sẽ nhắn ngay cho bạn khi đơn hoàn tất!")
 
         msg_text = "\n".join(lines)
-        public_base = str(os.environ.get("PUBLIC_BASE_URL") or "https://dth206.vercel.app").strip().rstrip("/")
-        track_url = f"{public_base}/track/{urllib.parse.quote(oid)}" if oid else public_base
-        kb = {
-            "inline_keyboard": [
-                [{"text": "Xem chi tiết đơn trên DTHub", "url": track_url}],
-                [{"text": "Đặt thêm dịch vụ nhanh", "callback_data": "menu:cancel"}],
-            ]
-        }
+        kb_rows = []
+        if ev in ("COMPLETED", "DONE", "SUCCESS"):
+            kb_rows.append([{"text": "⭐ Đánh giá đơn nhận Voucher 3%–5%", "url": review_url}])
+        kb_rows.extend([
+            [{"text": "Xem chi tiết đơn trên DTHub", "url": track_url}],
+            [{"text": "Đặt thêm dịch vụ nhanh", "callback_data": "menu:cancel"}],
+        ])
+        kb = {"inline_keyboard": kb_rows}
 
         sent_count = 0
         try:
@@ -1189,6 +1229,324 @@ def notify_customer_order_status(
                 pass
         logger.warning("[notify_customer_order_status error] %s", exc)
         return {"ok": False, "sent": 0, "error": str(exc)}
+    finally:
+        if own_db and sess is not None:
+            try:
+                sess.close()
+            except Exception:
+                pass
+
+
+_MAINTENANCE_SERVICE_META: dict[str, tuple[str, str]] = {
+    "hotlike": ("Tăng Hot Liên Quân", "hotlike"),
+    "fire": ("Tăng Hot Lửa Liên Quân", "hotlike"),
+    "moment": ("Tăng Hot Khoảnh Khắc Liên Quân", "hotlike"),
+    "locket": ("Locket Gold iOS", "locket"),
+    "chungsuc": ("Chung Sức Liên Quân", "chungsuc"),
+    "mxh": ("Dịch Vụ MXH", "mxh"),
+    "premium": ("Chợ Premium", "premium"),
+}
+
+
+def _phone_lookup_variants(clean_zalo: str) -> list[str]:
+    if not clean_zalo:
+        return []
+    variants = [clean_zalo]
+    if clean_zalo.startswith("0") and len(clean_zalo) >= 9:
+        variants.append("84" + clean_zalo[1:])
+        variants.append("+84" + clean_zalo[1:])
+    return variants
+
+
+def _resolve_subscriber_row_for_chat(sess, chat_id: str):
+    sub_cls = getattr(models, "TelegramSubscriber", None)
+    if sub_cls is None or not chat_id:
+        return None
+    try:
+        return sess.query(sub_cls).filter(sub_cls.chat_id == chat_id).first()
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        return None
+
+
+def _resolve_chat_id_for_maintenance_phone(
+    sess,
+    clean_zalo: str,
+    cache: dict[str, tuple[str, object | None]],
+) -> tuple[str, object | None]:
+    """Lookup linked Telegram chat_id for a Zalo phone across active subscriber/link models."""
+    if not clean_zalo:
+        return "", None
+    if clean_zalo in cache:
+        return cache[clean_zalo]
+
+    variants = _phone_lookup_variants(clean_zalo)
+    sub_cls = getattr(models, "TelegramSubscriber", None)
+    if sub_cls is not None:
+        try:
+            sub_rows = sess.query(sub_cls).filter(sub_cls.zalo_phone.in_(variants)).all()
+            for srow in sub_rows:
+                cid = str(getattr(srow, "chat_id", "") or "").strip()
+                if cid and not bool(getattr(srow, "is_blocked", False)):
+                    res = (cid, srow)
+                    cache[clean_zalo] = res
+                    return res
+            if sub_rows and all(bool(getattr(srow, "is_blocked", False)) for srow in sub_rows):
+                cache[clean_zalo] = ("", sub_rows[0])
+                return cache[clean_zalo]
+        except Exception:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+
+    for cls_name in ("TelegramCustomerLink", "TelegramUser", "TelegramWalletUser", "TelegramCustomerSession"):
+        cls_obj = getattr(models, cls_name, None)
+        if cls_obj is None:
+            continue
+        phone_col = getattr(cls_obj, "zalo_phone", None) or getattr(cls_obj, "phone", None)
+        if phone_col is None:
+            continue
+        try:
+            rows = sess.query(cls_obj).filter(phone_col.in_(variants)).all()
+            for r in rows:
+                if bool(getattr(r, "is_banned", False)) or bool(getattr(r, "is_blocked", False)):
+                    continue
+                cid = str(getattr(r, "telegram_chat_id", None) or getattr(r, "chat_id", None) or "").strip()
+                if cid:
+                    sub_row = _resolve_subscriber_row_for_chat(sess, cid)
+                    if sub_row is not None and bool(getattr(sub_row, "is_blocked", False)):
+                        continue
+                    cache[clean_zalo] = (cid, sub_row)
+                    return cache[clean_zalo]
+        except Exception:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+
+    cache[clean_zalo] = ("", None)
+    return "", None
+
+
+def notify_maintenance_reopen_for_service(
+    service_key: str,
+    service_label: str = "",
+    db=None,
+) -> dict:
+    """
+    Notify subscribers with PENDING `MaintenanceAlert` rows when a service reopens after maintenance.
+    Safe no-op when `MaintenanceAlert` model/table is missing or Customer Bot token is unconfigured.
+    """
+    s_key = str(service_key or "").strip().lower()[:64]
+    if not s_key:
+        return {
+            "ok": True,
+            "service_key": "",
+            "total": 0,
+            "sent": 0,
+            "notified": 0,
+            "skipped": True,
+            "reason": "empty_service_key",
+        }
+
+    alert_cls = getattr(models, "MaintenanceAlert", None)
+    if alert_cls is None:
+        try:
+            models_mod = importlib.import_module("models")
+            alert_cls = getattr(models_mod, "MaintenanceAlert", None)
+        except Exception:
+            alert_cls = None
+    if alert_cls is None:
+        return {
+            "ok": True,
+            "service_key": s_key,
+            "total": 0,
+            "sent": 0,
+            "notified": 0,
+            "skipped": True,
+            "reason": "maintenance_alert_model_unavailable",
+        }
+
+    own_db = db is None
+    sess = None
+    try:
+        sess = _new_session() if own_db else db
+        bot_cfg = get_customer_bot_config(db=sess)
+        bot_token = str(bot_cfg.get("token") or "").strip()
+        if not bot_token:
+            return {
+                "ok": True,
+                "service_key": s_key,
+                "total": 0,
+                "sent": 0,
+                "notified": 0,
+                "skipped": True,
+                "reason": "token_not_configured",
+            }
+
+        from sqlalchemy import func
+        try:
+            pending_rows = (
+                sess.query(alert_cls)
+                .filter(
+                    func.lower(alert_cls.service_key) == s_key,
+                    func.upper(alert_cls.status) == "PENDING",
+                )
+                .order_by(alert_cls.id.asc())
+                .all()
+            )
+        except Exception as query_exc:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+            logger.warning("[notify_maintenance_reopen query skipped] service=%s: %s", s_key, query_exc)
+            return {
+                "ok": True,
+                "service_key": s_key,
+                "total": 0,
+                "sent": 0,
+                "notified": 0,
+                "skipped": True,
+                "reason": "table_unavailable",
+            }
+
+        default_label, default_tab = _MAINTENANCE_SERVICE_META.get(s_key, (s_key, urllib.parse.quote(s_key)))
+        resolved_label = str(service_label or "").strip() or default_label
+        public_base = _resolve_public_base_url()
+        service_url = f"{public_base}/?tab={default_tab}"
+
+        if not pending_rows:
+            return {
+                "ok": True,
+                "service_key": s_key,
+                "service_label": resolved_label,
+                "total": 0,
+                "sent": 0,
+                "notified": 0,
+                "service_url": service_url,
+            }
+
+        bot_username = _clean_bot_username(bot_cfg.get("bot_username") or DEFAULT_CUSTOMER_BOT_USERNAME)
+        bot_web_url = f"https://t.me/{bot_username}?start=web"
+        msg_text = (
+            f"🟢 <b>Dịch vụ {_esc(resolved_label)} đã hoạt động trở lại!</b>\n\n"
+            f"• Hệ thống vừa hoàn tất bảo trì cho <b>{_esc(resolved_label)}</b> và đã mở nhận đơn tự động 24/7.\n"
+            f"• Đặt đơn ngay tại: <a href=\"{_esc(service_url)}\">{_esc(service_url)}</a>\n"
+            f"• Bot CSKH DTHub: @{_esc(bot_username)}"
+        )
+        kb = {
+            "inline_keyboard": [
+                [{"text": f"🚀 Đặt {_scrub_partner_brands(resolved_label)} ngay", "url": service_url}],
+                [{"text": f"🤖 Mở Bot @{bot_username}", "url": bot_web_url}],
+            ]
+        }
+
+        now_dt = now_gmt7()
+        phone_cache: dict[str, tuple[str, object | None]] = {}
+        delivered_cids: dict[str, bool] = {}
+        sent_count = 0
+        notified_count = 0
+        failed_count = 0
+        skipped_no_recipient = 0
+
+        for row in pending_rows:
+            cid = str(getattr(row, "telegram_chat_id", None) or getattr(row, "chat_id", None) or "").strip()
+            clean_zalo = _normalize_zalo_digits(getattr(row, "zalo_phone", "") or "")
+            sub_row = None
+
+            if cid:
+                sub_row = _resolve_subscriber_row_for_chat(sess, cid)
+                if sub_row is not None and bool(getattr(sub_row, "is_blocked", False)):
+                    skipped_no_recipient += 1
+                    continue
+            elif clean_zalo:
+                cid, sub_row = _resolve_chat_id_for_maintenance_phone(sess, clean_zalo, phone_cache)
+
+            if not cid:
+                skipped_no_recipient += 1
+                continue
+
+            if cid in delivered_cids:
+                if delivered_cids[cid]:
+                    row.status = "NOTIFIED"
+                    row.notified_at = now_dt
+                    notified_count += 1
+                continue
+
+            ok_send, err_send = send_customer_message(
+                cid,
+                msg_text,
+                reply_markup=kb,
+                timeout=3.0,
+            )
+            delivered_cids[cid] = bool(ok_send)
+            if ok_send:
+                sent_count += 1
+                row.status = "NOTIFIED"
+                row.notified_at = now_dt
+                notified_count += 1
+                if sub_row is not None:
+                    sub_row.last_active_at = now_dt
+            else:
+                failed_count += 1
+                err_low = str(err_send or "").lower()
+                if "403" in err_low or "blocked" in err_low:
+                    if sub_row is not None:
+                        sub_row.is_blocked = True
+
+        if notified_count > 0 or failed_count > 0:
+            try:
+                sess.commit()
+            except Exception as commit_exc:
+                try:
+                    sess.rollback()
+                except Exception:
+                    pass
+                logger.warning("[notify_maintenance_reopen commit warning] service=%s: %s", s_key, commit_exc)
+                return {
+                    "ok": False,
+                    "service_key": s_key,
+                    "service_label": resolved_label,
+                    "total": len(pending_rows),
+                    "sent": sent_count,
+                    "notified": 0,
+                    "failed": failed_count,
+                    "skipped_no_recipient": skipped_no_recipient,
+                    "service_url": service_url,
+                    "error": str(commit_exc),
+                }
+
+        return {
+            "ok": True,
+            "service_key": s_key,
+            "service_label": resolved_label,
+            "total": len(pending_rows),
+            "sent": sent_count,
+            "notified": notified_count,
+            "failed": failed_count,
+            "skipped_no_recipient": skipped_no_recipient,
+            "service_url": service_url,
+        }
+    except Exception as exc:
+        if sess is not None:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+        logger.warning("[notify_maintenance_reopen_for_service error] service=%s: %s", s_key, exc)
+        return {
+            "ok": False,
+            "service_key": s_key,
+            "total": 0,
+            "sent": 0,
+            "notified": 0,
+            "error": str(exc),
+        }
     finally:
         if own_db and sess is not None:
             try:

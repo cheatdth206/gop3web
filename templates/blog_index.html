@@ -1,31 +1,74 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  {% set asset_ver = asset_ver|default(asset_version|default('20261206_v1', true), true) %}
+  {% set asset_ver = asset_ver|default(asset_version|default('20261207_v1', true), true) %}
   {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
   {% set t_pages = tool_pages|default(all_tool_pages|default([], true), true) %}
   {% set s_pages = static_pages|default([], true) %}
   {% set d_pages = dynamic_articles|default(articles|default([], true), true) %}
+  {% set svc_enabled = services_enabled if (services_enabled is defined and services_enabled is mapping) else {} %}
   {% set active_cat = (active_category|default(selected_category|default('all', true), true))|lower %}
-  {% set cat_map = {'lienquan': 'Liên Quân Mobile', 'mxh': 'Mạng Xã Hội', 'gift_tips': 'Mẹo & GiftCode', 'tool': 'Công Cụ Miễn Phí'} %}
+  {% set cat_map = {'lienquan': 'Liên Quân Mobile', 'mxh': 'Mạng Xã Hội', 'gift_tips': 'Mẹo & GiftCode', 'locket': 'Locket Gold iOS', 'tool': 'Công Cụ Miễn Phí'} %}
+
+  {% set fallback_extra_tools = [
+    {"key": "story_card", "title": "Tạo Thẻ Khoe Story Locket & Liên Quân HD", "slug": "tao-anh-the-locket-lien-quan", "url": "/tao-anh-the-locket-lien-quan", "icon": "fa-solid fa-sparkles", "badge": "Phổ biến", "category_label": "Thiết Kế Story", "description": "Xuất ảnh thẻ dọc 1080×1920 chuẩn Story khoe huy hiệu Locket Gold hoặc Độ Hot Liên Quân với 14 theme sưu tầm."},
+    {"key": "uid_extractor", "title": "Lấy UID Facebook, ID Bài Viết & TikTok 1 Chạm", "slug": "lay-uid-facebook-tiktok", "url": "/lay-uid-facebook-tiktok", "icon": "fa-solid fa-fingerprint", "badge": "1 Chạm", "category_label": "Tiện Ích MXH", "description": "Giải mã link chia sẻ Facebook /share/p/, /share/r/, vt.tiktok.com, Instagram, Threads sang UID/Object ID chuẩn."},
+    {"key": "tiktok_dl", "title": "Tải Video TikTok Không Logo & Nhạc MP3 HD", "slug": "tai-video-tiktok-khong-logo", "url": "/tai-video-tiktok-khong-logo", "icon": "fa-brands fa-tiktok", "badge": "Full HD", "category_label": "TikTok", "description": "Tải video TikTok sạch 100% không dính watermark ID và tách file nhạc nền MP3 gốc tốc độ cao miễn phí."},
+    {"key": "qr_studio", "title": "Tạo Mã QR Cá Nhân Đổi Màu Vĩnh Viễn", "slug": "tao-ma-qr-ca-nhan-doi-mau", "url": "/tao-ma-qr-ca-nhan-doi-mau", "icon": "fa-solid fa-qrcode", "badge": "Không hết hạn", "category_label": "Tiện Ích", "description": "Tạo mã QR tĩnh tùy biến màu sắc cho link Facebook, Zalo, TikTok, Wi-Fi hoặc danh thiếp và tải ảnh PNG nét cao."},
+    {"key": "bio_builder", "title": "Tạo Trang Bio Cá Nhân Miễn Phí (/u/)", "slug": "tao-bio-mien-phi", "url": "/tao-bio-mien-phi", "icon": "fa-solid fa-id-card-clip", "badge": "Bio /u/", "category_label": "Creator Bio", "description": "Tạo trang Bio cá nhân chuẩn iOS gom link Locket, TikTok, Facebook, UID Liên Quân và mã VietQR cá nhân miễn phí."},
+    {"key": "lq_name", "title": "Tạo Tên Kí Tự Đặc Biệt Liên Quân & Font Bio", "slug": "tao-ten-ki-tu-dac-biet-lien-quan", "url": "/tao-ten-ki-tu-dac-biet-lien-quan", "icon": "fa-solid fa-wand-magic-sparkles", "badge": "12 Ký Tự", "category_label": "Liên Quân Mobile", "description": "Tạo tên kí tự đặc biệt Liên Quân chuẩn giới hạn 12 ký tự, đổi 12 kiểu chữ Bio và tải ảnh bìa HD YouTube."},
+    {"key": "lq_pk", "title": "Đấu Trường So Kè PK Độ Hot 1v1 Liên Quân", "slug": "pk-do-hot-lien-quan", "url": "/pk-do-hot-lien-quan", "icon": "fa-solid fa-fire-flame-curved", "badge": "1v1 PK", "category_label": "Liên Quân Mobile", "description": "So kè chỉ số Độ Hot 1v1 giữa hai UID Liên Quân Mobile theo thời gian thực và xuất thẻ ảnh PK HD khoe Story."},
+    {"key": "tiktok_audit", "title": "Bác Sĩ Chấm Điểm Sức Khỏe Kênh TikTok 0–100", "slug": "cham-diem-kenh-tiktok", "url": "/cham-diem-kenh-tiktok", "icon": "fa-solid fa-stethoscope", "badge": "Audit 0–100", "category_label": "TikTok", "description": "Chấm điểm sức khỏe kênh TikTok 0–100 theo tỷ lệ Tim/View, Bình luận, Chia sẻ, bắt bệnh điểm nghẽn và gợi ý tối ưu."},
+    {"key": "hashtags", "title": "Kho Hashtag Xu Hướng TikTok & Reels 24h", "slug": "hashtag-xu-huong", "url": "/hashtag-xu-huong", "icon": "fa-solid fa-hashtag", "badge": "Cập nhật 24h", "category_label": "Tiện Ích MXH", "description": "Bộ Hashtag xu hướng Việt Nam cập nhật mỗi 24 giờ cho Liên Quân, Locket, Biến hình, Review, Thời trang & Affiliate."},
+    {"key": "pool_pot", "title": "Góp Quỹ Chung VietQR Chốt Đơn Nhóm", "slug": "tao-gop-quy", "url": "/tao-gop-quy", "icon": "fa-solid fa-piggy-bank", "badge": "Auto VietQR", "category_label": "Thanh Toán Nhóm", "description": "Tạo quỹ góp chung mã GOP riêng để bạn bè cùng chuyển khoản cộng dồn tiến độ và tự kích hoạt đơn khi đạt 100%."},
+    {"key": "avatar_frame", "title": "Xưởng Tạo Khung Avatar VIP 1080×1080", "slug": "tao-khung-avatar", "url": "/tao-khung-avatar", "icon": "fa-solid fa-crown", "badge": "HD 1080px", "category_label": "Thiết Kế Ảnh", "description": "Ghép khung avatar phát sáng HD 1080×1080 ngay trên trình duyệt với 6 mẫu khung VIP Liên Quân & Locket Gold."},
+    {"key": "affiliate", "title": "Kiếm Hoa Hồng Giới Thiệu Bạn Bè (Affiliate)", "slug": "", "url": "/?tab=tools&tool=affiliate", "icon": "fa-solid fa-link", "badge": "Hoa hồng", "category_label": "Cộng Tác Viên", "description": "Tạo link giới thiệu theo SĐT Zalo nhận hoa hồng tự động quy đổi Voucher khi bạn bè đặt đơn thành công."},
+    {"key": "shadowban_check", "title": "Kiểm Tra Shadowban TikTok & Mốc Mở Kiếm Tiền", "slug": "kiem-tra-shadowban-tiktok", "url": "/kiem-tra-shadowban-tiktok", "icon": "fa-solid fa-shield-halved", "badge": "Mới", "category_label": "TikTok", "description": "Phát hiện dấu hiệu bóp tương tác / shadowban (vòng 200 view), đo tỷ lệ Tim/View và ước tính Follow/View thiếu để mở TikTok Shop (1K) & Bật Kiếm Tiền (10K)."},
+    {"key": "channel_income", "title": "Tính Thu Nhập Kênh TikTok & YouTube (RPM & Booking)", "slug": "tinh-thu-nhap-kenh", "url": "/tinh-thu-nhap-kenh", "icon": "fa-solid fa-sack-dollar", "badge": "Mới", "category_label": "Thu Nhập Creator", "description": "Ước tính doanh thu hàng tháng từ RPM quảng cáo, Booking nhãn hàng và tỷ lệ tương tác Engagement Rate cho kênh TikTok & YouTube."},
+    {"key": "hotlike_check", "title": "Check UID & Kiểm Tra Độ Hot Liên Quân Online", "slug": "kiem-tra-do-hot-lien-quan", "url": "/kiem-tra-do-hot-lien-quan", "icon": "fa-solid fa-fire", "badge": "Liên Quân", "category_label": "Liên Quân Mobile", "description": "Tra cứu tên nhân vật In-game, ảnh đại diện và kiểm tra tài khoản Liên Quân chính xác bằng UID trước khi đặt tăng độ hot."},
+    {"key": "link_doctor", "title": "Bác Sĩ Kiểm Tra Link Bài Viết Công Khai MXH", "slug": "kiem-tra-link-cong-khai", "url": "/kiem-tra-link-cong-khai", "icon": "fa-solid fa-user-check", "badge": "Public Check", "category_label": "Tiện Ích MXH", "description": "Chẩn đoán trạng thái PUBLIC hay PRIVATE_OR_LOCKED của link Facebook, TikTok, Instagram, YouTube trước khi tăng tương tác."}
+  ] %}
+
+  {% set tools_list = [] %}
+  {% if free_tools is defined and free_tools %}
+    {% for ft in free_tools %}{% set _ = tools_list.append(ft) %}{% endfor %}
+  {% else %}
+    {% set seen_urls = [] %}
+    {% for tp in t_pages %}
+      {% set tp_url = tp.url|default('/' ~ tp.slug, true) %}
+      {% set _ = seen_urls.append(tp_url) %}
+      {% set _ = tools_list.append(tp) %}
+    {% endfor %}
+    {% for fb in fallback_extra_tools %}
+      {% if fb.url not in seen_urls %}
+        {% set _ = seen_urls.append(fb.url) %}
+        {% set _ = tools_list.append(fb) %}
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+
+  {% set tools_total = (free_tools_count|default(tools_list|length, true))|int %}
+  {% set computed_title = page_title|default('Cẩm Nang Dịch Vụ & ' ~ tools_total ~ ' Công Cụ Miễn Phí • DTHub', true) %}
+  {% set computed_desc = page_description|default('Thư viện ' ~ tools_total ~ ' công cụ miễn phí (Check Shadowban TikTok, Tính Thu Nhập Kênh, Tải TikTok không logo, Check UID Liên Quân, Tạo QR, Bio /u/) và cẩm nang tăng tương tác tại DTHub.', true) %}
+
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Cẩm Nang Dịch Vụ &amp; Bộ Công Cụ Miễn Phí • DTHub</title>
-  <meta name="description" content="Thư viện 6 công cụ miễn phí (Tải TikTok không logo, Check UID Liên Quân, Lấy UID, Bác sĩ Link, Tạo QR, Ảnh Story HD) và cẩm nang tăng tương tác tại DTHub.">
+  <title>{{ computed_title }}</title>
+  <meta name="description" content="{{ computed_desc }}">
   {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
-  <link rel="canonical" href="{{ base_url }}/blog">
+  <link rel="canonical" href="{{ canonical_url|default(base_url ~ '/blog', true) }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#FAF9F6">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
-  <meta property="og:title" content="Cẩm Nang Dịch Vụ &amp; Bộ Công Cụ Miễn Phí • DTHub">
-  <meta property="og:description" content="Tổng hợp 6 công cụ miễn phí và hướng dẫn chi tiết Chung Sức Liên Quân, Độ Hot, Locket Gold, dịch vụ MXH tự động 24/7.">
+  <meta property="og:title" content="{{ computed_title }}">
+  <meta property="og:description" content="{{ computed_desc }}">
   <meta property="og:image" content="{{ base_url }}/static/favicon.png">
   <meta property="og:url" content="{{ base_url }}/blog">
 
@@ -41,6 +84,16 @@
     {% for blk in json_ld_blocks %}
   <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
     {% endfor %}
+  {% else %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "name": {{ computed_title|tojson }},
+    "url": {{ (base_url ~ '/blog')|tojson }},
+    "description": {{ computed_desc|tojson }}
+  }
+  </script>
   {% endif %}
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
@@ -58,13 +111,86 @@
         root.classList.toggle('dark', t === 'dark');
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
+        if (m) m.setAttribute('content', t === 'dark' ? '#0F1117' : '#FAF9F6');
       } catch (e) {}
     })();
   </script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
+  <style>
+    body {
+      font-size: 0.9375rem;
+      line-height: 1.65;
+    }
+    h1 {
+      font-size: 1.875rem;
+      line-height: 1.2;
+    }
+    @media (max-width: 640px) {
+      h1 {
+        font-size: 1.5625rem;
+      }
+    }
+    h2 {
+      font-size: 1.25rem;
+      line-height: 1.3;
+    }
+    h3 {
+      font-size: 1.0625rem;
+      line-height: 1.35;
+    }
+    .blog-lux-num {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
+    }
+    .blog-tool-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .blog-tool-badge-sub {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .blog-services-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin: 24px 0 8px;
+    }
+    .blog-service-mini {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      text-decoration: none;
+      color: var(--text-primary);
+      transition: border-color 0.16s ease, transform 0.16s ease;
+    }
+    .blog-service-mini:hover {
+      border-color: var(--border-tint-gold, var(--border-strong));
+      transform: translateY(-1px);
+    }
+    @media (max-width: 768px) {
+      #blogSearchInput {
+        font-size: max(16px, 1rem);
+      }
+    }
+  </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
 </head>
 <body class="blog-page seo-page" data-page="blog" data-active-category="{{ active_cat }}">
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -84,6 +210,10 @@
           <i class="fa-solid fa-star" aria-hidden="true"></i>
           <span>Đánh giá thật</span>
         </a>
+        <a href="/status" class="action-btn" aria-label="Xem trạng thái hệ thống">
+          <i class="fa-solid fa-signal" aria-hidden="true"></i>
+          <span>Trạng thái</span>
+        </a>
         <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
           <i class="fa-solid fa-moon" aria-hidden="true"></i>
         </button>
@@ -95,46 +225,103 @@
     <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
       <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
       <span aria-hidden="true">/</span>
-      <span aria-current="page">Cẩm nang &amp; Công cụ SEO</span>
+      <span aria-current="page">Cẩm nang &amp; <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span></span>
     </nav>
 
     <section class="blog-hero seo-hero">
-      <div class="seo-badge">
+      <div class="seo-badge blog-lux-num">
         <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-        <span>6 CÔNG CỤ MIỄN PHÍ • CẨM NANG CHUYÊN SÂU 2026</span>
+        <span>{{ tools_total }} CÔNG CỤ MIỄN PHÍ • CẨM NANG CHUYÊN SÂU 2026</span>
       </div>
-      <h1>Cẩm Nang Dịch Vụ &amp; Bộ Công Cụ Miễn Phí</h1>
-      <p>Sử dụng ngay 6 tiện ích miễn phí không quảng cáo và khám phá hướng dẫn chi tiết Chung Sức Liên Quân, Độ Hot, Locket Gold, dịch vụ Mạng Xã Hội tự động 24/7.</p>
+      <h1>Cẩm Nang Dịch Vụ &amp; <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span></h1>
+      <p>Sử dụng ngay <strong class="blog-lux-num">{{ tools_total }}</strong> tiện ích miễn phí không quảng cáo cho TikTok, Liên Quân, Locket &amp; Creator cùng cẩm nang đặt dịch vụ tự động 24/7 tại DTHub.</p>
 
-      <div class="seo-tool-input-row" style="max-width: 560px; margin-top: 14px;">
-        <input type="search" id="blogSearchInput" class="seo-tool-input form-input" placeholder="Tìm nhanh công cụ hoặc bài viết (VD: TikTok, UID, Locket, GiftCode)..." aria-label="Tìm kiếm công cụ và bài viết">
+      <div class="seo-tool-input-row" style="max-width: 580px; margin-top: 14px;">
+        <input type="search" id="blogSearchInput" class="seo-tool-input form-input" placeholder="Tìm nhanh công cụ hoặc bài viết (VD: Shadowban, Thu nhập, TikTok, UID, Locket)..." aria-label="Tìm kiếm công cụ và bài viết">
       </div>
     </section>
 
-    <!-- Section 1: 6 Free SEO Tools -->
-    {% if t_pages %}
-    <section id="blogToolsSection" aria-label="Bộ 6 Công Cụ Miễn Phí">
-      <h2 style="margin-bottom: 14px;"><i class="fa-solid fa-toolbox" aria-hidden="true"></i> 6 Công Cụ Miễn Phí Dùng Ngay</h2>
+    <!-- Section 1: Dynamic Catalog Free Tools (12+ / 16 Tools) -->
+    {% if tools_list %}
+    <section id="blogToolsSection" aria-label="Danh sách {{ tools_total }} Công Cụ Miễn Phí">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <h2 style="margin:0;"><i class="fa-solid fa-toolbox" aria-hidden="true"></i> <span class="blog-lux-num">{{ tools_total }} Công Cụ Miễn Phí</span> Dùng Ngay</h2>
+        <span class="blog-tool-badge-sub blog-lux-num">Đồng bộ trực tiếp • 0 mật khẩu</span>
+      </div>
       <div class="blog-grid blog-cards-grid" id="blogToolsGrid">
-        {% for tp in t_pages %}
-        <a href="/{{ tp.slug }}" class="blog-card" data-category="tool" data-search="{{ (tp.h1_title ~ ' ' ~ tp.meta_description ~ ' ' ~ tp.primary_keyword|default('', true))|lower }}">
-          <div class="seo-badge">
-            {% if tp.tool_key == 'tiktok_dl' %}<i class="fa-brands fa-tiktok" aria-hidden="true"></i>
-            {% elif tp.tool_key == 'hotlike_check' %}<i class="fa-solid fa-fire" aria-hidden="true"></i>
-            {% elif tp.tool_key == 'uid_extractor' %}<i class="fa-solid fa-fingerprint" aria-hidden="true"></i>
-            {% elif tp.tool_key == 'link_doctor' %}<i class="fa-solid fa-stethoscope" aria-hidden="true"></i>
-            {% elif tp.tool_key == 'qr_gen' %}<i class="fa-solid fa-qrcode" aria-hidden="true"></i>
-            {% else %}<i class="fa-solid fa-image" aria-hidden="true"></i>{% endif %}
-            <span>Công cụ miễn phí</span>
+        {% for tp in tools_list %}
+        {% set tp_key = tp.key|default(tp.tool_key|default('tool', true), true) %}
+        {% set tp_url = tp.url|default('/' ~ tp.slug|default('', true), true) %}
+        {% set tp_title = tp.title|default(tp.h1_title|default('Công cụ DTHub', true), true) %}
+        {% set tp_desc = tp.description|default(tp.excerpt|default(tp.meta_description|default('', true), true), true) %}
+        {% set tp_badge = tp.badge|default('Miễn phí', true) %}
+        {% set tp_cat_label = tp.category_label|default('Công cụ miễn phí', true) %}
+        {% set tp_kw = tp.primary_keyword|default('', true) %}
+        {% if tp.icon %}
+          {% set icon_cls = tp.icon %}
+        {% elif tp_key == 'tiktok_dl' %}
+          {% set icon_cls = 'fa-brands fa-tiktok' %}
+        {% elif tp_key == 'hotlike_check' %}
+          {% set icon_cls = 'fa-solid fa-fire' %}
+        {% elif tp_key == 'uid_extractor' %}
+          {% set icon_cls = 'fa-solid fa-fingerprint' %}
+        {% elif tp_key == 'link_doctor' %}
+          {% set icon_cls = 'fa-solid fa-stethoscope' %}
+        {% elif tp_key in ('qr_gen', 'qr_studio') %}
+          {% set icon_cls = 'fa-solid fa-qrcode' %}
+        {% elif tp_key == 'shadowban_check' %}
+          {% set icon_cls = 'fa-solid fa-shield-halved' %}
+        {% elif tp_key == 'channel_income' %}
+          {% set icon_cls = 'fa-solid fa-sack-dollar' %}
+        {% else %}
+          {% set icon_cls = 'fa-solid fa-wand-magic-sparkles' %}
+        {% endif %}
+        <a href="{{ tp_url }}" class="blog-card" data-category="tool" data-tool-key="{{ tp_key }}" data-search="{{ (tp_title ~ ' ' ~ tp_desc ~ ' ' ~ tp_kw ~ ' ' ~ tp_cat_label ~ ' ' ~ tp_badge)|lower }}">
+          <div class="blog-tool-meta-row">
+            <div class="seo-badge">
+              <i class="{{ icon_cls }}" aria-hidden="true"></i>
+              <span>{{ tp_cat_label }}</span>
+            </div>
+            <span class="blog-tool-badge-sub blog-lux-num">{{ tp_badge }}</span>
           </div>
-          <h3>{{ tp.h1_title }}</h3>
-          <p>{{ tp.excerpt|default(tp.meta_description, true) }}</p>
+          <h3>{{ tp_title }}</h3>
+          <p>{{ tp_desc }}</p>
           <span class="blog-card-cta">Mở công cụ ngay <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
         </a>
         {% endfor %}
       </div>
     </section>
     {% endif %}
+
+    <!-- Section 1.5: Core Service Landing Quick Links (Synced with services_enabled) -->
+    <section aria-label="Bảng giá và trang dịch vụ chính thức" style="margin-top: 28px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+        <h2 style="margin:0;font-size:1.15rem;"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Bảng Giá &amp; Trang Dịch Vụ Chính Thức</h2>
+        <a href="/dac-quyen-vip" class="blog-tool-badge-sub" style="text-decoration:none;"><i class="fa-solid fa-crown" aria-hidden="true"></i> Đặc quyền VIP</a>
+      </div>
+      <div class="blog-services-strip">
+        <a href="/dich-vu/tang-view-tiktok" class="blog-service-mini">
+          <strong style="font-size:0.94rem;"><i class="fa-brands fa-tiktok" aria-hidden="true"></i> Tăng View TikTok 24/7</strong>
+          <span style="font-size:0.8rem;color:var(--text-muted);">Thoát mốc 200 view, lên đề xuất nhanh</span>
+        </a>
+        <a href="/dich-vu/tang-follow-tiktok" class="blog-service-mini">
+          <strong style="font-size:0.94rem;"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Tăng Follow TikTok 1K/10K</strong>
+          <span style="font-size:0.8rem;color:var(--text-muted);">Đạt chuẩn mở TikTok Shop &amp; LIVE</span>
+        </a>
+        <a href="/dich-vu/locket-gold" class="blog-service-mini">
+          <strong style="font-size:0.94rem;"><i class="fa-solid fa-heart" aria-hidden="true"></i> Locket Gold iOS Vĩnh Viễn</strong>
+          <span style="font-size:0.8rem;color:var(--text-muted);">0 mật khẩu iCloud, giữ ảnh cũ 100%</span>
+        </a>
+        <a href="/dich-vu/tang-hot-lien-quan" class="blog-service-mini">
+          <strong style="font-size:0.94rem;"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> Tăng Độ Hot Liên Quân</strong>
+          <span style="font-size:0.8rem;color:var(--text-muted);">Check tên UID thật trước khi đặt</span>
+        </a>
+        <a href="/dich-vu/tang-like-facebook" class="blog-service-mini">
+          <strong style="font-size:0.94rem;"><i class="fa-brands fa-facebook" aria-hidden="true"></i> Tăng Like &amp; Reels Facebook</strong>
+          <span style="font-size:0.8rem;color:var(--text-muted);">Tự giải mã link rút gọn /share/p/</span>
+        </a>
+      </div>
+    </section>
 
     <!-- Section 2: Filter Bar + Guides & Articles -->
     <section style="margin-top: 32px;" aria-label="Danh sách bài viết hướng dẫn và cẩm nang">
@@ -145,7 +332,7 @@
             <i class="fa-solid fa-border-all" aria-hidden="true"></i> Tất cả
           </button>
           <button type="button" class="blog-filter-pill {% if active_cat == 'tool' %}is-active{% endif %}" data-filter="tool" role="tab" aria-selected="{{ 'true' if active_cat == 'tool' else 'false' }}">
-            <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Công cụ
+            <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Công cụ (<span class="blog-lux-num">{{ tools_total }}</span>)
           </button>
           <button type="button" class="blog-filter-pill {% if active_cat == 'lienquan' %}is-active{% endif %}" data-filter="lienquan" role="tab" aria-selected="{{ 'true' if active_cat == 'lienquan' else 'false' }}">
             <i class="fa-solid fa-gamepad" aria-hidden="true"></i> Liên Quân
@@ -169,20 +356,26 @@
       <div class="blog-grid blog-cards-grid" id="blogGuidesGrid">
         {% for item in guide_list %}
         {% set ckey = item.category|default('mxh', true) %}
+        {% set item_slug = (item.slug|default('', true))|lower %}
+        {% set item_svc = (item.service_key|default('', true))|lower %}
+        {% set hide_chungsuc = (svc_enabled.get('chungsuc', true) is sameas false) and (item_svc == 'chungsuc' or 'chung-suc' in item_slug) %}
+        {% set hide_premium = (svc_enabled.get('premium', true) is sameas false) and (item_svc == 'premium' or 'premium' in item_slug) %}
+        {% if not hide_chungsuc and not hide_premium %}
         <a href="/{{ item.slug }}" class="blog-card" data-category="{{ ckey }}" data-search="{{ (item.h1_title ~ ' ' ~ item.meta_description|default('', true) ~ ' ' ~ item.primary_keyword|default('', true))|lower }}">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <span class="seo-badge">{{ cat_map.get(ckey, 'Cẩm nang') }}</span>
-            {% if item.updated_at %}<small style="color:var(--text-muted);">{{ item.updated_at }}</small>{% endif %}
+            {% if item.updated_at %}<small class="blog-lux-num" style="color:var(--text-muted);">{{ item.updated_at }}</small>{% endif %}
           </div>
           <h3>{{ item.h1_title|default(item.meta_title, true) }}</h3>
           <p>{{ item.excerpt|default(item.meta_description, true) }}</p>
           <span class="blog-card-cta">Đọc hướng dẫn <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
         </a>
+        {% endif %}
         {% endfor %}
       </div>
 
-      <div id="blogEmptyState" class="seo-article-card" hidden style="text-align:center;margin-top:14px;">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true" style="font-size:1.5rem;margin-bottom:8px;"></i>
+      <div id="blogEmptyState" class="dth-empty-state" hidden style="margin-top:16px;">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true" style="font-size:1.5rem;margin-bottom:4px;"></i>
         <p style="margin:0;">Không tìm thấy bài viết hoặc công cụ nào khớp từ khóa lọc hiện tại.</p>
       </div>
     </section>
@@ -194,6 +387,8 @@
         <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
         <span class="site-legal-sep" aria-hidden="true">•</span>
         <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/dac-quyen-vip" class="site-legal-link"><i class="fa-solid fa-crown" aria-hidden="true"></i> Đặc quyền VIP</a>
         <span class="site-legal-sep" aria-hidden="true">•</span>
         <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
         <span class="site-legal-sep" aria-hidden="true">•</span>
@@ -215,7 +410,7 @@
       var activeFilter = (document.body.getAttribute("data-active-category") || "all").toLowerCase() || "all";
 
       function applyFilters() {
-        var q = String(searchInp?.value || "").trim().toLowerCase();
+        var q = String((searchInp && searchInp.value) || "").trim().toLowerCase();
         var visibleGuides = 0;
         var visibleTools = 0;
 
@@ -246,19 +441,23 @@
         }
       }
 
-      filterBar?.addEventListener("click", function (e) {
-        var btn = e.target.closest(".blog-filter-pill");
-        if (!btn) return;
-        activeFilter = (btn.getAttribute("data-filter") || "all").toLowerCase();
-        filterBar.querySelectorAll(".blog-filter-pill").forEach(function (el) {
-          var isAct = el === btn;
-          el.classList.toggle("is-active", isAct);
-          el.setAttribute("aria-selected", isAct ? "true" : "false");
+      if (filterBar) {
+        filterBar.addEventListener("click", function (e) {
+          var btn = e.target.closest(".blog-filter-pill");
+          if (!btn) return;
+          activeFilter = (btn.getAttribute("data-filter") || "all").toLowerCase();
+          filterBar.querySelectorAll(".blog-filter-pill").forEach(function (el) {
+            var isAct = el === btn;
+            el.classList.toggle("is-active", isAct);
+            el.setAttribute("aria-selected", isAct ? "true" : "false");
+          });
+          applyFilters();
         });
-        applyFilters();
-      });
+      }
 
-      searchInp?.addEventListener("input", applyFilters);
+      if (searchInp) {
+        searchInp.addEventListener("input", applyFilters);
+      }
       applyFilters();
     })();
   </script>

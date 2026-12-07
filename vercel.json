@@ -69,6 +69,19 @@
       ]
     },
     {
+      "source": "/static/sw.js",
+      "headers": [
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/modules/(.*)",
       "headers": [
         {

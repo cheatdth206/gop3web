@@ -2,12 +2,13 @@
   "name": "DTHub — Dịch Vụ Số Tự Động 24/7",
   "short_name": "DTHub",
   "description": "Cổng dịch vụ Tăng Hot Liên Quân, Locket Gold VIP, Chung Sức & Mạng Xã Hội tự động 24/7",
+  "lang": "vi",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#FFFFFF",
-  "theme_color": "#151410",
+  "background_color": "#FAF9F6",
+  "theme_color": "#111111",
   "icons": [
     {
       "src": "/static/favicon.svg",
@@ -25,6 +26,60 @@
       "sizes": "180x180 192x192 512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Tăng Hot Liên Quân",
+      "short_name": "Tăng Hot",
+      "description": "Đặt đơn Tăng Hot Liên Quân theo UID tự động",
+      "url": "/?tab=hotlike",
+      "icons": [
+        {
+          "src": "/static/favicon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Locket Gold VIP",
+      "short_name": "Locket Gold",
+      "description": "Nâng cấp Locket Gold VIP tự động 24/7",
+      "url": "/?tab=locket",
+      "icons": [
+        {
+          "src": "/static/favicon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Dịch Vụ MXH",
+      "short_name": "Dịch vụ MXH",
+      "description": "Tăng tương tác TikTok, Facebook, Instagram, YouTube",
+      "url": "/?tab=mxh",
+      "icons": [
+        {
+          "src": "/static/favicon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Tra Cứu Đơn Hàng",
+      "short_name": "Tra cứu đơn",
+      "description": "Theo dõi tiến độ xử lý đơn hàng theo mã đơn",
+      "url": "/track",
+      "icons": [
+        {
+          "src": "/static/favicon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
     }
   ]
 }

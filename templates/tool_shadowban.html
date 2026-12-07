@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261207_v1', true), true) %}
+  {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
+  {% set canon_url = canonical_url|default(base_url ~ '/kiem-tra-shadowban-tiktok', true) %}
+  {% set p_title = page_title|default('Kiểm Tra Shadowban TikTok & Tính Follow Mở Shop 1K / Kiếm Tiền 10K | DTHub', true) %}
+  {% set p_desc = page_description|default('Kiểm tra miễn phí dấu hiệu bóp tương tác (Shadowban, kẹt 200 view) trên kênh TikTok và ước tính chính xác Follow, View còn thiếu để mở TikTok Shop (1.000 Follow) & Bật Kiếm Tiền (10.000 Follow).', true) %}
+  {% set faqs_list = faqs|default([], true) %}
+  {% set tools_nav = free_tools|default([], true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ p_title }}</title>
+  <meta name="description" content="{{ p_desc }}">
+  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+  {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+  <link rel="canonical" href="{{ canon_url }}">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#FAF9F6">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DTHub">
+  <meta property="og:title" content="{{ p_title }}">
+  <meta property="og:description" content="{{ p_desc }}">
+  <meta property="og:image" content="{{ base_url }}/static/favicon.png">
+  <meta property="og:url" content="{{ canon_url }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ p_title }}">
+  <meta name="twitter:description" content="{{ p_desc }}">
+
+  {% if schema_json %}
+    {% if schema_json is string %}
+  <script type="application/ld+json">{{ schema_json | safe }}</script>
+    {% else %}
+      {% for blk in schema_json %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+    {% endif %}
+  {% elif schema_blocks %}
+    {% for blk in schema_blocks %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+  {% elif json_ld_blocks %}
+    {% for blk in json_ld_blocks %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+  {% endif %}
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var qp = new URLSearchParams(window.location.search);
+        var isEmbed = qp.get("embed") === "1";
+        if (!isEmbed) {
+          try { isEmbed = window.self !== window.top; } catch (err) { isEmbed = true; }
+        }
+        if (isEmbed) root.classList.add("is-embedded");
+        var qTheme = (qp.get("theme") || "").toLowerCase();
+        var t = (qTheme === "dark" || qTheme === "light")
+          ? qTheme
+          : (localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light');
+        root.setAttribute('data-theme', t);
+        root.classList.toggle('dark', t === 'dark');
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#0F1117' : '#FAF9F6');
+        if (isEmbed && (qTheme === "dark" || qTheme === "light")) {
+          window.__dthEmbedInitialTheme = t;
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
+  <style>
+    .sb-num {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
+    }
+    .sb-mode-switch {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      align-self: flex-start;
+    }
+    .sb-mode-btn {
+      min-height: 40px;
+      padding: 8px 14px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .sb-mode-btn.is-active {
+      background: var(--primary-bg);
+      color: var(--on-primary);
+    }
+    .sb-manual-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .sb-quick-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .sb-quick-chip {
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sb-quick-chip:hover {
+      border-color: var(--border-tint-gold, var(--border-strong));
+    }
+    .sb-result-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+    }
+    .sb-card {
+      padding: 20px;
+      border-radius: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-bento);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .sb-risk-meter {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .sb-risk-badge-num {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 2rem;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .sb-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .sb-pill.is-low {
+      background: var(--bg-tint-emerald);
+      border-color: var(--border-tint-emerald);
+      color: var(--text-tint-emerald);
+    }
+    .sb-pill.is-medium {
+      background: var(--bg-tint-gold);
+      border-color: var(--border-tint-gold);
+      color: var(--text-tint-gold);
+    }
+    .sb-pill.is-high {
+      background: var(--bg-tint-rose);
+      border-color: var(--border-tint-rose);
+      color: var(--text-tint-rose);
+    }
+    .sb-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .sb-kpi-box {
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+    }
+    .sb-progress-track {
+      width: 100%;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+    .sb-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #C5A059 0%, #126B33 100%);
+      transition: width 0.45s ease;
+    }
+    .sb-signal-item {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sb-signal-item.is-fail {
+      border-color: var(--border-tint-rose);
+      background: var(--bg-tint-rose);
+    }
+    .sb-signal-item.is-warn {
+      border-color: var(--border-tint-gold);
+      background: var(--bg-tint-gold);
+    }
+    .sb-signal-item.is-pass {
+      border-color: var(--border-tint-emerald);
+      background: var(--bg-tint-emerald);
+    }
+    @media (max-width: 860px) {
+      .sb-result-grid,
+      .sb-manual-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .sb-kpi-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 768px) {
+      .dth-calc-card input {
+        font-size: max(16px, 1rem) !important;
+      }
+    }
+    html.is-embedded .seo-topbar,
+    html.is-embedded .seo-breadcrumb,
+    html.is-embedded .site-legal-footer {
+      display: none !important;
+    }
+    html.is-embedded .seo-page-main {
+      padding-top: 8px;
+      padding-bottom: 16px;
+    }
+  </style>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="seo-page" data-page="tool-shadowban">
+  <div class="neo-aurora-bg" aria-hidden="true"></div>
+
+  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Kiểm Tra Shadowban TikTok">
+    <div class="legal-topbar-inner">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Quay lại Trang chủ</span>
+      </a>
+      <div class="legal-brand">
+        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+        <span>Check Shadowban TikTok • DTHub</span>
+      </div>
+      <div class="legal-topbar-actions">
+        <a href="/tinh-thu-nhap-kenh" class="action-btn" aria-label="Tính thu nhập kênh">
+          <i class="fa-solid fa-sack-dollar" aria-hidden="true"></i>
+          <span>Tính thu nhập</span>
+        </a>
+        <a href="/blog" class="action-btn" aria-label="Cẩm nang và Công cụ miễn phí">
+          <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+          <span>Công cụ free</span>
+        </a>
+        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container seo-page-main">
+    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+      <span aria-hidden="true">/</span>
+      <a href="/blog">Công cụ miễn phí</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Kiểm tra Shadowban TikTok</span>
+    </nav>
+
+    <section class="seo-hero">
+      <div class="seo-badge">
+        <i class="fa-brands fa-tiktok" aria-hidden="true"></i>
+        <span>MIỄN PHÍ 100% • 0 MẬT KHẨU • PHÁT HIỆN BÓP TƯƠNG TÁC</span>
+      </div>
+      <h1>Kiểm Tra Shadowban TikTok &amp; Tính Mốc Mở Shop 1K / Kiếm Tiền 10K</h1>
+      <p>Phát hiện ngay các dấu hiệu kênh bị bóp tương tác (kẹt 200 view, tỷ lệ Tim/View thấp, rớt phân phối) và ước tính chính xác số Follow / View còn thiếu để mở <strong>TikTok Shop (1.000 Follow)</strong> &amp; <strong>Bật Kiếm Tiền (10.000 Follow)</strong>.</p>
+    </section>
+
+    <!-- Main Interactive Shadowban Checker -->
+    <section class="dth-calc-card" id="seoLiveToolBox" aria-label="Biểu mẫu kiểm tra Shadowban TikTok">
+      <div class="sb-mode-switch" role="tablist" aria-label="Chọn chế độ kiểm tra">
+        <button type="button" id="sbModeAutoBtn" class="sb-mode-btn is-active" role="tab" aria-selected="true">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Tra cứu theo @Username / Link
+        </button>
+        <button type="button" id="sbModeManualBtn" class="sb-mode-btn" role="tab" aria-selected="false">
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i> Nhập chỉ số thủ công
+        </button>
+      </div>
+
+      <form id="sbCheckForm" class="seo-tool-form" novalidate>
+        <div id="sbAutoFields">
+          <label for="sbChannelInput" class="seo-tool-label">
+            <i class="fa-brands fa-tiktok" aria-hidden="true"></i> Nhập @username kênh TikTok hoặc dán link video/kênh công khai:
+          </label>
+          <div class="seo-tool-input-row" style="margin-top:8px;">
+            <input type="text" id="sbChannelInput" name="username" class="seo-tool-input form-input" maxlength="320" placeholder="VD: @tiktok hoặc https://www.tiktok.com/@username">
+            <button type="submit" id="btnSbCheck" class="seo-tool-btn btn-primary-gradient">
+              <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+              <span>Kiểm Tra Ngay</span>
+            </button>
+          </div>
+          <div class="sb-quick-chips" style="margin-top:10px;" role="group" aria-label="Thử nhanh kênh mẫu">
+            <span style="font-size:0.8rem;color:var(--text-muted);font-weight:600;">Thử nhanh:</span>
+            <button type="button" class="sb-quick-chip" data-sb-sample="@tiktok">@tiktok</button>
+            <button type="button" class="sb-quick-chip" data-sb-sample="@vtv24news">@vtv24news</button>
+            <button type="button" class="sb-quick-chip" data-sb-sample="@scout2015">@scout2015</button>
+          </div>
+        </div>
+
+        <div id="sbManualFields" hidden>
+          <div class="sb-manual-grid">
+            <div>
+              <label for="sbHandleManualInput" class="seo-tool-label">@Username (tùy chọn)</label>
+              <input type="text" id="sbHandleManualInput" class="seo-tool-input form-input" maxlength="80" placeholder="@tenkenh">
+            </div>
+            <div>
+              <label for="sbFollowersInput" class="seo-tool-label">Follow hiện tại <span aria-hidden="true">*</span></label>
+              <input type="number" id="sbFollowersInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="650" placeholder="650">
+            </div>
+            <div>
+              <label for="sbAvgViewsInput" class="seo-tool-label">View TB / video <span aria-hidden="true">*</span></label>
+              <input type="number" id="sbAvgViewsInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="220" placeholder="220">
+            </div>
+            <div>
+              <label for="sbAvgLikesInput" class="seo-tool-label">Tim TB / video</label>
+              <input type="number" id="sbAvgLikesInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="8" placeholder="8">
+            </div>
+            <div>
+              <label for="sbAvgCommentsInput" class="seo-tool-label">Comment TB / video</label>
+              <input type="number" id="sbAvgCommentsInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="1" placeholder="1">
+            </div>
+            <div>
+              <label for="sbAvgSharesInput" class="seo-tool-label">Share TB / video</label>
+              <input type="number" id="sbAvgSharesInput" class="seo-tool-input form-input sb-num" inputmode="numeric" min="0" value="0" placeholder="0">
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <button type="submit" id="btnSbCheckManual" class="seo-tool-btn btn-primary-gradient">
+              <i class="fa-solid fa-calculator" aria-hidden="true"></i>
+              <span>Chẩn Đoán Chỉ Số Ngay</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div id="sbStatusBox" class="seo-tool-result" role="status" aria-live="polite" hidden></div>
+    </section>
+
+    <!-- Results Section -->
+    <section id="sbResultSection" hidden aria-label="Kết quả kiểm tra Shadowban và lộ trình bật kiếm tiền" style="margin-top:20px;">
+      <!-- Verdict + Risk Score -->
+      <article class="sb-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+          <div class="sb-risk-meter">
+            <div class="sb-risk-badge-num sb-num">
+              <span id="sbRiskScore">0</span>
+              <span style="font-size:0.9rem;color:var(--text-muted);font-weight:600;">/100 rủi ro</span>
+            </div>
+            <div>
+              <span id="sbRiskBadge" class="sb-pill is-low">An toàn</span>
+              <h2 id="sbProfileHeading" style="margin:6px 0 4px;font-size:1.18rem;">@channel</h2>
+              <p id="sbVerdictSummary" style="margin:0;font-size:0.9rem;color:var(--text-secondary);"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="sb-kpi-row sb-num" id="sbMetricsGrid"></div>
+      </article>
+
+      <!-- Two Milestones: 1K Shop & 10K Monetization -->
+      <div class="sb-result-grid">
+        <article class="sb-card" id="sbShopCard">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <h3 style="margin:0;font-size:1.04rem;"><i class="fa-solid fa-store" aria-hidden="true"></i> Mốc Mở TikTok Shop &amp; LIVE (1.000 Follow)</h3>
+            <span id="sbShopPctLabel" class="seo-badge sb-num">0%</span>
+          </div>
+          <div class="sb-progress-track">
+            <div id="sbShopProgressFill" class="sb-progress-fill" style="width:0%;"></div>
+          </div>
+          <p id="sbShopDetailText" class="sb-num" style="margin:0;font-size:0.88rem;color:var(--text-secondary);"></p>
+          <div style="margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;">
+            <a id="sbCtaFollowShop" href="/?tab=mxh&platform=tiktok&action=follow" class="seo-tool-btn btn-primary-gradient" style="flex:1 1 200px;">
+              <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
+              <span id="sbCtaFollowShopLabel">Đặt Follow Mở Shop 1K</span>
+            </a>
+            <a href="/dich-vu/tang-follow-tiktok" class="seo-tool-btn is-secondary">Xem bảng giá</a>
+          </div>
+        </article>
+
+        <article class="sb-card" id="sbMonetizeCard">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <h3 style="margin:0;font-size:1.04rem;"><i class="fa-solid fa-sack-dollar" aria-hidden="true"></i> Mốc Bật Kiếm Tiền (10K Follow + 100K View)</h3>
+            <span id="sbMonetizePctLabel" class="seo-badge sb-num">0%</span>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--text-muted);margin-bottom:4px;">
+              <span>Tiến độ Follow (mục tiêu 10.000)</span>
+              <strong id="sbMonetizeFollowText" class="sb-num">0 / 10.000</strong>
+            </div>
+            <div class="sb-progress-track">
+              <div id="sbMonetizeFollowFill" class="sb-progress-fill" style="width:0%;"></div>
+            </div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--text-muted);margin-bottom:4px;">
+              <span>Tiến độ View 30 ngày (mục tiêu 100.000)</span>
+              <strong id="sbMonetizeViewsText" class="sb-num">0 / 100.000</strong>
+            </div>
+            <div class="sb-progress-track">
+              <div id="sbMonetizeViewsFill" class="sb-progress-fill" style="width:0%;"></div>
+            </div>
+          </div>
+          <p id="sbMonetizeDetailText" class="sb-num" style="margin:0;font-size:0.86rem;color:var(--text-secondary);"></p>
+          <div style="margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;">
+            <a id="sbCtaViewBoost" href="/?tab=mxh&platform=tiktok&action=view" class="seo-tool-btn btn-primary-gradient" style="flex:1 1 200px;">
+              <i class="fa-solid fa-play" aria-hidden="true"></i>
+              <span id="sbCtaViewBoostLabel">Đẩy View Thoát Shadowban</span>
+            </a>
+            <a id="sbCtaLikeBoost" href="/?tab=mxh&platform=tiktok&action=like" class="seo-tool-btn is-secondary">Bơm Tim &ge; 5%</a>
+          </div>
+        </article>
+      </div>
+
+      <!-- Signals & Recommendations -->
+      <div class="sb-result-grid">
+        <article class="sb-card">
+          <h3 style="margin:0;font-size:1.04rem;"><i class="fa-solid fa-radar" aria-hidden="true"></i> Tín Hiệu Bóp Tương Tác Đã Quét</h3>
+          <div id="sbSignalsList" style="display:flex;flex-direction:column;gap:10px;"></div>
+        </article>
+        <article class="sb-card">
+          <h3 style="margin:0;font-size:1.04rem;"><i class="fa-solid fa-prescription-bottle-medical" aria-hidden="true"></i> Khuyến Nghị Khắc Phục Nhanh</h3>
+          <ul id="sbRecsList" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:0.9rem;color:var(--text-secondary);"></ul>
+          <div style="margin-top:auto;padding-top:10px;border-top:1px solid var(--border-subtle);display:flex;gap:10px;flex-wrap:wrap;">
+            <a href="/tinh-thu-nhap-kenh" class="seo-tool-btn is-secondary" style="width:100%;">
+              <i class="fa-solid fa-sack-dollar" aria-hidden="true"></i>
+              <span>Ước tính thu nhập RPM &amp; Booking cho kênh này</span>
+            </a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    {% if faqs_list %}
+    <section class="seo-faq-list" style="margin-top:28px;" aria-label="Câu hỏi thường gặp về Shadowban TikTok">
+      <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
+      {% for faq in faqs_list %}
+      <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
+        <summary>
+          <span>{{ faq.q }}</span>
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </summary>
+        <div class="seo-faq-answer">{{ faq.a }}</div>
+      </details>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    {% if tools_nav %}
+    <section style="margin-top:26px;" aria-label="Bộ công cụ miễn phí khác">
+      <h2 style="margin-bottom:10px;font-size:1.1rem;"><i class="fa-solid fa-toolbox" aria-hidden="true"></i> Công Cụ Miễn Phí Khác Từ DTHub</h2>
+      <nav class="blog-filter-bar" aria-label="Liên kết bộ công cụ miễn phí">
+        {% for ft in tools_nav %}
+        <a href="{{ ft.url|default('/blog', true) }}" class="blog-filter-pill {% if ft.url == '/kiem-tra-shadowban-tiktok' %}is-active{% endif %}">
+          <i class="{{ ft.icon|default('fa-solid fa-bolt', true) }}" aria-hidden="true"></i>
+          <span>{{ ft.short_label|default(ft.title, true) }}</span>
+        </a>
+        {% endfor %}
+      </nav>
+    </section>
+    {% endif %}
+  </main>
+
+  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
+    <div class="site-legal-footer-inner">
+      <div class="site-legal-links">
+        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/tinh-thu-nhap-kenh" class="site-legal-link"><i class="fa-solid fa-sack-dollar" aria-hidden="true"></i> Tính thu nhập kênh</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
+      </div>
+      <div class="site-legal-meta">DTHub • Công cụ kiểm tra công khai 0 mật khẩu • Không lưu dữ liệu riêng tư</div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var modeAutoBtn = document.getElementById("sbModeAutoBtn");
+      var modeManualBtn = document.getElementById("sbModeManualBtn");
+      var autoFields = document.getElementById("sbAutoFields");
+      var manualFields = document.getElementById("sbManualFields");
+      var form = document.getElementById("sbCheckForm");
+      var statusBox = document.getElementById("sbStatusBox");
+      var resultSec = document.getElementById("sbResultSection");
+      var isManual = false;
+
+      function esc(v) {
+        return String(v ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function fmt(n) {
+        return Math.max(0, Math.round(Number(n) || 0)).toLocaleString("vi-VN");
+      }
+
+      function setMode(manual) {
+        isManual = Boolean(manual);
+        if (modeAutoBtn) {
+          modeAutoBtn.classList.toggle("is-active", !isManual);
+          modeAutoBtn.setAttribute("aria-selected", !isManual ? "true" : "false");
+        }
+        if (modeManualBtn) {
+          modeManualBtn.classList.toggle("is-active", isManual);
+          modeManualBtn.setAttribute("aria-selected", isManual ? "true" : "false");
+        }
+        if (autoFields) autoFields.hidden = isManual;
+        if (manualFields) manualFields.hidden = !isManual;
+      }
+
+      if (modeAutoBtn) modeAutoBtn.addEventListener("click", function () { setMode(false); });
+      if (modeManualBtn) modeManualBtn.addEventListener("click", function () { setMode(true); });
+
+      document.querySelectorAll("[data-sb-sample]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var val = btn.getAttribute("data-sb-sample") || "";
+          var inp = document.getElementById("sbChannelInput");
+          if (inp && val) {
+            inp.value = val;
+            setMode(false);
+            runCheck();
+          }
+        });
+      });
+
+      function renderReport(data) {
+        if (!data || !resultSec) return;
+        resultSec.hidden = false;
+
+        var riskScore = Number(data.shadowban_risk_score || 0);
+        var riskLevel = String(data.risk_level || "low");
+        var riskLabel = String(data.risk_label || "An toàn");
+        var prof = data.profile || {};
+        var m = data.metrics || {};
+        var shop = data.tiktok_shop_milestone || {};
+        var mon = data.monetization_milestone || {};
+        var ctas = data.ctas || {};
+
+        document.getElementById("sbRiskScore").textContent = String(riskScore);
+        var badgeEl = document.getElementById("sbRiskBadge");
+        badgeEl.className = "sb-pill is-" + (riskLevel === "high" ? "high" : (riskLevel === "medium" ? "medium" : "low"));
+        badgeEl.textContent = riskLabel;
+
+        var titleText = prof.username ? (prof.nickname + " (@" + prof.username + ")") : (prof.nickname || "Kết quả ước tính");
+        document.getElementById("sbProfileHeading").textContent = titleText;
+        document.getElementById("sbVerdictSummary").textContent = data.verdict_summary || "";
+
+        document.getElementById("sbMetricsGrid").innerHTML =
+          '<div class="sb-kpi-box"><span style="font-size:0.75rem;color:var(--text-muted);display:block;">Follow hiện tại</span><strong>' + esc(fmt(prof.follower_count)) + '</strong></div>' +
+          '<div class="sb-kpi-box"><span style="font-size:0.75rem;color:var(--text-muted);display:block;">View TB / clip</span><strong>' + esc(fmt(m.avg_views)) + '</strong></div>' +
+          '<div class="sb-kpi-box"><span style="font-size:0.75rem;color:var(--text-muted);display:block;">Tỷ lệ Tim / View</span><strong>' + esc(m.like_rate_pct ?? 0) + '%</strong></div>' +
+          '<div class="sb-kpi-box"><span style="font-size:0.75rem;color:var(--text-muted);display:block;">View / Follow</span><strong>' + esc(m.view_to_follower_pct ?? 0) + '%</strong></div>';
+
+        var shopPct = Math.min(100, Math.max(0, Number(shop.progress_pct || 0)));
+        document.getElementById("sbShopPctLabel").textContent = shopPct + "%";
+        document.getElementById("sbShopProgressFill").style.width = shopPct + "%";
+        document.getElementById("sbShopDetailText").innerHTML = shop.unlocked
+          ? '<strong style="color:var(--success);">✓ Đã đạt mốc 1.000 Follow mở TikTok Shop &amp; LIVE!</strong>'
+          : 'Hiện có <strong>' + esc(fmt(shop.current_followers)) + '</strong> / 1.000 Follow • Còn thiếu <strong>' + esc(fmt(shop.missing_followers)) + ' Follow</strong> (ước tính cần ~' + esc(fmt(shop.estimated_organic_views_needed)) + ' view tự nhiên nếu chạy organic).';
+
+        var monFollowPct = Math.min(100, Math.max(0, Number(mon.progress_pct || 0)));
+        var monViewsPct = Math.min(100, Math.max(0, Number(mon.views_progress_pct || 0)));
+        document.getElementById("sbMonetizePctLabel").textContent = monFollowPct + "%";
+        document.getElementById("sbMonetizeFollowText").textContent = fmt(mon.current_followers) + " / 10.000";
+        document.getElementById("sbMonetizeFollowFill").style.width = monFollowPct + "%";
+        document.getElementById("sbMonetizeViewsText").textContent = fmt(mon.estimated_recent_views) + " / 100.000";
+        document.getElementById("sbMonetizeViewsFill").style.width = monViewsPct + "%";
+        document.getElementById("sbMonetizeDetailText").innerHTML = mon.unlocked
+          ? '<strong style="color:var(--success);">✓ Đã vượt cả 2 mốc Follow &amp; View bật kiếm tiền!</strong>'
+          : 'Còn thiếu <strong>' + esc(fmt(mon.missing_followers)) + ' Follow</strong> và <strong>' + esc(fmt(mon.missing_views_30d)) + ' View</strong> để chạm mốc Creator Rewards 10K.';
+
+        if (ctas.follow && ctas.follow.url) {
+          document.getElementById("sbCtaFollowShop").href = ctas.follow.url;
+          document.getElementById("sbCtaFollowShopLabel").textContent = ctas.follow.label || "Đặt Follow TikTok";
+        }
+        if (ctas.view && ctas.view.url) {
+          document.getElementById("sbCtaViewBoost").href = ctas.view.url;
+          document.getElementById("sbCtaViewBoostLabel").textContent = ctas.view.label || "Đặt View TikTok";
+        }
+        if (ctas.like && ctas.like.url) {
+          document.getElementById("sbCtaLikeBoost").href = ctas.like.url;
+        }
+
+        var sigEl = document.getElementById("sbSignalsList");
+        var sigs = Array.isArray(data.signals) ? data.signals : [];
+        sigEl.innerHTML = sigs.length ? sigs.map(function (s) {
+          var cls = s.status === "fail" ? "is-fail" : (s.status === "warn" ? "is-warn" : "is-pass");
+          var icon = s.status === "fail" ? "fa-circle-xmark" : (s.status === "warn" ? "fa-triangle-exclamation" : "fa-circle-check");
+          return '<div class="sb-signal-item ' + cls + '">' +
+            '<strong><i class="fa-solid ' + icon + '" aria-hidden="true"></i> ' + esc(s.title) + '</strong>' +
+            '<span style="font-size:0.84rem;opacity:0.92;">' + esc(s.detail) + '</span>' +
+          '</div>';
+        }).join("") : '<div class="sb-signal-item is-pass"><strong>Không phát hiện tín hiệu bóp tương tác bất thường</strong></div>';
+
+        var recsEl = document.getElementById("sbRecsList");
+        var recs = Array.isArray(data.recommendations) ? data.recommendations : [];
+        recsEl.innerHTML = recs.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("");
+      }
+
+      async function runCheck() {
+        var btnAuto = document.getElementById("btnSbCheck");
+        var btnMan = document.getElementById("btnSbCheckManual");
+        var payload = {};
+
+        if (isManual) {
+          payload = {
+            manual_mode: true,
+            username: (document.getElementById("sbHandleManualInput").value || "").trim(),
+            followers: Number(document.getElementById("sbFollowersInput").value || 0),
+            avg_views: Number(document.getElementById("sbAvgViewsInput").value || 0),
+            avg_likes: Number(document.getElementById("sbAvgLikesInput").value || 0),
+            avg_comments: Number(document.getElementById("sbAvgCommentsInput").value || 0),
+            avg_shares: Number(document.getElementById("sbAvgSharesInput").value || 0)
+          };
+        } else {
+          var rawCh = (document.getElementById("sbChannelInput").value || "").trim();
+          if (!rawCh) {
+            statusBox.hidden = false;
+            statusBox.className = "seo-tool-result is-warning";
+            statusBox.textContent = "Vui lòng nhập @username hoặc dán link kênh TikTok cần kiểm tra.";
+            return;
+          }
+          payload = { username: rawCh };
+        }
+
+        if (btnAuto) btnAuto.disabled = true;
+        if (btnMan) btnMan.disabled = true;
+        statusBox.hidden = false;
+        statusBox.className = "seo-tool-result is-info";
+        statusBox.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Đang quét tín hiệu kênh TikTok và tính mốc 1K / 10K...';
+
+        try {
+          var res = await fetch("/api/tools/shadowban-check", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          var data = await res.json().catch(function () { return {}; });
+          if (!res.ok || data.ok === false) {
+            statusBox.className = "seo-tool-result is-warning";
+            var errMsg = esc(data.msg || data.error || "Không thể đọc dữ liệu TikTok trực tuyến lúc này.");
+            statusBox.innerHTML =
+              '<div>' + errMsg + '</div>' +
+              (!isManual ? '<div style="margin-top:8px;"><button type="button" id="sbFallbackManualBtn" class="action-btn">Chuyển sang Nhập chỉ số thủ công</button></div>' : '');
+            var fbBtn = document.getElementById("sbFallbackManualBtn");
+            if (fbBtn) {
+              fbBtn.addEventListener("click", function () {
+                var h = (document.getElementById("sbChannelInput").value || "").trim();
+                if (h) document.getElementById("sbHandleManualInput").value = h;
+                setMode(true);
+              });
+            }
+            return;
+          }
+          statusBox.hidden = true;
+          renderReport(data);
+        } catch (_) {
+          statusBox.className = "seo-tool-result is-error";
+          statusBox.textContent = "Lỗi kết nối máy chủ. Bạn có thể chuyển sang chế độ Nhập chỉ số thủ công để tính ngay.";
+        } finally {
+          if (btnAuto) btnAuto.disabled = false;
+          if (btnMan) btnMan.disabled = false;
+        }
+      }
+
+      if (form) {
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          runCheck();
+        });
+      }
+    })();
+  </script>
+
+  <!-- Safe iframe resize & theme sync if embedded in #toolsStudioTabs -->
+  <script>
+    (function () {
+      var root = document.documentElement;
+      if (!root.classList.contains("is-embedded")) return;
+      function applyTheme(m) {
+        if (m !== "dark" && m !== "light") return;
+        root.setAttribute("data-theme", m);
+        root.classList.toggle("dark", m === "dark");
+        root.style.colorScheme = m;
+      }
+      function postH() {
+        if (!window.parent || window.parent === window) return;
+        var h = Math.max(300, Math.ceil((document.querySelector("main") || document.body).scrollHeight + 24));
+        try { window.parent.postMessage({ type: "dth-tool-height", height: h, tool: "shadowban-check" }, window.location.origin); } catch (_) {}
+      }
+      window.addEventListener("message", function (ev) {
+        if (ev.origin !== window.location.origin || !ev.data) return;
+        if (ev.data.type === "dth-theme-sync") { applyTheme(ev.data.theme); postH(); }
+        if (ev.data.type === "dth-tool-height-request") postH();
+      });
+      if (typeof ResizeObserver === "function" && document.body) {
+        new ResizeObserver(postH).observe(document.body);
+      }
+      window.addEventListener("load", postH);
+    })();
+  </script>
+</body>
+</html>

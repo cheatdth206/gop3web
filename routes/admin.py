@@ -593,9 +593,65 @@ def admin_popup_announcement_bp():
     })
 
 
+_SERVICE_DISPLAY_LABELS = {
+    "chungsuc": "Chung Sức Liên Quân",
+    "hotlike": "Tăng Hot Liên Quân",
+    "locket": "Nâng Cấp Locket Gold",
+    "mxh": "Mạng Xã Hội (MXH)",
+    "premium": "Chợ Premium",
+    "top": "Top Đại Gia",
+}
+
+
+def _is_service_row_maintenance(cfg_row, fallback_enabled: bool = True) -> bool:
+    if cfg_row is None:
+        return not bool(fallback_enabled)
+    return (not bool(getattr(cfg_row, "is_active", True))) or (
+        str(getattr(cfg_row, "status_state", "") or "").strip().upper() == "MAINTENANCE"
+    )
+
+
+def _parse_toggle_bool(raw_val, default: bool = True) -> bool:
+    if isinstance(raw_val, bool):
+        return raw_val
+    if isinstance(raw_val, str):
+        low = raw_val.strip().lower()
+        if low in ("0", "false", "no", "off", "disabled", "inactive", "maintenance", "baotri"):
+            return False
+        if low in ("1", "true", "yes", "on", "enabled", "active", "operational"):
+            return True
+    if raw_val is None:
+        return default
+    return bool(raw_val)
+
+
+def _notify_maintenance_reopen_safe(service_keys: list[str], db=None) -> None:
+    """Safely notify Telegram MaintenanceAlert subscribers when services reopen from maintenance."""
+    if not service_keys:
+        return
+    try:
+        from services.telegram_customer_service import notify_maintenance_reopen_for_service
+    except Exception:
+        return
+    seen: set[str] = set()
+    for raw_key in service_keys:
+        sk = normalize_service_key(raw_key)
+        if not sk or sk in seen:
+            continue
+        seen.add(sk)
+        label = _SERVICE_DISPLAY_LABELS.get(sk, sk.upper())
+        try:
+            notify_maintenance_reopen_for_service(sk, label)
+        except Exception as exc:
+            if db is not None:
+                _safe_rollback(db)
+            print(f"[admin maintenance reopen notify warning] {sk}: {exc}")
+
+
 def _build_feature_flags_dict() -> dict:
     """Load feature flags and auto-reopen expired maintenance windows."""
     db = models.SessionLocal()
+    auto_reopened: list[str] = []
     try:
         now = models.now_gmt7()
         services = db.query(models.ServiceConfig).all()
@@ -608,9 +664,11 @@ def _build_feature_flags_dict() -> dict:
                 s.reopen_at = None
                 s.maintenance_msg = "Dịch vụ đã tự động mở lại theo lịch hẹn."
                 dirty = True
+                auto_reopened.append(str(s.service_key or ""))
             flags[s.service_key] = s.to_dict()
         if dirty:
             db.commit()
+            _notify_maintenance_reopen_safe(auto_reopened, db=db)
 
         for key in ["chungsuc", "hotlike", "locket", "mxh", "premium", "top"]:
             if key not in flags:
@@ -749,9 +807,16 @@ def toggle_service_flag_core(service_key: str, enabled: bool) -> dict:
         return {"ok": False, "error": f"Dịch vụ không hợp lệ: {service_key}"}
 
     flag = bool(enabled)
+    cfg = _load_admin_cfg()
+    se_map = cfg.get("services_enabled")
+    if not isinstance(se_map, dict):
+        se_map = {}
+
+    was_maintenance = False
     db = models.SessionLocal()
     try:
         cfg_row = db.query(models.ServiceConfig).filter_by(service_key=key).first()
+        was_maintenance = _is_service_row_maintenance(cfg_row, fallback_enabled=se_map.get(key, True))
         if not cfg_row:
             cfg_row = models.ServiceConfig(service_key=key)
             db.add(cfg_row)
@@ -769,10 +834,6 @@ def toggle_service_flag_core(service_key: str, enabled: bool) -> dict:
     finally:
         db.close()
 
-    cfg = _load_admin_cfg()
-    se_map = cfg.get("services_enabled")
-    if not isinstance(se_map, dict):
-        se_map = {}
     se_map[key] = flag
     cfg["services_enabled"] = se_map
 
@@ -787,6 +848,8 @@ def toggle_service_flag_core(service_key: str, enabled: bool) -> dict:
             pass
     _save_admin_cfg(cfg)
     _invalidate_catalog_cache_safe()
+    if was_maintenance and flag:
+        _notify_maintenance_reopen_safe([key])
 
     return {
         "ok": True,
@@ -838,10 +901,11 @@ def update_feature_flags():
     try:
 
         cfg = db.query(models.ServiceConfig).filter_by(service_key=key).first()
+        was_maintenance = _is_service_row_maintenance(cfg, fallback_enabled=True)
 
         if not cfg:
 
-            cfg = models.ServiceConfig(service_key=key)
+            cfg = models.ServiceConfig(service_key=key, is_active=True, status_state="OPERATIONAL")
 
             db.add(cfg)
 
@@ -850,7 +914,7 @@ def update_feature_flags():
         has_manual_status = any(field in data for field in ("is_active", "active", "enabled"))
         if has_manual_status:
             val = data.get("is_active") if "is_active" in data else (data.get("active") if "active" in data else data.get("enabled"))
-            cfg.is_active = bool(val)
+            cfg.is_active = _parse_toggle_bool(val, default=True)
             if "reopen_at" not in data:
                 cfg.reopen_at = None
         if "status_state" in data or "state" in data:
@@ -895,8 +959,11 @@ def update_feature_flags():
 
 
 
+        is_maint_after = (not bool(cfg.is_active)) or str(cfg.status_state or "").strip().upper() == "MAINTENANCE"
         db.commit()
         _invalidate_catalog_cache_safe()
+        if was_maintenance and not is_maint_after:
+            _notify_maintenance_reopen_safe([key], db=db)
 
         return jsonify({
             "success": True,
@@ -943,20 +1010,20 @@ def admin_services_toggle_bp():
             for rk, rv in nested.items():
                 nk = normalize_service_key(rk)
                 if nk in ALL_TOGGLEABLE_SERVICES:
-                    updated[nk] = bool(rv)
+                    updated[nk] = _parse_toggle_bool(rv, default=True)
 
 
         # 2. Hỗ trợ dạng phẳng direct keys { "chungsuc": false, "hotlike": true, "locket": true, ... }
 
         for k_candidate, v_candidate in data.items():
 
-            if k_candidate in ("services", "services_enabled", "service", "key", "service_key", "id", "enabled", "active", "is_active", "status"):
+            if k_candidate in ("services", "services_enabled", "service", "key", "service_key", "id", "enabled", "active", "is_active", "status", "is_maintenance", "maintenance"):
 
                 continue
 
             nk = normalize_service_key(k_candidate)
             if nk in ALL_TOGGLEABLE_SERVICES:
-                updated[nk] = bool(v_candidate)
+                updated[nk] = _parse_toggle_bool(v_candidate, default=True)
 
 
         # 3. Hỗ trợ dạng single service { "service": "chungsuc", "enabled": false }
@@ -970,11 +1037,15 @@ def admin_services_toggle_bp():
             if nk in ALL_TOGGLEABLE_SERVICES:
 
                 val = True
-
+                found_flag = False
                 for val_field in ("enabled", "active", "is_active", "status"):
                     if val_field in data:
-                        val = bool(data[val_field])
+                        val = _parse_toggle_bool(data[val_field], default=True)
+                        found_flag = True
                         break
+                if not found_flag and ("is_maintenance" in data or "maintenance" in data):
+                    maint_raw = data.get("is_maintenance") if "is_maintenance" in data else data.get("maintenance")
+                    val = not _parse_toggle_bool(maint_raw, default=False)
                 updated[nk] = val
             elif not updated:
 
@@ -988,10 +1059,12 @@ def admin_services_toggle_bp():
 
 
 
+        reopened_keys: list[str] = []
         db = models.SessionLocal()
         try:
             for sk, s_active in updated.items():
                 cfg_row = db.query(models.ServiceConfig).filter_by(service_key=sk).first()
+                was_maintenance = _is_service_row_maintenance(cfg_row, fallback_enabled=se.get(sk, True))
                 if not cfg_row:
                     cfg_row = models.ServiceConfig(service_key=sk)
                     db.add(cfg_row)
@@ -1002,8 +1075,11 @@ def admin_services_toggle_bp():
                     cfg_row.maintenance_msg = _DEFAULT_OPERATIONAL_MSG
                 elif _is_operational_placeholder_msg(cfg_row.maintenance_msg):
                     cfg_row.maintenance_msg = _DEFAULT_MAINTENANCE_MSG
+                if was_maintenance and bool(s_active):
+                    reopened_keys.append(sk)
             db.commit()
             _invalidate_catalog_cache_safe()
+            _notify_maintenance_reopen_safe(reopened_keys, db=db)
             se.update(updated)
             se = get_services_enabled(se)
         except Exception:

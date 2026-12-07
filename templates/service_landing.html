@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261207_v1', true), true) %}
+  {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
+  {% set ld = landing|default(service|default(page|default({}, true), true), true) %}
+  {% set ld_slug = ld.slug|default('', true) %}
+  {% set canon_url = canonical_url|default(ld.canonical_url|default(base_url ~ '/dich-vu/' ~ ld_slug, true), true) %}
+  {% set p_title = page_title|default(ld.meta_title|default(ld.h1_title|default('Dịch Vụ Tự Động 24/7 • DTHub', true), true), true) %}
+  {% set p_desc = page_description|default(ld.meta_description|default(ld.excerpt|default('Dịch vụ tự động 24/7 uy tín tại DTHub.', true), true), true) %}
+  {% set pricing_rows = ld.pricing_rows|default([], true) %}
+  {% set steps_list = ld.steps|default([], true) %}
+  {% set highlights_list = ld.highlights|default([], true) %}
+  {% set faqs_list = ld.faqs|default([], true) %}
+  {% set rel_landings = related_landings|default([], true) %}
+  {% set tools_nav = free_tools|default([], true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ p_title }}</title>
+  <meta name="description" content="{{ p_desc }}">
+  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+  {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+  <link rel="canonical" href="{{ canon_url }}">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#FAF9F6">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DTHub">
+  <meta property="og:title" content="{{ p_title }}">
+  <meta property="og:description" content="{{ p_desc }}">
+  <meta property="og:image" content="{{ base_url }}/static/favicon.png">
+  <meta property="og:url" content="{{ canon_url }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ p_title }}">
+  <meta name="twitter:description" content="{{ p_desc }}">
+
+  {% if schema_json %}
+    {% if schema_json is string %}
+  <script type="application/ld+json">{{ schema_json | safe }}</script>
+    {% else %}
+      {% for blk in schema_json %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+    {% endif %}
+  {% elif schema_blocks %}
+    {% for blk in schema_blocks %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+    {% endfor %}
+  {% elif json_ld_blocks %}
+    {% for blk in json_ld_blocks %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+    {% endfor %}
+  {% endif %}
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', t);
+        root.classList.toggle('dark', t === 'dark');
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#0F1117' : '#FAF9F6');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
+  <style>
+    body {
+      font-size: 0.9375rem;
+      line-height: 1.65;
+    }
+    h1 {
+      font-size: clamp(1.44rem, 2.7vw, 2.12rem);
+      line-height: 1.2;
+    }
+    h2 {
+      font-size: 1.25rem;
+      line-height: 1.3;
+    }
+    h3 {
+      font-size: 1.0625rem;
+      line-height: 1.35;
+    }
+    .sl-num {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
+    }
+    .sl-highlights-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .sl-highlight-pill {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.86rem;
+      line-height: 1.45;
+      color: var(--text-primary);
+    }
+    .sl-price-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 20px;
+      border-radius: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-bento);
+      transition: border-color 0.16s ease, transform 0.16s ease;
+    }
+    .sl-price-card:hover {
+      border-color: var(--border-tint-gold, var(--border-strong));
+      transform: translateY(-2px);
+    }
+    .sl-price-card.is-featured {
+      border-color: var(--border-tint-gold, var(--brand));
+    }
+    .sl-price-amount {
+      font-family: var(--font-mono);
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+    .sl-steps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .sl-step-card {
+      padding: 18px;
+      border-radius: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sl-step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--bg-tint-gold);
+      border: 1px solid var(--border-tint-gold);
+      color: var(--text-tint-gold);
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      font-weight: 800;
+    }
+    .sl-quick-form-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+    .sl-quick-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    @media (max-width: 820px) {
+      .sl-quick-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 768px) {
+      .dth-calc-card input,
+      .dth-calc-card select {
+        font-size: max(16px, 1rem) !important;
+      }
+    }
+  </style>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/vip_client_suite.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="seo-page" data-page="service-landing" data-service-slug="{{ ld_slug }}">
+  <div class="neo-aurora-bg" aria-hidden="true"></div>
+
+  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Trang Dịch Vụ">
+    <div class="legal-topbar-inner">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Trang chủ đặt đơn</span>
+      </a>
+      <div class="legal-brand">
+        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+        <span>{{ ld.category_label|default('Dịch vụ DTHub', true) }} • DTHub</span>
+      </div>
+      <div class="legal-topbar-actions">
+        <div id="headerCurrencySwitch" class="dth-currency-pill" role="group" aria-label="Chuyển đổi tiền tệ VNĐ hoặc USD">
+          <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
+          <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
+        </div>
+        <a href="/blog" class="action-btn" aria-label="Cẩm nang và Công cụ miễn phí">
+          <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+          <span>Công cụ free</span>
+        </a>
+        <a href="/danh-gia" class="action-btn" aria-label="Đánh giá thật">
+          <i class="fa-solid fa-star" aria-hidden="true"></i>
+          <span>Đánh giá</span>
+        </a>
+        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container seo-page-main">
+    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+      <span aria-hidden="true">/</span>
+      <a href="{{ ld.cta_url|default('/', true) }}">{{ ld.category_label|default('Dịch vụ', true) }}</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{{ ld.h1_title }}</span>
+    </nav>
+
+    <!-- Hero -->
+    <section class="seo-hero" aria-label="Giới thiệu dịch vụ">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+        <div class="seo-badge">
+          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+          <span>{{ ld.badge|default('TỰ ĐỘNG 24/7 • 0 MẬT KHẨU', true) }}</span>
+        </div>
+        <div class="seo-badge sl-num">
+          <i class="fa-solid fa-tags" aria-hidden="true"></i>
+          <span>Giá từ <strong data-vnd="{{ ld.min_price|default(0, true)|int }}">{{ ld.min_price_formatted|default(ld.price_range_label, true) }}</strong></span>
+        </div>
+      </div>
+
+      <h1>{{ ld.h1_title }}</h1>
+      <p>{{ ld.excerpt|default(p_desc, true) }}</p>
+
+      {% if ld.is_maintenance %}
+      <div class="is-maintenance-card" style="margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--bg-tint-rose);border:1px dashed var(--border-tint-rose);color:var(--text-tint-rose);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Đang tạm bảo trì:</strong>
+          <span>{{ ld.maintenance_reason or 'Dịch vụ hiện đang tạm bảo trì nâng cấp chất lượng.' }}</span>
+        </div>
+        <a href="/status" class="dth-maint-alert-btn" style="text-decoration:none;">
+          🔔 Xem /status &amp; nhận tin mở lại
+        </a>
+      </div>
+      {% endif %}
+
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;">
+        <a href="{{ ld.cta_url|default('/', true) }}" id="heroPrimaryOrderCta" class="seo-tool-btn btn-primary-gradient">
+          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+          <span>{{ ld.cta_label|default('Đặt Đơn Ngay 1 Chạm', true) }}</span>
+        </a>
+        {% if ld.secondary_cta_url %}
+        <a href="{{ ld.secondary_cta_url }}" class="seo-tool-btn is-secondary">
+          <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+          <span>{{ ld.secondary_cta_label|default('Mở Công Cụ Miễn Phí', true) }}</span>
+        </a>
+        {% endif %}
+      </div>
+
+      {% if highlights_list %}
+      <div class="sl-highlights-grid">
+        {% for hl in highlights_list %}
+        <div class="sl-highlight-pill">
+          <i class="fa-solid fa-circle-check" aria-hidden="true" style="color:var(--success);margin-top:3px;"></i>
+          <span>{{ hl }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- Real Pricing Table -->
+    {% if pricing_rows %}
+    <section aria-label="Bảng giá dịch vụ minh bạch" style="margin-top:26px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <h2 style="margin:0;"><i class="fa-solid fa-receipt" aria-hidden="true"></i> Bảng Giá Thực Tế ({{ ld.pricing_unit_label|default('Cập nhật đồng bộ', true) }})</h2>
+        <span class="sl-num" style="font-size:0.84rem;color:var(--text-muted);">Hỗ trợ quy đổi VNĐ / USD trực tiếp trên đầu trang</span>
+      </div>
+
+      <div class="dth-seo-pricing-grid">
+        {% for row in pricing_rows %}
+        <article class="sl-price-card {% if loop.first or 'Khuyên' in (row.badge|default('', true)) %}is-featured{% endif %}">
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <span class="seo-badge">{{ row.badge|default('Tự động 24/7', true) }}</span>
+              <span class="sl-num" style="font-size:0.78rem;font-weight:700;color:var(--text-muted);">{{ row.warranty|default('', true) }}</span>
+            </div>
+            <h3 style="margin:0 0 8px;font-size:1.02rem;line-height:1.35;">{{ row.name }}</h3>
+            <div class="sl-price-amount sl-num" data-vnd="{{ row.sample_total|default(0, true)|int }}">
+              {{ row.sample_total_formatted|default('0đ', true) }}
+            </div>
+            <div class="sl-num" style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;">
+              {% if row.sample_qty|default(1, true)|int > 1 %}
+              Gói mẫu {{ "{:,}".format(row.sample_qty|int).replace(",", ".") }} •
+              {% endif %}
+              <span>{{ row.unit_price_text }}</span>
+            </div>
+            {% if row.note %}
+            <p style="margin:10px 0 0;font-size:0.85rem;line-height:1.5;color:var(--text-secondary);">{{ row.note }}</p>
+            {% endif %}
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--border-subtle);">
+            <div class="sl-num" style="font-size:0.78rem;color:var(--text-muted);display:flex;justify-content:space-between;">
+              <span>Tối thiểu: <strong>{{ "{:,}".format(row.min_qty|default(1, true)|int).replace(",", ".") }}</strong></span>
+              <span>Tối đa: <strong>{{ "{:,}".format(row.max_qty|default(1, true)|int).replace(",", ".") }}</strong></span>
+            </div>
+            <a href="{{ row.cta_url|default(ld.cta_url, true) }}" class="seo-tool-btn btn-primary-gradient" style="width:100%;">
+              <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
+              <span>Đặt gói này ngay</span>
+            </a>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- Quick Order Launcher -->
+    <section class="dth-calc-card" style="margin-top:26px;" aria-label="Ước tính chi phí và đặt đơn 1 chạm">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0 0 4px;font-size:1.14rem;"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Tính Giá Nhanh &amp; Chuyển Thẳng Tới Form Đặt Đơn</h2>
+          <p style="margin:0;font-size:0.86rem;color:var(--text-muted);">Chọn gói, điền link/UID và số lượng để mở sẵn form thanh toán VietQR chỉ với 1 chạm.</p>
+        </div>
+      </div>
+
+      <form id="slQuickLauncherForm" class="sl-quick-form-grid" novalidate>
+        <div>
+          <label for="slPackageSelect" class="seo-tool-label">Chọn gói dịch vụ</label>
+          <select id="slPackageSelect" class="seo-tool-input form-input">
+            {% for row in pricing_rows %}
+            <option
+              value="{{ row.id }}"
+              data-unit="{{ row.unit_price|default(0, true) }}"
+              data-sample-total="{{ row.sample_total|default(0, true) }}"
+              data-min="{{ row.min_qty|default(1, true) }}"
+              data-max="{{ row.max_qty|default(1, true) }}"
+              data-cta="{{ row.cta_url|default(ld.cta_url, true) }}"
+            >
+              {{ row.name }} ({{ row.unit_price_text }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="slTargetInput" class="seo-tool-label">Link / UID / Username cần chạy</label>
+          <input type="text" id="slTargetInput" class="seo-tool-input form-input" placeholder="Dán link hoặc UID công khai...">
+        </div>
+        <div>
+          <label for="slQtyInput" class="seo-tool-label">Số lượng</label>
+          <input type="number" id="slQtyInput" class="seo-tool-input form-input sl-num" inputmode="numeric" value="{{ (pricing_rows[0].sample_qty if pricing_rows else 1000)|int }}" min="{{ (pricing_rows[0].min_qty if pricing_rows else 1)|int }}" max="{{ (pricing_rows[0].max_qty if pricing_rows else 1000000)|int }}">
+        </div>
+      </form>
+
+      <div class="sl-quick-footer">
+        <div>
+          <span style="font-size:0.82rem;color:var(--text-muted);display:block;">Tạm tính dự kiến (chưa trừ VIP / Voucher):</span>
+          <strong id="slEstimatedTotal" class="sl-num" style="font-size:1.45rem;font-weight:800;" data-vnd="{{ (pricing_rows[0].sample_total if pricing_rows else ld.min_price|default(0, true))|int }}">
+            {{ pricing_rows[0].sample_total_formatted if pricing_rows else ld.min_price_formatted }}
+          </strong>
+        </div>
+        <a id="slQuickOrderBtn" href="{{ ld.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient">
+          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+          <span>Đặt Đơn Ngay 1 Chạm</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Steps Guide -->
+    {% if steps_list %}
+    <section style="margin-top:28px;" aria-label="Hướng dẫn đặt đơn từng bước">
+      <h2 style="margin-bottom:14px;"><i class="fa-solid fa-list-ol" aria-hidden="true"></i> Quy Trình 4 Bước Tự Động</h2>
+      <div class="sl-steps-grid">
+        {% for st in steps_list %}
+        <article class="sl-step-card">
+          <span class="sl-step-num sl-num">{{ "%02d"|format(st.step|default(loop.index, true)|int) }}</span>
+          <h3 style="margin:0;font-size:1rem;">{{ st.title }}</h3>
+          <p style="margin:0;font-size:0.86rem;line-height:1.55;color:var(--text-secondary);">{{ st.detail }}</p>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- FAQ Accordion -->
+    {% if faqs_list %}
+    <section class="seo-faq-list" style="margin-top:28px;" aria-label="Câu hỏi thường gặp">
+      <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
+      {% for faq in faqs_list %}
+      <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
+        <summary>
+          <span>{{ faq.q }}</span>
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </summary>
+        <div class="seo-faq-answer">{{ faq.a }}</div>
+      </details>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <!-- CTA Banner -->
+    <section class="seo-tool-cta-bar seo-cta-banner" style="margin-top:28px;" aria-label="Đặt dịch vụ ngay">
+      <div>
+        <h2><i class="fa-solid fa-crown" aria-hidden="true"></i> Tích Lũy SĐT Zalo Nhận Giảm Giá VIP Trọn Đời</h2>
+        <p>Đánh giá đơn hoàn tất nhận thêm Voucher hoàn tiền 3%–5% • Tự động đối soát VietQR 24/7.</p>
+      </div>
+      <a href="{{ ld.cta_url|default('/', true) }}" class="seo-tool-btn btn-primary-gradient">
+        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+        <span>{{ ld.cta_label|default('Đặt Đơn Ngay', true) }}</span>
+      </a>
+    </section>
+
+    <!-- Related Services & Free Tools -->
+    {% if rel_landings %}
+    <section style="margin-top:28px;" aria-label="Dịch vụ liên quan tại DTHub">
+      <h2 style="margin-bottom:14px;"><i class="fa-solid fa-compass" aria-hidden="true"></i> Dịch Vụ Nổi Bật Khác</h2>
+      <div class="seo-related-grid">
+        {% for rel in rel_landings %}
+        <a href="{{ rel.url|default('/dich-vu/' ~ rel.slug, true) }}" class="seo-related-card">
+          <span class="seo-badge">{{ rel.category_label|default('Dịch vụ', true) }}</span>
+          <h3>{{ rel.h1_title }}</h3>
+          <p>{{ rel.excerpt|default(rel.meta_description, true) }}</p>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if tools_nav %}
+    <section style="margin-top:24px;" aria-label="Công cụ miễn phí liên quan">
+      <h3 style="margin-bottom:10px;font-size:1rem;"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Công Cụ Miễn Phí Hỗ Trợ Creator</h3>
+      <nav class="blog-filter-bar" aria-label="Liên kết nhanh công cụ miễn phí">
+        {% for ft in tools_nav[:8] %}
+        <a href="{{ ft.url|default('/blog', true) }}" class="blog-filter-pill">
+          <i class="{{ ft.icon|default('fa-solid fa-bolt', true) }}" aria-hidden="true"></i>
+          <span>{{ ft.short_label|default(ft.title, true) }}</span>
+        </a>
+        {% endfor %}
+      </nav>
+    </section>
+    {% endif %}
+  </main>
+
+  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
+    <div class="site-legal-footer-inner">
+      <div class="site-legal-links">
+        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
+      </div>
+      <div class="site-legal-meta">DTHub • Thanh toán VietQR tự động 24/7 • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var pkgSelect = document.getElementById("slPackageSelect");
+      var targetInp = document.getElementById("slTargetInput");
+      var qtyInp = document.getElementById("slQtyInput");
+      var estEl = document.getElementById("slEstimatedTotal");
+      var quickBtn = document.getElementById("slQuickOrderBtn");
+
+      function formatPrice(vnd) {
+        var clean = Math.max(0, Math.round(Number(vnd) || 0));
+        if (window.DTHCurrency && typeof window.DTHCurrency.formatPrice === "function") {
+          return window.DTHCurrency.formatPrice(clean);
+        }
+        return clean.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "đ";
+      }
+
+      function recalc(syncBounds) {
+        if (!pkgSelect || !qtyInp || !estEl || !quickBtn) return;
+        var opt = pkgSelect.options[pkgSelect.selectedIndex];
+        if (!opt) return;
+        var minQ = Math.max(1, parseInt(opt.getAttribute("data-min") || "1", 10) || 1);
+        var maxQ = Math.max(minQ, parseInt(opt.getAttribute("data-max") || "1000000", 10) || 1000000);
+        var unit = Number(opt.getAttribute("data-unit") || "0");
+        var sampleTotal = Number(opt.getAttribute("data-sample-total") || "0");
+        var baseCta = opt.getAttribute("data-cta") || {{ ld.cta_url|default('/', true)|tojson }};
+
+        qtyInp.min = String(minQ);
+        qtyInp.max = String(maxQ);
+        if (minQ === maxQ) {
+          qtyInp.value = String(minQ);
+          qtyInp.readOnly = true;
+          qtyInp.classList.add("is-qty-locked");
+        } else {
+          qtyInp.readOnly = false;
+          qtyInp.classList.remove("is-qty-locked");
+          if (syncBounds) {
+            var cur = parseInt(qtyInp.value || String(minQ), 10) || minQ;
+            if (cur < minQ) qtyInp.value = String(minQ);
+            if (cur > maxQ) qtyInp.value = String(maxQ);
+          }
+        }
+
+        var qty = Math.max(minQ, Math.min(maxQ, parseInt(qtyInp.value || String(minQ), 10) || minQ));
+        var totalVnd = (minQ === maxQ && sampleTotal > 0)
+          ? sampleTotal
+          : (unit > 0 ? Math.max(1000, Math.ceil(unit * qty)) : sampleTotal);
+
+        estEl.setAttribute("data-vnd", String(Math.round(totalVnd)));
+        estEl.textContent = formatPrice(totalVnd);
+
+        try {
+          var u = new URL(baseCta, window.location.origin);
+          if (minQ !== maxQ) u.searchParams.set("qty", String(qty));
+          var tgt = (targetInp && targetInp.value || "").trim();
+          if (tgt) u.searchParams.set("link", tgt);
+          quickBtn.href = u.pathname + u.search;
+        } catch (_) {
+          quickBtn.href = baseCta;
+        }
+      }
+
+      if (pkgSelect) pkgSelect.addEventListener("change", function () { recalc(true); });
+      if (qtyInp) qtyInp.addEventListener("input", function () { recalc(false); });
+      if (targetInp) targetInp.addEventListener("input", function () { recalc(false); });
+      window.addEventListener("dth:currency-changed", function () { recalc(false); });
+      recalc(true);
+    })();
+  </script>
+</body>
+</html>

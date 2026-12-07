@@ -1,27 +1,32 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  {% set asset_ver = asset_ver|default(asset_version|default('20261206_v1', true), true) %}
+  {% set asset_ver = asset_ver|default(asset_version|default('20261207_v1', true), true) %}
   {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
   {% set rev_list = reviews|default([], true) %}
   {% set rev_count = total_reviews|default(review_count|default(rev_list|length, true), true) %}
   {% set rev_avg = average_rating|default(avg_rating|default(0, true), true) %}
   {% set completed_cnt = completed_orders_count|default(total_completed_orders|default(0, true), true) %}
   {% set dist = rating_distribution|default(stars_breakdown|default({}, true), true) %}
+  {% set prefill_val = ((prefill_order|default('', true)|string)|trim).lstrip('#')|upper %}
+  {% set cb_data = community_badges if (community_badges is defined and community_badges is mapping) else {} %}
+  {% set cb_by_rev = cb_data.get('by_review_id', {}) if cb_data.get('by_review_id') is mapping else {} %}
+  {% set cb_by_masked = cb_data.get('by_masked_phone', {}) if cb_data.get('by_masked_phone') is mapping else {} %}
+  {% set cb_summary = cb_data.get('summary', {}) if cb_data.get('summary') is mapping else {} %}
+  {% set cb_defs = badge_defs if (badge_defs is defined and badge_defs is mapping) else (cb_data.get('badge_defs', {}) if cb_data.get('badge_defs') is mapping else {}) %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Đánh Giá Khách Hàng Đã Xác Minh • DTHub</title>
-  <meta name="description" content="Xem đánh giá thật từ khách hàng đã mua dịch vụ Chung Sức Liên Quân, Tăng Hot, Locket Gold và MXH trên DTHub. Gửi đánh giá xác minh theo mã đơn hàng.">
+  <title>{{ page_title|default('Đánh Giá Khách Hàng Đã Xác Minh • DTHub', true) }}</title>
+  <meta name="description" content="{{ page_description|default('Xem đánh giá thật từ khách hàng đã mua dịch vụ Chung Sức Liên Quân, Tăng Hot, Locket Gold và MXH trên DTHub. Gửi đánh giá xác minh theo mã đơn hàng nhận ngay Voucher 3%–5%.', true) }}">
   {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
   {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
-  <link rel="canonical" href="{{ base_url }}/danh-gia">
+  <link rel="canonical" href="{{ canonical_url|default(base_url ~ '/danh-gia', true) }}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <meta name="theme-color" content="#FFFFFF">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
+  <meta name="theme-color" content="#FAF9F6">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DTHub">
@@ -59,13 +64,136 @@
         root.classList.toggle('dark', t === 'dark');
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
+        if (m) m.setAttribute('content', t === 'dark' ? '#0F1117' : '#FAF9F6');
       } catch (e) {}
     })();
   </script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
+  <style>
+    body {
+      font-size: 0.9375rem;
+      line-height: 1.65;
+    }
+    h1 {
+      font-size: 1.875rem;
+      line-height: 1.2;
+    }
+    @media (max-width: 640px) {
+      h1 {
+        font-size: 1.5625rem;
+      }
+    }
+    h2 {
+      font-size: 1.25rem;
+      line-height: 1.3;
+    }
+    h3 {
+      font-size: 1.0625rem;
+      line-height: 1.35;
+    }
+    .rev-lux-num {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
+    }
+    .reviews-community-summary {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-bento);
+    }
+    .reviews-community-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      min-width: 0;
+    }
+    .reviews-community-count {
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
+    }
+    .review-badges-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .review-reward-promo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--bg-tint-gold);
+      border: 1px solid var(--border-tint-gold);
+      color: var(--text-primary);
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+    .review-reward-voucher-card {
+      margin-top: 12px;
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: var(--bg-tint-gold);
+      border: 1.5px solid var(--border-tint-gold);
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .review-reward-voucher-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .review-reward-code-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px dashed var(--border-tint-gold);
+      font-family: var(--font-mono);
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      letter-spacing: 0.04em;
+    }
+    @media (max-width: 820px) {
+      .reviews-community-summary {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 768px) {
+      #revOrderId,
+      #revZaloLast4,
+      #revComment {
+        font-size: max(16px, 1rem) !important;
+      }
+    }
+  </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/vip_client_suite.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
 </head>
 <body class="reviews-page seo-page" data-page="reviews">
   <div class="neo-aurora-bg" aria-hidden="true"></div>
@@ -81,6 +209,10 @@
         <span>Uy Tín &amp; Đánh Giá • DTHub</span>
       </div>
       <div class="legal-topbar-actions">
+        <div id="headerCurrencySwitch" class="dth-currency-pill" role="group" aria-label="Chuyển tiền tệ VNĐ hoặc USD">
+          <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
+          <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
+        </div>
         <a href="/blog" class="action-btn" aria-label="Cẩm nang và Công cụ miễn phí">
           <i class="fa-solid fa-book-open" aria-hidden="true"></i>
           <span>Cẩm nang</span>
@@ -108,7 +240,7 @@
         </div>
         <h1>Đánh Giá Từ Khách Hàng DTHub</h1>
         <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:10px 0;">
-          <strong id="reviewsAvgValue" style="font-size:2.6rem;line-height:1;font-weight:900;font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">
+          <strong id="reviewsAvgValue" class="rev-lux-num" style="font-size:2.6rem;line-height:1;font-weight:900;">
             {{ '%.1f'|format(rev_avg|float) if rev_count > 0 else '—' }}
           </strong>
           <div class="review-stars" aria-label="Số sao trung bình">
@@ -118,7 +250,7 @@
             {% endfor %}
           </div>
         </div>
-        <p style="margin:0 0 12px;font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">
+        <p class="rev-lux-num" style="margin:0 0 12px;">
           <strong id="reviewsTotalCount">{{ rev_count }}</strong> đánh giá đã xác minh
           {% if completed_cnt %}
           • <strong>{{ '{:,}'.format(completed_cnt|int).replace(',', '.') }}</strong> đơn hàng đã hoàn thành
@@ -131,7 +263,7 @@
           </a>
           <a href="#reviewSubmitForm" class="action-btn">
             <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-            <span>Viết Đánh Giá Của Bạn</span>
+            <span>Viết Đánh Giá Nhận Voucher</span>
           </a>
         </div>
       </div>
@@ -141,26 +273,64 @@
         {% set cnt = dist.get(star, dist.get(star|string, 0))|int %}
         {% set pct = ((cnt * 100) / rev_count)|round(0)|int if rev_count > 0 else 0 %}
         <div class="reviews-dist-row reviews-bar-row">
-          <span class="reviews-dist-label">{{ star }} <i class="fa-solid fa-star" aria-hidden="true"></i></span>
+          <span class="reviews-dist-label rev-lux-num">{{ star }} <i class="fa-solid fa-star" aria-hidden="true"></i></span>
           <div class="reviews-dist-track">
             <div class="reviews-dist-fill" style="width: {{ pct }}%;"></div>
           </div>
-          <span class="reviews-dist-count" style="font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">{{ cnt }}</span>
+          <span class="reviews-dist-count rev-lux-num">{{ cnt }}</span>
         </div>
         {% endfor %}
       </div>
     </section>
 
+    <!-- Community Badges Summary Table -->
+    <section id="reviewsCommunitySummary" class="reviews-community-summary" aria-label="Bảng tổng hợp huy hiệu cộng đồng DTHub">
+      <div class="reviews-community-item">
+        <div>
+          <span class="dth-community-badge" title="{{ (cb_defs.get('pioneer', {})).get('description', 'Khách hàng hoặc người đánh giá đời đầu tại DTHub.') }}">
+            🏅 Người tiên phong
+          </span>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">Khách hàng &amp; người đánh giá đời đầu</div>
+        </div>
+        <strong class="reviews-community-count" id="badgeCountPioneer">{{ cb_summary.get('pioneer_count', 0)|int }}</strong>
+      </div>
+      <div class="reviews-community-item">
+        <div>
+          <span class="dth-community-badge is-expert" title="{{ (cb_defs.get('reviewer_expert', {})).get('description', 'Có từ 2 đánh giá xác thực hoặc nhận xét chi tiết từ 60 ký tự.') }}">
+            ✍️ Chuyên gia đánh giá
+          </span>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">Nhận xét chi tiết / đánh giá nhiều lần</div>
+        </div>
+        <strong class="reviews-community-count" id="badgeCountExpert">{{ cb_summary.get('reviewer_expert_count', 0)|int }}</strong>
+      </div>
+      <div class="reviews-community-item">
+        <div>
+          <span class="dth-community-badge is-ambassador" title="{{ (cb_defs.get('referral_ambassador', {})).get('description', 'Thành viên đã giới thiệu bạn bè hoặc sở hữu mã thưởng Affiliate.') }}">
+            🤝 Đại sứ giới thiệu
+          </span>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">Đối tác giới thiệu bạn bè DTHub</div>
+        </div>
+        <strong class="reviews-community-count" id="badgeCountAmbassador">{{ cb_summary.get('referral_ambassador_count', 0)|int }}</strong>
+      </div>
+    </section>
+
     <!-- Submit Verified Review Form -->
-    <section class="review-submit-card review-form-card" aria-label="Gửi đánh giá mới đã xác minh">
+    <section class="review-submit-card review-form-card" aria-label="Gửi đánh giá mới đã xác minh" style="margin-top: 22px;">
       <h2 style="margin-top:0;"><i class="fa-solid fa-award" aria-hidden="true"></i> Gửi Đánh Giá Cho Đơn Hàng Đã Mua</h2>
+      <div class="review-reward-promo rev-lux-num">
+        <i class="fa-solid fa-gift" aria-hidden="true" style="color:var(--vip-gold-dark);font-size:1.1rem;"></i>
+        <span>
+          Đơn hàng <strong>HOÀN TẤT</strong> gửi đánh giá xác thực được tặng ngay <strong>Voucher Hoàn Tiền 3%–5%</strong>
+          (<span data-vnd="2000">2.000đ</span> – <span data-vnd="10000">10.000đ</span>) áp dụng ngay cho đơn kế tiếp!
+        </span>
+      </div>
       <p style="color:var(--text-muted);margin-bottom:14px;">Chỉ khách hàng có đơn hàng đã thanh toán mới có thể gửi đánh giá. Số điện thoại Zalo của bạn sẽ được che khuyết tự động khi hiển thị công khai.</p>
 
-      <form id="reviewSubmitForm" novalidate>
+      <form id="reviewSubmitForm" data-prefill-order="{{ prefill_val }}" data-inline-review-handler="1" novalidate>
         <div class="seo-tool-grid">
           <div>
             <label for="revOrderId" class="seo-tool-label">Mã đơn hàng <span aria-hidden="true">*</span></label>
-            <input type="text" id="revOrderId" name="order_id" class="seo-tool-input form-input" placeholder="VD: HL2604..., TT2604..., LK2604..." maxlength="64" required>
+            <input type="text" id="revOrderId" name="order_id" class="seo-tool-input form-input" value="{{ prefill_val }}" placeholder="VD: HL2604..., TT2604..., LK2604..." maxlength="64" required>
           </div>
           <div>
             <label for="revZaloLast4" class="seo-tool-label">4 số cuối SĐT Zalo đặt đơn <span aria-hidden="true">*</span></label>
@@ -183,7 +353,7 @@
         <div style="margin-top: 12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <label for="revComment" class="seo-tool-label">Nhận xét thực tế về tốc độ &amp; chất lượng dịch vụ</label>
-            <small id="revCharCount" style="color:var(--text-muted);font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'zero' 0;">0 / 500</small>
+            <small id="revCharCount" class="rev-lux-num" style="color:var(--text-muted);">0 / 500</small>
           </div>
           <textarea id="revComment" name="comment" class="seo-tool-input form-input" rows="3" maxlength="500" placeholder="Chia sẻ cảm nhận thật của bạn sau khi sử dụng DTHub..."></textarea>
         </div>
@@ -194,7 +364,10 @@
             <span>Gửi Đánh Giá Xác Minh</span>
           </button>
         </div>
-        <div id="reviewSubmitFeedback" class="seo-tool-result" role="status" aria-live="polite" hidden style="margin-top:12px;"></div>
+        <div id="reviewSubmitFeedback" class="seo-tool-result" role="status" aria-live="polite" hidden style="margin-top:12px;">
+          <div id="reviewSubmitFeedbackStatus"></div>
+          <div id="reviewRewardVoucherContainer" hidden></div>
+        </div>
       </form>
     </section>
 
@@ -204,12 +377,13 @@
       <div class="reviews-grid" id="reviewsGrid">
         {% if rev_list %}
           {% for rv in rev_list %}
+          {% set rv_badges = rv.badges if (rv.badges is defined and rv.badges) else (cb_by_rev.get(rv.id) or cb_by_rev.get(rv.id|string) or cb_by_masked.get(rv.zalo_masked) or []) %}
           <article class="review-verified-card">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
               <div>
                 <strong><i class="fa-solid fa-user-check" aria-hidden="true"></i> {{ rv.zalo_masked|default('Khách DTH', true) }}</strong>
                 {% if rv.order_id_masked %}
-                <span class="seo-badge" style="margin-left:6px;">Đơn {{ rv.order_id_masked }}</span>
+                <span class="seo-badge rev-lux-num" style="margin-left:6px;">Đơn {{ rv.order_id_masked }}</span>
                 {% endif %}
               </div>
               <div class="review-stars" aria-label="{{ rv.rating|default(5, true) }} trên 5 sao">
@@ -224,17 +398,27 @@
               <span class="seo-badge"><i class="fa-solid fa-tag" aria-hidden="true"></i> {{ rv.service_label|default(rv.service_type, true) }}</span>
             </div>
             {% endif %}
+            {% if rv_badges %}
+            <div class="review-badges-row" aria-label="Huy hiệu cộng đồng">
+              {% for b in rv_badges %}
+              {% set b_key = b.key|default('', true) %}
+              <span class="dth-community-badge {% if b_key == 'reviewer_expert' %}is-expert{% elif b_key == 'referral_ambassador' %}is-ambassador{% endif %}" title="{{ b.description|default('', true) }}">
+                <span aria-hidden="true">{{ b.icon|default('🏅', true) }}</span> {{ b.label }}
+              </span>
+              {% endfor %}
+            </div>
+            {% endif %}
             <p style="margin:10px 0 8px;">{{ rv.comment|default('Dịch vụ nhanh chóng, tự động và uy tín.', true) }}</p>
-            <div style="font-size:0.82rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div class="rev-lux-num" style="font-size:0.82rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đã xác minh đơn hàng</span>
               {% if rv.created_at %}<span><i class="fa-regular fa-clock" aria-hidden="true"></i> {{ rv.created_at }}</span>{% endif %}
             </div>
           </article>
           {% endfor %}
         {% else %}
-          <div id="reviewsEmptyCard" class="seo-article-card" style="grid-column: 1 / -1; text-align:center;">
-            <i class="fa-regular fa-star" aria-hidden="true" style="font-size:1.8rem;margin-bottom:8px;"></i>
-            <h3 style="margin:0 0 6px;">Chưa có đánh giá công khai nào</h3>
+          <div id="reviewsEmptyCard" class="dth-empty-state" style="grid-column: 1 / -1;">
+            <i class="fa-regular fa-star" aria-hidden="true" style="font-size:1.8rem;margin-bottom:4px;"></i>
+            <h3 style="margin:0;">Chưa có đánh giá công khai nào</h3>
             <p style="margin:0;color:var(--text-muted);">Bạn đã từng đặt đơn thành công tại DTHub? Hãy dùng biểu mẫu phía trên để trở thành người đầu tiên để lại đánh giá xác minh!</p>
           </div>
         {% endif %}
@@ -259,7 +443,6 @@
       <div id="vipVerifiedReviewsList"></div>
     </section>
   </main>
-  <script src="{{ url_for('static', filename='js/vip_client_suite.js', v=asset_ver) }}" defer></script>
 
   <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
     <div class="site-legal-footer-inner">
@@ -267,6 +450,8 @@
         <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
         <span class="site-legal-sep" aria-hidden="true">•</span>
         <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/dac-quyen-vip" class="site-legal-link"><i class="fa-solid fa-crown" aria-hidden="true"></i> Đặc quyền VIP</a>
         <span class="site-legal-sep" aria-hidden="true">•</span>
         <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
         <span class="site-legal-sep" aria-hidden="true">•</span>
@@ -290,6 +475,90 @@
           .replace(/"/g, "&quot;")
           .replace(/'/g, "&#39;");
       }
+
+      function formatVnd(amount) {
+        var n = Math.max(0, Math.round(Number(amount) || 0));
+        if (window.DTHCurrency && typeof window.DTHCurrency.formatPrice === "function") {
+          return window.DTHCurrency.formatPrice(n);
+        }
+        return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "đ";
+      }
+
+      function renderRewardVoucherCard(rvVoucher) {
+        var container = document.getElementById("reviewRewardVoucherContainer");
+        if (!container || !rvVoucher || !rvVoucher.code) return;
+        var code = String(rvVoucher.code || "").trim();
+        var amt = Number(rvVoucher.amount || 0);
+        var pct = Number(rvVoucher.pct || 5);
+        container.hidden = false;
+        container.innerHTML =
+          '<div class="review-reward-voucher-card" id="reviewRewardVoucherCard">' +
+            '<div class="review-reward-voucher-head">' +
+              '<div>' +
+                '<strong style="font-size:1rem;"><i class="fa-solid fa-gift" aria-hidden="true"></i> Chúc mừng! Bạn nhận được Voucher hoàn tiền ' + esc(pct) + '%</strong>' +
+                '<div class="rev-lux-num" style="font-size:0.86rem;color:var(--text-secondary);margin-top:4px;">' +
+                  'Trị giá: <strong data-vnd="' + esc(amt) + '">' + esc(formatVnd(amt)) + '</strong>' +
+                  (rvVoucher.already_issued ? ' • (Mã thưởng đã cấp cho đơn này)' : ' • Áp dụng ngay cho đơn hàng tiếp theo trên DTHub!') +
+                '</div>' +
+              '</div>' +
+              '<a href="/?voucher=' + encodeURIComponent(code) + '" class="seo-tool-btn btn-primary-gradient" style="min-height:40px;padding:8px 14px;font-size:0.84rem;">Dùng ngay <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+              '<span class="review-reward-code-pill rev-lux-num" id="rewardVoucherCodeText">' + esc(code) + '</span>' +
+              '<button type="button" class="action-btn js-copy-reward-voucher" data-copy-code="' + esc(code) + '" style="min-height:44px;">' +
+                '<i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép mã</span>' +
+              '</button>' +
+            '</div>' +
+          '</div>';
+      }
+
+      document.addEventListener("click", function (ev) {
+        var copyBtn = ev.target && ev.target.closest ? ev.target.closest(".js-copy-reward-voucher") : null;
+        if (!copyBtn) return;
+        var code = copyBtn.getAttribute("data-copy-code") || "";
+        if (!code) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).catch(function () {});
+        } else {
+          try {
+            var ta = document.createElement("textarea");
+            ta.value = code;
+            ta.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+          } catch (_) {}
+        }
+        copyBtn.classList.add("is-copied-btn");
+        copyBtn.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> <span>Đã sao chép ✓</span>';
+        setTimeout(function () {
+          copyBtn.classList.remove("is-copied-btn");
+          copyBtn.innerHTML = '<i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép mã</span>';
+        }, 2500);
+      });
+
+      var form = document.getElementById("reviewSubmitForm");
+      var orderInput = document.getElementById("revOrderId");
+      var zaloInput = document.getElementById("revZaloLast4");
+
+      // Prefill order from URL query or data-prefill-order attribute
+      (function syncPrefillOrder() {
+        if (!orderInput) return;
+        var attrVal = (form && form.getAttribute("data-prefill-order") || "").trim();
+        var qp = new URLSearchParams(window.location.search || "");
+        var urlOrder = (qp.get("order") || qp.get("order_id") || qp.get("order_code") || "").trim().replace(/^#/, "").toUpperCase();
+        var chosen = urlOrder || attrVal;
+        if (chosen) {
+          orderInput.value = chosen;
+          if (form) form.setAttribute("data-prefill-order", chosen);
+          if (urlOrder && zaloInput && !zaloInput.value) {
+            setTimeout(function () {
+              try { orderInput.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
+            }, 120);
+          }
+        }
+      })();
 
       var starBtns = Array.from(document.querySelectorAll("#revStarPicker .js-star-btn"));
       var ratingInp = document.getElementById("revRatingValue");
@@ -318,95 +587,120 @@
       });
       paintStars(5);
 
-      commentEl?.addEventListener("input", function () {
-        if (charCountEl) charCountEl.textContent = String((commentEl.value || "").length) + " / 500";
-      });
+      if (commentEl) {
+        commentEl.addEventListener("input", function () {
+          if (charCountEl) charCountEl.textContent = String((commentEl.value || "").length) + " / 500";
+        });
+      }
 
-      var form = document.getElementById("reviewSubmitForm");
       var btnSubmit = document.getElementById("btnSubmitReview");
       var fb = document.getElementById("reviewSubmitFeedback");
+      var fbStatus = document.getElementById("reviewSubmitFeedbackStatus") || fb;
+      var rvBox = document.getElementById("reviewRewardVoucherContainer");
       var grid = document.getElementById("reviewsGrid");
+      var isSubmitting = false;
 
-      form?.addEventListener("submit", async function (e) {
-        e.preventDefault();
-        var orderId = (document.getElementById("revOrderId")?.value || "").trim();
-        var zaloLast4 = (document.getElementById("revZaloLast4")?.value || "").trim();
-        var rating = Number(ratingInp?.value || 5);
-        var comment = (commentEl?.value || "").trim();
+      if (form) {
+        form.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          if (isSubmitting) return;
 
-        if (!orderId || !zaloLast4) {
-          fb.hidden = false;
-          fb.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Vui lòng nhập đầy đủ Mã đơn hàng và 4 số cuối SĐT Zalo đã đặt đơn.</div></div>';
-          return;
-        }
+          var orderId = ((orderInput && orderInput.value) || "").trim().replace(/^#/, "").toUpperCase();
+          var zaloLast4 = ((zaloInput && zaloInput.value) || "").trim();
+          var rating = Number((ratingInp && ratingInp.value) || 5);
+          var comment = ((commentEl && commentEl.value) || "").trim();
 
-        btnSubmit.disabled = true;
-        fb.hidden = false;
-        fb.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Đang xác minh đơn hàng và lưu đánh giá...</p>';
-        try {
-          var resp = await fetch("/api/public/reviews", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "Accept": "application/json" },
-            body: JSON.stringify({
-              order_id: orderId,
-              zalo_last4: zaloLast4,
-              zalo: zaloLast4,
-              rating: rating,
-              comment: comment
-            })
-          });
-          var data = await resp.json().catch(function () { return {}; });
-          if (!resp.ok || data.ok === false || data.success === false) {
-            fb.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(data.msg || data.error || "Không thể gửi đánh giá lúc này.") + '</div></div>';
+          if (!orderId || !zaloLast4) {
+            fb.hidden = false;
+            if (rvBox) { rvBox.hidden = true; rvBox.innerHTML = ""; }
+            fbStatus.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Vui lòng nhập đầy đủ Mã đơn hàng và 4 số cuối SĐT Zalo đã đặt đơn.</div></div>';
             return;
           }
 
-          fb.innerHTML = '<div class="legal-callout is-safe"><i class="fa-solid fa-circle-check"></i><div>Cảm ơn bạn đã gửi đánh giá xác minh! Phản hồi của bạn đã được hiển thị ngay bên dưới.</div></div>';
-          var rv = data.review || {
-            zalo_masked: "Khách đã xác minh",
-            order_id_masked: orderId.slice(0, 4) + "***",
-            rating: rating,
-            comment: comment || "Dịch vụ tự động nhanh chóng và uy tín.",
-            service_label: data.service_label || "Dịch vụ DTHub",
-            created_at: "Vừa xong"
-          };
+          isSubmitting = true;
+          if (btnSubmit) btnSubmit.disabled = true;
+          fb.hidden = false;
+          if (rvBox) { rvBox.hidden = true; rvBox.innerHTML = ""; }
+          fbStatus.innerHTML = '<p><i class="fa-solid fa-spinner fa-spin"></i> Đang xác minh đơn hàng và lưu đánh giá...</p>';
+          try {
+            var resp = await fetch("/api/public/reviews", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify({
+                order_id: orderId,
+                zalo_last4: zaloLast4,
+                zalo: zaloLast4,
+                rating: rating,
+                comment: comment
+              })
+            });
+            var data = await resp.json().catch(function () { return {}; });
+            if (!resp.ok || data.ok === false || data.success === false) {
+              fbStatus.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(data.msg || data.error || "Không thể gửi đánh giá lúc này.") + '</div></div>';
+              return;
+            }
 
-          var emptyCard = document.getElementById("reviewsEmptyCard");
-          if (emptyCard) emptyCard.remove();
+            fbStatus.innerHTML = '<div class="legal-callout is-safe"><i class="fa-solid fa-circle-check"></i><div>Cảm ơn bạn đã gửi đánh giá xác minh! Phản hồi của bạn đã được hiển thị ngay bên dưới.</div></div>';
+            if (data.reward_voucher) {
+              renderRewardVoucherCard(data.reward_voucher);
+            }
 
-          var starsHtml = "";
-          var stNum = Math.max(1, Math.min(5, Number(rv.rating || rating)));
-          for (var i = 1; i <= 5; i++) {
-            starsHtml += '<i class="' + (i <= stNum ? 'fa-solid' : 'fa-regular') + ' fa-star" aria-hidden="true"></i>';
+            var rv = data.review || {
+              zalo_masked: "Khách đã xác minh",
+              order_id_masked: orderId.slice(0, 4) + "***",
+              rating: rating,
+              comment: comment || "Dịch vụ tự động nhanh chóng và uy tín.",
+              service_label: data.service_label || "Dịch vụ DTHub",
+              created_at: "Vừa xong"
+            };
+
+            var emptyCard = document.getElementById("reviewsEmptyCard");
+            if (emptyCard) emptyCard.remove();
+
+            var starsHtml = "";
+            var stNum = Math.max(1, Math.min(5, Number(rv.rating || rating)));
+            for (var i = 1; i <= 5; i++) {
+              starsHtml += '<i class="' + (i <= stNum ? 'fa-solid' : 'fa-regular') + ' fa-star" aria-hidden="true"></i>';
+            }
+
+            var badgesHtml = "";
+            if (Array.isArray(rv.badges) && rv.badges.length) {
+              badgesHtml = '<div class="review-badges-row">' + rv.badges.map(function (b) {
+                var cls = b.key === "reviewer_expert" ? " is-expert" : (b.key === "referral_ambassador" ? " is-ambassador" : "");
+                return '<span class="dth-community-badge' + cls + '">' + esc(b.icon || "🏅") + " " + esc(b.label || "") + "</span>";
+              }).join("") + "</div>";
+            }
+
+            var card = document.createElement("article");
+            card.className = "review-verified-card";
+            card.innerHTML =
+              '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
+                '<div><strong><i class="fa-solid fa-user-check" aria-hidden="true"></i> ' + esc(rv.zalo_masked || "Khách DTH") + '</strong>' +
+                (rv.order_id_masked ? ' <span class="seo-badge rev-lux-num" style="margin-left:6px;">Đơn ' + esc(rv.order_id_masked) + '</span>' : '') + '</div>' +
+                '<div class="review-stars">' + starsHtml + '</div>' +
+              '</div>' +
+              (rv.service_label || rv.service_type ? '<div style="margin-top:6px;"><span class="seo-badge"><i class="fa-solid fa-tag" aria-hidden="true"></i> ' + esc(rv.service_label || rv.service_type) + '</span></div>' : '') +
+              badgesHtml +
+              '<p style="margin:10px 0 8px;">' + esc(rv.comment || "Dịch vụ nhanh chóng, tự động và uy tín.") + '</p>' +
+              '<div class="rev-lux-num" style="font-size:0.82rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+                '<span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đã xác minh đơn hàng</span>' +
+                '<span><i class="fa-regular fa-clock" aria-hidden="true"></i> ' + esc(rv.created_at || "Vừa xong") + '</span>' +
+              '</div>';
+            if (grid) grid.prepend(card);
+
+            var cntEl = document.getElementById("reviewsTotalCount");
+            if (cntEl) cntEl.textContent = String((Number(cntEl.textContent) || 0) + 1);
+            form.reset();
+            paintStars(5);
+            if (charCountEl) charCountEl.textContent = "0 / 500";
+          } catch (_) {
+            fb.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Lỗi kết nối máy chủ khi gửi đánh giá. Vui lòng thử lại.</div></div>';
+          } finally {
+            isSubmitting = false;
+            if (btnSubmit) btnSubmit.disabled = false;
           }
-
-          var card = document.createElement("article");
-          card.className = "review-verified-card";
-          card.innerHTML =
-            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
-              '<div><strong><i class="fa-solid fa-user-check" aria-hidden="true"></i> ' + esc(rv.zalo_masked || "Khách DTH") + '</strong>' +
-              (rv.order_id_masked ? ' <span class="seo-badge" style="margin-left:6px;">Đơn ' + esc(rv.order_id_masked) + '</span>' : '') + '</div>' +
-              '<div class="review-stars">' + starsHtml + '</div>' +
-            '</div>' +
-            (rv.service_label || rv.service_type ? '<div style="margin-top:6px;"><span class="seo-badge"><i class="fa-solid fa-tag" aria-hidden="true"></i> ' + esc(rv.service_label || rv.service_type) + '</span></div>' : '') +
-            '<p style="margin:10px 0 8px;">' + esc(rv.comment || "Dịch vụ nhanh chóng, tự động và uy tín.") + '</p>' +
-            '<div style="font-size:0.82rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-              '<span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Đã xác minh đơn hàng</span>' +
-              '<span><i class="fa-regular fa-clock" aria-hidden="true"></i> ' + esc(rv.created_at || "Vừa xong") + '</span>' +
-            '</div>';
-          if (grid) grid.prepend(card);
-
-          var cntEl = document.getElementById("reviewsTotalCount");
-          if (cntEl) cntEl.textContent = String((Number(cntEl.textContent) || 0) + 1);
-          form.reset();
-          paintStars(5);
-          if (charCountEl) charCountEl.textContent = "0 / 500";
-        } catch (_) {
-          fb.innerHTML = '<div class="legal-callout is-warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Lỗi kết nối máy chủ khi gửi đánh giá. Vui lòng thử lại.</div></div>';
-        } finally {
-          btnSubmit.disabled = false;
-        }
-      });
+        });
+      }
     })();
   </script>
 </body>

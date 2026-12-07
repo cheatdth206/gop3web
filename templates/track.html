@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261207_v1', true), true) %}
+  {% set bot_username = (telegram_bot_username|default('huonglyai_bot', true))|replace('@', '') %}
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% if order %}Tiến Độ Đơn Hàng #{{ order.order_id }} - DTHub{% else %}Tra Cứu Đơn Hàng - DTHub{% endif %}</title>
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#FAF9F6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,45 +16,57 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
   <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
   <link rel="shortcut icon" href="/static/favicon.ico?v={{ asset_ver }}">
-  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.classList.toggle('dark',t==='dark');r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#141310':'#FFFFFF');}catch(e){}})();</script>
-  
+  <script>(function(){try{var t=localStorage.getItem('dth_theme')==='dark'?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.classList.toggle('dark',t==='dark');r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#0F1117':'#FAF9F6');}catch(e){}})();</script>
+
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
-  
+  <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Tra Cứu Tiến Độ Đơn Hàng DTHub",
+    "description": "Tra cứu tiến độ xử lý đơn hàng DTHub theo mã đơn hoặc 4 số cuối SĐT Zalo, gửi đánh giá xác minh và tạo ticket hỗ trợ nhanh.",
+    "url": "{{ (canonical_origin or 'https://dth206.vercel.app') ~ '/track' }}"
+  }
+  </script>
+
   <style>
-    :root {
+    :root,
+    html[data-theme="light"],
+    [data-theme="light"] {
       color-scheme: light;
-      --bg: #FFFFFF;
+      --bg: #FAF9F6;
       --card-bg: #FFFFFF;
-      --text: #151410;
-      --text-muted: #605D57;
-      --blue: #151410;
+      --text: #111111;
+      --text-muted: #5C5850;
+      --blue: #111111;
       --cyan: #3A3833;
       --green: #126B33;
-      --gold: #9A6700;
+      --gold: #7A5B1F;
       --danger: #C62F3D;
-      --brand: #FAC10A;
-      --brand-ink: #151410;
-      --primary-bg: #151410;
-      --primary-hover: #2B2923;
-      --primary-text: #FFFFFF;
-      --border: #E4E3DE;
-      --border-hover: #CBC9C2;
-      --surface-muted: #F5F4F1;
-      --card-shadow: 0 1px 3px rgba(21, 20, 16, 0.05), 0 8px 24px -12px rgba(21, 20, 16, 0.08);
-      --bg-tint-emerald: #ECFDF3;
-      --border-tint-emerald: #BBF7D0;
+      --brand: #C5A059;
+      --brand-ink: #111111;
+      --primary-bg: #111111;
+      --primary-hover: #262522;
+      --primary-text: #FAF9F6;
+      --border: rgba(17, 17, 17, 0.10);
+      --border-hover: rgba(17, 17, 17, 0.22);
+      --surface-muted: #F3F1EC;
+      --card-shadow: 0 1px 3px rgba(17, 17, 17, 0.05), 0 8px 24px -12px rgba(17, 17, 17, 0.08);
+      --bg-tint-emerald: #ECFDF5;
+      --border-tint-emerald: #A7F3D0;
       --text-tint-emerald: #126B33;
-      --bg-tint-amber: #FEF9E2;
-      --border-tint-amber: #EED46B;
-      --text-tint-amber: #7A5800;
+      --bg-tint-amber: #F7EFE0;
+      --border-tint-amber: rgba(197, 160, 89, 0.45);
+      --text-tint-amber: #7A5B1F;
       --bg-tint-danger: #FEF2F2;
       --border-tint-danger: #FECACA;
-      --text-tint-danger: #C62F3D;
+      --text-tint-danger: #B91C1C;
     }
     html[data-theme="dark"],
     [data-theme="dark"],
@@ -60,36 +74,37 @@
     .dark,
     body.dark-mode {
       color-scheme: dark;
-      --bg: #141310;
-      --card-bg: #1D1C18;
-      --text: #F5F4F1;
-      --text-muted: #A39F96;
-      --blue: #FAC10A;
+      --bg: #0F1117;
+      --card-bg: #161B22;
+      --text: #F4F2EC;
+      --text-muted: #9BA3B0;
+      --blue: #D8B979;
       --cyan: #D4D1C8;
       --green: #4ADE80;
-      --gold: #FAC10A;
+      --gold: #D8B979;
       --danger: #F87171;
-      --brand: #FAC10A;
-      --brand-ink: #151410;
-      --primary-bg: #F5F4F1;
-      --primary-hover: #E4E3DE;
-      --primary-text: #151410;
-      --border: #2E2C27;
-      --border-hover: #44413A;
-      --surface-muted: #25231E;
-      --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
+      --brand: #D8B979;
+      --brand-ink: #0F1117;
+      --primary-bg: #D8B979;
+      --primary-hover: #E5C98E;
+      --primary-text: #0F1117;
+      --border: rgba(244, 242, 236, 0.10);
+      --border-hover: rgba(244, 242, 236, 0.22);
+      --surface-muted: #1C2128;
+      --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.36);
       --bg-tint-emerald: rgba(34, 197, 94, 0.14);
-      --border-tint-emerald: rgba(34, 197, 94, 0.30);
+      --border-tint-emerald: rgba(34, 197, 94, 0.32);
       --text-tint-emerald: #86EFAC;
-      --bg-tint-amber: rgba(250, 193, 10, 0.14);
-      --border-tint-amber: rgba(250, 193, 10, 0.34);
-      --text-tint-amber: #FAC10A;
+      --bg-tint-amber: rgba(216, 185, 121, 0.14);
+      --border-tint-amber: rgba(216, 185, 121, 0.36);
+      --text-tint-amber: #E6CB92;
       --bg-tint-danger: rgba(239, 68, 68, 0.14);
-      --border-tint-danger: rgba(239, 68, 68, 0.30);
+      --border-tint-danger: rgba(248, 113, 113, 0.34);
       --text-tint-danger: #FCA5A5;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     a, a:visited { color: inherit; text-decoration: none; }
+    [hidden] { display: none !important; }
     html, body {
       -webkit-text-size-adjust: 100% !important;
       text-size-adjust: 100% !important;
@@ -99,6 +114,8 @@
     }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
@@ -125,20 +142,13 @@
     .track-card {
       background: var(--card-bg);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      max-width: 580px;
+      border-radius: 16px;
+      max-width: 600px;
       width: 100%;
       padding: 28px 24px;
       box-shadow: var(--card-shadow);
       position: relative;
       overflow: hidden;
-    }
-    .track-card::before {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 3px;
-      background: var(--brand);
     }
     .brand-header {
       text-align: center;
@@ -149,8 +159,9 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: var(--brand);
-      color: var(--brand-ink);
+      background: var(--bg-tint-amber);
+      border: 1px solid var(--border-tint-amber);
+      color: var(--text-tint-amber);
       padding: 5px 12px;
       border-radius: 999px;
       font-size: 0.76rem;
@@ -244,7 +255,7 @@
     html.dark .step-item.done .step-icon,
     .dark .step-item.done .step-icon,
     .dark-mode .step-item.done .step-icon {
-      color: #141310;
+      color: #0F1117;
     }
     .step-item.active { color: var(--text); font-weight: 700; }
     .step-item.done { color: var(--green); }
@@ -269,14 +280,15 @@
     .text-cyan { color: var(--text); }
 
     .action-group {
-      margin-top: 22px;
+      margin-top: 20px;
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
     }
     .btn-action {
       flex: 1;
-      padding: 11px 16px;
+      min-height: 44px;
+      padding: 10px 15px;
       border-radius: 10px;
       font-family: inherit;
       font-size: 0.88rem;
@@ -308,6 +320,16 @@
     .btn-secondary:hover {
       border-color: var(--border-hover);
     }
+    .btn-gold-cta {
+      width: 100%;
+      flex: 1 1 100%;
+      background: var(--bg-tint-amber);
+      border: 1.5px solid var(--border-tint-amber);
+      color: var(--text-tint-amber) !important;
+    }
+    .btn-gold-cta:hover {
+      border-color: var(--brand);
+    }
     .btn-ig-shadowrocket,
     a.btn-ig-shadowrocket {
       width: 100%;
@@ -329,7 +351,6 @@
       line-height: 1.38;
       text-align: left;
       text-decoration: none !important;
-      -webkit-text-decoration: none !important;
       white-space: normal;
       word-break: break-word;
       overflow-wrap: anywhere;
@@ -340,7 +361,51 @@
       background: #A82431;
       border-color: #A82431;
       color: #FFFFFF !important;
-      text-decoration: none !important;
+    }
+    .track-ticket-box {
+      margin-top: 18px;
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border-hover);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .track-ticket-field label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+    .track-ticket-field input,
+    .track-ticket-field textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-hover);
+      background: var(--card-bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: max(16px, 1rem);
+    }
+    .track-ticket-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .track-ticket-chip {
+      padding: 5px 10px;
+      min-height: 34px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
     }
     .dth-voucher-receipt-banner {
       margin-top: 16px;
@@ -380,9 +445,6 @@
       cursor: pointer;
       flex-shrink: 0;
     }
-    .dth-voucher-copy-btn:hover {
-      opacity: 0.9;
-    }
     .theme-toggle-btn {
       position: absolute;
       top: 16px;
@@ -402,10 +464,6 @@
     }
     .theme-toggle-btn:hover {
       border-color: var(--border-hover);
-    }
-    .theme-toggle-btn:focus-visible {
-      outline: 2px solid var(--brand);
-      outline-offset: 2px;
     }
     .privacy-notice {
       margin-top: 16px;
@@ -441,6 +499,11 @@
       border: 1px solid var(--border-hover);
       color: var(--text);
     }
+    .alert-success {
+      background: var(--bg-tint-emerald);
+      border: 1px solid var(--border-tint-emerald);
+      color: var(--text-tint-emerald);
+    }
     .hotlike-stats-grid {
       margin-top: 16px;
       display: grid;
@@ -470,12 +533,61 @@
     }
     #trackQueryInput {
       font-family: inherit;
+      font-size: max(16px, 1rem);
       outline: none;
       transition: border-color 0.16s ease, box-shadow 0.16s ease;
     }
     #trackQueryInput:focus-visible {
       border-color: var(--border-hover);
-      box-shadow: 0 0 0 3px rgba(250, 193, 10, 0.28);
+      box-shadow: 0 0 0 3px rgba(197, 160, 89, 0.25);
+    }
+    /* Scoped 24/7 Assistant Widget Contract */
+    .dth-assistant-launcher {
+      position: fixed;
+      right: 16px;
+      bottom: 24px;
+      z-index: 9520;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 48px;
+      min-height: 48px;
+      padding: 0 16px;
+      border-radius: 999px;
+      background: var(--primary-bg);
+      color: var(--primary-text);
+      border: 1px solid var(--border-tint-amber);
+      font-size: 0.86rem;
+      font-weight: 700;
+      box-shadow: var(--card-shadow);
+      cursor: pointer;
+    }
+    .dth-assistant-panel {
+      position: fixed;
+      right: 16px;
+      bottom: 84px;
+      z-index: 9550;
+      width: min(380px, calc(100vw - 32px));
+      max-height: min(540px, calc(100dvh - 116px));
+      border-radius: 20px;
+      background: var(--card-bg);
+      color: var(--text);
+      border: 1px solid var(--border-hover);
+      box-shadow: var(--card-shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      --bg-surface: var(--card-bg);
+      --bg-surface-2: var(--surface-muted);
+      --text-primary: var(--text);
+      --text-secondary: var(--text-muted);
+      --border-subtle: var(--border);
+      --border-strong: var(--border-hover);
+      --on-primary: var(--primary-text);
+      --border-tint-gold: var(--border-tint-amber);
+      --bg-tint-gold: var(--bg-tint-amber);
+      --text-tint-gold: var(--text-tint-amber);
     }
     .site-legal-footer {
       width: 100%;
@@ -508,7 +620,6 @@
       text-decoration: none;
       padding: 4px 6px;
       border-radius: 6px;
-      transition: color 0.16s ease, background-color 0.16s ease;
     }
     .site-legal-link:hover,
     .site-legal-link:focus-visible {
@@ -518,7 +629,6 @@
     }
     .site-legal-sep {
       color: var(--text-muted);
-      opacity: 1;
     }
     .site-legal-meta {
       font-size: 0.78rem;
@@ -638,7 +748,7 @@
     {% elif order.status == 'FAILED' %}
     <div class="alert-banner alert-warning" role="alert">
       <i class="fa-solid fa-triangle-exclamation" style="margin-top: 2px;"></i>
-      <div>Thông tin link/mã đơn hàng cần được kiểm tra hoặc cập nhật lại. Vui lòng kiểm tra trong mục Tra cứu đơn hàng.</div>
+      <div>Thông tin link/mã đơn hàng cần được kiểm tra hoặc cập nhật lại. Bạn có thể tạo Ticket hỗ trợ ngay bên dưới.</div>
     </div>
     {% endif %}
 
@@ -712,20 +822,26 @@
         <span class="detail-value font-mono">{{ order.uid }}</span>
       </div>
       {% endif %}
+      {% if order.start_count is defined and order.start_count and order.start_count > 0 %}
+      <div class="detail-row">
+        <span class="detail-label">Chỉ số gốc lúc đặt (Start):</span>
+        <span class="detail-value font-mono">{{ "{:,}".format(order.start_count|int) }}</span>
+      </div>
+      {% endif %}
       {% if order.quantity and order.quantity > 0 %}
       <div class="detail-row">
         <span class="detail-label">Số lượng đăng ký:</span>
-        <span class="detail-value">{{ "{:,}".format(order.quantity) }}</span>
+        <span class="detail-value font-mono">{{ "{:,}".format(order.quantity) }}</span>
       </div>
       {% endif %}
       <div class="detail-row">
         <span class="detail-label">Thời gian tạo đơn:</span>
-        <span class="detail-value">{{ order.created_at }}</span>
+        <span class="detail-value font-mono">{{ order.created_at }}</span>
       </div>
       {% if order.completed_at %}
       <div class="detail-row">
         <span class="detail-label">Thời gian hoàn thành:</span>
-        <span class="detail-value text-green">{{ order.completed_at }}</span>
+        <span class="detail-value font-mono text-green">{{ order.completed_at }}</span>
       </div>
       {% endif %}
     </div>
@@ -750,7 +866,7 @@
     {% if order.show_locket_vip_config %}
     <div style="margin-top: 16px; padding: 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-muted); text-align: left;">
       <div style="font-weight: 800; font-size: 0.92rem; color: var(--text); margin-bottom: 10px;">
-        <i class="fa-solid fa-crown" style="color: var(--gold);"></i> CẤU HÌNH & MODULE SHADOWROCKET GIỮ GOLD VIP (iOS)
+        <i class="fa-solid fa-crown" style="color: var(--gold);"></i> CẤU HÌNH &amp; MODULE SHADOWROCKET GIỮ GOLD VIP (iOS)
       </div>
       <div style="display: flex; flex-direction: column; gap: 8px;">
         <a href="https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="btn-action btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
@@ -775,10 +891,18 @@
     {% endif %}
 
     <div class="action-group">
+      {% if order.status in ('COMPLETED', 'SUCCESS') %}
+      <a href="/danh-gia?order={{ order.order_id }}" id="btnReviewOrderCta" class="btn-action btn-gold-cta">
+        <span>⭐ Đánh giá đơn nhận Voucher 3%–5%</span>
+      </a>
+      {% endif %}
+      <button type="button" id="btnOpenSupportTicket" class="btn-action btn-secondary" data-open-ticket="{{ order.order_id }}">
+        <span>📩 Tạo Ticket Hỗ Trợ / Bảo Hành</span>
+      </button>
       <button type="button" class="btn-action btn-secondary" onclick="copyShareLink()">
         <i class="fa-solid fa-share-nodes"></i> Sao Chép Link
       </button>
-      <a href="{{ order.telegram_link_url or ('https://t.me/' ~ (telegram_bot_username or 'huonglyai_bot') ~ '?start=' ~ (order.telegram_start_param or ('ord_' ~ order.order_id))) }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
+      <a href="{{ order.telegram_link_url or ('https://t.me/' ~ bot_username ~ '?start=' ~ (order.telegram_start_param or ('ord_' ~ order.order_id))) }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
         <i class="fa-brands fa-telegram" aria-hidden="true"></i> Nhận thông báo đơn &amp; GiftCode qua Telegram
       </a>
       <button type="button" class="btn-action btn-secondary" data-notify-order="{{ order.order_id }}">
@@ -797,11 +921,47 @@
     <div id="trackEmptyPrompt" style="text-align: center; margin: 24px 0;">
       <i class="fa-solid fa-magnifying-glass" style="font-size: 2.4rem; color: var(--blue); margin-bottom: 10px; display: block;"></i>
       <p style="color: var(--text-muted); font-size: 0.92rem;">{{ error or 'Chọn một đơn gần đây phía trên hoặc nhập mã đơn để tra cứu ngay.' }}</p>
-      <a href="/" class="btn-action btn-primary" style="margin-top: 16px; display: inline-flex;">
-        <i class="fa-solid fa-house"></i> Về Trang Chủ DTHub
-      </a>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px;">
+        <a href="/" class="btn-action btn-primary" style="flex:0 0 auto;">
+          <i class="fa-solid fa-house"></i> Về Trang Chủ DTHub
+        </a>
+        <button type="button" id="btnOpenSupportTicketEmpty" class="btn-action btn-secondary" data-open-ticket="{{ initial_query or '' }}" style="flex:0 0 auto;">
+          <span>📩 Tạo Ticket Hỗ Trợ / Bảo Hành</span>
+        </button>
+      </div>
     </div>
     {% endif %}
+
+    <!-- Inline Support / Warranty Ticket Section (POST /api/public/support-tickets -> /admin/inbox) -->
+    <section id="trackSupportTicketSection" class="track-ticket-box" aria-label="Gửi phiếu hỗ trợ hoặc bảo hành đơn hàng" hidden>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <strong style="font-size:0.96rem;">📩 Tạo Ticket Hỗ Trợ / Bảo Hành</strong>
+        <button type="button" id="btnCloseSupportTicket" class="btn-action btn-secondary" style="flex:0 0 auto;min-width:44px;min-height:36px;padding:4px 10px;" aria-label="Đóng biểu mẫu Ticket">✕</button>
+      </div>
+      <form id="trackSupportTicketForm" style="display:flex;flex-direction:column;gap:10px;" novalidate>
+        <div class="track-ticket-field">
+          <label for="ticketOrderCodeInput">Mã đơn hàng</label>
+          <input type="text" id="ticketOrderCodeInput" value="{{ order.order_id if order else (initial_query or '') }}" maxlength="64" placeholder="VD: HL2604..., TT2604...">
+        </div>
+        <div class="track-ticket-field">
+          <label for="ticketZaloInput">SĐT Zalo đặt đơn (để Admin liên hệ nhanh)</label>
+          <input type="tel" id="ticketZaloInput" inputmode="tel" maxlength="20" placeholder="VD: 0912345678">
+        </div>
+        <div class="track-ticket-presets" role="group" aria-label="Chọn nhanh lý do hỗ trợ">
+          <button type="button" class="track-ticket-chip" data-ticket-preset="Đơn bị tụt số lượng, nhờ Admin hỗ trợ bảo hành/bù giúp mình.">Bảo hành / Bù tụt</button>
+          <button type="button" class="track-ticket-chip" data-ticket-preset="Đơn thanh toán xong nhưng chưa thấy chạy, nhờ Admin kiểm tra giúp.">Chưa thấy chạy</button>
+          <button type="button" class="track-ticket-chip" data-ticket-preset="Nhờ Admin hướng dẫn cài đặt hoặc kiểm tra link đơn hàng.">Hỗ trợ cài đặt</button>
+        </div>
+        <div class="track-ticket-field">
+          <label for="ticketBodyInput">Nội dung cần hỗ trợ <span aria-hidden="true">*</span></label>
+          <textarea id="ticketBodyInput" rows="3" maxlength="1000" placeholder="Mô tả vấn đề bạn gặp phải với đơn hàng..." required></textarea>
+        </div>
+        <button type="submit" id="btnSubmitSupportTicket" class="btn-action btn-primary" style="width:100%;">
+          Gửi Ticket Về Admin Ngay
+        </button>
+        <div id="trackTicketFeedback" role="status" aria-live="polite" hidden></div>
+      </form>
+    </section>
   </div>
 
   <footer class="site-legal-footer" role="contentinfo" aria-label="Liên kết pháp lý và chính sách">
@@ -818,6 +978,10 @@
   </footer>
 
   <script>
+    const RECENT_ORDERS_KEY_V1 = "dth_recent_orders_v1";
+    const RECENT_ORDERS_LEGACY_MY = "dth_my_orders";
+    const RECENT_ORDERS_LEGACY = "dth_recent_orders";
+
     let _igToastTimer = null;
     function showIgCopyToast(message) {
       let el = document.getElementById("igShadowrocketToast");
@@ -836,10 +1000,10 @@
           "width: max-content",
           "padding: 12px 16px",
           "border-radius: 12px",
-          "background: rgba(21, 20, 16, 0.96)",
-          "color: #F5F4F1",
-          "border: 1px solid rgba(245, 244, 241, 0.16)",
-          "box-shadow: 0 8px 24px rgba(21, 20, 16, 0.28)",
+          "background: rgba(15, 17, 23, 0.96)",
+          "color: #F4F2EC",
+          "border: 1px solid rgba(216, 185, 121, 0.36)",
+          "box-shadow: 0 8px 24px rgba(15, 17, 23, 0.35)",
           "font-size: 0.86rem",
           "font-weight: 600",
           "line-height: 1.4",
@@ -889,7 +1053,7 @@
 
     async function enableTrackBrowserNotify(orderCode) {
       if (!("Notification" in window)) {
-        alert("Trình duyệt chưa hỗ trợ thông báo.");
+        showIgCopyToast("Trình duyệt chưa hỗ trợ thông báo.");
         return;
       }
       const perm = await Notification.requestPermission();
@@ -898,6 +1062,7 @@
         new Notification("DTHub", { body: `Đang theo dõi tiến độ đơn #${orderCode}` });
       }
     }
+
     function copyVoucherCode(code) {
       const clean = String(code || "").trim();
       if (!clean) return;
@@ -920,9 +1085,9 @@
 
     function copyShareLink() {
       navigator.clipboard.writeText(window.location.href).then(() => {
-        alert("Đã sao chép đường dẫn chia sẻ trạng thái đơn hàng!");
+        showIgCopyToast("Đã sao chép đường dẫn chia sẻ trạng thái đơn hàng!");
       }).catch(() => {
-        alert("Đường dẫn: " + window.location.href);
+        showIgCopyToast("Đường dẫn: " + window.location.href);
       });
     }
 
@@ -944,7 +1109,93 @@
       return "";
     }
 
+    function saveRecentOrderV1(entry) {
+      if (!entry || typeof entry !== "object") return;
+      const oid = String(entry.order_code || entry.order_id || "").trim().toUpperCase();
+      if (!oid) return;
+      try {
+        const raw = JSON.parse(localStorage.getItem(RECENT_ORDERS_KEY_V1) || "[]");
+        const arr = Array.isArray(raw) ? raw : [];
+        const filtered = arr.filter((x) => String((x && (x.order_id || x.order_code)) || "").trim().toUpperCase() !== oid);
+        filtered.unshift({
+          order_id: oid,
+          order_code: oid,
+          service_type: String(entry.service_type || ""),
+          package_name: String(entry.package_name || entry.service_label || ""),
+          status: String(entry.status || ""),
+          quantity: Number(entry.quantity || 0) || 0,
+          created_at: String(entry.created_at || ""),
+          saved_at: Date.now()
+        });
+        localStorage.setItem(RECENT_ORDERS_KEY_V1, JSON.stringify(filtered.slice(0, 15)));
+      } catch (_) {}
+    }
+
+    function renderTrackRecentOrders() {
+      const box = document.getElementById("trackRecentOrdersBox");
+      const listEl = document.getElementById("trackRecentOrdersList");
+      if (!box || !listEl) return;
+      const merged = [];
+      const seen = new Set();
+      [RECENT_ORDERS_KEY_V1, RECENT_ORDERS_LEGACY_MY, RECENT_ORDERS_LEGACY].forEach((k) => {
+        try {
+          const items = JSON.parse(localStorage.getItem(k) || "[]");
+          if (Array.isArray(items)) {
+            items.forEach((o) => {
+              const oid = String((o && (o.order_code || o.order_id)) || "").trim().toUpperCase();
+              if (oid && !seen.has(oid)) {
+                seen.add(oid);
+                merged.push(o);
+              }
+            });
+          }
+        } catch (_) {}
+      });
+      if (merged.length === 0) return;
+
+      box.style.display = "block";
+      listEl.innerHTML = merged.slice(0, 12).map((o) => {
+        const oid = String(o.order_code || o.order_id || "").trim();
+        return `<a href="/track/${encodeURIComponent(oid)}" class="font-mono" style="padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card-bg);color:var(--text);font-size:0.8rem;font-weight:700;text-decoration:none;">#${escapeHtmlSafe(oid)}</a>`;
+      }).join("");
+    }
+
+    function openSupportTicketPanel(orderCode) {
+      const sec = document.getElementById("trackSupportTicketSection");
+      const oidInp = document.getElementById("ticketOrderCodeInput");
+      const zaloInp = document.getElementById("ticketZaloInput");
+      const bodyInp = document.getElementById("ticketBodyInput");
+      if (!sec) return;
+      sec.hidden = false;
+      if (oidInp && orderCode) {
+        oidInp.value = String(orderCode).replace(/^#/, "").trim().toUpperCase();
+      }
+      if (zaloInp && !zaloInp.value) {
+        try {
+          const savedZalo = localStorage.getItem("dth_last_zalo") || localStorage.getItem("dth_zalo_phone") || "";
+          if (savedZalo) zaloInp.value = savedZalo;
+        } catch (_) {}
+      }
+      try { sec.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
+      if (bodyInp) bodyInp.focus();
+    }
+
     document.addEventListener("click", (e) => {
+      const ticketBtn = e.target.closest("[data-open-ticket]");
+      if (ticketBtn) {
+        e.preventDefault();
+        openSupportTicketPanel(ticketBtn.getAttribute("data-open-ticket") || "");
+        return;
+      }
+      const presetBtn = e.target.closest("[data-ticket-preset]");
+      if (presetBtn) {
+        const bodyInp = document.getElementById("ticketBodyInput");
+        if (bodyInp) {
+          bodyInp.value = presetBtn.getAttribute("data-ticket-preset") || "";
+          bodyInp.focus();
+        }
+        return;
+      }
       const copyVoucherBtn = e.target.closest("[data-copy-voucher]");
       if (copyVoucherBtn) {
         e.preventDefault();
@@ -960,26 +1211,6 @@
       }
     });
 
-    function renderTrackRecentOrders() {
-      const box = document.getElementById("trackRecentOrdersBox");
-      const listEl = document.getElementById("trackRecentOrdersList");
-      if (!box || !listEl) return;
-      let items = [];
-      try {
-        items = JSON.parse(localStorage.getItem("dth_my_orders") || "[]");
-        if (!Array.isArray(items) || items.length === 0) {
-          items = JSON.parse(localStorage.getItem("dth_recent_orders") || "[]");
-        }
-      } catch (e) { items = []; }
-      if (!Array.isArray(items) || items.length === 0) return;
-
-      box.style.display = "block";
-      listEl.innerHTML = items.slice(0, 10).map(o => {
-        const oid = String(o.order_code || o.order_id || "").trim();
-        return `<a href="/track/${encodeURIComponent(oid)}" style="padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card-bg);color:var(--text);font-size:0.8rem;font-weight:700;text-decoration:none;">#${escapeHtmlSafe(oid)}</a>`;
-      }).join("");
-    }
-
     async function fetchTrackLookup(q) {
       const target = document.getElementById("trackDynamicResults");
       const emptyBox = document.getElementById("trackEmptyPrompt");
@@ -994,8 +1225,17 @@
           return;
         }
         if (emptyBox) emptyBox.style.display = "none";
-        target.innerHTML = orders.map(o => {
+        orders.forEach((o) => {
+          if (!o.is_summary && (o.order_code || o.order_id)) {
+            saveRecentOrderV1(o);
+          }
+        });
+        renderTrackRecentOrders();
+
+        target.innerHTML = orders.map((o) => {
           const code = String(o.order_code || o.order_id || "").trim();
+          const stUpper = String(o.status || "").trim().toUpperCase();
+          const isCompleted = stUpper === "COMPLETED" || stUpper === "SUCCESS" || o.can_review === true;
           const isHotlike = o.service_type === "hotlike";
           const targetLabel = isHotlike ? "Mã Liên Quân" : "Mục tiêu";
           const targetVal = isHotlike ? (o.code || o.uid || o.target_masked || "") : (o.target_masked || "");
@@ -1035,18 +1275,26 @@
           ` : "";
           const createdDisp = o.created_at || o.created_time || "-";
           const qtyDisp = Number(o.quantity || 0);
+          const startDisp = Number(o.start_count || 0);
+          const reviewUrl = o.review_url || `/danh-gia?order=${encodeURIComponent(code)}`;
           return `
             <div style="margin-bottom:12px;padding:14px;border-radius:12px;border:1px solid var(--border);background:var(--surface-muted);text-align:left;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-                <strong style="font-size:0.98rem;">#${escapeHtmlSafe(code)} • ${escapeHtmlSafe(o.service_label || o.package_name || "")}</strong>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                <strong class="font-mono" style="font-size:0.98rem;">#${escapeHtmlSafe(code)} • ${escapeHtmlSafe(o.service_label || o.package_name || "")}</strong>
                 <span style="font-size:0.76rem;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--card-bg);border:1px solid var(--border);color:var(--text);">${escapeHtmlSafe(o.status_text || o.status || "")}</span>
               </div>
               <div style="font-size:0.84rem;color:var(--text-muted);">
-                ${targetVal ? `${escapeHtmlSafe(targetLabel)}: <strong>${escapeHtmlSafe(targetVal)}</strong> • ` : ""}Số lượng: <strong>${Number.isFinite(qtyDisp) ? qtyDisp.toLocaleString("vi-VN") : "0"}</strong> • Tạo lúc: ${escapeHtmlSafe(createdDisp)}
+                ${targetVal ? `${escapeHtmlSafe(targetLabel)}: <strong>${escapeHtmlSafe(targetVal)}</strong> • ` : ""}Số lượng: <strong class="font-mono">${Number.isFinite(qtyDisp) ? qtyDisp.toLocaleString("vi-VN") : "0"}</strong>${startDisp > 0 ? ` • Start: <strong class="font-mono">${startDisp.toLocaleString("vi-VN")}</strong>` : ""} • Tạo lúc: ${escapeHtmlSafe(createdDisp)}
               </div>
               ${voucherBlock}
               ${vipBlock}
-              ${!o.is_summary ? `<div style="margin-top:8px;"><a href="/track/${encodeURIComponent(code)}" style="font-size:0.84rem;font-weight:700;color:var(--text);text-decoration:underline;">Xem chi tiết đơn &rarr;</a></div>` : `<div style="margin-top:6px;font-size:0.8rem;color:var(--text-muted);">${escapeHtmlSafe(o.note || "")}</div>`}
+              ${!o.is_summary ? `
+                <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                  <a href="/track/${encodeURIComponent(code)}" class="btn-action btn-secondary" style="flex:0 0 auto;min-height:36px;padding:6px 12px;font-size:0.82rem;">Xem chi tiết đơn &rarr;</a>
+                  ${isCompleted ? `<a href="${escapeHtmlSafe(reviewUrl)}" class="btn-action btn-gold-cta" style="flex:0 0 auto;width:auto;min-height:36px;padding:6px 12px;font-size:0.82rem;">⭐ Đánh giá đơn nhận Voucher 3%–5%</a>` : ""}
+                  <button type="button" class="btn-action btn-secondary" data-open-ticket="${escapeHtmlSafe(code)}" style="flex:0 0 auto;min-height:36px;padding:6px 12px;font-size:0.82rem;">📩 Tạo Ticket Hỗ Trợ / Bảo Hành</button>
+                </div>
+              ` : `<div style="margin-top:6px;font-size:0.8rem;color:var(--text-muted);">${escapeHtmlSafe(o.note || "")}</div>`}
             </div>
           `;
         }).join("");
@@ -1064,7 +1312,86 @@
     }
 
     document.addEventListener("DOMContentLoaded", () => {
+      {% if order %}
+      saveRecentOrderV1({
+        order_id: {{ order.order_id|tojson }},
+        service_type: {{ order.service_type|tojson }},
+        package_name: {{ order.package_name|tojson }},
+        status: {{ order.status|tojson }},
+        quantity: {{ (order.quantity or 0)|int }},
+        created_at: {{ order.created_at|tojson }}
+      });
+      {% endif %}
+
       renderTrackRecentOrders();
+
+      const closeTicketBtn = document.getElementById("btnCloseSupportTicket");
+      const ticketSec = document.getElementById("trackSupportTicketSection");
+      if (closeTicketBtn && ticketSec) {
+        closeTicketBtn.addEventListener("click", () => {
+          ticketSec.hidden = true;
+        });
+      }
+
+      const ticketForm = document.getElementById("trackSupportTicketForm");
+      const ticketFb = document.getElementById("trackTicketFeedback");
+      const ticketSubmitBtn = document.getElementById("btnSubmitSupportTicket");
+      if (ticketForm) {
+        ticketForm.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const orderCode = (document.getElementById("ticketOrderCodeInput")?.value || "").trim().replace(/^#/, "").toUpperCase();
+          const zaloPhone = (document.getElementById("ticketZaloInput")?.value || "").trim();
+          const body = (document.getElementById("ticketBodyInput")?.value || "").trim();
+
+          if (!orderCode && !zaloPhone) {
+            ticketFb.hidden = false;
+            ticketFb.className = "alert-banner alert-warning";
+            ticketFb.textContent = "Vui lòng nhập Mã đơn hàng hoặc SĐT Zalo để Admin đối chiếu.";
+            return;
+          }
+          if (body.length < 4) {
+            ticketFb.hidden = false;
+            ticketFb.className = "alert-banner alert-warning";
+            ticketFb.textContent = "Vui lòng nhập nội dung cần hỗ trợ (tối thiểu 4 ký tự).";
+            return;
+          }
+
+          if (ticketSubmitBtn) ticketSubmitBtn.disabled = true;
+          ticketFb.hidden = false;
+          ticketFb.className = "alert-banner alert-info";
+          ticketFb.textContent = "Đang gửi phiếu hỗ trợ về Admin...";
+          try {
+            const res = await fetch("/api/public/support-tickets", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify({
+                order_code: orderCode,
+                zalo_phone: zaloPhone,
+                subject: orderCode ? `Hỗ trợ đơn #${orderCode}` : "Yêu cầu hỗ trợ đơn hàng",
+                body: body
+              })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.ok === false) {
+              ticketFb.className = "alert-banner alert-warning";
+              ticketFb.textContent = data.error || data.msg || "Không thể gửi yêu cầu hỗ trợ lúc này.";
+              return;
+            }
+            if (zaloPhone) {
+              try { localStorage.setItem("dth_last_zalo", zaloPhone); } catch (_) {}
+            }
+            ticketFb.className = "alert-banner alert-success";
+            ticketFb.textContent = data.msg || "Đã gửi Ticket hỗ trợ về Admin! Bạn sẽ được phản hồi sớm nhất.";
+            document.getElementById("ticketBodyInput").value = "";
+          } catch (_) {
+            ticketFb.className = "alert-banner alert-danger";
+            ticketFb.textContent = "Lỗi kết nối máy chủ khi gửi Ticket. Vui lòng thử lại.";
+          } finally {
+            if (ticketSubmitBtn) ticketSubmitBtn.disabled = false;
+          }
+        });
+      }
+
       const params = new URLSearchParams(window.location.search);
       const urlQ = (params.get("q") || params.get("code") || params.get("order_id") || "").trim();
       const hasServerOrder = {{ 'true' if order else 'false' }};

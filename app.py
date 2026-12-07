@@ -582,6 +582,10 @@ _register_blueprint_if_available("routes.admin_vip_ops", "admin_vip_ops_bp")
 _register_blueprint_if_available("routes.partner_api_v1", "partner_api_v1_bp")
 _register_blueprint_if_available("routes.admin_stock_vault", "admin_stock_vault_bp")
 
+from routes.seo import seo_bp
+
+app.register_blueprint(seo_bp)
+
 def _extract_host_from_url(url_val: str) -> str:
     try:
         parsed = urlparse(str(url_val or "").strip())
@@ -1078,6 +1082,11 @@ def add_cache_headers(response):
 
     if is_sensitive_fn(req_path) or is_vip_static:
         set_no_store_fn(response)
+    elif req_path == "/static/sw.js" and response.status_code < 400:
+        response.headers["Service-Worker-Allowed"] = "/"
+        response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
     elif (
         (
             req_path.startswith("/static/")
@@ -2554,7 +2563,37 @@ def _extract_mxh_raw_unit_price(item: dict, cfg: dict = None) -> float:
     return extract_mxh_raw_unit_price(item, cfg=cfg)
 
 
-def format_mxh_service_for_client(item: dict, cfg: dict = None, is_sale: bool = False, sale_pct: float = 0.0) -> dict:
+def _get_mxh_recent_24h_speed_map_safe() -> dict:
+    """Compute 24h average speed map for MXH services safely (fallback {} when DB empty/unavailable)."""
+    try:
+        from services.growth_rewards import compute_mxh_recent_24h_speed
+    except Exception:
+        return {}
+    db = models.SessionLocal()
+    try:
+        res = compute_mxh_recent_24h_speed(db)
+        return res if isinstance(res, dict) else {}
+    except Exception as exc:
+        logger.debug("compute_mxh_recent_24h_speed fallback empty: %s", exc)
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return {}
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass
+
+
+def format_mxh_service_for_client(
+    item: dict,
+    cfg: dict = None,
+    is_sale: bool = False,
+    sale_pct: float = 0.0,
+    speed_map: dict = None,
+) -> dict:
     """Làm sạch tên gói và chuẩn hóa giá MXH trước khi trả về cho khách hàng / Admin."""
     s_copy = dict(item) if isinstance(item, dict) else {}
     if "name" in s_copy:
@@ -2572,6 +2611,25 @@ def format_mxh_service_for_client(item: dict, cfg: dict = None, is_sale: bool = 
     warranty_info = parse_mxh_warranty(raw_desc_w, s_copy.get("name") or "")
     s_copy["has_warranty"] = bool(warranty_info["has_warranty"])
     s_copy["warranty_label"] = _format_mxh_warranty_label(warranty_info)
+
+    try:
+        min_q_val = int(s_copy.get("min") if s_copy.get("min") is not None else (s_copy.get("min_qty") or 0))
+    except (TypeError, ValueError):
+        min_q_val = 0
+    try:
+        max_q_val = int(s_copy.get("max") if s_copy.get("max") is not None else (s_copy.get("max_qty") or 0))
+    except (TypeError, ValueError):
+        max_q_val = 0
+    s_copy["is_fixed_qty"] = bool(min_q_val > 0 and min_q_val == max_q_val)
+
+    sid_str = str(s_copy.get("service_id") or s_copy.get("service") or s_copy.get("id") or "").strip()
+    sp_entry = speed_map.get(sid_str) if (isinstance(speed_map, dict) and sid_str) else None
+    if isinstance(sp_entry, dict):
+        s_copy["speed_24h_per_hour"] = sp_entry.get("speed_24h_per_hour")
+        s_copy["speed_24h_label"] = str(sp_entry.get("speed_24h_label") or "")
+    else:
+        s_copy.setdefault("speed_24h_per_hour", None)
+        s_copy.setdefault("speed_24h_label", "")
 
     if is_sale and sale_pct > 0 and pricing["price_per_unit"] > 0:
         sale_pricing = compute_clean_mxh_pricing(pricing["price_per_unit"] * (1.0 - float(sale_pct) / 100.0))
@@ -4006,17 +4064,36 @@ def inject_asset_version():
 
 @app.route("/")
 def index():
+    from services.catalog_registry import (
+        get_free_tools_catalog,
+        get_free_tools_count,
+        get_services_catalog,
+        get_services_catalog_map,
+    )
+
     cfg = load_config()
     is_sale, sale_pct = is_sale_active()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     # Delegates directly to models.get_popup_announcement() (100% DB-backed via `app_config`)
     popup_announcement = config_manager.get_popup_announcement()
+    if not isinstance(popup_announcement, dict):
+        popup_announcement = models.get_popup_announcement()
+    elif "updated_at" not in popup_announcement or popup_announcement.get("updated_at") in (None, ""):
+        popup_announcement = dict(popup_announcement)
+        popup_announcement["updated_at"] = getattr(models, "DEFAULT_POPUP_UPDATED_AT", "2026-12-06T00:00:00.000000+07:00")
     # STRICT ZERO OUTBOUND HTTP ON GET /: use persisted DB & memory cache only (< 80ms TTFB)
     try:
         hotlike_service_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
     except TypeError:
         hotlike_service_status = _get_public_hotlike_service_status()
     hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
+
+    services_catalog = get_services_catalog(cfg=cfg, include_maintenance=True)
+    services_catalog_map = get_services_catalog_map(cfg=cfg, include_maintenance=True)
+    free_tools = get_free_tools_catalog(active_only=True)
+    free_tools_count = get_free_tools_count(active_only=True)
+    core_tools_count = get_free_tools_count(active_only=True, core_only=True)
+
     return render_template(
         "index.html",
         cfg=cfg,
@@ -4026,7 +4103,12 @@ def index():
         hotlike_services=hotlike_services,
         hotlike_default_service=hotlike_default_service,
         hotlike_service_status=hotlike_service_status,
-        popup_announcement=popup_announcement
+        popup_announcement=popup_announcement,
+        services_catalog=services_catalog,
+        services_catalog_map=services_catalog_map,
+        free_tools=free_tools,
+        free_tools_count=free_tools_count,
+        core_tools_count=core_tools_count,
     )
 
 @app.route("/admin/login")
@@ -4290,8 +4372,11 @@ def public_services_catalog():
             "no_dns": {"name": "Locket Gold Cơ Bản", "price": int(cfg.get("locket_price_no_dns", 15000) or 15000)},
         }
 
+    speed_map = _get_mxh_recent_24h_speed_map_safe()
     raw_mxh = [
-        format_mxh_service_for_client(s, cfg=cfg, is_sale=is_sale, sale_pct=sale_pct)
+        format_mxh_service_for_client(
+            s, cfg=cfg, is_sale=is_sale, sale_pct=sale_pct, speed_map=speed_map
+        )
         for s in (cfg.get("services") or [])
         if _is_mxh_service_publicly_available(s) and not s.get("is_maintenance", False)
     ]
@@ -4489,6 +4574,55 @@ def public_home_feed():
     trending_payload = get_trending_packages_payload(force_fresh=force_fresh)
     bundles_payload = get_public_bundles_payload(force_fresh=force_fresh)
     catalog_version = _get_public_catalog_version(cfg=cfg)
+    speed_map = _get_mxh_recent_24h_speed_map_safe()
+
+    if isinstance(trending_payload, dict) and isinstance(trending_payload.get("items"), list):
+        enriched_trending_items = []
+        for it in trending_payload["items"]:
+            if isinstance(it, dict):
+                it_copy = dict(it)
+                if str(it_copy.get("service_type") or "").strip().lower() == "mxh":
+                    sid = str(it_copy.get("package_id") or "").strip()
+                    sp = speed_map.get(sid) if sid else None
+                    it_copy["speed_24h_per_hour"] = sp.get("speed_24h_per_hour") if isinstance(sp, dict) else None
+                    it_copy["speed_24h_label"] = str(sp.get("speed_24h_label") or "") if isinstance(sp, dict) else ""
+                enriched_trending_items.append(it_copy)
+            else:
+                enriched_trending_items.append(it)
+        trending_payload = {**trending_payload, "items": enriched_trending_items}
+
+    if isinstance(bundles_payload, dict):
+        bundles_copy = dict(bundles_payload)
+        for list_key in ("bundles", "items"):
+            raw_list = bundles_copy.get(list_key)
+            if isinstance(raw_list, list):
+                new_bundles = []
+                for b in raw_list:
+                    if isinstance(b, dict):
+                        b_copy = dict(b)
+                        if isinstance(b_copy.get("items"), list):
+                            new_b_items = []
+                            for bi in b_copy["items"]:
+                                if isinstance(bi, dict):
+                                    bi_copy = dict(bi)
+                                    if str(bi_copy.get("service_type") or "").strip().lower() == "mxh":
+                                        sid = str(bi_copy.get("package_id") or "").strip()
+                                        sp = speed_map.get(sid) if sid else None
+                                        bi_copy["speed_24h_per_hour"] = (
+                                            sp.get("speed_24h_per_hour") if isinstance(sp, dict) else None
+                                        )
+                                        bi_copy["speed_24h_label"] = (
+                                            str(sp.get("speed_24h_label") or "") if isinstance(sp, dict) else ""
+                                        )
+                                    new_b_items.append(bi_copy)
+                                else:
+                                    new_b_items.append(bi)
+                            b_copy["items"] = new_b_items
+                        new_bundles.append(b_copy)
+                    else:
+                        new_bundles.append(b)
+                bundles_copy[list_key] = new_bundles
+        bundles_payload = bundles_copy
 
     payload = {
         "ok": True,
@@ -4500,6 +4634,7 @@ def public_home_feed():
         },
         "trending_packages": trending_payload,
         "bundles": bundles_payload,
+        "mxh_speed_24h": speed_map,
     }
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         ram_cache_set("public:home_feed", payload, ttl=45.0)
@@ -4518,19 +4653,30 @@ def get_chungsuc_packages():
             return jsonify(cached)
     cfg = load_config()
     pkgs = cfg.get("chungsuc_packages", {})
+    is_sale, sale_pct = is_sale_active()
     try:
         hotlike_service_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
     except TypeError:
         hotlike_service_status = _get_public_hotlike_service_status()
     hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
     catalog_version = _get_public_catalog_version(cfg=cfg)
+    speed_map = _get_mxh_recent_24h_speed_map_safe()
+    mxh_services_out = [
+        format_mxh_service_for_client(
+            s, cfg=cfg, is_sale=is_sale, sale_pct=sale_pct, speed_map=speed_map
+        )
+        for s in (cfg.get("services") or [])
+        if _is_mxh_service_publicly_available(s) and not s.get("is_maintenance", False)
+    ]
     payload = _sanitize_public_catalog_obj({
         "success": True,
         "catalog_version": catalog_version,
         "packages": pkgs,
         "hotlike_services": hotlike_services,
         "default_hotlike_service": hotlike_default_service,
-        "hotlike_service_status": hotlike_service_status
+        "hotlike_service_status": hotlike_service_status,
+        "mxh_services": mxh_services_out,
+        "mxh_speed_24h": speed_map,
     })
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         ram_cache_set("public:chungsuc_packages", payload, ttl=60.0)
@@ -6218,9 +6364,13 @@ def get_mxh_services():
     hotlike_maint = bool(hotlike_service_status.get("is_maintenance"))
     hotlike_reason = str(hotlike_service_status.get("reason") or "").strip()
 
+    speed_map = _get_mxh_recent_24h_speed_map_safe()
+
     # Chuẩn hóa tên gói, làm tròn giá sạch (chống IEEE-754) & áp dụng sale campaign
     def _apply_sale(s):
-        s_copy = format_mxh_service_for_client(s, cfg=cfg, is_sale=is_sale, sale_pct=sale_pct)
+        s_copy = format_mxh_service_for_client(
+            s, cfg=cfg, is_sale=is_sale, sale_pct=sale_pct, speed_map=speed_map
+        )
         if s_copy.get("description"):
             s_copy["description"] = re.sub(
                 r'color\s*:\s*(#ffffff|#fff|white|#1e293b|#000000|#000|black)',
@@ -6249,7 +6399,8 @@ def get_mxh_services():
         "services": services_out,
         "is_sale": is_sale,
         "sale_discount": sale_pct,
-        "hotlike_service_status": hotlike_service_status
+        "hotlike_service_status": hotlike_service_status,
+        "mxh_speed_24h": speed_map,
     })
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         ram_cache_set("public:mxh_services", payload, ttl=60.0)
@@ -9393,15 +9544,31 @@ def admin_toggle_service_maintenance(service_id):
     cfg = load_config()
     services = cfg.get("services", [])
     updated = False
+    was_maintenance = False
     new_state = False
+    service_label = f"Dịch vụ #{service_id}"
     for s in services:
         if str(s.get("service_id") or s.get("service")) == str(service_id):
-            s["is_maintenance"] = not bool(s.get("is_maintenance", False))
+            was_maintenance = bool(s.get("is_maintenance", False))
+            s["is_maintenance"] = not was_maintenance
             new_state = s["is_maintenance"]
+            raw_label = s.get("custom_name") or s.get("name") or service_label
+            service_label = clean_mxh_service_name(raw_label) or service_label
             updated = True
             break
     if updated:
         save_config(cfg)
+        if was_maintenance and not new_state:
+            try:
+                from services.telegram_customer_service import notify_maintenance_reopen_for_service
+
+                notify_maintenance_reopen_for_service(str(service_id), service_label)
+            except Exception as exc:
+                logger.warning(
+                    "notify_maintenance_reopen_for_service failed safely for %s: %s",
+                    service_id,
+                    exc,
+                )
         state_str = "Bảo Trì" if new_state else "Hoạt Động"
         return jsonify({"success": True, "msg": f"Đã chuyển dịch vụ #{service_id} sang {state_str}!", "is_maintenance": new_state})
     return jsonify({"success": False, "msg": "Không tìm thấy dịch vụ."}), 404
@@ -9597,8 +9764,10 @@ _FALLBACK_RESERVED_SEO_SLUGS = frozenset({
     "admin", "api", "static", "modules", "privacy", "chinh-sach-bao-mat",
     "terms", "dieu-khoan", "refund-policy", "chinh-sach-hoan-tien",
     "blog", "danh-gia", "uy-tin", "dac-quyen-vip", "moc-vip", "status", "track", "gift", "pay",
-    "u", "tao-bio-mien-phi", "tao-ten-ki-tu-dac-biet-lien-quan",
+    "u", "dich-vu", "kiem-tra-shadowban-tiktok", "tinh-thu-nhap-kenh",
+    "tao-bio-mien-phi", "tao-ten-ki-tu-dac-biet-lien-quan",
     "pk-do-hot-lien-quan", "cham-diem-kenh-tiktok",
+    "hashtag-xu-huong", "tao-gop-quy", "tao-khung-avatar",
     "sitemap.xml", "robots.txt", "llms.txt", "favicon.ico",
     "google70aa8656fc0d4244.html",
     "favicon.png", "favicon.svg", "apple-touch-icon.png", "manifest.json",
@@ -9737,7 +9906,16 @@ def _call_ping_indexnow_compat(urls, base_url=None, async_fire=False, force=Fals
         }
 
 
-def _call_build_llms_txt_compat(base_url, static_pages, tool_pages, dynamic_articles, stats=None) -> str:
+def _call_build_llms_txt_compat(
+    base_url,
+    static_pages,
+    tool_pages,
+    dynamic_articles,
+    stats=None,
+    *,
+    services_catalog=None,
+    free_tools_count=None,
+) -> str:
     import inspect
     from services.indexnow import build_llms_txt
     sig = inspect.signature(build_llms_txt)
@@ -9753,6 +9931,10 @@ def _call_build_llms_txt_compat(base_url, static_pages, tool_pages, dynamic_arti
         kwargs["dynamic_articles"] = dynamic_articles
     if "stats" in params:
         kwargs["stats"] = stats or {}
+    if "services_catalog" in params and services_catalog is not None:
+        kwargs["services_catalog"] = services_catalog
+    if "free_tools_count" in params and free_tools_count is not None:
+        kwargs["free_tools_count"] = free_tools_count
     raw = build_llms_txt(**kwargs)
     if isinstance(raw, str):
         raw = re.sub(r"\bDTH\s+(?:Portal|Services)\b", "DTHub", raw)
@@ -10064,6 +10246,25 @@ def _collect_sitemap_entries(base_url=None) -> list:
             seen.add(loc)
             entries.append({"loc": loc, "lastmod": _pick_lastmod(p), "changefreq": "weekly", "priority": "0.8"})
 
+    try:
+        from services.catalog_registry import (
+            get_sitemap_service_landing_entries,
+            get_sitemap_tool_entries,
+        )
+
+        for item in get_sitemap_service_landing_entries(base_url=base, lastmod=today_iso) or ():
+            loc = str(item.get("loc") or "").strip()
+            if loc and loc not in seen:
+                seen.add(loc)
+                entries.append(item)
+        for item in get_sitemap_tool_entries(base_url=base, lastmod=today_iso) or ():
+            loc = str(item.get("loc") or "").strip()
+            if loc and loc not in seen:
+                seen.add(loc)
+                entries.append(item)
+    except Exception as exc:
+        logger.debug("catalog_registry sitemap entries skipped: %s", exc)
+
     return entries
 
 
@@ -10152,8 +10353,35 @@ def _query_public_reviews_summary():
 def serve_llms_txt():
     g._seo_edge_cacheable = True
     base_url = _get_seo_public_base_url()
+    cfg = load_config()
     tool_pages, static_pages, dynamic_articles = _get_seo_catalog()
-    combined_tools = list(tool_pages) + [dict(vp) for vp in _PHASE17B_VIRAL_SEO_ENTRIES]
+
+    catalog_tools = []
+    services_catalog = []
+    free_tools_count = None
+    try:
+        from services.catalog_registry import (
+            get_free_tools_catalog,
+            get_free_tools_count,
+            get_services_catalog,
+        )
+
+        for item in get_free_tools_catalog(active_only=True):
+            slug = str(item.get("slug") or "").strip().lstrip("/")
+            if not slug:
+                continue
+            catalog_tools.append({
+                "slug": slug,
+                "h1_title": item.get("title") or item.get("short_label") or slug,
+                "meta_description": item.get("description") or "",
+                "excerpt": item.get("description") or "",
+            })
+        services_catalog = get_services_catalog(cfg=cfg, include_maintenance=False)
+        free_tools_count = get_free_tools_count(active_only=True)
+    except Exception as exc:
+        logger.debug("catalog_registry llms.txt enrichment skipped: %s", exc)
+
+    combined_tools = list(tool_pages) + catalog_tools + [dict(vp) for vp in _PHASE17B_VIRAL_SEO_ENTRIES]
     rev_stats = _query_public_reviews_summary()
     body = _call_build_llms_txt_compat(
         base_url=base_url,
@@ -10164,7 +10392,11 @@ def serve_llms_txt():
             "total_reviews": rev_stats["total_reviews"],
             "avg_rating": rev_stats["avg_rating"],
             "total_completed_orders": rev_stats["total_completed_orders"],
+            "review_count": rev_stats["total_reviews"],
+            "completed_orders": rev_stats["total_completed_orders"],
         },
+        services_catalog=services_catalog,
+        free_tools_count=free_tools_count,
     )
     return Response(body, mimetype="text/plain; charset=utf-8")
 
@@ -10206,11 +10438,67 @@ def serve_indexnow_key_txt(key_name):
 @app.route("/danh-gia", methods=["GET"])
 @app.route("/uy-tin", methods=["GET"])
 def public_reviews_page():
-    g._seo_edge_cacheable = True
+    prefill_order = safe_str(request.args.get("order"), max_len=64).lstrip("#").upper()
+    g._seo_edge_cacheable = (not prefill_order) and (not _has_nocache_query())
     base_url = _get_seo_public_base_url()
     summary = _query_public_reviews_summary()
     total_reviews = int(summary["total_reviews"])
     avg_rating = float(summary["avg_rating"])
+
+    badge_defs = {}
+    community_badges = {}
+    try:
+        from services.growth_rewards import BADGE_DEFS, compute_community_badges
+
+        badge_defs = dict(BADGE_DEFS)
+        db_badges = models.SessionLocal()
+        try:
+            raw_badges = compute_community_badges(db_badges)
+            if isinstance(raw_badges, dict):
+                badge_defs = dict(raw_badges.get("badge_defs") or BADGE_DEFS)
+                community_badges = {
+                    "by_review_id": dict(raw_badges.get("by_review_id") or {}),
+                    "by_order_id_masked": {
+                        _mask_order_id_public(k): v
+                        for k, v in (raw_badges.get("by_order_id") or {}).items()
+                        if k
+                    },
+                    "by_masked_phone": dict(raw_badges.get("by_masked_phone") or {}),
+                    "badge_defs": badge_defs,
+                    "summary": dict(raw_badges.get("summary") or {}),
+                }
+        except Exception as badge_exc:
+            logger.debug("compute_community_badges fallback empty on /danh-gia: %s", badge_exc)
+            try:
+                db_badges.rollback()
+            except Exception:
+                pass
+            community_badges = {}
+        finally:
+            try:
+                db_badges.close()
+            except Exception:
+                pass
+    except Exception as exc:
+        logger.debug("growth_rewards unavailable on /danh-gia: %s", exc)
+        community_badges = {}
+
+    by_rev_id = community_badges.get("by_review_id") or {}
+    by_masked_phone = community_badges.get("by_masked_phone") or {}
+    reviews_out = []
+    for rv in (summary.get("reviews") or []):
+        if isinstance(rv, dict):
+            rv_copy = dict(rv)
+            rv_id = rv_copy.get("id")
+            masked_p = str(rv_copy.get("zalo_masked") or rv_copy.get("customer_name") or "").strip()
+            rv_copy["badges"] = list(
+                by_rev_id.get(rv_id)
+                or by_masked_phone.get(masked_p)
+                or []
+            )
+            reviews_out.append(rv_copy)
+        else:
+            reviews_out.append(rv)
 
     org_schema = {
         "@context": "https://schema.org",
@@ -10249,7 +10537,7 @@ def public_reviews_page():
 
     return render_template(
         "reviews.html",
-        reviews=summary["reviews"],
+        reviews=reviews_out,
         total_reviews=total_reviews,
         review_count=total_reviews,
         avg_rating=avg_rating,
@@ -10258,6 +10546,9 @@ def public_reviews_page():
         rating_bars=summary["rating_bars"],
         total_completed_orders=summary["total_completed_orders"],
         completed_orders_count=summary["total_completed_orders"],
+        prefill_order=prefill_order,
+        community_badges=community_badges,
+        badge_defs=badge_defs,
         json_ld_blocks=json_ld_blocks,
         schema_json=schema_json,
         canonical_url=f"{base_url}/danh-gia",
@@ -10394,6 +10685,20 @@ def api_submit_public_review():
         db.commit()
         db.refresh(rev)
 
+        reward_res = None
+        if str(getattr(order, "status", "") or "").strip().upper() == "COMPLETED":
+            try:
+                from services.growth_rewards import issue_review_reward_voucher
+
+                reward_res = issue_review_reward_voucher(db, order, rating)
+            except Exception as rew_exc:
+                logger.warning("issue_review_reward_voucher skipped for %s: %s", order.order_id, rew_exc)
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                reward_res = None
+
         invalidate_runtime_caches()
 
         svc_key = str(rev.service_type or "mxh").strip().lower()
@@ -10413,6 +10718,7 @@ def api_submit_public_review():
             "ok": True,
             "success": True,
             "review": review_out,
+            "reward_voucher": reward_res,
             "msg": "Cảm ơn bạn đã gửi đánh giá xác thực!",
         }), 201
     except Exception as exc:
@@ -10428,11 +10734,76 @@ def api_submit_public_review():
         db.close()
 
 
+def _is_blog_article_enabled_by_services(article: dict, services_enabled: dict) -> bool:
+    if not isinstance(article, dict) or not isinstance(services_enabled, dict):
+        return True
+    slug = str(article.get("slug") or "").strip().lower()
+    cta_url = str(article.get("cta_url") or "").strip().lower()
+    svc_key = str(article.get("service_key") or article.get("service_type") or "").strip().lower()
+    title_kw = f"{article.get('h1_title') or ''} {article.get('primary_keyword') or ''}".lower()
+
+    if not services_enabled.get("chungsuc", True):
+        if (
+            svc_key == "chungsuc"
+            or "chung-suc" in slug
+            or "chungsuc" in slug
+            or "tab=chungsuc" in cta_url
+            or "chung sức" in title_kw
+            or "chung suc" in title_kw
+        ):
+            return False
+    if not services_enabled.get("premium", True):
+        if (
+            svc_key == "premium"
+            or "tai-khoan-premium" in slug
+            or "cho-premium" in slug
+            or "tab=premium" in cta_url
+        ):
+            return False
+    return True
+
+
+def _build_blog_free_tools_list() -> list:
+    from services.catalog_registry import get_free_tools_catalog
+
+    tools_out = []
+    for item in get_free_tools_catalog(active_only=True):
+        t = dict(item)
+        t.setdefault("tool_key", t.get("key") or "")
+        t.setdefault("h1_title", t.get("title") or t.get("short_label") or "")
+        t.setdefault("meta_title", t["h1_title"])
+        t.setdefault("meta_description", t.get("description") or "")
+        t.setdefault("excerpt", t.get("description") or "")
+        t.setdefault("is_tool", True)
+        tools_out.append(t)
+    return tools_out
+
+
 @app.route("/blog", methods=["GET"])
 def public_blog_index():
+    from services.catalog_registry import (
+        get_free_tools_count,
+        get_services_catalog,
+    )
+
     g._seo_edge_cacheable = True
     base_url = _get_seo_public_base_url()
-    tool_pages, static_pages, dynamic_articles = _get_seo_catalog()
+    cfg = load_config()
+    services_enabled = get_services_enabled(cfg.get("services_enabled"))
+    services_catalog = get_services_catalog(cfg=cfg, include_maintenance=True)
+
+    tool_pages, raw_static_pages, raw_dynamic_articles = _get_seo_catalog()
+    static_pages = [
+        p for p in raw_static_pages if _is_blog_article_enabled_by_services(p, services_enabled)
+    ]
+    dynamic_articles = [
+        a for a in raw_dynamic_articles if _is_blog_article_enabled_by_services(a, services_enabled)
+    ]
+
+    free_tools = _build_blog_free_tools_list()
+    free_tools_count = get_free_tools_count(active_only=True)
+    core_tools_count = get_free_tools_count(active_only=True, core_only=True)
+
     active_category = safe_str(request.args.get("category"), max_len=32).strip().lower() or "all"
     if active_category not in ("all", "tool", "lienquan", "mxh", "gift_tips"):
         active_category = "all"
@@ -10441,16 +10812,16 @@ def public_blog_index():
     if active_category == "all":
         filtered_articles = all_articles
     elif active_category == "tool":
-        filtered_articles = list(tool_pages)
+        filtered_articles = list(free_tools)
     else:
         filtered_articles = [a for a in all_articles if a.get("category") == active_category]
 
     collection_schema = {
         "@context": "https://schema.org",
         "@type": "CollectionPage",
-        "name": "Cẩm Nang Dịch Vụ & Bộ Công Cụ Miễn Phí — DTHub",
+        "name": f"Cẩm Nang Dịch Vụ & Bộ {free_tools_count} Công Cụ Miễn Phí — DTHub",
         "url": f"{base_url}/blog",
-        "description": "Thư viện 6 công cụ MXH/Liên Quân miễn phí và cẩm nang hướng dẫn chi tiết từ DTHub.",
+        "description": f"Thư viện {free_tools_count} công cụ MXH/Liên Quân miễn phí và cẩm nang hướng dẫn chi tiết từ DTHub.",
     }
     breadcrumb_schema = {
         "@context": "https://schema.org",
@@ -10467,6 +10838,12 @@ def public_blog_index():
         "blog_index.html",
         tool_pages=tool_pages,
         all_tool_pages=tool_pages,
+        free_tools=free_tools,
+        free_tools_count=free_tools_count,
+        tools_count=free_tools_count,
+        core_tools_count=core_tools_count,
+        services_catalog=services_catalog,
+        services_enabled=services_enabled,
         static_pages=static_pages,
         dynamic_articles=dynamic_articles,
         articles=all_articles,
@@ -10477,10 +10854,11 @@ def public_blog_index():
         schema_json=schema_json,
         canonical_url=f"{base_url}/blog",
         canonical_path="/blog",
-        page_title="Cẩm Nang & Bộ 6 Công Cụ MXH, Liên Quân Miễn Phí — DTHub",
+        page_title=f"Cẩm Nang & Bộ {free_tools_count} Công Cụ MXH, Liên Quân Miễn Phí — DTHub",
         page_description=(
-            "Sử dụng miễn phí 6 công cụ tải TikTok không logo, check UID Liên Quân, lấy UID Facebook, "
-            "kiểm tra link công khai, tạo mã QR và đọc cẩm nang dịch vụ DTHub."
+            f"Sử dụng miễn phí {free_tools_count} công cụ tải TikTok không logo, kiểm tra Shadowban TikTok, "
+            "tính thu nhập kênh, check UID Liên Quân, lấy UID Facebook, kiểm tra link công khai, "
+            "tạo mã QR và đọc cẩm nang dịch vụ DTHub."
         ),
     )
 

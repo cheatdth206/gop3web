@@ -410,6 +410,190 @@ def check_service_active(service_key):
     finally:
         db.close()
 
+_MAX_SAFE_START_COUNT = 10_000_000_000
+
+
+def _resolve_telegram_order_links(order_id: str) -> tuple[str, str]:
+    """Return safe `(https://t.me/<bot>?start=..., start_param)` HTTPS deep-links only."""
+    oid_clean = str(order_id or "").strip()
+    tg_link_url = ""
+    tg_start_param = ""
+    try:
+        from services.telegram_customer_service import (
+            build_telegram_order_deeplink,
+            build_telegram_order_start_param,
+        )
+        tg_link_url = str(build_telegram_order_deeplink(oid_clean) or "").strip()
+        tg_start_param = str(build_telegram_order_start_param(oid_clean) or "").strip()
+    except Exception:
+        pass
+    if not tg_start_param:
+        try:
+            from services.telegram_bot import build_telegram_start_param
+            tg_start_param = str(build_telegram_start_param(oid_clean) or "").strip()
+        except Exception:
+            tg_start_param = f"order_{oid_clean}" if oid_clean else "web"
+    if not tg_link_url or not tg_link_url.lower().startswith("https://t.me/"):
+        bot_user = "huonglyai_bot"
+        try:
+            from services.telegram_customer_service import get_customer_bot_username
+            bot_user = str(get_customer_bot_username() or "").strip().lstrip("@") or "huonglyai_bot"
+        except Exception:
+            bot_user = "huonglyai_bot"
+        safe_param = urllib.parse.quote(tg_start_param or "web", safe="")
+        tg_link_url = f"https://t.me/{bot_user}?start={safe_param}"
+    return tg_link_url, tg_start_param
+
+
+def _parse_safe_start_count(raw_val) -> int | None:
+    """Parse an optional start_count / initial metric into a non-negative integer; return None if absent/invalid."""
+    if raw_val is None or isinstance(raw_val, (bool, dict, list, tuple, set)):
+        return None
+    if isinstance(raw_val, int):
+        return max(0, min(_MAX_SAFE_START_COUNT, raw_val))
+    if isinstance(raw_val, float):
+        if not math.isfinite(raw_val):
+            return None
+        return max(0, min(_MAX_SAFE_START_COUNT, int(raw_val)))
+    txt = str(raw_val).strip()
+    if not txt or len(txt) > 32:
+        return None
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", txt):
+        txt = re.sub(r"[.,]", "", txt)
+    else:
+        txt = re.sub(r"[\s_]", "", txt)
+    if re.fullmatch(r"[+-]?\d+", txt):
+        try:
+            return max(0, min(_MAX_SAFE_START_COUNT, int(txt)))
+        except (TypeError, ValueError):
+            return None
+    try:
+        f_val = float(txt.replace(",", ""))
+        if not math.isfinite(f_val):
+            return None
+        return max(0, min(_MAX_SAFE_START_COUNT, int(f_val)))
+    except (TypeError, ValueError):
+        return None
+
+
+def _resolve_initial_start_count(
+    payload: dict | None,
+    *,
+    service_type: str = "",
+    uid: str = "",
+    service_key: str = "",
+) -> int | None:
+    """
+    Resolve initial start_count safely from request payload or in-memory UID check cache.
+    NEVER performs outbound HTTP calls and clamps integers >= 0.
+    """
+    if isinstance(payload, dict):
+        for key in ("start_count", "initial_count", "current_hot", "initial_metric", "before_count"):
+            if key in payload and payload.get(key) is not None and payload.get(key) != "":
+                parsed = _parse_safe_start_count(payload.get(key))
+                if parsed is not None:
+                    return parsed
+        metrics = payload.get("metrics") or payload.get("initial_metrics")
+        if isinstance(metrics, dict):
+            for key in ("start_count", "current_hot", "followers", "likes", "views", "count"):
+                if key in metrics and metrics.get(key) is not None and metrics.get(key) != "":
+                    parsed = _parse_safe_start_count(metrics.get(key))
+                    if parsed is not None:
+                        return parsed
+
+    stype_l = str(service_type or "").strip().lower()
+    clean_uid = str(uid or "").strip()
+    if stype_l == "hotlike" and clean_uid and clean_uid.isdigit():
+        mode = str(service_key or "moment").strip().lower()
+        if mode not in ("fire", "moment"):
+            mode = "moment"
+        now_ts = time.time()
+        with _UID_CHECK_LOCK:
+            for c_key in (f"{mode}:{clean_uid}", f"moment:{clean_uid}", f"fire:{clean_uid}"):
+                cached = _UID_CHECK_CACHE.get(c_key)
+                if cached and (now_ts - cached[0]) < 300 and isinstance(cached[1], dict):
+                    parsed = _parse_safe_start_count(cached[1].get("current_hot"))
+                    if parsed is not None:
+                        return parsed
+    return None
+
+
+def _extract_order_start_count(order_obj, fallback_dict: dict | None = None) -> int | None:
+    raw_sc = None
+    if order_obj is not None:
+        raw_sc = getattr(order_obj, "start_count", None)
+        if raw_sc is None and hasattr(order_obj, "get_extra"):
+            raw_sc = order_obj.get_extra("start_count")
+    if raw_sc is None and isinstance(fallback_dict, dict):
+        raw_sc = fallback_dict.get("start_count")
+    return _parse_safe_start_count(raw_sc)
+
+
+def _attach_order_tracking_extras(
+    payload: dict,
+    order_obj=None,
+    *,
+    allow_review_and_ticket: bool = True,
+) -> dict:
+    """
+    Attach normalized `start_count` (when present / >= 0) and, for COMPLETED orders,
+    `review_url`, `can_review`, and `support_ticket_prefill` without exposing PII/tokens/providers.
+    """
+    if not isinstance(payload, dict):
+        return payload
+
+    sc_val = _extract_order_start_count(order_obj, payload)
+    if sc_val is not None:
+        payload["start_count"] = sc_val
+
+    if allow_review_and_ticket:
+        oid_val = str(
+            payload.get("order_id")
+            or payload.get("order_code")
+            or (getattr(order_obj, "order_id", "") if order_obj is not None else "")
+            or ""
+        ).strip().upper()
+        st_upper = str(
+            payload.get("status")
+            or (getattr(order_obj, "status", "") if order_obj is not None else "")
+            or ""
+        ).strip().upper()
+        if oid_val and st_upper == "COMPLETED":
+            payload["review_url"] = f"/danh-gia?order={oid_val}"
+            payload["can_review"] = True
+            payload["support_ticket_prefill"] = {"order_code": oid_val}
+        else:
+            payload.setdefault("can_review", False)
+
+    return payload
+
+
+def _build_order_status_json(order, client_order: dict, exp_ms, server_ms: int, is_paid: bool) -> dict:
+    """Build consistent public `/api/orders/<order_id>/status` JSON with start_count and review/support extras."""
+    _attach_order_tracking_extras(client_order, order, allow_review_and_ticket=True)
+    body = {
+        "success": True,
+        "order_code": order.order_id,
+        "status": order.status,
+        "partner_status": order.partner_status,
+        "is_system_dispatching": bool(client_order.get("is_system_dispatching")),
+        "display_status": client_order.get("display_status"),
+        "status_text": client_order.get("status_text"),
+        "is_paid": bool(is_paid),
+        "expires_at": exp_ms,
+        "expires_at_ms": exp_ms,
+        "server_time": server_ms,
+        "server_time_ms": server_ms,
+        "qr_url": order.qr_url,
+        "amount": order.amount,
+        "content": order.order_id,
+        "paid_at": format_datetime_vn(order.paid_at),
+        "order": client_order,
+    }
+    _attach_order_tracking_extras(body, order, allow_review_and_ticket=True)
+    return body
+
+
 def _build_reused_qr_response(existing_order, vip_info=None, vip_pct=0):
     exp_dt = existing_order.expires_at or (
         existing_order.created_at + timedelta(minutes=15)
@@ -418,6 +602,7 @@ def _build_reused_qr_response(existing_order, vip_info=None, vip_pct=0):
     )
     exp_ms = models.to_unix_ms(exp_dt, assume_vn_if_naive=True)
     server_ms = models.now_utc_ms()
+    tg_link_url, tg_start_param = _resolve_telegram_order_links(existing_order.order_id)
     client_res = existing_order.sanitize_for_client(exact_match=True, token_match=True)
     client_res["vip_tier"] = (vip_info or {}).get("tier")
     client_res["vip_discount_percent"] = vip_pct
@@ -425,7 +610,10 @@ def _build_reused_qr_response(existing_order, vip_info=None, vip_pct=0):
     client_res["server_time"] = server_ms
     client_res["server_time_ms"] = server_ms
     client_res["reused"] = True
-    res = jsonify({
+    client_res["telegram_link_url"] = tg_link_url
+    client_res["telegram_start_param"] = tg_start_param
+    _attach_order_tracking_extras(client_res, existing_order, allow_review_and_ticket=True)
+    res_body = {
         "success": True,
         "reused": True,
         "order_id": existing_order.order_id,
@@ -440,9 +628,14 @@ def _build_reused_qr_response(existing_order, vip_info=None, vip_pct=0):
         "server_time": server_ms,
         "server_time_ms": server_ms,
         "token": existing_order.token,
+        "telegram_link_url": tg_link_url,
+        "telegram_start_param": tg_start_param,
         "vip": vip_info,
         "order": client_res,
-    })
+    }
+    if client_res.get("start_count") is not None:
+        res_body["start_count"] = client_res["start_count"]
+    res = jsonify(res_body)
     res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return res
 
@@ -1237,6 +1430,24 @@ def create_order():
         _ex_ref["ref_code"] = ref_code
         db_order.extra_data = json.dumps(_ex_ref)
 
+    resolved_start_count = _resolve_initial_start_count(
+        data,
+        service_type=service_type,
+        uid=getattr(db_order, "uid", "") or "",
+        service_key=getattr(db_order, "package_id", "") or "",
+    )
+    if resolved_start_count is not None:
+        if hasattr(db_order, "start_count"):
+            db_order.start_count = resolved_start_count
+        try:
+            _ex_sc = json.loads(db_order.extra_data) if db_order.extra_data else {}
+            if not isinstance(_ex_sc, dict):
+                _ex_sc = {}
+        except Exception:
+            _ex_sc = {}
+        _ex_sc["start_count"] = resolved_start_count
+        db_order.extra_data = json.dumps(_ex_sc)
+
     # 9. Save to Database (with UNIQUE idempotency_key race-condition guard)
     from sqlalchemy.exc import IntegrityError
     db_order.idempotency_key = idem_key
@@ -1399,18 +1610,10 @@ def create_order():
     server_ms = models.now_utc_ms()
     exp_ms = min(models.to_unix_ms(exp_dt, assume_vn_if_naive=True), server_ms + 900_000)
 
-    try:
-        from services.telegram_customer_service import (
-            build_telegram_order_deeplink,
-            build_telegram_order_start_param,
-        )
-        tg_link_url = build_telegram_order_deeplink(db_order.order_id)
-        tg_start_param = build_telegram_order_start_param(db_order.order_id)
-    except Exception:
-        tg_link_url = "https://t.me/huonglyai_bot?start=web"
-        tg_start_param = ""
+    tg_link_url, tg_start_param = _resolve_telegram_order_links(db_order.order_id)
     client_res["telegram_link_url"] = tg_link_url
     client_res["telegram_start_param"] = tg_start_param
+    _attach_order_tracking_extras(client_res, db_order, allow_review_and_ticket=True)
 
     resp_payload = {
         "success": True,
@@ -1431,6 +1634,8 @@ def create_order():
         "vip": vip_info,
         "order": client_res
     }
+    if client_res.get("start_count") is not None:
+        resp_payload["start_count"] = client_res["start_count"]
     if vres:
         resp_payload["voucher_code"] = vres["code"]
         resp_payload["voucher_discount"] = int(vres["discount_amount"])
@@ -1543,18 +1748,16 @@ def serialize_full_lookup_order(order_obj, client_ip: str, db=None, include_sign
     if oid_val:
         item.setdefault("order_code", oid_val)
         item["track_url"] = f"/track/{oid_val}"
+        resolved_tg_link, resolved_tg_param = _resolve_telegram_order_links(oid_val)
         if not item.get("telegram_start_param"):
             try:
                 from services.telegram_bot import build_telegram_start_param
                 item["telegram_start_param"] = build_telegram_start_param(oid_val)
             except Exception:
-                item["telegram_start_param"] = f"order_{oid_val}"
-        if not item.get("telegram_link_url"):
-            try:
-                from services.telegram_customer_service import build_telegram_order_deeplink
-                item["telegram_link_url"] = build_telegram_order_deeplink(oid_val)
-            except Exception:
-                item["telegram_link_url"] = "https://t.me/huonglyai_bot?start=web"
+                item["telegram_start_param"] = resolved_tg_param or f"order_{oid_val}"
+        cur_tg_link = str(item.get("telegram_link_url") or "").strip()
+        if not cur_tg_link or not cur_tg_link.lower().startswith("https://t.me/"):
+            item["telegram_link_url"] = resolved_tg_link
 
     if item.get("show_locket_vip_config"):
         dns_u = item.get("signed_config_url") or item.get("dns_link")
@@ -1580,6 +1783,7 @@ def serialize_full_lookup_order(order_obj, client_ip: str, db=None, include_sign
             "video_token": item.get("video_token") or item.get("token"),
         }
 
+    _attach_order_tracking_extras(item, order_obj, allow_review_and_ticket=True)
     return models.mask_public_lookup_payload(item)
 
 
@@ -1632,25 +1836,7 @@ def check_order_status(order_id=None):
 
         if order.status in ("PAID", "PROCESSING", "COMPLETED"):
             client_order = enrich_order_with_signed_links(order, client_ip)
-            res = jsonify({
-                "success": True,
-                "order_code": order.order_id,
-                "status": order.status,
-                "partner_status": order.partner_status,
-                "is_system_dispatching": bool(client_order.get("is_system_dispatching")),
-                "display_status": client_order.get("display_status"),
-                "status_text": client_order.get("status_text"),
-                "is_paid": True,
-                "expires_at": exp_ms,
-                "expires_at_ms": exp_ms,
-                "server_time": server_ms,
-                "server_time_ms": server_ms,
-                "qr_url": order.qr_url,
-                "amount": order.amount,
-                "content": order.order_id,
-                "paid_at": format_datetime_vn(order.paid_at),
-                "order": client_order
-            })
+            res = jsonify(_build_order_status_json(order, client_order, exp_ms, server_ms, True))
             res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
             return res
 
@@ -1746,25 +1932,7 @@ def check_order_status(order_id=None):
         client_order = enrich_order_with_signed_links(order, client_ip)
 
         final_srv_ms = int(time.time() * 1000)
-        res = jsonify({
-            "success": True,
-            "order_code": order.order_id,
-            "status": order.status,
-            "partner_status": order.partner_status,
-            "is_system_dispatching": bool(client_order.get("is_system_dispatching")),
-            "display_status": client_order.get("display_status"),
-            "status_text": client_order.get("status_text"),
-            "is_paid": is_paid,
-            "expires_at": exp_ms,
-            "expires_at_ms": exp_ms,
-            "server_time": final_srv_ms,
-            "server_time_ms": final_srv_ms,
-            "qr_url": order.qr_url,
-            "amount": order.amount,
-            "content": order.order_id,
-            "paid_at": format_datetime_vn(order.paid_at),
-            "order": client_order
-        })
+        res = jsonify(_build_order_status_json(order, client_order, exp_ms, final_srv_ms, is_paid))
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
     except Exception:
@@ -1984,6 +2152,17 @@ def lookup_orders():
                             str(agg_st or "").upper() in ("FAILED", "MANUAL_REVIEW")
                             and not any_customer_update
                         )
+                        first_completed_child = next(
+                            (
+                                it.get("order_id")
+                                for it in batch_items_clean
+                                if isinstance(it, dict)
+                                and str(it.get("status") or "").upper() == "COMPLETED"
+                                and it.get("order_id")
+                            ),
+                            None,
+                        )
+                        is_batch_completed = str(agg_st or "").strip().upper() == "COMPLETED"
                         matched_batch_payload = {
                             **formatted_b,
                             "order_id": q_clean,
@@ -2003,6 +2182,15 @@ def lookup_orders():
                             "voucher_discount": v_disc,
                             "voucher_initial_amount": v_init,
                             "voucher_remaining_after": v_rem,
+                            "can_review": bool(is_batch_completed),
+                            **(
+                                {
+                                    "review_url": f"/danh-gia?order={first_completed_child or q_clean}",
+                                    "support_ticket_prefill": {"order_code": q_clean},
+                                }
+                                if is_batch_completed
+                                else {}
+                            ),
                         }
                     elif cart_batch_row:
                         # Auto-clean orphaned CartBatch row that has 0 remaining child orders
@@ -2133,7 +2321,13 @@ def lookup_orders():
                     "requires_full_id": True,
                     "note": "Nhập chính xác Mã đơn hàng đầy đủ để xem chi tiết tiến độ và tài nguyên đơn hàng!",
                 })
-                summary_results.append(models.mask_public_lookup_payload(item))
+                summary_results.append(
+                    _attach_order_tracking_extras(
+                        models.mask_public_lookup_payload(item),
+                        o,
+                        allow_review_and_ticket=False,
+                    )
+                )
             res = jsonify({
                 "ok": True,
                 "success": True,
@@ -4021,7 +4215,6 @@ def public_track_order(order_id=None):
     Đường Dẫn Chia Sẻ Trạng Thái Đơn Hàng Công Khai:
     BẢO MẬT TUYỆT ĐỐI: Ẩn toàn bộ thông tin thanh toán, số tài khoản, số tiền và dữ liệu nhạy cảm của khách.
     """
-    from flask import render_template
     q_param = (request.args.get("q") or request.args.get("code") or request.args.get("order_id") or "").strip()
     oid = str(order_id or q_param or "").strip().upper()
     if not oid:
@@ -4080,9 +4273,11 @@ def public_track_order(order_id=None):
 
         show_vip = is_locket_vip_order(order, db)
         vip_links = enrich_order_with_signed_links(order, get_client_ip()) if show_vip else {}
+        tg_link_url, tg_start_param = _resolve_telegram_order_links(order.order_id)
 
         safe_data = {
             "order_id": order.order_id,
+            "order_code": order.order_id,
             "service_type": order.service_type,
             "service_name": svc_display_map.get(order.service_type, "Dịch Vụ Số"),
             "package_name": order.package_name or "Gói dịch vụ",
@@ -4095,6 +4290,8 @@ def public_track_order(order_id=None):
             "delivered": order.delivered,
             "remains": order.remains,
             "progress_percent": pct,
+            "telegram_link_url": tg_link_url,
+            "telegram_start_param": tg_start_param,
             "show_locket_vip_config": show_vip,
             "dns_link": vip_links.get("dns_link") if show_vip else None,
             "module_link": vip_links.get("module_link") if show_vip else None,
@@ -4105,6 +4302,7 @@ def public_track_order(order_id=None):
             "gift_claim_status": gift_claim_status,
             "hotlike_progress": None if is_gift_waiting else safe_hp,
         }
+        _attach_order_tracking_extras(safe_data, order, allow_review_and_ticket=True)
         return render_template("track.html", order=safe_data, error=None)
     finally:
         db.close()
@@ -4875,18 +5073,10 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
                 "gift_token": gift.gift_token,
                 "gift_url": f"/gift/{gift.gift_token}",
             })
+        _attach_order_tracking_extras(od, o, allow_review_and_ticket=True)
         serialized_orders.append(od)
 
-    try:
-        from services.telegram_customer_service import (
-            build_telegram_order_deeplink,
-            build_telegram_order_start_param,
-        )
-        batch_tg_link = build_telegram_order_deeplink(batch_code)
-        batch_tg_start = build_telegram_order_start_param(batch_code)
-    except Exception:
-        batch_tg_link = "https://t.me/huonglyai_bot?start=web"
-        batch_tg_start = "web"
+    batch_tg_link, batch_tg_start = _resolve_telegram_order_links(batch_code)
 
     payload = {
         "ok": True,
@@ -5353,6 +5543,16 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 if paid_by_voucher:
                     extra_obj["paid_by_voucher"] = True
 
+            raw_item_src = items[idx - 1] if (idx - 1) < len(items) and isinstance(items[idx - 1], dict) else {}
+            resolved_sc = _resolve_initial_start_count(
+                raw_item_src,
+                service_type=c["service_type"],
+                uid=c.get("uid") or "",
+                service_key=c.get("package_id") or "",
+            )
+            if resolved_sc is not None:
+                extra_obj["start_count"] = resolved_sc
+
             item_status = "PAID" if paid_by_voucher else "PENDING"
             item_partner_status = (
                 ("GIFT_READY" if is_item_gift else "WAITING")
@@ -5390,6 +5590,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                 paid_at=created_dt if paid_by_voucher else None,
                 expires_at=expires_dt,
             )
+            if resolved_sc is not None and hasattr(models.Order, "start_count"):
+                order_kwargs["start_count"] = resolved_sc
             if hasattr(models.Order, "batch_code"):
                 order_kwargs["batch_code"] = batch_code
             if hasattr(models.Order, "ip_address"):
@@ -5434,6 +5636,7 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
                     "amount_formatted": o.amount_formatted or format_currency_vnd(int(o.amount or 0)),
                     "status": o.status,
                     "target": o.uid or o.username or o.code or o.link or o.target or "",
+                    **({"start_count": _extract_order_start_count(o)} if _extract_order_start_count(o) is not None else {}),
                 }
                 for o in created_orders
             ]
@@ -5843,6 +6046,7 @@ def get_cart_batch_status(batch_code):
             item_d["batch_code"] = bcode
             item_d["expires_at_ms"] = exp_ms
             item_d["server_time_ms"] = final_srv_ms
+            _attach_order_tracking_extras(item_d, o, allow_review_and_ticket=True)
             child_list.append(item_d)
 
         total_amount = sum(int(o.amount or 0) for o in batch_orders)
@@ -5852,7 +6056,18 @@ def get_cart_batch_status(batch_code):
             str(agg_status or "").upper() in ("FAILED", "MANUAL_REVIEW")
             and not any_child_cust_upd
         )
-        res = jsonify({
+        is_batch_completed = str(agg_status or "").strip().upper() == "COMPLETED"
+        first_completed_oid = next(
+            (
+                it.get("order_id")
+                for it in child_list
+                if isinstance(it, dict)
+                and str(it.get("status") or "").upper() == "COMPLETED"
+                and it.get("order_id")
+            ),
+            None,
+        )
+        status_payload = {
             "ok": True,
             "success": True,
             "batch_code": bcode,
@@ -5874,7 +6089,14 @@ def get_cart_batch_status(batch_code):
             "expires_at_ms": exp_ms,
             "server_time": final_srv_ms,
             "server_time_ms": final_srv_ms,
-        })
+            "can_review": bool(is_batch_completed),
+        }
+        if is_batch_completed:
+            status_payload["review_url"] = f"/danh-gia?order={first_completed_oid or bcode}"
+            status_payload["support_ticket_prefill"] = {"order_code": bcode}
+        if len(child_list) == 1 and child_list[0].get("start_count") is not None:
+            status_payload["start_count"] = child_list[0]["start_count"]
+        res = jsonify(status_payload)
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
     except Exception:
@@ -6275,10 +6497,32 @@ def _to_vn_dt(dt):
     return dt.astimezone(models.VN_TZ)
 
 
+def _load_status_catalog_snapshot(cfg: dict | None = None) -> tuple[dict, list[dict], dict[str, bool], int]:
+    """Load live config + catalog_registry services & free tools count safely (0 outbound HTTP)."""
+    resolved_cfg = cfg if isinstance(cfg, dict) else _load_live_checkout_config()
+    services_catalog: list[dict] = []
+    free_tools_count = 16
+    try:
+        from services.catalog_registry import get_free_tools_count, get_services_catalog
+        services_catalog = get_services_catalog(resolved_cfg) or []
+        free_tools_count = int(get_free_tools_count() or 0)
+    except Exception:
+        services_catalog = []
+    services_enabled = {
+        str(item.get("key") or ""): bool(item.get("enabled", True))
+        for item in services_catalog
+        if isinstance(item, dict) and item.get("key")
+    }
+    if not services_enabled:
+        services_enabled = _get_resolved_services_enabled(resolved_cfg)
+    for k in ("chungsuc", "hotlike", "locket", "mxh", "premium", "top"):
+        services_enabled.setdefault(k, True)
+    return resolved_cfg, services_catalog, services_enabled, free_tools_count
+
+
 def build_system_status_payload(conn=None) -> dict:
-    """Thống kê trạng thái 5 nhóm dịch vụ trong 1 giờ gần nhất kèm cờ bảo trì."""
-    cfg = config_manager.load_config() or {}
-    services_enabled = cfg.get("services_enabled") if isinstance(cfg.get("services_enabled"), dict) else {}
+    """Thống kê trạng thái các nhóm dịch vụ trong 1 giờ gần nhất đồng bộ với catalog_registry."""
+    cfg, services_catalog, services_enabled, free_tools_count = _load_status_catalog_snapshot()
     hl_cfg = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
     pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
     thueapi_cfg = pay_cfg.get("thueapibank") if isinstance(pay_cfg.get("thueapibank"), dict) else {}
@@ -6310,6 +6554,13 @@ def build_system_status_payload(conn=None) -> dict:
     finally:
         if own_session:
             db.close()
+
+    for sk_cfg, sc_row in svc_configs.items():
+        if sk_cfg in services_enabled:
+            services_enabled[sk_cfg] = bool(sc_row.is_active)
+    for item in services_catalog:
+        if isinstance(item, dict) and item.get("key") in services_enabled:
+            item["enabled"] = bool(services_enabled[item["key"]])
 
     hl_fire_maint = False
     hl_moment_maint = False
@@ -6380,13 +6631,16 @@ def build_system_status_payload(conn=None) -> dict:
         err_rate = (failed / total) if total > 0 else 0.0
         return total, failed, err_rate, avg_sec
 
-    groups = [
-        ("CHUNGSUC", "chungsuc", "Chung Sức"),
+    chungsuc_enabled = bool(services_enabled.get("chungsuc", True))
+    groups = []
+    if chungsuc_enabled:
+        groups.append(("CHUNGSUC", "chungsuc", "Chung Sức"))
+    groups.extend([
         ("HOTLIKE", "hotlike", "Hotlike"),
         ("LOCKET", "locket", "Locket Gold"),
         ("MXH", "mxh", "Mạng Xã Hội"),
         ("AUTOBANK", "autobank", "Auto Bank"),
-    ]
+    ])
 
     result_services = []
     for code, svc_key, display_name in groups:
@@ -6448,32 +6702,37 @@ def build_system_status_payload(conn=None) -> dict:
         result_services.append({
             "code": code,
             "service": svc_key,
+            "service_key": svc_key,
             "name": display_name,
+            "enabled": True if svc_key == "autobank" else bool(services_enabled.get(svc_key, True)),
             "state": state,
             "label": label,
             "avg_seconds_1h": avg_sec,
             "note": svc_note,
         })
 
-    _, _, _, prem_avg_sec = _compute_service_stats("premium")
-    prem_sc = svc_configs.get("premium")
-    prem_enabled_flag = services_enabled.get("premium", True)
-    prem_db_maint = bool(prem_sc and (not prem_sc.is_active or str(prem_sc.status_state or "").upper() == "MAINTENANCE"))
-    prem_enabled = (prem_enabled_flag is not False) and (not prem_db_maint)
-    premium_status = {
-        "code": "PREMIUM",
-        "service": "premium",
-        "name": "Chợ Premium",
-        "enabled": prem_enabled,
-        "state": "OPERATIONAL" if prem_enabled else "MAINTENANCE",
-        "label": "Hoạt động" if prem_enabled else "Bảo trì",
-        "avg_seconds_1h": prem_avg_sec,
-        "note": (
-            "Hệ thống hoạt động ổn định, sẵn sàng nhận đơn."
-            if (prem_enabled and prem_avg_sec is None)
-            else ("Vận hành ổn định trong 1 giờ qua." if prem_enabled else "Hệ thống đang tạm bảo trì hoặc gián đoạn.")
-        ),
-    }
+    prem_enabled_flag = bool(services_enabled.get("premium", True))
+    premium_status = None
+    if prem_enabled_flag:
+        _, _, _, prem_avg_sec = _compute_service_stats("premium")
+        prem_sc = svc_configs.get("premium")
+        prem_db_maint = bool(prem_sc and (not prem_sc.is_active or str(prem_sc.status_state or "").upper() == "MAINTENANCE"))
+        prem_enabled = not prem_db_maint
+        premium_status = {
+            "code": "PREMIUM",
+            "service": "premium",
+            "service_key": "premium",
+            "name": "Chợ Premium",
+            "enabled": prem_enabled,
+            "state": "OPERATIONAL" if prem_enabled else "MAINTENANCE",
+            "label": "Hoạt động" if prem_enabled else "Bảo trì",
+            "avg_seconds_1h": prem_avg_sec,
+            "note": (
+                "Hệ thống hoạt động ổn định, sẵn sàng nhận đơn."
+                if (prem_enabled and prem_avg_sec is None)
+                else ("Vận hành ổn định trong 1 giờ qua." if prem_enabled else "Hệ thống đang tạm bảo trì hoặc gián đoạn.")
+            ),
+        }
 
     return {
         "ok": True,
@@ -6482,6 +6741,9 @@ def build_system_status_payload(conn=None) -> dict:
         "updated_at": now_vn.isoformat(),
         "services": result_services,
         "premium": premium_status,
+        "services_catalog": services_catalog,
+        "services_enabled": services_enabled,
+        "free_tools_count": free_tools_count,
     }
 
 
@@ -6501,8 +6763,14 @@ def api_system_status():
 
 @orders_bp.route("/status", methods=["GET"])
 def system_status_page():
-    # Đồng bộ số lượng thẻ skeleton đúng với số dịch vụ thực tế /api/system/status trả về (5 nhóm chính + Chợ Premium = 6)
-    return render_template("status.html", expected_service_count=6)
+    _, services_catalog, services_enabled, free_tools_count = _load_status_catalog_snapshot()
+    return render_template(
+        "status.html",
+        expected_service_count=6,
+        services_catalog=services_catalog,
+        free_tools_count=free_tools_count,
+        services_enabled=services_enabled,
+    )
 
 
 def _parse_order_datetime_vn(ts_val):

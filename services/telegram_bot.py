@@ -35,6 +35,29 @@ def _esc(val) -> str:
     return html.escape(str(val if val is not None else ""))
 
 
+def _resolve_public_base_url() -> str:
+    """Resolve trusted public base URL via validation helper, env, or canonical fallback."""
+    try:
+        from validation import resolve_trusted_public_base_url
+        trusted = str(resolve_trusted_public_base_url() or "").strip().rstrip("/")
+        if trusted.startswith(("http://", "https://")):
+            return trusted
+    except Exception:
+        pass
+    env_pub = str(os.getenv("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    if env_pub.startswith(("http://", "https://")):
+        return env_pub
+    return "https://dth206.vercel.app"
+
+
+def _build_order_review_url(order_code: str = "") -> str:
+    base = _resolve_public_base_url()
+    oid = str(order_code or "").strip().upper()
+    if oid:
+        return f"{base}/danh-gia?order={urllib.parse.quote(oid)}"
+    return f"{base}/danh-gia"
+
+
 def _new_independent_session(models_mod):
     factory = getattr(models_mod.SessionLocal, "session_factory", None)
     if callable(factory):
@@ -674,8 +697,21 @@ def notify_customer_order_event(conn, order_code: str, event_type: str, message:
 
         oid_safe = _esc(oid)
         msg_safe = _esc(_scrub_customer_partner_text(message)) if message else ""
+        kb = None
         if ev in ("DONE", "COMPLETED", "SUCCESS"):
-            body = f"🎉 <b>[ĐƠN #{oid_safe} ĐÃ HOÀN THÀNH]</b>\n{msg_safe or 'Hệ thống đã xử lý xong đơn hàng của bạn. Cảm ơn bạn đã sử dụng DTH Services!'}"
+            review_url = _build_order_review_url(oid)
+            base_msg = msg_safe or "Hệ thống đã xử lý xong đơn hàng của bạn. Cảm ơn bạn đã sử dụng DTH Services!"
+            body = (
+                f"🎉 <b>[ĐƠN #{oid_safe} ĐÃ HOÀN THÀNH]</b>\n"
+                f"{base_msg}\n\n"
+                f"⭐ Đánh giá đơn 1 chạm tại <a href=\"{_esc(review_url)}\">{_esc(review_url)}</a> "
+                f"để nhận ngay <b>Voucher thưởng 3%–5%</b> (<code>2.000đ – 10.000đ</code>) cho đơn tiếp theo!"
+            )
+            kb = {
+                "inline_keyboard": [
+                    [{"text": "⭐ Đánh giá đơn nhận Voucher 3%–5%", "url": review_url}],
+                ]
+            }
         elif ev == "FAILED":
             body = f"⚠️ <b>[ĐƠN #{oid_safe} GẶP SỰ CỐ]</b>\n{msg_safe or 'Đơn hàng đang chờ Admin kiểm tra và hỗ trợ hoàn tiền. Vui lòng liên hệ hỗ trợ nếu cần.'}"
         elif ev == "HOT_TARGET_PAUSED":
@@ -683,7 +719,13 @@ def notify_customer_order_event(conn, order_code: str, event_type: str, message:
         else:
             body = f"🔔 <b>[CẬP NHẬT ĐƠN #{oid_safe}]</b>\n{msg_safe or _esc(ev)}"
 
-        ok, _ = send_telegram_msg(body, chat_id=order.telegram_chat_id)
+        send_res = _send_msg_with_optional_markup(
+            send_telegram_msg,
+            body,
+            reply_markup=kb,
+            chat_id=order.telegram_chat_id,
+        )
+        ok = bool(send_res[0]) if isinstance(send_res, tuple) else bool(send_res)
         if ok and hasattr(order, "set_extra"):
             order.set_extra("last_tg_customer_event", ev)
             db.commit()

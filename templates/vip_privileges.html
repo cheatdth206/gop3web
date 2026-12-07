@@ -83,13 +83,245 @@
         root.classList.toggle("dark", t === "dark");
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#0B0B0B" : "#FAF9F6");
+        if (m) m.setAttribute("content", t === "dark" ? "#0F1117" : "#FAF9F6");
       } catch (e) {}
     })();
   </script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_privileges.css', v=_asset_ver) }}">
+  <style>
+    body {
+      font-size: 0.9375rem;
+      line-height: 1.65;
+    }
+    h1, .vip-hero-title {
+      font-size: clamp(1.85rem, 3.6vw, 2.75rem);
+      line-height: 1.15;
+    }
+    h2, .vip-section-title {
+      font-size: clamp(1.5rem, 2.8vw, 2.05rem);
+      line-height: 1.25;
+    }
+    h3 {
+      font-size: 1.125rem;
+      line-height: 1.35;
+    }
+    .dth-vip-pass-studio {
+      background: #161B22;
+      background: linear-gradient(135deg, #161B22 0%, #1C2128 55%, #262118 100%);
+      color: #F4F2EC;
+      border: 1px solid rgba(216, 185, 121, 0.36);
+      border-radius: 20px;
+      padding: 24px;
+    }
+    .vip-header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    #headerCurrencySwitch.dth-currency-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      height: 36px;
+      padding: 2px;
+      border-radius: 999px;
+      background: var(--vip-surface-2);
+      border: 1px solid var(--vip-border-strong);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
+    }
+    #headerCurrencySwitch .dth-currency-opt {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 30px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--vip-ink-secondary);
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    #headerCurrencySwitch .dth-currency-opt.is-active,
+    #headerCurrencySwitch .dth-currency-opt[aria-pressed="true"] {
+      background: var(--vip-btn-bg);
+      color: var(--vip-btn-ink);
+    }
+    .vip-pass-studio-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(240px, 0.85fr);
+      gap: 20px;
+      align-items: center;
+    }
+    .vip-pass-studio-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .vip-pass-studio-kicker {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #D8B979;
+    }
+    .vip-pass-studio-title {
+      margin: 0;
+      font-size: clamp(1.18rem, 2.2vw, 1.48rem);
+      font-weight: 800;
+      color: #F4F2EC;
+      line-height: 1.25;
+    }
+    .vip-pass-studio-desc {
+      margin: 0;
+      font-size: 0.88rem;
+      color: #B5B0A6;
+      line-height: 1.55;
+    }
+    .vip-pass-nick-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #D4CFC5;
+      display: block;
+      margin-bottom: 6px;
+    }
+    .vip-pass-nick-input {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(216, 185, 121, 0.36);
+      background: #0F1117;
+      color: #F4F2EC;
+      font-family: inherit;
+      font-size: max(16px, 1rem);
+      outline: none;
+    }
+    .vip-pass-nick-input:focus {
+      border-color: #D8B979;
+      box-shadow: 0 0 0 3px rgba(216, 185, 121, 0.22);
+    }
+    .vip-pass-download-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 0 22px;
+      border: 1px solid #D8B979;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #C5A059 0%, #D8B979 100%);
+      color: #0F1117;
+      font-family: inherit;
+      font-size: 0.94rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+    .vip-pass-download-btn:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+    .vip-pass-preview-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 14px;
+      border-radius: 16px;
+      background: #0F1117;
+      border: 1px solid rgba(216, 185, 121, 0.28);
+    }
+    #vipPassPreviewCanvas {
+      width: 100%;
+      max-width: 220px;
+      height: auto;
+      aspect-ratio: 9 / 16;
+      border-radius: 14px;
+      border: 1px solid rgba(216, 185, 121, 0.35);
+      display: block;
+      background: #0B0C10;
+    }
+    .vip-pass-preview-status {
+      font-size: 0.78rem;
+      color: #D8D3C9;
+      text-align: center;
+      min-height: 18px;
+    }
+    /* Support Assistant Contract Tokens on standalone VIP page */
+    .dth-assistant-launcher {
+      position: fixed;
+      right: 16px;
+      bottom: 24px;
+      z-index: 9520;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 48px;
+      min-height: 48px;
+      padding: 0 16px;
+      border-radius: 999px;
+      background: var(--vip-btn-bg);
+      color: var(--vip-btn-ink);
+      border: 1px solid var(--vip-gold-soft-border);
+      font-size: 0.86rem;
+      font-weight: 700;
+      box-shadow: var(--vip-shadow-card);
+      cursor: pointer;
+    }
+    .dth-assistant-panel {
+      position: fixed;
+      right: 16px;
+      bottom: 84px;
+      z-index: 9550;
+      width: min(380px, calc(100vw - 32px));
+      max-height: min(540px, calc(100dvh - 116px));
+      border-radius: 20px;
+      background: var(--vip-surface-2);
+      color: var(--vip-ink);
+      border: 1px solid var(--vip-border-strong);
+      box-shadow: var(--vip-shadow-card);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      --bg-surface: var(--vip-surface-2);
+      --bg-surface-2: var(--vip-surface-1);
+      --text-primary: var(--vip-ink);
+      --text-secondary: var(--vip-ink-secondary);
+      --text-muted: var(--vip-ink-secondary);
+      --border-subtle: var(--vip-border);
+      --border-strong: var(--vip-border-strong);
+      --primary-bg: var(--vip-btn-bg);
+      --on-primary: var(--vip-btn-ink);
+      --border-tint-gold: var(--vip-gold-soft-border);
+      --bg-tint-gold: var(--vip-gold-soft);
+      --text-tint-gold: var(--vip-gold-ink);
+    }
+    @media (max-width: 820px) {
+      .vip-pass-studio-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .vip-pass-download-btn {
+        width: 100%;
+      }
+    }
+    @media (max-width: 600px) {
+      .vip-brand-title {
+        display: none;
+      }
+    }
+  </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=_asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/vip_client_suite.js', v=_asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/support_assistant.js', v=_asset_ver) }}" defer></script>
 
   <!-- Structured Data: WebPage + OfferCatalog + FAQPage -->
   <script type="application/ld+json">
@@ -197,13 +429,19 @@
         <span class="vip-brand-title">Đặc Quyền VIP</span>
       </div>
 
-      <button type="button" id="btnThemeToggle" class="vip-theme-btn" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
-        <span class="vip-theme-icon" data-theme-icon aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-          </svg>
-        </span>
-      </button>
+      <div class="vip-header-actions">
+        <div id="headerCurrencySwitch" class="dth-currency-pill" role="group" aria-label="Chuyển đổi tiền tệ VNĐ hoặc USD">
+          <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
+          <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
+        </div>
+        <button type="button" id="btnThemeToggle" class="vip-theme-btn" data-theme-toggle aria-label="Chuyển giao diện sáng tối">
+          <span class="vip-theme-icon" data-theme-icon aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -308,7 +546,7 @@
                   <div class="vip-pass-progress-head">
                     <span id="vipPassNextText" class="vip-pass-next-text">
                       {%- if _first_tier -%}
-                        Mốc khởi đầu: {{ _first_tier.get('name', 'VIP') }} (-{{ _first_tier.get('discount_pct', 0)|int }}%) từ {{ fmt_vnd(_first_tier.get('min_spent', 0)) }}
+                        Mốc khởi đầu: {{ _first_tier.get('name', 'VIP') }} (-{{ _first_tier.get('discount_pct', 0)|int }}%) từ <span data-vnd="{{ _first_tier.get('min_spent', 0)|int }}">{{ fmt_vnd(_first_tier.get('min_spent', 0)) }}</span>
                       {%- else -%}
                         Nhập SĐT Zalo để hiển thị tiến độ nâng hạng của bạn
                       {%- endif -%}
@@ -359,6 +597,51 @@
         </div>
       </section>
 
+      <!-- BLOCK 1.5: VIP Pass PNG Studio (DTHub Private Privilege Pass Story Card) -->
+      <section id="vipPassStudioSection" class="vip-section" style="margin-top:32px;" aria-labelledby="vipPassStudioHeading">
+        <div class="dth-vip-pass-studio">
+          <div class="vip-pass-studio-grid">
+            <div class="vip-pass-studio-controls">
+              <span class="vip-pass-studio-kicker">PRIVATE PRIVILEGE STUDIO • STORY PNG</span>
+              <h2 id="vipPassStudioHeading" class="vip-pass-studio-title">Xuất Thẻ Thành Viên VIP Chia Sẻ Story &amp; Mã QR Giới Thiệu</h2>
+              <p class="vip-pass-studio-desc">
+                Tùy chỉnh biệt danh cá nhân và tải ngay ảnh thẻ <strong>DTHub Private Privilege Pass</strong> chất lượng cao kèm hạng VIP, phần trăm giảm giá và mã QR giới thiệu bạn bè nhận hoa hồng tự động.
+              </p>
+
+              <div>
+                <label for="vipPassNicknameInput" class="vip-pass-nick-label">Biệt danh hiển thị trên thẻ (tùy chọn)</label>
+                <input
+                  type="text"
+                  id="vipPassNicknameInput"
+                  class="vip-pass-nick-input"
+                  maxlength="32"
+                  placeholder="VD: Minh Khôi, Chủ Kênh DTH..."
+                  autocomplete="off"
+                >
+              </div>
+
+              <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+                <button type="button" id="btnDownloadVipPass" class="vip-pass-download-btn">
+                  <span>📸 Tải Thẻ VIP Chia Sẻ Story</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="vip-pass-preview-wrap">
+              <canvas
+                id="vipPassPreviewCanvas"
+                width="1080"
+                height="1920"
+                aria-label="Xem trước thẻ DTHub Private Privilege Pass"
+              ></canvas>
+              <div id="vipPassStudioStatus" class="vip-pass-preview-status" role="status" aria-live="polite" data-vip-pass-status="1">
+                Sẵn sàng xuất ảnh thẻ PNG 1080×1920 kèm QR giới thiệu
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- BLOCK 2: Luxury Tier Matrix (SSR ALL configured tiers + live sync) -->
       <section id="vipTierMatrixSection" class="vip-section" aria-labelledby="vipMatrixHeading">
         <div class="vip-section-head">
@@ -401,7 +684,7 @@
             <div class="vip-tier-hairline" aria-hidden="true"></div>
             <div class="vip-tier-threshold">
               <span class="vip-tier-threshold-label">Tổng tích lũy từ</span>
-              <span class="vip-tier-threshold-value vip-num">{{ fmt_vnd(_min_spent) }}</span>
+              <span class="vip-tier-threshold-value vip-num" data-vnd="{{ _min_spent }}">{{ fmt_vnd(_min_spent) }}</span>
             </div>
             <p class="vip-tier-status-note" hidden></p>
           </article>
@@ -423,7 +706,7 @@
           <div class="vip-sim-controls">
             <div class="vip-sim-header-row">
               <label for="vipSimRange" class="vip-sim-label">Giá trị đơn hàng dự kiến</label>
-              <output id="vipSimAmountOutput" for="vipSimRange" class="vip-sim-amount vip-num">{{ fmt_vnd(_default_sim_amount) }}</output>
+              <output id="vipSimAmountOutput" for="vipSimRange" class="vip-sim-amount vip-num" data-vnd="{{ _default_sim_amount }}">{{ fmt_vnd(_default_sim_amount) }}</output>
             </div>
 
             <div class="vip-slider-wrap">
@@ -439,26 +722,26 @@
                 aria-label="Giá trị đơn hàng dự kiến từ 20.000đ đến 2.000.000đ"
               >
               <div class="vip-slider-scale" aria-hidden="true">
-                <span class="vip-num">20.000đ</span>
-                <span class="vip-num">500.000đ</span>
-                <span class="vip-num">1.000.000đ</span>
-                <span class="vip-num">2.000.000đ</span>
+                <span class="vip-num" data-vnd="20000">20.000đ</span>
+                <span class="vip-num" data-vnd="500000">500.000đ</span>
+                <span class="vip-num" data-vnd="1000000">1.000.000đ</span>
+                <span class="vip-num" data-vnd="2000000">2.000.000đ</span>
               </div>
             </div>
 
             <div class="vip-preset-row" role="group" aria-label="Chọn nhanh giá trị đơn hàng">
-              <button type="button" class="vip-preset-btn vip-num" data-sim-preset="50000" aria-pressed="false">50.000đ</button>
-              <button type="button" class="vip-preset-btn vip-num" data-sim-preset="200000" aria-pressed="false">200.000đ</button>
-              <button type="button" class="vip-preset-btn vip-num is-active" data-sim-preset="500000" aria-pressed="true">500.000đ</button>
-              <button type="button" class="vip-preset-btn vip-num" data-sim-preset="1000000" aria-pressed="false">1.000.000đ</button>
-              <button type="button" class="vip-preset-btn vip-num" data-sim-preset="2000000" aria-pressed="false">2.000.000đ</button>
+              <button type="button" class="vip-preset-btn vip-num" data-sim-preset="50000" data-vnd="50000" aria-pressed="false">50.000đ</button>
+              <button type="button" class="vip-preset-btn vip-num" data-sim-preset="200000" data-vnd="200000" aria-pressed="false">200.000đ</button>
+              <button type="button" class="vip-preset-btn vip-num is-active" data-sim-preset="500000" data-vnd="500000" aria-pressed="true">500.000đ</button>
+              <button type="button" class="vip-preset-btn vip-num" data-sim-preset="1000000" data-vnd="1000000" aria-pressed="false">1.000.000đ</button>
+              <button type="button" class="vip-preset-btn vip-num" data-sim-preset="2000000" data-vnd="2000000" aria-pressed="false">2.000.000đ</button>
             </div>
 
             <div id="vipSimHighlightBar" class="vip-sim-highlight" aria-live="polite">
               <span class="vip-sim-highlight-dot" aria-hidden="true"></span>
               <span id="vipSimHighlightText" class="vip-sim-highlight-text">
                 {%- if _max_pct > 0 -%}
-                  Với đơn <strong class="vip-num">{{ fmt_vnd(_default_sim_amount) }}</strong>, hạng cao nhất tiết kiệm ngay <strong class="vip-num">{{ fmt_vnd((_default_sim_amount * _max_pct) // 100) }}</strong>.
+                  Với đơn <strong class="vip-num" data-vnd="{{ _default_sim_amount }}">{{ fmt_vnd(_default_sim_amount) }}</strong>, hạng cao nhất tiết kiệm ngay <strong class="vip-num" data-vnd="{{ (_default_sim_amount * _max_pct) // 100 }}">{{ fmt_vnd((_default_sim_amount * _max_pct) // 100) }}</strong>.
                 {%- else -%}
                   Chọn giá trị đơn hàng để so sánh chi phí theo từng hạng thành viên.
                 {%- endif -%}
@@ -490,11 +773,11 @@
                 </div>
                 <div class="vip-sim-col-saved">
                   <span class="vip-sim-mobile-label">Tiết kiệm</span>
-                  <span class="vip-sim-saved-val vip-num">-{{ fmt_vnd(_saved) }}</span>
+                  <span class="vip-sim-saved-val vip-num" data-vnd="{{ _saved }}" data-vnd-prefix="-">-{{ fmt_vnd(_saved) }}</span>
                 </div>
                 <div class="vip-sim-col-final">
                   <span class="vip-sim-mobile-label">Thanh toán</span>
-                  <span class="vip-sim-final-val vip-num">{{ fmt_vnd(_payable) }}</span>
+                  <span class="vip-sim-final-val vip-num" data-vnd="{{ _payable }}">{{ fmt_vnd(_payable) }}</span>
                 </div>
               </div>
               {%- endfor -%}
@@ -587,7 +870,11 @@
       </div>
       <nav class="vip-footer-nav" aria-label="Liên kết nhanh">
         <a href="/" class="vip-footer-link">Trang chủ đặt đơn</a>
+        <a href="/danh-gia" class="vip-footer-link">Đánh giá thật</a>
         <a href="/status" class="vip-footer-link">Trạng thái hệ thống</a>
+        <a href="/privacy" class="vip-footer-link">Bảo mật</a>
+        <a href="/terms" class="vip-footer-link">Điều khoản</a>
+        <a href="/refund-policy" class="vip-footer-link">Bảo hành &amp; Hoàn tiền</a>
       </nav>
     </div>
   </footer>

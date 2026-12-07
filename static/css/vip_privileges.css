@@ -84,30 +84,30 @@ html.dark,
 body.dark-mode {
   color-scheme: dark;
 
-  /* Core Canvas & 3 Surface Elevation Layers (Dark Mode) */
-  --vip-canvas: #0B0B0B;
-  --vip-surface-1: #101010;
-  --vip-surface-2: #141414;
-  --vip-surface-3: #1C1C1C;
-  --vip-header-bg: #0B0B0B;
+  /* Core Canvas & 3 Surface Elevation Layers (Dark Mode — Layered Slate-Charcoal) */
+  --vip-canvas: #0F1117;
+  --vip-surface-1: #161B22;
+  --vip-surface-2: #161B22;
+  --vip-surface-3: #1C2128;
+  --vip-header-bg: #0F1117;
 
   /* Typography & Ink */
   --vip-ink: #F4F2EC;
-  --vip-ink-secondary: #B5B0A6;
-  --vip-ink-inverse: #0B0B0B;
+  --vip-ink-secondary: #9BA3B0;
+  --vip-ink-inverse: #0F1117;
 
   /* Champagne Gold System */
   --vip-gold: #C5A059;
   --vip-gold-bright: #D8B979;
-  --vip-gold-ink: #D8B979; /* >= 8.5:1 on #141414 & #1C1C1C */
-  --vip-gold-soft: rgba(197, 160, 89, 0.13);
-  --vip-gold-soft-border: rgba(216, 185, 121, 0.34);
+  --vip-gold-ink: #D8B979; /* >= 8.5:1 on #161B22 & #1C2128 */
+  --vip-gold-soft: rgba(197, 160, 89, 0.14);
+  --vip-gold-soft-border: rgba(216, 185, 121, 0.36);
   --vip-gold-pill-bg: #D8B979;
-  --vip-gold-pill-ink: #0B0B0B; /* 10.6:1 AAA */
+  --vip-gold-pill-ink: #0F1117; /* 10.6:1 AAA */
 
   /* Hairlines & Elevation */
-  --vip-border: rgba(255, 255, 255, 0.08);
-  --vip-border-strong: rgba(255, 255, 255, 0.16);
+  --vip-border: rgba(244, 242, 236, 0.10);
+  --vip-border-strong: rgba(244, 242, 236, 0.18);
   --vip-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.4);
   --vip-shadow-card: 0 14px 36px rgba(0, 0, 0, 0.45);
   --vip-shadow-pass: 0 24px 56px rgba(0, 0, 0, 0.65);
@@ -115,7 +115,7 @@ body.dark-mode {
   /* Buttons */
   --vip-btn-bg: #D8B979;
   --vip-btn-bg-hover: #E4C98F;
-  --vip-btn-ink: #0B0B0B;
+  --vip-btn-ink: #0F1117;
 
   /* Feedback States */
   --vip-err-bg: rgba(239, 68, 68, 0.14);
@@ -301,7 +301,7 @@ html[data-theme="dark"] .vip-brand-mark-bg,
 [data-theme="dark"] .vip-brand-mark-bg,
 html.dark .vip-brand-mark-bg,
 body.dark-mode .vip-brand-mark-bg {
-  fill: #1C1C1C;
+  fill: #1C2128;
   stroke: rgba(216, 185, 121, 0.35);
   stroke-width: 1;
 }
@@ -1349,7 +1349,7 @@ body.dark-mode .vip-brand-mark-bg {
 
 .vip-sim-row.is-user-tier {
   background-color: var(--vip-gold-soft);
-  box-shadow: inset 3px 0 0 var(--vip-gold);
+  box-shadow: inset 0 0 0 1px var(--vip-gold-soft-border);
 }
 
 .vip-sim-col-tier {
@@ -1772,6 +1772,29 @@ body.dark-mode .vip-brand-mark-bg {
   .vip-preset-btn {
     padding: 0 8px;
     font-size: 0.8125rem;
+  }
+}
+
+/* Quiet Luxury VIP Pass Studio & Mobile Ergonomics */
+.dth-vip-pass-studio {
+  position: relative;
+  overflow: hidden;
+  padding: 24px;
+  border-radius: var(--vip-radius-lg);
+  background: linear-gradient(135deg, #161B22 0%, #1C2128 55%, #262118 100%);
+  border: 1px solid var(--vip-gold-soft-border);
+  color: #F4F2EC;
+  box-shadow: var(--vip-shadow-pass);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (max-width: 768px) {
+  .vip-phone-input {
+    font-size: max(16px, 1rem);
   }
 }
 

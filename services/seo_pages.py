@@ -70,7 +70,35 @@ RESERVED_SLUGS = frozenset({
     "health",
     "login",
     "logout",
+    "dich-vu",
+    "dac-quyen-vip",
+    "moc-vip",
+    "kiem-tra-shadowban-tiktok",
+    "tinh-thu-nhap-kenh",
+    "tao-bio-mien-phi",
+    "tao-ten-ki-tu-dac-biet-lien-quan",
+    "pk-do-hot-lien-quan",
+    "cham-diem-kenh-tiktok",
+    "hashtag-xu-huong",
+    "tao-gop-quy",
+    "tao-khung-avatar",
 } | set(SEO_SLUG_ALIASES.keys()))
+
+
+def _get_dynamic_free_tools_count() -> int:
+    try:
+        from services.catalog_registry import get_free_tools_count
+        cnt = int(get_free_tools_count())
+        if cnt >= 12:
+            return cnt
+    except Exception:
+        pass
+    return 14
+
+
+def get_catalog_tools_count() -> int:
+    """Return dynamic active free-tools count synchronized with services.catalog_registry."""
+    return _get_dynamic_free_tools_count()
 
 _DEFAULT_UPDATED_AT = "2026-04-15"
 
@@ -319,7 +347,7 @@ parse_faqs_json = normalize_faqs
 
 
 # ---------------------------------------------------------------------------
-# 6 Tool-Led SEO Pages (Free Interactive Utilities)
+# Tool-Led SEO Pages (Interactive SEO Utilities; full catalog in catalog_registry)
 # ---------------------------------------------------------------------------
 
 TOOL_SEO_PAGES: list[dict[str, Any]] = [
@@ -2084,7 +2112,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
       <td>Rõ thời hạn bảo hành trên từng server, hoàn phần thiếu tự động</td>
     </tr>
     <tr>
-      <td>Bộ 6 Công Cụ SEO &amp; Tiện Ích</td>
+      <td>Bộ __TOOLS_COUNT__ Công Cụ SEO &amp; Tiện Ích Creator</td>
       <td><strong>Miễn phí 0đ trọn đời</strong></td>
       <td>Không quảng cáo, không giới hạn lượt dùng</td>
     </tr>
@@ -2101,7 +2129,7 @@ STATIC_SEO_PAGES: list[dict[str, Any]] = [
 
 <h2>Tham khảo pháp lý và đánh giá xác thực từ khách hàng đã mua</h2>
 <p>Mọi giao dịch tại DTHub đều được bảo vệ công khai bởi <a href="/terms">Điều khoản sử dụng</a>, <a href="/privacy">Chính sách bảo mật</a> và <a href="/refund-policy">Chính sách hoàn tiền</a>. Bạn cũng có thể xem hàng loạt phản hồi thật được xác minh bằng mã đơn đã thanh toán tại trang <a href="/danh-gia">Đánh giá khách hàng</a>.</p>
-""".strip(),
+""".strip().replace("__TOOLS_COUNT__", str(_get_dynamic_free_tools_count())),
         "faqs": [
             {
                 "q": "Giá dịch vụ có thay đổi sau khi tôi đã tạo mã thanh toán VietQR không?",
@@ -2129,6 +2157,9 @@ _STATIC_BY_SLUG: dict[str, dict[str, Any]] = {p["slug"]: p for p in STATIC_SEO_P
 
 def _clone_page(page: dict[str, Any]) -> dict[str, Any]:
     cloned = dict(page)
+    raw_html = cloned.get("content_html")
+    if isinstance(raw_html, str) and "__TOOLS_COUNT__" in raw_html:
+        cloned["content_html"] = raw_html.replace("__TOOLS_COUNT__", str(_get_dynamic_free_tools_count()))
     if "faqs" in cloned and isinstance(cloned["faqs"], list):
         cloned["faqs"] = [dict(item) for item in cloned["faqs"]]
     return cloned
@@ -2158,7 +2189,7 @@ def get_all_seo_pages_with_dynamic(
     db_session: Any = None,
     include_unpublished: bool = False,
 ) -> list[dict[str, Any]]:
-    """Return combined list of 6 tool pages + 15 static pages + dynamic DB SeoArticle records."""
+    """Return combined list of Tool-Led SEO pages + 15 static pages + dynamic DB SeoArticle records."""
     combined: list[dict[str, Any]] = []
     seen_slugs: set[str] = set()
 

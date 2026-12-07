@@ -15,6 +15,12 @@ from urllib.parse import urlparse
 
 import requests
 
+from services.catalog_registry import (
+    get_free_tools_catalog,
+    get_free_tools_count,
+    get_service_landing_list,
+    get_services_catalog,
+)
 from services.http_pool import _ORIG_POST, pooled_post, validate_outbound_url
 from services.seo_pages import (
     PUBLIC_BASE_URL,
@@ -247,24 +253,86 @@ def build_llms_txt(
     *,
     static_pages: list[dict[str, Any]] | None = None,
     tool_pages: list[dict[str, Any]] | None = None,
+    services_catalog: list[dict[str, Any]] | None = None,
+    free_tools_count: int | None = None,
 ) -> str:
     """
     Generate structured Markdown `llms.txt` optimized for AI Search crawlers
-    (ChatGPT Search, Google Gemini, Perplexity, Claude).
+    (ChatGPT Search, Google Gemini, Perplexity, Claude) from the SSOT catalog registry.
     """
     base = str(base_url or PUBLIC_BASE_URL).strip().rstrip("/") or PUBLIC_BASE_URL
-    tools = tool_pages if tool_pages is not None else get_all_tool_pages()
+
+    if tool_pages is not None:
+        tools = list(tool_pages)
+    else:
+        tools = list(get_all_tool_pages())
+        try:
+            for item in get_free_tools_catalog(active_only=True):
+                if str(item.get("slug") or "").strip():
+                    tools.append(item)
+        except Exception:
+            pass
+
+    if free_tools_count is not None:
+        try:
+            tools_count = max(1, int(free_tools_count))
+        except (TypeError, ValueError):
+            tools_count = len([t for t in tools if isinstance(t, dict) and str(t.get("slug") or "").strip()]) or 1
+    elif tool_pages is None:
+        try:
+            tools_count = max(1, int(get_free_tools_count(active_only=True)))
+        except Exception:
+            tools_count = len([t for t in tools if isinstance(t, dict) and str(t.get("slug") or "").strip()]) or 1
+    else:
+        try:
+            tools_count = max(
+                int(get_free_tools_count(active_only=True)),
+                len({str(t.get("slug") or "").strip().lstrip("/") for t in tools if isinstance(t, dict) and t.get("slug")}),
+            )
+        except Exception:
+            tools_count = len({str(t.get("slug") or "").strip().lstrip("/") for t in tools if isinstance(t, dict) and t.get("slug")}) or 1
+
+    if services_catalog is not None:
+        resolved_services = [s for s in services_catalog if isinstance(s, dict)]
+    else:
+        try:
+            resolved_services = get_services_catalog(include_maintenance=False)
+        except Exception:
+            resolved_services = []
+    enabled_map = {
+        str(s.get("key") or "").strip().lower(): bool(s.get("enabled", True))
+        for s in resolved_services
+    }
+
     statics = static_pages if static_pages is not None else get_all_static_pages()
     dynamics = dynamic_articles if isinstance(dynamic_articles, list) else []
 
+    active_service_phrases: list[str] = []
+    if enabled_map.get("hotlike", True) or enabled_map.get("chungsuc", True):
+        lq_bits = []
+        if enabled_map.get("chungsuc", True):
+            lq_bits.append("Chung Sức SS/SSS")
+        if enabled_map.get("hotlike", True):
+            lq_bits.append("Tăng Độ Hot")
+        active_service_phrases.append(f"hỗ trợ sự kiện Liên Quân Mobile ({', '.join(lq_bits)})")
+    if enabled_map.get("locket", True):
+        active_service_phrases.append("kích hoạt Locket Gold iOS vĩnh viễn")
+    if enabled_map.get("mxh", True):
+        active_service_phrases.append(
+            "tăng tương tác đa nền tảng MXH (TikTok, Facebook, YouTube, Instagram, Threads, X/Twitter, Telegram, Shopee)"
+        )
+    if enabled_map.get("premium", True):
+        active_service_phrases.append("tài khoản bản quyền Chợ Premium")
+
+    services_summary = ", ".join(active_service_phrases) if active_service_phrases else "dịch vụ số tự động"
+
     lines: list[str] = [
-        "# DTH Portal — Cổng Dịch Vụ Số & Công Cụ Miễn Phí Tự Động 24/7",
+        "# DTHub — Cổng Dịch Vụ Số & Công Cụ Miễn Phí Tự Động 24/7",
         "",
         (
-            "> DTH Portal (`" + base + "`) là nền tảng dịch vụ số trực tuyến vận hành tự động 24/7 tại Việt Nam: "
-            "hỗ trợ sự kiện Liên Quân Mobile (Chung Sức SS/SSS, Tăng Độ Hot), kích hoạt Locket Gold iOS vĩnh viễn, "
-            "tăng tương tác đa nền tảng MXH (TikTok, Facebook, YouTube, Instagram, Threads, X/Twitter, Telegram, Shopee) "
-            "và cung cấp bộ 6 công cụ tiện ích hoàn toàn miễn phí. "
+            f"> DTHub (`{base}`) là nền tảng dịch vụ số trực tuyến vận hành tự động 24/7 tại Việt Nam: "
+            f"{services_summary} "
+            f"và cung cấp bộ {tools_count} công cụ tiện ích hoàn toàn miễn phí. "
             "Cam kết bảo mật tuyệt đối: 0 yêu cầu mật khẩu, 0 yêu cầu mã OTP, thanh toán VietQR tự động đối soát "
             "và bảo hành hoàn tiền minh bạch qua Voucher hoàn tiền."
         ),
@@ -274,9 +342,13 @@ def build_llms_txt(
     if isinstance(stats, dict) and stats:
         stat_bits: list[str] = []
         completed = stats.get("completed_orders")
+        if completed is None:
+            completed = stats.get("total_completed_orders")
         if isinstance(completed, int) and completed > 0:
             stat_bits.append(f"- Tổng đơn hàng hoàn thành xác thực: **{completed:,}** đơn")
         review_count = stats.get("review_count")
+        if review_count is None:
+            review_count = stats.get("total_reviews")
         avg_rating = stats.get("avg_rating")
         if isinstance(review_count, int) and review_count >= 1 and avg_rating:
             stat_bits.append(
@@ -287,33 +359,82 @@ def build_llms_txt(
             lines.extend(stat_bits)
             lines.append("")
 
+    service_bullets = [
+        "- **Bảo mật 0 mật khẩu / 0 OTP:** Chỉ sử dụng mã mời sự kiện, UID công khai hoặc đường dẫn bài viết công khai; tuyệt đối không hỏi mật khẩu Garena, Apple ID hay tài khoản MXH.",
+    ]
+    if enabled_map.get("hotlike", True) or enabled_map.get("chungsuc", True):
+        if enabled_map.get("chungsuc", True) and enabled_map.get("hotlike", True):
+            service_bullets.append(
+                "- **Liên Quân Mobile:** Chung Sức SS/SSS, Tăng Độ Hot trang cá nhân, Thả tim Khoảnh khắc — giá tối ưu theo từng gói hiển thị trực tiếp tại `/?tab=chungsuc` và `/?tab=hotlike`."
+            )
+        elif enabled_map.get("hotlike", True):
+            service_bullets.append(
+                "- **Liên Quân Mobile:** Tăng Độ Hot trang cá nhân, Thả tim Khoảnh khắc theo UID — giá tối ưu hiển thị trực tiếp tại `/?tab=hotlike`."
+            )
+        else:
+            service_bullets.append(
+                "- **Liên Quân Mobile:** Chung Sức SS/SSS bằng mã mời sự kiện — tự động hoàn Voucher nếu lỗi tại `/?tab=chungsuc`."
+            )
+    if enabled_map.get("locket", True):
+        service_bullets.append(
+            "- **Locket Gold iOS Vĩnh Viễn:** Thanh toán 1 lần duy nhất, giữ nguyên dữ liệu ảnh/bạn bè, không đăng nhập iCloud lạ (`/?tab=locket`)."
+        )
+    if enabled_map.get("mxh", True):
+        service_bullets.append(
+            "- **Tăng Tương Tác MXH 24/7:** TikTok, Facebook, YouTube, Instagram, Threads, X (Twitter), Telegram, Shopee — đơn giá minh bạch từ vài nghìn đồng, theo dõi tiến độ trực tuyến (`/?tab=mxh`)."
+        )
+    if enabled_map.get("premium", True):
+        service_bullets.append(
+            "- **Tài Khoản Premium & Quà Tặng:** Chợ nâng cấp bản quyền (Canva Pro, YouTube, Spotify, Netflix) theo trạng thái kho thực tế (`/?tab=premium`) và hệ thống đổi GiftCode 0đ (`/gift`)."
+        )
+    else:
+        service_bullets.append(
+            "- **Quà Tặng & Đặc Quyền:** Hệ thống đổi GiftCode 0đ (`/gift`) và tích lũy hạng thành viên VIP trọn đời (`/dac-quyen-vip`)."
+        )
+
     lines.extend([
         "## Cam Kết An Toàn & Dịch Vụ Chính",
-        "- **Bảo mật 0 mật khẩu / 0 OTP:** Chỉ sử dụng mã mời sự kiện, UID công khai hoặc đường dẫn bài viết công khai; tuyệt đối không hỏi mật khẩu Garena, Apple ID hay tài khoản MXH.",
-        "- **Liên Quân Mobile:** Chung Sức SS/SSS, Tăng Độ Hot trang cá nhân, Thả tim Khoảnh khắc — giá tối ưu theo từng gói hiển thị trực tiếp tại `/?tab=chungsuc` và `/?tab=hotlike`.",
-        "- **Locket Gold iOS Vĩnh Viễn:** Thanh toán 1 lần duy nhất, giữ nguyên dữ liệu ảnh/bạn bè, không đăng nhập iCloud lạ (`/?tab=locket`).",
-        "- **Tăng Tương Tác MXH 24/7:** TikTok, Facebook, YouTube, Instagram, Threads, X (Twitter), Telegram, Shopee — đơn giá minh bạch từ vài nghìn đồng, theo dõi tiến độ trực tuyến (`/?tab=mxh`).",
-        "- **Tài Khoản Premium & Quà Tặng:** Chợ nâng cấp bản quyền (Canva Pro, YouTube, Spotify, Netflix) theo trạng thái kho thực tế (`/?tab=premium`) và hệ thống đổi GiftCode 0đ (`/gift`).",
+        *service_bullets,
         "",
-        "## 6 Công Cụ Miễn Phí 100% (Tool-Led SEO)",
     ])
+
+    try:
+        service_landings = get_service_landing_list(base_url=base)
+    except Exception:
+        service_landings = []
+    if service_landings:
+        lines.append("## Trang Dịch Vụ Chuyên Sâu (/dich-vu/*)")
+        for landing in service_landings:
+            if not isinstance(landing, dict):
+                continue
+            slug = str(landing.get("slug") or "").strip().strip("/")
+            if not slug:
+                continue
+            title = str(landing.get("h1_title") or landing.get("meta_title") or slug).strip()
+            desc = str(landing.get("meta_description") or landing.get("excerpt") or "").strip()
+            lines.append(f"- [{title}]({base}/dich-vu/{slug}): {desc}")
+        lines.append("")
+
+    lines.append(f"## {tools_count} Công Cụ Miễn Phí 100% (Tool-Led SEO)")
 
     seen_slugs: set[str] = set()
     for page in tools:
+        if not isinstance(page, dict):
+            continue
         slug = str(page.get("slug") or "").strip().lstrip("/")
         if not slug or slug in seen_slugs:
             continue
         seen_slugs.add(slug)
-        title = str(page.get("h1_title") or page.get("meta_title") or slug).strip()
-        desc = str(page.get("meta_description") or page.get("excerpt") or "").strip()
+        title = str(page.get("h1_title") or page.get("title") or page.get("meta_title") or slug).strip()
+        desc = str(page.get("meta_description") or page.get("description") or page.get("excerpt") or "").strip()
         lines.append(f"- [{title}]({base}/{slug}): {desc}")
 
     lines.extend([
         "",
         "## Trang Cốt Lõi, Uy Tín & Pháp Lý",
-        f"- [Trang chủ & Đặt đơn tự động]({base}/): Cổng dịch vụ DTH Portal tự động 24/7.",
+        f"- [Trang chủ & Đặt đơn tự động]({base}/): Cổng dịch vụ DTHub tự động 24/7.",
         f"- [Đặc Quyền VIP DTHub]({base}/dac-quyen-vip): Bảng mốc hạng VIP tích lũy trọn đời theo SĐT Zalo, tự động giảm trực tiếp khi tạo đơn VietQR & Giỏ hàng, cộng gộp Voucher hoàn tiền.",
-        f"- [Cẩm nang & Thư viện Công cụ SEO]({base}/blog): Toàn bộ 6 công cụ miễn phí và hướng dẫn sử dụng chi tiết.",
+        f"- [Cẩm nang & Thư viện Công cụ SEO]({base}/blog): Toàn bộ {tools_count} công cụ miễn phí và hướng dẫn sử dụng chi tiết.",
         f"- [Đánh giá khách hàng xác thực]({base}/danh-gia): Phản hồi thực tế đối chiếu trực tiếp từ mã đơn đã hoàn thành.",
         f"- [Trạng thái hệ thống 24/7]({base}/status): Giám sát thời gian thực tình trạng hoạt động từng dịch vụ.",
         f"- [Chính sách bảo mật]({base}/privacy): Quy định bảo vệ dữ liệu và ẩn danh thông tin khách hàng.",
@@ -321,7 +442,7 @@ def build_llms_txt(
         f"- [Chính sách hoàn tiền & bảo hành]({base}/refund-policy): Quy trình hoàn tiền 100% và cấp Voucher hoàn tiền.",
         f"- [XML Sitemap]({base}/sitemap.xml): Bản đồ toàn bộ URL công khai lập chỉ mục.",
         "",
-        "## Cẩm Nang & Hướng Dẫn Dịch Vụ (15 Bài Tĩnh + Bài Viết Mới)",
+        f"## Cẩm Nang & Hướng Dẫn Dịch Vụ ({len(statics)} Bài Tĩnh + Bài Viết Mới)",
     ])
 
     for page in statics:

@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  {% set asset_ver = asset_ver|default(asset_version|default('20261207_v1', true), true) %}
+  {% set base_url = (site_base_url|default('https://dth206.vercel.app', true)).rstrip('/') %}
+  {% set canon_url = canonical_url|default(base_url ~ '/tinh-thu-nhap-kenh', true) %}
+  {% set p_title = page_title|default('Tính Thu Nhập Kênh TikTok & YouTube (RPM, Booking & Engagement) | DTHub', true) %}
+  {% set p_desc = page_description|default('Công cụ ước tính thu nhập kênh TikTok và YouTube miễn phí: tính doanh thu quảng cáo RPM, báo giá Booking nhãn hàng và tỷ lệ tương tác Engagement Rate chuẩn thị trường Việt Nam.', true) %}
+  {% set fallback_niches = [
+    {"key": "general", "label": "Tổng hợp / Đời sống (Vlog)"},
+    {"key": "entertainment", "label": "Giải trí / Trend / Biến hình"},
+    {"key": "gaming", "label": "Gaming / Liên Quân / Esports"},
+    {"key": "food", "label": "Ẩm thực / Review Đồ Ăn"},
+    {"key": "beauty", "label": "Làm đẹp / Thời trang / Mỹ phẩm"},
+    {"key": "education", "label": "Kiến thức / Giáo dục / Kỹ năng"},
+    {"key": "tech", "label": "Công nghệ / Phần mềm / AI"},
+    {"key": "finance", "label": "Tài chính / Kinh doanh / Bất động sản"}
+  ] %}
+  {% set niches_list = niches if (niches is defined and niches) else fallback_niches %}
+  {% set faqs_list = faqs|default([], true) %}
+  {% set tools_nav = free_tools|default([], true) %}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ p_title }}</title>
+  <meta name="description" content="{{ p_desc }}">
+  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+  {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+  <link rel="canonical" href="{{ canon_url }}">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_ver }}">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v={{ asset_ver }}">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico?v={{ asset_ver }}">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_ver }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#FAF9F6">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DTHub">
+  <meta property="og:title" content="{{ p_title }}">
+  <meta property="og:description" content="{{ p_desc }}">
+  <meta property="og:image" content="{{ base_url }}/static/favicon.png">
+  <meta property="og:url" content="{{ canon_url }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ p_title }}">
+  <meta name="twitter:description" content="{{ p_desc }}">
+
+  {% if schema_json %}
+    {% if schema_json is string %}
+  <script type="application/ld+json">{{ schema_json | safe }}</script>
+    {% else %}
+      {% for blk in schema_json %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+    {% endif %}
+  {% elif schema_blocks %}
+    {% for blk in schema_blocks %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+  {% elif json_ld_blocks %}
+    {% for blk in json_ld_blocks %}
+  <script type="application/ld+json">{% if blk is string %}{{ blk | safe }}{% else %}{{ blk | tojson }}{% endif %}</script>
+      {% endfor %}
+  {% endif %}
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var qp = new URLSearchParams(window.location.search);
+        var isEmbed = qp.get("embed") === "1";
+        if (!isEmbed) {
+          try { isEmbed = window.self !== window.top; } catch (err) { isEmbed = true; }
+        }
+        if (isEmbed) root.classList.add("is-embedded");
+        var qTheme = (qp.get("theme") || "").toLowerCase();
+        var t = (qTheme === "dark" || qTheme === "light")
+          ? qTheme
+          : (localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light');
+        root.setAttribute('data-theme', t);
+        root.classList.toggle('dark', t === 'dark');
+        root.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#0F1117' : '#FAF9F6');
+        if (isEmbed && (qTheme === "dark" || qTheme === "light")) {
+          window.__dthEmbedInitialTheme = t;
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_ver) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/vip_client_suite.css', v=asset_ver) }}">
+  <style>
+    .inc-num {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 0;
+    }
+    .inc-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .inc-plat-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .inc-plat-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+    .inc-plat-btn.is-active {
+      background: var(--primary-bg);
+      border-color: var(--primary-bg);
+      color: var(--on-primary);
+    }
+    .inc-inputs-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .inc-presets-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .inc-preset-chip {
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .inc-preset-chip:hover {
+      border-color: var(--border-tint-gold, var(--border-strong));
+    }
+    .inc-summary-hero {
+      padding: 20px;
+      border-radius: 16px;
+      background: var(--bg-tint-gold);
+      border: 1px solid var(--border-tint-gold);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .inc-total-amount {
+      font-family: var(--font-mono);
+      font-size: clamp(1.4rem, 2.8vw, 1.95rem);
+      font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+    .inc-breakdown-card {
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .inc-eng-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: var(--bg-tint-emerald);
+      border: 1px solid var(--border-tint-emerald);
+      color: var(--text-tint-emerald);
+    }
+    @media (max-width: 920px) {
+      .inc-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 560px) {
+      .inc-inputs-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 768px) {
+      .dth-calc-card input,
+      .dth-calc-card select {
+        font-size: max(16px, 1rem) !important;
+      }
+    }
+    html.is-embedded .seo-topbar,
+    html.is-embedded .seo-breadcrumb,
+    html.is-embedded .site-legal-footer {
+      display: none !important;
+    }
+    html.is-embedded .seo-page-main {
+      padding-top: 8px;
+      padding-bottom: 16px;
+    }
+  </style>
+  <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/vip_client_suite.js', v=asset_ver) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/support_assistant.js', v=asset_ver) }}" defer></script>
+</head>
+<body class="seo-page" data-page="tool-income-calc">
+  <div class="neo-aurora-bg" aria-hidden="true"></div>
+
+  <header class="legal-topbar seo-topbar" data-screen-label="Thanh Điều Hướng Tính Thu Nhập Kênh">
+    <div class="legal-topbar-inner">
+      <a href="/" class="legal-back-btn" aria-label="Quay lại Trang chủ DTHub">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <span>Quay lại Trang chủ</span>
+      </a>
+      <div class="legal-brand">
+        <i class="fa-solid fa-sack-dollar" aria-hidden="true"></i>
+        <span>Tính Thu Nhập Kênh • DTHub</span>
+      </div>
+      <div class="legal-topbar-actions">
+        <div id="headerCurrencySwitch" class="dth-currency-pill" role="group" aria-label="Chuyển đổi tiền tệ VNĐ hoặc USD">
+          <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
+          <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
+        </div>
+        <a href="/kiem-tra-shadowban-tiktok" class="action-btn" aria-label="Kiểm tra Shadowban TikTok">
+          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+          <span>Check Shadowban</span>
+        </a>
+        <button type="button" class="action-btn theme-toggle-btn" id="btnThemeToggle" data-theme-toggle aria-label="Chuyển giao diện sáng tối" aria-pressed="false" title="Chuyển giao diện sáng tối">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container seo-page-main">
+    <nav class="seo-breadcrumb" aria-label="Đường dẫn điều hướng">
+      <a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+      <span aria-hidden="true">/</span>
+      <a href="/blog">Công cụ miễn phí</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Tính thu nhập kênh TikTok &amp; YouTube</span>
+    </nav>
+
+    <section class="seo-hero">
+      <div class="seo-badge">
+        <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
+        <span>RPM QUẢNG CÁO + BOOKING NHÃN HÀNG + ENGAGEMENT RATE</span>
+      </div>
+      <h1>Tính Thu Nhập Kênh TikTok &amp; YouTube Chuẩn Thị Trường Việt Nam</h1>
+      <p>Ước tính nhanh doanh thu hàng tháng từ quỹ <strong>Creator / AdSense (RPM)</strong>, báo giá <strong>Booking PR</strong> theo ngách nội dung và đo tỷ lệ tương tác <strong>Engagement Rate (%)</strong> theo VNĐ hoặc USD.</p>
+    </section>
+
+    <section id="seoLiveToolBox" class="inc-layout" aria-label="Công cụ tính thu nhập kênh">
+      <!-- Left: Inputs Card -->
+      <form id="incCalcForm" class="dth-calc-card" novalidate>
+        <div>
+          <span class="seo-tool-label" style="margin-bottom:8px;">Chọn nền tảng kênh:</span>
+          <div class="inc-plat-tabs" role="tablist" aria-label="Chọn TikTok hoặc YouTube">
+            <button type="button" id="incPlatTiktok" class="inc-plat-btn is-active" data-platform="tiktok" role="tab" aria-selected="true">
+              <i class="fa-brands fa-tiktok" aria-hidden="true"></i> TikTok
+            </button>
+            <button type="button" id="incPlatYoutube" class="inc-plat-btn" data-platform="youtube" role="tab" aria-selected="false">
+              <i class="fa-brands fa-youtube" aria-hidden="true"></i> YouTube
+            </button>
+          </div>
+          <input type="hidden" id="incPlatformInput" value="tiktok">
+        </div>
+
+        <div class="inc-presets-row" role="group" aria-label="Chọn nhanh quy mô kênh mẫu">
+          <span style="font-size:0.78rem;color:var(--text-muted);font-weight:600;">Mẫu nhanh:</span>
+          <button type="button" class="inc-preset-chip inc-num" data-inc-preset="5k">5K Follow</button>
+          <button type="button" class="inc-preset-chip inc-num" data-inc-preset="20k">20K Follow</button>
+          <button type="button" class="inc-preset-chip inc-num" data-inc-preset="100k">100K Follow</button>
+          <button type="button" class="inc-preset-chip inc-num" data-inc-preset="500k">500K Follow</button>
+        </div>
+
+        <div class="inc-inputs-grid">
+          <div>
+            <label for="incNicheSelect" class="seo-tool-label">Ngách nội dung</label>
+            <select id="incNicheSelect" class="seo-tool-input form-input">
+              {% for nc in niches_list %}
+              <option value="{{ nc.key }}">{{ nc.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="incRegionSelect" class="seo-tool-label">Thị trường người xem</label>
+            <select id="incRegionSelect" class="seo-tool-input form-input">
+              <option value="vn">Việt Nam (VNĐ chuẩn)</option>
+              <option value="global">Quốc tế / US-EU (RPM cao)</option>
+            </select>
+          </div>
+          <div>
+            <label for="incFollowersInput" class="seo-tool-label" id="incFollowersLabel">Số Followers hiện tại</label>
+            <input type="number" id="incFollowersInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="15000">
+          </div>
+          <div>
+            <label for="incAvgViewsInput" class="seo-tool-label">View TB / video</label>
+            <input type="number" id="incAvgViewsInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="25000">
+          </div>
+          <div>
+            <label for="incVideosPerMonthInput" class="seo-tool-label">Số video / tháng</label>
+            <input type="number" id="incVideosPerMonthInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="1" max="300" value="12">
+          </div>
+          <div>
+            <label for="incMonthlyViewsInput" class="seo-tool-label">Tổng View / tháng (tự động)</label>
+            <input type="number" id="incMonthlyViewsInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="300000">
+          </div>
+          <div>
+            <label for="incAvgLikesInput" class="seo-tool-label">Tim / Like TB</label>
+            <input type="number" id="incAvgLikesInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="1500">
+          </div>
+          <div>
+            <label for="incAvgCommentsInput" class="seo-tool-label">Comment TB</label>
+            <input type="number" id="incAvgCommentsInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="60">
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label for="incAvgSharesInput" class="seo-tool-label">Chia sẻ (Share) TB / video</label>
+            <input type="number" id="incAvgSharesInput" class="seo-tool-input form-input inc-num" inputmode="numeric" min="0" value="40">
+          </div>
+        </div>
+
+        <button type="submit" id="btnCalcIncome" class="seo-tool-btn btn-primary-gradient" style="width:100%;">
+          <i class="fa-solid fa-calculator" aria-hidden="true"></i>
+          <span>Tính Thu Nhập Kênh Ngay</span>
+        </button>
+        <div id="incStatusBox" class="seo-tool-result" role="status" aria-live="polite" hidden></div>
+      </form>
+
+      <!-- Right: Live Results Card -->
+      <section id="incResultSection" class="dth-calc-card" aria-label="Bảng ước tính thu nhập kênh">
+        <div class="inc-summary-hero">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:0.8rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-tint-gold);">
+              Tổng thu nhập ước tính / tháng
+            </span>
+            <span id="incEngBadge" class="inc-eng-badge inc-num">ER: 6.4% • Khỏe</span>
+          </div>
+          <div id="incTotalMonthlyRange" class="inc-total-amount inc-num">0đ – 0đ</div>
+          <div class="inc-num" style="font-size:0.84rem;color:var(--text-secondary);">
+            Trung bình: <strong id="incTotalMonthlyAvg">0đ</strong>/tháng • Ước tính năm: <strong id="incTotalYearlyAvg">0đ</strong>
+          </div>
+        </div>
+
+        <div class="inc-breakdown-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <strong><i class="fa-solid fa-ad" aria-hidden="true"></i> 1. Doanh thu RPM (Quỹ Creator / AdSense)</strong>
+            <span id="incRpmRate" class="seo-badge inc-num">0đ / 1K view</span>
+          </div>
+          <div id="incRpmMonthlyRange" class="inc-num" style="font-size:1.15rem;font-weight:800;">0đ – 0đ / tháng</div>
+          <p id="incRpmNote" style="margin:0;font-size:0.84rem;color:var(--text-secondary);"></p>
+        </div>
+
+        <div class="inc-breakdown-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <strong><i class="fa-solid fa-handshake" aria-hidden="true"></i> 2. Doanh thu Booking PR Nhãn Hàng</strong>
+            <span id="incBookingDeals" class="seo-badge inc-num">0 job / tháng</span>
+          </div>
+          <div id="incBookingMonthlyRange" class="inc-num" style="font-size:1.15rem;font-weight:800;">0đ – 0đ / tháng</div>
+          <div class="inc-num" style="font-size:0.84rem;color:var(--text-primary);">
+            Đơn giá gợi ý mỗi bài PR: <strong id="incBookingPerPost">0đ</strong>
+          </div>
+          <p id="incBookingNote" style="margin:0;font-size:0.84rem;color:var(--text-secondary);"></p>
+        </div>
+
+        <div class="inc-breakdown-card">
+          <strong><i class="fa-solid fa-bolt" aria-hidden="true"></i> 3. Chỉ số Engagement &amp; Gợi ý tối ưu</strong>
+          <div class="inc-num" style="font-size:0.88rem;color:var(--text-primary);">
+            Engagement Rate: <strong id="incEngagementRate">0%</strong> • Tỷ lệ Tim/View: <strong id="incLikeRate">0%</strong>
+          </div>
+          <p id="incOptimizationTips" style="margin:0;font-size:0.84rem;color:var(--text-secondary);"></p>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+          <a id="incCtaFollow" href="/?tab=mxh&platform=tiktok&action=follow" class="seo-tool-btn btn-primary-gradient" style="width:100%;">
+            <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
+            <span id="incCtaFollowLabel">Tăng Follow TikTok Mở Shop 1K / Kiếm Tiền 10K</span>
+          </a>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <a id="incCtaView" href="/?tab=mxh&platform=tiktok&action=view" class="seo-tool-btn is-secondary" style="font-size:0.82rem;padding:8px 10px;">
+              <span id="incCtaViewLabel">Đẩy View Tăng RPM</span>
+            </a>
+            <a href="/kiem-tra-shadowban-tiktok" class="seo-tool-btn is-secondary" style="font-size:0.82rem;padding:8px 10px;">
+              <span>Check Shadowban</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- FAQ -->
+    {% if faqs_list %}
+    <section class="seo-faq-list" style="margin-top:28px;" aria-label="Câu hỏi thường gặp về RPM và Booking">
+      <h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Câu Hỏi Thường Gặp</h2>
+      {% for faq in faqs_list %}
+      <details class="seo-faq-item" {% if loop.first %}open{% endif %}>
+        <summary>
+          <span>{{ faq.q }}</span>
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </summary>
+        <div class="seo-faq-answer">{{ faq.a }}</div>
+      </details>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    {% if tools_nav %}
+    <section style="margin-top:26px;" aria-label="Bộ công cụ miễn phí khác">
+      <h2 style="margin-bottom:10px;font-size:1.1rem;"><i class="fa-solid fa-toolbox" aria-hidden="true"></i> Công Cụ Miễn Phí Khác Từ DTHub</h2>
+      <nav class="blog-filter-bar" aria-label="Liên kết bộ công cụ miễn phí">
+        {% for ft in tools_nav %}
+        <a href="{{ ft.url|default('/blog', true) }}" class="blog-filter-pill {% if ft.url == '/tinh-thu-nhap-kenh' %}is-active{% endif %}">
+          <i class="{{ ft.icon|default('fa-solid fa-bolt', true) }}" aria-hidden="true"></i>
+          <span>{{ ft.short_label|default(ft.title, true) }}</span>
+        </a>
+        {% endfor %}
+      </nav>
+    </section>
+    {% endif %}
+  </main>
+
+  <footer class="site-legal-footer" role="navigation" aria-label="Liên kết pháp lý và chính sách">
+    <div class="site-legal-footer-inner">
+      <div class="site-legal-links">
+        <a href="/" class="site-legal-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Trang chủ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/blog" class="site-legal-link"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Cẩm nang &amp; Công cụ</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/kiem-tra-shadowban-tiktok" class="site-legal-link"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Check Shadowban</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Bảo mật</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản</a>
+        <span class="site-legal-sep" aria-hidden="true">•</span>
+        <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Bảo hành &amp; Hoàn tiền</a>
+      </div>
+      <div class="site-legal-meta">DTHub • Bảng ước tính tham khảo theo thị trường Creator Việt Nam &amp; Quốc tế</div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var platInp = document.getElementById("incPlatformInput");
+      var btnTiktok = document.getElementById("incPlatTiktok");
+      var btnYoutube = document.getElementById("incPlatYoutube");
+      var nicheSel = document.getElementById("incNicheSelect");
+      var regionSel = document.getElementById("incRegionSelect");
+      var followersInp = document.getElementById("incFollowersInput");
+      var followersLbl = document.getElementById("incFollowersLabel");
+      var avgViewsInp = document.getElementById("incAvgViewsInput");
+      var videosPerMonthInp = document.getElementById("incVideosPerMonthInput");
+      var monthlyViewsInp = document.getElementById("incMonthlyViewsInput");
+      var likesInp = document.getElementById("incAvgLikesInput");
+      var commentsInp = document.getElementById("incAvgCommentsInput");
+      var sharesInp = document.getElementById("incAvgSharesInput");
+      var form = document.getElementById("incCalcForm");
+      var statusBox = document.getElementById("incStatusBox");
+
+      var lastResult = null;
+      var debounceTimer = null;
+      var manualMonthlyOverride = false;
+
+      var LOCAL_BENCHMARKS = {
+        general:       { tt: [4000, 7500, 12000], yt: [12000, 20000, 32000], bMult: 1.0 },
+        entertainment: { tt: [3500, 6500, 10000], yt: [10000, 16000, 25000], bMult: 1.0 },
+        gaming:        { tt: [3500, 6000, 9500],  yt: [9000, 15000, 24000],  bMult: 1.05 },
+        food:          { tt: [4500, 8500, 14000], yt: [14000, 23000, 36000], bMult: 1.25 },
+        beauty:        { tt: [5500, 10000, 16000], yt: [16000, 26000, 42000], bMult: 1.40 },
+        education:     { tt: [6000, 11000, 18000], yt: [18000, 30000, 48000], bMult: 1.25 },
+        tech:          { tt: [7000, 13000, 22000], yt: [22000, 36000, 58000], bMult: 1.45 },
+        finance:       { tt: [9000, 16000, 28000], yt: [30000, 48000, 75000], bMult: 1.65 }
+      };
+
+      function fmtCurrency(vnd) {
+        var clean = Math.max(0, Math.round(Number(vnd) || 0));
+        if (window.DTHCurrency && typeof window.DTHCurrency.formatPrice === "function") {
+          return window.DTHCurrency.formatPrice(clean);
+        }
+        return clean.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "đ";
+      }
+
+      function computeClientFallback() {
+        var plat = (platInp && platInp.value) === "youtube" ? "youtube" : "tiktok";
+        var niche = (nicheSel && nicheSel.value) || "general";
+        var bm = LOCAL_BENCHMARKS[niche] || LOCAL_BENCHMARKS.general;
+        var region = (regionSel && regionSel.value) === "global" ? "global" : "vn";
+        var regionMult = region === "global" ? 4.2 : 1.0;
+
+        var followers = Math.max(0, parseInt(followersInp.value || "0", 10) || 0);
+        var avgViews = Math.max(0, parseInt(avgViewsInp.value || "0", 10) || 0);
+        var vpm = Math.max(1, Math.min(300, parseInt(videosPerMonthInp.value || "12", 10) || 12));
+        var monthlyViews = Math.max(0, parseInt(monthlyViewsInp.value || "0", 10) || (avgViews * vpm));
+        var avgLikes = Math.max(0, parseInt(likesInp.value || "0", 10) || 0);
+        var avgComments = Math.max(0, parseInt(commentsInp.value || "0", 10) || 0);
+        var avgShares = Math.max(0, parseInt(sharesInp.value || "0", 10) || 0);
+
+        var inter = avgLikes + avgComments + avgShares;
+        var er = avgViews > 0 && inter > 0 ? Math.round((inter / avgViews) * 10000) / 100 : (followers > 0 && inter > 0 ? Math.round((inter / followers) * 10000) / 100 : 0);
+        var lr = avgViews > 0 && avgLikes > 0 ? Math.round((avgLikes / avgViews) * 10000) / 100 : 0;
+        var engMult = inter === 0 ? 1.0 : (er >= 8 ? 1.35 : (er >= 5 ? 1.15 : (er >= 2.5 ? 1.0 : 0.75)));
+        var engLabel = inter === 0 ? "Chuẩn 1.0x" : (er >= 8 ? "Xuất sắc" : (er >= 5 ? "Khỏe & Ổn định" : (er >= 2.5 ? "Trung bình" : "Cần cải thiện")));
+
+        var rpmTup = plat === "youtube" ? bm.yt : bm.tt;
+        var rpmMin = Math.round(rpmTup[0] * regionMult);
+        var rpmMax = Math.round(rpmTup[2] * regionMult);
+        var rpmMMin = Math.round((monthlyViews / 1000) * rpmMin);
+        var rpmMMax = Math.round((monthlyViews / 1000) * rpmMax);
+
+        var bkElig = followers >= 1000 || avgViews >= 2500;
+        var perMin = 0, perMax = 0, deals = 0, bkMMin = 0, bkMMax = 0;
+        if (bkElig) {
+          var baseP = (Math.pow(followers, 0.82) * 180 + Math.pow(avgViews, 0.85) * 260) * (plat === "youtube" ? 1.75 : 1.0) * bm.bMult * engMult * (region === "global" ? 2.8 : 1.0);
+          perMin = Math.max(150000, Math.round((baseP * 0.72) / 50000) * 50000);
+          perMax = Math.max(perMin + 100000, Math.round((baseP * 1.28) / 50000) * 50000);
+          deals = followers >= 100000 ? 4 : (followers >= 20000 ? 3 : (followers >= 5000 ? 2 : 1));
+          bkMMin = perMin * deals;
+          bkMMax = perMax * deals;
+        }
+        var totMin = rpmMMin + bkMMin;
+        var totMax = rpmMMax + bkMMax;
+        var totAvg = Math.round((totMin + totMax) / 2);
+
+        return {
+          input: { platform: plat },
+          engagement: { engagement_rate_pct: er, like_rate_pct: lr, label: engLabel },
+          rpm: {
+            rpm_min_vnd: rpmMin,
+            rpm_max_vnd: rpmMax,
+            monthly_min_vnd: rpmMMin,
+            monthly_max_vnd: rpmMMax,
+            note: plat === "tiktok"
+              ? (followers >= 10000 ? "Đủ mốc 10.000 Follow cho TikTok Creator Rewards." : "Cần thêm " + Math.max(0, 10000 - followers).toLocaleString("vi-VN") + " Follow để bật Creator Rewards (10K).")
+              : (followers >= 1000 ? "Đủ mốc 1.000 Subscriber YouTube Partner." : "Cần thêm " + Math.max(0, 1000 - followers).toLocaleString("vi-VN") + " Subscriber để chạm mốc 1K.")
+          },
+          booking: {
+            eligible: bkElig,
+            per_post_min_vnd: perMin,
+            per_post_max_vnd: perMax,
+            estimated_deals_per_month: deals,
+            monthly_min_vnd: bkMMin,
+            monthly_max_vnd: bkMMax,
+            note: bkElig ? ("Ước tính " + deals + " job Booking/tháng dựa trên quy mô & độ tương tác.") : "Cần tối thiểu 1.000 Follow hoặc TB 2.500 View/clip để dễ nhận Booking nhãn hàng."
+          },
+          total: {
+            monthly_min_vnd: totMin,
+            monthly_avg_vnd: totAvg,
+            monthly_max_vnd: totMax,
+            yearly_avg_vnd: totAvg * 12
+          },
+          ctas: {
+            follow: {
+              label: plat === "youtube" ? "Tăng Subscriber YouTube Cán Mốc 1K" : "Tăng Follow TikTok Mở Shop 1K / Kiếm Tiền 10K",
+              url: "/?tab=mxh&platform=" + plat + "&action=follow"
+            },
+            view: {
+              label: "Đẩy View " + (plat === "youtube" ? "YouTube" : "TikTok") + " Tăng Doanh Thu RPM",
+              url: "/?tab=mxh&platform=" + plat + "&action=view"
+            }
+          }
+        };
+      }
+
+      function renderResult(res) {
+        if (!res) return;
+        lastResult = res;
+        var tot = res.total || {};
+        var rpm = res.rpm || {};
+        var bk = res.booking || {};
+        var eng = res.engagement || {};
+        var ctas = res.ctas || {};
+
+        document.getElementById("incTotalMonthlyRange").textContent = fmtCurrency(tot.monthly_min_vnd) + " – " + fmtCurrency(tot.monthly_max_vnd);
+        document.getElementById("incTotalMonthlyAvg").textContent = fmtCurrency(tot.monthly_avg_vnd);
+        document.getElementById("incTotalYearlyAvg").textContent = fmtCurrency(tot.yearly_avg_vnd);
+
+        document.getElementById("incRpmRate").textContent = fmtCurrency(rpm.rpm_min_vnd) + " – " + fmtCurrency(rpm.rpm_max_vnd) + " / 1K view";
+        document.getElementById("incRpmMonthlyRange").textContent = fmtCurrency(rpm.monthly_min_vnd) + " – " + fmtCurrency(rpm.monthly_max_vnd) + " / tháng";
+        document.getElementById("incRpmNote").textContent = rpm.note || "";
+
+        document.getElementById("incBookingDeals").textContent = String(bk.estimated_deals_per_month || 0) + " job / tháng";
+        document.getElementById("incBookingMonthlyRange").textContent = fmtCurrency(bk.monthly_min_vnd) + " – " + fmtCurrency(bk.monthly_max_vnd) + " / tháng";
+        document.getElementById("incBookingPerPost").textContent = bk.eligible ? (fmtCurrency(bk.per_post_min_vnd) + " – " + fmtCurrency(bk.per_post_max_vnd)) : "Chưa đủ ngưỡng";
+        document.getElementById("incBookingNote").textContent = bk.note || "";
+
+        var er = Number(eng.engagement_rate_pct || 0);
+        var lr = Number(eng.like_rate_pct || 0);
+        document.getElementById("incEngBadge").textContent = "ER: " + er + "% • " + (eng.label || "");
+        document.getElementById("incEngagementRate").textContent = er + "%";
+        document.getElementById("incLikeRate").textContent = lr + "%";
+
+        var tipMsg = er >= 5
+          ? "Tỷ lệ tương tác khỏe >= 5%! Duy trì lịch đăng đều và kiểm tra Shadowban định kỳ để giữ giá Booking tốt."
+          : "Nên kéo tỷ lệ Tim/View lên >= 5% và tăng lượng bình luận tự nhiên trong 15 phút đầu sau khi đăng để nâng đơn giá Booking thêm 15%–35%.";
+        document.getElementById("incOptimizationTips").textContent = tipMsg;
+
+        if (ctas.follow) {
+          document.getElementById("incCtaFollow").href = ctas.follow.url || "/?tab=mxh";
+          document.getElementById("incCtaFollowLabel").textContent = ctas.follow.label || "Tăng Follow";
+        }
+        if (ctas.view) {
+          document.getElementById("incCtaView").href = ctas.view.url || "/?tab=mxh";
+          document.getElementById("incCtaViewLabel").textContent = ctas.view.label || "Đẩy View";
+        }
+      }
+
+      async function syncBackendIncome(showBusy) {
+        var btn = document.getElementById("btnCalcIncome");
+        if (showBusy && btn) btn.disabled = true;
+        try {
+          var res = await fetch("/api/tools/channel-income", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({
+              platform: platInp.value,
+              niche: nicheSel.value,
+              region: regionSel.value,
+              followers: Number(followersInp.value || 0),
+              avg_views: Number(avgViewsInp.value || 0),
+              videos_per_month: Number(videosPerMonthInp.value || 12),
+              monthly_views: Number(monthlyViewsInp.value || 0),
+              avg_likes: Number(likesInp.value || 0),
+              avg_comments: Number(commentsInp.value || 0),
+              avg_shares: Number(sharesInp.value || 0)
+            })
+          });
+          var data = await res.json().catch(function () { return {}; });
+          if (res.ok && data.ok !== false) {
+            if (statusBox) statusBox.hidden = true;
+            renderResult(data);
+          } else if (showBusy && statusBox) {
+            statusBox.hidden = false;
+            statusBox.className = "seo-tool-result is-warning";
+            statusBox.textContent = data.msg || data.error || "Thông số kênh chưa hợp lệ.";
+          }
+        } catch (_) {
+          // Reactive client preview remains displayed cleanly
+        } finally {
+          if (showBusy && btn) btn.disabled = false;
+        }
+      }
+
+      function onInputReactive(syncMonthly) {
+        if (syncMonthly && !manualMonthlyOverride) {
+          var av = Math.max(0, parseInt(avgViewsInp.value || "0", 10) || 0);
+          var vp = Math.max(1, parseInt(videosPerMonthInp.value || "12", 10) || 12);
+          monthlyViewsInp.value = String(av * vp);
+        }
+        renderResult(computeClientFallback());
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(function () { syncBackendIncome(false); }, 320);
+      }
+
+      function setPlatform(p) {
+        var next = p === "youtube" ? "youtube" : "tiktok";
+        platInp.value = next;
+        btnTiktok.classList.toggle("is-active", next === "tiktok");
+        btnTiktok.setAttribute("aria-selected", next === "tiktok" ? "true" : "false");
+        btnYoutube.classList.toggle("is-active", next === "youtube");
+        btnYoutube.setAttribute("aria-selected", next === "youtube" ? "true" : "false");
+        if (followersLbl) {
+          followersLbl.textContent = next === "youtube" ? "Số Subscribers hiện tại" : "Số Followers hiện tại";
+        }
+        onInputReactive(false);
+      }
+
+      if (btnTiktok) btnTiktok.addEventListener("click", function () { setPlatform("tiktok"); });
+      if (btnYoutube) btnYoutube.addEventListener("click", function () { setPlatform("youtube"); });
+
+      document.querySelectorAll("[data-inc-preset]").forEach(function (chip) {
+        chip.addEventListener("click", function () {
+          var p = chip.getAttribute("data-inc-preset");
+          manualMonthlyOverride = false;
+          if (p === "5k") {
+            followersInp.value = "5000"; avgViewsInp.value = "8000"; likesInp.value = "420"; commentsInp.value = "20"; sharesInp.value = "12";
+          } else if (p === "20k") {
+            followersInp.value = "20000"; avgViewsInp.value = "35000"; likesInp.value = "2100"; commentsInp.value = "95"; sharesInp.value = "55";
+          } else if (p === "100k") {
+            followersInp.value = "100000"; avgViewsInp.value = "120000"; likesInp.value = "7800"; commentsInp.value = "320"; sharesInp.value = "210";
+          } else if (p === "500k") {
+            followersInp.value = "500000"; avgViewsInp.value = "450000"; likesInp.value = "32000"; commentsInp.value = "1200"; sharesInp.value = "950";
+          }
+          onInputReactive(true);
+        });
+      });
+
+      [avgViewsInp, videosPerMonthInp].forEach(function (el) {
+        if (el) el.addEventListener("input", function () { manualMonthlyOverride = false; onInputReactive(true); });
+      });
+      if (monthlyViewsInp) {
+        monthlyViewsInp.addEventListener("input", function () { manualMonthlyOverride = true; onInputReactive(false); });
+      }
+      [followersInp, likesInp, commentsInp, sharesInp].forEach(function (el) {
+        if (el) el.addEventListener("input", function () { onInputReactive(false); });
+      });
+      [nicheSel, regionSel].forEach(function (el) {
+        if (el) el.addEventListener("change", function () { onInputReactive(false); });
+      });
+
+      if (form) {
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          renderResult(computeClientFallback());
+          syncBackendIncome(true);
+        });
+      }
+
+      window.addEventListener("dth:currency-changed", function () {
+        if (lastResult) renderResult(lastResult);
+      });
+
+      renderResult(computeClientFallback());
+      syncBackendIncome(false);
+    })();
+  </script>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      if (!root.classList.contains("is-embedded")) return;
+      function applyTheme(m) {
+        if (m !== "dark" && m !== "light") return;
+        root.setAttribute("data-theme", m);
+        root.classList.toggle("dark", m === "dark");
+        root.style.colorScheme = m;
+      }
+      function postH() {
+        if (!window.parent || window.parent === window) return;
+        var h = Math.max(300, Math.ceil((document.querySelector("main") || document.body).scrollHeight + 24));
+        try { window.parent.postMessage({ type: "dth-tool-height", height: h, tool: "channel-income" }, window.location.origin); } catch (_) {}
+      }
+      window.addEventListener("message", function (ev) {
+        if (ev.origin !== window.location.origin || !ev.data) return;
+        if (ev.data.type === "dth-theme-sync") { applyTheme(ev.data.theme); postH(); }
+        if (ev.data.type === "dth-tool-height-request") postH();
+      });
+      if (typeof ResizeObserver === "function" && document.body) {
+        new ResizeObserver(postH).observe(document.body);
+      }
+      window.addEventListener("load", postH);
+    })();
+  </script>
+</body>
+</html>

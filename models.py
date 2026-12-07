@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_07_p22_tg_shop_stock_wallet_v3"
+CURRENT_SCHEMA_VERSION = "2026_12_07_p23_growth_maintenance_alerts_v1"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -139,7 +139,7 @@ class Order(Base):
     quantity = Column(Integer, default=0)
     delivered = Column(Integer, default=0)
     remains = Column(Integer, default=0)
-    start_count = Column(Integer, default=0, nullable=True)
+    start_count = Column(BIGINT_VND, default=0, nullable=True)
     partner_order_id = Column(String(64), nullable=True)
     idempotency_key = Column(String(64), nullable=True)
     cancel_reason = Column(Text, nullable=True)
@@ -2087,6 +2087,39 @@ class DigitalPreOrder(Base):
         }
 
 
+class MaintenanceAlert(Base):
+    """Đăng ký nhận thông báo mở lại khi dịch vụ đang bảo trì (Telegram / Zalo)."""
+    __tablename__ = "maintenance_alerts"
+    __table_args__ = (
+        Index("ix_maintenance_alerts_service_status", "service_key", "status"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    service_key = Column(String(64), index=True, nullable=False)
+    target_channel = Column(String(32), default="telegram", nullable=False)
+    zalo_phone = Column(String(32), index=True, nullable=True)
+    telegram_chat_id = Column(String(64), default="", index=True, nullable=True)
+    telegram_username = Column(String(64), nullable=True)
+    status = Column(String(24), default="PENDING", index=True, nullable=False)  # PENDING | NOTIFIED | CANCELLED
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+    notified_at = Column(DateTime(timezone=True), nullable=True)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "service_key": str(self.service_key or ""),
+            "target_channel": str(self.target_channel or "telegram"),
+            "zalo_phone": self.zalo_phone,
+            "telegram_chat_id": str(self.telegram_chat_id or ""),
+            "telegram_username": self.telegram_username,
+            "status": str(self.status or "PENDING"),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+            "notified_at": format_datetime_vn(self.notified_at) if self.notified_at else None,
+            "notified_at_iso": _dt_to_iso(self.notified_at),
+        }
+
+
 def seed_default_digital_stock_categories(session=None, *, db=None) -> int:
     """
     Idempotently seed the 5 default DigitalStockCategory rows ONLY when table is empty.
@@ -2968,6 +3001,19 @@ def _ensure_schema_columns(conn, is_postgres: bool = False) -> None:
             ("created_at", ts_def),
             ("fulfilled_at", ts_def),
         ],
+        "orders": [
+            ("start_count", f"{amt_def} DEFAULT 0"),
+        ],
+        "maintenance_alerts": [
+            ("service_key", "VARCHAR(64) NOT NULL DEFAULT ''"),
+            ("target_channel", "VARCHAR(32) NOT NULL DEFAULT 'telegram'"),
+            ("zalo_phone", "VARCHAR(32)"),
+            ("telegram_chat_id", "VARCHAR(64) DEFAULT ''"),
+            ("telegram_username", "VARCHAR(64)"),
+            ("status", "VARCHAR(24) NOT NULL DEFAULT 'PENDING'"),
+            ("created_at", ts_def),
+            ("notified_at", ts_def),
+        ],
     }
 
     for tbl, col_defs in table_col_migrations.items():
@@ -2994,6 +3040,12 @@ def _ensure_schema_columns(conn, is_postgres: bool = False) -> None:
                 if col_name.lower() not in existing_cols:
                     alter_sql = f"ALTER TABLE {tbl} ADD COLUMN {col_name} {col_type}"
                     _safe_migrate_sql(conn, alter_sql, is_postgres=False)
+
+    if is_postgres:
+        _safe_migrate_sql(conn, "ALTER TABLE orders ALTER COLUMN start_count TYPE BIGINT", is_postgres=True)
+
+
+_ensure_schema_migrations = _ensure_schema_columns
 
 
 def init_db(force: bool = False):
@@ -3040,6 +3092,7 @@ def init_db(force: bool = False):
                                 "AND to_regclass('public.digital_stock_products') IS NOT NULL "
                                 "AND to_regclass('public.digital_stock_items') IS NOT NULL "
                                 "AND to_regclass('public.digital_pre_orders') IS NOT NULL "
+                                "AND to_regclass('public.maintenance_alerts') IS NOT NULL "
                                 "AND EXISTS ("
                                 "  SELECT 1 FROM dth_schema_meta "
                                 "  WHERE meta_key = 'schema_version' AND meta_value = :ver"
@@ -3502,6 +3555,18 @@ def init_db(force: bool = False):
             f"CONSTRAINT ck_digital_pre_orders_unit_price_nonneg CHECK (unit_price_vnd >= 0), "
             f"CONSTRAINT ck_digital_pre_orders_total_paid_nonneg CHECK (total_paid_vnd >= 0))"
         )
+        maintenance_alerts_ddl = (
+            f"CREATE TABLE IF NOT EXISTS maintenance_alerts ("
+            f"id {pk_def}, "
+            f"service_key VARCHAR(64) NOT NULL, "
+            f"target_channel VARCHAR(32) NOT NULL DEFAULT 'telegram', "
+            f"zalo_phone VARCHAR(32), "
+            f"telegram_chat_id VARCHAR(64) DEFAULT '', "
+            f"telegram_username VARCHAR(64), "
+            f"status VARCHAR(24) NOT NULL DEFAULT 'PENDING', "
+            f"created_at {ts_def}, "
+            f"notified_at {ts_def})"
+        )
         migrations = [
             verified_reviews_ddl,
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_verified_reviews_order_code ON verified_reviews (order_code)",
@@ -3610,8 +3675,15 @@ def init_db(force: bool = False):
             "CREATE INDEX IF NOT EXISTS ix_digital_pre_orders_status ON digital_pre_orders (status)",
             "CREATE INDEX IF NOT EXISTS ix_digital_pre_orders_created_at ON digital_pre_orders (created_at)",
             "CREATE INDEX IF NOT EXISTS ix_digital_pre_orders_prod_status_created ON digital_pre_orders (product_id, status, created_at)",
+            maintenance_alerts_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_maintenance_alerts_service_key ON maintenance_alerts (service_key)",
+            "CREATE INDEX IF NOT EXISTS ix_maintenance_alerts_zalo_phone ON maintenance_alerts (zalo_phone)",
+            "CREATE INDEX IF NOT EXISTS ix_maintenance_alerts_telegram_chat_id ON maintenance_alerts (telegram_chat_id)",
+            "CREATE INDEX IF NOT EXISTS ix_maintenance_alerts_status ON maintenance_alerts (status)",
+            "CREATE INDEX IF NOT EXISTS ix_maintenance_alerts_created_at ON maintenance_alerts (created_at)",
+            "CREATE INDEX IF NOT EXISTS ix_maintenance_alerts_service_status ON maintenance_alerts (service_key, status)",
             "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
-            "ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0",
+            f"ALTER TABLE orders ADD COLUMN start_count {amt_def} DEFAULT 0",
             "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",
             "ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(64)",
             "ALTER TABLE orders ADD COLUMN expires_at TIMESTAMP",

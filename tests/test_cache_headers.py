@@ -82,6 +82,13 @@ def test_static_assets_are_cached_and_apis_are_no_store():
             assert "private" in cc_priv, path
 
     # Public read endpoints allow Vercel Edge CDN caching with zero Vary / Set-Cookie
+    _catalog_edge_paths = {
+        "/api/packages",
+        "/api/public/services",
+        "/api/chungsuc/packages",
+        "/api/mxh/services",
+        "/api/premium/services",
+    }
     for path in (
         "/api/packages",
         "/api/public/home-feed",
@@ -98,7 +105,12 @@ def test_static_assets_are_cached_and_apis_are_no_store():
     ):
         with client.get(path) as response:
             cc = response.headers["Cache-Control"]
-            assert "public" in cc and "max-age=30" in cc and "s-maxage=120" in cc and "stale-while-revalidate=600" in cc, path
+            if path == "/api/public/leaderboard":
+                assert "public" in cc and "max-age=5" in cc and "s-maxage=15" in cc and "stale-while-revalidate=30" in cc, (path, cc)
+            elif path in _catalog_edge_paths:
+                assert "public" in cc and "max-age=10" in cc and "s-maxage=25" in cc and "stale-while-revalidate=45" in cc, (path, cc)
+            else:
+                assert "public" in cc and "max-age=30" in cc and "s-maxage=120" in cc and "stale-while-revalidate=600" in cc, (path, cc)
             assert "Vary" not in response.headers, path
             assert "Set-Cookie" not in response.headers, path
 
@@ -147,16 +159,31 @@ def test_vercel_edge_caching_headers():
         for m in home_rule.get("missing", [])
     )
 
-    public_source = (
-        "/api/(public/recent-history|public/config|public/leaderboard|"
-        "public/services|public/trending-packages|public/bundles|"
-        "announcement|packages|chungsuc/packages|mxh/services|premium/services)"
-    )
+    public_source = "/api/(public/recent-history|public/config|public/trending-packages|public/bundles|announcement)"
     assert public_source in headers_map
     public_cc = headers_map[public_source]["cache-control"]
     assert "max-age=30" in public_cc
     assert "s-maxage=120" in public_cc
     assert "stale-while-revalidate=600" in public_cc
+
+    assert "/api/public/leaderboard" in headers_map
+    lb_cc = headers_map["/api/public/leaderboard"]["cache-control"]
+    assert lb_cc == "public, max-age=5, s-maxage=15, stale-while-revalidate=30"
+    lb_rule = next(r for r in headers_list if r["source"] == "/api/public/leaderboard")
+    lb_missing_q = {m.get("key") for m in lb_rule.get("missing", []) if m.get("type") == "query"}
+    assert "fresh" in lb_missing_q
+
+    catalog_sources = (
+        "/api/mxh/services",
+        "/api/public/services",
+        "/api/packages",
+        "/api/chungsuc/packages",
+        "/api/premium/services",
+    )
+    for cat_src in catalog_sources:
+        assert cat_src in headers_map, cat_src
+        assert headers_map[cat_src]["cache-control"] == "public, max-age=10, s-maxage=25, stale-while-revalidate=45", cat_src
+        assert header_sources.index("/api/(.*)") < header_sources.index(cat_src) < header_sources.index("/api/admin/(.*)")
 
     assert "/api/(.*)" in headers_map
     assert "private" in headers_map["/api/(.*)"]["cache-control"]
@@ -177,6 +204,7 @@ def test_vercel_edge_caching_headers():
     # Ordering: /api/(.*) before public override, /api/admin/(.*) after public override
     assert header_sources.index("/api/(.*)") < header_sources.index(public_source)
     assert header_sources.index(public_source) < header_sources.index("/api/admin/(.*)")
+    assert header_sources.index("/api/(.*)") < header_sources.index("/api/public/leaderboard") < header_sources.index("/api/admin/(.*)")
 
     # Public API edge cache rule must bypass when fresh/nocache/t/phone/zalo query params are present
     public_rule = next(r for r in headers_list if r["source"] == public_source)

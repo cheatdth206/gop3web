@@ -57,7 +57,7 @@ def test_public_edge_cache_and_sensitive_private_no_store_headers(isolated_db):
         ("/blog", "s-maxage=120", "stale-while-revalidate=600"),
         ("/tao-bio-mien-phi", "s-maxage=120", "stale-while-revalidate=600"),
         ("/sitemap.xml", "s-maxage=120", "stale-while-revalidate=600"),
-        ("/api/public/services", "s-maxage=120", "stale-while-revalidate=600"),
+        ("/api/public/services", "s-maxage=25", "stale-while-revalidate=45"),
     )
     for path, exp_smax, exp_swr in public_checks:
         resp = client.get(path)

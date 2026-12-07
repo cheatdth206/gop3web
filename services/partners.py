@@ -3221,10 +3221,21 @@ def compute_catalog_version(
     (fire, moment, chung_suc) + packages (Hotlike, Chung Sức, Locket, MXH, Premium).
     """
     if not isinstance(cfg, dict):
-        try:
-            cfg = config_manager.load_config() or {}
-        except Exception:
-            cfg = {}
+        cfg = None
+        app_mod = sys.modules.get("app")
+        app_load_cfg = getattr(app_mod, "load_config", None) if app_mod is not None else None
+        if callable(app_load_cfg):
+            try:
+                loaded_app_cfg = app_load_cfg()
+                if isinstance(loaded_app_cfg, dict):
+                    cfg = loaded_app_cfg
+            except Exception:
+                cfg = None
+        if not isinstance(cfg, dict):
+            try:
+                cfg = config_manager.load_config() or {}
+            except Exception:
+                cfg = {}
 
     if not isinstance(maintenance_state, dict):
         try:
@@ -3315,22 +3326,39 @@ def compute_catalog_version(
         })
     featured_snap.sort(key=lambda item: item["id"])
 
-    # 6. Hotlike (Tăng Hot) services
+    # 6. Hotlike (Tăng Hot) services — normalize default tiers/mother_cost identically across app.load_config & config_manager
+    try:
+        from config_manager import DEFAULT_CONFIG as _CM_DEFAULT_CONFIG
+    except Exception:
+        _CM_DEFAULT_CONFIG = {}
+    default_hl_cfg = _CM_DEFAULT_CONFIG.get("hotlike_services") if isinstance(_CM_DEFAULT_CONFIG, dict) else {}
+    default_hl_mother = {"fire": 1000, "moment": 800}
+
     hl_raw = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
     hotlike_snap = {}
     for key in ("fire", "moment"):
         svc = hl_raw.get(key) if isinstance(hl_raw.get(key), dict) else {}
-        tiers = []
-        for t in (svc.get("price_tiers") if isinstance(svc.get("price_tiers"), list) else []):
-            if isinstance(t, dict):
-                tiers.append([_safe_int_val(t.get("quantity"), 0), _safe_int_val(t.get("provider_cost"), 0)])
+        def_svc = default_hl_cfg.get(key) if isinstance(default_hl_cfg, dict) and isinstance(default_hl_cfg.get(key), dict) else {}
+        def_tiers = [
+            [_safe_int_val(t.get("quantity"), 0), _safe_int_val(t.get("provider_cost"), 0)]
+            for t in (def_svc.get("price_tiers") if isinstance(def_svc.get("price_tiers"), list) else [])
+            if isinstance(t, dict)
+        ]
+        tiers = [
+            [_safe_int_val(t.get("quantity"), 0), _safe_int_val(t.get("provider_cost"), 0)]
+            for t in (svc.get("price_tiers") if isinstance(svc.get("price_tiers"), list) else [])
+            if isinstance(t, dict)
+        ]
+        eff_mother = _resolve_hotlike_mother_cost(svc) or default_hl_mother.get(key, 0)
+        # Treat untouched config_manager DEFAULT_CONFIG tiers identically to omitted tiers from app._DEFAULT_CONFIG
+        norm_tiers = [] if (not tiers or (def_tiers and tiers == def_tiers)) else tiers
         hotlike_snap[key] = {
             "enabled": bool(svc.get("enabled", True)),
             "min_quantity": _safe_int_val(svc.get("min_quantity"), 2000),
             "markup_percent": _safe_int_val(svc.get("markup_percent"), 200),
-            "mother_price_per_thousand": _safe_int_val(svc.get("mother_price_per_thousand"), 0),
+            "mother_price_per_thousand": int(eff_mother),
             "sale_price_per_thousand": _safe_int_val(svc.get("sale_price_per_thousand"), 0),
-            "tiers": tiers,
+            "tiers": norm_tiers,
         }
 
     # 7. Chung Sức packages
@@ -3348,13 +3376,28 @@ def compute_catalog_version(
                 "name": str(pv.get("name") or "").strip(),
             }
 
-    # 8. Locket packages
+    # 8. Locket packages — normalize consistently when payment.packages is omitted by app._DEFAULT_CONFIG
     locket_raw = (
         cfg.get("locket_packages")
         or (cfg.get("payment") or {}).get("packages")
         or (cfg.get("payment") or {}).get("locket_packages")
         or {}
     )
+    if not isinstance(locket_raw, dict) or not locket_raw:
+        default_locket = ((_CM_DEFAULT_CONFIG.get("payment") or {}).get("packages") if isinstance(_CM_DEFAULT_CONFIG, dict) else None) or {
+            "no_dns": {"name": "Không Giữ Gold (1 Lần)", "price": 10000},
+            "with_dns": {"name": "Giữ Gold (Vĩnh Viễn)", "price": 30000},
+        }
+        locket_raw = {
+            "no_dns": {
+                "name": str((default_locket.get("no_dns") or {}).get("name") or "Không Giữ Gold (1 Lần)"),
+                "price": _safe_int_val(cfg.get("locket_price_no_dns"), _safe_int_val((default_locket.get("no_dns") or {}).get("price"), 10000)),
+            },
+            "with_dns": {
+                "name": str((default_locket.get("with_dns") or {}).get("name") or "Giữ Gold (Vĩnh Viễn)"),
+                "price": _safe_int_val(cfg.get("locket_price_with_dns"), _safe_int_val((default_locket.get("with_dns") or {}).get("price"), 30000)),
+            },
+        }
     locket_snap = {}
     if isinstance(locket_raw, dict):
         for pk in sorted(locket_raw.keys()):

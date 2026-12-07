@@ -249,9 +249,8 @@
       </button>
     </nav>
 
-    <!-- Storefront Conversion Kit: Smart Clipboard Bar, Top 5 Trending & Combo Bundles -->
+    <!-- Storefront Conversion Kit: Smart Clipboard Bar & Combo Bundles -->
     <div id="dthSmartClipboardMount" class="dth-boost-mount"></div>
-    <div id="dthTrendingPackagesMount" class="dth-boost-mount"></div>
     <div id="dthBundlesShowcaseMount" class="dth-boost-mount"></div>
 
     <!-- ========================================== -->
@@ -855,98 +854,85 @@
         </button>
       </div>
 
-      <div class="order-grid">
-        <!-- Order Form Card -->
-        <div class="order-form-card">
-          <h2 class="card-title"><i class="fa-solid fa-cart-plus text-cyan"></i> Đặt Đơn Tăng Tương Tác</h2>
+      <div class="order-grid mxh-studio-grid">
+        <!-- Left Column: Radio 1-Line List + Order Form + Total Hero Box -->
+        <div class="order-form-card mxh-order-card">
+          <h2 class="card-title"><i class="fa-solid fa-cart-plus text-cyan" aria-hidden="true"></i> Đặt Đơn Tăng Tương Tác</h2>
 
           <form id="mxhForm" onsubmit="return false;">
-            <!-- Single Direct Service Selector (sr-only synced select + 3-Tier MXH Smart Picker) -->
-            <div class="form-group">
-              <label for="mxhCatalogSelect"><span class="step-num">1</span> Chọn Dịch Vụ Cần Tăng <span class="req">*</span></label>
+            <!-- Step 1: Compact 1-Line Radio Package List -->
+            <div class="form-group mxh-picker-group">
+              <label for="mxhCatalogSelect" class="mxh-section-label"><span class="step-num">1</span> Chọn Gói : <span class="req">*</span></label>
               <select id="mxhCatalogSelect" class="sr-only" tabindex="-1" aria-label="Chọn dịch vụ Mạng Xã Hội cần tăng">
                 <option value="">-- Đang tải danh sách dịch vụ --</option>
               </select>
 
-              <div id="mxhSmartPicker" class="mxh-smart-picker" data-screen-label="Bộ Chọn Gói MXH Thông Minh 3 Tầng">
-                <!-- Collapsed Selected Package Summary -->
+              <div id="mxhSmartPicker" class="mxh-smart-picker mxh-radio-picker" data-screen-label="Danh Sách Gói MXH Dạng Radio">
                 <div id="mxhSelectedSummary" class="mxh-selected-summary" hidden></div>
 
-                <!-- Expanded 3-Tier Picker Body -->
                 <div id="mxhPickerBody" class="mxh-picker-body">
-                  <!-- Tier 1: 3 One-Tap Quick Picks -->
-                  <div class="mxh-quick-picks-grid" id="mxhQuickPicksGrid" role="group" aria-label="Gợi ý nhanh 3 gói nổi bật"></div>
-
-                  <!-- Tier 2: Instant Search & Sort/Filter Pills -->
-                  <div class="mxh-picker-toolbar">
+                  <!-- Compact search shown automatically by JS when > 12 packages -->
+                  <div id="mxhPickerSearchWrap" class="mxh-picker-search-wrap" hidden>
                     <div class="mxh-picker-search">
                       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                      <input type="search" id="mxhPickerSearchInput" class="form-input" placeholder="Tìm nhanh ID gói, Việt, Tây, Bảo hành..." autocomplete="off" aria-label="Tìm nhanh gói dịch vụ MXH">
-                    </div>
-                    <div class="mxh-picker-filters" id="mxhPickerFilterPills" role="group" aria-label="Lọc và sắp xếp gói dịch vụ">
-                      <button type="button" class="mxh-filter-pill active" data-picker-filter="all" aria-pressed="true">
-                        <i class="fa-solid fa-layer-group" aria-hidden="true"></i> <span>Tất cả</span>
-                      </button>
-                      <button type="button" class="mxh-filter-pill" data-picker-filter="cheapest" aria-pressed="false">
-                        <i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true"></i> <span>Giá thấp nhất</span>
-                      </button>
-                      <button type="button" class="mxh-filter-pill" data-picker-filter="fast" aria-pressed="false">
-                        <i class="fa-solid fa-bolt" aria-hidden="true"></i> <span>Lên ngay</span>
-                      </button>
-                      <button type="button" class="mxh-filter-pill" data-picker-filter="warranty" aria-pressed="false">
-                        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <span>Có bảo hành</span>
-                      </button>
+                      <input type="search" id="mxhPickerSearchInput" class="form-input" placeholder="Tìm nhanh mã gói, tên gói, Việt, Tây..." autocomplete="off" aria-label="Tìm nhanh gói dịch vụ MXH">
                     </div>
                   </div>
 
-                  <!-- Tier 3: Visual Server Package Cards -->
-                  <div class="mxh-server-list" id="mxhServerList" role="listbox" aria-label="Danh sách gói dịch vụ Mạng Xã Hội"></div>
+                  <!-- 1-Line Full-Row-Clickable Radio Server List -->
+                  <div class="mxh-server-list mxh-radio-list" id="mxhServerList" role="radiogroup" aria-label="Danh sách gói dịch vụ Mạng Xã Hội"></div>
                 </div>
               </div>
             </div>
 
             <p id="mxhMaintenanceNotice" class="hotlike-maintenance-notice" role="status" aria-live="polite" hidden></p>
 
-            <div class="service-detail-box" id="mxhServiceDetailBox" style="display: none;">
-              <div id="mxhMaintenanceBadgeWrap" style="margin-bottom: 6px;" hidden>
-                <span id="mxhMaintenanceBadge" class="badge-maintenance">[Bảo trì]</span>
+            <!-- Step 2 & 3: Link (72%) + Quantity (28%) Row -->
+            <div class="mxh-link-qty-row">
+              <div class="form-group mxh-link-group">
+                <label for="mxhLinkInput">
+                  <span class="step-num">2</span> Nhập Link: <span class="req">*</span>
+                </label>
+                <div class="input-with-action">
+                  <input type="url" id="mxhLinkInput" class="form-input" placeholder="Dán link video TikTok, bài viết FB, kênh YouTube..." aria-label="Đường dẫn liên kết mạng xã hội cần tăng tương tác" required>
+                  <button type="button" class="btn-paste" id="btnPasteMXH" aria-label="Dán link bài viết hoặc video"><i class="fa-regular fa-paste" aria-hidden="true"></i> Dán</button>
+                </div>
+                <small id="mxhGiftTargetHint" class="hotlike-field-hint" style="display: none; font-weight: 600;">Đang chọn gửi quà tặng: bạn có thể bỏ trống tài khoản/link nhận — người nhận sẽ tự nhập khi mở quà.</small>
+                <div id="mxhLinkDoctorBox" aria-live="polite" hidden></div>
+                <div id="mxhDetectedUidBadge" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-blue); font-weight: 700; background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); padding: 5px 12px; border-radius: 8px;">
+                  <i class="fa-solid fa-id-card" aria-hidden="true"></i> Object ID/UID: <code id="mxhDetectedUidText" class="font-mono"></code>
+                </div>
+                <div id="mxhPublicWarning" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-rose); font-weight: 700; background: var(--bg-tint-rose); border: 1px solid var(--border-tint-rose); padding: 7px 12px; border-radius: 8px;">
+                  <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Link này đang ở chế độ Riêng tư (Private) hoặc không tồn tại! Vui lòng mở công khai trước khi tạo đơn.
+                </div>
               </div>
-              <div class="service-detail-title" id="mxhServiceTitle"></div>
-              <div class="service-detail-desc" id="mxhServiceDesc">---</div>
-              <div class="service-detail-meta">
-                <span>Tối thiểu: <strong id="mxhMinQty" class="text-cyan">1.000</strong></span>
-                <span>Tối đa: <strong id="mxhMaxQty" class="text-cyan">50.000</strong></span>
-                <span>Đơn giá: <strong id="mxhUnitPrice" class="text-gold">0đ</strong> / lượt</span>
+
+              <div class="form-group mxh-qty-group">
+                <div class="mxh-qty-label-row">
+                  <label for="mxhQtyInput"><span class="step-num">3</span> Số lượng: <span class="req">*</span></label>
+                  <span class="mxh-qty-hint-pill" id="mxhQtyHint">100 – 50.000</span>
+                </div>
+                <input type="number" id="mxhQtyInput" class="form-input mxh-qty-input" value="1000" min="100" step="100" inputmode="numeric" aria-label="Số lượng tương tác cần tăng" required>
               </div>
             </div>
 
-            <!-- Target Link -->
-            <div class="form-group" style="margin-top: 14px;">
-              <label for="mxhLinkInput">
-                <span class="step-num">2</span> Link Bài Viết / Video / Trang Cá Nhân <span class="req">*</span>
-              </label>
-              <div class="input-with-action">
-                <input type="url" id="mxhLinkInput" class="form-input" placeholder="Dán link video TikTok, bài viết FB, kênh YouTube..." aria-label="Đường dẫn liên kết mạng xã hội cần tăng tương tác" required>
-                <button type="button" class="btn-paste" id="btnPasteMXH" aria-label="Dán link bài viết hoặc video"><i class="fa-regular fa-paste"></i> Dán</button>
-              </div>
-              <small id="mxhGiftTargetHint" class="hotlike-field-hint" style="display: none; font-weight: 600;">Đang chọn gửi quà tặng: bạn có thể bỏ trống tài khoản/link nhận — người nhận sẽ tự nhập khi mở quà.</small>
-              <div id="mxhLinkDoctorBox" aria-live="polite" hidden></div>
-              <div id="mxhDetectedUidBadge" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-blue); font-weight: 700; background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); padding: 5px 12px; border-radius: 8px;">
-                <i class="fa-solid fa-id-card"></i> Object ID/UID: <code id="mxhDetectedUidText" class="font-mono"></code>
-              </div>
-              <div id="mxhPublicWarning" style="display: none; margin-top: 6px; font-size: 0.84rem; color: var(--text-tint-rose); font-weight: 700; background: var(--bg-tint-rose); border: 1px solid var(--border-tint-rose); padding: 7px 12px; border-radius: 8px;">
-                <i class="fa-solid fa-triangle-exclamation"></i> Link này đang ở chế độ Riêng tư (Private) hoặc không tồn tại! Vui lòng mở công khai trước khi tạo đơn.
-              </div>
+            <div class="mxh-qty-presets" id="mxhQtyPresets" role="group" aria-label="Chọn nhanh số lượng phổ biến">
+              <button type="button" class="mxh-qty-chip" data-qty="100">100</button>
+              <button type="button" class="mxh-qty-chip" data-qty="500">500</button>
+              <button type="button" class="mxh-qty-chip active" data-qty="1000">1.000</button>
+              <button type="button" class="mxh-qty-chip" data-qty="2000">2.000</button>
+              <button type="button" class="mxh-qty-chip" data-qty="5000">5.000</button>
+              <button type="button" class="mxh-qty-chip" data-qty="10000">10.000</button>
             </div>
 
             <!-- Comment Input Box (Tự động hiển thị khi chọn dịch vụ bình luận) -->
             <div class="form-group" id="mxhCommentGroup" style="display: none; margin-top: 14px;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
                 <label for="mxhCommentsInput" style="margin: 0; font-weight: 700; color: var(--text-primary);">
-                  <span class="step-num"><i class="fa-solid fa-comments"></i></span> Nội dung bình luận: <strong id="mxhCommentCount" style="color: var(--text-tint-blue); font-size: 1.05rem;">0</strong>
+                  <span class="step-num"><i class="fa-solid fa-comments" aria-hidden="true"></i></span> Nội dung bình luận: <strong id="mxhCommentCount" style="color: var(--text-tint-blue); font-size: 1.05rem;">0</strong>
                 </label>
                 <button type="button" class="btn-ai-comments" id="btnOpenAiComments" onclick="openAiCommentsPicker()">
-                  <i class="fa-solid fa-wand-magic-sparkles"></i> Tạo Comment Tự Nhiên Bằng AI
+                  <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Tạo Comment Tự Nhiên Bằng AI
                 </button>
                 <span style="font-size: 0.8rem; color: var(--text-muted);">(Nhập nội dung bình luận mỗi dòng 1 bình luận)</span>
               </div>
@@ -954,25 +940,8 @@
               <div id="dthSeedingScriptsMount" style="margin-top: 10px;"></div>
             </div>
 
-            <!-- Quantity -->
-            <div class="form-group">
-              <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
-                <label for="mxhQtyInput" style="margin:0;"><span class="step-num">3</span> Số Lượng Cần Tăng <span class="req">*</span></label>
-                <span style="font-size:0.8rem; color:var(--text-muted);" id="mxhQtyHint">Tối thiểu: 1.000</span>
-              </div>
-              <input type="number" id="mxhQtyInput" class="form-input" value="1000" min="1000" step="100" aria-label="Số lượng tương tác cần tăng" required>
-              <div class="mxh-qty-presets" id="mxhQtyPresets" role="group" aria-label="Chọn nhanh số lượng phổ biến">
-                <button type="button" class="mxh-qty-chip" data-qty="100">100</button>
-                <button type="button" class="mxh-qty-chip" data-qty="500">500</button>
-                <button type="button" class="mxh-qty-chip active" data-qty="1000">1.000</button>
-                <button type="button" class="mxh-qty-chip" data-qty="2000">2.000</button>
-                <button type="button" class="mxh-qty-chip" data-qty="5000">5.000</button>
-                <button type="button" class="mxh-qty-chip" data-qty="10000">10.000</button>
-              </div>
-            </div>
-
             <!-- Zalo Phone -->
-            <div class="form-group">
+            <div class="form-group mxh-zalo-group">
               <label for="mxhZaloInput">
                 <span class="step-num">4</span> Số Zalo Nhận Thông Báo <span class="req text-danger" aria-hidden="true">*</span>
               </label>
@@ -1024,47 +993,49 @@
             <div class="dth-voucher-box" data-voucher-scope="mxh">
               <button type="button" id="btnToggleVoucher_mxh" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('mxh')" aria-expanded="false" aria-controls="voucherBody_mxh">
                 <span class="dth-voucher-toggle-left">
-                  <i class="fa-solid fa-ticket"></i>
+                  <i class="fa-solid fa-ticket" aria-hidden="true"></i>
                   <span>Mã giảm giá / Voucher hoàn tiền</span>
                 </span>
-                <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
+                <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span>
               </button>
               <div id="voucherBody_mxh" class="dth-voucher-body" style="display: none;">
                 <div class="dth-voucher-input-row">
                   <input type="text" id="voucherInput_mxh" class="form-input dth-voucher-input" maxlength="32" autocomplete="off" placeholder="Nhập mã voucher (VD: RF...)" aria-label="Nhập mã giảm giá hoặc voucher hoàn tiền">
                   <button type="button" id="btnApplyVoucher_mxh" class="dth-voucher-apply-btn" onclick="applyVoucherForScope('mxh')">
-                    <i class="fa-solid fa-check"></i> Áp dụng
+                    <i class="fa-solid fa-check" aria-hidden="true"></i> Áp dụng
                   </button>
                 </div>
                 <div id="voucherFeedback_mxh" class="dth-voucher-feedback" role="status" aria-live="polite" style="display: none;"></div>
               </div>
             </div>
 
-            <!-- Summary -->
-            <div class="order-summary-box">
-              <div class="summary-row">
-                <span>Dịch vụ:</span>
-                <strong id="mxhSummaryName">1.000 Tim TikTok Việt</strong>
+            <!-- Wide Total Payment Hero Box (WCAG AAA >= 7:1 Light & Dark) -->
+            <div class="mxh-total-hero-box">
+              <div class="mxh-total-hero-main">
+                <strong id="mxhSummaryTotal" class="mxh-total-hero-amount">8.500đ</strong>
+                <span class="mxh-total-hero-label">Tổng tiền thanh toán</span>
               </div>
-              <div class="summary-row">
-                <span>Số lượng:</span>
-                <strong id="mxhSummaryQty" class="text-cyan">1.000</strong>
-              </div>
-              <div class="summary-row" id="mxhBasePriceRow">
-                <span>Số tiền phải trả:</span>
-                <strong id="mxhSummaryBaseAmount">8.500đ</strong>
-              </div>
-              <div class="summary-row" id="mxhSaleDiscountRow" style="display: none;">
-                <span>Khuyến mãi giảm giá:</span>
-                <strong id="mxhSummaryDiscount" class="text-green">-0đ</strong>
-              </div>
-              <div class="summary-row dth-voucher-summary-row" id="voucherRow_mxh" style="display: none;">
-                <span>Mã giảm giá (<code id="voucherTag_mxh"></code>):</span>
-                <strong id="voucherDiscount_mxh" class="text-green">-0đ</strong>
-              </div>
-              <div class="summary-row total-row">
-                <span>Tổng thanh toán:</span>
-                <strong id="mxhSummaryTotal" class="text-gold">8.500đ</strong>
+              <div class="mxh-total-hero-breakdown">
+                <div class="mxh-breakdown-row">
+                  <span>Dịch vụ:</span>
+                  <strong id="mxhSummaryName">1.000 Tim TikTok Việt</strong>
+                </div>
+                <div class="mxh-breakdown-row">
+                  <span>Số lượng:</span>
+                  <strong id="mxhSummaryQty">1.000</strong>
+                </div>
+                <div class="mxh-breakdown-row" id="mxhBasePriceRow">
+                  <span>Tạm tính:</span>
+                  <strong id="mxhSummaryBaseAmount">8.500đ</strong>
+                </div>
+                <div class="mxh-breakdown-row" id="mxhSaleDiscountRow" style="display: none;">
+                  <span>Khuyến mãi:</span>
+                  <strong id="mxhSummaryDiscount" class="mxh-discount-val">-0đ</strong>
+                </div>
+                <div class="mxh-breakdown-row dth-voucher-summary-row" id="voucherRow_mxh" style="display: none;">
+                  <span>Voucher (<code id="voucherTag_mxh"></code>):</span>
+                  <strong id="voucherDiscount_mxh" class="mxh-discount-val">-0đ</strong>
+                </div>
               </div>
             </div>
 
@@ -1080,10 +1051,10 @@
               <div class="privacy-consent-error" id="privacyConsentErr_mxh" data-privacy-consent-error role="alert" hidden></div>
             </div>
 
-            <!-- Submit Button -->
+            <!-- Submit & Add-to-Cart Actions -->
             <div class="dth-order-action-row">
               <button type="button" id="btnSubmitMXH" class="btn-primary-gradient btn-blue">
-                <i class="fa-solid fa-cart-shopping"></i> <span>Tạo Đơn Tương Tác Ngay</span>
+                <i class="fa-solid fa-bolt" aria-hidden="true"></i> <span>Thanh Toán Ngay</span>
               </button>
               <button type="button" id="btnAddMxhToCart" class="dth-btn-cart-add" onclick="addToCart('mxh')" aria-label="Thêm dịch vụ MXH vào giỏ hàng">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1091,140 +1062,67 @@
                   <circle cx="20" cy="21" r="1"></circle>
                   <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
                 </svg>
-                <span>Thêm vào giỏ</span>
+                <span>Thêm Vào Giỏ</span>
               </button>
             </div>
           </form>
         </div>
 
-        <!-- Info Column -->
-        <div class="order-info-column">
-          <!-- LƯU Ý TRƯỚC KHI MUA HÀNG -->
-          <div class="info-card" style="border: 1.5px solid var(--border-tint-rose); background: var(--bg-surface);">
-            <h3 class="info-card-title" style="color: var(--text-tint-rose); margin-bottom: 14px;">
-              <i class="fa-solid fa-triangle-exclamation" style="color: var(--text-tint-rose);"></i> LƯU Ý TRƯỚC KHI MUA HÀNG
-            </h3>
-            <div style="display: flex; flex-direction: column; gap: 10px; font-size: 0.85rem; line-height: 1.55;">
-              <div style="background: var(--bg-tint-rose); border: 1px solid var(--border-tint-rose); border-radius: 10px; padding: 10px 12px;">
-                <div style="font-weight: 800; color: var(--text-tint-rose); display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
-                  <i class="fa-solid fa-ban"></i> Cảnh báo
-                </div>
-                <div style="color: var(--text-secondary);">Nghiêm cấm hành vi vi phạm pháp luật</div>
-              </div>
-
-              <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px;">
-                <div style="font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
-                  <i class="fa-solid fa-earth-americas text-blue"></i> Chế độ công khai
-                </div>
-                <div style="color: var(--text-secondary);">Bài viết hoặc tài khoản phải ở chế độ Công khai (Public). Hệ thống báo lỗi nếu không quét được.</div>
-              </div>
-
-              <div style="background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); border-radius: 10px; padding: 10px 12px;">
-                <div style="font-weight: 800; color: var(--text-tint-gold); display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
-                  <i class="fa-solid fa-layer-group text-gold"></i> Không mua đè đơn kể cả ở server khác hay web khác
-                </div>
-                <div style="color: var(--text-secondary); font-size: 0.83rem;">
-                  • Không đặt nhiều đơn và đè cùng link khi đơn cũ chưa hoàn thành.<br>
-                  • Không mua thêm ở web khác khi đơn ở web chúng tôi chưa hoàn thành.<br>
-                  • Các trường hợp mua đè đơn ở web khác và server khác khi đơn chưa hoàn thành chúng tôi có quyền không hỗ trợ vì đã vi phạm quy tắc.<br>
-                  • Tài nguyên của chúng tôi check báo hoàn thành các web khác có thể ăn theo và gian lận đơn hàng của bạn vậy nên hãy tuân thủ quy tắc.
-                </div>
-              </div>
-
-              <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px;">
-                <div style="font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
-                  <i class="fa-solid fa-link text-blue"></i> Đúng định dạng link
-                </div>
-                <div style="color: var(--text-secondary);">Sai link vẫn bị trừ tiền và không hoàn lại — kiểm tra kỹ trước khi gửi.</div>
-              </div>
-
-              <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px;">
-                <div style="font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
-                  <i class="fa-solid fa-clock text-blue"></i> Thời gian xử lý
-                </div>
-                <div style="color: var(--text-secondary);">Tốc độ phụ thuộc máy chủ và hệ thống, có thể chênh lệch so với ước tính.</div>
+        <!-- Right Column: Sticky 7 Dynamic Colored Callout Cards -->
+        <aside class="order-info-column mxh-callout-column" id="mxhCalloutPanel" aria-label="Thông số gói dịch vụ và lưu ý quan trọng">
+          <!-- Card 1: Đánh giá & Giới hạn -->
+          <div class="mxh-callout-card mxh-callout-emerald" id="mxhCalloutLimits">
+            <div class="mxh-callout-title">🟢 Đánh giá &amp; Giới hạn</div>
+            <div id="mxhMaintenanceBadgeWrap" class="mxh-callout-maint-wrap" hidden>
+              <span id="mxhMaintenanceBadge" class="badge-maintenance">[Bảo trì]</span>
+            </div>
+            <div class="mxh-callout-pkg-title" id="mxhServiceTitle">Đang tải thông tin gói...</div>
+            <div class="mxh-callout-body" id="mxhCalloutLimitsText">
+              <div class="mxh-callout-limits-grid">
+                <span>Tối thiểu: <strong id="mxhMinQty">100</strong></span>
+                <span>Tối đa: <strong id="mxhMaxQty">50.000</strong></span>
+                <span>Đơn giá: <strong id="mxhUnitPrice">0đ</strong> / lượt</span>
               </div>
             </div>
+            <div id="mxhServiceDesc" class="mxh-callout-desc-note" hidden></div>
           </div>
 
-          <div class="info-card">
-            <h3 class="info-card-title"><i class="fa-solid fa-shield-check text-cyan"></i> Cam Kết Dịch Vụ MXH</h3>
-            <ul class="policy-list">
-              <li><i class="fa-solid fa-circle-check text-green"></i> <span><strong>Người dùng thật:</strong> Đảm bảo tương tác thật, tăng độ trust tài khoản.</span></li>
-              <li><i class="fa-solid fa-circle-check text-green"></i> <span><strong>Bật Live & TikTok Shop:</strong> Gói 1k Follower hỗ trợ đủ điều kiện mở giỏ hàng.</span></li>
-              <li><i class="fa-solid fa-circle-check text-green"></i> <span><strong>Đẩy xu hướng FYP:</strong> Tăng view, tim video cắn thuật toán For You Page.</span></li>
-              <li><i class="fa-solid fa-circle-check text-green"></i> <span><strong>Bảo hành tự động:</strong> Hỗ trợ bù tương tác hoặc hoàn tiền nếu có sự cố.</span></li>
-            </ul>
+          <!-- Card 2: Tài nguyên -->
+          <div class="mxh-callout-card mxh-callout-sky" id="mxhCalloutOrigin">
+            <div class="mxh-callout-title">🌍 Tài nguyên</div>
+            <div class="mxh-callout-body" id="mxhCalloutOriginText">Hệ thống tự hiển thị nguồn tài nguyên Việt Nam hoặc Quốc tế theo gói đang chọn.</div>
           </div>
-        
-          <!-- KHUNG GIỜ VÀNG FYP & BỘ HASHTAG THỊNH HÀNH -->
-          <div class="info-card fyp-hashtag-widget" style="border: 1.5px solid var(--border-tint-blue); background: var(--bg-surface); border-radius: var(--radius-md); padding: 18px; margin-top: 14px;">
-            <h3 class="info-card-title" style="color: var(--text-tint-blue); margin-bottom: 12px; font-size: 0.98rem; display: flex; align-items: center; gap: 8px;">
-              <i class="fa-solid fa-clock-rotate-left text-gold"></i> KHUNG GIỜ VÀNG FYP & BỘ HASHTAG XU HƯỚNG
-            </h3>
 
-            <!-- Giờ Vàng FYP -->
-            <div style="margin-bottom: 14px;">
-              <div style="font-size: 0.82rem; font-weight: 800; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase;">
-                <i class="fa-solid fa-fire text-pink"></i> 3 Khung Giờ Vàng Đăng Bài Dễ Lên Xu Hướng:
-              </div>
-              <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 0.8rem; text-align: center;">
-                <div style="background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); border-radius: 10px; padding: 6px 4px;">
-                  <div style="font-weight: 800; color: var(--text-tint-gold);">Trưa</div>
-                  <div style="font-weight: 700; color: var(--text-primary);">11h30 - 13h30</div>
-                </div>
-                <div style="background: var(--bg-tint-blue); border: 1px solid var(--border-tint-blue); border-radius: 10px; padding: 6px 4px;">
-                  <div style="font-weight: 800; color: var(--text-tint-blue);">Tối</div>
-                  <div style="font-weight: 700; color: var(--text-primary);">18h00 - 20h30</div>
-                </div>
-                <div style="background: var(--bg-tint-violet); border: 1px solid var(--border-tint-violet); border-radius: 10px; padding: 6px 4px;">
-                  <div style="font-weight: 800; color: var(--text-tint-violet);">Đêm</div>
-                  <div style="font-weight: 700; color: var(--text-primary);">22h00 - 00h00</div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Hashtag Collection -->
-            <div>
-              <div style="font-size: 0.82rem; font-weight: 800; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase;">
-                <i class="fa-solid fa-hashtag text-cyan"></i> Bộ Hashtag Thịnh Hành Theo Chủ Đề:
-              </div>
-              <div style="display: flex; flex-direction: column; gap: 8px; font-size: 0.82rem;">
-                <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                  <div>
-                    <strong style="color: var(--text-primary);">😂 Hài hước:</strong>
-                    <span style="color: var(--text-muted); margin-left: 4px;">#xuhuong #fyp #haihuoc #giaitri</span>
-                  </div>
-                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#xuhuong #fyp #haihuoc #giaitri #trending #videovui')" style="padding: 4px 10px; font-size: 0.76rem; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: 6px; cursor: pointer; font-weight: 700; flex-shrink: 0;"><i class="fa-regular fa-copy"></i> Copy</button>
-                </div>
-
-                <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                  <div>
-                    <strong style="color: var(--text-primary);">🛍️ Bán hàng:</strong>
-                    <span style="color: var(--text-muted); margin-left: 4px;">#xuhuong #sanphamhot #review #dealhot</span>
-                  </div>
-                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#xuhuong #sanphamhot #muasamthongminh #review #giare #dealhot')" style="padding: 4px 10px; font-size: 0.76rem; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: 6px; cursor: pointer; font-weight: 700; flex-shrink: 0;"><i class="fa-regular fa-copy"></i> Copy</button>
-                </div>
-
-                <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                  <div>
-                    <strong style="color: var(--text-primary);">💭 Tâm trạng:</strong>
-                    <span style="color: var(--text-muted); margin-left: 4px;">#tamtrang #buon #chill #xuhuongtiktok #stt</span>
-                  </div>
-                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#tamtrang #buon #chill #xuhuongtiktok #stt #lofi')" style="padding: 4px 10px; font-size: 0.76rem; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: 6px; cursor: pointer; font-weight: 700; flex-shrink: 0;"><i class="fa-regular fa-copy"></i> Copy</button>
-                </div>
-
-                <div style="background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                  <div>
-                    <strong style="color: var(--text-primary);">🔥 Trend mới:</strong>
-                    <span style="color: var(--text-muted); margin-left: 4px;">#viral #trendmoi #foryou #thinhhanh #capcut</span>
-                  </div>
-                  <button type="button" class="btn-copy-small" onclick="copyHashtags('#viral #trendmoi #foryou #hotnews #thinhhanh #capcut')" style="padding: 4px 10px; font-size: 0.76rem; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: 6px; cursor: pointer; font-weight: 700; flex-shrink: 0;"><i class="fa-regular fa-copy"></i> Copy</button>
-                </div>
-              </div>
-            </div>
+          <!-- Card 3: Bắt đầu -->
+          <div class="mxh-callout-card mxh-callout-amber" id="mxhCalloutStart">
+            <div class="mxh-callout-title">⚡ Bắt đầu</div>
+            <div class="mxh-callout-body" id="mxhCalloutStartText">Bắt đầu tự động sau 0 – 15 phút kể từ khi thanh toán VietQR thành công.</div>
           </div>
-        </div>
+
+          <!-- Card 4: Tỉ lệ tụt -->
+          <div class="mxh-callout-card mxh-callout-slate" id="mxhCalloutDrop">
+            <div class="mxh-callout-title">📉 Tỉ lệ tụt</div>
+            <div class="mxh-callout-body" id="mxhCalloutDropText">Ổn định • Tỉ lệ tụt thấp tùy đợt quét thuật toán nền tảng.</div>
+          </div>
+
+          <!-- Card 5: Bảo hành (toggled .is-warranty-yes / .is-warranty-no by JS) -->
+          <div class="mxh-callout-card mxh-callout-warranty is-warranty-no" id="mxhCalloutWarranty">
+            <div class="mxh-callout-title" id="mxhCalloutWarrantyTitle">🛡️ Bảo hành</div>
+            <div class="mxh-callout-body" id="mxhCalloutWarrantyText">Chọn gói bên trái để xem chính sách bảo hành chi tiết.</div>
+          </div>
+
+          <!-- Card 6: Hỗ trợ -->
+          <div class="mxh-callout-card mxh-callout-violet" id="mxhCalloutSupport">
+            <div class="mxh-callout-title">🔒 Hỗ trợ</div>
+            <div class="mxh-callout-body" id="mxhCalloutSupportText">Không hoàn tiền nếu bài viết/tài khoản để chế độ Riêng tư (Private), sai định dạng link hoặc tự ý xóa bài sau khi đặt.</div>
+          </div>
+
+          <!-- Card 7: Không đè đơn -->
+          <div class="mxh-callout-card mxh-callout-peach" id="mxhCalloutNoOverlap">
+            <div class="mxh-callout-title">🚫 Không đè đơn</div>
+            <div class="mxh-callout-body" id="mxhCalloutNoOverlapText">Không đặt nhiều đơn chồng cùng 1 link (kể cả server hoặc web khác) khi đơn trước chưa hoàn thành để tránh lỗi đếm số lượng.</div>
+          </div>
+        </aside>
       </div>
     </section>
 {% endif %}
@@ -1421,6 +1319,11 @@
               <i class="fa-solid fa-crown"></i> <span>Toàn Thời Gian</span>
             </button>
           </div>
+        </div>
+
+        <div id="lbLiveStatusBar" class="lb-live-status-bar">
+          <span class="lb-live-indicator" id="lbLiveStatusText"><span class="lb-live-dot" aria-hidden="true"></span> Trực tiếp • Vừa cập nhật <time id="lbUpdatedAt">--:--:--</time></span>
+          <button type="button" id="btnRefreshLeaderboard" class="lb-refresh-btn">🔄 Làm mới</button>
         </div>
 
         <div id="lbPeriodMeta" class="lb-period-meta"></div>
@@ -1673,104 +1576,21 @@
         <p class="hero-desc">Tạo Trang Bio Cá Nhân, Tên Kí Tự Liên Quân, PK Độ Hot 1v1, Chấm Điểm Kênh TikTok, Thẻ Khoe Story và tạo mã QR cá nhân miễn phí.</p>
       </div>
 
-      <!-- Phase 17B: 4 Standalone Free Viral Creator Tools Hub -->
-      <div id="dthFreeToolsHubGrid" style="max-width: 980px; margin: 0 auto 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 12px;">
-        <a href="/tao-bio-mien-phi" class="dth-free-tool-card" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow-card); min-width: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-violet); color: var(--text-tint-violet); font-size: 1.05rem; flex-shrink: 0;">
-              <i class="fa-solid fa-id-card-clip" aria-hidden="true"></i>
-            </span>
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--bg-tint-violet); color: var(--text-tint-violet);">MIỄN PHÍ</span>
-          </div>
-          <strong style="font-size: 0.94rem; line-height: 1.35; overflow-wrap: anywhere;">Tạo Trang Bio Cá Nhân /u/ Miễn Phí</strong>
-          <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">Gom link Locket, TikTok, UID Liên Quân &amp; mã VietQR cá nhân giao diện Holographic.</span>
-        </a>
-
-        <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="dth-free-tool-card" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow-card); min-width: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-gold); color: var(--text-tint-gold); font-size: 1.05rem; flex-shrink: 0;">
-              <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-            </span>
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--bg-tint-gold); color: var(--text-tint-gold);">12 KÝ TỰ</span>
-          </div>
-          <strong style="font-size: 0.94rem; line-height: 1.35; overflow-wrap: anywhere;">Tạo Tên Kí Tự Liên Quân, Font Bio &amp; Ảnh Bìa YouTube HD</strong>
-          <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">Thư viện kí tự hiếm, khoảng trắng ẩn, 12 kiểu chữ Bio &amp; tải ảnh bìa HD YouTube.</span>
-        </a>
-
-        <a href="/pk-do-hot-lien-quan" class="dth-free-tool-card" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow-card); min-width: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-rose); color: var(--text-tint-rose); font-size: 1.05rem; flex-shrink: 0;">
-              <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i>
-            </span>
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--bg-tint-rose); color: var(--text-tint-rose);">PK 1v1</span>
-          </div>
-          <strong style="font-size: 0.94rem; line-height: 1.35; overflow-wrap: anywhere;">So Kè PK Độ Hot 1v1 Liên Quân &amp; Tải Thẻ PK</strong>
-          <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">Đối đầu 2 UID trực tiếp, xuất thẻ thắng bại chuẩn Feed 4:5 &amp; Story 9:16.</span>
-        </a>
-
-        <a href="/cham-diem-kenh-tiktok" class="dth-free-tool-card" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow-card); min-width: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-violet); color: var(--text-tint-violet); font-size: 1.05rem; flex-shrink: 0;">
-              <i class="fa-solid fa-stethoscope" aria-hidden="true"></i>
-            </span>
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--bg-tint-violet); color: var(--text-tint-violet);">0–100 ĐIỂM</span>
-          </div>
-          <strong style="font-size: 0.94rem; line-height: 1.35; overflow-wrap: anywhere;">Bác Sĩ Chấm Điểm Kênh TikTok 0–100</strong>
-          <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">Phân tích tỷ lệ Tim/View, phát hiện điểm nghẽn &amp; gợi ý lượng tương tác cần bù.</span>
-        </a>
-
-        <a href="/hashtag-xu-huong" class="dth-free-tool-card" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow-card); min-width: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-gold); color: var(--text-tint-gold); font-size: 1.05rem; flex-shrink: 0;">
-              <i class="fa-solid fa-hashtag" aria-hidden="true"></i>
-            </span>
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--bg-tint-gold); color: var(--text-tint-gold);">24H TRENDING</span>
-          </div>
-          <strong style="font-size: 0.94rem; line-height: 1.35; overflow-wrap: anywhere;">Kho Hashtag Xu Hướng Việt Nam</strong>
-          <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">Cập nhật mới mỗi 24h theo 7 chủ đề nóng, copy 1 chạm dễ ăn đề xuất TikTok &amp; Reels.</span>
-        </a>
-
-        <a href="/tao-gop-quy" class="dth-free-tool-card" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow-card); min-width: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-emerald); color: var(--text-tint-emerald); font-size: 1.05rem; flex-shrink: 0;">
-              <i class="fa-solid fa-piggy-bank" aria-hidden="true"></i>
-            </span>
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--bg-tint-emerald); color: var(--text-tint-emerald);">GÓP QUỸ NHÓM</span>
-          </div>
-          <strong style="font-size: 0.94rem; line-height: 1.35; overflow-wrap: anywhere;">Góp Quỹ Chung VietQR (Group PoolPot)</strong>
-          <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">Tạo mã GOP chia sẻ bạn bè cùng góp từ 5.000đ, đủ 100% hệ thống tự chốt &amp; chạy đơn.</span>
-        </a>
-
-        <a href="/tao-khung-avatar" class="dth-free-tool-card" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); text-decoration: none; color: var(--text-primary); box-shadow: var(--shadow-card); min-width: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span style="width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tint-gold); color: var(--text-tint-gold); font-size: 1.05rem; flex-shrink: 0;">
-              <i class="fa-solid fa-circle-user" aria-hidden="true"></i>
-            </span>
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--bg-tint-gold); color: var(--text-tint-gold);">1080×1080 HD</span>
-          </div>
-          <strong style="font-size: 0.94rem; line-height: 1.35; overflow-wrap: anywhere;">Xưởng Tạo Khung Avatar Phát Sáng VIP</strong>
-          <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">6 khung vector phát sáng Thách Đấu, Locket Gold, Champagne VIP — tải PNG HD 1 chạm.</span>
-        </a>
-      </div>
-
-      <div style="max-width: 1080px; margin: 0 auto; background: var(--bg-surface); border: 1.5px solid var(--border-subtle); border-radius: 24px; padding: 24px; box-shadow: var(--shadow-card);">
-        <!-- Free Tools Nav -->
-        <div class="free-tools-nav" style="display: flex; gap: 8px; justify-content: center; margin-bottom: 24px; flex-wrap: wrap;">
-          <button type="button" class="btn-tool-tab active" data-tool="sharecard" onclick="switchFreeToolTab('sharecard')">
-            <i class="fa-solid fa-wand-magic-sparkles"></i> 1. Tạo Thẻ Khoe Story
-          </button>
-          <button type="button" class="btn-tool-tab" data-tool="uid" onclick="switchFreeToolTab('uid')">
-            <i class="fa-solid fa-id-card"></i> 2. Lấy UID / Object ID
-          </button>
-          <button type="button" class="btn-tool-tab" data-tool="tiktok" onclick="switchFreeToolTab('tiktok')">
-            <i class="fa-brands fa-tiktok"></i> 3. Tải Video TikTok &amp; MP3
-          </button>
-          <button type="button" class="btn-tool-tab" data-tool="qr" onclick="switchFreeToolTab('qr')">
-            <i class="fa-solid fa-qrcode"></i> 4. Tạo Mã QR Cá Nhân
-          </button>
-          <button type="button" class="btn-tool-tab" id="btnQuickJumpAffiliate" onclick="openAffiliateHub()">
-            <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Kiếm Hoa Hồng
-          </button>
+      <div class="tools-studio-shell">
+        <!-- 12-Tag Free Tools Studio Navigation -->
+        <div id="toolsStudioTabs" class="tools-studio-tabs free-tools-nav" role="tablist" aria-label="12 công cụ sáng tạo miễn phí DTHub">
+          <a href="#tool-story-card" class="tool-tab-pill btn-tool-tab active" data-subtool="story-card" data-tool="sharecard" role="tab" aria-selected="true" aria-controls="toolPaneShareCard">✨ 1. Tạo Thẻ Khoe Story</a>
+          <a href="#tool-extract-uid" class="tool-tab-pill btn-tool-tab" data-subtool="extract-uid" data-tool="uid" role="tab" aria-selected="false" aria-controls="toolPaneUid">🪪 2. Lấy UID / Object ID</a>
+          <a href="#tool-tiktok-dl" class="tool-tab-pill btn-tool-tab" data-subtool="tiktok-dl" data-tool="tiktok" role="tab" aria-selected="false" aria-controls="toolPaneTiktok">🎵 3. Tải Video TikTok &amp; MP3</a>
+          <a href="#tool-qr-studio" class="tool-tab-pill btn-tool-tab" data-subtool="qr-studio" data-tool="qr" role="tab" aria-selected="false" aria-controls="toolPaneQr">🔳 4. Tạo Mã QR Cá Nhân</a>
+          <a href="/tao-bio-mien-phi" class="tool-tab-pill btn-tool-tab" data-subtool="bio-builder" role="tab" aria-selected="false" aria-controls="toolPaneEmbed">🪪 5. Tạo Bio Cá Nhân /u/</a>
+          <a href="/tao-ten-ki-tu-dac-biet-lien-quan" class="tool-tab-pill btn-tool-tab" data-subtool="lq-name" role="tab" aria-selected="false" aria-controls="toolPaneEmbed">🪄 6. Tên Kí Tự LQ &amp; Font Bio</a>
+          <a href="/pk-do-hot-lien-quan" class="tool-tab-pill btn-tool-tab" data-subtool="lq-pk" role="tab" aria-selected="false" aria-controls="toolPaneEmbed">🔥 7. PK Độ Hot 1v1</a>
+          <a href="/cham-diem-kenh-tiktok" class="tool-tab-pill btn-tool-tab" data-subtool="tiktok-audit" role="tab" aria-selected="false" aria-controls="toolPaneEmbed">🩺 8. Bác Sĩ Kênh TikTok</a>
+          <a href="/hashtag-xu-huong" class="tool-tab-pill btn-tool-tab" data-subtool="hashtags" role="tab" aria-selected="false" aria-controls="toolPaneEmbed">#️⃣ 9. Hashtag Xu Hướng 24h</a>
+          <a href="/tao-gop-quy" class="tool-tab-pill btn-tool-tab" data-subtool="pool-pot" role="tab" aria-selected="false" aria-controls="toolPaneEmbed">🐷 10. Góp Quỹ Chung VietQR</a>
+          <a href="/tao-khung-avatar" class="tool-tab-pill btn-tool-tab" data-subtool="avatar-frame" role="tab" aria-selected="false" aria-controls="toolPaneEmbed">👑 11. Khung Avatar VIP</a>
+          <a href="#tool-affiliate" id="btnQuickJumpAffiliate" class="tool-tab-pill btn-tool-tab" data-subtool="affiliate" data-tool="affiliate" role="tab" aria-selected="false" aria-controls="toolPaneAffiliate">🔗 12. Kiếm Hoa Hồng</a>
         </div>
 
         <!-- Tool 0: Share Card Studio (Thẻ Khoe Độ Hot Liên Quân & Locket Gold Profile — 14 Curated Themes) -->
@@ -1983,6 +1803,39 @@
               </button>
             </div>
           </div>
+        </div>
+
+        <!-- Tool 12: Affiliate Studio Pane (Built-in quick launcher to Affiliate Hub) -->
+        <div class="tool-content-pane tool-affiliate-pane" id="toolPaneAffiliate" style="display: none;">
+          <div class="tool-affiliate-card">
+            <div class="tool-affiliate-badge">🔗 AFFILIATE DTHUB • HOA HỒNG VĨNH VIỄN</div>
+            <h3 class="tool-affiliate-title">Giới Thiệu Bạn Bè — Nhận Hoa Hồng Tự Động Vào Ví Voucher</h3>
+            <p class="tool-affiliate-desc">Chia sẻ link giới thiệu ẩn danh cho bạn bè đặt đơn thanh toán VietQR. Hoa hồng cộng tự động vào mã Voucher hoàn tiền để giảm trực tiếp mọi đơn hàng.</p>
+            <button type="button" class="btn-primary-gradient tool-affiliate-cta" onclick="openAffiliateHub()">
+              <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> <span>Mở Trung Tâm Affiliate &amp; Lấy Link Ngay</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Embedded Tools Pane (Tabs 5 - 11 Same-Origin Iframe) -->
+        <div class="tool-content-pane tool-embed-pane" id="toolPaneEmbed" style="display: none;">
+          <div class="tool-embed-toolbar">
+            <div class="tool-embed-title-wrap">
+              <span class="tool-embed-dot" aria-hidden="true"></span>
+              <strong id="toolEmbedTitle" class="tool-embed-title">Công cụ miễn phí DTHub</strong>
+            </div>
+            <div class="tool-embed-actions">
+              <button type="button" id="btnCopyToolEmbedLink" class="tool-embed-copy-btn">
+                <i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Sao chép link</span>
+              </button>
+              <a id="toolEmbedOpenNew" href="#" target="_blank" rel="noopener" class="tool-embed-open-link">↗ Mở trang riêng &amp; Sao chép link công cụ</a>
+            </div>
+          </div>
+          <div id="toolEmbedLoader" class="tool-embed-loader" role="status" aria-live="polite">
+            <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            <span>Đang tải công cụ...</span>
+          </div>
+          <iframe id="toolEmbedIframe" class="tool-embed-iframe" title="Công cụ miễn phí DTHub" loading="lazy" scrolling="no"></iframe>
         </div>
 
       </div>
@@ -3224,19 +3077,22 @@
       gap: 6px;
     }
     .btn-tool-tab {
-      padding: 10px 18px;
+      padding: 10px 14px;
       border-radius: 12px;
       border: 1px solid var(--border-subtle, #E4E3DE);
       background: var(--bg-surface-2, #F5F4F1);
-      color: var(--text-secondary, #605D57);
+      color: var(--text-secondary, #3C3A35);
       font-weight: 700;
-      font-size: 0.88rem;
+      font-size: 0.84rem;
       cursor: pointer;
+      text-decoration: none;
       transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
-    .btn-tool-tab:hover {
-      border-color: var(--border-strong, #CBC9C2);
-      color: var(--text-primary, #151410);
+    @media (hover: hover) and (pointer: fine) {
+      .btn-tool-tab:hover {
+        border-color: var(--border-strong, #CBC9C2);
+        color: var(--text-primary, #151410);
+      }
     }
     .btn-tool-tab.active {
       background: #151410;

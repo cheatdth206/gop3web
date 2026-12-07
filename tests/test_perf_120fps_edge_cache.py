@@ -66,9 +66,24 @@ def test_eight_public_apis_edge_60s_cache_and_fresh_bypass(client, api_path):
     assert resp.status_code == 200
     cc = resp.headers.get("Cache-Control", "")
     assert "public" in cc
-    assert "max-age=30" in cc
-    assert "s-maxage=120" in cc
-    assert "stale-while-revalidate=600" in cc
+    if api_path == "/api/public/leaderboard":
+        assert "max-age=5" in cc
+        assert "s-maxage=15" in cc
+        assert "stale-while-revalidate=30" in cc
+    elif api_path in (
+        "/api/packages",
+        "/api/chungsuc/packages",
+        "/api/mxh/services",
+        "/api/premium/services",
+        "/api/public/services",
+    ):
+        assert "max-age=10" in cc
+        assert "s-maxage=25" in cc
+        assert "stale-while-revalidate=45" in cc
+    else:
+        assert "max-age=30" in cc
+        assert "s-maxage=120" in cc
+        assert "stale-while-revalidate=600" in cc
     assert "Vary" not in resp.headers
     assert "Set-Cookie" not in resp.headers
 
@@ -91,11 +106,24 @@ def test_vercel_json_sin1_home_and_public_api_rules():
     home_missing = {m.get("key") for m in home_rule.get("missing", []) if m.get("type") == "query"}
     assert {"fresh", "nocache", "t", "phone", "zalo"}.issubset(home_missing)
 
-    pub_source = "/api/(public/recent-history|public/config|public/leaderboard|public/services|public/trending-packages|public/bundles|announcement|packages|chungsuc/packages|mxh/services|premium/services)"
+    pub_source = "/api/(public/recent-history|public/config|public/trending-packages|public/bundles|announcement)"
     pub_rule = next((r for r in headers_list if r["source"] == pub_source), None)
     assert pub_rule is not None
     pub_cc = {h["key"].lower(): h["value"] for h in pub_rule["headers"]}["cache-control"]
     assert "public" in pub_cc and "max-age=30" in pub_cc and "s-maxage=120" in pub_cc and "stale-while-revalidate=600" in pub_cc
+
+    lb_rule = next((r for r in headers_list if r["source"] == "/api/public/leaderboard"), None)
+    assert lb_rule is not None
+    lb_cc = {h["key"].lower(): h["value"] for h in lb_rule["headers"]}["cache-control"]
+    assert lb_cc == "public, max-age=5, s-maxage=15, stale-while-revalidate=30"
+    lb_missing = {m.get("key") for m in lb_rule.get("missing", []) if m.get("type") == "query"}
+    assert "fresh" in lb_missing
+
+    for cat_src in ("/api/mxh/services", "/api/public/services", "/api/packages", "/api/chungsuc/packages", "/api/premium/services"):
+        cat_rule = next((r for r in headers_list if r["source"] == cat_src), None)
+        assert cat_rule is not None, cat_src
+        cat_cc = {h["key"].lower(): h["value"] for h in cat_rule["headers"]}["cache-control"]
+        assert cat_cc == "public, max-age=10, s-maxage=25, stale-while-revalidate=45", (cat_src, cat_cc)
 
 
 # ==============================================================================

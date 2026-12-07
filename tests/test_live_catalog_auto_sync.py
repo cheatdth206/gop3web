@@ -53,8 +53,18 @@ def _base_wave2_config() -> dict:
             "full_3_ruong": {"name": "Full 3 Rương", "price": 25000, "enabled": True, "turns": 340},
         },
         "hotlike_services": {
-            "fire": {"enabled": True, "min_quantity": 2000, "markup_percent": 200},
-            "moment": {"enabled": True, "min_quantity": 2000, "markup_percent": 200},
+            "fire": {
+                "enabled": True,
+                "min_quantity": 2000,
+                "markup_percent": 200,
+                "price_tiers": [{"quantity": 2000, "provider_cost": 2000}],
+            },
+            "moment": {
+                "enabled": True,
+                "min_quantity": 2000,
+                "markup_percent": 200,
+                "price_tiers": [{"quantity": 2000, "provider_cost": 2000}],
+            },
         },
         "sale_campaign": {
             "enabled": False,
@@ -206,10 +216,12 @@ def isolated_wave2_env(tmp_path, monkeypatch):
     with partners._autonanh_service_status_lock:
         partners._autonanh_service_status_cache.clear()
 
-    # Seed AppConfig in isolated DB so load_config & config_manager both use isolated DB + temp JSON
+    # Seed isolated DB & temp config.json with unified defaults so config_manager & app.load_config match 100%
     config_manager.save_config(copy.deepcopy(init_cfg), sync_github=False)
-    app_mod.save_config(copy.deepcopy(init_cfg), sync_github=False)
-    config_manager._data = copy.deepcopy(init_cfg)
+    unified_cfg = app_mod._apply_config_defaults(copy.deepcopy(config_manager.load_config()))
+    config_manager.save_config(copy.deepcopy(unified_cfg), sync_github=False)
+    app_mod.save_config(copy.deepcopy(unified_cfg), sync_github=False)
+    config_manager._data = copy.deepcopy(unified_cfg)
     app_mod.invalidate_runtime_caches()
     partners.reset_catalog_sync_state(clear_db=True)
 

@@ -44,12 +44,26 @@
     (function () {
       try {
         var root = document.documentElement;
-        var t = localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light';
+        var qp = new URLSearchParams(window.location.search);
+        var isEmbed = qp.get("embed") === "1";
+        if (!isEmbed) {
+          try { isEmbed = window.self !== window.top; } catch (err) { isEmbed = true; }
+        }
+        if (isEmbed) {
+          root.classList.add("is-embedded");
+        }
+        var qTheme = (qp.get("theme") || "").toLowerCase();
+        var t = (qTheme === "dark" || qTheme === "light")
+          ? qTheme
+          : (localStorage.getItem('dth_theme') === 'dark' ? 'dark' : 'light');
         root.setAttribute('data-theme', t);
         root.classList.toggle('dark', t === 'dark');
         root.style.colorScheme = t;
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? '#141310' : '#FFFFFF');
+        if (isEmbed && (qTheme === "dark" || qTheme === "light")) {
+          window.__dthEmbedInitialTheme = t;
+        }
       } catch (e) {}
     })();
   </script>
@@ -991,6 +1005,31 @@
         transition: none !important;
       }
     }
+
+    html.is-embedded,
+    html.is-embedded body,
+    html.is-embedded body.seo-page {
+      overflow: hidden !important;
+      height: auto !important;
+      min-height: 0 !important;
+      background: transparent !important;
+      background-image: none !important;
+    }
+
+    html.is-embedded .legal-topbar,
+    html.is-embedded .seo-topbar,
+    html.is-embedded .seo-breadcrumb {
+      display: none !important;
+    }
+
+    html.is-embedded .tta-main {
+      max-width: 100%;
+      padding: 4px 2px 16px;
+    }
+
+    html.is-embedded .tta-card:last-child {
+      margin-bottom: 0;
+    }
   </style>
   <script src="{{ url_for('static', filename='js/theme.js', v=asset_ver) }}" defer></script>
 </head>
@@ -1205,5 +1244,144 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/tool_tiktok_audit.js', v=asset_ver) }}" defer></script>
+  <script>
+    (function () {
+      var TOOL_SLUG = "tiktok-audit";
+      var root = document.documentElement;
+      if (!root.classList.contains("is-embedded")) {
+        var inFrame = false;
+        try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
+        if (!inFrame) return;
+        root.classList.add("is-embedded");
+      }
+      var receivedThemeSync = false;
+      function applyEmbedTheme(rawTheme) {
+        var mode = rawTheme === "dark" ? "dark" : (rawTheme === "light" ? "light" : "");
+        if (!mode) return;
+        var isDark = mode === "dark";
+        root.setAttribute("data-theme", mode);
+        root.classList.toggle("dark", isDark);
+        root.style.colorScheme = mode;
+        if (document.body) document.body.classList.toggle("dark-mode", isDark);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", isDark ? "#141310" : "#FFFFFF");
+        if (window.DTHTheme && typeof window.DTHTheme.applyTheme === "function") {
+          try { window.DTHTheme.applyTheme(mode, { animate: false, emit: false }); } catch (e) {}
+        }
+      }
+      function shouldBreakOutToTop(rawHref) {
+        var href = String(rawHref || "").trim();
+        if (!href || href.charAt(0) === "#" || href.indexOf("javascript:") === 0) return false;
+        try {
+          var url = new URL(href, window.location.origin);
+          if (url.origin !== window.location.origin) return false;
+          if (url.pathname === "/" || url.pathname === "") return true;
+          if (url.pathname.indexOf("/pay") === 0 || url.pathname.indexOf("/gift") === 0 || url.pathname.indexOf("/blog") === 0 || url.pathname.indexOf("/u/") === 0) return true;
+        } catch (e) {}
+        return false;
+      }
+      function upgradeTopLinks(scope) {
+        var container = scope || document;
+        if (!container || typeof container.querySelectorAll !== "function") return;
+        var links = container.querySelectorAll("a[href]");
+        for (var i = 0; i < links.length; i += 1) {
+          var a = links[i];
+          if (a.getAttribute("target") === "_blank") continue;
+          if (shouldBreakOutToTop(a.getAttribute("href"))) a.setAttribute("target", "_top");
+        }
+      }
+      document.addEventListener("click", function (ev) {
+        if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        var target = ev.target;
+        if (!target || typeof target.closest !== "function") return;
+        var anchor = target.closest("a[href]");
+        if (!anchor || anchor.getAttribute("target") === "_blank") return;
+        var rawHref = anchor.getAttribute("href");
+        if (!shouldBreakOutToTop(rawHref)) return;
+        anchor.setAttribute("target", "_top");
+        try {
+          if (window.top && window.top !== window) {
+            ev.preventDefault();
+            window.top.location.href = new URL(rawHref, window.location.origin).href;
+          }
+        } catch (e) {}
+      });
+      var lastHeight = 0;
+      var rafId = 0;
+      function measureHeight() {
+        var mainEl = document.querySelector("main") || document.body;
+        var bodyRect = document.body ? document.body.getBoundingClientRect().height : 0;
+        var mainRect = mainEl ? (mainEl.getBoundingClientRect().bottom + (window.scrollY || 0)) : 0;
+        var mainScroll = mainEl ? mainEl.scrollHeight : 0;
+        var bodyScroll = document.body ? document.body.scrollHeight : 0;
+        var h = Math.max(bodyRect, mainRect, mainScroll);
+        if (bodyScroll > h && bodyScroll !== window.innerHeight) h = bodyScroll;
+        return Math.max(240, Math.ceil(h));
+      }
+      function postHeight(force) {
+        if (!window.parent || window.parent === window) return;
+        var h = measureHeight();
+        if (!force && h === lastHeight) return;
+        lastHeight = h;
+        try {
+          window.parent.postMessage({ type: "dth-tool-height", height: h, tool: TOOL_SLUG }, window.location.origin);
+        } catch (e) {}
+      }
+      function scheduleHeightSync(force) {
+        if (rafId && !force) return;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(function () {
+          rafId = 0;
+          postHeight(Boolean(force));
+        });
+      }
+      window.addEventListener("message", function (event) {
+        if (event.origin !== window.location.origin) return;
+        var data = event.data;
+        if (!data || typeof data !== "object") return;
+        if (data.type === "dth-theme-sync") {
+          receivedThemeSync = true;
+          applyEmbedTheme(data.theme);
+          scheduleHeightSync(false);
+        } else if (data.type === "dth-tool-height-request") {
+          scheduleHeightSync(true);
+        }
+      });
+      function initEmbedObservers() {
+        if (window.__dthEmbedInitialTheme && !receivedThemeSync) {
+          applyEmbedTheme(window.__dthEmbedInitialTheme);
+        } else if (document.body) {
+          document.body.classList.toggle("dark-mode", root.getAttribute("data-theme") === "dark");
+        }
+        upgradeTopLinks(document);
+        scheduleHeightSync(true);
+        var mainEl = document.querySelector("main");
+        if (typeof ResizeObserver === "function") {
+          var ro = new ResizeObserver(function () { scheduleHeightSync(false); });
+          if (document.body) ro.observe(document.body);
+          if (mainEl && mainEl !== document.body) ro.observe(mainEl);
+        }
+        if (typeof MutationObserver === "function" && document.body) {
+          var mo = new MutationObserver(function (muts) {
+            for (var i = 0; i < muts.length; i += 1) {
+              if (muts[i].addedNodes && muts[i].addedNodes.length) { upgradeTopLinks(document); break; }
+            }
+            scheduleHeightSync(false);
+          });
+          mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "style", "class"] });
+        }
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(function () { scheduleHeightSync(false); });
+        }
+      }
+      window.addEventListener("load", function () { upgradeTopLinks(document); scheduleHeightSync(true); });
+      window.addEventListener("resize", function () { scheduleHeightSync(false); });
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initEmbedObservers, { once: true });
+      } else {
+        initEmbedObservers();
+      }
+    })();
+  </script>
 </body>
 </html>

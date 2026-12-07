@@ -19,6 +19,8 @@ import json
 import time
 import uuid
 import re
+import html as html_lib
+import unicodedata
 import base64
 import threading
 import logging
@@ -1143,6 +1145,8 @@ def add_cache_headers(response):
 
     if req_path == "/admin" or req_path.startswith("/admin/"):
         response.headers.pop("X-Frame-Options", None)
+    else:
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
 
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -2322,27 +2326,137 @@ def classify_service(cat, name):
 
     return plat, act
 
+def _fold_vi_text(text: str) -> str:
+    """Chuyển chuỗi tiếng Việt sang chữ thường không dấu (dùng cho parser bảo hành)."""
+    raw = str(text or "").replace("đ", "d").replace("Đ", "d")
+    decomposed = unicodedata.normalize("NFD", raw)
+    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    return stripped.lower()
+
+
+def _strip_html_preserve_lines(raw_text: str) -> str:
+    txt = str(raw_text or "")
+    if not txt:
+        return ""
+    txt = re.sub(r"<\s*br\s*/?\s*>", "\n", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"</\s*(?:p|div|li|tr|h[1-6])\s*>", "\n", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    txt = html_lib.unescape(txt)
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in txt.replace("\r", "").split("\n")]
+    return "\n".join(ln for ln in lines if ln)
+
+
+_MXH_WARRANTY_NEG_PATTERNS = (
+    re.compile(r"\b(?:khong|ko|k)\s+(?:co\s+|duoc\s+|ho\s+tro\s+)?bao\s+hanh\b"),
+    re.compile(r"\b(?:khong|ko)\s*\.?\s*bh\b"),
+    re.compile(r"\bk[\s.]+bh\b"),
+    re.compile(r"\bkbh\b"),
+    re.compile(r"\b(?:chua|khong|ko)\s+ho\s+tro\s+(?:bao\s+hanh|bh|refill)\b"),
+    re.compile(r"\b(?:no|non|without)[\s\-]*(?:refill|warranty)\b"),
+    re.compile(r"\b0\s*(?:ngay|days?)\b"),
+    re.compile(r"\b(?:bao\s+hanh|bh|refill)\s*[:=\-]?\s*0\s*d\b"),
+    re.compile(r"\b(?:bao\s+hanh|bh|refill)\s*[:=\-]\s*(?:khong|ko|k\b|chua|no\b|non\b|none\b|false\b|0\b)"),
+)
+
+_MXH_WARRANTY_DURATION_RE = re.compile(
+    r"(?:\b(?:bao\s+hanh|bh|refill)\s*[:\-]?\s*(\d{1,4})\s*(ngay|days?|d\b|thang|months?|nam|years?)"
+    r"|\b(\d{1,4})\s*(ngay|days?|d\b|thang|months?|nam|years?)\s*(?:bao\s+hanh|bh|refill)\b)"
+)
+
+_MXH_WARRANTY_LIFETIME_RE = re.compile(
+    r"(?:\b(?:bao\s+hanh|bh|refill)\s*[:\-]?\s*(?:tron\s+doi|vinh\s+vien|lifetime)\b"
+    r"|\b(?:tron\s+doi|vinh\s+vien|lifetime)\s*(?:bao\s+hanh|bh|refill)\b)"
+)
+
+_MXH_WARRANTY_POS_RE = re.compile(
+    r"(?:\bbao\s+hanh\b|\brefill\b|\bbh\s*\d+\s*(?:ngay|days?|d\b|thang|months?|nam|years?)\b|\bbh\s*[:\-])"
+)
+
+_MXH_WARRANTY_COLON_LINE_RE = re.compile(
+    r"(?:bảo\s+hành|bao\s+hanh|\bbh\b|refill)\s*[:\-]\s*(.+)",
+    flags=re.IGNORECASE,
+)
+
+
+def _format_mxh_warranty_label(w_info: dict) -> str:
+    if not isinstance(w_info, dict) or not w_info.get("has_warranty"):
+        return "Không bảo hành"
+    w_text = str(w_info.get("warranty_text") or "").strip()
+    w_fold = _fold_vi_text(w_text)
+    if not w_text or w_fold in ("co", "co bao hanh", "yes", "true", "refill"):
+        return "Có bảo hành"
+    if w_fold.startswith("bao hanh"):
+        return w_text
+    return f"Bảo hành {w_text}"
+
+
+def parse_mxh_warranty(raw_desc, name="") -> dict:
+    """
+    Phân tích chính sách bảo hành gói MXH từ mô tả & tên gói.
+    Luôn ưu tiên kiểm tra cụm phủ định TRƯỚC (không bảo hành / ko bh / no refill / 0 ngày...)
+    để tuyệt đối không gắn nhầm gói không bảo hành thành có bảo hành.
+    """
+    clean_desc = _strip_html_preserve_lines(raw_desc)
+    clean_name = _strip_html_preserve_lines(name)
+    combined = "\n".join(part for part in (clean_desc, clean_name) if part)
+    if not combined:
+        return {"has_warranty": False, "warranty_text": "Không"}
+
+    folded = _fold_vi_text(combined)
+
+    # 1. Negative phrases MUST be checked FIRST
+    for neg_re in _MXH_WARRANTY_NEG_PATTERNS:
+        if neg_re.search(folded):
+            return {"has_warranty": False, "warranty_text": "Không"}
+
+    # 2. Positive warranty duration (e.g. "Bảo hành 30 ngày", "BH 60 ngày", "Refill 30 days")
+    dur_m = _MXH_WARRANTY_DURATION_RE.search(folded)
+    if dur_m:
+        num_str = dur_m.group(1) or dur_m.group(3) or ""
+        unit_raw = (dur_m.group(2) or dur_m.group(4) or "").strip()
+        try:
+            qty = int(num_str)
+        except (TypeError, ValueError):
+            qty = 0
+        if qty <= 0:
+            return {"has_warranty": False, "warranty_text": "Không"}
+        if unit_raw.startswith("thang") or unit_raw.startswith("month"):
+            unit_vi = "tháng"
+        elif unit_raw.startswith("nam") or unit_raw.startswith("year"):
+            unit_vi = "năm"
+        else:
+            unit_vi = "ngày"
+        return {"has_warranty": True, "warranty_text": f"{qty} {unit_vi}"}
+
+    # 3. Lifetime / permanent warranty
+    if _MXH_WARRANTY_LIFETIME_RE.search(folded):
+        return {"has_warranty": True, "warranty_text": "Trọn đời"}
+
+    # 4. Explicit colon line (e.g. "Bảo hành: 1 đổi 1", "Bảo hành: Có")
+    for line in combined.splitlines():
+        cm = _MXH_WARRANTY_COLON_LINE_RE.search(line)
+        if cm:
+            val = re.sub(r"\s+", " ", cm.group(1)).strip(" -–—|•;,.")
+            val_fold = _fold_vi_text(val)
+            if not val or val_fold in ("khong", "ko", "k", "no", "none", "false", "0"):
+                return {"has_warranty": False, "warranty_text": "Không"}
+            if len(val) > 48:
+                val = val[:48].rstrip()
+            return {"has_warranty": True, "warranty_text": val}
+
+    # 5. General positive warranty keyword ("bảo hành", "bao hanh", "refill", "bh \d+ ngày")
+    if _MXH_WARRANTY_POS_RE.search(folded):
+        return {"has_warranty": True, "warranty_text": "Có"}
+
+    return {"has_warranty": False, "warranty_text": "Không"}
+
+
 def clean_service_description(raw_desc, name="", service_id=None):
     if not raw_desc or not str(raw_desc).strip():
         return ""
-    has_warranty = False
-    warranty_text = "Không"
-
-    for line in str(raw_desc).splitlines():
-        l_low = line.lower()
-        if "bảo hành" in l_low or "bao hanh" in l_low:
-            if "không" in l_low or "khong" in l_low:
-                has_warranty = False
-                warranty_text = "Không"
-            else:
-                has_warranty = True
-                if ":" in line:
-                    val = line.split(":", 1)[1].strip()
-                    val = re.sub(r'<[^>]+>', '', val).strip()
-                    warranty_text = val if val else "Có"
-                else:
-                    warranty_text = "Có"
-            break
+    warranty_info = parse_mxh_warranty(raw_desc, name)
+    has_warranty = bool(warranty_info.get("has_warranty"))
+    warranty_text = str(warranty_info.get("warranty_text") or ("Có" if has_warranty else "Không"))
 
     cleaned = re.sub(r'<b[^>]*#6000[dD]9[\s\S]*?</b>', '', str(raw_desc), flags=re.I)
     lines_desc = cleaned.replace("\r", "").split("\n")
@@ -2452,6 +2566,11 @@ def format_mxh_service_for_client(item: dict, cfg: dict = None, is_sale: bool = 
     s_copy.update(pricing)
     if "unit_price" in s_copy:
         s_copy["unit_price"] = pricing["price_per_unit"]
+
+    raw_desc_w = s_copy.get("description") or s_copy.get("details") or ""
+    warranty_info = parse_mxh_warranty(raw_desc_w, s_copy.get("name") or "")
+    s_copy["has_warranty"] = bool(warranty_info["has_warranty"])
+    s_copy["warranty_label"] = _format_mxh_warranty_label(warranty_info)
 
     if is_sale and sale_pct > 0 and pricing["price_per_unit"] > 0:
         sale_pricing = compute_clean_mxh_pricing(pricing["price_per_unit"] * (1.0 - float(sale_pct) / 100.0))
@@ -2566,7 +2685,10 @@ def recalculate_service_prices(cfg):
             s["max"] = int(s.get("max_qty") or 1000000)
 
         raw_desc = s.get("description") or s.get("details") or ""
+        w_info = parse_mxh_warranty(raw_desc, name)
         s["description"] = clean_service_description(raw_desc, name, sid)
+        s["has_warranty"] = bool(w_info["has_warranty"])
+        s["warranty_label"] = _format_mxh_warranty_label(w_info)
 
     if mg_alerts:
         try:
@@ -8839,6 +8961,7 @@ def admin_sync_mxh_services():
         sell_price = pricing["price_per_unit"]
 
         raw_desc = s.get("description") or s.get("details") or ""
+        w_info = parse_mxh_warranty(raw_desc, name)
         clean_desc = clean_service_description(raw_desc, name, sid)
         origin = detect_service_origin(cat, name, clean_desc)
 
@@ -8864,6 +8987,8 @@ def admin_sync_mxh_services():
             "action": action,
             "origin": origin,
             "description": clean_desc,
+            "has_warranty": bool(w_info["has_warranty"]),
+            "warranty_label": _format_mxh_warranty_label(w_info),
             "rate_usd_per_1k": rate_usd,
             "base_price": base_price,
             "cost_price": base_price,

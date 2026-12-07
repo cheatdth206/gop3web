@@ -123,7 +123,10 @@ def test_public_edge_cache_and_sensitive_private_routes(client):
         res = client.get(path)
         assert res.status_code == 200, path
         cc = res.headers.get("Cache-Control", "")
-        assert "public" in cc and "s-maxage=120" in cc and "stale-while-revalidate=600" in cc, (path, cc)
+        if path == "/api/public/services":
+            assert "public" in cc and "max-age=10" in cc and "s-maxage=25" in cc and "stale-while-revalidate=45" in cc, (path, cc)
+        else:
+            assert "public" in cc and "s-maxage=120" in cc and "stale-while-revalidate=600" in cc, (path, cc)
         assert "Set-Cookie" not in res.headers, path
         assert "Vary" not in res.headers, path
 

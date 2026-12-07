@@ -164,7 +164,7 @@ def test_pillar2_public_leaderboard_masking_and_personal_lookup():
         r = client.get("/api/public/leaderboard")
         assert r.status_code == 200
         cc = r.headers.get("Cache-Control", "")
-        assert "public" in cc and "max-age=30" in cc and "s-maxage=120" in cc and "stale-while-revalidate=600" in cc
+        assert "public" in cc and "max-age=5" in cc and "s-maxage=15" in cc and "stale-while-revalidate=30" in cc
         assert "Vary" not in r.headers
         assert "Set-Cookie" not in r.headers
 
@@ -434,12 +434,16 @@ def test_pillar5_settings_bundle_and_frontend_guards():
         assert svc_key in data["services_enabled"], svc_key
 
     # Even an authenticated admin session hitting public cacheable GETs gets ZERO Vary / Set-Cookie
-    for pub_path in ("/api/packages", "/api/public/leaderboard", "/api/public/config"):
+    for pub_path, expected_smax in (
+        ("/api/packages", "s-maxage=25"),
+        ("/api/public/leaderboard", "s-maxage=15"),
+        ("/api/public/config", "s-maxage=120"),
+    ):
         r_pub = admin_client.get(pub_path)
         assert r_pub.status_code == 200
         assert "Vary" not in r_pub.headers, pub_path
         assert "Set-Cookie" not in r_pub.headers, pub_path
-        assert "s-maxage=120" in r_pub.headers.get("Cache-Control", ""), pub_path
+        assert expected_smax in r_pub.headers.get("Cache-Control", ""), (pub_path, r_pub.headers.get("Cache-Control", ""))
 
     # Verify JS storefront & admin guards
     app_js = (ROOT_DIR / "static/js/app.js").read_text(encoding="utf-8")

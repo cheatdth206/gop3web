@@ -11,7 +11,77 @@ const TICKER_CACHE_TTL_MS = 60000;
 const TICKER_POLL_INTERVAL_MS = 120000;
 const LEADERBOARD_CACHE_DATA_KEY = "dth_leaderboard_data";
 const LEADERBOARD_CACHE_TS_KEY = "dth_leaderboard_ts";
-const LEADERBOARD_CACHE_TTL_MS = 60000;
+const LEADERBOARD_CACHE_TTL_MS = 20000;
+const LEADERBOARD_LIVE_POLL_MS = 20000;
+const LEADERBOARD_REFRESH_COOLDOWN_MS = 5000;
+const CATALOG_VERSION_STORAGE_KEY = "dth_catalog_version";
+const CATALOG_POLL_INTERVAL_MS = 45000;
+const MXH_CACHE_STORAGE_KEY = "dth_mxh_services";
+const MXH_CACHE_TS_STORAGE_KEY = "dth_mxh_services_ts";
+const MXH_CACHE_VER_STORAGE_KEY = "dth_mxh_services_ver";
+const PREMIUM_CACHE_STORAGE_KEY = "dth_premium_services";
+const PREMIUM_CACHE_TS_STORAGE_KEY = "dth_premium_services_ts";
+const PREMIUM_CACHE_VER_STORAGE_KEY = "dth_premium_services_ver";
+const TOOLS_BUILTIN_SUBTOOLS = ["story-card", "extract-uid", "tiktok-dl", "qr-studio", "affiliate"];
+const TOOLS_EMBED_CONFIG = {
+  "bio-builder": { path: "/tao-bio-mien-phi", title: "Tạo Bio Cá Nhân /u/" },
+  "lq-name": { path: "/tao-ten-ki-tu-dac-biet-lien-quan", title: "Tên Kí Tự LQ & Font Bio" },
+  "lq-pk": { path: "/pk-do-hot-lien-quan", title: "PK Độ Hot 1v1" },
+  "tiktok-audit": { path: "/cham-diem-kenh-tiktok", title: "Bác Sĩ Kênh TikTok" },
+  "hashtags": { path: "/hashtag-xu-huong", title: "Hashtag Xu Hướng 24h" },
+  "pool-pot": { path: "/tao-gop-quy", title: "Góp Quỹ Chung VietQR" },
+  "avatar-frame": { path: "/tao-khung-avatar", title: "Khung Avatar VIP" },
+};
+const TOOLS_SUBTOOL_ALIASES = {
+  "story-card": "story-card",
+  sharecard: "story-card",
+  "share-card": "story-card",
+  storycard: "story-card",
+  story: "story-card",
+  "extract-uid": "extract-uid",
+  uid: "extract-uid",
+  "get-uid": "extract-uid",
+  "object-id": "extract-uid",
+  "tiktok-dl": "tiktok-dl",
+  tiktok: "tiktok-dl",
+  "tiktok-downloader": "tiktok-dl",
+  "qr-studio": "qr-studio",
+  qr: "qr-studio",
+  qrcode: "qr-studio",
+  "tao-qr": "qr-studio",
+  affiliate: "affiliate",
+  aff: "affiliate",
+  ref: "affiliate",
+  "hoa-hong": "affiliate",
+  "kiem-hoa-hong": "affiliate",
+  "bio-builder": "bio-builder",
+  bio: "bio-builder",
+  "tao-bio": "bio-builder",
+  "tao-bio-mien-phi": "bio-builder",
+  "lq-name": "lq-name",
+  "ten-ki-tu": "lq-name",
+  "ki-tu-dac-biet": "lq-name",
+  "tao-ten-ki-tu-dac-biet-lien-quan": "lq-name",
+  "lq-pk": "lq-pk",
+  pk: "lq-pk",
+  "pk-do-hot": "lq-pk",
+  "pk-do-hot-lien-quan": "lq-pk",
+  "tiktok-audit": "tiktok-audit",
+  audit: "tiktok-audit",
+  "cham-diem-kenh-tiktok": "tiktok-audit",
+  "bac-si-tiktok": "tiktok-audit",
+  hashtags: "hashtags",
+  hashtag: "hashtags",
+  "hashtag-xu-huong": "hashtags",
+  "pool-pot": "pool-pot",
+  poolpot: "pool-pot",
+  "gop-quy": "pool-pot",
+  "tao-gop-quy": "pool-pot",
+  "avatar-frame": "avatar-frame",
+  avatar: "avatar-frame",
+  "khung-avatar": "avatar-frame",
+  "tao-khung-avatar": "avatar-frame",
+};
 const ZALO_SYNC_INPUT_IDS = [
   "hotLikeZalo",
   "csZaloInput",
@@ -208,8 +278,27 @@ let gLiveTickerTimer = null;
 let gLiveTickerVisBound = false;
 let gLiveTickerIdlePaused = false;
 const CLIENT_IDLE_PAUSE_MS = 5 * 60 * 1000;
-let gClientLastActivityAt = Date.now();
+let lastUserInteractionAt = Date.now();
+let gClientLastActivityAt = lastUserInteractionAt;
 let gClientActivityBound = false;
+const gClientWakeCallbacks = new Set();
+let gKnownCatalogVersion = "";
+let gCatalogPollTimer = null;
+let gCatalogPollInFlight = false;
+let gCatalogLastPollAt = 0;
+let gCatalogLiveBound = false;
+let gLeaderboardLiveTimer = null;
+let gLeaderboardVisBound = false;
+let gLeaderboardRefreshCooldownUntil = 0;
+let gLeaderboardRefreshCountdownTimer = null;
+let gLeaderboardFetchSeq = 0;
+const gLeaderboardPrevSnapshot = { month: null, all_time: null };
+let gActiveFreeTool = "story-card";
+let gToolsStudioBound = false;
+let gToolsEmbedMessageBound = false;
+let gToolsThemeObserverBound = false;
+let gCurrentEmbedToolUrl = "";
+let gToolEmbedLoaderTimer = null;
 const VIP_CHECK_CACHE_TTL_MS = 5 * 60 * 1000;
 const gVipCheckInFlight = new Map();
 let gCurrentVideoTab = "shadowrocket";
@@ -1064,6 +1153,11 @@ function switchTab(tabId) {
     });
 
     ensureTabDataLoaded(tabKey);
+    if (tabKey === "top") {
+      if (typeof startLeaderboardLiveSync === "function") startLeaderboardLiveSync();
+    } else if (typeof stopLeaderboardLiveSync === "function") {
+      stopLeaderboardLiveSync();
+    }
     if (!gIsInitialBootSwitch && window.TrafficBeacon && typeof window.TrafficBeacon.track === "function") {
       window.TrafficBeacon.track(tabKey, true);
     }
@@ -1071,7 +1165,12 @@ function switchTab(tabId) {
     // 2. Quản lý Buttons (Cả Desktop Navbar lẫn Mobile Bottom Nav)
     const allBtns = document.querySelectorAll(".service-tab-btn, .mobile-bottom-nav-btn, [role='tab'][data-tab]");
     allBtns.forEach(btn => {
-      if (btn.classList.contains("btn-video-tab") || btn.classList.contains("btn-tool-tab")) return;
+      if (
+        btn.classList.contains("btn-video-tab") ||
+        btn.classList.contains("btn-tool-tab") ||
+        btn.classList.contains("tool-tab-pill") ||
+        btn.hasAttribute("data-subtool")
+      ) return;
       const rawTab = btn.dataset.tab || btn.getAttribute("data-tab") || "";
       const bTab = normalizeTabKey(rawTab);
       const isAct = (bTab === tabKey);
@@ -1094,6 +1193,10 @@ function switchTab(tabId) {
         if (tabKey !== "mxh") {
           u.searchParams.delete("platform");
           u.searchParams.delete("action");
+        }
+        if (tabKey !== "tools") {
+          u.searchParams.delete("tool");
+          u.searchParams.delete("subtool");
         }
         window.history.replaceState({ tab: tabKey }, "", u.toString());
       }
@@ -1257,7 +1360,13 @@ document.addEventListener("click", (e) => {
     }
 
     const btn = e.target.closest(".service-tab-btn, .mobile-bottom-nav-btn, [role='tab'][data-tab]");
-    if (btn && !btn.classList.contains("btn-video-tab") && !btn.classList.contains("btn-tool-tab")) {
+    if (
+      btn &&
+      !btn.classList.contains("btn-video-tab") &&
+      !btn.classList.contains("btn-tool-tab") &&
+      !btn.classList.contains("tool-tab-pill") &&
+      !btn.hasAttribute("data-subtool")
+    ) {
       const inlineHandler = btn.getAttribute("onclick") || "";
       if (inlineHandler.includes("switchTab")) return;
       const tab = btn.dataset.tab || btn.getAttribute("data-tab");
@@ -1290,7 +1399,14 @@ function bootstrapApp() {
     const gcParam = (params.get("giftcode") || params.get("gc") || "").trim();
     const rawPlatHint = (params.get("platform") || params.get("plat") || "").trim();
     const hasValidMxhPlatHint = Boolean(rawPlatHint && MXH_PLATFORM_KEYS.includes(normalizeMxhPlatformKey(rawPlatHint) || rawPlatHint.toLowerCase()));
-    const rawReq = gcParam ? "giftcode" : (params.get("tab") || (hasValidMxhPlatHint ? "mxh" : "") || window.location.hash);
+    const rawToolParam = (params.get("tool") || params.get("subtool") || "").trim();
+    const rawHashTool = /^#tool-([a-z0-9_-]+)$/i.test(window.location.hash || "")
+      ? window.location.hash.replace(/^#tool-/i, "")
+      : "";
+    const resolvedSubtool = normalizeSubtoolSlug(rawToolParam || rawHashTool);
+    const rawReq = gcParam
+      ? "giftcode"
+      : (params.get("tab") || (resolvedSubtool ? "tools" : (hasValidMxhPlatHint ? "mxh" : "")) || window.location.hash);
     const reqTab = rawReq ? normalizeTabKey(rawReq) : "";
     const se = window.gServicesEnabled || { hotlike: true, chungsuc: true, locket: true, mxh: true, premium: true };
     const enHotlike = se.hotlike !== false;
@@ -1342,6 +1458,9 @@ function bootstrapApp() {
     if (resolvedTab === "guide" && guideTopicParam && GUIDE_VALID_TOPICS.includes(guideTopicParam)) {
       openGuideTopic(guideTopicParam, { scroll: true, syncUrl: false });
     }
+    if (resolvedTab === "tools" && resolvedSubtool) {
+      switchFreeToolTab(resolvedSubtool, { scrollPill: true, syncUrl: false });
+    }
   } catch (e) {
     console.error("Initial tab resolution error:", e);
   }
@@ -1357,6 +1476,7 @@ function bootstrapApp() {
       try { SmartTargetMemory.init(); } catch (e) { console.error("SmartTargetMemory.init error:", e); }
       try { initPayForMeModalControls(); } catch (e) { console.error("initPayForMeModalControls error:", e); }
       try { initStorefrontBoostKit(); } catch (e) { console.error("initStorefrontBoostKit error:", e); }
+      try { initLiveCatalogSync(); } catch (e) { console.error("initLiveCatalogSync error:", e); }
     }, 450, 1500);
 
     scheduleIdleTask(() => {
@@ -2609,69 +2729,289 @@ function formatMxhCompactQty(n) {
   return num.toLocaleString("vi-VN");
 }
 
-function parseMxhServiceMeta(service) {
-  const rawName = stripMxhRawPricePrefix(service?.name || "");
-  const rawDesc = String(service?.description || "").replace(/<[^>]*>/g, " ");
-  const fullText = `${rawName} ${String(service?.category || "")} ${rawDesc}`.toLowerCase();
+function normalizeMxhPlainText(raw) {
+  return String(raw || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
-  // Split messy "~" or "|" delimited upstream strings into clean concise title
-  const rawParts = rawName
-    .split(/\s*(?:~|\|)\s*/)
-    .map((p) => p.replace(/\s+/g, " ").trim())
-    .filter(Boolean);
+function stripVietnameseDiacriticsMxh(raw) {
+  return String(raw || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase();
+}
 
-  let cleanTitle = rawParts[0] || rawName || `Gói #${service?.service_id || ""}`;
-  if (rawParts.length > 1) {
-    const second = rawParts[1];
-    if (
-      second &&
-      second.length <= 42 &&
-      !/^(?:min|max|tối thiểu|tối đa|bh|bảo hành|không bh|ko bh|tốc độ)/i.test(second)
-    ) {
-      cleanTitle = `${cleanTitle} — ${second}`;
+function parseMxhWarrantyInfo(svc) {
+  const isObj = svc && typeof svc === "object";
+  const rawName = isObj ? normalizeMxhPlainText(svc.name || "") : normalizeMxhPlainText(svc);
+  const rawDesc = isObj ? normalizeMxhPlainText(svc.desc || svc.description || "") : "";
+  const rawWarrantyLabel = isObj ? normalizeMxhPlainText(svc.warranty_label || svc.warranty_text || "") : "";
+  const combinedRaw = `${rawName} ${rawDesc} ${rawWarrantyLabel}`.trim();
+  const lowRaw = combinedRaw.toLowerCase();
+  const normText = stripVietnameseDiacriticsMxh(combinedRaw);
+  const normLabelOnly = stripVietnameseDiacriticsMxh(rawWarrantyLabel);
+
+  const negativeResult = {
+    has_warranty: false,
+    label: "Không bảo hành",
+    badge: "Đọc lưu ý bảo hành",
+    detail: "Không bảo hành — cân nhắc trước khi đặt",
+  };
+
+  // 1. Honor explicit backend false flag first
+  if (isObj && svc.has_warranty === false) {
+    return negativeResult;
+  }
+
+  // 2. Check NEGATIVE phrases FIRST (accented & unaccented, exact boundaries for "0 ngày" & "ko bh" / "k bh")
+  const hasExplicitNegativeLabel = /^(?:khong|no|none|0|0\s*ngay|khong\s*bh|ko\s*bh|k\s*bh|khong\s*bao\s*hanh)$/.test(normLabelOnly);
+  const negativePattern =
+    /(?:khong\s*bao\s*hanh|ko\s*bao\s*hanh|(?:^|[^a-z0-9])(?:khong|ko|k)\s*bh(?![a-z0-9])|no[\s-]*refill|non[\s-]*refill|chua\s*ho\s*tro\s*bao\s*hanh|khong\s*ho\s*tro\s*bao\s*hanh|(?:bao\s*hanh|(?:^|[^a-z0-9])bh)\s*[:\-]?\s*(?:khong|ko|no|0(?:\s*ngay)?(?![0-9]))|(?:^|[^\d])0\s*(?:ngay|days?)(?![a-z0-9]))/i;
+  const negativeAccentedPattern =
+    /(?:không\s*bảo\s*hành|ko\s*bảo\s*hành|không\s*bh|chưa\s*hỗ\s*trợ\s*bảo\s*hành|bảo\s*hành\s*[:\-]?\s*không|(?:^|[^\d])0\s*ngày(?![a-zà-ỹ0-9]))/i;
+
+  if (hasExplicitNegativeLabel || negativePattern.test(normText) || negativeAccentedPattern.test(lowRaw)) {
+    return negativeResult;
+  }
+
+  // 3. Only if NOT negative, check POSITIVE warranty phrases & extract duration
+  const durationMatch =
+    lowRaw.match(/(?:bảo\s*hành|bao\s*hanh|(?:^|[^a-zà-ỹ0-9])bh|refill)\s*[:\-]?\s*(\d+)\s*(ngày|ngay|tháng|thang|năm|nam|days?|d(?![a-zà-ỹ]))/i) ||
+    normText.match(/(?:bao\s*hanh|(?:^|[^a-z0-9])bh|refill)\s*[:\-]?\s*(\d+)\s*(ngay|thang|nam|days?|d(?![a-z]))/i);
+
+  if (durationMatch && durationMatch[1]) {
+    const num = parseInt(durationMatch[1], 10);
+    if (num <= 0) {
+      return negativeResult;
+    }
+    const rawUnit = stripVietnameseDiacriticsMxh(durationMatch[2] || "ngay");
+    let unit = "ngày";
+    if (rawUnit.startsWith("thang")) unit = "tháng";
+    else if (rawUnit.startsWith("nam")) unit = "năm";
+    const lbl = `Bảo hành ${num} ${unit}`;
+    return {
+      has_warranty: true,
+      label: lbl,
+      badge: lbl,
+      detail: `${lbl} — Hỗ trợ bù tự động nếu tụt`,
+    };
+  }
+
+  // Standalone duration in warranty_label (e.g. backend sent "30 ngày")
+  if (rawWarrantyLabel) {
+    const lblDur = normLabelOnly.match(/^(\d+)\s*(ngay|thang|nam|days?|d\b)/);
+    if (lblDur && lblDur[1]) {
+      const num = parseInt(lblDur[1], 10);
+      if (num <= 0) return negativeResult;
+      const u = lblDur[2].startsWith("thang") ? "tháng" : lblDur[2].startsWith("nam") ? "năm" : "ngày";
+      const lbl = `Bảo hành ${num} ${u}`;
+      return {
+        has_warranty: true,
+        label: lbl,
+        badge: lbl,
+        detail: `${lbl} — Hỗ trợ bù tự động nếu tụt`,
+      };
     }
   }
-  if (cleanTitle.length > 78) {
-    cleanTitle = `${cleanTitle.slice(0, 75).trim()}…`;
+
+  if (/(?:tron\s*doi|vinh\s*vien|lifetime)/i.test(normText)) {
+    return {
+      has_warranty: true,
+      label: "Bảo hành trọn đời",
+      badge: "Bảo hành trọn đời",
+      detail: "Bảo hành trọn đời — Ưu tiên kiểm tra & bù khi tụt",
+    };
   }
+
+  const positivePattern = /(?:co\s*bao\s*hanh|bao\s*hanh|refill|(?:^|[^a-z0-9])bh(?:\s*[:\-]?\s*(?:co|\d+)|(?=$|[\s.,;)\]])))/i;
+  if (positivePattern.test(normText) || (isObj && svc.has_warranty === true)) {
+    return {
+      has_warranty: true,
+      label: "Có bảo hành",
+      badge: "Có bảo hành",
+      detail: "Có bảo hành — Hỗ trợ kiểm tra và bù khi tụt",
+    };
+  }
+
+  return negativeResult;
+}
+window.parseMxhWarrantyInfo = parseMxhWarrantyInfo;
+
+function cleanMxhRadioName(rawName, serviceId) {
+  let cleaned = stripMxhRawPricePrefix(rawName || "");
+  // Strip duplicate leading server code prefixes like "S1 - ", "SV12:", "Server 3 | ", "[SV2]"
+  cleaned = cleaned
+    .replace(/^\s*(?:\[\s*)?(?:sv|server|s)\s*\d+\s*(?:\]\s*)?(?:[:\-–—|~•]+\s*)?/i, "")
+    .replace(/^\s*#\d+\s*(?:[:\-–—|~•]+\s*)?/i, "");
+
+  // Split on stray "~" or "|" and deduplicate consecutive/repeated tokens cleanly
+  const rawParts = cleaned
+    .split(/\s*(?:~+|\|+)\s*/)
+    .map((p) => p.replace(/~+/g, "").replace(/^[\-–—:•,\s]+|[\-–—:•,\s]+$/g, "").replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+
+  const uniqueParts = [];
+  const seen = new Set();
+  for (let i = 0; i < rawParts.length; i += 1) {
+    const seg = rawParts[i];
+    const key = stripVietnameseDiacriticsMxh(seg);
+    if (!key || seen.has(key)) continue;
+    // Skip redundant min/max/price noise in 1-line title
+    if (/^(?:min|max|toi thieu|toi da)\s*[:=]?\s*\d/i.test(key)) continue;
+    seen.add(key);
+    uniqueParts.push(seg);
+    if (uniqueParts.length >= 2) break;
+  }
+
+  let title = uniqueParts.join(" — ") || cleaned.replace(/~+/g, " ").replace(/\s+/g, " ").trim();
+  if (!title) {
+    title = `Gói dịch vụ #${serviceId || ""}`;
+  }
+  // Remove any leftover stray "~" unconditionally
+  title = title.replace(/~+/g, "").replace(/\s{2,}/g, " ").trim();
+  if (title.length > 74) {
+    title = `${title.slice(0, 71).trim()}…`;
+  }
+  return title;
+}
+
+function parseMxhStartText(service, fullText, isFast) {
+  const plainDesc = normalizeMxhPlainText(service?.description || service?.desc || "");
+  const startLineMatch = plainDesc.match(/(?:bắt\s*đầu|bat\s*dau|start(?:\s*time)?|khởi\s*chạy)\s*[:\-]\s*([^\n.;•|]{2,42})/i);
+  if (startLineMatch && startLineMatch[1]) {
+    const val = startLineMatch[1].replace(/~+/g, "").trim();
+    if (val && val.length >= 2) return val;
+  }
+  const rangeMatch = `${service?.name || ""} ${plainDesc}`.match(/(\d+\s*[-–]\s*\d+\s*(?:giây|phút|giờ|p\b|h\b))/i);
+  if (rangeMatch && rangeMatch[1]) {
+    return rangeMatch[1].replace(/\s+/g, " ").trim();
+  }
+  if (/(?:tức thì|lên ngay|siêu tốc|instant|cực nhanh)/i.test(fullText)) {
+    return "Tức thì (0 – 15 phút)";
+  }
+  if (isFast) {
+    return "0 – 15 phút (Lên nhanh)";
+  }
+  if (/(?:chậm|từ từ|slow)/i.test(fullText)) {
+    return "30 phút – 2 giờ (Tăng đều tự nhiên)";
+  }
+  return "0 – 30 phút (Tự động 24/7)";
+}
+
+function parseMxhDropText(service, fullText, warranty) {
+  const plainDesc = normalizeMxhPlainText(service?.description || service?.desc || "");
+  const dropLineMatch = plainDesc.match(/(?:tỉ\s*lệ\s*tụt|tỷ\s*lệ\s*tụt|ti\s*le\s*tut|độ\s*tụt|drop(?:\s*rate)?)\s*[:\-]\s*([^\n.;•|]{2,48})/i);
+  if (dropLineMatch && dropLineMatch[1]) {
+    const val = dropLineMatch[1].replace(/~+/g, "").trim();
+    if (val && val.length >= 2) return val;
+  }
+  const pctMatch = `${service?.name || ""} ${plainDesc}`.match(/(?:tụt|drop)\s*(?:khoảng|tầm|~)?\s*(\d+\s*%?(?:\s*[-–]\s*\d+\s*%)?)/i);
+  if (pctMatch && pctMatch[1]) {
+    const rawPct = pctMatch[1].trim();
+    const fmtPct = rawPct.includes("%") ? rawPct : `${rawPct}%`;
+    return `Khoảng ${fmtPct} (theo mô tả gói)`;
+  }
+  if (/(?:không tụt|khong tut|non[\s-]?drop|chống tụt)/i.test(fullText)) {
+    return "Rất thấp / Không tụt — Ổn định";
+  }
+  if (/(?:ít tụt|it tut|tụt thấp|tut thap|ổn định|on dinh)/i.test(fullText)) {
+    return "Thấp (< 5%) — Ổn định";
+  }
+  if (/(?:tụt cao|tut cao|dễ tụt|de tut)/i.test(fullText)) {
+    return "Trung bình – Cao (cân nhắc trước khi đặt)";
+  }
+  return warranty && warranty.has_warranty
+    ? "Thấp (< 5%) — Ổn định"
+    : "Trung bình (tùy đợt quét nền tảng)";
+}
+
+function parseMxhOriginDetail(service, originKey, fullText) {
+  const plainDesc = normalizeMxhPlainText(service?.description || service?.desc || "");
+  const originLineMatch = plainDesc.match(/(?:tài\s*nguyên|tai\s*nguyen|nguồn|nguon|origin)\s*[:\-]\s*([^\n.;•|]{2,42})/i);
+  if (originLineMatch && originLineMatch[1]) {
+    const val = originLineMatch[1].replace(/~+/g, "").trim();
+    if (val && val.length >= 2) return val;
+  }
+  if (originKey === "viet") {
+    if (/(?:người dùng thật|nick thật|user thật|real)/i.test(fullText)) {
+      return "Việt Nam — Tài khoản người dùng thật";
+    }
+    return "Việt Nam";
+  }
+  return "Tây (Quốc tế)";
+}
+
+function pickMxhRadioBadge(service, meta, rowIndex) {
+  if (meta.isMaintenance) {
+    return { text: "Bảo trì", cls: "badge-nowarranty" };
+  }
+  const rawName = stripMxhRawPricePrefix(service?.name || "");
+  const fullText = `${rawName} ${normalizeMxhPlainText(service?.description || service?.desc || "")}`.toLowerCase();
+  const warranty = meta.warranty || parseMxhWarrantyInfo(service);
+
+  if (service?.is_new === true || /(?:^|[\s\[(])(?:new|mới)(?:$|[\s\]),!])/i.test(rawName)) {
+    return { text: "new", cls: "badge-new" };
+  }
+  if (warranty.has_warranty && /\d+|trọn đời/i.test(warranty.label)) {
+    return { text: warranty.badge, cls: "badge-warranty" };
+  }
+  if (/(?:ưu tiên|khuyên dùng|nên dùng|đề xuất)/i.test(fullText)) {
+    return { text: "Ưu tiên dùng", cls: "badge-priority" };
+  }
+  if (/(?:tốt nhất|best|\bvip\b|chất lượng cao)/i.test(fullText) || (rowIndex === 0 && warranty.has_warranty)) {
+    return { text: "Tốt nhất hiện tại", cls: "badge-best" };
+  }
+  if (/(?:cực nhanh|siêu tốc|siêu nhanh|tức thì|instant)/i.test(fullText)) {
+    return { text: "Cực nhanh", cls: "badge-fast" };
+  }
+  if (/(?:nhanh|\bfast\b)/i.test(fullText)) {
+    return { text: "Nhanh", cls: "badge-fast-green" };
+  }
+  if (warranty.has_warranty) {
+    return { text: warranty.badge, cls: "badge-warranty" };
+  }
+  return { text: "Đọc lưu ý bảo hành", cls: "badge-nowarranty" };
+}
+
+function parseMxhServiceMeta(service) {
+  const rawName = stripMxhRawPricePrefix(service?.name || "");
+  const rawDesc = normalizeMxhPlainText(service?.description || service?.desc || "");
+  const fullText = `${rawName} ${String(service?.category || "")} ${rawDesc}`.toLowerCase();
+
+  const cleanTitle = cleanMxhRadioName(rawName, service?.service_id);
 
   // Origin semantic badge
   let originKey = String(service?.origin || "").toLowerCase();
   if (!originKey) {
     originKey = /(?:việt|\bviet\b|\bvn\b)/i.test(fullText) ? "viet" : "tay";
   }
-  const originLabel = originKey === "viet" ? "Việt Nam" : "Quốc tế";
+  const originLabel = originKey === "viet" ? "Việt Nam" : "Tây (Quốc tế)";
+  const originDetail = parseMxhOriginDetail(service, originKey, fullText);
 
   // Speed semantic badge
   let isFast = false;
   let speedLabel = "Ổn định";
-  if (/(?:siêu tốc|siêu nhanh|tức thì|lên ngay|nhanh|instant|\bfast\b|\bvip\b)/i.test(fullText)) {
+  if (/(?:siêu tốc|siêu nhanh|cực nhanh|tức thì|lên ngay|nhanh|instant|\bfast\b|\bvip\b)/i.test(fullText)) {
     isFast = true;
     speedLabel = "Lên nhanh";
   } else if (/(?:chậm|từ từ|slow)/i.test(fullText)) {
     speedLabel = "Tăng đều";
   }
 
-  // Warranty semantic badge
-  let hasWarranty = false;
-  let warrantyLabel = "Tiêu chuẩn";
-  if (/(?:không bảo hành|không bh|ko bh|no refill|k bh|non[\s-]?drop\s*0)/i.test(fullText)) {
-    hasWarranty = false;
-    warrantyLabel = "Không BH";
-  } else if (/(?:bảo hành|\bbh\b|refill|trọn đời|ít tụt|chống tụt|non[\s-]?drop)/i.test(fullText)) {
-    hasWarranty = true;
-    const daysMatch = fullText.match(/(?:bảo hành|bh|refill)\s*(\d+\s*(?:ngày|d|tháng))/i);
-    if (daysMatch && daysMatch[1]) {
-      warrantyLabel = `BH ${daysMatch[1].replace(/\s+/g, " ")}`;
-    } else if (/trọn đời|lifetime/i.test(fullText)) {
-      warrantyLabel = "BH trọn đời";
-    } else {
-      warrantyLabel = "Có bảo hành";
-    }
-  }
+  // Strict Warranty Parser (NEGATIVE FIRST)
+  const warranty = parseMxhWarrantyInfo(service);
+  const hasWarranty = warranty.has_warranty;
+  const warrantyLabel = warranty.label;
 
-  const minQ = Number(service?.min || service?.min_qty || 100) || 100;
-  const maxQ = Number(service?.max || service?.max_qty || 100000) || 100000;
+  const startText = parseMxhStartText(service, fullText, isFast);
+  const dropText = parseMxhDropText(service, fullText, warranty);
+
+  const minQ = Math.max(1, Number(service?.min || service?.min_qty || 100) || 100);
+  const maxQ = Math.max(minQ, Number(service?.max || service?.max_qty || 100000) || 100000);
   const unitPrice = getMxhEffectiveUnitPrice(service);
   const price1k =
     service?.price_per_1k !== undefined && service?.price_per_1k !== null && !(service?.has_sale && service?.sale_price)
@@ -2683,10 +3023,15 @@ function parseMxhServiceMeta(service) {
   return {
     serviceId: String(service?.service_id || ""),
     cleanTitle,
+    radioName: cleanTitle,
     originKey,
     originLabel,
+    originDetail,
     isFast,
     speedLabel,
+    startText,
+    dropText,
+    warranty,
     hasWarranty,
     warrantyLabel,
     minQ,
@@ -2700,126 +3045,126 @@ function parseMxhServiceMeta(service) {
   };
 }
 
-function pickMxhQuickThree(pool) {
-  if (!Array.isArray(pool) || pool.length === 0) return [];
-  const activePool = pool.filter((s) => !isMxhServiceMaintenance(s));
-  const source = activePool.length > 0 ? activePool : pool;
-  const annotated = source.map((s) => ({ service: s, meta: parseMxhServiceMeta(s) }));
-  const pickedIds = new Set();
-  const picks = [];
+function updateMxhCalloutCards(service) {
+  const limitsTextEl = document.getElementById("mxhCalloutLimitsText");
+  const originTextEl = document.getElementById("mxhCalloutOriginText");
+  const startTextEl = document.getElementById("mxhCalloutStartText");
+  const dropTextEl = document.getElementById("mxhCalloutDropText");
+  const warrantyCardEl = document.getElementById("mxhCalloutWarranty");
+  const warrantyTitleEl = document.getElementById("mxhCalloutWarrantyTitle");
+  const warrantyTextEl = document.getElementById("mxhCalloutWarrantyText");
+  const supportTextEl = document.getElementById("mxhCalloutSupportText");
+  const noOverlapTextEl = document.getElementById("mxhCalloutNoOverlapText");
 
-  // 1. Cheapest
-  const byPrice = [...annotated].sort((a, b) => a.meta.unitPrice - b.meta.unitPrice);
-  if (byPrice[0]) {
-    pickedIds.add(byPrice[0].meta.serviceId);
-    picks.push({
-      key: "cheapest",
-      tag: "Rẻ Tiết Kiệm Nhất",
-      icon: "fa-solid fa-piggy-bank",
-      ...byPrice[0],
-    });
-  }
-
-  // 2. Fastest
-  const fastCandidates = byPrice.filter((x) => x.meta.isFast && !pickedIds.has(x.meta.serviceId));
-  const fastPick = fastCandidates[0] || byPrice.find((x) => !pickedIds.has(x.meta.serviceId));
-  if (fastPick) {
-    pickedIds.add(fastPick.meta.serviceId);
-    picks.push({
-      key: "fast",
-      tag: "Lên Nhanh Nhất",
-      icon: "fa-solid fa-bolt",
-      ...fastPick,
-    });
-  }
-
-  // 3. Durable & Warranty
-  const warrantyCandidates = byPrice.filter((x) => x.meta.hasWarranty && !pickedIds.has(x.meta.serviceId));
-  const warrantyPick = warrantyCandidates[0] || byPrice.find((x) => !pickedIds.has(x.meta.serviceId));
-  if (warrantyPick) {
-    pickedIds.add(warrantyPick.meta.serviceId);
-    picks.push({
-      key: "warranty",
-      tag: "Bền & Có Bảo Hành",
-      icon: "fa-solid fa-shield-halved",
-      ...warrantyPick,
-    });
-  }
-
-  return picks;
-}
-
-function renderMxhSelectedSummary() {
-  const summaryEl = document.getElementById("mxhSelectedSummary");
-  const bodyEl = document.getElementById("mxhPickerBody");
-  if (!summaryEl || !bodyEl) return;
-
-  if (!gMxhSelectedService) {
-    summaryEl.hidden = true;
-    summaryEl.innerHTML = "";
-    bodyEl.hidden = false;
+  if (!service) {
+    if (originTextEl) originTextEl.textContent = "Đang cập nhật theo gói đã chọn";
+    if (startTextEl) startTextEl.textContent = "—";
+    if (dropTextEl) dropTextEl.textContent = "—";
+    if (warrantyCardEl) {
+      warrantyCardEl.classList.remove("is-warranty-yes");
+      warrantyCardEl.classList.add("is-warranty-no");
+    }
+    if (warrantyTitleEl) warrantyTitleEl.textContent = "⚠️ Bảo hành";
+    if (warrantyTextEl) warrantyTextEl.textContent = "Chọn 1 gói để xem chính sách bảo hành chi tiết";
     return;
   }
 
-  const meta = parseMxhServiceMeta(gMxhSelectedService);
-  summaryEl.innerHTML = `
-    <div class="mxh-selected-summary-info">
-      <div class="mxh-selected-summary-kicker">
-        <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-        <span>Gói Đang Chọn • #${escapeHtmlSafe(meta.serviceId)}</span>
-      </div>
-      <div class="mxh-selected-summary-title">${escapeHtmlSafe(meta.cleanTitle)}</div>
-      <div class="mxh-server-badges">
-        <span class="mxh-badge-origin"><i class="fa-solid fa-globe" aria-hidden="true"></i> ${escapeHtmlSafe(meta.originLabel)}</span>
-        <span class="mxh-badge-speed"><i class="fa-solid fa-bolt" aria-hidden="true"></i> ${escapeHtmlSafe(meta.speedLabel)}</span>
-        <span class="mxh-badge-warranty"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> ${escapeHtmlSafe(meta.warrantyLabel)}</span>
-        <span class="mxh-badge-limits"><i class="fa-solid fa-sliders" aria-hidden="true"></i> ${escapeHtmlSafe(meta.limitsLabel)}</span>
-      </div>
-    </div>
-    <div class="mxh-selected-summary-side">
-      <div class="mxh-server-price-col">
-        <span class="mxh-price-unit">${escapeHtmlSafe(meta.unitLabel)}</span>
-        <span class="mxh-price-1k">${escapeHtmlSafe(meta.per1kLabel)}</span>
-      </div>
-      <button type="button" class="mxh-change-pkg-btn" id="btnMxhChangePkg">
-        <i class="fa-solid fa-repeat" aria-hidden="true"></i>
-        <span>${gMxhPickerCollapsed ? "Đổi gói khác" : "Thu gọn danh sách"}</span>
-      </button>
-    </div>
-  `;
-  summaryEl.hidden = !gMxhPickerCollapsed;
-  bodyEl.hidden = gMxhPickerCollapsed;
+  const meta = parseMxhServiceMeta(service);
+  const minText = meta.minQ.toLocaleString("vi-VN");
+  const maxText = meta.maxQ.toLocaleString("vi-VN");
+  const unitText = formatMxhUnitPriceText(meta.unitPrice);
+
+  // Card 1: Đánh giá & Giới hạn (preserve #mxhMinQty, #mxhMaxQty, #mxhUnitPrice)
+  let minElem = document.getElementById("mxhMinQty");
+  let maxElem = document.getElementById("mxhMaxQty");
+  let unitElem = document.getElementById("mxhUnitPrice");
+  if (limitsTextEl && (!minElem || !maxElem || !unitElem)) {
+    limitsTextEl.innerHTML =
+      `Tối thiểu <strong id="mxhMinQty">${escapeHtmlSafe(minText)}</strong> • ` +
+      `Tối đa <strong id="mxhMaxQty">${escapeHtmlSafe(maxText)}</strong> • ` +
+      `Đơn giá <strong id="mxhUnitPrice">${escapeHtmlSafe(unitText)}</strong>/lượt`;
+    minElem = document.getElementById("mxhMinQty");
+    maxElem = document.getElementById("mxhMaxQty");
+    unitElem = document.getElementById("mxhUnitPrice");
+  }
+  if (minElem) minElem.textContent = minText;
+  if (maxElem) maxElem.textContent = maxText;
+  if (unitElem) unitElem.textContent = unitText;
+
+  // Card 2: Tài nguyên
+  if (originTextEl) {
+    originTextEl.textContent = meta.originDetail || meta.originLabel;
+  }
+
+  // Card 3: Bắt đầu
+  if (startTextEl) {
+    startTextEl.textContent = meta.startText;
+  }
+
+  // Card 4: Tỉ lệ tụt
+  if (dropTextEl) {
+    dropTextEl.textContent = meta.dropText;
+  }
+
+  // Card 5: Bảo hành (strict .is-warranty-yes vs .is-warranty-no)
+  const hasWar = Boolean(meta.warranty && meta.warranty.has_warranty);
+  if (warrantyCardEl) {
+    warrantyCardEl.classList.toggle("is-warranty-yes", hasWar);
+    warrantyCardEl.classList.toggle("is-warranty-no", !hasWar);
+  }
+  if (warrantyTitleEl) {
+    warrantyTitleEl.textContent = hasWar ? "🛡️ Bảo hành" : "⚠️ Bảo hành";
+  }
+  if (warrantyTextEl) {
+    warrantyTextEl.textContent = hasWar
+      ? (meta.warranty.detail || meta.warranty.label || "Có bảo hành")
+      : "Không bảo hành — cân nhắc trước khi đặt";
+  }
+
+  // Card 6: Hỗ trợ
+  if (supportTextEl) {
+    supportTextEl.textContent = "Không hoàn tiền nếu link ở chế độ Riêng tư (Private), sai link hoặc xóa bài viết trong lúc chạy.";
+  }
+
+  // Card 7: Không đè đơn
+  if (noOverlapTextEl) {
+    noOverlapTextEl.textContent = "Không đặt nhiều đơn cùng lúc cho 1 link khi đơn cũ chưa xong để tránh thiếu số lượng.";
+  }
 }
 
-function createMxhServerCardElement(meta, selectedId) {
+function renderMxhSelectedSummary() {
+  // Wave 3: 1-line Radio list always stays visible; guard legacy elements safely if absent.
+  const summaryEl = document.getElementById("mxhSelectedSummary");
+  const bodyEl = document.getElementById("mxhPickerBody");
+  if (summaryEl) {
+    summaryEl.hidden = true;
+    summaryEl.innerHTML = "";
+  }
+  if (bodyEl) {
+    bodyEl.hidden = false;
+  }
+}
+
+function createMxhRadioRowElement(entry, rowIndex, selectedId) {
+  const { service, meta } = entry;
   const isSel = meta.serviceId === selectedId;
-  const card = document.createElement("div");
-  card.className = `mxh-server-card${isSel ? " is-selected" : ""}${meta.isMaintenance ? " is-maintenance" : ""}`;
-  card.setAttribute("role", "option");
-  card.tabIndex = 0;
-  card.setAttribute("aria-selected", isSel ? "true" : "false");
-  card.dataset.serviceId = String(meta.serviceId);
-  const maintTag = meta.isMaintenance ? `<span class="badge-maintenance">Bảo trì</span>` : "";
-  card.innerHTML = `
-    <div class="mxh-server-main">
-      <div class="mxh-server-title-row">
-        <span class="mxh-server-id">#${escapeHtmlSafe(meta.serviceId)}</span>
-        <strong class="mxh-server-name">${escapeHtmlSafe(meta.cleanTitle)}</strong>
-        ${maintTag}
-      </div>
-      <div class="mxh-server-badges">
-        <span class="mxh-badge-origin"><i class="fa-solid fa-globe" aria-hidden="true"></i> ${escapeHtmlSafe(meta.originLabel)}</span>
-        <span class="mxh-badge-speed"><i class="fa-solid fa-bolt" aria-hidden="true"></i> ${escapeHtmlSafe(meta.speedLabel)}</span>
-        <span class="mxh-badge-warranty"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> ${escapeHtmlSafe(meta.warrantyLabel)}</span>
-        <span class="mxh-badge-limits"><i class="fa-solid fa-sliders" aria-hidden="true"></i> ${escapeHtmlSafe(meta.limitsLabel)}</span>
-      </div>
-    </div>
-    <div class="mxh-server-price-col">
-      <span class="mxh-price-unit">${escapeHtmlSafe(meta.unitLabel)}</span>
-      <span class="mxh-price-1k">${escapeHtmlSafe(meta.per1kLabel)}</span>
-    </div>
+  const badge = pickMxhRadioBadge(service, meta, rowIndex);
+  const row = document.createElement("div");
+  row.className = `mxh-radio-row${isSel ? " is-selected" : ""}${meta.isMaintenance ? " is-maintenance" : ""}`;
+  row.setAttribute("role", "radio");
+  row.tabIndex = 0;
+  row.setAttribute("aria-checked", isSel ? "true" : "false");
+  row.dataset.serviceId = String(meta.serviceId);
+  row.innerHTML = `
+    <span class="mxh-radio-dot" aria-hidden="true"></span>
+    <span class="mxh-radio-main">
+      <span class="mxh-radio-code">S${rowIndex + 1}</span>
+      <span class="mxh-radio-name">${escapeHtmlSafe(meta.radioName)}</span>
+    </span>
+    <span class="mxh-radio-price">${escapeHtmlSafe(meta.unitLabel)}</span>
+    <span class="mxh-radio-badge ${escapeHtmlSafe(badge.cls)}">${escapeHtmlSafe(badge.text)}</span>
   `;
-  return card;
+  return row;
 }
 
 function appendNextMxhChunk(listEl) {
@@ -2834,7 +3179,7 @@ function appendNextMxhChunk(listEl) {
   const end = Math.min(total, gMxhRenderedCount + MXH_RENDER_CHUNK_SIZE);
   const frag = document.createDocumentFragment();
   for (let i = gMxhRenderedCount; i < end; i++) {
-    frag.appendChild(createMxhServerCardElement(gMxhFilteredServices[i].meta, selectedId));
+    frag.appendChild(createMxhRadioRowElement(gMxhFilteredServices[i], i, selectedId));
   }
   const appended = end - gMxhRenderedCount;
   gMxhRenderedCount = end;
@@ -2845,7 +3190,7 @@ function appendNextMxhChunk(listEl) {
     moreBtn.type = "button";
     moreBtn.className = "mxh-load-more-btn";
     moreBtn.dataset.action = "mxh-load-more";
-    moreBtn.innerHTML = `<i class="fa-solid fa-angles-down" aria-hidden="true"></i> <span>Xem thêm ${remaining} máy chủ khác</span>`;
+    moreBtn.innerHTML = `<i class="fa-solid fa-angles-down" aria-hidden="true"></i> <span>Xem thêm ${remaining} gói khác</span>`;
     frag.appendChild(moreBtn);
   }
 
@@ -2853,82 +3198,90 @@ function appendNextMxhChunk(listEl) {
   return appended;
 }
 
+function clearMxhPickerSearch() {
+  gMxhPickerSearch = "";
+  const searchInput = document.getElementById("mxhPickerSearchInput");
+  if (searchInput) searchInput.value = "";
+}
+
 function renderMxhSmartPicker() {
-  const quickEl = document.getElementById("mxhQuickPicksGrid");
   const listEl = document.getElementById("mxhServerList");
-  if (!quickEl || !listEl) return;
+  if (!listEl) return;
+
+  // Guard legacy deleted elements safely
+  const legacyQuickEl = document.getElementById("mxhQuickPicksGrid");
+  if (legacyQuickEl) {
+    legacyQuickEl.innerHTML = "";
+    legacyQuickEl.hidden = true;
+  }
+  const legacyFilterPills = document.getElementById("mxhPickerFilterPills");
+  if (legacyFilterPills) {
+    legacyFilterPills.hidden = true;
+  }
 
   const baseList = Array.isArray(gMxhLastFilteredServices) ? gMxhLastFilteredServices : [];
   const selectedId = gMxhSelectedService ? String(gMxhSelectedService.service_id) : "";
 
-  // Update toolbar filter pills active state
-  document.querySelectorAll("#mxhPickerFilterPills .mxh-filter-pill").forEach((btn) => {
-    const active = btn.dataset.pickerFilter === gMxhPickerFilter;
-    btn.classList.toggle("active", active);
-    btn.setAttribute("aria-pressed", active ? "true" : "false");
-  });
+  // Show #mxhPickerSearchWrap ONLY when current filtered group has > 12 packages
+  const searchWrap = document.getElementById("mxhPickerSearchWrap");
+  if (searchWrap) {
+    const shouldShowSearch = baseList.length > 12;
+    searchWrap.hidden = !shouldShowSearch;
+    searchWrap.style.display = shouldShowSearch ? "" : "none";
+  }
 
   if (baseList.length === 0) {
     gMxhFilteredServices = [];
     gMxhRenderedCount = 0;
-    quickEl.innerHTML = "";
-    quickEl.hidden = true;
     listEl.innerHTML = `<div class="mxh-server-empty"><i class="fa-solid fa-box-open" aria-hidden="true"></i> Nền tảng này đang cập nhật thêm dịch vụ mới.</div>`;
     renderMxhSelectedSummary();
     return;
   }
 
-  // Tier 1: Quick Picks (always computed from current platform/action/origin pool)
-  const quickPicks = pickMxhQuickThree(baseList);
-  quickEl.hidden = quickPicks.length === 0;
-  quickEl.innerHTML = quickPicks
-    .map((p) => {
-      const isSel = p.meta.serviceId === selectedId;
-      return `
-        <button type="button" class="mxh-quick-pick-card${isSel ? " is-selected" : ""}" data-service-id="${escapeHtmlSafe(p.meta.serviceId)}" data-quick-pick="${escapeHtmlSafe(p.key)}" aria-pressed="${isSel ? "true" : "false"}">
-          <span class="mxh-qp-tag"><i class="${escapeHtmlSafe(p.icon)}" aria-hidden="true"></i> ${escapeHtmlSafe(p.tag)}</span>
-          <strong class="mxh-qp-title">${escapeHtmlSafe(p.meta.cleanTitle)}</strong>
-          <span class="mxh-qp-price">${escapeHtmlSafe(p.meta.unitLabel)} <small>(${escapeHtmlSafe(p.meta.per1kLabel)})</small></span>
-        </button>
-      `;
-    })
-    .join("");
-
-  // Tier 2 + Tier 3: Filter & Search over baseList (Chunked max 24 cards per batch)
   const q = String(gMxhPickerSearch || "").trim().toLowerCase();
+  const qNorm = stripVietnameseDiacriticsMxh(q);
   let visible = baseList.map((s) => ({ service: s, meta: parseMxhServiceMeta(s) }));
 
-  if (gMxhPickerFilter === "fast") {
-    const fastOnly = visible.filter((x) => x.meta.isFast);
-    if (fastOnly.length > 0) visible = fastOnly;
-  } else if (gMxhPickerFilter === "warranty") {
-    const warOnly = visible.filter((x) => x.meta.hasWarranty);
-    if (warOnly.length > 0) visible = warOnly;
-  }
-
   if (q) {
-    visible = visible.filter(({ service, meta }) => {
-      const hay = `${meta.serviceId} ${meta.cleanTitle} ${meta.originLabel} ${meta.speedLabel} ${meta.warrantyLabel} ${service.name || ""} ${service.category || ""} ${service.description || ""}`.toLowerCase();
-      return hay.includes(q);
+    visible = visible.filter(({ service, meta }, idx) => {
+      const hay = `s${idx + 1} ${meta.serviceId} ${meta.radioName} ${meta.originLabel} ${meta.speedLabel} ${meta.warrantyLabel} ${service.name || ""} ${service.category || ""} ${service.description || ""}`.toLowerCase();
+      return hay.includes(q) || stripVietnameseDiacriticsMxh(hay).includes(qNorm);
     });
   }
 
   visible.sort((a, b) => a.meta.unitPrice - b.meta.unitPrice);
   gMxhFilteredServices = visible;
   gMxhRenderedCount = 0;
+  listEl.setAttribute("role", "radiogroup");
   listEl.innerHTML = "";
   listEl.scrollTop = 0;
 
   if (visible.length === 0) {
     listEl.innerHTML = `<div class="mxh-server-empty"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Không tìm thấy gói phù hợp với từ khóa "${escapeHtmlSafe(gMxhPickerSearch)}".</div>`;
   } else {
+    // Ensure selected item is included in initial render if beyond chunk 1
+    const selIdx = visible.findIndex((x) => x.meta.serviceId === selectedId);
     appendNextMxhChunk(listEl);
+    while (selIdx >= gMxhRenderedCount && gMxhRenderedCount < visible.length) {
+      appendNextMxhChunk(listEl);
+    }
   }
 
   renderMxhSelectedSummary();
 }
 
-function selectMxhServiceFromPicker(serviceId, shouldCollapse = true) {
+function updateMxhRadioSelectionInPlace(selectedId) {
+  const listEl = document.getElementById("mxhServerList");
+  if (!listEl) return;
+  const targetId = String(selectedId || "");
+  listEl.querySelectorAll(".mxh-radio-row[data-service-id]").forEach((row) => {
+    const isSel = row.dataset.serviceId === targetId;
+    row.classList.toggle("is-selected", isSel);
+    row.setAttribute("aria-checked", isSel ? "true" : "false");
+  });
+}
+
+function selectMxhServiceFromPicker(serviceId) {
   const s = gMxhServices.find((x) => String(x.service_id) === String(serviceId));
   if (!s) return;
   const select = document.getElementById("mxhCatalogSelect");
@@ -2940,11 +3293,9 @@ function selectMxhServiceFromPicker(serviceId, shouldCollapse = true) {
     } catch (_) {}
     gMxhSuppressSelectChange = false;
   }
-  if (shouldCollapse) {
-    gMxhPickerCollapsed = true;
-  }
-  selectMxhService(s);
-  renderMxhSmartPicker();
+  gMxhPickerCollapsed = false;
+  selectMxhService(s, { preserveQty: false, resetToMin: true });
+  updateMxhRadioSelectionInPlace(s.service_id);
 
   // Re-validate pasted link against newly chosen service (deduplicated via scheduleMxhLinkCheck)
   const linkInp = document.getElementById("mxhLinkInput");
@@ -2975,7 +3326,8 @@ function syncMxhQtyPresets(service, currentQty) {
 }
 
 function initMxhSmartPicker() {
-  const picker = document.getElementById("mxhSmartPicker");
+  const serverListEl = document.getElementById("mxhServerList");
+  const picker = document.getElementById("mxhSmartPicker") || serverListEl;
   if (!picker || gMxhPickerBound) return;
   gMxhPickerBound = true;
 
@@ -2988,26 +3340,6 @@ function initMxhSmartPicker() {
   }
 
   picker.addEventListener("click", (e) => {
-    const changeBtn = e.target.closest("#btnMxhChangePkg, .mxh-change-pkg-btn");
-    if (changeBtn) {
-      e.preventDefault();
-      gMxhPickerCollapsed = !gMxhPickerCollapsed;
-      renderMxhSelectedSummary();
-      if (!gMxhPickerCollapsed) {
-        renderMxhSmartPicker();
-        document.getElementById("mxhPickerSearchInput")?.focus();
-      }
-      return;
-    }
-
-    const filterBtn = e.target.closest(".mxh-filter-pill[data-picker-filter]");
-    if (filterBtn) {
-      e.preventDefault();
-      gMxhPickerFilter = filterBtn.dataset.pickerFilter || "all";
-      renderMxhSmartPicker();
-      return;
-    }
-
     const loadMoreBtn = e.target.closest(".mxh-load-more-btn, [data-action='mxh-load-more']");
     if (loadMoreBtn) {
       e.preventDefault();
@@ -3015,14 +3347,13 @@ function initMxhSmartPicker() {
       return;
     }
 
-    const pickEl = e.target.closest(".mxh-quick-pick-card[data-service-id], .mxh-server-card[data-service-id]");
+    const pickEl = e.target.closest(".mxh-radio-row[data-service-id], .mxh-server-card[data-service-id]");
     if (pickEl) {
       e.preventDefault();
-      selectMxhServiceFromPicker(pickEl.dataset.serviceId, true);
+      selectMxhServiceFromPicker(pickEl.dataset.serviceId);
     }
   });
 
-  const serverListEl = document.getElementById("mxhServerList");
   if (serverListEl && !gMxhListScrollBound) {
     gMxhListScrollBound = true;
     serverListEl.addEventListener(
@@ -3045,11 +3376,23 @@ function initMxhSmartPicker() {
   }
 
   picker.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    const card = e.target.closest(".mxh-server-card[data-service-id]");
-    if (card) {
+    const row = e.target.closest(".mxh-radio-row[data-service-id], .mxh-server-card[data-service-id]");
+    if (!row) return;
+    if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      selectMxhServiceFromPicker(card.dataset.serviceId, true);
+      selectMxhServiceFromPicker(row.dataset.serviceId);
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const rows = Array.from(picker.querySelectorAll(".mxh-radio-row[data-service-id]"));
+      const idx = rows.indexOf(row);
+      if (idx === -1 || rows.length === 0) return;
+      const nextRow = rows[(idx + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length];
+      if (nextRow) {
+        nextRow.focus();
+        selectMxhServiceFromPicker(nextRow.dataset.serviceId);
+      }
     }
   });
 
@@ -3068,16 +3411,84 @@ function initMxhSmartPicker() {
   }
 }
 
-function applyMxhServicesData(data) {
+function readStoredCatalogCache(key, tsKey, verKey, ttlMs) {
+  const storages = [];
+  try { if (typeof localStorage !== "undefined" && localStorage) storages.push(localStorage); } catch (_) {}
+  try { if (typeof sessionStorage !== "undefined" && sessionStorage) storages.push(sessionStorage); } catch (_) {}
+
+  for (let i = 0; i < storages.length; i += 1) {
+    const store = storages[i];
+    try {
+      const raw = store.getItem(key);
+      if (!raw) continue;
+      const ts = parseInt(store.getItem(tsKey) || "0", 10);
+      if (!Number.isFinite(ts) || ts <= 0 || (Date.now() - ts) >= ttlMs) continue;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.success) continue;
+      const itemVer = String(parsed.catalog_version || store.getItem(verKey) || "").trim();
+      const expectedVer = String(gKnownCatalogVersion || localStorage.getItem(CATALOG_VERSION_STORAGE_KEY) || "").trim();
+      if (expectedVer && itemVer && itemVer !== expectedVer) {
+        continue;
+      }
+      return parsed;
+    } catch (_) {}
+  }
+  return null;
+}
+
+function writeStoredCatalogCache(key, tsKey, verKey, data) {
   if (!data || !data.success) return;
+  const ver = String(data.catalog_version || gKnownCatalogVersion || "").trim();
+  const payload = ver ? { ...data, catalog_version: ver } : data;
+  const serialized = JSON.stringify(payload);
+  const nowStr = String(Date.now());
+  try {
+    localStorage.setItem(key, serialized);
+    localStorage.setItem(tsKey, nowStr);
+    if (ver) {
+      localStorage.setItem(verKey, ver);
+      localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, ver);
+      gKnownCatalogVersion = ver;
+    }
+  } catch (_) {}
+  try {
+    sessionStorage.setItem(key, serialized);
+    sessionStorage.setItem(tsKey, nowStr);
+    if (ver) sessionStorage.setItem(verKey, ver);
+  } catch (_) {}
+}
+
+function invalidateStoredCatalogCaches() {
+  const keys = [
+    MXH_CACHE_STORAGE_KEY,
+    MXH_CACHE_TS_STORAGE_KEY,
+    MXH_CACHE_VER_STORAGE_KEY,
+    PREMIUM_CACHE_STORAGE_KEY,
+    PREMIUM_CACHE_TS_STORAGE_KEY,
+    PREMIUM_CACHE_VER_STORAGE_KEY,
+    "dth_cs_packages",
+    "dth_cs_packages_ts",
+  ];
+  keys.forEach((k) => {
+    try { localStorage.removeItem(k); } catch (_) {}
+    try { sessionStorage.removeItem(k); } catch (_) {}
+  });
+}
+
+function applyMxhServicesData(data, options = {}) {
+  if (!data || !data.success) return;
+  if (data.catalog_version) {
+    gKnownCatalogVersion = String(data.catalog_version).trim();
+    try { localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, gKnownCatalogVersion); } catch (_) {}
+  }
   applyMxhMaintenanceStatus(data.hotlike_service_status);
   gMxhFeatured = data.featured || [];
   gMxhServices = data.services || [];
   updateMxhFilterBadges();
-  populateMxhCatalogSelect();
+  populateMxhCatalogSelect("", { preserveUserState: Boolean(options.preserveUserState) });
 }
 
-function ensureMxhServicesLoaded(force = false) {
+function ensureMxhServicesLoaded(force = false, options = {}) {
   const hasMxhPanel = Boolean(
     document.getElementById("panel-mxh") || document.getElementById("mxhCatalogSelect")
   );
@@ -3088,30 +3499,27 @@ function ensureMxhServicesLoaded(force = false) {
   if (!force && gTabDataLoading.mxh && gMxhServicesPromise) return gMxhServicesPromise;
 
   if (!force) {
-    try {
-      const cached = sessionStorage.getItem("dth_mxh_services");
-      const cachedTs = sessionStorage.getItem("dth_mxh_services_ts");
-      if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 600000)) {
-        const parsed = JSON.parse(cached);
-        if (parsed && parsed.success) {
-          applyMxhServicesData(parsed);
-          gTabDataLoaded.mxh = true;
-          return Promise.resolve(gMxhServices);
-        }
-      }
-    } catch (e) {}
+    const parsed = readStoredCatalogCache(
+      MXH_CACHE_STORAGE_KEY,
+      MXH_CACHE_TS_STORAGE_KEY,
+      MXH_CACHE_VER_STORAGE_KEY,
+      600000
+    );
+    if (parsed && parsed.success) {
+      applyMxhServicesData(parsed, { preserveUserState: Boolean(options.preserveUserState) });
+      gTabDataLoaded.mxh = true;
+      return Promise.resolve(gMxhServices);
+    }
   }
 
   gTabDataLoading.mxh = true;
-  gMxhServicesPromise = fetch("/api/mxh/services")
+  const url = force ? "/api/mxh/services?fresh=1" : "/api/mxh/services";
+  gMxhServicesPromise = fetch(url)
     .then(r => r.json())
     .then(data => {
       if (data && data.success) {
-        try {
-          sessionStorage.setItem("dth_mxh_services", JSON.stringify(data));
-          sessionStorage.setItem("dth_mxh_services_ts", String(Date.now()));
-        } catch (e) {}
-        applyMxhServicesData(data);
+        writeStoredCatalogCache(MXH_CACHE_STORAGE_KEY, MXH_CACHE_TS_STORAGE_KEY, MXH_CACHE_VER_STORAGE_KEY, data);
+        applyMxhServicesData(data, { preserveUserState: Boolean(options.preserveUserState) });
         gTabDataLoaded.mxh = true;
       }
       return gMxhServices;
@@ -3135,7 +3543,7 @@ function initMxh() {
   const btnPaste = document.getElementById("btnPasteMXH");
   const btnSubmit = document.getElementById("btnSubmitMXH");
 
-  // Áp dụng deep-link ?tab=mxh&platform=<name>&action=<type>&link=<url> ngay trước lần vẽ #mxhSmartPicker đầu tiên
+  // Áp dụng deep-link ?tab=mxh&platform=<name>&action=<type>&link=<url> ngay trước lần vẽ #mxhServerList đầu tiên
   try {
     const initParams = new URLSearchParams(window.location.search);
     if (initParams.get("platform") || initParams.get("plat") || initParams.get("action") || initParams.get("act") || initParams.get("link") || initParams.get("url")) {
@@ -3157,6 +3565,7 @@ function initMxh() {
       btn.classList.add("active");
       gMxhPlatform = normalizeMxhPlatformKey(btn.dataset.platform) || btn.dataset.platform;
       gMxhPickerCollapsed = false;
+      clearMxhPickerSearch();
 
       // Tự động kiểm tra hành động: nếu nền tảng này không có loại đang chọn (vd: YouTube không có comment) -> tự bật Tất Cả
       const normCurrentPlat = normalizeMxhPlatformKey(gMxhPlatform) || String(gMxhPlatform).toLowerCase();
@@ -3198,6 +3607,7 @@ function initMxh() {
       btn.classList.add("active");
       gMxhAction = btn.dataset.action;
       gMxhPickerCollapsed = false;
+      clearMxhPickerSearch();
       populateMxhCatalogSelect("");
       const linkInp = document.getElementById("mxhLinkInput");
       if (linkInp && linkInp.value.trim().length >= 5 && typeof scheduleMxhLinkCheck === "function") {
@@ -3214,6 +3624,7 @@ function initMxh() {
       btn.classList.add("active");
       gMxhOrigin = btn.dataset.origin;
       gMxhPickerCollapsed = false;
+      clearMxhPickerSearch();
       populateMxhCatalogSelect("");
     });
   });
@@ -3224,8 +3635,8 @@ function initMxh() {
       if (gMxhSuppressSelectChange) return;
       const s = gMxhServices.find(x => String(x.service_id) === String(catalogSelect.value));
       if (s) {
-        selectMxhService(s);
-        renderMxhSmartPicker();
+        selectMxhService(s, { preserveQty: false, resetToMin: true });
+        updateMxhRadioSelectionInPlace(s.service_id);
       }
     });
   }
@@ -3321,11 +3732,17 @@ function updateMxhFilterBadges() {
   });
 }
 
-function populateMxhCatalogSelect(searchTerm = "") {
+function populateMxhCatalogSelect(searchTerm = "", options = {}) {
   const select = document.getElementById("mxhCatalogSelect");
-  if (!select) return;
+  const serverList = document.getElementById("mxhServerList");
+  if (!select && !serverList) return;
 
-  select.innerHTML = '<option value="">-- Chọn dịch vụ cần tăng --</option>';
+  const preserveUserState = Boolean(options && options.preserveUserState);
+  const prevSelectedId = gMxhSelectedService ? String(gMxhSelectedService.service_id) : "";
+
+  if (select) {
+    select.innerHTML = '<option value="">-- Chọn dịch vụ cần tăng --</option>';
+  }
 
   const filtered = gMxhServices.filter(s => {
     // 1. Filter Platform (Strict exact match - ABSOLUTELY ZERO cross-platform leakage)
@@ -3375,24 +3792,27 @@ function populateMxhCatalogSelect(searchTerm = "") {
   const platformHasAnyService = gMxhServices.some(
     (s) => (normalizeMxhPlatformKey(s.platform) || String(s.platform || "").toLowerCase()) === targetPlatForFallback
   );
-  if (filtered.length === 0 && platformHasAnyService && (gMxhAction !== "all" || gMxhOrigin !== "all")) {
+  if (!preserveUserState && filtered.length === 0 && platformHasAnyService && (gMxhAction !== "all" || gMxhOrigin !== "all")) {
     gMxhAction = "all";
     gMxhOrigin = "all";
     document.querySelectorAll("#mxhActionFilter .action-pill").forEach(b => b.classList.toggle("active", b.dataset.action === "all"));
     document.querySelectorAll("#mxhOriginFilter .origin-pill").forEach(b => b.classList.toggle("active", b.dataset.origin === "all"));
     updateMxhFilterBadges();
-    return populateMxhCatalogSelect(searchTerm);
+    return populateMxhCatalogSelect(searchTerm, options);
   }
 
   gMxhLastFilteredServices = filtered;
 
   if (filtered.length === 0) {
-    const opt = document.createElement("option");
-    opt.value = "";
-    opt.textContent = `-- Nền tảng này đang cập nhật thêm dịch vụ mới --`;
-    select.appendChild(opt);
-    select.value = "";
+    if (select) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = `-- Nền tảng này đang cập nhật thêm dịch vụ mới --`;
+      select.appendChild(opt);
+      select.value = "";
+    }
     gMxhSelectedService = null;
+    updateMxhCalloutCards(null);
     const notice = document.getElementById("mxhMaintenanceNotice");
     if (notice) {
       notice.textContent = "";
@@ -3410,57 +3830,91 @@ function populateMxhCatalogSelect(searchTerm = "") {
     return;
   }
 
-  filtered.forEach((s, idx) => {
-    const opt = document.createElement("option");
-    opt.value = s.service_id;
-    const meta = parseMxhServiceMeta(s);
-    const maintTag = meta.isMaintenance ? "[Bảo trì] " : "";
-    const badgeText = !meta.isMaintenance && idx === 0 ? "RẺ NHẤT: " : "";
-    opt.textContent = `${maintTag}${badgeText}[${meta.unitLabel}] ${meta.cleanTitle}`;
-    if (meta.isMaintenance) {
-      opt.dataset.maintenance = "true";
-    }
-    select.appendChild(opt);
-  });
+  if (select) {
+    filtered.forEach((s, idx) => {
+      const opt = document.createElement("option");
+      opt.value = s.service_id;
+      const meta = parseMxhServiceMeta(s);
+      const maintTag = meta.isMaintenance ? "[Bảo trì] " : "";
+      const badgeText = !meta.isMaintenance && idx === 0 ? "RẺ NHẤT: " : "";
+      opt.textContent = `${maintTag}${badgeText}[${meta.unitLabel}] ${meta.cleanTitle}`;
+      if (meta.isMaintenance) {
+        opt.dataset.maintenance = "true";
+      }
+      select.appendChild(opt);
+    });
+  }
 
-  // Auto select cheapest active match (fallback to first if all in maintenance)
+  // Auto select active match; on live catalog refresh, preserve current active service or auto-switch if disappeared/disabled
   if (filtered.length > 0) {
-    const keepSelected =
-      gMxhSelectedService &&
-      filtered.find((s) => String(s.service_id) === String(gMxhSelectedService.service_id));
-    const defaultService = keepSelected || filtered.find(s => !isMxhServiceMaintenance(s)) || filtered[0];
-    select.value = defaultService.service_id;
-    selectMxhService(defaultService);
+    const matchedPrev = prevSelectedId
+      ? filtered.find((s) => String(s.service_id) === prevSelectedId)
+      : null;
+    const bestActive = filtered.find((s) => !isMxhServiceMaintenance(s)) || filtered[0];
+
+    let chosenService = bestActive;
+    let didAutoSwitchUnavailable = false;
+    if (preserveUserState && prevSelectedId) {
+      if (matchedPrev && !isMxhServiceMaintenance(matchedPrev)) {
+        chosenService = matchedPrev;
+      } else {
+        chosenService = bestActive;
+        didAutoSwitchUnavailable = Boolean(
+          chosenService && String(chosenService.service_id) !== prevSelectedId
+        ) || Boolean(matchedPrev && isMxhServiceMaintenance(matchedPrev));
+      }
+    } else if (matchedPrev) {
+      chosenService = matchedPrev;
+    }
+
+    if (select) {
+      gMxhSuppressSelectChange = true;
+      select.value = chosenService.service_id;
+      gMxhSuppressSelectChange = false;
+    }
+    selectMxhService(chosenService, {
+      preserveQty: preserveUserState,
+      resetToMin: !preserveUserState,
+      autoSwitched: didAutoSwitchUnavailable,
+    });
+    if (didAutoSwitchUnavailable && typeof showToast === "function") {
+      showToast("Gói đang chọn vừa tạm ngưng — hệ thống đã tự chuyển sang gói hoạt động tương đương!", "info");
+    }
   }
   renderMxhSmartPicker();
 }
 
-function selectMxhService(service) {
+function selectMxhService(service, options = {}) {
+  if (!service) {
+    gMxhSelectedService = null;
+    updateMxhCalloutCards(null);
+    return;
+  }
   gMxhSelectedService = service;
+  const preserveQty = Boolean(options && options.preserveQty);
+  const autoSwitched = Boolean(options && options.autoSwitched);
+  const resetToMin = options && options.resetToMin !== undefined ? Boolean(options.resetToMin) : !preserveQty;
+
   const detailBox = document.getElementById("mxhServiceDetailBox");
   const descElem = document.getElementById("mxhServiceDesc");
-  const minElem = document.getElementById("mxhMinQty");
-  const maxElem = document.getElementById("mxhMaxQty");
-  const unitElem = document.getElementById("mxhUnitPrice");
   const qtyInput = document.getElementById("mxhQtyInput");
   const qtyHint = document.getElementById("mxhQtyHint");
 
-  const minQ = service.min || service.min_qty || 1000;
-  const maxQ = service.max || service.max_qty || 1000000;
-  const effectivePrice = getMxhEffectiveUnitPrice(service);
+  const minQ = Math.max(1, Number(service.min || service.min_qty || 100) || 100);
+  const maxQ = Math.max(minQ, Number(service.max || service.max_qty || 1000000) || 1000000);
   const cleanName = stripMxhRawPricePrefix(service.name || "");
 
-  if (minElem) minElem.textContent = minQ.toLocaleString("vi-VN");
-  if (maxElem) maxElem.textContent = maxQ.toLocaleString("vi-VN");
-  if (unitElem) unitElem.textContent = formatMxhUnitPriceText(effectivePrice);
-  if (qtyHint) qtyHint.textContent = `Tối thiểu: ${minQ.toLocaleString("vi-VN")}, Tối đa: ${maxQ.toLocaleString("vi-VN")}`;
-
-  qtyInput.min = minQ;
-  qtyInput.max = maxQ;
+  // Immediately update all 7 Right-Column Callout Cards (including #mxhMinQty, #mxhMaxQty, #mxhUnitPrice)
+  updateMxhCalloutCards(service);
 
   const isCmt = isCommentService(service);
   const cmtGroup = document.getElementById("mxhCommentGroup");
   const cmtInput = document.getElementById("mxhCommentsInput");
+
+  if (qtyInput) {
+    qtyInput.min = minQ;
+    qtyInput.max = maxQ;
+  }
 
   if (isCmt) {
     if (cmtGroup) cmtGroup.style.display = "block";
@@ -3471,36 +3925,46 @@ function selectMxhService(service) {
         seedMount.dataset.seedingMounted = "1";
       }
     } catch (_) {}
-    qtyInput.readOnly = true;
-    qtyInput.style.background = "var(--bg-surface-2)";
-    qtyInput.style.cursor = "not-allowed";
+    if (qtyInput) {
+      qtyInput.readOnly = true;
+      qtyInput.style.background = "var(--bg-surface-2)";
+      qtyInput.style.cursor = "not-allowed";
+    }
     const curLines = cmtInput ? cmtInput.value.split("\n").map(l => l.trim()).filter(l => l.length > 0) : [];
     const count = curLines.length;
     const cmtCountEl = document.getElementById("mxhCommentCount");
     if (cmtCountEl) cmtCountEl.textContent = count;
-    qtyInput.value = count > 0 ? count : (service.default_qty || minQ || 10);
-    qtyHint.textContent = `Tối thiểu: ${minQ.toLocaleString("vi-VN")}, Tối đa: ${maxQ.toLocaleString("vi-VN")} (Tự động tính theo số dòng)`;
+    if (qtyInput) {
+      if (!preserveQty || count > 0) {
+        qtyInput.value = count > 0 ? count : minQ;
+      }
+    }
+    if (qtyHint) {
+      qtyHint.textContent = `${minQ.toLocaleString("vi-VN")} – ${maxQ.toLocaleString("vi-VN")} (theo dòng)`;
+    }
   } else {
     if (cmtGroup) cmtGroup.style.display = "none";
-    qtyInput.readOnly = false;
-    qtyInput.style.background = "var(--bg-input)";
-    qtyInput.style.cursor = "text";
-    if (!qtyInput.value || parseInt(qtyInput.value) < minQ) {
-      qtyInput.value = service.default_qty || minQ;
+    if (qtyInput) {
+      qtyInput.readOnly = false;
+      qtyInput.style.background = "var(--bg-input)";
+      qtyInput.style.cursor = "text";
+      const curVal = parseInt(qtyInput.value, 10);
+      if (preserveQty) {
+        // Strictly preserve user's typed quantity during Live Catalog refresh; clamp only if auto-switched and invalid
+        if (autoSwitched && (!Number.isFinite(curVal) || curVal < minQ || curVal > maxQ)) {
+          qtyInput.value = Math.max(minQ, Math.min(maxQ, Number.isFinite(curVal) ? curVal : minQ));
+        }
+      } else if (resetToMin || !Number.isFinite(curVal) || curVal < minQ || curVal > maxQ) {
+        qtyInput.value = minQ;
+      }
     }
-    qtyHint.textContent = `Tối thiểu: ${minQ.toLocaleString("vi-VN")}, Tối đa: ${maxQ.toLocaleString("vi-VN")}`;
+    if (qtyHint) {
+      qtyHint.textContent = `${minQ.toLocaleString("vi-VN")} – ${maxQ.toLocaleString("vi-VN")}`;
+    }
   }
 
   const isMaint = isMxhServiceMaintenance(service);
-  let notice = document.getElementById("mxhMaintenanceNotice");
-  if (!notice && detailBox && detailBox.parentNode) {
-    notice = document.createElement("p");
-    notice.id = "mxhMaintenanceNotice";
-    notice.className = "hotlike-maintenance-notice";
-    notice.setAttribute("role", "status");
-    notice.setAttribute("aria-live", "polite");
-    detailBox.parentNode.insertBefore(notice, detailBox);
-  }
+  const notice = document.getElementById("mxhMaintenanceNotice");
   const badgeWrap = document.getElementById("mxhMaintenanceBadgeWrap");
   const submitBtn = document.getElementById("btnSubmitMXH");
 
@@ -3531,24 +3995,20 @@ function selectMxhService(service) {
     }
   }
 
+  // Safely guard legacy detailBox/title/desc if still present in DOM
   const titleElem = document.getElementById("mxhServiceTitle");
   if (titleElem) {
     titleElem.textContent = cleanName || service.name || "";
     titleElem.style.display = (cleanName || service.name) ? "block" : "none";
   }
-
-  if (service.description) {
-    if (descElem) {
+  if (detailBox) {
+    if (service.description && descElem) {
       descElem.innerHTML = sanitizeMxhDescriptionHtml(service.description);
       descElem.style.display = "block";
-    }
-    if (detailBox) detailBox.style.display = "block";
-  } else {
-    if (descElem) {
+    } else if (descElem) {
       descElem.textContent = isMaint ? "Dịch vụ đang tạm bảo trì." : "";
       descElem.style.display = isMaint ? "block" : "none";
     }
-    if (detailBox) detailBox.style.display = (cleanName || service.name || isMaint) ? "block" : "none";
   }
 
   syncMxhQtyPresets(service, qtyInput ? qtyInput.value : minQ);
@@ -3599,15 +4059,17 @@ function updateMxhSummary() {
   const maxQtyLimit = Number(gMxhSelectedService.max || gMxhSelectedService.max_qty || 0);
   const cannotIncreaseTo2k = maxQtyLimit > 0 && (Math.round(maxQtyLimit * activeRate) < 2000 || qty >= maxQtyLimit);
 
-  const totalRow = summaryTotal ? (summaryTotal.closest(".summary-row") || summaryTotal.parentElement) : null;
+  const totalAnchor = summaryTotal
+    ? (summaryTotal.closest(".mxh-total-hero-box") || summaryTotal.closest(".summary-row") || summaryTotal.parentElement)
+    : null;
   let minQrHint = document.getElementById("mxhMinQrHintBadge");
   if (qty > 0 && rawAmount > 0 && rawAmount < 2000) {
-    if (!minQrHint && totalRow && totalRow.parentElement) {
+    if (!minQrHint && totalAnchor && totalAnchor.parentElement) {
       minQrHint = document.createElement("div");
       minQrHint.id = "mxhMinQrHintBadge";
       minQrHint.className = "mxh-min-qr-hint";
       minQrHint.style.cssText = "margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--bg-tint-gold); border: 1px solid var(--border-tint-gold); color: var(--text-tint-gold); font-size: 0.8rem; line-height: 1.45; display: flex; align-items: flex-start; gap: 8px;";
-      totalRow.insertAdjacentElement("afterend", minQrHint);
+      totalAnchor.insertAdjacentElement("afterend", minQrHint);
     }
     if (minQrHint) {
       minQrHint.innerHTML = cannotIncreaseTo2k
@@ -3621,7 +4083,7 @@ function updateMxhSummary() {
   const voucherInfo = typeof renderVoucherSummaryRow === "function"
     ? renderVoucherSummaryRow("mxh", finalAmount)
     : { disc: 0, finalAmt: finalAmount };
-  if (summaryName) summaryName.textContent = stripMxhRawPricePrefix(gMxhSelectedService.name || "");
+  if (summaryName) summaryName.textContent = cleanMxhRadioName(gMxhSelectedService.name || "", gMxhSelectedService.service_id);
   if (summaryQty) summaryQty.textContent = qty.toLocaleString("vi-VN");
   if (summaryTotal) {
     summaryTotal.textContent = (voucherInfo.finalAmt === 0 && voucherInfo.disc > 0)
@@ -3918,24 +4380,217 @@ function restoreOrderTracking() {
   }
 }
 
+function isUserRecentlyActive() {
+  return (Date.now() - lastUserInteractionAt) <= CLIENT_IDLE_PAUSE_MS;
+}
+window.isUserRecentlyActive = isUserRecentlyActive;
+
+function markUserInteractionNow() {
+  const now = Date.now();
+  const wasIdle = (now - lastUserInteractionAt) > CLIENT_IDLE_PAUSE_MS;
+  lastUserInteractionAt = now;
+  gClientLastActivityAt = now;
+  if (gLiveTickerIdlePaused) {
+    gLiveTickerIdlePaused = false;
+    if (typeof window._dthResumeLiveTicker === "function") {
+      try { window._dthResumeLiveTicker(); } catch (_) {}
+    }
+  }
+  if (wasIdle && gClientWakeCallbacks.size > 0) {
+    gClientWakeCallbacks.forEach((cb) => {
+      try { cb(); } catch (_) {}
+    });
+  }
+}
+
 function ensureClientActivityTracker(onWake) {
   if (!gClientActivityBound) {
     gClientActivityBound = true;
-    const markClientActive = () => {
-      gClientLastActivityAt = Date.now();
-      if (gLiveTickerIdlePaused) {
-        gLiveTickerIdlePaused = false;
-        if (typeof window._dthResumeLiveTicker === "function") {
-          window._dthResumeLiveTicker();
-        }
-      }
-    };
-    ["pointerdown", "keydown", "scroll", "touchstart"].forEach((evt) => {
-      window.addEventListener(evt, markClientActive, { passive: true });
+    ["pointerdown", "keydown", "scroll", "touchstart", "input"].forEach((evt) => {
+      window.addEventListener(evt, markUserInteractionNow, { passive: true });
     });
   }
   if (typeof onWake === "function") {
-    window._dthResumeLiveTicker = onWake;
+    gClientWakeCallbacks.add(onWake);
+    if (!window._dthResumeLiveTicker) {
+      window._dthResumeLiveTicker = onWake;
+    }
+  }
+}
+
+function getCachedCatalogVersionForKey(verKey, dataKey) {
+  try {
+    const directVer = String(localStorage.getItem(verKey) || "").trim();
+    if (directVer) return directVer;
+    const raw = localStorage.getItem(dataKey) || sessionStorage.getItem(dataKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.catalog_version) return String(parsed.catalog_version).trim();
+    }
+  } catch (_) {}
+  return "";
+}
+
+function syncLiveCatalogVersion(incomingVersion, configPayload = null) {
+  const nextVer = String(incomingVersion || "").trim();
+  if (!nextVer) return false;
+
+  const prevKnown = String(gKnownCatalogVersion || "").trim() ||
+    (() => {
+      try { return String(localStorage.getItem(CATALOG_VERSION_STORAGE_KEY) || "").trim(); } catch (_) { return ""; }
+    })();
+  const cachedMxhVer = getCachedCatalogVersionForKey(MXH_CACHE_VER_STORAGE_KEY, MXH_CACHE_STORAGE_KEY);
+  const cachedPremVer = getCachedCatalogVersionForKey(PREMIUM_CACHE_VER_STORAGE_KEY, PREMIUM_CACHE_STORAGE_KEY);
+
+  const versionChanged = Boolean(
+    (prevKnown && prevKnown !== nextVer) ||
+    (cachedMxhVer && cachedMxhVer !== nextVer) ||
+    (cachedPremVer && cachedPremVer !== nextVer)
+  );
+
+  gKnownCatalogVersion = nextVer;
+  try {
+    localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer);
+  } catch (_) {}
+
+  if (configPayload && typeof configPayload === "object") {
+    gConfig = Object.assign({}, gConfig || {}, configPayload);
+    if (configPayload.services_enabled && typeof configPayload.services_enabled === "object") {
+      window.gServicesEnabled = Object.assign({}, window.gServicesEnabled || {}, configPayload.services_enabled);
+    }
+    if (configPayload.hotlike_service_status && typeof applyMxhMaintenanceStatus === "function") {
+      applyMxhMaintenanceStatus(configPayload.hotlike_service_status);
+    }
+  }
+
+  if (!versionChanged) return false;
+
+  invalidateStoredCatalogCaches();
+  try {
+    localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer);
+  } catch (_) {}
+
+  if (gTabDataLoaded.mxh || isPanelActive("panel-mxh")) {
+    ensureMxhServicesLoaded(true, { preserveUserState: true });
+  }
+  if (gTabDataLoaded.premium || isPanelActive("panel-premium")) {
+    ensurePremiumServicesLoaded(true);
+  }
+  if (gTabDataLoaded.chungsuc || isPanelActive("panel-chungsuc")) {
+    ensureChungSucPackagesLoaded(true);
+  }
+  return true;
+}
+window.syncLiveCatalogVersion = syncLiveCatalogVersion;
+
+async function pollLiveCatalogVersion(options = {}) {
+  const immediate = Boolean(options && options.immediate);
+  if (document.hidden) return false;
+  if (!immediate && !isUserRecentlyActive()) return false;
+  if (gCatalogPollInFlight) return false;
+  const now = Date.now();
+  if (!immediate && gCatalogLastPollAt > 0 && (now - gCatalogLastPollAt) < 15000) return false;
+  if (immediate && gCatalogLastPollAt > 0 && (now - gCatalogLastPollAt) < 3000) return false;
+
+  gCatalogPollInFlight = true;
+  gCatalogLastPollAt = now;
+  try {
+    if (isPanelActive("panel-mxh")) {
+      const res = await fetch("/api/mxh/services", { credentials: "omit" });
+      if (res && res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && data.success) {
+          const nextVer = String(data.catalog_version || "").trim();
+          const prevKnown = String(gKnownCatalogVersion || "").trim();
+          const cachedMxhVer = getCachedCatalogVersionForKey(MXH_CACHE_VER_STORAGE_KEY, MXH_CACHE_STORAGE_KEY);
+          const changed = Boolean(nextVer && ((prevKnown && prevKnown !== nextVer) || (cachedMxhVer && cachedMxhVer !== nextVer)));
+          writeStoredCatalogCache(MXH_CACHE_STORAGE_KEY, MXH_CACHE_TS_STORAGE_KEY, MXH_CACHE_VER_STORAGE_KEY, data);
+          if (changed || !gTabDataLoaded.mxh) {
+            applyMxhServicesData(data, { preserveUserState: true });
+            gTabDataLoaded.mxh = true;
+            if (changed) {
+              // Also invalidate other cached tabs when catalog_version bumps
+              try {
+                localStorage.removeItem(PREMIUM_CACHE_STORAGE_KEY);
+                localStorage.removeItem(PREMIUM_CACHE_TS_STORAGE_KEY);
+                localStorage.removeItem(PREMIUM_CACHE_VER_STORAGE_KEY);
+                sessionStorage.removeItem(PREMIUM_CACHE_STORAGE_KEY);
+                sessionStorage.removeItem(PREMIUM_CACHE_TS_STORAGE_KEY);
+              } catch (_) {}
+            }
+          } else if (nextVer) {
+            gKnownCatalogVersion = nextVer;
+            try { localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, nextVer); } catch (_) {}
+          }
+          return changed;
+        }
+      }
+      return false;
+    }
+
+    const res = await fetch("/api/public/config", { credentials: "omit" });
+    if (!res || !res.ok) return false;
+    const data = await res.json().catch(() => null);
+    if (!data || !data.success) return false;
+    return syncLiveCatalogVersion(data.catalog_version, data);
+  } catch (_) {
+    return false;
+  } finally {
+    gCatalogPollInFlight = false;
+  }
+}
+window.pollLiveCatalogVersion = pollLiveCatalogVersion;
+
+function initLiveCatalogSync() {
+  if (gCatalogLiveBound) return;
+  gCatalogLiveBound = true;
+
+  try {
+    gKnownCatalogVersion = String(localStorage.getItem(CATALOG_VERSION_STORAGE_KEY) || gKnownCatalogVersion || "").trim();
+  } catch (_) {}
+
+  const clearCatalogTimer = () => {
+    if (gCatalogPollTimer) {
+      clearTimeout(gCatalogPollTimer);
+      gCatalogPollTimer = null;
+    }
+  };
+
+  const scheduleCatalogPoll = () => {
+    clearCatalogTimer();
+    if (document.hidden || !isUserRecentlyActive()) return;
+    gCatalogPollTimer = setTimeout(() => {
+      gCatalogPollTimer = null;
+      if (document.hidden || !isUserRecentlyActive()) return;
+      pollLiveCatalogVersion({ immediate: false }).finally(() => {
+        scheduleCatalogPoll();
+      });
+    }, CATALOG_POLL_INTERVAL_MS);
+  };
+
+  ensureClientActivityTracker(() => {
+    if (!document.hidden && !gCatalogPollTimer) {
+      scheduleCatalogPoll();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      clearCatalogTimer();
+    } else {
+      markUserInteractionNow();
+      pollLiveCatalogVersion({ immediate: true }).finally(() => {
+        scheduleCatalogPoll();
+      });
+    }
+  });
+  window.addEventListener("pagehide", clearCatalogTimer, { passive: true });
+
+  if (!document.hidden) {
+    // Boot check against /api/public/config or active MXH endpoint to invalidate stale localStorage immediately
+    pollLiveCatalogVersion({ immediate: true }).finally(() => {
+      scheduleCatalogPoll();
+    });
   }
 }
 
@@ -5441,6 +6096,11 @@ function handlePaymentSuccess(order) {
   clearPendingOrder();
   gVipPaidOrder = order;
   try {
+    if (typeof triggerPostPaymentLeaderboardRefresh === "function") {
+      triggerPostPaymentLeaderboardRefresh();
+    }
+  } catch (_) {}
+  try {
     localStorage.setItem("dthPaidOrder", JSON.stringify({
       order_id: order.order_id,
       token: order.token || order.video_token || "",
@@ -6095,10 +6755,12 @@ function applyMarketEnabledState(isEnabled) {
 function applyPremiumData(data, saveCache = true) {
   if (!data || !data.success) return;
   if (saveCache) {
-    try {
-      sessionStorage.setItem("dth_premium_services", JSON.stringify(data));
-      sessionStorage.setItem("dth_premium_services_ts", String(Date.now()));
-    } catch (e) {}
+    writeStoredCatalogCache(
+      PREMIUM_CACHE_STORAGE_KEY,
+      PREMIUM_CACHE_TS_STORAGE_KEY,
+      PREMIUM_CACHE_VER_STORAGE_KEY,
+      data
+    );
   }
   const isMarketEnabled = (data.market_enabled !== false);
   applyMarketEnabledState(isMarketEnabled);
@@ -6115,22 +6777,22 @@ function ensurePremiumServicesLoaded(force = false) {
   if (!force && gTabDataLoading.premium && gPremServicesPromise) return gPremServicesPromise;
 
   if (!force) {
-    try {
-      const cached = sessionStorage.getItem("dth_premium_services");
-      const cachedTs = sessionStorage.getItem("dth_premium_services_ts");
-      if (cached && cachedTs && (Date.now() - parseInt(cachedTs, 10) < 120000)) {
-        const data = JSON.parse(cached);
-        if (data && data.success) {
-          applyPremiumData(data, false);
-          gTabDataLoaded.premium = true;
-          return Promise.resolve(gPremiumServices);
-        }
-      }
-    } catch (e) {}
+    const cached = readStoredCatalogCache(
+      PREMIUM_CACHE_STORAGE_KEY,
+      PREMIUM_CACHE_TS_STORAGE_KEY,
+      PREMIUM_CACHE_VER_STORAGE_KEY,
+      120000
+    );
+    if (cached && cached.success) {
+      applyPremiumData(cached, false);
+      gTabDataLoaded.premium = true;
+      return Promise.resolve(gPremiumServices);
+    }
   }
 
   gTabDataLoading.premium = true;
-  gPremServicesPromise = fetch("/api/premium/services")
+  const url = force ? "/api/premium/services?fresh=1" : "/api/premium/services";
+  gPremServicesPromise = fetch(url)
     .then(r => r.json())
     .then(data => {
       if (data && data.success) {
@@ -6800,7 +7462,12 @@ function initUrlRouting() {
     }
     const rawPlatHint = (params.get("platform") || params.get("plat") || "").trim();
     const hasValidMxhPlatHint = Boolean(rawPlatHint && MXH_PLATFORM_KEYS.includes(normalizeMxhPlatformKey(rawPlatHint) || rawPlatHint.toLowerCase()));
-    const tabParam = params.get("tab") || (hasValidMxhPlatHint ? "mxh" : "") || window.location.hash;
+    const rawToolParam = (params.get("tool") || params.get("subtool") || "").trim();
+    const rawHashTool = /^#tool-([a-z0-9_-]+)$/i.test(window.location.hash || "")
+      ? window.location.hash.replace(/^#tool-/i, "")
+      : "";
+    const resolvedSubtool = normalizeSubtoolSlug(rawToolParam || rawHashTool);
+    const tabParam = params.get("tab") || (resolvedSubtool ? "tools" : (hasValidMxhPlatHint ? "mxh" : "")) || window.location.hash;
     const topicParam = (params.get("topic") || "").trim().toLowerCase();
     if (tabParam) {
       const normalized = normalizeTabKey(tabParam);
@@ -6818,6 +7485,9 @@ function initUrlRouting() {
         if (normalized === "guide" && topicParam && GUIDE_VALID_TOPICS.includes(topicParam)) {
           openGuideTopic(topicParam, { scroll: true, syncUrl: false });
         }
+        if (normalized === "tools" && resolvedSubtool) {
+          switchFreeToolTab(resolvedSubtool, { scrollPill: true, syncUrl: false });
+        }
       }
     }
   } catch (e) {
@@ -6826,7 +7496,16 @@ function initUrlRouting() {
 
   window.addEventListener("hashchange", () => {
     try {
-      const h = normalizeTabKey(window.location.hash);
+      const rawHash = String(window.location.hash || "");
+      if (/^#tool-([a-z0-9_-]+)$/i.test(rawHash)) {
+        const subtool = normalizeSubtoolSlug(rawHash.replace(/^#tool-/i, ""));
+        if (subtool) {
+          switchTab("tools");
+          switchFreeToolTab(subtool, { scrollPill: true, syncUrl: true });
+          return;
+        }
+      }
+      const h = normalizeTabKey(rawHash);
       if (validTabs.includes(h)) switchTab(h);
     } catch (e) {}
   });
@@ -6834,7 +7513,8 @@ function initUrlRouting() {
   window.addEventListener("popstate", (e) => {
     try {
       const p = new URLSearchParams(window.location.search);
-      const t = normalizeTabKey(p.get("tab") || (e.state && e.state.tab) || window.location.hash);
+      const subtool = normalizeSubtoolSlug(p.get("tool") || p.get("subtool") || "");
+      const t = normalizeTabKey(p.get("tab") || (subtool ? "tools" : "") || (e.state && e.state.tab) || window.location.hash);
       if (validTabs.includes(t)) {
         const tp = (p.get("topic") || "all").trim().toLowerCase();
         if (t === "guide" && GUIDE_VALID_TOPICS.includes(tp)) {
@@ -6849,6 +7529,9 @@ function initUrlRouting() {
         switchTab(t);
         if (t === "guide") {
           openGuideTopic(GUIDE_VALID_TOPICS.includes(tp) ? tp : "all", { scroll: false, syncUrl: false });
+        }
+        if (t === "tools" && subtool) {
+          switchFreeToolTab(subtool, { scrollPill: true, syncUrl: false });
         }
       }
     } catch (e) {}
@@ -7580,6 +8263,7 @@ function switchMxhPlatformProgrammatically(platformKey, initialAction = "all") {
   gMxhAction = actBtn ? desiredAct : "all";
   gMxhOrigin = "all";
   gMxhPickerCollapsed = false;
+  clearMxhPickerSearch();
   document.querySelectorAll("#mxhActionFilter .action-pill").forEach((b) => {
     b.classList.toggle("active", b.dataset.action === gMxhAction);
   });
@@ -8815,35 +9499,288 @@ window.renderShareCardCanvas = renderShareCardCanvas;
 window.getHotlikeRankTier = getHotlikeRankTier;
 window.buildQrV2LMatrix = buildQrV2LMatrix;
 
-function initFreeTools() {
-  initShareCardStudio();
+function normalizeSubtoolSlug(raw) {
+  if (!raw) return "";
+  const cleaned = String(raw)
+    .trim()
+    .toLowerCase()
+    .replace(/^#+/, "")
+    .replace(/^tool-/, "")
+    .replace(/^\/+/, "")
+    .replace(/\/+$/, "");
+  if (!cleaned) return "";
+  if (Object.prototype.hasOwnProperty.call(TOOLS_SUBTOOL_ALIASES, cleaned)) {
+    return TOOLS_SUBTOOL_ALIASES[cleaned];
+  }
+  return "";
+}
+window.normalizeSubtoolSlug = normalizeSubtoolSlug;
+
+function getCurrentSiteTheme() {
+  try {
+    if (window.DTHTheme && typeof window.DTHTheme.getTheme === "function") {
+      return window.DTHTheme.getTheme() === "dark" ? "dark" : "light";
+    }
+  } catch (_) {}
+  const attr = document.documentElement ? document.documentElement.getAttribute("data-theme") : "";
+  if (attr === "dark") return "dark";
+  if (document.documentElement && document.documentElement.classList.contains("dark")) return "dark";
+  try {
+    return localStorage.getItem("dth_theme") === "dark" ? "dark" : "light";
+  } catch (_) {
+    return "light";
+  }
 }
 
-function switchFreeToolTab(tool) {
-  const panes = {
-    sharecard: document.getElementById("toolPaneShareCard"),
-    uid: document.getElementById("toolPaneUid"),
-    tiktok: document.getElementById("toolPaneTiktok"),
-    qr: document.getElementById("toolPaneQr")
-  };
+function hideToolEmbedLoader() {
+  if (gToolEmbedLoaderTimer) {
+    clearTimeout(gToolEmbedLoaderTimer);
+    gToolEmbedLoaderTimer = null;
+  }
+  const loader = document.getElementById("toolEmbedLoader");
+  if (loader) {
+    loader.hidden = true;
+    loader.style.display = "none";
+  }
+}
 
-  const btns = document.querySelectorAll(".btn-tool-tab");
-  btns.forEach(b => {
-    const isAct = b.dataset.tool === tool;
+function syncToolEmbedIframeTheme(explicitTheme) {
+  const iframe = document.getElementById("toolEmbedIframe");
+  if (!iframe || !iframe.getAttribute("src")) return;
+  const theme = (explicitTheme === "dark" || explicitTheme === "light")
+    ? explicitTheme
+    : getCurrentSiteTheme();
+  try {
+    if (iframe.contentWindow && typeof iframe.contentWindow.postMessage === "function") {
+      iframe.contentWindow.postMessage(
+        { type: "dth-theme-sync", theme },
+        window.location.origin
+      );
+    }
+  } catch (_) {}
+}
+window.syncToolEmbedIframeTheme = syncToolEmbedIframeTheme;
+
+function handleToolEmbedMessage(event) {
+  // Strictly verify same-origin before processing any postMessage
+  if (!event || event.origin !== window.location.origin) return;
+  const msg = event.data;
+  if (!msg || typeof msg !== "object") return;
+  if (msg.type === "dth-tool-height") {
+    const rawHeight = Number(msg.height);
+    if (!Number.isFinite(rawHeight) || rawHeight <= 0) return;
+    const iframe = document.getElementById("toolEmbedIframe");
+    if (iframe) {
+      const clampedHeight = Math.max(420, Math.min(8000, Math.ceil(rawHeight)));
+      iframe.style.height = `${clampedHeight}px`;
+    }
+    hideToolEmbedLoader();
+  }
+}
+
+function initFreeTools() {
+  initShareCardStudio();
+
+  const tabBar = document.getElementById("toolsStudioTabs");
+  if (tabBar && !gToolsStudioBound) {
+    gToolsStudioBound = true;
+    tabBar.addEventListener("click", (e) => {
+      const tabEl = e.target.closest("[data-subtool], .tool-tab-pill, .btn-tool-tab");
+      if (!tabEl) return;
+      // Allow Ctrl/Cmd/Shift/Middle-click on <a href> to open standalone SEO URL in a new tab
+      if (tabEl.tagName === "A" && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)) {
+        return;
+      }
+      e.preventDefault();
+      const rawSlug = tabEl.dataset.subtool || tabEl.dataset.tool || tabEl.getAttribute("href") || "";
+      const slug = normalizeSubtoolSlug(rawSlug);
+      if (slug) {
+        switchFreeToolTab(slug, { userInitiated: true, scrollPill: true, syncUrl: true, triggerEl: tabEl });
+      }
+    });
+  }
+
+  const copyEmbedBtn = document.getElementById("btnCopyToolEmbedLink");
+  if (copyEmbedBtn && !copyEmbedBtn.dataset.embedCopyBound) {
+    copyEmbedBtn.dataset.embedCopyBound = "1";
+    copyEmbedBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      const openNew = document.getElementById("toolEmbedOpenNew");
+      const rawUrl = gCurrentEmbedToolUrl || (openNew && openNew.href) || window.location.href;
+      if (rawUrl) {
+        copyToClipboard(rawUrl, "Đã sao chép đường dẫn công cụ!");
+      }
+    });
+  }
+
+  const embedIframe = document.getElementById("toolEmbedIframe");
+  if (embedIframe && !embedIframe.dataset.embedLoadBound) {
+    embedIframe.dataset.embedLoadBound = "1";
+    embedIframe.addEventListener("load", () => {
+      hideToolEmbedLoader();
+      syncToolEmbedIframeTheme();
+    });
+  }
+
+  if (!gToolsEmbedMessageBound) {
+    gToolsEmbedMessageBound = true;
+    window.addEventListener("message", handleToolEmbedMessage);
+  }
+
+  if (!gToolsThemeObserverBound) {
+    gToolsThemeObserverBound = true;
+    window.addEventListener("dth:themechange", (e) => {
+      syncToolEmbedIframeTheme(e && e.detail ? e.detail.theme : undefined);
+    });
+    if (typeof MutationObserver === "function" && document.documentElement) {
+      const themeObs = new MutationObserver((mutations) => {
+        for (let i = 0; i < mutations.length; i += 1) {
+          if (mutations[i].attributeName === "data-theme") {
+            syncToolEmbedIframeTheme();
+            break;
+          }
+        }
+      });
+      themeObs.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
+    }
+  }
+}
+
+function switchFreeToolTab(tool, options = {}) {
+  const slug = normalizeSubtoolSlug(tool) || "story-card";
+  gActiveFreeTool = slug;
+
+  const builtinPanes = {
+    "story-card": document.getElementById("toolPaneShareCard"),
+    "extract-uid": document.getElementById("toolPaneUid"),
+    "tiktok-dl": document.getElementById("toolPaneTiktok"),
+    "qr-studio": document.getElementById("toolPaneQr"),
+    affiliate: document.getElementById("toolPaneAffiliate"),
+  };
+  const embedPane = document.getElementById("toolPaneEmbed");
+
+  // Special fallback if affiliate pane is housed inside #panel-top instead of #toolPaneAffiliate
+  if (slug === "affiliate" && !builtinPanes.affiliate) {
+    openAffiliateHub();
+    return;
+  }
+
+  // Update active state & aria-selected across all 12 #toolsStudioTabs tags (and any legacy .btn-tool-tab)
+  const tabs = document.querySelectorAll("#toolsStudioTabs [data-subtool], #toolsStudioTabs .tool-tab-pill, .btn-tool-tab");
+  let activeTabEl = options.triggerEl || null;
+  tabs.forEach((b) => {
+    const bSlug = normalizeSubtoolSlug(b.dataset.subtool || b.dataset.tool || b.getAttribute("href") || "");
+    const isAct = bSlug === slug;
     b.classList.toggle("active", isAct);
+    b.setAttribute("aria-selected", isAct ? "true" : "false");
     b.style.removeProperty("background");
     b.style.removeProperty("color");
     b.style.removeProperty("border-color");
+    if (isAct && !activeTabEl) activeTabEl = b;
   });
 
-  Object.keys(panes).forEach(k => {
-    if (panes[k]) panes[k].style.display = (k === tool) ? "block" : "none";
-  });
+  // Smooth-center active pill inside horizontal scroll strip on mobile/tablet
+  if (activeTabEl && options.scrollPill !== false && (!gIsInitialBootSwitch || options.userInitiated)) {
+    if (typeof activeTabEl.scrollIntoView === "function") {
+      try {
+        const reduced =
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        activeTabEl.scrollIntoView({
+          inline: "center",
+          behavior: reduced ? "auto" : "smooth",
+          block: "nearest",
+        });
+      } catch (_) {}
+    }
+  }
 
-  if (tool === "sharecard") {
-    renderShareCardCanvas();
+  const embedMeta = TOOLS_EMBED_CONFIG[slug] || null;
+  if (embedMeta) {
+    // Embedded 7 subtools: hide built-in panes, show #toolPaneEmbed, lazy-load iframe
+    Object.keys(builtinPanes).forEach((k) => {
+      const p = builtinPanes[k];
+      if (p) {
+        p.style.display = "none";
+        p.hidden = true;
+      }
+    });
+
+    if (embedPane) {
+      embedPane.hidden = false;
+      embedPane.style.display = "block";
+    }
+
+    const attrHref = activeTabEl && activeTabEl.getAttribute ? activeTabEl.getAttribute("href") : "";
+    const targetPath = (attrHref && attrHref.startsWith("/")) ? attrHref : embedMeta.path;
+    const titleEl = document.getElementById("toolEmbedTitle");
+    const openNewEl = document.getElementById("toolEmbedOpenNew");
+    const iframeEl = document.getElementById("toolEmbedIframe");
+    const loaderEl = document.getElementById("toolEmbedLoader");
+
+    gCurrentEmbedToolUrl = `${window.location.origin}${targetPath}`;
+    if (titleEl) titleEl.textContent = embedMeta.title;
+    if (openNewEl) openNewEl.href = targetPath;
+
+    if (iframeEl) {
+      const currentTheme = getCurrentSiteTheme();
+      const joiner = targetPath.includes("?") ? "&" : "?";
+      const targetEmbedSrc = `${targetPath}${joiner}embed=1&theme=${encodeURIComponent(currentTheme)}`;
+      const loadedSlug = iframeEl.dataset.embedSlug || "";
+      const existingSrc = iframeEl.getAttribute("src") || "";
+
+      if (loadedSlug !== slug || !existingSrc) {
+        if (loaderEl) {
+          loaderEl.hidden = false;
+          loaderEl.style.display = "";
+        }
+        if (gToolEmbedLoaderTimer) clearTimeout(gToolEmbedLoaderTimer);
+        gToolEmbedLoaderTimer = setTimeout(hideToolEmbedLoader, 8000);
+        iframeEl.style.height = "560px";
+        iframeEl.dataset.embedSlug = slug;
+        iframeEl.src = targetEmbedSrc;
+      } else {
+        hideToolEmbedLoader();
+        syncToolEmbedIframeTheme(currentTheme);
+      }
+    }
+  } else {
+    // Built-in 5 subtools: show matching built-in pane, hide #toolPaneEmbed
+    if (embedPane) {
+      embedPane.style.display = "none";
+      embedPane.hidden = true;
+    }
+    Object.keys(builtinPanes).forEach((k) => {
+      const p = builtinPanes[k];
+      if (!p) return;
+      const isShow = k === slug;
+      p.hidden = !isShow;
+      p.style.display = isShow ? "block" : "none";
+    });
+
+    if (slug === "story-card") {
+      renderShareCardCanvas();
+    } else if (slug === "affiliate") {
+      try { initAffiliateReferralHub(); } catch (_) {}
+    }
+  }
+
+  // Sync ?tab=tools&tool=<subtool> into URL cleanly without page reload
+  if (options.syncUrl !== false && isPanelActive("panel-tools")) {
+    try {
+      if (window.history && window.history.replaceState) {
+        const u = new URL(window.location.href);
+        u.searchParams.set("tab", "tools");
+        u.searchParams.set("tool", slug);
+        window.history.replaceState({ tab: "tools", tool: slug }, "", u.toString());
+      }
+    } catch (_) {}
   }
 }
+window.switchFreeToolTab = switchFreeToolTab;
 
 async function handleGetUID(e) {
   if (e && e.preventDefault) e.preventDefault();
@@ -9632,10 +10569,12 @@ function initStorefrontBoostKit() {
   }
   if (hasTrend) {
     try {
-      window.DthTrendingPackages.mountAll({
-        trendingContainer: "#dthTrendingPackagesMount",
-        bundlesContainer: "#dthBundlesShowcaseMount",
-      });
+      const bundlesMount = document.getElementById("dthBundlesShowcaseMount");
+      if (bundlesMount) {
+        window.DthTrendingPackages.mountAll({
+          bundlesContainer: bundlesMount,
+        });
+      }
     } catch (e) {
       console.warn("DthTrendingPackages mount error:", e);
     }
@@ -11057,6 +11996,12 @@ function handleVoucherPaidOrderSuccess(orderObj, data = {}, isCartBatch = false)
     return;
   }
 
+  try {
+    if (typeof triggerPostPaymentLeaderboardRefresh === "function") {
+      triggerPostPaymentLeaderboardRefresh();
+    }
+  } catch (_) {}
+
   if (typeof Swal !== "undefined") {
     Swal.fire({
       icon: "success",
@@ -11141,7 +12086,7 @@ window.mergeDuplicateLocketCartItems = mergeDuplicateLocketCartItems;
 window.highlightCartItemRow = highlightCartItemRow;
 
 // ==========================================
-// 9. BẢNG XẾP HẠNG TOP ĐẠI GIA (LAZY-LOADED + 60s CACHE)
+// 9. BẢNG XẾP HẠNG TOP ĐẠI GIA (LIVE 20s ZERO-FLICKER + FRESH REFRESH)
 // ==========================================
 function lbEscapeHtml(val) {
   return String(val ?? "")
@@ -11150,6 +12095,40 @@ function lbEscapeHtml(val) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function formatCurrentTimeGmt7() {
+  try {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(now);
+    const hh = (parts.find((p) => p.type === "hour") || {}).value || "00";
+    const mm = (parts.find((p) => p.type === "minute") || {}).value || "00";
+    const ss = (parts.find((p) => p.type === "second") || {}).value || "00";
+    return `${hh}:${mm}:${ss}`;
+  } catch (_) {
+    const d = new Date(Date.now() + 7 * 3600 * 1000);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+  }
+}
+
+function updateLeaderboardTimestampEl(updatedAtStr) {
+  const timeEl = document.getElementById("lbUpdatedAt");
+  if (!timeEl) return;
+  const formatted = String(updatedAtStr || "").trim() || formatCurrentTimeGmt7();
+  timeEl.textContent = formatted;
+  timeEl.setAttribute("datetime", formatted);
+}
+
+function hasRenderedLeaderboardDom() {
+  const podiumEl = document.getElementById("lbPodium");
+  return Boolean(podiumEl && podiumEl.querySelector(".lb-podium-card"));
 }
 
 function getCachedLeaderboardData() {
@@ -11166,6 +12145,93 @@ function getCachedLeaderboardData() {
     return null;
   }
 }
+
+function stopLeaderboardLiveSync() {
+  if (gLeaderboardLiveTimer) {
+    clearInterval(gLeaderboardLiveTimer);
+    gLeaderboardLiveTimer = null;
+  }
+}
+
+function startLeaderboardLiveSync() {
+  stopLeaderboardLiveSync();
+  if (document.hidden || !isPanelActive("panel-top")) return;
+
+  ensureClientActivityTracker(() => {
+    if (!document.hidden && isPanelActive("panel-top") && !gLeaderboardLiveTimer) {
+      startLeaderboardLiveSync();
+    }
+  });
+
+  gLeaderboardLiveTimer = setInterval(() => {
+    if (document.hidden || !isPanelActive("panel-top") || !isUserRecentlyActive()) return;
+    loadLeaderboardIfNeeded(true, { silent: true, fresh: false });
+  }, LEADERBOARD_LIVE_POLL_MS);
+
+  if (!gLeaderboardVisBound) {
+    gLeaderboardVisBound = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        stopLeaderboardLiveSync();
+      } else if (isPanelActive("panel-top")) {
+        markUserInteractionNow();
+        loadLeaderboardIfNeeded(true, { silent: true, fresh: false });
+        startLeaderboardLiveSync();
+      }
+    });
+    window.addEventListener("pagehide", stopLeaderboardLiveSync, { passive: true });
+  }
+}
+
+function handleManualLeaderboardRefresh() {
+  const btn = document.getElementById("btnRefreshLeaderboard");
+  const now = Date.now();
+  if (now < gLeaderboardRefreshCooldownUntil) return;
+
+  gLeaderboardRefreshCooldownUntil = now + LEADERBOARD_REFRESH_COOLDOWN_MS;
+  const origHtml = btn ? (btn.dataset.origLabel || btn.innerHTML) : "🔄 Làm mới";
+  if (btn) {
+    if (!btn.dataset.origLabel) btn.dataset.origLabel = origHtml;
+    btn.disabled = true;
+    btn.classList.add("is-refreshing");
+    btn.innerHTML = `<i class="fa-solid fa-rotate fa-spin" aria-hidden="true"></i> <span>Đang cập nhật...</span>`;
+  }
+
+  const updateCooldownUi = () => {
+    if (!btn) return;
+    const remainSec = Math.ceil((gLeaderboardRefreshCooldownUntil - Date.now()) / 1000);
+    if (remainSec > 0) {
+      btn.disabled = true;
+      btn.classList.remove("is-refreshing");
+      btn.textContent = `🔄 Làm mới (${remainSec}s)`;
+    } else {
+      if (gLeaderboardRefreshCountdownTimer) {
+        clearInterval(gLeaderboardRefreshCountdownTimer);
+        gLeaderboardRefreshCountdownTimer = null;
+      }
+      btn.disabled = false;
+      btn.classList.remove("is-refreshing");
+      btn.innerHTML = origHtml;
+    }
+  };
+
+  loadLeaderboardIfNeeded(true, { silent: true, fresh: true }).finally(() => {
+    updateCooldownUi();
+    if (gLeaderboardRefreshCountdownTimer) clearInterval(gLeaderboardRefreshCountdownTimer);
+    gLeaderboardRefreshCountdownTimer = setInterval(updateCooldownUi, 500);
+  });
+}
+
+function triggerPostPaymentLeaderboardRefresh() {
+  gLeaderboardCache = null;
+  gLeaderboardCacheTs = 0;
+  try {
+    sessionStorage.removeItem(LEADERBOARD_CACHE_DATA_KEY);
+    sessionStorage.removeItem(LEADERBOARD_CACHE_TS_KEY);
+  } catch (_) {}
+  loadLeaderboardIfNeeded(true, { silent: true, fresh: true, allowBackground: true });
+}
+window.triggerPostPaymentLeaderboardRefresh = triggerPostPaymentLeaderboardRefresh;
 
 function initLeaderboardUi() {
   const btnMonth = document.getElementById("btnLbPeriodMonth");
@@ -11184,6 +12250,15 @@ function initLeaderboardUi() {
     btnAll.addEventListener("click", (e) => {
       e.preventDefault();
       switchLeaderboardPeriod("all_time");
+    });
+  }
+
+  const btnRefresh = document.getElementById("btnRefreshLeaderboard");
+  if (btnRefresh && !btnRefresh.dataset.lbBound) {
+    btnRefresh.dataset.lbBound = "1";
+    btnRefresh.addEventListener("click", (e) => {
+      e.preventDefault();
+      handleManualLeaderboardRefresh();
     });
   }
 
@@ -11212,37 +12287,49 @@ function initLeaderboardUi() {
   const activeUrlTab = rawTab ? normalizeTabKey(rawTab) : "";
   if ((panelTop && panelTop.classList.contains("active")) || activeUrlTab === "top") {
     loadLeaderboardIfNeeded(false);
+    startLeaderboardLiveSync();
   }
 }
 
-async function loadLeaderboardIfNeeded(force = false) {
+async function loadLeaderboardIfNeeded(force = false, options = {}) {
+  const opts = options || {};
+  const silent = Boolean(opts.silent);
+  const fresh = Boolean(opts.fresh);
+  const allowBackground = Boolean(opts.allowBackground);
+
   const podiumEl = document.getElementById("lbPodium");
   const listEl = document.getElementById("lbList");
-  if (!podiumEl) return;
+  if (!podiumEl && !allowBackground) return;
 
-  if (!force) {
+  if (!force && !fresh) {
     const isMemFresh = gLeaderboardCache && gLeaderboardCacheTs > 0 && (Date.now() - gLeaderboardCacheTs) < LEADERBOARD_CACHE_TTL_MS;
     if (isMemFresh) {
-      renderLeaderboard(gLeaderboardCache);
+      if (podiumEl) renderLeaderboard(gLeaderboardCache);
       return;
     }
     const cached = getCachedLeaderboardData();
     if (cached) {
       gLeaderboardCache = cached;
       gLeaderboardCacheTs = Number(sessionStorage.getItem(LEADERBOARD_CACHE_TS_KEY) || Date.now());
-      renderLeaderboard(cached);
+      if (podiumEl) renderLeaderboard(cached);
       return;
     }
   }
 
-  if (gLeaderboardLoading) return;
+  if (gLeaderboardLoading && !fresh) return;
   gLeaderboardLoading = true;
-  podiumEl.innerHTML = `
-    <div class="empty-state lb-full-span">
-      <i class="fa-solid fa-spinner fa-spin text-gold"></i>
-      <p>Đang tải bảng xếp hạng Top Đại Gia...</p>
-    </div>
-  `;
+  const reqSeq = ++gLeaderboardFetchSeq;
+
+  // Zero-flicker guarantee: only show initial spinner if no leaderboard DOM exists yet and not silent
+  const hadDom = hasRenderedLeaderboardDom();
+  if (podiumEl && !silent && !hadDom) {
+    podiumEl.innerHTML = `
+      <div class="empty-state lb-full-span">
+        <i class="fa-solid fa-spinner fa-spin text-gold"></i>
+        <p>Đang tải bảng xếp hạng Top Đại Gia...</p>
+      </div>
+    `;
+  }
 
   let timerId = null;
   try {
@@ -11252,18 +12339,26 @@ async function loadLeaderboardIfNeeded(force = false) {
       fetchOpts.signal = controller.signal;
       timerId = setTimeout(() => controller.abort(), 15000);
     }
-    const { res, data } = await safeFetchJson("/api/public/leaderboard", fetchOpts);
+    const reqUrl = `/api/public/leaderboard?period=${encodeURIComponent(gLeaderboardPeriod)}${fresh ? "&fresh=1" : ""}`;
+    const { res, data } = await safeFetchJson(reqUrl, fetchOpts);
     if (!res.ok || !data || data.success === false) {
       throw new Error((data && data.msg) || "Không thể tải bảng xếp hạng lúc này.");
     }
+    if (reqSeq !== gLeaderboardFetchSeq) return;
     gLeaderboardCache = data;
     gLeaderboardCacheTs = Date.now();
     try {
       sessionStorage.setItem(LEADERBOARD_CACHE_DATA_KEY, JSON.stringify(data));
       sessionStorage.setItem(LEADERBOARD_CACHE_TS_KEY, String(gLeaderboardCacheTs));
     } catch (_) {}
-    renderLeaderboard(data);
+    if (podiumEl) {
+      renderLeaderboard(data);
+    } else {
+      updateLeaderboardTimestampEl(data.updated_at);
+    }
   } catch (err) {
+    // Keep existing DOM intact on silent/background poll failure (zero flicker!)
+    if (silent || hadDom || !podiumEl) return;
     if (listEl) {
       listEl.style.display = "none";
       listEl.innerHTML = "";
@@ -11282,7 +12377,9 @@ async function loadLeaderboardIfNeeded(force = false) {
     `;
   } finally {
     if (timerId) clearTimeout(timerId);
-    gLeaderboardLoading = false;
+    if (reqSeq === gLeaderboardFetchSeq) {
+      gLeaderboardLoading = false;
+    }
   }
 }
 
@@ -11313,21 +12410,72 @@ function switchLeaderboardPeriod(period) {
   loadLeaderboardIfNeeded(false);
 }
 
+function pulseLeaderboardRowChanged(el) {
+  if (!el || !el.classList) return;
+  el.classList.remove("lb-row-changed");
+  // Trigger reflow only on changed elements to restart 1200ms champagne pulse
+  void el.offsetWidth;
+  el.classList.add("lb-row-changed");
+  if (el._lbPulseTimer) clearTimeout(el._lbPulseTimer);
+  el._lbPulseTimer = setTimeout(() => {
+    el.classList.remove("lb-row-changed");
+    el._lbPulseTimer = null;
+  }, 1200);
+}
+
 function renderLeaderboard(data) {
   const podiumEl = document.getElementById("lbPodium");
   const listEl = document.getElementById("lbList");
   const metaEl = document.getElementById("lbPeriodMeta");
   if (!podiumEl || !listEl) return;
 
-  const entries = gLeaderboardPeriod === "all_time"
+  if (typeof updateLeaderboardTimestampEl === "function") {
+    updateLeaderboardTimestampEl(data && data.updated_at);
+  } else {
+    const timeEl = document.getElementById("lbUpdatedAt");
+    if (timeEl && data && data.updated_at) {
+      timeEl.textContent = String(data.updated_at);
+    }
+  }
+
+  const periodKey = gLeaderboardPeriod === "all_time" ? "all_time" : "month";
+  const entries = periodKey === "all_time"
     ? (Array.isArray(data.all_time) ? data.all_time : [])
     : (Array.isArray(data.month) ? data.month : []);
 
   if (metaEl) {
-    const label = gLeaderboardPeriod === "all_time"
+    const label = periodKey === "all_time"
       ? "Tổng chi tiêu tích lũy toàn thời gian từ các đơn hàng thành công"
       : `Bảng đua Top ${data.month_label || "tháng hiện tại"} • Cập nhật từ đơn hàng thành công`;
     metaEl.textContent = label;
+  }
+
+  const snapStore = (typeof gLeaderboardPrevSnapshot !== "undefined" && gLeaderboardPrevSnapshot)
+    ? gLeaderboardPrevSnapshot
+    : null;
+  const prevSnap = snapStore ? snapStore[periodKey] : null;
+  const nextSnap = new Map();
+  const changedPhones = new Set();
+
+  entries.forEach((item, idx) => {
+    const phoneKey = String(item.masked_phone || "").trim();
+    if (!phoneKey) return;
+    const spend = Number(item.total_spent || 0);
+    const rank = Number(item.rank || idx + 1);
+    nextSnap.set(phoneKey, { spend, rank });
+    if (prevSnap instanceof Map) {
+      const prev = prevSnap.get(phoneKey);
+      if (prev) {
+        if (spend > prev.spend || rank < prev.rank) {
+          changedPhones.add(phoneKey);
+        }
+      } else if (prevSnap.size > 0) {
+        changedPhones.add(phoneKey);
+      }
+    }
+  });
+  if (snapStore) {
+    snapStore[periodKey] = nextSnap;
   }
 
   if (!entries.length) {
@@ -11349,67 +12497,205 @@ function renderLeaderboard(data) {
     3: { label: "TOP 3 • HẠNG BA", icon: "fa-award", medal: "🥉" }
   };
 
-  const podiumSlots = [1, 2, 3].map((slotRank) => {
-    const item = top3.find((e) => Number(e.rank) === slotRank) || top3[slotRank - 1] || null;
-    const rm = rankMeta[slotRank] || { label: `TOP ${slotRank}`, icon: "fa-star", medal: "🏅" };
-    if (!item) {
-      return `
-        <div class="lb-podium-card rank-${slotRank} is-placeholder" aria-label="Top ${slotRank} đang trống">
+  const hasRealDom = typeof podiumEl.querySelectorAll === "function" && typeof document.createElement === "function";
+  const existingPodiumCards = hasRealDom
+    ? Array.from(podiumEl.querySelectorAll(":scope > .lb-podium-card"))
+    : [];
+
+  if (hasRealDom && existingPodiumCards.length === 3) {
+    // In-place zero-flicker update for Top 3 podium cards
+    [1, 2, 3].forEach((slotRank, idx) => {
+      const item = top3.find((e) => Number(e.rank) === slotRank) || top3[slotRank - 1] || null;
+      const rm = rankMeta[slotRank] || { label: `TOP ${slotRank}`, icon: "fa-star", medal: "🏅" };
+      const card = existingPodiumCards[idx];
+      if (!item) {
+        const placeholderHtml = `
           <div class="lb-podium-rank-badge"><i class="fa-solid ${rm.icon}"></i> ${rm.label}</div>
           <div class="lb-podium-avatar"><i class="fa-solid ${rm.icon}"></i></div>
           <div class="lb-podium-placeholder-title">${rm.medal} Top ${slotRank}</div>
           <div class="lb-podium-placeholder-desc">Vị trí đang chờ chủ nhân tiếp theo!</div>
+        `;
+        card.className = `lb-podium-card rank-${slotRank} is-placeholder`;
+        card.setAttribute("aria-label", `Top ${slotRank} đang trống`);
+        delete card.dataset.maskedPhone;
+        if (card.innerHTML !== placeholderHtml) card.innerHTML = placeholderHtml;
+        return;
+      }
+
+      const phoneStr = String(item.masked_phone || "***");
+      const spentFmt = item.total_spent_formatted || (Number(item.total_spent || 0).toLocaleString("vi-VN") + "đ");
+      const ordersCnt = Number(item.order_count || 0);
+      const vipName = item.vip_tier || "Thành Viên";
+      const vipPct = Number(item.vip_discount_pct || 0);
+      const vipText = `${vipName}${vipPct > 0 ? ` (-${vipPct}%)` : ""}`;
+
+      if (!card.classList.contains("is-placeholder") && card.querySelector(".lb-podium-phone")) {
+        card.dataset.maskedPhone = phoneStr;
+        const phoneEl = card.querySelector(".lb-podium-phone");
+        const amtEl = card.querySelector(".lb-podium-amount");
+        const metaCntEl = card.querySelector(".lb-podium-meta");
+        const vipSpanEl = card.querySelector(".lb-vip-chip span");
+        if (phoneEl && phoneEl.textContent !== phoneStr) phoneEl.textContent = phoneStr;
+        if (amtEl && amtEl.textContent !== spentFmt) amtEl.textContent = spentFmt;
+        const metaTxt = `${ordersCnt} đơn thành công`;
+        if (metaCntEl && metaCntEl.textContent !== metaTxt) metaCntEl.textContent = metaTxt;
+        if (vipSpanEl && vipSpanEl.textContent !== vipText) vipSpanEl.textContent = vipText;
+      } else {
+        card.className = `lb-podium-card rank-${slotRank}`;
+        card.removeAttribute("aria-label");
+        card.dataset.maskedPhone = phoneStr;
+        card.innerHTML = `
+          <div class="lb-podium-rank-badge"><i class="fa-solid ${rm.icon}"></i> ${rm.label}</div>
+          <div class="lb-podium-avatar"><i class="fa-solid ${rm.icon}"></i></div>
+          <div class="lb-podium-phone">${lbEscapeHtml(phoneStr)}</div>
+          <div class="lb-podium-amount">${lbEscapeHtml(spentFmt)}</div>
+          <div class="lb-podium-meta">${ordersCnt} đơn thành công</div>
+          <div class="lb-vip-chip">
+            <i class="fa-solid fa-gem"></i>
+            <span>${lbEscapeHtml(vipText)}</span>
+          </div>
+        `;
+      }
+
+      if (changedPhones.has(phoneStr) && typeof pulseLeaderboardRowChanged === "function") {
+        pulseLeaderboardRowChanged(card);
+      }
+    });
+  } else {
+    const podiumSlots = [1, 2, 3].map((slotRank) => {
+      const item = top3.find((e) => Number(e.rank) === slotRank) || top3[slotRank - 1] || null;
+      const rm = rankMeta[slotRank] || { label: `TOP ${slotRank}`, icon: "fa-star", medal: "🏅" };
+      if (!item) {
+        return `
+          <div class="lb-podium-card rank-${slotRank} is-placeholder" aria-label="Top ${slotRank} đang trống">
+            <div class="lb-podium-rank-badge"><i class="fa-solid ${rm.icon}"></i> ${rm.label}</div>
+            <div class="lb-podium-avatar"><i class="fa-solid ${rm.icon}"></i></div>
+            <div class="lb-podium-placeholder-title">${rm.medal} Top ${slotRank}</div>
+            <div class="lb-podium-placeholder-desc">Vị trí đang chờ chủ nhân tiếp theo!</div>
+          </div>
+        `;
+      }
+      const phoneStr = String(item.masked_phone || "***");
+      const spentFmt = item.total_spent_formatted || (Number(item.total_spent || 0).toLocaleString("vi-VN") + "đ");
+      const ordersCnt = Number(item.order_count || 0);
+      const vipName = item.vip_tier || "Thành Viên";
+      const vipPct = Number(item.vip_discount_pct || 0);
+      const changedCls = changedPhones.has(phoneStr) ? " lb-row-changed" : "";
+      return `
+        <div class="lb-podium-card rank-${slotRank}${changedCls}" data-masked-phone="${lbEscapeHtml(phoneStr)}">
+          <div class="lb-podium-rank-badge"><i class="fa-solid ${rm.icon}"></i> ${rm.label}</div>
+          <div class="lb-podium-avatar"><i class="fa-solid ${rm.icon}"></i></div>
+          <div class="lb-podium-phone">${lbEscapeHtml(phoneStr)}</div>
+          <div class="lb-podium-amount">${lbEscapeHtml(spentFmt)}</div>
+          <div class="lb-podium-meta">${ordersCnt} đơn thành công</div>
+          <div class="lb-vip-chip">
+            <i class="fa-solid fa-gem"></i>
+            <span>${lbEscapeHtml(vipName)}${vipPct > 0 ? ` (-${vipPct}%)` : ""}</span>
+          </div>
         </div>
       `;
+    });
+    podiumEl.innerHTML = podiumSlots.join("");
+    if (hasRealDom && changedPhones.size > 0 && typeof pulseLeaderboardRowChanged === "function") {
+      podiumEl.querySelectorAll(".lb-podium-card.lb-row-changed").forEach((c) => pulseLeaderboardRowChanged(c));
     }
-    const spentFmt = item.total_spent_formatted || (Number(item.total_spent || 0).toLocaleString("vi-VN") + "đ");
-    const ordersCnt = Number(item.order_count || 0);
-    const vipName = item.vip_tier || "Thành Viên";
-    const vipPct = Number(item.vip_discount_pct || 0);
-    return `
-      <div class="lb-podium-card rank-${slotRank}">
-        <div class="lb-podium-rank-badge"><i class="fa-solid ${rm.icon}"></i> ${rm.label}</div>
-        <div class="lb-podium-avatar"><i class="fa-solid ${rm.icon}"></i></div>
-        <div class="lb-podium-phone">${lbEscapeHtml(item.masked_phone || "***")}</div>
-        <div class="lb-podium-amount">${lbEscapeHtml(spentFmt)}</div>
-        <div class="lb-podium-meta">${ordersCnt} đơn thành công</div>
-        <div class="lb-vip-chip">
-          <i class="fa-solid fa-gem"></i>
-          <span>${lbEscapeHtml(vipName)}${vipPct > 0 ? ` (-${vipPct}%)` : ""}</span>
-        </div>
-      </div>
-    `;
-  });
-  podiumEl.innerHTML = podiumSlots.join("");
+  }
 
+  // In-place zero-flicker update for Top 4 – Top 10 rows
   const rest = entries.slice(3, 10);
   if (rest.length > 0) {
     listEl.style.display = "block";
-    listEl.innerHTML = `
-      <div class="lb-list-header">
+    if (hasRealDom && typeof listEl.querySelector === "function") {
+      let headerEl = listEl.querySelector(":scope > .lb-list-header");
+      if (!headerEl) {
+        headerEl = document.createElement("div");
+        headerEl.className = "lb-list-header";
+        listEl.innerHTML = "";
+        listEl.appendChild(headerEl);
+      }
+      headerEl.innerHTML = `
         <span><i class="fa-solid fa-ranking-star text-gold"></i> Top 4 – Top 10 Đại Gia</span>
         <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">${rest.length} hạng</span>
-      </div>
-      ${rest.map((item) => {
+      `;
+
+      const existingRows = Array.from(listEl.querySelectorAll(":scope > .lb-list-row"));
+      rest.forEach((item, idx) => {
+        const phoneStr = String(item.masked_phone || "***");
         const spentFmt = item.total_spent_formatted || (Number(item.total_spent || 0).toLocaleString("vi-VN") + "đ");
         const vipName = item.vip_tier || "Thành Viên";
         const vipPct = Number(item.vip_discount_pct || 0);
-        return `
-          <div class="lb-list-row">
-            <div class="lb-list-rank">#${Number(item.rank || 0)}</div>
+        const vipText = `${vipName}${vipPct > 0 ? ` (-${vipPct}%)` : ""}`;
+        const rankTxt = `#${Number(item.rank || idx + 4)}`;
+        const ordersTxt = `${Number(item.order_count || 0)} đơn`;
+
+        let row = existingRows[idx];
+        if (row && row.querySelector(".lb-list-phone")) {
+          row.dataset.maskedPhone = phoneStr;
+          const rEl = row.querySelector(".lb-list-rank");
+          const pEl = row.querySelector(".lb-list-phone");
+          const oEl = row.querySelector(".lb-list-sub > span:first-child");
+          const vEl = row.querySelector(".lb-vip-chip");
+          const sEl = row.querySelector(".lb-list-spent");
+          if (rEl && rEl.textContent !== rankTxt) rEl.textContent = rankTxt;
+          if (pEl && pEl.textContent !== phoneStr) pEl.textContent = phoneStr;
+          if (oEl && oEl.textContent !== ordersTxt) oEl.textContent = ordersTxt;
+          if (vEl && vEl.textContent !== vipText) vEl.textContent = vipText;
+          if (sEl && sEl.textContent !== spentFmt) sEl.textContent = spentFmt;
+        } else {
+          row = document.createElement("div");
+          row.className = "lb-list-row";
+          row.dataset.maskedPhone = phoneStr;
+          row.innerHTML = `
+            <div class="lb-list-rank">${lbEscapeHtml(rankTxt)}</div>
             <div class="lb-list-user">
-              <div class="lb-list-phone">${lbEscapeHtml(item.masked_phone || "***")}</div>
+              <div class="lb-list-phone">${lbEscapeHtml(phoneStr)}</div>
               <div class="lb-list-sub">
-                <span>${Number(item.order_count || 0)} đơn</span>
+                <span>${lbEscapeHtml(ordersTxt)}</span>
                 <span>•</span>
-                <span class="lb-vip-chip">${lbEscapeHtml(vipName)}${vipPct > 0 ? ` (-${vipPct}%)` : ""}</span>
+                <span class="lb-vip-chip">${lbEscapeHtml(vipText)}</span>
               </div>
             </div>
             <div class="lb-list-spent">${lbEscapeHtml(spentFmt)}</div>
-          </div>
-        `;
-      }).join("")}
-    `;
+          `;
+          listEl.appendChild(row);
+        }
+
+        if (changedPhones.has(phoneStr) && typeof pulseLeaderboardRowChanged === "function") {
+          pulseLeaderboardRowChanged(row);
+        }
+      });
+
+      for (let j = rest.length; j < existingRows.length; j += 1) {
+        existingRows[j].remove();
+      }
+    } else {
+      listEl.innerHTML = `
+        <div class="lb-list-header">
+          <span><i class="fa-solid fa-ranking-star text-gold"></i> Top 4 – Top 10 Đại Gia</span>
+          <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">${rest.length} hạng</span>
+        </div>
+        ${rest.map((item) => {
+          const phoneStr = String(item.masked_phone || "***");
+          const spentFmt = item.total_spent_formatted || (Number(item.total_spent || 0).toLocaleString("vi-VN") + "đ");
+          const vipName = item.vip_tier || "Thành Viên";
+          const vipPct = Number(item.vip_discount_pct || 0);
+          return `
+            <div class="lb-list-row" data-masked-phone="${lbEscapeHtml(phoneStr)}">
+              <div class="lb-list-rank">#${Number(item.rank || 0)}</div>
+              <div class="lb-list-user">
+                <div class="lb-list-phone">${lbEscapeHtml(phoneStr)}</div>
+                <div class="lb-list-sub">
+                  <span>${Number(item.order_count || 0)} đơn</span>
+                  <span>•</span>
+                  <span class="lb-vip-chip">${lbEscapeHtml(vipName)}${vipPct > 0 ? ` (-${vipPct}%)` : ""}</span>
+                </div>
+              </div>
+              <div class="lb-list-spent">${lbEscapeHtml(spentFmt)}</div>
+            </div>
+          `;
+        }).join("")}
+      `;
+    }
   } else {
     listEl.style.display = "none";
     listEl.innerHTML = "";

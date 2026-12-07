@@ -470,3 +470,13 @@ def test_storefront_boost_static_assets_contract():
     assert "window.DthSeedingScripts" in seeding_txt or "global.DthSeedingScripts" in seeding_txt
     topic_ids = re.findall(r'\bid:\s*"([a-z0-9_]+)"', seeding_txt)
     assert len(topic_ids) == 12, f"Expected 12 seeding topics, got {len(topic_ids)}"
+
+    # Wave 3 Storefront DOM contract: #dthTrendingPackagesMount removed while SmartClipboard & Bundles stay active
+    index_html = (PROJECT_ROOT / "templates" / "index.html").read_text(encoding="utf-8")
+    assert 'id="dthTrendingPackagesMount"' not in index_html
+    assert 'id="dthSmartClipboardMount"' in index_html
+    assert 'id="dthBundlesShowcaseMount"' in index_html
+
+    trending_txt = trending_path.read_text(encoding="utf-8")
+    assert 'fetch("/api/public/trending-packages"' not in trending_txt
+    assert "mountBundles" in trending_txt and "/api/public/bundles" in trending_txt

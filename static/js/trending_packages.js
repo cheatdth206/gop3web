@@ -398,73 +398,12 @@
     }, 50);
   }
 
-  function renderTrendingInto(containerEl, payload, options) {
-    const opts = options || {};
-    const items = Array.isArray(payload && payload.items) ? payload.items : [];
-    if (items.length === 0 && !opts.showEmpty) {
+  function renderTrendingInto(containerEl) {
+    // Wave 3: Top 5 Trending Packages disabled cleanly (no DOM rendering).
+    if (containerEl) {
       containerEl.innerHTML = "";
-      return;
+      containerEl.hidden = true;
     }
-
-    const winLabel = payload && payload.window === "24h" ? "24 giờ qua" : "7 ngày qua";
-    const shownItems = items.slice(0, 5);
-    const topCount = shownItems.length > 0 && shownItems.length < 5 ? shownItems.length : 5;
-
-    const section = document.createElement("section");
-    section.className = "dth-trending-section";
-    section.setAttribute("aria-label", "Top " + topCount + " gói dịch vụ bán chạy nhất");
-
-    section.innerHTML =
-      '<div class="dth-boost-header">' +
-        '<div class="dth-boost-title-wrap">' +
-          '<h3 class="dth-boost-heading"><i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i> Top ' + topCount + ' Gói Đang Cháy Hàng</h3>' +
-          '<span class="dth-boost-window-badge"><i class="fa-regular fa-clock" aria-hidden="true"></i> ' + escapeHtml(winLabel) + "</span>" +
-        "</div>" +
-        '<p class="dth-boost-subtitle">Thống kê từ đơn chốt thực tế — bấm 1 chạm nhảy thẳng sang gói tương ứng.</p>' +
-      "</div>";
-
-    if (shownItems.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "dth-boost-subtitle";
-      empty.textContent = "Đang cập nhật dữ liệu xu hướng mới nhất.";
-      section.appendChild(empty);
-      containerEl.innerHTML = "";
-      containerEl.appendChild(section);
-      return;
-    }
-
-    const grid = document.createElement("div");
-    grid.className = "dth-trending-grid";
-
-    shownItems.forEach(function (item, idx) {
-      const rank = Number(item.rank || idx + 1);
-      const countNum = Number(item.order_count || 0);
-      const countText = countNum > 0 ? escapeHtml(countNum) + " đơn" : "Đề xuất";
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "dth-trending-card";
-      card.setAttribute("data-rank", String(rank));
-      card.setAttribute("data-target-tab", String(item.target_tab || ""));
-      card.innerHTML =
-        '<div class="dth-trending-card-top">' +
-          '<span class="dth-trending-rank rank-' + rank + '">#' + rank + "</span>" +
-          '<span class="dth-trending-orders"><i class="' + serviceIconClass(item.service_type, item.platform) + '" aria-hidden="true"></i> ' + countText + "</span>" +
-        "</div>" +
-        '<div class="dth-trending-name">' + escapeHtml(item.package_name || "Gói phổ biến") + "</div>" +
-        '<div class="dth-trending-footer">' +
-          '<span class="dth-trending-price">' + escapeHtml(item.sample_price_formatted || formatVnd(item.sample_price)) + "</span>" +
-          '<span class="dth-trending-go">Chọn <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></span>' +
-        "</div>";
-
-      card.addEventListener("click", function () {
-        activateTabAndPackage(item);
-      });
-      grid.appendChild(card);
-    });
-
-    section.appendChild(grid);
-    containerEl.innerHTML = "";
-    containerEl.appendChild(section);
   }
 
   function renderBundlesInto(containerEl, payload, options) {
@@ -598,6 +537,9 @@
         sessionStorage.setItem("dth_recent_history_items", JSON.stringify(rhItems));
         sessionStorage.setItem("dth_recent_history_ts", String(now));
       }
+      if (data.catalog_version && typeof global.syncLiveCatalogVersion === "function") {
+        global.syncLiveCatalogVersion(String(data.catalog_version));
+      }
     } catch (_) {}
   }
 
@@ -622,23 +564,14 @@
     return gHomeFeedInFlight;
   }
 
-  function mountTrending(containerElOrSel, options) {
+  function mountTrending(containerElOrSel) {
+    // Wave 3: Disabled fetching /api/public/trending-packages & rendering #dthTrendingPackagesMount.
     const containerEl = resolveElement(containerElOrSel);
-    if (!containerEl) return Promise.resolve(null);
-    const cachedFeed = getCachedHomeFeed();
-    if (cachedFeed && cachedFeed.trending_packages) {
-      renderTrendingInto(containerEl, cachedFeed.trending_packages, options);
-      return Promise.resolve(cachedFeed.trending_packages);
+    if (containerEl) {
+      containerEl.innerHTML = "";
+      containerEl.hidden = true;
     }
-    return fetch("/api/public/trending-packages", { credentials: "omit" })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (data) {
-        if (data && (data.ok || data.success)) {
-          renderTrendingInto(containerEl, data, options);
-        }
-        return data;
-      })
-      .catch(function () { return null; });
+    return Promise.resolve(null);
   }
 
   function mountBundles(containerElOrSel, options) {
@@ -662,29 +595,18 @@
 
   function mountAll(cfg) {
     const c = cfg || {};
-    const trendEl = c.trendingContainer ? resolveElement(c.trendingContainer) : null;
+    // Keep #dthBundlesShowcaseMount 100% active; never fetch or render #dthTrendingPackagesMount.
     const bundleEl = c.bundlesContainer ? resolveElement(c.bundlesContainer) : null;
-    if (!trendEl && !bundleEl) return Promise.resolve([]);
+    if (!bundleEl) return Promise.resolve([]);
 
     return fetchHomeFeed().then(function (feed) {
-      const results = [];
-      if (trendEl) {
-        if (feed && feed.trending_packages && (feed.trending_packages.ok || feed.trending_packages.success)) {
-          renderTrendingInto(trendEl, feed.trending_packages, c.trendingOptions);
-          results.push(feed.trending_packages);
-        } else {
-          results.push(mountTrending(trendEl, c.trendingOptions));
-        }
+      if (feed && feed.bundles && (feed.bundles.ok || feed.bundles.success)) {
+        renderBundlesInto(bundleEl, feed.bundles, c.bundlesOptions);
+        return [feed.bundles];
       }
-      if (bundleEl) {
-        if (feed && feed.bundles && (feed.bundles.ok || feed.bundles.success)) {
-          renderBundlesInto(bundleEl, feed.bundles, c.bundlesOptions);
-          results.push(feed.bundles);
-        } else {
-          results.push(mountBundles(bundleEl, c.bundlesOptions));
-        }
-      }
-      return Promise.all(results);
+      return mountBundles(bundleEl, c.bundlesOptions).then(function (res) {
+        return res ? [res] : [];
+      });
     });
   }
 

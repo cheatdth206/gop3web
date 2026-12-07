@@ -170,7 +170,8 @@ def get_telegram_bot_username(allow_remote: bool = True):
 def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
     """Gửi tin nhắn Telegram an toàn với timeout (2, 3) qua Connection Pool để tạo đơn < 1s."""
     bot_token, default_chat_id = get_telegram_config()
-    target_chat = chat_id or default_chat_id
+    admin_env_chat = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
+    target_chat = chat_id or default_chat_id or admin_env_chat
     if not bot_token or not target_chat:
         return False, "Thiếu TELEGRAM_BOT_TOKEN hoặc chat_id"
 
@@ -182,7 +183,7 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
         "disable_web_page_preview": True
     }
     if reply_markup:
-        payload["reply_markup"] = json.dumps(reply_markup) if isinstance(reply_markup, dict) else reply_markup
+        payload["reply_markup"] = reply_markup
 
     try:
         r = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
@@ -203,6 +204,11 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
         safe_err = _scrub_tg_secret(str(e), bot_token)
         _logger.warning("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat, safe_err)
         return False, safe_err
+
+
+def send_telegram_message(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
+    """Alias for `send_telegram_msg` accepting optional `reply_markup` Inline Keyboard dict."""
+    return send_telegram_msg(text, reply_markup=reply_markup, chat_id=chat_id, timeout=timeout)
 
 _TG_BOT_TOKEN_PATH_RE = re.compile(r"/bot[0-9]{5,}:[A-Za-z0-9_-]{8,}/")
 _CUSTOMER_PARTNER_BRAND_RE = re.compile(
@@ -790,10 +796,10 @@ def is_telegram_admin_user(sender_id, cfg=None) -> bool:
     return any(hmac.compare_digest(sid, aid) for aid in allowed)
 
 
-def handle_admin_callback(conn, callback_query: dict) -> dict:
+def handle_admin_callback(conn, callback_query: dict, cfg: dict = None) -> dict:
     """Authenticate admin Telegram inline callback and execute adm:<action>:<order_code>."""
     sender_id = str((callback_query.get("from") or {}).get("id", "")).strip()
-    if not is_telegram_admin_user(sender_id):
+    if not is_telegram_admin_user(sender_id, cfg=cfg):
         return {"ok": False, "text": "Không có quyền thao tác."}
 
     data_str = str(callback_query.get("data") or "").strip()
@@ -807,13 +813,107 @@ def handle_admin_callback(conn, callback_query: dict) -> dict:
         return {"ok": False, "text": "Thiếu mã đơn hàng."}
 
     try:
+        from services.telegram_admin_bot import (
+            action_cart_batch_approve,
+            action_cart_batch_ban,
+            action_cart_batch_cancel,
+            action_cart_batch_retry_failed,
+            is_cart_batch_code,
+            render_cart_batch_detail,
+        )
+
+        is_batch_target = is_cart_batch_code(order_code, db=conn)
+
+        if action == "cart":
+            if not is_batch_target:
+                return {"ok": False, "text": f"Không tìm thấy giỏ hàng #{order_code}."}
+            detail_html, detail_kb = render_cart_batch_detail(order_code)
+            return {
+                "ok": True,
+                "batch_code": order_code,
+                "text": detail_html,
+                "html_text": detail_html,
+                "alert_text": f"📋 Chi tiết giỏ hàng #{order_code}",
+                "reply_markup": detail_kb,
+            }
+
+        if action in ("cancel", "reject"):
+            if is_batch_target:
+                res_c = action_cart_batch_cancel(order_code)
+                ok_c = bool(res_c.get("ok"))
+                return {
+                    "ok": ok_c,
+                    "batch_code": order_code,
+                    "already_processed": bool(res_c.get("already_processed")),
+                    "voucher_released": bool(res_c.get("voucher_released")),
+                    "text": res_c.get("html_text") if ok_c else str(res_c.get("text") or ""),
+                    "html_text": res_c.get("html_text") or str(res_c.get("text") or ""),
+                    "alert_text": str(res_c.get("alert_text") or res_c.get("text") or ""),
+                    "reply_markup": res_c.get("reply_markup"),
+                }
+            # Fallback: allow single-order cancel if not a CartBatch
+            import models
+            own_s = conn is None
+            db_c = models.SessionLocal() if own_s else conn
+            try:
+                ord_c = db_c.query(models.Order).filter_by(order_id=order_code).first()
+                if not ord_c:
+                    return {"ok": False, "text": f"Không tìm thấy giỏ hàng/đơn #{order_code}."}
+                st_c = str(ord_c.status or "PENDING").strip().upper()
+                if st_c == "CANCELLED":
+                    return {"ok": False, "already_processed": True, "text": f"Đơn #{order_code} đã hủy trước đó."}
+                if st_c in ("PAID", "COMPLETED", "DONE", "SUCCESS", "PROCESSING"):
+                    return {"ok": False, "already_processed": True, "text": f"Đơn #{order_code} đang ở trạng thái {st_c}, không thể hủy."}
+                ord_c.status = "CANCELLED"
+                ord_c.partner_status = "CANCELLED"
+                ord_c.cancel_reason = "Admin hủy qua Telegram"
+                models.release_refund_voucher_for_order(db_c, order_id=order_code)
+                db_c.commit()
+                return {"ok": True, "text": f"❌ ĐÃ HỦY ĐƠN #{order_code}."}
+            except Exception:
+                try:
+                    db_c.rollback()
+                except Exception:
+                    pass
+                raise
+            finally:
+                if own_s:
+                    db_c.close()
+
         if action == "approve":
+            if is_batch_target:
+                res_a = action_cart_batch_approve(order_code)
+                ok_a = bool(res_a.get("ok"))
+                return {
+                    "ok": ok_a,
+                    "batch_code": order_code,
+                    "already_processed": bool(res_a.get("already_processed")),
+                    "stats": res_a.get("stats"),
+                    "text": res_a.get("html_text") if ok_a else str(res_a.get("text") or ""),
+                    "html_text": res_a.get("html_text") or str(res_a.get("text") or ""),
+                    "alert_text": str(res_a.get("alert_text") or res_a.get("text") or ""),
+                    "reply_markup": res_a.get("reply_markup"),
+                }
             from routes.admin import approve_admin_order_in_db
             res, status_code = approve_admin_order_in_db(order_code)
             ok = bool(res.get("ok")) and status_code < 400
             return {"ok": ok, "text": res.get("msg") or res.get("error") or f"Đã duyệt đơn #{order_code}."}
 
         if action == "retry":
+            if is_batch_target:
+                ok_r, msg_r = action_cart_batch_retry_failed(order_code)
+                detail_html, detail_kb = render_cart_batch_detail(
+                    order_code,
+                    banner=f"{'🔁' if ok_r else '⚠️'} {_esc(msg_r)}",
+                )
+                return {
+                    "ok": ok_r,
+                    "batch_code": order_code,
+                    "text": msg_r,
+                    "html_text": detail_html,
+                    "alert_text": msg_r,
+                    "reply_markup": detail_kb,
+                }
             import models
             from services.partners import autonhanh_process_order, tangtim_process_order
             own_session = conn is None
@@ -879,6 +979,16 @@ def handle_admin_callback(conn, callback_query: dict) -> dict:
             return {"ok": True, "text": f"Đã cấp mã hoàn tiền {voucher['code']} ({amt:,}đ)."}
 
         if action == "ban":
+            if is_batch_target:
+                res_b = action_cart_batch_ban(order_code)
+                ban_txt = str(res_b.get("text") or "")
+                return {
+                    "ok": bool(res_b.get("ok")),
+                    "batch_code": order_code,
+                    "banned": res_b.get("banned") or [],
+                    "text": ban_txt,
+                    "alert_text": ban_txt,
+                }
             import models
             own_session = conn is None
             db = models.SessionLocal() if own_session else conn

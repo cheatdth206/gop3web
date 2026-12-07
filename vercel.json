@@ -113,7 +113,7 @@
       ]
     },
     {
-      "source": "/api/(public/recent-history|public/config|public/leaderboard|public/services|public/trending-packages|public/bundles|announcement|packages|chungsuc/packages|mxh/services|premium/services)",
+      "source": "/api/(public/recent-history|public/config|public/trending-packages|public/bundles|announcement)",
       "missing": [
         { "type": "query", "key": "fresh" },
         { "type": "query", "key": "nocache" },
@@ -141,6 +141,102 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
+        }
+      ]
+    },
+    {
+      "source": "/api/public/leaderboard",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=5, s-maxage=15, stale-while-revalidate=30"
+        }
+      ]
+    },
+    {
+      "source": "/api/mxh/services",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=10, s-maxage=25, stale-while-revalidate=45"
+        }
+      ]
+    },
+    {
+      "source": "/api/public/services",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=10, s-maxage=25, stale-while-revalidate=45"
+        }
+      ]
+    },
+    {
+      "source": "/api/packages",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=10, s-maxage=25, stale-while-revalidate=45"
+        }
+      ]
+    },
+    {
+      "source": "/api/chungsuc/packages",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=10, s-maxage=25, stale-while-revalidate=45"
+        }
+      ]
+    },
+    {
+      "source": "/api/premium/services",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=10, s-maxage=25, stale-while-revalidate=45"
         }
       ]
     },

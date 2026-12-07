@@ -1811,6 +1811,114 @@ def _generate_unique_bundle_parent_code(sess) -> str:
     return f"CARTB{secrets.token_hex(4).upper()[:7]}"
 
 
+def build_bundle_admin_inline_keyboard(batch_code: str) -> dict:
+    """Build 2x2 Admin Telegram Inline Keyboard for new CARTB... bundle cart batches (<= 64 bytes/button)."""
+    bcode = str(batch_code or "").strip().upper()
+
+    def _cb(prefix: str) -> str:
+        raw = f"{prefix}:{bcode}"
+        encoded = raw.encode("utf-8")
+        if len(encoded) <= 64:
+            return raw
+        return encoded[:64].decode("utf-8", errors="ignore")
+
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "✅ Duyệt Cả Giỏ", "callback_data": _cb("adm:approve")},
+                {"text": "❌ Hủy Giỏ", "callback_data": _cb("adm:cancel")},
+            ],
+            [
+                {"text": "📋 Xem Đơn Con", "callback_data": _cb("adm:cart")},
+                {"text": "🚫 Chặn SĐT/IP", "callback_data": _cb("adm:ban")},
+            ],
+        ]
+    }
+
+
+def _send_bundle_admin_cart_alert(
+    parent_code: str,
+    bundle_title: str,
+    batch_items_summary: list[dict],
+    *,
+    original_price: int,
+    promo_price: int,
+    savings_pct: int,
+    zalo: str,
+    client_ip: str = "",
+) -> None:
+    """Send rich Admin Telegram alert for newly created CARTB... combo batch with 2x2 Inline Keyboard."""
+    bcode = str(parent_code or "").strip().upper()
+    lines = [
+        f"🛒 <b>[GIỎ HÀNG MỚI: #{html.escape(bcode)}]</b>",
+        f"• Combo: <b>{html.escape(str(bundle_title or 'Combo Ưu Đãi'))}</b> ({len(batch_items_summary or [])} món)",
+    ]
+    for idx, it in enumerate((batch_items_summary or [])[:10], start=1):
+        stype = str(it.get("service_type") or "").strip().lower()
+        svc_label = _SERVICE_LABELS.get(stype, stype.upper() or "Dịch vụ")
+        tgt = str(it.get("target") or "").strip()
+        if stype == "locket" and tgt:
+            tgt_disp = f"@{tgt.lstrip('@')}"
+        elif stype == "hotlike" and tgt:
+            qty_v = int(it.get("quantity") or 0)
+            tgt_disp = f"UID {tgt}" + (f" x{qty_v:,}" if qty_v > 0 else "")
+        elif stype == "mxh":
+            pkg_n = str(it.get("package_name") or "").strip()
+            if pkg_n:
+                svc_label = pkg_n[:38]
+            short_t = re.sub(r"^https?://(?:www\.)?", "", tgt, flags=re.IGNORECASE)
+            tgt_disp = (short_t[:30] + "...") if len(short_t) > 33 else (short_t or "MXH")
+        else:
+            tgt_disp = (tgt[:30] + "...") if len(tgt) > 33 else (tgt or svc_label)
+        item_amt_fmt = format_currency_vnd(int(it.get("amount") or it.get("item_amount") or 0))
+        lines.append(
+            f"{idx}. {html.escape(svc_label)} (<code>{html.escape(tgt_disp)}</code>) — <b>{html.escape(item_amt_fmt)}</b>"
+        )
+
+    orig_int = max(0, int(original_price or 0))
+    promo_int = max(0, int(promo_price or 0))
+    if orig_int > promo_int:
+        pct_tag = f" (Combo -{int(savings_pct)}%)" if int(savings_pct or 0) > 0 else " (Combo)"
+        lines.append(
+            f"• Giá gốc: <s>{html.escape(format_currency_vnd(orig_int))}</s> → "
+            f"Thực thu: <b>{html.escape(format_currency_vnd(promo_int))}</b>{pct_tag}"
+        )
+    else:
+        lines.append(f"• Tổng tiền: <b>{html.escape(format_currency_vnd(promo_int))}</b>")
+
+    contact_parts = [f"Zalo: <code>{html.escape(str(zalo or 'N/A'))}</code>"]
+    if client_ip:
+        contact_parts.append(f"IP: <code>{html.escape(str(client_ip))}</code>")
+    lines.append("• " + " | ".join(contact_parts))
+    lines.append("⏳ <i>Đang chờ khách thanh toán VietQR...</i>")
+
+    msg_text = "\n".join(lines)
+    kb = build_bundle_admin_inline_keyboard(bcode)
+    try:
+        import services.telegram_bot as _tg_bot
+
+        msg_fn = getattr(_tg_bot, "send_telegram_msg", None)
+        message_fn = getattr(_tg_bot, "send_telegram_message", None)
+        msg_fn_patched = callable(msg_fn) and getattr(msg_fn, "__module__", "") != "services.telegram_bot"
+        message_fn_patched = callable(message_fn) and getattr(message_fn, "__module__", "") != "services.telegram_bot"
+        if message_fn_patched:
+            sender = message_fn
+        elif msg_fn_patched:
+            sender = msg_fn
+        elif callable(message_fn):
+            sender = message_fn
+        else:
+            sender = msg_fn
+
+        if callable(sender):
+            try:
+                sender(msg_text, reply_markup=kb)
+            except TypeError:
+                sender(msg_text)
+    except Exception as tg_err:
+        logger.warning("[create_bundle_order admin telegram warning] %s", tg_err)
+
+
 def create_bundle_order(
     bundle_slug_or_id,
     zalo,
@@ -2060,6 +2168,17 @@ def create_bundle_order(
 
         savings_amt, savings_pct = calculate_bundle_savings(original_price, promo_price)
         bundle_pub = serialize_bundle(bundle, public=True)
+
+        _send_bundle_admin_cart_alert(
+            parent_code=parent_code,
+            bundle_title=_scrub_provider_terms(bundle.title or "Combo Ưu Đãi"),
+            batch_items_summary=batch_items_summary,
+            original_price=original_price,
+            promo_price=promo_price,
+            savings_pct=savings_pct,
+            zalo=cleaned_zalo,
+            client_ip=cleaned_ip,
+        )
         bank_info = {
             "bank_id": qr_details["bank_id"],
             "bank_name": qr_details["bank_name"],

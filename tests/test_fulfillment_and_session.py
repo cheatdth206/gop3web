@@ -199,6 +199,7 @@ def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch
 
     v_code = f"RFZERO{secrets.token_hex(3).upper()}"
     rescue_bcode = f"CART{secrets.token_hex(3).upper()}"
+    dup_legacy_bcode = f"CART{secrets.token_hex(3).upper()}"
     batch_code = None
     child_ids = []
     client = app_mod.app.test_client()
@@ -213,6 +214,46 @@ def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch
             remaining_amount=60000,
             status="ACTIVE",
             created_at=models.now_gmt7(),
+        ))
+        # Seed a legacy PAID duplicate-Locket batch to keep covering fulfill_cart_batch sequential-lane UID caching
+        for idx_dup in (1, 2):
+            db.add(models.Order(
+                order_id=f"{dup_legacy_bcode}-{idx_dup}",
+                batch_code=dup_legacy_bcode,
+                service_type="locket",
+                package_id="with_dns",
+                package_type="with_dns",
+                package_name="Giữ Gold (Vĩnh Viễn)",
+                amount=0,
+                amount_formatted="0đ",
+                status="PAID",
+                partner_status="WAITING",
+                username="dth208",
+                target="dth208",
+                zalo="0911002200",
+                token=f"tok_dup_{dup_legacy_bcode.lower()}_{idx_dup}",
+                extra_data=json.dumps({
+                    "batch_code": dup_legacy_bcode,
+                    "item_amount": 30000,
+                    "voucher_code": "RFDUPLEG",
+                    "voucher_discount": 30000,
+                    "paid_by_voucher": True,
+                    "show_locket_vip_config": True,
+                }),
+                created_at=models.now_gmt7(),
+                paid_at=models.now_gmt7(),
+            ))
+        db.add(models.CartBatch(
+            batch_code=dup_legacy_bcode,
+            zalo="0911002200",
+            total_amount=0,
+            amount_formatted="0đ",
+            status="PAID",
+            voucher_code="RFDUPLEG",
+            voucher_discount=60000,
+            item_count=2,
+            created_at=models.now_gmt7(),
+            paid_at=models.now_gmt7(),
         ))
         # Seed a stuck legacy batch (like #CARTCDA8E1) in PAID status with 0đ net amount & voucher_discount=30000
         db.add(models.Order(
@@ -251,8 +292,8 @@ def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch
         db.close()
 
     try:
-        # 1. Voucher 0đ Cart Checkout with 2 Locket items for SAME username `dth208`
-        r_co = client.post(
+        # 1A. Duplicate non-gift Locket checkout MUST be blocked with HTTP 400 (DUPLICATE_LOCKET_TARGET)
+        r_dup = client.post(
             "/api/cart/checkout",
             json={
                 "zalo": "0911002200",
@@ -260,6 +301,23 @@ def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch
                 "items": [
                     {"service_type": "locket", "package_type": "with_dns", "username": "dth208"},
                     {"service_type": "locket", "package_type": "with_dns", "username": "dth208"},
+                ],
+            },
+        )
+        assert r_dup.status_code == 400
+        dup_json = r_dup.get_json()
+        assert dup_json["ok"] is False
+        assert dup_json.get("code") == "DUPLICATE_LOCKET_TARGET"
+
+        # 1B. Voucher 0đ Cart Checkout with 2 distinct Locket items completes cleanly
+        r_co = client.post(
+            "/api/cart/checkout",
+            json={
+                "zalo": "0911002200",
+                "voucher_code": v_code,
+                "items": [
+                    {"service_type": "locket", "package_type": "with_dns", "username": "dth208"},
+                    {"service_type": "locket", "package_type": "with_dns", "username": "dth209"},
                 ],
             },
         )
@@ -271,14 +329,29 @@ def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch
         batch_code = co["batch_code"]
         child_ids = [o["order_id"] for o in co["orders"]]
         assert len(child_ids) == 2
-        # Same username resolved ONCE via sequential lane + shared UID cache
-        assert len(resolve_calls) == 1
         for item in co["orders"]:
             assert item["status"] == "COMPLETED"
             assert item["uid"] == "UID_DTH208_RESOLVED"
             assert item["item_amount"] == 30000
             assert item["show_locket_vip_config"] is True
             assert item.get("dns_link") and item.get("module_link")
+
+        # 1C. Legacy duplicate-Locket batch still resolves UID ONCE via sequential lane + shared UID cache
+        resolve_calls.clear()
+        f_res = fulfillment_svc.fulfill_cart_batch(dup_legacy_bcode, force=False, resolve_uid_remote=True)
+        assert f_res["ok"] is True
+        assert f_res["status"] == "COMPLETED"
+        assert len(resolve_calls) == 1
+        db_chk = models.SessionLocal()
+        try:
+            for idx_dup in (1, 2):
+                leg_row = db_chk.get(models.Order, f"{dup_legacy_bcode}-{idx_dup}")
+                assert leg_row is not None
+                assert leg_row.status == "COMPLETED"
+                assert leg_row.uid == "UID_DTH208_RESOLVED"
+                assert leg_row.dns_link and leg_row.module_link
+        finally:
+            db_chk.close()
 
         # 2. Auto-Rescue of stuck #CART... batch via GET /api/orders/lookup
         r_lu = client.get(f"/api/orders/lookup?q={rescue_bcode}")
@@ -297,11 +370,11 @@ def test_cart_voucher_0d_duplicate_locket_and_auto_rescue_cartcda8e1(monkeypatch
     finally:
         db = models.SessionLocal()
         try:
-            for cid in child_ids + [f"{rescue_bcode}-1"]:
+            for cid in child_ids + [f"{dup_legacy_bcode}-1", f"{dup_legacy_bcode}-2", f"{rescue_bcode}-1"]:
                 row = db.get(models.Order, cid)
                 if row is not None:
                     db.delete(row)
-            for bc in [batch_code, rescue_bcode]:
+            for bc in [batch_code, dup_legacy_bcode, rescue_bcode]:
                 if bc:
                     cb = db.get(models.CartBatch, bc)
                     if cb is not None:

@@ -1828,10 +1828,19 @@ def cron_expire_orders():
         mother_balance = fetch_mother_balance_and_alert(force=False)
     except Exception:
         pass
+    catalog_sync = None
+    try:
+        import services.partners as _partners_mod
+        auto_sync_fn = getattr(_partners_mod, "auto_sync_partner_catalog_if_stale", None)
+        if callable(auto_sync_fn):
+            catalog_sync = auto_sync_fn(max_age_seconds=600)
+    except Exception:
+        catalog_sync = None
     return jsonify({
         "success": True,
         "expired_count": expired_count,
         "mother_balance": mother_balance,
+        "catalog_sync": catalog_sync,
         "server_time": int(time.time() * 1000),
     })
 
@@ -4483,13 +4492,26 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         if not lk_active:
             raise ValueError(lk_maint_msg or "Dịch vụ Locket Gold đang tạm bảo trì.")
         is_gift = bool(item.get("is_gift"))
-        val = safe_str(item.get("username") or item.get("target_user") or item.get("target"), max_len=120)
+        val = safe_str(item.get("username") or item.get("target_user") or item.get("target") or item.get("link"), max_len=256)
         lk_uid = safe_str(item.get("uid"), max_len=120)
         if lk_uid and not is_gift:
             lim_ok, lim_msg = models.check_uid_activation_limit(lk_uid)
             if not lim_ok:
                 raise ValueError(lim_msg or "UID đã vượt quá giới hạn kích hoạt.")
-        username = "GIFT_PENDING" if is_gift else clean_locket_username(val)
+        if is_gift:
+            username = "GIFT_PENDING"
+        else:
+            val_for_clean = val
+            if val_for_clean and (
+                val_for_clean.lower().startswith(("http://", "https://"))
+                or any(d in val_for_clean.lower() for d in ("locket.cam/", "locket.com/", "locket.camera/"))
+            ):
+                extracted_u = _extract_locket_username_from_raw(val_for_clean)
+                username = extracted_u
+            else:
+                username = clean_locket_username(val_for_clean)
+            if username and _LOCKET_BARE_HOST_RE.match(username):
+                username = ""
         if not username:
             raise ValueError("Vui lòng nhập Username Locket hợp lệ.")
         pkg_type_raw = item.get("package_type") or item.get("package_id") or "with_dns"
@@ -4811,11 +4833,252 @@ _CART_SERVICE_LABELS = {
     "premium": "Chợ Premium",
 }
 
+_LOCKET_BARE_HOST_RE = re.compile(r"^(?:www\.)?locket\.(?:cam|com|camera)$", re.IGNORECASE)
+
+
+def _extract_locket_username_from_raw(raw_val) -> str:
+    """Trích xuất username sạch từ raw input hoặc URL locket.cam / locket.com / locket.camera (giữ nguyên hoa/thường)."""
+    val = safe_str(raw_val, max_len=256)
+    if not val:
+        return ""
+    low = val.lower()
+    if any(dom in low for dom in ("locket.cam", "locket.com", "locket.camera")) or low.startswith(("http://", "https://")):
+        url_candidate = val if low.startswith(("http://", "https://")) else f"https://{val.lstrip('/')}"
+        try:
+            parsed = urllib.parse.urlparse(url_candidate)
+            segs = [urllib.parse.unquote(p).strip() for p in (parsed.path or "").split("/") if p.strip()]
+            if len(segs) >= 2 and segs[0].lower() in ("links", "user", "u"):
+                val = segs[1]
+            elif segs:
+                val = segs[0]
+            else:
+                val = ""
+        except Exception:
+            no_q = re.split(r"[?#]", val, maxsplit=1)[0].rstrip("/")
+            parts = [p for p in no_q.split("/") if p]
+            val = parts[-1] if parts else ""
+    val = val.strip().lstrip("@").strip()
+    if not val or _LOCKET_BARE_HOST_RE.match(val):
+        return ""
+    return re.sub(r"[^A-Za-z0-9_.-]", "", val)
+
+
+def _normalize_locket_cart_target(raw_val) -> str:
+    """Chuẩn hóa mục tiêu Locket (bỏ @, lowercase, trim, trích username từ locket.cam/locket.com/locket.camera)."""
+    return _extract_locket_username_from_raw(raw_val).lower()
+
+
+def _is_locket_cart_item(item: dict) -> bool:
+    """Xác định một item giỏ hàng có thuộc dịch vụ/gói Locket hay không."""
+    if not isinstance(item, dict):
+        return False
+    raw_stype = str(item.get("service_type") or item.get("type") or "").strip().lower()
+    if raw_stype in ("locket", "locket_gold", "lk"):
+        return True
+    if raw_stype:
+        return False
+    pkg_raw = str(item.get("package_type") or item.get("package_id") or "").strip().lower()
+    if pkg_raw in ("with_dns", "no_dns", "locket_with_dns", "locket_no_dns"):
+        return True
+    if not (
+        item.get("service_key")
+        or item.get("hotlike_type")
+        or "invite_code" in item
+        or "code" in item
+        or "service_id" in item
+        or "platform" in item
+    ) and ("username" in item or "target_user" in item or "package_type" in item):
+        return True
+    return False
+
+
+def _validate_no_duplicate_locket_items(items: list) -> None:
+    """
+    Chặn trùng tài khoản Locket trong cùng một lần checkout giỏ hàng (khi not is_gift).
+    Ném CartItemValidationError nếu >= 2 item không phải quà tặng trỏ cùng một tài khoản Locket.
+    """
+    seen_targets: dict[str, int] = {}
+    for idx, it in enumerate(items):
+        if not isinstance(it, dict) or bool(it.get("is_gift")):
+            continue
+        if not _is_locket_cart_item(it):
+            continue
+        raw_u = it.get("username") or it.get("target_user") or it.get("target") or it.get("link") or ""
+        norm_u = _normalize_locket_cart_target(raw_u)
+        raw_uid = safe_str(it.get("uid"), max_len=120)
+        norm_uid = _normalize_locket_cart_target(raw_uid) if raw_uid else ""
+        keys = []
+        if norm_u:
+            keys.append(("username", norm_u))
+        if norm_uid and norm_uid != norm_u:
+            keys.append(("uid", norm_uid))
+        if not keys:
+            continue
+        matched = next(((kind, k) for kind, k in keys if k in seen_targets), None)
+        if matched is not None:
+            match_kind, match_val = matched
+            dup_disp = f"@{match_val}" if match_kind == "username" else f"UID {match_val}"
+            reason = (
+                f"Tài khoản Locket {dup_disp} đang bị trùng trong giỏ hàng — "
+                "mỗi tài khoản Locket chỉ cần mua 1 gói nâng cấp. Vui lòng xóa bớt mục trùng!"
+            )
+            err = CartItemValidationError(
+                reason,
+                item_index=idx,
+                service_type="locket",
+                raw_reason=reason,
+            )
+            err.error_code = "DUPLICATE_LOCKET_TARGET"
+            raise err
+        for _kind, k in keys:
+            seen_targets[k] = idx
+
+
+def build_admin_cart_inline_keyboard(batch_code: str) -> dict:
+    """Tạo Inline Keyboard 2x2 chuẩn cho tin nhắn Admin giỏ hàng mới (callback_data <= 64 bytes)."""
+    bcode = str(batch_code or "").strip().upper()
+
+    def _cb(prefix: str) -> str:
+        raw = f"{prefix}:{bcode}"
+        encoded = raw.encode("utf-8")
+        if len(encoded) <= 64:
+            return raw
+        return encoded[:64].decode("utf-8", errors="ignore")
+
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "✅ Duyệt Cả Giỏ", "callback_data": _cb("adm:approve")},
+                {"text": "❌ Hủy Giỏ", "callback_data": _cb("adm:cancel")},
+            ],
+            [
+                {"text": "📋 Xem Đơn Con", "callback_data": _cb("adm:cart")},
+                {"text": "🚫 Chặn SĐT/IP", "callback_data": _cb("adm:ban")},
+            ],
+        ]
+    }
+
+
+def _format_admin_cart_child_line(idx: int, order_item: dict) -> str:
+    stype = str(order_item.get("service_type") or "").strip().lower()
+    svc_label = _CART_SERVICE_LABELS.get(stype, stype.upper() or "Dịch vụ")
+    is_gift = bool(order_item.get("is_gift"))
+    amt_val = int(order_item.get("item_amount") or order_item.get("amount") or 0)
+    amt_fmt = format_currency_vnd(amt_val)
+
+    if is_gift:
+        target_disp = "Quà tặng"
+    elif stype == "locket":
+        u = str(order_item.get("username") or order_item.get("target") or "").strip().lstrip("@")
+        target_disp = f"@{u}" if u else "Locket"
+    elif stype == "hotlike":
+        uid_v = str(order_item.get("uid") or order_item.get("target") or "").strip()
+        qty_v = int(order_item.get("quantity") or 0)
+        target_disp = f"UID {uid_v}" + (f" x{qty_v:,}" if qty_v > 0 else "")
+    elif stype == "chungsuc":
+        code_v = str(order_item.get("code") or order_item.get("target") or "").strip()
+        target_disp = code_v or "Chung Sức"
+    elif stype == "mxh":
+        pkg_n = str(order_item.get("package_name") or "").strip()
+        if pkg_n:
+            svc_label = pkg_n[:38]
+        lnk = str(order_item.get("link") or order_item.get("target") or "").strip()
+        lnk = re.sub(r"^https?://(?:www\.)?", "", lnk, flags=re.IGNORECASE)
+        target_disp = (lnk[:30] + "...") if len(lnk) > 33 else (lnk or "MXH")
+    else:
+        pkg_n = str(order_item.get("package_name") or "").strip()
+        if pkg_n:
+            svc_label = pkg_n[:38]
+        tgt = str(order_item.get("target") or "").strip()
+        target_disp = (tgt[:30] + "...") if len(tgt) > 33 else (tgt or "Premium")
+
+    return f"{idx}. {html.escape(svc_label)} (<code>{html.escape(target_disp)}</code>) — <b>{html.escape(amt_fmt)}</b>"
+
+
+def build_admin_cart_alert_message(
+    batch_code: str,
+    child_orders: list,
+    *,
+    final_amount: int,
+    original_amount: int = 0,
+    zalo: str = "",
+    client_ip: str = "",
+    vip_pct: int = 0,
+    voucher_code: str = "",
+    voucher_discount: int = 0,
+    paid_by_voucher: bool = False,
+    bundle_title: str = "",
+) -> str:
+    bcode = str(batch_code or "").strip().upper()
+    lines = [f"🛒 <b>[GIỎ HÀNG MỚI: #{html.escape(bcode)}]</b>"]
+    if bundle_title:
+        lines.append(f"• Combo: <b>{html.escape(str(bundle_title))}</b>")
+    lines.append(f"• Số đơn con: <b>{len(child_orders or [])}</b>")
+
+    for idx, ch in enumerate((child_orders or [])[:10], start=1):
+        if isinstance(ch, dict):
+            lines.append(_format_admin_cart_child_line(idx, ch))
+
+    final_int = max(0, int(final_amount or 0))
+    orig_int = max(0, int(original_amount or 0))
+    discount_notes = []
+    if int(vip_pct or 0) > 0:
+        discount_notes.append(f"VIP -{int(vip_pct)}%")
+    if voucher_code and int(voucher_discount or 0) > 0:
+        discount_notes.append(f"Voucher {html.escape(str(voucher_code))} (-{format_currency_vnd(int(voucher_discount))})")
+
+    if orig_int > final_int:
+        note_suffix = f" ({', '.join(discount_notes)})" if discount_notes else ""
+        lines.append(
+            f"• Giá gốc: <s>{html.escape(format_currency_vnd(orig_int))}</s> → "
+            f"Thực thu: <b>{html.escape(format_currency_vnd(final_int))}</b>{note_suffix}"
+        )
+    else:
+        lines.append(f"• Tổng tiền: <b>{html.escape(format_currency_vnd(final_int))}</b>")
+
+    contact_parts = [f"Zalo: <code>{html.escape(str(zalo or 'N/A'))}</code>"]
+    if client_ip:
+        contact_parts.append(f"IP: <code>{html.escape(str(client_ip))}</code>")
+    lines.append("• " + " | ".join(contact_parts))
+
+    if paid_by_voucher:
+        lines.append(f"🎟️ <i>Đã thanh toán 100% bằng Voucher ({html.escape(str(voucher_code or ''))})!</i>")
+    else:
+        lines.append("⏳ <i>Đang chờ khách thanh toán VietQR...</i>")
+    return "\n".join(lines)
+
+
+def _send_admin_cart_telegram_alert(msg_text: str, batch_code: str) -> None:
+    import services.telegram_bot as _tg_bot
+
+    kb = build_admin_cart_inline_keyboard(batch_code)
+    msg_fn = getattr(_tg_bot, "send_telegram_msg", None)
+    message_fn = getattr(_tg_bot, "send_telegram_message", None)
+    msg_fn_patched = callable(msg_fn) and getattr(msg_fn, "__module__", "") != "services.telegram_bot"
+    message_fn_patched = callable(message_fn) and getattr(message_fn, "__module__", "") != "services.telegram_bot"
+    if message_fn_patched:
+        sender = message_fn
+    elif msg_fn_patched:
+        sender = msg_fn
+    elif callable(message_fn):
+        sender = message_fn
+    else:
+        sender = msg_fn
+
+    if not callable(sender):
+        return
+    try:
+        sender(msg_text, reply_markup=kb)
+    except TypeError:
+        sender(msg_text)
+
 
 def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None, client_ip="", voucher_code="", ref_code="") -> dict:
     """Tạo một batch giỏ hàng (1..10 đơn con) chung 1 batch_code & 1 mã VietQR duy nhất."""
     if not isinstance(items, list) or not (1 <= len(items) <= 10):
         raise ValueError("Giỏ hàng phải chứa từ 1 đến 10 sản phẩm.")
+
+    _validate_no_duplicate_locket_items(items)
 
     cleaned_ref_code = models.normalize_affiliate_ref_code(ref_code)
 
@@ -5117,6 +5380,10 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             db.expire_all()
             created_orders = _query_batch_orders(db, batch_code) or created_orders
 
+        original_total_amount = sum(
+            int(c.get("base_amount") or c.get("item_amount") or c["amount"] or 0)
+            for c in calculated_items
+        )
         batch_resp = _format_batch_response(
             created_orders,
             batch_code,
@@ -5128,6 +5395,8 @@ def create_cart_batch_orders(conn, items, customer_zalo="", idempotency_key=None
             db=db,
             client_ip=client_ip,
         )
+        batch_resp["original_total_amount"] = original_total_amount
+        batch_resp["vip_discount_pct"] = vip_pct
         if vres:
             batch_resp["voucher_code"] = vres["code"]
             batch_resp["voucher_discount"] = int(vres["discount_amount"])
@@ -5270,7 +5539,7 @@ def cart_checkout():
             voucher_code or "-",
             [str(it.get("service_type") or "") for it in items if isinstance(it, dict)],
         )
-        return jsonify({
+        err_payload = {
             "ok": False,
             "success": False,
             "msg": reason,
@@ -5278,7 +5547,10 @@ def cart_checkout():
             "invalid_item_index": exc.item_index,
             "invalid_item_number": exc.item_number,
             "invalid_items": exc.invalid_items,
-        }), 400
+        }
+        if getattr(exc, "error_code", None):
+            err_payload["code"] = exc.error_code
+        return jsonify(err_payload), 400
     except ValueError as exc:
         reason = str(exc)
         current_app.logger.warning(
@@ -5293,19 +5565,25 @@ def cart_checkout():
 
     if not batch_result.get("reused"):
         try:
-            from services.telegram_bot import send_telegram_msg
-            status_line = (
-                f"🎟️ <i>Đã thanh toán 100% bằng Voucher ({html.escape(str(batch_result.get('voucher_code') or ''))})!</i>"
-                if batch_result.get("paid_by_voucher")
-                else "⏳ <i>Đang chờ khách thanh toán VietQR...</i>"
+            bcode = str(batch_result.get("batch_code") or "").strip().upper()
+            vip_pct_used = int(
+                batch_result.get("vip_discount_pct")
+                or ((batch_result.get("vip") or {}).get("discount_pct") if isinstance(batch_result.get("vip"), dict) else 0)
+                or 0
             )
-            send_telegram_msg(
-                f"🛒 <b>[GIỎ HÀNG MỚI: #{html.escape(str(batch_result['batch_code']))}]</b>\n"
-                f"• Số đơn con: <b>{len(batch_result.get('orders') or [])}</b>\n"
-                f"• Tổng tiền: <b>{html.escape(str(batch_result['amount_formatted']))}</b>\n"
-                f"• Zalo: <code>{html.escape(str(zalo or 'N/A'))}</code>\n"
-                f"{status_line}"
+            admin_msg = build_admin_cart_alert_message(
+                bcode,
+                batch_result.get("orders") or [],
+                final_amount=int(batch_result.get("total_amount") or batch_result.get("amount") or 0),
+                original_amount=int(batch_result.get("original_total_amount") or 0),
+                zalo=zalo,
+                client_ip=client_ip,
+                vip_pct=vip_pct_used,
+                voucher_code=str(batch_result.get("voucher_code") or ""),
+                voucher_discount=int(batch_result.get("voucher_discount") or 0),
+                paid_by_voucher=bool(batch_result.get("paid_by_voucher")),
             )
+            _send_admin_cart_telegram_alert(admin_msg, bcode)
         except Exception:
             pass
 
@@ -6170,7 +6448,7 @@ def _mask_leaderboard_phone(raw_phone: str) -> str:
 def _resolve_vip_for_spend(total_spent: int, tiers: list) -> dict:
     sorted_tiers = sorted(
         tiers or models.DEFAULT_VIP_TIERS,
-        key=lambda t: int(t.get("min_spent", 0) or 0),
+        key=lambda t: (int(t.get("min_spent", 0) or 0), int(t.get("discount_pct", 0) or 0)),
     )
     current = {
         "name": "Thành Viên",
@@ -6181,20 +6459,26 @@ def _resolve_vip_for_spend(total_spent: int, tiers: list) -> dict:
     }
     next_tier = None
     for t in sorted_tiers:
+        if not isinstance(t, dict):
+            continue
         ms = int(t.get("min_spent", 0) or 0)
+        t_name = str(t.get("name") or t.get("tier") or "VIP").strip() or "VIP"
+        t_key = str(t.get("tier") or t_name or "vip").strip() or "vip"
+        t_pct = int(t.get("discount_pct", 0) or 0)
+        t_color = str(t.get("badge_color") or "#f59e0b").strip() or "#f59e0b"
         if total_spent >= ms:
             current = {
-                "name": str(t.get("name") or t.get("tier") or "VIP"),
-                "tier": str(t.get("tier") or "vip"),
-                "discount_pct": int(t.get("discount_pct", 0) or 0),
-                "badge_color": str(t.get("badge_color") or "#f59e0b"),
+                "name": t_name,
+                "tier": t_key,
+                "discount_pct": t_pct,
+                "badge_color": t_color,
                 "min_spent": ms,
             }
         elif next_tier is None:
             next_tier = {
-                "name": str(t.get("name") or t.get("tier") or "VIP"),
+                "name": t_name,
                 "min_spent": ms,
-                "discount_pct": int(t.get("discount_pct", 0) or 0),
+                "discount_pct": t_pct,
             }
     needed = max(0, int(next_tier["min_spent"]) - total_spent) if next_tier else 0
     if next_tier and next_tier["min_spent"] > current["min_spent"]:
@@ -6204,8 +6488,10 @@ def _resolve_vip_for_spend(total_spent: int, tiers: list) -> dict:
         progress_pct = 100 if next_tier is None else 0
     return {
         "vip_tier": current["name"],
+        "vip_tier_name": current["name"],
         "vip_tier_key": current["tier"],
         "vip_discount_pct": current["discount_pct"],
+        "vip_min_spent": current["min_spent"],
         "badge_color": current["badge_color"],
         "next_tier_name": next_tier["name"] if next_tier else None,
         "next_tier_needed": needed,
@@ -6214,22 +6500,96 @@ def _resolve_vip_for_spend(total_spent: int, tiers: list) -> dict:
     }
 
 
+def _load_dynamic_vip_tiers(force_fresh: bool = False) -> list:
+    """Load dynamic VIP tiers configured by Admin in /admin/settings (never hardcoded when configured)."""
+    if force_fresh:
+        try:
+            import app as _app_mod
+            if hasattr(_app_mod, "_config_cache_ts"):
+                _app_mod._config_cache_ts = 0
+            if hasattr(_app_mod, "_config_cache_mem"):
+                _app_mod._config_cache_mem = None
+        except Exception:
+            pass
+    if "load_config" in getattr(config_manager, "__dict__", {}):
+        try:
+            cfg = config_manager.load_config() or {}
+            raw_tiers = cfg.get("vip_tiers") if isinstance(cfg, dict) else None
+            if isinstance(raw_tiers, list) and raw_tiers:
+                cleaned = []
+                for t in raw_tiers:
+                    if isinstance(t, dict) and t.get("min_spent") is not None and t.get("discount_pct") is not None:
+                        pct = int(t["discount_pct"])
+                        cleaned.append({
+                            "min_spent": int(t["min_spent"]),
+                            "discount_pct": pct,
+                            "tier": str(t.get("tier") or ("GOLD" if pct >= 10 else "SILVER")).strip(),
+                            "name": str(t.get("name") or "VIP").strip(),
+                            "badge_color": str(t.get("badge_color") or ("#f59e0b" if pct >= 10 else "#94a3b8")).strip(),
+                        })
+                if cleaned:
+                    return sorted(cleaned, key=lambda x: x["min_spent"], reverse=True)
+        except Exception:
+            pass
+    return models._load_vip_tiers()
+
+
+LEADERBOARD_CACHE_KEY = "public_leaderboard_base_v1"
+LEADERBOARD_CACHE_TTL_SEC = 10.0
+LEADERBOARD_EDGE_CACHE_CONTROL = "public, max-age=5, s-maxage=15, stale-while-revalidate=30"
+LEADERBOARD_NO_STORE_CONTROL = "private, no-store, no-cache, must-revalidate, max-age=0"
+LEADERBOARD_PAID_STATUSES = (
+    "PAID",
+    "DISPATCHING",
+    "PROCESSING",
+    "WAITING_DELIVERY",
+    "COMPLETED",
+    "DONE",
+    "SUCCESS",
+)
+
+
+def invalidate_leaderboard_cache() -> None:
+    """Clear ALL in-memory Top Đại Gia leaderboard cache entries immediately (reused across Wave 1 & Wave 2)."""
+    try:
+        import app as _app_mod
+        lock = getattr(_app_mod, "_RAM_CACHE_LOCK", None)
+        cache_dict = getattr(_app_mod, "_RAM_CACHE", None)
+        if isinstance(cache_dict, dict):
+            def _evict_leaderboard_keys():
+                for key in list(cache_dict.keys()):
+                    sk = str(key).lower()
+                    if sk.startswith("public_leaderboard") or "leaderboard" in sk:
+                        cache_dict.pop(key, None)
+
+            if lock is not None:
+                with lock:
+                    _evict_leaderboard_keys()
+            else:
+                _evict_leaderboard_keys()
+    except Exception:
+        pass
+
+
 @orders_bp.route("/api/public/leaderboard", methods=["GET"])
 def public_leaderboard():
-    """Public Top Đại Gia leaderboard (month + all_time) with strict backend phone masking & optional personal lookup."""
-    period = str(request.args.get("period") or "month").strip().lower()
-    if period not in ("month", "all_time"):
+    """Public real-time Top Đại Gia leaderboard (month + all_time) with dynamic VIP ranks & strict backend phone masking."""
+    raw_period = str(request.args.get("period") or "month").strip().lower()
+    if raw_period in ("all", "all_time", "alltime"):
+        period = "all_time"
+    else:
         period = "month"
+    raw_fresh = str(request.args.get("fresh") or request.args.get("nocache") or "").strip().lower()
+    force_fresh = raw_fresh in ("1", "true", "yes")
     raw_lookup_phone = str(request.args.get("phone") or request.args.get("zalo") or "").strip()
     norm_lookup = normalize_phone_vn(raw_lookup_phone) if raw_lookup_phone else ""
 
     now_vn = now_gmt7()
     cur_year, cur_month = now_vn.year, now_vn.month
-    vip_tiers = models._load_vip_tiers()
 
-    cache_key = "public_leaderboard_base_v1"
+    cache_key = LEADERBOARD_CACHE_KEY
     base_data = None
-    if not norm_lookup:
+    if not norm_lookup and not force_fresh:
         try:
             import app as _app_mod
             base_data = _app_mod.ram_cache_get(cache_key)
@@ -6237,6 +6597,7 @@ def public_leaderboard():
             base_data = None
 
     if base_data is None:
+        vip_tiers = _load_dynamic_vip_tiers(force_fresh=force_fresh)
         cfg_live = _load_live_checkout_config() if callable(globals().get("_load_live_checkout_config")) else {}
         excluded_raw_sources = ["0899195660"]
         if isinstance(cfg_live, dict):
@@ -6261,7 +6622,6 @@ def public_leaderboard():
             if len(ex_d) >= 8:
                 excluded_digits.add(ex_d)
 
-        paid_statuses = ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")
         db = models.SessionLocal()
         try:
             rows = (
@@ -6273,7 +6633,8 @@ def public_leaderboard():
                     models.Order.extra_data,
                 )
                 .filter(
-                    models.Order.status.in_(paid_statuses),
+                    models.Order.status.in_(LEADERBOARD_PAID_STATUSES),
+                    models.Order.amount > 0,
                     models.Order.zalo.isnot(None),
                     models.Order.zalo != "",
                 )
@@ -6290,6 +6651,8 @@ def public_leaderboard():
             if len(digits) < 9 or digits in excluded_digits:
                 continue
             spend = max(0, int(amt_val or 0))
+            if spend <= 0:
+                continue
             ex = None
             if extra_raw:
                 try:
@@ -6326,7 +6689,7 @@ def public_leaderboard():
             for idx, (phone_digits, stats) in enumerate(ordered, start=1):
                 spent_val = int(stats["spent"])
                 cnt_val = int(stats["count"])
-                # Always determine VIP tier from all-time spend so tier badge is accurate
+                # Always determine dynamic VIP tier from all-time spend using Admin /admin/settings tier table
                 all_spend = int(agg_all.get(phone_digits, {}).get("spent", spent_val))
                 vip_meta = _resolve_vip_for_spend(all_spend, vip_tiers)
                 rank_index[phone_digits] = {
@@ -6343,6 +6706,8 @@ def public_leaderboard():
                         "total_spent_formatted": format_currency_vnd(spent_val),
                         "order_count": cnt_val,
                         "vip_tier": vip_meta["vip_tier"],
+                        "vip_tier_name": vip_meta["vip_tier_name"],
+                        "vip_tier_key": vip_meta["vip_tier_key"],
                         "vip_discount_pct": vip_meta["vip_discount_pct"],
                         "badge_color": vip_meta["badge_color"],
                     })
@@ -6357,11 +6722,12 @@ def public_leaderboard():
             "all_index": all_index,
             "vip_tiers": vip_tiers,
             "month_label": f"Tháng {cur_month:02d}/{cur_year}",
-            "updated_at": now_vn.isoformat(),
+            "updated_at": now_vn.strftime("%H:%M:%S"),
+            "updated_at_iso": now_vn.isoformat(),
         }
         try:
             import app as _app_mod
-            _app_mod.ram_cache_set(cache_key, base_data, ttl=45.0)
+            _app_mod.ram_cache_set(cache_key, base_data, ttl=LEADERBOARD_CACHE_TTL_SEC)
         except Exception:
             pass
 
@@ -6375,6 +6741,7 @@ def public_leaderboard():
         "all_time": base_data["all_time"],
         "vip_tiers": base_data["vip_tiers"],
         "updated_at": base_data["updated_at"],
+        "updated_at_iso": base_data.get("updated_at_iso") or now_vn.isoformat(),
     }
 
     if norm_lookup:
@@ -6391,10 +6758,25 @@ def public_leaderboard():
             **vip_meta,
         }
         res = jsonify(payload)
-        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        res.headers["Cache-Control"] = LEADERBOARD_NO_STORE_CONTROL
+        res.headers["Pragma"] = "no-cache"
+        res.headers["Expires"] = "0"
+        res.headers.pop("Set-Cookie", None)
         return res
 
-    return jsonify(payload)
+    res = jsonify(payload)
+    if force_fresh:
+        res.headers["Cache-Control"] = LEADERBOARD_NO_STORE_CONTROL
+        res.headers["Pragma"] = "no-cache"
+        res.headers["Expires"] = "0"
+        res.headers.pop("Set-Cookie", None)
+    else:
+        res.headers["Cache-Control"] = LEADERBOARD_EDGE_CACHE_CONTROL
+        res.headers.pop("Vary", None)
+        res.headers.pop("Set-Cookie", None)
+        res.headers.pop("Pragma", None)
+        res.headers.pop("Expires", None)
+    return res
 
 
 # ========================================================

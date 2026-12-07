@@ -1,9 +1,11 @@
 import os
 import re
+import sys
 import json
 import math
 import time
 import uuid
+import hashlib
 import secrets
 import threading
 import unicodedata
@@ -606,13 +608,14 @@ def _resolve_hotlike_page_urls(an_cfg):
     return fire_url, moment_url
 
 
-def _fetch_hotlike_page_status(url, page_headers):
+def _fetch_hotlike_page_status(url, page_headers, timeout=None):
+    req_timeout = AUTONHANH_STATUS_TIMEOUT if timeout is None else timeout
     try:
         page_resp = pooled_get(
             url,
             headers=_ensure_standard_status_headers(page_headers),
             requests_mod=requests,
-            timeout=AUTONHANH_STATUS_TIMEOUT,
+            timeout=req_timeout,
             allow_redirects=False,
         )
     except requests.RequestException as exc:
@@ -634,7 +637,7 @@ def _parsed_to_db_tuple(parsed_res):
     return "UNKNOWN", None
 
 
-def sync_hotlike_dual_maintenance(force_refresh=False) -> dict:
+def sync_hotlike_dual_maintenance(force_refresh=False, timeout=None) -> dict:
     """Fetch fire & moment mother pages independently, persist to DB, and return dual status."""
     cfg = config_manager.load_config()
     an_cfg = cfg.get("autonhanh", {}) if isinstance(cfg, dict) else {}
@@ -646,14 +649,14 @@ def sync_hotlike_dual_maintenance(force_refresh=False) -> dict:
 
     single_source = False
     if fire_url and moment_url and moment_url != fire_url:
-        fire_res = _fetch_hotlike_page_status(fire_url, page_headers)
-        moment_res = _fetch_hotlike_page_status(moment_url, page_headers)
+        fire_res = _fetch_hotlike_page_status(fire_url, page_headers, timeout=timeout)
+        moment_res = _fetch_hotlike_page_status(moment_url, page_headers, timeout=timeout)
     elif fire_url:
-        fire_res = _fetch_hotlike_page_status(fire_url, page_headers)
+        fire_res = _fetch_hotlike_page_status(fire_url, page_headers, timeout=timeout)
         moment_res = dict(fire_res)
         single_source = True
     else:
-        moment_res = _fetch_hotlike_page_status(moment_url, page_headers)
+        moment_res = _fetch_hotlike_page_status(moment_url, page_headers, timeout=timeout)
         fire_res = {"status": "unknown", "is_maintenance": None, "reason": ""}
 
     fire_st, fire_maint_arg = _parsed_to_db_tuple(fire_res)
@@ -738,11 +741,12 @@ def sync_hotlike_dual_maintenance(force_refresh=False) -> dict:
     return result
 
 
-def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
+def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False, timeout=None):
     service_code = str(service_code or "").strip()
     if not service_code:
         raise ValueError("AutoNhanh service_code is required.")
 
+    req_timeout = AUTONHANH_STATUS_TIMEOUT if timeout is None else timeout
     now = time.monotonic()
     with _autonanh_service_status_lock:
         cached = _autonanh_service_status_cache.get(service_code)
@@ -754,7 +758,7 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
     fire_url, moment_url = _resolve_hotlike_page_urls(an_cfg)
 
     if (fire_url or moment_url) and service_code.upper() == "FOLLOWHOT":
-        synced = sync_hotlike_dual_maintenance(force_refresh=force_refresh)
+        synced = sync_hotlike_dual_maintenance(force_refresh=force_refresh, timeout=timeout)
         if synced.get("status") == "unknown":
             return _resolve_unknown_hotlike_status(service_code, cached)
         return dict(synced)
@@ -766,13 +770,13 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
     url = f"{AUTONHANH_API_BASE}/services"
     req_headers = _ensure_standard_status_headers(headers)
     try:
-        response = pooled_get(url, headers=req_headers, requests_mod=requests, timeout=AUTONHANH_STATUS_TIMEOUT)
+        response = pooled_get(url, headers=req_headers, requests_mod=requests, timeout=req_timeout)
         if response.status_code == 401 and auth_mode in ("api_token", "bearer", "cookie"):
             headers, _, auth_err = _autonanh_headers(an_cfg, force_login=True)
             if not headers:
                 raise RuntimeError(f"Không thể xác thực AutoNhanh: {auth_err}")
             req_headers = _ensure_standard_status_headers(headers)
-            response = pooled_get(url, headers=req_headers, requests_mod=requests, timeout=AUTONHANH_STATUS_TIMEOUT)
+            response = pooled_get(url, headers=req_headers, requests_mod=requests, timeout=req_timeout)
     except requests.RequestException as net_exc:
         logger.debug("AutoNhanh %s status network fallback (RemoteDisconnected/Timeout): %s", service_code, net_exc)
         if cached and isinstance(cached.get("status"), dict):
@@ -870,6 +874,17 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False):
             status["reason"] = detail_str
         else:
             status["reason"] = ""
+    elif service_code.upper() == "CHUNGSUC":
+        try:
+            saved_cs = models.save_hotlike_maintenance_state(
+                chung_suc_maintenance=bool(is_maintenance),
+                chung_suc_status="MAINTENANCE" if is_maintenance else "ACTIVE",
+            )
+            status["chung_suc_maintenance"] = bool(saved_cs.get("chung_suc_maintenance", is_maintenance))
+            status["chung_suc_status"] = str(saved_cs.get("chung_suc_status") or ("MAINTENANCE" if is_maintenance else "ACTIVE"))
+            status["checked_at"] = saved_cs.get("checked_at")
+        except Exception as db_err:
+            logger.warning("Failed to persist AutoNhanh CHUNGSUC maintenance state: %s", db_err)
 
     with _autonanh_service_status_lock:
         _autonanh_service_status_cache[service_code] = {
@@ -3058,3 +3073,990 @@ def sync_autonhanh_order_live(order_obj, db=None, force=False):
         pass
 
     return True
+
+
+# ==========================================
+# 3. LIVE CATALOG AUTO-SYNC, CATALOG_VERSION & CACHE INVALIDATION (WAVE 2)
+# ==========================================
+CATALOG_AUTO_SYNC_INTERVAL_SECONDS = 600
+PARTNER_CATALOG_SYNC_TIMEOUT = 4.0  # Strictly <= 4.5s for serverless safety
+_CATALOG_SYNC_LAST_TS_KEY = "partner_catalog_last_sync_ts"
+_CATALOG_SYNC_LEASE_KEY = "partner_catalog_sync_lease"
+_CATALOG_SYNC_STATE_KEY = "partner_catalog_sync_state"
+_CATALOG_SYNC_LEASE_TTL_SECONDS = 25.0
+
+_catalog_cache_invalidators = []
+_catalog_cache_invalidators_lock = threading.Lock()
+_catalog_invalidating_local = threading.local()
+
+_catalog_sync_lock = threading.Lock()
+_last_catalog_sync_mono = 0.0
+_last_catalog_sync_unix = 0.0
+
+
+def register_catalog_cache_invalidator(fn) -> None:
+    """Register a zero-arg callable invoked immediately whenever catalog state changes."""
+    if not callable(fn):
+        return
+    with _catalog_cache_invalidators_lock:
+        if fn not in _catalog_cache_invalidators:
+            _catalog_cache_invalidators.append(fn)
+
+
+def invalidate_catalog_cache() -> None:
+    """Invalidate all registered catalog RAM caches (re-entrancy safe)."""
+    if getattr(_catalog_invalidating_local, "active", False):
+        return
+    _catalog_invalidating_local.active = True
+    try:
+        with _catalog_cache_invalidators_lock:
+            callbacks = list(_catalog_cache_invalidators)
+
+        invoked_ids = set()
+        for fn in callbacks:
+            invoked_ids.add(id(fn))
+            try:
+                fn()
+            except Exception as exc:
+                logger.warning("Catalog cache invalidator failed: %s", exc)
+
+        # Fallback: ensure app.invalidate_runtime_caches runs even if not yet explicitly registered
+        app_mod = sys.modules.get("app")
+        app_inv = getattr(app_mod, "invalidate_runtime_caches", None) if app_mod is not None else None
+        if callable(app_inv) and id(app_inv) not in invoked_ids:
+            try:
+                app_inv()
+            except Exception as exc:
+                logger.warning("Fallback app.invalidate_runtime_caches failed: %s", exc)
+    finally:
+        _catalog_invalidating_local.active = False
+
+
+def _safe_float_val(val, default: float = 0.0) -> float:
+    try:
+        num = float(val)
+        return num if math.isfinite(num) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_int_val(val, default: int = 0) -> int:
+    try:
+        return int(float(val))
+    except (TypeError, ValueError):
+        return default
+
+
+def _format_clean_mxh_pricing_values(raw_unit: float) -> dict:
+    """Compute clean IEEE-754-free MXH pricing fields matching app.compute_clean_mxh_pricing."""
+    val = max(0.0, _safe_float_val(raw_unit, 0.0))
+    unit = round(val, 2)
+    if val > 0 and unit <= 0:
+        unit = 0.01
+    per_1k = int(round(unit * 1000))
+    unit_str = (f"{unit:.2f}".rstrip("0").rstrip(".")) if unit > 0 else "0"
+    if not unit_str:
+        unit_str = "0"
+    per_1k_str = f"{per_1k:,}".replace(",", ".")
+    return {
+        "price_per_unit": unit,
+        "price_per_1k": per_1k,
+        "price_label": f"{unit_str}đ/lượt",
+        "price_1k_label": f"{per_1k_str}đ/1k",
+        "price_formatted": f"{unit_str}đ",
+    }
+
+
+def _read_db_premium_services_snapshot(fallback=None) -> dict:
+    fb = dict(fallback) if isinstance(fallback, dict) else {}
+    db = _new_independent_session()
+    try:
+        row = db.query(models.AppConfig).filter_by(key="premium_services").first()
+        if row and row.value:
+            parsed = json.loads(row.value)
+            if isinstance(parsed, dict):
+                return parsed
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    finally:
+        db.close()
+    return fb
+
+
+def _read_db_service_configs_snapshot() -> dict:
+    out = {}
+    db = _new_independent_session()
+    try:
+        rows = db.query(models.ServiceConfig).all()
+        for row in rows:
+            key = str(getattr(row, "service_key", "") or "").strip().lower()
+            if not key:
+                continue
+            out[key] = {
+                "is_active": bool(getattr(row, "is_active", True)),
+                "status_state": str(getattr(row, "status_state", "OPERATIONAL") or "OPERATIONAL").strip().upper(),
+            }
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    finally:
+        db.close()
+    return out
+
+
+def compute_catalog_version(
+    cfg=None,
+    maintenance_state=None,
+    services_enabled=None,
+    premium_services=None,
+) -> str:
+    """
+    Compute deterministic 12-char SHA-256 hex digest representing the live customer catalog:
+    active/visibility status + selling prices + min/max + sale_campaign + maintenance flags
+    (fire, moment, chung_suc) + packages (Hotlike, Chung Sức, Locket, MXH, Premium).
+    """
+    if not isinstance(cfg, dict):
+        try:
+            cfg = config_manager.load_config() or {}
+        except Exception:
+            cfg = {}
+
+    if not isinstance(maintenance_state, dict):
+        try:
+            maintenance_state = models.get_hotlike_maintenance_state() or {}
+        except Exception:
+            maintenance_state = {}
+
+    # 1. Service enablement & ServiceConfig operational state
+    raw_enabled = services_enabled if isinstance(services_enabled, dict) else (cfg.get("services_enabled") or {})
+    if not isinstance(raw_enabled, dict):
+        raw_enabled = {}
+    db_svc_cfgs = _read_db_service_configs_snapshot()
+    canonical_enabled = {}
+    for svc_k in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+        cfg_flag = bool(raw_enabled.get(svc_k, True)) if svc_k in raw_enabled else True
+        db_entry = db_svc_cfgs.get(svc_k)
+        if isinstance(db_entry, dict):
+            canonical_enabled[svc_k] = {
+                "enabled": cfg_flag and bool(db_entry.get("is_active", True)),
+                "state": str(db_entry.get("status_state") or "OPERATIONAL"),
+            }
+        else:
+            canonical_enabled[svc_k] = {"enabled": cfg_flag, "state": "OPERATIONAL"}
+
+    # 2. Maintenance flags for fire, moment, chung_suc
+    maint_snap = {
+        "fire_maintenance": bool(maintenance_state.get("fire_maintenance", False)),
+        "moment_maintenance": bool(maintenance_state.get("moment_maintenance", False)),
+        "chung_suc_maintenance": bool(maintenance_state.get("chung_suc_maintenance", False)),
+        "fire_status": str(maintenance_state.get("fire_status") or "UNKNOWN").strip().upper(),
+        "moment_status": str(maintenance_state.get("moment_status") or "UNKNOWN").strip().upper(),
+        "chung_suc_status": str(maintenance_state.get("chung_suc_status") or "UNKNOWN").strip().upper(),
+    }
+
+    # 3. Flash Sale campaign
+    raw_sale = cfg.get("sale_campaign") if isinstance(cfg.get("sale_campaign"), dict) else {}
+    try:
+        from utils import is_sale_campaign_active
+        sale_active_now, sale_pct_now = is_sale_campaign_active(cfg)
+    except Exception:
+        sale_active_now, sale_pct_now = bool(raw_sale.get("enabled", False)), _safe_float_val(raw_sale.get("discount_percent"), 0.0)
+    sale_snap = {
+        "enabled": bool(raw_sale.get("enabled", False)),
+        "active_now": bool(sale_active_now),
+        "discount_percent": round(_safe_float_val(raw_sale.get("discount_percent"), 0.0), 4),
+        "effective_pct": round(_safe_float_val(sale_pct_now, 0.0), 4),
+        "start_time": raw_sale.get("start_time"),
+        "end_time": raw_sale.get("end_time"),
+    }
+
+    # 4. MXH services (selling prices, min/max, active, admin_disabled, upstream_available, maintenance)
+    raw_mxh_list = cfg.get("services") if isinstance(cfg.get("services"), list) else []
+    if not raw_mxh_list and isinstance(cfg.get("mxh_services"), list):
+        raw_mxh_list = cfg.get("mxh_services")
+    mxh_snap = []
+    for s in raw_mxh_list:
+        if not isinstance(s, dict):
+            continue
+        sid = str(s.get("service_id") or s.get("service") or s.get("id") or "").strip()
+        mxh_snap.append({
+            "id": sid,
+            "name": str(s.get("custom_name") or s.get("name") or "").strip(),
+            "active": bool(s.get("active", True)),
+            "admin_disabled": bool(s.get("admin_disabled", False)),
+            "upstream_available": bool(s.get("upstream_available", True)),
+            "is_maintenance": bool(s.get("is_maintenance", False)),
+            "price_per_unit": round(_safe_float_val(s.get("price_per_unit") or s.get("unit_price"), 0.0), 4),
+            "price_per_1k": _safe_int_val(s.get("price_per_1k"), 0),
+            "min": _safe_int_val(s.get("min") or s.get("min_qty"), 0),
+            "max": _safe_int_val(s.get("max") or s.get("max_qty"), 0),
+        })
+    mxh_snap.sort(key=lambda item: (item["id"], item["name"]))
+
+    # 5. Featured MXH packages
+    featured_snap = []
+    for f in (cfg.get("featured_packages") if isinstance(cfg.get("featured_packages"), list) else []):
+        if not isinstance(f, dict):
+            continue
+        fid = str(f.get("service_id") or f.get("id") or "").strip()
+        featured_snap.append({
+            "id": fid,
+            "active": bool(f.get("active", True)),
+            "is_maintenance": bool(f.get("is_maintenance", False)),
+            "price": _safe_int_val(f.get("price"), 0),
+            "price_per_unit": round(_safe_float_val(f.get("price_per_unit") or f.get("unit_price"), 0.0), 4),
+            "min": _safe_int_val(f.get("min") or f.get("min_qty"), 0),
+            "max": _safe_int_val(f.get("max") or f.get("max_qty"), 0),
+        })
+    featured_snap.sort(key=lambda item: item["id"])
+
+    # 6. Hotlike (Tăng Hot) services
+    hl_raw = cfg.get("hotlike_services") if isinstance(cfg.get("hotlike_services"), dict) else {}
+    hotlike_snap = {}
+    for key in ("fire", "moment"):
+        svc = hl_raw.get(key) if isinstance(hl_raw.get(key), dict) else {}
+        tiers = []
+        for t in (svc.get("price_tiers") if isinstance(svc.get("price_tiers"), list) else []):
+            if isinstance(t, dict):
+                tiers.append([_safe_int_val(t.get("quantity"), 0), _safe_int_val(t.get("provider_cost"), 0)])
+        hotlike_snap[key] = {
+            "enabled": bool(svc.get("enabled", True)),
+            "min_quantity": _safe_int_val(svc.get("min_quantity"), 2000),
+            "markup_percent": _safe_int_val(svc.get("markup_percent"), 200),
+            "mother_price_per_thousand": _safe_int_val(svc.get("mother_price_per_thousand"), 0),
+            "sale_price_per_thousand": _safe_int_val(svc.get("sale_price_per_thousand"), 0),
+            "tiers": tiers,
+        }
+
+    # 7. Chung Sức packages
+    cs_raw = cfg.get("chungsuc_packages") if isinstance(cfg.get("chungsuc_packages"), dict) else {}
+    chungsuc_snap = {}
+    for pk in sorted(cs_raw.keys()):
+        pv = cs_raw.get(pk)
+        if isinstance(pv, dict):
+            chungsuc_snap[str(pk)] = {
+                "price": _safe_int_val(pv.get("price"), 0),
+                "enabled": bool(pv.get("enabled", True)),
+                "active": bool(pv.get("active", True)),
+                "turns": _safe_int_val(pv.get("turns"), 0),
+                "packs": _safe_int_val(pv.get("packs") or pv.get("pack_count"), 0),
+                "name": str(pv.get("name") or "").strip(),
+            }
+
+    # 8. Locket packages
+    locket_raw = (
+        cfg.get("locket_packages")
+        or (cfg.get("payment") or {}).get("packages")
+        or (cfg.get("payment") or {}).get("locket_packages")
+        or {}
+    )
+    locket_snap = {}
+    if isinstance(locket_raw, dict):
+        for pk in sorted(locket_raw.keys()):
+            pv = locket_raw.get(pk)
+            if isinstance(pv, dict):
+                locket_snap[str(pk)] = {
+                    "price": _safe_int_val(pv.get("price"), 0),
+                    "enabled": bool(pv.get("enabled", True)),
+                    "active": bool(pv.get("active", True)),
+                    "name": str(pv.get("name") or "").strip(),
+                }
+
+    # 9. Premium services
+    prem_raw = (
+        premium_services
+        if isinstance(premium_services, dict)
+        else _read_db_premium_services_snapshot(cfg.get("premium_services"))
+    )
+    prem_snap = {}
+    if isinstance(prem_raw, dict):
+        for sk in sorted(prem_raw.keys()):
+            sv = prem_raw.get(sk)
+            if not isinstance(sv, dict):
+                continue
+            pkgs_list = []
+            raw_pkgs = sv.get("packages")
+            if isinstance(raw_pkgs, dict):
+                for pk in sorted(raw_pkgs.keys()):
+                    pv = raw_pkgs.get(pk)
+                    if isinstance(pv, dict):
+                        pkgs_list.append({
+                            "id": str(pk),
+                            "price": _safe_int_val(pv.get("price"), 0),
+                            "active": bool(pv.get("active", True)) and bool(pv.get("enabled", True)),
+                            "name": str(pv.get("name") or "").strip(),
+                        })
+            elif isinstance(raw_pkgs, list):
+                for pv in raw_pkgs:
+                    if isinstance(pv, dict):
+                        pkgs_list.append({
+                            "id": str(pv.get("id") or pv.get("package_id") or "").strip(),
+                            "price": _safe_int_val(pv.get("price"), 0),
+                            "active": bool(pv.get("active", True)) and bool(pv.get("enabled", True)),
+                            "name": str(pv.get("name") or "").strip(),
+                        })
+                pkgs_list.sort(key=lambda item: (item["id"], item["name"]))
+            prem_snap[str(sk)] = {
+                "enabled": bool(sv.get("enabled", True)) and bool(sv.get("active", True)),
+                "name": str(sv.get("name") or "").strip(),
+                "packages": pkgs_list,
+            }
+
+    # 10. TangTim global pricing controls (excluding secrets & volatile balance fields)
+    tt_raw = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
+    tangtim_snap = {
+        "enabled": bool(tt_raw.get("enabled", True)),
+        "margin_percent": round(_safe_float_val(tt_raw.get("margin_percent"), 50.0), 4),
+        "usd_rate": round(_safe_float_val(tt_raw.get("usd_rate"), 25500.0), 4),
+    }
+
+    canonical_payload = {
+        "services_enabled": canonical_enabled,
+        "maintenance": maint_snap,
+        "sale_campaign": sale_snap,
+        "mxh_services": mxh_snap,
+        "featured_packages": featured_snap,
+        "hotlike_services": hotlike_snap,
+        "chungsuc_packages": chungsuc_snap,
+        "locket_packages": locket_snap,
+        "premium_services": prem_snap,
+        "tangtim": tangtim_snap,
+    }
+    serialized = json.dumps(canonical_payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:12]
+
+
+def get_catalog_version(
+    cfg=None,
+    maintenance_state=None,
+    services_enabled=None,
+    premium_services=None,
+) -> str:
+    """Return the current 12-char SHA-256 hex catalog_version."""
+    return compute_catalog_version(
+        cfg=cfg,
+        maintenance_state=maintenance_state,
+        services_enabled=services_enabled,
+        premium_services=premium_services,
+    )
+
+
+def _is_mxh_followhot_entry(svc: dict) -> bool:
+    if not isinstance(svc, dict):
+        return False
+    if str(svc.get("service_code") or "").strip().upper() == "FOLLOWHOT":
+        return True
+    for k in ("id", "service_id", "service", "provider_service_id", "name"):
+        if "FOLLOWHOT" in str(svc.get(k) or "").upper():
+            return True
+    return False
+
+
+def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_SYNC_TIMEOUT) -> dict:
+    """
+    Reconcile live TangTim MXH services cleanly:
+    - Timeout strictly <= 4.5s; on network/HTTP/JSON/empty error preserve existing catalog unchanged.
+    - Updates min, max, real upstream cost (rate_usd_per_1k, base_price, cost_price).
+    - Applies Admin margin_percent + Margin Guard (100% never sell at a loss; preserves Vietnamese display names).
+    - Missing upstream server -> upstream_available=False (and active=False while keeping DB/config row).
+    - Reappearing server -> upstream_available=True, strictly respecting admin_disabled=True.
+    """
+    tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
+    api_url = str(tt_cfg.get("api_url") or "https://tangtim.vn/api/v2").strip()
+    api_key = str(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
+    if not api_key:
+        return {"ok": False, "skipped": True, "reason": "missing_api_key", "changed": False}
+
+    req_timeout = min(4.5, max(0.5, _safe_float_val(timeout, PARTNER_CATALOG_SYNC_TIMEOUT)))
+    try:
+        res = pooled_post(
+            api_url,
+            data={"key": api_key, "action": "services"},
+            requests_mod=requests,
+            timeout=req_timeout,
+        )
+    except Exception as exc:
+        logger.warning("TangTim auto-sync HTTP error (preserving existing catalog): %s", exc)
+        return {"ok": False, "skipped": False, "changed": False, "error": str(exc)[:180]}
+
+    if getattr(res, "status_code", 0) != 200:
+        return {
+            "ok": False,
+            "skipped": False,
+            "changed": False,
+            "error": f"TangTim HTTP {getattr(res, 'status_code', 'N/A')}",
+        }
+
+    try:
+        raw_services = res.json()
+    except (ValueError, TypeError) as exc:
+        logger.warning("TangTim auto-sync invalid JSON (preserving existing catalog): %s", exc)
+        return {"ok": False, "skipped": False, "changed": False, "error": "invalid_json"}
+
+    if not isinstance(raw_services, list) or not raw_services:
+        logger.warning("TangTim auto-sync returned non-list or empty services (preserving existing catalog)")
+        return {"ok": False, "skipped": False, "changed": False, "error": "empty_or_invalid_payload"}
+
+    upstream_map = {}
+    for item in raw_services:
+        if not isinstance(item, dict):
+            continue
+        raw_sid = item.get("service") if item.get("service") is not None else item.get("service_id")
+        sid_str = str(raw_sid or "").strip()
+        if not sid_str:
+            continue
+        try:
+            sid_norm = str(int(float(sid_str)))
+        except (TypeError, ValueError):
+            sid_norm = sid_str
+        upstream_map[sid_norm] = item
+
+    if not upstream_map:
+        return {"ok": False, "skipped": False, "changed": False, "error": "no_valid_upstream_services"}
+
+    margin_percent = max(0.0, _safe_float_val(tt_cfg.get("margin_percent"), 50.0))
+    usd_rate = max(1.0, _safe_float_val(tt_cfg.get("usd_rate"), 25500.0))
+    mg_cfg = cfg.get("margin_guard") if isinstance(cfg.get("margin_guard"), dict) else {}
+    mg_enabled = mg_cfg.get("enabled", True) is not False
+    mg_min_pct = max(0.0, _safe_float_val(mg_cfg.get("min_margin_pct"), 20.0))
+    mg_step = max(1, _safe_int_val(mg_cfg.get("round_step"), 500))
+
+    target_lists = []
+    if isinstance(cfg.get("services"), list):
+        target_lists.append(cfg["services"])
+    if isinstance(cfg.get("mxh_services"), list) and cfg["mxh_services"] is not cfg.get("services"):
+        target_lists.append(cfg["mxh_services"])
+
+    changed = False
+    updated_count = 0
+    unavailable_count = 0
+    reappeared_count = 0
+    margin_guard_raised = 0
+
+    for svc_list in target_lists:
+        for svc in svc_list:
+            if not isinstance(svc, dict) or _is_mxh_followhot_entry(svc):
+                continue
+
+            raw_id = svc.get("service_id") if svc.get("service_id") is not None else (
+                svc.get("service") if svc.get("service") is not None else svc.get("id")
+            )
+            sid_raw = str(raw_id or "").strip()
+            if not sid_raw:
+                continue
+            try:
+                sid_key = str(int(float(sid_raw)))
+            except (TypeError, ValueError):
+                # Non-numeric custom/local service id: skip upstream disappearance check
+                continue
+
+            # Strictly determine whether Admin manually disabled this service
+            if "admin_disabled" in svc:
+                is_admin_disabled = bool(svc.get("admin_disabled"))
+            else:
+                is_admin_disabled = bool(
+                    svc.get("active", True) is False and svc.get("upstream_available", True) is not False
+                )
+                svc["admin_disabled"] = is_admin_disabled
+
+            prev_upstream_avail = bool(svc.get("upstream_available", True))
+            prev_active = bool(svc.get("active", True))
+            upstream = upstream_map.get(sid_key)
+
+            if upstream is None:
+                # Server disappeared from upstream: keep entry, mark upstream_available=False & hide from storefront
+                if prev_upstream_avail is not False or prev_active is not False:
+                    svc["upstream_available"] = False
+                    svc["active"] = False
+                    changed = True
+                    unavailable_count += 1
+                else:
+                    svc["upstream_available"] = False
+                continue
+
+            # Server is present on upstream
+            svc_changed = False
+            if prev_upstream_avail is False:
+                svc["upstream_available"] = True
+                svc_changed = True
+                reappeared_count += 1
+            else:
+                svc["upstream_available"] = True
+
+            # Respect admin_disabled=True strictly (NEVER re-enable a service Admin manually disabled!)
+            if is_admin_disabled:
+                if prev_active is not False:
+                    svc["active"] = False
+                    svc_changed = True
+            else:
+                if prev_upstream_avail is False and prev_active is False:
+                    svc["active"] = True
+                    svc_changed = True
+
+            # Reconcile min / max
+            old_min = _safe_int_val(svc.get("min") or svc.get("min_qty"), 0)
+            old_raw_min = _safe_int_val(svc.get("raw_min"), old_min)
+            old_max = _safe_int_val(svc.get("max") or svc.get("max_qty"), 0)
+
+            up_min = _safe_int_val(upstream.get("min"), old_raw_min or old_min or 10)
+            up_max = _safe_int_val(upstream.get("max"), old_max or 1000000)
+            if up_min < 1:
+                up_min = max(1, old_raw_min or old_min or 10)
+            if up_max < up_min:
+                up_max = max(up_min, old_max or up_min)
+
+            cat_low = str(svc.get("category") or upstream.get("category") or "").lower()
+            name_low = str(svc.get("name") or upstream.get("name") or "").lower()
+            is_comment = (
+                str(svc.get("action") or "").lower() == "comment"
+                or "bình luận" in cat_low
+                or "comment" in name_low
+            )
+            if is_comment or up_min >= 1000 or up_max < 1000:
+                eff_min = up_min
+            elif old_min > 0 and old_min < 1000 and old_min == old_raw_min:
+                # Preserve direct raw-min tracking for services configured below 1000
+                eff_min = up_min
+            else:
+                eff_min = 1000
+
+            if eff_min != old_min:
+                svc["min"] = eff_min
+                svc_changed = True
+            if up_min != old_raw_min:
+                svc["raw_min"] = up_min
+                svc_changed = True
+            if up_max != old_max:
+                svc["max"] = up_max
+                svc_changed = True
+
+            # Reconcile real upstream cost & apply Margin Guard (100% never sell at a loss)
+            old_rate = _safe_float_val(svc.get("rate_usd_per_1k") or svc.get("rate"), 0.0)
+            old_base = _safe_float_val(svc.get("base_price") or svc.get("cost_price"), 0.0)
+            old_sell = _safe_float_val(svc.get("price_per_unit") or svc.get("unit_price"), 0.0)
+
+            up_rate = _safe_float_val(upstream.get("rate"), old_rate)
+            if up_rate > 0:
+                new_base = round(up_rate * usd_rate / 1000.0, 4)
+            else:
+                new_base = old_base
+
+            if new_base > 0:
+                if abs(up_rate - old_rate) > 1e-6 and up_rate > 0:
+                    svc["rate_usd_per_1k"] = up_rate
+                    svc_changed = True
+                if abs(new_base - old_base) > 1e-6 or svc.get("cost_price") != new_base:
+                    if abs(new_base - old_base) > 1e-6:
+                        svc_changed = True
+                    svc["base_price"] = new_base
+                    svc["cost_price"] = new_base
+
+                margin_target = round(new_base * (1.0 + margin_percent / 100.0), 2)
+                if margin_target <= 0:
+                    margin_target = 0.01
+
+                # Absolute loss-prevention floor (strictly above upstream cost)
+                no_loss_floor = round(max(new_base * 1.01, new_base + 0.01), 2)
+
+                # Apply Margin Guard floor (always auto_raise during live catalog sync so we never sell at a loss)
+                guard_floor = no_loss_floor
+                if mg_enabled:
+                    cost_per_1k = max(1, int(math.ceil(new_base * 1000.0)))
+                    probe_sale_1k = max(0, int(round(old_sell * 1000.0)))
+                    guard_res = apply_margin_guard(
+                        service_key=str(svc.get("name") or sid_key),
+                        mother_cost_vnd=cost_per_1k,
+                        current_sale_vnd=probe_sale_1k,
+                        min_margin_pct=mg_min_pct,
+                        action_mode="auto_raise",
+                        round_step=mg_step,
+                    )
+                    if isinstance(guard_res, dict) and guard_res.get("triggered"):
+                        guard_floor = max(
+                            guard_floor,
+                            round(max(0.01, _safe_float_val(guard_res.get("sale_price"), 0.0) / 1000.0), 2),
+                        )
+
+                if old_sell <= 0:
+                    new_sell = max(margin_target, guard_floor, no_loss_floor)
+                elif new_base > old_base + 1e-6:
+                    # Upstream cost increased -> enforce Admin margin % and Margin Guard
+                    new_sell = max(old_sell, margin_target, guard_floor, no_loss_floor)
+                elif (
+                    new_base < old_base - 1e-6
+                    and old_base > 0
+                    and abs(old_sell - round(old_base * (1.0 + margin_percent / 100.0), 2)) <= 0.05
+                ):
+                    # Upstream cost decreased on standard margin-priced service -> keep Admin margin %
+                    new_sell = max(margin_target, guard_floor, no_loss_floor)
+                else:
+                    # Cost unchanged or manual custom price -> enforce Margin Guard & zero-loss floor
+                    new_sell = max(old_sell, guard_floor, no_loss_floor)
+
+                pricing = _format_clean_mxh_pricing_values(new_sell)
+                if abs(pricing["price_per_unit"] - round(old_sell, 2)) > 1e-6 or _safe_int_val(svc.get("price_per_1k"), 0) != pricing["price_per_1k"]:
+                    if pricing["price_per_unit"] > round(old_sell, 2) and (old_sell < guard_floor or old_sell <= new_base):
+                        margin_guard_raised += 1
+                    svc.update(pricing)
+                    if "unit_price" in svc:
+                        svc["unit_price"] = pricing["price_per_unit"]
+                    svc_changed = True
+
+            # Sync explicit upstream maintenance flag if provided
+            if "is_maintenance" in upstream:
+                up_maint = bool(upstream.get("is_maintenance"))
+                if bool(svc.get("is_maintenance", False)) != up_maint:
+                    svc["is_maintenance"] = up_maint
+                    svc_changed = True
+            if "refill" in upstream:
+                up_refill = bool(upstream.get("refill"))
+                if bool(svc.get("refill", False)) != up_refill:
+                    svc["refill"] = up_refill
+
+            if svc_changed:
+                changed = True
+                updated_count += 1
+
+    if changed:
+        try:
+            config_manager.save_config(cfg, sync_github=False)
+        except Exception as exc:
+            logger.warning("TangTim auto-sync save_config failed: %s", exc)
+
+    return {
+        "ok": True,
+        "skipped": False,
+        "changed": changed,
+        "updated_count": updated_count,
+        "unavailable_count": unavailable_count,
+        "reappeared_count": reappeared_count,
+        "margin_guard_raised": margin_guard_raised,
+        "upstream_total": len(upstream_map),
+    }
+
+
+def _has_autonhanh_sync_config(cfg: dict) -> bool:
+    an_cfg = cfg.get("autonhanh") if isinstance(cfg.get("autonhanh"), dict) else {}
+    fire_url, moment_url = _resolve_hotlike_page_urls(an_cfg)
+    if fire_url or moment_url:
+        return True
+    if str(an_cfg.get("api_token") or an_cfg.get("token") or DEFAULT_AUTONHANH_API_TOKEN or "").strip():
+        return True
+    if (
+        str(an_cfg.get("username") or os.environ.get("AUTONHANH_USERNAME") or "").strip()
+        and str(an_cfg.get("password") or os.environ.get("AUTONHANH_PASSWORD") or "").strip()
+    ):
+        return True
+    if str(
+        os.environ.get("AUTONHANH_COOKIE")
+        or os.environ.get("AUTONHANH_WEB_COOKIE")
+        or os.environ.get("MOTHER_SITE_COOKIE")
+        or an_cfg.get("web_cookie")
+        or ""
+    ).strip():
+        return True
+    return False
+
+
+def _sync_autonhanh_catalog_maintenance(cfg: dict, timeout: float = PARTNER_CATALOG_SYNC_TIMEOUT) -> dict:
+    """
+    Sync live AutoNhanh maintenance status for fire, moment, and chung_suc cleanly.
+    Timeout strictly <= 4.5s; on any error preserves existing DB/config settings unchanged.
+    """
+    if not _has_autonhanh_sync_config(cfg):
+        return {"ok": False, "skipped": True, "reason": "missing_credentials", "changed": False}
+
+    req_timeout = min(4.5, max(0.5, _safe_float_val(timeout, PARTNER_CATALOG_SYNC_TIMEOUT)))
+    try:
+        before = models.get_hotlike_maintenance_state() or {}
+    except Exception:
+        before = {}
+
+    before_sig = (
+        bool(before.get("fire_maintenance", False)),
+        bool(before.get("moment_maintenance", False)),
+        bool(before.get("chung_suc_maintenance", False)),
+        str(before.get("fire_status") or "UNKNOWN").upper(),
+        str(before.get("moment_status") or "UNKNOWN").upper(),
+        str(before.get("chung_suc_status") or "UNKNOWN").upper(),
+    )
+
+    ok_any = False
+    errors = []
+
+    try:
+        fh_res = get_autonanh_service_status("FOLLOWHOT", force_refresh=True, timeout=req_timeout)
+        if isinstance(fh_res, dict) and fh_res.get("status") != "unknown":
+            ok_any = True
+    except Exception as exc:
+        errors.append(f"FOLLOWHOT: {str(exc)[:120]}")
+        logger.debug("AutoNhanh FOLLOWHOT catalog sync skipped on error: %s", exc)
+
+    # If page-scraping URLs handled fire/moment only, also sync CHUNGSUC when API credentials exist
+    an_cfg = cfg.get("autonhanh") if isinstance(cfg.get("autonhanh"), dict) else {}
+    fire_url, moment_url = _resolve_hotlike_page_urls(an_cfg)
+    has_api_creds = bool(
+        str(an_cfg.get("api_token") or an_cfg.get("token") or DEFAULT_AUTONHANH_API_TOKEN or "").strip()
+        or (
+            str(an_cfg.get("username") or os.environ.get("AUTONHANH_USERNAME") or "").strip()
+            and str(an_cfg.get("password") or os.environ.get("AUTONHANH_PASSWORD") or "").strip()
+        )
+    )
+    if (fire_url or moment_url) and has_api_creds:
+        try:
+            cs_res = get_autonanh_service_status("CHUNGSUC", force_refresh=True, timeout=req_timeout)
+            if isinstance(cs_res, dict) and cs_res.get("status") != "unknown":
+                ok_any = True
+        except Exception as exc:
+            errors.append(f"CHUNGSUC: {str(exc)[:120]}")
+            logger.debug("AutoNhanh CHUNGSUC catalog sync skipped on error: %s", exc)
+
+    try:
+        after = models.get_hotlike_maintenance_state() or {}
+    except Exception:
+        after = before
+
+    after_sig = (
+        bool(after.get("fire_maintenance", False)),
+        bool(after.get("moment_maintenance", False)),
+        bool(after.get("chung_suc_maintenance", False)),
+        str(after.get("fire_status") or "UNKNOWN").upper(),
+        str(after.get("moment_status") or "UNKNOWN").upper(),
+        str(after.get("chung_suc_status") or "UNKNOWN").upper(),
+    )
+    changed = after_sig != before_sig
+
+    return {
+        "ok": ok_any,
+        "skipped": False,
+        "changed": changed,
+        "fire_maintenance": after_sig[0],
+        "moment_maintenance": after_sig[1],
+        "chung_suc_maintenance": after_sig[2],
+        "errors": errors,
+    }
+
+
+def _db_try_acquire_catalog_sync_lease(max_age: float, force: bool, owner_id: str) -> tuple[bool, str, float]:
+    """
+    Check persisted DB last_sync_ts & distributed lease in `app_config` (`AppConfig`).
+    Returns (acquired, reason, last_sync_unix).
+    """
+    now_unix = time.time()
+    db = _new_independent_session()
+    try:
+        ts_row = db.get(models.AppConfig, _CATALOG_SYNC_LAST_TS_KEY)
+        last_unix = 0.0
+        if ts_row and ts_row.value:
+            last_unix = _safe_float_val(str(ts_row.value).strip(), 0.0)
+
+        if not force and last_unix > 0.0 and (now_unix - last_unix) < max_age:
+            return False, "fresh", last_unix
+
+        lease_row = db.get(models.AppConfig, _CATALOG_SYNC_LEASE_KEY)
+        if not force and lease_row and lease_row.value:
+            raw_lease = str(lease_row.value).strip()
+            if ":" in raw_lease:
+                lease_owner, lease_until_str = raw_lease.rsplit(":", 1)
+                lease_until = _safe_float_val(lease_until_str, 0.0)
+                if lease_until > now_unix and lease_owner != owner_id:
+                    return False, "in_progress", last_unix
+
+        lease_val = f"{owner_id}:{now_unix + _CATALOG_SYNC_LEASE_TTL_SECONDS:.3f}"
+        if lease_row is None:
+            db.add(models.AppConfig(key=_CATALOG_SYNC_LEASE_KEY, value=lease_val, updated_at=now_gmt7()))
+        else:
+            lease_row.value = lease_val
+            lease_row.updated_at = now_gmt7()
+        db.commit()
+        return True, "acquired", last_unix
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        logger.debug("Catalog sync DB lease check fallback: %s", exc)
+        return True, "acquired_fallback", _last_catalog_sync_unix
+    finally:
+        db.close()
+
+
+def _db_finish_catalog_sync_lease(owner_id: str, stamp_unix: float | None, state_meta: dict | None = None) -> None:
+    db = _new_independent_session()
+    try:
+        if stamp_unix is not None:
+            ts_row = db.get(models.AppConfig, _CATALOG_SYNC_LAST_TS_KEY)
+            ts_str = f"{float(stamp_unix):.3f}"
+            if ts_row is None:
+                db.add(models.AppConfig(key=_CATALOG_SYNC_LAST_TS_KEY, value=ts_str, updated_at=now_gmt7()))
+            else:
+                ts_row.value = ts_str
+                ts_row.updated_at = now_gmt7()
+
+        if isinstance(state_meta, dict):
+            st_row = db.get(models.AppConfig, _CATALOG_SYNC_STATE_KEY)
+            st_json = json.dumps(state_meta, ensure_ascii=False)
+            if st_row is None:
+                db.add(models.AppConfig(key=_CATALOG_SYNC_STATE_KEY, value=st_json, updated_at=now_gmt7()))
+            else:
+                st_row.value = st_json
+                st_row.updated_at = now_gmt7()
+
+        lease_row = db.get(models.AppConfig, _CATALOG_SYNC_LEASE_KEY)
+        if lease_row is not None and str(lease_row.value or "").startswith(f"{owner_id}:"):
+            lease_row.value = "0:0"
+            lease_row.updated_at = now_gmt7()
+        db.commit()
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        logger.debug("Catalog sync DB lease release warning: %s", exc)
+    finally:
+        db.close()
+
+
+def reset_catalog_sync_state(clear_db: bool = False) -> None:
+    """Reset in-memory (and optionally DB-persisted) catalog auto-sync timestamps/leases."""
+    global _last_catalog_sync_mono, _last_catalog_sync_unix
+    with _catalog_sync_lock:
+        _last_catalog_sync_mono = 0.0
+        _last_catalog_sync_unix = 0.0
+        if clear_db:
+            db = _new_independent_session()
+            try:
+                for key in (_CATALOG_SYNC_LAST_TS_KEY, _CATALOG_SYNC_LEASE_KEY, _CATALOG_SYNC_STATE_KEY):
+                    row = db.get(models.AppConfig, key)
+                    if row is not None:
+                        db.delete(row)
+                db.commit()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+            finally:
+                db.close()
+
+
+def auto_sync_partner_catalog_if_stale(
+    max_age_seconds: int = CATALOG_AUTO_SYNC_INTERVAL_SECONDS,
+    force: bool = False,
+) -> dict:
+    """
+    Serverless-safe live partner catalog reconciliation (TangTim MXH + AutoNhanh fire/moment/chung_suc).
+    - Non-blocking atomic lock (`threading.Lock`) + DB `AppConfig` lease prevents concurrent duplicate syncs.
+    - Persists last-sync timestamp in DB `AppConfig` + in-memory monotonic guard.
+    - Strictly enforces partner HTTP timeout <= 4.5s and preserves catalog on any error.
+    - Immediately calls `invalidate_catalog_cache()` whenever any price/min/max/availability/maintenance changes.
+    """
+    global _last_catalog_sync_mono, _last_catalog_sync_unix
+    max_age = max(1.0, _safe_float_val(max_age_seconds, CATALOG_AUTO_SYNC_INTERVAL_SECONDS))
+
+    if not _catalog_sync_lock.acquire(blocking=False):
+        return {
+            "ok": True,
+            "ran": False,
+            "skipped": True,
+            "reason": "in_progress",
+            "changed": False,
+            "mxh": {"skipped": True, "reason": "in_progress", "changed": False},
+            "autonhanh": {"skipped": True, "reason": "in_progress", "changed": False},
+            "catalog_version": get_catalog_version(),
+            "last_sync_ts": _last_catalog_sync_unix,
+        }
+
+    owner_id = uuid.uuid4().hex[:12]
+    db_lease_acquired = False
+    try:
+        now_mono = time.monotonic()
+        if not force and _last_catalog_sync_mono > 0.0 and (now_mono - _last_catalog_sync_mono) < max_age:
+            return {
+                "ok": True,
+                "ran": False,
+                "skipped": True,
+                "reason": "fresh",
+                "changed": False,
+                "mxh": {"skipped": True, "reason": "fresh", "changed": False},
+                "autonhanh": {"skipped": True, "reason": "fresh", "changed": False},
+                "catalog_version": get_catalog_version(),
+                "last_sync_ts": _last_catalog_sync_unix,
+            }
+
+        acquired, lease_reason, db_last_unix = _db_try_acquire_catalog_sync_lease(max_age, force, owner_id)
+        if not acquired:
+            if lease_reason == "fresh" and db_last_unix > 0.0:
+                elapsed = max(0.0, time.time() - db_last_unix)
+                _last_catalog_sync_mono = max(_last_catalog_sync_mono, now_mono - elapsed)
+                _last_catalog_sync_unix = db_last_unix
+            return {
+                "ok": True,
+                "ran": False,
+                "skipped": True,
+                "reason": lease_reason,
+                "changed": False,
+                "mxh": {"skipped": True, "reason": lease_reason, "changed": False},
+                "autonhanh": {"skipped": True, "reason": lease_reason, "changed": False},
+                "catalog_version": get_catalog_version(),
+                "last_sync_ts": db_last_unix or _last_catalog_sync_unix,
+            }
+        db_lease_acquired = True
+
+        try:
+            cfg = config_manager.load_config() or {}
+        except Exception:
+            cfg = {}
+
+        mxh_res = _sync_tangtim_catalog_services(cfg, timeout=PARTNER_CATALOG_SYNC_TIMEOUT)
+        an_res = _sync_autonhanh_catalog_maintenance(cfg, timeout=PARTNER_CATALOG_SYNC_TIMEOUT)
+
+        any_changed = bool(mxh_res.get("changed") or an_res.get("changed"))
+        if any_changed:
+            invalidate_catalog_cache()
+
+        done_unix = time.time()
+        done_mono = time.monotonic()
+        # Only advance full cooldown when at least one partner succeeded or none were configured
+        any_attempted = (not mxh_res.get("skipped")) or (not an_res.get("skipped"))
+        any_succeeded = bool(mxh_res.get("ok")) or bool(an_res.get("ok"))
+        all_failed_network = any_attempted and not any_succeeded
+        stamp_unix = None if all_failed_network else done_unix
+        if stamp_unix is not None:
+            _last_catalog_sync_mono = done_mono
+            _last_catalog_sync_unix = stamp_unix
+
+        catalog_ver = get_catalog_version(cfg=cfg)
+        _db_finish_catalog_sync_lease(
+            owner_id=owner_id,
+            stamp_unix=stamp_unix,
+            state_meta={
+                "last_run_at": now_gmt7().strftime("%Y-%m-%d %H:%M:%S"),
+                "changed": any_changed,
+                "catalog_version": catalog_ver,
+                "mxh_ok": bool(mxh_res.get("ok")),
+                "autonhanh_ok": bool(an_res.get("ok")),
+            },
+        )
+        db_lease_acquired = False
+
+        return {
+            "ok": not all_failed_network,
+            "ran": True,
+            "skipped": False,
+            "reason": "synced" if not all_failed_network else "partner_error",
+            "changed": any_changed,
+            "mxh": mxh_res,
+            "autonhanh": an_res,
+            "catalog_version": catalog_ver,
+            "last_sync_ts": stamp_unix or db_last_unix or _last_catalog_sync_unix,
+        }
+    finally:
+        if db_lease_acquired:
+            _db_finish_catalog_sync_lease(owner_id=owner_id, stamp_unix=None)
+        _catalog_sync_lock.release()

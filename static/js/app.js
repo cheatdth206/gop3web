@@ -864,15 +864,50 @@ function applyButtonCooldown(btn, seconds = 4, loadingText = "Đang xử lý..."
 // (Global state declarations hoisted to top of app.js for zero-TDZ boot)
 
 function cleanLocketUser(val) {
-  if (!val) return "";
+  if (val === null || val === undefined) return "";
   let s = String(val).trim();
-  if (s.includes("locket.cam/")) {
-    const parts = s.split("locket.cam/");
-    s = parts[1] || "";
+  if (!s) return "";
+  const urlMatch = s.match(/(?:^|[\s/])(?:https?:\/\/)?(?:www\.)?locket\.(?:cam|com)(?=$|[/?#\s])(?:\/([^?#\s]*))?/i);
+  if (urlMatch) {
+    const pathPart = urlMatch[1] || "";
+    const segs = pathPart.split("/").filter(Boolean);
+    if (segs.length === 0) return "";
+    if (/^(?:u|user|users|invite|profile)$/i.test(segs[0])) {
+      if (segs.length < 2) return "";
+      s = segs[1];
+    } else {
+      s = segs[0];
+    }
+    try { s = decodeURIComponent(s); } catch (_) {}
   }
-  s = s.replace(/^@+/, "").replace(/[^A-Za-z0-9_.-]/g, "");
+  s = s.split(/[?#]/)[0].trim();
+  s = s.replace(/^@+/, "").trim().replace(/[^A-Za-z0-9_.-]/g, "");
   return s;
 }
+
+function normalizeLocketTarget(raw) {
+  if (raw === null || raw === undefined) return "";
+  let s = String(raw).trim();
+  if (!s) return "";
+  const urlMatch = s.match(/(?:^|[\s/])(?:https?:\/\/)?(?:www\.)?locket\.(?:cam|com)(?=$|[/?#\s])(?:\/([^?#\s]*))?/i);
+  if (urlMatch) {
+    const pathPart = urlMatch[1] || "";
+    const segs = pathPart.split("/").filter(Boolean);
+    if (segs.length === 0) return "";
+    if (/^(?:u|user|users|invite|profile)$/i.test(segs[0])) {
+      if (segs.length < 2) return "";
+      s = segs[1];
+    } else {
+      s = segs[0];
+    }
+    try { s = decodeURIComponent(s); } catch (_) {}
+  }
+  s = s.split(/[?#]/)[0].trim();
+  s = s.replace(/^@+/, "").trim().toLowerCase();
+  s = s.replace(/[^a-z0-9_.-]/g, "");
+  return s;
+}
+window.normalizeLocketTarget = normalizeLocketTarget;
 
 function isCommentService(s) {
   if (!s) return false;
@@ -9763,12 +9798,170 @@ function computeHotlikeCartEstimate(serviceRadio, quantity) {
   }
 }
 
+function isNonGiftLocketCartItem(item) {
+  return Boolean(
+    item &&
+    String(item.service_type || "").trim().toLowerCase() === "locket" &&
+    !item.is_gift
+  );
+}
+
+function getLocketCartItemTarget(item) {
+  if (!item || typeof item !== "object") return "";
+  const candidates = [item.username, item.target, item.uid];
+  for (const raw of candidates) {
+    const norm = normalizeLocketTarget(raw);
+    if (norm) return norm;
+  }
+  return "";
+}
+
+function getLocketCartItemPkgType(item) {
+  if (!item || typeof item !== "object") return "with_dns";
+  const explicit = String(item.package_type || item.package_id || "").trim().toLowerCase();
+  if (explicit) return explicit;
+  const label = String(item.title || item.package_name || "").toLowerCase();
+  if (label.includes("không giữ") || label.includes("no_dns") || label.includes("no dns")) {
+    return "no_dns";
+  }
+  return "with_dns";
+}
+
+function getLocketCartPkgRank(pkgType) {
+  const pk = String(pkgType || "").trim().toLowerCase();
+  if (pk === "with_dns") return 2;
+  if (pk === "no_dns") return 1;
+  return 0;
+}
+
+function findDuplicateLocketCartGroups(items) {
+  const groups = new Map();
+  (Array.isArray(items) ? items : []).forEach((it, idx) => {
+    if (!isNonGiftLocketCartItem(it)) return;
+    const normTarget = getLocketCartItemTarget(it);
+    if (!normTarget) return;
+    if (!groups.has(normTarget)) groups.set(normTarget, []);
+    groups.get(normTarget).push(idx);
+  });
+  const dupLocketUsers = new Set();
+  const duplicateIndices = new Set();
+  groups.forEach((indices, target) => {
+    if (indices.length > 1) {
+      dupLocketUsers.add(target);
+      indices.forEach((i) => duplicateIndices.add(i));
+    }
+  });
+  return { dupLocketUsers, duplicateIndices, groups };
+}
+
+function dedupeLocketCartItems(items) {
+  const src = Array.isArray(items) ? items : [];
+  const { groups } = findDuplicateLocketCartGroups(src);
+  const keepIndexByTarget = new Map();
+  const mergedTargets = [];
+  groups.forEach((indices, target) => {
+    if (indices.length <= 1) {
+      keepIndexByTarget.set(target, indices[0]);
+      return;
+    }
+    mergedTargets.push(target);
+    let bestIdx = indices[0];
+    for (let k = 1; k < indices.length; k++) {
+      const curIdx = indices[k];
+      const bestItem = src[bestIdx];
+      const curItem = src[curIdx];
+      const bestRank = getLocketCartPkgRank(getLocketCartItemPkgType(bestItem));
+      const curRank = getLocketCartPkgRank(getLocketCartItemPkgType(curItem));
+      if (curRank > bestRank) {
+        bestIdx = curIdx;
+      } else if (curRank === bestRank) {
+        const bestAmt = Number(bestItem?.amount || bestItem?.price || 0);
+        const curAmt = Number(curItem?.amount || curItem?.price || 0);
+        if (curAmt > bestAmt) {
+          bestIdx = curIdx;
+        } else if (curAmt === bestAmt) {
+          const bestTs = Number(bestItem?.updated_at || 0);
+          const curTs = Number(curItem?.updated_at || 0);
+          if (curTs > bestTs || (curTs === bestTs && curIdx > bestIdx)) {
+            bestIdx = curIdx;
+          }
+        }
+      }
+    }
+    keepIndexByTarget.set(target, bestIdx);
+  });
+
+  const deduped = [];
+  let removedCount = 0;
+  src.forEach((it, idx) => {
+    if (isNonGiftLocketCartItem(it)) {
+      const target = getLocketCartItemTarget(it);
+      if (target && keepIndexByTarget.has(target) && keepIndexByTarget.get(target) !== idx) {
+        removedCount += 1;
+        return;
+      }
+    }
+    deduped.push(it);
+  });
+  return { items: deduped, removedCount, mergedTargets };
+}
+
+function mergeDuplicateLocketCartItems() {
+  const current = getCartItems();
+  const { items: deduped, removedCount, mergedTargets } = dedupeLocketCartItems(current);
+  if (removedCount <= 0) {
+    renderCartModalBody();
+    return 0;
+  }
+  window._dthCartItemErrors = {};
+  saveCartItems(deduped);
+  renderCartModalBody();
+  const targetLabel = mergedTargets.length ? ` (@${mergedTargets.join(", @")})` : "";
+  showToast(`Đã tự động gộp bỏ ${removedCount} mục Locket trùng${targetLabel} — giữ lại gói cao nhất/mới nhất!`, "success");
+  return removedCount;
+}
+
+function highlightCartItemRow(idx) {
+  openCartModal();
+  const focusRow = (scheduleClear) => {
+    const row = document.querySelector(`#cartItemsList .dth-cart-item[data-cart-idx="${idx}"]`);
+    if (!row) return;
+    row.setAttribute("tabindex", "-1");
+    row.classList.add("is-cart-highlight");
+    row.style.outline = "2px solid var(--border-tint-gold, #E0AC06)";
+    row.style.background = "var(--bg-tint-gold, rgba(250, 193, 10, 0.16))";
+    row.style.transition = "background 0.3s ease, outline 0.3s ease";
+    try {
+      if (typeof row.scrollIntoView === "function") {
+        row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      if (typeof row.focus === "function") {
+        row.focus({ preventScroll: true });
+      }
+    } catch (_) {
+      try { if (typeof row.focus === "function") row.focus(); } catch (__) {}
+    }
+    if (scheduleClear) {
+      if (row._dthHighlightTimer) {
+        window.clearTimeout(row._dthHighlightTimer);
+      }
+      row._dthHighlightTimer = window.setTimeout(() => {
+        if (!row.isConnected) return;
+        row.classList.remove("is-cart-highlight");
+        row.style.outline = "";
+        row.style.background = "";
+        row._dthHighlightTimer = null;
+      }, 2800);
+    }
+  };
+  focusRow(true);
+  if (typeof window.requestAnimationFrame === "function") {
+    window.requestAnimationFrame(() => focusRow(false));
+  }
+}
+
 function addToCart(type) {
   const items = getCartItems();
-  if (items.length >= DTH_CART_MAX_ITEMS) {
-    showToast(`Giỏ hàng chỉ chứa tối đa ${DTH_CART_MAX_ITEMS} món. Vui lòng thanh toán bớt trước nhé!`, "warning");
-    return;
-  }
   const cartTypeZaloMap = {
     hotlike: "hotLikeZalo",
     chungsuc: "csZaloInput",
@@ -9881,42 +10074,110 @@ function addToCart(type) {
     };
   } else if (type === "locket") {
     const rawUser = (document.getElementById("locketUserInput")?.value || "").trim();
-    const cleanUser = cleanLocketUser(rawUser) || rawUser;
+    const cleanUser = cleanLocketUser(rawUser);
+    const normTarget = normalizeLocketTarget(rawUser);
     const isGift = Boolean(document.getElementById("locketIsGift")?.checked);
     const senderName = (document.getElementById("locketSenderName")?.value || "").trim();
     const wishMessage = (document.getElementById("locketWishMessage")?.value || "").trim();
-    if (!isGift && !cleanUser) {
+    if (!isGift && !normTarget) {
       showToast("Vui lòng nhập Username hoặc Link Locket trước khi thêm vào giỏ.", "error");
       document.getElementById("locketUserInput")?.focus();
       return;
     }
     const activeCard = document.querySelector(".locket-pkg-item.active");
-    const pkgType = gLocketSelectedPkg || "with_dns";
-    const pkgName = activeCard?.dataset.name || (pkgType === "with_dns" ? "Giữ Gold (Vĩnh Viễn)" : "Không Giữ Gold");
-    const pkgPrice = Number(activeCard?.dataset.price || (pkgType === "with_dns" ? 30000 : 10000));
-    const hasDuplicateLocket = !isGift && items.some(it =>
-      it &&
-      it.service_type === "locket" &&
-      !it.is_gift &&
-      String(it.username || it.target || "").trim().toLowerCase() === cleanUser.toLowerCase() &&
-      String(it.package_type || "with_dns").trim().toLowerCase() === pkgType.toLowerCase()
+    const activeCardPkg = String(activeCard?.dataset?.pkg || "").trim().toLowerCase();
+    const selectedVarPkg = String(gLocketSelectedPkg || "").trim().toLowerCase();
+    const normPkg = (activeCardPkg && (!selectedVarPkg || (selectedVarPkg === "with_dns" && activeCardPkg !== "with_dns")))
+      ? activeCardPkg
+      : (selectedVarPkg || activeCardPkg || "with_dns");
+    const matchedCard = (activeCard && activeCardPkg === normPkg)
+      ? activeCard
+      : (document.querySelector(`.locket-pkg-item[data-pkg="${normPkg}"]`) || (activeCard && !activeCardPkg ? activeCard : null));
+    const pkgName = matchedCard?.dataset?.name || (normPkg === "with_dns" ? "Giữ Gold (Vĩnh Viễn)" : "Không Giữ Gold");
+    const rawCardPrice = Number(matchedCard?.dataset?.price);
+    const finalPkgPrice = Number.isFinite(rawCardPrice) && rawCardPrice > 0
+      ? rawCardPrice
+      : (normPkg === "with_dns" ? 30000 : 10000);
+    const checkedMatchesTarget = Boolean(
+      gLocketUser && normTarget && normalizeLocketTarget(gLocketUser.username || "") === normTarget
     );
+
+    if (!isGift && normTarget) {
+      const matchingIndices = [];
+      items.forEach((it, i) => {
+        if (isNonGiftLocketCartItem(it) && getLocketCartItemTarget(it) === normTarget) {
+          matchingIndices.push(i);
+        }
+      });
+      if (matchingIndices.length > 0) {
+        const samePkgIdx = matchingIndices.find(
+          (i) => getLocketCartItemPkgType(items[i]) === normPkg
+        );
+        if (samePkgIdx !== undefined) {
+          showToast(
+            `Tài khoản @${normTarget} đã có trong giỏ hàng — mỗi tài khoản Locket chỉ cần mua 1 gói nâng cấp!`,
+            "warning"
+          );
+          highlightCartItemRow(samePkgIdx);
+          return;
+        }
+        const existingIdx = matchingIndices[0];
+        const existingItem = items[existingIdx];
+        const upgradedItem = {
+          ...existingItem,
+          service_type: "locket",
+          title: `Locket Gold - ${pkgName}`,
+          target: cleanUser || normTarget,
+          username: cleanUser || normTarget,
+          uid: (checkedMatchesTarget && gLocketUser.uid) ? gLocketUser.uid : (existingItem.uid || ""),
+          avatar: (checkedMatchesTarget && gLocketUser.profile_picture_url) ? gLocketUser.profile_picture_url : (existingItem.avatar || ""),
+          package_type: normPkg,
+          package_id: normPkg,
+          package_name: pkgName,
+          quantity: 1,
+          amount: finalPkgPrice,
+          is_gift: false,
+          updated_at: Date.now()
+        };
+        delete upgradedItem.price;
+        items[existingIdx] = upgradedItem;
+        if (matchingIndices.length > 1) {
+          for (let j = matchingIndices.length - 1; j >= 1; j--) {
+            items.splice(matchingIndices[j], 1);
+          }
+        }
+        window._dthCartItemErrors = {};
+        saveCartItems(items);
+        if (window.SmartTargetMemory) {
+          window.SmartTargetMemory.captureFromCartItem(upgradedItem);
+        }
+        if (typeof renderCartBadge === "function") renderCartBadge();
+        if (typeof renderCartModalBody === "function") renderCartModalBody();
+        showToast(
+          `Đã cập nhật gói Locket của @${normTarget} sang "${pkgName}" trong giỏ hàng (không nhân đôi)!`,
+          "success"
+        );
+        return;
+      }
+    }
+
     newItem = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       service_type: "locket",
       title: `Locket Gold - ${pkgName}`,
       target: cleanUser || (isGift ? "Người nhận nhập sau" : ""),
-      username: cleanUser,
-      uid: gLocketUser ? gLocketUser.uid : "",
-      avatar: gLocketUser ? gLocketUser.profile_picture_url : "",
-      package_type: pkgType,
+      username: cleanUser || normTarget,
+      uid: (checkedMatchesTarget && gLocketUser.uid) ? gLocketUser.uid : "",
+      avatar: (checkedMatchesTarget && gLocketUser.profile_picture_url) ? gLocketUser.profile_picture_url : "",
+      package_type: normPkg,
+      package_id: normPkg,
+      package_name: pkgName,
       quantity: 1,
-      amount: Number.isFinite(pkgPrice) ? pkgPrice : 30000,
+      amount: finalPkgPrice,
       is_gift: isGift,
       sender_name: senderName,
       wish_message: wishMessage,
-      ...(isGift ? collectGift3DOptions("locket") : {}),
-      _dupLocketWarn: hasDuplicateLocket
+      ...(isGift ? collectGift3DOptions("locket") : {})
     };
   } else if (type === "mxh") {
     if (!gMxhSelectedService) {
@@ -9972,8 +10233,10 @@ function addToCart(type) {
   }
 
   if (!newItem) return;
-  const dupLocketWarn = Boolean(newItem._dupLocketWarn);
-  delete newItem._dupLocketWarn;
+  if (items.length >= DTH_CART_MAX_ITEMS) {
+    showToast(`Giỏ hàng chỉ chứa tối đa ${DTH_CART_MAX_ITEMS} món. Vui lòng thanh toán bớt trước nhé!`, "warning");
+    return;
+  }
   items.push(newItem);
   saveCartItems(items);
   if (window.SmartTargetMemory) {
@@ -9983,11 +10246,7 @@ function addToCart(type) {
   if (window.gAppliedVouchers?.cart && typeof renderCartModalBody === "function") {
     renderCartModalBody();
   }
-  if (dupLocketWarn) {
-    showToast(`Lưu ý: Tài khoản @${newItem.username} đã có gói "${newItem.title}" giống hệt trong giỏ hàng. Hãy mở Giỏ hàng kiểm tra để tránh mua trùng nhé!`, "warning");
-  } else {
-    showToast(`Đã thêm "${newItem.title}" vào giỏ hàng (${items.length}/${DTH_CART_MAX_ITEMS}).`, "success");
-  }
+  showToast(`Đã thêm "${newItem.title}" vào giỏ hàng (${items.length}/${DTH_CART_MAX_ITEMS}).`, "success");
 }
 
 function removeCartItem(idx) {
@@ -10011,13 +10270,17 @@ function renderCartModalBody() {
   renderCartBadge();
 
   if (!listEl) return;
+  const existingDupHint = document.getElementById("cartDupCheckoutHint");
   if (items.length === 0) {
+    if (existingDupHint) existingDupHint.remove();
     if (zaloGroup) zaloGroup.style.display = "none";
     if (totalRow) totalRow.style.display = "none";
     if (voucherBox) voucherBox.style.display = "none";
     if (modalFooter) modalFooter.style.display = "none";
     if (checkoutBtn) {
       checkoutBtn.disabled = true;
+      checkoutBtn.setAttribute("aria-disabled", "true");
+      checkoutBtn.title = "";
       checkoutBtn.style.display = "none";
     }
     if (typeof renderVoucherSummaryRow === "function") renderVoucherSummaryRow("cart", 0);
@@ -10048,35 +10311,39 @@ function renderCartModalBody() {
   let total = 0;
   listEl.innerHTML = "";
 
-  // Cảnh báo nhẹ nếu trong giỏ có 2 gói Locket giống hệt nhau cho cùng 1 tài khoản
-  const locketSeen = new Set();
-  const dupLocketUsers = new Set();
-  items.forEach(it => {
-    if (it && it.service_type === "locket" && !it.is_gift) {
-      const u = String(it.username || it.target || "").trim().toLowerCase();
-      const pk = String(it.package_type || "with_dns").trim().toLowerCase();
-      if (u) {
-        const key = `${u}::${pk}`;
-        if (locketSeen.has(key)) dupLocketUsers.add(u);
-        locketSeen.add(key);
-      }
-    }
-  });
-  if (dupLocketUsers.size > 0) {
+  // Phát hiện & khóa thanh toán nếu localStorage cũ tồn sẵn >= 2 mục Locket cho cùng 1 tài khoản (không phải quà tặng)
+  const { dupLocketUsers, duplicateIndices } = findDuplicateLocketCartGroups(items);
+  const hasDupLocket = dupLocketUsers.size > 0;
+  if (hasDupLocket) {
     const warn = document.createElement("div");
-    warn.style.cssText = "margin-bottom:10px;padding:9px 12px;border-radius:10px;background:var(--bg-tint-gold);border:1px solid var(--border-tint-gold);color:var(--text-tint-gold);font-size:0.8rem;font-weight:700;";
-    warn.textContent = `⚠️ Lưu ý: Giỏ hàng đang có gói Locket trùng lặp cho tài khoản @${Array.from(dupLocketUsers).join(", @")}. Bạn có thể bấm Xóa nếu thêm nhầm!`;
+    warn.id = "cartDupLocketBanner";
+    warn.setAttribute("role", "alert");
+    warn.style.cssText = "margin-bottom:10px;padding:10px 12px;border-radius:10px;background:var(--bg-tint-gold);border:1px solid var(--border-tint-gold);color:var(--text-tint-gold);font-size:0.82rem;font-weight:700;line-height:1.45;display:flex;flex-direction:column;gap:8px;";
+    const warnText = document.createElement("div");
+    warnText.textContent = `⚠️ Giỏ hàng đang có mục Locket trùng lặp cho tài khoản @${Array.from(dupLocketUsers).join(", @")} — mỗi tài khoản Locket chỉ cần mua 1 gói nâng cấp!`;
+    const dedupeBtn = document.createElement("button");
+    dedupeBtn.type = "button";
+    dedupeBtn.id = "btnAutoDedupeLocketCart";
+    dedupeBtn.className = "btn-secondary dth-cart-dedupe-btn";
+    dedupeBtn.style.cssText = "align-self:flex-start;padding:8px 14px;border-radius:9px;border:1px solid var(--border-tint-gold, #E0AC06);background:var(--brand, #FAC10A);color:var(--on-brand, #151410);font-weight:800;font-size:0.82rem;line-height:1.3;cursor:pointer;display:inline-flex;align-items:center;gap:6px;";
+    dedupeBtn.textContent = "🧹 Tự Động Gộp Bỏ Mục Locket Trùng";
+    dedupeBtn.addEventListener("click", () => {
+      mergeDuplicateLocketCartItems();
+    });
+    warn.append(warnText, dedupeBtn);
     listEl.appendChild(warn);
   }
   const itemErrors = (window._dthCartItemErrors && typeof window._dthCartItemErrors === "object")
     ? window._dthCartItemErrors
     : {};
   items.forEach((item, idx) => {
-    const amt = Number(item.amount) || 0;
+    const amt = Number(item.amount || item.price) || 0;
     total += amt;
     const itemErrText = itemErrors[idx] ? String(itemErrors[idx]) : "";
+    const isDupRow = duplicateIndices.has(idx);
     const row = document.createElement("div");
-    row.className = itemErrText ? "dth-cart-item is-invalid" : "dth-cart-item";
+    row.className = (itemErrText || isDupRow) ? "dth-cart-item is-invalid" : "dth-cart-item";
+    if (isDupRow) row.classList.add("is-dup-locket");
     row.setAttribute("data-cart-idx", String(idx));
 
     const info = document.createElement("div");
@@ -10103,6 +10370,12 @@ function renderCartModalBody() {
       errBanner.className = "dth-cart-item-error";
       errBanner.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> <span>${escapeHtmlSafe(itemErrText)}</span>`;
       info.appendChild(errBanner);
+    } else if (isDupRow) {
+      const dupTarget = getLocketCartItemTarget(item);
+      const dupBanner = document.createElement("div");
+      dupBanner.className = "dth-cart-item-error dth-cart-dup-note";
+      dupBanner.innerHTML = `<i class="fa-solid fa-clone"></i> <span>Trùng tài khoản Locket (@${escapeHtmlSafe(dupTarget)}) — chỉ cần giữ 1 gói</span>`;
+      info.appendChild(dupBanner);
     }
 
     const rmBtn = document.createElement("button");
@@ -10126,7 +10399,30 @@ function renderCartModalBody() {
       ? "0đ (Thanh toán bằng Voucher)"
       : `${voucherInfo.finalAmt.toLocaleString("vi-VN")}đ`;
   }
-  if (checkoutBtn) checkoutBtn.disabled = false;
+  if (checkoutBtn) {
+    checkoutBtn.disabled = hasDupLocket;
+    checkoutBtn.setAttribute("aria-disabled", hasDupLocket ? "true" : "false");
+    checkoutBtn.title = hasDupLocket
+      ? "Vui lòng bấm Tự Động Gộp Bỏ Mục Locket Trùng trước khi tạo mã QR."
+      : "";
+    let dupHintEl = document.getElementById("cartDupCheckoutHint");
+    if (hasDupLocket) {
+      if (!dupHintEl && checkoutBtn.parentElement) {
+        dupHintEl = document.createElement("div");
+        dupHintEl.id = "cartDupCheckoutHint";
+        dupHintEl.setAttribute("role", "status");
+        dupHintEl.style.cssText = "margin-top:8px;padding:7px 10px;border-radius:8px;background:var(--bg-tint-gold);border:1px solid var(--border-tint-gold);color:var(--text-tint-gold);font-size:0.78rem;font-weight:700;line-height:1.4;text-align:center;";
+        checkoutBtn.parentElement.appendChild(dupHintEl);
+      }
+      if (dupHintEl) {
+        dupHintEl.textContent = "🔒 Đang khóa tạo mã QR: vui lòng bấm \"🧹 Tự Động Gộp Bỏ Mục Locket Trùng\" hoặc xóa mục trùng để thanh toán.";
+      }
+      checkoutBtn.setAttribute("aria-describedby", "cartDupCheckoutHint");
+    } else {
+      checkoutBtn.removeAttribute("aria-describedby");
+      if (dupHintEl) dupHintEl.remove();
+    }
+  }
 }
 
 function openCartModal() {
@@ -10153,6 +10449,15 @@ async function checkoutCartBatch() {
   const items = getCartItems();
   if (!items.length) {
     showToast("Giỏ hàng đang trống!", "warning");
+    return;
+  }
+  const { dupLocketUsers } = findDuplicateLocketCartGroups(items);
+  if (dupLocketUsers.size > 0) {
+    renderCartModalBody();
+    showToast(
+      `Giỏ hàng đang có tài khoản Locket trùng lặp (@${Array.from(dupLocketUsers).join(", @")}). Vui lòng bấm "🧹 Tự Động Gộp Bỏ Mục Locket Trùng" trước khi tạo mã QR!`,
+      "warning"
+    );
     return;
   }
   const zaloInput = document.getElementById("cartZaloInput");
@@ -10290,7 +10595,9 @@ async function checkoutCartBatch() {
     showToast(err.message || "Lỗi thanh toán giỏ hàng gộp.", "error");
   } finally {
     if (btn) {
-      btn.disabled = false;
+      const hasDupAfter = findDuplicateLocketCartGroups(getCartItems()).dupLocketUsers.size > 0;
+      btn.disabled = hasDupAfter;
+      btn.setAttribute("aria-disabled", hasDupAfter ? "true" : "false");
       btn.innerHTML = btn.dataset.origVoucherBtnHtml || origHtml;
     }
     if (typeof renderVoucherSummaryRow === "function" && typeof getScopeSubtotal === "function") {
@@ -10828,6 +11135,10 @@ window.removeCartItem = removeCartItem;
 window.openCartModal = openCartModal;
 window.closeCartModal = closeCartModal;
 window.checkoutCartBatch = checkoutCartBatch;
+window.findDuplicateLocketCartGroups = findDuplicateLocketCartGroups;
+window.dedupeLocketCartItems = dedupeLocketCartItems;
+window.mergeDuplicateLocketCartItems = mergeDuplicateLocketCartItems;
+window.highlightCartItemRow = highlightCartItemRow;
 
 // ==========================================
 // 9. BẢNG XẾP HẠNG TOP ĐẠI GIA (LAZY-LOADED + 60s CACHE)
@@ -11575,15 +11886,18 @@ function buildCartItemFromLookupOrder(o) {
     const pkgType = String(o.package_type || o.package_id || "with_dns").trim().toLowerCase() === "no_dns" ? "no_dns" : "with_dns";
     const card = document.querySelector(`.locket-pkg-item[data-pkg="${pkgType}"]`);
     const cleanU = typeof cleanLocketUser === "function" ? (cleanLocketUser(rawTarget) || rawTarget) : rawTarget;
+    const pkgName = card?.dataset.name || o.package_name || (pkgType === "with_dns" ? "Giữ Gold (Vĩnh Viễn)" : "Không Giữ Gold");
     return {
       ok: true,
       item: {
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         service_type: "locket",
-        title: `Locket Gold - ${card?.dataset.name || o.package_name || (pkgType === "with_dns" ? "Giữ Gold (Vĩnh Viễn)" : "Không Giữ Gold")}`,
+        title: `Locket Gold - ${pkgName}`,
         target: cleanU,
         username: cleanU,
         package_type: pkgType,
+        package_id: pkgType,
+        package_name: pkgName,
         quantity: 1,
         amount: Number(card?.dataset.price || estAmt || (pkgType === "with_dns" ? 30000 : 10000)),
       },
@@ -11711,6 +12025,45 @@ async function reorderLookupItem(storeKey) {
     return;
   }
   const items = getCartItems();
+  if (isNonGiftLocketCartItem(built.item)) {
+    const normT = getLocketCartItemTarget(built.item);
+    const matchingIndices = [];
+    if (normT) {
+      items.forEach((it, i) => {
+        if (isNonGiftLocketCartItem(it) && getLocketCartItemTarget(it) === normT) {
+          matchingIndices.push(i);
+        }
+      });
+    }
+    if (matchingIndices.length > 0) {
+      const samePkgIdx = matchingIndices.find(
+        (i) => getLocketCartItemPkgType(items[i]) === getLocketCartItemPkgType(built.item)
+      );
+      if (samePkgIdx !== undefined) {
+        showToast(
+          `Tài khoản @${normT} đã có trong giỏ hàng — mỗi tài khoản Locket chỉ cần mua 1 gói nâng cấp!`,
+          "warning"
+        );
+        highlightCartItemRow(samePkgIdx);
+        return;
+      }
+      const dupIdx = matchingIndices[0];
+      items[dupIdx] = { ...items[dupIdx], ...built.item, updated_at: Date.now() };
+      delete items[dupIdx].price;
+      if (matchingIndices.length > 1) {
+        for (let j = matchingIndices.length - 1; j >= 1; j--) {
+          items.splice(matchingIndices[j], 1);
+        }
+      }
+      window._dthCartItemErrors = {};
+      saveCartItems(items);
+      SmartTargetMemory.captureFromCartItem(items[dupIdx]);
+      if (typeof renderCartBadge === "function") renderCartBadge();
+      openCartModal();
+      showToast(`Đã cập nhật gói Locket của @${normT} trong giỏ hàng!`, "success");
+      return;
+    }
+  }
   if (items.length >= DTH_CART_MAX_ITEMS) {
     showToast(`Giỏ hàng đã đạt tối đa ${DTH_CART_MAX_ITEMS} món.`, "warning");
     openCartModal();
@@ -11735,11 +12088,35 @@ async function reorderLookupBatch(storeKey) {
   const items = getCartItems();
   let added = 0;
   let skipped = 0;
+  let dupSkipped = 0;
+  let firstDupIdx = -1;
+  let firstDupTarget = "";
   let firstFallback = null;
   for (const child of childItems) {
-    if (items.length >= DTH_CART_MAX_ITEMS) break;
     const built = buildCartItemFromLookupOrder(child);
     if (built.ok) {
+      if (isNonGiftLocketCartItem(built.item)) {
+        const normT = getLocketCartItemTarget(built.item);
+        const dupIdx = normT
+          ? items.findIndex((it) => isNonGiftLocketCartItem(it) && getLocketCartItemTarget(it) === normT)
+          : -1;
+        if (dupIdx !== -1) {
+          if (getLocketCartItemPkgType(items[dupIdx]) !== getLocketCartItemPkgType(built.item)) {
+            items[dupIdx] = { ...items[dupIdx], ...built.item, updated_at: Date.now() };
+            delete items[dupIdx].price;
+            SmartTargetMemory.captureFromCartItem(items[dupIdx]);
+            added += 1;
+          } else {
+            dupSkipped += 1;
+            if (firstDupIdx === -1) {
+              firstDupIdx = dupIdx;
+              firstDupTarget = normT;
+            }
+          }
+          continue;
+        }
+      }
+      if (items.length >= DTH_CART_MAX_ITEMS) break;
       items.push(built.item);
       SmartTargetMemory.captureFromCartItem(built.item);
       added += 1;
@@ -11758,6 +12135,12 @@ async function reorderLookupBatch(storeKey) {
         : `Đã nạp toàn bộ ${added} món của giỏ cũ vào giỏ hàng!`,
       "success"
     );
+  } else if (dupSkipped > 0) {
+    showToast(
+      `Tài khoản @${firstDupTarget} đã có trong giỏ hàng — mỗi tài khoản Locket chỉ cần mua 1 gói nâng cấp!`,
+      "warning"
+    );
+    highlightCartItemRow(firstDupIdx);
   } else if (firstFallback) {
     redirectReorderFallback(firstFallback);
   }

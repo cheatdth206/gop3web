@@ -1958,41 +1958,93 @@ def _action_find_orders(query_str: str) -> tuple[str, dict]:
     from sqlalchemy import or_, func
     q_clean = str(query_str or "").strip()
     if not q_clean:
-        return "⚠️ Vui lòng nhập từ khóa tìm kiếm (Mã đơn, SĐT Zalo, UID, Username).", {"inline_keyboard": [[{"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
+        return "⚠️ Vui lòng nhập từ khóa tìm kiếm (Mã đơn, Mã giỏ CART..., SĐT Zalo, UID, Username).", {"inline_keyboard": [[{"text": "🏠 Menu Admin", "callback_data": "m:home"}]]}
 
-    like_pat = f"%{q_clean.lower()}%"
+    q_norm = q_clean.lstrip("#").strip()
+    q_upper = q_norm.upper()
+    like_pat = f"%{q_norm.lower()}%"
     db = models.SessionLocal()
     try:
-        rows = (
-            db.query(models.Order)
+        exact_batch = db.query(models.CartBatch).filter(func.upper(models.CartBatch.batch_code) == q_upper).first()
+        if exact_batch is not None:
+            return render_cart_batch_detail(
+                exact_batch.batch_code,
+                banner=f"🔍 Kết quả tìm kiếm giỏ hàng <code>{_esc(q_clean)}</code>",
+            )
+        if hasattr(models, "BundleOrderMap"):
+            has_bmap = (
+                db.query(models.BundleOrderMap.id)
+                .filter(func.upper(models.BundleOrderMap.parent_order_code) == q_upper)
+                .first()
+                is not None
+            )
+            if has_bmap:
+                return render_cart_batch_detail(
+                    q_upper,
+                    banner=f"🔍 Kết quả tìm kiếm giỏ/combo <code>{_esc(q_clean)}</code>",
+                )
+
+        batch_rows = (
+            db.query(models.CartBatch)
             .filter(
                 or_(
-                    func.lower(func.coalesce(models.Order.order_id, "")).like(like_pat),
-                    func.lower(func.coalesce(models.Order.zalo, "")).like(like_pat),
-                    func.lower(func.coalesce(models.Order.uid, "")).like(like_pat),
-                    func.lower(func.coalesce(models.Order.username, "")).like(like_pat),
-                    func.lower(func.coalesce(models.Order.code, "")).like(like_pat),
-                    func.lower(func.coalesce(models.Order.link, "")).like(like_pat),
-                    func.lower(func.coalesce(models.Order.target, "")).like(like_pat),
+                    func.lower(func.coalesce(models.CartBatch.batch_code, "")).like(like_pat),
+                    func.lower(func.coalesce(models.CartBatch.zalo, "")).like(like_pat),
                 )
             )
+            .order_by(models.CartBatch.created_at.desc())
+            .limit(4)
+            .all()
+        )
+
+        order_filters = [
+            func.lower(func.coalesce(models.Order.order_id, "")).like(like_pat),
+            func.lower(func.coalesce(models.Order.zalo, "")).like(like_pat),
+            func.lower(func.coalesce(models.Order.uid, "")).like(like_pat),
+            func.lower(func.coalesce(models.Order.username, "")).like(like_pat),
+            func.lower(func.coalesce(models.Order.code, "")).like(like_pat),
+            func.lower(func.coalesce(models.Order.link, "")).like(like_pat),
+            func.lower(func.coalesce(models.Order.target, "")).like(like_pat),
+        ]
+        if hasattr(models.Order, "batch_code"):
+            order_filters.append(func.lower(func.coalesce(models.Order.batch_code, "")).like(like_pat))
+
+        rows = (
+            db.query(models.Order)
+            .filter(or_(*order_filters))
             .order_by(models.Order.created_at.desc())
             .limit(8)
             .all()
         )
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         db.close()
 
-    if not rows:
+    if not rows and not batch_rows:
         return (
-            f"🔍 Không tìm thấy đơn hàng nào khớp <code>{_esc(q_clean)}</code>.",
+            f"🔍 Không tìm thấy đơn hàng hoặc giỏ hàng nào khớp <code>{_esc(q_clean)}</code>.",
             {"inline_keyboard": [[{"text": "🔍 Tìm Lại", "callback_data": "o:find"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]},
         )
-    if len(rows) == 1:
+    if len(batch_rows) == 1 and not rows:
+        return render_cart_batch_detail(batch_rows[0].batch_code, banner=f"🔍 Kết quả tìm kiếm cho <code>{_esc(q_clean)}</code>")
+    if len(rows) == 1 and not batch_rows:
         return _render_order_detail(rows[0].order_id, banner=f"🔍 Kết quả tìm kiếm cho <code>{_esc(q_clean)}</code>")
 
-    lines = [f"🔍 <b>KẾT QUẢ TÌM KIẾM: <code>{_esc(q_clean)}</code> ({len(rows)} đơn)</b>", "━━━━━━━━━━━━━━━━━━"]
+    total_found = len(batch_rows) + len(rows)
+    lines = [f"🔍 <b>KẾT QUẢ TÌM KIẾM: <code>{_esc(q_clean)}</code> ({total_found} mục)</b>", "━━━━━━━━━━━━━━━━━━"]
     kb_rows = []
+    for b in batch_rows:
+        b_amt = b.amount_formatted or _fmt_vnd(b.total_amount)
+        b_st = str(b.status or "PENDING").upper()
+        lines.append(
+            f"🛒 {_status_icon(b_st)} <b>#{_esc(b.batch_code)}</b> [{_esc(b_st)}] • {_esc(b_amt)} ({int(b.item_count or 0)} món) | Zalo: <code>{_esc(b.zalo or 'N/A')}</code>"
+        )
+        kb_rows.append([{"text": f"🛒 #{b.batch_code} [{b_st}] • {b_amt}", "callback_data": _safe_cb("adm:cart:", b.batch_code)}])
     for o in rows:
         amt = o.amount_formatted or _fmt_vnd(o.amount)
         tgt = _order_target_display(o)
@@ -2002,6 +2054,799 @@ def _action_find_orders(query_str: str) -> tuple[str, dict]:
         kb_rows.append([{"text": f"{_status_icon(o.status)} #{o.order_id} • {amt}", "callback_data": _safe_cb("o:v:", o.order_id)}])
     kb_rows.append([{"text": "🔍 Tìm Lại", "callback_data": "o:find"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}])
     return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+# ==============================================================================
+# PHÂN KHU 2B: QUẢN LÝ GIỎ HÀNG CART BATCH (adm:approve/cancel/reject/cart/ban)
+# ==============================================================================
+
+
+def _invalidate_leaderboard_cache_safe() -> None:
+    """Safely invalidate leaderboard & runtime caches (calls routes.orders.invalidate_leaderboard_cache + Wave 2 hooks)."""
+    for mod_name in ("routes.orders", "services.leaderboard_service", "routes.viral_tools", "services.fulfillment", "app", "models"):
+        try:
+            mod = __import__(mod_name, fromlist=["invalidate_leaderboard_cache"])
+            fn = getattr(mod, "invalidate_leaderboard_cache", None)
+            if callable(fn):
+                fn()
+        except Exception:
+            pass
+    try:
+        _clear_status_cache()
+    except Exception:
+        pass
+    try:
+        import app as _app_mod
+        inv_rt = getattr(_app_mod, "invalidate_runtime_caches", None)
+        if callable(inv_rt):
+            inv_rt()
+    except Exception:
+        pass
+
+
+def is_cart_batch_code(code: str, db=None) -> bool:
+    """Return True if `code` identifies an existing CartBatch or BundleOrderMap parent batch."""
+    bc = str(code or "").strip().lstrip("#").upper()
+    if not bc:
+        return False
+    import models
+    own = db is None
+    sess = models.SessionLocal() if own else db
+    try:
+        if sess.query(models.CartBatch.batch_code).filter(models.CartBatch.batch_code == bc).first() is not None:
+            return True
+        if hasattr(models, "BundleOrderMap"):
+            if sess.query(models.BundleOrderMap.id).filter(models.BundleOrderMap.parent_order_code == bc).first() is not None:
+                return True
+        if hasattr(models.Order, "batch_code"):
+            if sess.query(models.Order.order_id).filter(models.Order.batch_code == bc).first() is not None:
+                return True
+        return False
+    except Exception:
+        if own:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+        return False
+    finally:
+        if own:
+            sess.close()
+
+
+def _load_cart_batch_and_children(db, batch_code: str):
+    """Fetch (CartBatch | None, list[Order], has_bundle_maps: bool) for `batch_code`."""
+    import models
+    from sqlalchemy import or_
+
+    bc = str(batch_code or "").strip().lstrip("#").upper()
+    batch = db.query(models.CartBatch).filter(models.CartBatch.batch_code == bc).first()
+
+    bundle_child_codes: list[str] = []
+    has_bundle_maps = False
+    if hasattr(models, "BundleOrderMap"):
+        bmaps = (
+            db.query(models.BundleOrderMap)
+            .filter(models.BundleOrderMap.parent_order_code == bc)
+            .order_by(models.BundleOrderMap.id.asc())
+            .all()
+        )
+        if bmaps:
+            has_bundle_maps = True
+            bundle_child_codes = [str(m.child_order_code or "").strip().upper() for m in bmaps if m.child_order_code]
+
+    conds = [models.Order.order_id.like(f"{bc}-%")]
+    if hasattr(models.Order, "batch_code"):
+        conds.append(models.Order.batch_code == bc)
+    if bundle_child_codes:
+        conds.append(models.Order.order_id.in_(bundle_child_codes))
+
+    children = (
+        db.query(models.Order)
+        .filter(or_(*conds))
+        .order_by(models.Order.order_id.asc())
+        .all()
+    )
+    return batch, children, has_bundle_maps
+
+
+def render_cart_batch_detail(batch_code: str, banner: str = "") -> tuple[str, dict]:
+    """Render detailed CartBatch view with child orders, execution statuses, and action buttons."""
+    import models
+
+    bc = str(batch_code or "").strip().lstrip("#").upper()
+    db = models.SessionLocal()
+    try:
+        batch, children, is_bundle = _load_cart_batch_and_children(db, bc)
+        if batch is None and not children:
+            return (
+                f"❌ Không tìm thấy giỏ hàng <b>#{_esc(bc)}</b>.",
+                {"inline_keyboard": [[{"text": "📦 Danh Sách Đơn", "callback_data": "m:ord"}, {"text": "🏠 Menu Admin", "callback_data": "m:home"}]]},
+            )
+        b_status = str(getattr(batch, "status", None) or (children[0].status if children else "PENDING")).strip().upper()
+        total_amt = int(getattr(batch, "total_amount", None) or sum(int(c.amount or 0) for c in children))
+        amt_fmt = getattr(batch, "amount_formatted", None) or _fmt_vnd(total_amt)
+        zalo_str = str(getattr(batch, "zalo", None) or next((c.zalo for c in children if c.zalo), "") or "").strip()
+        voucher_code = str(getattr(batch, "voucher_code", None) or "").strip()
+        voucher_disc = int(getattr(batch, "voucher_discount", None) or 0)
+        created_str = format_datetime_vn(getattr(batch, "created_at", None)) if getattr(batch, "created_at", None) else "N/A"
+        paid_str = format_datetime_vn(getattr(batch, "paid_at", None)) if getattr(batch, "paid_at", None) else ""
+
+        child_views = []
+        failed_cnt = 0
+        for ch in children:
+            c_st = str(ch.status or "PENDING").strip().upper()
+            p_st = str(ch.partner_status or "WAITING").strip().upper()
+            if c_st == "FAILED" or p_st == "FAILED":
+                failed_cnt += 1
+            child_views.append({
+                "order_id": ch.order_id,
+                "service_type": str(ch.service_type or "").strip().lower(),
+                "package_name": str(ch.package_name or ch.service_type or "Dịch vụ").strip(),
+                "target": _order_target_display(ch) or "N/A",
+                "amount_fmt": ch.amount_formatted or _fmt_vnd(ch.amount),
+                "status": c_st,
+                "partner_status": p_st,
+            })
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        db.close()
+
+    lines = []
+    if banner:
+        lines.append(banner)
+        lines.append("━━━━━━━━━━━━━━━━━━")
+    title_label = "COMBO / GIỎ HÀNG" if is_bundle or bc.startswith("CARTB") else "GIỎ HÀNG"
+    lines.extend([
+        f"🛒 <b>CHI TIẾT {title_label} #{_esc(bc)}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"• Trạng thái: {_status_icon(b_status)} <b>{_esc(b_status)}</b>",
+        f"• Tổng thực thu: <b>{_esc(amt_fmt)}</b> ({len(child_views)} đơn con)",
+        f"• Zalo khách: <code>{_esc(zalo_str or 'N/A')}</code>",
+    ])
+    if voucher_code:
+        lines.append(f"• Voucher: <code>{_esc(voucher_code)}</code> (-{_esc(_fmt_vnd(voucher_disc))})")
+    lines.append(f"• Tạo lúc: <code>{_esc(created_str)}</code>")
+    if paid_str:
+        lines.append(f"• Thanh toán: <code>{_esc(paid_str)}</code>")
+
+    lines.append("━━━━━━━━━━━━━━━━━━")
+    lines.append("<b>📋 Danh sách đơn con:</b>")
+    for idx, cv in enumerate(child_views, 1):
+        svc_lbl = _SERVICE_LABELS.get(cv["service_type"], cv["service_type"] or "DV")
+        tgt_disp = cv["target"]
+        if len(tgt_disp) > 30:
+            tgt_disp = tgt_disp[:27] + "..."
+        lines.append(
+            f"{idx}. {_status_icon(cv['status'])} <b>#{_esc(cv['order_id'])}</b> — {_esc(svc_lbl)} ({_esc(cv['package_name'])})\n"
+            f"   └ Đích: <code>{_esc(tgt_disp)}</code> • {_esc(cv['amount_fmt'])} • <b>{_esc(cv['status'])}</b> ({_esc(cv['partner_status'])})"
+        )
+
+    kb_rows = []
+    if b_status in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID"):
+        kb_rows.append([
+            {"text": "✅ Duyệt Cả Giỏ", "callback_data": _safe_cb("adm:approve:", bc)},
+            {"text": "❌ Hủy Giỏ", "callback_data": _safe_cb("adm:cancel:", bc)},
+        ])
+    if failed_cnt > 0:
+        kb_rows.append([
+            {"text": f"🔁 Thử Lại Đơn Lỗi ({failed_cnt})", "callback_data": _safe_cb("o:cartretry:", bc)},
+        ])
+
+    child_btns = []
+    for cv in child_views[:6]:
+        child_btns.append({"text": f"{_status_icon(cv['status'])} #{cv['order_id']}", "callback_data": _safe_cb("o:v:", cv["order_id"])})
+    for i in range(0, len(child_btns), 2):
+        kb_rows.append(child_btns[i : i + 2])
+
+    kb_rows.append([
+        {"text": "🚫 Chặn SĐT/IP", "callback_data": _safe_cb("adm:ban:", bc)},
+        {"text": "🔄 Làm Mới", "callback_data": _safe_cb("adm:cart:", bc)},
+    ])
+    kb_rows.append([
+        {"text": "🔙 Quay Lại", "callback_data": "m:ord"},
+        {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+    ])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def action_cart_batch_approve(batch_code: str) -> dict:
+    """
+    Atomically approve a CartBatch (`CART...` / `CARTB...`) preventing double-approval races:
+      1. Conditional SQL `UPDATE cart_batches SET status='PAID', paid_at=... WHERE batch_code=:bc AND status IN ('PENDING',...)`
+         checking `rowcount == 1`. If already PAID/COMPLETED -> return `already_processed=True` without fulfilling or awarding affiliate!
+      2. Transition all PENDING child orders -> PAID.
+      3. Run `fulfill_cart_batch(bc)` (and `dispatch_bundle_children(bc)` for `CARTB...`/bundles).
+      4. Award eligible affiliate commissions + notify customer via `@huonglyai_bot` + invalidate leaderboard & runtime caches.
+    """
+    import random
+    import models
+    from sqlalchemy.exc import OperationalError
+
+    bc = str(batch_code or "").strip().lstrip("#").upper()
+    if not bc:
+        return {"ok": False, "text": "Thiếu mã giỏ hàng."}
+
+    allowed_pending_statuses = ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID")
+    now_dt = models.now_gmt7()
+    claimed_batch = False
+    is_bundle = bc.startswith("CARTB")
+    has_bundle_maps = False
+    zalo_for_notify = ""
+    total_amt_for_notify = 0
+    child_ids: list[str] = []
+    direct_tg_chat_id = ""
+
+    max_attempts = 10
+    for attempt in range(max_attempts):
+        db = models.SessionLocal()
+        try:
+            batch, children, has_bundle_maps = _load_cart_batch_and_children(db, bc)
+            if has_bundle_maps:
+                is_bundle = True
+
+            if batch is None and not children:
+                return {"ok": False, "not_found": True, "text": f"Không tìm thấy giỏ hàng #{bc}."}
+
+            if batch is not None:
+                cur_st = str(batch.status or "PENDING").strip().upper()
+                if cur_st in ("PAID", "COMPLETED", "DONE", "SUCCESS", "PROCESSING", "PARTIAL_COMPLETED"):
+                    return {
+                        "ok": False,
+                        "already_processed": True,
+                        "status": cur_st,
+                        "batch_code": bc,
+                        "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc} — {cur_st}).",
+                        "alert_text": "Giỏ hàng này đã được duyệt trước đó!",
+                    }
+                if cur_st in ("CANCELLED", "EXPIRED"):
+                    return {
+                        "ok": False,
+                        "already_processed": True,
+                        "status": cur_st,
+                        "batch_code": bc,
+                        "text": f"Giỏ hàng #{bc} đang ở trạng thái {cur_st}, không thể duyệt.",
+                        "alert_text": f"Giỏ hàng #{bc} đã {cur_st}, không thể duyệt.",
+                    }
+
+                upd_cnt = (
+                    db.query(models.CartBatch)
+                    .filter(
+                        models.CartBatch.batch_code == bc,
+                        models.CartBatch.status.in_(allowed_pending_statuses),
+                    )
+                    .update(
+                        {
+                            models.CartBatch.status: "PAID",
+                            models.CartBatch.paid_at: now_dt,
+                        },
+                        synchronize_session=False,
+                    )
+                )
+                if upd_cnt != 1:
+                    db.rollback()
+                    return {
+                        "ok": False,
+                        "already_processed": True,
+                        "batch_code": bc,
+                        "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc}).",
+                        "alert_text": "Giỏ hàng này đã được duyệt trước đó!",
+                    }
+                zalo_for_notify = str(batch.zalo or "").strip()
+                total_amt_for_notify = int(batch.total_amount or 0)
+            else:
+                # Bundle-only batch without a CartBatch row: atomic CAS on PENDING child orders
+                pending_child_ids = [
+                    ch.order_id
+                    for ch in children
+                    if str(ch.status or "PENDING").strip().upper() in allowed_pending_statuses
+                ]
+                if not pending_child_ids:
+                    return {
+                        "ok": False,
+                        "already_processed": True,
+                        "batch_code": bc,
+                        "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc}).",
+                        "alert_text": "Giỏ hàng này đã được duyệt trước đó!",
+                    }
+                upd_ch_only = (
+                    db.query(models.Order)
+                    .filter(
+                        models.Order.order_id.in_(pending_child_ids),
+                        models.Order.status.in_(allowed_pending_statuses),
+                    )
+                    .update(
+                        {
+                            models.Order.status: "PAID",
+                            models.Order.partner_status: "APPROVED",
+                            models.Order.paid_at: now_dt,
+                        },
+                        synchronize_session=False,
+                    )
+                )
+                if upd_ch_only <= 0:
+                    db.rollback()
+                    return {
+                        "ok": False,
+                        "already_processed": True,
+                        "batch_code": bc,
+                        "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc}).",
+                        "alert_text": "Giỏ hàng này đã được duyệt trước đó!",
+                    }
+                total_amt_for_notify = sum(int(c.amount or 0) for c in children)
+
+            for ch in children:
+                child_ids.append(ch.order_id)
+                if not zalo_for_notify and ch.zalo:
+                    zalo_for_notify = str(ch.zalo).strip()
+                if not direct_tg_chat_id:
+                    direct_tg_chat_id = str(
+                        getattr(ch, "telegram_chat_id", None)
+                        or (ch.get_extra("customer_tg_chat_id") if hasattr(ch, "get_extra") else None)
+                        or ""
+                    ).strip()
+                ch_st = str(ch.status or "PENDING").strip().upper()
+                if ch_st in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED"):
+                    ch.status = "PAID"
+                    ch.partner_status = "APPROVED"
+                    ch.paid_at = ch.paid_at or now_dt
+                    if hasattr(ch, "updated_at"):
+                        ch.updated_at = now_dt
+
+            db.commit()
+            claimed_batch = True
+            break
+        except OperationalError as op_exc:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            if "locked" in str(op_exc).lower() and attempt < max_attempts - 1:
+                time.sleep(random.uniform(0.01, 0.04))
+                continue
+            logger.error("[action_cart_batch_approve locked] bc=%s: %s", bc, op_exc)
+            return {"ok": False, "batch_code": bc, "text": f"Lỗi khóa DB khi duyệt giỏ #{bc}, vui lòng thử lại."}
+        except Exception as exc:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            logger.error("[action_cart_batch_approve error] bc=%s: %s", bc, exc)
+            return {"ok": False, "batch_code": bc, "text": f"Lỗi duyệt giỏ hàng #{bc}: {exc}"}
+        finally:
+            db.close()
+
+    if not claimed_batch:
+        return {
+            "ok": False,
+            "already_processed": True,
+            "batch_code": bc,
+            "text": f"Giỏ hàng này đã được duyệt trước đó (#{bc}).",
+            "alert_text": "Giỏ hàng này đã được duyệt trước đó!",
+        }
+
+    # Step 2: Dispatch bundle children (CARTB...) or fulfill cart batch
+    fulfill_err = ""
+    try:
+        if is_bundle and has_bundle_maps:
+            from services.bundle_service import dispatch_bundle_children
+            dispatch_bundle_children(bc, db=None, force=False)
+        else:
+            from services.fulfillment import fulfill_cart_batch
+            fulfill_cart_batch(bc, force=False)
+            if bc.startswith("CARTB"):
+                try:
+                    from services.bundle_service import dispatch_bundle_children
+                    dispatch_bundle_children(bc, db=None, force=False)
+                except Exception:
+                    pass
+    except Exception as f_exc:
+        fulfill_err = str(f_exc)
+        logger.warning("[action_cart_batch_approve fulfill warning] bc=%s: %s", bc, f_exc)
+
+    # Step 3: Award affiliate commission for eligible children (strictly idempotent)
+    db_post = models.SessionLocal()
+    completed_cnt = 0
+    processing_cnt = 0
+    failed_cnt = 0
+    total_cnt = 0
+    child_lines: list[str] = []
+    final_batch_status = "PAID"
+    try:
+        from services.fulfillment import award_affiliate_commission_if_eligible, sync_cart_batch_status
+        batch_fresh, children_fresh, _ = _load_cart_batch_and_children(db_post, bc)
+        for ch in children_fresh:
+            try:
+                award_affiliate_commission_if_eligible(db_post, ch)
+            except Exception as aff_exc:
+                logger.warning("[action_cart_batch_approve affiliate warning] oid=%s: %s", ch.order_id, aff_exc)
+        try:
+            db_post.commit()
+        except Exception:
+            db_post.rollback()
+
+        if batch_fresh is not None:
+            try:
+                sync_cart_batch_status(db_post, bc)
+                db_post.refresh(batch_fresh)
+            except Exception:
+                pass
+            final_batch_status = str(batch_fresh.status or "PAID").strip().upper()
+            total_amt_for_notify = int(batch_fresh.total_amount or total_amt_for_notify)
+
+        total_cnt = len(children_fresh)
+        for idx, ch in enumerate(children_fresh, 1):
+            st_u = str(ch.status or "PAID").strip().upper()
+            ps_u = str(ch.partner_status or "").strip().upper()
+            if st_u in ("COMPLETED", "DONE", "SUCCESS"):
+                completed_cnt += 1
+            elif st_u == "FAILED" or ps_u == "FAILED":
+                failed_cnt += 1
+            else:
+                processing_cnt += 1
+            svc_lbl = _SERVICE_LABELS.get(str(ch.service_type or "").lower(), str(ch.service_type or "DV"))
+            tgt_d = _order_target_display(ch) or "N/A"
+            if len(tgt_d) > 26:
+                tgt_d = tgt_d[:23] + "..."
+            child_lines.append(
+                f"{idx}. {_status_icon(st_u)} <b>#{_esc(ch.order_id)}</b> — {_esc(svc_lbl)} (<code>{_esc(tgt_d)}</code>) → <b>{_esc(st_u)}</b>"
+            )
+    except Exception as post_exc:
+        try:
+            db_post.rollback()
+        except Exception:
+            pass
+        logger.warning("[action_cart_batch_approve post warning] bc=%s: %s", bc, post_exc)
+    finally:
+        db_post.close()
+
+    # Step 4: Notify customer via @huonglyai_bot
+    try:
+        from services.telegram_customer_service import notify_customer_order_status
+        notify_customer_order_status(
+            {
+                "batch_code": bc,
+                "order_id": bc,
+                "zalo": zalo_for_notify,
+                "total_amount": total_amt_for_notify,
+                "amount": total_amt_for_notify,
+                "package_name": f"Giỏ hàng #{bc} ({total_cnt} dịch vụ)",
+                "customer_tg_chat_id": direct_tg_chat_id,
+            },
+            event_type="PAID",
+        )
+    except Exception as notify_exc:
+        logger.warning("[action_cart_batch_approve customer notify warning] bc=%s: %s", bc, notify_exc)
+
+    # Step 5: Invalidate leaderboard & runtime caches
+    _invalidate_leaderboard_cache_safe()
+
+    activated_cnt = completed_cnt + processing_cnt
+    html_lines = [
+        f"✅ <b>ĐÃ DUYỆT GIỎ HÀNG #{_esc(bc)}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"• Tổng thanh toán: <b>{_esc(_fmt_vnd(total_amt_for_notify))}</b>",
+        f"• Kích hoạt thành công: <b>{activated_cnt}/{total_cnt}</b> đơn con (Hoàn tất: <b>{completed_cnt}</b> • Đang chạy: <b>{processing_cnt}</b> • Lỗi: <b>{failed_cnt}</b>)",
+        f"• Trạng thái giỏ: <b>{_esc(final_batch_status)}</b>",
+    ]
+    if zalo_for_notify:
+        html_lines.append(f"• Zalo khách: <code>{_esc(zalo_for_notify)}</code>")
+    if fulfill_err:
+        html_lines.append(f"• ⚠️ Lưu ý chạy đơn: <code>{_esc(fulfill_err[:140])}</code>")
+    if child_lines:
+        html_lines.append("━━━━━━━━━━━━━━━━━━")
+        html_lines.extend(child_lines[:12])
+        if len(child_lines) > 12:
+            html_lines.append(f"<i>...và {len(child_lines) - 12} đơn con khác</i>")
+
+    kb_rows = []
+    act_row = [{"text": "📋 Xem Đơn Con", "callback_data": _safe_cb("adm:cart:", bc)}]
+    if failed_cnt > 0:
+        act_row.append({"text": f"🔁 Thử Lại Lỗi ({failed_cnt})", "callback_data": _safe_cb("o:cartretry:", bc)})
+    kb_rows.append(act_row)
+    kb_rows.append([{"text": "🏠 Menu Admin", "callback_data": "m:home"}])
+
+    alert_text = f"✅ Đã duyệt giỏ #{bc}: kích hoạt {activated_cnt}/{total_cnt} đơn con!"
+    return {
+        "ok": True,
+        "batch_code": bc,
+        "status": final_batch_status,
+        "stats": {
+            "total": total_cnt,
+            "activated": activated_cnt,
+            "completed": completed_cnt,
+            "processing": processing_cnt,
+            "failed": failed_cnt,
+        },
+        "alert_text": alert_text,
+        "text": alert_text,
+        "html_text": "\n".join(html_lines),
+        "reply_markup": {"inline_keyboard": kb_rows},
+    }
+
+
+def action_cart_batch_cancel(batch_code: str) -> dict:
+    """
+    Atomically cancel a PENDING CartBatch + all PENDING child orders, and idempotently
+    release any consumed `RefundVoucher` balance back to ACTIVE (safe against double-cancel).
+    """
+    import random
+    import models
+    from sqlalchemy.exc import OperationalError
+
+    bc = str(batch_code or "").strip().lstrip("#").upper()
+    if not bc:
+        return {"ok": False, "text": "Thiếu mã giỏ hàng."}
+
+    cancellable_statuses = ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED")
+    cancelled_children = 0
+    voucher_released = False
+    voucher_code = ""
+    total_amt = 0
+
+    max_attempts = 10
+    for attempt in range(max_attempts):
+        db = models.SessionLocal()
+        try:
+            batch, children, _ = _load_cart_batch_and_children(db, bc)
+            if batch is None and not children:
+                return {"ok": False, "not_found": True, "text": f"Không tìm thấy giỏ hàng #{bc}."}
+
+            if batch is not None:
+                cur_st = str(batch.status or "PENDING").strip().upper()
+                if cur_st == "CANCELLED":
+                    return {
+                        "ok": False,
+                        "already_processed": True,
+                        "status": "CANCELLED",
+                        "batch_code": bc,
+                        "text": f"Giỏ hàng #{bc} đã được hủy trước đó.",
+                        "alert_text": f"Giỏ hàng #{bc} đã hủy trước đó!",
+                    }
+                if cur_st in ("PAID", "COMPLETED", "DONE", "SUCCESS", "PROCESSING", "PARTIAL_COMPLETED"):
+                    return {
+                        "ok": False,
+                        "already_processed": True,
+                        "status": cur_st,
+                        "batch_code": bc,
+                        "text": f"Giỏ hàng #{bc} đã ở trạng thái {cur_st}, không thể hủy.",
+                        "alert_text": f"Giỏ #{bc} đã {cur_st}, không thể hủy!",
+                    }
+                upd_cnt = (
+                    db.query(models.CartBatch)
+                    .filter(
+                        models.CartBatch.batch_code == bc,
+                        models.CartBatch.status.in_(cancellable_statuses),
+                    )
+                    .update({models.CartBatch.status: "CANCELLED"}, synchronize_session=False)
+                )
+                if upd_cnt != 1:
+                    db.rollback()
+                    return {
+                        "ok": False,
+                        "already_processed": True,
+                        "batch_code": bc,
+                        "text": f"Giỏ hàng #{bc} đã được xử lý trước đó.",
+                        "alert_text": f"Giỏ hàng #{bc} đã xử lý trước đó!",
+                    }
+                voucher_code = str(batch.voucher_code or "").strip().upper()
+                total_amt = int(batch.total_amount or 0)
+            else:
+                pend_ids = [
+                    ch.order_id
+                    for ch in children
+                    if str(ch.status or "PENDING").strip().upper() in cancellable_statuses
+                ]
+                if not pend_ids:
+                    return {
+                        "ok": False,
+                        "already_processed": True,
+                        "batch_code": bc,
+                        "text": f"Giỏ hàng #{bc} đã được xử lý trước đó.",
+                        "alert_text": f"Giỏ hàng #{bc} đã xử lý trước đó!",
+                    }
+                total_amt = sum(int(c.amount or 0) for c in children)
+
+            now_dt = models.now_gmt7()
+            for ch in children:
+                ch_st = str(ch.status or "PENDING").strip().upper()
+                if ch_st in cancellable_statuses:
+                    ch.status = "CANCELLED"
+                    ch.partner_status = "CANCELLED"
+                    ch.cancel_reason = "Admin hủy giỏ hàng qua Telegram"
+                    if hasattr(ch, "updated_at"):
+                        ch.updated_at = now_dt
+                    cancelled_children += 1
+
+            if hasattr(models, "BundleOrderMap"):
+                db.query(models.BundleOrderMap).filter(
+                    models.BundleOrderMap.parent_order_code == bc,
+                    models.BundleOrderMap.status.in_(("PENDING", "WAITING_PAYMENT")),
+                ).update({models.BundleOrderMap.status: "CANCELLED"}, synchronize_session=False)
+
+            # Idempotent RefundVoucher release (batch code + any child order codes)
+            if models.release_refund_voucher_for_order(db, order_id=bc):
+                voucher_released = True
+            for ch in children:
+                if models.release_refund_voucher_for_order(db, order_id=ch.order_id):
+                    voucher_released = True
+
+            db.commit()
+            break
+        except OperationalError as op_exc:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            if "locked" in str(op_exc).lower() and attempt < max_attempts - 1:
+                time.sleep(random.uniform(0.01, 0.04))
+                continue
+            logger.error("[action_cart_batch_cancel locked] bc=%s: %s", bc, op_exc)
+            return {"ok": False, "batch_code": bc, "text": f"Lỗi khóa DB khi hủy giỏ #{bc}."}
+        except Exception as exc:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            logger.error("[action_cart_batch_cancel error] bc=%s: %s", bc, exc)
+            return {"ok": False, "batch_code": bc, "text": f"Lỗi hủy giỏ hàng #{bc}: {exc}"}
+        finally:
+            db.close()
+
+    _invalidate_leaderboard_cache_safe()
+
+    html_lines = [
+        f"❌ <b>ĐÃ HỦY GIỎ HÀNG #{_esc(bc)}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"• Giá trị giỏ: <b>{_esc(_fmt_vnd(total_amt))}</b>",
+        f"• Đã hủy: <b>{cancelled_children}</b> đơn con",
+    ]
+    if voucher_released:
+        v_note = f"<code>{_esc(voucher_code)}</code>" if voucher_code else "Voucher đã tạm trừ"
+        html_lines.append(f"• 🎟 Hoàn trả Voucher: {v_note} → <b>ACTIVE</b> (hoàn 100% số dư tạm trừ)")
+    elif voucher_code:
+        html_lines.append(f"• 🎟 Voucher: <code>{_esc(voucher_code)}</code> (đã kiểm tra trạng thái)")
+
+    kb = {
+        "inline_keyboard": [[
+            {"text": "📋 Xem Đơn Con", "callback_data": _safe_cb("adm:cart:", bc)},
+            {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+        ]]
+    }
+    alert_text = f"❌ Đã hủy giỏ hàng #{bc} ({cancelled_children} đơn con)."
+    return {
+        "ok": True,
+        "batch_code": bc,
+        "status": "CANCELLED",
+        "cancelled_children": cancelled_children,
+        "voucher_released": voucher_released,
+        "voucher_code": voucher_code,
+        "alert_text": alert_text,
+        "text": alert_text,
+        "html_text": "\n".join(html_lines),
+        "reply_markup": kb,
+    }
+
+
+def action_cart_batch_ban(batch_code: str) -> dict:
+    """Ban customer Zalo phone and IP address extracted from CartBatch/first child in both FirewallRule and Blacklist."""
+    import models
+
+    bc = str(batch_code or "").strip().lstrip("#").upper()
+    if not bc:
+        return {"ok": False, "text": "Thiếu mã giỏ hàng."}
+
+    db = models.SessionLocal()
+    try:
+        batch, children, _ = _load_cart_batch_and_children(db, bc)
+        if batch is None and not children:
+            return {"ok": False, "text": f"Không tìm thấy giỏ hàng #{bc}."}
+        first_ch = children[0] if children else None
+        zalo_val = str(getattr(batch, "zalo", None) or "").strip()
+        ip_val = str(getattr(batch, "ip_address", None) or "").strip()
+        for ch in children:
+            if not zalo_val and ch.zalo:
+                zalo_val = str(ch.zalo).strip()
+            if not ip_val:
+                cand_ip = str(
+                    getattr(ch, "ip_address", None)
+                    or (ch.get_extra("ip") if hasattr(ch, "get_extra") else None)
+                    or ""
+                ).strip()
+                if cand_ip:
+                    ip_val = cand_ip
+            if zalo_val and ip_val:
+                break
+        if not ip_val and first_ch is not None:
+            ip_val = str(getattr(first_ch, "ip_address", None) or "").strip()
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        db.close()
+
+    reason = f"Admin chặn qua Telegram (giỏ hàng #{bc})"
+    banned: list[str] = []
+
+    if zalo_val:
+        try:
+            from services.firewall_service import add_firewall_rule
+            add_firewall_rule("phone", zalo_val, reason=reason)
+        except Exception as fw_exc:
+            logger.warning("[action_cart_batch_ban firewall phone warning] bc=%s: %s", bc, fw_exc)
+        try:
+            models.add_to_blacklist("phone", zalo_val, reason=reason)
+        except Exception as bl_exc:
+            logger.warning("[action_cart_batch_ban blacklist phone warning] bc=%s: %s", bc, bl_exc)
+        banned.append(f"Zalo:{zalo_val}")
+
+    if ip_val:
+        try:
+            from services.firewall_service import add_firewall_rule
+            add_firewall_rule("ip", ip_val, reason=reason)
+        except Exception as fw_exc:
+            logger.warning("[action_cart_batch_ban firewall ip warning] bc=%s: %s", bc, fw_exc)
+        try:
+            models.add_to_blacklist("ip", ip_val, reason=reason)
+        except Exception as bl_exc:
+            logger.warning("[action_cart_batch_ban blacklist ip warning] bc=%s: %s", bc, bl_exc)
+        banned.append(f"IP:{ip_val}")
+
+    if not banned:
+        return {"ok": False, "batch_code": bc, "text": f"Giỏ hàng #{bc} không có SĐT Zalo hoặc IP hợp lệ để chặn."}
+
+    return {
+        "ok": True,
+        "batch_code": bc,
+        "banned": banned,
+        "text": f"🚫 Đã chặn từ giỏ hàng #{bc}: {', '.join(banned)}.",
+    }
+
+
+def action_cart_batch_retry_failed(batch_code: str) -> tuple[bool, str]:
+    """Retry all FAILED child orders inside a CartBatch."""
+    import models
+    bc = str(batch_code or "").strip().lstrip("#").upper()
+    db = models.SessionLocal()
+    try:
+        _, children, _ = _load_cart_batch_and_children(db, bc)
+        failed_ids = [
+            ch.order_id
+            for ch in children
+            if str(ch.status or "").strip().upper() == "FAILED"
+            or str(ch.partner_status or "").strip().upper() == "FAILED"
+        ]
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        db.close()
+
+    if not failed_ids:
+        return True, f"Giỏ #{bc} không có đơn con nào bị lỗi (FAILED)."
+
+    ok_cnt = 0
+    for oid in failed_ids:
+        ok_one, _ = _action_order_retry(oid)
+        if ok_one:
+            ok_cnt += 1
+    try:
+        from services.fulfillment import sync_cart_batch_status
+        sync_cart_batch_status(None, bc)
+    except Exception:
+        pass
+    return ok_cnt > 0, f"Đã thử lại {len(failed_ids)} đơn lỗi trong giỏ #{bc} (thành công {ok_cnt}/{len(failed_ids)})."
 
 
 # ==============================================================================
@@ -3435,8 +4280,14 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
 
     if cb_data.startswith("adm:"):
         from services.telegram_bot import handle_admin_callback
-        res = handle_admin_callback(None, cb) or {}
-        tg_answer_callback(cb_id, str(res.get("text") or ""), show_alert=not bool(res.get("ok")))
+        try:
+            res = handle_admin_callback(None, cb, cfg=active_cfg) or {}
+        except TypeError:
+            res = handle_admin_callback(None, cb) or {}
+        alert_txt = str(res.get("alert_text") or res.get("text") or "")[:200]
+        tg_answer_callback(cb_id, alert_txt, show_alert=not bool(res.get("ok")))
+        if res.get("ok") and res.get("html_text") and chat_id and message_id:
+            tg_edit_message(chat_id, message_id, str(res.get("html_text")), reply_markup=res.get("reply_markup"))
         return res
 
     if cb_data.startswith("sh:"):
@@ -3589,6 +4440,19 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
         parts = cb_data.split(":")
         act = parts[1] if len(parts) > 1 else ""
         oid = parts[2].strip().upper() if len(parts) > 2 else ""
+
+        if act == "cart" and oid:
+            tg_answer_callback(cb_id)
+            text, kb = render_cart_batch_detail(oid)
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": True, "batch_code": oid}
+
+        if act == "cartretry" and oid:
+            ok_r, msg_r = action_cart_batch_retry_failed(oid)
+            tg_answer_callback(cb_id, msg_r[:200], show_alert=not ok_r)
+            text, kb = render_cart_batch_detail(oid, banner=f"{'🔁' if ok_r else '⚠️'} {_esc(msg_r)}")
+            tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+            return {"ok": ok_r, "batch_code": oid}
 
         if act == "v" and oid:
             tg_answer_callback(cb_id)
@@ -4633,7 +5497,7 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
 
-    if cmd in ("/tim", "/find"):
+    if cmd in ("/tim", "/find", "/search"):
         if not arg:
             tg_send_force_reply(
                 chat_id,
@@ -4663,7 +5527,15 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
             tg_send_message(chat_id, f"⚠️ Không thể gửi thẻ ảnh KPI: {_esc(res_kpi.get('error') or 'Lỗi nội bộ')}")
         return {"ok": True, "handled": True, "is_admin": True}
 
-    if cmd in ("/orders", "/don", "/pending"):
+    if cmd in ("/orders", "/don", "/pending", "/order", "/donhang"):
+        if arg:
+            arg_code = arg.split()[0].strip().lstrip("#").upper()
+            if is_cart_batch_code(arg_code):
+                resp_text, kb = render_cart_batch_detail(arg_code)
+            else:
+                resp_text, kb = _action_find_orders(arg)
+            tg_send_message(chat_id, resp_text, reply_markup=kb)
+            return {"ok": True, "handled": True, "is_admin": True}
         resp_text, kb = _render_orders_hub()
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
@@ -4751,6 +5623,15 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         return {"ok": True, "handled": True, "is_admin": True}
 
     if cmd in ("/check", "/checkweb", "/sync"):
+        if arg:
+            arg_code = arg.split()[0].strip().lstrip("#").upper()
+            if is_cart_batch_code(arg_code):
+                resp_text, kb = render_cart_batch_detail(arg_code)
+                tg_send_message(chat_id, resp_text, reply_markup=kb)
+                return {"ok": True, "handled": True, "is_admin": True}
+            resp_text, kb = _action_find_orders(arg)
+            tg_send_message(chat_id, resp_text, reply_markup=kb)
+            return {"ok": True, "handled": True, "is_admin": True}
         banner = _action_sync_mxh()
         resp_text, kb = _render_dash_screen()
         tg_send_message(chat_id, f"{banner}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
@@ -4869,9 +5750,25 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
 
-    if cmd in ("/duyet", "/accept") and arg:
-        ok, msg = _action_order_approve(arg.upper())
-        resp_text, kb = _render_order_detail(arg.upper(), banner=f"{'✅' if ok else '❌'} {_esc(msg)}")
+    if cmd in ("/duyet", "/accept"):
+        if not arg:
+            tg_send_message(
+                chat_id,
+                "❓ Thiếu mã đơn hoặc mã giỏ hàng cần duyệt.\n• Cú pháp: <code>/duyet MÃ_ĐƠN_HOẶC_MÃ_GIỎ</code> (VD: <code>/duyet CART123456</code>)",
+            )
+            return {"ok": False, "handled": True, "is_admin": True}
+        target_code = arg.split()[0].strip().lstrip("#").upper()
+        if is_cart_batch_code(target_code):
+            res_b = action_cart_batch_approve(target_code)
+            ok_b = bool(res_b.get("ok"))
+            if ok_b:
+                tg_send_message(chat_id, str(res_b.get("html_text") or res_b.get("text") or ""), reply_markup=res_b.get("reply_markup"))
+            else:
+                resp_text, kb = render_cart_batch_detail(target_code, banner=f"⚠️ {_esc(res_b.get('text') or '')}")
+                tg_send_message(chat_id, resp_text, reply_markup=kb)
+            return {"ok": ok_b, "handled": True, "is_admin": True, "batch_code": target_code}
+        ok, msg = _action_order_approve(target_code)
+        resp_text, kb = _render_order_detail(target_code, banner=f"{'✅' if ok else '❌'} {_esc(msg)}")
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": ok, "handled": True, "is_admin": True}
 
@@ -4896,8 +5793,18 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         return {"ok": ok, "handled": True, "is_admin": True}
 
     if cmd in ("/huy", "/cancel") and arg:
-        ok, msg = _action_order_set_status(arg.upper(), "X")
-        resp_text, kb = _render_order_detail(arg.upper(), banner=f"{'🚫' if ok else '❌'} {_esc(msg)}")
+        target_code = arg.split()[0].strip().lstrip("#").upper()
+        if is_cart_batch_code(target_code):
+            res_c = action_cart_batch_cancel(target_code)
+            ok_c = bool(res_c.get("ok"))
+            if ok_c:
+                tg_send_message(chat_id, str(res_c.get("html_text") or res_c.get("text") or ""), reply_markup=res_c.get("reply_markup"))
+            else:
+                resp_text, kb = render_cart_batch_detail(target_code, banner=f"⚠️ {_esc(res_c.get('text') or '')}")
+                tg_send_message(chat_id, resp_text, reply_markup=kb)
+            return {"ok": ok_c, "handled": True, "is_admin": True, "batch_code": target_code}
+        ok, msg = _action_order_set_status(target_code, "X")
+        resp_text, kb = _render_order_detail(target_code, banner=f"{'🚫' if ok else '❌'} {_esc(msg)}")
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": ok, "handled": True, "is_admin": True}
 
@@ -4908,12 +5815,15 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         tg_send_message(chat_id, f"🗑 {_esc(res_body.get('msg') or '')}")
         return {"ok": ok, "handled": True, "is_admin": True}
 
-    # Direct order code sent by admin -> open detail card or hand back if unknown
+    # Direct order/cart code sent by admin -> open detail card or hand back if unknown
     if not text.startswith("/"):
         from services.telegram_bot import extract_telegram_order_code
         extracted = extract_telegram_order_code(text)
         if extracted:
-            resp_text, kb = _render_order_detail(extracted)
+            if is_cart_batch_code(extracted):
+                resp_text, kb = render_cart_batch_detail(extracted)
+            else:
+                resp_text, kb = _render_order_detail(extracted)
             tg_send_message(chat_id, resp_text, reply_markup=kb)
             return {"ok": True, "handled": True, "is_admin": True}
 

@@ -732,6 +732,15 @@ def _award_affiliate_commission_safe(db, order):
         return None
 
 
+def _invalidate_leaderboard_cache_safe() -> None:
+    """Safely invalidate Top Đại Gia leaderboard RAM cache right after bank payment match."""
+    try:
+        from routes.orders import invalidate_leaderboard_cache
+        invalidate_leaderboard_cache()
+    except Exception:
+        pass
+
+
 def _fulfill_paid_order(db, order, s_trans_id):
     oid = order.order_id.upper()
     # Critical #16: Call notify_payment_success() BEFORE setting is_notified=True in DB
@@ -965,6 +974,7 @@ def match_and_process_transactions(trans_list):
                         db.expire_all()
 
                         if affected_batch > 0:
+                            _invalidate_leaderboard_cache_safe()
                             confirmed_oids = []
                             for bo_oid in batch_oids:
                                 fresh_order = db.get(models.Order, bo_oid)
@@ -1228,6 +1238,7 @@ def match_and_process_transactions(trans_list):
                         db.expire_all()
 
                         if affected == 1:
+                            _invalidate_leaderboard_cache_safe()
                             matched_order_ids.append(oid)
                             order = db.get(models.Order, oid)
                             if order:
@@ -1333,6 +1344,7 @@ def match_and_process_transactions(trans_list):
                         matched_this_item = True
                         if pool_res.get("triggered_order_code"):
                             matched_order_ids.append(pool_res["triggered_order_code"])
+                            _invalidate_leaderboard_cache_safe()
                 except Exception as pool_exc:
                     try:
                         db.rollback()
@@ -1719,6 +1731,7 @@ def reconcile_manual_unmatched_transaction(
                 cur_u = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
                 return _already_matched_409(cur_u.matched_order_id if cur_u is not None else s_order_id)
             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+            _invalidate_leaderboard_cache_safe()
 
             for ch in batch_children:
                 _award_affiliate_commission_safe(db, ch)
@@ -1922,6 +1935,7 @@ def reconcile_manual_unmatched_transaction(
             cur_u = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
             return _already_matched_409(cur_u.matched_order_id if cur_u is not None else s_order_id)
         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+        _invalidate_leaderboard_cache_safe()
 
         if hasattr(models, "mark_gift_ready_by_order"):
             try:

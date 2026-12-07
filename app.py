@@ -784,6 +784,13 @@ _PUBLIC_CACHEABLE_PATHS = (
     "/api/services",
     "/api/premium/services",
 )
+_CATALOG_EDGE_CACHEABLE_PATHS = (
+    "/api/mxh/services",
+    "/api/public/services",
+    "/api/packages",
+    "/api/chungsuc/packages",
+    "/api/premium/services",
+)
 _HOME_EDGE_CACHE = "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
 _PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
 _LEGAL_CACHEABLE_PATHS = (
@@ -1013,6 +1020,42 @@ def invalidate_runtime_caches():
         pass
 
 
+def _register_catalog_cache_invalidator_safe():
+    try:
+        from services.partners import register_catalog_cache_invalidator
+        register_catalog_cache_invalidator(invalidate_runtime_caches)
+    except Exception:
+        pass
+
+
+_register_catalog_cache_invalidator_safe()
+
+
+def _get_public_catalog_version(cfg=None, services_enabled=None, premium_services=None) -> str:
+    try:
+        from services.partners import get_catalog_version
+        return get_catalog_version(
+            cfg=cfg,
+            services_enabled=services_enabled,
+            premium_services=premium_services,
+        )
+    except Exception as exc:
+        logger.debug("get_catalog_version fallback: %s", exc)
+        return "000000000000"
+
+
+def _is_mxh_service_publicly_available(s) -> bool:
+    if not isinstance(s, dict):
+        return False
+    if s.get("active", True) is False:
+        return False
+    if s.get("admin_disabled", False):
+        return False
+    if s.get("upstream_available", True) is False:
+        return False
+    return True
+
+
 @app.after_request
 def add_cache_headers(response):
     if (
@@ -1061,7 +1104,19 @@ def add_cache_headers(response):
         and "no-store" not in response.headers.get("Cache-Control", "")
     ):
         # Vercel Edge CDN cho các GET danh mục & home-feed công khai (xóa Vary & Set-Cookie)
-        set_edge_fn(response, s_maxage=120, swr=600, max_age=30)
+        existing_cc = str(response.headers.get("Cache-Control") or "").strip()
+        if req_path == "/api/public/leaderboard":
+            if existing_cc.lower().startswith("public"):
+                response.headers.pop("Vary", None)
+                response.headers.pop("Set-Cookie", None)
+                response.headers.pop("Pragma", None)
+                response.headers.pop("Expires", None)
+            else:
+                set_edge_fn(response, s_maxage=15, swr=30, max_age=5)
+        elif req_path in _CATALOG_EDGE_CACHEABLE_PATHS:
+            set_edge_fn(response, s_maxage=25, swr=45, max_age=10)
+        else:
+            set_edge_fn(response, s_maxage=120, swr=600, max_age=30)
     elif (
         request.method == "GET"
         and req_path in _LEGAL_CACHEABLE_PATHS
@@ -1476,6 +1531,11 @@ def save_config(cfg, sync_github=True):
                 if isinstance(status_cache, dict):
                     status_cache["ts"] = 0.0
                     status_cache["data"] = None
+            except Exception:
+                pass
+            try:
+                from services.partners import invalidate_catalog_cache
+                invalidate_catalog_cache()
             except Exception:
                 pass
         except Exception as e:
@@ -3219,6 +3279,11 @@ def background_auto_expire_loop():
             expired_count = models.expire_stale_qr_orders()
             if expired_count:
                 print(f"[AutoExpireWorker] Đã tự động hủy {expired_count} đơn quá hạn 15 phút.")
+            try:
+                from services.partners import auto_sync_partner_catalog_if_stale
+                auto_sync_partner_catalog_if_stale(max_age_seconds=600)
+            except Exception as sync_err:
+                logger.debug("[AutoCatalogSyncWorker] skipped/error: %s", sync_err)
         except Exception as e:
             print(f"[AutoExpireWorker Error] {e}")
             time.sleep(15)
@@ -4002,8 +4067,11 @@ def public_config():
         safe_site_name = normalize_brand_name(cfg.get("site_name") or cfg.get("shop_name") or cfg.get("brand_name"))
     except Exception:
         safe_site_name = "DTHub"
+    services_enabled = get_services_enabled(cfg.get("services_enabled"))
+    catalog_version = _get_public_catalog_version(cfg=cfg, services_enabled=services_enabled)
     payload = {
         "success": True,
+        "catalog_version": catalog_version,
         "site_name": safe_site_name,
         "site_title": cfg.get("site_title", ""),
         "shop_info": cfg.get("shop_info", {}),
@@ -4018,7 +4086,7 @@ def public_config():
         "is_sale": is_sale,
         "sale_discount": sale_pct,
         "sale_campaign": cfg.get("sale_campaign", {}),
-        "services_enabled": get_services_enabled(cfg.get("services_enabled")),
+        "services_enabled": services_enabled,
         "hotlike_service_status": hotlike_status,
         "affiliate": models.get_affiliate_config(cfg),
     }
@@ -4099,7 +4167,7 @@ def public_services_catalog():
     raw_mxh = [
         format_mxh_service_for_client(s, cfg=cfg, is_sale=is_sale, sale_pct=sale_pct)
         for s in (cfg.get("services") or [])
-        if isinstance(s, dict) and s.get("active", True) is not False and not s.get("is_maintenance", False)
+        if _is_mxh_service_publicly_available(s) and not s.get("is_maintenance", False)
     ]
     premium_services = _load_premium_services_from_db(cfg.get("premium_services", {}))
 
@@ -4125,9 +4193,15 @@ def public_services_catalog():
     except Exception:
         bundles_out = []
 
+    catalog_version = _get_public_catalog_version(
+        cfg=cfg,
+        services_enabled=services_enabled,
+        premium_services=premium_services,
+    )
     payload = _sanitize_public_catalog_obj({
         "ok": True,
         "success": True,
+        "catalog_version": catalog_version,
         "is_sale": is_sale,
         "sale_discount": sale_pct,
         "services_enabled": services_enabled,
@@ -4274,7 +4348,7 @@ def public_recent_history():
 def public_home_feed():
     """Unified Edge-cached home bootstrap feed: recent-history + trending-packages + bundles in 1 call."""
     force_fresh = _has_nocache_query()
-    if not force_fresh:
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         cached = ram_cache_get("public:home_feed")
         if isinstance(cached, dict):
             return jsonify(cached)
@@ -4284,13 +4358,16 @@ def public_home_feed():
         get_trending_packages_payload,
     )
 
+    cfg = load_config()
     recent_items = build_recent_history_items(force_fresh=force_fresh)
     trending_payload = get_trending_packages_payload(force_fresh=force_fresh)
     bundles_payload = get_public_bundles_payload(force_fresh=force_fresh)
+    catalog_version = _get_public_catalog_version(cfg=cfg)
 
     payload = {
         "ok": True,
         "success": True,
+        "catalog_version": catalog_version,
         "recent_history": {
             "success": True,
             "items": recent_items,
@@ -4298,7 +4375,7 @@ def public_home_feed():
         "trending_packages": trending_payload,
         "bundles": bundles_payload,
     }
-    if not force_fresh:
+    if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         ram_cache_set("public:home_feed", payload, ttl=45.0)
     return jsonify(payload)
 
@@ -4320,8 +4397,10 @@ def get_chungsuc_packages():
     except TypeError:
         hotlike_service_status = _get_public_hotlike_service_status()
     hotlike_services, hotlike_default_service = build_hotlike_public_services(cfg, hotlike_service_status)
+    catalog_version = _get_public_catalog_version(cfg=cfg)
     payload = _sanitize_public_catalog_obj({
         "success": True,
+        "catalog_version": catalog_version,
         "packages": pkgs,
         "hotlike_services": hotlike_services,
         "default_hotlike_service": hotlike_default_service,
@@ -5996,7 +6075,10 @@ def get_mxh_services():
     featured = cfg.get("featured_packages", [])
     services = cfg.get("services", [])
     is_sale, sale_pct = is_sale_active()
-    hotlike_service_status = _get_public_hotlike_service_status()
+    try:
+        hotlike_service_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
+    except TypeError:
+        hotlike_service_status = _get_public_hotlike_service_status()
     hotlike_maint = bool(hotlike_service_status.get("is_maintenance"))
     hotlike_reason = str(hotlike_service_status.get("reason") or "").strip()
 
@@ -6017,14 +6099,16 @@ def get_mxh_services():
 
     clean_services = [
         s for s in services
-        if s.get("active", True) is not False
+        if _is_mxh_service_publicly_available(s)
         and (not s.get("is_maintenance", False) or _is_followhot_service_item(s))
     ]
-    featured_out = [_apply_sale(f) for f in featured]
+    featured_out = [_apply_sale(f) for f in featured if _is_mxh_service_publicly_available(f)]
     services_out = [_apply_sale(s) for s in clean_services]
+    catalog_version = _get_public_catalog_version(cfg=cfg)
 
     payload = _sanitize_public_catalog_obj({
         "success": True,
+        "catalog_version": catalog_version,
         "featured": featured_out,
         "services": services_out,
         "is_sale": is_sale,
@@ -6107,7 +6191,7 @@ def create_mxh_order():
     s_target = all_s.get(str(service_id))
     if not s_target:
         return jsonify({"success": False, "msg": "Dịch vụ mạng xã hội không tồn tại."}), 400
-    if s_target.get("active", True) is False:
+    if not _is_mxh_service_publicly_available(s_target):
         return jsonify({"success": False, "msg": "Gói dịch vụ mạng xã hội này hiện đang tạm đóng."}), 400
     if s_target.get("is_maintenance", False):
         return jsonify({"success": False, "is_maintenance": True, "msg": "Gói dịch vụ mạng xã hội này hiện đang bảo trì."}), 400
@@ -6476,9 +6560,16 @@ def get_premium_services():
     cfg = load_config()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     market_enabled = services_enabled.get("premium", True)
-    services = _sanitize_public_catalog_obj(_load_premium_services_from_db(cfg.get("premium_services", {})))
+    raw_premium = _load_premium_services_from_db(cfg.get("premium_services", {}))
+    services = _sanitize_public_catalog_obj(raw_premium)
+    catalog_version = _get_public_catalog_version(
+        cfg=cfg,
+        services_enabled=services_enabled,
+        premium_services=raw_premium,
+    )
     payload = {
         "success": True,
+        "catalog_version": catalog_version,
         "market_enabled": market_enabled,
         "enabled": market_enabled,
         "services": services
@@ -8717,10 +8808,17 @@ def admin_sync_mxh_services():
     multiplier = 1.0 + (margin_percent / 100.0)
     usd_rate = float(tt_cfg.get("usd_rate", 25500))
 
-    # Lưu lại trạng thái bật/tắt (active) hiện tại của admin
+    # Lưu lại trạng thái bật/tắt (active / admin_disabled) & tên hiển thị tiếng Việt hiện tại của admin
     existing_services = cfg.get("services", [])
-    active_map = {str(s.get("id") or s.get("service_id")): s.get("active", True) for s in existing_services}
-    existing_map = {str(s.get("id") or s.get("service_id")): s for s in existing_services}
+    existing_map = {str(s.get("id") or s.get("service_id")): s for s in existing_services if isinstance(s, dict)}
+    admin_disabled_map = {
+        sid_k: (
+            bool(s_val.get("admin_disabled"))
+            if "admin_disabled" in s_val
+            else (s_val.get("active", True) is False and s_val.get("upstream_available", True) is not False)
+        )
+        for sid_k, s_val in existing_map.items()
+    }
 
     new_services = []
     seen_ids = set()
@@ -8746,7 +8844,9 @@ def admin_sync_mxh_services():
 
         sid_str = str(sid)
         seen_ids.add(sid_str)
-        is_active = active_map.get(sid_str, True)
+        old_s = existing_map.get(sid_str) or {}
+        is_admin_disabled = admin_disabled_map.get(sid_str, False)
+        is_active = False if is_admin_disabled else True
 
         raw_min = int(s.get("min") or 10)
         raw_max = int(s.get("max") or 1000000)
@@ -8755,10 +8855,10 @@ def admin_sync_mxh_services():
         else:
             eff_min = 1000 if (raw_max >= 1000 and raw_min <= 1000) else raw_min
 
-        new_services.append({
+        entry = {
             "id": sid_str,
             "service_id": sid,
-            "name": name,
+            "name": old_s.get("name") or name,
             "category": cat,
             "platform": plat,
             "action": action,
@@ -8766,6 +8866,7 @@ def admin_sync_mxh_services():
             "description": clean_desc,
             "rate_usd_per_1k": rate_usd,
             "base_price": base_price,
+            "cost_price": base_price,
             "price_per_unit": pricing["price_per_unit"],
             "price_per_1k": pricing["price_per_1k"],
             "price_label": pricing["price_label"],
@@ -8776,13 +8877,23 @@ def admin_sync_mxh_services():
             "raw_min": raw_min,
             "refill": bool(s.get("refill", False)),
             "active": is_active,
+            "admin_disabled": is_admin_disabled,
+            "upstream_available": True,
             "is_maintenance": False
-        })
+        }
+        if old_s.get("custom_name"):
+            entry["custom_name"] = old_s["custom_name"]
+        new_services.append(entry)
 
-    # Giữ lại các gói dịch vụ tùy chọn/dự phòng (như các gói Likes Tây / Tim Việt bổ sung)
+    # Giữ lại các gói không còn trên upstream nhưng đánh dấu upstream_available=False (ẩn khỏi khách, giữ nguyên hàng)
     for sid_str, old_s in existing_map.items():
         if sid_str not in seen_ids and not is_vip_like_or_monthly(old_s.get("name"), old_s.get("category")):
-            new_services.append(old_s)
+            preserved = dict(old_s)
+            preserved.setdefault("admin_disabled", admin_disabled_map.get(sid_str, False))
+            if sid_str.isdigit():
+                preserved["upstream_available"] = False
+                preserved["active"] = False
+            new_services.append(preserved)
 
     cfg["services"] = new_services
     cfg = recalculate_service_prices(cfg)
@@ -9093,6 +9204,7 @@ def admin_toggle_mxh_service_active(service_id):
                 s["active"] = bool(new_active)
             else:
                 s["active"] = not bool(s.get("active", True))
+            s["admin_disabled"] = not bool(s["active"])
             found = True
             break
     if found:
@@ -9120,6 +9232,7 @@ def admin_batch_toggle_mxh_services():
         sid = str(s.get("id") or s.get("service_id"))
         if sid in service_ids:
             s["active"] = make_active
+            s["admin_disabled"] = not make_active
             updated += 1
     if updated > 0:
         save_config(cfg)

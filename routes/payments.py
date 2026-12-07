@@ -11,6 +11,47 @@ from services.bank import match_and_process_transactions, fetch_and_sync_zalopay
 payments_bp = Blueprint("payments_bp", __name__)
 
 
+def _invalidate_leaderboard_cache_safe() -> None:
+    """Safely clear leaderboard RAM caches immediately when payments confirm paid orders."""
+    try:
+        from routes.orders import invalidate_leaderboard_cache
+        invalidate_leaderboard_cache()
+    except Exception:
+        pass
+
+
+def _trigger_catalog_auto_sync_safe(max_age_seconds: int = 600, force: bool = False) -> dict:
+    """Safely trigger live partner catalog auto-sync without ever breaking payment/cron flows."""
+    try:
+        from services.partners import auto_sync_partner_catalog_if_stale
+        return auto_sync_partner_catalog_if_stale(max_age_seconds=max_age_seconds, force=force)
+    except Exception as exc:
+        return {"ok": False, "ran": False, "skipped": True, "reason": "error", "error": str(exc)[:180]}
+
+
+def _is_authorized_cron_request() -> bool:
+    expected_secret = str(
+        os.environ.get("CRON_SECRET_KEY")
+        or os.environ.get("CRON_SECRET")
+        or config_manager.get_data().get("cron_secret_key")
+        or ""
+    ).strip()
+    auth_header = str(request.headers.get("Authorization") or "").strip()
+    bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+    provided = str(
+        request.headers.get("X-Cron-Secret")
+        or bearer_secret
+        or request.args.get("key")
+        or request.args.get("secret")
+        or ""
+    ).strip()
+    return bool(
+        expected_secret
+        and provided
+        and hmac.compare_digest(provided.encode("utf-8"), expected_secret.encode("utf-8"))
+    )
+
+
 def _order_is_paid(order) -> bool:
     """True whenever customer payment matched (including FAILED partner dispatch awaiting retry)."""
     if not order:
@@ -85,6 +126,8 @@ def webhook_bank_receiver():
         return jsonify({"status": "already_processed", "success": True, "count": 0}), 200
 
     matched_ids = match_and_process_transactions(valid_trans)
+    if matched_ids:
+        _invalidate_leaderboard_cache_safe()
 
     return jsonify({
         "success": True,
@@ -102,6 +145,14 @@ def execute_unified_cron(force_bank=False):
     Đọc ghi thống nhất qua models.SessionLocal() (Database Single Source of Truth).
     """
     bank_res = fetch_and_sync_zalopay_bank(force=force_bank)
+    if isinstance(bank_res, dict) and (
+        bank_res.get("matched")
+        or bank_res.get("matched_orders")
+        or int(bank_res.get("matched_count") or bank_res.get("count") or 0) > 0
+    ):
+        _invalidate_leaderboard_cache_safe()
+
+    catalog_sync = _trigger_catalog_auto_sync_safe(max_age_seconds=600, force=False)
 
     pushed = []
     db = models.SessionLocal()
@@ -159,11 +210,15 @@ def execute_unified_cron(force_bank=False):
     finally:
         db.close()
 
+    if pushed:
+        _invalidate_leaderboard_cache_safe()
+
     return {
         "success": True,
         "message": "Unified Cron executed successfully",
         "timestamp": models.now_gmt7().strftime("%Y-%m-%d %H:%M:%S"),
         "bank_scan": bank_res,
+        "catalog_sync": catalog_sync,
         "auto_pushed": pushed,
         "stats": {
             "total_orders": total,
@@ -188,29 +243,33 @@ def cron_bank_sync():
     Cron đối soát ngân hàng ngầm có Cooldown an toàn.
     Bắt buộc xác thực bằng CRON_SECRET (header X-Cron-Secret, Bearer hoặc ?key=/?secret=).
     """
-    expected_secret = str(
-        os.environ.get("CRON_SECRET_KEY")
-        or os.environ.get("CRON_SECRET")
-        or config_manager.get_data().get("cron_secret_key")
-        or ""
-    ).strip()
-    auth_header = str(request.headers.get("Authorization") or "").strip()
-    bearer_secret = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
-    provided = str(
-        request.headers.get("X-Cron-Secret")
-        or bearer_secret
-        or request.args.get("key")
-        or request.args.get("secret")
-        or ""
-    ).strip()
-    if not expected_secret or not provided or not hmac.compare_digest(
-        provided.encode("utf-8"),
-        expected_secret.encode("utf-8"),
-    ):
+    if not _is_authorized_cron_request():
         return jsonify({"success": False, "msg": "Unauthorized cron access."}), 403
 
     result = execute_unified_cron(force_bank=True)
     return jsonify(result)
+
+
+@payments_bp.route("/api/cron/sync-catalog", methods=["GET", "POST"])
+def cron_sync_catalog():
+    """
+    Cron đồng bộ danh mục đối tác (TangTim MXH + AutoNhanh fire/moment/chung_suc) an toàn serverless.
+    Bắt buộc xác thực bằng CRON_SECRET (header X-Cron-Secret, Bearer hoặc ?key=/?secret=).
+    """
+    if not _is_authorized_cron_request():
+        return jsonify({"success": False, "msg": "Unauthorized cron access."}), 403
+
+    force_arg = str(request.args.get("force") or "").strip().lower() in ("1", "true", "yes")
+    if not force_arg and request.method == "POST":
+        body = safe_json_dict(request)
+        force_arg = bool(body.get("force"))
+    sync_res = _trigger_catalog_auto_sync_safe(max_age_seconds=600, force=force_arg)
+    return jsonify({
+        "success": bool(sync_res.get("ok", False)),
+        "timestamp": models.now_gmt7().strftime("%Y-%m-%d %H:%M:%S"),
+        "catalog_version": sync_res.get("catalog_version"),
+        "catalog_sync": sync_res,
+    })
 
 
 @payments_bp.route("/api/order/confirm-paid", methods=["POST"])
@@ -296,7 +355,11 @@ def client_confirm_paid():
             if not batch_orders:
                 return jsonify({"ok": False, "success": False, "is_paid": False, "msg": "Không tìm thấy mã giỏ hàng."}), 404
 
-            if any(str(o.status or "").strip().upper() in ("PENDING", "PARTIAL_PAID", "WAITING_PAYMENT") for o in batch_orders):
+            had_unpaid_batch = any(
+                str(o.status or "").strip().upper() in ("PENDING", "PARTIAL_PAID", "WAITING_PAYMENT")
+                for o in batch_orders
+            )
+            if had_unpaid_batch:
                 try:
                     fetch_and_sync_zalopay_bank(force=True)
                 except Exception as sync_err:
@@ -304,6 +367,8 @@ def client_confirm_paid():
                 batch_orders = _fetch_batch()
                 if not batch_orders:
                     return jsonify({"ok": False, "success": False, "is_paid": False, "msg": "Không tìm thấy mã giỏ hàng."}), 404
+                if any(_order_is_paid(o) for o in batch_orders):
+                    _invalidate_leaderboard_cache_safe()
 
             first = batch_orders[0]
             exp_dt = first.expires_at or (first.created_at + timedelta(minutes=15) if first.created_at else None)
@@ -445,7 +510,8 @@ def client_confirm_paid():
                 "order": enrich_order_with_signed_links(order, client_ip, db=db),
             })
 
-        if not _order_is_paid(order):
+        was_unpaid_order = not _order_is_paid(order)
+        if was_unpaid_order:
             try:
                 fetch_and_sync_zalopay_bank(force=True)
             except Exception as sync_err:
@@ -460,6 +526,8 @@ def client_confirm_paid():
                 return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
 
         is_paid = _order_is_paid(order)
+        if was_unpaid_order and is_paid:
+            _invalidate_leaderboard_cache_safe()
         if is_paid:
             models.mark_gift_ready_by_order(db, order.order_id)
             if _is_gift_pending(order) and str(order.partner_status or "").upper() != "GIFT_READY":

@@ -574,6 +574,7 @@ def admin_popup_announcement_bp():
         content=content,
         action=action,
     )
+    _invalidate_catalog_cache_safe()
     msg = (
         "Đã xóa sạch nội dung popup thông báo!"
         if action == "clear"
@@ -785,15 +786,7 @@ def toggle_service_flag_core(service_key: str, enabled: bool) -> dict:
         except Exception:
             pass
     _save_admin_cfg(cfg)
-
-    try:
-        import routes.orders as orders_routes
-        cache = getattr(orders_routes, "_STATUS_CACHE", None)
-        if isinstance(cache, dict):
-            cache["ts"] = 0.0
-            cache["data"] = None
-    except Exception:
-        pass
+    _invalidate_catalog_cache_safe()
 
     return {
         "ok": True,
@@ -903,8 +896,7 @@ def update_feature_flags():
 
 
         db.commit()
-
-
+        _invalidate_catalog_cache_safe()
 
         return jsonify({
             "success": True,
@@ -1011,6 +1003,7 @@ def admin_services_toggle_bp():
                 elif _is_operational_placeholder_msg(cfg_row.maintenance_msg):
                     cfg_row.maintenance_msg = _DEFAULT_MAINTENANCE_MSG
             db.commit()
+            _invalidate_catalog_cache_safe()
             se.update(updated)
             se = get_services_enabled(se)
         except Exception:
@@ -1208,6 +1201,7 @@ def admin_refresh_mother_balance():
 
     if cfg_changed:
         config_manager.save_config(cfg)
+        _invalidate_catalog_cache_safe()
 
     if partner == "tangtim":
         from services.partners import fetch_tangtim_balance_and_alert
@@ -1244,14 +1238,18 @@ def _load_admin_cfg():
 
 
 def _save_admin_cfg(cfg):
+    res = None
     try:
         import app as app_module
         saver = getattr(app_module, "save_config", None)
         if callable(saver):
-            return saver(cfg)
+            res = saver(cfg)
+        else:
+            res = config_manager.save_config(cfg)
     except Exception:
-        pass
-    return config_manager.save_config(cfg)
+        res = config_manager.save_config(cfg)
+    _invalidate_catalog_cache_safe()
+    return res
 
 
 def _build_margin_guard_payload(cfg: dict) -> dict:
@@ -1430,15 +1428,54 @@ def admin_margin_guard_run():
     })
 
 
-def _invalidate_runtime_caches_safe():
-    """Best-effort RAM cache invalidation so customers & workers see updated voucher balances immediately."""
+def _invalidate_catalog_cache_safe() -> None:
+    """Immediately invalidate catalog RAM & catalog_version caches (services.partners + app fallback)."""
+    called_partner_inv = False
+    try:
+        from services.partners import invalidate_catalog_cache
+        if callable(invalidate_catalog_cache):
+            invalidate_catalog_cache()
+            called_partner_inv = True
+    except Exception:
+        pass
     try:
         import app as app_mod
         inv = getattr(app_mod, "invalidate_runtime_caches", None)
         if callable(inv):
             inv()
+        elif not called_partner_inv:
+            lock = getattr(app_mod, "_RAM_CACHE_LOCK", None)
+            cache_dict = getattr(app_mod, "_RAM_CACHE", None)
+            if isinstance(cache_dict, dict):
+                if lock is not None:
+                    with lock:
+                        cache_dict.clear()
+                else:
+                    cache_dict.clear()
+            if hasattr(app_mod, "_config_cache_mem"):
+                app_mod._config_cache_mem = None
+            if hasattr(app_mod, "_config_cache_ts"):
+                app_mod._config_cache_ts = 0
     except Exception:
         pass
+    try:
+        import routes.orders as orders_routes
+        status_cache = getattr(orders_routes, "_STATUS_CACHE", None)
+        if isinstance(status_cache, dict):
+            status_cache["ts"] = 0.0
+            status_cache["data"] = None
+    except Exception:
+        pass
+
+
+def _invalidate_runtime_caches_safe():
+    """Best-effort RAM cache invalidation so customers & workers see updated catalog/voucher/leaderboard state immediately."""
+    try:
+        from routes.orders import invalidate_leaderboard_cache
+        invalidate_leaderboard_cache()
+    except Exception:
+        pass
+    _invalidate_catalog_cache_safe()
 
 
 def _parse_strict_admin_int(raw_amount, min_val: int = 1, max_val: int = 500_000_000):
@@ -2440,12 +2477,18 @@ def admin_convert_unmatched_transaction_to_voucher(trans_id):
 @admin_bp.route("/api/admin/orders", methods=["GET"])
 @admin_required
 def admin_get_orders():
+    from sqlalchemy import func, or_
+
     service_filter = (request.args.get("service") or "all").strip().lower()
     status_filter = (request.args.get("status") or "all").strip().upper()
     order_type = (request.args.get("order_type") or "all").strip().lower()
     if order_type not in ("all", "normal", "gift"):
         order_type = "all"
-    q = (request.args.get("query") or request.args.get("q") or "").strip().lower()
+    q_raw = (request.args.get("query") or request.args.get("q") or request.args.get("search") or "").strip()
+    q = q_raw.lstrip("#").strip().lower()
+    batch_filter = (
+        request.args.get("batch_code") or request.args.get("cart_id") or ""
+    ).strip().lstrip("#").strip().upper()
 
     db = models.SessionLocal()
     try:
@@ -2458,21 +2501,76 @@ def admin_get_orders():
         if status_filter != "ALL":
             query = query.filter(models.Order.status == status_filter)
 
+        bundle_parent_by_child = {}
+        if batch_filter:
+            batch_conds = [
+                func.upper(models.Order.order_id).like(f"{batch_filter}-%"),
+                func.upper(models.Order.order_id) == batch_filter,
+            ]
+            if hasattr(models.Order, "batch_code"):
+                batch_conds.append(func.upper(models.Order.batch_code) == batch_filter)
+            if hasattr(models.Order, "extra_data"):
+                batch_conds.append(models.Order.extra_data.ilike(f"%{batch_filter}%"))
+            if hasattr(models, "BundleOrderMap"):
+                b_rows = (
+                    db.query(models.BundleOrderMap.child_order_code, models.BundleOrderMap.parent_order_code)
+                    .filter(func.upper(models.BundleOrderMap.parent_order_code) == batch_filter)
+                    .all()
+                )
+                child_ids_bf = []
+                for c_code, p_code in b_rows:
+                    if c_code:
+                        c_up = str(c_code).strip().upper()
+                        child_ids_bf.append(c_up)
+                        bundle_parent_by_child[c_up] = str(p_code or batch_filter).strip().upper()
+                if child_ids_bf:
+                    batch_conds.append(func.upper(models.Order.order_id).in_(child_ids_bf))
+            query = query.filter(or_(*batch_conds))
+
         if q:
             like_q = f"%{q}%"
-            query = query.filter(
-                (models.Order.order_id.ilike(like_q)) |
-                (models.Order.batch_code.ilike(like_q)) |
-                (models.Order.zalo.ilike(like_q)) |
-                (models.Order.username.ilike(like_q)) |
-                (models.Order.code.ilike(like_q)) |
-                (models.Order.uid.ilike(like_q)) |
-                (models.Order.link.ilike(like_q)) |
-                (models.Order.target.ilike(like_q)) |
-                (models.Order.package_name.ilike(like_q))
-            )
+            search_conds = [
+                models.Order.order_id.ilike(like_q),
+                models.Order.zalo.ilike(like_q),
+                models.Order.username.ilike(like_q),
+                models.Order.code.ilike(like_q),
+                models.Order.uid.ilike(like_q),
+                models.Order.link.ilike(like_q),
+                models.Order.target.ilike(like_q),
+                models.Order.package_name.ilike(like_q),
+            ]
+            if hasattr(models.Order, "batch_code"):
+                search_conds.append(models.Order.batch_code.ilike(like_q))
+            if hasattr(models.Order, "extra_data") and (q.startswith(("cart", "batch")) or "cart" in q):
+                search_conds.append(models.Order.extra_data.ilike(like_q))
+            if hasattr(models, "BundleOrderMap"):
+                b_search_rows = (
+                    db.query(models.BundleOrderMap.child_order_code, models.BundleOrderMap.parent_order_code)
+                    .filter(models.BundleOrderMap.parent_order_code.ilike(like_q))
+                    .all()
+                )
+                child_ids_q = []
+                for c_code, p_code in b_search_rows:
+                    if c_code:
+                        c_up = str(c_code).strip().upper()
+                        child_ids_q.append(c_up)
+                        bundle_parent_by_child[c_up] = str(p_code or "").strip().upper()
+                if child_ids_q:
+                    search_conds.append(func.upper(models.Order.order_id).in_(child_ids_q))
+            query = query.filter(or_(*search_conds))
 
         orders = query.order_by(models.Order.created_at.desc()).limit(500).all()
+        if orders and hasattr(models, "BundleOrderMap"):
+            order_ids_upper = [str(o.order_id or "").strip().upper() for o in orders if o.order_id]
+            missing_ids = [oid_u for oid_u in order_ids_upper if oid_u not in bundle_parent_by_child]
+            if missing_ids:
+                for c_code, p_code in (
+                    db.query(models.BundleOrderMap.child_order_code, models.BundleOrderMap.parent_order_code)
+                    .filter(func.upper(models.BundleOrderMap.child_order_code).in_(missing_ids))
+                    .all()
+                ):
+                    if c_code and p_code:
+                        bundle_parent_by_child[str(c_code).strip().upper()] = str(p_code).strip().upper()
         # Compute accurate service-wide normal/gift counts (independent of status/search narrowing)
         count_query = db.query(models.Order)
         if service_filter != "all":
@@ -2530,6 +2628,15 @@ def admin_get_orders():
 
             d = _json_safe(o.to_dict())
             d["amount_formatted"] = format_currency_vnd(o.amount)
+            resolved_bcode = (
+                str(d.get("batch_code") or "").strip().upper()
+                or (str(o.get_extra("batch_code") or "").strip().upper() if hasattr(o, "get_extra") else "")
+                or bundle_parent_by_child.get(oid_up, "")
+            )
+            if not resolved_bcode and oid_up.startswith(("CART", "BATCH")) and "-" in oid_up:
+                resolved_bcode = oid_up.rsplit("-", 1)[0].strip().upper()
+            if resolved_bcode:
+                d["batch_code"] = resolved_bcode
             d["is_gift"] = is_gift
             if is_gift:
                 claim_st = str(g.claim_status or "WAITING_PAYMENT").upper() if g else (
@@ -2622,6 +2729,8 @@ def admin_sync_all_orders():
             except Exception:
                 pass
         db.commit()
+        if synced:
+            _invalidate_runtime_caches_safe()
         res = jsonify({
             "ok": True,
             "success": True,
@@ -2769,6 +2878,14 @@ def approve_admin_order_in_db(order_id):
                             ch.paid_at = ch.paid_at or now_dt_b
                             if hasattr(ch, "updated_at"):
                                 ch.updated_at = now_dt_b
+                    if hasattr(models, "CartBatch"):
+                        db.query(models.CartBatch).filter(
+                            models.CartBatch.batch_code == oid,
+                            models.CartBatch.status.in_(("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED")),
+                        ).update(
+                            {models.CartBatch.status: "PAID", models.CartBatch.paid_at: now_dt_b},
+                            synchronize_session=False,
+                        )
                     db.commit()
                     for ch in child_orders:
                         _trigger_affiliate_commission_safe(db, ch)
@@ -2789,6 +2906,28 @@ def approve_admin_order_in_db(order_id):
                             f"{dispatch_res.get('failed_count', 0)} lỗi)."
                         ),
                     }, 200
+            if hasattr(models, "CartBatch"):
+                cb_row = db.query(models.CartBatch).filter(models.CartBatch.batch_code == oid).first()
+                if cb_row is not None:
+                    db.rollback()
+                    from services.telegram_admin_bot import action_cart_batch_approve
+                    res_cb = action_cart_batch_approve(oid)
+                    ok_cb = bool(res_cb.get("ok"))
+                    if ok_cb:
+                        _invalidate_runtime_caches_safe()
+                    sc_cb = 200 if ok_cb else (409 if res_cb.get("already_processed") else 400)
+                    msg_cb = str(res_cb.get("alert_text") or res_cb.get("text") or f"Đã xử lý giỏ #{oid}.")
+                    return {
+                        "ok": ok_cb,
+                        "success": ok_cb,
+                        "is_batch": True,
+                        "batch_code": oid,
+                        "order_id": oid,
+                        "already_processed": bool(res_cb.get("already_processed")),
+                        "stats": res_cb.get("stats"),
+                        "msg": msg_cb,
+                        **({} if ok_cb else {"error": msg_cb}),
+                    }, sc_cb
             return {"ok": False, "success": False, "error": f"Không tìm thấy đơn #{oid}.", "msg": f"Không tìm thấy đơn #{oid}."}, 404
 
         cur_status = str(order.status or "PENDING").strip().upper()
@@ -2838,6 +2977,7 @@ def approve_admin_order_in_db(order_id):
         if models.is_gift_order(db, order):
             order.partner_status = "GIFT_READY"
             db.commit()
+            _invalidate_runtime_caches_safe()
             return {
                 "ok": True,
                 "success": True,
@@ -4714,13 +4854,7 @@ def admin_vip_tiers():
         cfg["leaderboard_excluded_phones"] = _normalize_excluded_phones(raw_excluded_phones)
     excluded_phones = _normalize_excluded_phones(cfg.get("leaderboard_excluded_phones"))
     _save_admin_cfg(cfg)
-
-    try:
-        import app as _app_mod
-        if hasattr(_app_mod, "invalidate_runtime_caches"):
-            _app_mod.invalidate_runtime_caches()
-    except Exception:
-        pass
+    _invalidate_runtime_caches_safe()
 
     return jsonify({
         "ok": True,

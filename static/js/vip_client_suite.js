@@ -600,7 +600,11 @@
         pill.setAttribute("role", "status");
         pill.setAttribute("aria-live", "polite");
         pill.hidden = true;
-        input.insertAdjacentElement("afterend", pill);
+        const pillHost =
+          (id === "mxhLinkInput" && input.closest(".mxh-link-qty-row")) ||
+          input.closest(".dth-input-wrap") ||
+          input;
+        pillHost.insertAdjacentElement("afterend", pill);
       }
 
       const runClean = function () {
@@ -625,43 +629,130 @@
   // --------------------------------------------------------------------------
   // FEATURE 1: Live Social Proof Preview ("Trước -> Sau khi chạy")
   // --------------------------------------------------------------------------
+  function normalizeMetricText(raw) {
+    return String(raw || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "D")
+      .toLowerCase()
+      .trim();
+  }
+
+  function matchMetricFromNormalizedText(norm) {
+    if (!norm) return null;
+    if (
+      norm.includes("theo doi") ||
+      /(?:^|[^a-z0-9])(?:follow(?:er|ers)?|sub(?:s|scribe|scriber|scribers)?)(?:$|[^a-z0-9])/.test(norm)
+    ) {
+      return { key: "follow", unit: "Follower", baseEst: 120, isFollow: true };
+    }
+    if (
+      norm.includes("luot xem") ||
+      /(?:^|[^a-z0-9])(?:view(?:s)?|xem)(?:$|[^a-z0-9])/.test(norm)
+    ) {
+      return { key: "view", unit: "Lượt xem", baseEst: 350, isFollow: false };
+    }
+    if (
+      norm.includes("binh luan") ||
+      /(?:^|[^a-z0-9])(?:comment(?:s)?|cmt)(?:$|[^a-z0-9])/.test(norm)
+    ) {
+      return { key: "comment", unit: "Bình luận", baseEst: 8, isFollow: false };
+    }
+    if (
+      norm.includes("chia se") ||
+      /(?:^|[^a-z0-9])(?:share(?:s)?|save(?:s|d)?)(?:$|[^a-z0-9])/.test(norm)
+    ) {
+      return { key: "share", unit: "Lượt chia sẻ", baseEst: 30, isFollow: false };
+    }
+    return null;
+  }
+
+  function resolveSocialProofMetric(serviceName, serviceType) {
+    const normName = normalizeMetricText(serviceName);
+    const fromName = matchMetricFromNormalizedText(normName);
+    if (fromName) return fromName;
+
+    const normType = normalizeMetricText(serviceType);
+    if (normType && normType !== "all") {
+      const fromType = matchMetricFromNormalizedText(normType);
+      if (fromType) return fromType;
+    }
+
+    return { key: "like", unit: "Tim / Like", baseEst: 45, isFollow: false };
+  }
+
+  function resolveMxhFullWidthAnchor(qtyInput) {
+    if (!qtyInput) return null;
+    const controlWrap = qtyInput.closest("#mxhQtyControlWrap, .dth-qty-control-group");
+    if (controlWrap) return controlWrap;
+    const twoColRow = qtyInput.closest(".mxh-link-qty-row");
+    if (twoColRow) return twoColRow;
+    return qtyInput.closest(".form-group") || qtyInput.parentElement;
+  }
+
   function initLiveSocialProofPreview() {
     if (!hasDocument()) return;
     const qtyInput = document.getElementById("mxhQtyInput") || document.getElementById("mxhQuantity");
     const linkInput = document.getElementById("mxhLinkInput");
     if (!qtyInput || !linkInput) return;
 
+    const anchor = resolveMxhFullWidthAnchor(qtyInput);
     let box = document.getElementById("vipSocialProofPreview");
     if (!box) {
       box = document.createElement("div");
       box.id = "vipSocialProofPreview";
       box.className = "vip-social-proof-box";
       box.setAttribute("aria-live", "polite");
-      const host = qtyInput.closest(".form-group") || qtyInput.parentElement;
-      if (host) host.insertAdjacentElement("afterend", box);
+      if (anchor) anchor.insertAdjacentElement("afterend", box);
+    } else if (anchor && box.closest(".mxh-link-qty-row")) {
+      anchor.insertAdjacentElement("afterend", box);
     }
 
-    function detectActionMetric() {
-      const activeSvc =
-        document.querySelector(".mxh-server-card.selected, .mxh-server-card.active") ||
-        document.querySelector("#mxhServiceSelect option:checked");
-      const text = (activeSvc ? activeSvc.textContent : "") + " " + (document.getElementById("mxhCategoryTitle")?.textContent || "");
-      const low = text.toLowerCase();
-      if (low.includes("follow") || low.includes("sub") || low.includes("theo dõi")) {
-        return { unit: "Follow", baseEst: 120, isFollow: true };
-      }
-      if (low.includes("view") || low.includes("lượt xem")) {
-        return { unit: "Lượt xem", baseEst: 350, isFollow: false };
-      }
-      if (low.includes("comment") || low.includes("bình luận")) {
-        return { unit: "Bình luận", baseEst: 8, isFollow: false };
-      }
-      return { unit: "Tim / Like", baseEst: 45, isFollow: false };
+    let lastSelectionDetail = null;
+
+    function readSelectedMxhContext() {
+      const selectedRadioName =
+        document.querySelector("#mxhServerList .mxh-radio-row.is-selected .mxh-radio-name") ||
+        document.querySelector('#mxhServerList .mxh-radio-row[aria-checked="true"] .mxh-radio-name') ||
+        document.querySelector(".mxh-server-card.selected, .mxh-server-card.active");
+      const catalogSelect = document.getElementById("mxhCatalogSelect") || document.getElementById("mxhServiceSelect");
+      const checkedOpt =
+        catalogSelect && catalogSelect.selectedIndex >= 0
+          ? catalogSelect.options[catalogSelect.selectedIndex]
+          : null;
+      const checkedOptText = checkedOpt && checkedOpt.value ? String(checkedOpt.textContent || "").trim() : "";
+      const summaryNameText = String(document.getElementById("mxhSummaryName")?.textContent || "").trim();
+      const activeActionPill = document.querySelector("#mxhActionFilter .action-pill.active");
+      const pillAction = activeActionPill ? String(activeActionPill.getAttribute("data-action") || "").trim() : "";
+
+      const detailName = lastSelectionDetail ? String(lastSelectionDetail.name || "").trim() : "";
+      const detailAction = lastSelectionDetail ? String(lastSelectionDetail.action || "").trim() : "";
+      const detailCategory = lastSelectionDetail ? String(lastSelectionDetail.category || "").trim() : "";
+
+      const primaryName =
+        detailName ||
+        (selectedRadioName ? String(selectedRadioName.textContent || "").trim() : "") ||
+        summaryNameText ||
+        checkedOptText ||
+        String(document.getElementById("mxhCategoryTitle")?.textContent || "").trim();
+
+      const serviceTypeParts = [
+        detailAction,
+        detailCategory,
+        pillAction && pillAction !== "all" ? pillAction : ""
+      ].filter(Boolean);
+
+      return {
+        serviceName: primaryName,
+        serviceType: serviceTypeParts.join(" ")
+      };
     }
 
     function renderPreview() {
       const qty = Math.max(0, parseInt(String(qtyInput.value || "0").replace(/\D/g, ""), 10) || 0);
-      const metric = detectActionMetric();
+      const ctx = readSelectedMxhContext();
+      const metric = resolveSocialProofMetric(ctx.serviceName, ctx.serviceType);
       const beforeVal = metric.baseEst;
       const afterVal = beforeVal + qty;
       const showLiveUnlock = metric.isFollow && afterVal >= 1000;
@@ -669,7 +760,7 @@
       box.innerHTML =
         '<div class="vip-sp-head">' +
           '<span class="vip-sp-title"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Mô Phỏng Độ Phủ: Trước &rarr; Sau Khi Chạy</span>' +
-          '<span style="font-size:0.75rem;color:var(--vip-ink-sub);">+' + escHtml(fmtNum(qty)) + " " + escHtml(metric.unit) + "</span>" +
+          '<span class="vip-sp-delta">+' + escHtml(fmtNum(qty)) + " " + escHtml(metric.unit) + "</span>" +
         "</div>" +
         '<div class="vip-sp-grid">' +
           '<div class="vip-sp-cell">' +
@@ -683,46 +774,105 @@
           "</div>" +
         "</div>" +
         (showLiveUnlock
-          ? '<div class="vip-live-unlock-badge"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Đủ điều kiện Mở LIVE &amp; Giỏ Hàng TikTok Shop (&ge; 1.000 Follow)</div>'
+          ? '<div class="vip-live-unlock-badge"><i class="fa-solid fa-lock-open" aria-hidden="true"></i> Đủ điều kiện Mở LIVE &amp; Giỏ Hàng TikTok Shop (&ge; 1.000 Follower)</div>'
           : "");
     }
 
-    qtyInput.addEventListener("input", renderPreview);
-    qtyInput.addEventListener("change", renderPreview);
-    document.addEventListener("click", function (ev) {
-      if (ev.target && ev.target.closest && ev.target.closest(".mxh-server-card, .mxh-cat-btn, .mxh-platform-btn, .qty-preset-btn, .dth-qty-chip")) {
-        setTimeout(renderPreview, 40);
+    if (box.dataset.vipPreviewBound !== "1") {
+      box.dataset.vipPreviewBound = "1";
+
+      qtyInput.addEventListener("input", renderPreview);
+      qtyInput.addEventListener("change", renderPreview);
+
+      const qtySlider = document.getElementById("mxhQtySlider");
+      if (qtySlider) {
+        qtySlider.addEventListener("input", renderPreview);
+        qtySlider.addEventListener("change", renderPreview);
       }
-    });
+
+      const catalogSelect = document.getElementById("mxhCatalogSelect") || document.getElementById("mxhServiceSelect");
+      if (catalogSelect) {
+        catalogSelect.addEventListener("change", function () {
+          lastSelectionDetail = null;
+          setTimeout(renderPreview, 20);
+        });
+      }
+
+      const cmtInput = document.getElementById("mxhCommentsInput");
+      if (cmtInput) {
+        cmtInput.addEventListener("input", function () {
+          setTimeout(renderPreview, 20);
+        });
+      }
+
+      document.addEventListener("dth:mxh-updated", function (ev) {
+        if (ev && ev.detail && typeof ev.detail === "object") {
+          lastSelectionDetail = ev.detail;
+        }
+        renderPreview();
+      });
+
+      document.addEventListener("click", function (ev) {
+        if (
+          ev.target &&
+          ev.target.closest &&
+          ev.target.closest(
+            ".mxh-radio-row, .mxh-server-card, .mxh-cat-btn, .mxh-platform-btn, .platform-pill, .action-pill, .origin-pill, .dth-mxh-preset-card, .qty-preset-btn, .mxh-qty-chip, .dth-qty-chip"
+          )
+        ) {
+          lastSelectionDetail = null;
+          setTimeout(renderPreview, 40);
+        }
+      });
+
+      if (typeof MutationObserver !== "undefined") {
+        const summaryNameEl = document.getElementById("mxhSummaryName");
+        const summaryQtyEl = document.getElementById("mxhSummaryQty");
+        const obs = new MutationObserver(function () {
+          renderPreview();
+        });
+        if (summaryNameEl) obs.observe(summaryNameEl, { childList: true, characterData: true, subtree: true });
+        if (summaryQtyEl) obs.observe(summaryQtyEl, { childList: true, characterData: true, subtree: true });
+      }
+    }
+
     renderPreview();
   }
 
   // --------------------------------------------------------------------------
-  // FEATURE 5: Smart Posting Window Advisor (5 Niches)
+  // FEATURE 5: Smart Posting Window Advisor (5 Niches — Collapsible <details>)
   // --------------------------------------------------------------------------
   function initPostingWindowAdvisor() {
     if (!hasDocument()) return;
-    const anchor = document.getElementById("vipSocialProofPreview") || document.getElementById("mxhLinkDoctorBox");
+    const qtyInput = document.getElementById("mxhQtyInput") || document.getElementById("mxhQuantity");
+    const anchor =
+      document.getElementById("vipSocialProofPreview") ||
+      resolveMxhFullWidthAnchor(qtyInput);
     if (!anchor || document.getElementById("vipPostingAdvisor")) return;
 
-    const wrap = document.createElement("div");
+    const wrap = document.createElement("details");
     wrap.id = "vipPostingAdvisor";
     wrap.className = "vip-posting-advisor";
     wrap.innerHTML =
-      '<div class="vip-pa-header">' +
-        '<span class="vip-pa-title"><i class="fa-regular fa-clock" aria-hidden="true"></i> Khung Giờ Vàng Đăng Bài &amp; Mẹo Seeding 15 Phút Đầu</span>' +
-        '<span style="font-size:0.74rem;color:var(--vip-ink-sub);">Giờ Việt Nam (GMT+7)</span>' +
-      "</div>" +
-      '<div class="vip-pa-chips" role="group" aria-label="Chọn lĩnh vực nội dung">' +
-        POSTING_NICHES.map(function (n, idx) {
-          return (
-            '<button type="button" class="vip-pa-chip' + (idx === 0 ? " active" : "") + '" data-niche="' + escHtml(n.id) + '" aria-pressed="' + (idx === 0 ? "true" : "false") + '">' +
-              escHtml(n.label) +
-            "</button>"
-          );
-        }).join("") +
-      "</div>" +
-      '<div class="vip-pa-body" id="vipPostingAdvisorBody"></div>';
+      '<summary class="vip-pa-summary">' +
+        '<span class="vip-pa-title">🕒 Khung Giờ Vàng Đăng Bài &amp; Mẹo Seeding 15 Phút Đầu</span>' +
+        '<span class="vip-pa-summary-meta">' +
+          '<span class="vip-pa-tz">GMT+7</span>' +
+          '<i class="fa-solid fa-chevron-down vip-pa-chevron" aria-hidden="true"></i>' +
+        "</span>" +
+      "</summary>" +
+      '<div class="vip-pa-content">' +
+        '<div class="vip-pa-chips" role="group" aria-label="Chọn lĩnh vực nội dung">' +
+          POSTING_NICHES.map(function (n, idx) {
+            return (
+              '<button type="button" class="vip-pa-chip' + (idx === 0 ? " active" : "") + '" data-niche="' + escHtml(n.id) + '" aria-pressed="' + (idx === 0 ? "true" : "false") + '">' +
+                escHtml(n.label) +
+              "</button>"
+            );
+          }).join("") +
+        "</div>" +
+        '<div class="vip-pa-body" id="vipPostingAdvisorBody"></div>' +
+      "</div>";
 
     anchor.insertAdjacentElement("afterend", wrap);
 
@@ -1255,6 +1405,7 @@
 
   const suiteApi = {
     sanitizeTrackingUrl: sanitizeTrackingUrl,
+    resolveSocialProofMetric: resolveSocialProofMetric,
     cloneOrderSpec: cloneOrderSpec,
     openVerifiedReviewModal: openVerifiedReviewModal,
     applyCurrencyAnnotations: applyCurrencyAnnotations,

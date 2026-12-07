@@ -544,17 +544,58 @@ def api_admin_send_executive_report():
 @admin_vip_ops_bp.route("/api/admin/vip/send-kpi-card", methods=["POST"])
 @admin_required
 def api_admin_send_kpi_card():
-    from services.admin_executive_kpi import send_admin_kpi_card_telegram
-    res = send_admin_kpi_card_telegram()
-    return jsonify(res), (200 if res.get("ok") else 502)
+    from services.admin_executive_kpi import (
+        _ensure_brief,
+        build_kpi_fallback_text,
+        send_admin_kpi_card_telegram,
+    )
+
+    try:
+        res = send_admin_kpi_card_telegram()
+    except Exception as exc:
+        logger.warning("[api_admin_send_kpi_card fallback] %s", exc)
+        res = {"ok": False, "sent": False, "error": str(exc)}
+
+    if res.get("ok"):
+        payload = dict(res)
+        payload.setdefault("telegram_sent", bool(res.get("sent", True)))
+        return jsonify(payload), 200
+
+    # Never raise 500 or return 502: return 200 OK with HTML/text executive brief fallback
+    brief = res.get("brief") if isinstance(res.get("brief"), dict) else _ensure_brief()
+    html_text = str(res.get("html_text") or brief.get("html_text") or "")
+    text_fallback = str(res.get("text_fallback") or build_kpi_fallback_text(brief))
+    warn_msg = str(res.get("error") or "Không thể gửi qua Telegram")
+    return jsonify({
+        "ok": True,
+        "sent": False,
+        "telegram_sent": False,
+        "fallback": True,
+        "mode": "html_fallback",
+        "png_size": int(res.get("png_size") or 0),
+        "warning": warn_msg,
+        "html_text": html_text,
+        "text_fallback": text_fallback,
+        "brief": brief,
+        "msg": f"Đã tạo Thẻ KPI & báo cáo HTML dự phòng ({warn_msg}).",
+    }), 200
 
 
 @admin_vip_ops_bp.route("/api/admin/vip/kpi-card.png", methods=["GET"])
 @admin_required
 def api_admin_download_kpi_card_png():
-    from services.admin_executive_kpi import render_luxury_kpi_card_png
-    png_bytes = render_luxury_kpi_card_png()
-    resp = Response(png_bytes, mimetype="image/png")
+    from services.admin_executive_kpi import (
+        _empty_brief,
+        _render_luxury_kpi_card_png_pure,
+        render_luxury_kpi_card_png,
+    )
+
+    try:
+        png_bytes = render_luxury_kpi_card_png()
+    except Exception as exc:
+        logger.warning("[api_admin_download_kpi_card_png fallback] %s", exc)
+        png_bytes = _render_luxury_kpi_card_png_pure(_empty_brief())
+    resp = Response(png_bytes, status=200, mimetype="image/png")
     resp.headers["Content-Disposition"] = 'inline; filename="dthub_kpi_card.png"'
-    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["Cache-Control"] = "private, no-cache, no-store, must-revalidate, max-age=0"
     return resp

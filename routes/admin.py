@@ -458,66 +458,86 @@ def admin_logout():
     return jsonify({"ok": True, "success": True, "msg": "Đã đăng xuất."})
 
 
+_DEFAULT_OPERATIONAL_MSG = "Hoạt động bình thường"
+_DEFAULT_MAINTENANCE_MSG = "Dịch vụ đang bảo trì tạm thời, vui lòng quay lại sau."
+_OPERATIONAL_PLACEHOLDER_MSGS = frozenset({
+    "",
+    "hoạt động bình thường",
+    "dịch vụ đã tự động mở lại theo lịch hẹn.",
+    "sự kiện chung sức hoạt động 24/7",
+    "hệ thống tăng hot liên quân hoạt động 24/7",
+    "kích hoạt locket gold giữ vĩnh viễn",
+    "hệ thống tăng tương tác mxh tự động",
+    "ok",
+    "operational",
+})
+
+
+def _is_operational_placeholder_msg(raw_msg: str) -> bool:
+    low = str(raw_msg or "").strip().lower()
+    if low in _OPERATIONAL_PLACEHOLDER_MSGS:
+        return True
+    return ("hoạt động 24/7" in low) or ("hoạt động bình thường" in low)
+
+
+def _resolve_health_service_payload(is_active: bool, status_state: str, maintenance_msg: str, reopen_at=None) -> dict:
+    active_flag = bool(is_active)
+    state_up = str(status_state or ("OPERATIONAL" if active_flag else "MAINTENANCE")).strip().upper()
+    is_maint = (not active_flag) or (state_up == "MAINTENANCE")
+    raw_msg = str(maintenance_msg or "").strip()
+    if is_maint:
+        if state_up in ("", "OPERATIONAL"):
+            state_up = "MAINTENANCE"
+        active_flag = False
+        msg_out = _DEFAULT_MAINTENANCE_MSG if _is_operational_placeholder_msg(raw_msg) else raw_msg
+    else:
+        msg_out = raw_msg or _DEFAULT_OPERATIONAL_MSG
+    return {
+        "active": active_flag,
+        "state": state_up or "OPERATIONAL",
+        "msg": msg_out,
+        "reopen_at": format_datetime_vn(reopen_at) if reopen_at else None,
+    }
+
+
 @admin_bp.route("/api/system/health", methods=["GET"])
-
 def system_health_status():
-
     """
-
     Huy hiệu Trạng thái Hệ thống Real-time (System Health Badge):
-
     🟢 Server Chung Sức: Ổn định | 🟢 Locket API: Hoạt động | 🟢 Tự động duyệt đơn: 2s
-
     """
-
     db = models.SessionLocal()
-
     try:
-
         services = db.query(models.ServiceConfig).all()
-
         s_map = {}
-
         for s in services:
-
-            s_map[s.service_key] = {
-
-                "active": s.is_active,
-
-                "state": s.status_state,
-
-                "msg": s.maintenance_msg,
-
-                "reopen_at": format_datetime_vn(s.reopen_at) if s.reopen_at else None
-
-            }
-
-        
+            s_map[s.service_key] = _resolve_health_service_payload(
+                s.is_active,
+                s.status_state,
+                s.maintenance_msg,
+                s.reopen_at,
+            )
 
         # Ensure default keys
-
         for key in ["chungsuc", "locket", "mxh", "premium"]:
-
             if key not in s_map:
-
-                s_map[key] = {"active": True, "state": "OPERATIONAL", "msg": "Hoạt động bình thường", "reopen_at": None}
-
-
+                s_map[key] = {
+                    "active": True,
+                    "state": "OPERATIONAL",
+                    "msg": _DEFAULT_OPERATIONAL_MSG,
+                    "reopen_at": None,
+                }
 
         return jsonify({
-
             "success": True,
-
             "services": s_map,
-
             "bank_gateway": "OPERATIONAL",
-
-            "avg_processing_time": "2s"
-
+            "avg_processing_time": "2s",
         })
-
+    except Exception as exc:
+        _safe_rollback(db)
+        return jsonify({"success": False, "error": str(exc)}), 500
     finally:
-
         db.close()
 
 
@@ -737,6 +757,10 @@ def toggle_service_flag_core(service_key: str, enabled: bool) -> dict:
         cfg_row.is_active = flag
         cfg_row.status_state = "OPERATIONAL" if flag else "MAINTENANCE"
         cfg_row.reopen_at = None
+        if flag:
+            cfg_row.maintenance_msg = _DEFAULT_OPERATIONAL_MSG
+        elif _is_operational_placeholder_msg(cfg_row.maintenance_msg):
+            cfg_row.maintenance_msg = _DEFAULT_MAINTENANCE_MSG
         db.commit()
     except Exception:
         db.rollback()
@@ -845,6 +869,12 @@ def update_feature_flags():
             msg = data.get("maintenance_msg") if "maintenance_msg" in data else data.get("message")
 
             cfg.maintenance_msg = str(msg).strip() if msg is not None else ""
+        else:
+            is_maint_now = (not bool(cfg.is_active)) or str(cfg.status_state or "").strip().upper() == "MAINTENANCE"
+            if is_maint_now and _is_operational_placeholder_msg(cfg.maintenance_msg):
+                cfg.maintenance_msg = _DEFAULT_MAINTENANCE_MSG
+            elif not is_maint_now and not str(cfg.maintenance_msg or "").strip():
+                cfg.maintenance_msg = _DEFAULT_OPERATIONAL_MSG
 
         if "reopen_at" in data:
 
@@ -976,6 +1006,10 @@ def admin_services_toggle_bp():
                 cfg_row.is_active = bool(s_active)
                 cfg_row.status_state = "OPERATIONAL" if s_active else "MAINTENANCE"
                 cfg_row.reopen_at = None
+                if s_active:
+                    cfg_row.maintenance_msg = _DEFAULT_OPERATIONAL_MSG
+                elif _is_operational_placeholder_msg(cfg_row.maintenance_msg):
+                    cfg_row.maintenance_msg = _DEFAULT_MAINTENANCE_MSG
             db.commit()
             se.update(updated)
             se = get_services_enabled(se)
@@ -1725,6 +1759,25 @@ def admin_delete_refund_voucher(code):
     }), 200
 
 
+_EXCEL_TEXT_DIGITS_RE = re.compile(r"^\d{8,32}$")
+
+
+def _format_csv_excel_text(val) -> str:
+    """
+    Format Zalo phones (leading '0') and long numeric UIDs/bank IDs (>=11 digits)
+    so Excel keeps exact digits without stripping leading zeros or converting to 4.30E+15,
+    while preserving strict CSV formula injection defense for all non-numeric strings.
+    """
+    if val is None:
+        return ""
+    raw = str(val).strip()
+    if not raw:
+        return ""
+    if _EXCEL_TEXT_DIGITS_RE.fullmatch(raw) and (raw.startswith("0") or len(raw) >= 11):
+        return f'="{raw}"'
+    return str(sanitize_csv_cell(raw))
+
+
 def build_orders_csv_bytes() -> tuple[str, bytes]:
     """Build UTF-8 BOM CSV export of all orders for Web Admin & Telegram Bot (sanitized against CSV formula injection)."""
     db = models.SessionLocal()
@@ -1735,32 +1788,35 @@ def build_orders_csv_bytes() -> tuple[str, bytes]:
         writer.writerow(["Mã Đơn", "Dịch Vụ", "Tên Gói", "Số Tiền", "Trạng Thái", "Zalo", "Username/Code", "Mã GD Bank", "Thời Gian"])
 
         for o in orders:
+            target_val = o.username or o.uid or o.code or o.link or o.target or ""
             writer.writerow([
                 sanitize_csv_cell(o.order_id),
                 sanitize_csv_cell(o.service_type),
                 sanitize_csv_cell(o.package_name),
                 sanitize_csv_cell(o.amount),
                 sanitize_csv_cell(o.status),
-                sanitize_csv_cell(o.zalo or ""),
-                sanitize_csv_cell(o.username or o.code or o.link or o.target or ""),
-                sanitize_csv_cell(o.bank_trans_id or ""),
+                _format_csv_excel_text(o.zalo or ""),
+                _format_csv_excel_text(target_val),
+                _format_csv_excel_text(o.bank_trans_id or ""),
                 sanitize_csv_cell(format_datetime_vn(o.created_at) or ""),
             ])
 
         filename = f"dth_orders_{now_gmt7().strftime('%Y%m%d_%H%M%S')}.csv"
         return filename, output.getvalue().encode("utf-8-sig")
+    except Exception:
+        _safe_rollback(db)
+        raise
     finally:
         db.close()
 
 
 @admin_bp.route("/api/admin/export-csv", methods=["GET"])
-
 @admin_required
-
 def export_orders_csv():
     filename, csv_bytes = build_orders_csv_bytes()
-    response = Response(csv_bytes, mimetype="text/csv; charset=utf-8")
-    response.headers["Content-Disposition"] = f"attachment; filename={filename}"
+    response = Response(csv_bytes, content_type="text/csv; charset=utf-8")
+    response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate, max-age=0"
     return response
 
 
@@ -2473,6 +2529,7 @@ def admin_get_orders():
                     gift_synced = True
 
             d = _json_safe(o.to_dict())
+            d["amount_formatted"] = format_currency_vnd(o.amount)
             d["is_gift"] = is_gift
             if is_gift:
                 claim_st = str(g.claim_status or "WAITING_PAYMENT").upper() if g else (
@@ -2578,6 +2635,70 @@ def admin_sync_all_orders():
         return jsonify({"ok": False, "success": False, "error": str(e), "msg": str(e)}), 500
     finally:
         db.close()
+
+
+def _resolve_order_service_type(order_obj, oid_fallback: str = "") -> str:
+    """Classify order service type prioritizing explicit `order.service_type` over order_id prefix."""
+    stype = str(getattr(order_obj, "service_type", "") or "").strip().lower()
+    if stype:
+        return stype
+    oid = str(getattr(order_obj, "order_id", "") or oid_fallback or "").strip().upper()
+    if oid.startswith("HL"):
+        return "hotlike"
+    if oid.startswith("CS"):
+        return "chungsuc"
+    if oid.startswith(("LK", "DIRECT")):
+        return "locket"
+    if oid.startswith("TT"):
+        return "mxh"
+    if oid.startswith("PR"):
+        return "premium"
+    return ""
+
+
+def _delete_orphan_links_and_empty_batches(db, deleted_order_codes: list[str], affected_batches: set[str]):
+    """Delete orphan GiftLink / PayForMeLink rows and any empty CartBatch rows inside the current transaction."""
+    from sqlalchemy import or_, func
+
+    norm_codes = [str(c).strip().upper() for c in (deleted_order_codes or []) if str(c or "").strip()]
+    if norm_codes:
+        db.query(models.GiftLink).filter(
+            func.upper(models.GiftLink.order_code).in_(norm_codes)
+        ).delete(synchronize_session=False)
+        if hasattr(models, "PayForMeLink"):
+            db.query(models.PayForMeLink).filter(
+                func.upper(models.PayForMeLink.order_code).in_(norm_codes)
+            ).delete(synchronize_session=False)
+
+    for raw_bcode in (affected_batches or set()):
+        bcode = str(raw_bcode or "").strip().upper()
+        if not bcode:
+            continue
+        rem_q = db.query(models.Order.order_id)
+        if hasattr(models.Order, "batch_code"):
+            rem_q = rem_q.filter(
+                or_(
+                    models.Order.batch_code == bcode,
+                    models.Order.order_id.like(f"{bcode}-%"),
+                )
+            )
+        else:
+            rem_q = rem_q.filter(models.Order.order_id.like(f"{bcode}-%"))
+        has_remaining = rem_q.first() is not None
+        if not has_remaining:
+            if hasattr(models, "CartBatch"):
+                db.query(models.CartBatch).filter(
+                    func.upper(models.CartBatch.batch_code) == bcode
+                ).delete(synchronize_session=False)
+            if hasattr(models, "PayForMeLink"):
+                db.query(models.PayForMeLink).filter(
+                    func.upper(models.PayForMeLink.order_code) == bcode
+                ).delete(synchronize_session=False)
+            db.query(models.GiftLink).filter(
+                func.upper(models.GiftLink.order_code) == bcode
+            ).delete(synchronize_session=False)
+        else:
+            models.cleanup_or_sync_cart_batch(db, bcode)
 
 
 def approve_admin_order_in_db(order_id):
@@ -2726,11 +2847,11 @@ def approve_admin_order_in_db(order_id):
             }, 200
 
         order_dict = order.to_dict()
-        stype = str(order.service_type or "").strip().lower()
+        stype = _resolve_order_service_type(order, oid)
         partner_warning = None
 
         try:
-            if stype in ("chungsuc", "hotlike") or oid.startswith(("CS", "HL")):
+            if stype in ("chungsuc", "hotlike"):
                 if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
                     try:
                         from services.partners import autonhanh_process_order
@@ -2747,7 +2868,7 @@ def approve_admin_order_in_db(order_id):
                             db.commit()
                 else:
                     partner_warning = "Đơn đang được một tiến trình khác đẩy sang đối tác."
-            elif stype == "locket" or oid.startswith("LK"):
+            elif stype == "locket":
                 import re as _re
                 clean_u = _re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
                 pkg_type = str(order.package_type or order.package_id or "").strip().lower()
@@ -2760,7 +2881,7 @@ def approve_admin_order_in_db(order_id):
                     order.module_link = f"/api/download/sgmodule?order_id={oid}&token={order.token}"
                 order.completed_at = now_dt
                 db.commit()
-            elif stype == "mxh" or oid.startswith("TT"):
+            elif stype == "mxh":
                 if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
                     try:
                         from services.partners import tangtim_process_order
@@ -2874,18 +2995,7 @@ def admin_update_order_target_bp():
         if not order:
             return jsonify({"ok": False, "success": False, "error": f"Không tìm thấy đơn #{oid}.", "msg": f"Không tìm thấy đơn #{oid}."}), 404
 
-        stype = str(order.service_type or "").strip().lower()
-        if not stype:
-            if oid.startswith("HL"):
-                stype = "hotlike"
-            elif oid.startswith("CS"):
-                stype = "chungsuc"
-            elif oid.startswith(("LK", "DIRECT")):
-                stype = "locket"
-            elif oid.startswith("TT"):
-                stype = "mxh"
-            elif oid.startswith("PR"):
-                stype = "premium"
+        stype = _resolve_order_service_type(order, oid)
 
         if stype == "hotlike":
             cleaned = re.sub(r"\s+", "", raw_target)
@@ -2950,9 +3060,8 @@ def admin_update_order_target_bp():
 
 
 
-@admin_bp.route("/api/admin/order/delete", methods=["POST"])
-@admin_required
-def admin_delete_order_bp():
+def delete_admin_order_core(oid_raw: str) -> tuple[dict, int]:
+    """Shared safe single-order deletion cleaning orphan GiftLink, PayForMeLink, empty CartBatch, and logs."""
     from sqlalchemy import or_, func
     from utils import clean_locket_username
     from app import (
@@ -2961,10 +3070,9 @@ def admin_delete_order_bp():
         clean_locket_account_cache,
     )
 
-    data = safe_json_dict(request)
-    oid = safe_str(data.get("order_id") or data.get("order_code"), max_len=64).upper()
+    oid = safe_str(oid_raw, max_len=64).upper()
     if not oid:
-        return jsonify({"ok": False, "success": False, "msg": "Thiếu mã đơn cần xóa"}), 400
+        return {"ok": False, "success": False, "msg": "Thiếu mã đơn cần xóa"}, 400
 
     add_deleted_order_id(oid)
 
@@ -2979,11 +3087,13 @@ def admin_delete_order_bp():
         if db_order:
             deleted_username = db_order.username
             deleted_uid = db_order.uid
-            deleted_service = db_order.service_type
+            deleted_service = _resolve_order_service_type(db_order, oid)
             ord_st = str(db_order.status or "").strip().upper()
             deleted_batch_code = str(
                 getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code") or ""
             ).strip().upper() or None
+            if not deleted_batch_code and oid.startswith(("CART", "BATCH")) and "-" in oid:
+                deleted_batch_code = oid.rsplit("-", 1)[0].strip().upper() or None
             if ord_st not in ("COMPLETED", "DONE", "SUCCESS"):
                 v_res = models.refund_voucher_for_order_item(
                     db, db_order, reason=f"Admin xóa đơn #{oid}"
@@ -3010,10 +3120,8 @@ def admin_delete_order_bp():
                         if not sibling_exists:
                             models.release_refund_voucher_for_order(db, deleted_batch_code)
             db.delete(db_order)
+            db.flush()
 
-        db.query(models.GiftLink).filter(
-            func.upper(models.GiftLink.order_code) == oid
-        ).delete(synchronize_session=False)
         # High #13: NEVER delete RefundVoucher with remaining balance > 0!
         db.query(models.RefundVoucher).filter(
             or_(
@@ -3026,22 +3134,25 @@ def admin_delete_order_bp():
         db.query(models.ActivationLog).filter(
             func.upper(models.ActivationLog.order_id) == oid
         ).delete(synchronize_session=False)
+
+        affected_batches = {deleted_batch_code} if deleted_batch_code else set()
+        _delete_orphan_links_and_empty_batches(db, [oid], affected_batches)
         db.commit()
 
-        if deleted_batch_code:
-            try:
-                models.cleanup_or_sync_cart_batch(db, deleted_batch_code)
-            except Exception:
-                db.rollback()
-
-        if deleted_service == "locket" or oid.startswith(("LK", "DIRECT")):
+        is_locket_deleted = (deleted_service == "locket") if deleted_service else oid.startswith(("LK", "DIRECT"))
+        if is_locket_deleted:
             clean_u = clean_locket_username(deleted_username).lower() if deleted_username else ""
             has_other_completed = False
             if clean_u or deleted_uid:
+                locket_filter = (models.Order.service_type == "locket") | (
+                    ((models.Order.service_type.is_(None)) | (models.Order.service_type == ""))
+                    & (
+                        (models.Order.order_id.like("LK%"))
+                        | (models.Order.order_id.like("DIRECT%"))
+                    )
+                )
                 q = db.query(models.Order).filter(
-                    (models.Order.service_type == "locket")
-                    | (models.Order.order_id.like("LK%"))
-                    | (models.Order.order_id.like("DIRECT%")),
+                    locket_filter,
                     models.Order.status == "COMPLETED",
                 )
                 conds = []
@@ -3059,7 +3170,7 @@ def admin_delete_order_bp():
                 clean_locket_account_cache(deleted_username, deleted_uid)
     except Exception as exc:
         db.rollback()
-        return jsonify({"ok": False, "success": False, "error": str(exc), "msg": str(exc)}), 500
+        return {"ok": False, "success": False, "error": str(exc), "msg": str(exc)}, 500
     finally:
         db.close()
 
@@ -3067,15 +3178,24 @@ def admin_delete_order_bp():
     msg_out = f"Đã xóa vĩnh viễn đơn #{oid}"
     if voucher_restored and int(voucher_restored.get("amount") or 0) > 0:
         msg_out += (
-            f" và hoàn {int(voucher_restored['amount']):,}đ về voucher "
-            f"{voucher_restored.get('code')} (còn {int(voucher_restored.get('remaining_after') or 0):,}đ)"
+            f" và hoàn {format_currency_vnd(voucher_restored['amount'])} về voucher "
+            f"{voucher_restored.get('code')} (còn {format_currency_vnd(voucher_restored.get('remaining_after') or 0)})"
         )
-    return jsonify({
+    return {
         "ok": True,
         "success": True,
         "voucher_restored": voucher_restored,
         "msg": msg_out,
-    })
+    }, 200
+
+
+@admin_bp.route("/api/admin/order/delete", methods=["POST"])
+@admin_required
+def admin_delete_order_bp():
+    data = safe_json_dict(request)
+    oid = safe_str(data.get("order_id") or data.get("order_code"), max_len=64).upper()
+    res_body, status_code = delete_admin_order_core(oid)
+    return jsonify(res_body), status_code
 
 
 
@@ -3114,6 +3234,8 @@ def _execute_bulk_delete_orders(order_codes):
             real_ids.append(ord_obj.order_id)
             ord_st = str(ord_obj.status or "").strip().upper()
             bcode = str(getattr(ord_obj, "batch_code", None) or ord_obj.get_extra("batch_code") or "").strip().upper()
+            if not bcode and oid_up.startswith(("CART", "BATCH")) and "-" in oid_up:
+                bcode = oid_up.rsplit("-", 1)[0].strip().upper()
             if bcode:
                 affected_batches.add(bcode)
             if ord_st not in ("COMPLETED", "DONE", "SUCCESS"):
@@ -3134,15 +3256,12 @@ def _execute_bulk_delete_orders(order_codes):
                         )
                         if not remaining_siblings:
                             models.release_refund_voucher_for_order(db, bcode)
-            if ord_obj.service_type == "locket" or oid_up.startswith(("LK", "DIRECT")):
+            if _resolve_order_service_type(ord_obj, oid_up) == "locket":
                 locket_targets.append((ord_obj.username, ord_obj.uid))
 
         deleted_codes = [code for code in norm_codes if code in existing_map]
         all_target_ids = list(set(norm_codes + real_ids))
 
-        db.query(models.GiftLink).filter(
-            func.upper(models.GiftLink.order_code).in_(norm_codes)
-        ).delete(synchronize_session=False)
         # High #13: NEVER delete RefundVoucher with remaining balance > 0!
         db.query(models.RefundVoucher).filter(
             or_(
@@ -3161,12 +3280,9 @@ def _execute_bulk_delete_orders(order_codes):
             .filter(models.Order.order_id.in_(all_target_ids))
             .delete(synchronize_session=False)
         )
+        db.flush()
+        _delete_orphan_links_and_empty_batches(db, norm_codes, affected_batches)
         db.commit()
-        for bcode_sync in affected_batches:
-            try:
-                models.cleanup_or_sync_cart_batch(db, bcode_sync)
-            except Exception:
-                db.rollback()
     except Exception as exc:
         db.rollback()
         return {"ok": False, "success": False, "error": str(exc), "msg": str(exc)}, 500
@@ -4729,6 +4845,11 @@ def admin_bootstrap():
 
     customer_bot_status = _get_customer_bot_status_safe()
     bank_api_status = _get_bank_api_status_safe(cfg)
+    tg_shop_settings = get_phase3_shop_settings(cfg)
+    cfg_copy["tg_shop"] = dict(tg_shop_settings)
+    cfg_copy["exchange_rate_usdt"] = tg_shop_settings["exchange_rate_usdt"]
+    cfg_copy["binance_pay_id"] = tg_shop_settings["binance_pay_id"]
+    cfg_copy["referral_percent"] = tg_shop_settings["referral_percent"]
 
     res = jsonify({
         "ok": True,
@@ -4748,6 +4869,178 @@ def admin_bootstrap():
         "bank_api_status": bank_api_status,
         "affiliate": affiliate_cfg,
         "affiliate_stats": affiliate_stats,
+        "tg_shop_settings": tg_shop_settings,
+    })
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return res
+
+
+# ==============================================================================
+# PHASE 3 TELEGRAM SHOP SETTINGS (USDT Rate, Binance Pay ID, Referral %)
+# ==============================================================================
+
+_PHASE3_SHOP_KEYS = ("exchange_rate_usdt", "binance_pay_id", "referral_percent")
+_DEFAULT_EXCHANGE_RATE_USDT = 25500
+_DEFAULT_REFERRAL_PERCENT = 5.0
+
+
+def get_phase3_shop_settings(cfg: dict | None = None) -> dict:
+    """Read exchange_rate_usdt, binance_pay_id, referral_percent from AppConfig (with config/env fallbacks)."""
+    cfg_map = cfg if isinstance(cfg, dict) else (_load_admin_cfg() or {})
+    tg_shop_cfg = cfg_map.get("tg_shop") if isinstance(cfg_map.get("tg_shop"), dict) else {}
+
+    db_vals = {}
+    db = models.SessionLocal()
+    try:
+        try:
+            models.ensure_app_config_table()
+        except Exception:
+            pass
+        rows = (
+            db.query(models.AppConfig)
+            .filter(models.AppConfig.key.in_(_PHASE3_SHOP_KEYS))
+            .all()
+        )
+        for r in rows:
+            db_vals[str(r.key)] = str(r.value or "").strip()
+    except Exception:
+        _safe_rollback(db)
+    finally:
+        db.close()
+
+    def _pick(key: str, env_name: str, default_val: str = "") -> str:
+        if db_vals.get(key):
+            return db_vals[key]
+        if tg_shop_cfg.get(key) not in (None, ""):
+            return str(tg_shop_cfg.get(key)).strip()
+        if cfg_map.get(key) not in (None, ""):
+            return str(cfg_map.get(key)).strip()
+        env_v = str(os.getenv(env_name) or "").strip()
+        return env_v if env_v else default_val
+
+    raw_rate = _pick("exchange_rate_usdt", "EXCHANGE_RATE_USDT", str(_DEFAULT_EXCHANGE_RATE_USDT))
+    rate_val = safe_int(raw_rate, default=_DEFAULT_EXCHANGE_RATE_USDT, min_v=1000, max_v=1_000_000)
+
+    pay_id_val = safe_str(_pick("binance_pay_id", "BINANCE_PAY_ID", ""), max_len=128)
+    pay_id_val = re.sub(r"[\x00-\x1f\x7f]+", "", pay_id_val).strip()
+
+    raw_ref = _pick("referral_percent", "REFERRAL_PERCENT", str(_DEFAULT_REFERRAL_PERCENT))
+    ref_float = safe_float(raw_ref, default=_DEFAULT_REFERRAL_PERCENT, min_v=0.0, max_v=50.0)
+    ref_val = int(ref_float) if float(ref_float).is_integer() else round(float(ref_float), 2)
+
+    return {
+        "exchange_rate_usdt": rate_val,
+        "binance_pay_id": pay_id_val,
+        "referral_percent": ref_val,
+        "binance_pay_id_source": (
+            "settings" if (db_vals.get("binance_pay_id") or tg_shop_cfg.get("binance_pay_id"))
+            else ("env" if str(os.getenv("BINANCE_PAY_ID") or "").strip() else "unset")
+        ),
+    }
+
+
+def save_phase3_shop_settings(exchange_rate_usdt, binance_pay_id, referral_percent) -> tuple[bool, dict, str]:
+    """Validate and atomically persist Phase 3 settings into AppConfig and config_manager."""
+    ok_rate, rate_val, rate_err = parse_strict_int_bounded(
+        exchange_rate_usdt,
+        min_v=1000,
+        max_v=1_000_000,
+        label="Tỷ giá USDT (VNĐ)",
+    )
+    if not ok_rate:
+        return False, {}, rate_err
+
+    clean_pay_id = safe_str(binance_pay_id, max_len=128)
+    clean_pay_id = re.sub(r"[\x00-\x1f\x7f]+", "", clean_pay_id).strip()
+
+    ref_num = safe_float(referral_percent, default=float("nan"), min_v=0.0, max_v=50.0)
+    if ref_num != ref_num:
+        return False, {}, "Tỷ lệ hoa hồng giới thiệu (%) phải nằm trong khoảng 0% đến 50%."
+    ref_clean = int(ref_num) if float(ref_num).is_integer() else round(float(ref_num), 2)
+
+    payload_to_store = {
+        "exchange_rate_usdt": str(rate_val),
+        "binance_pay_id": clean_pay_id,
+        "referral_percent": str(ref_clean),
+    }
+
+    db = models.SessionLocal()
+    try:
+        try:
+            models.ensure_app_config_table()
+        except Exception:
+            pass
+        now_dt = now_gmt7()
+        existing = {
+            str(r.key): r
+            for r in db.query(models.AppConfig).filter(models.AppConfig.key.in_(_PHASE3_SHOP_KEYS)).all()
+        }
+        for k, v in payload_to_store.items():
+            row = existing.get(k)
+            if row is None:
+                db.add(models.AppConfig(key=k, value=v, updated_at=now_dt))
+            else:
+                row.value = v
+                row.updated_at = now_dt
+        db.commit()
+    except Exception as exc:
+        _safe_rollback(db)
+        return False, {}, f"Không thể lưu cài đặt vào cơ sở dữ liệu: {exc}"
+    finally:
+        db.close()
+
+    try:
+        cfg = _load_admin_cfg()
+        if isinstance(cfg, dict):
+            cfg["tg_shop"] = {
+                "exchange_rate_usdt": rate_val,
+                "binance_pay_id": clean_pay_id,
+                "referral_percent": ref_clean,
+            }
+            cfg["exchange_rate_usdt"] = rate_val
+            cfg["binance_pay_id"] = clean_pay_id
+            cfg["referral_percent"] = ref_clean
+            _save_admin_cfg(cfg)
+    except Exception:
+        pass
+
+    _invalidate_runtime_caches_safe()
+    saved = get_phase3_shop_settings()
+    return True, saved, "Đã lưu cấu hình Telegram Shop (USDT, Binance Pay ID, Hoa hồng giới thiệu)!"
+
+
+@admin_bp.route("/api/admin/config/tg-shop", methods=["GET", "POST"])
+@admin_required
+def admin_tg_shop_settings():
+    """Đọc / lưu tỷ giá USDT, Binance Pay ID và % hoa hồng giới thiệu Telegram Shop."""
+    if request.method == "GET":
+        settings = get_phase3_shop_settings()
+        res = jsonify({
+            "ok": True,
+            "success": True,
+            "settings": settings,
+            "tg_shop_settings": settings,
+            **settings,
+        })
+        res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return res
+
+    data = safe_json_dict(request)
+    cur = get_phase3_shop_settings()
+    raw_rate = data.get("exchange_rate_usdt", cur["exchange_rate_usdt"])
+    raw_pay_id = data.get("binance_pay_id", cur["binance_pay_id"])
+    raw_ref = data.get("referral_percent", cur["referral_percent"])
+
+    ok, saved, msg = save_phase3_shop_settings(raw_rate, raw_pay_id, raw_ref)
+    if not ok:
+        return jsonify({"ok": False, "success": False, "error": msg, "msg": msg}), 400
+    res = jsonify({
+        "ok": True,
+        "success": True,
+        "msg": msg,
+        "settings": saved,
+        "tg_shop_settings": saved,
+        **saved,
     })
     res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return res
@@ -5655,6 +5948,54 @@ def _seo_reserved_and_static_slugs() -> set:
     return blocked
 
 
+_ADMIN_SEO_META_CONTENT_RE = re.compile(
+    r"""\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'/>]+))""",
+    re.IGNORECASE,
+)
+_ADMIN_SEO_CORRUPTED_PREFIX_RE = re.compile(
+    r"^meta(?:name)?(?:google-?site-?verification|msvalidate\.?01)content([A-Za-z0-9_-]*)$",
+    re.IGNORECASE,
+)
+_ADMIN_SEO_CORRUPTED_SUFFIX_RE = re.compile(
+    r"^metacontent([A-Za-z0-9_-]*?)name(?:google-?site-?verification|msvalidate\.?01)$",
+    re.IGNORECASE,
+)
+_ADMIN_SEO_SAFE_CHARS_RE = re.compile(r"[^A-Za-z0-9_-]")
+
+
+def sanitize_seo_verification_token(raw_val) -> str:
+    """
+    Extract clean verification token from <meta name=... content="...">, googleXXXX.html,
+    or corrupted flattened strings like 'metanamegoogle-site-verificationcontent...',
+    and sanitize strictly to [A-Za-z0-9_-].
+    """
+    cleaned = safe_str(raw_val, max_len=512).strip()
+    if not cleaned:
+        return ""
+    lowered = cleaned.lower()
+    if "<meta" in lowered or ("content=" in lowered and any(ch in cleaned for ch in ("<", ">", '"', "'"))):
+        match = _ADMIN_SEO_META_CONTENT_RE.search(cleaned)
+        if not match:
+            return ""
+        cleaned = (match.group(1) or match.group(2) or match.group(3) or "").strip()
+
+    cleaned = re.sub(r"^\s*google-site-verification\s*:\s*", "", cleaned, flags=re.IGNORECASE).strip()
+    if cleaned.lower().endswith(".html"):
+        cleaned = cleaned[:-5].strip()
+
+    m_pre = _ADMIN_SEO_CORRUPTED_PREFIX_RE.fullmatch(cleaned)
+    m_suf = _ADMIN_SEO_CORRUPTED_SUFFIX_RE.fullmatch(cleaned) if not m_pre else None
+    if m_pre:
+        cleaned = (m_pre.group(1) or "").strip()
+    elif m_suf:
+        cleaned = (m_suf.group(1) or "").strip()
+    elif re.match(r"^meta(?:name)?(?:google-?site-?verification|msvalidate)", cleaned, re.IGNORECASE):
+        idx = cleaned.lower().find("content")
+        cleaned = cleaned[idx + 7:].strip() if idx >= 0 else ""
+
+    return _ADMIN_SEO_SAFE_CHARS_RE.sub("", cleaned)[:160]
+
+
 @admin_bp.route("/api/admin/seo/overview", methods=["GET"])
 @admin_required
 def admin_seo_overview():
@@ -5665,7 +6006,19 @@ def admin_seo_overview():
 
     models.init_db()
     base_url = app_mod._get_seo_public_base_url()
-    settings = app_mod.get_seo_verification_settings()
+    settings = app_mod.get_seo_verification_settings() or {}
+    raw_gsc = str(settings.get("google_site_verification") or "")
+    raw_bing = str(settings.get("bing_site_verification") or "")
+    clean_gsc = sanitize_seo_verification_token(raw_gsc)
+    clean_bing = sanitize_seo_verification_token(raw_bing)
+    if clean_gsc != raw_gsc or clean_bing != raw_bing:
+        try:
+            settings = app_mod.save_seo_verification_settings(clean_gsc, clean_bing)
+        except Exception:
+            settings = {
+                "google_site_verification": clean_gsc,
+                "bing_site_verification": clean_bing,
+            }
     idx_key = get_indexnow_key()
     idx_info = {
         "key": idx_key,
@@ -6078,9 +6431,14 @@ def admin_save_seo_settings():
     import app as app_mod
 
     data = safe_json_dict(request)
-    gsc = safe_str(data.get("google_site_verification"), max_len=512)
-    bing = safe_str(data.get("bing_site_verification"), max_len=512)
+    gsc = sanitize_seo_verification_token(data.get("google_site_verification"))
+    bing = sanitize_seo_verification_token(data.get("bing_site_verification"))
     saved = app_mod.save_seo_verification_settings(gsc, bing)
+    if isinstance(saved, dict):
+        saved = {
+            "google_site_verification": sanitize_seo_verification_token(saved.get("google_site_verification", "")),
+            "bing_site_verification": sanitize_seo_verification_token(saved.get("bing_site_verification", "")),
+        }
     _invalidate_runtime_caches_safe()
 
     return _seo_no_store_response({

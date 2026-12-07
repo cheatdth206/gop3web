@@ -315,6 +315,20 @@ def _normalize_pk_player(uid: str, raw: dict) -> dict:
                 hot_val = parsed
                 break
 
+    raw_lookup_avail = raw.get("lookup_available")
+    if raw_lookup_avail is None:
+        lookup_available = bool(raw.get("ok") is not False and (player_name or hot_val is not None))
+    else:
+        lookup_available = bool(raw_lookup_avail)
+
+    raw_hot_known = raw.get("hot_known")
+    if not lookup_available or raw_hot_known is False or hot_val is None:
+        hot_known = False
+        safe_current_hot = None
+    else:
+        hot_known = True
+        safe_current_hot = int(hot_val)
+
     rank_val = _sanitize_public_text(raw.get("rank") or raw.get("rank_name") or raw.get("tier") or "", 48)
     level_val = _to_int_or_none(raw.get("level") or raw.get("lv"))
     post_count = _to_int_or_none(raw.get("post_count"))
@@ -327,10 +341,10 @@ def _normalize_pk_player(uid: str, raw: dict) -> dict:
         "not_found": False,
         "uid": uid,
         "player_name": display_name,
-        "verified": bool(raw.get("verified", bool(player_name))),
-        "lookup_available": bool(raw.get("lookup_available", bool(player_name or hot_val is not None))),
-        "current_hot": int(hot_val) if hot_val is not None else 0,
-        "hot_known": hot_val is not None,
+        "verified": bool(raw.get("verified", bool(player_name and lookup_available))),
+        "lookup_available": lookup_available,
+        "current_hot": safe_current_hot,
+        "hot_known": hot_known,
         "rank": rank_val,
         "level": level_val,
         "is_online": bool(raw.get("is_online")),
@@ -359,9 +373,59 @@ def _estimate_hotlike_price(quantity: int) -> tuple[int, str]:
 
 
 def compute_lq_pk_verdict(player_a: dict, player_b: dict) -> dict:
-    """Pure comparator computing Win/Loss/Draw, hot_diff, overtake recommendation, and CTA URL."""
-    hot_a = max(0, int(player_a.get("current_hot") or 0))
-    hot_b = max(0, int(player_b.get("current_hot") or 0))
+    """Pure comparator computing Win/Loss/Draw (or LOOKUP_UNAVAILABLE when hot score is unknown), hot_diff, overtake recommendation, and CTA URL."""
+    a_lookup_ok = bool(player_a.get("lookup_available"))
+    b_lookup_ok = bool(player_b.get("lookup_available"))
+    a_hot_known = bool(a_lookup_ok and player_a.get("hot_known") and player_a.get("current_hot") is not None)
+    b_hot_known = bool(b_lookup_ok and player_b.get("hot_known") and player_b.get("current_hot") is not None)
+
+    if not a_hot_known or not b_hot_known:
+        missing_sides = []
+        if not a_hot_known:
+            missing_sides.append(f"Người chơi A (UID {player_a.get('uid', '')})")
+        if not b_hot_known:
+            missing_sides.append(f"Người chơi B (UID {player_b.get('uid', '')})")
+        missing_text = " và ".join(missing_sides)
+        recommended_hot = 2000
+        est_price, est_price_fmt = _estimate_hotlike_price(recommended_hot)
+        target_uid = str(player_a.get("uid") or player_b.get("uid") or "")
+        cta_url = f"/?tab=lq&uid={urllib.parse.quote(target_uid, safe='')}"
+        headline = "Hiện chưa thể tra cứu đầy đủ Độ Hot để phân định thắng – bại"
+        subtext = (
+            f"Hệ thống tạm thời chưa lấy được chỉ số Độ Hot của {missing_text}, "
+            "nên không gán điểm 0 hay tuyên bố bên thắng. Vui lòng thử lại sau ít phút!"
+        )
+        return {
+            "result": "LOOKUP_UNAVAILABLE",
+            "result_status": "LOOKUP_UNAVAILABLE",
+            "result_label": "CHƯA THỂ ĐỌC ĐỘ HOT",
+            "winner": None,
+            "winner_side": None,
+            "loser_side": None,
+            "winner_uid": "",
+            "loser_uid": "",
+            "hot_diff": None,
+            "hot_known": False,
+            "lookup_available": bool(a_lookup_ok and b_lookup_ok),
+            "share_a_pct": 50.0,
+            "share_b_pct": 50.0,
+            "headline": _sanitize_public_text(headline, 200),
+            "subtext": _sanitize_public_text(subtext, 240),
+            "message": _sanitize_public_text(subtext, 240),
+            "recommended_package": {
+                "service_key": "fire",
+                "quantity": recommended_hot,
+                "label": f"Gói Bơm +{recommended_hot:,} Hot Lửa",
+                "estimated_price": est_price,
+                "estimated_price_formatted": est_price_fmt,
+                "target_uid": target_uid,
+            },
+            "cta_label": "Bơm Lửa Tăng Độ Hot Ngay",
+            "cta_url": cta_url,
+        }
+
+    hot_a = max(0, int(player_a["current_hot"]))
+    hot_b = max(0, int(player_b["current_hot"]))
     hot_diff = abs(hot_a - hot_b)
 
     if hot_a > hot_b:
@@ -412,12 +476,16 @@ def compute_lq_pk_verdict(player_a: dict, player_b: dict) -> dict:
 
     return {
         "result": result_code,
+        "result_status": "OK",
         "result_label": result_label,
+        "winner": winner_side,
         "winner_side": winner_side,
         "loser_side": loser_side,
         "winner_uid": winner_uid,
         "loser_uid": loser_uid,
         "hot_diff": hot_diff,
+        "hot_known": True,
+        "lookup_available": True,
         "share_a_pct": share_a_pct,
         "share_b_pct": share_b_pct,
         "headline": _sanitize_public_text(headline, 200),
@@ -661,9 +729,14 @@ def api_lq_pk_compare():
             "player_a": player_a,
             "player_b": player_b,
             "verdict": verdict,
+            "lookup_available": verdict["lookup_available"],
+            "hot_known": verdict["hot_known"],
+            "result_status": verdict["result_status"],
+            "winner": verdict["winner"],
             "winner_side": verdict["winner_side"],
             "loser_side": verdict["loser_side"],
             "hot_diff": verdict["hot_diff"],
+            "message": verdict.get("message") or verdict.get("subtext", ""),
             "recommended_package": verdict["recommended_package"],
             "cta_url": verdict["cta_url"],
             "cta_label": verdict["cta_label"],

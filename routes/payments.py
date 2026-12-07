@@ -1,9 +1,10 @@
 import os
 import hmac
 from datetime import timedelta
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, make_response
 from config_manager import config_manager
 import models
+from utils import format_currency_vnd, classify_order_service_type
 from validation import safe_json_dict, safe_str
 from services.bank import match_and_process_transactions, fetch_and_sync_zalopay_bank
 
@@ -275,8 +276,9 @@ def client_confirm_paid():
             finally:
                 post_db.close()
 
-        if order_id.startswith("CART") and "-" not in order_id:
+        if (order_id.startswith("CART") or order_id.startswith("BATCH")) and "-" not in order_id:
             from sqlalchemy import or_
+            from services.fulfillment import compute_batch_aggregate_status
 
             def _fetch_batch():
                 if hasattr(models.Order, "batch_code"):
@@ -292,28 +294,30 @@ def client_confirm_paid():
 
             batch_orders = _fetch_batch()
             if not batch_orders:
-                return jsonify({"success": False, "msg": "Không tìm thấy mã giỏ hàng."}), 404
+                return jsonify({"ok": False, "success": False, "is_paid": False, "msg": "Không tìm thấy mã giỏ hàng."}), 404
 
-            if any(o.status in ("PENDING", "PARTIAL_PAID") for o in batch_orders):
+            if any(str(o.status or "").strip().upper() in ("PENDING", "PARTIAL_PAID", "WAITING_PAYMENT") for o in batch_orders):
                 try:
                     fetch_and_sync_zalopay_bank(force=True)
                 except Exception as sync_err:
                     print(f"[confirm-paid batch sync warning] {sync_err}")
                 batch_orders = _fetch_batch()
+                if not batch_orders:
+                    return jsonify({"ok": False, "success": False, "is_paid": False, "msg": "Không tìm thấy mã giỏ hàng."}), 404
 
             first = batch_orders[0]
             exp_dt = first.expires_at or (first.created_at + timedelta(minutes=15) if first.created_at else None)
             exp_ms = models.to_unix_ms(exp_dt, assume_vn_if_naive=True) if exp_dt else None
             server_ms = models.now_utc_ms()
 
-            if any(o.status == "PENDING" for o in batch_orders) and exp_ms and server_ms >= exp_ms:
+            if any(str(o.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT") for o in batch_orders) and exp_ms and server_ms >= exp_ms:
                 expired_any = False
                 now_exp = models.now_gmt7()
                 for o in batch_orders:
-                    if o.status == "PENDING":
+                    if str(o.status or "").strip().upper() in ("PENDING", "WAITING_PAYMENT"):
                         upd_cnt = (
                             db.query(models.Order)
-                            .filter(models.Order.order_id == o.order_id, models.Order.status == "PENDING")
+                            .filter(models.Order.order_id == o.order_id, models.Order.status.in_(("PENDING", "WAITING_PAYMENT")))
                             .update({"status": "EXPIRED", "updated_at": now_exp}, synchronize_session=False)
                         )
                         if upd_cnt:
@@ -332,26 +336,98 @@ def client_confirm_paid():
                         db.commit()
                 if o.status in ("PAID", "DISPATCHING") and not _is_gift_pending(o):
                     pstat = str(o.partner_status or "").upper()
-                    if (o.service_type in ("chungsuc", "hotlike") or str(o.order_id or "").startswith(("CS", "HL"))) and not o.partner_order_id and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY"):
+                    if (
+                        classify_order_service_type(o) in ("chungsuc", "hotlike")
+                        and not o.partner_order_id
+                        and pstat not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY")
+                    ):
                         _dispatch_autonhanh_atomic(o.order_id)
             batch_orders = _fetch_batch()
 
-            statuses = [str(o.status or "PENDING").upper() for o in batch_orders]
-            is_paid = any(_order_is_paid(o) for o in batch_orders)
-            batch_status = "PAID" if is_paid else ("EXPIRED" if all(st == "EXPIRED" for st in statuses) else "PENDING")
-            return jsonify({
-                "ok": True,
-                "success": True,
-                "is_paid": is_paid,
-                "batch_code": order_id,
+            agg_status = compute_batch_aggregate_status(batch_orders)
+            is_paid = any(_order_is_paid(o) for o in batch_orders) or agg_status in ("PAID", "PROCESSING", "COMPLETED", "DONE")
+
+            child_list = []
+            gift_urls = []
+            for o in batch_orders:
+                item_d = enrich_order_with_signed_links(o, client_ip, db=db)
+                item_d["batch_code"] = order_id
+                item_d["expires_at_ms"] = exp_ms
+                item_d["server_time_ms"] = server_ms
+                g_row = db.query(models.GiftLink).filter_by(order_code=o.order_id).first()
+                if g_row and g_row.gift_token:
+                    g_url = f"/gift/{g_row.gift_token}"
+                    item_d["is_gift"] = True
+                    item_d["gift_token"] = g_row.gift_token
+                    item_d["gift_url"] = g_url
+                    if g_url not in gift_urls:
+                        gift_urls.append(g_url)
+                elif item_d.get("gift_url") and item_d["gift_url"] not in gift_urls:
+                    gift_urls.append(item_d["gift_url"])
+                child_list.append(item_d)
+
+            total_amount = sum(int(o.amount or 0) for o in batch_orders)
+            amount_formatted = format_currency_vnd(total_amount)
+            any_child_cust_upd = any(bool(it.get("needs_customer_update")) for it in child_list)
+            batch_dispatching = bool(
+                str(agg_status or "").upper() in ("FAILED", "MANUAL_REVIEW")
+                and not any_child_cust_upd
+            )
+            display_status = "DISPATCHING" if batch_dispatching else agg_status
+            status_text = models.PUBLIC_DISPATCHING_STATUS_TEXT if batch_dispatching else None
+            note_text = models.PUBLIC_DISPATCHING_NOTE if batch_dispatching else None
+            summary_order = {
+                "order_id": order_id,
                 "order_code": order_id,
-                "status": batch_status,
+                "batch_code": order_id,
+                "content": order_id,
+                "is_cart_batch": True,
+                "service_type": "cart",
+                "status": agg_status,
+                "display_status": display_status,
+                "is_system_dispatching": batch_dispatching,
+                "status_text": status_text,
+                "note": note_text,
+                "is_paid": is_paid,
+                "total_amount": total_amount,
+                "amount": total_amount,
+                "amount_formatted": amount_formatted,
+                "qr_url": first.qr_url,
+                "items": child_list,
+                "orders": child_list,
+                "gift_urls": gift_urls,
                 "expires_at": exp_ms,
                 "expires_at_ms": exp_ms,
                 "server_time": server_ms,
                 "server_time_ms": server_ms,
-                "orders": [enrich_order_with_signed_links(o, client_ip, db=db) for o in batch_orders],
-            })
+            }
+            resp_batch = make_response(jsonify({
+                "ok": True,
+                "success": True,
+                "is_paid": is_paid,
+                "batch_code": order_id,
+                "order_id": order_id,
+                "order_code": order_id,
+                "content": order_id,
+                "status": agg_status,
+                "display_status": display_status,
+                "is_system_dispatching": batch_dispatching,
+                "status_text": status_text,
+                "note": note_text,
+                "total_amount": total_amount,
+                "amount": total_amount,
+                "amount_formatted": amount_formatted,
+                "expires_at": exp_ms,
+                "expires_at_ms": exp_ms,
+                "server_time": server_ms,
+                "server_time_ms": server_ms,
+                "orders": child_list,
+                "items": child_list,
+                "gift_urls": gift_urls,
+                "order": summary_order,
+            }), 200)
+            resp_batch.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate, max-age=0"
+            return resp_batch
 
         order = db.query(models.Order).filter_by(order_id=order_id).first()
         if not order:
@@ -393,7 +469,7 @@ def client_confirm_paid():
             is_paid
             and order.status in ("PAID", "DISPATCHING")
             and not _is_gift_pending(order)
-            and (order.service_type in ("chungsuc", "hotlike") or str(order.order_id or "").startswith(("CS", "HL")))
+            and classify_order_service_type(order) in ("chungsuc", "hotlike")
             and not order.partner_order_id
             and str(order.partner_status or "").upper() not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY")
         ):

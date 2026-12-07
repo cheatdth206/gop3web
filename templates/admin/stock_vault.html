@@ -1,0 +1,525 @@
+{% extends "admin/base.html" %}
+{% set active_page = "stock_vault" %}
+
+{% block title %}Kho Tài Khoản Số 24/7 &amp; Ví Telegram{% endblock %}
+{% block page_title %}Kho Tài Khoản Số &amp; Ví @huonglyai_bot{% endblock %}
+
+{% block head_extra %}
+<style>
+  .sv-tab-pane { display: none; }
+  .sv-tab-pane.active { display: block; }
+  .sv-sub-note {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--admin-muted);
+    margin-top: 2px;
+  }
+  .sv-import-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 820px) {
+    .sv-import-grid { grid-template-columns: 1fr; }
+  }
+  .sv-textarea {
+    width: 100%;
+    min-height: 140px;
+    padding: 10px 12px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--admin-input-border);
+    background: var(--admin-input-bg);
+    color: var(--admin-text);
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    resize: vertical;
+  }
+  .sv-textarea:focus {
+    outline: none;
+    box-shadow: var(--admin-focus-ring);
+  }
+  .sv-result-banner {
+    margin-top: 12px;
+    padding: 10px 14px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface-elevated);
+    color: var(--admin-text);
+    font-size: 0.88rem;
+  }
+  .sv-actions-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .sv-file-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px dashed var(--admin-border-strong);
+    border-radius: var(--radius-control);
+    background: var(--admin-surface-elevated);
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="admin-panel active" id="panel-stock-vault" data-screen-label="admin-stock-vault">
+  <!-- 4 Summary Stat Cards -->
+  <div class="stats-cards-grid">
+    <div class="stat-card">
+      <div class="stat-icon icon-today"><i class="fa-solid fa-boxes-stacked"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tồn kho giao ngay</span>
+        <strong class="stat-value text-emerald tabular-nums" id="svStatAvail">0</strong>
+        <small class="sv-sub-note" id="svStatSoldSub">Đã bán: 0 items</small>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-orders"><i class="fa-solid fa-layer-group"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Danh mục &amp; Sản phẩm</span>
+        <strong class="stat-value text-cyan tabular-nums" id="svStatProds">0</strong>
+        <small class="sv-sub-note" id="svStatCatsSub">0 danh mục</small>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-pending"><i class="fa-solid fa-hourglass-half"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Đặt trước FIFO / USDT chờ</span>
+        <strong class="stat-value text-warning tabular-nums" id="svStatPending">0 / 0</strong>
+        <small class="sv-sub-note">Tự giao FIFO khi nhập kho</small>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-revenue"><i class="fa-solid fa-wallet"></i></div>
+      <div class="stat-data">
+        <span class="stat-label">Tổng số dư ví Bot</span>
+        <strong class="stat-value text-gold tabular-nums" id="svStatWalletTotal">0đ</strong>
+        <small class="sv-sub-note" id="svStatUsersSub">0 users • 0 đại lý</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sub-navigation Tabs -->
+  <div class="admin-card section-gap-top">
+    <div class="flex-between" style="flex-wrap:wrap;gap:10px;">
+      <div class="status-pills-row" id="svTabPills" role="tablist" aria-label="Phân khu Kho Số">
+        <button type="button" class="status-pill active" data-sv-tab="products">📦 Kho &amp; Sản Phẩm</button>
+        <button type="button" class="status-pill" data-sv-tab="categories">📂 Danh Mục (VI/EN/ZH)</button>
+        <button type="button" class="status-pill" data-sv-tab="preorders">⏳ Đặt Trước FIFO</button>
+        <button type="button" class="status-pill" data-sv-tab="usdt">💛 Duyệt Binance USDT</button>
+        <button type="button" class="status-pill" data-sv-tab="users">💰 Ví User &amp; Đại Lý</button>
+        <button type="button" class="status-pill" data-sv-tab="settings">⚙️ Tỷ Giá &amp; Cấu Hình</button>
+      </div>
+      <button type="button" class="btn-admin-action" id="btnSvRefreshAll">
+        <i class="fa-solid fa-rotate"></i> Làm mới
+      </button>
+    </div>
+  </div>
+
+  <!-- TAB 1: PRODUCTS & BULK STOCK IMPORT -->
+  <div class="sv-tab-pane active" id="svTab-products">
+    <div class="admin-card section-gap-top">
+      <div class="card-header flex-between">
+        <div>
+          <h3><i class="fa-solid fa-upload text-emerald"></i> Nạp Kho Hàng Loạt &amp; Tự Động Giao FIFO</h3>
+          <p class="card-subtitle">Mỗi dòng 1 tài khoản/key (VD: <code>email|pass|2fa</code>). Hệ thống tự bỏ qua dòng trống, lọc trùng êm ái và tự giao ngay các đơn Đặt trước FIFO!</p>
+        </div>
+      </div>
+
+      <form id="svBulkImportForm" class="admin-form" onsubmit="return false;">
+        <div class="form-row">
+          <div class="form-col">
+            <label for="svImportProductSelect">Chọn sản phẩm cần nạp kho <span class="text-danger">*</span></label>
+            <select id="svImportProductSelect" class="admin-select" required></select>
+          </div>
+          <div class="form-col">
+            <label for="svImportFile">Hoặc tải lên file <code>.txt</code></label>
+            <div class="sv-file-box">
+              <input type="file" id="svImportFile" accept=".txt,text/plain" class="admin-input">
+              <small class="text-muted">Có thể kết hợp dán trực tiếp bên dưới hoặc tải file .txt.</small>
+            </div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="svImportTextarea">Danh sách tài khoản / key (1 dòng = 1 item)</label>
+          <textarea id="svImportTextarea" class="sv-textarea" placeholder="user1@mail.com|Pass123|2FAKEY&#10;user2@mail.com|Pass456|2FAKEY"></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="submit" id="btnSvBulkImport" class="btn-admin-primary">
+            <i class="fa-solid fa-cloud-arrow-up"></i> Nạp Kho &amp; Kích Hoạt FIFO
+          </button>
+        </div>
+        <div id="svImportResult" class="sv-result-banner" hidden></div>
+      </form>
+    </div>
+
+    <div class="admin-card section-gap-top">
+      <div class="card-header flex-between">
+        <div>
+          <h3><i class="fa-solid fa-box-open text-cyan"></i> Danh Sách Sản Phẩm Kho Số</h3>
+          <p class="card-subtitle">Quản lý sản phẩm bán tự động trên <code>@huonglyai_bot</code> &amp; Partner API <code>/api/v1/products</code>.</p>
+        </div>
+        <button type="button" class="btn-admin-primary" id="btnSvOpenCreateProduct">
+          <i class="fa-solid fa-plus"></i> Thêm Sản Phẩm
+        </button>
+      </div>
+
+      <div class="admin-table-responsive table-responsive">
+        <table class="admin-table" id="svProductsTable">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Sản phẩm (VI / EN)</th>
+              <th>Danh mục</th>
+              <th class="col-nowrap">Giá VNĐ / USDT</th>
+              <th class="col-nowrap">Tồn kho</th>
+              <th class="col-nowrap">Đã bán</th>
+              <th class="col-nowrap">Trạng thái</th>
+              <th class="col-nowrap">Hành động</th>
+            </tr>
+          </thead>
+          <tbody id="svProductsBody">
+            <tr><td colspan="8" class="text-center text-muted">Đang tải danh sách sản phẩm...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: CATEGORIES -->
+  <div class="sv-tab-pane" id="svTab-categories">
+    <div class="admin-card section-gap-top">
+      <div class="card-header flex-between">
+        <div>
+          <h3><i class="fa-solid fa-folder-tree text-gold"></i> Danh Mục Sản Phẩm Đa Ngôn Ngữ (VI / EN / ZH)</h3>
+          <p class="card-subtitle">Hiển thị dạng lưới 2 cột kèm đèn trạng thái 🟢/🔴 trong Telegram Bot.</p>
+        </div>
+        <button type="button" class="btn-admin-primary" id="btnSvOpenCreateCategory">
+          <i class="fa-solid fa-plus"></i> Thêm Danh Mục
+        </button>
+      </div>
+      <div class="admin-table-responsive table-responsive">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Tên Tiếng Việt</th>
+              <th>English</th>
+              <th>中文</th>
+              <th>Thứ tự</th>
+              <th>SP / Tồn</th>
+              <th>Trạng thái</th>
+              <th>Hành động</th>
+            </tr>
+          </thead>
+          <tbody id="svCategoriesBody">
+            <tr><td colspan="8" class="text-center text-muted">Đang tải danh mục...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: PRE-ORDERS (FIFO) -->
+  <div class="sv-tab-pane" id="svTab-preorders">
+    <div class="admin-card section-gap-top">
+      <div class="card-header flex-between">
+        <div>
+          <h3><i class="fa-solid fa-hourglass-half text-warning"></i> Hàng Đợi Đặt Trước (FIFO Pre-Orders)</h3>
+          <p class="card-subtitle">Đơn đặt trước cũ nhất được tự động trả hàng trước khi nạp thêm kho.</p>
+        </div>
+        <select id="svPreorderFilter" class="admin-select" style="max-width:200px;">
+          <option value="">Tất cả trạng thái</option>
+          <option value="preorder_pending" selected>Đang chờ (FIFO)</option>
+          <option value="fulfilled">Đã giao</option>
+          <option value="cancelled">Đã hủy &amp; hoàn</option>
+        </select>
+      </div>
+      <div class="admin-table-responsive table-responsive">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Mã Đặt Trước</th>
+              <th>Chat ID</th>
+              <th>Sản phẩm</th>
+              <th>SL</th>
+              <th>Tạm giữ</th>
+              <th>Trạng thái</th>
+              <th>Thời gian</th>
+              <th>Hành động</th>
+            </tr>
+          </thead>
+          <tbody id="svPreordersBody">
+            <tr><td colspan="8" class="text-center text-muted">Đang tải đơn đặt trước...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: BINANCE PAY USDT DEPOSITS -->
+  <div class="sv-tab-pane" id="svTab-usdt">
+    <div class="admin-card section-gap-top">
+      <div class="card-header flex-between">
+        <div>
+          <h3><i class="fa-solid fa-coins text-gold"></i> Phiếu Nạp Binance Pay (USDT)</h3>
+          <p class="card-subtitle">Duyệt 1 chạm tự động quy đổi USDT × tỷ giá VNĐ, cộng ví và báo khách qua <code>@huonglyai_bot</code>.</p>
+        </div>
+        <select id="svUsdtFilter" class="admin-select" style="max-width:200px;">
+          <option value="pending" selected>Chờ duyệt</option>
+          <option value="">Tất cả</option>
+          <option value="completed">Đã duyệt</option>
+          <option value="rejected">Đã từ chối</option>
+        </select>
+      </div>
+      <div class="admin-table-responsive table-responsive">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Mã Phiếu</th>
+              <th>Chat ID</th>
+              <th>Số USDT</th>
+              <th>Quy đổi VNĐ</th>
+              <th>Ghi chú / Order ID</th>
+              <th>Trạng thái</th>
+              <th>Thời gian</th>
+              <th>Hành động</th>
+            </tr>
+          </thead>
+          <tbody id="svUsdtBody">
+            <tr><td colspan="8" class="text-center text-muted">Đang tải danh sách nạp USDT...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 5: WALLET USERS & PARTNERS -->
+  <div class="sv-tab-pane" id="svTab-users">
+    <div class="admin-card section-gap-top">
+      <div class="card-header flex-between">
+        <div>
+          <h3><i class="fa-solid fa-users text-cyan"></i> Quản Lý Ví Người Dùng &amp; Đại Lý API</h3>
+          <p class="card-subtitle">Cộng/trừ số dư có lý do, cấp hạng Đại lý (% chiết khấu API) hoặc khóa/mở khóa tài khoản.</p>
+        </div>
+        <div class="sv-actions-inline">
+          <input type="text" id="svUserSearch" class="admin-input" placeholder="Tìm Chat ID, username, Zalo..." style="max-width:240px;">
+          <button type="button" class="btn-admin-action" id="btnSvSearchUsers"><i class="fa-solid fa-magnifying-glass"></i> Tìm</button>
+        </div>
+      </div>
+      <div class="admin-table-responsive table-responsive">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Chat ID</th>
+              <th>Khách hàng</th>
+              <th class="col-nowrap">Số dư ví</th>
+              <th class="col-nowrap">Tổng nạp / Ref</th>
+              <th>Đại lý API</th>
+              <th>Trạng thái</th>
+              <th class="col-nowrap">Hành động</th>
+            </tr>
+          </thead>
+          <tbody id="svUsersBody">
+            <tr><td colspan="7" class="text-center text-muted">Đang tải danh sách người dùng...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 6: QUICK SETTINGS -->
+  <div class="sv-tab-pane" id="svTab-settings">
+    <div class="admin-card section-gap-top">
+      <div class="card-header">
+        <h3><i class="fa-solid fa-sliders text-gold"></i> Cấu Hình Tỷ Giá USDT, Binance Pay &amp; Hoa Hồng</h3>
+        <p class="card-subtitle">Đồng bộ trực tiếp với bảng <code>app_config</code> dùng bởi <code>@huonglyai_bot</code> &amp; Partner API v1.</p>
+      </div>
+      <form id="svSettingsForm" class="admin-form" onsubmit="return false;">
+        <div class="form-row">
+          <div class="form-col">
+            <label for="svSetRateUsdt">Tỷ giá quy đổi (VNĐ / 1 USDT)</label>
+            <input type="number" id="svSetRateUsdt" class="admin-input font-mono" min="1000" step="100" required>
+          </div>
+          <div class="form-col">
+            <label for="svSetBinancePayId">Binance Pay ID</label>
+            <input type="text" id="svSetBinancePayId" class="admin-input font-mono" maxlength="120" placeholder="Nhập Binance Pay ID nhận USDT">
+          </div>
+          <div class="form-col">
+            <label for="svSetRefPct">% Hoa hồng mời bạn bè (Referral)</label>
+            <input type="number" id="svSetRefPct" class="admin-input font-mono" min="0" max="50" step="0.5" required>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn-admin-primary" id="btnSvSaveSettings">
+            <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Shop Bot
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE / EDIT CATEGORY -->
+  <div class="modal-backdrop" id="svCategoryModal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="svCatModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="svCatModalTitle">Thêm Danh Mục</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="svCategoryModal" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="svCategoryForm" class="admin-form" onsubmit="return false;">
+        <input type="hidden" id="svCatId">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="svCatNameVi">Tên Tiếng Việt <span class="text-danger">*</span></label>
+            <input type="text" id="svCatNameVi" class="admin-input" maxlength="120" required>
+          </div>
+          <div class="form-group">
+            <label for="svCatNameEn">Tên Tiếng Anh (EN)</label>
+            <input type="text" id="svCatNameEn" class="admin-input" maxlength="120">
+          </div>
+          <div class="form-group">
+            <label for="svCatNameZh">Tên Tiếng Trung (ZH)</label>
+            <input type="text" id="svCatNameZh" class="admin-input" maxlength="120">
+          </div>
+          <div class="form-row">
+            <div class="form-col">
+              <label for="svCatSort">Thứ tự sắp xếp</label>
+              <input type="number" id="svCatSort" class="admin-input" value="10" min="0">
+            </div>
+            <div class="form-col" style="display:flex;align-items:center;gap:8px;padding-top:24px;">
+              <input type="checkbox" id="svCatActive" checked>
+              <label for="svCatActive" style="margin:0;">Đang mở bán</label>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-admin-secondary" data-close-modal="svCategoryModal">Hủy</button>
+          <button type="submit" class="btn-admin-primary">Lưu Danh Mục</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE / EDIT PRODUCT -->
+  <div class="modal-backdrop" id="svProductModal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="svProdModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="svProdModalTitle">Thêm Sản Phẩm Kho Số</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="svProductModal" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="svProductForm" class="admin-form" onsubmit="return false;">
+        <input type="hidden" id="svProdId">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="svProdCatId">Danh mục <span class="text-danger">*</span></label>
+            <select id="svProdCatId" class="admin-select" required></select>
+          </div>
+          <div class="form-group">
+            <label for="svProdNameVi">Tên sản phẩm (VI) <span class="text-danger">*</span></label>
+            <input type="text" id="svProdNameVi" class="admin-input" maxlength="160" required>
+          </div>
+          <div class="form-row">
+            <div class="form-col">
+              <label for="svProdNameEn">Tên (EN)</label>
+              <input type="text" id="svProdNameEn" class="admin-input" maxlength="160">
+            </div>
+            <div class="form-col">
+              <label for="svProdNameZh">Tên (ZH)</label>
+              <input type="text" id="svProdNameZh" class="admin-input" maxlength="160">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-col">
+              <label for="svProdPrice">Giá bán (VNĐ) <span class="text-danger">*</span></label>
+              <input type="number" id="svProdPrice" class="admin-input font-mono" min="0" step="1000" required>
+            </div>
+            <div class="form-col">
+              <label for="svProdSort">Thứ tự</label>
+              <input type="number" id="svProdSort" class="admin-input" value="10" min="0">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="svProdWarranty">Mô tả bảo hành</label>
+            <textarea id="svProdWarranty" class="sv-textarea" style="min-height:76px;" placeholder="VD: Bảo hành 30 ngày 1 đổi 1..."></textarea>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input type="checkbox" id="svProdActive" checked>
+            <label for="svProdActive" style="margin:0;">Đang mở bán</label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-admin-secondary" data-close-modal="svProductModal">Hủy</button>
+          <button type="submit" class="btn-admin-primary">Lưu Sản Phẩm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: WALLET ADJUST -->
+  <div class="modal-backdrop" id="svWalletModal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="svWalletModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="svWalletModalTitle">Điều Chỉnh Số Dư Ví</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="svWalletModal" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="svWalletForm" class="admin-form" onsubmit="return false;">
+        <input type="hidden" id="svWalChatId">
+        <div class="modal-body">
+          <p class="text-muted">User Chat ID: <code id="svWalChatDisp"></code></p>
+          <div class="form-group">
+            <label for="svWalDelta">Số tiền cộng (+) hoặc trừ (-) VNĐ <span class="text-danger">*</span></label>
+            <input type="number" id="svWalDelta" class="admin-input font-mono" placeholder="VD: 50000 hoặc -20000" required>
+          </div>
+          <div class="form-group">
+            <label for="svWalReason">Lý do điều chỉnh <span class="text-danger">*</span></label>
+            <input type="text" id="svWalReason" class="admin-input" maxlength="250" placeholder="VD: Nạp thủ công / Hoàn tiền sự cố..." required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-admin-secondary" data-close-modal="svWalletModal">Hủy</button>
+          <button type="submit" class="btn-admin-primary">Xác Nhận Điều Chỉnh</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PARTNER CONFIG -->
+  <div class="modal-backdrop" id="svPartnerModal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="svPartnerModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="svPartnerModalTitle">Cấu Hình Đại Lý API</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="svPartnerModal" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="svPartnerForm" class="admin-form" onsubmit="return false;">
+        <input type="hidden" id="svPtnChatId">
+        <div class="modal-body">
+          <p class="text-muted">User Chat ID: <code id="svPtnChatDisp"></code></p>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+            <input type="checkbox" id="svPtnEnabled">
+            <label for="svPtnEnabled" style="margin:0;">Kích hoạt trạng thái Đại Lý API (Partner)</label>
+          </div>
+          <div class="form-group">
+            <label for="svPtnDiscount">% Chiết khấu giá sỉ (0–90%)</label>
+            <input type="number" id="svPtnDiscount" class="admin-input font-mono" min="0" max="90" step="0.5" value="0">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-admin-secondary" data-close-modal="svPartnerModal">Hủy</button>
+          <button type="submit" class="btn-admin-primary">Lưu Đại Lý</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin_stock_vault.js', v=asset_ver) }}"></script>
+{% endblock %}

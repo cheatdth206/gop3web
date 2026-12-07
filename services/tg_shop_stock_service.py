@@ -1,0 +1,1282 @@
+"""
+Digital Stock Vault, Race-Safe Atomic Purchase, Bulk Delivery (.txt >= 10),
+Bulk Import (Duplicate-Skipping), and FIFO Pre-Order Auto-Fulfill Service.
+
+Concurrency & DB Guardrails:
+- Works identically on PostgreSQL (`pg8000`) and SQLite WAL mode:
+  * PostgreSQL: `SELECT ... FOR UPDATE SKIP LOCKED` + conditional `UPDATE ... WHERE status='available'`.
+  * SQLite WAL: `BEGIN IMMEDIATE` serialization (when owning tx) + conditional `UPDATE ... WHERE status='available'`
+    + safe retry loop on `OperationalError` / overlapping candidate IDs.
+- Conditional atomic wallet debit (`WHERE balance_vnd >= :cost`) inside the SAME transaction as stock claim:
+  if `claimed_rows < quantity`, immediately `rollback()` so wallet is NEVER charged and stock is NEVER oversold.
+- NEVER uses `func.coalesce`/`func.upper` with literal args inside `.group_by(...)`.
+- Always calls `session.rollback()` in `except`.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import logging
+import random
+import secrets
+import time
+from typing import Any
+
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError, OperationalError
+
+import models
+from services.tg_shop_i18n import SHOP_NAME, fmt_usdt, fmt_vnd, normalize_lang, t
+from services.tg_shop_wallet_service import (
+    atomic_credit_wallet,
+    atomic_debit_wallet,
+    award_tg_referral_bonus,
+    get_exchange_rate_usdt,
+    get_or_create_wallet_user,
+    notify_referral_bonus_safe,
+)
+from utils import format_currency_vnd, now_gmt7
+
+logger = logging.getLogger("tg_shop_stock_service")
+
+
+def _new_session():
+    factory = getattr(models.SessionLocal, "session_factory", None)
+    if callable(factory):
+        return factory()
+    return models.SessionLocal()
+
+
+def _is_postgres_session(sess) -> bool:
+    try:
+        bind = sess.get_bind()
+        name = str(getattr(getattr(bind, "dialect", None), "name", "") or "").lower()
+        return name in ("postgresql", "postgres")
+    except Exception:
+        return False
+
+
+def _is_sqlite_session(sess) -> bool:
+    try:
+        bind = sess.get_bind()
+        name = str(getattr(getattr(bind, "dialect", None), "name", "") or "").lower()
+        return name == "sqlite"
+    except Exception:
+        return False
+
+
+def _is_sqlite_busy_error(exc: Exception) -> bool:
+    msg = str(exc or "").lower()
+    return any(tok in msg for tok in ("database is locked", "database table is locked", "locked", "busy"))
+
+
+# ==============================================================================
+# 1. CATALOG QUERIES (CATEGORIES, PRODUCTS, LIVE STOCK COUNTS)
+# ==============================================================================
+
+
+def ensure_categories_seeded(db=None) -> int:
+    """Idempotently seed default 5 categories if table is empty."""
+    try:
+        if hasattr(models, "seed_default_digital_stock_categories"):
+            return int(models.seed_default_digital_stock_categories(db=db) or 0)
+        if hasattr(models, "_seed_default_digital_stock_categories"):
+            return int(models._seed_default_digital_stock_categories(session=db) or 0)
+    except Exception as exc:
+        logger.warning("[ensure_categories_seeded warning] %s", exc)
+    return 0
+
+
+def _get_available_stock_map(sess, product_ids: list[int] | None = None) -> dict[int, int]:
+    """Return `{product_id: available_count}` using plain column GROUP BY (PG pg8000 safe)."""
+    q = sess.query(
+        models.DigitalStockItem.product_id,
+        func.count(models.DigitalStockItem.id),
+    ).filter(models.DigitalStockItem.status == "available")
+    if product_ids is not None:
+        if not product_ids:
+            return {}
+        q = q.filter(models.DigitalStockItem.product_id.in_(list(product_ids)))
+    rows = q.group_by(models.DigitalStockItem.product_id).all()
+    return {int(pid): int(cnt or 0) for pid, cnt in rows}
+
+
+def _get_sold_stock_map(sess, product_ids: list[int] | None = None) -> dict[int, int]:
+    """Return `{product_id: sold_count}` using plain column GROUP BY."""
+    q = sess.query(
+        models.DigitalStockItem.product_id,
+        func.count(models.DigitalStockItem.id),
+    ).filter(models.DigitalStockItem.status == "sold")
+    if product_ids is not None:
+        if not product_ids:
+            return {}
+        q = q.filter(models.DigitalStockItem.product_id.in_(list(product_ids)))
+    rows = q.group_by(models.DigitalStockItem.product_id).all()
+    return {int(pid): int(cnt or 0) for pid, cnt in rows}
+
+
+def list_categories_with_counts(
+    lang: str = "vi",
+    active_only: bool = True,
+    db=None,
+) -> list[dict[str, Any]]:
+    """List categories with active product count and total live available stock."""
+    code = normalize_lang(lang)
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        if sess.query(models.DigitalStockCategory.id).first() is None:
+            ensure_categories_seeded(db=sess)
+            if own_db:
+                sess.commit()
+
+        q = sess.query(models.DigitalStockCategory)
+        if active_only:
+            q = q.filter(models.DigitalStockCategory.is_active == True)  # noqa: E712
+        cats = q.order_by(
+            models.DigitalStockCategory.sort_order.asc(),
+            models.DigitalStockCategory.id.asc(),
+        ).all()
+
+        pq = sess.query(models.DigitalStockProduct)
+        if active_only:
+            pq = pq.filter(models.DigitalStockProduct.is_active == True)  # noqa: E712
+        prods = pq.all()
+        prod_ids = [int(p.id) for p in prods]
+        stock_map = _get_available_stock_map(sess, prod_ids)
+
+        cat_prod_count: dict[int, int] = {}
+        cat_stock_sum: dict[int, int] = {}
+        for p in prods:
+            cid = int(p.category_id)
+            cat_prod_count[cid] = cat_prod_count.get(cid, 0) + 1
+            cat_stock_sum[cid] = cat_stock_sum.get(cid, 0) + stock_map.get(int(p.id), 0)
+
+        out = []
+        for c in cats:
+            d = c.to_dict()
+            cid = int(c.id)
+            d["name"] = c.get_name(code)
+            d["product_count"] = cat_prod_count.get(cid, 0)
+            d["total_stock"] = cat_stock_sum.get(cid, 0)
+            d["in_stock"] = d["total_stock"] > 0
+            out.append(d)
+        return out
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        if own_db:
+            sess.close()
+
+
+def _compute_discounted_unit_price(base_price_vnd: int, partner_discount_pct: float = 0.0) -> int:
+    base = max(0, int(base_price_vnd or 0))
+    pct = max(0.0, min(90.0, float(partner_discount_pct or 0.0)))
+    if pct <= 0.0 or base <= 0:
+        return base
+    return max(0, int(round(base * (100.0 - pct) / 100.0)))
+
+
+def list_products_in_category(
+    category_id: int | None = None,
+    lang: str = "vi",
+    active_only: bool = True,
+    partner_discount_pct: float = 0.0,
+    exchange_rate_usdt: float | None = None,
+    db=None,
+) -> list[dict[str, Any]]:
+    """List products (for one category or all) with live stock, VNĐ/USDT prices & partner price."""
+    code = normalize_lang(lang)
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        rate = float(exchange_rate_usdt) if exchange_rate_usdt else get_exchange_rate_usdt(db=sess)
+        q = sess.query(models.DigitalStockProduct)
+        if category_id is not None:
+            q = q.filter(models.DigitalStockProduct.category_id == int(category_id))
+        if active_only:
+            q = q.filter(models.DigitalStockProduct.is_active == True)  # noqa: E712
+        prods = q.order_by(
+            models.DigitalStockProduct.sort_order.asc(),
+            models.DigitalStockProduct.id.asc(),
+        ).all()
+
+        pids = [int(p.id) for p in prods]
+        avail_map = _get_available_stock_map(sess, pids)
+        sold_map = _get_sold_stock_map(sess, pids)
+
+        out = []
+        for p in prods:
+            d = p.to_dict()
+            pid = int(p.id)
+            list_p = int(p.price_vnd or 0)
+            partner_p = _compute_discounted_unit_price(list_p, partner_discount_pct)
+            avail = avail_map.get(pid, 0)
+            d["name"] = p.get_name(code)
+            d["stock"] = avail
+            d["available_stock"] = avail
+            d["sold_count"] = sold_map.get(pid, 0)
+            d["in_stock"] = avail > 0
+            d["price_usdt"] = round(list_p / rate, 4) if rate > 0 else 0.0
+            d["partner_price_vnd"] = partner_p
+            d["partner_price_vnd_formatted"] = fmt_vnd(partner_p)
+            d["partner_price_usdt"] = round(partner_p / rate, 4) if rate > 0 else 0.0
+            out.append(d)
+        return out
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        if own_db:
+            sess.close()
+
+
+def get_product_detail(
+    product_id: int,
+    lang: str = "vi",
+    partner_discount_pct: float = 0.0,
+    exchange_rate_usdt: float | None = None,
+    db=None,
+) -> dict[str, Any] | None:
+    code = normalize_lang(lang)
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        prod = sess.get(models.DigitalStockProduct, int(product_id))
+        if prod is None:
+            return None
+        cat = sess.get(models.DigitalStockCategory, int(prod.category_id))
+        rate = float(exchange_rate_usdt) if exchange_rate_usdt else get_exchange_rate_usdt(db=sess)
+        avail = (
+            sess.query(func.count(models.DigitalStockItem.id))
+            .filter(
+                models.DigitalStockItem.product_id == prod.id,
+                models.DigitalStockItem.status == "available",
+            )
+            .scalar()
+            or 0
+        )
+        list_p = int(prod.price_vnd or 0)
+        partner_p = _compute_discounted_unit_price(list_p, partner_discount_pct)
+        d = prod.to_dict()
+        d["name"] = prod.get_name(code)
+        d["category_name"] = cat.get_name(code) if cat is not None else ""
+        d["stock"] = int(avail)
+        d["available_stock"] = int(avail)
+        d["in_stock"] = int(avail) > 0
+        d["price_usdt"] = round(list_p / rate, 4) if rate > 0 else 0.0
+        d["partner_price_vnd"] = partner_p
+        d["partner_price_vnd_formatted"] = fmt_vnd(partner_p)
+        d["partner_price_usdt"] = round(partner_p / rate, 4) if rate > 0 else 0.0
+        return d
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        return None
+    finally:
+        if own_db:
+            sess.close()
+
+
+# ==============================================================================
+# 2. ATOMIC RACE-CONDITION-SAFE STOCK PURCHASE (PG + SQLITE WAL)
+# ==============================================================================
+
+
+def _claim_available_stock_items_in_tx(
+    sess,
+    product_id: int,
+    quantity: int,
+    order_code: str,
+    buyer_chat_id: str,
+    now_dt,
+) -> tuple[bool, list[str], int]:
+    """
+    Atomically claim `quantity` available `DigitalStockItem` rows inside the current transaction.
+    - PostgreSQL: uses `FOR UPDATE SKIP LOCKED` to skip rows locked by concurrent transactions.
+    - SQLite WAL: uses conditional `UPDATE ... WHERE id IN (...) AND status = 'available'`.
+    Returns `(claimed_ok, secret_payloads, live_available_count)`.
+    """
+    is_pg = _is_postgres_session(sess)
+    q = (
+        sess.query(models.DigitalStockItem)
+        .filter(
+            models.DigitalStockItem.product_id == int(product_id),
+            models.DigitalStockItem.status == "available",
+        )
+        .order_by(models.DigitalStockItem.id.asc())
+        .limit(int(quantity))
+    )
+    if is_pg:
+        q = q.with_for_update(skip_locked=True)
+
+    candidates = q.all()
+    if len(candidates) < quantity:
+        avail_cnt = int(
+            sess.query(func.count(models.DigitalStockItem.id))
+            .filter(
+                models.DigitalStockItem.product_id == int(product_id),
+                models.DigitalStockItem.status == "available",
+            )
+            .scalar()
+            or 0
+        )
+        return False, [], avail_cnt
+
+    cand_ids = [int(it.id) for it in candidates]
+    payload_by_id = {int(it.id): str(it.secret_payload or "") for it in candidates}
+
+    updated = (
+        sess.query(models.DigitalStockItem)
+        .filter(
+            models.DigitalStockItem.id.in_(cand_ids),
+            models.DigitalStockItem.status == "available",
+        )
+        .update(
+            {
+                "status": "sold",
+                "order_code": str(order_code)[:64],
+                "buyer_chat_id": str(buyer_chat_id)[:64],
+                "sold_at": now_dt,
+            },
+            synchronize_session=False,
+        )
+    )
+    if int(updated or 0) != quantity:
+        avail_cnt = int(
+            sess.query(func.count(models.DigitalStockItem.id))
+            .filter(
+                models.DigitalStockItem.product_id == int(product_id),
+                models.DigitalStockItem.status == "available",
+            )
+            .scalar()
+            or 0
+        )
+        return False, [], avail_cnt
+
+    items = [payload_by_id[i] for i in cand_ids]
+    return True, items, 0
+
+
+def _sync_digital_order_record(
+    sess,
+    order_code: str,
+    product: models.DigitalStockProduct,
+    quantity: int,
+    total_paid_vnd: int,
+    chat_id: str,
+    zalo_phone: str = "",
+    source: str = "telegram_bot",
+    coupon_code: str = "",
+    coupon_discount_vnd: int = 0,
+    now_dt=None,
+) -> None:
+    """Create a synced `models.Order` row inside the active DB transaction."""
+    ts = now_dt or now_gmt7()
+    extra = {
+        "source": source,
+        "product_id": int(product.id),
+        "category_id": int(product.category_id),
+        "telegram_chat_id": str(chat_id),
+        "customer_tg_chat_id": str(chat_id),
+        "voucher_code": coupon_code or None,
+        "voucher_discount": int(coupon_discount_vnd or 0),
+        "digital_stock_auto": True,
+    }
+    order = models.Order(
+        order_id=str(order_code)[:32],
+        service_type="digital_stock",
+        package_id=str(product.id),
+        package_type="digital_stock",
+        package_name=f"{product.name_vi} x{quantity}",
+        amount=int(total_paid_vnd),
+        amount_formatted=format_currency_vnd(int(total_paid_vnd)),
+        status="COMPLETED",
+        partner_status="DELIVERED",
+        zalo=str(zalo_phone or "")[:32],
+        target=f"tg:{chat_id}",
+        token=secrets.token_hex(16),
+        quantity=int(quantity),
+        delivered=int(quantity),
+        remains=0,
+        cost_amount=0,
+        discount_pct=0,
+        telegram_chat_id=str(chat_id)[:64],
+        extra_data=json.dumps(extra, ensure_ascii=False),
+        created_at=ts,
+        paid_at=ts,
+        completed_at=ts,
+        updated_at=ts,
+    )
+    sess.add(order)
+    sess.flush()
+
+
+def purchase_digital_stock(
+    chat_id: str | int,
+    product_id: int,
+    quantity: int = 1,
+    coupon_code: str = "",
+    apply_partner_discount: bool = True,
+    source: str = "telegram_bot",
+    db=None,
+) -> dict[str, Any]:
+    """
+    Execute an atomic, race-condition-safe purchase from the Digital Stock Vault:
+      1. Validate product, quantity, user ban status & pricing (partner discount + optional DTHub RefundVoucher).
+      2. Conditional atomic wallet debit (`balance_vnd >= final_cost`, `rowcount == 1`).
+      3. Atomic stock item claim (`status='available' -> 'sold'`, `rowcount == quantity`).
+         If `< quantity`, immediately `rollback()` wallet debit & voucher!
+      4. Sync `Order` row + credit `referrer_chat_id` bonus atomically in same commit.
+    """
+    cid = str(chat_id or "").strip()[:64]
+    qty = int(quantity or 0)
+    if not cid:
+        return {"ok": False, "error_code": "invalid_user", "error": "Thiếu chat_id."}
+    if qty < 1 or qty > 500:
+        return {"ok": False, "error_code": "invalid_quantity", "error": "Số lượng phải từ 1 đến 500."}
+
+    clean_coupon = str(coupon_code or "").strip().upper()
+    own_db = db is None
+    max_attempts = 20
+
+    for attempt in range(max_attempts):
+        sess = _new_session() if own_db else db
+        try:
+            prod = sess.get(models.DigitalStockProduct, int(product_id))
+            if prod is None or not bool(prod.is_active):
+                if own_db:
+                    sess.rollback()
+                return {"ok": False, "error_code": "product_not_found", "error": "Sản phẩm không tồn tại hoặc đang ngừng bán."}
+
+            user, _ = get_or_create_wallet_user(cid, db=sess)
+            if bool(user.is_banned):
+                if own_db:
+                    sess.rollback()
+                return {"ok": False, "error_code": "banned", "error": "Tài khoản đang bị tạm khóa."}
+
+            # Pre-check available stock before touching voucher/wallet
+            avail_now = int(
+                sess.query(func.count(models.DigitalStockItem.id))
+                .filter(
+                    models.DigitalStockItem.product_id == prod.id,
+                    models.DigitalStockItem.status == "available",
+                )
+                .scalar()
+                or 0
+            )
+            if avail_now < qty:
+                if own_db:
+                    sess.rollback()
+                return {
+                    "ok": False,
+                    "error_code": "out_of_stock",
+                    "available_stock": avail_now,
+                    "error": f"Kho không đủ hàng (còn {avail_now}, cần {qty}).",
+                }
+
+            disc_pct = (
+                float(user.partner_discount_pct or 0.0)
+                if (apply_partner_discount and bool(user.is_partner) and float(user.partner_discount_pct or 0.0) > 0)
+                else 0.0
+            )
+            list_unit_price = int(prod.price_vnd or 0)
+            unit_price = _compute_discounted_unit_price(list_unit_price, disc_pct)
+            subtotal_vnd = unit_price * qty
+
+            order_code = f"BUY{secrets.token_hex(4).upper()}"
+            coupon_discount_vnd = 0
+            applied_coupon = ""
+
+            if clean_coupon:
+                v_cands = [x for x in (user.zalo_phone, cid) if str(x or "").strip()]
+                v_res = models.consume_refund_voucher(
+                    sess,
+                    code=clean_coupon,
+                    order_id=order_code,
+                    order_amount=subtotal_vnd,
+                    candidates=v_cands,
+                )
+                if not v_res.get("ok"):
+                    if own_db:
+                        sess.rollback()
+                    return {
+                        "ok": False,
+                        "error_code": "invalid_coupon",
+                        "error": str(v_res.get("error") or "Mã giảm giá không hợp lệ."),
+                    }
+                coupon_discount_vnd = max(0, int(v_res.get("discount_amount") or 0))
+                applied_coupon = str(v_res.get("code") or clean_coupon).upper()
+
+            final_cost_vnd = max(0, subtotal_vnd - coupon_discount_vnd)
+            rate = get_exchange_rate_usdt(db=sess)
+            cost_usdt = round(final_cost_vnd / rate, 4) if rate > 0 else 0.0
+
+            # Step 1: Conditional atomic wallet debit
+            deb_ok, bal_after, deb_reason = atomic_debit_wallet(
+                db=sess,
+                chat_id=cid,
+                amount_vnd=final_cost_vnd,
+                tx_type="purchase",
+                tx_code=order_code,
+                note=f"Mua {prod.name_vi} x{qty}" + (f" (Voucher {applied_coupon} -{coupon_discount_vnd}đ)" if applied_coupon else ""),
+                amount_usdt=cost_usdt,
+                auto_commit=False,
+            )
+            if not deb_ok:
+                sess.rollback()
+                return {
+                    "ok": False,
+                    "error_code": deb_reason,
+                    "needed_vnd": final_cost_vnd,
+                    "balance_vnd": bal_after,
+                    "shortfall_vnd": max(0, final_cost_vnd - bal_after),
+                    "error": "Số dư ví không đủ để thanh toán.",
+                }
+
+            # Step 2: Atomic stock item claim (strict rowcount == qty)
+            now_dt = now_gmt7()
+            claimed_ok, items, live_avail = _claim_available_stock_items_in_tx(
+                sess=sess,
+                product_id=prod.id,
+                quantity=qty,
+                order_code=order_code,
+                buyer_chat_id=cid,
+                now_dt=now_dt,
+            )
+            if not claimed_ok:
+                sess.rollback()
+                if live_avail >= qty and attempt < max_attempts - 1:
+                    time.sleep(random.uniform(0.005, 0.025))
+                    continue
+                return {
+                    "ok": False,
+                    "error_code": "out_of_stock",
+                    "available_stock": live_avail,
+                    "error": f"Kho không đủ hàng (còn {live_avail}, cần {qty}).",
+                }
+
+            # Step 3: Sync Order table + Referral bonus
+            _sync_digital_order_record(
+                sess=sess,
+                order_code=order_code,
+                product=prod,
+                quantity=qty,
+                total_paid_vnd=final_cost_vnd,
+                chat_id=cid,
+                zalo_phone=str(user.zalo_phone or ""),
+                source=source,
+                coupon_code=applied_coupon,
+                coupon_discount_vnd=coupon_discount_vnd,
+                now_dt=now_dt,
+            )
+
+            bonus_info = award_tg_referral_bonus(
+                db=sess,
+                buyer_chat_id=cid,
+                purchase_amount_vnd=final_cost_vnd,
+                order_code=order_code,
+            )
+
+            user_lang = str(user.lang or "vi")
+            prod_name_local = prod.get_name(user_lang)
+            warranty_desc = str(prod.warranty_desc or "").strip() or "Bảo hành theo quy định DTHub"
+
+            if own_db:
+                sess.commit()
+            else:
+                sess.flush()
+
+            notify_referral_bonus_safe(bonus_info)
+
+            return {
+                "ok": True,
+                "order_code": order_code,
+                "product_id": int(prod.id),
+                "category_id": int(prod.category_id),
+                "product_name": prod_name_local,
+                "product_name_vi": str(prod.name_vi or ""),
+                "quantity": qty,
+                "list_unit_price_vnd": list_unit_price,
+                "unit_price_vnd": unit_price,
+                "partner_discount_pct": disc_pct,
+                "subtotal_vnd": subtotal_vnd,
+                "coupon_code": applied_coupon,
+                "coupon_discount_vnd": coupon_discount_vnd,
+                "total_paid_vnd": final_cost_vnd,
+                "total_paid_usdt": cost_usdt,
+                "exchange_rate_usdt": rate,
+                "balance_after_vnd": bal_after,
+                "items": items,
+                "warranty_desc": warranty_desc,
+                "referral_bonus_vnd": int(bonus_info.get("bonus_vnd") or 0),
+                "lang": user_lang,
+            }
+        except OperationalError as op_exc:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+            if _is_sqlite_busy_error(op_exc) and attempt < max_attempts - 1:
+                time.sleep(random.uniform(0.01, 0.05))
+                continue
+            logger.error("[purchase_digital_stock OperationalError] %s", op_exc)
+            return {"ok": False, "error_code": "db_busy", "error": "Hệ thống đang bận, vui lòng thử lại sau giây lát."}
+        except Exception as exc:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+            logger.error("[purchase_digital_stock error] chat=%s prod=%s: %s", cid, product_id, exc)
+            return {"ok": False, "error_code": "internal_error", "error": str(exc)}
+        finally:
+            if own_db:
+                sess.close()
+
+    return {"ok": False, "error_code": "concurrency_retry_exhausted", "error": "Vui lòng thử lại sau giây lát."}
+
+
+# ==============================================================================
+# 3. DELIVERY HELPER (INLINE + .TXT DOCUMENT WHEN QUANTITY >= 10)
+# ==============================================================================
+
+
+def deliver_items_to_customer(
+    chat_id: str | int,
+    order_code: str,
+    product_name: str,
+    items: list[str],
+    total_paid_vnd: int,
+    balance_after_vnd: int | None = None,
+    warranty_desc: str = "",
+    lang: str = "vi",
+    exchange_rate_usdt: float = 25500.0,
+    coupon_code: str = "",
+    coupon_discount_vnd: int = 0,
+    is_preorder: bool = False,
+) -> dict[str, Any]:
+    """
+    Deliver purchased/pre-ordered items to customer via `@huonglyai_bot`.
+    If `len(items) >= 10`, ALSO sends a `.txt` document attachment via `send_customer_document`.
+    """
+    from services.telegram_customer_service import send_customer_document, send_customer_message
+    from services.tg_shop_keyboards import build_back_home_keyboard
+
+    code = normalize_lang(lang)
+    cid = str(chat_id)
+    qty = len(items)
+    if qty >= 10:
+        preview_lines = items[:5] + [f"... (+{qty - 5} items in attached .txt file)"]
+    else:
+        preview_lines = items
+    preview_txt = html.escape("\n".join(str(x) for x in preview_lines))[:2800]
+
+    if is_preorder:
+        msg = t(
+            "preorder_fulfilled_body",
+            code,
+            preorder_code=html.escape(str(order_code)),
+            product_name=html.escape(str(product_name)),
+            quantity=qty,
+            total_paid_vnd=fmt_vnd(total_paid_vnd),
+            items_preview=preview_txt,
+        )
+    else:
+        coupon_line = ""
+        if coupon_code and coupon_discount_vnd > 0:
+            coupon_line = t(
+                "stock_coupon_line",
+                code,
+                coupon_code=html.escape(coupon_code),
+                coupon_discount_vnd=fmt_vnd(coupon_discount_vnd),
+            )
+        header = t("buy_success_header", code)
+        body = t(
+            "buy_success_body",
+            code,
+            order_code=html.escape(str(order_code)),
+            product_name=html.escape(str(product_name)),
+            quantity=qty,
+            total_paid_vnd=fmt_vnd(total_paid_vnd),
+            total_paid_usdt=fmt_usdt(total_paid_vnd, exchange_rate_usdt),
+            coupon_used_line=coupon_line,
+            balance_after_vnd=fmt_vnd(balance_after_vnd or 0),
+            warranty_desc=html.escape(warranty_desc or "DTHub"),
+            items_preview=preview_txt,
+        )
+        msg = f"{header}\n{body}"
+
+    msg_ok, msg_err = send_customer_message(cid, msg, reply_markup=build_back_home_keyboard(code))
+
+    doc_sent = False
+    doc_err = ""
+    if qty >= 10:
+        filename = f"{order_code}_{qty}items.txt"
+        file_bytes = ("\n".join(str(x) for x in items) + "\n").encode("utf-8")
+        caption = t(
+            "buy_bulk_doc_caption",
+            code,
+            order_code=html.escape(str(order_code)),
+            product_name=html.escape(str(product_name)),
+            quantity=qty,
+            shop_name=SHOP_NAME,
+        )
+        doc_sent, doc_err = send_customer_document(cid, filename, file_bytes, caption=caption)
+
+    return {
+        "message_sent": bool(msg_ok),
+        "message_error": msg_err,
+        "document_sent": bool(doc_sent),
+        "document_error": doc_err,
+    }
+
+
+# ==============================================================================
+# 4. PRE-ORDER CREATE, ATOMIC CANCEL & FIFO AUTO-FULFILL
+# ==============================================================================
+
+
+def create_digital_preorder(
+    chat_id: str | int,
+    product_id: int,
+    quantity: int = 1,
+    db=None,
+) -> dict[str, Any]:
+    """Create a FIFO pre-order by atomically holding wallet balance (`tx_type='preorder_hold'`)."""
+    cid = str(chat_id or "").strip()[:64]
+    qty = int(quantity or 0)
+    if not cid or qty < 1 or qty > 100:
+        return {"ok": False, "error_code": "invalid_quantity", "error": "Số lượng đặt trước phải từ 1 đến 100."}
+
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        prod = sess.get(models.DigitalStockProduct, int(product_id))
+        if prod is None or not bool(prod.is_active):
+            if own_db:
+                sess.rollback()
+            return {"ok": False, "error_code": "product_not_found", "error": "Sản phẩm không tồn tại."}
+
+        user, _ = get_or_create_wallet_user(cid, db=sess)
+        if bool(user.is_banned):
+            if own_db:
+                sess.rollback()
+            return {"ok": False, "error_code": "banned", "error": "Tài khoản đang bị khóa."}
+
+        disc_pct = float(user.partner_discount_pct or 0.0) if bool(user.is_partner) else 0.0
+        unit_price = _compute_discounted_unit_price(int(prod.price_vnd or 0), disc_pct)
+        total_paid = unit_price * qty
+        preorder_code = f"PRE{secrets.token_hex(4).upper()}"
+        rate = get_exchange_rate_usdt(db=sess)
+
+        deb_ok, bal_after, deb_reason = atomic_debit_wallet(
+            db=sess,
+            chat_id=cid,
+            amount_vnd=total_paid,
+            tx_type="preorder_hold",
+            tx_code=preorder_code,
+            note=f"Tạm giữ đặt trước {prod.name_vi} x{qty}",
+            amount_usdt=round(total_paid / rate, 4) if rate > 0 else 0.0,
+            auto_commit=False,
+        )
+        if not deb_ok:
+            if own_db:
+                sess.rollback()
+            return {
+                "ok": False,
+                "error_code": deb_reason,
+                "needed_vnd": total_paid,
+                "balance_vnd": bal_after,
+                "shortfall_vnd": max(0, total_paid - bal_after),
+                "error": "Số dư ví không đủ để đặt trước.",
+            }
+
+        po = models.DigitalPreOrder(
+            preorder_code=preorder_code,
+            chat_id=cid,
+            product_id=int(prod.id),
+            quantity=qty,
+            unit_price_vnd=unit_price,
+            total_paid_vnd=total_paid,
+            status="preorder_pending",
+            created_at=now_gmt7(),
+            fulfilled_at=None,
+        )
+        sess.add(po)
+        if own_db:
+            sess.commit()
+        else:
+            sess.flush()
+
+        user_lang = str(user.lang or "vi")
+        return {
+            "ok": True,
+            "preorder_code": preorder_code,
+            "product_id": int(prod.id),
+            "product_name": prod.get_name(user_lang),
+            "quantity": qty,
+            "unit_price_vnd": unit_price,
+            "total_paid_vnd": total_paid,
+            "balance_after_vnd": bal_after,
+            "status": "preorder_pending",
+            "lang": user_lang,
+        }
+    except Exception as exc:
+        if own_db:
+            sess.rollback()
+        logger.error("[create_digital_preorder error] chat=%s prod=%s: %s", cid, product_id, exc)
+        return {"ok": False, "error_code": "internal_error", "error": str(exc)}
+    finally:
+        if own_db:
+            sess.close()
+
+
+def cancel_digital_preorder(
+    chat_id: str | int | None,
+    preorder_code: str,
+    allow_admin: bool = False,
+    db=None,
+) -> dict[str, Any]:
+    """
+    Atomically cancel a `preorder_pending` pre-order and refund 100% to wallet (`preorder_refund`).
+    Strict CAS `WHERE preorder_code=:code AND status='preorder_pending'` guarantees double-cancel
+    can NEVER double-refund.
+    """
+    pcode = str(preorder_code or "").strip().upper()
+    cid = str(chat_id or "").strip()[:64] if chat_id is not None else ""
+    if not pcode:
+        return {"ok": False, "error": "Thiếu mã đặt trước."}
+
+    own_db = db is None
+    max_attempts = 10
+    for attempt in range(max_attempts):
+        sess = _new_session() if own_db else db
+        try:
+            q = sess.query(models.DigitalPreOrder).filter(models.DigitalPreOrder.preorder_code == pcode)
+            if not allow_admin:
+                q = q.filter(models.DigitalPreOrder.chat_id == cid)
+            po = q.first()
+            if po is None:
+                if own_db:
+                    sess.rollback()
+                return {"ok": False, "error": "Không tìm thấy đơn đặt trước."}
+            if str(po.status or "").lower() != "preorder_pending":
+                if own_db:
+                    sess.rollback()
+                return {
+                    "ok": False,
+                    "already_processed": True,
+                    "status": po.status,
+                    "error": f"Đơn đặt trước {pcode} không thể hủy (trạng thái: {po.status}).",
+                }
+
+            upd_q = sess.query(models.DigitalPreOrder).filter(
+                models.DigitalPreOrder.id == po.id,
+                models.DigitalPreOrder.status == "preorder_pending",
+            )
+            if not allow_admin:
+                upd_q = upd_q.filter(models.DigitalPreOrder.chat_id == cid)
+            updated = upd_q.update({"status": "cancelled"}, synchronize_session=False)
+            if int(updated or 0) != 1:
+                if own_db:
+                    sess.rollback()
+                return {
+                    "ok": False,
+                    "already_processed": True,
+                    "error": f"Đơn đặt trước {pcode} đã được xử lý trước đó.",
+                }
+
+            refund_vnd = max(0, int(po.total_paid_vnd or 0))
+            owner_cid = str(po.chat_id)
+            bal_after = 0
+            if refund_vnd > 0:
+                ok_ref, bal_after, err_ref = atomic_credit_wallet(
+                    db=sess,
+                    chat_id=owner_cid,
+                    amount_vnd=refund_vnd,
+                    tx_type="preorder_refund",
+                    tx_code=f"PRERF_{pcode}"[:64],
+                    note=f"Hoàn tiền 100% hủy đặt trước {pcode}",
+                    auto_commit=False,
+                )
+                if not ok_ref:
+                    if own_db:
+                        sess.rollback()
+                    return {"ok": False, "error": f"Lỗi hoàn tiền: {err_ref}"}
+            else:
+                bal_after = int(
+                    (
+                        sess.query(models.TelegramWalletUser.balance_vnd)
+                        .filter(models.TelegramWalletUser.chat_id == owner_cid)
+                        .scalar()
+                    )
+                    or 0
+                )
+
+            if own_db:
+                sess.commit()
+            else:
+                sess.flush()
+
+            return {
+                "ok": True,
+                "preorder_code": pcode,
+                "chat_id": owner_cid,
+                "refund_vnd": refund_vnd,
+                "balance_after_vnd": bal_after,
+                "status": "cancelled",
+            }
+        except OperationalError as op_exc:
+            if own_db:
+                try:
+                    sess.rollback()
+                except Exception:
+                    pass
+            if _is_sqlite_busy_error(op_exc) and attempt < max_attempts - 1:
+                time.sleep(random.uniform(0.01, 0.04))
+                continue
+            logger.error("[cancel_digital_preorder busy] %s: %s", pcode, op_exc)
+            return {"ok": False, "error": "Hệ thống đang bận, vui lòng thử lại."}
+        except Exception as exc:
+            if own_db:
+                sess.rollback()
+            logger.error("[cancel_digital_preorder error] %s: %s", pcode, exc)
+            return {"ok": False, "error": str(exc)}
+        finally:
+            if own_db:
+                sess.close()
+    return {"ok": False, "error": "Không thể hủy đơn đặt trước lúc này."}
+
+
+def list_user_preorders(
+    chat_id: str | int,
+    lang: str = "vi",
+    limit: int = 15,
+    db=None,
+) -> list[dict[str, Any]]:
+    cid = str(chat_id or "").strip()[:64]
+    code = normalize_lang(lang)
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    try:
+        rows = (
+            sess.query(models.DigitalPreOrder)
+            .filter(models.DigitalPreOrder.chat_id == cid)
+            .order_by(models.DigitalPreOrder.created_at.desc(), models.DigitalPreOrder.id.desc())
+            .limit(limit)
+            .all()
+        )
+        pids = list({int(r.product_id) for r in rows})
+        prod_map = {}
+        if pids:
+            for p in sess.query(models.DigitalStockProduct).filter(models.DigitalStockProduct.id.in_(pids)).all():
+                prod_map[int(p.id)] = p.get_name(code)
+        out = []
+        for r in rows:
+            d = r.to_dict()
+            d["product_name"] = prod_map.get(int(r.product_id), f"#{r.product_id}")
+            out.append(d)
+        return out
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        return []
+    finally:
+        if own_db:
+            sess.close()
+
+
+def auto_fulfill_preorders_for_product(product_id: int, db=None) -> list[dict[str, Any]]:
+    """
+    FIFO Auto-Fulfill:
+    Scan oldest `DigitalPreOrder(status='preorder_pending')` for `product_id` (ordered by
+    `created_at ASC, id ASC`). Whenever available stock >= `preorder.quantity`, atomically
+    claim stock items + transition `preorder_pending -> fulfilled`, sync `Order`, award referral
+    bonus, and push items (or `.txt` when `>= 10`) to customer via `@huonglyai_bot`.
+    """
+    pid = int(product_id)
+    own_db = db is None
+    fulfilled_results: list[dict[str, Any]] = []
+
+    sess_scan = _new_session() if own_db else db
+    try:
+        pending_ids = [
+            int(row[0])
+            for row in sess_scan.query(models.DigitalPreOrder.id)
+            .filter(
+                models.DigitalPreOrder.product_id == pid,
+                models.DigitalPreOrder.status == "preorder_pending",
+            )
+            .order_by(models.DigitalPreOrder.created_at.asc(), models.DigitalPreOrder.id.asc())
+            .all()
+        ]
+    except Exception:
+        try:
+            sess_scan.rollback()
+        except Exception:
+            pass
+        pending_ids = []
+    finally:
+        if own_db:
+            sess_scan.close()
+
+    for po_id in pending_ids:
+        sess = _new_session() if own_db else db
+        try:
+            po = sess.get(models.DigitalPreOrder, po_id)
+            if po is None or str(po.status or "").lower() != "preorder_pending":
+                if own_db:
+                    sess.rollback()
+                continue
+
+            prod = sess.get(models.DigitalStockProduct, pid)
+            if prod is None:
+                if own_db:
+                    sess.rollback()
+                break
+
+            qty = max(1, int(po.quantity or 1))
+            avail_cnt = int(
+                sess.query(func.count(models.DigitalStockItem.id))
+                .filter(
+                    models.DigitalStockItem.product_id == pid,
+                    models.DigitalStockItem.status == "available",
+                )
+                .scalar()
+                or 0
+            )
+            if avail_cnt < qty:
+                if own_db:
+                    sess.rollback()
+                continue
+
+            now_dt = now_gmt7()
+            claimed_ok, items, _ = _claim_available_stock_items_in_tx(
+                sess=sess,
+                product_id=pid,
+                quantity=qty,
+                order_code=po.preorder_code,
+                buyer_chat_id=po.chat_id,
+                now_dt=now_dt,
+            )
+            if not claimed_ok:
+                sess.rollback()
+                continue
+
+            po_upd = (
+                sess.query(models.DigitalPreOrder)
+                .filter(
+                    models.DigitalPreOrder.id == po.id,
+                    models.DigitalPreOrder.status == "preorder_pending",
+                )
+                .update(
+                    {"status": "fulfilled", "fulfilled_at": now_dt},
+                    synchronize_session=False,
+                )
+            )
+            if int(po_upd or 0) != 1:
+                sess.rollback()
+                continue
+
+            buyer = (
+                sess.query(models.TelegramWalletUser)
+                .filter(models.TelegramWalletUser.chat_id == po.chat_id)
+                .first()
+            )
+            buyer_lang = str(getattr(buyer, "lang", "vi") or "vi")
+            buyer_zalo = str(getattr(buyer, "zalo_phone", "") or "")
+            buyer_bal = int(getattr(buyer, "balance_vnd", 0) or 0)
+            prod_name_local = prod.get_name(buyer_lang)
+
+            _sync_digital_order_record(
+                sess=sess,
+                order_code=po.preorder_code,
+                product=prod,
+                quantity=qty,
+                total_paid_vnd=int(po.total_paid_vnd or 0),
+                chat_id=po.chat_id,
+                zalo_phone=buyer_zalo,
+                source="telegram_preorder_fifo",
+                now_dt=now_dt,
+            )
+
+            bonus_info = award_tg_referral_bonus(
+                db=sess,
+                buyer_chat_id=po.chat_id,
+                purchase_amount_vnd=int(po.total_paid_vnd or 0),
+                order_code=po.preorder_code,
+            )
+            rate = get_exchange_rate_usdt(db=sess)
+
+            if own_db:
+                sess.commit()
+            else:
+                sess.flush()
+
+            notify_referral_bonus_safe(bonus_info)
+
+            delivery_res = deliver_items_to_customer(
+                chat_id=po.chat_id,
+                order_code=po.preorder_code,
+                product_name=prod_name_local,
+                items=items,
+                total_paid_vnd=int(po.total_paid_vnd or 0),
+                balance_after_vnd=buyer_bal,
+                warranty_desc=str(prod.warranty_desc or ""),
+                lang=buyer_lang,
+                exchange_rate_usdt=rate,
+                is_preorder=True,
+            )
+
+            fulfilled_results.append({
+                "preorder_code": po.preorder_code,
+                "chat_id": po.chat_id,
+                "product_id": pid,
+                "quantity": qty,
+                "items_count": len(items),
+                "delivery": delivery_res,
+            })
+        except Exception as exc:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+            logger.error("[auto_fulfill_preorders_for_product error] po_id=%s: %s", po_id, exc)
+        finally:
+            if own_db:
+                sess.close()
+
+    return fulfilled_results
+
+
+# ==============================================================================
+# 5. BULK STOCK IMPORT (DUPLICATE-SKIPPING + AUTO FIFO TRIGGER)
+# ==============================================================================
+
+
+def bulk_import_stock_items(
+    product_id: int,
+    raw_text: str,
+    trigger_fifo: bool = True,
+    db=None,
+) -> dict[str, Any]:
+    """
+    Bulk import digital stock items (1 line = 1 item, e.g. `email|pass|2fa`).
+    - Strips whitespace, skips blank lines.
+    - Deduplicates within batch and skips existing `(product_id, payload_hash)` rows cleanly (0 HTTP 500).
+    - Automatically triggers FIFO Pre-Order fulfillment after commit!
+    """
+    pid = int(product_id)
+    lines = [ln.strip() for ln in str(raw_text or "").replace("\r\n", "\n").splitlines() if ln.strip()]
+    if not lines:
+        return {"ok": False, "error": "Danh sách nạp kho trống.", "added": 0, "skipped_duplicates": 0}
+
+    own_db = db is None
+    sess = _new_session() if own_db else db
+    added = 0
+    skipped = 0
+    try:
+        prod = sess.get(models.DigitalStockProduct, pid)
+        if prod is None:
+            return {"ok": False, "error": f"Không tìm thấy sản phẩm #{pid}.", "added": 0, "skipped_duplicates": 0}
+
+        # Deduplicate in-memory first while preserving insertion order
+        seen_hashes: set[str] = set()
+        unique_pairs: list[tuple[str, str]] = []
+        for payload in lines:
+            ph = models.compute_stock_payload_hash(payload)
+            if ph in seen_hashes:
+                skipped += 1
+                continue
+            seen_hashes.add(ph)
+            unique_pairs.append((payload, ph))
+
+        # Query already-existing AVAILABLE hashes for this product in batches of 500
+        # (matching partial unique index WHERE status = 'available' so sold items never block renewed stock)
+        existing_hashes: set[str] = set()
+        all_hashes = [ph for _, ph in unique_pairs]
+        for i in range(0, len(all_hashes), 500):
+            chunk = all_hashes[i : i + 500]
+            rows = (
+                sess.query(models.DigitalStockItem.payload_hash)
+                .filter(
+                    models.DigitalStockItem.product_id == pid,
+                    models.DigitalStockItem.status == "available",
+                    models.DigitalStockItem.payload_hash.in_(chunk),
+                )
+                .all()
+            )
+            for (eh,) in rows:
+                existing_hashes.add(str(eh))
+
+        now_dt = now_gmt7()
+        for payload, ph in unique_pairs:
+            if ph in existing_hashes:
+                skipped += 1
+                continue
+            try:
+                with sess.begin_nested():
+                    sess.add(
+                        models.DigitalStockItem(
+                            product_id=pid,
+                            secret_payload=payload,
+                            payload_hash=ph,
+                            status="available",
+                            created_at=now_dt,
+                        )
+                    )
+                    sess.flush()
+                added += 1
+                existing_hashes.add(ph)
+            except IntegrityError:
+                skipped += 1
+
+        if own_db:
+            sess.commit()
+        else:
+            sess.flush()
+
+        fifo_fulfilled: list[dict[str, Any]] = []
+        if trigger_fifo and added > 0:
+            fifo_fulfilled = auto_fulfill_preorders_for_product(pid, db=None if own_db else sess)
+
+        avail_after = int(
+            sess.query(func.count(models.DigitalStockItem.id))
+            .filter(
+                models.DigitalStockItem.product_id == pid,
+                models.DigitalStockItem.status == "available",
+            )
+            .scalar()
+            or 0
+        )
+        return {
+            "ok": True,
+            "product_id": pid,
+            "product_name": str(prod.name_vi or ""),
+            "total_lines": len(lines),
+            "added": added,
+            "skipped_duplicates": skipped,
+            "available_stock": avail_after,
+            "fifo_fulfilled": fifo_fulfilled,
+            "fifo_fulfilled_count": len(fifo_fulfilled),
+        }
+    except Exception as exc:
+        if own_db:
+            sess.rollback()
+        logger.error("[bulk_import_stock_items error] prod=%s: %s", pid, exc)
+        return {"ok": False, "error": str(exc), "added": added, "skipped_duplicates": skipped}
+    finally:
+        if own_db:
+            sess.close()

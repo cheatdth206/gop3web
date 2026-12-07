@@ -36,6 +36,26 @@
     }
   }
 
+  function isPlayerHotKnown(player) {
+    if (!player || typeof player !== "object") return false;
+    if (player.lookup_available === false || player.hot_known === false) return false;
+    return player.current_hot !== null && player.current_hot !== undefined && Number.isFinite(Number(player.current_hot));
+  }
+
+  function formatPlayerHot(player) {
+    return isPlayerHotKnown(player) ? formatNumber(player.current_hot) : "Không rõ";
+  }
+
+  function isVerdictUnavailable(data) {
+    if (!data || typeof data !== "object") return true;
+    const v = data.verdict || {};
+    if (data.hot_known === false || data.lookup_available === false) return true;
+    if (v.hot_known === false || v.lookup_available === false) return true;
+    if (v.result_status === "LOOKUP_UNAVAILABLE" || data.result_status === "LOOKUP_UNAVAILABLE") return true;
+    if (v.winner_side === null || v.winner_side === undefined || v.winner_side === "") return true;
+    return !isPlayerHotKnown(data.player_a) || !isPlayerHotKnown(data.player_b);
+  }
+
   function getInitials(name, fallback) {
     const clean = String(name || "").trim();
     if (!clean) return fallback || "A";
@@ -94,8 +114,12 @@
       chips.push({ icon: "fa-solid fa-image", text: player.post_count + " khoảnh khắc" });
     }
     chips.push({
-      icon: player.is_online ? "fa-solid fa-circle-check" : "fa-solid fa-shield-halved",
-      text: player.is_online ? "Đang Online" : (player.verified ? "Đã xác thực UID" : "UID hợp lệ"),
+      icon: player.lookup_available === false
+        ? "fa-solid fa-circle-info"
+        : (player.is_online ? "fa-solid fa-circle-check" : "fa-solid fa-shield-halved"),
+      text: player.lookup_available === false
+        ? "Chưa lấy được chỉ số Hot"
+        : (player.is_online ? "Đang Online" : (player.verified ? "Đã xác thực UID" : "UID hợp lệ")),
     });
 
     chips.forEach(function (c) {
@@ -117,6 +141,8 @@
     const pA = data.player_a || {};
     const pB = data.player_b || {};
     const v = data.verdict || {};
+    const unavailable = isVerdictUnavailable(data);
+    const effectiveWinner = unavailable ? null : v.winner_side;
 
     const resultSection = document.getElementById("pkResultSection");
     if (resultSection) resultSection.hidden = false;
@@ -126,52 +152,62 @@
     const headline = document.getElementById("pkVerdictHeadline");
     const subtext = document.getElementById("pkVerdictSubtext");
 
-    if (pillText) pillText.textContent = v.result_label || "KẾT QUẢ PK";
-    if (diffBadge) {
-      diffBadge.textContent = v.winner_side === "DRAW"
-        ? "Chênh lệch: 0 Độ Hot"
-        : "Cách biệt: +" + formatNumber(v.hot_diff) + " Độ Hot";
+    if (pillText) {
+      pillText.textContent = v.result_label || (unavailable ? "CHƯA THỂ ĐỌC ĐỘ HOT" : "KẾT QUẢ PK");
     }
-    if (headline) headline.textContent = v.headline || "";
-    if (subtext) subtext.textContent = v.subtext || "";
+    if (diffBadge) {
+      if (unavailable) {
+        diffBadge.textContent = "Chưa thể phân định thắng – bại";
+      } else {
+        diffBadge.textContent = effectiveWinner === "DRAW"
+          ? "Chênh lệch: 0 Độ Hot"
+          : "Cách biệt: +" + formatNumber(v.hot_diff) + " Độ Hot";
+      }
+    }
+    if (headline) {
+      headline.textContent = v.headline || (unavailable ? "Hiện chưa thể tra cứu Độ Hot từ máy chủ Liên Quân" : "");
+    }
+    if (subtext) {
+      subtext.textContent = v.subtext || data.message || (unavailable ? "Hệ thống tạm thời chưa lấy được chỉ số Độ Hot nên chưa phân định bên thắng. Vui lòng thử lại sau ít phút." : "");
+    }
 
     // Fighter A
     const cardA = document.getElementById("pkFighterCardA");
     const crownA = document.getElementById("pkCrownA");
-    if (cardA) cardA.classList.toggle("is-winner", v.winner_side === "A");
-    if (crownA) crownA.hidden = v.winner_side !== "A";
+    if (cardA) cardA.classList.toggle("is-winner", effectiveWinner === "A");
+    if (crownA) crownA.hidden = effectiveWinner !== "A";
     setAvatarElement(document.getElementById("pkAvatarA"), pA, "A");
     const nameA = document.getElementById("pkNameA");
     const uidA = document.getElementById("pkUidTextA");
     const hotA = document.getElementById("pkHotA");
     if (nameA) nameA.textContent = pA.player_name || "Người chơi A";
     if (uidA) uidA.textContent = "UID: " + (pA.uid || "");
-    if (hotA) hotA.textContent = formatNumber(pA.current_hot);
+    if (hotA) hotA.textContent = formatPlayerHot(pA);
     renderFighterMeta(document.getElementById("pkMetaA"), pA);
 
     // Fighter B
     const cardB = document.getElementById("pkFighterCardB");
     const crownB = document.getElementById("pkCrownB");
-    if (cardB) cardB.classList.toggle("is-winner", v.winner_side === "B");
-    if (crownB) crownB.hidden = v.winner_side !== "B";
+    if (cardB) cardB.classList.toggle("is-winner", effectiveWinner === "B");
+    if (crownB) crownB.hidden = effectiveWinner !== "B";
     setAvatarElement(document.getElementById("pkAvatarB"), pB, "B");
     const nameB = document.getElementById("pkNameB");
     const uidB = document.getElementById("pkUidTextB");
     const hotB = document.getElementById("pkHotB");
     if (nameB) nameB.textContent = pB.player_name || "Người chơi B";
     if (uidB) uidB.textContent = "UID: " + (pB.uid || "");
-    if (hotB) hotB.textContent = formatNumber(pB.current_hot);
+    if (hotB) hotB.textContent = formatPlayerHot(pB);
     renderFighterMeta(document.getElementById("pkMetaB"), pB);
 
     // Tug-of-war Power Bar
-    const shareA = Number(v.share_a_pct != null ? v.share_a_pct : 50);
-    const shareB = Number(v.share_b_pct != null ? v.share_b_pct : 50);
+    const shareA = unavailable ? 50 : Number(v.share_a_pct != null ? v.share_a_pct : 50);
+    const shareB = unavailable ? 50 : Number(v.share_b_pct != null ? v.share_b_pct : 50);
     const lblA = document.getElementById("pkShareLabelA");
     const lblB = document.getElementById("pkShareLabelB");
     const barA = document.getElementById("pkShareBarA");
     const barB = document.getElementById("pkShareBarB");
-    if (lblA) lblA.textContent = (pA.player_name || "A") + ": " + shareA + "%";
-    if (lblB) lblB.textContent = (pB.player_name || "B") + ": " + shareB + "%";
+    if (lblA) lblA.textContent = unavailable ? (pA.player_name || "A") + ": " + formatPlayerHot(pA) : (pA.player_name || "A") + ": " + shareA + "%";
+    if (lblB) lblB.textContent = unavailable ? (pB.player_name || "B") + ": " + formatPlayerHot(pB) : (pB.player_name || "B") + ": " + shareB + "%";
     if (barA) barA.style.width = shareA + "%";
     if (barB) barB.style.width = shareB + "%";
 
@@ -181,16 +217,19 @@
     const recDesc = document.getElementById("pkRecDesc");
     const ctaBtn = document.getElementById("pkOvertakeCta");
     if (recTitle) {
-      recTitle.textContent = rec.label
-        ? rec.label + " (ước tính " + (rec.estimated_price_formatted || "") + ") để vượt mặt ngay!"
-        : "Bơm Lửa lật kèo vượt mặt đối thủ ngay lập tức!";
+      recTitle.textContent = unavailable
+        ? "Bơm Độ Hot Liên Quân trực tiếp theo UID (không cần chờ tra cứu)!"
+        : (rec.label
+          ? rec.label + " (ước tính " + (rec.estimated_price_formatted || "") + ") để vượt mặt ngay!"
+          : "Bơm Lửa lật kèo vượt mặt đối thủ ngay lập tức!");
     }
     if (recDesc) {
-      recDesc.textContent = "UID mục tiêu " + (v.loser_uid || pA.uid || "") + " sẽ được điền tự động khi bạn bấm nút bên cạnh.";
+      const targetUid = v.loser_uid || rec.target_uid || pA.uid || "";
+      recDesc.textContent = "UID mục tiêu " + targetUid + " sẽ được điền tự động khi bạn bấm nút bên cạnh.";
     }
     if (ctaBtn) {
-      const targetHref = String(v.cta_url || data.cta_url || "/?tab=hotlike");
-      ctaBtn.setAttribute("href", targetHref.startsWith("/") ? targetHref : "/?tab=hotlike");
+      const targetHref = String(v.cta_url || data.cta_url || "/?tab=lq");
+      ctaBtn.setAttribute("href", targetHref.startsWith("/") ? targetHref : "/?tab=lq");
     }
 
     renderPkCanvasCard(data, activeRatio);
@@ -334,6 +373,8 @@
     const pA = data.player_a || {};
     const pB = data.player_b || {};
     const v = data.verdict || {};
+    const unavailable = isVerdictUnavailable(data);
+    const effectiveWinner = unavailable ? null : v.winner_side;
 
     const [imgA, imgB] = await Promise.all([
       loadProxiedAvatarImage(pA.avatar_proxy_url),
@@ -400,11 +441,11 @@
 
     const pillY = titleY + 52;
     drawRoundedRect(ctx, W / 2 - 290, pillY, 580, 64, 32);
-    ctx.fillStyle = v.winner_side === "DRAW" ? "#38bdf8" : "#facc15";
+    ctx.fillStyle = (unavailable || effectiveWinner === "DRAW") ? "#38bdf8" : "#facc15";
     ctx.fill();
     ctx.fillStyle = "#0f172a";
     ctx.font = "900 28px 'Plus Jakarta Sans', sans-serif";
-    drawTruncatedText(ctx, v.result_label || "KẾT QUẢ PK", W / 2, pillY + 33, 530);
+    drawTruncatedText(ctx, v.result_label || (unavailable ? "CHƯA THỂ ĐỌC ĐỘ HOT" : "KẾT QUẢ PK"), W / 2, pillY + 33, 530);
 
     // 4. Two Fighter Cards
     const cardTop = isStory ? 440 : 340;
@@ -457,11 +498,11 @@
 
       ctx.fillStyle = isWin ? "#fde047" : "#ffffff";
       ctx.font = "900 44px 'JetBrains Mono', monospace";
-      ctx.fillText(formatNumber(player.current_hot), x + cardW / 2, boxY + 82);
+      ctx.fillText(formatPlayerHot(player), x + cardW / 2, boxY + 82);
     }
 
-    drawFighterPanel(cardAX, cardTop, pA, imgA, "A", "#3b82f6", "NGƯỜI CHƠI A", v.winner_side === "A");
-    drawFighterPanel(cardBX, cardTop, pB, imgB, "B", "#a855f7", "NGƯỜI CHƠI B", v.winner_side === "B");
+    drawFighterPanel(cardAX, cardTop, pA, imgA, "A", "#3b82f6", "NGƯỜI CHƠI A", effectiveWinner === "A");
+    drawFighterPanel(cardBX, cardTop, pB, imgB, "B", "#a855f7", "NGƯỜI CHƠI B", effectiveWinner === "B");
 
     // Central VS Emblem
     const vsY = cardTop + cardH / 2 - 20;
@@ -487,14 +528,22 @@
     const barY = cardTop + cardH + (isStory ? 95 : 58);
     const barX = 68;
     const barW = W - 136;
-    const shareA = Math.max(4, Math.min(96, Number(v.share_a_pct != null ? v.share_a_pct : 50)));
+    const shareA = unavailable ? 50 : Math.max(4, Math.min(96, Number(v.share_a_pct != null ? v.share_a_pct : 50)));
 
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "800 26px 'Be Vietnam Pro', sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText((pA.player_name || "A") + " (" + v.share_a_pct + "%)", barX, barY - 22);
+    ctx.fillText(
+      unavailable ? (pA.player_name || "A") + " (" + formatPlayerHot(pA) + ")" : (pA.player_name || "A") + " (" + v.share_a_pct + "%)",
+      barX,
+      barY - 22
+    );
     ctx.textAlign = "right";
-    ctx.fillText((pB.player_name || "B") + " (" + v.share_b_pct + "%)", barX + barW, barY - 22);
+    ctx.fillText(
+      unavailable ? (pB.player_name || "B") + " (" + formatPlayerHot(pB) + ")" : (pB.player_name || "B") + " (" + v.share_b_pct + "%)",
+      barX + barW,
+      barY - 22
+    );
 
     drawRoundedRect(ctx, barX, barY, barW, 34, 17);
     ctx.save();
@@ -521,17 +570,21 @@
     ctx.textAlign = "center";
     ctx.fillStyle = "#fde047";
     ctx.font = "900 36px 'Plus Jakarta Sans', sans-serif";
-    const diffTitle = v.winner_side === "DRAW"
-      ? "HÒA NHAU • CHÊNH LỆCH 0 ĐỘ HOT"
-      : "CHÊNH LỆCH: " + formatNumber(v.hot_diff) + " ĐỘ HOT";
+    const diffTitle = unavailable
+      ? "CHƯA THỂ TRA CỨU ĐẦY ĐỦ ĐỘ HOT"
+      : (effectiveWinner === "DRAW"
+        ? "HÒA NHAU • CHÊNH LỆCH 0 ĐỘ HOT"
+        : "CHÊNH LỆCH: " + formatNumber(v.hot_diff) + " ĐỘ HOT");
     ctx.fillText(diffTitle, W / 2, diffY + (isStory ? 74 : 58));
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "700 28px 'Be Vietnam Pro', sans-serif";
     const rec = v.recommended_package || {};
-    const recLine = rec.quantity
-      ? "Bơm ngay +" + formatNumber(rec.quantity) + " Hot Lửa tại DTHub để lật kèo!"
-      : "Bơm Lửa Vượt Mặt Đối Thủ Ngay tại DTHub!";
+    const recLine = unavailable
+      ? "Không gán 0 điểm hay tuyên bố thắng — vui lòng thử lại sau!"
+      : (rec.quantity
+        ? "Bơm ngay +" + formatNumber(rec.quantity) + " Hot Lửa tại DTHub để lật kèo!"
+        : "Bơm Lửa Vượt Mặt Đối Thủ Ngay tại DTHub!");
     drawTruncatedText(ctx, recLine, W / 2, diffY + (isStory ? 148 : 118), W - 200);
 
     // 7. Footer Watermark
@@ -613,7 +666,11 @@
       if (resultEl && typeof resultEl.scrollIntoView === "function") {
         resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
       }
-      showToast("Đã hoàn tất phân tích PK Độ Hot!");
+      if (isVerdictUnavailable(data)) {
+        showToast("Chưa thể lấy đủ chỉ số Độ Hot lúc này — vui lòng thử lại sau ít phút.");
+      } else {
+        showToast("Đã hoàn tất phân tích PK Độ Hot!");
+      }
     } catch (_) {
       setError("Lỗi kết nối máy chủ, vui lòng thử lại sau.");
     } finally {

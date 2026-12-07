@@ -13,11 +13,11 @@ import ipaddress
 import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import (
-    create_engine, event, Column, String, Integer, Float, Boolean, Text, DateTime, ForeignKey, Index, UniqueConstraint, desc, text, func, or_, inspect as sa_inspect
+    create_engine, event, Column, String, Integer, BigInteger, Float, Boolean, Text, DateTime, ForeignKey, Index, UniqueConstraint, CheckConstraint, desc, text, func, or_, inspect as sa_inspect
 )
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, InterfaceError, OperationalError, ProgrammingError
-from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session
+from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session, validates
 from sqlalchemy.pool import NullPool, QueuePool
 from utils import format_currency_vnd, format_datetime_vn, to_unix_ms, now_utc_ms
 
@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_06_p21_db_popup_secret_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_07_p22_tg_shop_stock_wallet_v3"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -60,6 +60,8 @@ def now_gmt7():
     return datetime.now(VN_TZ)
 
 Base = declarative_base()
+
+BIGINT_VND = BigInteger().with_variant(Integer, "sqlite")
 
 class AppConfig(Base):
     __tablename__ = "app_config"
@@ -1698,6 +1700,434 @@ class AbuseSignalLog(Base):
         }
 
 
+DEFAULT_DIGITAL_STOCK_CATEGORIES = (
+    {
+        "name_vi": "ChatGPT & AI",
+        "name_en": "ChatGPT & AI",
+        "name_zh": "ChatGPT 与 AI",
+        "sort_order": 1,
+    },
+    {
+        "name_vi": "Claude & Coding",
+        "name_en": "Claude & Coding",
+        "name_zh": "Claude 与编程",
+        "sort_order": 2,
+    },
+    {
+        "name_vi": "Canva & Thiết kế",
+        "name_en": "Canva & Design",
+        "name_zh": "Canva 与设计",
+        "sort_order": 3,
+    },
+    {
+        "name_vi": "YouTube & Giải trí",
+        "name_en": "YouTube & Entertainment",
+        "name_zh": "YouTube 与娱乐",
+        "sort_order": 4,
+    },
+    {
+        "name_vi": "VPN & Bảo mật",
+        "name_en": "VPN & Security",
+        "name_zh": "VPN 与安全",
+        "sort_order": 5,
+    },
+)
+
+
+def hash_tg_wallet_api_key(raw_key: str) -> str:
+    """Return lowercase SHA-256 hex digest for a Telegram wallet partner API key."""
+    cleaned = str(raw_key or "").strip()
+    if not cleaned:
+        return ""
+    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
+
+
+def compute_stock_payload_hash(secret_payload: str) -> str:
+    """Return deterministic SHA-256 hex digest of a normalized digital stock payload."""
+    cleaned = str(secret_payload or "").strip()
+    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
+
+
+def _default_stock_payload_hash(context) -> str:
+    """SQLAlchemy insert default computing SHA-256 hash when payload_hash is omitted."""
+    params = context.get_current_parameters() if context else {}
+    return compute_stock_payload_hash(params.get("secret_payload") or "")
+
+
+class TelegramWalletUser(Base):
+    """Tài khoản ví nạp tiền & đại lý cho Telegram Shop Bot."""
+    __tablename__ = "telegram_wallet_users"
+    __table_args__ = (
+        CheckConstraint("balance_vnd >= 0", name="ck_tg_wallet_users_balance_nonneg"),
+        CheckConstraint(
+            "referrer_chat_id IS NULL OR referrer_chat_id <> chat_id",
+            name="ck_tg_wallet_users_no_self_ref",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    chat_id = Column(String(64), unique=True, index=True, nullable=False)
+    username = Column(String(128), default="", nullable=True)
+    full_name = Column(String(255), default="", nullable=True)
+    zalo_phone = Column(String(32), default="", index=True, nullable=True)
+    lang = Column(String(8), default="vi", nullable=False)
+    balance_vnd = Column(BIGINT_VND, default=0, nullable=False)
+    total_deposited_vnd = Column(BIGINT_VND, default=0, nullable=False)
+    referrer_chat_id = Column(String(64), index=True, nullable=True)
+    referral_earned_vnd = Column(BIGINT_VND, default=0, nullable=False)
+    api_key_hash = Column(String(64), unique=True, index=True, nullable=True)
+    api_key_prefix = Column(String(24), nullable=True)
+    is_partner = Column(Boolean, default=False, index=True, nullable=False)
+    partner_discount_pct = Column(Float, default=0.0, nullable=False)
+    is_banned = Column(Boolean, default=False, index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+    updated_at = Column(DateTime(timezone=True), default=now_gmt7, onupdate=now_gmt7)
+
+    @validates("referrer_chat_id", "api_key_hash", "api_key_prefix")
+    def _normalize_nullable_unique_str(self, key, value):
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
+
+    def bind_referrer(self, candidate_chat_id) -> bool:
+        """Attach referrer_chat_id once, strictly rejecting empty or self-referral."""
+        cand = str(candidate_chat_id or "").strip()
+        me = str(self.chat_id or "").strip()
+        if not cand or not me or cand == me:
+            return False
+        if str(self.referrer_chat_id or "").strip():
+            return False
+        self.referrer_chat_id = cand
+        return True
+
+    def set_api_key(self, raw_key: str) -> str:
+        """Store only SHA-256 hex digest and short display prefix; never store plaintext."""
+        cleaned = str(raw_key or "").strip()
+        if not cleaned:
+            self.api_key_hash = None
+            self.api_key_prefix = None
+            return ""
+        digest = hash_tg_wallet_api_key(cleaned)
+        self.api_key_hash = digest
+        self.api_key_prefix = cleaned[:12]
+        return digest
+
+    def verify_api_key(self, raw_key: str) -> bool:
+        """Constant-time verification of raw partner API key against stored SHA-256 hash."""
+        stored = str(self.api_key_hash or "").strip().lower()
+        cand = hash_tg_wallet_api_key(raw_key)
+        if not stored or not cand:
+            return False
+        return hmac.compare_digest(stored, cand.lower())
+
+    def to_dict(self) -> dict:
+        bal = int(self.balance_vnd or 0)
+        tot_dep = int(self.total_deposited_vnd or 0)
+        ref_earn = int(self.referral_earned_vnd or 0)
+        return {
+            "id": self.id,
+            "chat_id": str(self.chat_id or ""),
+            "username": str(self.username or ""),
+            "full_name": str(self.full_name or ""),
+            "zalo_phone": str(self.zalo_phone or ""),
+            "lang": str(self.lang or "vi"),
+            "balance_vnd": bal,
+            "balance_vnd_formatted": format_currency_vnd(bal),
+            "total_deposited_vnd": tot_dep,
+            "total_deposited_vnd_formatted": format_currency_vnd(tot_dep),
+            "referrer_chat_id": self.referrer_chat_id,
+            "referral_earned_vnd": ref_earn,
+            "referral_earned_vnd_formatted": format_currency_vnd(ref_earn),
+            "has_api_key": bool(self.api_key_hash),
+            "api_key_prefix": self.api_key_prefix,
+            "is_partner": bool(self.is_partner),
+            "partner_discount_pct": float(self.partner_discount_pct or 0.0),
+            "is_banned": bool(self.is_banned),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+            "updated_at": format_datetime_vn(self.updated_at) if self.updated_at else None,
+            "updated_at_iso": _dt_to_iso(self.updated_at),
+        }
+
+
+def set_telegram_wallet_referrer(db, chat_id: str, referrer_chat_id: str) -> bool:
+    """Safely bind referrer_chat_id on an existing TelegramWalletUser without self-referral."""
+    me = str(chat_id or "").strip()
+    ref = str(referrer_chat_id or "").strip()
+    if not me or not ref or me == ref:
+        return False
+    user = db.query(TelegramWalletUser).filter_by(chat_id=me).first()
+    if user is None:
+        return False
+    return user.bind_referrer(ref)
+
+
+class TelegramWalletTx(Base):
+    """Sổ cái giao dịch ví Telegram Shop (nạp VietQR/USDT, mua hàng, hold/hoàn pre-order, hoa hồng)."""
+    __tablename__ = "telegram_wallet_txs"
+    __table_args__ = (
+        Index("ix_tg_wallet_txs_chat_created", "chat_id", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    tx_code = Column(String(64), unique=True, index=True, nullable=False)
+    chat_id = Column(String(64), index=True, nullable=False)
+    tx_type = Column(String(32), index=True, nullable=False)
+    amount_vnd = Column(BIGINT_VND, default=0, nullable=False)
+    amount_usdt = Column(Float, default=0.0, nullable=False)
+    balance_after_vnd = Column(BIGINT_VND, default=0, nullable=False)
+    gateway_tx_id = Column(String(128), unique=True, index=True, nullable=True)
+    status = Column(String(24), default="pending", index=True, nullable=False)
+    note = Column(Text, default="", nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+
+    @validates("gateway_tx_id")
+    def _normalize_gateway_tx_id(self, key, value):
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
+
+    def to_dict(self) -> dict:
+        amt = int(self.amount_vnd or 0)
+        bal_after = int(self.balance_after_vnd or 0)
+        return {
+            "id": self.id,
+            "tx_code": str(self.tx_code or ""),
+            "chat_id": str(self.chat_id or ""),
+            "tx_type": str(self.tx_type or ""),
+            "amount_vnd": amt,
+            "amount_vnd_formatted": format_currency_vnd(amt),
+            "amount_usdt": float(self.amount_usdt or 0.0),
+            "balance_after_vnd": bal_after,
+            "balance_after_vnd_formatted": format_currency_vnd(bal_after),
+            "gateway_tx_id": self.gateway_tx_id,
+            "status": str(self.status or "pending"),
+            "note": str(self.note or ""),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+        }
+
+
+class DigitalStockCategory(Base):
+    """Danh mục sản phẩm số đa ngôn ngữ trong kho tự động Telegram Shop."""
+    __tablename__ = "digital_stock_categories"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name_vi = Column(String(120), nullable=False)
+    name_en = Column(String(120), default="", nullable=False)
+    name_zh = Column(String(120), default="", nullable=False)
+    sort_order = Column(Integer, default=0, index=True, nullable=False)
+    is_active = Column(Boolean, default=True, index=True, nullable=False)
+
+    def get_name(self, lang: str = "vi") -> str:
+        code = str(lang or "vi").strip().lower()
+        if code.startswith("en") and str(self.name_en or "").strip():
+            return str(self.name_en).strip()
+        if code.startswith("zh") and str(self.name_zh or "").strip():
+            return str(self.name_zh).strip()
+        return str(self.name_vi or self.name_en or self.name_zh or "").strip()
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "name_vi": str(self.name_vi or ""),
+            "name_en": str(self.name_en or ""),
+            "name_zh": str(self.name_zh or ""),
+            "sort_order": int(self.sort_order or 0),
+            "is_active": bool(self.is_active),
+        }
+
+
+class DigitalStockProduct(Base):
+    """Sản phẩm tài khoản / key / voucher số bán tự động theo danh mục."""
+    __tablename__ = "digital_stock_products"
+    __table_args__ = (
+        CheckConstraint("price_vnd >= 0", name="ck_digital_stock_products_price_nonneg"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    category_id = Column(Integer, ForeignKey("digital_stock_categories.id"), index=True, nullable=False)
+    name_vi = Column(String(160), nullable=False)
+    name_en = Column(String(160), default="", nullable=True)
+    name_zh = Column(String(160), default="", nullable=True)
+    price_vnd = Column(BIGINT_VND, default=0, nullable=False)
+    warranty_desc = Column(Text, default="", nullable=True)
+    is_active = Column(Boolean, default=True, index=True, nullable=False)
+    sort_order = Column(Integer, default=0, index=True, nullable=False)
+    premium_service_key = Column(String(64), index=True, nullable=True)
+
+    @validates("premium_service_key")
+    def _normalize_premium_service_key(self, key, value):
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
+
+    def get_name(self, lang: str = "vi") -> str:
+        code = str(lang or "vi").strip().lower()
+        if code.startswith("en") and str(self.name_en or "").strip():
+            return str(self.name_en).strip()
+        if code.startswith("zh") and str(self.name_zh or "").strip():
+            return str(self.name_zh).strip()
+        return str(self.name_vi or self.name_en or self.name_zh or "").strip()
+
+    def to_dict(self) -> dict:
+        price = int(self.price_vnd or 0)
+        return {
+            "id": self.id,
+            "category_id": self.category_id,
+            "name_vi": str(self.name_vi or ""),
+            "name_en": str(self.name_en or ""),
+            "name_zh": str(self.name_zh or ""),
+            "price_vnd": price,
+            "price_vnd_formatted": format_currency_vnd(price),
+            "warranty_desc": str(self.warranty_desc or ""),
+            "is_active": bool(self.is_active),
+            "sort_order": int(self.sort_order or 0),
+            "premium_service_key": self.premium_service_key,
+        }
+
+
+class DigitalStockItem(Base):
+    """Từng item tài khoản/key trong kho số — chống nạp trùng theo (product_id, payload_hash) trên dòng available."""
+    __tablename__ = "digital_stock_items"
+    __table_args__ = (
+        Index(
+            "uq_digital_stock_items_prod_hash_avail",
+            "product_id",
+            "payload_hash",
+            unique=True,
+            sqlite_where=text("status = 'available'"),
+            postgresql_where=text("status = 'available'"),
+        ),
+        Index("ix_digital_stock_items_product_status", "product_id", "status"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    product_id = Column(Integer, ForeignKey("digital_stock_products.id"), index=True, nullable=False)
+    secret_payload = Column(Text, nullable=False)
+    payload_hash = Column(String(64), index=True, default=_default_stock_payload_hash, nullable=False)
+    status = Column(String(24), default="available", index=True, nullable=False)
+    order_code = Column(String(64), index=True, nullable=True)
+    buyer_chat_id = Column(String(64), index=True, nullable=True)
+    sold_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+
+    def __init__(self, **kwargs):
+        if not kwargs.get("payload_hash") and kwargs.get("secret_payload") is not None:
+            kwargs["payload_hash"] = compute_stock_payload_hash(kwargs["secret_payload"])
+        super().__init__(**kwargs)
+
+    @validates("order_code", "buyer_chat_id")
+    def _normalize_nullable_ids(self, key, value):
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
+
+    def to_dict(self, include_secret: bool = False) -> dict:
+        out = {
+            "id": self.id,
+            "product_id": self.product_id,
+            "payload_hash": str(self.payload_hash or ""),
+            "status": str(self.status or "available"),
+            "order_code": self.order_code,
+            "buyer_chat_id": self.buyer_chat_id,
+            "sold_at": format_datetime_vn(self.sold_at) if self.sold_at else None,
+            "sold_at_iso": _dt_to_iso(self.sold_at),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+        }
+        if include_secret:
+            out["secret_payload"] = str(self.secret_payload or "")
+        return out
+
+
+class DigitalPreOrder(Base):
+    """Đơn đặt trước (Pre-order) giữ tiền khi kho tạm hết hàng, tự động trả FIFO khi nhập kho."""
+    __tablename__ = "digital_pre_orders"
+    __table_args__ = (
+        CheckConstraint("quantity >= 1", name="ck_digital_pre_orders_qty_pos"),
+        CheckConstraint("unit_price_vnd >= 0", name="ck_digital_pre_orders_unit_price_nonneg"),
+        CheckConstraint("total_paid_vnd >= 0", name="ck_digital_pre_orders_total_paid_nonneg"),
+        Index("ix_digital_pre_orders_prod_status_created", "product_id", "status", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    preorder_code = Column(String(64), unique=True, index=True, nullable=False)
+    chat_id = Column(String(64), index=True, nullable=False)
+    product_id = Column(Integer, ForeignKey("digital_stock_products.id"), index=True, nullable=False)
+    quantity = Column(Integer, default=1, nullable=False)
+    unit_price_vnd = Column(BIGINT_VND, default=0, nullable=False)
+    total_paid_vnd = Column(BIGINT_VND, default=0, nullable=False)
+    status = Column(String(24), default="preorder_pending", index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now_gmt7, index=True)
+    fulfilled_at = Column(DateTime(timezone=True), nullable=True)
+
+    def to_dict(self) -> dict:
+        unit_p = int(self.unit_price_vnd or 0)
+        tot_p = int(self.total_paid_vnd or 0)
+        return {
+            "id": self.id,
+            "preorder_code": str(self.preorder_code or ""),
+            "chat_id": str(self.chat_id or ""),
+            "product_id": self.product_id,
+            "quantity": int(self.quantity or 1),
+            "unit_price_vnd": unit_p,
+            "unit_price_vnd_formatted": format_currency_vnd(unit_p),
+            "total_paid_vnd": tot_p,
+            "total_paid_vnd_formatted": format_currency_vnd(tot_p),
+            "status": str(self.status or "preorder_pending"),
+            "created_at": format_datetime_vn(self.created_at) if self.created_at else None,
+            "created_at_iso": _dt_to_iso(self.created_at),
+            "fulfilled_at": format_datetime_vn(self.fulfilled_at) if self.fulfilled_at else None,
+            "fulfilled_at_iso": _dt_to_iso(self.fulfilled_at),
+        }
+
+
+def seed_default_digital_stock_categories(session=None, *, db=None) -> int:
+    """
+    Idempotently seed the 5 default DigitalStockCategory rows ONLY when table is empty.
+    Never deletes or alters existing rows if any category already exists.
+    """
+    passed_session = session if session is not None else db
+    owns_session = passed_session is None
+    sess = passed_session if passed_session is not None else SessionLocal()
+    try:
+        has_any = sess.query(DigitalStockCategory.id).first() is not None
+        if has_any:
+            return 0
+        for item in DEFAULT_DIGITAL_STOCK_CATEGORIES:
+            sess.add(
+                DigitalStockCategory(
+                    name_vi=item["name_vi"],
+                    name_en=item["name_en"],
+                    name_zh=item["name_zh"],
+                    sort_order=item["sort_order"],
+                    is_active=True,
+                )
+            )
+        sess.flush()
+        if owns_session:
+            sess.commit()
+        return len(DEFAULT_DIGITAL_STOCK_CATEGORIES)
+    except Exception:
+        if owns_session:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+        raise
+    finally:
+        if owns_session:
+            sess.close()
+
+
+_seed_default_digital_stock_categories = seed_default_digital_stock_categories
+
+
 # Database Engine Setup (Warm Container Pool for PostgreSQL + Safe SQLite Fallback)
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
@@ -2296,6 +2726,77 @@ def cleanup_or_sync_cart_batch(db, batch_code: str) -> bool:
             sess.close()
 
 
+def cleanup_order_dependents(db, order_codes, batch_codes=None) -> dict:
+    """
+    Delete orphan GiftLink & PayForMeLink rows associated with deleted `order_codes`,
+    and delete any CartBatch (plus its PayForMeLink) that no longer has remaining child Orders.
+    Uses caller's transaction (`flush()`) when `db` is passed; commits only when `db` is None.
+    """
+    cleaned_orders = [str(c or "").strip() for c in (order_codes or []) if str(c or "").strip()]
+    cleaned_batches = {str(b or "").strip().upper() for b in (batch_codes or []) if str(b or "").strip()}
+    for oc in cleaned_orders:
+        up = oc.upper()
+        if up.startswith(("CART", "BATCH")) and "-" in up:
+            cleaned_batches.add(up.split("-", 1)[0])
+        elif up.startswith(("CART", "BATCH")):
+            cleaned_batches.add(up)
+
+    result = {"gift_links_deleted": 0, "pay_for_me_deleted": 0, "cart_batches_deleted": 0}
+    if not cleaned_orders and not cleaned_batches:
+        return result
+
+    owns_db = db is None
+    sess = SessionLocal() if owns_db else db
+    try:
+        if cleaned_orders:
+            result["gift_links_deleted"] = int(
+                sess.query(GiftLink)
+                .filter(GiftLink.order_code.in_(cleaned_orders))
+                .delete(synchronize_session=False)
+                or 0
+            )
+            result["pay_for_me_deleted"] = int(
+                sess.query(PayForMeLink)
+                .filter(PayForMeLink.order_code.in_(cleaned_orders))
+                .delete(synchronize_session=False)
+                or 0
+            )
+        for bcode in sorted(cleaned_batches):
+            remaining = (
+                sess.query(Order.order_id)
+                .filter(or_(Order.batch_code == bcode, Order.order_id.like(f"{bcode}-%")))
+                .first()
+            )
+            if remaining is None:
+                deleted_cb = int(
+                    sess.query(CartBatch)
+                    .filter(CartBatch.batch_code == bcode)
+                    .delete(synchronize_session=False)
+                    or 0
+                )
+                result["cart_batches_deleted"] += deleted_cb
+                result["pay_for_me_deleted"] += int(
+                    sess.query(PayForMeLink)
+                    .filter(PayForMeLink.order_code == bcode)
+                    .delete(synchronize_session=False)
+                    or 0
+                )
+        if owns_db:
+            sess.commit()
+        else:
+            sess.flush()
+        return result
+    except Exception:
+        try:
+            sess.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        if owns_db:
+            sess.close()
+
+
 def _is_concurrent_ddl_error(exc: Exception) -> bool:
     """Detect benign PostgreSQL/SQLite concurrent cold-start DDL race errors (42P07 / 23505)."""
     msg = str(exc or "").lower()
@@ -2383,6 +2884,118 @@ def ensure_hot_indexes(conn, is_postgres: bool = False) -> None:
             pass
 
 
+def _ensure_schema_columns(conn, is_postgres: bool = False) -> None:
+    """Idempotently ensure newly added columns exist on SQLite (PRAGMA) and PostgreSQL (IF NOT EXISTS)."""
+    amt_def = "BIGINT" if is_postgres else "INTEGER"
+    ts_def = "TIMESTAMPTZ" if is_postgres else "TIMESTAMP"
+    bool_true = "TRUE" if is_postgres else "1"
+    bool_false = "FALSE" if is_postgres else "0"
+
+    table_col_migrations = {
+        "gift_links": [
+            ("card_theme", "VARCHAR(32) NOT NULL DEFAULT 'birthday'"),
+            ("music_box_enabled", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("riddle_question", "VARCHAR(200) NOT NULL DEFAULT ''"),
+            ("riddle_answer_hash", "VARCHAR(128) NOT NULL DEFAULT ''"),
+            ("unlock_at", ts_def),
+        ],
+        "telegram_wallet_users": [
+            ("chat_id", "VARCHAR(64) NOT NULL DEFAULT ''"),
+            ("username", "VARCHAR(128) DEFAULT ''"),
+            ("full_name", "VARCHAR(255) DEFAULT ''"),
+            ("zalo_phone", "VARCHAR(32) DEFAULT ''"),
+            ("lang", "VARCHAR(8) NOT NULL DEFAULT 'vi'"),
+            ("balance_vnd", f"{amt_def} NOT NULL DEFAULT 0"),
+            ("total_deposited_vnd", f"{amt_def} NOT NULL DEFAULT 0"),
+            ("referrer_chat_id", "VARCHAR(64)"),
+            ("referral_earned_vnd", f"{amt_def} NOT NULL DEFAULT 0"),
+            ("api_key_hash", "VARCHAR(64)"),
+            ("api_key_prefix", "VARCHAR(24)"),
+            ("is_partner", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+            ("partner_discount_pct", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("is_banned", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+            ("created_at", ts_def),
+            ("updated_at", ts_def),
+        ],
+        "telegram_wallet_txs": [
+            ("tx_code", "VARCHAR(64) NOT NULL DEFAULT ''"),
+            ("chat_id", "VARCHAR(64) NOT NULL DEFAULT ''"),
+            ("tx_type", "VARCHAR(32) NOT NULL DEFAULT ''"),
+            ("amount_vnd", f"{amt_def} NOT NULL DEFAULT 0"),
+            ("amount_usdt", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("balance_after_vnd", f"{amt_def} NOT NULL DEFAULT 0"),
+            ("gateway_tx_id", "VARCHAR(128)"),
+            ("status", "VARCHAR(24) NOT NULL DEFAULT 'pending'"),
+            ("note", "TEXT DEFAULT ''"),
+            ("created_at", ts_def),
+        ],
+        "digital_stock_categories": [
+            ("name_vi", "VARCHAR(120) NOT NULL DEFAULT ''"),
+            ("name_en", "VARCHAR(120) NOT NULL DEFAULT ''"),
+            ("name_zh", "VARCHAR(120) NOT NULL DEFAULT ''"),
+            ("sort_order", "INTEGER NOT NULL DEFAULT 0"),
+            ("is_active", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+        ],
+        "digital_stock_products": [
+            ("category_id", "INTEGER NOT NULL DEFAULT 0"),
+            ("name_vi", "VARCHAR(160) NOT NULL DEFAULT ''"),
+            ("name_en", "VARCHAR(160) DEFAULT ''"),
+            ("name_zh", "VARCHAR(160) DEFAULT ''"),
+            ("price_vnd", f"{amt_def} NOT NULL DEFAULT 0"),
+            ("warranty_desc", "TEXT DEFAULT ''"),
+            ("is_active", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("sort_order", "INTEGER NOT NULL DEFAULT 0"),
+            ("premium_service_key", "VARCHAR(64)"),
+        ],
+        "digital_stock_items": [
+            ("product_id", "INTEGER NOT NULL DEFAULT 0"),
+            ("secret_payload", "TEXT NOT NULL DEFAULT ''"),
+            ("payload_hash", "VARCHAR(64) NOT NULL DEFAULT ''"),
+            ("status", "VARCHAR(24) NOT NULL DEFAULT 'available'"),
+            ("order_code", "VARCHAR(64)"),
+            ("buyer_chat_id", "VARCHAR(64)"),
+            ("sold_at", ts_def),
+            ("created_at", ts_def),
+        ],
+        "digital_pre_orders": [
+            ("preorder_code", "VARCHAR(64) NOT NULL DEFAULT ''"),
+            ("chat_id", "VARCHAR(64) NOT NULL DEFAULT ''"),
+            ("product_id", "INTEGER NOT NULL DEFAULT 0"),
+            ("quantity", "INTEGER NOT NULL DEFAULT 1"),
+            ("unit_price_vnd", f"{amt_def} NOT NULL DEFAULT 0"),
+            ("total_paid_vnd", f"{amt_def} NOT NULL DEFAULT 0"),
+            ("status", "VARCHAR(24) NOT NULL DEFAULT 'preorder_pending'"),
+            ("created_at", ts_def),
+            ("fulfilled_at", ts_def),
+        ],
+    }
+
+    for tbl, col_defs in table_col_migrations.items():
+        if is_postgres:
+            for col_name, col_type in col_defs:
+                alter_sql = f"ALTER TABLE {tbl} ADD COLUMN IF NOT EXISTS {col_name} {col_type}"
+                _safe_migrate_sql(conn, alter_sql, is_postgres=True)
+        else:
+            existing_cols = set()
+            try:
+                pragma_rows = conn.execute(text(f"PRAGMA table_info({tbl})")).fetchall()
+                existing_cols = {
+                    str(row[1]).strip().lower() for row in pragma_rows if len(row) > 1
+                }
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                existing_cols = set()
+            if not existing_cols:
+                continue
+            for col_name, col_type in col_defs:
+                if col_name.lower() not in existing_cols:
+                    alter_sql = f"ALTER TABLE {tbl} ADD COLUMN {col_name} {col_type}"
+                    _safe_migrate_sql(conn, alter_sql, is_postgres=False)
+
+
 def init_db(force: bool = False):
     """
     Cold-start-safe DB initialization optimized for Vercel Hobby Fluid CPU.
@@ -2420,8 +3033,19 @@ def init_db(force: bool = False):
                             text(
                                 "SELECT "
                                 "to_regclass('public.user_bio_pages') IS NOT NULL "
-                                "AND to_regclass('public.abuse_signal_logs') IS NOT NULL"
-                            )
+                                "AND to_regclass('public.abuse_signal_logs') IS NOT NULL "
+                                "AND to_regclass('public.telegram_wallet_users') IS NOT NULL "
+                                "AND to_regclass('public.telegram_wallet_txs') IS NOT NULL "
+                                "AND to_regclass('public.digital_stock_categories') IS NOT NULL "
+                                "AND to_regclass('public.digital_stock_products') IS NOT NULL "
+                                "AND to_regclass('public.digital_stock_items') IS NOT NULL "
+                                "AND to_regclass('public.digital_pre_orders') IS NOT NULL "
+                                "AND EXISTS ("
+                                "  SELECT 1 FROM dth_schema_meta "
+                                "  WHERE meta_key = 'schema_version' AND meta_value = :ver"
+                                ")"
+                            ),
+                            {"ver": CURRENT_SCHEMA_VERSION},
                         ).scalar()
                     )
                     if tables_ready:
@@ -2742,6 +3366,7 @@ def init_db(force: bool = False):
             "CONSTRAINT uq_tg_broadcast_campaign_chat UNIQUE (campaign_id, chat_id))"
         )
         pk_def = "SERIAL PRIMARY KEY" if is_postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        amt_def = "BIGINT" if is_postgres else "INTEGER"
         ts_def = "TIMESTAMPTZ" if is_postgres else "TIMESTAMP"
         bool_true = "TRUE" if is_postgres else "1"
         bool_false = "FALSE" if is_postgres else "0"
@@ -2789,6 +3414,93 @@ def init_db(force: bool = False):
             f"ip_address VARCHAR(64) NOT NULL DEFAULT '', phone VARCHAR(32) NOT NULL DEFAULT '', "
             f"detail TEXT NOT NULL DEFAULT '', blocked BOOLEAN NOT NULL DEFAULT {bool_false}, "
             f"created_at {ts_def})"
+        )
+        telegram_wallet_users_ddl = (
+            f"CREATE TABLE IF NOT EXISTS telegram_wallet_users ("
+            f"id {pk_def}, "
+            f"chat_id VARCHAR(64) NOT NULL UNIQUE, "
+            f"username VARCHAR(128) DEFAULT '', "
+            f"full_name VARCHAR(255) DEFAULT '', "
+            f"zalo_phone VARCHAR(32) DEFAULT '', "
+            f"lang VARCHAR(8) NOT NULL DEFAULT 'vi', "
+            f"balance_vnd {amt_def} NOT NULL DEFAULT 0, "
+            f"total_deposited_vnd {amt_def} NOT NULL DEFAULT 0, "
+            f"referrer_chat_id VARCHAR(64), "
+            f"referral_earned_vnd {amt_def} NOT NULL DEFAULT 0, "
+            f"api_key_hash VARCHAR(64) UNIQUE, "
+            f"api_key_prefix VARCHAR(24), "
+            f"is_partner BOOLEAN NOT NULL DEFAULT {bool_false}, "
+            f"partner_discount_pct FLOAT NOT NULL DEFAULT 0.0, "
+            f"is_banned BOOLEAN NOT NULL DEFAULT {bool_false}, "
+            f"created_at {ts_def}, "
+            f"updated_at {ts_def}, "
+            f"CONSTRAINT ck_tg_wallet_users_balance_nonneg CHECK (balance_vnd >= 0), "
+            f"CONSTRAINT ck_tg_wallet_users_no_self_ref CHECK (referrer_chat_id IS NULL OR referrer_chat_id <> chat_id))"
+        )
+        telegram_wallet_txs_ddl = (
+            f"CREATE TABLE IF NOT EXISTS telegram_wallet_txs ("
+            f"id {pk_def}, "
+            f"tx_code VARCHAR(64) NOT NULL UNIQUE, "
+            f"chat_id VARCHAR(64) NOT NULL, "
+            f"tx_type VARCHAR(32) NOT NULL, "
+            f"amount_vnd {amt_def} NOT NULL DEFAULT 0, "
+            f"amount_usdt FLOAT NOT NULL DEFAULT 0.0, "
+            f"balance_after_vnd {amt_def} NOT NULL DEFAULT 0, "
+            f"gateway_tx_id VARCHAR(128) UNIQUE, "
+            f"status VARCHAR(24) NOT NULL DEFAULT 'pending', "
+            f"note TEXT DEFAULT '', "
+            f"created_at {ts_def})"
+        )
+        digital_stock_categories_ddl = (
+            f"CREATE TABLE IF NOT EXISTS digital_stock_categories ("
+            f"id {pk_def}, "
+            f"name_vi VARCHAR(120) NOT NULL, "
+            f"name_en VARCHAR(120) NOT NULL DEFAULT '', "
+            f"name_zh VARCHAR(120) NOT NULL DEFAULT '', "
+            f"sort_order INTEGER NOT NULL DEFAULT 0, "
+            f"is_active BOOLEAN NOT NULL DEFAULT {bool_true})"
+        )
+        digital_stock_products_ddl = (
+            f"CREATE TABLE IF NOT EXISTS digital_stock_products ("
+            f"id {pk_def}, "
+            f"category_id INTEGER NOT NULL REFERENCES digital_stock_categories(id), "
+            f"name_vi VARCHAR(160) NOT NULL, "
+            f"name_en VARCHAR(160) DEFAULT '', "
+            f"name_zh VARCHAR(160) DEFAULT '', "
+            f"price_vnd {amt_def} NOT NULL DEFAULT 0, "
+            f"warranty_desc TEXT DEFAULT '', "
+            f"is_active BOOLEAN NOT NULL DEFAULT {bool_true}, "
+            f"sort_order INTEGER NOT NULL DEFAULT 0, "
+            f"premium_service_key VARCHAR(64), "
+            f"CONSTRAINT ck_digital_stock_products_price_nonneg CHECK (price_vnd >= 0))"
+        )
+        digital_stock_items_ddl = (
+            f"CREATE TABLE IF NOT EXISTS digital_stock_items ("
+            f"id {pk_def}, "
+            f"product_id INTEGER NOT NULL REFERENCES digital_stock_products(id), "
+            f"secret_payload TEXT NOT NULL, "
+            f"payload_hash VARCHAR(64) NOT NULL, "
+            f"status VARCHAR(24) NOT NULL DEFAULT 'available', "
+            f"order_code VARCHAR(64), "
+            f"buyer_chat_id VARCHAR(64), "
+            f"sold_at {ts_def}, "
+            f"created_at {ts_def})"
+        )
+        digital_pre_orders_ddl = (
+            f"CREATE TABLE IF NOT EXISTS digital_pre_orders ("
+            f"id {pk_def}, "
+            f"preorder_code VARCHAR(64) NOT NULL UNIQUE, "
+            f"chat_id VARCHAR(64) NOT NULL, "
+            f"product_id INTEGER NOT NULL REFERENCES digital_stock_products(id), "
+            f"quantity INTEGER NOT NULL DEFAULT 1, "
+            f"unit_price_vnd {amt_def} NOT NULL DEFAULT 0, "
+            f"total_paid_vnd {amt_def} NOT NULL DEFAULT 0, "
+            f"status VARCHAR(24) NOT NULL DEFAULT 'preorder_pending', "
+            f"created_at {ts_def}, "
+            f"fulfilled_at {ts_def}, "
+            f"CONSTRAINT ck_digital_pre_orders_qty_pos CHECK (quantity >= 1), "
+            f"CONSTRAINT ck_digital_pre_orders_unit_price_nonneg CHECK (unit_price_vnd >= 0), "
+            f"CONSTRAINT ck_digital_pre_orders_total_paid_nonneg CHECK (total_paid_vnd >= 0))"
         )
         migrations = [
             verified_reviews_ddl,
@@ -2852,6 +3564,52 @@ def init_db(force: bool = False):
             "CREATE INDEX IF NOT EXISTS ix_telegram_broadcast_logs_campaign_id ON telegram_broadcast_logs (campaign_id)",
             "CREATE INDEX IF NOT EXISTS ix_telegram_broadcast_logs_chat_id ON telegram_broadcast_logs (chat_id)",
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_tg_broadcast_campaign_chat_idx ON telegram_broadcast_logs (campaign_id, chat_id)",
+            telegram_wallet_users_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_telegram_wallet_users_chat_id ON telegram_wallet_users (chat_id)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_wallet_users_zalo_phone ON telegram_wallet_users (zalo_phone)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_wallet_users_referrer_chat_id ON telegram_wallet_users (referrer_chat_id)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_telegram_wallet_users_api_key_hash ON telegram_wallet_users (api_key_hash)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_wallet_users_is_partner ON telegram_wallet_users (is_partner)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_wallet_users_is_banned ON telegram_wallet_users (is_banned)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_wallet_users_created_at ON telegram_wallet_users (created_at)",
+            telegram_wallet_txs_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_telegram_wallet_txs_tx_code ON telegram_wallet_txs (tx_code)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_wallet_txs_chat_id ON telegram_wallet_txs (chat_id)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_wallet_txs_tx_type ON telegram_wallet_txs (tx_type)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_telegram_wallet_txs_gateway_tx_id ON telegram_wallet_txs (gateway_tx_id)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_wallet_txs_status ON telegram_wallet_txs (status)",
+            "CREATE INDEX IF NOT EXISTS ix_telegram_wallet_txs_created_at ON telegram_wallet_txs (created_at)",
+            "CREATE INDEX IF NOT EXISTS ix_tg_wallet_txs_chat_created ON telegram_wallet_txs (chat_id, created_at)",
+            digital_stock_categories_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_categories_sort_order ON digital_stock_categories (sort_order)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_categories_is_active ON digital_stock_categories (is_active)",
+            digital_stock_products_ddl,
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_products_category_id ON digital_stock_products (category_id)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_products_is_active ON digital_stock_products (is_active)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_products_sort_order ON digital_stock_products (sort_order)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_products_premium_service_key ON digital_stock_products (premium_service_key)",
+            digital_stock_items_ddl,
+            *(
+                ["ALTER TABLE digital_stock_items DROP CONSTRAINT IF EXISTS uq_digital_stock_items_prod_hash"]
+                if is_postgres
+                else []
+            ),
+            "DROP INDEX IF EXISTS uq_digital_stock_items_prod_hash_idx",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_items_product_id ON digital_stock_items (product_id)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_items_payload_hash ON digital_stock_items (payload_hash)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_digital_stock_items_prod_hash_avail ON digital_stock_items (product_id, payload_hash) WHERE status = 'available'",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_items_status ON digital_stock_items (status)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_items_order_code ON digital_stock_items (order_code)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_items_buyer_chat_id ON digital_stock_items (buyer_chat_id)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_items_created_at ON digital_stock_items (created_at)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_stock_items_product_status ON digital_stock_items (product_id, status)",
+            digital_pre_orders_ddl,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_digital_pre_orders_preorder_code ON digital_pre_orders (preorder_code)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_pre_orders_chat_id ON digital_pre_orders (chat_id)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_pre_orders_product_id ON digital_pre_orders (product_id)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_pre_orders_status ON digital_pre_orders (status)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_pre_orders_created_at ON digital_pre_orders (created_at)",
+            "CREATE INDEX IF NOT EXISTS ix_digital_pre_orders_prod_status_created ON digital_pre_orders (product_id, status, created_at)",
             "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
             "ALTER TABLE orders ADD COLUMN start_count INTEGER DEFAULT 0",
             "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",
@@ -2935,58 +3693,7 @@ def init_db(force: bool = False):
                 _safe_migrate_sql(conn, sql, is_postgres=is_postgres)
 
             ensure_hot_indexes(conn, is_postgres=is_postgres)
-
-            gift_link_col_migrations = [
-                (
-                    "card_theme",
-                    "ALTER TABLE gift_links ADD COLUMN IF NOT EXISTS card_theme VARCHAR(32) NOT NULL DEFAULT 'birthday'"
-                    if is_postgres
-                    else "ALTER TABLE gift_links ADD COLUMN card_theme VARCHAR(32) NOT NULL DEFAULT 'birthday'",
-                ),
-                (
-                    "music_box_enabled",
-                    "ALTER TABLE gift_links ADD COLUMN IF NOT EXISTS music_box_enabled BOOLEAN NOT NULL DEFAULT TRUE"
-                    if is_postgres
-                    else "ALTER TABLE gift_links ADD COLUMN music_box_enabled BOOLEAN NOT NULL DEFAULT 1",
-                ),
-                (
-                    "riddle_question",
-                    "ALTER TABLE gift_links ADD COLUMN IF NOT EXISTS riddle_question VARCHAR(200) NOT NULL DEFAULT ''"
-                    if is_postgres
-                    else "ALTER TABLE gift_links ADD COLUMN riddle_question VARCHAR(200) NOT NULL DEFAULT ''",
-                ),
-                (
-                    "riddle_answer_hash",
-                    "ALTER TABLE gift_links ADD COLUMN IF NOT EXISTS riddle_answer_hash VARCHAR(128) NOT NULL DEFAULT ''"
-                    if is_postgres
-                    else "ALTER TABLE gift_links ADD COLUMN riddle_answer_hash VARCHAR(128) NOT NULL DEFAULT ''",
-                ),
-                (
-                    "unlock_at",
-                    "ALTER TABLE gift_links ADD COLUMN IF NOT EXISTS unlock_at TIMESTAMPTZ"
-                    if is_postgres
-                    else "ALTER TABLE gift_links ADD COLUMN unlock_at TIMESTAMP",
-                ),
-            ]
-            if is_postgres:
-                for _col_name, alter_sql in gift_link_col_migrations:
-                    _safe_migrate_sql(conn, alter_sql, is_postgres=True)
-            else:
-                existing_gift_cols = set()
-                try:
-                    pragma_rows = conn.execute(text("PRAGMA table_info(gift_links)")).fetchall()
-                    existing_gift_cols = {
-                        str(row[1]).strip().lower() for row in pragma_rows if len(row) > 1
-                    }
-                except Exception:
-                    try:
-                        conn.rollback()
-                    except Exception:
-                        pass
-                    existing_gift_cols = set()
-                for col_name, alter_sql in gift_link_col_migrations:
-                    if col_name.lower() not in existing_gift_cols:
-                        _safe_migrate_sql(conn, alter_sql, is_postgres=False)
+            _ensure_schema_columns(conn, is_postgres=is_postgres)
 
             # Stamp schema version so subsequent serverless cold starts hit fast-path
             try:
@@ -3077,6 +3784,13 @@ def init_db(force: bool = False):
                         seed_default_popup_settings(db=db)
                 except Exception as _popup_seed_exc:
                     _db_logger.debug("[init_db] Popup seed warning (non-fatal): %s", _popup_seed_exc)
+
+                # Idempotently seed the 5 default digital stock categories ONLY if empty.
+                try:
+                    with db.begin_nested():
+                        seed_default_digital_stock_categories(db)
+                except Exception as _stock_cat_seed_exc:
+                    _db_logger.debug("[init_db] Digital stock categories seed warning (non-fatal): %s", _stock_cat_seed_exc)
 
                 db.commit()
             except (IntegrityError, ProgrammingError, OperationalError) as e:

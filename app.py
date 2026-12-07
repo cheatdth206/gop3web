@@ -49,6 +49,9 @@ VN_TZ = timezone(timedelta(hours=7))
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
+from config_manager import config_manager, format_currency_vnd, load_local_env_file
+load_local_env_file()
+
 import requests
 from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post, pooled_put
 from flask import (
@@ -59,10 +62,24 @@ from flask import (
 
 # Import module Locket API & Config Manager
 from locket_api import LocketAPI, clean_locket_username, safe_print
-from config_manager import config_manager, format_currency_vnd
 import secrets
 import hmac
-from utils import generate_order_id, normalize_phone_vn, mask_phone, format_datetime_vn
+from utils import (
+    generate_order_id,
+    normalize_phone_vn,
+    mask_phone,
+    format_datetime_vn,
+    clean_mxh_link,
+    classify_order_service_type,
+    is_locket_order_classification,
+    is_sale_campaign_active,
+    apply_vip_discount_vnd,
+    resolve_locket_package_pricing,
+    extract_mxh_raw_unit_price,
+    compute_mxh_unit_and_total,
+    validate_mxh_link_platform,
+    check_upstream_balance_guard,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -215,11 +232,21 @@ def check_locket_already_purchased(username, uid=None):
     deleted_ids = get_deleted_order_ids()
     db = models.SessionLocal()
     try:
-        from sqlalchemy import or_, func
+        from sqlalchemy import or_, and_, func
         q = db.query(models.Order).filter(
-            (models.Order.service_type == "locket") | 
-            (models.Order.order_id.like("LK%")) | 
-            (models.Order.order_id.like("DIRECT%")),
+            or_(
+                models.Order.service_type == "locket",
+                and_(
+                    or_(
+                        models.Order.service_type.is_(None),
+                        models.Order.service_type == "",
+                    ),
+                    or_(
+                        models.Order.order_id.like("LK%"),
+                        models.Order.order_id.like("DIRECT%"),
+                    ),
+                ),
+            ),
             models.Order.status == "COMPLETED"
         )
         conds = []
@@ -233,6 +260,9 @@ def check_locket_already_purchased(username, uid=None):
         for o in orders:
             if str(o.order_id).strip().upper() not in deleted_ids:
                 return True, o.order_id
+        return False, None
+    except Exception:
+        db.rollback()
         return False, None
     finally:
         db.close()
@@ -266,7 +296,6 @@ def check_locket_existing_with_phone(username, uid=None, phone=None):
                     or_(
                         models.Order.service_type.is_(None),
                         models.Order.service_type == "",
-                        models.Order.service_type == "locket",
                     ),
                     or_(
                         models.Order.order_id.like("LK%"),
@@ -548,6 +577,8 @@ _register_blueprint_if_available("routes.telegram_broadcast", "telegram_broadcas
 _register_blueprint_if_available("routes.vip_public", "vip_public_bp")
 _register_blueprint_if_available("routes.viral_vip_tools", "viral_vip_tools_bp")
 _register_blueprint_if_available("routes.admin_vip_ops", "admin_vip_ops_bp")
+_register_blueprint_if_available("routes.partner_api_v1", "partner_api_v1_bp")
+_register_blueprint_if_available("routes.admin_stock_vault", "admin_stock_vault_bp")
 
 def _extract_host_from_url(url_val: str) -> str:
     try:
@@ -588,7 +619,7 @@ def _check_admin_csrf() -> tuple[bool, str]:
     4. For cookie-authenticated browser/form requests (no X-Admin-Token / Authorization Bearer),
        require custom header `X-Requested-With: XMLHttpRequest`.
     """
-    if request.path in _TELEGRAM_WEBHOOK_PATHS:
+    if request.path in _TELEGRAM_WEBHOOK_PATHS or request.path.startswith("/api/v1/"):
         return True, ""
     if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
         return True, ""
@@ -646,6 +677,7 @@ _PUBLIC_NO_CSRF_PREFIXES = (
     "/api/public/",
     "/api/pool/",
     "/api/smm/link-doctor",
+    "/api/v1/",
 )
 
 
@@ -775,6 +807,7 @@ def _fallback_is_sensitive_private_path(path: str) -> bool:
     return p.startswith((
         "/admin/",
         "/api/admin/",
+        "/api/v1/",
         "/api/order",
         "/api/vip/",
         "/api/pool/",
@@ -1663,9 +1696,9 @@ def _send_telegram_alert_safe(msg_text, order_id=None, service_type="", status="
         return send_telegram_msg(msg_text)
 
 def notify_new_order(order):
-    stype = order.get("service_type")
+    stype = classify_order_service_type(order)
     oid = order.get("order_id")
-    amt = order.get("amount_formatted") or f"{order.get('amount', 0):,}đ"
+    amt = order.get("amount_formatted") or format_currency_vnd(order.get("amount", 0))
     zalo = order.get("zalo") or "Chưa nhập"
 
     if stype == "chungsuc":
@@ -1687,7 +1720,7 @@ def notify_new_order(order):
             f"• UID: <code>{order.get('uid') or order.get('code')}</code>\n"
             f"• Số lượng: <b>{order.get('quantity', 0):,}</b>\n"
         )
-    elif stype == "premium" or (oid and str(oid).startswith("PR")):
+    elif stype == "premium":
         plat = order.get("platform_name") or "Chợ Premium"
         title = f"💎 <b>[ĐƠN CHỢ PREMIUM MỚI - {plat.upper()}]</b>"
         detail = (
@@ -2104,13 +2137,7 @@ def autonhanh_process_order(order, force=False):
 # ==========================================
 def is_sale_active():
     cfg = load_config()
-    sale = cfg.get("sale_campaign", {})
-    if not sale.get("enabled", False):
-        return False, 0
-    now = time.time()
-    if sale.get("start_time", 0) <= now <= sale.get("end_time", 0):
-        return True, float(sale.get("discount_percent", 0))
-    return False, 0
+    return is_sale_campaign_active(cfg)
 
 def tangtim_fetch_balance():
     cfg = load_config()
@@ -2126,7 +2153,7 @@ def tangtim_fetch_balance():
             data = res.json()
             raw_usd = float(data.get("balance") or 0)
             bal_vnd = int(round(raw_usd * usd_rate))
-            return bal_vnd, f"{bal_vnd:,}đ", raw_usd
+            return bal_vnd, format_currency_vnd(bal_vnd), raw_usd
     except Exception as e:
         print(f"[TangTim Balance Error] {e}")
     return None, None, None
@@ -2349,23 +2376,7 @@ def compute_clean_mxh_pricing(raw_price) -> dict:
 
 
 def _extract_mxh_raw_unit_price(item: dict, cfg: dict = None) -> float:
-    if not isinstance(item, dict):
-        return 0.0
-    unit_p = safe_float(item.get("price_per_unit") or item.get("unit_price"), default=0.0, min_v=0.0, max_v=10_000_000.0)
-    if unit_p <= 0 and item.get("price"):
-        qty = max(1, safe_int(item.get("default_qty"), default=1000, min_v=1))
-        unit_p = safe_float(item.get("price"), default=0.0, min_v=0.0, max_v=500_000_000.0) / qty
-    if unit_p <= 0 and item.get("base_price"):
-        tt = (cfg or {}).get("tangtim", {}) if isinstance(cfg, dict) else {}
-        margin_pct = safe_float(tt.get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-        unit_p = safe_float(item.get("base_price"), default=0.0, min_v=0.0) * (1.0 + margin_pct / 100.0)
-    elif unit_p <= 0 and (item.get("rate_usd_per_1k") or item.get("rate")):
-        tt = (cfg or {}).get("tangtim", {}) if isinstance(cfg, dict) else {}
-        usd_rate = safe_float(tt.get("usd_rate", 25500), default=25500.0, min_v=1000.0)
-        margin_pct = safe_float(tt.get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-        rate_v = safe_float(item.get("rate_usd_per_1k") or item.get("rate"), default=0.0, min_v=0.0)
-        unit_p = rate_v * usd_rate / 1000.0 * (1.0 + margin_pct / 100.0)
-    return unit_p
+    return extract_mxh_raw_unit_price(item, cfg=cfg)
 
 
 def format_mxh_service_for_client(item: dict, cfg: dict = None, is_sale: bool = False, sale_pct: float = 0.0) -> dict:
@@ -3057,22 +3068,22 @@ def auto_push_eligible_orders():
     for oid, o in list(orders.items()):
         st = o.get("status")
         if st in ("PAID", "PROCESSING"):
-            stype = o.get("service_type")
-            if (stype == "chungsuc" or oid.startswith("CS")) and not o.get("autonhanh_batch_id"):
+            stype = classify_order_service_type(o, oid)
+            if stype == "chungsuc" and not o.get("autonhanh_batch_id"):
                 is_err, err_type, _ = classify_order_error(o)
                 if is_err and err_type == "code":
                     continue
                 ok, res = autonhanh_process_order(o, force=True)
                 if ok:
                     pushed.append(oid)
-            elif (stype == "mxh" or oid.startswith("TT")) and not o.get("tangtim_order_id"):
+            elif stype == "mxh" and not o.get("tangtim_order_id"):
                 is_err, err_type, _ = classify_order_error(o)
                 if is_err and err_type == "link":
                     continue
                 ok, res = tangtim_process_order(o)
                 if ok:
                     pushed.append(oid)
-            elif (stype == "locket" or oid.startswith("LK")) and o.get("gold_status") != "ACTIVE":
+            elif stype == "locket" and o.get("gold_status") != "ACTIVE":
                 clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(o.get("username", "")).lstrip("@")) or "VIP"
                 o["status"] = "COMPLETED"
                 o["partner_status"] = "SUCCESS"
@@ -3154,17 +3165,17 @@ def process_single_transaction_item(tx_raw):
                 matched.append(oid)
                 notify_payment_success(order, trans_id)
 
-                stype = order.get("service_type")
-                if stype == "chungsuc" or oid.startswith("CS"):
+                stype = classify_order_service_type(order, oid)
+                if stype == "chungsuc":
                     autonhanh_process_order(order)
-                elif stype == "locket" or oid.startswith("LK"):
+                elif stype == "locket":
                     order["status"] = "COMPLETED"
                     order["partner_status"] = "SUCCESS"
                     order["gold_status"] = "ACTIVE"
                     order["gold_error"] = None
-                elif stype == "premium" or oid.startswith("PR"):
+                elif stype == "premium":
                     order["status"] = "PAID"
-                elif stype == "mxh" or oid.startswith("TT"):
+                elif stype == "mxh":
                     tangtim_process_order(order)
                 break
 
@@ -3540,9 +3551,21 @@ def _compute_asset_version(cache_slot, rel_paths):
 ASSET_VER = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()[:8] or "20261205_v5"
 
 
-_SEO_VERIFICATION_TOKEN_RE = re.compile(r"[^A-Za-z0-9._-]")
+_SEO_VERIFICATION_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]")
 _SEO_META_CONTENT_ATTR_RE = re.compile(
     r"""\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'/>]+))""",
+    re.IGNORECASE,
+)
+_SEO_GOOGLE_HTML_FILE_RE = re.compile(
+    r"(?:^|[\s:/])(google[A-Za-z0-9_-]+)\.html\b",
+    re.IGNORECASE,
+)
+_SEO_CORRUPTED_NAME_FIRST_RE = re.compile(
+    r"^metaname(?:google-?site-?verification|msvalidate\.?01)content([A-Za-z0-9_-]*)$",
+    re.IGNORECASE,
+)
+_SEO_CORRUPTED_CONTENT_FIRST_RE = re.compile(
+    r"^metacontent([A-Za-z0-9_-]*)name(?:google-?site-?verification|msvalidate\.?01)$",
     re.IGNORECASE,
 )
 _SEO_CONFIG_DB_KEY = "seo_settings"
@@ -3569,11 +3592,42 @@ def _sanitize_seo_verification_token(raw_val) -> str:
     if not cleaned:
         return ""
     lowered = cleaned.lower()
-    if "<meta" in lowered or ("content=" in lowered and any(ch in cleaned for ch in ("<", ">", '"', "'"))):
+
+    # 1. Full/partial HTML <meta ... content="..."> tag (Google Search Console or Bing msvalidate.01)
+    if "<meta" in lowered or "content=" in lowered:
         match = _SEO_META_CONTENT_ATTR_RE.search(cleaned)
         if not match:
             return ""
         cleaned = (match.group(1) or match.group(2) or match.group(3) or "").strip()
+        lowered = cleaned.lower()
+
+    # 2. Google HTML verification filename: `googleXXXX.html` or `google-site-verification: googleXXXX.html`
+    html_match = _SEO_GOOGLE_HTML_FILE_RE.search(cleaned)
+    if html_match:
+        cleaned = html_match.group(1).strip()
+        lowered = cleaned.lower()
+    elif lowered.endswith(".html"):
+        cleaned = cleaned[:-5].strip()
+        lowered = cleaned.lower()
+
+    # 3. Auto-clean legacy corrupted values stripped from <meta name=... content=...>
+    corrupted_m1 = _SEO_CORRUPTED_NAME_FIRST_RE.match(cleaned)
+    if corrupted_m1:
+        cleaned = (corrupted_m1.group(1) or "").strip()
+    else:
+        corrupted_m2 = _SEO_CORRUPTED_CONTENT_FIRST_RE.match(cleaned)
+        if corrupted_m2:
+            cleaned = (corrupted_m2.group(1) or "").strip()
+        elif lowered.startswith("metaname") and "content" in lowered:
+            idx_c = lowered.find("content")
+            tail = cleaned[idx_c + len("content"):].strip()
+            tail = re.sub(r"(?:name)?(?:google-?site-?verification|msvalidate\.?01)$", "", tail, flags=re.IGNORECASE).strip()
+            cleaned = tail
+        elif lowered.startswith("metacontent") and "name" in lowered:
+            tail = cleaned[len("metacontent"):].strip()
+            tail = re.sub(r"name(?:google-?site-?verification|msvalidate\.?01).*$", "", tail, flags=re.IGNORECASE).strip()
+            cleaned = tail
+
     return _SEO_VERIFICATION_TOKEN_RE.sub("", cleaned)[:160]
 
 
@@ -3680,12 +3734,32 @@ def get_seo_verification_settings(bypass_cache: bool = False) -> dict:
         except Exception:
             raw_db = {}
 
-    gsc_token = _sanitize_seo_verification_token(raw_db.get("google_site_verification", ""))
+    raw_gsc = safe_str(raw_db.get("google_site_verification", ""), max_len=512).strip()
+    raw_bing = safe_str(raw_db.get("bing_site_verification", ""), max_len=512).strip()
+    gsc_token = _sanitize_seo_verification_token(raw_gsc)
+    bing_token = _sanitize_seo_verification_token(raw_bing)
+
+    # Auto-clean corrupted stored values on read and persist cleaned tokens back
+    if (raw_gsc and raw_gsc != gsc_token) or (raw_bing and raw_bing != bing_token):
+        cleaned_store = {
+            "google_site_verification": gsc_token,
+            "bing_site_verification": bing_token,
+        }
+        try:
+            _save_seo_settings_to_portal_config_db(cleaned_store)
+        except Exception:
+            pass
+        try:
+            cfg_heal = load_config()
+            if isinstance(cfg_heal, dict) and isinstance(cfg_heal.get("seo"), dict):
+                cfg_heal["seo"] = dict(cleaned_store)
+                save_config(cfg_heal, sync_github=False)
+        except Exception:
+            pass
+
     result = {
         "google_site_verification": gsc_token or _DEFAULT_GOOGLE_SITE_VERIFICATION,
-        "bing_site_verification": _sanitize_seo_verification_token(
-            raw_db.get("bing_site_verification", "")
-        ),
+        "bing_site_verification": bing_token,
     }
     ram_cache_set("seo:verification_settings", result, ttl=60.0)
     return dict(result)
@@ -4475,14 +4549,17 @@ def _check_locket_oracle_rate_limit(client_ip: str, has_phone: bool = False) -> 
     return True
 
 
-def _enforce_public_order_guards(data: dict, service_type: str, zalo: str = "", check_rate: bool = True):
-    """Unified Privacy-Consent, Blacklist, Rate-Limit, and Turnstile enforcement across all 5 public order endpoints."""
+def _enforce_public_order_guards(data: dict, service_type: str, zalo: str = "", check_rate: bool = True, target: str = ""):
+    """Unified Privacy-Consent, Blacklist, Firewall, Rate-Limit, and Turnstile enforcement across all 5 public order endpoints."""
     from routes.orders import (
         get_client_ip,
         check_order_rate_limit,
         verify_turnstile,
         is_privacy_consent_explicitly_rejected,
         build_privacy_consent_error_payload,
+        _check_firewall_guard,
+        _build_firewall_block_response,
+        _extract_raw_order_target,
     )
     client_ip = get_client_ip()
     if is_privacy_consent_explicitly_rejected(data):
@@ -4490,6 +4567,12 @@ def _enforce_public_order_guards(data: dict, service_type: str, zalo: str = "", 
     is_blocked, block_reason = models.is_blacklisted(ip=client_ip, phone=zalo)
     if is_blocked:
         return client_ip, (jsonify({"success": False, "msg": f"Truy cập bị từ chối: {block_reason}"}), 403)
+    raw_target = safe_str(target, max_len=500) if target else (
+        "" if (isinstance(data, dict) and bool(data.get("is_gift"))) else _extract_raw_order_target(data)
+    )
+    fw_blocked, fw_reason = _check_firewall_guard(ip=client_ip, phone=zalo, target=raw_target)
+    if fw_blocked:
+        return client_ip, _build_firewall_block_response(fw_reason)
     if check_rate and not check_order_rate_limit(client_ip):
         return client_ip, (jsonify({
             "success": False,
@@ -4504,14 +4587,244 @@ def _enforce_public_order_guards(data: dict, service_type: str, zalo: str = "", 
     return client_ip, None
 
 
+def _extract_app_idempotency_key(data: dict = None):
+    raw_idem = request.headers.get("X-Idempotency-Key") or (
+        safe_str(data.get("idempotency_key"), max_len=64) if isinstance(data, dict) else ""
+    )
+    return safe_str(raw_idem, max_len=64) or None
+
+
+def _build_reused_public_order_json(existing_order, cfg: dict):
+    exp_dt = existing_order.expires_at or (
+        existing_order.created_at + timedelta(minutes=15)
+        if existing_order.created_at
+        else models.now_gmt7() + timedelta(minutes=15)
+    )
+    exp_ms = models.dt_to_unix_ms(exp_dt)
+    server_ms = int(time.time() * 1000)
+    pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
+    b_name = pay_cfg.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
+    b_no = pay_cfg.get("account_number") or "99ZP24261M43061759"
+    b_holder = pay_cfg.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
+    reused_dict = _sanitize_public_order_response(
+        existing_order.sanitize_for_client(exact_match=True, token_match=True)
+    )
+    reused_dict.update({
+        "order_code": existing_order.order_id,
+        "content": existing_order.order_id,
+        "expires_at": exp_ms,
+        "expires_at_ms": exp_ms,
+        "server_time": server_ms,
+        "server_time_ms": server_ms,
+        "reused": True,
+        "bank_name": b_name,
+        "account_no": b_no,
+        "account_number": b_no,
+        "account_name": b_holder,
+    })
+    return jsonify({
+        "success": True,
+        "reused": True,
+        "order_id": existing_order.order_id,
+        "order_code": existing_order.order_id,
+        "status": existing_order.status,
+        "expires_at": exp_ms,
+        "expires_at_ms": exp_ms,
+        "server_time": server_ms,
+        "server_time_ms": server_ms,
+        "amount": existing_order.amount,
+        "amount_formatted": existing_order.amount_formatted or format_currency_vnd(existing_order.amount),
+        "discount_pct": int(getattr(existing_order, "discount_pct", 0) or 0),
+        "vip_tier": getattr(existing_order, "vip_tier", None),
+        "content": existing_order.order_id,
+        "qr_url": existing_order.qr_url,
+        "bank_name": b_name,
+        "bank_number": b_no,
+        "bank_holder_name": b_holder,
+        "account_no": b_no,
+        "account_name": b_holder,
+        "order": reused_dict,
+    })
+
+
+def _lookup_app_idempotent_order(idem_key: str, cfg: dict):
+    if not idem_key:
+        return None
+    try:
+        models.init_db()
+        db_idem = models.SessionLocal()
+        try:
+            existing_by_key = db_idem.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
+            if existing_by_key:
+                return _build_reused_public_order_json(existing_by_key, cfg)
+        except Exception as exc:
+            db_idem.rollback()
+            logger.warning("Idempotency lookup query warning: %s", exc)
+        finally:
+            db_idem.close()
+    except Exception as exc:
+        logger.warning("Idempotency lookup warning: %s", exc)
+    return None
+
+
+def _find_strict_reusable_pending_order(
+    *,
+    service_type: str,
+    zalo: str,
+    package_id: str,
+    target: str,
+    quantity,
+    amount: int,
+    platform: str = "",
+    min_remaining_sec: int = 45,
+):
+    """
+    Truy vấn SQL mục tiêu (KHÔNG dùng load_orders()) để tìm đơn PENDING còn hiệu lực trong 15 phút gần nhất.
+    CHỈ tái sử dụng khi khớp ĐỒNG THỜI tất cả điều kiện:
+    - SĐT Zalo chuẩn hóa trùng khớp (hmac.compare_digest)
+    - Cùng service_type & package/service
+    - Cùng target (link/uid/username/code/target)
+    - Cùng quantity & cùng amount
+    """
+    req_zalo_norm = normalize_phone_vn(zalo)
+    if not req_zalo_norm:
+        return None
+    stype = str(service_type or "").strip().lower()
+    pkg_str = str(package_id or "").strip()
+    tgt_str = str(target or "").strip()
+    if not stype or not tgt_str:
+        return None
+    amt_int = int(amount or 0)
+    plat_low = str(platform or "").strip().lower()
+
+    db = models.SessionLocal()
+    try:
+        from sqlalchemy import or_, func
+        cutoff_dt = models.now_gmt7() - timedelta(minutes=15)
+        q = db.query(models.Order).filter(
+            models.Order.status == "PENDING",
+            models.Order.service_type == stype,
+            models.Order.amount == amt_int,
+            models.Order.created_at >= cutoff_dt,
+        )
+        if stype == "locket":
+            q = q.filter(
+                or_(
+                    models.Order.package_id == pkg_str,
+                    models.Order.package_type == pkg_str,
+                ),
+                func.lower(models.Order.username) == tgt_str.lower(),
+            )
+        elif stype == "mxh":
+            q = q.filter(
+                models.Order.package_id == pkg_str,
+                func.lower(models.Order.link) == tgt_str.lower(),
+            )
+        elif stype == "chungsuc":
+            q = q.filter(
+                models.Order.package_id == pkg_str,
+                func.lower(models.Order.code) == tgt_str.lower(),
+            )
+        elif stype == "hotlike":
+            q = q.filter(
+                models.Order.package_id == pkg_str,
+                models.Order.uid == tgt_str,
+            )
+        elif stype == "premium":
+            q = q.filter(
+                models.Order.package_id == pkg_str,
+                func.lower(models.Order.target) == tgt_str.lower(),
+            )
+        if quantity is not None:
+            q = q.filter(models.Order.quantity == int(quantity))
+
+        candidates = q.order_by(models.Order.created_at.desc()).limit(20).all()
+        now_ms = int(time.time() * 1000)
+        min_ms = max(0, int(min_remaining_sec)) * 1000
+
+        for cand in candidates:
+            ex_zalo_norm = normalize_phone_vn(getattr(cand, "zalo", None))
+            if not ex_zalo_norm or not hmac.compare_digest(ex_zalo_norm, req_zalo_norm):
+                continue
+            if int(cand.amount or 0) != amt_int:
+                continue
+            cand_pkg = str(cand.package_id or cand.package_type or "").strip()
+            if pkg_str and cand_pkg != pkg_str:
+                continue
+            if quantity is not None and int(cand.quantity or 0) != int(quantity):
+                continue
+            if stype == "premium" and plat_low:
+                cand_plat = str(cand.get_extra("platform") or cand.package_type or "").strip().lower()
+                if cand_plat and cand_plat != plat_low:
+                    continue
+            if not cand.qr_url:
+                continue
+            created_ms = models.dt_to_unix_ms(cand.created_at) if cand.created_at else None
+            if created_ms is not None and (now_ms - created_ms) >= 900_000:
+                continue
+            exp_dt = cand.expires_at or (
+                cand.created_at + timedelta(minutes=15) if cand.created_at else None
+            )
+            exp_ms = models.dt_to_unix_ms(exp_dt) if exp_dt else None
+            if exp_ms is not None and (exp_ms - now_ms) < min_ms:
+                continue
+            # Detach-safe: pre-serialize or return detached copy inside caller
+            return cand
+        return None
+    except Exception as exc:
+        db.rollback()
+        logger.warning("Strict pending order reuse lookup warning (%s): %s", stype, exc)
+        return None
+    finally:
+        db.close()
+
+
+def _attach_gift_3d_metadata(order_dict: dict, resp_payload: dict, gift_token: str, gift_3d_opts: dict) -> None:
+    if not gift_token:
+        return
+    opts = gift_3d_opts if isinstance(gift_3d_opts, dict) else {}
+    meta = {
+        "is_gift": True,
+        "gift_token": gift_token,
+        "gift_url": f"/gift/{gift_token}",
+        "card_theme": str(opts.get("card_theme") or "birthday"),
+        "music_box_enabled": bool(opts.get("music_box_enabled", True)),
+        "has_riddle": bool(opts.get("riddle_answer_hash")),
+        "riddle_question": str(opts.get("riddle_question") or ""),
+    }
+    if opts.get("unlock_at") is not None:
+        meta["unlock_at"] = format_datetime_vn(opts.get("unlock_at"))
+        if hasattr(models, "_dt_to_iso"):
+            meta["unlock_at_iso"] = models._dt_to_iso(opts.get("unlock_at"))
+    if isinstance(order_dict, dict):
+        order_dict.update(meta)
+    if isinstance(resp_payload, dict):
+        resp_payload.update(meta)
+
+
+def _check_firewall_after_target_extract(client_ip: str, zalo: str, *targets):
+    from routes.orders import _check_firewall_guard, _build_firewall_block_response
+    for raw_t in targets:
+        t_val = safe_str(raw_t, max_len=500)
+        if not t_val or t_val.upper() == "GIFT_PENDING":
+            continue
+        fw_blocked, fw_reason = _check_firewall_guard(ip=client_ip, phone=zalo, target=t_val)
+        if fw_blocked:
+            return _build_firewall_block_response(fw_reason)
+    return None
+
+
 @app.route("/api/hotlike/create-order", methods=["POST"])
 def create_hotlike_order():
     import math
+    from routes.orders import _parse_gift_3d_options
+
     data = safe_json_dict(request)
     uid = safe_str(data.get("uid"), max_len=64)
     is_gift = bool(data.get("is_gift"))
     sender_name = safe_str(data.get("sender_name"), max_len=80)
     wish_message = safe_str(data.get("wish_message"), max_len=500)
+    gift_3d_opts = _parse_gift_3d_options(data) if is_gift else {}
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
     ref_code = _extract_request_ref_code(data)
     raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
@@ -4519,69 +4832,20 @@ def create_hotlike_order():
     if is_gift and not uid:
         uid = "GIFT_PENDING"
     service_key = safe_str(data.get("service_key"), max_len=32, default="fire")
-    raw_idem = request.headers.get("X-Idempotency-Key") or safe_str(data.get("idempotency_key"), max_len=64)
-    idem_key = safe_str(raw_idem, max_len=64) or None
-
-    from routes.orders import get_client_ip
-    client_ip = get_client_ip()
+    idem_key = _extract_app_idempotency_key(data)
 
     cfg = load_config()
-    if idem_key:
-        try:
-            models.init_db()
-            db_idem = models.SessionLocal()
-            try:
-                existing_by_key = db_idem.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
-                if existing_by_key:
-                    exp_dt = existing_by_key.expires_at or (
-                        existing_by_key.created_at + timedelta(minutes=15)
-                        if existing_by_key.created_at
-                        else models.now_gmt7() + timedelta(minutes=15)
-                    )
-                    exp_ms = models.dt_to_unix_ms(exp_dt)
-                    server_ms = int(time.time() * 1000)
-                    pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
-                    b_name = pay_cfg.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-                    b_no = pay_cfg.get("account_number") or "99ZP24261M43061759"
-                    b_holder = pay_cfg.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
-                    reused_dict = existing_by_key.sanitize_for_client(exact_match=True, token_match=True)
-                    reused_dict.update({
-                        "order_code": existing_by_key.order_id,
-                        "content": existing_by_key.order_id,
-                        "expires_at": exp_ms,
-                        "expires_at_ms": exp_ms,
-                        "server_time": server_ms,
-                        "reused": True,
-                        "bank_name": b_name,
-                        "account_no": b_no,
-                        "account_number": b_no,
-                        "account_name": b_holder,
-                    })
-                    return jsonify({
-                        "success": True,
-                        "reused": True,
-                        "order_id": existing_by_key.order_id,
-                        "order_code": existing_by_key.order_id,
-                        "status": existing_by_key.status,
-                        "expires_at": exp_ms,
-                        "server_time": server_ms,
-                        "amount": existing_by_key.amount,
-                        "amount_formatted": existing_by_key.amount_formatted,
-                        "content": existing_by_key.order_id,
-                        "qr_url": existing_by_key.qr_url,
-                        "bank_name": b_name,
-                        "bank_number": b_no,
-                        "bank_holder_name": b_holder,
-                        "account_no": b_no,
-                        "account_name": b_holder,
-                        "order": reused_dict,
-                    })
-            finally:
-                db_idem.close()
-        except Exception as exc:
-            logger.warning("Hotlike idempotency lookup warning: %s", exc)
+    idem_resp = _lookup_app_idempotent_order(idem_key, cfg)
+    if idem_resp is not None:
+        return idem_resp
 
-    client_ip, guard_err = _enforce_public_order_guards(data, "hotlike", zalo=zalo_for_guard, check_rate=True)
+    client_ip, guard_err = _enforce_public_order_guards(
+        data,
+        "hotlike",
+        zalo=zalo_for_guard,
+        check_rate=True,
+        target="" if is_gift else uid,
+    )
     if guard_err is not None:
         return guard_err
 
@@ -4608,6 +4872,9 @@ def create_hotlike_order():
         uid = re.sub(r"\s+", "", uid)
         if not re.fullmatch(r"\d{5,25}", uid):
             return jsonify({"success": False, "msg": "Vui lòng nhập đúng UID Liên Quân (5–25 chữ số)."}), 400
+        fw_err = _check_firewall_after_target_extract(client_ip, zalo, uid)
+        if fw_err is not None:
+            return fw_err
     elif not uid or len(uid) < 4:
         return jsonify({"success": False, "msg": "Vui lòng nhập đúng UID cần tăng hot."}), 400
 
@@ -4673,69 +4940,42 @@ def create_hotlike_order():
     sale_price_per_thousand = int(svc.get("sale_price_per_thousand") or 0)
     mother_price_per_thousand = int(svc.get("mother_price_per_thousand") or 0)
     cost_amount = max(0, math.ceil(quantity * mother_price_per_thousand / 1000))
+    bal_ok, bal_msg = check_upstream_balance_guard(
+        cfg,
+        "autonhanh",
+        cost_amount,
+        send_msg_fn=send_telegram_msg,
+        context_label=f"Hotlike {service_key} x{quantity}",
+    )
+    if not bal_ok:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "is_maintenance": True,
+            "code": "UPSTREAM_MAINTENANCE",
+            "msg": bal_msg,
+        }), 503
+
     base_amount = max(1000, math.ceil(quantity * sale_price_per_thousand / 1000))
     if base_amount > 500_000_000:
         return jsonify({"success": False, "msg": "Tổng giá trị đơn hàng vượt quá giới hạn cho phép."}), 400
     vip_info = models.get_vip_discount(None, phone=zalo, uid=uid)
     vip_pct = int(vip_info.get("discount_pct") or 0)
-    amount = max(1000, math.ceil(base_amount * (100 - vip_pct) / 100)) if vip_pct > 0 else base_amount
+    amount = apply_vip_discount_vnd(base_amount, vip_pct, min_amount=1000, round_step=0)
 
-    # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + UID + số lượng đang PENDING và còn >= 45s
+    # Tái sử dụng mã VietQR cũ CHỈ KHI trùng đồng thời SĐT Zalo, gói, UID, số lượng và số tiền trong 15 phút
     if not is_gift and not voucher_code:
-        try:
-            db_reuse = models.SessionLocal()
-            try:
-                existing_hl = models.find_reusable_pending_qr_order(
-                    db_reuse, "hotlike", uid, quantity, min_remaining_sec=45
-                )
-                if existing_hl and existing_hl.package_id == service_key and existing_hl.amount == amount and existing_hl.qr_url:
-                    exp_dt = existing_hl.expires_at or (
-                        existing_hl.created_at + timedelta(minutes=15)
-                        if existing_hl.created_at
-                        else models.now_gmt7() + timedelta(minutes=15)
-                    )
-                    exp_ms = models.dt_to_unix_ms(exp_dt)
-                    server_ms = int(time.time() * 1000)
-                    pay_cfg = cfg.get("payment", {}) if isinstance(cfg, dict) else {}
-                    reused_bank_name = pay_cfg.get("bank_name") or "Ngân Hàng Bản Việt (BVBank - ZaloPay)"
-                    reused_acc_no = pay_cfg.get("account_number") or "99ZP24261M43061759"
-                    reused_acc_name = pay_cfg.get("account_name") or "ZALOPAY_DINH TUAN HUNG"
-                    reused_order = existing_hl.sanitize_for_client(exact_match=True, token_match=True)
-                    reused_order.update({
-                        "order_code": existing_hl.order_id,
-                        "content": existing_hl.order_id,
-                        "expires_at": exp_ms,
-                        "expires_at_ms": exp_ms,
-                        "server_time": server_ms,
-                        "reused": True,
-                        "bank_name": reused_bank_name,
-                        "account_no": reused_acc_no,
-                        "account_number": reused_acc_no,
-                        "account_name": reused_acc_name,
-                    })
-                    return jsonify({
-                        "success": True,
-                        "reused": True,
-                        "order_id": existing_hl.order_id,
-                        "order_code": existing_hl.order_id,
-                        "status": existing_hl.status,
-                        "expires_at": exp_ms,
-                        "server_time": server_ms,
-                        "amount": existing_hl.amount,
-                        "amount_formatted": existing_hl.amount_formatted,
-                        "content": existing_hl.order_id,
-                        "qr_url": existing_hl.qr_url,
-                        "bank_name": reused_bank_name,
-                        "bank_number": reused_acc_no,
-                        "bank_holder_name": reused_acc_name,
-                        "account_no": reused_acc_no,
-                        "account_name": reused_acc_name,
-                        "order": reused_order,
-                    })
-            finally:
-                db_reuse.close()
-        except Exception as exc:
-            logger.warning("Hotlike pending QR reuse lookup error: %s", exc)
+        existing_hl = _find_strict_reusable_pending_order(
+            service_type="hotlike",
+            zalo=zalo,
+            package_id=service_key,
+            target=uid,
+            quantity=quantity,
+            amount=amount,
+            min_remaining_sec=45,
+        )
+        if existing_hl is not None:
+            return _build_reused_public_order_json(existing_hl, cfg)
 
     order_id = generate_order_id("HL")
     v_res = _apply_voucher_for_app_order(voucher_code, order_id, amount, [zalo, uid])
@@ -4860,10 +5100,14 @@ def create_hotlike_order():
                 sender_name,
                 wish_message,
                 package_name=order["package_name"],
+                card_theme=gift_3d_opts.get("card_theme", "birthday"),
+                music_box_enabled=gift_3d_opts.get("music_box_enabled", True),
+                riddle_question=gift_3d_opts.get("riddle_question", ""),
+                riddle_answer_hash=gift_3d_opts.get("riddle_answer_hash", ""),
+                unlock_at=gift_3d_opts.get("unlock_at"),
             )
             if gift_token:
-                order["gift_token"] = gift_token
-                order["gift_url"] = f"/gift/{gift_token}"
+                _attach_gift_3d_metadata(order, None, gift_token, gift_3d_opts)
     except IntegrityError:
         db.rollback()
         if v_res.get("applied"):
@@ -4875,43 +5119,21 @@ def create_hotlike_order():
             db.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
             if idem_key
             else None
-        ) or models.find_reusable_pending_qr_order(db, "hotlike", uid, quantity, min_remaining_sec=45)
-        if existing_race:
-            exp_dt = existing_race.expires_at or (
-                existing_race.created_at + timedelta(minutes=15)
-                if existing_race.created_at
-                else models.now_gmt7() + timedelta(minutes=15)
+        )
+        if existing_race is not None:
+            return _build_reused_public_order_json(existing_race, cfg)
+        if not is_gift and not voucher_code:
+            existing_race = _find_strict_reusable_pending_order(
+                service_type="hotlike",
+                zalo=zalo,
+                package_id=service_key,
+                target=uid,
+                quantity=quantity,
+                amount=amount,
+                min_remaining_sec=45,
             )
-            r_exp_ms = models.dt_to_unix_ms(exp_dt)
-            r_srv_ms = int(time.time() * 1000)
-            r_dict = existing_race.sanitize_for_client(exact_match=True, token_match=True)
-            r_dict.update({
-                "order_code": existing_race.order_id,
-                "content": existing_race.order_id,
-                "expires_at": r_exp_ms,
-                "expires_at_ms": r_exp_ms,
-                "server_time": r_srv_ms,
-                "reused": True,
-            })
-            return jsonify({
-                "success": True,
-                "reused": True,
-                "order_id": existing_race.order_id,
-                "order_code": existing_race.order_id,
-                "status": existing_race.status,
-                "expires_at": r_exp_ms,
-                "server_time": r_srv_ms,
-                "amount": existing_race.amount,
-                "amount_formatted": existing_race.amount_formatted,
-                "content": existing_race.order_id,
-                "qr_url": existing_race.qr_url,
-                "bank_name": bank_name,
-                "bank_number": payment_info["bank_number"],
-                "bank_holder_name": payment_info["bank_holder_name"],
-                "account_no": acc_no,
-                "account_name": acc_name,
-                "order": r_dict,
-            })
+            if existing_race is not None:
+                return _build_reused_public_order_json(existing_race, cfg)
         return jsonify({"success": False, "msg": "Không thể tạo đơn hàng do xung đột dữ liệu, vui lòng thử lại."}), 409
     except (OverflowError, ValueError) as exc:
         db.rollback()
@@ -4977,8 +5199,7 @@ def create_hotlike_order():
         if paid_by_voucher:
             resp_payload["paid_by_voucher"] = True
     if gift_token:
-        resp_payload["gift_token"] = gift_token
-        resp_payload["gift_url"] = f"/gift/{gift_token}"
+        _attach_gift_3d_metadata(resp_payload.get("order"), resp_payload, gift_token, gift_3d_opts)
     return jsonify(resp_payload)
 
 
@@ -4990,12 +5211,23 @@ def create_chungsuc_order():
     ref_code = _extract_request_ref_code(data)
     raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
     zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
+    idem_key = _extract_app_idempotency_key(data)
 
-    client_ip, guard_err = _enforce_public_order_guards(data, "chungsuc", zalo=zalo_for_guard, check_rate=True)
+    cfg = load_config()
+    idem_resp = _lookup_app_idempotent_order(idem_key, cfg)
+    if idem_resp is not None:
+        return idem_resp
+
+    client_ip, guard_err = _enforce_public_order_guards(
+        data,
+        "chungsuc",
+        zalo=zalo_for_guard,
+        check_rate=True,
+        target=raw_code,
+    )
     if guard_err is not None:
         return guard_err
 
-    cfg = load_config()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     if services_enabled.get("chungsuc", True) is False:
         return jsonify({"success": False, "msg": "Dịch vụ Chung Sức Liên Quân hiện đang tạm ngưng nhận đơn."}), 503
@@ -5017,6 +5249,10 @@ def create_chungsuc_order():
     if not clean_code or len(clean_code) < 4:
         return jsonify({"success": False, "msg": "Vui lòng nhập đúng mã mời hoặc link chia sẻ Chung Sức Liên Quân."}), 400
 
+    fw_err = _check_firewall_after_target_extract(client_ip, zalo, clean_code, raw_code)
+    if fw_err is not None:
+        return fw_err
+
     pkgs = cfg.get("chungsuc_packages", {})
     if package_id not in pkgs:
         return jsonify({"success": False, "msg": "Gói sự kiện không hợp lệ."}), 400
@@ -5030,44 +5266,45 @@ def create_chungsuc_order():
         amount = packs * price_per_pack
         turns = packs * turns_per_pack
         pkg_name = f"Gói Tùy Chọn ({packs} gói • {turns} lượt)"
+        cost_per_pack = int(pkg.get("cost_per_pack") or pkg.get("cost_price") or pkg.get("provider_cost") or 0)
+        cost_amount = cost_per_pack * packs if cost_per_pack > 0 else 0
     else:
         amount = int(pkg.get("price", 20000))
         turns = int(pkg.get("turns", 340))
         pkg_name = pkg.get("name", "Gói Chung Sức")
+        cost_amount = int(pkg.get("cost_price") or pkg.get("provider_cost") or 0)
 
     if amount <= 0 or amount > 500_000_000:
         return jsonify({"success": False, "msg": "Giá gói không hợp lệ."}), 400
 
-    orders = load_orders()
-    now_ts = time.time()
-    # Chống trùng đơn Chung Sức: nếu cùng mã mời và đơn cũ vẫn PENDING trong 15 phút, tái sử dụng
-    for existing_oid, existing_order in list(orders.items()):
-        if (
-            existing_order.get("service_type") == "chungsuc"
-            and str(existing_order.get("code", "")).lower() == clean_code.lower()
-            and existing_order.get("status") == "PENDING"
-            and (now_ts - parse_ts_seconds(existing_order.get("created_at"))) < 900
-        ):
-            if zalo and not existing_order.get("zalo"):
-                existing_order["zalo"] = zalo
-                try:
-                    db_upd = models.SessionLocal()
-                    try:
-                        row_upd = db_upd.get(models.Order, existing_oid)
-                        if row_upd and not row_upd.zalo:
-                            row_upd.zalo = zalo
-                            db_upd.commit()
-                    finally:
-                        db_upd.close()
-                except Exception:
-                    pass
-            return jsonify({
-                "success": True,
-                "order_id": existing_oid,
-                "amount_formatted": existing_order.get("amount_formatted"),
-                "order": existing_order,
-                "reused": True
-            })
+    bal_ok, bal_msg = check_upstream_balance_guard(
+        cfg,
+        "autonhanh",
+        cost_amount,
+        send_msg_fn=send_telegram_msg,
+        context_label=f"ChungSuc {package_id}",
+    )
+    if not bal_ok:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "is_maintenance": True,
+            "code": "UPSTREAM_MAINTENANCE",
+            "msg": bal_msg,
+        }), 503
+
+    # Chống trùng đơn Chung Sức qua truy vấn SQL mục tiêu (không gọi load_orders())
+    existing_cs = _find_strict_reusable_pending_order(
+        service_type="chungsuc",
+        zalo=zalo,
+        package_id=package_id,
+        target=clean_code,
+        quantity=turns,
+        amount=amount,
+        min_remaining_sec=45,
+    )
+    if existing_cs is not None:
+        return _build_reused_public_order_json(existing_cs, cfg)
 
     order_id = generate_order_id("CS")
     pay = cfg.get("payment", {})
@@ -5099,6 +5336,7 @@ def create_chungsuc_order():
         "turns": turns,
         "amount": amount,
         "amount_formatted": format_currency_vnd(amount),
+        "cost_amount": cost_amount,
         "status": "PENDING",
         "zalo": zalo,
         "content": order_id,
@@ -5115,6 +5353,7 @@ def create_chungsuc_order():
     }
 
     # Sync into Database (Single Source of Truth)
+    from sqlalchemy.exc import IntegrityError
     db = models.SessionLocal()
     try:
         cs_extra = {"ip": client_ip}
@@ -5127,6 +5366,7 @@ def create_chungsuc_order():
             package_name=pkg_name,
             amount=amount,
             amount_formatted=format_currency_vnd(amount),
+            cost_amount=cost_amount,
             status="PENDING",
             partner_status="WAITING",
             zalo=zalo,
@@ -5135,6 +5375,7 @@ def create_chungsuc_order():
             token=secrets.token_hex(16),
             qr_url=qr_url,
             quantity=turns,
+            idempotency_key=idem_key,
             extra_data=json.dumps(cs_extra),
             created_at=cs_created,
             expires_at=cs_expires,
@@ -5144,6 +5385,16 @@ def create_chungsuc_order():
         db_order = models.Order(**order_kwargs)
         db.add(db_order)
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing_race = (
+            db.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
+            if idem_key
+            else None
+        )
+        if existing_race is not None:
+            return _build_reused_public_order_json(existing_race, cfg)
+        return jsonify({"success": False, "msg": "Không thể tạo đơn hàng do xung đột dữ liệu, vui lòng thử lại."}), 409
     except Exception as exc:
         db.rollback()
         logger.exception("Chungsuc DB save failed for %s: %s", order_id, exc)
@@ -5293,24 +5544,38 @@ def get_locket_user_info():
 @app.route("/api/locket/order", methods=["POST"])
 @app.route("/api/payment/create-order", methods=["POST"])
 def create_locket_order():
+    from routes.orders import _parse_gift_3d_options
+
     data = safe_json_dict(request)
-    val = safe_str(data.get("username"), max_len=256)
+    val = safe_str(data.get("username") or data.get("target_user"), max_len=256)
     is_gift = bool(data.get("is_gift"))
     sender_name = safe_str(data.get("sender_name"), max_len=80)
-    wish_message = safe_str(data.get("wish_message"), max_len=300)
-    pkg_type = safe_str(data.get("package_type"), max_len=64, default="with_dns")
+    wish_message = safe_str(data.get("wish_message"), max_len=500)
+    gift_3d_opts = _parse_gift_3d_options(data) if is_gift else {}
+    pkg_type_raw = data.get("package_type") or data.get("package_id") or "with_dns"
     raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
     zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     uid = safe_str(data.get("uid"), max_len=128)
     avatar = safe_str(data.get("avatar"), max_len=512)
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
     ref_code = _extract_request_ref_code(data)
+    idem_key = _extract_app_idempotency_key(data)
 
-    client_ip, guard_err = _enforce_public_order_guards(data, "locket", zalo=zalo_for_guard, check_rate=True)
+    cfg = load_config()
+    idem_resp = _lookup_app_idempotent_order(idem_key, cfg)
+    if idem_resp is not None:
+        return idem_resp
+
+    client_ip, guard_err = _enforce_public_order_guards(
+        data,
+        "locket",
+        zalo=zalo_for_guard,
+        check_rate=True,
+        target="" if is_gift else (val or uid),
+    )
     if guard_err is not None:
         return guard_err
 
-    cfg = load_config()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     if services_enabled.get("locket", True) is False:
         return jsonify({"success": False, "msg": "Dịch vụ Locket Gold hiện đang tạm ngưng nhận đơn."}), 503
@@ -5325,6 +5590,9 @@ def create_locket_order():
         username = clean_locket_username(val)
         if not username:
             return jsonify({"success": False, "msg": "Vui lòng nhập Username Locket."}), 400
+        fw_err = _check_firewall_after_target_extract(client_ip, zalo, username, uid, val)
+        if fw_err is not None:
+            return fw_err
 
     force_new = bool(data.get("force_new", False))
     if not is_gift and not force_new:
@@ -5356,48 +5624,28 @@ def create_locket_order():
                 "msg": msg,
             }), 200
 
-    pay = cfg.get("payment", {})
-    # Đồng bộ đọc giá động Locket từ DB config (ưu tiên locket_packages top-level mới nhất)
-    locket_pkgs = (
-        cfg.get("locket_packages")
-        or pay.get("locket_packages")
-        or pay.get("packages")
-        or {}
-    )
+    # Đồng bộ giá động Locket + VIP discount theo SĐT Zalo chuẩn hóa (không tự áp global sale_campaign)
+    vip_info = models.get_vip_discount(None, phone=zalo, uid=uid or username)
+    vip_pct = int(vip_info.get("discount_pct") or 0)
+    lk_pricing = resolve_locket_package_pricing(cfg, pkg_type_raw, vip_pct=vip_pct)
+    pkg_type = lk_pricing["package_type"]
+    amount = int(lk_pricing["amount"])
+    pkg_name = lk_pricing["package_name"]
+    cost_amount = int(lk_pricing["cost_amount"])
 
-    if pkg_type not in locket_pkgs:
-        pkg_type = "with_dns"
-
-    pkg = locket_pkgs.get(pkg_type, {}) if isinstance(locket_pkgs, dict) else {}
-    amount = safe_amount(pkg.get("price"), min_v=1000, max_v=500_000_000, default=(30000 if pkg_type == "with_dns" else 10000))
-    pkg_name = pkg.get("name", "Giữ Gold (Vĩnh Viễn)" if pkg_type == "with_dns" else "Không Giữ Gold")
-
-    orders = load_orders()
-    now_ts = time.time()
-    # Chống trùng đơn Locket: chỉ tái sử dụng đơn PENDING trong 15 phút nếu cùng chủ SĐT Zalo (tránh lộ SĐT/token người khác)
+    # Chống trùng đơn Locket qua truy vấn SQL mục tiêu (không gọi load_orders())
     if not is_gift and not voucher_code:
-        req_zalo_norm = normalize_phone_vn(zalo)
-        for existing_oid, existing_order in list(orders.items()):
-            ex_zalo_norm = normalize_phone_vn(existing_order.get("zalo"))
-            same_owner = (not ex_zalo_norm) or (req_zalo_norm and hmac.compare_digest(ex_zalo_norm, req_zalo_norm))
-            if (
-                same_owner
-                and existing_order.get("service_type") == "locket"
-                and str(existing_order.get("username", "")).lower() == username.lower()
-                and existing_order.get("status") == "PENDING"
-                and (now_ts - parse_ts_seconds(existing_order.get("created_at"))) < 900
-            ):
-                if zalo and not existing_order.get("zalo"):
-                    existing_order["zalo"] = zalo
-                if uid and not existing_order.get("uid"):
-                    existing_order["uid"] = uid
-                return jsonify({
-                    "success": True,
-                    "order_id": existing_oid,
-                    "amount_formatted": existing_order.get("amount_formatted"),
-                    "order": _sanitize_public_order_response(existing_order),
-                    "reused": True
-                })
+        existing_lk = _find_strict_reusable_pending_order(
+            service_type="locket",
+            zalo=zalo,
+            package_id=pkg_type,
+            target=username,
+            quantity=None,
+            amount=amount,
+            min_remaining_sec=45,
+        )
+        if existing_lk is not None:
+            return _build_reused_public_order_json(existing_lk, cfg)
 
     order_id = generate_order_id("LK")
     v_res = _apply_voucher_for_app_order(voucher_code, order_id, amount, [zalo, uid, username])
@@ -5416,14 +5664,20 @@ def create_locket_order():
     lk_created_str = lk_created.strftime("%Y-%m-%d %H:%M:%S")
     order = {
         "order_id": order_id,
+        "order_code": order_id,
         "service_type": "locket",
         "username": username,
         "uid": uid,
         "avatar_url": avatar,
+        "package_id": pkg_type,
         "package_type": pkg_type,
         "package_name": pkg_name,
+        "quantity": 1,
         "amount": amount,
         "amount_formatted": format_currency_vnd(amount),
+        "cost_amount": cost_amount,
+        "discount_pct": vip_pct,
+        "vip_tier": vip_info.get("tier"),
         "status": "PAID" if paid_by_voucher else "PENDING",
         "zalo": zalo,
         "content": order_id,
@@ -5452,9 +5706,10 @@ def create_locket_order():
 
     # Sync into Database (Single Source of Truth)
     gift_token = None
+    from sqlalchemy.exc import IntegrityError
     db = models.SessionLocal()
     try:
-        extra_payload = {"ip": client_ip}
+        extra_payload = {"ip": client_ip, "vip": vip_info}
         if ref_code:
             extra_payload["ref_code"] = ref_code
         if is_gift:
@@ -5476,13 +5731,18 @@ def create_locket_order():
             package_id=pkg_type,
             package_type=pkg_type,
             package_name=pkg_name,
+            quantity=1,
             amount=amount,
             amount_formatted=format_currency_vnd(amount),
+            cost_amount=cost_amount,
+            discount_pct=vip_pct,
+            vip_tier=vip_info.get("tier"),
             status="PAID" if paid_by_voucher else "PENDING",
             partner_status=("GIFT_READY" if is_gift else "SUCCESS") if paid_by_voucher else "WAITING",
             zalo=zalo,
             token=secrets.token_hex(16),
             qr_url=qr_url,
+            idempotency_key=idem_key,
             extra_data=json.dumps(extra_payload),
             created_at=lk_created,
             paid_at=lk_created if paid_by_voucher else None,
@@ -5495,11 +5755,36 @@ def create_locket_order():
         db.commit()
         if is_gift:
             gift_token = models.create_gift_record(
-                db, order_id, "locket", 1, sender_name, wish_message, package_name=pkg_name
+                db,
+                order_id,
+                "locket",
+                1,
+                sender_name,
+                wish_message,
+                package_name=pkg_name,
+                card_theme=gift_3d_opts.get("card_theme", "birthday"),
+                music_box_enabled=gift_3d_opts.get("music_box_enabled", True),
+                riddle_question=gift_3d_opts.get("riddle_question", ""),
+                riddle_answer_hash=gift_3d_opts.get("riddle_answer_hash", ""),
+                unlock_at=gift_3d_opts.get("unlock_at"),
             )
             if gift_token:
-                order["gift_token"] = gift_token
-                order["gift_url"] = f"/gift/{gift_token}"
+                _attach_gift_3d_metadata(order, None, gift_token, gift_3d_opts)
+    except IntegrityError:
+        db.rollback()
+        if v_res.get("applied"):
+            try:
+                models.release_refund_voucher_for_order(None, order_id)
+            except Exception:
+                pass
+        existing_race = (
+            db.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
+            if idem_key
+            else None
+        )
+        if existing_race is not None:
+            return _build_reused_public_order_json(existing_race, cfg)
+        return jsonify({"success": False, "msg": "Không thể tạo đơn hàng do xung đột dữ liệu, vui lòng thử lại."}), 409
     except Exception as exc:
         db.rollback()
         if v_res.get("applied"):
@@ -5534,6 +5819,9 @@ def create_locket_order():
         "content": order_id,
         "amount": order.get("amount"),
         "amount_formatted": order.get("amount_formatted"),
+        "discount_pct": vip_pct,
+        "vip_tier": vip_info.get("tier"),
+        "vip": vip_info,
         "qr_url": order.get("qr_url"),
         "bank_name": order.get("bank_name"),
         "bank_number": order.get("bank_number"),
@@ -5550,9 +5838,7 @@ def create_locket_order():
         if paid_by_voucher:
             resp_payload["paid_by_voucher"] = True
     if gift_token:
-        resp_payload["is_gift"] = True
-        resp_payload["gift_token"] = gift_token
-        resp_payload["gift_url"] = f"/gift/{gift_token}"
+        _attach_gift_3d_metadata(resp_payload.get("order"), resp_payload, gift_token, gift_3d_opts)
     return jsonify(resp_payload)
 
 # ==========================================
@@ -5751,23 +6037,37 @@ def get_mxh_services():
 
 @app.route("/api/mxh/order", methods=["POST"])
 def create_mxh_order():
+    from routes.orders import _parse_gift_3d_options, _has_dangerous_url_scheme
+
     data = safe_json_dict(request)
     service_id = safe_str(data.get("service_id"), max_len=64)
-    link = safe_str(data.get("link"), max_len=1000)
+    raw_link = safe_str(data.get("link"), max_len=1000)
     is_gift = bool(data.get("is_gift"))
     sender_name = safe_str(data.get("sender_name"), max_len=80)
-    wish_message = safe_str(data.get("wish_message"), max_len=300)
+    wish_message = safe_str(data.get("wish_message"), max_len=500)
+    gift_3d_opts = _parse_gift_3d_options(data) if is_gift else {}
     comments = safe_str(data.get("comments"), max_len=4000)
     raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
     zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
     ref_code = _extract_request_ref_code(data)
+    idem_key = _extract_app_idempotency_key(data)
 
-    client_ip, guard_err = _enforce_public_order_guards(data, "mxh", zalo=zalo_for_guard, check_rate=True)
+    cfg = load_config()
+    idem_resp = _lookup_app_idempotent_order(idem_key, cfg)
+    if idem_resp is not None:
+        return idem_resp
+
+    client_ip, guard_err = _enforce_public_order_guards(
+        data,
+        "mxh",
+        zalo=zalo_for_guard,
+        check_rate=True,
+        target="" if is_gift else raw_link,
+    )
     if guard_err is not None:
         return guard_err
 
-    cfg = load_config()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     if services_enabled.get("mxh", True) is False:
         return jsonify({"success": False, "msg": "Dịch vụ Mạng Xã Hội hiện đang tạm ngưng nhận đơn."}), 503
@@ -5785,10 +6085,17 @@ def create_mxh_order():
     else:
         quantity = 1000
 
-    if is_gift and not link:
+    if is_gift and not raw_link:
         link = "GIFT_PENDING"
-    elif not is_gift and not link:
-        return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng cần tăng tương tác."}), 400
+    else:
+        if _has_dangerous_url_scheme(raw_link):
+            return jsonify({"success": False, "msg": "Đường dẫn MXH không hợp lệ (chỉ chấp nhận http:// hoặc https://)."}), 400
+        link = clean_mxh_link(raw_link)
+        if not link or _has_dangerous_url_scheme(link):
+            return jsonify({"success": False, "msg": "Vui lòng nhập Link hoặc Tên người dùng cần tăng tương tác."}), 400
+        fw_err = _check_firewall_after_target_extract(client_ip, zalo, link, raw_link)
+        if fw_err is not None:
+            return fw_err
 
     services = cfg.get("services", [])
     featured = cfg.get("featured_packages", [])
@@ -5804,6 +6111,15 @@ def create_mxh_order():
         return jsonify({"success": False, "msg": "Gói dịch vụ mạng xã hội này hiện đang tạm đóng."}), 400
     if s_target.get("is_maintenance", False):
         return jsonify({"success": False, "is_maintenance": True, "msg": "Gói dịch vụ mạng xã hội này hiện đang bảo trì."}), 400
+
+    if not is_gift:
+        plat_ok, plat_err = validate_mxh_link_platform(
+            link,
+            s_target,
+            explicit_platform=safe_str(data.get("platform"), max_len=32),
+        )
+        if not plat_ok:
+            return jsonify({"success": False, "msg": plat_err}), 400
 
     if _is_followhot_service_item(s_target) or "FOLLOWHOT" in str(service_id or "").upper():
         local_hotlike_status = _get_local_hotlike_maintenance_status(cfg)
@@ -5839,42 +6155,53 @@ def create_mxh_order():
     if quantity < min_q or quantity > max_q:
         return jsonify({"success": False, "msg": f"Số lượng không hợp lệ (Tối thiểu: {min_q:,}, Tối đa: {max_q:,})."}), 400
 
-    raw_unit_p = _extract_mxh_raw_unit_price(s_target, cfg=cfg)
-    unit_p = compute_clean_mxh_pricing(raw_unit_p)["price_per_unit"] if raw_unit_p > 0 else 0.0
-
-    if unit_p <= 0:
+    vip_info = models.get_vip_discount(None, phone=zalo, uid=link)
+    vip_pct = int(vip_info.get("discount_pct") or 0)
+    mxh_pricing = compute_mxh_unit_and_total(
+        s_target,
+        cfg,
+        quantity,
+        vip_pct=vip_pct,
+        sale_override=is_sale_active(),
+    )
+    unit_p = mxh_pricing["effective_unit_price"]
+    if unit_p <= 0 or mxh_pricing["amount"] <= 0:
         return jsonify({"success": False, "msg": "Gói dịch vụ chưa được cấu hình giá hợp lệ."}), 400
 
-    total_amount = int(round(quantity * unit_p))
-    is_sale, sale_pct = is_sale_active()
-    if is_sale and sale_pct > 0:
-        total_amount = int(round(total_amount * (1 - sale_pct / 100.0)))
-
-    total_amount = max(2000, total_amount)
+    total_amount = int(mxh_pricing["amount"])
+    cost_amount = int(mxh_pricing["cost_amount"])
     if total_amount > 500_000_000:
         return jsonify({"success": False, "msg": "Tổng giá trị đơn hàng vượt quá giới hạn cho phép."}), 400
 
-    orders = load_orders()
-    now_ts = time.time()
-    # Chống trùng đơn MXH: nếu cùng link và dịch vụ vẫn PENDING trong 15 phút, tái sử dụng
+    bal_ok, bal_msg = check_upstream_balance_guard(
+        cfg,
+        "tangtim",
+        cost_amount,
+        send_msg_fn=send_telegram_msg,
+        context_label=f"MXH #{service_id} x{quantity}",
+    )
+    if not bal_ok:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "is_maintenance": True,
+            "code": "UPSTREAM_MAINTENANCE",
+            "msg": bal_msg,
+        }), 503
+
+    # Chống trùng đơn MXH qua truy vấn SQL mục tiêu (không gọi load_orders())
     if not is_gift and not voucher_code:
-        for existing_oid, existing_order in list(orders.items()):
-            if (
-                existing_order.get("service_type") == "mxh"
-                and str(existing_order.get("link", "")).lower() == link.lower()
-                and str(existing_order.get("service_id", "")) == str(service_id)
-                and existing_order.get("status") == "PENDING"
-                and (now_ts - parse_ts_seconds(existing_order.get("created_at"))) < 900
-            ):
-                if zalo and not existing_order.get("zalo"):
-                    existing_order["zalo"] = zalo
-                return jsonify({
-                    "success": True,
-                    "order_id": existing_oid,
-                    "amount_formatted": existing_order.get("amount_formatted"),
-                    "order": existing_order,
-                    "reused": True
-                })
+        existing_mxh = _find_strict_reusable_pending_order(
+            service_type="mxh",
+            zalo=zalo,
+            package_id=str(service_id),
+            target=link,
+            quantity=quantity,
+            amount=total_amount,
+            min_remaining_sec=45,
+        )
+        if existing_mxh is not None:
+            return _build_reused_public_order_json(existing_mxh, cfg)
 
     order_id = generate_order_id("TT")
     v_res = _apply_voucher_for_app_order(voucher_code, order_id, total_amount, [zalo, link])
@@ -5894,8 +6221,10 @@ def create_mxh_order():
     mxh_created_str = mxh_created.strftime("%Y-%m-%d %H:%M:%S")
     order = {
         "order_id": order_id,
+        "order_code": order_id,
         "service_type": "mxh",
         "service_id": service_id,
+        "package_id": str(service_id),
         "package_name": pkg_name,
         "platform": s_target.get("platform", "other"),
         "link": link,
@@ -5903,6 +6232,9 @@ def create_mxh_order():
         "unit_price": unit_p,
         "amount": total_amount,
         "amount_formatted": format_currency_vnd(total_amount),
+        "cost_amount": cost_amount,
+        "discount_pct": vip_pct,
+        "vip_tier": vip_info.get("tier"),
         "comments": comments,
         "zalo": zalo,
         "status": "PAID" if paid_by_voucher else "PENDING",
@@ -5933,9 +6265,10 @@ def create_mxh_order():
 
     # Sync into Database (Single Source of Truth)
     gift_token = None
+    from sqlalchemy.exc import IntegrityError
     db = models.SessionLocal()
     try:
-        extra_payload = {"ip": client_ip, "comments": comments}
+        extra_payload = {"ip": client_ip, "comments": comments, "vip": vip_info}
         if ref_code:
             extra_payload["ref_code"] = ref_code
         if is_gift:
@@ -5954,6 +6287,9 @@ def create_mxh_order():
             package_name=pkg_name,
             amount=total_amount,
             amount_formatted=format_currency_vnd(total_amount),
+            cost_amount=cost_amount,
+            discount_pct=vip_pct,
+            vip_tier=vip_info.get("tier"),
             status="PAID" if paid_by_voucher else "PENDING",
             partner_status=("GIFT_READY" if is_gift else "WAITING") if paid_by_voucher else "WAITING",
             link=link,
@@ -5964,6 +6300,7 @@ def create_mxh_order():
             zalo=zalo,
             token=secrets.token_hex(16),
             qr_url=qr_url,
+            idempotency_key=idem_key,
             extra_data=json.dumps(extra_payload),
             created_at=mxh_created,
             paid_at=mxh_created if paid_by_voucher else None,
@@ -5976,11 +6313,36 @@ def create_mxh_order():
         db.commit()
         if is_gift:
             gift_token = models.create_gift_record(
-                db, order_id, "mxh", quantity, sender_name, wish_message, package_name=pkg_name
+                db,
+                order_id,
+                "mxh",
+                quantity,
+                sender_name,
+                wish_message,
+                package_name=pkg_name,
+                card_theme=gift_3d_opts.get("card_theme", "birthday"),
+                music_box_enabled=gift_3d_opts.get("music_box_enabled", True),
+                riddle_question=gift_3d_opts.get("riddle_question", ""),
+                riddle_answer_hash=gift_3d_opts.get("riddle_answer_hash", ""),
+                unlock_at=gift_3d_opts.get("unlock_at"),
             )
             if gift_token:
-                order["gift_token"] = gift_token
-                order["gift_url"] = f"/gift/{gift_token}"
+                _attach_gift_3d_metadata(order, None, gift_token, gift_3d_opts)
+    except IntegrityError:
+        db.rollback()
+        if v_res.get("applied"):
+            try:
+                models.release_refund_voucher_for_order(None, order_id)
+            except Exception:
+                pass
+        existing_race = (
+            db.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
+            if idem_key
+            else None
+        )
+        if existing_race is not None:
+            return _build_reused_public_order_json(existing_race, cfg)
+        return jsonify({"success": False, "msg": "Không thể tạo đơn hàng do xung đột dữ liệu, vui lòng thử lại."}), 409
     except Exception as exc:
         db.rollback()
         if v_res.get("applied"):
@@ -6015,6 +6377,9 @@ def create_mxh_order():
         "content": order_id,
         "amount": order.get("amount"),
         "amount_formatted": order.get("amount_formatted"),
+        "discount_pct": vip_pct,
+        "vip_tier": vip_info.get("tier"),
+        "vip": vip_info,
         "qr_url": order.get("qr_url"),
         "bank_name": order.get("bank_name"),
         "bank_number": order.get("bank_number"),
@@ -6031,9 +6396,7 @@ def create_mxh_order():
         if paid_by_voucher:
             resp_payload["paid_by_voucher"] = True
     if gift_token:
-        resp_payload["is_gift"] = True
-        resp_payload["gift_token"] = gift_token
-        resp_payload["gift_url"] = f"/gift/{gift_token}"
+        _attach_gift_3d_metadata(resp_payload.get("order"), resp_payload, gift_token, gift_3d_opts)
     return jsonify(resp_payload)
 
 # ==========================================
@@ -6055,6 +6418,11 @@ def _persist_premium_state_to_db(market_enabled=None, premium_services=None):
                 db.add(svc_row)
             svc_row.is_active = is_active
             svc_row.status_state = "OPERATIONAL" if is_active else "MAINTENANCE"
+            svc_row.maintenance_msg = (
+                "Hoạt động bình thường"
+                if is_active
+                else "Chợ Dịch Vụ Premium hiện đang tạm bảo trì."
+            )
             svc_row.reopen_at = None
 
         if persist_services:
@@ -6133,12 +6501,23 @@ def create_premium_order():
     note = safe_str(data.get("note"), max_len=500)
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
     ref_code = _extract_request_ref_code(data)
+    idem_key = _extract_app_idempotency_key(data)
 
-    client_ip, guard_err = _enforce_public_order_guards(data, "premium", zalo=zalo_for_guard, check_rate=True)
+    cfg = load_config()
+    idem_resp = _lookup_app_idempotent_order(idem_key, cfg)
+    if idem_resp is not None:
+        return idem_resp
+
+    client_ip, guard_err = _enforce_public_order_guards(
+        data,
+        "premium",
+        zalo=zalo_for_guard,
+        check_rate=True,
+        target=target,
+    )
     if guard_err is not None:
         return guard_err
 
-    cfg = load_config()
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     if not services_enabled.get("premium", True):
         return jsonify({"success": False, "msg": "Chợ Dịch Vụ Premium hiện đang tạm đóng để bảo trì."}), 400
@@ -6167,6 +6546,10 @@ def create_premium_order():
         input_label = plat_info.get("input_label") or "Tài khoản / Email"
         return jsonify({"success": False, "msg": f"Vui lòng nhập {input_label}."}), 400
 
+    fw_err = _check_firewall_after_target_extract(client_ip, zalo, target)
+    if fw_err is not None:
+        return fw_err
+
     amount = safe_amount(pkg.get("price"), min_v=0, max_v=500_000_000, default=0)
     if amount <= 0:
         return jsonify({"success": False, "msg": "Giá gói không hợp lệ."}), 400
@@ -6175,32 +6558,20 @@ def create_premium_order():
     duration = pkg.get("duration", "1 Tháng")
     plat_name = plat_info.get("name", platform.title())
 
-    orders = load_orders()
-    now_ts = time.time()
-    # Chống trùng đơn Chợ Premium: chỉ tái sử dụng đơn PENDING trong 15 phút nếu cùng chủ SĐT Zalo
+    # Chống trùng đơn Chợ Premium qua truy vấn SQL mục tiêu (không gọi load_orders())
     if not voucher_code:
-        req_zalo_norm = normalize_phone_vn(zalo)
-        for existing_oid, existing_order in list(orders.items()):
-            ex_zalo_norm = normalize_phone_vn(existing_order.get("zalo"))
-            same_owner = (not ex_zalo_norm) or (req_zalo_norm and hmac.compare_digest(ex_zalo_norm, req_zalo_norm))
-            if (
-                same_owner
-                and existing_order.get("service_type") == "premium"
-                and str(existing_order.get("platform", "")).lower() == platform.lower()
-                and str(existing_order.get("target", "")).lower() == target.lower()
-                and str(existing_order.get("package_id", "")) == str(pkg_id)
-                and existing_order.get("status") == "PENDING"
-                and (now_ts - parse_ts_seconds(existing_order.get("created_at"))) < 900
-            ):
-                if zalo and not existing_order.get("zalo"):
-                    existing_order["zalo"] = zalo
-                return jsonify({
-                    "success": True,
-                    "order_id": existing_oid,
-                    "amount_formatted": existing_order.get("amount_formatted"),
-                    "order": _sanitize_public_order_response(existing_order),
-                    "reused": True
-                })
+        existing_pr = _find_strict_reusable_pending_order(
+            service_type="premium",
+            zalo=zalo,
+            package_id=pkg_id,
+            target=target,
+            quantity=None,
+            amount=amount,
+            platform=platform,
+            min_remaining_sec=45,
+        )
+        if existing_pr is not None:
+            return _build_reused_public_order_json(existing_pr, cfg)
 
     order_id = generate_order_id("PR")
     v_res = _apply_voucher_for_app_order(voucher_code, order_id, amount, [zalo, target])
@@ -6222,6 +6593,7 @@ def create_premium_order():
 
     order = {
         "order_id": order_id,
+        "order_code": order_id,
         "service_type": "premium",
         "platform": platform,
         "platform_name": plat_name,
@@ -6232,6 +6604,7 @@ def create_premium_order():
         "target": target,
         "zalo": zalo,
         "note": note,
+        "quantity": 1,
         "amount": amount,
         "amount_formatted": format_currency_vnd(amount),
         "status": "PAID" if paid_by_voucher else "PENDING",
@@ -6259,6 +6632,7 @@ def create_premium_order():
         order["paid_by_voucher"] = paid_by_voucher
 
     # Sync directly into Database (Single Source of Truth)
+    from sqlalchemy.exc import IntegrityError
     db = models.SessionLocal()
     try:
         extra_payload = {
@@ -6281,7 +6655,9 @@ def create_premium_order():
             order_id=order_id,
             service_type="premium",
             package_id=pkg_id,
+            package_type=platform,
             package_name=f"{plat_name} - {pkg_name}",
+            quantity=1,
             amount=amount,
             amount_formatted=format_currency_vnd(amount),
             status="PAID" if paid_by_voucher else "PENDING",
@@ -6290,6 +6666,7 @@ def create_premium_order():
             target=target,
             token=secrets.token_hex(16),
             qr_url=qr_url,
+            idempotency_key=idem_key,
             cost_amount=safe_amount(pkg.get("cost_price") or pkg.get("provider_cost"), default=0),
             extra_data=json.dumps(extra_payload),
             created_at=pr_created,
@@ -6300,6 +6677,21 @@ def create_premium_order():
             order_kwargs["ip_address"] = client_ip
         db.add(models.Order(**order_kwargs))
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        if v_res.get("applied"):
+            try:
+                models.release_refund_voucher_for_order(None, order_id)
+            except Exception:
+                pass
+        existing_race = (
+            db.query(models.Order).filter(models.Order.idempotency_key == idem_key).first()
+            if idem_key
+            else None
+        )
+        if existing_race is not None:
+            return _build_reused_public_order_json(existing_race, cfg)
+        return jsonify({"success": False, "msg": "Không thể tạo đơn hàng do xung đột dữ liệu, vui lòng thử lại."}), 409
     except Exception as exc:
         db.rollback()
         if v_res.get("applied"):
@@ -6431,7 +6823,7 @@ def handle_admin_stats_menu():
                 if "balance" in d:
                     b_usd = float(d["balance"])
                     b_vnd = int(b_usd * 25500)
-                    tt_bal = f"{b_usd:.2f}$ (~{b_vnd:,}đ)"
+                    tt_bal = f"{b_usd:.2f}$ (~{format_currency_vnd(b_vnd)})"
         except Exception:
             pass
 
@@ -6443,8 +6835,8 @@ def handle_admin_stats_menu():
         f"✅ <b>Đã hoàn thành:</b> {completed} đơn\n"
         f"⚙️ <b>Đang xử lý:</b> {processing} đơn\n"
         f"⏳ <b>Chờ thanh toán:</b> {pending} đơn\n\n"
-        f"💰 <b>Tổng doanh thu:</b> {total_rev:,}đ\n"
-        f"📈 <b>Doanh thu hôm nay:</b> {today_rev:,}đ\n"
+        f"💰 <b>Tổng doanh thu:</b> {format_currency_vnd(total_rev)}\n"
+        f"📈 <b>Doanh thu hôm nay:</b> {format_currency_vnd(today_rev)}\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "💳 <b>SỐ DƯ WEB MẸ (ĐỐI TÁC):</b>\n"
         f"• AutoNhanh (Chung Sức): <b>{an_bal}</b>\n"
@@ -6470,11 +6862,11 @@ def handle_admin_list_orders(service_filter="all"):
     active = list(orders.values())
 
     if service_filter == "cs":
-        active = [o for o in active if o.get("service_type") == "chungsuc" or str(o.get("order_id", "")).startswith("CS")]
+        active = [o for o in active if classify_order_service_type(o) == "chungsuc"]
     elif service_filter == "lk":
-        active = [o for o in active if o.get("service_type") == "locket" or str(o.get("order_id", "")).startswith("LK")]
+        active = [o for o in active if is_locket_order_classification(o)]
     elif service_filter == "mxh":
-        active = [o for o in active if o.get("service_type") == "mxh" or str(o.get("order_id", "")).startswith("TT")]
+        active = [o for o in active if classify_order_service_type(o) == "mxh"]
     elif service_filter == "err":
         active = [o for o in active if classify_order_error(o)[0]]
     else:
@@ -6509,7 +6901,7 @@ def handle_admin_list_orders(service_filter="all"):
     for o in active[:5]:
         oid = o.get("order_id")
         st = o.get("status")
-        amt = o.get("amount_formatted") or f"{o.get('amount', 0):,}đ"
+        amt = o.get("amount_formatted") or format_currency_vnd(o.get("amount", 0))
         pname = o.get("package_name") or o.get("service_type") or "Dịch vụ"
         code_or_link = o.get("code") or o.get("link") or o.get("username") or ""
         if len(code_or_link) > 28:
@@ -6562,7 +6954,7 @@ def handle_admin_duyet_command(oid):
     order["status"] = "PAID"
     order["paid_at"] = f"{models.now_gmt7().strftime('%Y-%m-%d %H:%M:%S')} (Duyệt qua Telegram)"
 
-    stype = order.get("service_type") or ("chungsuc" if oid.startswith("CS") else ("locket" if oid.startswith("LK") else ("premium" if oid.startswith("PR") else "mxh")))
+    stype = classify_order_service_type(order, oid) or "mxh"
     push_msg = ""
     if stype == "chungsuc":
         ok, res = autonhanh_process_order(order, force=True)
@@ -6576,7 +6968,7 @@ def handle_admin_duyet_command(oid):
         order["module_link"] = LOCKET_SHADOW_MODULE_URL
         order["telegram_gold_notified"] = True
         push_msg = "Đã cấp cấu hình DNS/Module Locket Gold VIP!"
-    elif stype == "premium" or oid.startswith("PR"):
+    elif stype == "premium":
         order["status"] = "COMPLETED"
         push_msg = "Đã duyệt hoàn tất đơn Chợ Premium!"
     else:
@@ -6599,9 +6991,9 @@ def handle_admin_update_target(oid, new_val):
     try:
         db_order = db.query(models.Order).filter_by(order_id=oid).first()
         if db_order:
-            stype = str(db_order.service_type or "").lower()
+            stype = classify_order_service_type(db_order, oid)
             old_val = db_order.code or db_order.link or db_order.uid or db_order.username or db_order.target or ""
-            if stype == "chungsuc" or oid.startswith("CS"):
+            if stype == "chungsuc":
                 clean_code = extract_invite_code(new_val)
                 if not clean_code or len(clean_code) < 4:
                     return f"❌ Mã mời Liên Quân không hợp lệ (nhập: <code>{_html.escape(str(new_val))}</code>)."
@@ -6620,7 +7012,7 @@ def handle_admin_update_target(oid, new_val):
                     f"• Mã cũ: <code>{_html.escape(str(old_val))}</code>\n"
                     f"• Mã mới: <code>{_html.escape(clean_code)}</code>"
                 )
-            elif stype == "mxh" or oid.startswith("TT"):
+            elif stype == "mxh":
                 new_link = str(new_val or "").strip()
                 if not (new_link.startswith("http://") or new_link.startswith("https://")):
                     return "❌ Link MXH phải bắt đầu bằng http:// hoặc https://"
@@ -6642,10 +7034,10 @@ def handle_admin_update_target(oid, new_val):
                 if not clean_target:
                     return "❌ Target mới không được để trống."
                 db_order.target = clean_target
-                if stype == "hotlike" or oid.startswith("HL"):
+                if stype == "hotlike":
                     db_order.uid = clean_target
                     db_order.code = clean_target
-                elif stype == "locket" or oid.startswith("LK"):
+                elif stype == "locket":
                     db_order.username = clean_locket_username(clean_target) or clean_target
                 db_order.set_extra("needs_customer_update", False)
                 db_order.set_extra("error_msg", None)
@@ -6680,7 +7072,7 @@ def handle_admin_day_command(oid):
     if oid not in orders:
         return f"❌ Không tìm thấy đơn <b>#{oid}</b> trong hệ thống."
     order = orders[oid]
-    stype = order.get("service_type") or ("chungsuc" if oid.startswith("CS") else ("locket" if oid.startswith("LK") else "mxh"))
+    stype = classify_order_service_type(order, oid) or "mxh"
     if stype == "chungsuc":
         ok, res = autonhanh_process_order(order, force=True)
         return f"🚀 <b>[ĐẨY AUTONHANH #{oid}]</b>\nKết quả: {'✅ Thành công (Batch ' + str(order.get('autonhanh_batch_id')) + ')' if ok else '❌ Thất bại: ' + str(res)}"
@@ -6912,12 +7304,20 @@ def telegram_webhook():
             db_x = models.SessionLocal()
             try:
                 row_x = db_x.get(models.Order, oid)
+                bc_x = None
                 if row_x:
                     bc_x = getattr(row_x, "batch_code", None) or row_x.get_extra("batch_code")
                     db_x.delete(row_x)
-                    db_x.commit()
-                    if bc_x:
-                        models.cleanup_or_sync_cart_batch(db_x, bc_x)
+                    db_x.flush()
+                if hasattr(models, "cleanup_order_dependents"):
+                    models.cleanup_order_dependents(db_x, [oid], batch_codes=[bc_x] if bc_x else None)
+                else:
+                    db_x.query(models.GiftLink).filter(models.GiftLink.order_code == oid).delete(synchronize_session=False)
+                    if hasattr(models, "PayForMeLink"):
+                        db_x.query(models.PayForMeLink).filter(models.PayForMeLink.order_code == oid).delete(synchronize_session=False)
+                db_x.commit()
+                if bc_x:
+                    models.cleanup_or_sync_cart_batch(db_x, bc_x)
             except Exception:
                 db_x.rollback()
             finally:
@@ -7169,12 +7569,20 @@ def telegram_webhook():
             db_d = models.SessionLocal()
             try:
                 row_d = db_d.get(models.Order, oid)
+                bc_d = None
                 if row_d:
                     bc_d = getattr(row_d, "batch_code", None) or row_d.get_extra("batch_code")
                     db_d.delete(row_d)
-                    db_d.commit()
-                    if bc_d:
-                        models.cleanup_or_sync_cart_batch(db_d, bc_d)
+                    db_d.flush()
+                if hasattr(models, "cleanup_order_dependents"):
+                    models.cleanup_order_dependents(db_d, [oid], batch_codes=[bc_d] if bc_d else None)
+                else:
+                    db_d.query(models.GiftLink).filter(models.GiftLink.order_code == oid).delete(synchronize_session=False)
+                    if hasattr(models, "PayForMeLink"):
+                        db_d.query(models.PayForMeLink).filter(models.PayForMeLink.order_code == oid).delete(synchronize_session=False)
+                db_d.commit()
+                if bc_d:
+                    models.cleanup_or_sync_cart_batch(db_d, bc_d)
             except Exception:
                 db_d.rollback()
             finally:
@@ -7342,9 +7750,7 @@ def customer_update_target():
                 "msg": "Đơn hàng này không ở trạng thái cho phép khách hàng tự chỉnh sửa mục tiêu.",
             }), 403
 
-        stype = str(db_order.service_type or "").strip().lower()
-        if not stype:
-            stype = "chungsuc" if order_id.startswith("CS") else ("mxh" if order_id.startswith("TT") else ("hotlike" if order_id.startswith("HL") else "locket"))
+        stype = classify_order_service_type(db_order, order_id) or "locket"
 
         old_val = db_order.code or db_order.uid or db_order.link or db_order.username or db_order.target or ""
         cleaned_val = new_target
@@ -7909,11 +8315,9 @@ def _admin_push_order_db_core(oid: str):
         if cur_st in ("COMPLETED", "DONE", "SUCCESS"):
             return {"success": False, "ok": False, "msg": f"Đơn #{oid_up} đã hoàn thành."}, 400
 
-        stype = str(db_order.service_type or "").strip().lower()
-        if not stype:
-            stype = "chungsuc" if oid_up.startswith("CS") else ("hotlike" if oid_up.startswith("HL") else ("locket" if oid_up.startswith("LK") else "mxh"))
+        stype = classify_order_service_type(db_order, oid_up) or "mxh"
 
-        if stype == "locket" or oid_up.startswith("LK"):
+        if stype == "locket":
             clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(db_order.username or "").lstrip("@")) or "VIP"
             pkg_type = str(db_order.package_type or db_order.package_id or "").strip().lower()
             now_dt = models.now_gmt7()
@@ -7947,9 +8351,9 @@ def _admin_push_order_db_core(oid: str):
         db_order = db.get(models.Order, oid_up)
         order_dict = db_order.to_dict() if db_order else {"order_id": oid_up, "service_type": stype}
 
-        if stype in ("chungsuc", "hotlike") or oid_up.startswith(("CS", "HL")):
+        if stype in ("chungsuc", "hotlike"):
             ok, res = autonhanh_process_order(order_dict, force=True)
-        elif stype == "mxh" or oid_up.startswith("TT"):
+        elif stype == "mxh":
             ok, res = tangtim_process_order(order_dict)
         else:
             return {"success": False, "ok": False, "msg": "Loại đơn không hỗ trợ đẩy tự động."}, 400
@@ -8879,9 +9283,20 @@ def admin_delete_order_url(order_id):
                 if v_res.get("refunded") and int(v_res.get("amount") or 0) > 0:
                     voucher_restored = v_res
             db.delete(db_order)
-            db.commit()
-            if deleted_batch_code:
-                models.cleanup_or_sync_cart_batch(db, deleted_batch_code)
+            db.flush()
+        if hasattr(models, "cleanup_order_dependents"):
+            models.cleanup_order_dependents(
+                db,
+                [oid],
+                batch_codes=[deleted_batch_code] if deleted_batch_code else None,
+            )
+        else:
+            db.query(models.GiftLink).filter(models.GiftLink.order_code == oid).delete(synchronize_session=False)
+            if hasattr(models, "PayForMeLink"):
+                db.query(models.PayForMeLink).filter(models.PayForMeLink.order_code == oid).delete(synchronize_session=False)
+        db.commit()
+        if deleted_batch_code:
+            models.cleanup_or_sync_cart_batch(db, deleted_batch_code)
         invalidate_runtime_caches()
     except Exception as e:
         db.rollback()
@@ -8892,8 +9307,8 @@ def admin_delete_order_url(order_id):
     msg_out = f"Đã xóa vĩnh viễn đơn #{oid}!"
     if voucher_restored and int(voucher_restored.get("amount") or 0) > 0:
         msg_out += (
-            f" Đã hoàn {int(voucher_restored['amount']):,}đ về voucher "
-            f"{voucher_restored.get('code')} (còn {int(voucher_restored.get('remaining_after') or 0):,}đ)."
+            f" Đã hoàn {format_currency_vnd(int(voucher_restored['amount']))} về voucher "
+            f"{voucher_restored.get('code')} (còn {format_currency_vnd(int(voucher_restored.get('remaining_after') or 0))})."
         )
     return jsonify({"success": True, "voucher_restored": voucher_restored, "msg": msg_out})
 

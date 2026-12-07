@@ -17,7 +17,7 @@ from utils import format_datetime_vn
 
 logger = logging.getLogger(__name__)
 
-CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:", "bc:")
+CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:", "bc:", "sh:")
 
 _SERVICE_LABELS = {
     "chungsuc": "Chung Sức",
@@ -473,6 +473,7 @@ def setup_telegram_webhook_and_commands(base_url: str, cfg: dict = None) -> dict
         {"command": "bank", "description": "Quét ngân hàng ngay"},
         {"command": "popup", "description": "Quản lý popup thông báo"},
         {"command": "broadcast", "description": "Gửi thông báo & khuyến mãi tới khách hàng"},
+        {"command": "shopadmin", "description": "Quản lý Kho Tài Khoản Số, Ví Bot, USDT & Đại Lý"},
         {"command": "system", "description": "Hệ thống & sao lưu GitHub"},
     ]
     cmd_res = tg_api_call("setMyCommands", payload={"commands": commands_list}, timeout=8)
@@ -2949,6 +2950,452 @@ def _action_health_check() -> tuple[str, dict]:
 
 
 # ==============================================================================
+# PHÂN KHU 7: SHOP KHO SỐ, VÍ BOT, BINANCE USDT & ĐẠI LÝ (/shopadmin, sh:*)
+# ==============================================================================
+
+
+def _render_shopadmin_home() -> tuple[str, dict]:
+    import models
+    from sqlalchemy import func
+    from services.tg_shop_stock_service import ensure_categories_seeded
+    from services.tg_shop_wallet_service import get_binance_pay_id, get_exchange_rate_usdt
+
+    db = models.SessionLocal()
+    try:
+        ensure_categories_seeded(db=db)
+        cat_cnt = db.query(models.DigitalStockCategory).count()
+        prod_cnt = db.query(models.DigitalStockProduct).filter(models.DigitalStockProduct.is_active == True).count()  # noqa: E712
+        avail_cnt = db.query(models.DigitalStockItem).filter(models.DigitalStockItem.status == "available").count()
+        pre_cnt = db.query(models.DigitalPreOrder).filter(models.DigitalPreOrder.status == "preorder_pending").count()
+        usdt_cnt = (
+            db.query(models.TelegramWalletTx)
+            .filter(
+                models.TelegramWalletTx.tx_type == "deposit_usdt",
+                models.TelegramWalletTx.status == "pending",
+            )
+            .count()
+        )
+        user_cnt = db.query(models.TelegramWalletUser).count()
+        tot_bal = int(db.query(func.coalesce(func.sum(models.TelegramWalletUser.balance_vnd), 0)).scalar() or 0)
+        rate = get_exchange_rate_usdt(db=db)
+        pay_id = get_binance_pay_id(db=db)
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        db.close()
+
+    text = (
+        "🏪 <b>QUẢN TRỊ KHO SỐ &amp; VÍ @huonglyai_bot (/shopadmin)</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"• Danh mục / SP đang bán: <b>{cat_cnt}</b> danh mục • <b>{prod_cnt}</b> SP\n"
+        f"• Tồn kho giao ngay: <b>{avail_cnt:,}</b> items\n"
+        f"• Đơn đặt trước (FIFO): <b>{pre_cnt}</b> đang chờ\n"
+        f"• Phiếu nạp Binance USDT chờ duyệt: <b>{usdt_cnt}</b>\n"
+        f"• Ví người dùng: <b>{user_cnt}</b> user • Tổng số dư <b>{_esc(_fmt_vnd(tot_bal))}</b>\n"
+        f"• Tỷ giá USDT: <code>1 USDT = {_esc(_fmt_vnd(rate))}</code>\n"
+        f"• Binance Pay ID: <code>{_esc(pay_id or 'Chưa cấu hình')}</code>"
+    )
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "📂 Danh Mục & SP", "callback_data": "sh:cats"},
+                {"text": "📦 Nhập Kho Nhanh", "callback_data": "sh:stk"},
+            ],
+            [
+                {"text": f"💛 Duyệt USDT ({usdt_cnt})", "callback_data": "sh:usdt"},
+                {"text": "💱 Đổi Tỷ Giá USDT", "callback_data": "sh:rate"},
+            ],
+            [
+                {"text": "💰 Cộng/Trừ Ví", "callback_data": "sh:wal"},
+                {"text": "🤝 Đại Lý / Ban User", "callback_data": "sh:usr"},
+            ],
+            [
+                {"text": "➕ Thêm Danh Mục", "callback_data": "sh:addcat"},
+                {"text": "➕ Thêm Sản Phẩm", "callback_data": "sh:addprd"},
+            ],
+            [
+                {"text": "🔄 Làm Mới", "callback_data": "sh:home"},
+                {"text": "🏠 Menu Admin", "callback_data": "m:home"},
+            ],
+        ]
+    }
+    return text, kb
+
+
+def _render_shopadmin_catalog(pick_for_stock: bool = False) -> tuple[str, dict]:
+    import models
+    from services.tg_shop_stock_service import list_categories_with_counts, list_products_in_category
+
+    db = models.SessionLocal()
+    try:
+        cats = list_categories_with_counts(lang="vi", active_only=False, db=db)
+        prods = list_products_in_category(category_id=None, lang="vi", active_only=False, db=db)
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        db.close()
+
+    cat_map = {int(c["id"]): c["name_vi"] for c in cats}
+    title = "📦 <b>CHỌN SẢN PHẨM ĐỂ NHẬP KHO NHANH</b>" if pick_for_stock else "📂 <b>DANH MỤC &amp; SẢN PHẨM KHO SỐ</b>"
+    lines = [title, "━━━━━━━━━━━━━━━━━━"]
+    for c in cats[:12]:
+        lines.append(f"• [#{c['id']}] <b>{_esc(c['name_vi'])}</b> ({c['product_count']} SP • tồn {c['total_stock']})")
+
+    kb_rows = []
+    if prods:
+        lines.append("\n<b>Sản phẩm (tối đa 15 mới nhất):</b>")
+        for p in prods[:15]:
+            pid = int(p["id"])
+            st_icon = "🟢" if p["is_active"] else "🔴"
+            cname = cat_map.get(int(p["category_id"]), f"#{p['category_id']}")
+            lines.append(
+                f"{st_icon} <code>#{pid}</code> <b>{_esc(p['name_vi'])}</b> [{_esc(cname)}] — "
+                f"<b>{_esc(_fmt_vnd(p['price_vnd']))}</b> • Tồn: <b>{p['stock']}</b>"
+            )
+            if pick_for_stock:
+                kb_rows.append([
+                    {"text": f"📦 Nhập kho #{pid}: {str(p['name_vi'])[:26]} ({p['stock']})", "callback_data": f"sh:stkp:{pid}"}
+                ])
+            else:
+                kb_rows.append([
+                    {"text": f"📦 Nhập #{pid}", "callback_data": f"sh:stkp:{pid}"},
+                    {"text": f"{'🔴 Tắt' if p['is_active'] else '🟢 Bật'} #{pid}", "callback_data": f"sh:ptg:{pid}"},
+                ])
+    else:
+        lines.append("\n<i>Chưa có sản phẩm nào. Bấm ➕ Thêm Sản Phẩm để tạo mới!</i>")
+
+    kb_rows.append([
+        {"text": "➕ Thêm SP", "callback_data": "sh:addprd"},
+        {"text": "🔙 ShopAdmin", "callback_data": "sh:home"},
+    ])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _render_shopadmin_pending_usdt() -> tuple[str, dict]:
+    import models
+    from services.tg_shop_wallet_service import get_exchange_rate_usdt
+
+    db = models.SessionLocal()
+    try:
+        rows = (
+            db.query(models.TelegramWalletTx)
+            .filter(
+                models.TelegramWalletTx.tx_type == "deposit_usdt",
+                models.TelegramWalletTx.status == "pending",
+            )
+            .order_by(models.TelegramWalletTx.created_at.asc())
+            .limit(12)
+            .all()
+        )
+        rate = get_exchange_rate_usdt(db=db)
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        db.close()
+
+    lines = [
+        f"💛 <b>PHIẾU NẠP BINANCE PAY USDT CHỜ DUYỆT ({len(rows)})</b>",
+        f"• Tỷ giá hiện tại: <code>1 USDT = {_esc(_fmt_vnd(rate))}</code>",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+    kb_rows = []
+    if not rows:
+        lines.append("<i>Không có phiếu nạp USDT nào đang chờ duyệt.</i>")
+    else:
+        for tx in rows:
+            est = int(round(float(tx.amount_usdt or 0) * rate))
+            lines.append(
+                f"• <code>{_esc(tx.tx_code)}</code> | User <code>{_esc(tx.chat_id)}</code>\n"
+                f"  <b>{float(tx.amount_usdt or 0):g} USDT</b> ≈ <b>{_esc(_fmt_vnd(est))}</b> • {_esc(tx.note or '')}"
+            )
+            kb_rows.append([
+                {"text": f"✅ Duyệt {tx.tx_code}", "callback_data": _safe_cb("sh:uap:", tx.tx_code)},
+                {"text": f"❌ Từ chối {tx.tx_code}", "callback_data": _safe_cb("sh:urj:", tx.tx_code)},
+            ])
+    kb_rows.append([
+        {"text": "🔄 Làm Mới", "callback_data": "sh:usdt"},
+        {"text": "🔙 ShopAdmin", "callback_data": "sh:home"},
+    ])
+    return "\n".join(lines), {"inline_keyboard": kb_rows}
+
+
+def _render_shopadmin_user_card(target_chat_id: str, banner: str = "") -> tuple[str, dict]:
+    import models
+    from services.tg_shop_wallet_service import get_or_create_wallet_user
+
+    cid = str(target_chat_id or "").strip()[:64]
+    db = models.SessionLocal()
+    try:
+        user, _ = get_or_create_wallet_user(cid, db=db)
+        db.commit()
+        d = user.to_dict()
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        db.close()
+
+    lines = []
+    if banner:
+        lines.append(banner)
+        lines.append("━━━━━━━━━━━━━━━━━━")
+    lines.extend([
+        f"👤 <b>HỒ SƠ VÍ USER <code>{_esc(cid)}</code></b>",
+        f"• Username: <b>{_esc(d['username'] or 'N/A')}</b> | Tên: <b>{_esc(d['full_name'] or 'N/A')}</b>",
+        f"• Số dư ví: <b>{_esc(_fmt_vnd(d['balance_vnd']))}</b> | Tổng nạp: <b>{_esc(_fmt_vnd(d['total_deposited_vnd']))}</b>",
+        f"• Đại lý API: <b>{'🤝 CÓ' if d['is_partner'] else 'Không'}</b> • Chiết khấu: <b>{d['partner_discount_pct']:g}%</b>",
+        f"• Trạng thái: <b>{'🚫 ĐANG BỊ KHÓA (BAN)' if d['is_banned'] else '🟢 Hoạt động'}</b>",
+    ])
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": "💰 Cộng/Trừ Ví", "callback_data": _safe_cb("sh:walu:", cid)},
+                {"text": f"{'🔓 Gỡ Ban' if d['is_banned'] else '🚫 Ban User'}", "callback_data": _safe_cb("sh:ban:", cid)},
+            ],
+            [
+                {"text": f"{'❌ Tắt Partner' if d['is_partner'] else '🤝 Bật Partner'}", "callback_data": _safe_cb("sh:ptn:", cid)},
+                {"text": "🎯 Sửa % Chiết Khấu", "callback_data": _safe_cb("sh:pdc:", cid)},
+            ],
+            [{"text": "🔙 ShopAdmin", "callback_data": "sh:home"}],
+        ]
+    }
+    return "\n".join(lines), kb
+
+
+def _handle_shopadmin_callback(cb_id, cb_data: str, chat_id, message_id, from_id: str) -> dict:
+    import models
+    from services.tg_shop_wallet_service import approve_usdt_deposit, reject_usdt_deposit
+
+    if cb_data == "sh:home":
+        tg_answer_callback(cb_id)
+        text, kb = _render_shopadmin_home()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "sh:cats":
+        tg_answer_callback(cb_id)
+        text, kb = _render_shopadmin_catalog(pick_for_stock=False)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "sh:stk":
+        tg_answer_callback(cb_id)
+        text, kb = _render_shopadmin_catalog(pick_for_stock=True)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("sh:stkp:"):
+        pid = cb_data.split(":", 2)[2].strip()
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            f"SH_STOCK:{pid}",
+            f"📦 <b>NHẬP KHO NHANH CHO SẢN PHẨM #{_esc(pid)}</b>\n"
+            f"Reply tin nhắn này bằng cách:\n"
+            f"• Dán nhiều dòng <code>email|pass|2fa</code> (mỗi dòng 1 sản phẩm), HOẶC\n"
+            f"• Gửi kèm file <code>.txt</code>!\n"
+            f"<i>(Hệ thống tự lọc trùng &amp; tự giao FIFO cho đơn đặt trước!)</i>",
+            placeholder="Dán list tài khoản hoặc đính kèm .txt...",
+        )
+        return {"ok": True}
+
+    if cb_data.startswith("sh:ptg:"):
+        try:
+            pid = int(cb_data.split(":", 2)[2])
+        except ValueError:
+            pid = 0
+        db = models.SessionLocal()
+        try:
+            prod = db.get(models.DigitalStockProduct, pid)
+            if prod is None:
+                tg_answer_callback(cb_id, "Không tìm thấy sản phẩm", show_alert=True)
+                return {"ok": False}
+            prod.is_active = not bool(prod.is_active)
+            db.commit()
+            st_lbl = "🟢 BẬT" if prod.is_active else "🔴 TẮT"
+        except Exception as exc:
+            db.rollback()
+            tg_answer_callback(cb_id, f"Lỗi: {exc}"[:180], show_alert=True)
+            return {"ok": False}
+        finally:
+            db.close()
+        tg_answer_callback(cb_id, f"SP #{pid}: {st_lbl}")
+        text, kb = _render_shopadmin_catalog(pick_for_stock=False)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "sh:usdt":
+        tg_answer_callback(cb_id)
+        text, kb = _render_shopadmin_pending_usdt()
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("sh:uap:"):
+        tx_code = cb_data.split(":", 2)[2].strip().upper()
+        res = approve_usdt_deposit(tx_code, admin_actor=f"tg:{from_id}")
+        if res.get("ok"):
+            tg_answer_callback(cb_id, f"✅ Đã duyệt +{res['credited_vnd']:,}đ!")
+            done_txt = (
+                f"✅ <b>ĐÃ DUYỆT NẠP BINANCE PAY USDT — <code>{_esc(tx_code)}</code></b>\n"
+                f"• Khách hàng: <code>{_esc(res['chat_id'])}</code>\n"
+                f"• Số lượng: <b>{res['amount_usdt']:g} USDT</b> × <code>{_esc(_fmt_vnd(res['exchange_rate_usdt']))}</code>\n"
+                f"• Đã cộng ví: <b>+{_esc(_fmt_vnd(res['credited_vnd']))}</b>\n"
+                f"• Số dư mới: <b>{_esc(_fmt_vnd(res['balance_after_vnd']))}</b>"
+            )
+            tg_edit_message(chat_id, message_id, done_txt, reply_markup={"inline_keyboard": [[{"text": "💛 DS USDT Chờ", "callback_data": "sh:usdt"}, {"text": "🏪 ShopAdmin", "callback_data": "sh:home"}]]})
+            return {"ok": True, **res}
+        tg_answer_callback(cb_id, str(res.get("error") or "Thất bại")[:180], show_alert=True)
+        return {"ok": False, **res}
+
+    if cb_data.startswith("sh:urj:"):
+        tx_code = cb_data.split(":", 2)[2].strip().upper()
+        res = reject_usdt_deposit(tx_code, admin_actor=f"tg:{from_id}")
+        if res.get("ok"):
+            tg_answer_callback(cb_id, f"❌ Đã từ chối {tx_code}")
+            rej_txt = (
+                f"❌ <b>ĐÃ TỪ CHỐI PHIẾU NẠP USDT <code>{_esc(tx_code)}</code></b>\n"
+                f"• Khách hàng: <code>{_esc(res['chat_id'])}</code>\n"
+                f"• Ví không bị thay đổi và đã thông báo cho khách."
+            )
+            tg_edit_message(chat_id, message_id, rej_txt, reply_markup={"inline_keyboard": [[{"text": "💛 DS USDT Chờ", "callback_data": "sh:usdt"}, {"text": "🏪 ShopAdmin", "callback_data": "sh:home"}]]})
+            return {"ok": True, **res}
+        tg_answer_callback(cb_id, str(res.get("error") or "Thất bại")[:180], show_alert=True)
+        return {"ok": False, **res}
+
+    if cb_data == "sh:rate":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "SH_RATE",
+            "💱 <b>CẬP NHẬT TỶ GIÁ USDT (VNĐ / 1 USDT)</b>\nReply số tỷ giá mới (VD: <code>25500</code> hoặc <code>25800</code>):",
+            placeholder="VD: 25500",
+        )
+        return {"ok": True}
+
+    if cb_data == "sh:wal":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "SH_WAL",
+            "💰 <b>CỘNG / TRỪ SỐ DƯ VÍ KHÁCH HÀNG</b>\nReply theo cú pháp:\n<code>chat_id | +50000 hoặc -20000 | Lý do</code>",
+            placeholder="chat_id | +50000 | Lý do",
+        )
+        return {"ok": True}
+
+    if cb_data.startswith("sh:walu:"):
+        cid = cb_data.split(":", 2)[2].strip()
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            f"SH_WALU:{cid}",
+            f"💰 <b>CỘNG / TRỪ VÍ USER <code>{_esc(cid)}</code></b>\nReply theo cú pháp:\n<code>+50000 | Lý do</code> (hoặc <code>-20000 | Lý do</code>)",
+            placeholder="+50000 | Lý do",
+        )
+        return {"ok": True}
+
+    if cb_data == "sh:usr":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "SH_USR",
+            "🤝 <b>TRA CỨU / CẤU HÌNH ĐẠI LÝ &amp; BAN USER</b>\nReply tin nhắn này kèm <b>Telegram Chat ID</b> của khách hàng:",
+            placeholder="VD: 123456789",
+        )
+        return {"ok": True}
+
+    if cb_data.startswith("sh:ptn:"):
+        cid = cb_data.split(":", 2)[2].strip()
+        from services.tg_shop_wallet_service import get_or_create_wallet_user
+
+        db = models.SessionLocal()
+        try:
+            u, _ = get_or_create_wallet_user(cid, db=db)
+            u.is_partner = not bool(u.is_partner)
+            db.commit()
+            banner = f"🤝 User <code>{_esc(cid)}</code>: Partner = <b>{'BẬT' if u.is_partner else 'TẮT'}</b>"
+        except Exception as exc:
+            db.rollback()
+            tg_answer_callback(cb_id, f"Lỗi: {exc}"[:180], show_alert=True)
+            return {"ok": False}
+        finally:
+            db.close()
+        tg_answer_callback(cb_id, "✅ Đã cập nhật Partner!")
+        text, kb = _render_shopadmin_user_card(cid, banner=banner)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data.startswith("sh:pdc:"):
+        cid = cb_data.split(":", 2)[2].strip()
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            f"SH_PDC:{cid}",
+            f"🎯 <b>CẬP NHẬT % CHIẾT KHẤU ĐẠI LÝ CHO <code>{_esc(cid)}</code></b>\nReply số % (0–90, VD: <code>10</code> hoặc <code>15.5</code>):",
+            placeholder="VD: 10",
+        )
+        return {"ok": True}
+
+    if cb_data.startswith("sh:ban:"):
+        cid = cb_data.split(":", 2)[2].strip()
+        from services.tg_shop_wallet_service import get_or_create_wallet_user
+
+        db = models.SessionLocal()
+        try:
+            u, _ = get_or_create_wallet_user(cid, db=db)
+            u.is_banned = not bool(u.is_banned)
+            db.commit()
+            banner = f"{'🚫 Đã BAN' if u.is_banned else '🔓 Đã GỠ BAN'} user <code>{_esc(cid)}</code>!"
+        except Exception as exc:
+            db.rollback()
+            tg_answer_callback(cb_id, f"Lỗi: {exc}"[:180], show_alert=True)
+            return {"ok": False}
+        finally:
+            db.close()
+        tg_answer_callback(cb_id, "✅ Đã cập nhật trạng thái user!")
+        text, kb = _render_shopadmin_user_card(cid, banner=banner)
+        tg_edit_message(chat_id, message_id, text, reply_markup=kb)
+        return {"ok": True}
+
+    if cb_data == "sh:addcat":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "SH_ADDCAT",
+            "➕ <b>THÊM DANH MỤC KHO SỐ MỚI</b>\nReply theo cú pháp:\n<code>Tên VI | Tên EN (tùy chọn) | Tên ZH (tùy chọn)</code>",
+            placeholder="VD: Netflix & Spotify | Netflix & Spotify",
+        )
+        return {"ok": True}
+
+    if cb_data == "sh:addprd":
+        tg_answer_callback(cb_id)
+        tg_send_force_reply(
+            chat_id,
+            "SH_ADDPRD",
+            "➕ <b>THÊM SẢN PHẨM KHO SỐ MỚI</b>\nReply theo cú pháp:\n<code>category_id | Tên sản phẩm | Giá VNĐ | Mô tả bảo hành</code>\n<i>VD: 1 | ChatGPT Plus 1 Tháng | 120000 | Bảo hành 30 ngày</i>",
+            placeholder="category_id | Tên SP | Giá VNĐ | Bảo hành",
+        )
+        return {"ok": True}
+
+    tg_answer_callback(cb_id, "Lệnh ShopAdmin không hợp lệ.")
+    return {"ok": False}
+
+
+# ==============================================================================
 # MAIN CALLBACK & MESSAGE DISPATCHERS
 # ==============================================================================
 
@@ -2991,6 +3438,9 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
         res = handle_admin_callback(None, cb) or {}
         tg_answer_callback(cb_id, str(res.get("text") or ""), show_alert=not bool(res.get("ok")))
         return res
+
+    if cb_data.startswith("sh:"):
+        return _handle_shopadmin_callback(cb_id, cb_data, chat_id, message_id, from_id)
 
     # ---- Navigation Menus (m:*) ----
     if cb_data == "m:home":
@@ -3929,6 +4379,179 @@ def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -
         tg_send_message(chat_id, f"✅ Đã thêm [{_esc(b_type.upper())}] <code>{_esc(val)}</code> vào Blacklist!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
         return {"ok": True}
 
+    if act == "SH_STOCK":
+        try:
+            pid = int(action_parts[1]) if len(action_parts) > 1 else 0
+        except ValueError:
+            pid = 0
+        doc = message.get("document") or {}
+        raw_content = text
+        if isinstance(doc, dict) and doc.get("file_id"):
+            file_txt = tg_download_file_text(doc["file_id"])
+            if file_txt:
+                raw_content = f"{raw_content}\n{file_txt}".strip()
+        from services.tg_shop_stock_service import bulk_import_stock_items
+        res = bulk_import_stock_items(pid, raw_content, trigger_fifo=True)
+        resp_text, kb = _render_shopadmin_home()
+        if not res.get("ok"):
+            tg_send_message(chat_id, f"❌ Nhập kho thất bại: {_esc(res.get('error') or '')}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+            return {"ok": False}
+        banner = (
+            f"✅ <b>NHẬP KHO THÀNH CÔNG — SP #{pid} ({_esc(res.get('product_name') or '')})</b>\n"
+            f"• Thêm mới: <b>{res['added']}</b> | Bỏ qua trùng: <b>{res['skipped_duplicates']}</b>\n"
+            f"• Tự giao FIFO Pre-order: <b>{res['fifo_fulfilled_count']}</b> đơn\n"
+            f"• Tồn kho hiện tại: <b>{res['available_stock']}</b>"
+        )
+        tg_send_message(chat_id, f"{banner}\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True}
+
+    if act == "SH_RATE":
+        from services.tg_shop_wallet_service import set_exchange_rate_usdt
+        raw_r = re.sub(r"[^0-9.]", "", text.replace(",", ""))
+        try:
+            new_rate = set_exchange_rate_usdt(float(raw_r))
+        except Exception as exc:
+            tg_send_message(chat_id, f"❌ Tỷ giá không hợp lệ: {_esc(exc)}")
+            return {"ok": False}
+        resp_text, kb = _render_shopadmin_home()
+        tg_send_message(chat_id, f"✅ Đã cập nhật tỷ giá: <code>1 USDT = {_esc(_fmt_vnd(new_rate))}</code>!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True}
+
+    if act in ("SH_WAL", "SH_WALU"):
+        from services.tg_shop_wallet_service import admin_adjust_wallet
+        segs = [s.strip() for s in text.split("|")]
+        if act == "SH_WALU":
+            target_cid = action_parts[1].strip() if len(action_parts) > 1 else ""
+            raw_delta = segs[0] if segs else ""
+            reason = segs[1] if len(segs) > 1 else "Admin điều chỉnh qua Telegram"
+        else:
+            if len(segs) < 2:
+                tg_send_message(chat_id, "❌ Sai cú pháp! Nhập: <code>chat_id | +50000 | Lý do</code>")
+                return {"ok": False}
+            target_cid = segs[0]
+            raw_delta = segs[1]
+            reason = segs[2] if len(segs) > 2 else "Admin điều chỉnh qua Telegram"
+        try:
+            delta_val = int(re.sub(r"[.,\s]", "", raw_delta))
+        except ValueError:
+            tg_send_message(chat_id, "❌ Số tiền điều chỉnh phải là số nguyên (VD: <code>+50000</code> hoặc <code>-20000</code>).")
+            return {"ok": False}
+        res = admin_adjust_wallet(target_cid, delta_val, reason=reason)
+        if not res.get("ok"):
+            tg_send_message(chat_id, f"❌ {_esc(res.get('error') or '')}")
+            return {"ok": False}
+        sign = "+" if delta_val > 0 else ""
+        resp_text, kb = _render_shopadmin_user_card(
+            target_cid,
+            banner=f"✅ Đã điều chỉnh ví <b>{sign}{_esc(_fmt_vnd(delta_val))}</b> (Số dư mới: <b>{_esc(_fmt_vnd(res['balance_after_vnd']))}</b>)",
+        )
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True}
+
+    if act == "SH_USR":
+        target_cid = text.strip().split()[0] if text.strip() else ""
+        if not target_cid:
+            tg_send_message(chat_id, "❌ Vui lòng nhập Telegram Chat ID.")
+            return {"ok": False}
+        resp_text, kb = _render_shopadmin_user_card(target_cid)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True}
+
+    if act == "SH_PDC":
+        target_cid = action_parts[1].strip() if len(action_parts) > 1 else ""
+        try:
+            pct = float(text.strip().replace("%", "").replace(",", "."))
+            if pct < 0 or pct > 90:
+                raise ValueError("0-90%")
+        except Exception:
+            tg_send_message(chat_id, "❌ % chiết khấu phải nằm trong khoảng 0 đến 90.")
+            return {"ok": False}
+        import models
+        from services.tg_shop_wallet_service import get_or_create_wallet_user
+        db = models.SessionLocal()
+        try:
+            u, _ = get_or_create_wallet_user(target_cid, db=db)
+            u.partner_discount_pct = round(pct, 2)
+            if pct > 0:
+                u.is_partner = True
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            tg_send_message(chat_id, f"❌ Lỗi cập nhật: {_esc(exc)}")
+            return {"ok": False}
+        finally:
+            db.close()
+        resp_text, kb = _render_shopadmin_user_card(target_cid, banner=f"✅ Đã cập nhật chiết khấu đại lý: <b>{pct:g}%</b>")
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True}
+
+    if act == "SH_ADDCAT":
+        segs = [s.strip() for s in text.split("|")]
+        n_vi = segs[0] if segs else ""
+        if not n_vi:
+            tg_send_message(chat_id, "❌ Tên danh mục không được để trống.")
+            return {"ok": False}
+        n_en = segs[1] if len(segs) > 1 and segs[1] else n_vi
+        n_zh = segs[2] if len(segs) > 2 and segs[2] else n_vi
+        import models
+        db = models.SessionLocal()
+        try:
+            cat = models.DigitalStockCategory(name_vi=n_vi[:120], name_en=n_en[:120], name_zh=n_zh[:120], sort_order=10, is_active=True)
+            db.add(cat)
+            db.commit()
+            cid = cat.id
+        except Exception as exc:
+            db.rollback()
+            tg_send_message(chat_id, f"❌ Lỗi tạo danh mục: {_esc(exc)}")
+            return {"ok": False}
+        finally:
+            db.close()
+        resp_text, kb = _render_shopadmin_catalog(pick_for_stock=False)
+        tg_send_message(chat_id, f"✅ Đã tạo danh mục #{cid} <b>{_esc(n_vi)}</b>!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True}
+
+    if act == "SH_ADDPRD":
+        segs = [s.strip() for s in text.split("|")]
+        if len(segs) < 3:
+            tg_send_message(chat_id, "❌ Sai cú pháp! Nhập: <code>category_id | Tên SP | Giá VNĐ | Bảo hành</code>")
+            return {"ok": False}
+        try:
+            cat_id = int(re.sub(r"[^0-9]", "", segs[0]))
+            price = int(re.sub(r"[^0-9]", "", segs[2]))
+        except ValueError:
+            tg_send_message(chat_id, "❌ category_id và Giá VNĐ phải là số nguyên.")
+            return {"ok": False}
+        pname = segs[1][:160]
+        warranty = segs[3][:500] if len(segs) > 3 else "Bảo hành theo quy định DTHub"
+        import models
+        db = models.SessionLocal()
+        try:
+            if db.get(models.DigitalStockCategory, cat_id) is None:
+                tg_send_message(chat_id, f"❌ Không tìm thấy danh mục #{cat_id}.")
+                return {"ok": False}
+            prod = models.DigitalStockProduct(
+                category_id=cat_id,
+                name_vi=pname,
+                name_en=pname,
+                name_zh=pname,
+                price_vnd=max(0, price),
+                warranty_desc=warranty,
+                is_active=True,
+                sort_order=10,
+            )
+            db.add(prod)
+            db.commit()
+            pid = prod.id
+        except Exception as exc:
+            db.rollback()
+            tg_send_message(chat_id, f"❌ Lỗi tạo sản phẩm: {_esc(exc)}")
+            return {"ok": False}
+        finally:
+            db.close()
+        resp_text, kb = _render_shopadmin_catalog(pick_for_stock=False)
+        tg_send_message(chat_id, f"✅ Đã tạo sản phẩm #{pid} <b>{_esc(pname)}</b> ({_esc(_fmt_vnd(price))})!\n━━━━━━━━━━━━━━━━━━\n{resp_text}", reply_markup=kb)
+        return {"ok": True}
+
     return {"ok": False, "text": f"Unknown ForceReply action: {act}"}
 
 
@@ -4172,6 +4795,77 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
 
     if cmd in ("/system", "/hethong"):
         resp_text, kb = _render_system_screen(site_base_url)
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": True, "handled": True, "is_admin": True}
+
+    if cmd in ("/shopadmin", "/khoso"):
+        if arg:
+            sub_toks = arg.split()
+            sub_cmd = sub_toks[0].lower()
+            if sub_cmd == "rate" and len(sub_toks) >= 2:
+                from services.tg_shop_wallet_service import set_exchange_rate_usdt
+                try:
+                    nr = set_exchange_rate_usdt(float(sub_toks[1].replace(",", "")))
+                    tg_send_message(chat_id, f"✅ Đã đặt tỷ giá: <code>1 USDT = {_esc(_fmt_vnd(nr))}</code>")
+                    return {"ok": True, "handled": True, "is_admin": True}
+                except Exception as exc:
+                    tg_send_message(chat_id, f"❌ Lỗi tỷ giá: {_esc(exc)}")
+                    return {"ok": False, "handled": True, "is_admin": True}
+            if sub_cmd == "wallet" and len(sub_toks) >= 3:
+                from services.tg_shop_wallet_service import admin_adjust_wallet
+                try:
+                    delta = int(sub_toks[2].replace(",", "").replace(".", ""))
+                except ValueError:
+                    tg_send_message(chat_id, "❌ Sai cú pháp: <code>/shopadmin wallet &lt;chat_id&gt; +50000 [lý do]</code>")
+                    return {"ok": False, "handled": True, "is_admin": True}
+                reason = " ".join(sub_toks[3:]) if len(sub_toks) > 3 else "Admin /shopadmin"
+                wres = admin_adjust_wallet(sub_toks[1], delta, reason=reason)
+                if wres.get("ok"):
+                    tg_send_message(chat_id, f"✅ Ví <code>{_esc(sub_toks[1])}</code>: số dư mới <b>{_esc(_fmt_vnd(wres['balance_after_vnd']))}</b>")
+                    return {"ok": True, "handled": True, "is_admin": True}
+                tg_send_message(chat_id, f"❌ {_esc(wres.get('error') or '')}")
+                return {"ok": False, "handled": True, "is_admin": True}
+            if sub_cmd in ("ban", "unban") and len(sub_toks) >= 2:
+                import models
+                from services.tg_shop_wallet_service import get_or_create_wallet_user
+                db = models.SessionLocal()
+                try:
+                    u, _ = get_or_create_wallet_user(sub_toks[1], db=db)
+                    u.is_banned = (sub_cmd == "ban")
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    raise
+                finally:
+                    db.close()
+                resp_text, kb = _render_shopadmin_user_card(sub_toks[1])
+                tg_send_message(chat_id, resp_text, reply_markup=kb)
+                return {"ok": True, "handled": True, "is_admin": True}
+            if sub_cmd == "partner" and len(sub_toks) >= 2:
+                import models
+                from services.tg_shop_wallet_service import get_or_create_wallet_user
+                pct_val = None
+                if len(sub_toks) >= 3:
+                    try:
+                        pct_val = max(0.0, min(90.0, float(sub_toks[2].replace("%", ""))))
+                    except ValueError:
+                        pct_val = None
+                db = models.SessionLocal()
+                try:
+                    u, _ = get_or_create_wallet_user(sub_toks[1], db=db)
+                    u.is_partner = True if pct_val is None or pct_val > 0 else False
+                    if pct_val is not None:
+                        u.partner_discount_pct = pct_val
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    raise
+                finally:
+                    db.close()
+                resp_text, kb = _render_shopadmin_user_card(sub_toks[1])
+                tg_send_message(chat_id, resp_text, reply_markup=kb)
+                return {"ok": True, "handled": True, "is_admin": True}
+        resp_text, kb = _render_shopadmin_home()
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": True, "handled": True, "is_admin": True}
 

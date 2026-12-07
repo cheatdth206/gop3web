@@ -634,6 +634,79 @@
     }
   }
 
+  // ---------- 4D. Phase 3 Telegram Shop Settings (USDT Rate, Binance Pay ID, Referral %) ----------
+  function applyTgShopSettingsData(data) {
+    const s = (data && (data.tg_shop_settings || data.settings))
+      ? (data.tg_shop_settings || data.settings)
+      : (data || {});
+    if (s.exchange_rate_usdt !== undefined && s.exchange_rate_usdt !== null) {
+      setVal("tgShopExchangeRateUsdt", s.exchange_rate_usdt);
+    }
+    if (s.binance_pay_id !== undefined && s.binance_pay_id !== null) {
+      setVal("tgShopBinancePayId", s.binance_pay_id);
+    }
+    if (s.referral_percent !== undefined && s.referral_percent !== null) {
+      setVal("tgShopReferralPercent", s.referral_percent);
+    }
+  }
+
+  async function loadTgShopSettings(preloadedData) {
+    if (preloadedData) {
+      applyTgShopSettingsData(preloadedData);
+      return;
+    }
+    try {
+      const data = await C.adminFetch(`/api/admin/config/tg-shop?t=${Date.now()}`);
+      applyTgShopSettingsData(data);
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Không thể tải cấu hình USDT & Telegram Shop.", "error");
+    }
+  }
+
+  async function saveTgShopSettings() {
+    if (isReloadingSettings) return;
+    const rawRate = Number(document.getElementById("tgShopExchangeRateUsdt")?.value);
+    const payId = (document.getElementById("tgShopBinancePayId")?.value || "").trim();
+    const rawRef = Number(document.getElementById("tgShopReferralPercent")?.value);
+
+    if (!Number.isFinite(rawRate) || rawRate < 1000 || rawRate > 1000000) {
+      C.showToast("Tỷ giá USDT phải nằm trong khoảng 1.000 đến 1.000.000 VNĐ!", "error");
+      document.getElementById("tgShopExchangeRateUsdt")?.focus();
+      return;
+    }
+    if (!Number.isFinite(rawRef) || rawRef < 0 || rawRef > 50) {
+      C.showToast("Tỷ lệ hoa hồng giới thiệu phải nằm trong khoảng 0% đến 50%!", "error");
+      document.getElementById("tgShopReferralPercent")?.focus();
+      return;
+    }
+
+    const btn = document.getElementById("btnSaveTgShopSettings");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
+    try {
+      const data = await C.adminFetch("/api/admin/config/tg-shop", {
+        method: "POST",
+        body: JSON.stringify({
+          exchange_rate_usdt: Math.round(rawRate),
+          binance_pay_id: payId,
+          referral_percent: Math.round(rawRef * 100) / 100,
+        }),
+      });
+      applyTgShopSettingsData(data);
+      C.showToast(data.msg || "Đã lưu cấu hình USDT & Telegram Shop!", "success");
+    } catch (err) {
+      if (!err.isAuthRedirect) C.showToast(err.message || "Lỗi lưu cấu hình Telegram Shop.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
   // ---------- 4B. Partner Topup QR ----------
   function fillPartnerTopupFields(partner) {
     gCurrentTopupPartner = partner === "tangtim" ? "tangtim" : "autonhanh";
@@ -1455,6 +1528,12 @@
             renderCustomerBotStatus(boot.customer_bot_status || {});
           }
 
+          if (boot.tg_shop_settings !== undefined) {
+            applyTgShopSettingsData(boot.tg_shop_settings);
+          } else {
+            fallbacks.push(loadTgShopSettings());
+          }
+
           if (boot.affiliate_stats !== undefined || (boot.affiliate && (boot.affiliate.top_referrers || boot.affiliate.leaderboard || boot.affiliate.summary))) {
             if (boot.affiliate) applyAffiliateConfig(boot.affiliate.config || boot.affiliate);
             applyAffiliateStatsData(boot.affiliate_stats || boot.affiliate);
@@ -1478,6 +1557,7 @@
         loadServicesToggle(),
         loadVipTiers(),
         loadAffiliateStats(),
+        loadTgShopSettings(),
         loadBlacklist(),
         loadMarginGuard(),
         loadAnnouncement(),
@@ -1598,6 +1678,14 @@
     document.getElementById("affiliateConfigForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
       saveAffiliateConfig();
+    });
+    document.getElementById("tgShopSettingsForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveTgShopSettings();
+    });
+    document.getElementById("btnCopyBinancePayId")?.addEventListener("click", () => {
+      const val = (document.getElementById("tgShopBinancePayId")?.value || "").trim();
+      if (val) C.copyText(val, `Đã sao chép Binance Pay ID ${val}!`);
     });
     document.getElementById("affEnabledToggle")?.addEventListener("change", (e) => {
       if (isReloadingSettings) return;

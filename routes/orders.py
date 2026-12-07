@@ -23,7 +23,11 @@ from utils import (
     clean_locket_username, extract_invite_code, clean_mxh_link, mask_phone,
     normalize_phone_vn, extract_social_uid, generate_signed_url,
     verify_hmac_download_token, generate_hmac_video_token,
-    verify_hmac_video_token, format_datetime_vn
+    verify_hmac_video_token, format_datetime_vn,
+    classify_order_service_type, is_locket_order_classification,
+    is_sale_campaign_active, apply_vip_discount_vnd,
+    resolve_locket_package_pricing, compute_mxh_unit_and_total,
+    validate_mxh_link_platform, check_upstream_balance_guard,
 )
 from validation import (
     safe_json_dict,
@@ -676,9 +680,19 @@ def create_order():
         if sale_price_per_k <= 0:
             sale_price_per_k = max(1000, mother_price * 2)
         cost_amount = max(0, math.ceil(quantity * mother_price / 1000))
+        bal_ok, bal_msg = check_upstream_balance_guard(
+            cfg, "autonhanh", cost_amount, context_label=f"Hotlike {hl_service_key} x{quantity}"
+        )
+        if not bal_ok:
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "is_maintenance": True,
+                "code": "UPSTREAM_MAINTENANCE",
+                "msg": bal_msg,
+            }), 503
         amount = max(1000, math.ceil(quantity * sale_price_per_k / 1000))
-        if vip_pct > 0:
-            amount = max(1000, math.ceil(amount * (100 - vip_pct) / 100))
+        amount = apply_vip_discount_vnd(amount, vip_pct, min_amount=1000, round_step=0)
         default_hl_name = "Hot lửa" if hl_service_key == "fire" else "Hot like khoảnh khắc"
         pkg_name = f"{svc.get('name') or default_hl_name} ({quantity:,} hot)"
 
@@ -688,7 +702,16 @@ def create_order():
                 existing_hl = models.find_reusable_pending_qr_order(
                     db_idemp, "hotlike", hl_uid, quantity, min_remaining_sec=45
                 )
-                if existing_hl and existing_hl.amount == amount:
+                req_z_norm = normalize_phone_vn(zalo_raw)
+                ex_z_norm = normalize_phone_vn(getattr(existing_hl, "zalo", None)) if existing_hl else ""
+                if (
+                    existing_hl
+                    and existing_hl.amount == amount
+                    and str(existing_hl.package_id or "") == hl_service_key
+                    and req_z_norm
+                    and ex_z_norm
+                    and hmac.compare_digest(ex_z_norm, req_z_norm)
+                ):
                     return _build_reused_qr_response(existing_hl, vip_info, vip_pct)
             finally:
                 db_idemp.close()
@@ -780,14 +803,36 @@ def create_order():
             discount_amount = int(amount * vip_pct / 100)
             amount = round_price_vnd(amount - discount_amount, 1000)
 
-        # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + mục tiêu + số lượng đang PENDING và còn >= 45s
+        cs_cost_amount = int(pkg.get("cost_price") or pkg.get("provider_cost") or 0)
+        bal_ok, bal_msg = check_upstream_balance_guard(
+            cfg, "autonhanh", cs_cost_amount, context_label=f"ChungSuc {package_id}"
+        )
+        if not bal_ok:
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "is_maintenance": True,
+                "code": "UPSTREAM_MAINTENANCE",
+                "msg": bal_msg,
+            }), 503
+
+        # Tái sử dụng mã VietQR cũ nếu trùng SĐT Zalo + dịch vụ + gói + mục tiêu + số lượng + số tiền
         if not is_gift and not voucher_code:
             db_idemp = models.SessionLocal()
             try:
                 existing_cs = models.find_reusable_pending_qr_order(
                     db_idemp, "chungsuc", clean_code or zalo, turns, min_remaining_sec=45
                 )
-                if existing_cs and existing_cs.amount == amount:
+                req_z_norm = normalize_phone_vn(zalo)
+                ex_z_norm = normalize_phone_vn(getattr(existing_cs, "zalo", None)) if existing_cs else ""
+                if (
+                    existing_cs
+                    and existing_cs.amount == amount
+                    and str(existing_cs.package_id or "") == package_id
+                    and req_z_norm
+                    and ex_z_norm
+                    and hmac.compare_digest(ex_z_norm, req_z_norm)
+                ):
                     return _build_reused_qr_response(existing_cs, vip_info, vip_pct)
             finally:
                 db_idemp.close()
@@ -831,7 +876,7 @@ def create_order():
 
     elif service_type == "locket":
         val = safe_str(data.get("username") or data.get("target_user"), max_len=120)
-        pkg_type = safe_str(data.get("package_type") or "with_dns", max_len=64)
+        pkg_type_raw = data.get("package_type") or data.get("package_id") or "with_dns"
         zalo = zalo_raw
         uid = safe_str(data.get("uid"), max_len=120)
         avatar = _sanitize_optional_http_url(data.get("avatar"))
@@ -849,31 +894,30 @@ def create_order():
             if not lim_ok:
                 return jsonify({"success": False, "msg": lim_msg}), 429
 
-        locket_pkgs = cfg.get("locket_packages") or cfg.get("payment", {}).get("locket_packages") or cfg.get("payment", {}).get("packages") or {}
-        pkg = locket_pkgs.get(pkg_type) or locket_pkgs.get("with_dns") or {}
-        amount = int(pkg.get("price", 30000))
-        pkg_name = pkg.get("name", "Locket Gold VIP")
+        lk_pricing = resolve_locket_package_pricing(cfg, pkg_type_raw, vip_pct=vip_pct)
+        pkg_type = lk_pricing["package_type"]
+        amount = int(lk_pricing["amount"])
+        pkg_name = lk_pricing["package_name"]
+        lk_cost_amount = int(lk_pricing["cost_amount"])
 
-        # Flash sale check
-        sale = cfg.get("sale_campaign", {})
-        if sale.get("enabled", False):
-            pct = float(sale.get("discount_percent", 0))
-            if 0 < pct < 100:
-                amount = round_price_vnd(amount * (100 - pct) / 100, 1000)
-
-        # VIP Discount
-        if vip_pct > 0:
-            discount_amount = int(amount * vip_pct / 100)
-            amount = round_price_vnd(amount - discount_amount, 1000)
-
-        # Idempotency Window 15 phút: cùng username / uid và cùng số tiền
+        # Idempotency Window 15 phút: cùng SĐT Zalo + gói + username/uid + số tiền
         if not is_gift and not voucher_code:
             db_idemp = models.SessionLocal()
             try:
                 existing_lk = models.find_reusable_pending_qr_order(
-                    db_idemp, "locket", uid or username, 0, min_remaining_sec=45
+                    db_idemp, "locket", uid or username, None, min_remaining_sec=45
                 )
-                if existing_lk and existing_lk.amount == amount:
+                req_z_norm = normalize_phone_vn(zalo)
+                ex_z_norm = normalize_phone_vn(getattr(existing_lk, "zalo", None)) if existing_lk else ""
+                ex_pkg = str(getattr(existing_lk, "package_type", None) or getattr(existing_lk, "package_id", None) or "") if existing_lk else ""
+                if (
+                    existing_lk
+                    and existing_lk.amount == amount
+                    and ex_pkg == pkg_type
+                    and req_z_norm
+                    and ex_z_norm
+                    and hmac.compare_digest(ex_z_norm, req_z_norm)
+                ):
                     return _build_reused_qr_response(existing_lk, vip_info, vip_pct)
             finally:
                 db_idemp.close()
@@ -892,6 +936,7 @@ def create_order():
             package_id=pkg_type,
             package_type=pkg_type,
             package_name=pkg_name,
+            quantity=1,
             amount=amount,
             amount_formatted=format_currency_vnd(amount),
             status="PENDING",
@@ -909,7 +954,7 @@ def create_order():
                 "sender_name": sender_name,
                 "wish_message": wish_message,
             }),
-            cost_amount=int(pkg.get("cost_price") or pkg.get("provider_cost") or 0),
+            cost_amount=lk_cost_amount,
             discount_pct=vip_pct,
             vip_tier=vip_info.get("tier"),
             created_at=now_gmt7(),
@@ -979,31 +1024,41 @@ def create_order():
         if s_target.get("active", True) is False or s_target.get("is_maintenance") is True:
             return jsonify({"success": False, "msg": "Gói dịch vụ MXH này hiện đang tạm bảo trì."}), 400
 
+        if not is_gift:
+            plat_ok, plat_err = validate_mxh_link_platform(
+                link,
+                s_target,
+                explicit_platform=safe_str(data.get("platform"), max_len=32),
+            )
+            if not plat_ok:
+                return jsonify({"success": False, "msg": plat_err}), 400
+
         min_q = int(s_target.get("min") or s_target.get("min_qty") or 10)
         max_q = int(s_target.get("max") or s_target.get("max_qty") or 1000000)
         if quantity < min_q or quantity > max_q:
             return jsonify({"success": False, "msg": f"Số lượng không hợp lệ (Tối thiểu: {min_q:,}, Tối đa: {max_q:,})."}), 400
 
-        unit_p = safe_float(s_target.get("price_per_unit") or s_target.get("unit_price"), default=0.0, min_v=0.0, max_v=10_000_000.0)
-        if unit_p <= 0 and s_target.get("price"):
-            unit_p = safe_float(s_target.get("price"), default=0.0, min_v=0.0) / max(1, safe_int(s_target.get("default_qty"), default=1000, min_v=1))
-        if unit_p <= 0 and s_target.get("base_price"):
-            margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-            unit_p = safe_float(s_target.get("base_price"), default=0.0, min_v=0.0) * (1 + margin_pct / 100.0)
-        elif unit_p <= 0 and s_target.get("rate"):
-            usd_rate = safe_float(cfg.get("tangtim", {}).get("usd_rate", 25500), default=25500.0, min_v=1000.0)
-            margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-            unit_p = safe_float(s_target.get("rate"), default=0.0, min_v=0.0) * usd_rate / 1000.0 * (1 + margin_pct / 100.0)
-        if unit_p > 0:
-            unit_p = round(float(unit_p), 2)
-            if unit_p <= 0:
-                unit_p = 0.01
+        mxh_pricing = compute_mxh_unit_and_total(s_target, cfg, quantity, vip_pct=vip_pct)
+        unit_p = mxh_pricing["effective_unit_price"]
         if unit_p <= 0:
             return jsonify({"success": False, "msg": "Dịch vụ MXH này chưa được cấu hình đơn giá hợp lệ."}), 400
-        raw_amt = quantity * unit_p
-        amount = round_price_vnd(raw_amt, 1000)
+        amount = int(mxh_pricing["amount"])
+        mxh_cost_amount = int(mxh_pricing["cost_amount"])
         if amount <= 0:
             return jsonify({"success": False, "msg": "Giá trị đơn hàng MXH không hợp lệ."}), 400
+
+        bal_ok, bal_msg = check_upstream_balance_guard(
+            cfg, "tangtim", mxh_cost_amount, context_label=f"MXH #{service_id} x{quantity}"
+        )
+        if not bal_ok:
+            return jsonify({
+                "ok": False,
+                "success": False,
+                "is_maintenance": True,
+                "code": "UPSTREAM_MAINTENANCE",
+                "msg": bal_msg,
+            }), 503
+
         raw_s_name = str(s_target.get("name") or "Tương tác MXH").strip()
         clean_s_name = re.sub(
             r"^\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)?\s*(?:/\s*(?:lượt|luot|1k|1000|unit)?)?\s*\]\s*",
@@ -1013,19 +1068,23 @@ def create_order():
         ).strip() or "Tương tác MXH"
         pkg_name = f"{clean_s_name} ({quantity:,})"
 
-        # VIP Discount
-        if vip_pct > 0:
-            discount_amount = int(amount * vip_pct / 100)
-            amount = round_price_vnd(amount - discount_amount, 1000)
-
-        # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + link + số lượng đang PENDING và còn >= 45s
+        # Tái sử dụng mã VietQR cũ nếu trùng SĐT Zalo + dịch vụ + gói + link + số lượng + số tiền
         if not is_gift and not voucher_code:
             db_idemp = models.SessionLocal()
             try:
                 existing_mxh = models.find_reusable_pending_qr_order(
                     db_idemp, "mxh", link, quantity, min_remaining_sec=45
                 )
-                if existing_mxh and existing_mxh.amount == amount and str(existing_mxh.package_id or "") == str(service_id):
+                req_z_norm = normalize_phone_vn(zalo)
+                ex_z_norm = normalize_phone_vn(getattr(existing_mxh, "zalo", None)) if existing_mxh else ""
+                if (
+                    existing_mxh
+                    and existing_mxh.amount == amount
+                    and str(existing_mxh.package_id or "") == str(service_id)
+                    and req_z_norm
+                    and ex_z_norm
+                    and hmac.compare_digest(ex_z_norm, req_z_norm)
+                ):
                     return _build_reused_qr_response(existing_mxh, vip_info, vip_pct)
             finally:
                 db_idemp.close()
@@ -1045,6 +1104,9 @@ def create_order():
             package_name=pkg_name,
             amount=amount,
             amount_formatted=format_currency_vnd(amount),
+            cost_amount=mxh_cost_amount,
+            discount_pct=vip_pct,
+            vip_tier=vip_info.get("tier"),
             status="PENDING",
             partner_status="WAITING",
             zalo=zalo,
@@ -1100,14 +1162,23 @@ def create_order():
             discount_amount = int(amount * vip_pct / 100)
             amount = round_price_vnd(amount - discount_amount, 1000)
 
-        # Tái sử dụng mã VietQR cũ nếu trùng dịch vụ + target đang PENDING và còn >= 45s
+        # Tái sử dụng mã VietQR cũ nếu trùng SĐT Zalo + dịch vụ + gói + target + số tiền
         if not is_gift and not voucher_code:
             db_idemp = models.SessionLocal()
             try:
                 existing_pr = models.find_reusable_pending_qr_order(
-                    db_idemp, "premium", target, 0, min_remaining_sec=45
+                    db_idemp, "premium", target, None, min_remaining_sec=45
                 )
-                if existing_pr and existing_pr.amount == amount:
+                req_z_norm = normalize_phone_vn(zalo)
+                ex_z_norm = normalize_phone_vn(getattr(existing_pr, "zalo", None)) if existing_pr else ""
+                if (
+                    existing_pr
+                    and existing_pr.amount == amount
+                    and str(existing_pr.package_id or "") == str(pkg_id)
+                    and req_z_norm
+                    and ex_z_norm
+                    and hmac.compare_digest(ex_z_norm, req_z_norm)
+                ):
                     return _build_reused_qr_response(existing_pr, vip_info, vip_pct)
             finally:
                 db_idemp.close()
@@ -1372,6 +1443,12 @@ def create_order():
         resp_payload["is_gift"] = True
         resp_payload["gift_token"] = gift_token
         resp_payload["gift_url"] = gift_url
+        resp_payload["card_theme"] = gift_3d_opts.get("card_theme", "birthday")
+        resp_payload["music_box_enabled"] = bool(gift_3d_opts.get("music_box_enabled", True))
+        resp_payload["has_riddle"] = bool(gift_3d_opts.get("riddle_answer_hash"))
+        resp_payload["riddle_question"] = gift_3d_opts.get("riddle_question", "")
+        if gift_3d_opts.get("unlock_at") is not None and hasattr(models, "_dt_to_iso"):
+            resp_payload["unlock_at_iso"] = models._dt_to_iso(gift_3d_opts.get("unlock_at"))
 
     res = jsonify(resp_payload)
     res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -1928,13 +2005,22 @@ def lookup_orders():
                             db.rollback()
                         matched_batch_payload = None
                 elif len(q) >= 3:
-                    from sqlalchemy import or_
+                    from sqlalchemy import or_, and_
                     clean_u = clean_locket_username(q)
                     like_q = f"%{q}%"
                     matched = db.query(models.Order).filter(
-                        or_(models.Order.service_type.is_(None), models.Order.service_type != "locket"),
-                        ~models.Order.order_id.like("LK%"),
-                        ~models.Order.order_id.like("DIRECT%"),
+                        or_(
+                            and_(
+                                models.Order.service_type.isnot(None),
+                                models.Order.service_type != "",
+                                models.Order.service_type != "locket",
+                            ),
+                            and_(
+                                or_(models.Order.service_type.is_(None), models.Order.service_type == ""),
+                                ~models.Order.order_id.like("LK%"),
+                                ~models.Order.order_id.like("DIRECT%"),
+                            ),
+                        ),
                         or_(
                             models.Order.uid == q,
                             models.Order.code.ilike(q),
@@ -1964,12 +2050,11 @@ def lookup_orders():
         except Exception:
             pass
 
-        # Defense-in-depth: never expose Locket Gold orders via username/UID/link lookup
+        # Defense-in-depth: never expose Locket Gold orders via username/UID/link lookup (prioritize order.service_type)
         if not is_exact_order_id and not is_exact_phone:
             matched = [
                 o for o in matched
-                if str(getattr(o, "service_type", "") or "").strip().lower() != "locket"
-                and not str(getattr(o, "order_id", "") or "").strip().upper().startswith(("LK", "DIRECT"))
+                if not is_locket_order_classification(o)
             ]
 
         if not matched:
@@ -2779,8 +2864,8 @@ def smm_link_doctor():
 @orders_bp.route("/api/smm/generate-comments", methods=["GET", "POST"])
 def smm_generate_comments():
     """
-    AI Comment Generator: Sinh 10-20 câu bình luận tiếng Việt tự nhiên, phù hợp mạng xã hội.
-    Hỗ trợ topic và tone đa dạng.
+    AI Comment Generator: Sinh bình luận tiếng Việt tự nhiên, sắc nét theo từng (topic, tone).
+    Mỗi cặp (topic, tone) có 25 câu độc lập, KHÔNG bao giờ vay mượn câu từ `ban_hang` sang chủ đề khác.
     """
     if request.method == "POST":
         data = safe_json_dict(request)
@@ -2799,79 +2884,470 @@ def smm_generate_comments():
         if not ok_c:
             return jsonify({"success": False, "msg": c_err}), 400
 
-    count = max(10, min(30, count))
-
-    # Knowledge base for Vietnamese social comments
     comments_db = {
         "ban_hang": {
             "tu_nhien": [
-                "Shop ơi check ib em với ạ", "Có ship COD về tỉnh không shop ơi?", "Chất vải mặc mát ko bạn?",
-                "Tầm bao nhiêu ngày nhận được hàng thế ạ?", "Mẫu này cao 1m6 nặng 50kg mặc size gì vừa ạ?",
-                "Cho mình xin bảng size chuẩn với shop", "Đẹp quá chừng luôn, để em gom lúa đặt liền nè",
-                "Màu ngoài đời có y như trên hình ko shop?", "Có được kiểm tra hàng trước khi thanh toán ko bạn?",
-                "Vừa đặt 1 chiếc, mong hàng sớm về tay", "Form này nam hay nữ mặc đều đẹp đúng ko ạ?",
-                "Còn màu trắng ko bạn ơi?", "Giao nhanh giúp em nhé, cuối tuần em đi tiệc rồi",
-                "Shop tư vấn nhiệt tình ghê, lát em đặt luôn", "Áo đẹp xuất sắc shop ơi, 10 điểm",
-                "Hàng chính hãng chuẩn xịn chứ shop?", "Ủng hộ shop lâu dài nè, đợt trước mua ưng ý lắm"
+                "Shop ơi check ib em với ạ",
+                "Có ship COD về tỉnh không shop ơi?",
+                "Chất vải mặc mát không bạn?",
+                "Tầm bao nhiêu ngày nhận được hàng thế ạ?",
+                "Mẫu này cao 1m6 nặng 50kg mặc size gì vừa ạ?",
+                "Cho mình xin bảng size chuẩn với shop",
+                "Đẹp quá chừng luôn, để em gom lúa đặt liền nè",
+                "Màu ngoài đời có y như trên hình không shop?",
+                "Có được kiểm tra hàng trước khi thanh toán không bạn?",
+                "Vừa đặt 1 chiếc, mong hàng sớm về tay",
+                "Form này nam hay nữ mặc đều đẹp đúng không ạ?",
+                "Còn màu trắng với màu be không bạn ơi?",
+                "Giao nhanh giúp em nhé, cuối tuần em đi tiệc rồi",
+                "Shop tư vấn nhiệt tình ghê, lát em lên đơn luôn",
+                "Hàng chính hãng chuẩn xịn chứ shop?",
+                "Mẫu này giặt máy có bị xù lông hay co vải không ạ?",
+                "Em ở Hà Nội đặt hôm nay thì thứ mấy nhận được shop?",
+                "Có hỗ trợ đổi size nếu mặc hơi chật không bạn?",
+                "Nhìn kiểu dáng tối giản mà dễ phối đồ thật sự",
+                "Shop có link giỏ hàng không em vào đặt cho tiện",
+                "Cho em hỏi mẫu này có lót bên trong không ạ?",
+                "Đang phân vân giữa màu đen với xanh navy quá trời",
+                "Mình mới nhắn tin hỏi mẫu này, shop rep giúp nha",
+                "Chốt đơn liền tay kẻo hết size đẹp mất",
+                "Ủng hộ shop lâu dài nè, đợt trước mua ưng ý lắm",
             ],
             "khen_ngoi": [
-                "Đẹp xuất sắc shop ơi, mê từ cái nhìn đầu tiên luôn á 🥰", "Mẫu này tôn dáng dã man luôn trời ơi!",
-                "10/10 không có nhưng, hàng đẹp y chang hình luôn nha mn", "Chất lượng đỉnh của chóp, săn deal hời quá",
-                "Nhìn sang chảnh xịn sò thực sự, đáng đồng tiền bát gạo!", "Xinh xỉu luôn á, mọi người nên mua nha",
-                "Mua lần 2 rồi vẫn mê tít, uy tín lắm luôn nè", "Đóng gói cẩn thận 5 sao, giao hàng nhanh như chớp"
+                "Đẹp xuất sắc shop ơi, mê từ cái nhìn đầu tiên luôn á 🥰",
+                "Mẫu này tôn dáng dã man luôn trời ơi!",
+                "10/10 không có nhưng, hàng đẹp y chang hình luôn nha mọi người",
+                "Chất lượng đỉnh của chóp, săn được deal hời quá trời",
+                "Nhìn sang chảnh xịn sò thực sự, đáng đồng tiền bát gạo!",
+                "Xinh xỉu luôn á, ai đang phân vân thì chốt liền đi nha",
+                "Mua lần thứ 2 rồi vẫn mê tít, shop uy tín lắm luôn nè",
+                "Đóng gói cẩn thận 5 sao, giao hàng nhanh như chớp",
+                "Form lên chuẩn từng centimet, mặc vào tự tin hẳn ra",
+                "Màu ở ngoài còn đẹp và sáng da hơn trong video nữa",
+                "Đường kim mũi chỉ tỉ mỉ thật sự, không thấy chỉ thừa luôn",
+                "Cầm trên tay thấy nặng tay xịn mịn, xứng đáng điểm tuyệt đối",
+                "Từ ngày biết tới shop là tủ đồ toàn đồ nhà này luôn á",
+                "Thiết kế tinh tế ghê, mặc đi làm hay đi chơi đều hợp",
+                "Chất liệu dày dặn nhưng mặc lên vẫn cực kỳ thoáng mát",
+                "Mọi người cứ mạnh dạn đặt nha, ngoài đời siêu ưng luôn",
+                "Mở hộp ra thơm phức lại gấp gọn gàng, quá có tâm",
+                "Diện bộ này ra đường ai cũng hỏi mua ở đâu luôn nè",
+                "Shop ra mẫu nào là cháy hàng mẫu đó, gu thẩm mỹ đỉnh thật",
+                "Đẹp không tì vết, ảnh thật còn lung linh hơn ảnh mẫu",
+                "Mê cái form này quá, che khuyết điểm siêu đỉnh luôn",
+                "Rẻ mà chất lượng như hàng thương hiệu lớn vậy á",
+                "Tư vấn chuẩn size, mặc vào vừa khít như may đo riêng",
+                "Chưa bao giờ thất vọng mỗi lần nhận bưu phẩm từ shop",
+                "Quá xuất sắc, chắc chắn sẽ rủ bạn bè qua ủng hộ tiếp!",
             ],
             "hoi_gia": [
-                "Bao nhiêu một chiếc vậy shop?", "Xin giá công khai với ạ", "Có ưu đãi giảm giá gì ko shop ơi?",
-                "Mua 2 chiếc có được freeship ko ạ?", "Inbox em báo giá sỉ với nha", "Giá hạt dẻ quá, cho em xin giá size L",
-                "Shop check tin nhắn chờ báo giá em nhé", "Combo 3 cái giá bao nhiêu thế bạn?"
+                "Bao nhiêu một chiếc vậy shop?",
+                "Xin giá công khai mẫu này với ạ",
+                "Có ưu đãi giảm giá gì hôm nay không shop ơi?",
+                "Mua 2 chiếc có được miễn phí vận chuyển không ạ?",
+                "Inbox em báo giá sỉ số lượng từ 10 cái với nha",
+                "Giá hạt dẻ quá, cho em xin giá size L màu kem",
+                "Shop check tin nhắn chờ báo giá giúp em nhé",
+                "Combo 3 món thì tổng thiệt hại bao nhiêu thế bạn?",
+                "Đặt trong phiên live này có thêm mã giảm không shop?",
+                "Mẫu đầu tiên trên video giá sao vậy ạ?",
+                "Có chương trình mua 1 tặng 1 hay giảm thêm không bạn?",
+                "Cho mình hỏi giá trọn bộ cả áo lẫn quần bao nhiêu ạ?",
+                "Ship hỏa tốc nội thành thì phí thêm bao nhiêu vậy shop?",
+                "Size XL có bị chênh giá so với size M không ạ?",
+                "Mình muốn lấy thêm phụ kiện đi kèm thì tính giá sao?",
+                "Đặt trước có được giữ giá khuyến mãi không shop ơi?",
+                "Học sinh sinh viên mua có được giảm nhẹ không ạ hihi",
+                "Báo giá chi tiết giúp mình mẫu màu xám khói nhé",
+                "Mua combo cho nhóm 5 người có chiết khấu tốt không shop?",
+                "Giá trên màn hình đã bao gồm hộp quà chưa ạ?",
+                "Cho em xin giá bản nâng cấp mới nhất của shop với",
+                "Đơn từ bao nhiêu tiền thì được freeship toàn quốc vậy bạn?",
+                "Nhắn tin rồi nha shop, báo giá nhanh để em chốt luôn",
+                "Mẫu này còn áp dụng voucher giảm sâu không ạ?",
+                "Giá đợt này mềm hơn đợt trước nhiều không shop ơi?",
             ],
             "review_uy_tin": [
-                "Đã nhận hàng nha shop, chất lượng vượt ngoài mong đợi luôn á!", "Vải mềm mịn, đường may rất chỉn chu, cho shop 5 sao",
-                "Shop uy tín thực sự, giao đúng mẫu đúng size luôn", "Mặc vừa in luôn, ai cũng khen đẹp hết nè",
-                "Lần đầu mua ở shop mà hài lòng quá trời, sẽ ủng hộ tiếp", "Đáng đồng tiền lắm mn ơi, nên mua nha"
-            ]
+                "Đã nhận hàng nha shop, chất lượng vượt ngoài mong đợi luôn á!",
+                "Vải mềm mịn, đường may rất chỉn chu, cho shop 5 sao",
+                "Shop uy tín thực sự, giao đúng mẫu đúng size luôn",
+                "Mặc vừa in luôn, bạn bè ai cũng khen đẹp hết nè",
+                "Lần đầu mua ở shop mà hài lòng quá trời, sẽ ủng hộ tiếp",
+                "Đáng đồng tiền lắm mọi người ơi, nên mua nha",
+                "Nhận hàng kiểm tra kỹ rồi mới thanh toán, chuẩn xịn 100%",
+                "Giặt qua mấy lần rồi mà form vẫn đứng, không hề bay màu",
+                "Hàng giao siêu nhanh, đặt hôm qua mà chiều nay đã nhận",
+                "Đóng gói chống sốc hai lớp cực kỳ cẩn thận, hộp không móp méo",
+                "Mình mua tặng người yêu mà bạn ấy thích mê luôn á",
+                "So với tầm giá này thì chất lượng quá ổn áp, không chê được",
+                "Shop hỗ trợ đổi size siêu nhanh nhẹn và vui vẻ, ưng cái bụng",
+                "Đúng mô tả từng chi tiết nhỏ, không bị treo đầu dê bán thịt chó",
+                "Mình khách quen mua 4 đơn rồi, đơn nào cũng chỉn chu y hệt",
+                "Màu sắc chuẩn ảnh 100%, không bị lệch tông chút nào",
+                "Cảm giác mặc lên nhẹ tênh và dễ chịu cả ngày dài",
+                "Tư vấn thật thà, không chèo kéo, giao hàng cực chuẩn giờ",
+                "Nhận hàng xong quay lại đánh giá 5 sao ngay cho shop uy tín",
+                "Hàng chuẩn loại 1, cầm vào khác hẳn mấy chỗ bán rẻ trôi nổi",
+                "Có hóa đơn và phiếu bảo hành đầy đủ nên mua rất yên tâm",
+                "Chị gái mình thấy đẹp quá cũng nhờ đặt thêm 2 bộ nữa",
+                "Đồ đẹp, thái độ phục vụ dễ thương, xứng đáng khách quay lại",
+                "Mở bọc hàng ra là ưng liền, không uổng công chờ đợi",
+                "Recommend mạnh cho ai đang tìm chỗ mua uy tín lâu dài nha!",
+            ],
         },
         "an_uong": {
             "tu_nhien": [
-                "Quán ở đâu vậy ạ cho mình xin địa chỉ với", "Nhìn ngon mắt quá, thèm chảy nước miếng luôn",
-                "Mở cửa từ mấy giờ đến mấy giờ vậy bạn?", "Cuối tuần phải rủ hội bạn ghé ăn thử liền mới được",
-                "Menu có nhiều món ko ạ?", "Giá cả thế nào vậy mọi người ơi?",
-                "Món này ăn kèm với gì ngon nhất vậy shop?", "Quán có chỗ để ô tô ko ạ?"
+                "Quán ở đâu vậy ạ cho mình xin địa chỉ với",
+                "Nhìn ngon mắt quá, thèm chảy nước miếng luôn",
+                "Quán mở cửa từ mấy giờ đến mấy giờ vậy bạn?",
+                "Cuối tuần phải rủ hội bạn ghé ăn thử liền mới được",
+                "Thực đơn quán có nhiều món đặc trưng không ạ?",
+                "Món này ăn kèm với nước chấm gì là chuẩn vị nhất vậy?",
+                "Quán có chỗ để ô tô rộng rãi không ạ?",
+                "Trời mát mát thế này mà làm nồi lẩu bên quán thì hết sảy",
+                "Có bán mang về hoặc đặt giao đồ ăn trên app không bạn?",
+                "Đi nhóm 6 người có cần đặt bàn trước không quán ơi?",
+                "Phần này dành cho khoảng mấy người ăn thì vừa no ạ?",
+                "Quán có không gian ngồi ngoài trời thoáng mát không?",
+                "Tầm buổi tối quán có đông phải đợi bàn lâu không ạ?",
+                "Nhìn nồi nước dùng sôi sùng sục mà đói bụng ngang luôn",
+                "Có làm phiên bản ít cay cho trẻ nhỏ ăn được không quán?",
+                "Nước uống ở quán món nào bán chạy nhất vậy mọi người?",
+                "Đang lướt video nửa đêm mà gặp cảnh này chịu sao nổi trời",
+                "Lần sau đi ngang khu này nhất định phải tấp vô thử ngay",
+                "Quán có chi nhánh ở khu vực trung tâm không bạn ơi?",
+                "Hôm nào rảnh ghé làm ly cafe ngồi chill cả buổi chiều",
+                "Nhìn topping đầy ú ụ thế kia là thấy mê rồi đó",
+                "Quán có nhận đặt tiệc sinh nhật nhóm khoảng 15 người không?",
+                "Món tráng miệng ở đây nhìn hấp dẫn ghê á",
+                "Nghe mùi thơm xuyên qua màn hình điện thoại luôn rồi",
+                "Lưu lại địa chỉ ngay để cuối tuần dẫn gia đình đi ăn!",
             ],
             "khen_ngoi": [
-                "Món này ngon đỉnh chóp luôn, nước sốt đậm đà mê ly", "Không gian quán chill xỉu, chụp hình góc nào cũng đẹp",
-                "Đồ ăn tươi ngon chuẩn vị luôn á 10/10", "Phục vụ nhanh nhẹn dễ thương cực kỳ luôn nha"
-            ]
+                "Món này ngon đỉnh chóp luôn, nước sốt đậm đà mê ly",
+                "Không gian quán chill xỉu, chụp hình góc nào cũng đẹp",
+                "Đồ ăn tươi ngon chuẩn vị luôn á, xứng đáng 10/10",
+                "Phục vụ nhanh nhẹn dễ thương cực kỳ luôn nha",
+                "Hương vị tròn trịa béo ngậy mà không hề bị ngán chút nào",
+                "Topping đầy đặn chất lượng, ăn miếng nào đã miếng đó",
+                "Nước dùng ngọt thanh tự nhiên, húp tới giọt cuối cùng luôn",
+                "Thịt nướng mềm mọng thấm gia vị xuất sắc thật sự",
+                "Pha chế đồ uống cân bằng vị trà với sữa siêu đỉnh",
+                "Bày trí món ăn đẹp mắt như nhà hàng 5 sao vậy trời",
+                "Bánh nướng mới ra lò giòn rụm thơm lừng cả một góc quán",
+                "Hải sản tươi rói chắc thịt, chấm muối ớt xanh đúng bài",
+                "View quán xịn sò lại bật nhạc nhẹ nhàng cực kỳ thư giãn",
+                "Ăn một lần là ghiền luôn cái vị đặc trưng không lẫn đi đâu được",
+                "Quán sạch sẽ tinh tươm từ bàn ăn tới khu bếp mở",
+                "Độ giòn độ mềm vừa tới, đầu bếp nêm nếm quá khéo tay",
+                "Trà trái cây thanh mát giải nhiệt cực đã giữa trời nắng",
+                "Từng nguyên liệu đều tươi mới, ăn vào cảm nhận rõ chất lượng",
+                "Đúng chuẩn quán ruột của mình mỗi dịp cuối tuần tụ họp",
+                "Đồ lên nóng hổi nhanh gọn dù quán khá đông khách",
+                "Cơm dẻo thơm ăn kèm đồ kho đậm đà đúng chuẩn vị nhà làm",
+                "Mê nhất phần sốt chấm thần thánh độc quyền của quán này",
+                "Chỗ ngồi rộng thoáng, máy lạnh mát rượi, ăn uống quá thoải mái",
+                "Món nào gọi ra cũng ngon đồng đều, không bị hụt hẫng món nào",
+                "Thật sự xuất sắc, đáng để đi xa chục cây số ghé thưởng thức!",
+            ],
+            "hoi_gia": [
+                "Giá cả các món ở quán tầm bao nhiêu vậy mọi người ơi?",
+                "Một suất đầy đủ như trong clip giá bao nhiêu ạ?",
+                "Đi 4 người ăn no nê thì tầm khoảng mấy trăm nghìn bạn?",
+                "Quán có combo tiết kiệm cho cặp đôi hoặc nhóm bạn không?",
+                "Cho mình xin menu kèm bảng giá tham khảo với quán ơi",
+                "Buffet ở đây tính giá vé người lớn và trẻ em sao ạ?",
+                "Ly nước đặc biệt trên bàn giá bao nhiêu một ly vậy bạn?",
+                "Đặt bàn trước có được giảm phần trăm hóa đơn không quán?",
+                "Giá này đã bao gồm nước chấm và rau ăn kèm chưa ạ?",
+                "Khung giờ trưa quán có set cơm văn phòng giá mềm không?",
+                "Gọi thêm phần topping riêng thì bao nhiêu tiền một đĩa vậy?",
+                "Cuối tuần giá có phụ thu gì không quán cho mình hỏi với",
+                "Nồi lẩu size lớn trong video giá bao nhiêu thế ạ?",
+                "Quán có bán set mang về kèm bếp cồn giá trọn gói không?",
+                "Đồ uống ở quán dao động từ bao nhiêu đến bao nhiêu ạ?",
+                "Mình đi nhóm 10 người có chương trình tặng món hay giảm giá không?",
+                "Phí gửi xe ở quán là miễn phí hay có thu phí vậy bạn?",
+                "Phần ăn sáng kèm ly cafe có combo ưu đãi không quán ơi?",
+                "Giá bánh nguyên ổ đặt sinh nhật bao nhiêu tiền vậy ạ?",
+                "Học sinh sinh viên ghé ăn có khuyến mãi gì không quán?",
+                "Cho em hỏi giá phần đặc biệt nhiều thịt hơn là bao nhiêu?",
+                "Quán có nhận thanh toán chuyển khoản hay quét QR không ạ?",
+                "Set nướng hải sản cho 2 người giá bao nhiêu vậy bạn?",
+                "Đặt giao tận nơi đơn bao nhiêu thì được quán freeship ạ?",
+                "Nhìn hấp dẫn quá, không biết giá có bình dân dễ đi không nhỉ?",
+            ],
+            "review_uy_tin": [
+                "Mình mới ghé ăn hôm cuối tuần, đồ tươi ngon y như video luôn",
+                "Quán sạch sẽ, nhân viên lên món nhanh, cả nhà mình ai cũng ưng",
+                "Đã thử 3 lần rồi mà lần nào hương vị cũng ổn định tuyệt vời",
+                "Giá rất hợp lý so với chất lượng đồ ăn đầy đặn thế này",
+                "Nước lẩu thơm ngọt tự nhiên, ăn xong không bị khát nước như chỗ khác",
+                "Mình dẫn đồng nghiệp tới ăn trưa mà ai cũng tấm tắc khen ngon",
+                "Đồ giao về vẫn còn nóng hổi, đóng hộp cẩn thận không bị đổ nước",
+                "Thích nhất là rau sống rửa sạch tinh tươm và tươi xanh mơn mởn",
+                "Không gian ấm cúng, phục vụ chu đáo dù lúc cao điểm rất đông",
+                "Chấm 10 điểm uy tín cho độ tươi của nguyên liệu bên quán",
+                "Ăn ở đây từ hồi quán mới mở tới giờ vẫn giữ nguyên phong độ",
+                "Đồ uống pha vừa miệng, ít đá nhiều vị, rất đáng tiền nha mọi người",
+                "Nhân viên chủ động thay vỉ nướng liên tục nên ăn không bị khét",
+                "Chỗ đậu xe có bác bảo vệ dắt xe nhiệt tình, điểm cộng to đùng",
+                "Hương vị đậm đà chuẩn bài, review chân thực chứ không quảng cáo lố",
+                "Bàn ăn lau dọn sạch bóng ngay khi khách cũ vừa đứng dậy",
+                "Mình khá kỹ tính chuyện ăn uống nhưng quán này chinh phục hoàn toàn",
+                "Khẩu phần đầy đặn lắm nha, 2 người gọi 1 combo ăn no căng bụng",
+                "Nước chấm pha xuất sắc, cân trọn cả mâm đồ nướng luôn á",
+                "Gia vị ướp vừa vặn, không bị mặn gắt hay ngọt quá",
+                "Đặt tiệc gia đình ở đây rất hài lòng, ai ăn xong cũng vui vẻ",
+                "Trà sữa thơm rõ vị trà, trân châu mềm dẻo đúng chuẩn luôn",
+                "Quán đáng ghé nhất khu này, mình đã giới thiệu cho bao nhiêu bạn",
+                "Đi ăn về phải lên khen ngay vì dịch vụ quá dễ thương và chuyên nghiệp",
+                "Chất lượng thật, giá minh bạch niêm yết rõ ràng, 5 sao không bàn cãi!",
+            ],
         },
         "khen_ngoi": {
             "tu_nhien": [
-                "Xinh quá chị ơi 🥰", "Visual đỉnh chóp luôn trời ơi!", "Hóng clip mới của bạn mãi luôn á",
-                "Dễ thương xỉu up xỉu down luôn nè", "Năng lượng tích cực ghê, chúc bạn ngày mới vui vẻ nha",
-                "Thần thái ngút ngàn luôn á", "Outfit này hợp với bạn cực kỳ luôn nè", "Nụ cười tỏa nắng luôn á"
-            ]
+                "Xinh quá chị ơi 🥰",
+                "Visual đỉnh chóp luôn trời ơi!",
+                "Hóng clip mới của bạn mãi luôn á",
+                "Dễ thương xỉu up xỉu down luôn nè",
+                "Năng lượng tích cực ghê, chúc bạn ngày mới vui vẻ nha",
+                "Thần thái ngút ngàn luôn á",
+                "Outfit hôm nay hợp với bạn cực kỳ luôn nè",
+                "Nụ cười tỏa nắng luôn á, nhìn là thấy vui lây",
+                "Góc nghiêng này đẹp mê mẩn thật sự luôn",
+                "Kiểu tóc này tôn khuôn mặt bạn quá chừng",
+                "Mỗi lần lướt trúng clip bạn là phải dừng lại xem hết",
+                "Phong cách nhẹ nhàng tinh tế nhìn cuốn hút ghê",
+                "Da sáng mịn nhìn tự nhiên mà rạng rỡ quá trời",
+                "Ánh mắt trong veo nhìn thiện cảm dã man luôn",
+                "Cách nói chuyện duyên dáng nghe hoài không chán",
+                "Khung hình nào cũng như bước ra từ phim điện ảnh vậy",
+                "Thích cái vibe thanh xuân tươi trẻ của bạn cực kỳ",
+                "Chụp vội thôi mà vẫn nét căng không góc chết luôn",
+                "Tone trang điểm trong trẻo này hợp bạn 100 điểm",
+                "Nhìn bạn lúc nào cũng tràn đầy sức sống hết á",
+                "Gu ăn mặc ngày càng lên tay nha, đẹp lắm luôn",
+                "Thả tim vội cho chiếc nhan sắc cực phẩm này nè",
+                "Đơn giản thôi mà vẫn nổi bật bần bật giữa đám đông",
+                "Càng nhìn càng thấy cuốn, nét đẹp rất riêng luôn",
+                "Chúc bạn luôn giữ mãi nụ cười rạng rỡ thế này nha!",
+            ],
+            "khen_ngoi": [
+                "Nhan sắc này thực sự không có chỗ nào để chê luôn á!",
+                "Đẹp phát sáng màn hình luôn rồi bạn ơi ✨",
+                "Thần thái sang xịn mịn chuẩn sao hạng A luôn nè",
+                "100 điểm visual, góc nào quay cũng đẹp không tì vết",
+                "Mê mẩn cái khí chất thanh lịch và cuốn hút này quá trời",
+                "Nụ cười này chắc chắn làm tan chảy trái tim bao người",
+                "Đẹp kiểu trong trẻo tinh khôi nhìn hoài không rời mắt được",
+                "Cực phẩm nhan sắc xuất hiện trên bảng tin hôm nay đây rồi",
+                "Cách phối đồ với kiểu tóc nâng tầm visual lên gấp bội luôn",
+                "Ánh sáng chiếu vào làm nổi bật đường nét gương mặt quá đỉnh",
+                "Tỉ lệ gương mặt hài hòa xuất sắc, đẹp từ mọi góc máy",
+                "Vibe nàng thơ dịu dàng nhưng vẫn cực kỳ hiện đại và sắc sảo",
+                "Quá lộng lẫy luôn á, xem đi xem lại mấy lần vẫn xuýt xoa",
+                "Đẹp tự nhiên không cần filter cầu kỳ vẫn tỏa sáng rực rỡ",
+                "Khí chất ngút trời, đứng yên thôi cũng đủ chiếm trọn spotlight",
+                "Đôi mắt biết nói cộng thêm nụ cười rạng ngời đúng chuẩn cực phẩm",
+                "Sự chỉn chu từ đầu đến chân tạo nên tổng thể quá hoàn hảo",
+                "Visual thăng hạng vùn vụt, mỗi lần xuất hiện là một bất ngờ",
+                "Màu sắc khung hình tôn trọn làn da mịn màng trắng sáng luôn",
+                "Nhìn thôi đã thấy tràn ngập năng lượng chữa lành và tích cực",
+                "Chỉnh chu, duyên dáng, đẹp từ ngoại hình tới phong thái luôn á",
+                "Ai mà cưỡng lại nổi vẻ đẹp rạng rỡ đầy sức hút thế này chứ",
+                "Tỏa sáng đúng nghĩa đen luôn, thực sự quá ngưỡng mộ!",
+                "Mỗi giây trong clip đều có thể cắt ra làm ảnh bìa tạp chí được",
+                "Đỉnh cao nhan sắc là đây chứ đâu xa nữa trời ơi!",
+            ],
+            "hoi_gia": [
+                "Cho mình xin tên màu son bạn đang đánh với xinh quá ạ!",
+                "Bạn đang dùng bảng phấn mắt nào mà nhìn trong trẻo thế?",
+                "Kiểu tóc này ra tiệm bảo thợ cắt tên gì vậy bạn ơi?",
+                "Bạn chụp bằng máy gì hay chỉnh màu công thức nào mà nét quá?",
+                "Cho mình xin bí quyết chăm da căng bóng thế này với ạ!",
+                "Đôi bông tai bạn đeo nhìn tinh tế quá, bạn mua ở đâu thế?",
+                "Bạn chia sẻ hướng dẫn uốn tóc lọn tự nhiên như vậy đi ạ",
+                "Màu nhuộm tóc này có cần tẩy không bạn nhìn sang quá trời",
+                "Xin thông tin loại kem nền mịn mướt không mốc như bạn dùng nhé",
+                "Bạn có clip hướng dẫn layout trang điểm nhẹ nhàng này không?",
+                "Cho mình hỏi kính áp tròng màu gì mà mắt long lanh thế ạ?",
+                "Phong cách phối đồ này hợp dáng người nhỏ nhắn không bạn ơi?",
+                "Bạn thường dưỡng tóc bằng tinh dầu gì mà suôn mượt thế?",
+                "Góc chụp này quay bằng camera thường luôn hả bạn siêu nét á!",
+                "Xin tên bản nhạc nền siêu chill trong video này với ạ",
+                "Bạn hay chọn phụ kiện tông bạc hay vàng để tôn da vậy?",
+                "Màu má hồng này đánh lên tự nhiên ghê, cho mình xin mã màu nha",
+                "Bạn chia sẻ thêm bí quyết giữ dáng và năng lượng tích cực nhé",
+                "Địa điểm chụp bộ ảnh này ở đâu mà ánh sáng đẹp thế bạn?",
+                "Cài tóc nhỏ xinh bạn đang dùng hợp kiểu tóc ngắn không ạ?",
+                "Bạn dùng xịt khóa nền loại nào mà đi cả ngày vẫn mịn vậy?",
+                "Làm sao để cười trước ống kính tự nhiên rạng rỡ như bạn thế?",
+                "Xin công thức chỉnh ảnh tông sáng trong trẻo như clip này với",
+                "Kiểu tạo dáng này dễ chụp ghê, bạn ra thêm phần hướng dẫn nha",
+                "Bạn hay chọn mùi nước hoa tông nhẹ nhàng nào cho mùa hè vậy?",
+            ],
+            "review_uy_tin": [
+                "Theo dõi bạn từ lâu rồi, lúc nào nội dung cũng chỉn chu và tích cực",
+                "Mình áp dụng cách phối đồ bạn gợi ý mà ai gặp cũng khen hợp",
+                "Xem clip của bạn mỗi tối thấy thư giãn và có thêm động lực chăm bản thân",
+                "Cách bạn chia sẻ mẹo làm đẹp rất thật tâm, dễ làm theo tại nhà",
+                "Mình đã thử kiểu trang điểm bạn hướng dẫn, lên mặt tự nhiên cực kỳ",
+                "Gặp bạn ngoài đời một lần rồi, còn xinh và thân thiện hơn trên mạng nữa",
+                "Nội dung của bạn luôn văn minh, nhẹ nhàng, rất đáng để theo dõi lâu dài",
+                "Nhờ xem kênh bạn mà gu ăn mặc của mình cải thiện rõ rệt luôn á",
+                "Thích cách bạn trả lời bình luận cực kỳ lịch sự và gần gũi với mọi người",
+                "Chất lượng hình ảnh lẫn âm thanh video nào cũng được đầu tư rất kỹ",
+                "Mình thử công thức chăm tóc bạn chia sẻ sau 1 tháng thấy mượt hẳn ra",
+                "Nguồn cảm hứng sống tích cực mỗi ngày của mình chính là kênh này",
+                "Bạn giữ phong độ hình ảnh đẹp và sạch sẽ suốt thời gian dài, quá nể",
+                "Mấy mẹo chọn góc chụp bạn chỉ đúng chuẩn, giờ mình chụp hình tự tin hơn hẳn",
+                "Hiếm thấy kênh nào vừa có visual xịn vừa truyền năng lượng ấm áp như vậy",
+                "Mỗi lần bạn đăng bài là mình phải vào thả tim ủng hộ đầu tiên",
+                "Sự tinh tế thể hiện rõ qua từng chi tiết nhỏ trong khung hình luôn",
+                "Bạn nói chuyện chân thành, không màu mè, tạo cảm giác cực kỳ đáng tin",
+                "Mình giới thiệu kênh bạn cho hội bạn thân và ai cũng mê mẩn theo dõi",
+                "Học được quá nhiều bí quyết phối màu trang phục hay ho từ bạn luôn",
+                "Hình ảnh đẹp, thông điệp hay, xứng đáng nhận thật nhiều yêu thương",
+                "Từ hồi làm theo thói quen chăm da bạn gợi ý, da mình sáng khỏe lên nhiều",
+                "Kênh chất lượng cao thực sự, xem hoài không bị nhàm chán chút nào",
+                "Thái độ làm việc nghiêm túc và sáng tạo của bạn rất đáng trân trọng",
+                "Ủng hộ bạn hết mình, mong bạn ngày càng tỏa sáng rực rỡ hơn nữa!",
+            ],
         },
         "hai_huoc": {
             "tu_nhien": [
-                "Cười đau cả bụng luôn á trời 🤣🤣", "Bớt hài lại giùm cái coi, đang uống nước suýt sặc",
-                "Xem đi xem lại 10 lần vẫn cười như điên", "Hài hước vừa thôi ai chịu nổi ba",
-                "Cứ tưởng thế nào, cái kết bất ngờ chưa bà già", "Mắc cười quá trời, thả tim cho chủ thớt nè"
-            ]
-        }
+                "Cười đau cả bụng luôn á trời 🤣🤣",
+                "Bớt hài lại giùm cái coi, đang uống nước suýt sặc",
+                "Xem đi xem lại 10 lần vẫn cười như điên",
+                "Hài hước vừa thôi ai chịu nổi ba ơi",
+                "Cứ tưởng thế nào, cái kết bất ngờ chưa bà già",
+                "Mắc cười quá trời, thả tim vội cho chủ thớt nè",
+                "Đang buồn ngủ mà xem xong tỉnh táo tới sáng luôn",
+                "Khúc cuối quay xe khét lẹt không kịp trở tay",
+                "Đạo diễn nào nghĩ ra kịch bản mặn mòi thế này vậy",
+                "Gọi cứu hộ giùm cái chứ tôi cười rớt quai hàm rồi",
+                "Nét diễn tự nhiên như không diễn luôn á trời",
+                "Đúng là không có cái gì bình thường xuất hiện trong clip này",
+                "Coi lúc nửa đêm phải lấy gối bịt miệng cười sợ hàng xóm chửi",
+                "Tới giây thứ 5 là tôi biết có điềm rồi mà vẫn cười xỉu",
+                "Biểu cảm gương mặt khúc đó ăn tiền thực sự luôn",
+                "Độ mặn này chắc ngang nước biển Đông rồi đó bạn ơi",
+                "Ai cắt khúc cuối làm ảnh chế chắc viral khắp cõi mạng",
+                "Cảm ơn vì đã cứu rỗi tâm trạng u ám hôm nay của mình",
+                "Thấy bóng dáng đứa bạn thân của mình trong này luôn á",
+                "Kịch bản đi xa tới mức vũ trụ cũng không đoán nổi",
+                "Một phút mặc niệm cho sự nghiêm túc đã biến mất hoàn toàn",
+                "Xem xong mà quên luôn chuyện vừa định làm gì luôn",
+                "Cây hài thế hệ mới lộ diện rồi mọi người ơi",
+                "Cười rung cả cái giường luôn á, không đùa được đâu",
+                "Quá giải trí, xin phép lưu về gửi cho hội bạn cười chung!",
+            ],
+            "khen_ngoi": [
+                "Tài năng tấu hài bẩm sinh không ai làm lại luôn á!",
+                "10 điểm duyên dáng, miếng hài thả ra miếng nào dính miếng đó",
+                "Ý tưởng sáng tạo đỉnh cao, cười chảy nước mắt luôn",
+                "Biểu cảm linh hoạt xứng đáng trao giải diễn xuất xuất sắc",
+                "Dựng clip đúng nhịp từng giây, xem cuốn không dứt ra được",
+                "Hài thông minh, văn minh mà cực kỳ bắt trend luôn nha",
+                "Đúng chuẩn vitamin cười liều cao của mạng xã hội hôm nay",
+                "Đầu tư kịch bản xịn ghê, cú twist làm mình bật ngửa luôn",
+                "Nhạc nền ghép vào chuẩn không cần chỉnh, tăng độ hài gấp 10",
+                "Bạn có năng khiếu mang lại niềm vui cho mọi người thật sự",
+                "Cười sảng khoái cả buổi, nội dung giải trí chất lượng 10/10",
+                "Lối dẫn chuyện duyên hết phần thiên hạ, ai xem cũng thích",
+                "Bắt trend siêu nhanh mà vẫn giữ được chất riêng siêu lầy lội",
+                "Diễn như không diễn, thần thái tấu hài đạt cảnh giới thượng thừa",
+                "Xem clip của bạn xong bao nhiêu căng thẳng bay biến hết trơn",
+                "Khen cho bộ não thiên tài nghĩ ra tình huống khó đỡ này",
+                "Mặn mà vừa đủ, duyên dáng tuyệt đối, quá xuất sắc luôn!",
+                "Cắt ghép mượt mà, điểm nhấn rơi đúng chỗ cười vỡ bụng",
+                "Mỗi lần ra video là lại tạo ra một câu nói cửa miệng mới",
+                "Giải trí đỉnh cao mà chẳng cần làm lố, quá tài tình luôn",
+                "Tuyệt phẩm hài ngắn của tuần này gọi tên clip này chứ ai",
+                "Vừa hài hước vừa gần gũi đời thường nên xem thấy đồng cảm ghê",
+                "Tốc độ quay xe mượt như lụa, bái phục chủ thớt sát đất",
+                "Tạo hình và nét diễn xuất sắc không chê vào đâu được",
+                "Quá đỉnh, xứng đáng lên xu hướng triệu lượt xem ngay lập tức!",
+            ],
+            "hoi_gia": [
+                "Cho hỏi học lớp diễn xuất tấu hài này học phí bao nhiêu ạ?",
+                "Kịch bản mặn cỡ này chủ thớt bán bản quyền không cho xin giá!",
+                "Mua thuốc ngừng cười ở đâu chỉ mình với chứ cười mệt quá rồi",
+                "Cho mình xin tên hiệu ứng âm thanh khúc quay xe với bạn ơi!",
+                "Cần bao nhiêu tấn muối mới tạo ra được đoạn kết mặn thế này?",
+                "Bạn quay bằng góc máy nào mà bắt trọn biểu cảm đỉnh vậy?",
+                "Chủ thớt có nhận tuyển diễn viên phụ chạy ngang khung hình không?",
+                "Xin tên bài nhạc ghép đoạn cuối để mình đu trend với nha",
+                "Lịch ra tập tiếp theo là thứ mấy vậy bạn cho mình hóng với?",
+                "Làm sao nhịn cười nổi lúc quay phân đoạn này vậy chỉ bí quyết đi!",
+                "Cảnh này phải quay lại mấy chục lần mới không bị bật cười thế?",
+                "Cho hỏi bộ đạo cụ hài hước này kiếm ở đâu mà độc lạ quá vậy?",
+                "Có phần 2 giải thích chuyện gì xảy ra tiếp theo không chủ thớt?",
+                "Ai là người nghĩ ra câu thoại chốt hạ đó vậy, cho xin info bái sư!",
+                "Cần ăn gì để độ sáng tạo hài hước đạt tới đẳng cấp này vậy bạn?",
+                "Mình muốn mượn ý tưởng này quay với đám bạn có được không ạ?",
+                "Nhân vật áo đen đứng phía sau là diễn viên hay người qua đường vậy?",
+                "Cho xin công thức tạo cú twist không ai ngờ tới như clip này nhé",
+                "Tập sau có màn phản công của nhân vật chính không bạn ơi?",
+                "Mất bao lâu để quay và dựng xong chiếc clip giải trí này thế?",
+                "Có bản hậu trường cười xỉu của buổi quay hôm nay không đăng luôn đi!",
+                "Khúc giây thứ 12 là bạn ứng biến ngẫu hứng đúng không?",
+                "Xin bí kíp giữ gương mặt tỉnh bơ khi nói câu hài hước với ạ!",
+                "Còn bao nhiêu tập trong chuỗi series lầy lội này nữa vậy bạn?",
+                "Nạp bao nhiêu muối mỗi ngày mà ra video nào cũng mặn chát thế?",
+            ],
+            "review_uy_tin": [
+                "Đánh giá 5 sao cho liều thuốc tinh thần cực mạnh sau giờ tan làm!",
+                "Theo dõi kênh này nửa năm nay chưa từng thất vọng tập nào",
+                "Uy tín luôn, cứ lúc nào mệt mỏi mở clip của bạn lên là cười tươi ngay",
+                "Review chân thực: cười sảng khoái mất cả ngủ trưa vì quá duyên",
+                "Chất lượng tấu hài ổn định qua từng video, xứng đáng nút theo dõi",
+                "Mình gửi clip này vào nhóm chat công ty mà cả phòng cười ầm lên",
+                "Nội dung giải trí sạch sẽ, văn minh, cả nhà ngồi xem chung rất vui",
+                "Cam kết xem xong không nhịn nổi cười, mình đã kiểm chứng 100%",
+                "Kênh giải trí ruột của mình, mỗi tối ăn cơm đều mở ra xem",
+                "Phong độ diễn xuất ngày càng mặn mà, không hề bị cạn ý tưởng",
+                "Cảm ơn chủ thớt luôn giữ năng lượng vui vẻ đều đặn cho khán giả",
+                "Cứ thấy tên kênh hiện lên là biết chắc chắn chuẩn bị cười đau bụng",
+                "Độ sáng tạo không có điểm dừng, xem 10 clip thì hay cả 10",
+                "Xác nhận clip có tác dụng xả stress hiệu quả ngay từ giây đầu tiên",
+                "Bình luận vui, chủ kênh rep có tâm, cộng đồng xem kênh siêu dễ thương",
+                "Mình thuộc dạng khó cười mà xem clip này vẫn phải bật cười thành tiếng",
+                "Đầu tư âm thanh ánh sáng lẫn kịch bản rất tử tế chứ không làm qua loa",
+                "Đúng chuẩn giải trí chất lượng cao, đáng xem hơn khối chương trình dài",
+                "Lần nào bạn bắt trend cũng mang màu sắc riêng không đụng hàng ai",
+                "Mình đã lưu cả danh sách phát của kênh để cuối tuần cày lại",
+                "Khuyên thật mọi người đừng vừa uống nước vừa xem kênh này kẻo sặc",
+                "Nhịp dựng gọn gàng không lê thê, coi cực kỳ đã và trọn vẹn cảm xúc",
+                "Sự duyên dáng tự nhiên chính là điểm giữ chân người xem lâu dài",
+                "Chấm 10/10 uy tín cho kênh giải trí tích cực nhất bảng tin của mình",
+                "Chúc kênh ngày càng phát triển và mang lại thật nhiều tiếng cười nha!",
+            ],
+        },
     }
 
-    # Select pool
-    category = comments_db.get(topic) or comments_db.get("ban_hang")
-    pool = category.get(tone) or category.get("tu_nhien") or comments_db["ban_hang"]["tu_nhien"]
-    
-    # If not enough, supplement from natural
-    all_supp = list(comments_db["ban_hang"]["tu_nhien"])
-    combined = list(pool)
-    for c in all_supp:
-        if c not in combined:
-            combined.append(c)
+    # Resolve topic strictly (never borrow from ban_hang to pad other topics)
+    resolved_topic = topic if topic in comments_db else "ban_hang"
+    category = comments_db[resolved_topic]
+    resolved_tone = tone if tone in category else "tu_nhien"
+    primary_pool = list(category[resolved_tone])
 
     import random
-    selected = random.sample(combined, min(count, len(combined)))
+    random.shuffle(primary_pool)
+    selected = primary_pool[:count]
+
+    # Only if count exceeds the primary tone pool (e.g. count > 25), supplement strictly from OTHER tones of the SAME topic
+    if len(selected) < count:
+        same_topic_extra = []
+        for other_tone, items in category.items():
+            if other_tone == resolved_tone:
+                continue
+            for c in items:
+                if c not in selected and c not in same_topic_extra:
+                    same_topic_extra.append(c)
+        random.shuffle(same_topic_extra)
+        selected.extend(same_topic_extra[: max(0, count - len(selected))])
 
     return jsonify({
         "success": True,
@@ -3313,9 +3789,19 @@ def avatar_proxy_tool():
 # ========================================================
 def generate_daily_financial_report():
     """
-    Tổng hợp báo cáo tài chính trong ngày và gửi Telegram cho Admin (chat_id: 7114174347).
+    Tổng hợp báo cáo tài chính trong ngày và gửi Telegram cho Admin (đọc chat_id động từ config/env).
     """
     from services.telegram_bot import send_telegram_msg
+
+    cfg = config_manager.load_config() or {}
+    tg_cfg = cfg.get("telegram") if isinstance(cfg.get("telegram"), dict) else {}
+    admin_chat_id = str(
+        os.environ.get("TELEGRAM_ADMIN_CHAT_ID")
+        or os.environ.get("TELEGRAM_CHAT_ID")
+        or tg_cfg.get("chat_id")
+        or cfg.get("telegram_chat_id")
+        or ""
+    ).strip() or None
 
     db = models.SessionLocal()
     try:
@@ -3330,20 +3816,21 @@ def generate_daily_financial_report():
         ).all()
 
         total_orders = len(today_orders)
-        total_revenue = sum(o.amount for o in today_orders)
+        total_revenue = sum(int(o.amount or 0) for o in today_orders)
 
-        by_svc = {"chungsuc": [], "locket": [], "mxh": [], "premium": []}
+        by_svc = {"chungsuc": [], "hotlike": [], "locket": [], "mxh": [], "premium": []}
         for o in today_orders:
-            stype = o.service_type or "mxh"
+            stype = classify_order_service_type(o) or "mxh"
             by_svc.setdefault(stype, []).append(o)
 
-        cs_rev = sum(o.amount for o in by_svc.get("chungsuc", []))
-        lk_rev = sum(o.amount for o in by_svc.get("locket", []))
-        mxh_rev = sum(o.amount for o in by_svc.get("mxh", []))
-        prem_rev = sum(o.amount for o in by_svc.get("premium", []))
+        cs_rev = sum(int(o.amount or 0) for o in by_svc.get("chungsuc", []))
+        hl_rev = sum(int(o.amount or 0) for o in by_svc.get("hotlike", []))
+        lk_rev = sum(int(o.amount or 0) for o in by_svc.get("locket", []))
+        mxh_rev = sum(int(o.amount or 0) for o in by_svc.get("mxh", []))
+        prem_rev = sum(int(o.amount or 0) for o in by_svc.get("premium", []))
 
-        # Estimated upstream costs (approx 35% across services)
-        est_cost = int(total_revenue * 0.35)
+        real_cost = sum(max(0, int(getattr(o, "cost_amount", 0) or 0)) for o in today_orders)
+        est_cost = real_cost if real_cost > 0 else int(total_revenue * 0.35)
         net_profit = max(0, total_revenue - est_cost)
 
         date_str = now.strftime("%d/%m/%Y")
@@ -3353,11 +3840,12 @@ def generate_daily_financial_report():
             f"────────────────────────\n"
             f"🛒 <b>Tổng đơn hoàn tất:</b> <code>{total_orders:,} đơn</code>\n"
             f"💰 <b>Tổng doanh thu:</b> <b>+{format_currency_vnd(total_revenue)}</b>\n"
-            f"📉 <b>Chi phí API đối tác (ước tính):</b> <code>-{format_currency_vnd(est_cost)}</code>\n"
-            f"💵 <b>LÃI RÒNG THỰC TẾ:</b> <b style=\"color:#10b981\">+{format_currency_vnd(net_profit)}</b>\n"
+            f"📉 <b>Chi phí API đối tác:</b> <code>-{format_currency_vnd(est_cost)}</code>\n"
+            f"💵 <b>LÃI RÒNG THỰC TẾ:</b> <b>+{format_currency_vnd(net_profit)}</b>\n"
             f"────────────────────────\n"
             f"📈 <b>Chi tiết từng mảng:</b>\n"
             f"• 🎮 Chung Sức: <b>{len(by_svc['chungsuc'])} đơn</b> (+{format_currency_vnd(cs_rev)})\n"
+            f"• 🔥 Tăng Hot: <b>{len(by_svc['hotlike'])} đơn</b> (+{format_currency_vnd(hl_rev)})\n"
             f"• 💛 Locket Gold: <b>{len(by_svc['locket'])} đơn</b> (+{format_currency_vnd(lk_rev)})\n"
             f"• 🚀 Dịch Vụ MXH: <b>{len(by_svc['mxh'])} đơn</b> (+{format_currency_vnd(mxh_rev)})\n"
             f"• 💎 Chợ Premium: <b>{len(by_svc['premium'])} đơn</b> (+{format_currency_vnd(prem_rev)})\n"
@@ -3365,7 +3853,7 @@ def generate_daily_financial_report():
             f"⚡ <i>Hệ thống DTH Services tự động vận hành trơn tru 100%!</i>"
         )
 
-        ok, desc = send_telegram_msg(msg, chat_id="7114174347")
+        ok, desc = send_telegram_msg(msg, chat_id=admin_chat_id)
         return {
             "success": ok,
             "date": date_str,
@@ -3374,6 +3862,12 @@ def generate_daily_financial_report():
             "estimated_cost": est_cost,
             "net_profit": net_profit,
             "telegram_response": desc
+        }
+    except Exception as exc:
+        db.rollback()
+        return {
+            "success": False,
+            "error": str(exc),
         }
     finally:
         db.close()
@@ -3799,6 +4293,11 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             cost_amount = int(pkg.get("cost_price") or pkg.get("provider_cost") or 0)
 
         amount = max(1000, round_price_vnd(base_amount - int(base_amount * vip_pct / 100), 1000)) if vip_pct > 0 else base_amount
+        bal_ok, bal_msg = check_upstream_balance_guard(
+            cfg, "autonhanh", cost_amount, context_label=f"Cart ChungSuc {package_id}"
+        )
+        if not bal_ok:
+            raise CartUpstreamMaintenanceError(bal_msg)
         return {
             "service_type": "chungsuc",
             "order_prefix": "CS",
@@ -3938,8 +4437,13 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         if sale_price_per_k <= 0:
             sale_price_per_k = max(1000, mother_price * 2)
         cost_amount = max(0, math.ceil(quantity * mother_price / 1000))
+        bal_ok, bal_msg = check_upstream_balance_guard(
+            cfg, "autonhanh", cost_amount, context_label=f"Cart Hotlike {service_key} x{quantity}"
+        )
+        if not bal_ok:
+            raise CartUpstreamMaintenanceError(bal_msg)
         base_amount = max(1000, math.ceil(quantity * sale_price_per_k / 1000))
-        amount = max(1000, math.ceil(base_amount * (100 - vip_pct) / 100)) if vip_pct > 0 else base_amount
+        amount = apply_vip_discount_vnd(base_amount, vip_pct, min_amount=1000, round_step=0)
         default_name = "Hot lửa" if service_key == "fire" else "Hot like khoảnh khắc"
         pkg_name = f"{svc.get('name') or default_name} ({quantity:,} hot)"
         return {
@@ -3988,22 +4492,15 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         username = "GIFT_PENDING" if is_gift else clean_locket_username(val)
         if not username:
             raise ValueError("Vui lòng nhập Username Locket hợp lệ.")
-        pkg_type = str(item.get("package_type") or item.get("package_id") or "with_dns").strip()
-        locket_pkgs = cfg.get("locket_packages") or cfg.get("payment", {}).get("locket_packages") or cfg.get("payment", {}).get("packages") or {}
-        pkg = locket_pkgs.get(pkg_type) or locket_pkgs.get("with_dns") or {}
-        if not isinstance(pkg, dict) or not pkg:
+        pkg_type_raw = item.get("package_type") or item.get("package_id") or "with_dns"
+        lk_pricing = resolve_locket_package_pricing(cfg, pkg_type_raw, vip_pct=vip_pct)
+        if not lk_pricing.get("found"):
             raise ValueError("Gói Locket không hợp lệ.")
-        base_amount = int(pkg.get("price", 30000))
-        amount = base_amount
-        sale = cfg.get("sale_campaign", {})
-        if isinstance(sale, dict) and sale.get("enabled", False):
-            pct = float(sale.get("discount_percent", 0))
-            if 0 < pct < 100:
-                amount = round_price_vnd(amount * (100 - pct) / 100, 1000)
-        if vip_pct > 0:
-            amount = max(1000, round_price_vnd(amount - int(amount * vip_pct / 100), 1000))
-        cost_amount = int(pkg.get("cost_price") or pkg.get("provider_cost") or 0)
-        pkg_name = pkg.get("name", "Locket Gold VIP")
+        pkg_type = lk_pricing["package_type"]
+        base_amount = int(lk_pricing["base_amount"])
+        amount = int(lk_pricing["amount"])
+        cost_amount = int(lk_pricing["cost_amount"])
+        pkg_name = lk_pricing["package_name"]
         return {
             "service_type": "locket",
             "order_prefix": "LK",
@@ -4064,32 +4561,33 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         if s_target.get("active", True) is False or s_target.get("is_maintenance") is True:
             raise ValueError("Gói dịch vụ MXH này hiện đang tạm bảo trì.")
 
+        if not is_gift:
+            plat_ok, plat_err = validate_mxh_link_platform(
+                link,
+                s_target,
+                explicit_platform=str(item.get("platform") or ""),
+            )
+            if not plat_ok:
+                raise ValueError(plat_err)
+
         min_q = int(s_target.get("min") or s_target.get("min_qty") or 10)
         max_q = int(s_target.get("max") or s_target.get("max_qty") or 1000000)
         if quantity < min_q or (max_q >= min_q and quantity > max_q):
             raise ValueError(f"Số lượng MXH không hợp lệ (Tối thiểu: {min_q:,}, Tối đa: {max_q:,}).")
 
-        unit_p = safe_float(s_target.get("price_per_unit") or s_target.get("unit_price"), default=0.0, min_v=0.0, max_v=10_000_000.0)
-        if unit_p <= 0 and s_target.get("price"):
-            unit_p = safe_float(s_target.get("price"), default=0.0, min_v=0.0) / max(1, safe_int(s_target.get("default_qty"), default=1000, min_v=1))
-        if unit_p <= 0 and s_target.get("base_price"):
-            margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-            unit_p = safe_float(s_target.get("base_price"), default=0.0, min_v=0.0) * (1 + margin_pct / 100.0)
-        elif unit_p <= 0 and s_target.get("rate"):
-            usd_rate = safe_float(cfg.get("tangtim", {}).get("usd_rate", 25500), default=25500.0, min_v=1000.0)
-            margin_pct = safe_float(cfg.get("tangtim", {}).get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
-            unit_p = safe_float(s_target.get("rate"), default=0.0, min_v=0.0) * usd_rate / 1000.0 * (1 + margin_pct / 100.0)
-        if unit_p > 0:
-            unit_p = round(float(unit_p), 2)
-            if unit_p <= 0:
-                unit_p = 0.01
-        if unit_p <= 0:
+        mxh_pricing = compute_mxh_unit_and_total(s_target, cfg, quantity, vip_pct=vip_pct)
+        unit_p = mxh_pricing["effective_unit_price"]
+        if unit_p <= 0 or mxh_pricing["amount"] <= 0:
             raise ValueError("Dịch vụ MXH này chưa được cấu hình đơn giá hợp lệ.")
 
-        base_amount = max(1000, round_price_vnd(quantity * unit_p, 1000))
-        amount = max(1000, round_price_vnd(base_amount - int(base_amount * vip_pct / 100), 1000)) if vip_pct > 0 else base_amount
-        base_unit_cost = float(s_target.get("base_price") or s_target.get("cost_price") or s_target.get("provider_cost") or 0)
-        cost_amount = int(round(quantity * base_unit_cost)) if base_unit_cost > 0 else 0
+        base_amount = int(mxh_pricing["base_amount"])
+        amount = int(mxh_pricing["amount"])
+        cost_amount = int(mxh_pricing["cost_amount"])
+        bal_ok, bal_msg = check_upstream_balance_guard(
+            cfg, "tangtim", cost_amount, context_label=f"Cart MXH #{service_id} x{quantity}"
+        )
+        if not bal_ok:
+            raise CartUpstreamMaintenanceError(bal_msg)
         raw_s_name = str(s_target.get("name") or "Tương tác MXH").strip()
         clean_s_name = re.sub(
             r"^\s*\[\s*\d+(?:[.,]\d+)?\s*(?:đ|d|vnd|xu)?\s*(?:/\s*(?:lượt|luot|1k|1000|unit)?)?\s*\]\s*",
@@ -4280,6 +4778,10 @@ def _format_batch_response(batch_orders, batch_code, bank_name, acc_no, acc_name
 
 class CartFirewallBlockedError(Exception):
     """Raised when an item target, phone, or IP matches an active FirewallRule."""
+
+
+class CartUpstreamMaintenanceError(Exception):
+    """Raised when upstream partner balance guard pauses new order intake."""
 
 
 class CartItemValidationError(ValueError):
@@ -4747,6 +5249,16 @@ def cart_checkout():
         )
     except CartFirewallBlockedError as exc:
         return _build_firewall_block_response(str(exc))
+    except CartUpstreamMaintenanceError as exc:
+        reason = str(exc)
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "is_maintenance": True,
+            "code": "UPSTREAM_MAINTENANCE",
+            "msg": reason,
+            "error": reason,
+        }), 503
     except CartItemValidationError as exc:
         reason = str(exc)
         current_app.logger.warning(
@@ -4978,15 +5490,56 @@ def get_cart_batch_status(batch_code):
 # ========================================================
 # 2. ANONYMOUS GIFT LINKS (/gift/<gift_token> & /api/gift/*)
 # ========================================================
+def _is_gift_link_valid_and_not_orphan(gift_token: str) -> bool:
+    """Kiểm tra GiftLink tồn tại VÀ đơn hàng gốc (`order_code`) vẫn còn tồn tại (chống orphan link)."""
+    tok = str(gift_token or "").strip()
+    if not tok:
+        return False
+    deleted_ids = set()
+    try:
+        import app as _app_mod
+        if hasattr(_app_mod, "get_deleted_order_ids"):
+            deleted_ids = _app_mod.get_deleted_order_ids() or set()
+    except Exception:
+        deleted_ids = set()
+
+    db = models.SessionLocal()
+    try:
+        gift = db.query(models.GiftLink).filter(models.GiftLink.gift_token == tok).first()
+        if not gift:
+            return False
+        ocode = str(getattr(gift, "order_code", "") or "").strip()
+        if ocode:
+            if ocode.upper() in deleted_ids:
+                return False
+            parent = db.query(models.Order.order_id).filter(models.Order.order_id == ocode).first()
+            if parent is None:
+                return False
+        return True
+    except Exception:
+        db.rollback()
+        return False
+    finally:
+        db.close()
+
+
 @orders_bp.route("/gift/<gift_token>", methods=["GET"])
 def gift_claim_page(gift_token):
+    if not _is_gift_link_valid_and_not_orphan(gift_token):
+        resp = make_response(render_template("gift.html", gift_token=gift_token, gift_not_found=True), 404)
+        resp.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate, max-age=0"
+        return resp
     resp = make_response(render_template("gift.html", gift_token=gift_token))
-    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate, max-age=0"
     return resp
 
 
 @orders_bp.route("/api/gift/<gift_token>", methods=["GET"])
 def api_get_gift_info(gift_token):
+    if not _is_gift_link_valid_and_not_orphan(gift_token):
+        resp_404 = make_response(jsonify({"ok": False, "success": False, "msg": "Không tìm thấy link quà tặng hoặc đơn hàng đã bị xóa."}), 404)
+        resp_404.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate, max-age=0"
+        return resp_404
     info = models.get_public_gift_info(None, gift_token)
     if not info:
         return jsonify({"ok": False, "success": False, "msg": "Không tìm thấy link quà tặng."}), 404
@@ -5045,6 +5598,8 @@ def api_claim_gift(gift_token):
         if not raw_target:
             return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập tài khoản / UID / link nhận quà."}), 400
 
+        if not _is_gift_link_valid_and_not_orphan(gift_token):
+            return jsonify({"ok": False, "success": False, "msg": "Link quà tặng không tồn tại hoặc đơn hàng đã bị xóa."}), 404
         public_info = models.get_public_gift_info(None, gift_token)
         if not public_info:
             return jsonify({"ok": False, "success": False, "msg": "Link quà tặng không tồn tại."}), 404

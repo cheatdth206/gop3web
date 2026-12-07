@@ -155,6 +155,11 @@
           <span class="badge-count tabular-nums" id="badgeCountPr">0</span>
         </a>
 
+        <a href="/admin/stock-vault" class="sidebar-tab {{ 'active' if current_page == 'stock_vault' else '' }}" title="Kho Tài Khoản (Stock Vault)">
+          <i class="fa-solid fa-boxes-stacked text-emerald"></i>
+          <span>Kho Tài Khoản</span>
+        </a>
+
         <a href="/admin/gifts" class="sidebar-tab {{ 'active' if current_page == 'gifts' else '' }}" title="Đơn Quà Tặng">
           <i class="fa-solid fa-gift text-pink"></i>
           <span>Đơn Quà Tặng</span>
@@ -218,7 +223,7 @@
         <div class="shortcut-footer-hint">
           <span>Phím tắt: <kbd class="kbd-hint">Ctrl K</kbd> <kbd class="kbd-hint">/</kbd> <kbd class="kbd-hint">R</kbd></span>
         </div>
-        <a href="/api/admin/export-csv" class="sidebar-link-btn" title="Tải toàn bộ đơn hàng ra file CSV">
+        <a href="/api/admin/export-csv" data-admin-download="dth_orders.csv" class="sidebar-link-btn" title="Tải toàn bộ đơn hàng ra file CSV">
           <i class="fa-solid fa-file-csv text-emerald"></i>
           <span>Xuất Đơn Hàng CSV</span>
         </a>
@@ -308,7 +313,7 @@
       <i class="fa-solid fa-heart text-pink"></i>
       <span>Locket</span>
     </a>
-    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'premium', 'gifts', 'giftcodes', 'customers', 'vouchers', 'bundles', 'firewall', 'telegram_broadcast', 'inbox', 'db_health', 'seo', 'settings'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
+    <button type="button" class="admin-mobile-nav-btn {{ 'active' if current_page in ['mxh', 'premium', 'stock_vault', 'gifts', 'giftcodes', 'customers', 'vouchers', 'bundles', 'firewall', 'telegram_broadcast', 'inbox', 'db_health', 'seo', 'settings'] else '' }}" id="btnBottomNavMenu" aria-label="Mở menu đầy đủ">
       <i class="fa-solid fa-bars"></i>
       <span>Thêm</span>
     </button>

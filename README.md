@@ -8,12 +8,12 @@ Nền tảng cung cấp dịch vụ số tự động 24/7 (**Tăng Hot Liên Qu
 
 | Lớp hệ thống | Công nghệ & Quy chuẩn |
 | :--- | :--- |
-| **Backend** | Python 3, Flask `3.0.3`, SQLAlchemy `2.0.36`, `pg8000` (PostgreSQL Production) / SQLite (Local Dev), `requests`, `urllib3` |
-| **Frontend Storefront** | Jinja2, Vanilla ES6+ JS (zero external heavy bundles), CSS3 Custom Properties (**iOS Liquid Tactile × Holographic Card**), Light & Dark Mode chuẩn WCAG AA, PWA (`static/manifest.json`) |
-| **Admin Console** | **Linear / Stripe Minimal Studio** (Light `Stripe Studio` `#F8FAFC` / Dark `Linear Obsidian` `#090B0E`), viền `1px`, `tabular-nums`, sticky `<thead>` |
-| **Thanh toán & Đối tác** | VietQR / ThueAPIBank (ZaloPay), AutoNhanh (HotLike & Chung Sức), Locket API + Shadowrocket/DNS VIP Paywall, TangTim (SMM/MXH), Telegram Bot API |
-| **Triển khai & Cron** | Vercel Serverless (`api/index.py`, `vercel.json`), Vercel Crons & GitHub Actions (`.github/workflows/expire_qr_orders.yml`), Gunicorn (`Procfile`) |
-| **Kiểm thử** | `pytest 8.3.3` (**213 tests PASS, 0 warnings**), `py_compile`, `node --check`, Playwright Chromium QA |
+| **Backend** | Python 3 (**112** file `.py`: **17** route modules, **25** service modules), Flask `3.0.3`, SQLAlchemy `2.0.36`, `pg8000` (PostgreSQL Production) / SQLite WAL (Local Dev), `requests`, `urllib3`, `Pillow 10.4.0`, `gunicorn 22.0.0` |
+| **Frontend Storefront** | Jinja2, Vanilla ES6+ JS (**35** file JS trong `static/js/`, zero external heavy bundles), CSS3 Custom Properties (**iOS Liquid Tactile × Holographic Card**), Light & Dark Mode chuẩn WCAG AA, PWA (`static/manifest.json`) |
+| **Admin Console** | **Linear / Stripe Minimal Studio** (**19** template `templates/admin/*.html`, **13** module `static/js/admin/*.js`, Light `Stripe Studio` `#F8FAFC` / Dark `Linear Obsidian` `#090B0E`), viền `1px`, `tabular-nums`, sticky `<thead>` |
+| **Thanh toán & Đối tác** | VietQR / ThueAPIBank (ZaloPay), Binance Pay USDT, AutoNhanh (HotLike & Chung Sức), Locket API + Shadowrocket/DNS VIP Paywall, TangTim (SMM/MXH), Telegram Bot 2 chiều (`@huonglyai_bot` Digital Shop + Admin Bot) & Partner REST API `/api/v1/*` |
+| **Triển khai & Cron** | Vercel Serverless Hobby (`api/index.py`, `vercel.json`: `maxDuration: 15s`, `512MB`, region `sin1`), Vercel Crons & GitHub Actions (`.github/workflows/expire_qr_orders.yml`), Gunicorn (`Procfile`) |
+| **Kiểm thử** | `pytest 8.3.3` (**626 tests PASS, 0 failed** trên **59** module kiểm thử), `py_compile` (112 file `.py`), `node --check` (35 file `.js`), Playwright Chromium QA |
 
 ### Luồng Xử Lý Tổng Quát
 
@@ -41,23 +41,30 @@ gop3web/
 ├── models.py                             # SQLAlchemy 2.x ORM, Advisory Lock init_db(), atomic queries
 ├── validation.py                         # Chống crash fuzz JSON toàn cục, validate SĐT Zalo VN, SSRF guards
 ├── utils.py                              # VN_TZ (UTC+7), tiền tệ, HMAC token (gắn order_id), chuẩn hóa link
-├── config_manager.py                     # Cấu hình đọc/ghi PostgreSQL (dth_portal_config) + backup che secret
+├── config_manager.py                     # Cấu hình đọc/ghi PostgreSQL (dth_portal_config), stdlib load_local_env_file() & backup che secret
 ├── locket_api.py                         # Tra cứu & kích hoạt Locket Gold (timeout giới hạn & thread-safe)
 ├── check_bank.py                         # Script quét đối soát ngân hàng ghi thẳng SQLAlchemy DB
 ├── cron_worker.py                        # Worker chạy tác vụ định kỳ qua SQLAlchemy DB
-├── cleanup_duplicate_locket.py           # Dọn đơn Locket trùng lặp (bảo vệ tuyệt đối đơn quà tặng & Hotlike)
-├── routes/
+├── cleanup_duplicate_locket.py           # Dọn đơn Locket trùng lặp (hỗ trợ `--dry-run`, bảo vệ đơn quà tặng & Hotlike)
+├── routes/                               # 17 route modules
 │   ├── orders.py                         # Đặt đơn, Giỏ hàng gộp QR, GiftCode, Link Doctor, Avatar Proxy, Affiliate, /track, /gift, /status, Cron
-│   ├── payments.py                       # Webhook ngân hàng, xác nhận thanh toán & điều phối fulfillment
-│   └── admin.py                          # Quản trị đơn, CRM khách hàng, Margin Guard, Voucher, GiftCode, Affiliate Stats/Config
-├── services/
-│   ├── bank.py                           # Đối soát VietQR nguyên tử (chặn 1-trả-N, chặn GD âm/RA, cộng dồn PARTIAL_PAID)
-│   ├── fulfillment.py                    # Khóa nguyên tử DISPATCHING (gỡ kẹt >180s), ThreadPool session độc lập, trả hoa hồng Affiliate
+│   ├── payments.py                       # Webhook ngân hàng, xác nhận thanh toán (đơn lẻ & CART/BATCH) & điều phối fulfillment
+│   ├── admin.py                          # Quản trị đơn, CRM khách hàng, Margin Guard, Voucher, GiftCode, Affiliate, Settings
+│   ├── admin_stock_vault.py              # Quản trị Kho Tài Khoản Số (/admin/stock-vault, bulk import chống trùng, FIFO Pre-Order)
+│   ├── admin_vip_ops.py                  # Support Inbox, DB Health, Executive Report & KPI Card PNG (/api/admin/vip/kpi-card.png)
+│   ├── partner_api_v1.py                 # Partner REST API (/api/v1/balance, /api/v1/products, /api/v1/orders — X-API-Key SHA-256)
+│   └── ...                               # bio_pages, bundles, firewall, pay_for_me, storefront_boost, telegram_*, tiktok_audit, vip_public, viral_*
+├── services/                             # 25 service modules
+│   ├── bank.py                           # Đối soát VietQR nguyên tử (chặn 1-trả-N, chặn GD âm/RA, cộng dồn PARTIAL_PAID, nạp ví NAP...)
+│   ├── fulfillment.py                    # Khóa nguyên tử DISPATCHING (gỡ kẹt >180s), batch timeout 11s / item 7.5s, trả hoa hồng Affiliate
+│   ├── admin_executive_kpi.py            # Xuất thẻ KPI PNG 1080×1350 tiếng Việt (Pillow + pure-Python zlib/struct fallback)
+│   ├── tg_shop_*.py                      # Telegram Auto Digital Shop 24/7 (i18n vi/en/zh, keyboards, atomic stock vault, dual-currency wallet)
 │   ├── partners.py                       # AutoNhanh (Hotlike fire/moment, Chung Sức packs), TangTim SMM sync
 │   ├── http_pool.py                      # Session pooling tôn trọng caller timeout
-│   ├── telegram_bot.py                   # Bot khách hàng (HMAC bind token / xác minh Zalo, chống chiếm quyền)
-│   └── telegram_admin_bot.py             # Console quản trị qua Telegram (/bank, /duyet, /huy, /orders, /check)
+│   ├── telegram_bot.py / telegram_customer_service.py # Bot khách hàng @huonglyai_bot (token tách biệt hoàn toàn với Admin Bot)
+│   └── telegram_admin_bot.py             # Console quản trị qua Telegram (/bank, /duyet, /huy, /orders, /check, /kpi, /shopadmin)
 ├── private_assets/
+│   ├── fonts/                            # Font TrueType tiếng Việt đầy đủ (DejaVuSans.ttf, DejaVuSans-Bold.ttf) cho KPI Card PNG
 │   └── vip/                              # Tài sản Locket Gold VIP bảo vệ sau tường HMAC + trạng thái PAID/COMPLETED
 │       ├── dth.sgmodule
 │       ├── Locket_15s.sgmodule
@@ -71,19 +78,20 @@ gop3web/
 │   ├── gift.html                         # Nhận quà tặng ẩn danh (/gift/<token>)
 │   ├── status.html                       # Trạng thái dịch vụ thời gian thực (/status)
 │   ├── admin_login.html                  # Trang đăng nhập Admin (Linear / Stripe Studio)
-│   └── admin/                            # 12 giao diện quản trị mô-đun (base, dashboard, chungsuc, hotlike, locket, mxh, premium, gifts, giftcodes, customers, vouchers, settings)
+│   └── admin/                            # 19 giao diện quản trị mô-đun (base, dashboard, hotlike, chungsuc, locket, mxh, premium, gifts, giftcodes, customers, vouchers, bundles, firewall, seo, inbox, db_health, stock_vault, telegram_broadcast, settings)
 ├── static/
 │   ├── css/
 │   │   ├── style.css                     # Design system Storefront (Apple Pearl Light / Titanium OLED Dark)
 │   │   └── admin.css                     # Design system Admin (Stripe Studio Light / Linear Obsidian Dark)
-│   ├── js/
+│   ├── js/                               # 35 file JS (22 top-level + 13 module quản trị trong admin/)
 │   │   ├── app.js                        # Logic Storefront, Share Card <canvas>, MXH Smart Picker, Link Doctor, Zalo Auto-Sync, Affiliate
 │   │   ├── theme.js                      # Chuyển đổi Light / Dark Mode
-│   │   ├── admin_core.js                 # Core Admin (`adminFetch` kèm `X-Requested-With`, sửa mục tiêu đơn)
-│   │   └── admin/*.js                    # 11 module JS quản trị (dashboard, chungsuc, hotlike, locket, mxh, premium, gifts, giftcodes, customers, vouchers, settings)
+│   │   ├── admin_core.js                 # Core Admin (`adminFetch` kèm `X-Requested-With`, sửa mục tiêu đơn, tải file xác thực)
+│   │   ├── admin_stock_vault.js          # UI Kho Tài Khoản Số (/admin/stock-vault)
+│   │   └── admin/*.js                    # 13 module JS quản trị (dashboard, chungsuc, hotlike, locket, mxh, premium, gifts, giftcodes, customers, vouchers, settings, seo, ...)
 │   ├── manifest.json                     # Cấu hình PWA (`DTH Portal` / `DTH VIP`, `standalone`)
 │   ├── favicon.ico / favicon.png / apple-touch-icon.png / robots.txt
-├── tests/                                # 27 module kiểm thử Pytest + conftest.py (213 tests PASS, 0 warnings)
+├── tests/                                # 59 module kiểm thử Pytest + conftest.py (626 tests PASS, 0 failed)
 ├── .github/workflows/expire_qr_orders.yml# GitHub Actions cron mỗi 5 phút hủy đơn VietQR quá hạn
 ├── vercel.json                           # Cấu hình bundle `private_assets/**`, rewrite bảo vệ VIP, edge cache & crons
 ├── Procfile                              # `web: gunicorn app:app`
@@ -132,7 +140,8 @@ gop3web/
 | `/admin/giftcodes` | `templates/admin/giftcodes.html` | Phát hành GiftCode đơn lẻ / hàng loạt, cấu hình dịch vụ tặng và theo dõi lượt đổi |
 | `/admin/customers` | `templates/admin/customers.html` | CRM Hồ sơ 360°, hạng VIP tích lũy, đặc cách VIP, tặng Voucher nhanh |
 | `/admin/vouchers` | `templates/admin/vouchers.html` | Cấp phát, cộng dồn (`topup`), theo dõi lịch sử dùng và thu hồi Mã hoàn tiền |
-| `/admin/settings` | `templates/admin/settings.html` | Cấu hình VietQR, Telegram Bot, Affiliate (`enabled`, `%` hoa hồng, đơn tối thiểu, Top Referrers), bảo mật & thông báo |
+| `/admin/stock-vault` | `templates/admin/stock_vault.html` | Kho Tài Khoản Số 24/7: CRUD danh mục/sản phẩm, bulk import chống trùng, FIFO Pre-Order, quản lý ví & Partner API |
+| `/admin/settings` | `templates/admin/settings.html` | Cấu hình VietQR, Telegram Bot, TG Shop (tỷ giá USDT, Binance Pay ID, % Referral), Affiliate, bảo mật & thông báo |
 
 ---
 
@@ -208,7 +217,7 @@ Mặc định ứng dụng phục vụ tại `http://127.0.0.1:5000` (trang qu�
 1. Kết nối repository tới Vercel và trỏ **Root Directory** về thư mục chứa `vercel.json` (`gop3web`).
 2. Khai báo đầy đủ các biến môi trường bắt buộc ở Mục 5 (`DATABASE_URL`, `SECRET_KEY`, `HMAC_SECRET_KEY`, `ADMIN_PASSWORD`, `CRON_SECRET`, `BANK_WEBHOOK_SECRET`, `TELEGRAM_WEBHOOK_SECRET`, `PUBLIC_BASE_URL`).
 3. `vercel.json` tự động:
-   - Đóng gói `private_assets/**` vào function `api/index.py` (`maxDuration: 60`) và loại bỏ tài nguyên thừa khỏi bundle.
+   - Đóng gói `private_assets/**` vào function `api/index.py` (`maxDuration: 15`, `512MB`, `sin1`) và loại bỏ tài nguyên thừa khỏi bundle.
    - Chặn truy cập công khai trực tiếp tới file VIP và bật Edge Cache có điều kiện cho các API danh mục công khai (tự bỏ qua cache khi có query `?fresh`, `?nocache`, `?t`, `?phone`, `?zalo`).
    - Cấu hình Vercel Crons: `/api/cron/expire-orders` (`0 0 * * *`) và `/api/cron/daily-digest` (`59 16 * * *` UTC = 23:59 GMT+7).
 4. Kích hoạt GitHub Actions workflow `.github/workflows/expire_qr_orders.yml` (thiết lập `CRON_SECRET` và URL trên GitHub Secrets) để tự động hủy đơn VietQR quá hạn mỗi 5 phút.
@@ -217,7 +226,7 @@ Mặc định ứng dụng phục vụ tại `http://127.0.0.1:5000` (trang qu�
 
 ## 7. Kiểm Thử & Kiểm Định Chất Lượng
 
-Chạy đầy đủ bộ kiểm thử tự động (213 tests, 0 warnings):
+Chạy đầy đủ bộ kiểm thử tự động (**626 tests PASS, 0 failed** trên **59** module):
 
 ```bash
 cd gop3web
@@ -236,4 +245,5 @@ node --check static/js/admin_core.js
 - `test_audit_remediation.py`: Kiểm thử hồi quy bảo mật, chống 1-trả-N, giao dịch âm, Chung Sức packs, VIP HMAC paywall, fuzz JSON `400`, SSRF, CSRF, che secret.
 - `test_phase2_zalo_and_tools.py`: Bắt buộc SĐT Zalo trên đủ 8 API, ẩn danh SĐT người tặng quà, `/api/tools/avatar-proxy` chống SSRF/MIME/3MB, PWA `manifest.json`.
 - `test_phase3_mxh_doctor_affiliate.py`: Làm tròn giá MXH, `POST /api/smm/link-doctor` (lệch nền tảng, lệch loại link, SSRF, oEmbed cache/timeout), Affiliate end-to-end (không lộ SĐT, chống tự giới thiệu, tiền mặt thực thu, cộng dồn `AFF...` Voucher, chống cộng đúp, Admin config/stats).
-- Các suite nghiệp vụ lõi: `test_orders.py`, `test_payments.py`, `test_security.py`, `test_admin_auth.py`, `test_giftcode_system.py`, `test_hotlike_services.py`, `test_fulfillment_and_session.py`, `test_telegram_admin_console.py`, `test_cache_headers.py`, `test_vercel_bundle_and_cpu_optimization.py`.
+- `test_bugfixes_pricing_security_admin.py` & `test_gop3web_hardening_and_tg_shop.py`: Kiểm thử toàn diện Phase 1–4 (fulfillment timeout 11s/7.5s, KPI Card PNG tiếng Việt + fallback thuần Python, `.env` loader, `--dry-run`, đồng bộ giá/VIP/`cost_amount`, chống IDOR, Firewall 5 API, 3D Gift, Cart confirm-paid, PK Liên Quân, AI Comment, Admin SEO/orphan cleanup/CSV, Telegram Digital Shop i18n/referral/VietQR+USDT idempotency/stress test đa luồng SQLite WAL/FIFO Pre-Order/Stock Vault/Partner API `/api/v1/*`).
+- Các suite nghiệp vụ lõi: `test_orders.py`, `test_payments.py`, `test_security.py`, `test_admin_auth.py`, `test_giftcode_system.py`, `test_hotlike_services.py`, `test_fulfillment_and_session.py`, `test_telegram_admin_console.py`, `test_cache_headers.py`, `test_vercel_bundle_and_cpu_optimization.py`, `test_vercel_hobby_max_optimization.py`.

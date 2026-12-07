@@ -17,6 +17,9 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+from config_manager import load_local_env_file
+load_local_env_file()
+
 import models
 from services.bank import fetch_and_sync_zalopay_bank
 

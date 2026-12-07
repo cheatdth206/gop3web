@@ -12,6 +12,38 @@ from validation import redact_config_secrets_for_backup
 
 logger = logging.getLogger(__name__)
 
+
+def load_local_env_file(env_path=None):
+    """Load KEY=VALUE pairs from local .env using pure stdlib when not running on Vercel."""
+    if os.getenv("VERCEL") == "1":
+        return False
+    target = env_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if not os.path.isfile(target):
+        return False
+    try:
+        with open(target, "r", encoding="utf-8-sig") as f:
+            for raw_line in f:
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                if line.startswith("export "):
+                    line = line[7:].strip()
+                key, val = line.split("=", 1)
+                key = key.strip()
+                if not key or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+                    continue
+                val = val.strip()
+                if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                    val = val[1:-1]
+                os.environ.setdefault(key, val)
+        return True
+    except OSError as exc:
+        logger.debug("[load_local_env_file] Could not read %s: %s", target, exc)
+        return False
+
+
+load_local_env_file()
+
 _PG_CONFIG_ENGINE = None
 _PG_CONFIG_URL = None
 _PG_CONFIG_TABLE_ENSURED = False

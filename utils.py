@@ -401,3 +401,548 @@ def verify_hmac_video_token(order_id, token, order_token=None):
         if hmac.compare_digest(tok_clean, expected3):
             return True
     return False
+
+
+# ==============================================================================
+# SHARED PRICING, CLASSIFICATION, PLATFORM VALIDATION & UPSTREAM BALANCE GUARDS
+# ==============================================================================
+
+def classify_order_service_type(order_or_stype, order_id: str = "") -> str:
+    """
+    Phân loại service_type chuẩn hóa, LUÔN ưu tiên `order.service_type` tường minh
+    trước tiền tố `order_id` (`CS`/`HL`/`LK`/`TT`/`PR`).
+    """
+    if isinstance(order_or_stype, dict):
+        stype = str(order_or_stype.get("service_type") or "").strip().lower()
+        oid = str(
+            order_or_stype.get("order_id")
+            or order_or_stype.get("order_code")
+            or order_id
+            or ""
+        ).strip().upper()
+    elif hasattr(order_or_stype, "service_type"):
+        stype = str(getattr(order_or_stype, "service_type", "") or "").strip().lower()
+        oid = str(getattr(order_or_stype, "order_id", "") or order_id or "").strip().upper()
+    else:
+        stype = str(order_or_stype or "").strip().lower()
+        oid = str(order_id or "").strip().upper()
+
+    if stype:
+        return stype
+    if oid.startswith("CS"):
+        return "chungsuc"
+    if oid.startswith("HL"):
+        return "hotlike"
+    if oid.startswith(("LK", "DIRECT")):
+        return "locket"
+    if oid.startswith("TT"):
+        return "mxh"
+    if oid.startswith("PR"):
+        return "premium"
+    return ""
+
+
+def is_locket_order_classification(order_or_stype, order_id: str = "") -> bool:
+    """True chỉ khi đơn thực sự thuộc Locket (ưu tiên order.service_type hơn prefix LK)."""
+    return classify_order_service_type(order_or_stype, order_id) == "locket"
+
+
+def is_sale_campaign_active(cfg) -> tuple[bool, float]:
+    """Kiểm tra chiến dịch giảm giá toàn cục (tương thích cả có và không có cửa sổ start/end)."""
+    sale = cfg.get("sale_campaign", {}) if isinstance(cfg, dict) else {}
+    if not isinstance(sale, dict) or not sale.get("enabled", False):
+        return False, 0.0
+    pct = safe_float(sale.get("discount_percent", 0), default=0.0, min_v=0.0, max_v=99.0)
+    if pct <= 0:
+        return False, 0.0
+    has_window = ("start_time" in sale) or ("end_time" in sale)
+    if has_window:
+        now = time.time()
+        start_t = parse_ts_seconds(sale.get("start_time", 0))
+        end_t = parse_ts_seconds(sale.get("end_time", 0))
+        if not (start_t <= now <= end_t):
+            return False, 0.0
+    return True, float(pct)
+
+
+def apply_vip_discount_vnd(base_amount: int, vip_pct: int, min_amount: int = 1000, round_step: int = 1000) -> int:
+    """Công thức giảm giá VIP thống nhất 100% giữa đơn lẻ và Giỏ hàng."""
+    import math
+    amt = max(0, int(base_amount or 0))
+    pct = max(0, min(50, int(vip_pct or 0)))
+    if pct <= 0 or amt <= 0:
+        return amt
+    if round_step and int(round_step) > 0:
+        discounted = amt - int(amt * pct / 100)
+        return max(int(min_amount), round_price_vnd(discounted, int(round_step)))
+    return max(int(min_amount), math.ceil(amt * (100 - pct) / 100))
+
+
+def resolve_locket_package_pricing(cfg, pkg_type_raw=None, vip_pct: int = 0) -> dict:
+    """
+    Tính giá Locket Gold thống nhất giữa /api/locket/order, /api/order/create,
+    /api/public/services và /api/cart/checkout:
+    - Nhận đồng nhất package_type / package_id (mặc định with_dns).
+    - KHÔNG tự động áp sale_campaign toàn cục cho Locket trừ khi chính gói có cờ sale riêng.
+    - Áp VIP discount theo công thức apply_vip_discount_vnd thống nhất.
+    """
+    cfg_dict = cfg if isinstance(cfg, dict) else {}
+    pay_cfg = cfg_dict.get("payment") if isinstance(cfg_dict.get("payment"), dict) else {}
+    locket_pkgs = (
+        cfg_dict.get("locket_packages")
+        or pay_cfg.get("locket_packages")
+        or pay_cfg.get("packages")
+        or {}
+    )
+    if not isinstance(locket_pkgs, dict):
+        locket_pkgs = {}
+
+    pkg_type = safe_str(pkg_type_raw, max_len=64) or "with_dns"
+    if locket_pkgs and pkg_type not in locket_pkgs:
+        if "with_dns" in locket_pkgs:
+            pkg_type = "with_dns"
+
+    pkg = locket_pkgs.get(pkg_type, {}) if isinstance(locket_pkgs.get(pkg_type), dict) else {}
+    default_price = 30000 if pkg_type == "with_dns" else 10000
+    base_amount = safe_amount(pkg.get("price"), min_v=1000, max_v=500_000_000, default=default_price)
+
+    amount_after_sale = base_amount
+    sale_applied = False
+    if pkg:
+        pkg_sale_flag = bool(
+            pkg.get("sale_enabled")
+            or pkg.get("on_sale")
+            or pkg.get("has_sale")
+            or pkg.get("apply_sale_campaign")
+        )
+        if pkg_sale_flag:
+            pkg_sale_price = safe_amount(pkg.get("sale_price"), min_v=0, max_v=500_000_000, default=0)
+            pkg_sale_pct = safe_float(pkg.get("sale_discount_percent"), default=0.0, min_v=0.0, max_v=99.0)
+            if 0 < pkg_sale_price < base_amount:
+                amount_after_sale = max(1000, pkg_sale_price)
+                sale_applied = True
+            elif pkg_sale_pct > 0:
+                amount_after_sale = max(1000, int(round(base_amount * (100.0 - pkg_sale_pct) / 100.0)))
+                sale_applied = True
+            elif pkg.get("apply_sale_campaign"):
+                is_sale, sale_pct = is_sale_campaign_active(cfg_dict)
+                if is_sale and 0 < sale_pct < 100:
+                    amount_after_sale = max(1000, int(round(base_amount * (100.0 - sale_pct) / 100.0)))
+                    sale_applied = True
+
+    final_amount = apply_vip_discount_vnd(amount_after_sale, vip_pct, min_amount=1000)
+    cost_amount = safe_amount(
+        pkg.get("cost_price") if pkg.get("cost_price") is not None else pkg.get("provider_cost"),
+        min_v=0,
+        max_v=500_000_000,
+        default=0,
+    )
+    default_name = "Giữ Gold (Vĩnh Viễn)" if pkg_type == "with_dns" else "Không Giữ Gold"
+    pkg_name = safe_str(pkg.get("name"), max_len=160) or default_name
+    return {
+        "package_type": pkg_type,
+        "pkg": pkg,
+        "package_name": pkg_name,
+        "base_amount": base_amount,
+        "amount_after_sale": amount_after_sale,
+        "amount": final_amount,
+        "cost_amount": cost_amount,
+        "sale_applied": sale_applied,
+        "found": bool(pkg),
+    }
+
+
+def extract_mxh_raw_unit_price(item: dict, cfg: dict = None) -> float:
+    if not isinstance(item, dict):
+        return 0.0
+    unit_p = safe_float(
+        item.get("price_per_unit") or item.get("unit_price"),
+        default=0.0,
+        min_v=0.0,
+        max_v=10_000_000.0,
+    )
+    if unit_p <= 0 and item.get("price"):
+        qty = max(1, safe_int(item.get("default_qty"), default=1000, min_v=1))
+        unit_p = safe_float(item.get("price"), default=0.0, min_v=0.0, max_v=500_000_000.0) / qty
+    if unit_p <= 0 and item.get("base_price"):
+        tt = (cfg or {}).get("tangtim", {}) if isinstance(cfg, dict) else {}
+        margin_pct = safe_float(tt.get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
+        unit_p = safe_float(item.get("base_price"), default=0.0, min_v=0.0) * (1.0 + margin_pct / 100.0)
+    elif unit_p <= 0 and (item.get("rate_usd_per_1k") or item.get("rate")):
+        tt = (cfg or {}).get("tangtim", {}) if isinstance(cfg, dict) else {}
+        usd_rate = safe_float(tt.get("usd_rate", 25500), default=25500.0, min_v=1000.0)
+        margin_pct = safe_float(tt.get("margin_percent", 50), default=50.0, min_v=0.0, max_v=1000.0)
+        rate_v = safe_float(item.get("rate_usd_per_1k") or item.get("rate"), default=0.0, min_v=0.0)
+        unit_p = rate_v * usd_rate / 1000.0 * (1.0 + margin_pct / 100.0)
+    return unit_p
+
+
+def compute_mxh_unit_and_total(
+    s_target: dict,
+    cfg: dict,
+    quantity: int,
+    vip_pct: int = 0,
+    sale_override=None,
+) -> dict:
+    """
+    Công thức tính giá MXH và giá vốn (`cost_amount`) thống nhất 100% giữa
+    /api/mxh/services, /api/public/services, /api/mxh/order, /api/order/create và /api/cart/checkout.
+    """
+    cfg_dict = cfg if isinstance(cfg, dict) else {}
+    s_dict = s_target if isinstance(s_target, dict) else {}
+    qty = max(0, int(quantity or 0))
+
+    raw_unit = extract_mxh_raw_unit_price(s_dict, cfg=cfg_dict)
+    unit_price = round(float(raw_unit), 2) if raw_unit > 0 else 0.0
+    if raw_unit > 0 and unit_price <= 0:
+        unit_price = 0.01
+
+    if sale_override is not None:
+        is_sale, sale_pct = bool(sale_override[0]), safe_float(sale_override[1], default=0.0, min_v=0.0, max_v=99.0)
+    else:
+        is_sale, sale_pct = is_sale_campaign_active(cfg_dict)
+
+    if is_sale and sale_pct > 0 and unit_price > 0:
+        sale_raw = unit_price * (1.0 - float(sale_pct) / 100.0)
+        effective_unit = round(sale_raw, 2)
+        if sale_raw > 0 and effective_unit <= 0:
+            effective_unit = 0.01
+    else:
+        effective_unit = unit_price
+
+    if effective_unit <= 0 or qty <= 0:
+        return {
+            "unit_price": unit_price,
+            "effective_unit_price": effective_unit,
+            "is_sale": is_sale,
+            "sale_pct": sale_pct,
+            "base_amount": 0,
+            "amount": 0,
+            "cost_amount": 0,
+        }
+
+    base_amount = max(1000, int(round(qty * effective_unit)))
+    final_amount = apply_vip_discount_vnd(base_amount, vip_pct, min_amount=1000)
+
+    tt_cfg = cfg_dict.get("tangtim", {}) if isinstance(cfg_dict.get("tangtim"), dict) else {}
+    usd_rate = safe_float(tt_cfg.get("usd_rate", 25500), default=25500.0, min_v=1000.0)
+    base_unit_cost = safe_float(
+        s_dict.get("base_price")
+        if s_dict.get("base_price") not in (None, "", 0, 0.0)
+        else (
+            s_dict.get("cost_price")
+            if s_dict.get("cost_price") not in (None, "", 0, 0.0)
+            else s_dict.get("provider_cost")
+        ),
+        default=0.0,
+        min_v=0.0,
+    )
+    if base_unit_cost <= 0:
+        rate_usd = safe_float(s_dict.get("rate_usd_per_1k") or s_dict.get("rate"), default=0.0, min_v=0.0)
+        if rate_usd > 0:
+            base_unit_cost = rate_usd * usd_rate / 1000.0
+
+    raw_cost = qty * base_unit_cost
+    cost_amount = max(1, int(round(raw_cost))) if raw_cost > 0 else 0
+
+    return {
+        "unit_price": unit_price,
+        "effective_unit_price": effective_unit,
+        "is_sale": is_sale,
+        "sale_pct": sale_pct,
+        "base_amount": base_amount,
+        "amount": final_amount,
+        "cost_amount": cost_amount,
+    }
+
+
+_MXH_PLATFORM_DOMAINS = {
+    "tiktok": ("tiktok.com", "tiktokv.com"),
+    "facebook": ("facebook.com", "fb.com", "fb.watch", "fb.me"),
+    "instagram": ("instagram.com", "instagr.am"),
+    "youtube": ("youtube.com", "youtu.be", "youtube-nocookie.com"),
+    "telegram": ("t.me", "telegram.me", "telegram.dog"),
+    "threads": ("threads.net", "threads.com"),
+    "twitter": ("twitter.com", "x.com", "t.co"),
+    "shopee": ("shopee.vn", "shp.ee", "shopee.com"),
+}
+
+_MXH_PLATFORM_LABELS = {
+    "tiktok": "TikTok",
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "youtube": "YouTube",
+    "telegram": "Telegram",
+    "threads": "Threads",
+    "twitter": "X (Twitter)",
+    "shopee": "Shopee",
+}
+
+_MXH_PLATFORM_HINTS = {
+    "tiktok": "https://www.tiktok.com/@username/video/...",
+    "facebook": "https://www.facebook.com/...",
+    "instagram": "https://www.instagram.com/...",
+    "youtube": "https://www.youtube.com/watch?v=...",
+    "telegram": "https://t.me/...",
+    "threads": "https://www.threads.net/@username",
+    "twitter": "https://x.com/username",
+    "shopee": "https://shopee.vn/...",
+}
+
+_MXH_PLATFORM_ALIASES = {
+    "tiktok": "tiktok",
+    "tik tok": "tiktok",
+    "tt": "tiktok",
+    "facebook": "facebook",
+    "fb": "facebook",
+    "instagram": "instagram",
+    "ig": "instagram",
+    "insta": "instagram",
+    "youtube": "youtube",
+    "yt": "youtube",
+    "ytb": "youtube",
+    "telegram": "telegram",
+    "tg": "telegram",
+    "tele": "telegram",
+    "threads": "threads",
+    "thread": "threads",
+    "twitter": "twitter",
+    "x": "twitter",
+    "x.com": "twitter",
+    "shopee": "shopee",
+    "shoppe": "shopee",
+}
+
+
+def normalize_mxh_platform(raw_platform: str = "", category: str = "", name: str = "") -> str:
+    p = str(raw_platform or "").strip().lower()
+    if p in _MXH_PLATFORM_ALIASES:
+        return _MXH_PLATFORM_ALIASES[p]
+    for text in (str(category or "").lower(), str(name or "").lower()):
+        if not text:
+            continue
+        if "tik tok" in text or "tiktok" in text:
+            return "tiktok"
+        if "facebook" in text or re.search(r"\bfb\b", text):
+            return "facebook"
+        if "instagram" in text or re.search(r"\b(ig|insta)\b", text):
+            return "instagram"
+        if "youtube" in text or re.search(r"\byt\b", text):
+            return "youtube"
+        if "telegram" in text or re.search(r"\btele\b", text):
+            return "telegram"
+        if "threads" in text:
+            return "threads"
+        if "twitter" in text or "x.com" in text or "x - twitter" in text:
+            return "twitter"
+        if "shopee" in text or "shoppe" in text:
+            return "shopee"
+    return ""
+
+
+def _detect_host_social_platform(host: str) -> str:
+    h = str(host or "").strip().lower().rstrip(".")
+    if not h:
+        return ""
+    for plat, domains in _MXH_PLATFORM_DOMAINS.items():
+        for dom in domains:
+            if h == dom or h.endswith("." + dom):
+                return plat
+    return ""
+
+
+def validate_mxh_link_platform(link: str, s_target: dict = None, explicit_platform: str = "") -> tuple[bool, str]:
+    """
+    Xác thực tên miền của link MXH khớp đúng nền tảng của gói dịch vụ đã chọn.
+    Trả về (True, "") nếu hợp lệ hoặc dịch vụ đa nền tảng;
+    Trả về (False, hướng_dẫn_tiếng_Việt) nếu link sai nền tảng / sai domain.
+    """
+    from urllib.parse import urlparse
+
+    s_dict = s_target if isinstance(s_target, dict) else {}
+    expected = normalize_mxh_platform(
+        s_dict.get("platform") or explicit_platform,
+        s_dict.get("category", ""),
+        s_dict.get("name", ""),
+    )
+    if not expected:
+        return True, ""
+
+    raw = str(link or "").strip()
+    if not raw or raw.upper() == "GIFT_PENDING":
+        return True, ""
+
+    candidate_url = ""
+    if re.match(r"^https?://", raw, flags=re.IGNORECASE):
+        candidate_url = raw
+    else:
+        m_dom = re.search(
+            r"(?<![A-Za-z0-9._@-])((?:[a-z0-9-]+\.)+[a-z]{2,})(?=[/?#:]|$)",
+            raw,
+            flags=re.IGNORECASE,
+        )
+        if m_dom:
+            candidate_url = "https://" + raw.lstrip("/")
+
+    if not candidate_url:
+        # Bare username / numeric UID (cho phép cho một số dịch vụ Follow / Profile)
+        return True, ""
+
+    try:
+        parsed = urlparse(candidate_url)
+        host = (parsed.hostname or "").strip().lower()
+    except Exception:
+        host = ""
+
+    if not host:
+        return True, ""
+
+    detected = _detect_host_social_platform(host)
+    exp_label = _MXH_PLATFORM_LABELS.get(expected, expected.title())
+    exp_hint = _MXH_PLATFORM_HINTS.get(expected, "")
+
+    if detected == expected:
+        return True, ""
+
+    if detected and detected != expected:
+        det_label = _MXH_PLATFORM_LABELS.get(detected, detected.title())
+        return (
+            False,
+            f"Link bạn nhập thuộc nền tảng {det_label}, không khớp với gói dịch vụ {exp_label} đã chọn. "
+            f"Vui lòng dán đúng link {exp_label} (ví dụ: {exp_hint}) hoặc chọn lại đúng nền tảng!",
+        )
+
+    return (
+        False,
+        f"Đường dẫn ({host}) không thuộc nền tảng {exp_label}. "
+        f"Vui lòng dán đúng link {exp_label} (ví dụ: {exp_hint})!",
+    )
+
+
+def check_upstream_balance_guard(
+    cfg,
+    partner: str,
+    cost_amount: int,
+    *,
+    send_msg_fn=None,
+    context_label: str = "",
+) -> tuple[bool, str]:
+    """
+    Kiểm tra số dư bộ đệm (cached balance) của đối tác (TangTim / AutoNhanh) trước khi nhận đơn:
+    - Nếu `cost_amount` vượt quá số dư khả dụng đã biết, HOẶC chế độ chặn số dư thấp (`low_balance_block`)
+      đang bật khi số dư dưới ngưỡng: lập tức cảnh báo Telegram Admin và trả về (False, thông_báo_bảo_trì).
+    - Không bao giờ lộ tên đối tác hay thông tin số dư trong thông báo gửi khách.
+    """
+    cfg_dict = cfg if isinstance(cfg, dict) else {}
+    pkey = str(partner or "").strip().lower()
+    req_cost = max(0, int(cost_amount or 0))
+
+    known_bal = None
+    threshold = 0
+    block_mode = bool(
+        cfg_dict.get("low_balance_block_enabled")
+        or cfg_dict.get("block_orders_on_low_balance")
+    )
+
+    if pkey == "tangtim":
+        tt_cfg = cfg_dict.get("tangtim") if isinstance(cfg_dict.get("tangtim"), dict) else {}
+        if tt_cfg.get("last_balance_vnd") is not None:
+            try:
+                known_bal = int(round(float(tt_cfg.get("last_balance_vnd"))))
+            except (TypeError, ValueError):
+                known_bal = None
+        elif tt_cfg.get("last_balance_usd") is not None or tt_cfg.get("last_balance") is not None:
+            raw_b = tt_cfg.get("last_balance_usd") if tt_cfg.get("last_balance_usd") is not None else tt_cfg.get("last_balance")
+            usd_rate = safe_float(tt_cfg.get("usd_rate", 25500), default=25500.0, min_v=1000.0)
+            try:
+                known_bal = int(round(float(raw_b) * usd_rate))
+            except (TypeError, ValueError):
+                known_bal = None
+        block_mode = block_mode or bool(
+            tt_cfg.get("low_balance_block")
+            or tt_cfg.get("block_on_low_balance")
+        )
+        threshold = safe_int(
+            tt_cfg.get("balance_alert_threshold") or cfg_dict.get("min_tangtim_balance"),
+            default=0,
+            min_v=0,
+        )
+    elif pkey == "autonhanh":
+        an_cfg = cfg_dict.get("autonhanh") if isinstance(cfg_dict.get("autonhanh"), dict) else {}
+        hl_cfg = cfg_dict.get("hotlike_services") if isinstance(cfg_dict.get("hotlike_services"), dict) else {}
+        raw_an_bal = an_cfg.get("last_balance") if an_cfg.get("last_balance") is not None else an_cfg.get("last_balance_vnd")
+        if raw_an_bal is not None:
+            try:
+                known_bal = int(round(float(raw_an_bal)))
+            except (TypeError, ValueError):
+                known_bal = None
+        block_mode = block_mode or bool(
+            an_cfg.get("low_balance_block")
+            or an_cfg.get("block_on_low_balance")
+            or hl_cfg.get("low_balance_block")
+        )
+        threshold = safe_int(
+            hl_cfg.get("balance_alert_threshold")
+            or an_cfg.get("balance_alert_threshold")
+            or cfg_dict.get("min_mother_balance"),
+            default=0,
+            min_v=0,
+        )
+    else:
+        return True, ""
+
+    if known_bal is None:
+        return True, ""
+
+    exceeds_balance = (req_cost > 0 and known_bal < req_cost)
+    below_block_threshold = block_mode and (known_bal <= 0 or (threshold > 0 and known_bal < threshold))
+    if not exceeds_balance and not below_block_threshold:
+        return True, ""
+
+    reason_admin = (
+        f"Đơn mới ({context_label or pkey}) cần giá vốn {format_currency_vnd(req_cost)} "
+        f"nhưng số dư khả dụng hiện tại chỉ còn {format_currency_vnd(known_bal)}."
+        if exceeds_balance
+        else f"Chế độ bảo vệ số dư thấp đang bật: số dư {format_currency_vnd(known_bal)} "
+             f"dưới ngưỡng an toàn {format_currency_vnd(threshold)}."
+    )
+
+    alerted = False
+    try:
+        from services.telegram_bot import send_low_balance_alert_with_qr
+        partner_topup_all = cfg_dict.get("partner_topup") if isinstance(cfg_dict.get("partner_topup"), dict) else {}
+        p_topup = partner_topup_all.get(pkey) if isinstance(partner_topup_all.get(pkey), dict) else {}
+        res_tg = send_low_balance_alert_with_qr(
+            partner=pkey,
+            balance=int(known_bal),
+            threshold=max(threshold, req_cost),
+            reason=reason_admin,
+            force=True,
+            partner_cfg=p_topup,
+            send_msg_fn=send_msg_fn,
+        )
+        alerted = bool(isinstance(res_tg, dict) and res_tg.get("ok"))
+    except Exception:
+        alerted = False
+
+    if not alerted:
+        try:
+            tg_sender = send_msg_fn
+            if not callable(tg_sender):
+                from services.telegram_bot import send_telegram_msg as tg_sender
+            tg_sender(
+                f"🚨 <b>[CHẶN ĐƠN TỰ ĐỘNG - SỐ DƯ {pkey.upper()} THẤP]</b>\n"
+                f"• Số dư hiện tại: <b>{format_currency_vnd(known_bal)}</b>\n"
+                f"• Giá vốn đơn yêu cầu: <b>{format_currency_vnd(req_cost)}</b>\n"
+                f"• Lý do: {reason_admin}\n"
+                f"👉 Vui lòng nạp thêm số dư để hệ thống nhận đơn lại bình thường!"
+            )
+        except Exception:
+            pass
+
+    return (
+        False,
+        "Dịch vụ hiện đang tạm bảo trì hệ thống xử lý tự động. "
+        "Vui lòng thử lại sau ít phút hoặc liên hệ CSKH để được hỗ trợ ngay!",
+    )
+

@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import argparse
 from datetime import datetime
 
 # Configure utf-8 stdout on windows
@@ -9,6 +10,9 @@ if sys.stdout.encoding != 'utf-8':
         sys.stdout.reconfigure(encoding='utf-8')
     except Exception:
         pass
+from config_manager import load_local_env_file
+load_local_env_file()
+
 import models
 from utils import now_gmt7
 
@@ -52,13 +56,14 @@ def _is_gift_or_pending_json_order(o: dict) -> bool:
     return False
 
 
-def cleanup_locket_duplicates():
+def cleanup_locket_duplicates(dry_run: bool = False):
     base_dir = os.path.dirname(os.path.abspath(__file__))
     orders_json_path = os.path.join(base_dir, "orders.json")
     deleted_log_path = os.path.join(base_dir, "deleted_orders.json")
 
     deleted_db_ids = []
     deleted_json_ids = []
+    mode_tag = "[DRY-RUN] " if dry_run else ""
 
     # ========================================================
     # 1. CLEANUP SQL DATABASE (SQLite / PostgreSQL)
@@ -101,7 +106,8 @@ def cleanup_locket_duplicates():
                 keep_order = sorted_group[0]
                 remove_orders = sorted_group[1:]
 
-                print(f"[DB] Group {key}: Keeping {keep_order.order_id} ({keep_order.status}) - Deleting {[r.order_id for r in remove_orders]}")
+                action_verb = "Would delete" if dry_run else "Deleting"
+                print(f"{mode_tag}[DB] Group {key}: Keeping {keep_order.order_id} ({keep_order.status}) - {action_verb} {[r.order_id for r in remove_orders]}")
 
                 for rem in remove_orders:
                     deleted_db_ids.append({
@@ -113,11 +119,16 @@ def cleanup_locket_duplicates():
                         "created_at": str(rem.created_at),
                         "kept_order_id": keep_order.order_id
                     })
-                    db.delete(rem)
+                    if not dry_run:
+                        db.delete(rem)
 
-        db.commit()
+        if not dry_run:
+            db.commit()
     except Exception as e:
-        db.rollback()
+        try:
+            db.rollback()
+        except Exception:
+            pass
         print(f"[cleanup_locket_duplicates DB Error] {e}")
     finally:
         db.close()
@@ -172,7 +183,8 @@ def cleanup_locket_duplicates():
                     keep_oid, keep_o = sorted_j[0]
                     remove_j = sorted_j[1:]
 
-                    print(f"[JSON] Group {key}: Keeping {keep_oid} ({keep_o.get('status')}) - Deleting {[r[0] for r in remove_j]}")
+                    action_verb = "Would delete" if dry_run else "Deleting"
+                    print(f"{mode_tag}[JSON] Group {key}: Keeping {keep_oid} ({keep_o.get('status')}) - {action_verb} {[r[0] for r in remove_j]}")
 
                     for r_oid, r_o in remove_j:
                         keys_to_delete.add(r_oid)
@@ -186,11 +198,12 @@ def cleanup_locket_duplicates():
                             "kept_order_id": keep_oid
                         })
 
-            for r_oid in keys_to_delete:
-                json_orders.pop(r_oid, None)
+            if not dry_run:
+                for r_oid in keys_to_delete:
+                    json_orders.pop(r_oid, None)
 
-            with open(orders_json_path, "w", encoding="utf-8") as f:
-                json.dump(json_orders, f, ensure_ascii=False, indent=2)
+                with open(orders_json_path, "w", encoding="utf-8") as f:
+                    json.dump(json_orders, f, ensure_ascii=False, indent=2)
 
         except Exception as e:
             print(f"[cleanup_locket_duplicates JSON Error] {e}")
@@ -199,7 +212,7 @@ def cleanup_locket_duplicates():
     # 3. SAVE DELETED LOG
     # ========================================================
     all_deleted = deleted_db_ids + deleted_json_ids
-    if all_deleted:
+    if all_deleted and not dry_run:
         existing_deleted = []
         if os.path.exists(deleted_log_path):
             try:
@@ -216,19 +229,40 @@ def cleanup_locket_duplicates():
 
     total_deleted = len(deleted_db_ids) + len(deleted_json_ids)
     print("=" * 60)
-    print(f"✅ HOÀN TẤT DỌN DẸP ĐƠN LOCKET TRÙNG LẶP:")
-    print(f" - Đã xóa trong Database: {len(deleted_db_ids)} đơn")
-    print(f" - Đã xóa trong orders.json: {len(deleted_json_ids)} đơn")
-    print(f" - Tổng số đơn trùng đã dọn sạch: {total_deleted} đơn")
+    if dry_run:
+        print("🔍 [DRY-RUN] KIỂM TRA ĐƠN LOCKET TRÙNG LẶP (KHÔNG XÓA DỮ LIỆU):")
+        print(f" - Sẽ xóa trong Database: {len(deleted_db_ids)} đơn")
+        print(f" - Sẽ xóa trong orders.json: {len(deleted_json_ids)} đơn")
+        print(f" - Tổng số đơn trùng sẽ dọn: {total_deleted} đơn")
+    else:
+        print("✅ HOÀN TẤT DỌN DẸP ĐƠN LOCKET TRÙNG LẶP:")
+        print(f" - Đã xóa trong Database: {len(deleted_db_ids)} đơn")
+        print(f" - Đã xóa trong orders.json: {len(deleted_json_ids)} đơn")
+        print(f" - Tổng số đơn trùng đã dọn sạch: {total_deleted} đơn")
     print("=" * 60)
 
     return {
         "success": True,
+        "dry_run": bool(dry_run),
         "db_deleted_count": len(deleted_db_ids),
         "json_deleted_count": len(deleted_json_ids),
         "total_deleted": total_deleted,
         "details": all_deleted
     }
 
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Dọn dẹp đơn Locket trùng lặp (an toàn với đơn quà tặng & Hotlike)."
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Chỉ kiểm tra và in danh sách đơn Locket trùng sẽ bị xóa, không sửa DB/JSON.",
+    )
+    args = parser.parse_args(argv)
+    return cleanup_locket_duplicates(dry_run=bool(args.dry_run))
+
+
 if __name__ == "__main__":
-    cleanup_locket_duplicates()
+    main()

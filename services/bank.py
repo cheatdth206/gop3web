@@ -1300,6 +1300,30 @@ def match_and_process_transactions(trans_list):
                         # Critical #1: Immediately break so 1 partial transfer cannot match other orders
                         break
 
+            # Telegram Shop Wallet VietQR deposit (NAP<CODE>) automatic reconciliation
+            if not matched_this_item and amount > 0 and "NAP" in clean_desc:
+                try:
+                    from services.tg_shop_wallet_service import reconcile_vietqr_wallet_deposit
+                    nap_res = reconcile_vietqr_wallet_deposit(
+                        db,
+                        raw_desc=raw_desc,
+                        amount_vnd=amount,
+                        gateway_tx_id=s_trans_id,
+                        clean_desc=clean_desc,
+                    )
+                    if nap_res.get("matched"):
+                        matched_this_item = True
+                        KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
+                        processed_db_ids.add(s_trans_id)
+                        if not nap_res.get("already_processed") and nap_res.get("tx_code"):
+                            matched_order_ids.append(nap_res["tx_code"])
+                except Exception as nap_exc:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
+                    logger.warning("[bank tg_wallet nap hook warning] %s", nap_exc)
+
             # Group PoolPot (GOP<CODE>) automatic multi-contributor matching
             if not matched_this_item and amount > 0 and "GOP" in str(raw_desc or "").upper():
                 try:

@@ -70,6 +70,12 @@ STATE_AWAITING_PACKAGE = "AWAITING_PACKAGE"
 STATE_AWAITING_QUANTITY = "AWAITING_QUANTITY"
 STATE_AWAITING_ZALO = "AWAITING_ZALO"
 STATE_AWAITING_SUPPORT_MSG = "AWAITING_SUPPORT_MSG"
+STATE_AWAITING_STOCK_QTY = "AWAITING_STOCK_QTY"
+STATE_AWAITING_STOCK_COUPON = "AWAITING_STOCK_COUPON"
+STATE_AWAITING_PREORDER_QTY = "AWAITING_PREORDER_QTY"
+STATE_AWAITING_DEPOSIT_VND = "AWAITING_DEPOSIT_VND"
+STATE_AWAITING_USDT_ORDER_ID = "AWAITING_USDT_ORDER_ID"
+STATE_AWAITING_USDT_AMOUNT = "AWAITING_USDT_AMOUNT"
 
 _PARTNER_BRAND_RE = re.compile(
     r"(?:autonhanh(?:\.com)?|tangtim(?:\.vn)?|tikwm(?:\.com)?|hotlike\.vn)",
@@ -583,6 +589,24 @@ def sync_customer_bot_webhook(
             "msg": f"Gọi setWebhook thất bại: {err_set}",
         }
 
+    # Register slash commands menu (/start, /menu, /nap, /sodu, /lichsu, /dattruoc, /partner, /help)
+    commands_synced = False
+    try:
+        from services.tg_shop_keyboards import get_bot_commands_payload
+
+        ok_cmds, _c_code, _c_body, _c_err = _call_telegram_bot_method_with_retry(
+            token=token,
+            method="setMyCommands",
+            payload={"commands": get_bot_commands_payload()},
+            use_get=False,
+            http_get=http_get,
+            http_post=http_post,
+            timeout=8.0,
+        )
+        commands_synced = bool(ok_cmds)
+    except Exception as cmd_exc:
+        logger.warning("[sync_customer_bot_webhook setMyCommands warning] %s", cmd_exc)
+
     ok_info, _code_info, body_info, err_info = _call_telegram_bot_method_with_retry(
         token=token,
         method="getWebhookInfo",
@@ -627,6 +651,7 @@ def sync_customer_bot_webhook(
         "has_token": True,
         "has_webhook_secret": True,
         "webhook_strict": True,
+        "commands_synced": commands_synced,
         "token_masked": mask_bot_token(token),
         "token_source": "db" if using_new_token else (cur_cfg["token_source"] or "env"),
         "bot_username": real_username,
@@ -754,10 +779,18 @@ def edit_customer_message(
     url = f"https://api.telegram.org/bot{token}/editMessageText"
     try:
         resp = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
-        if resp.status_code == 200:
+        data = {}
+        try:
             data = resp.json() if resp.content else {}
-            if isinstance(data, dict) and data.get("ok"):
-                return True, "ok"
+            if not isinstance(data, dict):
+                data = {}
+        except Exception:
+            data = {}
+        if resp.status_code == 200 and data.get("ok"):
+            return True, "ok"
+        desc_low = str(data.get("description") or "").lower()
+        if "message is not modified" in desc_low:
+            return True, "not_modified"
     except Exception as exc:
         logger.warning(
             "[customer_bot editMessageText fallback] chat=%s msg=%s: %s",
@@ -766,6 +799,51 @@ def edit_customer_message(
             _scrub_token_text(str(exc), token),
         )
     return send_customer_message(chat_id, text, reply_markup=reply_markup, parse_mode=parse_mode, timeout=timeout)
+
+
+def send_customer_document(
+    chat_id: str,
+    filename: str,
+    file_bytes: bytes,
+    caption: str = "",
+    reply_markup: dict | None = None,
+    parse_mode: str = "HTML",
+    timeout: float = 12.0,
+) -> tuple[bool, str]:
+    """Send a `.txt` or binary document to a customer via isolated `CUSTOMER_TELEGRAM_BOT_TOKEN`."""
+    token = _get_customer_bot_token()
+    if not token:
+        return False, "CUSTOMER_TELEGRAM_BOT_TOKEN is not configured."
+
+    safe_caption = _scrub_partner_brands(caption)[:1024]
+    url = f"https://api.telegram.org/bot{token}/sendDocument"
+    form_data: dict = {
+        "chat_id": str(chat_id),
+        "parse_mode": parse_mode,
+    }
+    if safe_caption:
+        form_data["caption"] = safe_caption
+    if isinstance(reply_markup, dict) and reply_markup:
+        form_data["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+
+    try:
+        resp = pooled_post(
+            url,
+            data=form_data,
+            files={"document": (str(filename or "delivery.txt"), file_bytes, "text/plain; charset=utf-8")},
+            requests_mod=requests,
+            timeout=timeout,
+        )
+        if resp.status_code == 200:
+            data = resp.json() if resp.content else {}
+            if isinstance(data, dict) and data.get("ok"):
+                return True, "ok"
+            return False, str((data or {}).get("description") or "Telegram sendDocument returned not-ok")
+        return False, f"HTTP {resp.status_code}"
+    except Exception as exc:
+        safe_err = _scrub_token_text(str(exc), token)
+        logger.warning("[customer_bot sendDocument error] chat=%s: %s", chat_id, safe_err)
+        return False, safe_err
 
 
 def send_customer_photo(
@@ -1172,17 +1250,10 @@ def _handle_subscriber_mute_toggle(db, chat_id: str, mute: bool) -> dict:
 # ==============================================================================
 
 
-def _main_menu_keyboard() -> dict:
-    public_base = str(os.environ.get("PUBLIC_BASE_URL") or DEFAULT_PUBLIC_BASE_URL).strip().rstrip("/")
-    return {
-        "inline_keyboard": [
-            [{"text": "🛒 Đặt Đơn Nhanh (Đủ Dịch Vụ)", "callback_data": "menu:order_hub"}],
-            [{"text": "🔍 Kiểm Tra UID Liên Quân", "callback_data": "menu:lq_uid"}],
-            [{"text": "🎁 Nhận GiftCode Trên Web", "url": f"{public_base}/?tab=giftcode"}],
-            [{"text": "💬 Hỗ trợ & Tra cứu đơn", "callback_data": "menu:support"}],
-            [{"text": "🔕 Tắt Thông Báo KM", "callback_data": "sub:mute"}],
-        ]
-    }
+def _main_menu_keyboard(lang: str = "vi") -> dict:
+    from services.tg_shop_keyboards import build_main_inline_menu
+
+    return build_main_inline_menu(lang)
 
 
 def _service_hub_keyboard() -> dict:
@@ -1800,6 +1871,54 @@ def _create_qr_for_bot_order(amount: int, order_id: str) -> dict:
 # ==============================================================================
 
 
+def _ensure_wallet_user_safe(
+    db,
+    chat_id: str,
+    username: str = "",
+    first_name: str = "",
+    zalo_phone: str = "",
+):
+    from services.tg_shop_wallet_service import get_or_create_wallet_user
+
+    try:
+        user, _ = get_or_create_wallet_user(
+            chat_id=chat_id,
+            username=username,
+            full_name=first_name,
+            zalo_phone=zalo_phone,
+            db=db,
+        )
+        db.commit()
+        return user, str(user.lang or "vi")
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        logger.warning("[customer_bot wallet user sync warning] chat=%s: %s", chat_id, exc)
+        return None, "vi"
+
+
+def _build_shop_welcome_text(db, user, lang: str = "vi", prefix_notice: str = "") -> str:
+    from services.tg_shop_i18n import fmt_usdt, fmt_vnd, get_public_shop_url, t
+    from services.tg_shop_wallet_service import get_exchange_rate_usdt
+
+    rate = get_exchange_rate_usdt(db=db)
+    bal = int(getattr(user, "balance_vnd", 0) or 0) if user is not None else 0
+    header = t("welcome_header", lang)
+    body = t(
+        "welcome_body",
+        lang,
+        shop_url=get_public_shop_url() + "/",
+        balance_vnd=fmt_vnd(bal),
+        balance_usdt=fmt_usdt(bal, rate),
+        rate_vnd=fmt_vnd(rate),
+    )
+    if prefix_notice:
+        return f"{prefix_notice}\n\n{header}\n{body}"
+    return f"{header}\n{body}"
+
+
 def _handle_start_or_cancel(
     db,
     sess_row: models.TelegramCustomerSession,
@@ -1808,9 +1927,21 @@ def _handle_start_or_cancel(
     start_arg: str = "",
     username: str = "",
     first_name: str = "",
+    send_reply_kb: bool = False,
 ) -> dict:
+    from services.tg_shop_i18n import t
+    from services.tg_shop_keyboards import build_reply_keyboard
+    from services.tg_shop_wallet_service import bind_user_referrer
+
     _update_customer_session(db, sess_row, STATE_IDLE, draft={})
     raw_arg = str(start_arg or "").strip()
+    wallet_user, user_lang = _ensure_wallet_user_safe(
+        db,
+        chat_id,
+        username=username,
+        first_name=first_name,
+        zalo_phone=str(sess_row.zalo_phone or ""),
+    )
 
     # Signed order deep-link: /start ord_<order_code>_<hmac8>
     if not cancelled and raw_arg.lower().startswith("ord_"):
@@ -1820,7 +1951,7 @@ def _handle_start_or_cancel(
                 chat_id,
                 "<b>Liên kết đơn hàng không hợp lệ hoặc đã hết hạn.</b>\n"
                 "Vui lòng mở lại nút <b>Nhận thông báo Telegram</b> ngay trên trang thanh toán hoặc tra cứu đơn tại DTHub!",
-                reply_markup=_main_menu_keyboard(),
+                reply_markup=_main_menu_keyboard(user_lang),
             )
             return {"action": "deeplink_invalid_sig", "verified": False, "state": STATE_IDLE}
 
@@ -1831,7 +1962,7 @@ def _handle_start_or_cancel(
                 chat_id,
                 f"Không tìm thấy đơn hàng <code>#{_esc(order_code)}</code> trên hệ thống. "
                 "Bạn vẫn đã được bật nhận GiftCode &amp; ưu đãi mới nhất từ DTHub!",
-                reply_markup=_main_menu_keyboard(),
+                reply_markup=_main_menu_keyboard(user_lang),
             )
             return {"action": "order_link_not_found", "verified": True, "order_id": order_code, "state": STATE_IDLE}
 
@@ -1883,7 +2014,7 @@ def _handle_start_or_cancel(
             "và gửi sớm nhất các đợt <b>Lì xì GiftCode &amp; Flash Sale</b> cho bạn!\n"
             "<i>(Gửi /mute bất cứ lúc nào nếu muốn tắt tin khuyến mãi.)</i>"
         )
-        send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard())
+        send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard(user_lang))
         return {
             "action": "order_linked",
             "verified": True,
@@ -1902,36 +2033,59 @@ def _handle_start_or_cancel(
             force_subscribe=True,
         )
 
-    if cancelled:
-        msg = (
-            "Đã hủy thao tác hiện tại.\n\n"
-            "<b>DTHub — Trợ Lý Đặt Đơn Tự Động</b>\n"
-            "Chọn tính năng bên dưới hoặc dán trực tiếp link TikTok / mã đơn để bắt đầu:"
+    # Referral deep-link: /start ref_<referrer_chat_id> (strict anti-self-ref)
+    referral_bound = False
+    referral_reason = ""
+    referrer_id_out = None
+    prefix_notice = ""
+    if not cancelled and raw_arg.lower().startswith("ref_"):
+        cand_ref = raw_arg[4:].strip()
+        ok_ref, ref_reason = bind_user_referrer(chat_id, cand_ref, db=db)
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+        referral_bound = bool(ok_ref)
+        referral_reason = ref_reason
+        if ok_ref:
+            referrer_id_out = cand_ref
+            prefix_notice = t("referral_recorded", user_lang)
+        elif ref_reason == "self_referral":
+            prefix_notice = t("referral_self_rejected", user_lang)
+
+    if send_reply_kb:
+        send_customer_message(
+            chat_id,
+            t("btn_reply_kb_ready", user_lang),
+            reply_markup=build_reply_keyboard(user_lang),
         )
+
+    if cancelled:
+        msg = _build_shop_welcome_text(db, wallet_user, user_lang, prefix_notice=t("cancelled_notice", user_lang))
     elif raw_arg.lower() == "web":
         msg = (
             "<b>Đã bật thông báo Lì xì GiftCode &amp; Đơn hàng DTHub thành công!</b>\n"
             "Từ nay bạn sẽ nhận sớm nhất:\n"
             "• Lì xì GiftCode miễn phí &amp; Flash Sale giới hạn\n"
             "• Cảnh báo tự động ngay khi đơn khớp chuyển khoản hoặc hoàn tất\n"
-            "• Đặt nhanh dịch vụ TikTok / Liên Quân ngay trong Telegram\n\n"
+            "• Kho tài khoản giao ngay 24/7 &amp; đặt nhanh TikTok / Liên Quân ngay trong Telegram\n\n"
             "<i>(Gửi /mute nếu muốn tạm tắt tin khuyến mãi.)</i>\n"
             "Chọn thao tác nhanh bên dưới:"
         )
     else:
-        msg = (
-            "<b>Chào mừng bạn đến với DTHub!</b>\n"
-            "Bạn đã bật nhận thông báo <b>Lì xì GiftCode, Giảm giá &amp; Tiến độ đơn hàng 24/7</b>:\n"
-            "• Tra cứu nhanh UID Liên Quân\n"
-            "• Dán link TikTok đặt Tăng Tim / View / Follow lấy mã VietQR ngay\n"
-            "• Gửi mã đơn (VD: <code>#TT123456</code>, <code>#HL123456</code>) để xem tiến độ\n\n"
-            "Hãy chọn thao tác bên dưới:"
-        )
-    send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard())
-    return {
+        msg = _build_shop_welcome_text(db, wallet_user, user_lang, prefix_notice=prefix_notice)
+
+    send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard(user_lang))
+    out = {
         "action": "cancel" if cancelled else ("start_web" if raw_arg.lower() == "web" else "start"),
         "state": STATE_IDLE,
+        "lang": user_lang,
     }
+    if raw_arg.lower().startswith("ref_"):
+        out["referral_bound"] = referral_bound
+        out["referral_reason"] = referral_reason
+        out["referrer_chat_id"] = referrer_id_out
+    return out
 
 
 def _handle_order_status_lookup(db, chat_id: str, order_code: str) -> dict:
@@ -2507,8 +2661,10 @@ def _handle_quantity_input(db, sess_row: models.TelegramCustomerSession, chat_id
 def _prompt_for_zalo(sess_row: models.TelegramCustomerSession, chat_id: str, draft: dict, chosen: dict) -> dict:
     kb_rows = []
     saved_zalo = str(sess_row.zalo_phone or "").strip()
+    amt_val = int(chosen.get("amount") or 0)
     if saved_zalo and re.fullmatch(r"0[35789]\d{8}", saved_zalo):
         kb_rows.append([{"text": f"📱 Dùng SĐT đã lưu: {saved_zalo}", "callback_data": "zalo:reuse"}])
+        kb_rows.append([{"text": f"💳 Thanh toán bằng Ví ngay ({format_currency_vnd(amt_val)})", "callback_data": "zalo:wpay"}])
     kb_rows.append([{"text": "Hủy đơn này", "callback_data": "menu:cancel"}])
 
     target_disp = str(draft.get("target") or draft.get("link") or draft.get("uid") or draft.get("username") or "Nhận qua Zalo/Email")
@@ -2517,8 +2673,8 @@ def _prompt_for_zalo(sess_row: models.TelegramCustomerSession, chat_id: str, dra
         f"• Gói: <b>{_esc(chosen.get('package_name'))}</b>\n"
         f"• Số lượng: <b>{int(chosen.get('quantity') or 1):,}</b>\n"
         f"• Mục tiêu: <code>{_esc(target_disp)}</code>\n"
-        f"• Tổng thanh toán: <b>{_esc(format_currency_vnd(int(chosen.get('amount') or 0)))}</b>\n\n"
-        "Bấm chọn SĐT đã lưu bên dưới hoặc nhập <b>Số điện thoại Zalo (10 chữ số, bắt đầu 03/05/07/08/09)</b> "
+        f"• Tổng thanh toán: <b>{_esc(format_currency_vnd(amt_val))}</b>\n\n"
+        "Bấm chọn SĐT đã lưu / Thanh toán bằng Ví bên dưới hoặc nhập <b>Số điện thoại Zalo (10 chữ số, bắt đầu 03/05/07/08/09)</b> "
         "để tạo đơn &amp; nhận mã VietQR thanh toán:"
     )
     send_customer_message(chat_id, msg, reply_markup={"inline_keyboard": kb_rows})
@@ -2731,6 +2887,12 @@ def _handle_zalo_and_create_order(
         db=db,
     )
 
+    pay_kb_rows = [
+        [{"text": f"💳 Thanh toán bằng Ví ngay ({format_currency_vnd(amount)})", "callback_data": f"svc:wpay:{order_id}"}],
+    ]
+    pay_kb_rows.extend(_main_menu_keyboard().get("inline_keyboard") or [])
+    pay_kb = {"inline_keyboard": pay_kb_rows}
+
     caption = (
         f"<b>ĐƠN HÀNG MỚI #{_esc(order_id)}</b>\n"
         f"• Dịch vụ: <b>{_esc(pkg_name)}</b>\n"
@@ -2740,17 +2902,17 @@ def _handle_zalo_and_create_order(
         f"• Số tài khoản: <code>{_esc(qr_info['account_number'])}</code>\n"
         f"• Chủ TK: <b>{_esc(qr_info['account_name'])}</b>\n"
         f"• Nội dung CK (chính xác): <code>{_esc(order_id)}</code>\n\n"
-        "Quét mã VietQR ở trên (hiệu lực 15 phút). Hệ thống tự động duyệt đơn sau 30–60 giây!"
+        "Quét mã VietQR ở trên (hiệu lực 15 phút) HOẶC bấm <b>💳 Thanh toán bằng Ví ngay</b> để duyệt &amp; chạy tự động lập tức!"
     )
 
     photo_ok, _photo_err = send_customer_photo(
         chat_id,
         qr_info["qr_url"],
         caption=caption,
-        reply_markup=_main_menu_keyboard(),
+        reply_markup=pay_kb,
     )
     if not photo_ok:
-        send_customer_message(chat_id, caption, reply_markup=_main_menu_keyboard())
+        send_customer_message(chat_id, caption, reply_markup=pay_kb)
 
     try:
         from services.telegram_bot import notify_new_order
@@ -2842,6 +3004,866 @@ def _handle_support_ticket_message(
 
 
 # ==============================================================================
+# 5B. PHASE 3.2 — AUTO DIGITAL SHOP 24/7, WALLET, PRE-ORDER & PARTNER API
+# ==============================================================================
+
+
+def _send_or_edit(chat_id: str, edit_msg_id: int | None, text: str, reply_markup: dict | None = None) -> tuple[bool, str]:
+    if edit_msg_id is not None:
+        return edit_customer_message(chat_id, edit_msg_id, text, reply_markup=reply_markup)
+    return send_customer_message(chat_id, text, reply_markup=reply_markup)
+
+
+def _render_wallet_balance_view(db, chat_id: str, user, lang: str, edit_msg_id: int | None = None) -> dict:
+    from services.tg_shop_i18n import fmt_usdt, fmt_vnd, t
+    from services.tg_shop_keyboards import build_balance_keyboard
+    from services.tg_shop_wallet_service import get_exchange_rate_usdt
+
+    rate = get_exchange_rate_usdt(db=db)
+    bal = int(getattr(user, "balance_vnd", 0) or 0)
+    tot_dep = int(getattr(user, "total_deposited_vnd", 0) or 0)
+    ref_earn = int(getattr(user, "referral_earned_vnd", 0) or 0)
+    is_partner = bool(getattr(user, "is_partner", False))
+    disc_pct = float(getattr(user, "partner_discount_pct", 0.0) or 0.0)
+    badge = t("partner_badge_yes", lang, discount_pct=f"{disc_pct:g}") if is_partner else t("partner_badge_no", lang)
+
+    msg = t(
+        "balance_body",
+        lang,
+        chat_id=_esc(chat_id),
+        balance_vnd=fmt_vnd(bal),
+        balance_usdt=fmt_usdt(bal, rate),
+        total_deposited_vnd=fmt_vnd(tot_dep),
+        referral_earned_vnd=fmt_vnd(ref_earn),
+        partner_badge=badge,
+        rate_vnd=fmt_vnd(rate),
+    )
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_balance_keyboard(lang))
+    return {"action": "wallet_balance_shown", "balance_vnd": bal, "state": STATE_IDLE}
+
+
+def _render_deposit_channel_view(db, chat_id: str, user, lang: str, edit_msg_id: int | None = None) -> dict:
+    from services.tg_shop_i18n import fmt_usdt, fmt_vnd, t
+    from services.tg_shop_keyboards import build_deposit_channel_keyboard
+    from services.tg_shop_wallet_service import get_exchange_rate_usdt
+
+    rate = get_exchange_rate_usdt(db=db)
+    bal = int(getattr(user, "balance_vnd", 0) or 0)
+    msg = t(
+        "deposit_choose_channel",
+        lang,
+        balance_vnd=fmt_vnd(bal),
+        balance_usdt=fmt_usdt(bal, rate),
+        rate_vnd=fmt_vnd(rate),
+    )
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_deposit_channel_keyboard(lang))
+    return {"action": "deposit_channels_shown", "state": STATE_IDLE}
+
+
+def _render_wallet_history_view(db, chat_id: str, lang: str, page: int = 1, edit_msg_id: int | None = None) -> dict:
+    from services.tg_shop_i18n import fmt_vnd, t
+    from services.tg_shop_keyboards import build_history_keyboard
+    from services.tg_shop_wallet_service import list_wallet_transactions
+
+    res = list_wallet_transactions(chat_id, page=page, per_page=8, db=db)
+    items = res["items"]
+    if not items:
+        msg = f"{t('history_title', lang)}\n\n{t('history_empty', lang)}"
+    else:
+        lines = [f"{t('history_title', lang)} ({res['page']}/{res['total_pages']})", "━━━━━━━━━━━━━━━━━━"]
+        for it in items:
+            amt = int(it.get("amount_vnd") or 0)
+            sign = "+" if amt > 0 else ""
+            ttype = str(it.get("tx_type") or "")
+            tstat = str(it.get("status") or "")
+            type_lbl = t(f"tx_type_{ttype}", lang)
+            stat_lbl = t(f"tx_status_{tstat}", lang)
+            lines.append(
+                f"• <code>{_esc(it.get('tx_code'))}</code> | <b>{_esc(type_lbl)}</b>\n"
+                f"  <b>{sign}{fmt_vnd(amt)}</b> • {_esc(stat_lbl)} • {_esc(it.get('created_at') or '')}"
+            )
+        msg = "\n".join(lines)
+    kb = build_history_keyboard(res["page"], res["total_pages"], lang=lang)
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=kb)
+    return {"action": "wallet_history_shown", "count": len(items), "page": res["page"], "state": STATE_IDLE}
+
+
+def _render_stock_categories_view(db, chat_id: str, user, lang: str, page: int = 1, edit_msg_id: int | None = None) -> dict:
+    from services.tg_shop_i18n import fmt_usdt, fmt_vnd, t
+    from services.tg_shop_keyboards import build_back_home_keyboard, build_categories_keyboard
+    from services.tg_shop_stock_service import list_categories_with_counts
+    from services.tg_shop_wallet_service import get_exchange_rate_usdt
+
+    cats = list_categories_with_counts(lang=lang, active_only=True, db=db)
+    rate = get_exchange_rate_usdt(db=db)
+    bal = int(getattr(user, "balance_vnd", 0) or 0)
+    if not cats:
+        _send_or_edit(chat_id, edit_msg_id, t("stock_cats_empty", lang), reply_markup=build_back_home_keyboard(lang))
+        return {"action": "stock_cats_empty", "count": 0, "state": STATE_IDLE}
+
+    kb, cur_p, tot_p = build_categories_keyboard(cats, page=page, lang=lang)
+    msg = t(
+        "stock_cats_title",
+        lang,
+        balance_vnd=fmt_vnd(bal),
+        balance_usdt=fmt_usdt(bal, rate),
+    )
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=kb)
+    return {"action": "stock_cats_shown", "count": len(cats), "page": cur_p, "total_pages": tot_p, "state": STATE_IDLE}
+
+
+def _render_stock_products_view(
+    db,
+    chat_id: str,
+    user,
+    lang: str,
+    category_id: int,
+    page: int = 1,
+    edit_msg_id: int | None = None,
+) -> dict:
+    from services.tg_shop_i18n import fmt_vnd, t
+    from services.tg_shop_keyboards import build_back_home_keyboard, build_products_keyboard
+    from services.tg_shop_stock_service import list_products_in_category
+    from services.tg_shop_wallet_service import get_exchange_rate_usdt
+
+    cat = db.get(models.DigitalStockCategory, int(category_id))
+    cat_name = cat.get_name(lang) if cat is not None else f"#{category_id}"
+    rate = get_exchange_rate_usdt(db=db)
+    disc_pct = float(getattr(user, "partner_discount_pct", 0.0) or 0.0) if bool(getattr(user, "is_partner", False)) else 0.0
+    prods = list_products_in_category(
+        category_id=int(category_id),
+        lang=lang,
+        active_only=True,
+        partner_discount_pct=disc_pct,
+        exchange_rate_usdt=rate,
+        db=db,
+    )
+    if not prods:
+        msg = t("stock_prods_empty", lang, category_name=_esc(cat_name))
+        _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_back_home_keyboard(lang, back_cb="shop:cats:1"))
+        return {"action": "stock_prods_empty", "category_id": int(category_id), "count": 0, "state": STATE_IDLE}
+
+    kb, cur_p, tot_p = build_products_keyboard(
+        category_id=int(category_id),
+        products=prods,
+        page=page,
+        lang=lang,
+        exchange_rate_usdt=rate,
+    )
+    bal = int(getattr(user, "balance_vnd", 0) or 0)
+    msg = t(
+        "stock_prods_title",
+        lang,
+        category_name=_esc(cat_name),
+        balance_vnd=fmt_vnd(bal),
+    )
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=kb)
+    return {
+        "action": "stock_prods_shown",
+        "category_id": int(category_id),
+        "count": len(prods),
+        "page": cur_p,
+        "total_pages": tot_p,
+        "state": STATE_IDLE,
+    }
+
+
+def _render_stock_product_detail_view(
+    db,
+    sess_row: models.TelegramCustomerSession,
+    chat_id: str,
+    user,
+    lang: str,
+    product_id: int,
+    edit_msg_id: int | None = None,
+    banner: str = "",
+) -> dict:
+    from services.tg_shop_i18n import fmt_usdt, fmt_vnd, t
+    from services.tg_shop_keyboards import build_back_home_keyboard, build_product_detail_keyboard
+    from services.tg_shop_stock_service import get_product_detail
+    from services.tg_shop_wallet_service import get_exchange_rate_usdt
+
+    rate = get_exchange_rate_usdt(db=db)
+    is_partner = bool(getattr(user, "is_partner", False))
+    disc_pct = float(getattr(user, "partner_discount_pct", 0.0) or 0.0) if is_partner else 0.0
+    detail = get_product_detail(
+        product_id=int(product_id),
+        lang=lang,
+        partner_discount_pct=disc_pct,
+        exchange_rate_usdt=rate,
+        db=db,
+    )
+    if detail is None:
+        _send_or_edit(chat_id, edit_msg_id, t("session_expired", lang), reply_markup=build_back_home_keyboard(lang, back_cb="shop:cats:1"))
+        return {"action": "stock_prod_not_found", "product_id": int(product_id), "state": STATE_IDLE}
+
+    draft = sess_row.get_draft()
+    coupon_code = str(draft.get("stock_coupon_code") or "").strip().upper()
+    coupon_val = int(draft.get("stock_coupon_amount") or 0)
+    coupon_line = (
+        t("stock_coupon_line", lang, coupon_code=_esc(coupon_code), coupon_discount_vnd=fmt_vnd(coupon_val))
+        if coupon_code
+        else ""
+    )
+    partner_line = (
+        t("stock_partner_line", lang, discount_pct=f"{disc_pct:g}", final_price_vnd=fmt_vnd(detail["partner_price_vnd"]))
+        if (is_partner and disc_pct > 0)
+        else ""
+    )
+    stock_cnt = int(detail.get("stock") or 0)
+    bal = int(getattr(user, "balance_vnd", 0) or 0)
+    action_prompt = t("stock_action_in_stock", lang) if stock_cnt > 0 else t("stock_action_out_of_stock", lang)
+    body = t(
+        "stock_detail_body",
+        lang,
+        product_name=_esc(detail["name"]),
+        category_name=_esc(detail.get("category_name") or ""),
+        price_vnd=fmt_vnd(detail["price_vnd"]),
+        price_usdt=fmt_usdt(detail["price_vnd"], rate),
+        partner_line=partner_line,
+        coupon_line=coupon_line,
+        stock_status_icon="🟢" if stock_cnt > 0 else "🔴",
+        stock_count=stock_cnt,
+        warranty_desc=_esc(detail.get("warranty_desc") or "DTHub"),
+        balance_vnd=fmt_vnd(bal),
+        action_prompt=action_prompt,
+    )
+    full_msg = f"{banner}\n\n{body}" if banner else body
+    kb = build_product_detail_keyboard(
+        product_id=int(detail["id"]),
+        category_id=int(detail["category_id"]),
+        stock=stock_cnt,
+        lang=lang,
+        has_coupon=bool(coupon_code),
+    )
+    _send_or_edit(chat_id, edit_msg_id, full_msg, reply_markup=kb)
+    return {
+        "action": "stock_prod_detail_shown",
+        "product_id": int(detail["id"]),
+        "stock": stock_cnt,
+        "state": sess_row.state,
+    }
+
+
+def _execute_stock_buy_flow(
+    db,
+    sess_row: models.TelegramCustomerSession,
+    chat_id: str,
+    user,
+    lang: str,
+    product_id: int,
+    quantity: int,
+    edit_msg_id: int | None = None,
+) -> dict:
+    from services.tg_shop_i18n import fmt_vnd, t
+    from services.tg_shop_keyboards import (
+        build_back_home_keyboard,
+        build_insufficient_balance_keyboard,
+        build_preorder_qty_keyboard,
+    )
+    from services.tg_shop_stock_service import deliver_items_to_customer, purchase_digital_stock
+
+    draft = sess_row.get_draft()
+    coupon_code = str(draft.get("stock_coupon_code") or "").strip().upper()
+    res = purchase_digital_stock(
+        chat_id=chat_id,
+        product_id=int(product_id),
+        quantity=int(quantity),
+        coupon_code=coupon_code,
+        apply_partner_discount=True,
+        source="telegram_bot",
+        db=None,
+    )
+    db.expire_all()
+
+    if not res.get("ok"):
+        err_code = str(res.get("error_code") or "")
+        if err_code == "insufficient_balance":
+            msg = t(
+                "err_insufficient_balance",
+                lang,
+                needed_vnd=fmt_vnd(res.get("needed_vnd") or 0),
+                balance_vnd=fmt_vnd(res.get("balance_vnd") or 0),
+                shortfall_vnd=fmt_vnd(res.get("shortfall_vnd") or 0),
+            )
+            _send_or_edit(
+                chat_id,
+                edit_msg_id,
+                msg,
+                reply_markup=build_insufficient_balance_keyboard(lang, back_cb=f"shop:prod:{product_id}"),
+            )
+            return {"action": "stock_buy_insufficient", **res, "state": STATE_IDLE}
+        if err_code == "out_of_stock":
+            msg = t("err_out_of_stock_race", lang, stock_count=int(res.get("available_stock") or 0))
+            _send_or_edit(
+                chat_id,
+                edit_msg_id,
+                msg,
+                reply_markup=build_preorder_qty_keyboard(int(product_id), int(res.get("category_id") or 1), lang=lang),
+            )
+            return {"action": "stock_buy_out_of_stock", **res, "state": STATE_IDLE}
+        _send_or_edit(
+            chat_id,
+            edit_msg_id,
+            t("err_purchase_failed", lang, error=_esc(res.get("error") or "Error")),
+            reply_markup=build_back_home_keyboard(lang, back_cb=f"shop:prod:{product_id}"),
+        )
+        return {"action": "stock_buy_failed", **res, "state": STATE_IDLE}
+
+    # Purchase succeeded! Clear draft coupon & deliver items (+ .txt doc if qty >= 10)
+    _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+    delivery = deliver_items_to_customer(
+        chat_id=chat_id,
+        order_code=res["order_code"],
+        product_name=res["product_name"],
+        items=res["items"],
+        total_paid_vnd=res["total_paid_vnd"],
+        balance_after_vnd=res["balance_after_vnd"],
+        warranty_desc=res.get("warranty_desc") or "",
+        lang=lang,
+        exchange_rate_usdt=float(res.get("exchange_rate_usdt") or 25500.0),
+        coupon_code=res.get("coupon_code") or "",
+        coupon_discount_vnd=int(res.get("coupon_discount_vnd") or 0),
+        is_preorder=False,
+    )
+    return {
+        "action": "stock_purchased",
+        "order_code": res["order_code"],
+        "quantity": res["quantity"],
+        "total_paid_vnd": res["total_paid_vnd"],
+        "balance_after_vnd": res["balance_after_vnd"],
+        "document_sent": bool(delivery.get("document_sent")),
+        "state": STATE_IDLE,
+    }
+
+
+def _render_preorders_view(db, chat_id: str, lang: str, edit_msg_id: int | None = None, banner: str = "") -> dict:
+    from services.tg_shop_i18n import fmt_vnd, t
+    from services.tg_shop_keyboards import build_preorders_keyboard
+    from services.tg_shop_stock_service import list_user_preorders
+
+    rows = list_user_preorders(chat_id, lang=lang, limit=15, db=db)
+    if not rows:
+        body = f"{t('preorders_list_title', lang)}\n\n{t('preorders_empty', lang)}"
+    else:
+        lines = [t("preorders_list_title", lang), "━━━━━━━━━━━━━━━━━━"]
+        for po in rows:
+            st = str(po.get("status") or "")
+            st_icon = "⏳" if st == "preorder_pending" else ("✅" if st == "fulfilled" else "❌")
+            lines.append(
+                f"{st_icon} <code>{_esc(po.get('preorder_code'))}</code> | <b>{_esc(po.get('product_name'))}</b> ×{int(po.get('quantity') or 1)}\n"
+                f"   • <b>{fmt_vnd(po.get('total_paid_vnd') or 0)}</b> • {_esc(st)} • {_esc(po.get('created_at') or '')}"
+            )
+        body = "\n".join(lines)
+    msg = f"{banner}\n\n{body}" if banner else body
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_preorders_keyboard(rows, lang=lang))
+    return {"action": "preorders_shown", "count": len(rows), "state": STATE_IDLE}
+
+
+def _render_referral_view(db, chat_id: str, user, lang: str, edit_msg_id: int | None = None) -> dict:
+    from services.tg_shop_i18n import fmt_vnd, t
+    from services.tg_shop_keyboards import build_back_home_keyboard
+    from services.tg_shop_wallet_service import count_referred_users, get_referral_percent
+
+    bot_username = get_customer_bot_username(db=db)
+    ref_link = f"https://t.me/{bot_username}?start=ref_{chat_id}"
+    ref_pct = get_referral_percent(db=db)
+    ref_cnt = count_referred_users(chat_id, db=db)
+    ref_earned = int(getattr(user, "referral_earned_vnd", 0) or 0)
+    msg = t(
+        "referral_body",
+        lang,
+        ref_pct=f"{ref_pct:g}",
+        ref_link=_esc(ref_link),
+        referred_count=ref_cnt,
+        referral_earned_vnd=fmt_vnd(ref_earned),
+    )
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_back_home_keyboard(lang))
+    return {"action": "referral_shown", "ref_link": ref_link, "referred_count": ref_cnt, "state": STATE_IDLE}
+
+
+def _render_partner_view(db, chat_id: str, user, lang: str, edit_msg_id: int | None = None) -> dict:
+    from services.tg_shop_i18n import get_public_shop_url, t
+    from services.tg_shop_keyboards import build_partner_keyboard
+
+    is_partner = bool(getattr(user, "is_partner", False))
+    disc_pct = float(getattr(user, "partner_discount_pct", 0.0) or 0.0)
+    badge = t("partner_badge_yes", lang, discount_pct=f"{disc_pct:g}") if is_partner else t("partner_badge_no", lang)
+    has_key = bool(getattr(user, "api_key_hash", None))
+    prefix = str(getattr(user, "api_key_prefix", "") or "")
+    key_status = f"{prefix}••••••••" if has_key and prefix else (t("partner_no_key", lang) if not has_key else "••••••••")
+
+    msg = t(
+        "partner_body",
+        lang,
+        partner_badge=badge,
+        discount_pct=f"{disc_pct:g}",
+        key_status=_esc(key_status),
+        base_url=get_public_shop_url(),
+    )
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_partner_keyboard(has_key, lang=lang))
+    return {"action": "partner_shown", "has_api_key": has_key, "state": STATE_IDLE}
+
+
+def _render_help_view(chat_id: str, lang: str, edit_msg_id: int | None = None) -> dict:
+    from services.tg_shop_i18n import SUPPORT_TELEGRAM, SUPPORT_ZALO, get_public_shop_url, t
+    from services.tg_shop_keyboards import build_help_keyboard
+
+    msg = t(
+        "help_body",
+        lang,
+        shop_url=get_public_shop_url() + "/",
+        support_tg=SUPPORT_TELEGRAM,
+        support_zalo=SUPPORT_ZALO,
+    )
+    _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_help_keyboard(lang))
+    return {"action": "help_shown", "state": STATE_IDLE}
+
+
+def _send_vietqr_deposit_card(db, chat_id: str, lang: str, amount_vnd: int) -> dict:
+    from services.tg_shop_i18n import fmt_usdt, fmt_vnd, t
+    from services.tg_shop_keyboards import build_back_home_keyboard
+    from services.tg_shop_wallet_service import create_vietqr_deposit_request
+
+    dep = create_vietqr_deposit_request(chat_id, amount_vnd, db=db)
+    if not dep.get("ok"):
+        send_customer_message(
+            chat_id,
+            t("err_min_deposit_vnd", lang),
+            reply_markup=build_back_home_keyboard(lang, back_cb="wallet:vqr"),
+        )
+        return {"action": "vietqr_deposit_invalid", "error": dep.get("error"), "state": STATE_IDLE}
+
+    caption = t(
+        "deposit_vietqr_caption",
+        lang,
+        tx_code=_esc(dep["tx_code"]),
+        amount_vnd=fmt_vnd(dep["amount_vnd"]),
+        amount_usdt=fmt_usdt(dep["amount_vnd"], dep["exchange_rate_usdt"]),
+        bank_name=_esc(dep["bank_name"]),
+        account_number=_esc(dep["account_number"]),
+        account_name=_esc(dep["account_name"]),
+    )
+    kb = build_back_home_keyboard(lang, back_cb="wallet:bal")
+    photo_ok, _ = send_customer_photo(chat_id, dep["qr_url"], caption=caption, reply_markup=kb)
+    if not photo_ok:
+        send_customer_message(chat_id, caption, reply_markup=kb)
+    return {
+        "action": "vietqr_deposit_created",
+        "tx_code": dep["tx_code"],
+        "amount_vnd": dep["amount_vnd"],
+        "photo_sent": bool(photo_ok),
+        "state": STATE_IDLE,
+    }
+
+
+def _handle_service_wallet_pay_order(
+    db,
+    chat_id: str,
+    order_id: str,
+    lang: str = "vi",
+    edit_msg_id: int | None = None,
+) -> dict:
+    """1-tap pay an existing PENDING LQ/Locket/MXH/Bundle/Premium order from Telegram Wallet + fulfill immediately."""
+    from services.tg_shop_i18n import fmt_vnd, t
+    from services.tg_shop_keyboards import build_back_home_keyboard, build_insufficient_balance_keyboard
+    from services.tg_shop_wallet_service import (
+        atomic_debit_wallet,
+        award_tg_referral_bonus,
+        get_exchange_rate_usdt,
+        notify_referral_bonus_safe,
+    )
+
+    oid = str(order_id or "").strip().upper()
+    order = db.get(models.Order, oid)
+    if order is None:
+        _send_or_edit(chat_id, edit_msg_id, f"❌ Không tìm thấy đơn hàng <code>#{_esc(oid)}</code>.", reply_markup=build_back_home_keyboard(lang))
+        return {"action": "svc_wpay_not_found", "order_id": oid, "state": STATE_IDLE}
+
+    owner_tg = str(order.telegram_chat_id or "").strip()
+    if owner_tg and owner_tg != str(chat_id).strip():
+        _send_or_edit(chat_id, edit_msg_id, "🚫 Bạn không phải chủ sở hữu đơn hàng này.", reply_markup=build_back_home_keyboard(lang))
+        return {"action": "svc_wpay_forbidden", "order_id": oid, "state": STATE_IDLE}
+
+    if str(order.status or "").upper() != "PENDING":
+        _send_or_edit(
+            chat_id,
+            edit_msg_id,
+            f"ℹ️ Đơn <code>#{_esc(oid)}</code> hiện đang ở trạng thái <b>{_esc(order.status)}</b>.",
+            reply_markup=build_back_home_keyboard(lang),
+        )
+        return {"action": "svc_wpay_not_pending", "order_id": oid, "status": order.status, "state": STATE_IDLE}
+
+    amt = max(0, int(order.amount or 0))
+    tx_code = f"SVC_{oid}"[:64]
+    rate = get_exchange_rate_usdt(db=db)
+    now_dt = now_gmt7()
+
+    try:
+        # Atomic status flip PENDING -> PAID first (or within same tx as debit)
+        ord_upd = (
+            db.query(models.Order)
+            .filter(models.Order.order_id == oid, models.Order.status == "PENDING")
+            .update(
+                {
+                    "status": "PAID",
+                    "paid_at": now_dt,
+                    "bank_trans_id": f"WALLET:{tx_code}",
+                    "updated_at": now_dt,
+                },
+                synchronize_session=False,
+            )
+        )
+        if int(ord_upd or 0) != 1:
+            db.rollback()
+            return {"action": "svc_wpay_race", "order_id": oid, "state": STATE_IDLE}
+
+        deb_ok, bal_after, deb_reason = atomic_debit_wallet(
+            db=db,
+            chat_id=chat_id,
+            amount_vnd=amt,
+            tx_type="purchase",
+            tx_code=tx_code,
+            note=f"Thanh toán ví dịch vụ #{oid} ({order.package_name or order.service_type})",
+            amount_usdt=round(amt / rate, 4) if rate > 0 else 0.0,
+            auto_commit=False,
+        )
+        if not deb_ok:
+            db.rollback()
+            msg = t(
+                "err_insufficient_balance",
+                lang,
+                needed_vnd=fmt_vnd(amt),
+                balance_vnd=fmt_vnd(bal_after),
+                shortfall_vnd=fmt_vnd(max(0, amt - bal_after)),
+            )
+            send_customer_message(chat_id, msg, reply_markup=build_insufficient_balance_keyboard(lang))
+            return {"action": "svc_wpay_insufficient", "order_id": oid, "balance_vnd": bal_after, "state": STATE_IDLE}
+
+        bonus_info = award_tg_referral_bonus(db=db, buyer_chat_id=chat_id, purchase_amount_vnd=amt, order_code=oid)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.error("[_handle_service_wallet_pay_order error] oid=%s: %s", oid, exc)
+        send_customer_message(chat_id, f"❌ Lỗi thanh toán bằng ví: {_esc(exc)}", reply_markup=build_back_home_keyboard(lang))
+        return {"action": "svc_wpay_error", "order_id": oid, "error": str(exc), "state": STATE_IDLE}
+
+    notify_referral_bonus_safe(bonus_info)
+
+    dispatch_status = "Đang khởi chạy tự động"
+    try:
+        from services.fulfillment import fulfill_single_order
+
+        fres = fulfill_single_order(oid, force=False, resolve_uid_remote=True, notify_fail=True) or {}
+        if fres.get("ok"):
+            dispatch_status = "Đã kích hoạt tự động"
+    except Exception as f_exc:
+        logger.warning("[svc_wpay fulfill warning] oid=%s: %s", oid, f_exc)
+
+    target_disp = str(order.target or order.uid or order.username or order.link or order.code or "N/A")
+    receipt = t(
+        "service_wallet_paid_body",
+        lang,
+        order_id=_esc(oid),
+        package_name=_esc(order.package_name or order.service_type or "DTHub"),
+        target=_esc(target_disp),
+        amount_vnd=fmt_vnd(amt),
+        balance_after_vnd=fmt_vnd(bal_after),
+        dispatch_status=_esc(dispatch_status),
+    )
+    send_customer_message(chat_id, receipt, reply_markup=_main_menu_keyboard(lang))
+    return {
+        "action": "service_wallet_paid",
+        "order_id": oid,
+        "amount_vnd": amt,
+        "balance_after_vnd": bal_after,
+        "state": STATE_IDLE,
+    }
+
+
+def _handle_shop_or_wallet_callback(
+    db,
+    sess_row: models.TelegramCustomerSession,
+    chat_id: str,
+    cb_data: str,
+    wallet_user,
+    lang: str,
+    cb_msg_id: int | None = None,
+) -> dict | None:
+    """Handle all `shop:*`, `wallet:*`, and `svc:wpay:*` callbacks (returns None if unmatched)."""
+    from services.tg_shop_i18n import SUPPORT_TELEGRAM, fmt_vnd, normalize_lang, t
+    from services.tg_shop_keyboards import (
+        build_back_home_keyboard,
+        build_cancel_shop_keyboard,
+        build_insufficient_balance_keyboard,
+        build_language_picker_keyboard,
+        build_preorder_qty_keyboard,
+        build_reply_keyboard,
+        build_vietqr_amount_keyboard,
+    )
+    from services.tg_shop_stock_service import cancel_digital_preorder, create_digital_preorder, get_product_detail
+    from services.tg_shop_wallet_service import (
+        generate_partner_api_key,
+        get_binance_pay_id,
+        get_exchange_rate_usdt,
+        set_user_lang,
+    )
+
+    if cb_data == "shop:home":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        msg = _build_shop_welcome_text(db, wallet_user, lang)
+        _send_or_edit(chat_id, cb_msg_id, msg, reply_markup=_main_menu_keyboard(lang))
+        return {"action": "shop_home", "state": STATE_IDLE}
+
+    if cb_data == "shop:lang":
+        _send_or_edit(
+            chat_id,
+            cb_msg_id,
+            t("language_picker_title", lang),
+            reply_markup=build_language_picker_keyboard(lang, include_back=True),
+        )
+        return {"action": "lang_picker_shown", "state": sess_row.state}
+
+    if cb_data.startswith("shop:setlang:"):
+        chosen_lang = normalize_lang(cb_data.split(":", 2)[2])
+        set_user_lang(chat_id, chosen_lang, db=db)
+        db.commit()
+        send_customer_message(
+            chat_id,
+            t("language_updated", chosen_lang),
+            reply_markup=build_reply_keyboard(chosen_lang),
+        )
+        msg = _build_shop_welcome_text(db, wallet_user, chosen_lang)
+        send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard(chosen_lang))
+        return {"action": "lang_updated", "lang": chosen_lang, "state": STATE_IDLE}
+
+    if cb_data.startswith("shop:cats:"):
+        pg = safe_int(cb_data.split(":", 2)[2], default=1, min_v=1, max_v=99)
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        return _render_stock_categories_view(db, chat_id, wallet_user, lang, page=pg, edit_msg_id=cb_msg_id)
+
+    if cb_data.startswith("shop:cat:"):
+        parts = cb_data.split(":")
+        cid = safe_int(parts[2] if len(parts) >= 3 else 0, default=0, min_v=0)
+        pg = safe_int(parts[3] if len(parts) >= 4 else 1, default=1, min_v=1, max_v=99)
+        return _render_stock_products_view(db, chat_id, wallet_user, lang, category_id=cid, page=pg, edit_msg_id=cb_msg_id)
+
+    if cb_data.startswith("shop:prod:"):
+        pid = safe_int(cb_data.split(":", 2)[2], default=0, min_v=0)
+        return _render_stock_product_detail_view(db, sess_row, chat_id, wallet_user, lang, product_id=pid, edit_msg_id=cb_msg_id)
+
+    if cb_data.startswith("shop:buy:"):
+        parts = cb_data.split(":")
+        pid = safe_int(parts[2] if len(parts) >= 3 else 0, default=0, min_v=0)
+        qty = safe_int(parts[3] if len(parts) >= 4 else 1, default=1, min_v=1, max_v=500)
+        return _execute_stock_buy_flow(db, sess_row, chat_id, wallet_user, lang, product_id=pid, quantity=qty, edit_msg_id=cb_msg_id)
+
+    if cb_data.startswith("shop:cqty:"):
+        pid = safe_int(cb_data.split(":", 2)[2], default=0, min_v=0)
+        detail = get_product_detail(pid, lang=lang, db=db)
+        if detail is None or int(detail.get("stock") or 0) <= 0:
+            return _render_stock_product_detail_view(db, sess_row, chat_id, wallet_user, lang, product_id=pid, edit_msg_id=cb_msg_id)
+        draft = sess_row.get_draft()
+        draft["stock_product_id"] = pid
+        _update_customer_session(db, sess_row, STATE_AWAITING_STOCK_QTY, draft=draft)
+        msg = t(
+            "prompt_custom_qty",
+            lang,
+            product_name=_esc(detail["name"]),
+            stock_count=int(detail["stock"]),
+            max_qty=min(500, int(detail["stock"])),
+        )
+        _send_or_edit(chat_id, cb_msg_id, msg, reply_markup=build_cancel_shop_keyboard(lang, back_cb=f"shop:prod:{pid}"))
+        return {"action": "prompt_stock_qty", "product_id": pid, "state": STATE_AWAITING_STOCK_QTY}
+
+    if cb_data.startswith("shop:cpn:"):
+        pid = safe_int(cb_data.split(":", 2)[2], default=0, min_v=0)
+        draft = sess_row.get_draft()
+        draft["stock_product_id"] = pid
+        _update_customer_session(db, sess_row, STATE_AWAITING_STOCK_COUPON, draft=draft)
+        _send_or_edit(
+            chat_id,
+            cb_msg_id,
+            t("prompt_coupon_code", lang),
+            reply_markup=build_cancel_shop_keyboard(lang, back_cb=f"shop:prod:{pid}"),
+        )
+        return {"action": "prompt_stock_coupon", "product_id": pid, "state": STATE_AWAITING_STOCK_COUPON}
+
+    if cb_data.startswith("shop:clrcpn:"):
+        pid = safe_int(cb_data.split(":", 2)[2], default=0, min_v=0)
+        draft = sess_row.get_draft()
+        draft.pop("stock_coupon_code", None)
+        draft.pop("stock_coupon_amount", None)
+        _update_customer_session(db, sess_row, STATE_IDLE, draft=draft)
+        return _render_stock_product_detail_view(
+            db, sess_row, chat_id, wallet_user, lang, product_id=pid, edit_msg_id=cb_msg_id, banner=t("coupon_removed", lang)
+        )
+
+    if cb_data.startswith("shop:preask:"):
+        pid = safe_int(cb_data.split(":", 2)[2], default=0, min_v=0)
+        detail = get_product_detail(pid, lang=lang, db=db)
+        if detail is None:
+            _send_or_edit(chat_id, cb_msg_id, t("session_expired", lang), reply_markup=build_back_home_keyboard(lang))
+            return {"action": "preorder_prod_missing", "state": STATE_IDLE}
+        draft = sess_row.get_draft()
+        draft["preorder_product_id"] = pid
+        _update_customer_session(db, sess_row, STATE_AWAITING_PREORDER_QTY, draft=draft)
+        bal = int(getattr(wallet_user, "balance_vnd", 0) or 0)
+        msg = t(
+            "prompt_preorder_qty",
+            lang,
+            product_name=_esc(detail["name"]),
+            price_vnd=fmt_vnd(detail["price_vnd"]),
+            balance_vnd=fmt_vnd(bal),
+        )
+        _send_or_edit(
+            chat_id,
+            cb_msg_id,
+            msg,
+            reply_markup=build_preorder_qty_keyboard(pid, int(detail["category_id"]), lang=lang),
+        )
+        return {"action": "prompt_preorder_qty", "product_id": pid, "state": STATE_AWAITING_PREORDER_QTY}
+
+    if cb_data.startswith("shop:premk:"):
+        parts = cb_data.split(":")
+        pid = safe_int(parts[2] if len(parts) >= 3 else 0, default=0, min_v=0)
+        qty = safe_int(parts[3] if len(parts) >= 4 else 1, default=1, min_v=1, max_v=100)
+        res = create_digital_preorder(chat_id, pid, quantity=qty, db=None)
+        db.expire_all()
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        if not res.get("ok"):
+            if res.get("error_code") == "insufficient_balance":
+                msg = t(
+                    "err_insufficient_balance",
+                    lang,
+                    needed_vnd=fmt_vnd(res.get("needed_vnd") or 0),
+                    balance_vnd=fmt_vnd(res.get("balance_vnd") or 0),
+                    shortfall_vnd=fmt_vnd(res.get("shortfall_vnd") or 0),
+                )
+                _send_or_edit(chat_id, cb_msg_id, msg, reply_markup=build_insufficient_balance_keyboard(lang, back_cb=f"shop:prod:{pid}"))
+            else:
+                _send_or_edit(
+                    chat_id,
+                    cb_msg_id,
+                    t("err_purchase_failed", lang, error=_esc(res.get("error") or "")),
+                    reply_markup=build_back_home_keyboard(lang, back_cb=f"shop:prod:{pid}"),
+                )
+            return {"action": "preorder_failed", **res, "state": STATE_IDLE}
+        msg = t(
+            "preorder_created_body",
+            lang,
+            preorder_code=_esc(res["preorder_code"]),
+            product_name=_esc(res["product_name"]),
+            quantity=res["quantity"],
+            total_paid_vnd=fmt_vnd(res["total_paid_vnd"]),
+            balance_after_vnd=fmt_vnd(res["balance_after_vnd"]),
+        )
+        _send_or_edit(chat_id, cb_msg_id, msg, reply_markup=build_back_home_keyboard(lang, back_cb="shop:pre:1"))
+        return {"action": "preorder_created", **res, "state": STATE_IDLE}
+
+    if cb_data.startswith("shop:pre:"):
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        return _render_preorders_view(db, chat_id, lang, edit_msg_id=cb_msg_id)
+
+    if cb_data.startswith("shop:precan:"):
+        pcode = cb_data.split(":", 2)[2].strip().upper()
+        res = cancel_digital_preorder(chat_id, pcode, allow_admin=False, db=None)
+        db.expire_all()
+        if res.get("ok"):
+            banner = t(
+                "preorder_cancelled_msg",
+                lang,
+                preorder_code=_esc(pcode),
+                refund_vnd=fmt_vnd(res["refund_vnd"]),
+                balance_after_vnd=fmt_vnd(res["balance_after_vnd"]),
+            )
+            return _render_preorders_view(db, chat_id, lang, edit_msg_id=cb_msg_id, banner=banner)
+        banner = t("preorder_cancel_failed", lang, error=_esc(res.get("error") or ""))
+        return _render_preorders_view(db, chat_id, lang, edit_msg_id=cb_msg_id, banner=banner)
+
+    if cb_data == "shop:ref":
+        return _render_referral_view(db, chat_id, wallet_user, lang, edit_msg_id=cb_msg_id)
+
+    if cb_data == "shop:partner":
+        return _render_partner_view(db, chat_id, wallet_user, lang, edit_msg_id=cb_msg_id)
+
+    if cb_data == "shop:genkey":
+        raw_key, _prefix = generate_partner_api_key(chat_id, db=db)
+        db.commit()
+        msg = t("partner_key_created", lang, raw_api_key=_esc(raw_key))
+        send_customer_message(chat_id, msg, reply_markup=build_back_home_keyboard(lang, back_cb="shop:partner"))
+        return {"action": "partner_key_generated", "api_key_prefix": _prefix, "state": STATE_IDLE}
+
+    if cb_data == "shop:help":
+        return _render_help_view(chat_id, lang, edit_msg_id=cb_msg_id)
+
+    if cb_data == "wallet:bal":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        return _render_wallet_balance_view(db, chat_id, wallet_user, lang, edit_msg_id=cb_msg_id)
+
+    if cb_data == "wallet:dep":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        return _render_deposit_channel_view(db, chat_id, wallet_user, lang, edit_msg_id=cb_msg_id)
+
+    if cb_data == "wallet:vqr":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        _send_or_edit(chat_id, cb_msg_id, t("deposit_vietqr_choose_amt", lang), reply_markup=build_vietqr_amount_keyboard(lang))
+        return {"action": "deposit_vietqr_presets_shown", "state": STATE_IDLE}
+
+    if cb_data.startswith("wallet:vqramt:"):
+        amt = safe_int(cb_data.split(":", 2)[2], default=0, min_v=0)
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
+        return _send_vietqr_deposit_card(db, chat_id, lang, amt)
+
+    if cb_data == "wallet:vqrcustom":
+        _update_customer_session(db, sess_row, STATE_AWAITING_DEPOSIT_VND, draft={})
+        _send_or_edit(
+            chat_id,
+            cb_msg_id,
+            t("prompt_custom_deposit_vnd", lang),
+            reply_markup=build_cancel_shop_keyboard(lang, back_cb="wallet:vqr"),
+        )
+        return {"action": "prompt_custom_deposit_vnd", "state": STATE_AWAITING_DEPOSIT_VND}
+
+    if cb_data == "wallet:usdt":
+        pay_id = get_binance_pay_id(db=db)
+        if not pay_id:
+            _send_or_edit(
+                chat_id,
+                cb_msg_id,
+                t("deposit_usdt_unconfigured", lang, support_tg=SUPPORT_TELEGRAM),
+                reply_markup=build_back_home_keyboard(lang, back_cb="wallet:dep"),
+            )
+            return {"action": "usdt_unconfigured", "state": STATE_IDLE}
+        rate = get_exchange_rate_usdt(db=db)
+        _update_customer_session(db, sess_row, STATE_AWAITING_USDT_ORDER_ID, draft={})
+        msg = t(
+            "deposit_usdt_guide",
+            lang,
+            binance_pay_id=_esc(pay_id),
+            rate_vnd=fmt_vnd(rate),
+            tx_hint=f"DTH{chat_id}",
+        )
+        _send_or_edit(
+            chat_id,
+            cb_msg_id,
+            msg,
+            reply_markup=build_cancel_shop_keyboard(lang, back_cb="wallet:dep"),
+        )
+        return {"action": "prompt_usdt_order_id", "state": STATE_AWAITING_USDT_ORDER_ID}
+
+    if cb_data.startswith("wallet:hist:"):
+        pg = safe_int(cb_data.split(":", 2)[2], default=1, min_v=1, max_v=99)
+        return _render_wallet_history_view(db, chat_id, lang, page=pg, edit_msg_id=cb_msg_id)
+
+    if cb_data.startswith("svc:wpay:"):
+        oid = cb_data.split(":", 2)[2].strip().upper()
+        return _handle_service_wallet_pay_order(db, chat_id, oid, lang=lang, edit_msg_id=cb_msg_id)
+
+    return None
+
+
+# ==============================================================================
 # 6. MAIN WEBHOOK UPDATE DISPATCHER
 # ==============================================================================
 
@@ -2874,6 +3896,13 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
 
             cb_username, cb_first_name = _extract_telegram_user_profile(cb, fallback_chat=chat_obj)
             sess_row = _get_or_create_customer_session(sess, chat_id)
+            wallet_user, user_lang = _ensure_wallet_user_safe(
+                sess,
+                chat_id,
+                username=cb_username,
+                first_name=cb_first_name,
+                zalo_phone=str(sess_row.zalo_phone or ""),
+            )
             _sync_broadcast_subscriber_safe(
                 chat_id=chat_id,
                 username=cb_username,
@@ -2884,8 +3913,31 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
 
             answer_callback_query(cb_id)
 
+            if wallet_user is not None and bool(wallet_user.is_banned):
+                from services.tg_shop_i18n import SUPPORT_TELEGRAM, SUPPORT_ZALO, t
+
+                send_customer_message(
+                    chat_id,
+                    t("banned_notice", user_lang, support_tg=SUPPORT_TELEGRAM, support_zalo=SUPPORT_ZALO),
+                )
+                return {"handled": True, "action": "user_banned", "state": STATE_IDLE}
+
             if cb_data == "noop":
                 return {"handled": True, "action": "noop", "state": sess_row.state}
+
+            # Phase 3.2 Shop, Wallet, Pre-Order, Partner & Service Wallet-Pay callbacks
+            if cb_data.startswith(("shop:", "wallet:", "svc:wpay:")):
+                shop_res = _handle_shop_or_wallet_callback(
+                    sess,
+                    sess_row,
+                    chat_id,
+                    cb_data,
+                    wallet_user,
+                    user_lang,
+                    cb_msg_id=cb_msg_id,
+                )
+                if shop_res is not None:
+                    return {"handled": True, **shop_res}
 
             if cb_data == "sub:mute":
                 res = _handle_subscriber_mute_toggle(sess, chat_id, mute=True)
@@ -3022,6 +4074,20 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 )
                 return {"handled": True, **res}
 
+            if cb_data == "zalo:wpay":
+                res = _handle_zalo_and_create_order(
+                    sess,
+                    sess_row,
+                    chat_id,
+                    sess_row.zalo_phone or "",
+                    username=cb_username,
+                    first_name=cb_first_name,
+                )
+                if res.get("action") == "order_created" and res.get("order_id"):
+                    wres = _handle_service_wallet_pay_order(sess, chat_id, res["order_id"], lang=user_lang)
+                    return {"handled": True, **wres}
+                return {"handled": True, **res}
+
             return {"handled": False, "reason": "unknown_callback", "callback_data": cb_data}
 
         # 2. Handle standard text message
@@ -3040,6 +4106,13 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
 
         msg_username, msg_first_name = _extract_telegram_user_profile(message, fallback_chat=chat_obj)
         sess_row = _get_or_create_customer_session(sess, chat_id)
+        wallet_user, user_lang = _ensure_wallet_user_safe(
+            sess,
+            chat_id,
+            username=msg_username,
+            first_name=msg_first_name,
+            zalo_phone=str(sess_row.zalo_phone or ""),
+        )
         _sync_broadcast_subscriber_safe(
             chat_id=chat_id,
             username=msg_username,
@@ -3047,10 +4120,20 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             zalo_phone=str(sess_row.zalo_phone or ""),
             db=sess,
         )
+
+        if wallet_user is not None and bool(wallet_user.is_banned):
+            from services.tg_shop_i18n import SUPPORT_TELEGRAM, SUPPORT_ZALO, t
+
+            send_customer_message(
+                chat_id,
+                t("banned_notice", user_lang, support_tg=SUPPORT_TELEGRAM, support_zalo=SUPPORT_ZALO),
+            )
+            return {"handled": True, "action": "user_banned", "state": STATE_IDLE}
+
         low_text = text.lower()
         cmd = low_text.split()[0].split("@")[0] if low_text else ""
 
-        if cmd in ("/start", "/menu"):
+        if cmd == "/start":
             parts = text.split(None, 1)
             start_arg = parts[1].strip() if len(parts) > 1 else ""
             res = _handle_start_or_cancel(
@@ -3061,8 +4144,63 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 start_arg=start_arg,
                 username=msg_username,
                 first_name=msg_first_name,
+                send_reply_kb=False,
             )
             return {"handled": True, **res}
+
+        if cmd == "/menu":
+            res = _handle_start_or_cancel(
+                sess,
+                sess_row,
+                chat_id,
+                cancelled=False,
+                start_arg="",
+                username=msg_username,
+                first_name=msg_first_name,
+                send_reply_kb=True,
+            )
+            return {"handled": True, **res}
+
+        if cmd in ("/nap", "/deposit"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _render_deposit_channel_view(sess, chat_id, wallet_user, user_lang)
+            return {"handled": True, **res}
+
+        if cmd in ("/sodu", "/balance"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _render_wallet_balance_view(sess, chat_id, wallet_user, user_lang)
+            return {"handled": True, **res}
+
+        if cmd in ("/lichsu", "/history"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _render_wallet_history_view(sess, chat_id, user_lang, page=1)
+            return {"handled": True, **res}
+
+        if cmd in ("/dattruoc", "/preorders"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _render_preorders_view(sess, chat_id, user_lang)
+            return {"handled": True, **res}
+
+        if cmd in ("/partner", "/api"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _render_partner_view(sess, chat_id, wallet_user, user_lang)
+            return {"handled": True, **res}
+
+        if cmd in ("/help", "/trogiup"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _render_help_view(chat_id, user_lang)
+            return {"handled": True, **res}
+
+        if cmd in ("/lang", "/ngonngu"):
+            from services.tg_shop_i18n import t
+            from services.tg_shop_keyboards import build_language_picker_keyboard
+
+            send_customer_message(
+                chat_id,
+                t("language_picker_title", user_lang),
+                reply_markup=build_language_picker_keyboard(user_lang, include_back=True),
+            )
+            return {"handled": True, "action": "lang_picker_shown", "state": STATE_IDLE}
 
         if cmd in ("/cancel", "/huy"):
             res = _handle_start_or_cancel(sess, sess_row, chat_id, cancelled=True)
@@ -3076,7 +4214,218 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             res = _handle_subscriber_mute_toggle(sess, chat_id, mute=False)
             return {"handled": True, **res}
 
+        # Persistent 2x2 Reply Keyboard shortcuts (vi / en / zh)
+        from services.tg_shop_i18n import match_reply_keyboard_action
+
+        rk_act = match_reply_keyboard_action(text)
+        if rk_act == "menu":
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            send_customer_message(
+                chat_id,
+                _build_shop_welcome_text(sess, wallet_user, user_lang),
+                reply_markup=_main_menu_keyboard(user_lang),
+            )
+            return {"handled": True, "action": "rk_menu", "state": STATE_IDLE}
+        if rk_act == "deposit":
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _render_deposit_channel_view(sess, chat_id, wallet_user, user_lang)
+            return {"handled": True, **res}
+        if rk_act == "balance":
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _render_wallet_balance_view(sess, chat_id, wallet_user, user_lang)
+            return {"handled": True, **res}
+        if rk_act == "history":
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _render_wallet_history_view(sess, chat_id, user_lang, page=1)
+            return {"handled": True, **res}
+
         cur_state = str(sess_row.state or STATE_IDLE).strip().upper()
+
+        # Phase 3.2 stateful shop & wallet text inputs
+        if cur_state == STATE_AWAITING_STOCK_QTY:
+            from services.tg_shop_i18n import t
+            from services.tg_shop_keyboards import build_cancel_shop_keyboard
+            from services.tg_shop_stock_service import get_product_detail
+
+            draft = sess_row.get_draft()
+            pid = safe_int(draft.get("stock_product_id"), default=0, min_v=0)
+            clean_num = re.sub(r"[.,\s]", "", text)
+            if not clean_num.isdigit() or int(clean_num) < 1:
+                send_customer_message(chat_id, t("err_invalid_qty", user_lang), reply_markup=build_cancel_shop_keyboard(user_lang, back_cb=f"shop:prod:{pid}"))
+                return {"handled": True, "action": "stock_qty_invalid", "state": STATE_AWAITING_STOCK_QTY}
+            qty = int(clean_num)
+            det = get_product_detail(pid, lang=user_lang, db=sess)
+            if det is None:
+                _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+                send_customer_message(chat_id, t("session_expired", user_lang), reply_markup=_main_menu_keyboard(user_lang))
+                return {"handled": True, "action": "stock_prod_missing", "state": STATE_IDLE}
+            if qty > int(det["stock"]):
+                send_customer_message(
+                    chat_id,
+                    t("err_qty_exceeds_stock", user_lang, stock_count=int(det["stock"])),
+                    reply_markup=build_cancel_shop_keyboard(user_lang, back_cb=f"shop:prod:{pid}"),
+                )
+                return {"handled": True, "action": "stock_qty_exceeds", "state": STATE_AWAITING_STOCK_QTY}
+            res = _execute_stock_buy_flow(sess, sess_row, chat_id, wallet_user, user_lang, product_id=pid, quantity=qty)
+            return {"handled": True, **res}
+
+        if cur_state == STATE_AWAITING_STOCK_COUPON:
+            from services.tg_shop_i18n import fmt_vnd, t
+            from services.tg_shop_keyboards import build_cancel_shop_keyboard
+
+            draft = sess_row.get_draft()
+            pid = safe_int(draft.get("stock_product_id"), default=0, min_v=0)
+            code_in = text.strip().upper()
+            v_cands = [x for x in (getattr(wallet_user, "zalo_phone", ""), sess_row.zalo_phone, chat_id) if str(x or "").strip()]
+            vres = models.validate_refund_voucher(sess, code=code_in, order_amount=0, candidates=v_cands)
+            if not vres.get("ok"):
+                send_customer_message(
+                    chat_id,
+                    t("coupon_invalid", user_lang, error=_esc(vres.get("error") or "")),
+                    reply_markup=build_cancel_shop_keyboard(user_lang, back_cb=f"shop:prod:{pid}"),
+                )
+                return {"handled": True, "action": "coupon_invalid", "state": STATE_AWAITING_STOCK_COUPON}
+            draft["stock_coupon_code"] = str(vres.get("code") or code_in).upper()
+            draft["stock_coupon_amount"] = int(vres.get("remaining_amount") or vres.get("voucher_amount") or 0)
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft=draft)
+            banner = t(
+                "coupon_applied",
+                user_lang,
+                coupon_code=_esc(draft["stock_coupon_code"]),
+                voucher_amount_vnd=fmt_vnd(draft["stock_coupon_amount"]),
+            )
+            res = _render_stock_product_detail_view(sess, sess_row, chat_id, wallet_user, user_lang, product_id=pid, banner=banner)
+            return {"handled": True, **res}
+
+        if cur_state == STATE_AWAITING_PREORDER_QTY:
+            from services.tg_shop_i18n import fmt_vnd, t
+            from services.tg_shop_keyboards import build_back_home_keyboard, build_cancel_shop_keyboard, build_insufficient_balance_keyboard
+            from services.tg_shop_stock_service import create_digital_preorder
+
+            draft = sess_row.get_draft()
+            pid = safe_int(draft.get("preorder_product_id"), default=0, min_v=0)
+            clean_num = re.sub(r"[.,\s]", "", text)
+            if not clean_num.isdigit() or not (1 <= int(clean_num) <= 100):
+                send_customer_message(chat_id, t("err_invalid_qty", user_lang), reply_markup=build_cancel_shop_keyboard(user_lang, back_cb=f"shop:prod:{pid}"))
+                return {"handled": True, "action": "preorder_qty_invalid", "state": STATE_AWAITING_PREORDER_QTY}
+            qty = int(clean_num)
+            res = create_digital_preorder(chat_id, pid, quantity=qty, db=None)
+            sess.expire_all()
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            if not res.get("ok"):
+                if res.get("error_code") == "insufficient_balance":
+                    send_customer_message(
+                        chat_id,
+                        t(
+                            "err_insufficient_balance",
+                            user_lang,
+                            needed_vnd=fmt_vnd(res.get("needed_vnd") or 0),
+                            balance_vnd=fmt_vnd(res.get("balance_vnd") or 0),
+                            shortfall_vnd=fmt_vnd(res.get("shortfall_vnd") or 0),
+                        ),
+                        reply_markup=build_insufficient_balance_keyboard(user_lang, back_cb=f"shop:prod:{pid}"),
+                    )
+                else:
+                    send_customer_message(
+                        chat_id,
+                        t("err_purchase_failed", user_lang, error=_esc(res.get("error") or "")),
+                        reply_markup=build_back_home_keyboard(user_lang),
+                    )
+                return {"handled": True, "action": "preorder_failed", **res, "state": STATE_IDLE}
+            send_customer_message(
+                chat_id,
+                t(
+                    "preorder_created_body",
+                    user_lang,
+                    preorder_code=_esc(res["preorder_code"]),
+                    product_name=_esc(res["product_name"]),
+                    quantity=res["quantity"],
+                    total_paid_vnd=fmt_vnd(res["total_paid_vnd"]),
+                    balance_after_vnd=fmt_vnd(res["balance_after_vnd"]),
+                ),
+                reply_markup=build_back_home_keyboard(user_lang, back_cb="shop:pre:1"),
+            )
+            return {"handled": True, "action": "preorder_created", **res, "state": STATE_IDLE}
+
+        if cur_state == STATE_AWAITING_DEPOSIT_VND:
+            from services.tg_shop_i18n import t
+            from services.tg_shop_keyboards import build_cancel_shop_keyboard
+            from services.tg_shop_wallet_service import MIN_VIETQR_DEPOSIT_VND
+
+            clean_num = re.sub(r"[.,\sđdVNDvnd]", "", text)
+            if not clean_num.isdigit() or int(clean_num) < MIN_VIETQR_DEPOSIT_VND:
+                send_customer_message(
+                    chat_id,
+                    t("err_min_deposit_vnd", user_lang),
+                    reply_markup=build_cancel_shop_keyboard(user_lang, back_cb="wallet:vqr"),
+                )
+                return {"handled": True, "action": "deposit_vnd_invalid", "state": STATE_AWAITING_DEPOSIT_VND}
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            res = _send_vietqr_deposit_card(sess, chat_id, user_lang, int(clean_num))
+            return {"handled": True, **res}
+
+        if cur_state == STATE_AWAITING_USDT_ORDER_ID:
+            from services.tg_shop_i18n import t
+            from services.tg_shop_keyboards import build_cancel_shop_keyboard
+
+            clean_oid = re.sub(r"[^A-Za-z0-9._-]", "", text.strip())[:80]
+            if len(clean_oid) < 4:
+                send_customer_message(
+                    chat_id,
+                    t("err_invalid_usdt_order_id", user_lang),
+                    reply_markup=build_cancel_shop_keyboard(user_lang, back_cb="wallet:dep"),
+                )
+                return {"handled": True, "action": "usdt_order_id_invalid", "state": STATE_AWAITING_USDT_ORDER_ID}
+            _update_customer_session(sess, sess_row, STATE_AWAITING_USDT_AMOUNT, draft={"usdt_order_id": clean_oid})
+            send_customer_message(
+                chat_id,
+                t("prompt_usdt_amount", user_lang, order_id=_esc(clean_oid)),
+                reply_markup=build_cancel_shop_keyboard(user_lang, back_cb="wallet:dep"),
+            )
+            return {"handled": True, "action": "prompt_usdt_amount", "order_id": clean_oid, "state": STATE_AWAITING_USDT_AMOUNT}
+
+        if cur_state == STATE_AWAITING_USDT_AMOUNT:
+            from services.tg_shop_i18n import fmt_vnd, t
+            from services.tg_shop_keyboards import build_back_home_keyboard, build_cancel_shop_keyboard
+            from services.tg_shop_wallet_service import create_usdt_deposit_request
+
+            draft = sess_row.get_draft()
+            clean_oid = str(draft.get("usdt_order_id") or "").strip()
+            raw_amt = text.strip().replace(",", ".").replace("USDT", "").replace("usdt", "").strip()
+            try:
+                usdt_amt = float(raw_amt)
+            except (TypeError, ValueError):
+                usdt_amt = 0.0
+            if usdt_amt <= 0 or usdt_amt > 1_000_000:
+                send_customer_message(
+                    chat_id,
+                    t("err_invalid_usdt_amount", user_lang),
+                    reply_markup=build_cancel_shop_keyboard(user_lang, back_cb="wallet:dep"),
+                )
+                return {"handled": True, "action": "usdt_amount_invalid", "state": STATE_AWAITING_USDT_AMOUNT}
+            res = create_usdt_deposit_request(chat_id, clean_oid, usdt_amt, db=sess, notify_admin=True)
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
+            if not res.get("ok"):
+                send_customer_message(
+                    chat_id,
+                    f"❌ {_esc(res.get('error') or '')}",
+                    reply_markup=build_back_home_keyboard(user_lang, back_cb="wallet:dep"),
+                )
+                return {"handled": True, "action": "usdt_deposit_failed", **res, "state": STATE_IDLE}
+            send_customer_message(
+                chat_id,
+                t(
+                    "deposit_usdt_submitted",
+                    user_lang,
+                    tx_code=_esc(res["tx_code"]),
+                    order_id=_esc(res["binance_order_id"]),
+                    amount_usdt=f"{res['amount_usdt']:g}",
+                    estimated_vnd=fmt_vnd(res["estimated_vnd"]),
+                    rate_vnd=fmt_vnd(res["exchange_rate_usdt"]),
+                ),
+                reply_markup=build_back_home_keyboard(user_lang, back_cb="wallet:bal"),
+            )
+            return {"handled": True, "action": "usdt_deposit_submitted", **res, "state": STATE_IDLE}
 
         # State-specific handling
         if cur_state == STATE_AWAITING_ZALO:

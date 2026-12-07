@@ -46,8 +46,11 @@ def test_vercelignore_and_requirements_lean_runtime():
         assert pattern in vercelignore, f"Missing {pattern} in .vercelignore"
 
     reqs = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
-    for dev_pkg in ("pytest", "playwright", "coverage", "black", "flake8", "pillow"):
-        assert dev_pkg not in reqs, f"Dev package {dev_pkg} must not be in requirements.txt"
+    # Pillow==10.4.0 & gunicorn==22.0.0 are pinned runtime requirements (KPI card PNG + Procfile).
+    assert "pillow==10.4.0" in reqs
+    assert "gunicorn==22.0.0" in reqs
+    for forbidden_pkg in ("pytest", "playwright", "coverage", "black", "flake8", "aiogram", "fastapi", "uvicorn", "python-dotenv"):
+        assert forbidden_pkg not in reqs, f"Forbidden/dev package {forbidden_pkg} must not be in requirements.txt"
     assert (ROOT / "requirements-dev.txt").exists()
 
 
@@ -57,6 +60,7 @@ def test_vercel_json_hobby_memory_duration_and_static_headers():
     fn_cfg = cfg["functions"]["api/index.py"]
     assert fn_cfg["memory"] == 512
     assert fn_cfg["maxDuration"] == 15
+    assert len(fn_cfg.get("excludeFiles", "")) <= 256
 
     headers_map = {
         rule["source"]: {h["key"].lower(): h["value"] for h in rule.get("headers", [])}

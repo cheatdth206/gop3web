@@ -199,6 +199,8 @@ let gActivePollingOrderId = null;
 let gActivePollAttempts = 0;
 let gPaymentPollingStartedAt = 0;
 let gPaymentCheckInFlight = false;
+let gPaymentCheckStartedAt = 0;
+let gPaymentCheckAbortCtrl = null;
 let gPaymentPollingStopped = false;
 let gPaymentVisBound = false;
 let gLastPayPollInterval = 0;
@@ -851,18 +853,8 @@ function applyButtonCooldown(btn, seconds = 4, loadingText = "Đang xử lý..."
   };
 }
 
-// Background tab switch listener (iOS & Android tab-suspend prevention)
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    if (typeof clearPaymentPolling === "function") {
-      clearPaymentPolling();
-    }
-  } else if (document.visibilityState === "visible") {
-    if (typeof renderPaymentCountdown === "function" && gPaymentEndTime > 0) {
-      renderPaymentCountdown();
-    }
-  }
-});
+// Background tab switch listener (handled by bindPaymentVisibilityListener for unified resume)
+// See bindPaymentVisibilityListener() / resumePaymentPollingOnForeground() for iOS & Android banking app resume.
 
 
 /**
@@ -1301,11 +1293,10 @@ function bootstrapApp() {
     if (resolvedTab === "mxh") {
       applyMxhDeepLinkParams(params, { renderIfLoaded: true });
     }
-    if (resolvedTab === "hotlike") {
-      applyHotlikeDeepLinkParams(params);
-    }
-
     ensureTabModuleInited(resolvedTab);
+    if (resolvedTab === "hotlike") {
+      applyHotlikeDeepLinkParams(params, { forceDispatch: true });
+    }
     gIsInitialBootSwitch = true;
     try {
       switchTab(resolvedTab);
@@ -4802,31 +4793,92 @@ function initPaymentModal() {
       String(gCurrentOrder.order_id || "").startsWith("CART") ||
       String(gCurrentOrder.order_id || "").startsWith("BATCH")
     );
-    const checkUrl = isCartBatch
-      ? `/api/cart/status/${encodeURIComponent(gCurrentOrder.batch_code || gCurrentOrder.order_id)}`
-      : "/api/order/confirm-paid";
-    const checkFetchOpts = isCartBatch
-      ? { method: "GET", cache: "no-store" }
-      : {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ order_id: gCurrentOrder.order_id })
-        };
+    const batchCode = String(gCurrentOrder.batch_code || gCurrentOrder.order_id || "").trim();
+    const targetOrderId = isCartBatch ? batchCode : String(gCurrentOrder.order_id || "").trim();
+    const requestPayload = isCartBatch
+      ? { order_id: targetOrderId, batch_code: targetOrderId }
+      : { order_id: targetOrderId };
 
-    fetch(checkUrl, checkFetchOpts)
-      .then(r => r.json())
-      .then(data => {
-        const st = String(data.status || "").toUpperCase();
-        if (data.is_paid || st === "PAID" || st === "COMPLETED") {
-          handlePaymentSuccess(data.order || {
-            ...gCurrentOrder,
-            order_id: gCurrentOrder.order_id,
+    fetch("/api/order/confirm-paid", {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(requestPayload)
+    })
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        return { ok: r.ok, status: r.status, data };
+      })
+      .then(({ ok, status: httpStatus, data }) => {
+        if (httpStatus === 404) {
+          stopPaymentPolling();
+          clearPendingOrder();
+          showToast(data.msg || data.error || "Không tìm thấy mã đơn hàng.", "warning");
+          return;
+        }
+        if (!ok && data.success === false) {
+          showToast(data.msg || data.error || "Không thể kiểm tra thanh toán lúc này, vui lòng thử lại.", "error");
+          return;
+        }
+        const rawExp = data.expires_at_ms ?? data.expires_at;
+        const rawSrv = data.server_time_ms ?? data.server_time;
+        if (rawExp && rawSrv) {
+          const srvMs = Number(rawSrv);
+          const expMs = parseExpiresAtMs(rawExp);
+          if (Number.isFinite(srvMs) && srvMs > 0 && expMs > 0) {
+            gPaymentClockOffset = srvMs - Date.now();
+            gPaymentEndTime = expMs;
+            if (gCurrentOrder) {
+              gCurrentOrder.expires_at_ms = expMs;
+              gCurrentOrder.expires_at = expMs;
+              gCurrentOrder.clock_offset = gPaymentClockOffset;
+              savePendingOrder(gCurrentOrder);
+            }
+            renderPaymentCountdown();
+          }
+        }
+        const st = String(data.status || (data.is_paid ? "PAID" : "")).toUpperCase();
+        const isPaidOrDone = Boolean(
+          data.is_paid ||
+          st === "PAID" ||
+          st === "COMPLETED" ||
+          st === "PROCESSING" ||
+          st === "DONE" ||
+          ((st === "FAILED" || st === "MANUAL_REVIEW") &&
+            (data.is_system_dispatching || (data.order && data.order.is_system_dispatching)))
+        );
+        if (isPaidOrDone) {
+          const mergedItems = Array.isArray(data.items)
+            ? data.items
+            : (Array.isArray(data.orders) ? data.orders : (gCurrentOrder.items || []));
+          const baseOrder = (data.order && typeof data.order === "object")
+            ? { ...gCurrentOrder, ...data.order }
+            : { ...gCurrentOrder };
+          handlePaymentSuccess({
+            ...baseOrder,
+            order_id: data.batch_code || data.order_id || data.order_code || targetOrderId,
+            order_code: data.batch_code || data.order_code || data.order_id || targetOrderId,
+            batch_code: isCartBatch ? (data.batch_code || targetOrderId) : (baseOrder.batch_code || null),
+            is_cart_batch: isCartBatch || Boolean(data.batch_code),
             status: st || "PAID",
-            items: data.items || gCurrentOrder.items,
-            gift_urls: data.gift_urls || []
+            display_status: data.display_status || baseOrder.display_status || st || "PAID",
+            is_system_dispatching: Boolean(data.is_system_dispatching || baseOrder.is_system_dispatching),
+            status_text: data.status_text || baseOrder.status_text || "",
+            note: data.note || baseOrder.note || "",
+            items: mergedItems,
+            orders: Array.isArray(data.orders) ? data.orders : mergedItems,
+            gift_urls: Array.isArray(data.gift_urls) ? data.gift_urls : (baseOrder.gift_urls || [])
           });
+        } else if (st === "EXPIRED" || st === "CANCELLED") {
+          stopPaymentPolling();
+          clearPendingOrder();
+          if (window.paymentCountdown) { clearInterval(window.paymentCountdown); window.paymentCountdown = null; }
+          if (gCountdownTimer) { clearInterval(gCountdownTimer); gCountdownTimer = null; }
+          const display = document.getElementById("payModalCountdown");
+          if (display) display.textContent = "HẾT HẠN";
+          showToast(data.msg || `Đơn hàng #${targetOrderId} đã ${st === "EXPIRED" ? "hết hạn" : "bị hủy"}.`, "warning");
         } else {
-          showToast("Hệ thống chưa thấy tiền vào tài khoản. Hãy chắc chắn bạn đã chuyển đúng số tiền và nội dung!", "info");
+          showToast(data.msg || "Hệ thống chưa thấy tiền vào tài khoản. Hãy chắc chắn bạn đã chuyển đúng số tiền và nội dung!", "info");
         }
       })
       .catch(e => showToast("Lỗi kiểm tra: " + e.message, "error"))
@@ -5043,6 +5095,19 @@ function startPaymentTimer(expiresAtMs, clockOffsetMs) {
   }
 }
 
+function isPaymentOrderExpired() {
+  return Boolean(gPaymentEndTime && gPaymentEndTime > 0 && (Date.now() + gPaymentClockOffset) >= gPaymentEndTime);
+}
+
+function abortInFlightPaymentCheck() {
+  if (gPaymentCheckAbortCtrl) {
+    try { gPaymentCheckAbortCtrl.abort(); } catch (_) {}
+    gPaymentCheckAbortCtrl = null;
+  }
+  gPaymentCheckInFlight = false;
+  gPaymentCheckStartedAt = 0;
+}
+
 function clearPaymentPolling() {
   if (gPayPollTimer) {
     clearTimeout(gPayPollTimer);
@@ -5053,11 +5118,58 @@ function clearPaymentPolling() {
 
 function stopPaymentPolling() {
   clearPaymentPolling();
+  abortInFlightPaymentCheck();
   gActivePollingOrderId = null;
   gPaymentPollingStopped = true;
   gLastPayPollInterval = 0;
 }
 window.stopPaymentPolling = stopPaymentPolling;
+
+function resumePaymentPollingOnForeground() {
+  if (document.hidden) return;
+  if (typeof renderPaymentCountdown === "function" && gPaymentEndTime > 0) {
+    const remaining = renderPaymentCountdown();
+    if (remaining <= 0) return;
+    if (!window.paymentCountdown && !gCountdownTimer) {
+      window.paymentCountdown = gCountdownTimer = setInterval(() => {
+        if (document.hidden) return;
+        renderPaymentCountdown();
+      }, 1000);
+    }
+  }
+  if (isPaymentOrderExpired()) {
+    stopPaymentPolling();
+    return;
+  }
+
+  const modal = document.getElementById("paymentModal");
+  const isModalOpen = Boolean(modal && window.getComputedStyle(modal).display !== "none" && modal.style.display !== "none");
+  const pending = (typeof gCurrentOrder !== "undefined" && gCurrentOrder && gCurrentOrder.order_id)
+    ? gCurrentOrder
+    : (typeof getSavedPendingOrder === "function" ? getSavedPendingOrder() : null);
+
+  const targetOrderId = gActivePollingOrderId || (pending && pending.order_id ? pending.order_id : null);
+  if (!targetOrderId || hasShownSuccessModal[targetOrderId]) return;
+  if (gPaymentPollingStopped && !isModalOpen) return;
+
+  // Release any mobile-suspended in-flight fetch so foreground resume never deadlocks
+  if (gPaymentCheckInFlight && (Date.now() - gPaymentCheckStartedAt) > 6000) {
+    abortInFlightPaymentCheck();
+  }
+
+  if (isModalOpen || gActivePollingOrderId) {
+    gPaymentPollingStopped = false;
+    gActivePollingOrderId = targetOrderId;
+    clearPaymentPolling();
+    checkPaymentStatus(targetOrderId).then(finished => {
+      if (!finished && !gPaymentPollingStopped && gActivePollingOrderId === targetOrderId && !document.hidden && !isPaymentOrderExpired()) {
+        scheduleNextPaymentPoll(targetOrderId);
+      }
+    });
+  } else {
+    checkPaymentStatus(targetOrderId);
+  }
+}
 
 function bindPaymentVisibilityListener() {
   if (gPaymentVisBound) return;
@@ -5065,19 +5177,19 @@ function bindPaymentVisibilityListener() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       clearPaymentPolling();
+      abortInFlightPaymentCheck();
       return;
     }
-    if (typeof renderPaymentCountdown === "function" && gPaymentEndTime > 0) {
-      renderPaymentCountdown();
+    resumePaymentPollingOnForeground();
+  });
+  window.addEventListener("focus", () => {
+    if (!document.hidden) {
+      resumePaymentPollingOnForeground();
     }
-    if (gActivePollingOrderId && !gPaymentPollingStopped) {
-      const orderId = gActivePollingOrderId;
-      clearPaymentPolling();
-      checkPaymentStatus(orderId).then(finished => {
-        if (!finished && !gPaymentPollingStopped && gActivePollingOrderId === orderId && !document.hidden) {
-          scheduleNextPaymentPoll(orderId);
-        }
-      });
+  });
+  window.addEventListener("pageshow", () => {
+    if (!document.hidden) {
+      resumePaymentPollingOnForeground();
     }
   });
 }
@@ -5112,8 +5224,18 @@ function scheduleNextPaymentPoll(orderId) {
 }
 
 async function checkPaymentStatus(orderId) {
-  if (document.hidden || gPaymentPollingStopped || gPaymentCheckInFlight) return false;
+  if (document.hidden || gPaymentPollingStopped) return false;
+  if (gPaymentCheckInFlight) {
+    if (Date.now() - gPaymentCheckStartedAt > 12000) {
+      abortInFlightPaymentCheck();
+    } else {
+      return false;
+    }
+  }
   gPaymentCheckInFlight = true;
+  gPaymentCheckStartedAt = Date.now();
+  let fetchTimeoutId = null;
+  let localCtrl = null;
   try {
     const isCartBatch = Boolean(
       (gCurrentOrder && (gCurrentOrder.is_cart_batch || gCurrentOrder.batch_code) &&
@@ -5124,7 +5246,16 @@ async function checkPaymentStatus(orderId) {
     const statusEndpoint = isCartBatch
       ? `/api/cart/status/${encodeURIComponent(orderId)}`
       : `/api/payment/check/${orderId}`;
-    const res = await fetch(statusEndpoint);
+    const fetchOpts = { cache: "no-store" };
+    if (typeof AbortController !== "undefined") {
+      localCtrl = new AbortController();
+      gPaymentCheckAbortCtrl = localCtrl;
+      fetchOpts.signal = localCtrl.signal;
+      fetchTimeoutId = setTimeout(() => {
+        try { localCtrl.abort(); } catch (_) {}
+      }, 12000);
+    }
+    const res = await fetch(statusEndpoint, fetchOpts);
     if (res.status === 404) {
       stopPaymentPolling();
       clearPendingOrder();
@@ -5227,9 +5358,14 @@ async function checkPaymentStatus(orderId) {
       }
     }
   } catch (e) {
-    // Keep polling after transient network failures.
+    // Keep polling after transient network failures or mobile foreground aborts.
   } finally {
-    gPaymentCheckInFlight = false;
+    if (fetchTimeoutId) clearTimeout(fetchTimeoutId);
+    if (!localCtrl || gPaymentCheckAbortCtrl === localCtrl) {
+      gPaymentCheckAbortCtrl = null;
+      gPaymentCheckInFlight = false;
+      gPaymentCheckStartedAt = 0;
+    }
   }
   return false;
 }
@@ -7302,15 +7438,18 @@ function buildLinkDoctorPreviewMetaLine(preview) {
   return headPart || (descSnippet ? `"${descSnippet}"` : "");
 }
 
-function applyHotlikeDeepLinkParams(params) {
+function applyHotlikeDeepLinkParams(params, options = {}) {
   try {
     if (!params || typeof params.get !== "function") return false;
     const rawUid = String(params.get("uid") || "").trim();
     if (!rawUid || !/^[0-9]{6,22}$/.test(rawUid)) return false;
     const uidInp = document.getElementById("hotLikeUid");
     if (!uidInp) return false;
-    if (uidInp.value !== rawUid) {
+    const changed = uidInp.value !== rawUid;
+    if (changed) {
       uidInp.value = rawUid;
+    }
+    if (changed || options.forceDispatch) {
       try {
         uidInp.dispatchEvent(new Event("input", { bubbles: true }));
       } catch (_) {}
@@ -8996,35 +9135,12 @@ function downloadQRImage() {
 
 // Secondary tools (VIP checkers, SMM smart tools, Free tools) are initialized once in bootstrapApp().
 
-// Tự động kiểm tra và cập nhật thời gian đếm ngược khi quay lại Safari từ App Ngân Hàng
+// Tự động kiểm tra và cập nhật thời gian đếm ngược khi quay lại Safari/Chrome từ App Ngân Hàng
 function recheckPaymentOnForeground() {
-  if (gPaymentEndTime > 0 && typeof renderPaymentCountdown === "function") {
-    renderPaymentCountdown();
-  }
-  if (gPaymentPollingStopped) return;
-  const modal = document.getElementById("paymentModal");
-  const isModalOpen = modal && modal.style.display !== "none";
-  const pending = (typeof gCurrentOrder !== "undefined" && gCurrentOrder && gCurrentOrder.order_id)
-    ? gCurrentOrder
-    : (typeof getSavedPendingOrder === "function" ? getSavedPendingOrder() : null);
-  if (pending && pending.order_id) {
-    if (hasShownSuccessModal[pending.order_id]) return;
-    if (isModalOpen) {
-      if (gActivePollingOrderId !== pending.order_id) {
-        startPaymentPolling(pending.order_id);
-      }
-    } else if (!gActivePollingOrderId) {
-      checkPaymentStatus(pending.order_id);
-    }
-  }
+  resumePaymentPollingOnForeground();
 }
 
 bindPaymentVisibilityListener();
-window.addEventListener("focus", () => {
-  if (!document.hidden && !gActivePollingOrderId && !gPaymentPollingStopped) {
-    recheckPaymentOnForeground();
-  }
-});
 
 
 // ========================================================

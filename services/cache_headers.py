@@ -19,6 +19,7 @@ IMMUTABLE_STATIC_VALUE = "public, max-age=31536000, immutable"
 _SENSITIVE_EXACT_PATHS = frozenset({
     "/admin",
     "/api/admin",
+    "/api/v1",
     "/api/vip",
     "/api/pool",
     "/pay",
@@ -30,6 +31,7 @@ _SENSITIVE_EXACT_PATHS = frozenset({
 _SENSITIVE_PREFIXES = (
     "/admin/",
     "/api/admin/",
+    "/api/v1/",
     "/api/order",
     "/api/vip/",
     "/api/pool/",

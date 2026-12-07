@@ -54,7 +54,13 @@
     const p = String(pathname || "");
     if (!p) return false;
     if (p === "/admin/login") return false;
-    return p === "/admin" || p.startsWith("/admin/") || p === "/api/admin/export-csv";
+    return (
+      p === "/admin" ||
+      p.startsWith("/admin/") ||
+      p === "/api/admin/export-csv" ||
+      p === "/api/admin/vip/kpi-card.png" ||
+      p.startsWith("/api/admin/stock-vault/export")
+    );
   }
 
   function appendAdminTokenToUrl(rawHref) {
@@ -109,6 +115,7 @@
     "inbox",
     "db_health",
     "telegram_broadcast",
+    "stock_vault",
   ]);
 
   function escapeHtml(value) {
@@ -637,6 +644,95 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(`Đã xuất ${csvLines.length - 1} dòng ra ${filename}!`, "success");
+  }
+
+  async function downloadAdminFile(rawUrl, fallbackFilename = "download", triggerEl = null) {
+    const targetUrl = String(rawUrl || "").trim();
+    if (!targetUrl) return false;
+    const origHtml = triggerEl ? triggerEl.innerHTML : "";
+    if (triggerEl && triggerEl.dataset.downloading === "1") return false;
+    if (triggerEl) {
+      triggerEl.dataset.downloading = "1";
+      triggerEl.classList.add("is-loading");
+    }
+
+    const token = getAdminToken();
+    const headers = new Headers({ "X-Requested-With": "XMLHttpRequest" });
+    if (token) {
+      headers.set("X-Admin-Token", token);
+    }
+
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 20000) : null;
+
+    try {
+      const res = await fetch(targetUrl, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+        headers,
+        signal: controller ? controller.signal : undefined,
+      });
+      if (timer) clearTimeout(timer);
+
+      if (res.status === 401) {
+        clearAdminToken();
+        if (!gRedirecting) {
+          gRedirecting = true;
+          showToast("Phiên đăng nhập Admin đã hết hạn. Đang chuyển về trang đăng nhập...", "warning");
+          setTimeout(() => {
+            window.location.href = "/admin/login";
+          }, 250);
+        }
+        return false;
+      }
+
+      if (!res.ok) {
+        let errMsg = `Tải file thất bại (HTTP ${res.status}).`;
+        try {
+          const errData = await res.json();
+          errMsg = errData.error || errData.msg || errMsg;
+        } catch (_) {}
+        showToast(errMsg, "error");
+        return false;
+      }
+
+      const blob = await res.blob();
+      const cd = String(res.headers.get("Content-Disposition") || "");
+      const fnMatch = cd.match(/filename\*?=(?:UTF-8''|")?([^";\r\n]+)"?/i);
+      const resolvedFilename = fnMatch && fnMatch[1]
+        ? decodeURIComponent(fnMatch[1].trim().replace(/^["']|["']$/g, ""))
+        : fallbackFilename;
+
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = resolvedFilename;
+      link.rel = "noopener";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+      showToast(`Đã tải xuống ${resolvedFilename}!`, "success");
+      return true;
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      const authedHref = appendAdminTokenToUrl(targetUrl);
+      if (authedHref && authedHref !== targetUrl) {
+        window.open(authedHref, "_blank", "noopener");
+        return true;
+      }
+      showToast((err && err.message) || "Không thể tải tệp lúc này.", "error");
+      return false;
+    } finally {
+      if (triggerEl && triggerEl.isConnected) {
+        delete triggerEl.dataset.downloading;
+        triggerEl.classList.remove("is-loading");
+        if (origHtml && triggerEl.innerHTML !== origHtml) {
+          triggerEl.innerHTML = origHtml;
+        }
+      }
+    }
   }
 
   function statusBadgeHtml(status) {
@@ -1406,6 +1502,7 @@
       { label: "Đơn & Cấu Hình Locket Gold iOS", tag: "Dịch vụ", icon: "fa-solid fa-heart text-pink", href: "/admin/locket" },
       { label: "Đơn & Danh Mục Mạng Xã Hội (TangTim)", tag: "Dịch vụ", icon: "fa-solid fa-rocket text-cyan", href: "/admin/mxh" },
       { label: "Đơn & Kho Chợ Dịch Vụ Premium", tag: "Dịch vụ", icon: "fa-solid fa-crown text-gold", href: "/admin/premium" },
+      { label: "Kho Tài Khoản 24/7 (Stock Vault)", tag: "Kho số", icon: "fa-solid fa-boxes-stacked text-emerald", href: "/admin/stock-vault" },
       { label: "Quản Lý Đơn Quà Tặng Ẩn Danh", tag: "Đơn quà", icon: "fa-solid fa-gift text-pink", href: "/admin/gifts" },
       { label: "Quản Lý Mã Quà Tặng (GiftCode SLL)", tag: "Khuyến mãi", icon: "fa-solid fa-gifts text-pink", href: "/admin/giftcodes" },
       { label: "Hồ Sơ Khách Hàng Thân Thiết (CRM / VIP)", tag: "CRM", icon: "fa-solid fa-users-viewfinder text-cyan", href: "/admin/customers" },
@@ -1415,7 +1512,7 @@
       { label: "Quét Giao Dịch Ngân Hàng Ngay", tag: "Thao tác", icon: "fa-solid fa-building-columns text-emerald", run: () => triggerBankScan() },
       { label: "Đồng Bộ Tất Cả Đơn MXH Từ Web Mẹ", tag: "Thao tác", icon: "fa-solid fa-arrows-rotate text-cyan", run: () => syncAllMxhOrders() },
       { label: "Xuất Bảng Đang Lọc Ra CSV", tag: "Báo cáo", icon: "fa-solid fa-table text-blue", run: () => exportTableToCsv(".admin-table", `dth_${getActiveAdminPage() || "data"}_${Date.now()}.csv`) },
-      { label: "Xuất Toàn Bộ Đơn Hàng Ra File CSV", tag: "Báo cáo", icon: "fa-solid fa-file-csv text-emerald", href: "/api/admin/export-csv" },
+      { label: "Xuất Toàn Bộ Đơn Hàng Ra File CSV", tag: "Báo cáo", icon: "fa-solid fa-file-csv text-emerald", run: () => downloadAdminFile("/api/admin/export-csv", "dth_orders.csv") },
       { label: "Bật / Tắt Chuông Báo Đơn Mới", tag: "Tiện ích", icon: "fa-solid fa-bell text-gold", run: () => toggleAlertSound() },
       { label: "Thu Gọn / Mở Rộng Thanh Menu", tag: "Giao diện", icon: "fa-solid fa-bars-staggered", run: () => toggleSidebarCollapsed() },
       {
@@ -1751,6 +1848,17 @@
         return;
       }
 
+      const adminDownloadEl = e.target.closest("[data-admin-download]");
+      if (adminDownloadEl) {
+        e.preventDefault();
+        const dlHref = adminDownloadEl.getAttribute("href") || adminDownloadEl.getAttribute("data-download-url") || "";
+        const dlName = adminDownloadEl.getAttribute("data-admin-download") || "download";
+        if (dlHref) {
+          downloadAdminFile(dlHref, dlName, adminDownloadEl);
+        }
+        return;
+      }
+
       const logBtn = e.target.closest('[data-action="view-log"]');
       if (logBtn) {
         e.preventDefault();
@@ -1932,15 +2040,21 @@
 
       if (!e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
         const navLink = e.target.closest?.("a[href]");
-        if (navLink && (!navLink.target || navLink.target === "_self")) {
+        if (navLink) {
           const rawHref = navLink.getAttribute("href") || "";
           const token = getAdminToken();
           if (token && rawHref && !rawHref.startsWith("#") && !rawHref.startsWith("javascript:")) {
             try {
               const parsed = new URL(rawHref, window.location.origin);
               if (parsed.origin === window.location.origin && isInternalAdminPath(parsed.pathname)) {
+                const authedUrl = appendAdminTokenToUrl(parsed.pathname + parsed.search + parsed.hash);
+                if (!navLink.target || navLink.target === "_self") {
+                  e.preventDefault();
+                  window.location.href = authedUrl;
+                  return;
+                }
                 e.preventDefault();
-                window.location.href = appendAdminTokenToUrl(parsed.pathname + parsed.search + parsed.hash);
+                window.open(authedUrl, navLink.target, "noopener");
                 return;
               }
             } catch (_) {}
@@ -2117,6 +2231,7 @@
     openLogModal,
     openOrderDetailModal,
     exportTableToCsv,
+    downloadAdminFile,
     openModal,
     closeModal,
     triggerBankScan,

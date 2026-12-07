@@ -173,6 +173,15 @@
       ]
     },
     {
+      "source": "/api/v1/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-cache, no-store, must-revalidate, max-age=0"
+        }
+      ]
+    },
+    {
       "source": "/(admin|pay|gift)(.*)",
       "headers": [
         {

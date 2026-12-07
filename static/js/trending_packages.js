@@ -18,7 +18,26 @@
 
   function formatVnd(amount) {
     const num = Math.max(0, Math.round(Number(amount) || 0));
+    if (global && global.DTHCurrency && typeof global.DTHCurrency.formatPrice === "function") {
+      try {
+        return String(global.DTHCurrency.formatPrice(num));
+      } catch (_) {}
+    }
     return num.toLocaleString("vi-VN") + "đ";
+  }
+
+  function refreshBundleCurrencyPrices(root) {
+    const scope = root && typeof root.querySelectorAll === "function" ? root : document;
+    if (!scope || typeof scope.querySelectorAll !== "function") return;
+    const nodes = scope.querySelectorAll(
+      ".dth-bundle-promo-price[data-vnd], .dth-bundle-orig-price[data-vnd], #dthBundleOrderModal [data-vnd]"
+    );
+    for (let i = 0; i < nodes.length; i += 1) {
+      const el = nodes[i];
+      const raw = Number(el.getAttribute("data-vnd"));
+      if (!Number.isFinite(raw)) continue;
+      el.textContent = formatVnd(raw);
+    }
   }
 
   function resolveElement(elOrSelector) {
@@ -59,7 +78,8 @@
       return {
         label: pkgName + " — UID Liên Quân",
         placeholder: "Nhập UID Liên Quân (9–20 chữ số)",
-        required: true
+        required: true,
+        inputmode: "numeric"
       };
     }
     if (st === "chungsuc") {
@@ -199,13 +219,14 @@
 
   function handoffToVietQrModal(orderResp, bundle, modal) {
     const bankInfo = orderResp.bank_info || {};
+    const amtNum = Math.max(0, Math.round(Number(orderResp.amount || bundle.promo_price || 0)));
     const orderPayload = {
       order_id: orderResp.order_id || orderResp.batch_code,
       order_code: orderResp.order_id || orderResp.batch_code,
       batch_code: orderResp.batch_code || orderResp.order_id,
       is_bundle: true,
-      amount: Number(orderResp.amount || bundle.promo_price || 0),
-      amount_formatted: orderResp.amount_formatted || formatVnd(orderResp.amount || bundle.promo_price || 0),
+      amount: amtNum,
+      amount_formatted: amtNum > 0 ? formatVnd(amtNum) : (orderResp.amount_formatted || formatVnd(0)),
       qr_url: orderResp.qr_url || "",
       bank_name: orderResp.bank_name || bankInfo.bank_name || "",
       bank_id: orderResp.bank_id || bankInfo.bank_id || bankInfo.bank_bin || "",
@@ -252,7 +273,7 @@
           ? '<img src="' + escapeHtml(safeQrUrl) + '" alt="Mã VietQR thanh toán Combo">'
           : "") +
         "<div><strong>Mã Combo:</strong> <code>" + escapeHtml(orderPayload.order_id) + "</code></div>" +
-        "<div><strong>Số tiền:</strong> <strong class=\"dth-bundle-promo-price\">" + escapeHtml(orderPayload.amount_formatted) + "</strong></div>" +
+        "<div><strong>Số tiền:</strong> <strong class=\"dth-bundle-promo-price\" data-vnd=\"" + amtNum + "\">" + escapeHtml(orderPayload.amount_formatted) + "</strong></div>" +
         (orderPayload.account_number
           ? "<div><strong>STK:</strong> <code>" + escapeHtml(orderPayload.account_number) + "</code> · <strong>ND:</strong> <code>" + escapeHtml(orderPayload.content) + "</code></div>"
           : "") +
@@ -275,13 +296,17 @@
 
     const items = Array.isArray(bundle.items) ? bundle.items : [];
     const savedZalo = guessSavedZalo();
+    const promoPrice = Math.max(0, Math.round(Number(bundle.promo_price) || 0));
+    const origPrice = Math.max(0, Math.round(Number(bundle.original_price) || 0));
+    const promoLabel = promoPrice > 0 ? formatVnd(promoPrice) : (bundle.promo_price_formatted || formatVnd(0));
+    const origLabel = origPrice > 0 ? formatVnd(origPrice) : (bundle.original_price_formatted || formatVnd(0));
 
     let fieldsHtml =
       '<div class="dth-bundle-pricing" style="padding-top:0;border-top:none;">' +
         '<div class="dth-bundle-price-group">' +
-          '<span class="dth-bundle-promo-price">' + escapeHtml(bundle.promo_price_formatted || formatVnd(bundle.promo_price)) + "</span>" +
-          (Number(bundle.original_price) > Number(bundle.promo_price)
-            ? '<span class="dth-bundle-orig-price">' + escapeHtml(bundle.original_price_formatted || formatVnd(bundle.original_price)) + "</span>"
+          '<span class="dth-bundle-promo-price" data-vnd="' + promoPrice + '">' + escapeHtml(promoLabel) + "</span>" +
+          (origPrice > promoPrice
+            ? '<span class="dth-bundle-orig-price" data-vnd="' + origPrice + '">' + escapeHtml(origLabel) + "</span>"
             : "") +
         "</div>" +
         (Number(bundle.discount_pct || bundle.savings_pct || 0) > 0
@@ -296,10 +321,11 @@
     items.forEach(function (item, idx) {
       const meta = targetFieldMeta(item, idx);
       const inputId = "dthBundleTarget_" + idx;
+      const inputModeAttr = meta.inputmode ? ' inputmode="' + escapeHtml(meta.inputmode) + '"' : "";
       fieldsHtml +=
         '<div class="dth-bundle-field">' +
           '<label class="dth-bundle-label" for="' + inputId + '">' + escapeHtml(meta.label) + "</label>" +
-          '<input type="text" id="' + inputId + '" class="dth-bundle-input" data-item-index="' + idx + '" data-service-type="' + escapeHtml(item.service_type || "") + '" data-package-id="' + escapeHtml(item.package_id || "") + '" placeholder="' + escapeHtml(meta.placeholder) + '"' + (meta.required ? " required" : "") + ">" +
+          '<input type="text" id="' + inputId + '" class="dth-bundle-input"' + inputModeAttr + ' data-item-index="' + idx + '" data-service-type="' + escapeHtml(item.service_type || "") + '" data-package-id="' + escapeHtml(item.package_id || "") + '" placeholder="' + escapeHtml(meta.placeholder) + '"' + (meta.required ? " required" : "") + ">" +
         "</div>";
     });
 
@@ -446,6 +472,10 @@
       card.className = "dth-bundle-card";
 
       const discPct = Number(bundle.discount_pct || bundle.savings_pct || 0);
+      const promoPrice = Math.max(0, Math.round(Number(bundle.promo_price) || 0));
+      const origPrice = Math.max(0, Math.round(Number(bundle.original_price) || 0));
+      const promoLabel = promoPrice > 0 ? formatVnd(promoPrice) : (bundle.promo_price_formatted || formatVnd(0));
+      const origLabel = origPrice > 0 ? formatVnd(origPrice) : (bundle.original_price_formatted || formatVnd(0));
       const itemsHtml = (Array.isArray(bundle.items) ? bundle.items : [])
         .map(function (it) {
           const qty = Number(it.quantity || 0);
@@ -472,9 +502,9 @@
         "<div>" +
           '<div class="dth-bundle-pricing">' +
             '<div class="dth-bundle-price-group">' +
-              '<span class="dth-bundle-promo-price">' + escapeHtml(bundle.promo_price_formatted || formatVnd(bundle.promo_price)) + "</span>" +
-              (Number(bundle.original_price) > Number(bundle.promo_price)
-                ? '<span class="dth-bundle-orig-price">' + escapeHtml(bundle.original_price_formatted || formatVnd(bundle.original_price)) + "</span>"
+              '<span class="dth-bundle-promo-price" data-vnd="' + promoPrice + '">' + escapeHtml(promoLabel) + "</span>" +
+              (origPrice > promoPrice
+                ? '<span class="dth-bundle-orig-price" data-vnd="' + origPrice + '">' + escapeHtml(origLabel) + "</span>"
                 : "") +
             "</div>" +
           "</div>" +
@@ -607,6 +637,12 @@
       return mountBundles(bundleEl, c.bundlesOptions).then(function (res) {
         return res ? [res] : [];
       });
+    });
+  }
+
+  if (global && typeof global.addEventListener === "function") {
+    global.addEventListener("dth:currency-changed", function () {
+      refreshBundleCurrencyPrices(document);
     });
   }
 

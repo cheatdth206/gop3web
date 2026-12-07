@@ -481,22 +481,61 @@ function setElementVndPrice(el, vndAmount, options = {}) {
   el.textContent = formatDthPrice(safeNum, options);
 }
 
+function renderPayModalAmountDisplay(el, vndAmount, fallbackFormatted = "") {
+  if (!el) return;
+  const num = Number(vndAmount);
+  const safeNum = Number.isFinite(num) && num >= 0 ? Math.round(num) : 0;
+  const vndText = fallbackFormatted || `${safeNum.toLocaleString("vi-VN")}đ`;
+  let isUsd = false;
+  try {
+    isUsd = Boolean(
+      typeof window !== "undefined" &&
+      window.DTHCurrency &&
+      typeof window.DTHCurrency.getCurrency === "function" &&
+      window.DTHCurrency.getCurrency() === "USD"
+    );
+  } catch (_) {}
+  if (isUsd && safeNum > 0) {
+    el.textContent = `${vndText} (${formatDthPrice(safeNum, { currency: "USD" })})`;
+  } else {
+    el.textContent = vndText;
+  }
+}
+
 function setInputValidationState(inputEl, state, msg = "") {
   if (!inputEl) return;
+  let normalizedState = "clear";
+  if (state === true) {
+    normalizedState = "valid";
+  } else if (state === false) {
+    normalizedState = "invalid";
+  } else if (state !== null && state !== undefined && state !== "") {
+    const strState = String(state).trim().toLowerCase();
+    if (strState === "valid" || strState === "true") normalizedState = "valid";
+    else if (strState === "invalid" || strState === "false" || strState === "error") normalizedState = "invalid";
+    else normalizedState = "clear";
+  }
+
   const host = inputEl.closest(".dth-input-wrap");
   const container = (host && host.parentElement) || inputEl.parentElement;
   const anchor = host || inputEl;
+  const escapedId = inputEl.id
+    ? (typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(inputEl.id)
+        : String(inputEl.id).replace(/"/g, '\\"'))
+    : "";
   const existingHint = container
-    ? (container.querySelector(`.dth-inline-validation-hint[data-for="${inputEl.id}"]`) ||
-       container.querySelector(".dth-inline-validation-hint"))
+    ? (escapedId
+        ? container.querySelector(`.dth-inline-validation-hint[data-for="${escapedId}"]`)
+        : container.querySelector(".dth-inline-validation-hint:not([data-for])"))
     : null;
 
-  if (state === "valid") {
+  if (normalizedState === "valid") {
     inputEl.classList.remove("is-invalid-input", "input-shake-error");
     inputEl.classList.add("is-valid-input");
     inputEl.setAttribute("aria-invalid", "false");
     if (existingHint) existingHint.remove();
-  } else if (state === "invalid") {
+  } else if (normalizedState === "invalid") {
     inputEl.classList.remove("is-valid-input");
     inputEl.classList.remove("is-invalid-input");
     void inputEl.offsetWidth;
@@ -513,6 +552,8 @@ function setInputValidationState(inputEl, state, msg = "") {
         anchor.insertAdjacentElement("afterend", hintEl);
       }
       hintEl.innerHTML = `<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> <span>${escapeHtmlSafe(msg)}</span>`;
+    } else if (!msg && existingHint) {
+      existingHint.remove();
     }
   } else {
     inputEl.classList.remove("is-valid-input", "is-invalid-input", "input-shake-error");
@@ -544,13 +585,25 @@ function refreshAllCurrencyDisplays() {
   try {
     document.querySelectorAll("#mxhServerList .mxh-radio-row[data-service-id]").forEach((row) => {
       const priceEl = row.querySelector(".mxh-radio-price");
-      const rawVnd = priceEl ? Number(priceEl.getAttribute("data-vnd")) : NaN;
+      const rawAttr = priceEl ? (priceEl.getAttribute("data-vnd-unit") || priceEl.getAttribute("data-vnd")) : null;
+      const rawVnd = rawAttr !== null && rawAttr !== "" ? Number(rawAttr) : NaN;
       if (priceEl && Number.isFinite(rawVnd)) {
-        priceEl.textContent = formatDthPrice(rawVnd, { suffix: "/lượt" });
+        priceEl.removeAttribute("data-vnd");
+        priceEl.setAttribute("data-currency-managed", "1");
+        priceEl.textContent = `${formatMxhUnitPriceText(rawVnd)}/lượt`;
       }
     });
+    const mxhUnitEl = document.getElementById("mxhUnitPrice");
     if (typeof updateMxhCalloutCards === "function" && gMxhSelectedService) {
       updateMxhCalloutCards(gMxhSelectedService);
+    } else if (mxhUnitEl) {
+      const rawUnitAttr = mxhUnitEl.getAttribute("data-vnd-unit") || mxhUnitEl.getAttribute("data-vnd");
+      const rawUnit = rawUnitAttr !== null && rawUnitAttr !== "" ? Number(rawUnitAttr) : NaN;
+      if (Number.isFinite(rawUnit) && rawUnit > 0) {
+        mxhUnitEl.removeAttribute("data-vnd");
+        mxhUnitEl.setAttribute("data-currency-managed", "1");
+        mxhUnitEl.textContent = formatMxhUnitPriceText(rawUnit);
+      }
     }
     if (typeof updateMxhSummary === "function") updateMxhSummary();
   } catch (_) {}
@@ -563,6 +616,22 @@ function refreshAllCurrencyDisplays() {
   } catch (_) {}
   try { if (typeof renderCartModalBody === "function") renderCartModalBody(); } catch (_) {}
   try { if (typeof renderMobileSheetCart === "function") renderMobileSheetCart(); } catch (_) {}
+  try {
+    const mobileSheet = document.getElementById("mobileBottomSheet");
+    const mobileSummaryPane = document.getElementById("mobileSheetSummaryPane");
+    if (mobileSheet && !mobileSheet.hidden && mobileSummaryPane && !mobileSummaryPane.hidden && typeof renderMobileSheetSummary === "function") {
+      renderMobileSheetSummary();
+    }
+  } catch (_) {}
+  try {
+    const payModalAmountEl = document.getElementById("payModalAmount");
+    if (payModalAmountEl) {
+      const rawExact = Number(payModalAmountEl.dataset.vndExact ?? (gCurrentOrder ? gCurrentOrder.amount : NaN));
+      if (Number.isFinite(rawExact) && rawExact > 0) {
+        renderPayModalAmountDisplay(payModalAmountEl, rawExact, gCurrentOrder?.amount_formatted || "");
+      }
+    }
+  } catch (_) {}
   try {
     if (typeof renderLeaderboard === "function" && gLeaderboardCache) {
       renderLeaderboard(gLeaderboardCache);
@@ -1682,8 +1751,9 @@ document.addEventListener("click", (e) => {
     if (maintAlertBtn) {
       e.preventDefault();
       const svcKey = maintAlertBtn.getAttribute("data-maint-service") || "mxh";
+      const svcName = maintAlertBtn.dataset.serviceName || maintAlertBtn.getAttribute("data-service-name") || "";
       if (typeof openMaintenanceAlertModal === "function") {
-        openMaintenanceAlertModal(svcKey);
+        openMaintenanceAlertModal(svcKey, svcName);
       }
       return;
     }
@@ -1722,6 +1792,17 @@ document.addEventListener("click", (e) => {
       e.preventDefault();
       if (typeof triggerActiveTabPrimarySubmit === "function") {
         triggerActiveTabPrimarySubmit();
+      }
+      return;
+    }
+
+    const mobileCartRemoveBtn = e.target.closest('[data-action="mobile-cart-remove"][data-cart-idx]');
+    if (mobileCartRemoveBtn) {
+      e.preventDefault();
+      const rmIdx = parseInt(mobileCartRemoveBtn.getAttribute("data-cart-idx"), 10);
+      if (Number.isInteger(rmIdx) && rmIdx >= 0 && typeof removeCartItem === "function") {
+        window._dthCartItemErrors = {};
+        removeCartItem(rmIdx);
       }
       return;
     }
@@ -2213,6 +2294,7 @@ function initHotLikeUi() {
         const isActive = inRange && chipQty === quantity;
         chip.classList.toggle("active", isActive);
         chip.classList.toggle("is-active", isActive);
+        chip.setAttribute("aria-pressed", isActive ? "true" : "false");
       });
     }
 
@@ -2236,7 +2318,12 @@ function initHotLikeUi() {
 
     quantityInput.setAttribute("aria-invalid", String(!isValid));
     if (typeof setInputValidationState === "function") {
-      setInputValidationState(quantityInput, isFixedQty ? null : isValid);
+      const qtyErrMsg = !isFixedQty && !isValid
+        ? (maximum > 0
+            ? `Số lượng phải từ ${minimum.toLocaleString("vi-VN")} đến ${maximum.toLocaleString("vi-VN")} lượt.`
+            : `Số lượng tối thiểu là ${minimum.toLocaleString("vi-VN")} lượt.`)
+        : "";
+      setInputValidationState(quantityInput, isFixedQty ? null : isValid, qtyErrMsg);
     }
     const formattedQty =
       Number.isFinite(quantity) && quantity > 0
@@ -2559,7 +2646,7 @@ function initHotLikeUi() {
         return;
       }
       if (!/^\d{6,22}$/.test(val)) {
-        setInputValidationState(uidInput, false);
+        setInputValidationState(uidInput, false, "UID Liên Quân phải gồm 6–22 chữ số.");
         if (resultBox) {
           resultBox.style.display = "none";
           resultBox.innerHTML = "";
@@ -2691,7 +2778,11 @@ function initChungSuc() {
         setInputValidationState(codeInput, true);
       } else {
         badge.style.display = "none";
-        setInputValidationState(codeInput, raw.trim() ? false : null);
+        setInputValidationState(
+          codeInput,
+          raw.trim() ? false : null,
+          raw.trim() ? "Mã sự kiện Chung Sức phải có ít nhất 4 ký tự." : ""
+        );
       }
     });
   }
@@ -3437,18 +3528,40 @@ function roundMxhUnitPrice(rawPrice) {
 function formatMxhUnitPriceText(rawPrice) {
   const rounded = roundMxhUnitPrice(rawPrice);
   if (rounded <= 0) return formatDthPrice(0);
-  if (!window.DTHCurrency || window.DTHCurrency.getCurrency() === "VND") {
+  let activeCur = "VND";
+  try {
+    if (window.DTHCurrency && typeof window.DTHCurrency.getCurrency === "function") {
+      activeCur = window.DTHCurrency.getCurrency();
+    } else {
+      const saved = localStorage.getItem("dth_currency_v1") || localStorage.getItem("dth_currency");
+      if (saved === "USD") activeCur = "USD";
+    }
+  } catch (_) {}
+  if (activeCur !== "USD") {
     if (Number.isInteger(rounded)) {
       return `${rounded.toLocaleString("vi-VN")}đ`;
     }
     return `${rounded.toFixed(2).replace(/\.?0+$/, "")}đ`;
   }
-  const usdRate = window.DTHCurrency.getRate("USD") || (1 / 25400);
-  const usdVal = rounded * usdRate;
-  if (usdVal > 0 && usdVal < 0.01) {
-    return `$${usdVal.toFixed(4).replace(/\.?0+$/, "")}`;
+  const rawRate = Number(
+    window.DTHCurrency && typeof window.DTHCurrency.getRate === "function"
+      ? window.DTHCurrency.getRate("USD")
+      : 25500
+  );
+  const effectiveRate = Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 25500;
+  const usdVal = effectiveRate > 1 ? (rounded / effectiveRate) : (rounded * effectiveRate);
+  if (!Number.isFinite(usdVal) || usdVal <= 0) {
+    return "$0.00";
   }
-  return formatDthPrice(rounded, { decimals: 2 });
+  if (usdVal < 0.0001) {
+    return "<$0.0001";
+  }
+  if (usdVal < 0.01) {
+    return `$${usdVal.toFixed(4)}`;
+  }
+  const parts = usdVal.toFixed(2).split(".");
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `$${parts[0]}.${parts[1]}`;
 }
 
 function getMxhSpeedBadgeText(service, meta) {
@@ -3457,7 +3570,7 @@ function getMxhSpeedBadgeText(service, meta) {
   }
   const perHour = Number(service?.speed_24h_per_hour || service?.speed_per_hour || 0);
   if (Number.isFinite(perHour) && perHour > 0) {
-    return `~${Math.round(perHour).toLocaleString("vi-VN")}/giờ (24h)`;
+    return `~${Math.round(perHour).toLocaleString("vi-VN")} lượt/giờ (24h)`;
   }
   return `Tốc độ: ${meta?.speedLabel || "Ổn định"}`;
 }
@@ -4031,7 +4144,7 @@ function updateMxhCalloutCards(service) {
     limitsTextEl.innerHTML =
       `Tối thiểu <strong id="mxhMinQty">${escapeHtmlSafe(minText)}</strong> • ` +
       `Tối đa <strong id="mxhMaxQty">${escapeHtmlSafe(maxText)}</strong> • ` +
-      `Đơn giá <strong id="mxhUnitPrice">${escapeHtmlSafe(unitText)}</strong>/lượt`;
+      `Đơn giá <strong id="mxhUnitPrice" data-currency-managed="1" data-vnd-unit="${escapeHtmlSafe(String(meta.unitPrice))}">${escapeHtmlSafe(unitText)}</strong>/lượt`;
     minElem = document.getElementById("mxhMinQty");
     maxElem = document.getElementById("mxhMaxQty");
     unitElem = document.getElementById("mxhUnitPrice");
@@ -4039,6 +4152,8 @@ function updateMxhCalloutCards(service) {
   if (minElem) minElem.textContent = minText;
   if (maxElem) maxElem.textContent = maxText;
   if (unitElem) {
+    unitElem.removeAttribute("data-vnd");
+    unitElem.setAttribute("data-currency-managed", "1");
     unitElem.dataset.vndUnit = String(meta.unitPrice);
     unitElem.textContent = unitText;
   }
@@ -4122,7 +4237,7 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
       <span class="mxh-radio-code">S${rowIndex + 1}</span>
       <span class="mxh-radio-name">${escapeHtmlSafe(meta.radioName)}</span>
     </span>
-    <span class="mxh-radio-price" data-vnd-unit="${meta.unitPrice}">${escapeHtmlSafe(`${formatMxhUnitPriceText(meta.unitPrice)}/lượt`)}</span>
+    <span class="mxh-radio-price" data-currency-managed="1" data-vnd-unit="${meta.unitPrice}">${escapeHtmlSafe(`${formatMxhUnitPriceText(meta.unitPrice)}/lượt`)}</span>
     <span class="mxh-radio-badge ${escapeHtmlSafe(badge.cls)}">${escapeHtmlSafe(badge.text)}</span>
   `;
   return row;
@@ -5057,7 +5172,7 @@ function selectMxhService(service, options = {}) {
     }
     if (maintCardMsg) maintCardMsg.textContent = reason;
     if (maintNotifyBtn) {
-      maintNotifyBtn.dataset.maintService = `mxh_${service.service_id || "general"}`;
+      maintNotifyBtn.dataset.maintService = String(service.service_id || "mxh");
       maintNotifyBtn.dataset.serviceName = cleanName || service.name || "Dịch vụ MXH";
     }
     if (submitBtn) {
@@ -5119,7 +5234,12 @@ function updateMxhSummary() {
   const isCmt = isCommentService(gMxhSelectedService);
 
   if (qtyInputEl && !isFixedQty && !isCmt) {
-    setInputValidationState(qtyInputEl, qty >= minQ && qty <= maxQ);
+    const qtyValid = qty >= minQ && qty <= maxQ;
+    setInputValidationState(
+      qtyInputEl,
+      qtyValid,
+      qtyValid ? "" : `Số lượng phải từ ${minQ.toLocaleString("vi-VN")} đến ${maxQ.toLocaleString("vi-VN")} lượt.`
+    );
   }
   const qtySliderEl = document.getElementById("mxhQtySlider");
   if (qtySliderEl && !isFixedQty && !isCmt) {
@@ -5426,7 +5546,7 @@ async function performLookup() {
   if (s) s.style.display = "block";
 
   if (!q) {
-    setInputValidationState(input, false);
+    setInputValidationState(input, false, "Vui lòng nhập Mã đơn hàng hoặc SĐT Zalo cần tra cứu.");
     showToast("Vui lòng nhập Mã đơn hàng hoặc Số Zalo!", "error");
     input.focus();
     return;
@@ -6825,8 +6945,14 @@ function openPaymentModal(order) {
   const payModalAccNameEl = document.getElementById("payModalAccName");
   if (payModalAccNameEl) payModalAccNameEl.textContent = order.account_name || "ZALOPAY_DINH TUAN HUNG";
   const amount = Number(order.amount);
+  const safePayAmount = Number.isFinite(amount) ? amount : 0;
   const payModalAmountEl = document.getElementById("payModalAmount");
-  if (payModalAmountEl) payModalAmountEl.textContent = order.amount_formatted || `${(Number.isFinite(amount) ? amount : 0).toLocaleString("vi-VN")}đ`;
+  if (payModalAmountEl) {
+    payModalAmountEl.dataset.vndExact = String(safePayAmount);
+    payModalAmountEl.dataset.currencyManaged = "1";
+    payModalAmountEl.removeAttribute("data-vnd");
+    renderPayModalAmountDisplay(payModalAmountEl, safePayAmount, order.amount_formatted || "");
+  }
   const payModalContentEl = document.getElementById("payModalContent");
   if (payModalContentEl) payModalContentEl.textContent = order.content || orderId;
 
@@ -7789,26 +7915,41 @@ function closeVideoGuideModal() {
 // HELPERS
 // ==========================================
 function copyToClipboard(textOrElemId, customMsg, triggerBtn = null) {
+  let msgText = customMsg;
+  let btnEl = triggerBtn;
+  if (!btnEl && customMsg && typeof customMsg === "object" && customMsg.nodeType === 1) {
+    btnEl = customMsg;
+    msgText = undefined;
+  }
+  if (
+    !btnEl &&
+    typeof window !== "undefined" &&
+    window.event &&
+    window.event.target &&
+    typeof window.event.target.closest === "function"
+  ) {
+    btnEl = window.event.target.closest("button, [role='button'], .btn-copy");
+  }
   let text = String(textOrElemId ?? "");
   const el = text ? document.getElementById(textOrElemId) : null;
   if (el) {
     text = (el.textContent || el.value || "").trim();
   }
   const onCopied = () => {
-    showToast(customMsg || `Đã sao chép: "${text}"`, "success");
-    if (triggerBtn && triggerBtn.classList) {
-      if (!triggerBtn.dataset.origCopyHtml) {
-        triggerBtn.dataset.origCopyHtml = triggerBtn.innerHTML;
+    showToast(msgText || `Đã sao chép: "${text}"`, "success");
+    if (btnEl && btnEl.classList) {
+      if (!btnEl.dataset.origCopyHtml) {
+        btnEl.dataset.origCopyHtml = btnEl.innerHTML;
       }
-      if (triggerBtn._dthCopyTimer) {
-        clearTimeout(triggerBtn._dthCopyTimer);
+      if (btnEl._dthCopyTimer) {
+        clearTimeout(btnEl._dthCopyTimer);
       }
-      triggerBtn.classList.add("is-copied-btn");
-      triggerBtn.innerHTML = '<i class="fa-solid fa-check"></i> Đã sao chép ✓';
-      triggerBtn._dthCopyTimer = setTimeout(() => {
-        triggerBtn.classList.remove("is-copied-btn");
-        if (triggerBtn.dataset.origCopyHtml) {
-          triggerBtn.innerHTML = triggerBtn.dataset.origCopyHtml;
+      btnEl.classList.add("is-copied-btn");
+      btnEl.innerHTML = '<i class="fa-solid fa-check"></i> Đã sao chép ✓';
+      btnEl._dthCopyTimer = setTimeout(() => {
+        btnEl.classList.remove("is-copied-btn");
+        if (btnEl.dataset.origCopyHtml) {
+          btnEl.innerHTML = btnEl.dataset.origCopyHtml;
         }
       }, 2000);
     }
@@ -7839,9 +7980,21 @@ function copyToClipboard(textOrElemId, customMsg, triggerBtn = null) {
   }
 }
 
-function copyRawAmount() {
+function copyRawAmount(triggerBtn = null) {
   if (!gCurrentOrder) return;
-  copyToClipboard(String(gCurrentOrder.amount), `Đã sao chép số tiền: ${formatDthPrice(Number(gCurrentOrder.amount || 0))}`);
+  const btn =
+    triggerBtn ||
+    (typeof window !== "undefined" &&
+    window.event &&
+    window.event.target &&
+    typeof window.event.target.closest === "function"
+      ? window.event.target.closest("button, [role='button'], .btn-copy")
+      : null);
+  copyToClipboard(
+    String(gCurrentOrder.amount),
+    `Đã sao chép số tiền: ${formatDthPrice(Number(gCurrentOrder.amount || 0))}`,
+    btn
+  );
 }
 
 function showToast(message, type = "info") {
@@ -8073,7 +8226,11 @@ function initPremium() {
     targetInput.dataset.validBound = "1";
     targetInput.addEventListener("input", () => {
       const val = targetInput.value.trim();
-      setInputValidationState(targetInput, val ? val.length >= 3 : null);
+      setInputValidationState(
+        targetInput,
+        val ? val.length >= 3 : null,
+        val && val.length < 3 ? "Vui lòng nhập thông tin nhận hàng tối thiểu 3 ký tự." : ""
+      );
     });
   }
 
@@ -8863,8 +9020,13 @@ function openBankingApp(appName, explicitBankBin) {
 
   const accNo = accNoEl ? accNoEl.textContent.trim() : ((window.gPaymentConfig && window.gPaymentConfig.account_number) || "99ZP24261M43061759");
   const content = contentEl ? contentEl.textContent.trim() : orderId;
+  const exactAmt = amountEl ? Number(amountEl.dataset.vndExact || amountEl.getAttribute("data-vnd") || "") : NaN;
   const rawAmtStr = amountEl ? amountEl.textContent.replace(/\D/g, "") : "0";
-  const amount = parseInt(rawAmtStr, 10) || 0;
+  const amount = Number.isFinite(exactAmt) && exactAmt > 0
+    ? Math.round(exactAmt)
+    : (gCurrentOrder && Number.isFinite(Number(gCurrentOrder.amount)) && Number(gCurrentOrder.amount) > 0
+        ? Math.round(Number(gCurrentOrder.amount))
+        : (parseInt(rawAmtStr, 10) || 0));
   const bankId = resolvePaymentBankBin(explicitBankBin);
 
   // 1. Copy payment info to clipboard
@@ -8955,8 +9117,19 @@ function formatVipMoneyNumber(value) {
   return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
-function formatVipVnd(value) {
-  return `${formatVipMoneyNumber(value)}đ`;
+function formatVipVnd(value, options = {}) {
+  if (typeof window !== "undefined" && window.DTHCurrency && typeof window.DTHCurrency.formatPrice === "function") {
+    try {
+      return window.DTHCurrency.formatPrice(value, options);
+    } catch (_) {}
+  }
+  if (typeof formatDthPrice === "function") {
+    return formatDthPrice(value, options);
+  }
+  const opts = options && typeof options === "object" ? options : {};
+  const prefix = opts.prefix != null ? String(opts.prefix) : "";
+  const suffix = opts.suffix != null ? String(opts.suffix) : "";
+  return `${prefix}${formatVipMoneyNumber(value)}đ${suffix}`;
 }
 
 function padVipTierIndex(num) {
@@ -9428,7 +9601,7 @@ function renderMxhVipBadgeElement(badgeEl, norm) {
   }
   if (norm.isVip || norm.totalSpent > 0) {
     const nextHint = norm.nextTierName && norm.amountToNext > 0
-      ? ` • Cần thêm ${escapeHtmlSafe(norm.nextNeededFormatted)} để lên ${escapeHtmlSafe(norm.nextTierName)}`
+      ? ` • Cần thêm ${escapeHtmlSafe(formatVipVnd(norm.amountToNext))} để lên ${escapeHtmlSafe(norm.nextTierName)}`
       : (norm.isMaxTier ? " • Hạng cao nhất" : "");
     const label = norm.tierName || "Thành viên";
     badgeEl.style.display = "inline-flex";
@@ -9505,7 +9678,7 @@ function renderVipAboveFoldStrip(norm = null) {
       html =
         `💎 Hạng của bạn: <strong>${escapeHtmlSafe(currentTierName)}</strong> ` +
         `(Giảm tự động <strong class="vip-num">-${currentPct}%</strong>) • ` +
-        `Còn thiếu <strong class="vip-num">${formatVipMoneyNumber(amountToNext)}đ</strong> ` +
+        `Còn thiếu <strong class="vip-num" data-vnd="${amountToNext}">${escapeHtmlSafe(formatDthPrice(amountToNext))}</strong> ` +
         `lên <strong>${escapeHtmlSafe(nextTierName)}</strong>${nextPctSuffix}`;
     } else if (nextTierName) {
       html =
@@ -9523,7 +9696,7 @@ function renderVipAboveFoldStrip(norm = null) {
     if (nextTierName) {
       html =
         `💎 SĐT <span class="vip-num">${escapeHtmlSafe(maskedPhone)}</span> • ` +
-        `Còn thiếu <strong class="vip-num">${formatVipMoneyNumber(amountToNext)}đ</strong> ` +
+        `Còn thiếu <strong class="vip-num" data-vnd="${amountToNext}">${escapeHtmlSafe(formatDthPrice(amountToNext))}</strong> ` +
         `lên <strong>${escapeHtmlSafe(nextTierName)}</strong>${nextPctSuffix}`;
     } else {
       html =
@@ -9745,7 +9918,7 @@ function buildHomeVipTierCardEl(tier, matchInfo) {
 
   const threshVal = document.createElement("span");
   threshVal.className = "home-vip-tier-threshold-value vip-num";
-  threshVal.textContent = formatVipVnd(tier.min_spent);
+  setElementVndPrice(threshVal, tier.min_spent);
   thresh.appendChild(threshVal);
   card.appendChild(thresh);
 
@@ -9788,6 +9961,10 @@ function renderHomeVipTierGrid() {
     existingCards.forEach((card, idx) => {
       const t = gHomeVipTiers[idx];
       card.dataset.accentTier = t.accent_tier;
+      const threshValEl = card.querySelector(".home-vip-tier-threshold-value");
+      if (threshValEl) {
+        setElementVndPrice(threshValEl, t.min_spent);
+      }
       applyHomeVipTierCardState(card, t, matchInfo);
     });
     return;
@@ -9838,11 +10015,14 @@ function renderHomeVipSimulator() {
     slider.style.setProperty("--slider-pct", `${clampVipNum(pct, 0, 100)}%`);
   }
   if (amountEl) {
-    amountEl.textContent = formatVipVnd(amount);
+    setElementVndPrice(amountEl, amount);
   }
 
   presetBtns.forEach((btn) => {
     const val = readPresetAmountFromButton(btn);
+    if (val > 0) {
+      setElementVndPrice(btn, val);
+    }
     const active = val === amount;
     btn.classList.toggle("is-active", active);
     btn.classList.toggle("active", active);
@@ -9910,12 +10090,12 @@ function renderHomeVipSimulator() {
 
       const tdSaved = document.createElement("td");
       tdSaved.className = "home-vip-sim-cell-saved vip-num";
-      tdSaved.textContent = `-${formatVipVnd(saved)}`;
+      setElementVndPrice(tdSaved, saved, { prefix: "-" });
       tr.appendChild(tdSaved);
 
       const tdFinal = document.createElement("td");
       tdFinal.className = "home-vip-sim-cell-final vip-num";
-      tdFinal.textContent = formatVipVnd(payable);
+      setElementVndPrice(tdFinal, payable);
       tr.appendChild(tdFinal);
 
       frag.appendChild(tr);
@@ -9960,7 +10140,7 @@ function renderHomeVipSimulator() {
       colSaved.appendChild(mSavedLbl);
       const savedVal = document.createElement("span");
       savedVal.className = "home-vip-sim-saved-val vip-num";
-      savedVal.textContent = `-${formatVipVnd(saved)}`;
+      setElementVndPrice(savedVal, saved, { prefix: "-" });
       colSaved.appendChild(savedVal);
       row.appendChild(colSaved);
 
@@ -9972,7 +10152,7 @@ function renderHomeVipSimulator() {
       colFinal.appendChild(mFinalLbl);
       const finalVal = document.createElement("span");
       finalVal.className = "home-vip-sim-final-val vip-num";
-      finalVal.textContent = formatVipVnd(payable);
+      setElementVndPrice(finalVal, payable);
       colFinal.appendChild(finalVal);
       row.appendChild(colFinal);
 
@@ -11454,7 +11634,11 @@ async function runMxhLinkDoctor(rawArg = null) {
       box.innerHTML = "";
     }
     if (linkInput) {
-      setInputValidationState(linkInput, rawText ? false : null);
+      setInputValidationState(
+        linkInput,
+        rawText ? false : null,
+        rawText ? "Link/ID chưa đầy đủ (tối thiểu 5 ký tự)." : ""
+      );
     }
     return;
   }
@@ -11576,7 +11760,11 @@ async function runMxhLinkDoctor(rawArg = null) {
     updateMxhExtractedIdBadge(data, url);
     renderMxhLinkDoctorResult(data, url);
     if (linkInput) {
-      setInputValidationState(linkInput, respStatus !== "INVALID");
+      setInputValidationState(
+        linkInput,
+        respStatus !== "INVALID",
+        respStatus === "INVALID" ? (data.message || data.error || "Link không hợp lệ hoặc không thể truy cập công khai.") : ""
+      );
     }
     if (respStatus !== "INVALID") {
       const detectedType = detectMxhLinkTypeFromUrl(data.canonical_url || url, data.link_kind || data.type || "");
@@ -13189,11 +13377,10 @@ async function createHotlikeOrder() {
   const wishMessage = (document.getElementById("hotlikeWishMessage")?.value || "").trim();
 
   if (!isGift && (!uid || uid.length < 4)) {
-    if (typeof Swal !== "undefined") {
-      Swal.fire({ icon: "warning", title: "Thiếu UID", text: "Vui lòng nhập đúng UID cần tăng hot." });
-    } else {
-      alert("Vui lòng nhập đúng UID cần tăng hot.");
-    }
+    const uidErr = "Vui lòng nhập đúng UID cần tăng hot.";
+    setInputValidationState(uidInput, "invalid", uidErr);
+    showToast(uidErr, "warning");
+    uidInput?.focus();
     return;
   }
   const zaloCheck = validateRequiredZaloInput(zaloInput);
@@ -13203,11 +13390,10 @@ async function createHotlikeOrder() {
     window.SmartTargetMemory.remember("lq_uids", { value: uid, label: "" });
   }
   if (!Number.isSafeInteger(quantity) || quantity < minimum) {
-    if (typeof Swal !== "undefined") {
-      Swal.fire({ icon: "warning", title: "Số lượng không hợp lệ", text: `Số hot tối thiểu là ${minimum.toLocaleString("vi-VN")}.` });
-    } else {
-      alert(`Số hot tối thiểu là ${minimum}.`);
-    }
+    const qtyErr = `Số hot tối thiểu là ${minimum.toLocaleString("vi-VN")}.`;
+    setInputValidationState(quantityInput, "invalid", qtyErr);
+    showToast(qtyErr, "warning");
+    quantityInput?.focus();
     return;
   }
   if (!ensurePrivacyConsentForOrder("hotlike")) return;
@@ -13297,11 +13483,7 @@ async function createHotlikeOrder() {
       account_name: responseOrder.account_name || data.account_name
     });
   } catch (err) {
-    if (typeof Swal !== "undefined") {
-      Swal.fire({ icon: "error", title: "Lỗi", text: err.message || "Không thể tạo đơn." });
-    } else {
-      alert(err.message || "Không thể tạo đơn.");
-    }
+    showToast((err && err.message) || "Không thể tạo đơn Tăng Hot.", "error");
   } finally {
     isSubmittingOrder = false;
     if (btn) {
@@ -14258,6 +14440,7 @@ function renderCartModalBody() {
 }
 
 function openCartModal() {
+  if (typeof closeMobileBottomSheet === "function") closeMobileBottomSheet();
   renderCartModalBody();
   const zaloInput = document.getElementById("cartZaloInput");
   if (zaloInput && !zaloInput.value.trim()) {
@@ -14873,7 +15056,12 @@ function handleVoucherPaidOrderSuccess(orderObj, data = {}, isCartBatch = false)
     const giftBox = document.getElementById("payModalGiftBox");
     if (idEl) idEl.textContent = orderId;
     if (titleEl) titleEl.textContent = normalizedOrder.service_name;
-    if (amtEl) amtEl.textContent = "0đ (Voucher)";
+    if (amtEl) {
+      amtEl.dataset.vndExact = "0";
+      amtEl.dataset.currencyManaged = "1";
+      amtEl.removeAttribute("data-vnd");
+      amtEl.textContent = "0đ (Voucher)";
+    }
     if (contentEl) contentEl.textContent = orderId;
     if (cdEl) cdEl.textContent = "Đã thanh toán";
     if (giftBox) giftBox.style.display = "none";
@@ -17451,44 +17639,86 @@ function initUtilityStripSync() {
   const toggleBtn = document.getElementById("utilityStripToggle");
   if (!shell || !toggleBtn) return;
 
-  try {
-    const primary = localStorage.getItem(UTILITY_COLLAPSED_STORAGE_KEY);
-    const alt = localStorage.getItem(UTILITY_COLLAPSED_ALT_KEY);
-    const collapsed = primary !== null ? primary === "1" : alt === "1";
+  const storageKey = shell.getAttribute("data-storage-key") || UTILITY_COLLAPSED_STORAGE_KEY;
+  const applyToggleUi = (collapsed) => {
     shell.classList.toggle("is-collapsed", collapsed);
     toggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    localStorage.setItem(UTILITY_COLLAPSED_STORAGE_KEY, collapsed ? "1" : "0");
-    localStorage.setItem(UTILITY_COLLAPSED_ALT_KEY, collapsed ? "1" : "0");
+    toggleBtn.innerHTML = collapsed
+      ? '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i><span>Mở rộng</span>'
+      : '<i class="fa-solid fa-chevron-up" aria-hidden="true"></i><span>Thu gọn</span>';
+    try {
+      localStorage.setItem(storageKey, collapsed ? "1" : "0");
+      localStorage.setItem(UTILITY_COLLAPSED_STORAGE_KEY, collapsed ? "1" : "0");
+      localStorage.setItem(UTILITY_COLLAPSED_ALT_KEY, collapsed ? "1" : "0");
+    } catch (_) {}
+  };
+
+  try {
+    const storedPrimary = localStorage.getItem(storageKey);
+    const storedDefault = localStorage.getItem(UTILITY_COLLAPSED_STORAGE_KEY);
+    const storedAlt = localStorage.getItem(UTILITY_COLLAPSED_ALT_KEY);
+    const collapsed = storedPrimary !== null
+      ? storedPrimary === "1"
+      : (storedDefault !== null ? storedDefault === "1" : storedAlt === "1");
+    applyToggleUi(collapsed);
   } catch (_) {}
 
-  if (toggleBtn.dataset.syncBound === "1") return;
+  if (toggleBtn.dataset.utilityToggleBound === "1") return;
+  toggleBtn.dataset.utilityToggleBound = "1";
   toggleBtn.dataset.syncBound = "1";
-  const alreadyInlineBound = toggleBtn.dataset.bound === "1";
-  toggleBtn.addEventListener("click", () => {
-    const syncState = () => {
-      const isCollapsed = shell.classList.contains("is-collapsed");
-      toggleBtn.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
-      try {
-        localStorage.setItem(UTILITY_COLLAPSED_STORAGE_KEY, isCollapsed ? "1" : "0");
-        localStorage.setItem(UTILITY_COLLAPSED_ALT_KEY, isCollapsed ? "1" : "0");
-      } catch (_) {}
-    };
-    if (alreadyInlineBound) {
-      window.requestAnimationFrame(syncState);
-    } else {
-      shell.classList.toggle("is-collapsed");
-      syncState();
-    }
+  toggleBtn.dataset.bound = "1";
+
+  toggleBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    const nextCollapsed = !shell.classList.contains("is-collapsed");
+    applyToggleUi(nextCollapsed);
   });
 }
 
 function getSafeTelegramBotStartUrl(rawBot) {
-  const cleanBot = String(rawBot || window.gTelegramBotUsername || "DTHShop206_bot")
+  const cleanBot = String(rawBot || window.gTelegramBotUsername || "huonglyai_bot")
     .replace(/^tg:\/\/resolve\?domain=/i, "")
     .replace(/^https?:\/\/(?:t\.me|telegram\.me)\//i, "")
     .replace(/^@+/, "")
-    .replace(/[^a-zA-Z0-9_]/g, "") || "DTHShop206_bot";
+    .replace(/[^a-zA-Z0-9_]/g, "") || "huonglyai_bot";
   return `https://t.me/${cleanBot}?start=web`;
+}
+
+function formatNotifTimeLabel(rawTime) {
+  const s = String(rawTime || "").trim();
+  if (!s) return "";
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/);
+  if (!isoMatch) return s;
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    try {
+      const parts = new Intl.DateTimeFormat("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour12: false,
+      }).formatToParts(parsed);
+      const getPart = (type) => (parts.find((p) => p.type === type) || {}).value || "";
+      const hh = getPart("hour");
+      const mm = getPart("minute");
+      const dd = getPart("day");
+      const mo = getPart("month");
+      const yyyy = getPart("year");
+      if (dd && mo) {
+        if (hh === "00" && mm === "00" && yyyy) return `${dd}/${mo}/${yyyy}`;
+        if (hh && mm) return `${hh}:${mm} ${dd}/${mo}`;
+        return yyyy ? `${dd}/${mo}/${yyyy}` : `${dd}/${mo}`;
+      }
+    } catch (_) {}
+  }
+  const [, yyyy, mo, dd, hh, mm] = isoMatch;
+  if (hh && mm && !(hh === "00" && mm === "00")) {
+    return `${hh}:${mm} ${dd}/${mo}`;
+  }
+  return `${dd}/${mo}/${yyyy}`;
 }
 
 function readSeenNotificationIds() {
@@ -17552,18 +17782,23 @@ function renderNotificationDropdown(items) {
     const kind = String(it.kind || it.type || "info").toLowerCase();
     const iconCls = kind.includes("flash") || kind.includes("sale")
       ? "fa-solid fa-bolt text-gold"
-      : kind.includes("order")
-        ? "fa-solid fa-box-open text-cyan"
-        : "fa-solid fa-bullhorn text-blue";
+      : kind.includes("maint")
+        ? "fa-solid fa-triangle-exclamation text-gold"
+        : kind.includes("order")
+          ? "fa-solid fa-box-open text-cyan"
+          : "fa-solid fa-bullhorn text-blue";
     const orderCode = String(it.order_id || it.order_code || "").trim();
-    const timeText = String(it.created_at || it.time || "").trim();
-    const linkHref = safeHrefUrl(it.action_url || "", false);
+    const descText = String(it.desc || it.message || "").trim();
+    const timeText = formatNotifTimeLabel(it.created_at || it.time || "");
+    const rawLink = String(it.url || it.action_url || "").trim();
+    const candidateHref = rawLink ? safeHrefUrl(rawLink, false) : "";
+    const linkHref = candidateHref && candidateHref !== "#" ? candidateHref : "";
     return `
       <div class="dth-notif-item${isUnread ? " is-unread" : ""}" style="padding:10px 12px;border-bottom:1px solid var(--border-subtle);display:flex;gap:10px;align-items:flex-start;">
         <i class="${iconCls}" style="margin-top:3px;flex-shrink:0;" aria-hidden="true"></i>
         <div style="min-width:0;flex:1;">
           <div style="font-weight:700;font-size:0.85rem;color:var(--text-primary);line-height:1.35;">${escapeHtmlSafe(it.title || "Thông báo")}</div>
-          ${it.message ? `<div style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px;line-height:1.4;">${escapeHtmlSafe(it.message)}</div>` : ""}
+          ${descText ? `<div style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px;line-height:1.4;">${escapeHtmlSafe(descText)}</div>` : ""}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px;flex-wrap:wrap;">
             ${timeText ? `<span style="font-size:0.74rem;color:var(--text-muted);">${escapeHtmlSafe(timeText)}</span>` : "<span></span>"}
             ${orderCode ? `<button type="button" class="dth-inline-action-btn" data-notif-lookup="${escapeHtmlSafe(orderCode)}" style="font-size:0.75rem;padding:2px 8px;">Xem đơn ${escapeHtmlSafe(orderCode)}</button>` : (linkHref ? `<a href="${escapeHtmlSafe(linkHref)}" class="dth-inline-action-btn" style="font-size:0.75rem;padding:2px 8px;text-decoration:none;">Chi tiết</a>` : "")}
@@ -17737,7 +17972,7 @@ function detectTargetForAutoSwitch(inputEl, rawValue) {
   const val = String(rawValue ?? inputEl.value ?? "").trim();
   if (!val || val.length < 5) return null;
 
-  const activePanelEl = document.querySelector(".tab-panel.active");
+  const activePanelEl = document.querySelector(".tab-content-panel.active");
   const activeTab = activePanelEl ? String(activePanelEl.id || "").replace(/^panel-/, "") : "";
 
   let detected = null;
@@ -17770,7 +18005,7 @@ function detectTargetForAutoSwitch(inputEl, rawValue) {
   const bar = document.getElementById("pasteAutoSwitchBar");
   const textEl = document.getElementById("pasteAutoSwitchText");
   if (textEl) {
-    textEl.textContent = `Phát hiện link/ID ${detected.label} — chuyển ngay sang tab ${detected.label}?`;
+    textEl.textContent = `Chuyển sang tab ${detected.label} với link này`;
   }
   if (bar) {
     bar.hidden = false;
@@ -17830,7 +18065,7 @@ function initInlineTargetPasteWatcher() {
 }
 
 function getActiveTabCheckoutSnapshot() {
-  const activePanel = document.querySelector(".tab-panel.active");
+  const activePanel = document.querySelector(".tab-content-panel.active");
   const tab = activePanel ? String(activePanel.id || "").replace(/^panel-/, "") : "";
   if (tab === "hotlike") {
     const svc = document.getElementById("hotLikeSummaryService")?.textContent || "Tăng Hot Liên Quân";
@@ -17871,6 +18106,7 @@ function syncMobileStickyCheckout() {
   if (!bar) return;
   if (!snap) {
     bar.hidden = true;
+    try { if (window.DTHAssistant && typeof window.DTHAssistant.reposition === "function") window.DTHAssistant.reposition(); } catch (_) {}
     return;
   }
   bar.hidden = false;
@@ -17883,11 +18119,13 @@ function syncMobileStickyCheckout() {
       totalEl.textContent = "—";
     }
   }
+  try { if (window.DTHAssistant && typeof window.DTHAssistant.reposition === "function") window.DTHAssistant.reposition(); } catch (_) {}
 }
 
 function triggerActiveTabPrimarySubmit() {
   const snap = getActiveTabCheckoutSnapshot();
   if (!snap || !snap.submitId) return;
+  if (typeof closeMobileBottomSheet === "function") closeMobileBottomSheet();
   const btn = document.getElementById(snap.submitId);
   if (btn && !btn.disabled) {
     btn.click();
@@ -17915,13 +18153,17 @@ function renderMobileSheetCart() {
   listEl.innerHTML = items.map((it, idx) => {
     const amt = Number(it.amount || it.price || 0);
     total += amt;
+    const itemTitle = it.title || it.service_type || "Dịch vụ";
     return `
-      <div class="dth-cart-item" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border-subtle);">
+      <div class="dth-cart-item" data-mobile-cart-idx="${idx}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-subtle);">
         <div style="min-width:0;flex:1;">
-          <div style="font-weight:700;font-size:0.86rem;color:var(--text-primary);">${idx + 1}. ${escapeHtmlSafe(it.title || it.service_type || "Dịch vụ")}</div>
+          <div style="font-weight:700;font-size:0.86rem;color:var(--text-primary);">${idx + 1}. ${escapeHtmlSafe(itemTitle)}</div>
           <div style="font-size:0.76rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtmlSafe(it.target || "—")}</div>
         </div>
         <strong class="vip-num" data-vnd="${amt}" style="color:var(--text-tint-gold);flex-shrink:0;">${escapeHtmlSafe(formatDthPrice(amt))}</strong>
+        <button type="button" class="dth-cart-remove-btn" data-action="mobile-cart-remove" data-cart-idx="${idx}" aria-label="Xóa ${escapeHtmlSafe(itemTitle)} khỏi giỏ hàng" title="Xóa khỏi giỏ" style="flex-shrink:0;min-width:34px;min-height:34px;padding:4px 8px;display:inline-flex;align-items:center;justify-content:center;">
+          <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+        </button>
       </div>
     `;
   }).join("");
@@ -18000,14 +18242,17 @@ function ensureDynamicActionModal(modalId, titleHtml, bodyHtml) {
     modal.style.display = "none";
     modal.setAttribute("role", "dialog");
     modal.setAttribute("aria-modal", "true");
-    modal.innerHTML = `<div class="modal-content" style="max-width:460px;"></div>`;
+    modal.innerHTML = `<div class="modal-card" style="max-width:460px;"></div>`;
     modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.style.display = "none";
+      if (e.target === modal) {
+        modal.classList.remove("active");
+        modal.style.display = "none";
+      }
     });
     document.body.appendChild(modal);
   }
   if (!modal) return null;
-  const content = modal.querySelector(".modal-content");
+  const content = modal.querySelector(".modal-card");
   if (content) {
     content.innerHTML = `
       <button type="button" class="modal-close-btn" data-close-dyn-modal="${escapeHtmlSafe(modalId)}" aria-label="Đóng">&times;</button>
@@ -18017,18 +18262,41 @@ function ensureDynamicActionModal(modalId, titleHtml, bodyHtml) {
     const closeBtn = content.querySelector("[data-close-dyn-modal]");
     if (closeBtn) {
       closeBtn.addEventListener("click", () => {
+        modal.classList.remove("active");
         modal.style.display = "none";
       });
     }
   }
+  modal.classList.add("active");
   modal.style.display = "flex";
   return modal;
 }
 
-function openMaintenanceAlertModal(serviceKey = "mxh") {
-  const svcName = serviceKey === "hotlike" ? "Tăng Hot Liên Quân" : "Dịch vụ MXH";
+function resolveMaintenanceServiceLabel(serviceKey, explicitName = "") {
+  const custom = String(explicitName || "").trim();
+  if (custom) return custom;
+  const key = String(serviceKey || "").trim().toLowerCase();
+  const labels = {
+    hotlike: "Tăng Hot Liên Quân",
+    fire: "Tăng Hot Liên Quân",
+    moment: "Tăng Hot Liên Quân",
+    chungsuc: "Chung Sức Liên Quân",
+    locket: "Locket Gold",
+    premium: "Chợ Dịch Vụ Premium",
+    mxh: "Dịch vụ MXH",
+  };
+  return labels[key] || "Dịch vụ DTHub";
+}
+
+function openMaintenanceAlertModal(serviceKey = "mxh", serviceName = "") {
+  const cleanServiceKey = String(serviceKey || "mxh")
+    .trim()
+    .replace(/^mxh_general$/i, "mxh")
+    .replace(/^mxh_/i, "") || "mxh";
+  const svcName = resolveMaintenanceServiceLabel(cleanServiceKey, serviceName);
   let savedZalo = "";
   try { savedZalo = localStorage.getItem("dth_last_zalo") || ""; } catch (_) {}
+  const defaultType = savedZalo && /^\d{9,11}$/.test(savedZalo.replace(/\D/g, "")) ? "zalo" : "telegram";
 
   const bodyHtml = `
     <p style="font-size:0.86rem;color:var(--text-secondary);line-height:1.5;margin-bottom:12px;">
@@ -18036,10 +18304,10 @@ function openMaintenanceAlertModal(serviceKey = "mxh") {
     </p>
     <div style="display:flex;flex-direction:column;gap:10px;">
       <select id="dthMaintContactType" class="form-input" style="padding:9px 12px;border-radius:10px;border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-primary);">
-        <option value="telegram">Telegram (@username)</option>
-        <option value="zalo">Zalo (Số điện thoại)</option>
+        <option value="telegram"${defaultType === "telegram" ? " selected" : ""}>Telegram (@username)</option>
+        <option value="zalo"${defaultType === "zalo" ? " selected" : ""}>Zalo (Số điện thoại)</option>
       </select>
-      <input type="text" id="dthMaintContactInput" class="form-input" value="${escapeHtmlSafe(savedZalo)}" placeholder="@username Telegram hoặc SĐT Zalo..." style="padding:10px 12px;border-radius:10px;border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-primary);" />
+      <input type="text" id="dthMaintContactInput" inputmode="${defaultType === "zalo" ? "numeric" : "text"}" class="form-input" value="${escapeHtmlSafe(savedZalo)}" placeholder="${defaultType === "zalo" ? "Nhập SĐT Zalo (VD: 09xx...)" : "@username Telegram..."}" style="padding:10px 12px;border-radius:10px;border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-primary);" />
       <button type="button" id="btnSubmitMaintAlert" class="btn-primary-gradient" style="width:100%;padding:11px 16px;">
         <i class="fa-brands fa-telegram"></i> Đăng Ký Nhận Thông Báo
       </button>
@@ -18057,15 +18325,47 @@ function openMaintenanceAlertModal(serviceKey = "mxh") {
   const contactInp = document.getElementById("dthMaintContactInput");
   const typeSel = document.getElementById("dthMaintContactType");
   const resBox = document.getElementById("dthMaintResultBox");
+  if (typeSel && contactInp) {
+    typeSel.addEventListener("change", () => {
+      const isZalo = typeSel.value === "zalo";
+      contactInp.setAttribute("inputmode", isZalo ? "numeric" : "text");
+      contactInp.placeholder = isZalo ? "Nhập SĐT Zalo (VD: 09xx...)" : "@username Telegram...";
+    });
+  }
   if (submitBtn) {
     submitBtn.addEventListener("click", async () => {
       if (submitBtn.disabled) return;
       const contact = (contactInp?.value || "").trim();
       if (!contact || contact.length < 3) {
-        setInputValidationState(contactInp, false);
+        setInputValidationState(contactInp, false, "Vui lòng nhập @username Telegram hoặc số Zalo hợp lệ.");
         showToast("Vui lòng nhập @username Telegram hoặc số Zalo hợp lệ.", "warning");
         contactInp?.focus();
         return;
+      }
+      const contactType = typeSel?.value || "telegram";
+      let telegramUsername = "";
+      let zaloPhone = "";
+      if (contactType === "zalo") {
+        zaloPhone = contact.replace(/\D/g, "");
+        if (zaloPhone.length < 9) {
+          setInputValidationState(contactInp, false, "SĐT Zalo không hợp lệ (cần tối thiểu 9 chữ số).");
+          showToast("Vui lòng nhập SĐT Zalo hợp lệ (tối thiểu 9 chữ số).", "warning");
+          contactInp?.focus();
+          return;
+        }
+      } else {
+        const digitsOnly = contact.replace(/\D/g, "");
+        if (!contact.startsWith("@") && /^\+?[\d\s.-]+$/.test(contact) && digitsOnly.length >= 9 && digitsOnly.length <= 12) {
+          zaloPhone = digitsOnly;
+        } else {
+          telegramUsername = contact.replace(/^@+/, "").replace(/[^A-Za-z0-9_]/g, "");
+          if (telegramUsername.length < 3) {
+            setInputValidationState(contactInp, false, "Username Telegram không hợp lệ (tối thiểu 3 ký tự).");
+            showToast("Vui lòng nhập @username Telegram hợp lệ.", "warning");
+            contactInp?.focus();
+            return;
+          }
+        }
       }
       setInputValidationState(contactInp, true);
       const origHtml = submitBtn.innerHTML;
@@ -18076,20 +18376,22 @@ function openMaintenanceAlertModal(serviceKey = "mxh") {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            service: serviceKey,
+            service_key: cleanServiceKey,
             service_name: svcName,
-            contact_type: typeSel?.value || "telegram",
-            contact,
+            telegram_username: telegramUsername,
+            zalo_phone: zaloPhone,
           }),
         });
-        if (!res.ok || !data || data.success === false) {
-          throw new Error((data && (data.msg || data.error)) || "Không thể đăng ký thông báo lúc này.");
+        if (!res.ok || !data || data.ok === false || data.success === false) {
+          throw new Error((data && (data.error || data.msg || data.message)) || "Không thể đăng ký thông báo lúc này.");
         }
-        const safeBotLink = safeHrefUrl(data.bot_link || getSafeTelegramBotStartUrl(""), true) || getSafeTelegramBotStartUrl("");
+        const rawBotLink = safeHrefUrl(data.bot_link || "", true);
+        const safeBotLink = rawBotLink && rawBotLink !== "#" ? rawBotLink : getSafeTelegramBotStartUrl("");
+        const resultMsg = (data && (data.msg || data.message)) || "Đã lưu đăng ký! Hãy bấm nút bên dưới để Bot Telegram có thể nhắn tin cho bạn.";
         if (resBox) {
           resBox.hidden = false;
           resBox.innerHTML = `
-            <div style="font-weight:700;color:var(--text-tint-emerald);margin-bottom:6px;">✓ ${escapeHtmlSafe(data.message || "Đã lưu đăng ký! Hãy bấm nút bên dưới để Bot Telegram có thể nhắn tin cho bạn.")}</div>
+            <div style="font-weight:700;color:var(--text-tint-emerald);margin-bottom:6px;">✓ ${escapeHtmlSafe(resultMsg)}</div>
             <a href="${escapeHtmlSafe(safeBotLink)}" target="_blank" rel="noopener noreferrer" class="btn-secondary-glass" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;padding:6px 12px;">
               <i class="fa-brands fa-telegram"></i> Mở Bot Telegram & Bấm Start
             </a>
@@ -18118,7 +18420,7 @@ function openSupportTicketModal(orderId = "", defaultZalo = "") {
     </p>
     <div style="display:flex;flex-direction:column;gap:10px;">
       <input type="text" id="dthTicketOrderInput" class="form-input" value="${escapeHtmlSafe(orderId)}" placeholder="Mã đơn hàng (VD: TT123456)" style="padding:9px 12px;border-radius:10px;border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-primary);" />
-      <input type="text" id="dthTicketZaloInput" class="form-input" value="${escapeHtmlSafe(savedZalo)}" placeholder="Số Zalo hoặc @Telegram liên hệ" style="padding:9px 12px;border-radius:10px;border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-primary);" />
+      <input type="text" id="dthTicketZaloInput" inputmode="numeric" class="form-input" value="${escapeHtmlSafe(savedZalo)}" placeholder="Số Zalo hoặc @Telegram liên hệ" style="padding:9px 12px;border-radius:10px;border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-primary);" />
       <select id="dthTicketCategory" class="form-input" style="padding:9px 12px;border-radius:10px;border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-primary);">
         <option value="warranty_refill">Yêu cầu bảo hành / bù tụt</option>
         <option value="order_delay">Đơn xử lý chậm / chưa lên</option>
@@ -18150,19 +18452,19 @@ function openSupportTicketModal(orderId = "", defaultZalo = "") {
       const contact = (zaloInp?.value || "").trim();
       const message = (msgInp?.value || "").trim();
       if (!oid) {
-        setInputValidationState(oidInp, false);
+        setInputValidationState(oidInp, false, "Vui lòng nhập Mã đơn hàng cần hỗ trợ.");
         showToast("Vui lòng nhập Mã đơn hàng cần hỗ trợ.", "warning");
         oidInp?.focus();
         return;
       }
       if (!contact || contact.length < 4) {
-        setInputValidationState(zaloInp, false);
+        setInputValidationState(zaloInp, false, "Vui lòng nhập số Zalo hoặc @Telegram để Admin phản hồi.");
         showToast("Vui lòng nhập số Zalo hoặc @Telegram để Admin phản hồi.", "warning");
         zaloInp?.focus();
         return;
       }
       if (!message || message.length < 5) {
-        setInputValidationState(msgInp, false);
+        setInputValidationState(msgInp, false, "Vui lòng nhập nội dung mô tả ngắn (tối thiểu 5 ký tự).");
         showToast("Vui lòng nhập nội dung mô tả ngắn (tối thiểu 5 ký tự).", "warning");
         msgInp?.focus();
         return;
@@ -18170,6 +18472,12 @@ function openSupportTicketModal(orderId = "", defaultZalo = "") {
       setInputValidationState(oidInp, true);
       setInputValidationState(zaloInp, true);
       setInputValidationState(msgInp, true);
+
+      const selectedOpt = catSel && catSel.options && catSel.selectedIndex >= 0
+        ? catSel.options[catSel.selectedIndex]
+        : null;
+      const categoryLabel = (selectedOpt ? selectedOpt.textContent : "").trim() || "Yêu cầu hỗ trợ đơn hàng";
+      const subject = oid ? `[#${oid}] ${categoryLabel}` : categoryLabel;
 
       const origHtml = submitBtn.innerHTML;
       submitBtn.disabled = true;
@@ -18180,22 +18488,26 @@ function openSupportTicketModal(orderId = "", defaultZalo = "") {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             order_code: oid,
+            zalo_phone: contact,
             zalo: contact,
             contact,
+            subject,
             issue_type: catSel?.value || "warranty_refill",
+            body: message,
             message,
           }),
         });
-        if (!res.ok || !data || data.success === false) {
-          throw new Error((data && (data.msg || data.error)) || "Không thể gửi Ticket hỗ trợ lúc này.");
+        if (!res.ok || !data || data.ok === false || data.success === false) {
+          throw new Error((data && (data.error || data.msg || data.message)) || "Không thể gửi Ticket hỗ trợ lúc này.");
         }
-        const ticketCode = data.ticket_id || data.ticket_code || "";
+        const ticketCode = (data.ticket && data.ticket.ticket_code) || data.ticket_code || data.ticket_id || "";
         showToast(
           ticketCode
             ? `Đã gửi Ticket #${ticketCode} tới Admin Inbox!`
             : "Đã gửi Ticket hỗ trợ tới Admin Inbox!",
           "success"
         );
+        modal.classList.remove("active");
         modal.style.display = "none";
       } catch (err) {
         showToast(err?.message || "Lỗi kết nối khi gửi Ticket.", "error");
@@ -18264,6 +18576,13 @@ function initDthUiEnhancements() {
     if (sheet && !sheet.hidden) {
       closeMobileBottomSheet();
     }
+    ["dthMaintAlertModal", "dthSupportTicketModal"].forEach((mid) => {
+      const m = document.getElementById(mid);
+      if (m && m.style.display !== "none") {
+        m.classList.remove("active");
+        m.style.display = "none";
+      }
+    });
   });
 }
 

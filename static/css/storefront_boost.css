@@ -16,48 +16,48 @@ html[data-theme="light"],
   --sb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --sb-surface: #FFFFFF;
-  --sb-surface-2: #F5F4F1;
-  --sb-surface-hover: #ECEAE4;
-  --sb-input-bg: #F5F4F1;
-  --sb-backdrop: rgba(21, 20, 16, 0.56);
+  --sb-surface-2: #F3F1EC;
+  --sb-surface-hover: #ECE9E1;
+  --sb-input-bg: #F3F1EC;
+  --sb-backdrop: rgba(15, 17, 23, 0.56);
 
-  --sb-border: #E4E3DE;
-  --sb-border-strong: #CBC9C2;
-  --sb-shadow-card: 0 1px 2px rgba(21, 20, 16, 0.04);
-  --sb-shadow-hover: 0 4px 12px -4px rgba(21, 20, 16, 0.10);
-  --sb-shadow-modal: 0 20px 48px -12px rgba(21, 20, 16, 0.24);
+  --sb-border: #E5E1D8;
+  --sb-border-strong: #CDC7BA;
+  --sb-shadow-card: 0 1px 2px rgba(17, 17, 17, 0.04);
+  --sb-shadow-hover: 0 4px 12px -4px rgba(17, 17, 17, 0.10);
+  --sb-shadow-modal: 0 20px 48px -12px rgba(17, 17, 17, 0.24);
 
-  --sb-text: #151410;
-  --sb-text-secondary: #3C3A35;
-  --sb-text-muted: #605D57;
+  --sb-text: #111111;
+  --sb-text-secondary: #3D3A34;
+  --sb-text-muted: #5C5850;
 
-  --sb-primary: #151410;
-  --sb-primary-hover: #2B2923;
-  --sb-on-primary: #FFFFFF;
-  --sb-brand: #FAC10A;
-  --sb-brand-hover: #E5AF08;
-  --sb-on-brand: #151410;
-  --sb-focus-ring: 0 0 0 3px rgba(21, 20, 16, 0.18);
+  --sb-primary: #111111;
+  --sb-primary-hover: #262522;
+  --sb-on-primary: #FAF9F6;
+  --sb-brand: #C5A059;
+  --sb-brand-hover: #B08B42;
+  --sb-on-brand: #111111;
+  --sb-focus-ring: 0 0 0 3px rgba(17, 17, 17, 0.18);
 
-  --sb-blue-bg: #F5F4F1;
-  --sb-blue-border: #CBC9C2;
-  --sb-blue-text: #151410;
+  --sb-blue-bg: #F3F1EC;
+  --sb-blue-border: #CDC7BA;
+  --sb-blue-text: #111111;
 
   --sb-emerald-bg: rgba(21, 128, 61, 0.10);
   --sb-emerald-border: rgba(21, 128, 61, 0.28);
   --sb-emerald-text: #126B33;
 
-  --sb-gold-bg: #FAC10A;
-  --sb-gold-border: #E0AC06;
-  --sb-gold-text: #151410;
+  --sb-gold-bg: #C5A059;
+  --sb-gold-border: #B08B42;
+  --sb-gold-text: #111111;
 
   --sb-rose-bg: rgba(198, 47, 61, 0.10);
   --sb-rose-border: rgba(198, 47, 61, 0.28);
   --sb-rose-text: #C62F3D;
 
-  --sb-violet-bg: #ECEAE4;
-  --sb-violet-border: #CBC9C2;
-  --sb-violet-text: #3C3A35;
+  --sb-violet-bg: #ECE9E1;
+  --sb-violet-border: #CDC7BA;
+  --sb-violet-text: #3D3A34;
 
   --sb-radius-sm: 8px;
   --sb-radius-md: 12px;
@@ -71,49 +71,49 @@ html[data-theme="dark"],
 html.dark,
 .dark,
 body.dark-mode {
-  --sb-surface: #1D1C18;
-  --sb-surface-2: #25231E;
-  --sb-surface-hover: #2E2C27;
-  --sb-input-bg: #181713;
-  --sb-backdrop: rgba(10, 9, 7, 0.80);
+  --sb-surface: #161B22;
+  --sb-surface-2: #1C2128;
+  --sb-surface-hover: #242B35;
+  --sb-input-bg: #0F1117;
+  --sb-backdrop: rgba(15, 17, 23, 0.80);
 
-  --sb-border: #2E2C27;
-  --sb-border-strong: #44413A;
+  --sb-border: #2B323D;
+  --sb-border-strong: #3B4453;
   --sb-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.36);
   --sb-shadow-hover: 0 6px 16px -6px rgba(0, 0, 0, 0.52);
   --sb-shadow-modal: 0 24px 60px -12px rgba(0, 0, 0, 0.78);
 
-  --sb-text: #F5F4F1;
-  --sb-text-secondary: #D1CEC6;
-  --sb-text-muted: #A39F96;
+  --sb-text: #F4F2EC;
+  --sb-text-secondary: #D0D7DE;
+  --sb-text-muted: #9BA3B0;
 
-  --sb-primary: #F5F4F1;
-  --sb-primary-hover: #E4E3DE;
-  --sb-on-primary: #151410;
-  --sb-brand: #FAC10A;
-  --sb-brand-hover: #E5AF08;
-  --sb-on-brand: #151410;
-  --sb-focus-ring: 0 0 0 3px rgba(250, 193, 10, 0.36);
+  --sb-primary: #F4F2EC;
+  --sb-primary-hover: #E2DFD7;
+  --sb-on-primary: #0F1117;
+  --sb-brand: #D8B979;
+  --sb-brand-hover: #E5C98E;
+  --sb-on-brand: #0F1117;
+  --sb-focus-ring: 0 0 0 3px rgba(216, 185, 121, 0.34);
 
-  --sb-blue-bg: #25231E;
-  --sb-blue-border: #44413A;
-  --sb-blue-text: #F5F4F1;
+  --sb-blue-bg: #1C2128;
+  --sb-blue-border: #3B4453;
+  --sb-blue-text: #F4F2EC;
 
   --sb-emerald-bg: rgba(34, 197, 94, 0.14);
   --sb-emerald-border: rgba(74, 222, 128, 0.32);
   --sb-emerald-text: #4ADE80;
 
-  --sb-gold-bg: #FAC10A;
-  --sb-gold-border: #E0AC06;
-  --sb-gold-text: #151410;
+  --sb-gold-bg: #D8B979;
+  --sb-gold-border: #C5A059;
+  --sb-gold-text: #0F1117;
 
   --sb-rose-bg: rgba(239, 68, 68, 0.16);
   --sb-rose-border: rgba(248, 113, 113, 0.34);
   --sb-rose-text: #FCA5A5;
 
-  --sb-violet-bg: #25231E;
-  --sb-violet-border: #44413A;
-  --sb-violet-text: #D1CEC6;
+  --sb-violet-bg: #1C2128;
+  --sb-violet-border: #3B4453;
+  --sb-violet-text: #D0D7DE;
 }
 
 /* Shared box hygiene & vertical rhythm for conversion widgets */

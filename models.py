@@ -139,7 +139,7 @@ class Order(Base):
     quantity = Column(Integer, default=0)
     delivered = Column(Integer, default=0)
     remains = Column(Integer, default=0)
-    start_count = Column(BIGINT_VND, default=0, nullable=True)
+    start_count = Column(BIGINT_VND, default=None, nullable=True)
     partner_order_id = Column(String(64), nullable=True)
     idempotency_key = Column(String(64), nullable=True)
     cancel_reason = Column(Text, nullable=True)
@@ -3002,7 +3002,7 @@ def _ensure_schema_columns(conn, is_postgres: bool = False) -> None:
             ("fulfilled_at", ts_def),
         ],
         "orders": [
-            ("start_count", f"{amt_def} DEFAULT 0"),
+            ("start_count", f"{amt_def}"),
         ],
         "maintenance_alerts": [
             ("service_key", "VARCHAR(64) NOT NULL DEFAULT ''"),
@@ -3043,6 +3043,7 @@ def _ensure_schema_columns(conn, is_postgres: bool = False) -> None:
 
     if is_postgres:
         _safe_migrate_sql(conn, "ALTER TABLE orders ALTER COLUMN start_count TYPE BIGINT", is_postgres=True)
+        _safe_migrate_sql(conn, "ALTER TABLE orders ALTER COLUMN start_count DROP DEFAULT", is_postgres=True)
 
 
 _ensure_schema_migrations = _ensure_schema_columns
@@ -3683,7 +3684,7 @@ def init_db(force: bool = False):
             "CREATE INDEX IF NOT EXISTS ix_maintenance_alerts_created_at ON maintenance_alerts (created_at)",
             "CREATE INDEX IF NOT EXISTS ix_maintenance_alerts_service_status ON maintenance_alerts (service_key, status)",
             "ALTER TABLE services_config ADD COLUMN reopen_at TIMESTAMP",
-            f"ALTER TABLE orders ADD COLUMN start_count {amt_def} DEFAULT 0",
+            f"ALTER TABLE orders ADD COLUMN start_count {amt_def}",
             "ALTER TABLE orders ADD COLUMN partner_order_id VARCHAR(64)",
             "ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(64)",
             "ALTER TABLE orders ADD COLUMN expires_at TIMESTAMP",
@@ -8690,6 +8691,45 @@ def get_hotlike_maintenance_state(conn=None) -> dict:
             db.close()
 
 
+_HOTLIKE_MAINT_REOPEN_SEQ = 0
+
+
+def _dispatch_hotlike_maintenance_reopen_safe(
+    prev_cm: bool,
+    prev_fm: bool,
+    prev_mm: bool,
+    next_cm: bool,
+    next_fm: bool,
+    next_mm: bool,
+) -> None:
+    """Trigger MaintenanceAlert reopen alerts when upstream Hotlike/Chung Sức maintenance flips True -> False."""
+    global _HOTLIKE_MAINT_REOPEN_SEQ
+    _HOTLIKE_MAINT_REOPEN_SEQ += 1
+
+    reopened: list[tuple[str, str]] = []
+    if prev_fm and not next_fm:
+        reopened.append(("fire", "Tăng Hot Lửa Liên Quân"))
+    if prev_mm and not next_mm:
+        reopened.append(("moment", "Tăng Tim Khoảnh Khắc Liên Quân"))
+    if (prev_fm or prev_mm) and (not next_fm and not next_mm):
+        reopened.append(("hotlike", "Tăng Hot Liên Quân"))
+    if prev_cm and not next_cm:
+        reopened.append(("chungsuc", "Chung Sức Liên Quân"))
+    if not reopened:
+        return
+
+    try:
+        from services.telegram_customer_service import notify_maintenance_reopen_for_service
+    except Exception:
+        return
+
+    for svc_key, svc_label in reopened:
+        try:
+            notify_maintenance_reopen_for_service(svc_key, svc_label)
+        except Exception:
+            pass
+
+
 def save_hotlike_maintenance_state(
     conn=None,
     fire_maintenance=None,
@@ -8748,10 +8788,13 @@ def save_hotlike_maintenance_state(
         if _is_sa_session(db):
             row = db.query(HotlikeMaintenanceState).filter_by(id=1).first()
             if row:
+                prev_cm = bool(getattr(row, "chung_suc_maintenance", False))
+                prev_fm = bool(row.fire_maintenance)
+                prev_mm = bool(row.moment_maintenance)
                 next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, next_rr = _compute_next(
-                    bool(getattr(row, "chung_suc_maintenance", False)),
-                    bool(row.fire_maintenance),
-                    bool(row.moment_maintenance),
+                    prev_cm,
+                    prev_fm,
+                    prev_mm,
                     str(getattr(row, "chung_suc_status", None) or "UNKNOWN"),
                     str(row.fire_status or "UNKNOWN"),
                     str(row.moment_status or "UNKNOWN"),
@@ -8766,6 +8809,7 @@ def save_hotlike_maintenance_state(
                 row.checked_at = now_dt
                 row.raw_reason = next_rr
             else:
+                prev_cm, prev_fm, prev_mm = False, False, False
                 next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, next_rr = _compute_next(
                     False, False, False, "UNKNOWN", "UNKNOWN", "UNKNOWN", None
                 )
@@ -8782,7 +8826,11 @@ def save_hotlike_maintenance_state(
                 )
                 db.add(row)
             db.commit()
-            return row.to_dict()
+            result_dict = row.to_dict()
+            _dispatch_hotlike_maintenance_reopen_safe(
+                prev_cm, prev_fm, prev_mm, bool(next_cm), bool(next_fm), bool(next_mm)
+            )
+            return result_dict
 
         ph = _db_ph(db)
         cur = db.cursor()
@@ -8795,10 +8843,13 @@ def save_hotlike_maintenance_state(
             )
             existing = cur.fetchone()
             if existing:
+                prev_cm = _coerce_db_bool(_row_val(existing, 0, "chung_suc_maintenance"), False)
+                prev_fm = _coerce_db_bool(_row_val(existing, 1, "fire_maintenance"), False)
+                prev_mm = _coerce_db_bool(_row_val(existing, 2, "moment_maintenance"), False)
                 next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, next_rr = _compute_next(
-                    _coerce_db_bool(_row_val(existing, 0, "chung_suc_maintenance"), False),
-                    _coerce_db_bool(_row_val(existing, 1, "fire_maintenance"), False),
-                    _coerce_db_bool(_row_val(existing, 2, "moment_maintenance"), False),
+                    prev_cm,
+                    prev_fm,
+                    prev_mm,
                     str(_row_val(existing, 3, "chung_suc_status") or "UNKNOWN"),
                     str(_row_val(existing, 4, "fire_status") or "UNKNOWN"),
                     str(_row_val(existing, 5, "moment_status") or "UNKNOWN"),
@@ -8813,6 +8864,7 @@ def save_hotlike_maintenance_state(
                     (next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, now_dt, next_rr, 1),
                 )
             else:
+                prev_cm, prev_fm, prev_mm = False, False, False
                 next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, next_rr = _compute_next(
                     False, False, False, "UNKNOWN", "UNKNOWN", "UNKNOWN", None
                 )
@@ -8824,7 +8876,7 @@ def save_hotlike_maintenance_state(
                     (1, next_cm, next_fm, next_mm, next_cs, next_fs, next_ms, now_dt, next_rr),
                 )
             db.commit()
-            return {
+            result_dict = {
                 "chung_suc_maintenance": bool(next_cm),
                 "fire_maintenance": bool(next_fm),
                 "moment_maintenance": bool(next_mm),
@@ -8835,6 +8887,10 @@ def save_hotlike_maintenance_state(
                 "raw_reason": str(next_rr or ""),
                 "detail": str(next_rr or ""),
             }
+            _dispatch_hotlike_maintenance_reopen_safe(
+                prev_cm, prev_fm, prev_mm, bool(next_cm), bool(next_fm), bool(next_mm)
+            )
+            return result_dict
         finally:
             try:
                 cur.close()

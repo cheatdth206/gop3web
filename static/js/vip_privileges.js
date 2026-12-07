@@ -526,7 +526,15 @@
     els.disabledNotice = document.getElementById("vipDisabledNotice");
     els.form = document.getElementById("vipCheckForm");
     els.phoneInput = document.getElementById("vipPhoneInput");
-    els.clearBtn = document.getElementById("vipPhoneClearBtn");
+    els.pasteBtn = document.querySelector(
+      '[data-paste-target="vipPhoneInput"], [data-action="paste"][data-target="vipPhoneInput"], #vipPhonePasteBtn'
+    );
+    els.clearBtn =
+      document.getElementById("vipPhoneClearBtn") ||
+      document.querySelector(
+        '[data-clear-target="vipPhoneInput"], [data-action="clear"][data-target="vipPhoneInput"]'
+      );
+    els.clearBtnAutoHide = Boolean(els.clearBtn && els.clearBtn.hidden);
     els.submitBtn = document.getElementById("vipCheckSubmitBtn");
     els.feedback = document.getElementById("vipLookupFeedback");
 
@@ -593,7 +601,9 @@
 
   function syncClearButtonVisibility() {
     if (!els.clearBtn || !els.phoneInput) return;
-    els.clearBtn.hidden = els.phoneInput.value.trim().length === 0;
+    if (els.clearBtnAutoHide) {
+      els.clearBtn.hidden = els.phoneInput.value.trim().length === 0;
+    }
   }
 
   function renderGlobalProgramMeta() {
@@ -2307,7 +2317,7 @@
     const isDark = mode === "dark";
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute("content", isDark ? "#0B0B0B" : "#FAF9F6");
+      meta.setAttribute("content", isDark ? "#0F1117" : "#FAF9F6");
     }
   }
 
@@ -2374,22 +2384,98 @@
       });
     }
 
-    if (els.clearBtn) {
-      els.clearBtn.addEventListener("click", () => {
-        if (els.phoneInput) {
-          els.phoneInput.value = "";
-          els.phoneInput.setAttribute("aria-invalid", "false");
+    const handleVipPhoneClear = () => {
+      if (els.phoneInput) {
+        els.phoneInput.value = "";
+        els.phoneInput.setAttribute("aria-invalid", "false");
+        els.phoneInput.focus();
+      }
+      state.activePhone = "";
+      state.activeCheck = null;
+      syncClearButtonVisibility();
+      setLookupFeedback("", "");
+      renderIdlePass();
+      renderTierMatrix();
+      renderSimulatorList();
+      renderStudioPreviewSafe();
+    };
+
+    const handleVipPhonePaste = () => {
+      if (!els.phoneInput) return;
+      const applyPasted = (rawText) => {
+        const trimmed = String(rawText || "").trim();
+        if (!trimmed) {
+          showLuxuryToast("Bộ nhớ tạm đang trống, vui lòng tự dán SĐT Zalo.", "info");
+          els.phoneInput.focus();
+          return;
+        }
+        const digits = normalizeVnPhone(trimmed);
+        const finalVal = (digits || trimmed).slice(0, 14);
+        els.phoneInput.value = finalVal;
+        els.phoneInput.setAttribute("aria-invalid", "false");
+        els.phoneInput.dispatchEvent(new Event("input", { bubbles: true }));
+        els.phoneInput.dispatchEvent(new Event("change", { bubbles: true }));
+        syncClearButtonVisibility();
+        showLuxuryToast("Đã dán SĐT Zalo từ bộ nhớ tạm!", "success");
+        if (isValidVnPhone(digits)) {
+          checkVipByPhone(digits, { forceFresh: false, focusOnError: false });
+        } else {
           els.phoneInput.focus();
         }
-        state.activePhone = "";
-        state.activeCheck = null;
-        syncClearButtonVisibility();
-        setLookupFeedback("", "");
-        renderIdlePass();
-        renderTierMatrix();
-        renderSimulatorList();
-        renderStudioPreviewSafe();
+      };
+
+      if (
+        global.navigator &&
+        global.navigator.clipboard &&
+        typeof global.navigator.clipboard.readText === "function"
+      ) {
+        global.navigator.clipboard
+          .readText()
+          .then(applyPasted)
+          .catch(() => {
+            els.phoneInput.focus();
+            showLuxuryToast(
+              "Trình duyệt đang chặn đọc Clipboard tự động — hãy nhấn giữ ô nhập để Dán.",
+              "info"
+            );
+          });
+      } else {
+        els.phoneInput.focus();
+        showLuxuryToast("Hãy nhấn giữ ô nhập và chọn Dán (Paste).", "info");
+      }
+    };
+
+    if (els.form) {
+      els.form.addEventListener("click", (ev) => {
+        const pasteBtn = ev.target?.closest?.(
+          '[data-paste-target="vipPhoneInput"], [data-action="paste"][data-target="vipPhoneInput"], #vipPhonePasteBtn'
+        );
+        if (pasteBtn) {
+          ev.preventDefault();
+          handleVipPhonePaste();
+          return;
+        }
+        const clearBtn = ev.target?.closest?.(
+          '[data-clear-target="vipPhoneInput"], [data-action="clear"][data-target="vipPhoneInput"], #vipPhoneClearBtn'
+        );
+        if (clearBtn) {
+          ev.preventDefault();
+          handleVipPhoneClear();
+        }
       });
+    } else {
+      if (els.pasteBtn) {
+        els.pasteBtn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          handleVipPhonePaste();
+        });
+      }
+      if (els.clearBtn) {
+        els.clearBtn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          handleVipPhoneClear();
+        });
+      }
     }
 
     if (els.passRefreshBtn) {

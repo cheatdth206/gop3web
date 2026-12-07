@@ -279,7 +279,7 @@
       ]
     },
     {
-      "source": "/(blog|danh-gia|uy-tin|sitemap\\.xml|llms\\.txt|tao-bio-mien-phi|tao-ten-ki-tu-dac-biet-lien-quan|pk-do-hot-lien-quan|cham-diem-kenh-tiktok|hashtag-xu-huong|tao-khung-avatar|tao-gop-quy)",
+      "source": "/(blog|danh-gia|uy-tin|sitemap\\.xml|llms\\.txt|tao-bio-mien-phi|tao-ten-ki-tu-dac-biet-lien-quan|pk-do-hot-lien-quan|cham-diem-kenh-tiktok|hashtag-xu-huong|tao-khung-avatar|tao-gop-quy|kiem-tra-shadowban-tiktok|tinh-thu-nhap-kenh)",
       "missing": [
         { "type": "query", "key": "fresh" },
         { "type": "query", "key": "nocache" },
@@ -289,6 +289,22 @@
         { "type": "query", "key": "uid_a" },
         { "type": "query", "key": "uid_b" },
         { "type": "query", "key": "edit" }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=30, s-maxage=120, stale-while-revalidate=600"
+        }
+      ]
+    },
+    {
+      "source": "/dich-vu/(.*)",
+      "missing": [
+        { "type": "query", "key": "fresh" },
+        { "type": "query", "key": "nocache" },
+        { "type": "query", "key": "t" },
+        { "type": "query", "key": "phone" },
+        { "type": "query", "key": "zalo" }
       ],
       "headers": [
         {

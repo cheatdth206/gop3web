@@ -685,6 +685,22 @@ def sync_hotlike_dual_maintenance(force_refresh=False, timeout=None) -> dict:
         "checked_at": None,
         "raw_reason": raw_reason_arg or "",
     }
+    prev_dual_fire = False
+    prev_dual_moment = False
+    try:
+        with _autonanh_service_status_lock:
+            _prev_c = (_autonanh_service_status_cache.get("FOLLOWHOT") or {}).get("status")
+        if isinstance(_prev_c, dict) and ("fire_maintenance" in _prev_c or "moment_maintenance" in _prev_c):
+            prev_dual_fire = bool(_prev_c.get("fire_maintenance"))
+            prev_dual_moment = bool(_prev_c.get("moment_maintenance"))
+        else:
+            _hl_prev = models.get_hotlike_maintenance_state()
+            if isinstance(_hl_prev, dict):
+                prev_dual_fire = bool(_hl_prev.get("fire_maintenance"))
+                prev_dual_moment = bool(_hl_prev.get("moment_maintenance"))
+    except Exception:
+        pass
+    prev_reopen_seq = int(getattr(models, "_HOTLIKE_MAINT_REOPEN_SEQ", 0) or 0)
     try:
         saved = models.save_hotlike_maintenance_state(
             fire_maintenance=fire_maint_arg,
@@ -700,6 +716,15 @@ def sync_hotlike_dual_maintenance(force_refresh=False, timeout=None) -> dict:
 
     fire_maint = bool(db_state.get("fire_maintenance"))
     moment_maint = bool(db_state.get("moment_maintenance"))
+    if int(getattr(models, "_HOTLIKE_MAINT_REOPEN_SEQ", 0) or 0) == prev_reopen_seq:
+        _dispatch_upstream_reopen_fallback(
+            prev_fire=prev_dual_fire,
+            prev_moment=prev_dual_moment,
+            prev_chungsuc=False,
+            next_fire=fire_maint,
+            next_moment=moment_maint,
+            next_chungsuc=False,
+        )
     overall_maint = fire_maint or moment_maint
 
     has_fresh_maint = (fire_st == "MAINTENANCE") or (moment_st == "MAINTENANCE")
@@ -739,6 +764,38 @@ def sync_hotlike_dual_maintenance(force_refresh=False, timeout=None) -> dict:
                 "status": dict(result),
             }
     return result
+
+
+def _dispatch_upstream_reopen_fallback(
+    *,
+    prev_fire: bool,
+    prev_moment: bool,
+    prev_chungsuc: bool,
+    next_fire: bool,
+    next_moment: bool,
+    next_chungsuc: bool,
+) -> None:
+    """Fallback reopen alert dispatcher when save_hotlike_maintenance_state is mocked or bypassed."""
+    reopened: list[tuple[str, str]] = []
+    if prev_fire and not next_fire:
+        reopened.append(("fire", "Tăng Hot Lửa Liên Quân"))
+    if prev_moment and not next_moment:
+        reopened.append(("moment", "Tăng Tim Khoảnh Khắc Liên Quân"))
+    if (prev_fire or prev_moment) and (not next_fire and not next_moment):
+        reopened.append(("hotlike", "Tăng Hot Liên Quân"))
+    if prev_chungsuc and not next_chungsuc:
+        reopened.append(("chungsuc", "Chung Sức Liên Quân"))
+    if not reopened:
+        return
+    try:
+        from services.telegram_customer_service import notify_maintenance_reopen_for_service
+    except Exception:
+        return
+    for svc_key, svc_label in reopened:
+        try:
+            notify_maintenance_reopen_for_service(svc_key, svc_label)
+        except Exception as exc:
+            logger.warning("Upstream maintenance reopen notify failed safely for %s: %s", svc_key, exc)
 
 
 def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False, timeout=None):
@@ -839,6 +896,24 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False, t
 
         hotlike_detail_parts = [r for r in (fire_reason, moment_reason) if r and not re.search(r"(?i)chung\s*s[ưuứ]c|chungsuc", r)]
         detail_str = " | ".join(dict.fromkeys(hotlike_detail_parts))
+        prev_hl_fire = False
+        prev_hl_moment = False
+        prev_hl_cs = False
+        try:
+            _prev_st = cached.get("status") if isinstance(cached, dict) else None
+            if isinstance(_prev_st, dict) and ("fire_maintenance" in _prev_st or "moment_maintenance" in _prev_st):
+                prev_hl_fire = bool(_prev_st.get("fire_maintenance"))
+                prev_hl_moment = bool(_prev_st.get("moment_maintenance"))
+                prev_hl_cs = bool(_prev_st.get("chung_suc_maintenance"))
+            else:
+                _db_prev = models.get_hotlike_maintenance_state()
+                if isinstance(_db_prev, dict):
+                    prev_hl_fire = bool(_db_prev.get("fire_maintenance"))
+                    prev_hl_moment = bool(_db_prev.get("moment_maintenance"))
+                    prev_hl_cs = bool(_db_prev.get("chung_suc_maintenance"))
+        except Exception:
+            pass
+        prev_reopen_seq = int(getattr(models, "_HOTLIKE_MAINT_REOPEN_SEQ", 0) or 0)
         saved_db = {}
         try:
             saved_db = models.save_hotlike_maintenance_state(
@@ -852,6 +927,17 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False, t
             )
         except Exception as db_err:
             logger.warning("Failed to persist AutoNhanh maintenance state: %s", db_err)
+
+        next_cs_flag = bool(saved_db.get("chung_suc_maintenance", cs_maint if cs_maint is not None else prev_hl_cs))
+        if int(getattr(models, "_HOTLIKE_MAINT_REOPEN_SEQ", 0) or 0) == prev_reopen_seq:
+            _dispatch_upstream_reopen_fallback(
+                prev_fire=prev_hl_fire,
+                prev_moment=prev_hl_moment,
+                prev_chungsuc=prev_hl_cs,
+                next_fire=bool(fire_maint),
+                next_moment=bool(moment_maint),
+                next_chungsuc=next_cs_flag,
+            )
 
         status.update({
             "fire_maintenance": bool(fire_maint),
@@ -875,6 +961,18 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False, t
         else:
             status["reason"] = ""
     elif service_code.upper() == "CHUNGSUC":
+        prev_cs_only = False
+        try:
+            _prev_cs_st = cached.get("status") if isinstance(cached, dict) else None
+            if isinstance(_prev_cs_st, dict) and ("chung_suc_maintenance" in _prev_cs_st or "is_maintenance" in _prev_cs_st):
+                prev_cs_only = bool(_prev_cs_st.get("chung_suc_maintenance", _prev_cs_st.get("is_maintenance")))
+            else:
+                _db_prev_cs = models.get_hotlike_maintenance_state()
+                if isinstance(_db_prev_cs, dict):
+                    prev_cs_only = bool(_db_prev_cs.get("chung_suc_maintenance"))
+        except Exception:
+            pass
+        prev_reopen_seq = int(getattr(models, "_HOTLIKE_MAINT_REOPEN_SEQ", 0) or 0)
         try:
             saved_cs = models.save_hotlike_maintenance_state(
                 chung_suc_maintenance=bool(is_maintenance),
@@ -885,6 +983,15 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False, t
             status["checked_at"] = saved_cs.get("checked_at")
         except Exception as db_err:
             logger.warning("Failed to persist AutoNhanh CHUNGSUC maintenance state: %s", db_err)
+        if int(getattr(models, "_HOTLIKE_MAINT_REOPEN_SEQ", 0) or 0) == prev_reopen_seq:
+            _dispatch_upstream_reopen_fallback(
+                prev_fire=False,
+                prev_moment=False,
+                prev_chungsuc=prev_cs_only,
+                next_fire=False,
+                next_moment=False,
+                next_chungsuc=bool(status.get("chung_suc_maintenance", is_maintenance)),
+            )
 
     with _autonanh_service_status_lock:
         _autonanh_service_status_cache[service_code] = {

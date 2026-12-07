@@ -302,29 +302,37 @@
       ".dth-assistant-launcher, .dth-assistant-panel, .dth-assistant-panel * {",
       "  box-sizing: border-box;",
       "}",
+      "#dthAssistantLauncher.dth-assistant-launcher,",
       ".dth-assistant-launcher {",
       "  position: fixed;",
-      "  right: 16px;",
+      "  right: 12px;",
       "  bottom: 24px;",
       "  z-index: 9520;",
       "  display: inline-flex;",
       "  align-items: center;",
       "  justify-content: center;",
-      "  gap: 8px;",
-      "  min-width: 48px;",
-      "  min-height: 48px;",
-      "  padding: 0 16px;",
+      "  gap: 6px;",
+      "  min-width: 44px;",
+      "  max-width: 134px;",
+      "  min-height: 44px;",
+      "  padding: 0 11px;",
       "  border-radius: 999px;",
       "  background: var(--primary-bg, #111111);",
       "  color: var(--on-primary, #FAF9F6);",
       "  border: 1px solid var(--border-tint-gold, rgba(197, 160, 89, 0.48));",
       "  font-family: var(--font-sans, Inter, -apple-system, BlinkMacSystemFont, sans-serif);",
-      "  font-size: 0.86rem;",
+      "  font-size: 0.78rem;",
       "  font-weight: 700;",
       "  line-height: 1;",
+      "  white-space: nowrap;",
       "  box-shadow: var(--shadow-modal, 0 16px 40px -12px rgba(17, 17, 17, 0.28));",
       "  cursor: pointer;",
       "  transition: transform 0.16s ease, background-color 0.16s ease;",
+      "}",
+      "#dthAssistantLauncher.dth-assistant-launcher svg {",
+      "  width: 15px;",
+      "  height: 15px;",
+      "  flex-shrink: 0;",
       "}",
       ".dth-assistant-launcher:focus-visible,",
       ".dth-assistant-panel button:focus-visible,",
@@ -335,8 +343,8 @@
       "  outline-offset: 2px;",
       "}",
       ".dth-asst-launcher-dot {",
-      "  width: 8px;",
-      "  height: 8px;",
+      "  width: 7px;",
+      "  height: 7px;",
       "  border-radius: 999px;",
       "  background: var(--success, #126B33);",
       "  box-shadow: 0 0 0 2px rgba(18, 107, 51, 0.25);",
@@ -344,7 +352,7 @@
       "}",
       ".dth-assistant-panel {",
       "  position: fixed;",
-      "  right: 16px;",
+      "  right: 12px;",
       "  bottom: 84px;",
       "  z-index: 9985;",
       "  width: min(388px, calc(100vw - 24px));",
@@ -883,12 +891,14 @@
       "  border-color: var(--border-subtle, #2B323D);",
       "}",
       "@media (max-width: 768px) {",
+      "  #dthAssistantLauncher.dth-assistant-launcher,",
       "  .dth-assistant-launcher {",
       "    right: 12px;",
       "    bottom: calc(76px + env(safe-area-inset-bottom, 0px));",
       "    min-height: 44px;",
-      "    padding: 0 13px;",
-      "    font-size: 0.82rem;",
+      "    max-width: 134px;",
+      "    padding: 0 11px;",
+      "    font-size: 0.78rem;",
       "  }",
       "  .dth-assistant-panel {",
       "    left: 12px;",
@@ -954,7 +964,7 @@
     bottomBars.forEach(function (bar) {
       if (!isElementVisible(bar)) return;
       const rect = bar.getBoundingClientRect();
-      if (rect.bottom >= vh - 160 && rect.top < vh) {
+      if (rect.bottom >= vh - 220 && rect.top < vh) {
         hasMeasuredFixedBar = true;
         const occupied = Math.ceil(vh - rect.top + 12);
         minBottomBar = Math.max(minBottomBar, occupied);
@@ -1106,7 +1116,7 @@
           '<button type="button" class="dth-asst-ticket-cancel" id="dthAsstTicketCancelBtn">Đóng</button>' +
         "</div>" +
         '<div class="dth-asst-ticket-grid">' +
-          '<input type="tel" class="dth-asst-field" id="dthAsstTicketPhone" inputmode="tel" maxlength="20" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo">' +
+          '<input type="tel" class="dth-asst-field" id="dthAsstTicketPhone" inputmode="numeric" maxlength="20" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo">' +
           '<input type="text" class="dth-asst-field" id="dthAsstTicketOrder" maxlength="64" placeholder="Mã đơn #... (nếu có)" aria-label="Mã đơn hàng">' +
         "</div>" +
         '<textarea class="dth-asst-field" id="dthAsstTicketBody" rows="3" maxlength="1500" placeholder="Mô tả vấn đề bạn cần Admin hỗ trợ (tối thiểu 4 ký tự)..." aria-label="Nội dung cần hỗ trợ"></textarea>' +
@@ -1353,7 +1363,7 @@
       copyBtn.className = "dth-asst-action-btn";
       copyBtn.textContent = "Sao chép #" + code;
       copyBtn.addEventListener("click", function () {
-        copyTextSafe("#" + code, copyBtn, "Đã sao chép #" + code);
+        copyTextSafe("#" + code, copyBtn, "Đã sao chép ✓");
       });
       copyBar.appendChild(copyBtn);
       item.appendChild(copyBar);
@@ -1426,18 +1436,44 @@
   function copyTextSafe(text, btnEl, successLabel) {
     const val = String(text || "");
     if (!val) return;
+    const feedbackText = "Đã sao chép ✓";
     const onDone = function () {
       if (btnEl) {
-        const prev = btnEl.textContent;
-        btnEl.textContent = successLabel || "Đã sao chép ✓";
-        setTimeout(function () { btnEl.textContent = prev; }, 1600);
+        const prev = btnEl.dataset.copyPrevText || btnEl.textContent;
+        btnEl.dataset.copyPrevText = prev;
+        if (btnEl._copyResetTimer) {
+          clearTimeout(btnEl._copyResetTimer);
+        }
+        btnEl.classList.add("is-copied-btn");
+        btnEl.textContent = feedbackText;
+        btnEl._copyResetTimer = setTimeout(function () {
+          btnEl.classList.remove("is-copied-btn");
+          btnEl.textContent = prev;
+          btnEl._copyResetTimer = null;
+        }, 2000);
       }
       if (typeof global.showToast === "function") {
-        global.showToast(successLabel || "Đã sao chép!", "success");
+        global.showToast(successLabel || feedbackText, "success");
       }
     };
+    const fallbackExecCopy = function () {
+      if (!document || !document.body || typeof document.execCommand !== "function") return;
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = val;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        if (document.execCommand("copy")) onDone();
+        ta.remove();
+      } catch (_) {}
+    };
     if (global.navigator && global.navigator.clipboard && typeof global.navigator.clipboard.writeText === "function") {
-      global.navigator.clipboard.writeText(val).then(onDone).catch(function () {});
+      global.navigator.clipboard.writeText(val).then(onDone).catch(fallbackExecCopy);
+    } else {
+      fallbackExecCopy();
     }
   }
 
@@ -1963,7 +1999,7 @@
         const code = String(orderChip.getAttribute("data-order-lookup") || "").trim().toUpperCase();
         if (!code) return;
         if (code.startsWith("TKT")) {
-          copyTextSafe("#" + code, orderChip, "Đã chép #" + code);
+          copyTextSafe("#" + code, orderChip, "Đã sao chép ✓");
         } else {
           sendQuestion("Kiểm tra đơn #" + code, code);
         }
@@ -2016,20 +2052,29 @@
     });
 
     global.addEventListener("resize", scheduleReposition, { passive: true });
+    global.addEventListener("orientationchange", scheduleReposition, { passive: true });
+    global.addEventListener("load", scheduleReposition, { passive: true });
     global.addEventListener("dth:currency-changed", function () {
       if (state.faqData) renderFaqData(state.faqData);
     });
 
-    if (typeof MutationObserver === "function") {
-      const watchTargets = document.querySelectorAll(
-        "#mobileStickyCheckoutBar, .dth-mobile-sticky-checkout, #floatingCartBtn, .dth-cart-fab, #mobileBottomNav, .mobile-bottom-nav"
-      );
-      if (watchTargets.length > 0) {
-        const obs = new MutationObserver(scheduleReposition);
-        watchTargets.forEach(function (el) {
-          obs.observe(el, { attributes: true, attributeFilter: ["hidden", "style", "class"] });
-        });
-      }
+    const watchTargets = document.querySelectorAll(
+      "#mobileStickyCheckoutBar, .dth-mobile-sticky-checkout, #floatingCartBtn, .dth-cart-fab, #mobileBottomNav, .mobile-bottom-nav"
+    );
+    if (typeof MutationObserver === "function" && watchTargets.length > 0) {
+      const obs = new MutationObserver(scheduleReposition);
+      watchTargets.forEach(function (el) {
+        const isStickyCheckout = el.id === "mobileStickyCheckoutBar" || el.classList.contains("dth-mobile-sticky-checkout");
+        obs.observe(el, isStickyCheckout
+          ? { attributes: true, attributeFilter: ["hidden", "style", "class"], childList: true, subtree: true, characterData: true }
+          : { attributes: true, attributeFilter: ["hidden", "style", "class"] });
+      });
+    }
+    if (typeof ResizeObserver === "function" && watchTargets.length > 0) {
+      const ro = new ResizeObserver(scheduleReposition);
+      watchTargets.forEach(function (el) {
+        ro.observe(el);
+      });
     }
   }
 

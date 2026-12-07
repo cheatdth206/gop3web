@@ -4092,6 +4092,7 @@ def index():
     services_catalog_map = get_services_catalog_map(cfg=cfg, include_maintenance=True)
     free_tools = get_free_tools_catalog(active_only=True)
     free_tools_count = get_free_tools_count(active_only=True)
+    studio_tools_count = get_free_tools_count(active_only=True, studio_only=True)
     core_tools_count = get_free_tools_count(active_only=True, core_only=True)
 
     return render_template(
@@ -4108,6 +4109,7 @@ def index():
         services_catalog_map=services_catalog_map,
         free_tools=free_tools,
         free_tools_count=free_tools_count,
+        studio_tools_count=studio_tools_count,
         core_tools_count=core_tools_count,
     )
 
@@ -4973,7 +4975,7 @@ def _build_reused_public_order_json(existing_order, cfg: dict):
         "account_number": b_no,
         "account_name": b_holder,
     })
-    return jsonify({
+    reused_resp = {
         "success": True,
         "reused": True,
         "order_id": existing_order.order_id,
@@ -4995,7 +4997,10 @@ def _build_reused_public_order_json(existing_order, cfg: dict):
         "account_no": b_no,
         "account_name": b_holder,
         "order": reused_dict,
-    })
+    }
+    if reused_dict.get("start_count") is not None:
+        reused_resp["start_count"] = reused_dict["start_count"]
+    return jsonify(reused_resp)
 
 
 def _lookup_app_idempotent_order(idem_key: str, cfg: dict):
@@ -5168,7 +5173,7 @@ def _check_firewall_after_target_extract(client_ip: str, zalo: str, *targets):
 @app.route("/api/hotlike/create-order", methods=["POST"])
 def create_hotlike_order():
     import math
-    from routes.orders import _parse_gift_3d_options
+    from routes.orders import _parse_gift_3d_options, _resolve_initial_start_count
 
     data = safe_json_dict(request)
     uid = safe_str(data.get("uid"), max_len=64)
@@ -5346,6 +5351,17 @@ def create_hotlike_order():
     expires_ms = min(models.to_unix_ms(expires_dt, assume_vn_if_naive=True), server_ms + 900_000)
     created_str = created_dt.strftime("%Y-%m-%d %H:%M:%S")
 
+    resolved_start_count = (
+        _resolve_initial_start_count(
+            data,
+            service_type="hotlike",
+            uid=uid,
+            service_key=service_key,
+        )
+        if not is_gift
+        else None
+    )
+
     order = {
         "order_id": order_id,
         "order_code": order_id,
@@ -5381,6 +5397,8 @@ def create_hotlike_order():
         "vip_tier": vip_info.get("tier"),
         "ip_address": client_ip,
     }
+    if resolved_start_count is not None:
+        order["start_count"] = resolved_start_count
     if v_res.get("applied"):
         order["voucher_code"] = v_res["voucher_code"]
         order["voucher_discount"] = v_res["voucher_discount"]
@@ -5398,6 +5416,8 @@ def create_hotlike_order():
     db = models.SessionLocal()
     try:
         extra_payload = {"ip": client_ip, "vip": vip_info}
+        if resolved_start_count is not None:
+            extra_payload["start_count"] = resolved_start_count
         if ref_code:
             extra_payload["ref_code"] = ref_code
         if v_res.get("applied"):
@@ -5437,6 +5457,8 @@ def create_hotlike_order():
             paid_at=created_dt if paid_by_voucher else None,
             expires_at=expires_dt,
         )
+        if resolved_start_count is not None and hasattr(models.Order, "start_count"):
+            order_kwargs["start_count"] = resolved_start_count
         if hasattr(models.Order, "ip_address"):
             order_kwargs["ip_address"] = client_ip
         db_order = models.Order(**order_kwargs)
@@ -5542,6 +5564,8 @@ def create_hotlike_order():
         "account_name": acc_name,
         "order": _sanitize_public_order_response(order)
     }
+    if resolved_start_count is not None:
+        resp_payload["start_count"] = resolved_start_count
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
         resp_payload["voucher_discount"] = v_res["voucher_discount"]
@@ -6191,6 +6215,8 @@ def create_locket_order():
         "account_name": order.get("account_name"),
         "order": _sanitize_public_order_response(order)
     }
+    if resolved_start_count is not None:
+        resp_payload["start_count"] = resolved_start_count
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
         resp_payload["voucher_discount"] = v_res["voucher_discount"]
@@ -6408,7 +6434,7 @@ def get_mxh_services():
 
 @app.route("/api/mxh/order", methods=["POST"])
 def create_mxh_order():
-    from routes.orders import _parse_gift_3d_options, _has_dangerous_url_scheme
+    from routes.orders import _parse_gift_3d_options, _has_dangerous_url_scheme, _resolve_initial_start_count
 
     data = safe_json_dict(request)
     service_id = safe_str(data.get("service_id"), max_len=64)
@@ -6590,6 +6616,16 @@ def create_mxh_order():
     mxh_created = models.now_gmt7()
     mxh_expires = mxh_created + timedelta(minutes=15)
     mxh_created_str = mxh_created.strftime("%Y-%m-%d %H:%M:%S")
+    resolved_start_count = (
+        _resolve_initial_start_count(
+            data,
+            service_type="mxh",
+            uid=link,
+            service_key=str(service_id),
+        )
+        if not is_gift
+        else None
+    )
     order = {
         "order_id": order_id,
         "order_code": order_id,
@@ -6623,6 +6659,8 @@ def create_mxh_order():
         "tangtim_status": None,
         "tangtim_order_id": None
     }
+    if resolved_start_count is not None:
+        order["start_count"] = resolved_start_count
     if v_res.get("applied"):
         order["voucher_code"] = v_res["voucher_code"]
         order["voucher_discount"] = v_res["voucher_discount"]
@@ -6640,6 +6678,8 @@ def create_mxh_order():
     db = models.SessionLocal()
     try:
         extra_payload = {"ip": client_ip, "comments": comments, "vip": vip_info}
+        if resolved_start_count is not None:
+            extra_payload["start_count"] = resolved_start_count
         if ref_code:
             extra_payload["ref_code"] = ref_code
         if is_gift:
@@ -6677,6 +6717,8 @@ def create_mxh_order():
             paid_at=mxh_created if paid_by_voucher else None,
             expires_at=mxh_expires,
         )
+        if resolved_start_count is not None and hasattr(models.Order, "start_count"):
+            order_kwargs["start_count"] = resolved_start_count
         if hasattr(models.Order, "ip_address"):
             order_kwargs["ip_address"] = client_ip
         db_order = models.Order(**order_kwargs)
@@ -6759,6 +6801,8 @@ def create_mxh_order():
         "account_name": order.get("account_name"),
         "order": _sanitize_public_order_response(order)
     }
+    if resolved_start_count is not None:
+        resp_payload["start_count"] = resolved_start_count
     if v_res.get("applied"):
         resp_payload["voucher_code"] = v_res["voucher_code"]
         resp_payload["voucher_discount"] = v_res["voucher_discount"]
@@ -6778,13 +6822,19 @@ _ORIGINAL_LOAD_CONFIG = load_config
 def _persist_premium_state_to_db(market_enabled=None, premium_services=None):
     persist_services = isinstance(premium_services, dict) and (load_config is _ORIGINAL_LOAD_CONFIG)
     if market_enabled is None and not persist_services:
-        return
+        return False
+    was_premium_maint = False
+    reopened_premium = False
     db = models.SessionLocal()
     try:
         if market_enabled is not None:
             is_active = bool(market_enabled)
             svc_row = db.query(models.ServiceConfig).filter_by(service_key="premium").first()
-            if not svc_row:
+            if svc_row is not None:
+                was_premium_maint = (not bool(svc_row.is_active)) or (
+                    str(getattr(svc_row, "status_state", "") or "").strip().upper() == "MAINTENANCE"
+                )
+            else:
                 svc_row = models.ServiceConfig(service_key="premium")
                 db.add(svc_row)
             svc_row.is_active = is_active
@@ -6795,6 +6845,7 @@ def _persist_premium_state_to_db(market_enabled=None, premium_services=None):
                 else "Chợ Dịch Vụ Premium hiện đang tạm bảo trì."
             )
             svc_row.reopen_at = None
+            reopened_premium = was_premium_maint and is_active
 
         if persist_services:
             payload = json.dumps(premium_services, ensure_ascii=False)
@@ -6810,8 +6861,18 @@ def _persist_premium_state_to_db(market_enabled=None, premium_services=None):
     except Exception as e:
         db.rollback()
         logger.warning("Failed to persist premium state to DB: %s", e)
+        return False
     finally:
         db.close()
+
+    if reopened_premium:
+        try:
+            from services.telegram_customer_service import notify_maintenance_reopen_for_service
+
+            notify_maintenance_reopen_for_service("premium", "Chợ Dịch Vụ Premium")
+        except Exception as exc:
+            logger.warning("notify_maintenance_reopen_for_service failed safely for premium: %s", exc)
+    return reopened_premium
 
 
 def _load_premium_services_from_db(fallback_services=None) -> dict:
@@ -8281,10 +8342,18 @@ def admin_toggle_premium_market():
     data = safe_json_dict(request)
     raw_val = data.get("enabled") if "enabled" in data else data.get("market_enabled", True)
     enabled = bool(raw_val)
-    _persist_premium_state_to_db(market_enabled=enabled)
     cfg = load_config()
+    was_cfg_disabled = (cfg.get("services_enabled") or {}).get("premium", True) is False
+    already_notified = bool(_persist_premium_state_to_db(market_enabled=enabled))
     cfg.setdefault("services_enabled", {})["premium"] = enabled
     save_config(cfg)
+    if enabled and was_cfg_disabled and not already_notified:
+        try:
+            from services.telegram_customer_service import notify_maintenance_reopen_for_service
+
+            notify_maintenance_reopen_for_service("premium", "Chợ Dịch Vụ Premium")
+        except Exception as exc:
+            logger.warning("notify_maintenance_reopen_for_service failed safely for premium toggle: %s", exc)
     try:
         import routes.orders as orders_mod
         orders_mod._STATUS_CACHE["ts"] = 0.0
@@ -8887,6 +8956,17 @@ def admin_update_hotlike_config():
     if isinstance(threshold, bool) or not isinstance(threshold, int) or threshold < 0 or threshold > 500_000_000:
         return jsonify({"success": False, "msg": "Ngưỡng cảnh báo số dư phải là số nguyên không âm."}), 400
 
+    prev_fire_enabled = (
+        bool((existing_settings.get("fire") or {}).get("enabled", True))
+        if isinstance(existing_settings.get("fire"), dict)
+        else True
+    )
+    prev_moment_enabled = (
+        bool((existing_settings.get("moment") or {}).get("enabled", True))
+        if isinstance(existing_settings.get("moment"), dict)
+        else True
+    )
+
     for service_id, service in updated_services.items():
         saved = existing_settings.get(service_id)
         if not isinstance(saved, dict):
@@ -8925,6 +9005,29 @@ def admin_update_hotlike_config():
 
     if not save_config(cfg):
         return jsonify({"success": False, "msg": "Không lưu được cấu hình vào PostgreSQL hoặc /tmp."}), 500
+
+    new_fire_enabled = bool(updated_services["fire"]["enabled"])
+    new_moment_enabled = bool(updated_services["moment"]["enabled"])
+    reopened_hl: list[tuple[str, str]] = []
+    if (not prev_fire_enabled) and new_fire_enabled:
+        reopened_hl.append(("fire", "Tăng Hot Lửa Liên Quân"))
+    if (not prev_moment_enabled) and new_moment_enabled:
+        reopened_hl.append(("moment", "Tăng Tim Khoảnh Khắc Liên Quân"))
+    if (not prev_fire_enabled or not prev_moment_enabled) and (new_fire_enabled and new_moment_enabled):
+        reopened_hl.append(("hotlike", "Tăng Hot Liên Quân"))
+    elif (not prev_fire_enabled and not prev_moment_enabled) and (new_fire_enabled or new_moment_enabled):
+        reopened_hl.append(("hotlike", "Tăng Hot Liên Quân"))
+    if reopened_hl:
+        try:
+            from services.telegram_customer_service import notify_maintenance_reopen_for_service
+
+            for sk, lbl in reopened_hl:
+                try:
+                    notify_maintenance_reopen_for_service(sk, lbl)
+                except Exception as exc:
+                    logger.warning("notify_maintenance_reopen_for_service failed safely for %s: %s", sk, exc)
+        except Exception as exc:
+            logger.warning("Hotlike reopen notifier import failed safely: %s", exc)
     return jsonify({"success": True, "msg": "Đã lưu cấu hình Tăng Hot."})
 
 
@@ -10319,6 +10422,12 @@ def _query_public_reviews_summary():
                 .filter(models.Order.status.in_(("COMPLETED", "DONE")))
                 .count()
             )
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            raise
         finally:
             db.close()
 
@@ -10703,6 +10812,26 @@ def api_submit_public_review():
 
         svc_key = str(rev.service_type or "mxh").strip().lower()
         masked_disp = _mask_reviewer_display(rev.customer_name)
+        review_badges = []
+        try:
+            from services.growth_rewards import compute_community_badges
+
+            cb_res = compute_community_badges(db)
+            if isinstance(cb_res, dict):
+                review_badges = list(
+                    (cb_res.get("by_review_id") or {}).get(rev.id)
+                    or (cb_res.get("by_order_id") or {}).get(order.order_id)
+                    or (cb_res.get("by_masked_phone") or {}).get(masked_disp)
+                    or []
+                )
+        except Exception as badge_exc:
+            logger.debug("compute_community_badges skipped on POST /api/public/reviews: %s", badge_exc)
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            review_badges = []
+
         review_out = {
             "id": rev.id,
             "order_id_masked": _mask_order_id_public(rev.order_id),
@@ -10712,12 +10841,14 @@ def api_submit_public_review():
             "comment": str(rev.comment or ""),
             "customer_name": masked_disp,
             "zalo_masked": masked_disp,
+            "badges": review_badges,
             "created_at": format_datetime_vn(rev.created_at) if rev.created_at else "",
         }
         return jsonify({
             "ok": True,
             "success": True,
             "review": review_out,
+            "badges": review_badges,
             "reward_voucher": reward_res,
             "msg": "Cảm ơn bạn đã gửi đánh giá xác thực!",
         }), 201
@@ -10955,12 +11086,20 @@ def serve_seo_slug_page(seo_slug):
 
     json_ld_blocks, schema_json = _build_seo_page_schemas(page, base_url=base_url)
     template_name = "seo_tool_page.html" if page.get("is_tool") else "seo_page.html"
+    seo_free_tools_count = len(all_tool_pages)
+    try:
+        from services.catalog_registry import get_free_tools_count
+
+        seo_free_tools_count = get_free_tools_count(active_only=True)
+    except Exception:
+        pass
 
     return render_template(
         template_name,
         page=page,
         all_tool_pages=all_tool_pages,
         tool_pages=all_tool_pages,
+        free_tools_count=seo_free_tools_count,
         related_pages=related_pages,
         json_ld_blocks=json_ld_blocks,
         schema_json=schema_json,

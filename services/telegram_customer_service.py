@@ -1332,6 +1332,72 @@ def _resolve_chat_id_for_maintenance_phone(
     return "", None
 
 
+def _resolve_chat_id_for_maintenance_username(
+    sess,
+    raw_username: str,
+    cache: dict[str, tuple[str, object | None]],
+) -> tuple[str, object | None]:
+    """Case-insensitive Telegram @username lookup fallback via TelegramSubscriber and wallet/session tables."""
+    clean_uname = str(raw_username or "").strip().lstrip("@").lower()
+    if not clean_uname:
+        return "", None
+    if clean_uname in cache:
+        return cache[clean_uname]
+
+    from sqlalchemy import func
+
+    sub_cls = getattr(models, "TelegramSubscriber", None)
+    if sub_cls is not None and hasattr(sub_cls, "username"):
+        try:
+            sub_rows = (
+                sess.query(sub_cls)
+                .filter(func.lower(sub_cls.username) == clean_uname)
+                .all()
+            )
+            for srow in sub_rows:
+                cid = str(getattr(srow, "chat_id", "") or "").strip()
+                if cid and not bool(getattr(srow, "is_blocked", False)):
+                    res = (cid, srow)
+                    cache[clean_uname] = res
+                    return res
+            if sub_rows and all(bool(getattr(srow, "is_blocked", False)) for srow in sub_rows):
+                cache[clean_uname] = ("", sub_rows[0])
+                return cache[clean_uname]
+        except Exception:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+
+    for cls_name in ("TelegramWalletUser", "TelegramCustomerSession", "TelegramUser"):
+        cls_obj = getattr(models, cls_name, None)
+        if cls_obj is None:
+            continue
+        uname_col = getattr(cls_obj, "username", None) or getattr(cls_obj, "telegram_username", None)
+        if uname_col is None:
+            continue
+        try:
+            rows = sess.query(cls_obj).filter(func.lower(uname_col) == clean_uname).all()
+            for r in rows:
+                if bool(getattr(r, "is_banned", False)) or bool(getattr(r, "is_blocked", False)):
+                    continue
+                cid = str(getattr(r, "telegram_chat_id", None) or getattr(r, "chat_id", None) or "").strip()
+                if cid:
+                    sub_row = _resolve_subscriber_row_for_chat(sess, cid)
+                    if sub_row is not None and bool(getattr(sub_row, "is_blocked", False)):
+                        continue
+                    cache[clean_uname] = (cid, sub_row)
+                    return cache[clean_uname]
+        except Exception:
+            try:
+                sess.rollback()
+            except Exception:
+                pass
+
+    cache[clean_uname] = ("", None)
+    return "", None
+
+
 def notify_maintenance_reopen_for_service(
     service_key: str,
     service_label: str = "",
@@ -1448,6 +1514,7 @@ def notify_maintenance_reopen_for_service(
 
         now_dt = now_gmt7()
         phone_cache: dict[str, tuple[str, object | None]] = {}
+        username_cache: dict[str, tuple[str, object | None]] = {}
         delivered_cids: dict[str, bool] = {}
         sent_count = 0
         notified_count = 0
@@ -1457,6 +1524,7 @@ def notify_maintenance_reopen_for_service(
         for row in pending_rows:
             cid = str(getattr(row, "telegram_chat_id", None) or getattr(row, "chat_id", None) or "").strip()
             clean_zalo = _normalize_zalo_digits(getattr(row, "zalo_phone", "") or "")
+            raw_tg_username = str(getattr(row, "telegram_username", "") or "").strip()
             sub_row = None
 
             if cid:
@@ -1466,6 +1534,9 @@ def notify_maintenance_reopen_for_service(
                     continue
             elif clean_zalo:
                 cid, sub_row = _resolve_chat_id_for_maintenance_phone(sess, clean_zalo, phone_cache)
+
+            if not cid and raw_tg_username:
+                cid, sub_row = _resolve_chat_id_for_maintenance_username(sess, raw_tg_username, username_cache)
 
             if not cid:
                 skipped_no_recipient += 1
@@ -2388,6 +2459,105 @@ def _handle_start_or_cancel(
             "order_id": order_code,
             "zalo_linked": bool(linked_zalo),
             "status": st_raw,
+            "state": STATE_IDLE,
+        }
+
+    # Maintenance reopen alert deep-link: /start maint_<service_key>
+    if not cancelled and raw_arg.lower().startswith("maint_"):
+        _sync_broadcast_subscriber_safe(
+            chat_id=chat_id,
+            username=username,
+            first_name=first_name,
+            zalo_phone=str(sess_row.zalo_phone or ""),
+            db=db,
+            force_subscribe=True,
+        )
+        raw_maint_key = raw_arg[6:].strip().lower()[:64]
+        maint_aliases = {
+            "hotlike_fire": "fire",
+            "hot_fire": "fire",
+            "hotlike_moment": "moment",
+            "hot_moment": "moment",
+            "locket_gold": "locket",
+            "chung_suc": "chungsuc",
+            "cho_premium": "premium",
+        }
+        norm_maint_key = maint_aliases.get(raw_maint_key, raw_maint_key)
+        if norm_maint_key.startswith("mxh_"):
+            sub_mxh = norm_maint_key[4:].strip()
+            norm_maint_key = sub_mxh if re.fullmatch(r"[a-z0-9_-]{1,48}", sub_mxh) else "mxh"
+        norm_maint_key = re.sub(r"[^a-z0-9_-]", "", norm_maint_key)[:64]
+
+        if not norm_maint_key:
+            send_customer_message(
+                chat_id,
+                "<b>Mã dịch vụ theo dõi bảo trì không hợp lệ.</b>\n"
+                "Bạn vui lòng bấm lại nút <b>Nhận thông báo khi mở lại</b> từ trang Trạng thái hệ thống DTHub!",
+                reply_markup=_main_menu_keyboard(user_lang),
+            )
+            return {
+                "action": "maintenance_alert_invalid",
+                "service_key": "",
+                "state": STATE_IDLE,
+            }
+
+        sub_res = {"ok": False}
+        try:
+            from services.growth_rewards import subscribe_maintenance_alert
+
+            sub_res = subscribe_maintenance_alert(
+                db,
+                service_key=norm_maint_key,
+                telegram_chat_id=str(chat_id),
+                zalo_phone=str(sess_row.zalo_phone or ""),
+                telegram_username=str(username or "").lstrip("@"),
+            )
+        except Exception as exc:
+            logger.warning("[_handle_start_or_cancel maint_%s] subscribe failed: %s", norm_maint_key, exc)
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            sub_res = {"ok": False, "error": str(exc)}
+
+        svc_label, svc_tab = _MAINTENANCE_SERVICE_META.get(
+            norm_maint_key,
+            (f"Dịch vụ #{norm_maint_key}", "mxh"),
+        )
+        public_base = _resolve_public_base_url()
+        status_url = f"{public_base}/status"
+        if sub_res.get("ok"):
+            already = bool(sub_res.get("already_subscribed"))
+            headline = (
+                f"🔔 <b>Bạn đã đăng ký theo dõi {_esc(svc_label)} trước đó!</b>"
+                if already
+                else f"🔔 <b>Đăng ký nhận thông báo bảo trì thành công!</b>"
+            )
+            msg = (
+                f"{headline}\n\n"
+                f"• Dịch vụ theo dõi: <b>{_esc(svc_label)}</b>\n"
+                f"• Ngay khi dịch vụ hoàn tất bảo trì và mở nhận đơn trở lại, Bot sẽ tự động nhắn báo cho bạn tại đây.\n"
+                f"• Xem trạng thái trực tiếp: <a href=\"{_esc(status_url)}\">{_esc(status_url)}</a>"
+            )
+            send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard(user_lang))
+            return {
+                "action": "maintenance_alert_subscribed",
+                "service_key": norm_maint_key,
+                "created": bool(sub_res.get("created")),
+                "already_subscribed": already,
+                "id": sub_res.get("id"),
+                "state": STATE_IDLE,
+            }
+
+        send_customer_message(
+            chat_id,
+            "<b>Không thể đăng ký thông báo bảo trì lúc này.</b>\n"
+            f"Vui lòng thử lại sau hoặc theo dõi trực tiếp tại <a href=\"{_esc(status_url)}\">{_esc(status_url)}</a>.",
+            reply_markup=_main_menu_keyboard(user_lang),
+        )
+        return {
+            "action": "maintenance_alert_failed",
+            "service_key": norm_maint_key,
             "state": STATE_IDLE,
         }
 

@@ -436,7 +436,7 @@
     if (activeCurrency !== "USD") return;
 
     const selectors = [
-      ".price", ".pkg-price", ".bundle-price", ".server-price",
+      ".price", ".pkg-price", ".bundle-price", ".dth-bundle-promo-price", ".dth-bundle-orig-price", ".server-price",
       "#mxhTotalPrice", "#hotlikeTotalPrice", "#locketTotalPrice",
       "#chungsucTotalPrice", "#cartTotalAmount", "[data-vnd-price]"
     ];
@@ -964,11 +964,21 @@
 
     const copyBtn = card.querySelector("[data-copy-voucher]");
     if (copyBtn) {
+      const originalHtml = copyBtn.innerHTML;
+      let revertTimer = null;
       copyBtn.addEventListener("click", async function () {
         const ok = await copyTextSafe(rv.code);
+        if (revertTimer !== null) {
+          clearTimeout(revertTimer);
+        }
         copyBtn.classList.add("is-copied-btn");
         copyBtn.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> <span>Đã sao chép ✓</span>';
         showToastSafe(ok ? "Đã sao chép mã voucher " + rv.code : "Mã voucher: " + rv.code, "success");
+        revertTimer = setTimeout(function () {
+          copyBtn.classList.remove("is-copied-btn");
+          copyBtn.innerHTML = originalHtml;
+          revertTimer = null;
+        }, 2000);
       });
     }
     return card;

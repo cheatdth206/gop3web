@@ -1975,6 +1975,9 @@ document.addEventListener("click", (e) => {
         if (btn.closest("#mobileBottomSheet") && typeof closeMobileBottomSheet === "function") {
           closeMobileBottomSheet();
         }
+        if (btn.closest("#dthSideDrawer") && typeof closeDthSideDrawer === "function") {
+          closeDthSideDrawer(false);
+        }
         switchTab(tab);
       }
     }
@@ -8062,8 +8065,8 @@ function pasteToCartTarget() {
 function applyMarketEnabledState(isEnabled) {
   syncLookupPremiumDescription(Boolean(isEnabled));
 
-  // 1. Ẩn/Hiện nút Tab trên thanh điều hướng máy tính (Desktop Header)
-  document.querySelectorAll('.service-tab-btn[data-tab="premium"]').forEach(el => {
+  // 1. Ẩn/Hiện nút Tab trên thanh điều hướng máy tính (Desktop Header & Side Drawer)
+  document.querySelectorAll('.service-tab-btn[data-tab="premium"], .dth-drawer-tab-btn[data-tab="premium"]').forEach(el => {
     if (isEnabled) {
       el.style.removeProperty('display');
       el.querySelectorAll('.badge-maintenance').forEach(b => b.remove());
@@ -9422,6 +9425,7 @@ function applyPublicVipMeta(payload) {
     if (vipTabCurrentlyActive && typeof switchTab === "function") {
       switchTab(getPrimaryEnabledOrderTab());
     }
+    try { renderDrawerVipRank(null); } catch (_) {}
   } else {
     renderVipAboveFoldStrip(gHomeVipLastCheck);
     if (tiersUpdated || vipTabCurrentlyActive) {
@@ -9616,10 +9620,14 @@ function renderMxhVipBadgeElement(badgeEl, norm) {
 
 function renderVipAboveFoldStrip(norm = null) {
   const strip = document.getElementById("vipAboveFoldStrip");
-  if (!strip) return;
+  if (!strip) {
+    try { renderDrawerVipRank(gHomeVipEnabled ? norm : null); } catch (_) {}
+    return;
+  }
 
   syncVipAboveFoldStripVisibility();
   if (!gHomeVipEnabled || (norm && norm.vipEnabled === false)) {
+    try { renderDrawerVipRank(null); } catch (_) {}
     return;
   }
 
@@ -9649,6 +9657,7 @@ function renderVipAboveFoldStrip(norm = null) {
     if (progressFill) progressFill.style.width = "0%";
     if (progressPctEl) progressPctEl.textContent = "0%";
     if (ctaBtn) ctaBtn.textContent = "Xem Bảng Mốc VIP ▸";
+    try { renderDrawerVipRank(norm); } catch (_) {}
     return;
   }
 
@@ -9714,6 +9723,7 @@ function renderVipAboveFoldStrip(norm = null) {
   }
   if (progressPctEl) progressPctEl.textContent = `${Math.round(progressPct)}%`;
   if (ctaBtn) ctaBtn.textContent = `Xem ${tierCount} Mốc VIP ▸`;
+  try { renderDrawerVipRank(norm); } catch (_) {}
 }
 window.renderVipAboveFoldStrip = renderVipAboveFoldStrip;
 
@@ -17640,12 +17650,11 @@ function initUtilityStripSync() {
   if (!shell || !toggleBtn) return;
 
   const storageKey = shell.getAttribute("data-storage-key") || UTILITY_COLLAPSED_STORAGE_KEY;
-  const applyToggleUi = (collapsed) => {
+  const applyToggleUi = (collapsed, persist = false) => {
     shell.classList.toggle("is-collapsed", collapsed);
     toggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    toggleBtn.innerHTML = collapsed
-      ? '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i><span>Mở rộng</span>'
-      : '<i class="fa-solid fa-chevron-up" aria-hidden="true"></i><span>Thu gọn</span>';
+    toggleBtn.innerHTML = collapsed ? '<span>Mở rộng ▾</span>' : '<span>Thu gọn ▴</span>';
+    if (!persist) return;
     try {
       localStorage.setItem(storageKey, collapsed ? "1" : "0");
       localStorage.setItem(UTILITY_COLLAPSED_STORAGE_KEY, collapsed ? "1" : "0");
@@ -17653,15 +17662,17 @@ function initUtilityStripSync() {
     } catch (_) {}
   };
 
+  let collapsed = true;
   try {
     const storedPrimary = localStorage.getItem(storageKey);
     const storedDefault = localStorage.getItem(UTILITY_COLLAPSED_STORAGE_KEY);
     const storedAlt = localStorage.getItem(UTILITY_COLLAPSED_ALT_KEY);
-    const collapsed = storedPrimary !== null
-      ? storedPrimary === "1"
-      : (storedDefault !== null ? storedDefault === "1" : storedAlt === "1");
-    applyToggleUi(collapsed);
+    const rawStored = storedPrimary !== null
+      ? storedPrimary
+      : (storedDefault !== null ? storedDefault : storedAlt);
+    collapsed = rawStored !== "0";
   } catch (_) {}
+  applyToggleUi(collapsed, false);
 
   if (toggleBtn.dataset.utilityToggleBound === "1") return;
   toggleBtn.dataset.utilityToggleBound = "1";
@@ -17671,8 +17682,163 @@ function initUtilityStripSync() {
   toggleBtn.addEventListener("click", (e) => {
     e.preventDefault();
     const nextCollapsed = !shell.classList.contains("is-collapsed");
-    applyToggleUi(nextCollapsed);
+    applyToggleUi(nextCollapsed, true);
   });
+}
+
+function renderDrawerVipRank(norm = gHomeVipLastCheck) {
+  const rankBox = document.getElementById("dthDrawerVipRank");
+  const rankText = document.getElementById("dthDrawerVipRankText");
+  if (!rankBox || !rankText) return;
+
+  const activePhone = (norm && norm.phone) || gHomeVipActivePhone || "";
+  const hasValidPhone = Boolean(norm && norm.ok && activePhone);
+  if (!gHomeVipEnabled || (norm && norm.vipEnabled === false) || !hasValidPhone) {
+    rankBox.hidden = true;
+    rankText.textContent = "";
+    return;
+  }
+
+  hydrateHomeVipTiersFromDomIfEmpty();
+  const matchInfo = resolveHomeVipTierIndices(norm, gHomeVipTiers);
+  const pct = Math.max(
+    0,
+    Math.round(Number(norm.discountPct ?? (matchInfo.currentTier ? matchInfo.currentTier.discount_pct : 0)) || 0)
+  );
+  const tierName =
+    String(norm.tierName || (matchInfo.currentTier ? matchInfo.currentTier.name : "") || "Thành viên").trim() ||
+    "Thành viên";
+  const masked = String(norm.maskedPhone || maskHomeVipPhone(activePhone)).trim();
+
+  rankText.textContent = pct > 0 ? `${tierName} (-${pct}%) • ${masked}` : `${tierName} • ${masked}`;
+  rankBox.hidden = false;
+}
+
+function syncDrawerCurrencyFallbackUI() {
+  let activeCur = "VND";
+  try {
+    const saved = localStorage.getItem("dth_currency_v1") || localStorage.getItem("dth_currency");
+    if (saved === "USD") activeCur = "USD";
+  } catch (_) {}
+  document.querySelectorAll("#dthSideDrawer #headerCurrencySwitch [data-currency], #dthSideDrawer #headerCurrencySwitch .dth-currency-opt").forEach((opt) => {
+    const rawCode = opt.getAttribute("data-currency") || opt.textContent || "";
+    const code = /usd/i.test(String(rawCode)) ? "USD" : "VND";
+    const isAct = code === activeCur;
+    opt.classList.toggle("is-active", isAct);
+    opt.setAttribute("aria-pressed", isAct ? "true" : "false");
+  });
+}
+
+function openDthSideDrawer() {
+  const drawer = document.getElementById("dthSideDrawer");
+  const backdrop = document.getElementById("dthSideDrawerBackdrop");
+  const toggleBtn = document.getElementById("dthMenuToggleBtn");
+  if (!drawer) return;
+
+  drawer.classList.add("is-open");
+  drawer.setAttribute("aria-hidden", "false");
+  if (backdrop) backdrop.classList.add("is-open");
+  if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "true");
+  if (document.body) document.body.classList.add("dth-drawer-open");
+
+  try { renderDrawerVipRank(gHomeVipLastCheck); } catch (_) {}
+  try {
+    if (window.DTHCurrency && typeof window.DTHCurrency.syncSwitchUI === "function") {
+      window.DTHCurrency.syncSwitchUI();
+    } else {
+      syncDrawerCurrencyFallbackUI();
+    }
+  } catch (_) {}
+}
+
+function closeDthSideDrawer(returnFocus = false) {
+  const drawer = document.getElementById("dthSideDrawer");
+  const backdrop = document.getElementById("dthSideDrawerBackdrop");
+  const toggleBtn = document.getElementById("dthMenuToggleBtn");
+
+  if (drawer) {
+    if (
+      document.activeElement &&
+      typeof drawer.contains === "function" &&
+      drawer.contains(document.activeElement) &&
+      typeof document.activeElement.blur === "function"
+    ) {
+      try { document.activeElement.blur(); } catch (_) {}
+    }
+    drawer.classList.remove("is-open");
+    drawer.setAttribute("aria-hidden", "true");
+  }
+  if (backdrop) backdrop.classList.remove("is-open");
+  if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+  if (document.body) document.body.classList.remove("dth-drawer-open");
+
+  if (returnFocus === true && toggleBtn && typeof toggleBtn.focus === "function") {
+    try { toggleBtn.focus(); } catch (_) {}
+  }
+}
+
+function initDthSideDrawer() {
+  const drawer = document.getElementById("dthSideDrawer");
+  if (!drawer || drawer.dataset.drawerBound === "1") return;
+  drawer.dataset.drawerBound = "1";
+
+  const toggleBtn = document.getElementById("dthMenuToggleBtn");
+  const backdrop = document.getElementById("dthSideDrawerBackdrop");
+  const closeBtn = document.getElementById("dthDrawerCloseBtn");
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (drawer.classList.contains("is-open")) {
+        closeDthSideDrawer(false);
+      } else {
+        openDthSideDrawer();
+      }
+    });
+  }
+
+  if (closeBtn) {
+    closeBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      closeDthSideDrawer(true);
+    });
+  }
+
+  if (backdrop) {
+    backdrop.addEventListener("click", (e) => {
+      e.preventDefault();
+      closeDthSideDrawer(false);
+    });
+  }
+
+  drawer.addEventListener("click", (e) => {
+    const target = e.target;
+    if (!target || typeof target.closest !== "function") return;
+
+    const curOpt = target.closest("#headerCurrencySwitch [data-currency]");
+    if (curOpt && drawer.contains(curOpt)) {
+      if (!window.DTHCurrency) {
+        const rawCode = curOpt.getAttribute("data-currency") || curOpt.textContent || "";
+        const nextCur = /usd/i.test(String(rawCode)) ? "USD" : "VND";
+        try {
+          localStorage.setItem("dth_currency_v1", nextCur);
+          localStorage.setItem("dth_currency", nextCur);
+        } catch (_) {}
+        syncDrawerCurrencyFallbackUI();
+        try {
+          if (typeof refreshAllCurrencyDisplays === "function") refreshAllCurrencyDisplays();
+        } catch (_) {}
+      }
+      return;
+    }
+
+    const link = target.closest(".dth-drawer-link");
+    if (link && drawer.contains(link)) {
+      closeDthSideDrawer(false);
+    }
+  });
+
+  try { renderDrawerVipRank(gHomeVipLastCheck); } catch (_) {}
 }
 
 function getSafeTelegramBotStartUrl(rawBot) {
@@ -18558,6 +18724,7 @@ function initDthUiEnhancements() {
   gDthUiEnhancementsBound = true;
 
   try { initUtilityStripSync(); } catch (_) {}
+  try { initDthSideDrawer(); } catch (_) {}
   try { initHeaderNotificationBell(); } catch (_) {}
   try { initInlineTargetPasteWatcher(); } catch (_) {}
   try { renderCartBadge(); } catch (_) {}
@@ -18576,6 +18743,10 @@ function initDthUiEnhancements() {
     if (sheet && !sheet.hidden) {
       closeMobileBottomSheet();
     }
+    const sideDrawer = document.getElementById("dthSideDrawer");
+    if (sideDrawer && sideDrawer.classList.contains("is-open")) {
+      closeDthSideDrawer(true);
+    }
     ["dthMaintAlertModal", "dthSupportTicketModal"].forEach((mid) => {
       const m = document.getElementById(mid);
       if (m && m.style.display !== "none") {
@@ -18592,6 +18763,8 @@ window.DTHStorefrontUX = {
   markNotificationsAsRead,
   openMobileBottomSheet,
   closeMobileBottomSheet,
+  openSideDrawer: openDthSideDrawer,
+  closeSideDrawer: closeDthSideDrawer,
   syncMobileStickyCheckout,
   openMaintenanceAlertModal,
   openSupportTicketModal,

@@ -122,21 +122,30 @@
   <!-- Header -->
   <header class="site-header" data-screen-label="Header Điều Hướng Chính">
     <div class="container header-container">
-      <div class="brand-wrapper">
-        <a href="/" class="brand-link" aria-label="{{ _brand_name }} Trang chủ">
-          <div class="brand-icon dthub-brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="34" height="34" class="dthub-logo-svg" focusable="false">
-              <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
-              <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
-              <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
-            </svg>
-          </div>
-          <div class="brand-text">
-            <div class="brand-title dthub-brand-wordmark">
-              <span>{{ _brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span>
+      <div class="header-left">
+        <button type="button" id="dthMenuToggleBtn" class="dth-menu-toggle-btn" aria-label="Mở menu điều hướng" aria-controls="dthSideDrawer" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <div class="brand-wrapper">
+          <a href="/" class="brand-link" aria-label="{{ _brand_name }} Trang chủ">
+            <div class="brand-icon dthub-brand-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" width="34" height="34" class="dthub-logo-svg" focusable="false">
+                <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
+                <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
+                <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
+              </svg>
             </div>
-          </div>
-        </a>
+            <div class="brand-text">
+              <div class="brand-title dthub-brand-wordmark">
+                <span>{{ _brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span>
+              </div>
+            </div>
+          </a>
+        </div>
       </div>
 
       <div class="header-actions">
@@ -145,12 +154,6 @@
           <span class="lookup-label-pc">Tra cứu đơn</span>
           <span class="lookup-label-mobile">Tra cứu</span>
         </button>
-        <a href="/dac-quyen-vip" id="headerVipBadge" class="action-btn vip-header-badge js-vip-touchpoint" data-open-vip-tab="1"{% if not _vip_enabled %} hidden{% endif %} title="Đặc Quyền VIP — Xem {{ _vip_tier_count }} mốc ưu đãi ngay trên trang chủ" aria-label="Đặc Quyền VIP giảm đến {{ _vip_max_pct }}%"><span class="vip-badge-gem" aria-hidden="true">💎</span><span>VIP -<span class="js-vip-max-pct">{{ _vip_max_pct }}</span>%</span></a>
-
-        <div id="headerCurrencySwitch" class="dth-currency-pill" role="group" aria-label="Chuyển đổi đơn vị tiền tệ VNĐ hoặc USD">
-          <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
-          <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
-        </div>
 
         <button type="button" id="headerCartBtn" class="dth-header-cart-btn" onclick="openCartModal()" aria-label="Mở giỏ hàng thanh toán gộp">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -175,45 +178,6 @@
             <div id="headerNotifList" class="dth-notif-list">
               <div class="dth-notif-empty">Đang tải thông báo mới nhất...</div>
             </div>
-          </div>
-        </div>
-
-        <div class="header-support-wrap" id="headerSupportWrap">
-          <button type="button" class="action-btn header-support-btn" id="btnHeaderSupport" aria-expanded="false" aria-controls="headerSupportPopover" aria-haspopup="true" aria-label="Kênh hỗ trợ và trạng thái">
-            <i class="fa-solid fa-headset" aria-hidden="true"></i>
-            <span>Hỗ trợ</span>
-          </button>
-          <div class="header-support-popover" id="headerSupportPopover" role="menu" aria-label="Kênh hỗ trợ DTHub" hidden>
-            <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="header-support-item header-support-item--highlight" role="menuitem">
-              <i class="fa-solid fa-bell" aria-hidden="true"></i>
-              <span>Nhận thông báo đơn &amp; GiftCode qua Telegram</span>
-            </a>
-            <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer" class="header-support-item" role="menuitem">
-              <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
-              <span>Zalo Hỗ Trợ</span>
-            </a>
-            <a href="{{ cfg.shop_info.support_telegram or 'https://t.me/dth260106' }}" target="_blank" rel="noopener noreferrer" class="header-support-item" role="menuitem">
-              <i class="fa-brands fa-telegram" aria-hidden="true"></i>
-              <span>Telegram</span>
-            </a>
-            <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" class="header-support-item" role="menuitem">
-              <i class="fa-regular fa-heart" aria-hidden="true"></i>
-              <span>Locket Chủ Shop</span>
-            </a>
-            <a href="/status" class="header-support-item" role="menuitem">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-              </svg>
-              <span>Trạng thái hệ thống</span>
-            </a>
-            <a href="/danh-gia" class="header-support-item" role="menuitem">
-              <i class="fa-solid fa-star" aria-hidden="true"></i>
-              <span>Đánh giá khách hàng</span>
-            </a>
-            <a href="/blog" class="header-support-item" role="menuitem">
-              <i class="fa-solid fa-book-open" aria-hidden="true"></i>
-              <span>Cẩm nang &amp; Công cụ SEO</span>
-            </a>
           </div>
         </div>
 
@@ -247,7 +211,7 @@
     {% set en_top = services_enabled.get('top', True) %}
     {% set first_tab = 'hotlike' if en_hotlike else ('chungsuc' if en_chungsuc else ('locket' if en_locket else ('mxh' if en_mxh else ('premium' if en_premium else 'lookup')))) %}
 
-    <!-- Two-Tier Service Navigation -->
+    <!-- Service Navigation -->
     <nav class="service-tabs-nav-shell" aria-label="Thanh điều hướng dịch vụ DTHub" data-screen-label="Thanh Chọn Dịch Vụ">
       <div class="service-nav-bar service-tabs-nav tier-primary" id="mainServiceNav" aria-label="Dịch vụ cốt lõi" role="tablist">
         {% if en_hotlike %}
@@ -280,43 +244,17 @@
         </button>
         {% endif %}
       </div>
-
-      <div class="service-subnav tier-secondary dth-scroll-fade-x" id="secondaryServiceNav" aria-label="Nhóm giữ chân và hỗ trợ" role="tablist">
-        {% if en_top %}
-        <button type="button" class="service-tab-btn service-subnav-btn tab-top" id="tab-top" data-tab="top" role="tab" aria-selected="false" aria-controls="panel-top" aria-label="Bảng Xếp Hạng Top Đại Gia">
-          <i class="fa-solid fa-trophy text-gold" aria-hidden="true"></i> <span>Top Đại Gia</span>
-        </button>
-        {% endif %}
-
-        <button type="button" class="service-tab-btn service-subnav-btn tab-vip js-vip-touchpoint" id="tab-vip" data-tab="vip" role="tab" aria-selected="false" aria-controls="panel-vip" aria-label="Đặc Quyền VIP và {{ _vip_tier_count }} Mốc Hạng Thành Viên"{% if not _vip_enabled %} hidden{% endif %}>
-          <span class="tab-vip-gem" aria-hidden="true">💎</span> <span>Đặc Quyền VIP</span>
-        </button>
-
-        <button type="button" class="service-tab-btn service-subnav-btn tab-giftcode" id="tab-giftcode" data-tab="giftcode" role="tab" aria-selected="false" aria-controls="panel-giftcode" aria-label="Nhập GiftCode Nhận Quà Miễn Phí">
-          <i class="fa-solid fa-gifts text-pink" aria-hidden="true"></i> <span>GiftCode</span>
-        </button>
-
-        <button type="button" class="service-tab-btn service-subnav-btn tab-tools" id="tab-tools" data-tab="tools" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ {{ _tools_count }} Công Cụ Sáng Tạo Nội Dung Miễn Phí">
-          <i class="fa-solid fa-wand-magic-sparkles text-pink" aria-hidden="true"></i>
-          <span>Free Tools ({{ _tools_count }})</span>
-        </button>
-
-        <button type="button" class="service-tab-btn service-subnav-btn tab-guide" id="tab-guide" data-tab="guide" role="tab" aria-selected="false" aria-controls="panel-guide" aria-label="Hướng Dẫn Sử Dụng DTHub">
-          <i class="fa-solid fa-book-open-reader" aria-hidden="true"></i> <span>Hướng Dẫn</span>
-        </button>
-      </div>
     </nav>
 
     <!-- Collapsible Utility Strip: Smart Clipboard + VIP Strip -->
-    <section id="utilityStripShell" class="dth-utility-strip" aria-label="Thanh tiện ích nhanh và ưu đãi VIP" data-storage-key="dth_utility_strip_collapsed">
+    <section id="utilityStripShell" class="dth-utility-strip is-collapsed" aria-label="Thanh tiện ích nhanh và ưu đãi VIP" data-storage-key="dth_utility_strip_collapsed">
       <div class="dth-utility-strip-head">
         <div class="dth-utility-strip-title-row">
           <span class="dth-utility-strip-badge"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Tiện ích nhanh</span>
           <span class="dth-utility-strip-summary">Dán link tự nhận diện dịch vụ &amp; Đặc quyền VIP <strong class="vip-num js-vip-min-pct">{{ _vip_min_pct }}</strong>%–<strong class="vip-num js-vip-max-pct">{{ _vip_max_pct }}</strong>%</span>
         </div>
-        <button type="button" id="utilityStripToggle" class="dth-utility-toggle" aria-expanded="true" aria-controls="utilityStripBody">
-          <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
-          <span>Thu gọn</span>
+        <button type="button" id="utilityStripToggle" class="dth-utility-toggle" aria-expanded="false" aria-controls="utilityStripBody">
+          <span>Mở rộng ▾</span>
         </button>
       </div>
       <div id="utilityStripBody" class="dth-utility-strip-body dth-utility-collapsible">
@@ -3062,6 +3000,127 @@
     </section>
   </main>
 
+  <!-- Side Navigation Drawer -->
+  <div id="dthSideDrawerBackdrop" class="dth-drawer-backdrop" aria-hidden="true"></div>
+  <aside id="dthSideDrawer" class="dth-side-drawer" role="dialog" aria-modal="true" aria-label="Menu điều hướng DTHub" aria-hidden="true">
+    <div class="dth-drawer-header">
+      <div class="dth-drawer-header-top">
+        <a href="/" class="brand-link dth-drawer-brand" aria-label="{{ _brand_name }} Trang chủ">
+          <div class="brand-icon dthub-brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="32" height="32" class="dthub-logo-svg" focusable="false">
+              <rect class="dthub-logo-bg" width="32" height="32" rx="8" />
+              <path class="dthub-logo-mark" d="M6.5 7.5h7.4c4.9 0 8.1 3.4 8.1 8.5s-3.2 8.5-8.1 8.5H6.5v-17zm4.1 3.5v10h3.1c2.6 0 4.1-1.8 4.1-5s-1.5-5-4.1-5h-3.1z" />
+              <circle class="dthub-logo-dot" cx="24.9" cy="22.1" r="2.4" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title dthub-brand-wordmark">
+              <span>{{ _brand_name }}<span class="dthub-brand-wordmark-dot" aria-hidden="true">.</span></span>
+            </div>
+          </div>
+        </a>
+        <button type="button" id="dthDrawerCloseBtn" class="dth-drawer-close-btn" aria-label="Đóng menu"><span aria-hidden="true">✕</span></button>
+      </div>
+      <div id="dthDrawerVipRank" class="dth-drawer-vip-rank" hidden><span class="dth-drawer-vip-rank-icon" aria-hidden="true">💎</span><div class="dth-drawer-vip-rank-info"><span class="dth-drawer-vip-rank-label">Hạng VIP hiện tại</span><strong id="dthDrawerVipRankText" class="dth-drawer-vip-rank-value vip-num"></strong></div></div>
+    </div>
+
+    <div class="dth-drawer-body">
+      <div class="dth-drawer-group" role="tablist" aria-label="Dịch vụ chính">
+        <div class="dth-drawer-group-title">Dịch vụ chính</div>
+        {% if en_hotlike %}
+        <button type="button" class="dth-drawer-item dth-drawer-tab-btn {% if first_tab == 'hotlike' %}active{% endif %}" id="drawer-tab-hotlike" data-tab="hotlike" role="tab" aria-selected="{% if first_tab == 'hotlike' %}true{% else %}false{% endif %}" aria-controls="panel-hotlike">
+          <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i>
+          <span>Tăng Hot Liên Quân</span>{% if hotlike_service_status.is_maintenance %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
+        </button>
+        {% endif %}
+        {% if en_locket %}
+        <button type="button" class="dth-drawer-item dth-drawer-tab-btn {% if first_tab == 'locket' %}active{% endif %}" id="drawer-tab-locket" data-tab="locket" role="tab" aria-selected="{% if first_tab == 'locket' %}true{% else %}false{% endif %}" aria-controls="panel-locket">
+          <i class="fa-solid fa-heart" aria-hidden="true"></i>
+          <span>Nâng Cấp Locket Gold</span>{% if _svc_map.get('locket', {}).get('is_maintenance') %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
+        </button>
+        {% endif %}
+        {% if en_mxh %}
+        <button type="button" class="dth-drawer-item dth-drawer-tab-btn {% if first_tab == 'mxh' %}active{% endif %}" id="drawer-tab-mxh" data-tab="mxh" role="tab" aria-selected="{% if first_tab == 'mxh' %}true{% else %}false{% endif %}" aria-controls="panel-mxh">
+          <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
+          <span>Mạng Xã Hội (MXH)</span>{% if _svc_map.get('mxh', {}).get('is_maintenance') %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
+        </button>
+        {% endif %}
+        {% if en_chungsuc %}
+        <button type="button" class="dth-drawer-item dth-drawer-tab-btn {% if first_tab == 'chungsuc' %}active{% endif %}" id="drawer-tab-chungsuc" data-tab="chungsuc" role="tab" aria-selected="{% if first_tab == 'chungsuc' %}true{% else %}false{% endif %}" aria-controls="panel-chungsuc">
+          <i class="fa-solid fa-people-group" aria-hidden="true"></i>
+          <span>Chung Sức Liên Quân</span>{% if _svc_map.get('chungsuc', {}).get('is_maintenance') %} <span class="badge-maintenance badge-tab-maintenance">Bảo trì</span>{% endif %}
+        </button>
+        {% endif %}
+        {% if en_premium %}
+        <button type="button" class="dth-drawer-item dth-drawer-tab-btn {% if first_tab == 'premium' %}active{% endif %}" id="drawer-tab-premium" data-tab="premium" role="tab" aria-selected="{% if first_tab == 'premium' %}true{% else %}false{% endif %}" aria-controls="panel-premium">
+          <i class="fa-solid fa-crown text-gold" aria-hidden="true"></i>
+          <span>Chợ Premium</span>
+        </button>
+        {% endif %}
+      </div>
+
+      <div class="dth-drawer-group" role="tablist" aria-label="Tiện ích và Ưu đãi">
+        <div class="dth-drawer-group-title">Tiện ích &amp; Ưu đãi</div>
+        <button type="button" class="service-tab-btn dth-drawer-item tab-vip js-vip-touchpoint" id="tab-vip" data-tab="vip" role="tab" aria-selected="false" aria-controls="panel-vip" aria-label="Đặc Quyền VIP và {{ _vip_tier_count }} Mốc Hạng Thành Viên"{% if not _vip_enabled %} hidden{% endif %}>
+          <span class="tab-vip-gem" aria-hidden="true">💎</span>
+          <span>Đặc Quyền VIP</span>
+          <span class="dth-drawer-item-badge vip-num">-<span class="js-vip-max-pct">{{ _vip_max_pct }}</span>%</span>
+        </button>
+        {% if en_top %}
+        <button type="button" class="service-tab-btn dth-drawer-item tab-top" id="tab-top" data-tab="top" role="tab" aria-selected="false" aria-controls="panel-top" aria-label="Bảng Xếp Hạng Top Đại Gia">
+          <span aria-hidden="true">🏆</span>
+          <span>Top Đại Gia</span>
+        </button>
+        {% endif %}
+        <button type="button" class="service-tab-btn dth-drawer-item tab-giftcode" id="tab-giftcode" data-tab="giftcode" role="tab" aria-selected="false" aria-controls="panel-giftcode" aria-label="Nhập GiftCode Nhận Quà Miễn Phí">
+          <span aria-hidden="true">🎁</span>
+          <span>GiftCode</span>
+        </button>
+        <button type="button" class="service-tab-btn dth-drawer-item tab-tools" id="tab-tools" data-tab="tools" role="tab" aria-selected="false" aria-controls="panel-tools" aria-label="Bộ {{ _tools_count }} Công Cụ Sáng Tạo Nội Dung Miễn Phí">
+          <span aria-hidden="true">✨</span>
+          <span>Free Tools ({{ _tools_count }})</span>
+        </button>
+        <button type="button" class="service-tab-btn dth-drawer-item tab-guide" id="tab-guide" data-tab="guide" role="tab" aria-selected="false" aria-controls="panel-guide" aria-label="Hướng Dẫn Sử Dụng DTHub">
+          <span aria-hidden="true">📖</span>
+          <span>Hướng Dẫn</span>
+        </button>
+      </div>
+
+      <div class="dth-drawer-group">
+        <div class="dth-drawer-group-title">Cài đặt &amp; Hỗ trợ</div>
+        <div class="dth-drawer-setting-row">
+          <span class="dth-drawer-setting-label">Tiền tệ</span>
+          <div id="headerCurrencySwitch" class="dth-currency-pill" role="group" aria-label="Chuyển đổi đơn vị tiền tệ VNĐ hoặc USD">
+            <button type="button" class="dth-currency-opt is-active" data-currency="VND" aria-pressed="true">VNĐ</button>
+            <button type="button" class="dth-currency-opt" data-currency="USD" aria-pressed="false">USD</button>
+          </div>
+        </div>
+        <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link">
+          <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
+          <span>Zalo Hỗ Trợ</span>
+        </a>
+        <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link">
+          <i class="fa-brands fa-telegram" aria-hidden="true"></i>
+          <span>Telegram @{{ telegram_bot_username or 'huonglyai_bot' }}</span>
+        </a>
+        <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link">
+          <i class="fa-regular fa-heart" aria-hidden="true"></i>
+          <span>Locket Chủ Shop</span>
+        </a>
+        <a href="/status" class="dth-drawer-item dth-drawer-link">
+          <span aria-hidden="true">📈</span>
+          <span>Trạng thái hệ thống</span>
+          <span class="dth-drawer-item-badge">/status</span>
+        </a>
+        <a href="/danh-gia" class="dth-drawer-item dth-drawer-link">
+          <span aria-hidden="true">⭐</span>
+          <span>Đánh giá khách hàng</span>
+          <span class="dth-drawer-item-badge">/danh-gia</span>
+        </a>
+      </div>
+    </div>
+  </aside>
+
   <!-- ========================================== -->
   <!-- SMART PAYMENT MODAL (VIETQR STANDARD)      -->
   <!-- ========================================== -->
@@ -3649,44 +3708,7 @@
   <script>
     (function () {
       function initHeaderSupportAndNavScroll() {
-        var wrap = document.getElementById('headerSupportWrap');
-        var btn = document.getElementById('btnHeaderSupport');
-        var pop = document.getElementById('headerSupportPopover');
-
-        function closePopover(returnFocus) {
-          if (!pop || !btn || pop.hidden) return;
-          pop.hidden = true;
-          btn.setAttribute('aria-expanded', 'false');
-          if (returnFocus) {
-            try { btn.focus(); } catch (_) {}
-          }
-        }
-
-        if (btn && pop) {
-          btn.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-            var nextOpen = pop.hidden;
-            pop.hidden = !nextOpen;
-            btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
-          });
-          pop.addEventListener('click', function (ev) {
-            if (ev.target && ev.target.closest && ev.target.closest('a')) {
-              closePopover(false);
-            }
-          });
-          document.addEventListener('click', function (ev) {
-            if (!pop.hidden && wrap && !wrap.contains(ev.target)) {
-              closePopover(false);
-            }
-          });
-          document.addEventListener('keydown', function (ev) {
-            if (ev.key === 'Escape' && !pop.hidden) {
-              closePopover(true);
-            }
-          });
-        }
-
-        // Collapsible Utility Strip (persisted in localStorage)
+        // Collapsible Utility Strip (default collapsed; anti-FOUC restore only, click bound in app.js)
         var utilShell = document.getElementById('utilityStripShell');
         var utilBtn = document.getElementById('utilityStripToggle');
         var utilKey = (utilShell && utilShell.getAttribute('data-storage-key')) || 'dth_utility_strip_collapsed';
@@ -3695,24 +3717,22 @@
           utilShell.classList.toggle('is-collapsed', collapsed);
           utilBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
           utilBtn.innerHTML = collapsed
-            ? '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i><span>Mở rộng</span>'
-            : '<i class="fa-solid fa-chevron-up" aria-hidden="true"></i><span>Thu gọn</span>';
+            ? '<span>Mở rộng ▾</span>'
+            : '<span>Thu gọn ▴</span>';
         }
-        if (utilShell && utilBtn) {
+        if (utilShell && utilBtn && utilBtn.dataset.utilityToggleBound !== '1') {
           try {
-            if (localStorage.getItem(utilKey) === '1') applyUtilCollapsed(true);
+            var storedPrimary = localStorage.getItem(utilKey);
+            var storedDefault = localStorage.getItem('dth_utility_strip_collapsed');
+            var storedAlt = localStorage.getItem('dth_utility_collapsed_v1');
+            var rawStored = storedPrimary !== null
+              ? storedPrimary
+              : (storedDefault !== null ? storedDefault : storedAlt);
+            applyUtilCollapsed(rawStored !== '0');
           } catch (_) {}
-          if (utilBtn.dataset.bound !== '1') {
-            utilBtn.dataset.bound = '1';
-            utilBtn.addEventListener('click', function () {
-              var next = !utilShell.classList.contains('is-collapsed');
-              applyUtilCollapsed(next);
-              try { localStorage.setItem(utilKey, next ? '1' : '0'); } catch (_) {}
-            });
-          }
         }
 
-        ['mainServiceNav', 'secondaryServiceNav'].forEach(function (navId) {
+        ['mainServiceNav'].forEach(function (navId) {
           var nav = document.getElementById(navId);
           if (!nav) return;
           var scrollActiveTab = function (tabBtn) {

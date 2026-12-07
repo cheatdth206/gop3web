@@ -272,7 +272,8 @@ def test_nine_dynamic_vip_tiers_api_ssr_page_redirect_sitemap_llms_and_home(isol
     assert r_home.status_code == 200
     home_html = r_home.get_data(as_text=True)
     assert 'href="/dac-quyen-vip"' in home_html
-    assert 'id="headerVipBadge"' in home_html
+    assert 'id="dthSideDrawer"' in home_html
+    assert 'id="tab-vip"' in home_html
     assert 'id="footerVipBadge"' in home_html
 
 
@@ -584,24 +585,29 @@ def test_homepage_above_the_fold_vip_touchpoints_inline_panel_and_footer(isolate
     assert r_home.status_code == 200
     html = r_home.get_data(as_text=True)
 
-    # Position 1: Header compact VIP badge (#headerVipBadge with data-open-vip-tab="1")
-    m_header = re.search(r'<a\b[^>]*id="headerVipBadge"[^>]*>.*?</a>', html, flags=re.S)
-    assert m_header is not None, "Missing #headerVipBadge on /"
-    header_tag = m_header.group(0)
-    assert 'href="/dac-quyen-vip"' in header_tag
-    assert 'data-open-vip-tab="1"' in header_tag
-    assert " hidden" not in header_tag.split(">", 1)[0]
-    assert 'class="js-vip-max-pct">25<' in header_tag
+    # Position 1: Header single-row drawer toggle (#dthMenuToggleBtn)
+    m_header = re.search(r'<header\b[^>]*>(.*?)</header>', html, flags=re.S)
+    assert m_header is not None, "Missing <header> on /"
+    m_menu_btn = re.search(r'<button\b[^>]*id="dthMenuToggleBtn"[^>]*>', m_header.group(1), flags=re.S)
+    assert m_menu_btn is not None, "Missing #dthMenuToggleBtn inside <header>"
+    assert 'aria-controls="dthSideDrawer"' in m_menu_btn.group(0)
+    assert 'aria-expanded="false"' in m_menu_btn.group(0)
 
-    # Position 2: Service nav #tab-vip (data-tab="vip") inside .service-tabs-nav
+    # Position 2: Side drawer #dthSideDrawer contains #tab-vip (data-tab="vip"), primary nav has no #secondaryServiceNav
     m_nav = re.search(r'<nav\b[^>]*class="[^"]*service-tabs-nav[^"]*"[^>]*>(.*?)</nav>', html, flags=re.S)
     assert m_nav is not None, "Missing .service-tabs-nav"
-    nav_html = m_nav.group(1)
-    m_tab = re.search(r'<button\b[^>]*id="tab-vip"[^>]*>', nav_html, flags=re.S)
-    assert m_tab is not None, "Missing #tab-vip inside .service-tabs-nav"
-    assert 'data-tab="vip"' in m_tab.group(0)
-    assert 'aria-controls="panel-vip"' in m_tab.group(0)
-    assert " hidden" not in m_tab.group(0)
+    assert 'id="secondaryServiceNav"' not in m_nav.group(1)
+
+    m_drawer = re.search(r'<aside\b[^>]*id="dthSideDrawer"[^>]*>(.*?)</aside>', html, flags=re.S)
+    assert m_drawer is not None, "Missing #dthSideDrawer on /"
+    drawer_html = m_drawer.group(1)
+    m_tab = re.search(r'<button\b[^>]*id="tab-vip"[^>]*>.*?</button>', drawer_html, flags=re.S)
+    assert m_tab is not None, "Missing #tab-vip inside #dthSideDrawer"
+    tab_html = m_tab.group(0)
+    assert 'data-tab="vip"' in tab_html
+    assert 'aria-controls="panel-vip"' in tab_html
+    assert " hidden" not in tab_html.split(">", 1)[0]
+    assert 'class="js-vip-max-pct">25<' in tab_html
 
     # Position 3: Above-the-Fold VIP status strip (#vipAboveFoldStrip + #btnVipAtfStripOpen)
     m_strip = re.search(
@@ -703,7 +709,7 @@ def test_homepage_above_the_fold_vip_touchpoints_inline_panel_and_footer(isolate
     r_home_off = client.get("/")
     assert r_home_off.status_code == 200
     html_off = r_home_off.get_data(as_text=True)
-    for elem_id in ("headerVipBadge", "tab-vip", "vipAboveFoldStrip"):
+    for elem_id in ("tab-vip", "vipAboveFoldStrip"):
         m_el = re.search(rf'<[a-z]+\b[^>]*id="{elem_id}"[^>]*>', html_off)
         assert m_el is not None, f"Element #{elem_id} missing when vip_enabled=False"
         assert " hidden" in m_el.group(0), f"Element #{elem_id} must carry hidden attr when vip_enabled=False"

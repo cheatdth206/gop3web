@@ -381,7 +381,8 @@ let gMxhPickerFilter = "all";
 let gMxhPickerCollapsed = false;
 let gMxhPickerBound = false;
 let gMxhLastFilteredServices = [];
-const MXH_RENDER_CHUNK_SIZE = 24;
+const MXH_INITIAL_VISIBLE_COUNT = 6;
+const MXH_RENDER_CHUNK_SIZE = 12;
 let gMxhFilteredServices = [];
 let gMxhRenderedCount = 0;
 let gMxhScrollRafPending = false;
@@ -4248,7 +4249,7 @@ function createMxhRadioRowElement(entry, rowIndex, selectedId) {
   return row;
 }
 
-function appendNextMxhChunk(listEl) {
+function appendNextMxhChunk(listEl, chunkSize = MXH_RENDER_CHUNK_SIZE) {
   if (!listEl) return 0;
   const oldBtn = listEl.querySelector(".mxh-load-more-btn");
   if (oldBtn) oldBtn.remove();
@@ -4257,7 +4258,8 @@ function appendNextMxhChunk(listEl) {
   if (gMxhRenderedCount >= total) return 0;
 
   const selectedId = gMxhSelectedService ? String(gMxhSelectedService.service_id) : "";
-  const end = Math.min(total, gMxhRenderedCount + MXH_RENDER_CHUNK_SIZE);
+  const step = Math.max(1, Number(chunkSize) || MXH_RENDER_CHUNK_SIZE);
+  const end = Math.min(total, gMxhRenderedCount + step);
   const frag = document.createDocumentFragment();
   for (let i = gMxhRenderedCount; i < end; i++) {
     frag.appendChild(createMxhRadioRowElement(gMxhFilteredServices[i], i, selectedId));
@@ -4271,7 +4273,7 @@ function appendNextMxhChunk(listEl) {
     moreBtn.type = "button";
     moreBtn.className = "mxh-load-more-btn";
     moreBtn.dataset.action = "mxh-load-more";
-    moreBtn.innerHTML = `<i class="fa-solid fa-angles-down" aria-hidden="true"></i> <span>Xem thêm ${remaining} gói khác</span>`;
+    moreBtn.innerHTML = `<span>Xem thêm gói ▾</span> <span class="mxh-load-more-count">(${remaining})</span>`;
     frag.appendChild(moreBtn);
   }
 
@@ -4335,16 +4337,15 @@ function renderMxhSmartPicker() {
   gMxhRenderedCount = 0;
   listEl.setAttribute("role", "radiogroup");
   listEl.innerHTML = "";
-  listEl.scrollTop = 0;
 
   if (visible.length === 0) {
     listEl.innerHTML = `<div class="mxh-server-empty"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Không tìm thấy gói phù hợp với từ khóa "${escapeHtmlSafe(gMxhPickerSearch)}".</div>`;
   } else {
     // Ensure selected item is included in initial render if beyond chunk 1
     const selIdx = visible.findIndex((x) => x.meta.serviceId === selectedId);
-    appendNextMxhChunk(listEl);
+    appendNextMxhChunk(listEl, MXH_INITIAL_VISIBLE_COUNT);
     while (selIdx >= gMxhRenderedCount && gMxhRenderedCount < visible.length) {
-      appendNextMxhChunk(listEl);
+      appendNextMxhChunk(listEl, MXH_RENDER_CHUNK_SIZE);
     }
   }
 
@@ -4436,27 +4437,6 @@ function initMxhSmartPicker() {
       selectMxhServiceFromPicker(pickEl.dataset.serviceId);
     }
   });
-
-  if (serverListEl && !gMxhListScrollBound) {
-    gMxhListScrollBound = true;
-    serverListEl.addEventListener(
-      "scroll",
-      () => {
-        if (gMxhScrollRafPending) return;
-        if (gMxhRenderedCount >= gMxhFilteredServices.length) return;
-        gMxhScrollRafPending = true;
-        window.requestAnimationFrame(() => {
-          gMxhScrollRafPending = false;
-          if (!serverListEl.isConnected) return;
-          const distToBottom = serverListEl.scrollHeight - serverListEl.scrollTop - serverListEl.clientHeight;
-          if (distToBottom <= 160 && gMxhRenderedCount < gMxhFilteredServices.length) {
-            appendNextMxhChunk(serverListEl);
-          }
-        });
-      },
-      { passive: true }
-    );
-  }
 
   picker.addEventListener("keydown", (e) => {
     const row = e.target.closest(".mxh-radio-row[data-service-id], .mxh-server-card[data-service-id]");
@@ -5071,12 +5051,15 @@ function selectMxhService(service, options = {}) {
   const cmtInput = document.getElementById("mxhCommentsInput");
   const qtyControlWrap = document.getElementById("mxhQtyControlWrap");
   const fixedQtyBadge = document.getElementById("mxhFixedQtyBadge");
+  const fixedQtyNote = document.getElementById("mxhFixedQtyNote");
   const qtySlider = document.getElementById("mxhQtySlider");
 
   if (qtyInput) {
     qtyInput.min = minQ;
     qtyInput.max = maxQ;
   }
+  if (qtyControlWrap) qtyControlWrap.classList.remove("is-qty-locked");
+  if (fixedQtyBadge) fixedQtyBadge.hidden = true;
 
   if (isCmt) {
     if (cmtGroup) cmtGroup.style.display = "block";
@@ -5094,8 +5077,6 @@ function selectMxhService(service, options = {}) {
       qtyInput.style.background = "var(--bg-surface-2)";
       qtyInput.style.cursor = "not-allowed";
     }
-    if (qtyControlWrap) qtyControlWrap.classList.remove("is-qty-locked");
-    if (fixedQtyBadge) fixedQtyBadge.hidden = true;
     if (qtySlider) {
       qtySlider.disabled = true;
       qtySlider.hidden = true;
@@ -5110,8 +5091,13 @@ function selectMxhService(service, options = {}) {
         qtyInput.value = count > 0 ? count : minQ;
       }
     }
+    if (fixedQtyNote) {
+      fixedQtyNote.hidden = true;
+      fixedQtyNote.textContent = "";
+    }
     if (qtyHint) {
-      qtyHint.textContent = `${minQ.toLocaleString("vi-VN")} – ${maxQ.toLocaleString("vi-VN")} (theo dòng)`;
+      qtyHint.hidden = false;
+      qtyHint.textContent = `${minQ.toLocaleString("vi-VN")} – ${maxQ.toLocaleString("vi-VN")} (dòng)`;
     }
   } else {
     if (cmtGroup) cmtGroup.style.display = "none";
@@ -5133,13 +5119,6 @@ function selectMxhService(service, options = {}) {
         qtyInput.value = minQ;
       }
     }
-    if (qtyControlWrap) qtyControlWrap.classList.toggle("is-qty-locked", isFixedQty);
-    if (fixedQtyBadge) {
-      fixedQtyBadge.hidden = !isFixedQty;
-      if (isFixedQty) {
-        fixedQtyBadge.textContent = `Gói cố định: ${minQ.toLocaleString("vi-VN")} lượt`;
-      }
-    }
     if (qtySlider) {
       const sliderWrap = qtySlider.closest(".dth-slider-wrap");
       qtySlider.disabled = isFixedQty;
@@ -5152,10 +5131,24 @@ function selectMxhService(service, options = {}) {
         qtySlider.step = String(sMax - minQ >= 20000 ? 100 : 10);
       }
     }
-    if (qtyHint) {
-      qtyHint.textContent = isFixedQty
-        ? `Gói cố định ${minQ.toLocaleString("vi-VN")} lượt`
-        : `${minQ.toLocaleString("vi-VN")} – ${maxQ.toLocaleString("vi-VN")}`;
+    if (isFixedQty) {
+      if (qtyHint) {
+        qtyHint.hidden = true;
+        qtyHint.textContent = "";
+      }
+      if (fixedQtyNote) {
+        fixedQtyNote.hidden = false;
+        fixedQtyNote.textContent = `Gói cố định: ${minQ.toLocaleString("vi-VN")} lượt`;
+      }
+    } else {
+      if (fixedQtyNote) {
+        fixedQtyNote.hidden = true;
+        fixedQtyNote.textContent = "";
+      }
+      if (qtyHint) {
+        qtyHint.hidden = false;
+        qtyHint.textContent = `${minQ.toLocaleString("vi-VN")} – ${maxQ.toLocaleString("vi-VN")}`;
+      }
     }
   }
 
@@ -15971,6 +15964,7 @@ window.lookupMyLeaderboardRank = lookupMyLeaderboardRank;
 const SmartTargetMemory = (function () {
   const STORAGE_KEY = "dth_smart_targets_v1";
   const MAX_PER_BUCKET = 5;
+  const MAX_ZALO_CHIPS = 2;
   const BUCKETS = ["lq_uids", "locket_users", "mxh_links", "zalo_phones"];
 
   function readStore() {
@@ -16102,15 +16096,19 @@ const SmartTargetMemory = (function () {
     if (!inputEl) return null;
     const cid = `smartChips_${bucket}_${inputEl.id}`;
     let box = document.getElementById(cid);
-    if (box) return box;
-    box = document.createElement("div");
-    box.id = cid;
-    box.className = "smart-target-chips";
-    box.setAttribute("data-smart-bucket", bucket);
-    box.setAttribute("data-target-input", inputEl.id);
-    const anchor = inputEl.closest(".input-with-action") || inputEl.closest(".dth-input-wrap") || inputEl;
-    if (anchor.parentNode) {
-      anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    if (!box) {
+      box = document.createElement("div");
+      box.id = cid;
+      box.className = "smart-target-chips";
+      box.setAttribute("data-smart-bucket", bucket);
+      box.setAttribute("data-target-input", inputEl.id);
+      const anchor = inputEl.closest(".input-with-action") || inputEl.closest(".dth-input-wrap") || inputEl;
+      if (anchor.parentNode) {
+        anchor.parentNode.insertBefore(box, anchor.nextSibling);
+      }
+    }
+    if (bucket === "zalo_phones") {
+      box.classList.add("is-zalo-chips");
     }
     return box;
   }
@@ -16160,7 +16158,7 @@ const SmartTargetMemory = (function () {
       const shortLbl = item.label || formatMxhShortLabel(item.value);
       return `${meta.short} • ${shortLbl}`;
     }
-    return `📱 ${item.value}`;
+    return String(item.value || "").trim();
   }
 
   const BUCKET_TARGETS = {
@@ -16181,19 +16179,20 @@ const SmartTargetMemory = (function () {
   function renderBucket(bucket) {
     const inputIds = BUCKET_TARGETS[bucket] || [];
     const items = readStore()[bucket] || [];
+    const displayItems = bucket === "zalo_phones" ? items.slice(0, MAX_ZALO_CHIPS) : items;
     inputIds.forEach((id) => {
       const inputEl = document.getElementById(id);
       if (!inputEl) return;
       const box = ensureChipContainer(inputEl, bucket);
       if (!box) return;
-      if (items.length === 0) {
+      if (displayItems.length === 0) {
         box.innerHTML = "";
         box.hidden = true;
         return;
       }
       box.hidden = false;
       box.innerHTML = "";
-      items.forEach((item) => {
+      displayItems.forEach((item) => {
         const chip = document.createElement("span");
         chip.className = "smart-target-chip";
 
@@ -16229,7 +16228,7 @@ const SmartTargetMemory = (function () {
         box.appendChild(chip);
       });
 
-      if (items.length >= 2) {
+      if (bucket !== "zalo_phones" && displayItems.length >= 2) {
         const clearBtn = document.createElement("button");
         clearBtn.type = "button";
         clearBtn.className = "smart-target-clear-btn";

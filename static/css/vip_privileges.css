@@ -1789,18 +1789,41 @@ body.dark-mode .vip-brand-mark-bg {
   }
 }
 
-/* Luxury Collector Card Studio (Theme-Aware 2-Column PC / Centered Mobile) */
+/* Luxury Collector Card Studio (Quiet Luxury Light & Dark Mode) */
+.vip-section-studio {
+  margin-top: 36px;
+}
+
 .dth-vip-pass-studio {
   position: relative;
   overflow: hidden;
-  padding: 28px;
+  padding: 32px 34px;
   border-radius: var(--vip-radius-lg);
   background: var(--bg-surface, var(--vip-surface-2));
-  border: 1px solid var(--border-subtle, var(--vip-gold-soft-border));
+  border: 1px solid var(--border-subtle, var(--vip-border));
   color: var(--text-primary, var(--vip-ink));
   box-shadow: var(--vip-shadow-soft);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "zero" 0;
+}
+
+.dth-vip-pass-studio::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--vip-gold-soft-border, rgba(164, 129, 62, 0.34)) 28%,
+    var(--vip-gold-bright, #C5A059) 50%,
+    var(--vip-gold-soft-border, rgba(164, 129, 62, 0.34)) 72%,
+    transparent 100%
+  );
+  opacity: 0.65;
 }
 
 .vip-pass-studio-grid {
@@ -1813,11 +1836,18 @@ body.dark-mode .vip-brand-mark-bg {
 .vip-pass-studio-controls {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
   min-width: 0;
 }
 
+.vip-pass-studio-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .vip-pass-studio-eyebrow {
+  margin: 0;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -1828,32 +1858,44 @@ body.dark-mode .vip-brand-mark-bg {
 
 .vip-pass-studio-title {
   margin: 0;
-  font-size: clamp(1.32rem, 2.5vw, 1.72rem);
+  font-size: clamp(1.4rem, 2.5vw, 1.85rem);
   font-weight: 800;
   letter-spacing: -0.025em;
+  line-height: 1.18;
   color: var(--text-primary, var(--vip-ink));
-  line-height: 1.2;
 }
 
 .vip-pass-studio-desc {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.92rem;
+  line-height: 1.6;
   color: var(--text-secondary, var(--vip-ink-secondary));
-  line-height: 1.55;
-  max-width: 540px;
+  max-width: 52ch;
+}
+
+.vip-pass-studio-desc strong {
+  color: var(--text-primary, var(--vip-ink));
+  font-weight: 700;
+}
+
+.vip-pass-studio-divider {
+  width: 100%;
+  height: 1px;
+  background: var(--border-subtle, var(--vip-border));
 }
 
 .vip-pass-nick-wrap {
   width: 100%;
-  max-width: 440px;
+  max-width: 460px;
 }
 
 .vip-pass-nick-label,
 .vip-pass-group-label {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   font-size: 0.82rem;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--text-primary, var(--vip-ink));
 }
 
@@ -1866,14 +1908,14 @@ body.dark-mode .vip-brand-mark-bg {
 
 .vip-pass-nick-input {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 76px 10px 14px;
+  min-height: 46px;
+  padding: 10px 80px 10px 14px;
   border-radius: 12px;
   border: 1px solid var(--border-strong, var(--vip-border-strong));
-  background: var(--bg-card, var(--vip-surface-1));
+  background: var(--vip-surface-3, var(--bg-card));
   color: var(--text-primary, var(--vip-ink));
   font-family: inherit;
-  font-size: max(16px, 0.95rem);
+  font-size: max(16px, 0.9375rem);
   font-weight: 500;
   outline: none;
   box-sizing: border-box;
@@ -1882,11 +1924,12 @@ body.dark-mode .vip-brand-mark-bg {
 
 .vip-pass-nick-input::placeholder {
   color: var(--text-secondary, var(--vip-ink-secondary));
-  opacity: 0.8;
+  opacity: 0.85;
 }
 
 .vip-pass-nick-input:focus {
   border-color: var(--vip-gold);
+  background: var(--vip-surface-2, var(--bg-surface));
   box-shadow: 0 0 0 3px var(--vip-gold-soft);
 }
 
@@ -1898,8 +1941,8 @@ body.dark-mode .vip-brand-mark-bg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 28px;
-  padding: 0 9px;
+  min-height: 30px;
+  padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--border-subtle, var(--vip-border));
   background: var(--bg-surface, var(--vip-surface-2));
@@ -1907,9 +1950,16 @@ body.dark-mode .vip-brand-mark-bg {
   font-family: inherit;
   font-size: 0.74rem;
   font-weight: 700;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.vip-pass-nick-clear:focus-visible {
+  outline: 2px solid var(--vip-gold);
+  outline-offset: 2px;
 }
 
 .vip-pass-nick-clear[hidden] {
@@ -1931,18 +1981,29 @@ body.dark-mode .vip-brand-mark-bg {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 6px 13px;
+  min-height: 42px;
+  padding: 7px 14px 7px 10px;
   border-radius: 999px;
   border: 1px solid var(--border-subtle, var(--vip-border));
-  background: var(--bg-card, var(--vip-surface-1));
+  background: var(--vip-surface-3, var(--bg-card));
   color: var(--text-primary, var(--vip-ink));
   font-family: inherit;
-  font-size: 0.81rem;
+  font-size: 0.82rem;
   font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, transform 130ms ease;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 130ms ease;
+}
+
+.vip-skin-btn:active {
+  transform: scale(0.985);
+}
+
+.vip-skin-btn:focus-visible {
+  outline: 2px solid var(--vip-gold);
+  outline-offset: 2px;
 }
 
 .vip-skin-btn.is-active,
@@ -1955,37 +2016,47 @@ body.dark-mode .vip-brand-mark-bg {
 }
 
 .vip-skin-swatch {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   flex-shrink: 0;
   border: 1px solid rgba(128, 128, 128, 0.35);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.18);
 }
 
 .vip-skin-swatch.is-obsidian {
-  background: linear-gradient(135deg, #111318 0%, #D8B979 100%);
+  background: linear-gradient(135deg, #0D0F14 0%, #232732 52%, #D8B979 100%);
+  border-color: rgba(216, 185, 121, 0.55);
 }
 
 .vip-skin-swatch.is-ivory {
-  background: linear-gradient(135deg, #FAF7EF 0%, #D9CDB3 100%);
+  background: linear-gradient(135deg, #FFFDF8 0%, #EFE8D8 58%, #C5A059 100%);
+  border-color: rgba(164, 129, 62, 0.48);
 }
 
 .vip-skin-swatch.is-champagne {
-  background: linear-gradient(135deg, #3D2E18 0%, #E7C986 100%);
+  background: linear-gradient(135deg, #4B381B 0%, #B89146 50%, #F1D89B 100%);
+  border-color: rgba(197, 160, 89, 0.62);
 }
 
 .vip-pass-phone-toggle {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 10px;
   align-self: flex-start;
-  min-height: 36px;
-  padding: 4px 2px;
+  min-height: 44px;
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, var(--vip-border));
+  background: var(--vip-surface-3, var(--bg-card));
   font-size: 0.84rem;
   font-weight: 600;
   color: var(--text-primary, var(--vip-ink));
   cursor: pointer;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 150ms ease, background-color 150ms ease;
 }
 
 .vip-pass-toggle-input {
@@ -2003,7 +2074,7 @@ body.dark-mode .vip-brand-mark-bg {
   border-radius: 999px;
   background: var(--border-strong, rgba(17, 17, 17, 0.22));
   flex-shrink: 0;
-  transition: background-color 160ms ease;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vip-pass-switch-ui::after {
@@ -2016,7 +2087,7 @@ body.dark-mode .vip-brand-mark-bg {
   border-radius: 50%;
   background: #FFFFFF;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vip-pass-toggle-input:checked + .vip-pass-switch-ui {
@@ -2030,6 +2101,10 @@ body.dark-mode .vip-brand-mark-bg {
 .vip-pass-toggle-input:focus-visible + .vip-pass-switch-ui {
   outline: 2px solid var(--vip-gold);
   outline-offset: 2px;
+}
+
+.vip-pass-toggle-text {
+  line-height: 1.3;
 }
 
 .vip-pass-studio-actions {
@@ -2046,27 +2121,46 @@ body.dark-mode .vip-brand-mark-bg {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 46px;
-  padding: 0 20px;
+  min-height: 48px;
+  padding: 0 22px;
   border-radius: 12px;
   font-family: inherit;
   font-size: 0.9rem;
   font-weight: 700;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.vip-pass-download-btn svg,
+.vip-pass-share-btn svg {
+  flex-shrink: 0;
 }
 
 .vip-pass-download-btn {
   border: 1px solid var(--vip-btn-bg, #111111);
   background: var(--vip-btn-bg, #111111);
   color: var(--vip-btn-ink, #FAF9F6);
+  box-shadow: 0 8px 22px -10px rgba(17, 17, 17, 0.36);
 }
 
 .vip-pass-share-btn {
   border: 1px solid var(--border-strong, var(--vip-border-strong));
-  background: var(--bg-card, var(--vip-surface-1));
+  background: var(--bg-surface, var(--vip-surface-2));
   color: var(--text-primary, var(--vip-ink));
+}
+
+.vip-pass-download-btn:active:not(:disabled),
+.vip-pass-share-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.vip-pass-download-btn:focus-visible,
+.vip-pass-share-btn:focus-visible {
+  outline: 2px solid var(--vip-gold);
+  outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2076,6 +2170,10 @@ body.dark-mode .vip-brand-mark-bg {
   }
 
   .vip-skin-btn:not(.is-active):hover {
+    border-color: var(--vip-gold-soft-border);
+  }
+
+  .vip-pass-phone-toggle:hover {
     border-color: var(--vip-gold-soft-border);
   }
 
@@ -2102,84 +2200,92 @@ body.dark-mode .vip-brand-mark-bg {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
+  min-width: 0;
   padding: 0;
   background: transparent;
   border: none;
 }
 
 .vip-pass-stage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
   width: 100%;
   max-width: 320px;
+  aspect-ratio: 9 / 16;
   margin: 0 auto;
-  padding: 8px;
-  border-radius: 24px;
-  background: var(--bg-card, var(--vip-surface-1));
-  border: 1px solid var(--border-subtle, var(--vip-border));
-  box-shadow: 0 24px 48px -16px rgba(15, 17, 23, 0.24), 0 4px 14px rgba(15, 17, 23, 0.08);
+  padding: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #0B0C10;
+  border: 1px solid rgba(164, 129, 62, 0.34);
+  box-shadow: 0 28px 54px -18px rgba(17, 17, 17, 0.28), 0 12px 24px -10px rgba(17, 17, 17, 0.14);
 }
 
+html[data-theme="dark"] .vip-pass-stage,
 [data-theme="dark"] .vip-pass-stage,
 html.dark .vip-pass-stage,
 .dark .vip-pass-stage,
 body.dark-mode .vip-pass-stage {
-  box-shadow: 0 28px 58px -14px rgba(0, 0, 0, 0.65);
+  border-color: rgba(216, 185, 121, 0.28);
+  box-shadow: 0 32px 64px -16px rgba(0, 0, 0, 0.72), 0 10px 26px -8px rgba(0, 0, 0, 0.52);
 }
 
 #vipPassPreviewCanvas {
   width: 100%;
+  height: 100%;
   max-width: 320px;
-  height: auto;
   aspect-ratio: 9 / 16;
-  border-radius: 18px;
   display: block;
-  margin: 0 auto;
-  background: #0B0C10;
+  border-radius: inherit;
+  background: transparent;
 }
 
 .vip-pass-preview-status {
+  margin: 0;
   font-size: 0.78rem;
+  font-weight: 500;
   color: var(--text-secondary, var(--vip-ink-secondary));
   text-align: center;
-  line-height: 1.4;
+  line-height: 1.45;
   min-height: 18px;
+  max-width: 320px;
 }
 
 @media (max-width: 860px) {
   .dth-vip-pass-studio {
-    padding: 20px 16px;
+    padding: 22px 18px;
   }
 
   .vip-pass-studio-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 22px;
+    gap: 24px;
     justify-items: center;
   }
 
-  .vip-pass-studio-controls {
-    width: 100%;
-  }
-
-  .vip-pass-nick-wrap {
-    max-width: 100%;
-  }
-
+  .vip-pass-studio-controls,
+  .vip-pass-nick-wrap,
   .vip-pass-studio-actions {
     width: 100%;
+    max-width: 100%;
   }
 
   .vip-pass-download-btn,
   .vip-pass-share-btn {
-    flex: 1 1 160px;
+    flex: 1 1 150px;
   }
 
   .vip-pass-preview-wrap {
+    width: 100%;
     max-width: 320px;
     margin: 0 auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .vip-skin-btn {
+    padding: 6px 11px 6px 8px;
+    font-size: 0.79rem;
   }
 }
 

@@ -479,15 +479,17 @@
       </section>
 
       <!-- BLOCK 1.5: VIP Pass PNG Studio (Luxury Collector Card 9:16) -->
-      <section id="vipPassStudioSection" class="vip-section" style="margin-top:32px;" aria-labelledby="vipPassStudioHeading">
+      <section id="vipPassStudioSection" class="vip-section vip-section-studio" aria-labelledby="vipPassStudioHeading">
         <div class="dth-vip-pass-studio">
           <div class="vip-pass-studio-grid">
             <div class="vip-pass-studio-controls">
-              <div class="vip-pass-studio-eyebrow">XUẤT THẺ ĐẶC QUYỀN CÁ NHÂN</div>
-              <h2 id="vipPassStudioHeading" class="vip-pass-studio-title">Tạo &amp; Tải Thẻ VIP Chia Sẻ Story</h2>
-              <p class="vip-pass-studio-desc">
-                Thiết kế thẻ kim loại <strong>Collector Card</strong> độ nét 2K (1080×1920) đồng bộ hạng đặc quyền, mức chiết khấu và mã QR giới thiệu ẩn danh.
-              </p>
+              <div class="vip-pass-studio-head">
+                <p class="vip-pass-studio-eyebrow">XUẤT THẺ ĐẶC QUYỀN CÁ NHÂN</p>
+                <h2 id="vipPassStudioHeading" class="vip-pass-studio-title">Tạo &amp; Tải Thẻ VIP Chia Sẻ Story</h2>
+                <p class="vip-pass-studio-desc">Cá nhân hóa thẻ kim loại <strong>Collector Card</strong> độ nét 2K (1080×1920) tự động đồng bộ hạng VIP, mức chiết khấu và mã QR giới thiệu ẩn danh.</p>
+              </div>
+
+              <div class="vip-pass-studio-divider" aria-hidden="true"></div>
 
               <div class="vip-pass-nick-wrap">
                 <label for="vipPassNicknameInput" class="vip-pass-nick-label">Tên / Biệt danh in trên thẻ</label>
@@ -523,7 +525,7 @@
               </div>
 
               <label class="vip-pass-phone-toggle" for="vipPassShowPhoneToggle">
-                <input type="checkbox" id="vipPassShowPhoneToggle" class="vip-pass-toggle-input" checked>
+                <input type="checkbox" id="vipPassShowPhoneToggle" class="vip-pass-toggle-input" role="switch" aria-checked="true" checked>
                 <span class="vip-pass-switch-ui" aria-hidden="true"></span>
                 <span class="vip-pass-toggle-text">Ẩn/Hiện SĐT xác thực</span>
               </label>
@@ -559,9 +561,7 @@
                   aria-label="Xem trước thẻ DTHub Private Privilege Collector Card"
                 ></canvas>
               </div>
-              <div id="vipPassStudioStatus" class="vip-pass-preview-status" role="status" aria-live="polite" data-vip-pass-status="1">
-                Sẵn sàng xuất ảnh 2K (1080×1920 PNG)
-              </div>
+              <p id="vipPassStudioStatus" class="vip-pass-preview-status" role="status" aria-live="polite" data-vip-pass-status="1">Sẵn sàng xuất ảnh 2K (1080×1920 PNG)</p>
             </div>
           </div>
         </div>

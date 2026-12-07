@@ -29,47 +29,174 @@
   const PUBLIC_SITE_URL = "https://dth206.vercel.app";
   const FONT_SANS =
     '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  const FONT_MONO =
-    '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  const FONT_MONO = FONT_SANS;
 
   const TIER_FOIL_PALETTES = {
-    iron: { label: "IRON TIER", primary: "#9A958C", bright: "#D4CFC5", glow: "rgba(154,149,140,0.22)", badgeBg: "rgba(154,149,140,0.16)" },
-    stone: { label: "IRON TIER", primary: "#9A958C", bright: "#D4CFC5", glow: "rgba(154,149,140,0.22)", badgeBg: "rgba(154,149,140,0.16)" },
-    bronze: { label: "BRONZE TIER", primary: "#C88E60", bright: "#ECC09A", glow: "rgba(200,142,96,0.24)", badgeBg: "rgba(200,142,96,0.18)" },
-    silver: { label: "SILVER TIER", primary: "#A8B4C4", bright: "#E2E8F0", glow: "rgba(168,180,196,0.24)", badgeBg: "rgba(168,180,196,0.18)" },
-    gold: { label: "GOLD TIER", primary: "#C5A059", bright: "#F3DCA2", glow: "rgba(197,160,89,0.28)", badgeBg: "rgba(197,160,89,0.18)" },
-    champagne: { label: "CHAMPAGNE GOLD", primary: "#D8B979", bright: "#F8E7B9", glow: "rgba(216,185,121,0.30)", badgeBg: "rgba(216,185,121,0.20)" },
-    platinum: { label: "PLATINUM TIER", primary: "#CBD5E1", bright: "#F8FAFC", glow: "rgba(203,213,225,0.28)", badgeBg: "rgba(203,213,225,0.18)" },
-    obsidian: { label: "OBSIDIAN TIER", primary: "#D8B979", bright: "#EDE6D6", glow: "rgba(216,185,121,0.26)", badgeBg: "rgba(244,242,236,0.14)" },
-    diamond: { label: "DIAMOND TIER", primary: "#93C5FD", bright: "#E0F2FE", glow: "rgba(147,197,253,0.28)", badgeBg: "rgba(147,197,253,0.18)" },
-    sovereign: { label: "SOVEREIGN TIER", primary: "#E5C158", bright: "#FFF4C8", glow: "rgba(229,193,88,0.36)", badgeBg: "rgba(229,193,88,0.24)" },
+    iron: {
+      label: "IRON TIER",
+      primary: "#9A958C",
+      bright: "#E4E0D8",
+      deep: "#6D6860",
+      glow: "rgba(154, 149, 140, 0.22)",
+      badgeBg: "rgba(154, 149, 140, 0.16)",
+      badgeBorder: "rgba(212, 207, 197, 0.48)",
+      ivoryBg: "rgba(120, 113, 108, 0.12)",
+      ivoryBorder: "rgba(100, 94, 88, 0.56)",
+      ivoryInk: "#44403C",
+      ivoryCrest: "#57534E",
+    },
+    stone: {
+      label: "STONE TIER",
+      primary: "#A39E93",
+      bright: "#EAE6DD",
+      deep: "#706B62",
+      glow: "rgba(163, 158, 147, 0.22)",
+      badgeBg: "rgba(163, 158, 147, 0.16)",
+      badgeBorder: "rgba(214, 210, 200, 0.48)",
+      ivoryBg: "rgba(120, 113, 108, 0.12)",
+      ivoryBorder: "rgba(87, 83, 78, 0.56)",
+      ivoryInk: "#44403C",
+      ivoryCrest: "#57534E",
+    },
+    bronze: {
+      label: "BRONZE TIER",
+      primary: "#CD8F5E",
+      bright: "#F3CAA3",
+      deep: "#8E5A32",
+      glow: "rgba(205, 143, 94, 0.26)",
+      badgeBg: "rgba(205, 143, 94, 0.18)",
+      badgeBorder: "rgba(236, 192, 154, 0.54)",
+      ivoryBg: "rgba(166, 116, 76, 0.13)",
+      ivoryBorder: "rgba(142, 90, 50, 0.58)",
+      ivoryInk: "#6F3E19",
+      ivoryCrest: "#9A5B2C",
+    },
+    silver: {
+      label: "SILVER TIER",
+      primary: "#B4C2D3",
+      bright: "#EDF2F7",
+      deep: "#6D7C8F",
+      glow: "rgba(180, 194, 211, 0.26)",
+      badgeBg: "rgba(180, 194, 211, 0.18)",
+      badgeBorder: "rgba(226, 232, 240, 0.54)",
+      ivoryBg: "rgba(100, 116, 139, 0.12)",
+      ivoryBorder: "rgba(71, 85, 105, 0.56)",
+      ivoryInk: "#334155",
+      ivoryCrest: "#475569",
+    },
+    gold: {
+      label: "GOLD TIER",
+      primary: "#CFA85A",
+      bright: "#F6E0A6",
+      deep: "#967128",
+      glow: "rgba(207, 168, 90, 0.30)",
+      badgeBg: "rgba(207, 168, 90, 0.20)",
+      badgeBorder: "rgba(246, 224, 166, 0.58)",
+      ivoryBg: "rgba(185, 146, 68, 0.15)",
+      ivoryBorder: "rgba(150, 113, 40, 0.62)",
+      ivoryInk: "#6E4F12",
+      ivoryCrest: "#9E731F",
+    },
+    champagne: {
+      label: "CHAMPAGNE GOLD",
+      primary: "#DEC082",
+      bright: "#FAECBF",
+      deep: "#A2823F",
+      glow: "rgba(222, 192, 130, 0.32)",
+      badgeBg: "rgba(222, 192, 130, 0.20)",
+      badgeBorder: "rgba(250, 236, 191, 0.60)",
+      ivoryBg: "rgba(197, 160, 89, 0.16)",
+      ivoryBorder: "rgba(164, 129, 62, 0.64)",
+      ivoryInk: "#6B4E15",
+      ivoryCrest: "#9A7427",
+    },
+    platinum: {
+      label: "PLATINUM TIER",
+      primary: "#D2DCE8",
+      bright: "#FFFFFF",
+      deep: "#8090A3",
+      glow: "rgba(210, 220, 232, 0.30)",
+      badgeBg: "rgba(210, 220, 232, 0.18)",
+      badgeBorder: "rgba(248, 250, 252, 0.56)",
+      ivoryBg: "rgba(110, 123, 139, 0.13)",
+      ivoryBorder: "rgba(75, 85, 99, 0.58)",
+      ivoryInk: "#27313F",
+      ivoryCrest: "#4B5563",
+    },
+    obsidian: {
+      label: "OBSIDIAN TIER",
+      primary: "#D8B979",
+      bright: "#F3EAD5",
+      deep: "#7B6740",
+      glow: "rgba(216, 185, 121, 0.28)",
+      badgeBg: "rgba(244, 242, 236, 0.14)",
+      badgeBorder: "rgba(237, 230, 214, 0.50)",
+      ivoryBg: "rgba(24, 23, 21, 0.10)",
+      ivoryBorder: "rgba(24, 23, 21, 0.54)",
+      ivoryInk: "#181715",
+      ivoryCrest: "#3A3224",
+    },
+    diamond: {
+      label: "DIAMOND TIER",
+      primary: "#8EC5FC",
+      bright: "#E4F3FF",
+      deep: "#4E83BD",
+      glow: "rgba(142, 197, 252, 0.30)",
+      badgeBg: "rgba(142, 197, 252, 0.18)",
+      badgeBorder: "rgba(224, 242, 254, 0.58)",
+      ivoryBg: "rgba(59, 130, 246, 0.11)",
+      ivoryBorder: "rgba(37, 99, 235, 0.50)",
+      ivoryInk: "#1D4678",
+      ivoryCrest: "#2563EB",
+    },
+    sovereign: {
+      label: "SOVEREIGN TIER",
+      primary: "#ECC865",
+      bright: "#FFF6CF",
+      deep: "#B38424",
+      glow: "rgba(236, 200, 101, 0.36)",
+      badgeBg: "rgba(236, 200, 101, 0.24)",
+      badgeBorder: "rgba(255, 244, 200, 0.68)",
+      ivoryBg: "rgba(180, 132, 34, 0.18)",
+      ivoryBorder: "rgba(146, 100, 18, 0.68)",
+      ivoryInk: "#5C3D07",
+      ivoryCrest: "#946510",
+    },
   };
 
   const COLLECTOR_CARD_SKINS = {
     obsidian: {
       id: "obsidian",
-      storyBg: ["#08090C", "#11151E", "#090B0E"],
-      cardBg: ["#1D1B17", "#101218", "#211B11"],
-      sheenTop: "rgba(255, 245, 210, 0.11)",
-      sheenBot: "rgba(216, 185, 121, 0.08)",
+      name: "Obsidian Gold",
+      storyBg: ["#07080B", "#10141D", "#08090D"],
+      cardBg: ["#1E1B16", "#101218", "#231D12"],
+      sheenTop: "rgba(255, 246, 214, 0.12)",
+      sheenSharp: "rgba(255, 250, 230, 0.08)",
+      sheenBot: "rgba(216, 185, 121, 0.09)",
       grain: "rgba(255, 255, 255, 0.018)",
-      innerRim: "rgba(255, 244, 206, 0.18)",
+      innerRim: "rgba(255, 244, 206, 0.20)",
       inkMain: "#FAF9F6",
-      inkSub: "#B8B2A6",
-      inkLogoSub: "#A49E92",
+      inkSub: "#C4BEB2",
+      inkLogoSub: "#ABA497",
       logoBoxFill: "#0D0E12",
       logoBoxText: "#FAF9F6",
-      vaultBg: ["rgba(8, 10, 14, 0.92)", "rgba(24, 20, 14, 0.94)"],
-      vaultStroke: "rgba(216, 185, 121, 0.34)",
-      vaultLabel: "#C5A059",
-      pctStops: ["#FFF6CE", "#EAD08C", "#B8903D"],
-      tileFill: "rgba(255, 255, 255, 0.04)",
-      tileStroke: "rgba(244, 242, 236, 0.14)",
-      qrBarFill: "#090B10",
-      qrBarBorder: "rgba(216, 185, 121, 0.24)",
+      logoBoxStroke: "rgba(216, 185, 121, 0.52)",
+      vaultBg: ["rgba(7, 9, 13, 0.94)", "rgba(18, 16, 13, 0.94)", "rgba(28, 22, 13, 0.96)"],
+      vaultGlow: "rgba(216, 185, 121, 0.14)",
+      vaultTopShadow: "rgba(0, 0, 0, 0.32)",
+      vaultStroke: "rgba(216, 185, 121, 0.38)",
+      vaultInnerRim: "rgba(255, 255, 255, 0.07)",
+      vaultLabel: "#DFBF77",
+      vaultDivider: "rgba(216, 185, 121, 0.42)",
+      pctStops: ["#FFFCEB", "#F9E29E", "#D9B35C", "#FAE7AD", "#B5892E"],
+      tileFill: "rgba(255, 255, 255, 0.045)",
+      tileStroke: "rgba(244, 242, 236, 0.15)",
+      tileInnerRim: "rgba(255, 255, 255, 0.05)",
+      qrBarFill: "#080A0F",
+      qrBarBorder: "rgba(216, 185, 121, 0.28)",
       urlPillFill: "rgba(255, 255, 255, 0.06)",
-      urlPillStroke: "rgba(216, 185, 121, 0.30)",
-      urlText: "#EDD49B",
+      urlPillStroke: "rgba(216, 185, 121, 0.34)",
+      urlText: "#F2DA9F",
       statusBg: "rgba(16, 185, 129, 0.16)",
       statusBorder: "rgba(52, 211, 153, 0.52)",
       statusDot: "#34D399",
@@ -78,58 +205,74 @@
     },
     ivory: {
       id: "ivory",
-      storyBg: ["#ECE6DA", "#F5F1E8", "#E5DEC9"],
-      cardBg: ["#FFFDF8", "#F7F3EA", "#EFE7D6"],
-      sheenTop: "rgba(255, 255, 255, 0.65)",
+      name: "Ivory Pearl",
+      storyBg: ["#EDE6D9", "#F7F3EA", "#E6DEC9"],
+      cardBg: ["#FFFDF9", "#F8F4EB", "#EFE7D6"],
+      sheenTop: "rgba(255, 255, 255, 0.70)",
+      sheenSharp: "rgba(255, 253, 246, 0.55)",
       sheenBot: "rgba(197, 160, 89, 0.16)",
-      grain: "rgba(17, 17, 17, 0.016)",
-      innerRim: "rgba(164, 129, 62, 0.28)",
-      inkMain: "#161412",
-      inkSub: "#5E574C",
-      inkLogoSub: "#7A7164",
+      grain: "rgba(17, 17, 17, 0.015)",
+      innerRim: "rgba(164, 129, 62, 0.30)",
+      inkMain: "#141210",
+      inkSub: "#544D42",
+      inkLogoSub: "#6E6558",
       logoBoxFill: "#141210",
       logoBoxText: "#FAF9F6",
-      vaultBg: ["#F4EFE4", "#EBE3D1"],
-      vaultStroke: "rgba(164, 129, 62, 0.42)",
+      logoBoxStroke: "rgba(164, 129, 62, 0.56)",
+      vaultBg: ["#F6F1E6", "#EFE8D8", "#EAE0CC"],
+      vaultGlow: "rgba(197, 160, 89, 0.12)",
+      vaultTopShadow: "rgba(110, 85, 35, 0.11)",
+      vaultStroke: "rgba(164, 129, 62, 0.44)",
+      vaultInnerRim: "rgba(255, 255, 255, 0.85)",
       vaultLabel: "#7A5B1F",
-      pctStops: ["#6D4E13", "#A47B2B", "#C59B43"],
-      tileFill: "rgba(255, 255, 255, 0.72)",
-      tileStroke: "rgba(164, 129, 62, 0.26)",
-      qrBarFill: "#EAE2D0",
-      qrBarBorder: "rgba(164, 129, 62, 0.30)",
-      urlPillFill: "rgba(255, 255, 255, 0.85)",
-      urlPillStroke: "rgba(164, 129, 62, 0.36)",
-      urlText: "#5B4110",
+      vaultDivider: "rgba(164, 129, 62, 0.48)",
+      pctStops: ["#5A3D0B", "#8D6519", "#C5983A", "#865F16", "#4D3308"],
+      tileFill: "rgba(255, 255, 255, 0.74)",
+      tileStroke: "rgba(164, 129, 62, 0.28)",
+      tileInnerRim: "rgba(255, 255, 255, 0.90)",
+      qrBarFill: "#EAE1CE",
+      qrBarBorder: "rgba(164, 129, 62, 0.34)",
+      urlPillFill: "rgba(255, 255, 255, 0.88)",
+      urlPillStroke: "rgba(164, 129, 62, 0.38)",
+      urlText: "#523A0E",
       statusBg: "rgba(5, 150, 105, 0.12)",
-      statusBorder: "rgba(5, 150, 105, 0.40)",
+      statusBorder: "rgba(5, 150, 105, 0.42)",
       statusDot: "#059669",
       statusInk: "#065F46",
       glintInk: "#C59B43",
     },
     champagne: {
       id: "champagne",
-      storyBg: ["#19140B", "#261E11", "#141008"],
-      cardBg: ["#322717", "#1F180E", "#3B2E1A"],
-      sheenTop: "rgba(255, 241, 194, 0.18)",
-      sheenBot: "rgba(229, 193, 88, 0.12)",
+      name: "Champagne Royal",
+      storyBg: ["#18130A", "#271F11", "#130F08"],
+      cardBg: ["#362A18", "#20180D", "#3F311B"],
+      sheenTop: "rgba(255, 241, 194, 0.19)",
+      sheenSharp: "rgba(255, 248, 222, 0.12)",
+      sheenBot: "rgba(229, 193, 88, 0.13)",
       grain: "rgba(255, 246, 214, 0.02)",
-      innerRim: "rgba(248, 231, 185, 0.28)",
-      inkMain: "#FFF9EC",
-      inkSub: "#D9CCA8",
-      inkLogoSub: "#C7B88E",
+      innerRim: "rgba(248, 231, 185, 0.30)",
+      inkMain: "#FFF9EE",
+      inkSub: "#E0D3B2",
+      inkLogoSub: "#CEBF97",
       logoBoxFill: "#17120A",
       logoBoxText: "#FFF8E7",
-      vaultBg: ["rgba(20, 15, 9, 0.82)", "rgba(38, 29, 16, 0.88)"],
-      vaultStroke: "rgba(243, 220, 162, 0.45)",
-      vaultLabel: "#F3DCA2",
-      pctStops: ["#FFF8DC", "#F5DC93", "#D8B979"],
-      tileFill: "rgba(255, 246, 218, 0.07)",
-      tileStroke: "rgba(243, 220, 162, 0.24)",
-      qrBarFill: "#18120A",
-      qrBarBorder: "rgba(243, 220, 162, 0.34)",
-      urlPillFill: "rgba(255, 248, 220, 0.08)",
-      urlPillStroke: "rgba(243, 220, 162, 0.36)",
-      urlText: "#F8E7B9",
+      logoBoxStroke: "rgba(243, 220, 162, 0.56)",
+      vaultBg: ["rgba(19, 14, 8, 0.88)", "rgba(31, 23, 12, 0.90)", "rgba(44, 32, 17, 0.92)"],
+      vaultGlow: "rgba(229, 193, 88, 0.16)",
+      vaultTopShadow: "rgba(0, 0, 0, 0.30)",
+      vaultStroke: "rgba(243, 220, 162, 0.48)",
+      vaultInnerRim: "rgba(255, 248, 224, 0.09)",
+      vaultLabel: "#F5DF9F",
+      vaultDivider: "rgba(243, 220, 162, 0.46)",
+      pctStops: ["#FFFDF2", "#FDEBA9", "#E0B962", "#FFF1BF", "#BD8F32"],
+      tileFill: "rgba(255, 246, 218, 0.075)",
+      tileStroke: "rgba(243, 220, 162, 0.26)",
+      tileInnerRim: "rgba(255, 248, 224, 0.07)",
+      qrBarFill: "#161109",
+      qrBarBorder: "rgba(243, 220, 162, 0.36)",
+      urlPillFill: "rgba(255, 248, 220, 0.09)",
+      urlPillStroke: "rgba(243, 220, 162, 0.38)",
+      urlText: "#FAE9BD",
       statusBg: "rgba(16, 185, 129, 0.18)",
       statusBorder: "rgba(52, 211, 153, 0.56)",
       statusDot: "#34D399",
@@ -1595,7 +1738,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     VIP Pass Story PNG Studio (1080x1920 Quiet Luxury Obsidian & Gold Foil)
+     VIP Pass Story PNG Studio (1080x1920 Quiet Luxury 2K Collector Card)
      ------------------------------------------------------------------------ */
   function roundRectPath(ctx, x, y, w, h, r) {
     const rad = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -1612,18 +1755,22 @@
     ctx.closePath();
   }
 
-  function fitCanvasText(ctx, text, maxW, maxPx, minPx, weight, family, hardFloorPx) {
-    let size = maxPx;
+  function autoFitText(ctx, text, maxW, maxPx, minPx, weight, family, hardFloorPx) {
+    const fontFamily = family || FONT_SANS;
+    const fontWeight = weight || "700";
     const raw = String(text || "").trim() || "DTHub VIP Member";
-    ctx.font = `${weight} ${size}px ${family}`;
+    const floorPx = Number.isFinite(hardFloorPx)
+      ? Math.max(10, Math.min(minPx, hardFloorPx))
+      : Math.max(10, minPx);
+    let size = maxPx;
+    ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
     while (size > minPx && ctx.measureText(raw).width > maxW) {
-      size -= 2;
-      ctx.font = `${weight} ${size}px ${family}`;
+      size -= 1;
+      ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
     }
-    const floorPx = Number.isFinite(hardFloorPx) ? Math.min(minPx, hardFloorPx) : minPx;
     while (size > floorPx && ctx.measureText(raw).width > maxW) {
-      size -= 2;
-      ctx.font = `${weight} ${size}px ${family}`;
+      size -= 1;
+      ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
     }
     let out = raw;
     if (ctx.measureText(out).width > maxW) {
@@ -1632,28 +1779,38 @@
       }
       out += "…";
     }
-    return { text: out, font: `${weight} ${size}px ${family}`, size };
+    const font = `${fontWeight} ${size}px ${fontFamily}`;
+    ctx.font = font;
+    return { text: out, font, size };
   }
+  const fitCanvasText = autoFitText;
 
   function drawCornerFlare(ctx, cx, cy, armLen, color) {
     ctx.save();
-    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, armLen * 1.15);
+    const glowR = armLen * 1.35;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
     glow.addColorStop(0, color);
-    glow.addColorStop(0.35, "rgba(255, 245, 200, 0.25)");
+    glow.addColorStop(0.28, "rgba(255, 245, 200, 0.24)");
     glow.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(cx, cy, armLen * 1.15, 0, Math.PI * 2);
+    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
     ctx.fill();
 
+    const waist = Math.max(1.5, armLen * 0.1);
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(cx, cy - armLen);
-    ctx.quadraticCurveTo(cx + 3, cy - 3, cx + armLen, cy);
-    ctx.quadraticCurveTo(cx + 3, cy + 3, cx, cy + armLen);
-    ctx.quadraticCurveTo(cx - 3, cy + 3, cx - armLen, cy);
-    ctx.quadraticCurveTo(cx - 3, cy - 3, cx, cy - armLen);
+    ctx.quadraticCurveTo(cx + waist, cy - waist, cx + armLen, cy);
+    ctx.quadraticCurveTo(cx + waist, cy + waist, cx, cy + armLen);
+    ctx.quadraticCurveTo(cx - waist, cy + waist, cx - armLen, cy);
+    ctx.quadraticCurveTo(cx - waist, cy - waist, cx, cy - armLen);
     ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#FFFDF4";
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(1.8, armLen * 0.1), 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1670,7 +1827,8 @@
     if (low.includes("gold") || low.includes("vàng")) return "gold";
     if (low.includes("silver") || low.includes("bạc")) return "silver";
     if (low.includes("bronze") || low.includes("đồng")) return "bronze";
-    if (low.includes("iron") || low.includes("sắt") || low.includes("stone")) return "iron";
+    if (low.includes("stone") || low.includes("đá")) return "stone";
+    if (low.includes("iron") || low.includes("sắt")) return "iron";
     return "champagne";
   }
 
@@ -1686,7 +1844,7 @@
     let activePhone = state.activePhone || readSavedZaloPhone();
     let accentHint = "";
     let isMax = false;
-    let statusLabel = "VERIFIED • ACTIVE";
+    let statusLabel = state.vipEnabled === false ? "PAUSED • PRESERVED" : "ACTIVE • VERIFIED";
     let tierOrdinal = "";
 
     if (els.isStandalonePage && state.activeCheck) {
@@ -1737,11 +1895,14 @@
       }
       const pState = homeCard ? homeCard.dataset.passState : "";
       isMax = pState === "max";
-      statusLabel = isMax
-        ? "MAX PRIVILEGE • VERIFIED"
-        : discountPct > 0 || pState === "active"
-        ? "ACTIVE • VERIFIED"
-        : "MEMBER • VERIFIED";
+      statusLabel =
+        state.vipEnabled === false
+          ? "PAUSED • PRESERVED"
+          : isMax
+          ? "MAX PRIVILEGE • VERIFIED"
+          : discountPct > 0 || pState === "active"
+          ? "ACTIVE • VERIFIED"
+          : "MEMBER • VERIFIED";
     }
 
     if (isValidVnPhone(activePhone)) {
@@ -1753,9 +1914,10 @@
       }
     }
 
+    const showPhone = Boolean(state.showPhone);
     const nickname =
       rawNickname ||
-      (maskedPhone && maskedPhone !== "••• •••• •••"
+      (showPhone && maskedPhone && maskedPhone !== "••• •••• •••"
         ? `VIP ${maskedPhone}`
         : "DTHub VIP Member");
 
@@ -1793,18 +1955,21 @@
     }
 
     const fallbackMaskedToken =
-      isValidVnPhone(activePhone)
+      showPhone && isValidVnPhone(activePhone)
         ? maskPhoneSafe(activePhone)
-        : (maskedPhone && maskedPhone !== "••• •••• •••" ? maskedPhone : "DTHVIP");
+        : showPhone && maskedPhone && maskedPhone !== "••• •••• •••"
+        ? maskedPhone
+        : "DTHVIP";
     const safeQrToken = refCode || "DTHVIP";
 
     let referralUrl = `${originUrl}/?ref=${encodeURIComponent(safeQrToken)}`;
     if (refCode && affCached && affCached.referral_url) {
       const cachedUrl = String(affCached.referral_url).trim();
       const rawParamMatch = cachedUrl.match(/[?&]ref=([^&#]+)/i);
-      referralUrl = rawParamMatch && isPhoneToken(decodeURIComponent(rawParamMatch[1]))
-        ? `${originUrl}/?ref=${encodeURIComponent(refCode)}`
-        : cachedUrl;
+      referralUrl =
+        rawParamMatch && isPhoneToken(decodeURIComponent(rawParamMatch[1]))
+          ? `${originUrl}/?ref=${encodeURIComponent(refCode)}`
+          : cachedUrl;
     }
 
     const displayReferralUrl = refCode
@@ -1819,7 +1984,7 @@
       discountPct: clamp(Math.round(discountPct), 0, 90),
       maskedPhone,
       activePhone,
-      showPhone: Boolean(state.showPhone),
+      showPhone,
       statusLabel,
       issuedDate,
       referralUrl,
@@ -1915,7 +2080,7 @@
 
     ctx.save();
 
-    // 1. Clean Architectural Story Canvas Backdrop
+    // 1. Clean Architectural Backdrop (soft gradient + subtle radial ambient bloom)
     const bgGrad = ctx.createLinearGradient(0, 0, PASS_W, PASS_H);
     bgGrad.addColorStop(0, skin.storyBg[0]);
     bgGrad.addColorStop(0.5, skin.storyBg[1]);
@@ -1923,60 +2088,85 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, PASS_W, PASS_H);
 
-    const bloomTop = ctx.createRadialGradient(220, 260, 20, 220, 260, 700);
-    bloomTop.addColorStop(0, pal.glow || "rgba(216,185,121,0.22)");
-    bloomTop.addColorStop(1, "rgba(0,0,0,0)");
+    const bloomTop = ctx.createRadialGradient(220, 280, 20, 220, 280, 740);
+    bloomTop.addColorStop(0, pal.glow || "rgba(216, 185, 121, 0.22)");
+    bloomTop.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = bloomTop;
     ctx.fillRect(0, 0, PASS_W, PASS_H);
 
-    // 2. Unified Luxury Collector Card (920px wide, 56px corners)
+    const bloomBottom = ctx.createRadialGradient(860, 1640, 20, 860, 1640, 640);
+    bloomBottom.addColorStop(0, skin.sheenBot || "rgba(216, 185, 121, 0.08)");
+    bloomBottom.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = bloomBottom;
+    ctx.fillRect(0, 0, PASS_W, PASS_H);
+
+    // 2. Main Collector Card Body (920x1624, centered at x=80, y=148, radius=56)
     const cardW = 920;
-    const cardH = 1560;
-    const cardX = (PASS_W - cardW) / 2; // 80
-    const cardY = (PASS_H - cardH) / 2; // 180
+    const cardH = 1624;
+    const cardX = 80;
+    const cardY = 148;
     const cardR = 56;
 
-    ctx.save();
-    ctx.shadowColor = isIvory ? "rgba(20, 17, 12, 0.24)" : "rgba(0, 0, 0, 0.68)";
-    ctx.shadowBlur = 64;
-    ctx.shadowOffsetY = 28;
-    roundRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
     const cardGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
     cardGrad.addColorStop(0, skin.cardBg[0]);
     cardGrad.addColorStop(0.48, skin.cardBg[1]);
     cardGrad.addColorStop(1, skin.cardBg[2]);
+
+    // Multi-layered soft drop shadow
+    ctx.save();
+    ctx.shadowColor = isIvory ? "rgba(20, 17, 12, 0.16)" : "rgba(0, 0, 0, 0.58)";
+    ctx.shadowBlur = 72;
+    ctx.shadowOffsetY = 34;
+    roundRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
     ctx.fillStyle = cardGrad;
     ctx.fill();
     ctx.restore();
 
-    // Clip interior for 35° metallic sheen, micro-brushed hairline texture & QR bar
+    ctx.save();
+    ctx.shadowColor = isIvory ? "rgba(20, 17, 12, 0.14)" : "rgba(0, 0, 0, 0.48)";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 10;
+    roundRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
+    ctx.fillStyle = cardGrad;
+    ctx.fill();
+    ctx.restore();
+
+    // Clip card interior: 2-layer 35deg diagonal metallic sheen, 1px/3px brushed grain, QR bar
     ctx.save();
     roundRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
     ctx.clip();
 
-    // 35° diagonal metallic sheen band
     ctx.save();
     ctx.translate(PASS_W / 2, PASS_H / 2);
     ctx.rotate((-35 * Math.PI) / 180);
-    const bandGrad = ctx.createLinearGradient(0, -680, 0, 680);
-    bandGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
-    bandGrad.addColorStop(0.32, skin.sheenTop);
-    bandGrad.addColorStop(0.50, skin.sheenBot);
-    bandGrad.addColorStop(0.68, "rgba(255, 255, 255, 0)");
-    bandGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.fillStyle = bandGrad;
-    ctx.fillRect(-1200, -900, 2400, 1800);
+
+    const wideSheen = ctx.createLinearGradient(0, -680, 0, 680);
+    wideSheen.addColorStop(0, "rgba(255, 255, 255, 0)");
+    wideSheen.addColorStop(0.28, skin.sheenTop);
+    wideSheen.addColorStop(0.52, skin.sheenBot);
+    wideSheen.addColorStop(0.75, "rgba(255, 255, 255, 0)");
+    wideSheen.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = wideSheen;
+    ctx.fillRect(-1300, -900, 2600, 1800);
+
+    const sharpSheen = ctx.createLinearGradient(0, -210, 0, 210);
+    sharpSheen.addColorStop(0, "rgba(255, 255, 255, 0)");
+    sharpSheen.addColorStop(0.45, skin.sheenSharp || skin.sheenTop);
+    sharpSheen.addColorStop(0.55, "rgba(255, 255, 255, 0)");
+    sharpSheen.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = sharpSheen;
+    ctx.fillRect(-1300, -260, 2600, 520);
     ctx.restore();
 
-    // Micro-brushed metallic horizontal hairlines
+    // Micro-brushed horizontal hairlines (1px every 3px)
     ctx.fillStyle = skin.grain;
-    for (let y = cardY; y < cardY + cardH; y += 4) {
+    for (let y = cardY; y < cardY + cardH; y += 3) {
       ctx.fillRect(cardX, y, cardW, 1);
     }
 
-    // Separated Bottom QR Bar inside Card (cardY + cardH - 294 = 1446..1740)
-    const qrBarH = 294;
-    const qrBarY = cardY + cardH - qrBarH; // 1446
+    // Separated Bottom QR Bar inside Card (qrBarY = 1468, qrBarH = 304)
+    const qrBarH = 304;
+    const qrBarY = 1468;
     ctx.fillStyle = skin.qrBarFill;
     ctx.fillRect(cardX, qrBarY, cardW, qrBarH);
 
@@ -1988,222 +2178,350 @@
     ctx.stroke();
     ctx.restore();
 
-    // Double Metallic Border (Outer Foil Rim + Subtle Inset Bevel)
+    // Double Metallic Border (Outer 3px 5-stop Foil Rim + Inner 1.25px Inset 12px Bevel)
     roundRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
     const borderGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-    borderGrad.addColorStop(0, isIvory ? "#C5A059" : pal.primary);
-    borderGrad.addColorStop(0.35, isIvory ? "#A4813E" : pal.bright);
-    borderGrad.addColorStop(0.7, isIvory ? "#8C6924" : "#A4813E");
+    borderGrad.addColorStop(0, isIvory ? "#D6B773" : pal.primary);
+    borderGrad.addColorStop(0.25, isIvory ? "#9E7831" : pal.bright);
+    borderGrad.addColorStop(0.5, isIvory ? "#E6CA85" : (pal.deep || pal.primary));
+    borderGrad.addColorStop(0.78, isIvory ? "#8C6924" : pal.primary);
     borderGrad.addColorStop(1, isIvory ? "#C5A059" : pal.bright);
     ctx.lineWidth = 3;
     ctx.strokeStyle = borderGrad;
     ctx.stroke();
 
-    roundRectPath(ctx, cardX + 10, cardY + 10, cardW - 20, cardH - 20, cardR - 10);
-    ctx.lineWidth = 1.2;
+    roundRectPath(ctx, cardX + 12, cardY + 12, cardW - 24, cardH - 24, cardR - 12);
+    ctx.lineWidth = 1.25;
     ctx.strokeStyle = skin.innerRim;
     ctx.stroke();
 
-    // 2 subtle corner specular star flares
-    drawCornerFlare(ctx, cardX + 40, cardY + 40, 22, skin.glintInk);
-    drawCornerFlare(ctx, cardX + cardW - 40, cardY + cardH - 40, 18, skin.glintInk);
+    // 2 subtle diamond corner specular flares tangent to 56px corners
+    drawCornerFlare(ctx, cardX + 17, cardY + 17, 24, skin.glintInk);
+    drawCornerFlare(ctx, cardX + cardW - 17, cardY + cardH - 17, 20, skin.glintInk);
 
-    const innerLeft = cardX + 56; // 136
-    const innerRight = cardX + cardW - 56; // 944
-    const innerW = innerRight - innerLeft; // 808
+    const innerLeft = 136;
+    const innerRight = 944;
+    const innerW = 808;
 
-    // 3. Top Row: Brand Logo ("D." + "DTHub.") & Active Status Pill
-    roundRectPath(ctx, innerLeft, cardY + 54, 68, 68, 18);
+    // 3. Top Row (y ~ 204): Monogram ("D.") + "DTHub." / "PRIVATE PRIVILEGE" & Status Pill
+    const topY = 204;
+    roundRectPath(ctx, innerLeft, topY, 68, 68, 18);
     ctx.fillStyle = skin.logoBoxFill;
     ctx.fill();
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = isIvory ? "rgba(164, 129, 62, 0.52)" : "rgba(216, 185, 121, 0.52)";
+    ctx.strokeStyle = skin.logoBoxStroke || (isIvory ? "rgba(164, 129, 62, 0.56)" : "rgba(216, 185, 121, 0.52)");
     ctx.stroke();
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = skin.logoBoxText;
     ctx.font = `800 36px ${FONT_SANS}`;
-    ctx.fillText("D", innerLeft + 29, cardY + 90);
+    ctx.fillText("D", innerLeft + 29, topY + 35);
     ctx.fillStyle = "#D8B979";
     ctx.beginPath();
-    ctx.arc(innerLeft + 50, cardY + 101, 5.5, 0, Math.PI * 2);
+    ctx.arc(innerLeft + 50, topY + 46, 5.5, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.textAlign = "left";
     ctx.fillStyle = skin.inkMain;
-    ctx.font = `800 34px ${FONT_SANS}`;
-    ctx.fillText("DTHub.", innerLeft + 86, cardY + 76);
+    ctx.font = `800 36px ${FONT_SANS}`;
+    ctx.fillText("DTHub.", innerLeft + 88, topY + 22);
     ctx.fillStyle = skin.inkLogoSub;
     ctx.font = `600 18px ${FONT_SANS}`;
-    ctx.fillText("COLLECTOR PASS", innerLeft + 86, cardY + 108);
+    ctx.fillText("PRIVATE PRIVILEGE", innerLeft + 88, topY + 54);
 
-    // Emerald Status Pill: ACTIVE • VERIFIED
-    const pillDisplayStatus =
-      !snap.statusLabel || /ACTIVE/i.test(snap.statusLabel)
-        ? "ACTIVE • VERIFIED"
-        : snap.statusLabel;
-    ctx.font = `700 20px ${FONT_SANS}`;
-    const pillW = Math.min(340, ctx.measureText(pillDisplayStatus).width + 58);
+    // Status Pill: ACTIVE • VERIFIED (or PAUSED • PRESERVED if VIP maintenance)
+    const isPausedStatus = /PAUSED/i.test(snap.statusLabel || "");
+    const pillDisplayStatus = isPausedStatus
+      ? "PAUSED • PRESERVED"
+      : !snap.statusLabel || /ACTIVE/i.test(snap.statusLabel)
+      ? "ACTIVE • VERIFIED"
+      : snap.statusLabel;
+    const statusFit = autoFitText(ctx, pillDisplayStatus, 286, 20, 14, "700", FONT_SANS, 12);
+    const pillW = Math.min(348, ctx.measureText(statusFit.text).width + 62);
     const pillX = innerRight - pillW;
-    const pillY = cardY + 61;
+    const pillY = 211;
     roundRectPath(ctx, pillX, pillY, pillW, 54, 27);
-    ctx.fillStyle = skin.statusBg;
+    ctx.fillStyle = isPausedStatus
+      ? (isIvory ? "rgba(180, 83, 9, 0.11)" : "rgba(245, 158, 11, 0.16)")
+      : skin.statusBg;
     ctx.fill();
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = skin.statusBorder;
+    ctx.strokeStyle = isPausedStatus
+      ? (isIvory ? "rgba(180, 83, 9, 0.42)" : "rgba(251, 191, 36, 0.52)")
+      : skin.statusBorder;
     ctx.stroke();
 
-    ctx.fillStyle = skin.statusDot;
+    ctx.fillStyle = isPausedStatus ? (isIvory ? "#B45309" : "#FBBF24") : skin.statusDot;
     ctx.beginPath();
     ctx.arc(pillX + 25, pillY + 27, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.textAlign = "left";
-    ctx.fillStyle = skin.statusInk;
-    ctx.fillText(pillDisplayStatus, pillX + 41, pillY + 28);
+    ctx.fillStyle = isPausedStatus ? (isIvory ? "#78350F" : "#FEF3C7") : skin.statusInk;
+    ctx.font = statusFit.font;
+    ctx.fillText(statusFit.text, pillX + 41, pillY + 28);
 
-    // 4. Mid Section: Tier Emblem Pill, Cardholder Name & Masked Zalo
-    const tierPillY = cardY + 162; // 342
+    // Top structural hairline divider at y = 304
+    const topDividerGrad = ctx.createLinearGradient(innerLeft, 304, innerRight, 304);
+    topDividerGrad.addColorStop(0, "rgba(164, 129, 62, 0.08)");
+    topDividerGrad.addColorStop(0.5, skin.innerRim);
+    topDividerGrad.addColorStop(1, "rgba(164, 129, 62, 0.08)");
+    ctx.strokeStyle = topDividerGrad;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(innerLeft, 304);
+    ctx.lineTo(innerRight, 304);
+    ctx.stroke();
+
+    // 4. Mid Section: Dynamic Tier Emblem Pill (y=340), Cardholder Name (y=524), Zalo (y=594)
+    const tierPillY = 340;
     const tierPillH = 74;
     const tierPillLabel = snap.tierOrdinal
       ? `${snap.tierName.toLocaleUpperCase("vi-VN")}  •  ${snap.tierOrdinal}`
       : `${snap.tierName.toLocaleUpperCase("vi-VN")}  •  ${pal.label}`;
-    const tierPillFit = fitCanvasText(ctx, tierPillLabel, innerW - 96, 26, 20, "800", FONT_SANS, 18);
-    const tPillW = Math.min(innerW, Math.max(320, ctx.measureText(tierPillFit.text).width + 92));
+    const tierPillFit = autoFitText(ctx, tierPillLabel, innerW - 104, 25, 19, "800", FONT_SANS, 16);
+    const tPillW = Math.min(innerW, Math.max(320, ctx.measureText(tierPillFit.text).width + 100));
+
+    ctx.save();
+    ctx.shadowColor = isIvory ? "rgba(20, 17, 12, 0.08)" : "rgba(0, 0, 0, 0.36)";
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 6;
     roundRectPath(ctx, innerLeft, tierPillY, tPillW, tierPillH, 37);
-    ctx.fillStyle = isIvory ? "rgba(164, 129, 62, 0.14)" : (pal.badgeBg || "rgba(216, 185, 121, 0.18)");
+    ctx.fillStyle = isIvory ? (pal.ivoryBg || "rgba(164, 129, 62, 0.14)") : (pal.badgeBg || "rgba(216, 185, 121, 0.18)");
     ctx.fill();
+    ctx.restore();
+
+    roundRectPath(ctx, innerLeft, tierPillY, tPillW, tierPillH, 37);
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = isIvory ? "#A4813E" : pal.primary;
+    ctx.strokeStyle = isIvory ? (pal.ivoryBorder || "#A4813E") : (pal.badgeBorder || pal.primary);
+    ctx.stroke();
+
+    roundRectPath(ctx, innerLeft + 1.5, tierPillY + 1.5, tPillW - 3, tierPillH - 3, 35.5);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = isIvory ? "rgba(255, 255, 255, 0.55)" : "rgba(255, 255, 255, 0.12)";
     ctx.stroke();
 
     const crestCx = innerLeft + 38;
     const crestCy = tierPillY + tierPillH / 2;
-    ctx.fillStyle = isIvory ? "#8C6924" : pal.bright;
+    ctx.fillStyle = isIvory ? (pal.ivoryCrest || "#8C6924") : pal.bright;
     ctx.beginPath();
-    ctx.moveTo(crestCx, crestCy - 14);
-    ctx.lineTo(crestCx + 14, crestCy);
-    ctx.lineTo(crestCx, crestCy + 14);
-    ctx.lineTo(crestCx - 14, crestCy);
+    ctx.moveTo(crestCx, crestCy - 13);
+    ctx.lineTo(crestCx + 13, crestCy);
+    ctx.lineTo(crestCx, crestCy + 13);
+    ctx.lineTo(crestCx - 13, crestCy);
     ctx.closePath();
     ctx.fill();
 
     ctx.textAlign = "left";
-    ctx.fillStyle = isIvory ? "#5D4210" : pal.bright;
+    ctx.fillStyle = isIvory ? (pal.ivoryInk || "#5D4210") : pal.bright;
     ctx.font = tierPillFit.font;
     ctx.fillText(tierPillFit.text, innerLeft + 68, crestCy + 1);
 
-    // Cardholder Name (52px–64px Bold Uppercase, shrinks gracefully so full name stays intact)
-    const memberY = cardY + 292; // 472
     ctx.fillStyle = skin.inkSub;
     ctx.font = `700 20px ${FONT_SANS}`;
-    ctx.fillText("CHỦ THẺ  •  CARDHOLDER", innerLeft, memberY);
+    ctx.fillText("CHỦ THẺ  •  CARDHOLDER", innerLeft, 460);
 
-    const nickFit = fitCanvasText(ctx, snap.nickname, innerW, 64, 52, "800", FONT_SANS, 30);
+    const nickFit = autoFitText(
+      ctx,
+      String(snap.nickname || "DTHub VIP Member").toLocaleUpperCase("vi-VN"),
+      innerW,
+      64,
+      52,
+      "800",
+      FONT_SANS,
+      34
+    );
     ctx.fillStyle = skin.inkMain;
     ctx.font = nickFit.font;
-    ctx.fillText(nickFit.text, innerLeft, memberY + 60);
+    ctx.fillText(nickFit.text, innerLeft, 524);
 
-    // ZALO Line (Respects showPhone toggle + Strict middle masking 089****660)
-    const zaloText = snap.showPhone
-      ? `ZALO: ${snap.maskedPhone}`
-      : "ZALO: ĐÃ ẨN BẢO MẬT";
-    const zaloFit = fitCanvasText(ctx, zaloText, innerW, 29, 22, "700", FONT_MONO, 20);
+    const zaloText = snap.showPhone ? `ZALO: ${snap.maskedPhone}` : "ZALO: ĐÃ ẨN BẢO MẬT";
+    const zaloFit = autoFitText(ctx, zaloText, innerW, 28, 22, "700", FONT_SANS, 18);
     ctx.fillStyle = skin.inkSub;
     ctx.font = zaloFit.font;
-    ctx.fillText(zaloFit.text, innerLeft, memberY + 128);
+    ctx.fillText(zaloFit.text, innerLeft, 594);
 
-    // 5. Recessed Glassmorphic Hero Discount Box (border-radius 36px)
-    const vaultY = cardY + 488; // 668
-    const vaultH = 472;
+    // 5. Recessed Glassmorphic Hero Discount Box (y = 656..1148, h = 492, r = 36)
+    const vaultY = 656;
+    const vaultH = 492;
     roundRectPath(ctx, innerLeft, vaultY, innerW, vaultH, 36);
     const vaultGrad = ctx.createLinearGradient(innerLeft, vaultY, innerLeft, vaultY + vaultH);
     vaultGrad.addColorStop(0, skin.vaultBg[0]);
-    vaultGrad.addColorStop(1, skin.vaultBg[1]);
+    vaultGrad.addColorStop(0.55, skin.vaultBg[1] || skin.vaultBg[0]);
+    vaultGrad.addColorStop(1, skin.vaultBg[2] || skin.vaultBg[1] || skin.vaultBg[0]);
     ctx.fillStyle = vaultGrad;
     ctx.fill();
+
+    ctx.save();
+    roundRectPath(ctx, innerLeft, vaultY, innerW, vaultH, 36);
+    ctx.clip();
+
+    const vaultWarm = ctx.createRadialGradient(
+      PASS_W / 2,
+      vaultY + 240,
+      20,
+      PASS_W / 2,
+      vaultY + 240,
+      340
+    );
+    vaultWarm.addColorStop(0, skin.vaultGlow || "rgba(216, 185, 121, 0.14)");
+    vaultWarm.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = vaultWarm;
+    ctx.fillRect(innerLeft, vaultY, innerW, vaultH);
+
+    const vaultTopShade = ctx.createLinearGradient(innerLeft, vaultY, innerLeft, vaultY + 36);
+    vaultTopShade.addColorStop(0, skin.vaultTopShadow || "rgba(0, 0, 0, 0.28)");
+    vaultTopShade.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = vaultTopShade;
+    ctx.fillRect(innerLeft, vaultY, innerW, 36);
+    ctx.restore();
+
+    roundRectPath(ctx, innerLeft, vaultY, innerW, vaultH, 36);
     ctx.lineWidth = 1.6;
     ctx.strokeStyle = skin.vaultStroke;
     ctx.stroke();
 
-    // Inner recessed top rim shadow
     roundRectPath(ctx, innerLeft + 3, vaultY + 3, innerW - 6, vaultH - 6, 33);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = isIvory ? "rgba(255, 255, 255, 0.85)" : "rgba(255, 255, 255, 0.06)";
+    ctx.strokeStyle = skin.vaultInnerRim || (isIvory ? "rgba(255, 255, 255, 0.85)" : "rgba(255, 255, 255, 0.07)");
     ctx.stroke();
 
+    const heroLabelText = "CHIẾT KHẤU TRỰC TIẾP TRỌN ĐỜI";
+    const heroLabelY = vaultY + 86;
     ctx.textAlign = "center";
     ctx.fillStyle = skin.vaultLabel;
     ctx.font = `700 24px ${FONT_SANS}`;
-    ctx.fillText("CHIẾT KHẤU TRỰC TIẾP TRỌN ĐỜI", PASS_W / 2, vaultY + 76);
+    const heroLabelW = ctx.measureText(heroLabelText).width;
+    ctx.fillText(heroLabelText, PASS_W / 2, heroLabelY);
+
+    const sideLineOuterPad = 56;
+    const sideLineGap = 22;
+    const leftLineEnd = PASS_W / 2 - heroLabelW / 2 - sideLineGap;
+    const rightLineStart = PASS_W / 2 + heroLabelW / 2 + sideLineGap;
+    if (leftLineEnd - (innerLeft + sideLineOuterPad) > 24) {
+      const leftRule = ctx.createLinearGradient(innerLeft + sideLineOuterPad, heroLabelY, leftLineEnd, heroLabelY);
+      leftRule.addColorStop(0, "rgba(216, 185, 121, 0)");
+      leftRule.addColorStop(1, skin.vaultDivider || skin.vaultStroke);
+      ctx.strokeStyle = leftRule;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(innerLeft + sideLineOuterPad, heroLabelY);
+      ctx.lineTo(leftLineEnd, heroLabelY);
+      ctx.stroke();
+
+      const rightRule = ctx.createLinearGradient(rightLineStart, heroLabelY, innerRight - sideLineOuterPad, heroLabelY);
+      rightRule.addColorStop(0, skin.vaultDivider || skin.vaultStroke);
+      rightRule.addColorStop(1, "rgba(216, 185, 121, 0)");
+      ctx.strokeStyle = rightRule;
+      ctx.beginPath();
+      ctx.moveTo(rightLineStart, heroLabelY);
+      ctx.lineTo(innerRight - sideLineOuterPad, heroLabelY);
+      ctx.stroke();
+    }
 
     const pctStr = `-${snap.discountPct}%`;
-    const pctGrad = ctx.createLinearGradient(PASS_W / 2 - 190, vaultY + 140, PASS_W / 2 + 190, vaultY + 300);
-    pctGrad.addColorStop(0, skin.pctStops[0]);
-    pctGrad.addColorStop(0.5, skin.pctStops[1]);
-    pctGrad.addColorStop(1, skin.pctStops[2]);
+    const pctStops = Array.isArray(skin.pctStops) && skin.pctStops.length >= 5
+      ? skin.pctStops
+      : ["#FFFCEB", "#F9E29E", "#D9B35C", "#FAE7AD", "#B5892E"];
+    const pctGrad = ctx.createLinearGradient(
+      PASS_W / 2 - 210,
+      vaultY + 145,
+      PASS_W / 2 + 210,
+      vaultY + 340
+    );
+    pctGrad.addColorStop(0, pctStops[0]);
+    pctGrad.addColorStop(0.24, pctStops[1]);
+    pctGrad.addColorStop(0.5, pctStops[2]);
+    pctGrad.addColorStop(0.76, pctStops[3]);
+    pctGrad.addColorStop(1, pctStops[4]);
+
+    ctx.save();
+    ctx.shadowColor = isIvory ? "rgba(122, 91, 31, 0.16)" : "rgba(0, 0, 0, 0.45)";
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
     ctx.fillStyle = pctGrad;
     ctx.font = `800 136px ${FONT_SANS}`;
-    ctx.fillText(pctStr, PASS_W / 2, vaultY + 236);
+    ctx.fillText(pctStr, PASS_W / 2, vaultY + 252);
+    ctx.restore();
 
+    const heroDescFit = autoFitText(
+      ctx,
+      "Tự động trừ thẳng khi tạo mã VietQR & Giỏ hàng",
+      innerW - 64,
+      24,
+      18,
+      "500",
+      FONT_SANS,
+      16
+    );
     ctx.fillStyle = skin.inkSub;
-    ctx.font = `500 24px ${FONT_SANS}`;
-    ctx.fillText("Tự động trừ thẳng khi tạo mã VietQR & Giỏ hàng", PASS_W / 2, vaultY + 394);
+    ctx.font = heroDescFit.font;
+    ctx.fillText(heroDescFit.text, PASS_W / 2, vaultY + 412);
 
-    // 6. Two Equal Stat Tiles (28px Bold crisp values)
-    const metaY = cardY + 1018; // 1198
-    const metaH = 166;
-    const colW = (innerW - 24) / 2;
+    // 6. Two Equal Stat Tiles (y = 1204..1400, h = 196, colW = 390, gap = 28, r = 26)
+    const metaY = 1204;
+    const metaH = 196;
+    const tileGap = 28;
+    const colW = 390;
     [
       { k: "NGÀY CẤP THẺ", v: snap.issuedDate },
       { k: "BẢO CHỨNG HỆ THỐNG", v: "XÁC THỰC 24/7" },
     ].forEach((item, idx) => {
-      const bx = innerLeft + idx * (colW + 24);
-      roundRectPath(ctx, bx, metaY, colW, metaH, 24);
+      const bx = innerLeft + idx * (colW + tileGap);
+      roundRectPath(ctx, bx, metaY, colW, metaH, 26);
       ctx.fillStyle = skin.tileFill;
       ctx.fill();
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.25;
       ctx.strokeStyle = skin.tileStroke;
+      ctx.stroke();
+
+      roundRectPath(ctx, bx + 1.5, metaY + 1.5, colW - 3, metaH - 3, 24.5);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = skin.tileInnerRim || "rgba(255, 255, 255, 0.05)";
       ctx.stroke();
 
       ctx.textAlign = "left";
       ctx.fillStyle = skin.inkSub;
       ctx.font = `700 20px ${FONT_SANS}`;
-      ctx.fillText(item.k, bx + 28, metaY + 52);
+      ctx.fillText(item.k, bx + 32, metaY + 62);
 
-      const metaValFit = fitCanvasText(ctx, item.v, colW - 56, 28, 22, "800", FONT_MONO, 20);
+      const metaValFit = autoFitText(ctx, item.v, colW - 64, 28, 22, "800", FONT_SANS, 18);
       ctx.fillStyle = skin.inkMain;
       ctx.font = metaValFit.font;
-      ctx.fillText(metaValFit.text, bx + 28, metaY + 108);
+      ctx.fillText(metaValFit.text, bx + 32, metaY + 128);
     });
 
-    // 7. QR Bar Matrix (156x156 vector QR inside generous pure-white quiet-zone tile)
+    // 7. QR Bar Matrix (156x156 vector QR inside 200x200 pure-white quiet-zone tile, quietPad = 22)
     const qrMatrixSize = 156;
-    const quietPad = 18;
-    const qrTileSize = qrMatrixSize + quietPad * 2; // 192
+    const quietPad = 22;
+    const qrTileSize = qrMatrixSize + quietPad * 2; // 200
     const qrX = innerLeft;
     const qrY = qrBarY + Math.round((qrBarH - qrTileSize) / 2);
 
-    roundRectPath(ctx, qrX, qrY, qrTileSize, qrTileSize, 20);
+    roundRectPath(ctx, qrX, qrY, qrTileSize, qrTileSize, 22);
     ctx.fillStyle = "#FFFFFF";
     ctx.fill();
+    if (isIvory) {
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(164, 129, 62, 0.24)";
+      ctx.stroke();
+    }
 
     const qrMatrix = buildQrMatrix(snap.referralUrl);
     const n = qrMatrix.length;
-    const cell = qrMatrixSize / n;
     const ox = qrX + quietPad;
     const oy = qrY + quietPad;
 
     ctx.fillStyle = "#111111";
     for (let r = 0; r < n; r += 1) {
+      const y0 = Math.round(oy + (r * qrMatrixSize) / n);
+      const y1 = Math.round(oy + ((r + 1) * qrMatrixSize) / n);
+      const cellH = Math.max(1, y1 - y0);
       for (let c = 0; c < n; c += 1) {
         if (qrMatrix[r][c]) {
-          ctx.fillRect(
-            Math.floor(ox + c * cell),
-            Math.floor(oy + r * cell),
-            Math.ceil(cell),
-            Math.ceil(cell)
-          );
+          const x0 = Math.round(ox + (c * qrMatrixSize) / n);
+          const x1 = Math.round(ox + ((c + 1) * qrMatrixSize) / n);
+          ctx.fillRect(x0, y0, Math.max(1, x1 - x0), cellH);
         }
       }
     }
@@ -2212,25 +2530,25 @@
     const qrTextMaxW = innerRight - qrTextX;
     ctx.textAlign = "left";
     ctx.fillStyle = isIvory ? "#7A5B1F" : pal.bright;
-    ctx.font = `700 21px ${FONT_SANS}`;
+    ctx.font = `700 20px ${FONT_SANS}`;
     ctx.fillText("MÃ QR GIỚI THIỆU CÁ NHÂN", qrTextX, qrBarY + 68);
 
-    const refHeadline = fitCanvasText(
+    const refHeadline = autoFitText(
       ctx,
       "Quét để nhận ưu đãi thành viên VIP DTHub",
       qrTextMaxW,
-      26,
+      25,
       20,
       "700",
       FONT_SANS,
-      18
+      16
     );
     ctx.fillStyle = skin.inkMain;
     ctx.font = refHeadline.font;
     ctx.fillText(refHeadline.text, qrTextX, qrBarY + 114);
 
     const urlDisplay = snap.displayReferralUrl || snap.referralUrl;
-    const urlFit = fitCanvasText(ctx, urlDisplay, qrTextMaxW - 28, 22, 14, "700", FONT_MONO, 13);
+    const urlFit = autoFitText(ctx, urlDisplay, qrTextMaxW - 32, 22, 14, "700", FONT_SANS, 13);
     roundRectPath(ctx, qrTextX, qrBarY + 148, qrTextMaxW, 56, 14);
     ctx.fillStyle = skin.urlPillFill;
     ctx.fill();
@@ -2239,11 +2557,21 @@
     ctx.stroke();
     ctx.fillStyle = skin.urlText;
     ctx.font = urlFit.font;
-    ctx.fillText(urlFit.text, qrTextX + 14, qrBarY + 177);
+    ctx.fillText(urlFit.text, qrTextX + 16, qrBarY + 177);
 
+    const qrNoteFit = autoFitText(
+      ctx,
+      "Cộng gộp Voucher hoàn tiền • Tích lũy trọn đời",
+      qrTextMaxW,
+      20,
+      15,
+      "500",
+      FONT_SANS,
+      14
+    );
     ctx.fillStyle = skin.inkSub;
-    ctx.font = `500 20px ${FONT_SANS}`;
-    ctx.fillText("Cộng gộp Voucher hoàn tiền • Tích lũy trọn đời", qrTextX, qrBarY + 236);
+    ctx.font = qrNoteFit.font;
+    ctx.fillText(qrNoteFit.text, qrTextX, qrBarY + 236);
 
     ctx.restore();
     return true;
@@ -2251,8 +2579,24 @@
 
   async function waitForStudioFontsReady() {
     try {
-      if (hasDocument() && document.fonts && document.fonts.ready) {
-        await document.fonts.ready;
+      if (hasDocument() && document.fonts) {
+        if (typeof document.fonts.load === "function") {
+          const loadFonts = Promise.allSettled([
+            document.fonts.load(`500 24px ${FONT_SANS}`),
+            document.fonts.load(`700 28px ${FONT_SANS}`),
+            document.fonts.load(`800 64px ${FONT_SANS}`),
+          ]);
+          let timerId = null;
+          const timeoutGuard = new Promise((resolve) => {
+            timerId = setTimeout(resolve, 1200);
+          });
+          await Promise.race([loadFonts, timeoutGuard]).finally(() => {
+            if (timerId !== null) clearTimeout(timerId);
+          });
+        }
+        if (document.fonts.ready) {
+          await document.fonts.ready;
+        }
       }
     } catch (_) {}
   }
@@ -2434,7 +2778,7 @@
       inner.width = PASS_W;
       inner.height = PASS_H;
       inner.style.cssText =
-        "width:100%;max-width:240px;height:auto;aspect-ratio:9/16;border-radius:16px;border:1px solid rgba(216,185,121,0.35);display:block;";
+        "width:100%;height:100%;max-width:320px;aspect-ratio:9/16;border-radius:inherit;display:block;background:transparent;";
       node.appendChild(inner);
     }
     return inner;
@@ -2445,52 +2789,82 @@
     const styleEl = document.createElement("style");
     styleEl.id = "dthVipPassStudioInlineCss";
     styleEl.textContent =
+      ".vip-section-studio{margin-top:36px;}" +
       ".dth-vip-pass-studio{" +
+        "position:relative;overflow:hidden;padding:32px 34px;" +
+        "border-radius:var(--vip-radius-lg,22px);" +
         "background:var(--bg-surface,var(--vip-surface-2,#FFFFFF));" +
+        "border:1px solid var(--border-subtle,var(--vip-border,rgba(17,17,17,0.08)));" +
         "color:var(--text-primary,var(--vip-ink,#111111));" +
-        "border:1px solid var(--border-subtle,var(--vip-border,rgba(17,17,17,0.12)));" +
-        "border-radius:20px;padding:28px;box-sizing:border-box;" +
-        "box-shadow:var(--shadow-bento,var(--vip-shadow-soft,0 8px 24px rgba(17,17,17,0.06)));" +
+        "box-shadow:var(--vip-shadow-soft,0 1px 2px rgba(17,17,17,0.04),0 8px 24px rgba(17,17,17,0.04));" +
+        "font-variant-numeric:tabular-nums;font-feature-settings:\"tnum\" 1,\"zero\" 0;" +
+        "box-sizing:border-box;" +
       "}" +
+      ".dth-vip-pass-studio::before{content:'';position:absolute;top:0;left:22px;right:22px;height:1px;pointer-events:none;background:linear-gradient(90deg,transparent 0%,var(--vip-gold-soft-border,rgba(164,129,62,0.34)) 28%,var(--vip-gold-bright,#C5A059) 50%,var(--vip-gold-soft-border,rgba(164,129,62,0.34)) 72%,transparent 100%);opacity:0.65;}" +
       ".vip-pass-studio-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:center;}" +
-      ".vip-pass-studio-controls{display:flex;flex-direction:column;gap:14px;min-width:0;}" +
-      ".vip-pass-studio-eyebrow{font-size:.72rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--text-tint-gold,var(--vip-gold-ink,#7A5B1F));line-height:1.3;}" +
-      ".vip-pass-studio-title{margin:0;font-size:clamp(1.3rem,2.5vw,1.7rem);font-weight:800;letter-spacing:-.025em;line-height:1.2;color:var(--text-primary,var(--vip-ink,#111111));}" +
-      ".vip-pass-studio-desc{margin:0;font-size:.9rem;line-height:1.55;color:var(--text-secondary,var(--vip-ink-secondary,#5C5850));max-width:540px;}" +
-      ".vip-pass-nick-wrap{width:100%;max-width:440px;}" +
-      ".vip-pass-nick-label,.vip-pass-group-label{display:block;font-size:.82rem;font-weight:600;margin-bottom:6px;color:var(--text-primary,var(--vip-ink,#111111));}" +
+      ".vip-pass-studio-controls{display:flex;flex-direction:column;gap:18px;min-width:0;}" +
+      ".vip-pass-studio-head{display:flex;flex-direction:column;gap:8px;}" +
+      ".vip-pass-studio-eyebrow{margin:0;font-size:.72rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--vip-gold-ink,var(--text-tint-gold,#7A5B1F));line-height:1.3;}" +
+      ".vip-pass-studio-title{margin:0;font-size:clamp(1.4rem,2.5vw,1.85rem);font-weight:800;letter-spacing:-.025em;line-height:1.18;color:var(--text-primary,var(--vip-ink,#111111));}" +
+      ".vip-pass-studio-desc{margin:0;font-size:.92rem;line-height:1.6;color:var(--text-secondary,var(--vip-ink-secondary,#5C5850));max-width:52ch;}" +
+      ".vip-pass-studio-desc strong{color:var(--text-primary,var(--vip-ink,#111111));font-weight:700;}" +
+      ".vip-pass-studio-divider{width:100%;height:1px;background:var(--border-subtle,var(--vip-border,rgba(17,17,17,0.08)));}" +
+      ".vip-pass-nick-wrap{width:100%;max-width:460px;}" +
+      ".vip-pass-nick-label,.vip-pass-group-label{display:block;margin-bottom:8px;font-size:.82rem;font-weight:600;line-height:1.35;color:var(--text-primary,var(--vip-ink,#111111));}" +
       ".vip-pass-nick-input-wrap{position:relative;display:flex;align-items:center;width:100%;}" +
-      ".vip-pass-nick-input{width:100%;min-height:44px;padding:10px 76px 10px 14px;border-radius:12px;border:1px solid var(--border-strong,var(--vip-border-strong,rgba(17,17,17,0.18)));background:var(--bg-card,var(--bg-surface-2,var(--vip-surface-1,#F3F1EC)));color:var(--text-primary,var(--vip-ink,#111111));font-size:max(16px,.95rem);box-sizing:border-box;outline:none;}" +
-      ".vip-pass-nick-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:0 9px;border-radius:8px;border:1px solid var(--border-subtle,rgba(17,17,17,0.12));background:var(--bg-surface,#FFFFFF);color:var(--text-secondary,#5C5850);font-size:.74rem;font-weight:700;cursor:pointer;white-space:nowrap;}" +
+      ".vip-pass-nick-input{width:100%;min-height:46px;padding:10px 80px 10px 14px;border-radius:12px;border:1px solid var(--border-strong,var(--vip-border-strong,rgba(17,17,17,0.16)));background:var(--vip-surface-3,var(--bg-card,var(--bg-surface-2,#F7F5F0)));color:var(--text-primary,var(--vip-ink,#111111));font-family:inherit;font-size:max(16px,.9375rem);font-weight:500;outline:none;box-sizing:border-box;transition:border-color 150ms ease,box-shadow 150ms ease,background-color 150ms ease;}" +
+      ".vip-pass-nick-input::placeholder{color:var(--text-secondary,var(--vip-ink-secondary,#5C5850));opacity:0.85;}" +
+      ".vip-pass-nick-input:focus{border-color:var(--vip-gold,#A4813E);background:var(--vip-surface-2,var(--bg-surface,#FFFFFF));box-shadow:0 0 0 3px var(--vip-gold-soft,rgba(197,160,89,0.14));}" +
+      ".vip-pass-nick-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--border-subtle,var(--vip-border,rgba(17,17,17,0.08)));background:var(--bg-surface,var(--vip-surface-2,#FFFFFF));color:var(--text-secondary,var(--vip-ink-secondary,#5C5850));font-family:inherit;font-size:.74rem;font-weight:700;line-height:1;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color 140ms ease,border-color 140ms ease,background-color 140ms ease;}" +
+      ".vip-pass-nick-clear:focus-visible{outline:2px solid var(--vip-gold,#A4813E);outline-offset:2px;}" +
       ".vip-pass-nick-clear[hidden]{display:none!important;}" +
       ".vip-pass-skin-group{display:flex;flex-direction:column;}" +
       ".vip-pass-skin-list{display:flex;flex-wrap:wrap;gap:8px;}" +
-      ".vip-skin-btn{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 13px;border-radius:999px;border:1px solid var(--border-subtle,rgba(17,17,17,0.12));background:var(--bg-card,var(--bg-surface-2,#F3F1EC));color:var(--text-primary,#111111);font-size:.81rem;font-weight:600;cursor:pointer;white-space:nowrap;}" +
-      ".vip-skin-btn.is-active{border-color:#A4813E;background:rgba(197,160,89,0.14);color:var(--text-tint-gold,#7A5B1F);font-weight:700;box-shadow:0 0 0 1px #A4813E;}" +
-      ".vip-skin-swatch{width:14px;height:14px;border-radius:50%;flex-shrink:0;border:1px solid rgba(128,128,128,.35);}" +
-      ".vip-skin-swatch.is-obsidian{background:linear-gradient(135deg,#111318 0%,#D8B979 100%);}" +
-      ".vip-skin-swatch.is-ivory{background:linear-gradient(135deg,#FAF7EF 0%,#D9CDB3 100%);}" +
-      ".vip-skin-swatch.is-champagne{background:linear-gradient(135deg,#3D2E18 0%,#E7C986 100%);}" +
-      ".vip-pass-phone-toggle{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;min-height:36px;padding:4px 2px;font-size:.84rem;font-weight:600;color:var(--text-primary,#111111);cursor:pointer;user-select:none;}" +
+      ".vip-skin-btn{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:7px 14px 7px 10px;border-radius:999px;border:1px solid var(--border-subtle,var(--vip-border,rgba(17,17,17,0.08)));background:var(--vip-surface-3,var(--bg-card,var(--bg-surface-2,#F7F5F0)));color:var(--text-primary,var(--vip-ink,#111111));font-family:inherit;font-size:.82rem;font-weight:600;line-height:1.2;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:border-color 150ms ease,background-color 150ms ease,color 150ms ease,box-shadow 150ms ease,transform 130ms ease;}" +
+      ".vip-skin-btn:active{transform:scale(0.985);}" +
+      ".vip-skin-btn:focus-visible{outline:2px solid var(--vip-gold,#A4813E);outline-offset:2px;}" +
+      ".vip-skin-btn.is-active,.vip-skin-btn[aria-pressed='true']{border-color:var(--vip-gold,#A4813E);background:var(--vip-gold-soft,rgba(197,160,89,0.14));color:var(--vip-gold-ink,var(--text-tint-gold,#7A5B1F));font-weight:700;box-shadow:0 0 0 1px var(--vip-gold,#A4813E);}" +
+      ".vip-skin-swatch{width:18px;height:18px;border-radius:50%;flex-shrink:0;border:1px solid rgba(128,128,128,0.35);box-shadow:inset 0 1px 2px rgba(255,255,255,0.18);}" +
+      ".vip-skin-swatch.is-obsidian{background:linear-gradient(135deg,#0D0F14 0%,#232732 52%,#D8B979 100%);border-color:rgba(216,185,121,0.55);}" +
+      ".vip-skin-swatch.is-ivory{background:linear-gradient(135deg,#FFFDF8 0%,#EFE8D8 58%,#C5A059 100%);border-color:rgba(164,129,62,0.48);}" +
+      ".vip-skin-swatch.is-champagne{background:linear-gradient(135deg,#4B381B 0%,#B89146 50%,#F1D89B 100%);border-color:rgba(197,160,89,0.62);}" +
+      ".vip-pass-phone-toggle{position:relative;display:inline-flex;align-items:center;gap:10px;align-self:flex-start;min-height:44px;padding:6px 14px 6px 8px;border-radius:999px;border:1px solid var(--border-subtle,var(--vip-border,rgba(17,17,17,0.08)));background:var(--vip-surface-3,var(--bg-card,var(--bg-surface-2,#F7F5F0)));font-size:.84rem;font-weight:600;color:var(--text-primary,var(--vip-ink,#111111));cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition:border-color 150ms ease,background-color 150ms ease;}" +
       ".vip-pass-toggle-input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;}" +
-      ".vip-pass-switch-ui{position:relative;width:42px;height:24px;border-radius:999px;background:var(--border-strong,rgba(17,17,17,0.22));flex-shrink:0;transition:background-color .16s ease;}" +
-      ".vip-pass-switch-ui::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,.28);transition:transform .16s ease;}" +
-      ".vip-pass-toggle-input:checked+.vip-pass-switch-ui{background:#C5A059;}" +
+      ".vip-pass-switch-ui{position:relative;width:42px;height:24px;border-radius:999px;background:var(--border-strong,rgba(17,17,17,0.22));flex-shrink:0;transition:background-color 180ms cubic-bezier(0.22,1,0.36,1);}" +
+      ".vip-pass-switch-ui::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,.28);transition:transform 180ms cubic-bezier(0.22,1,0.36,1);}" +
+      ".vip-pass-toggle-input:checked+.vip-pass-switch-ui{background:var(--vip-gold-bright,#C5A059);}" +
       ".vip-pass-toggle-input:checked+.vip-pass-switch-ui::after{transform:translateX(18px);}" +
-      ".vip-pass-studio-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;}" +
-      ".vip-pass-download-btn,.vip-pass-share-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:12px;font-weight:700;font-size:.9rem;white-space:nowrap;cursor:pointer;}" +
-      ".vip-pass-download-btn{border:1px solid var(--vip-btn-bg,var(--primary-bg,#111111));background:var(--vip-btn-bg,var(--primary-bg,#111111));color:var(--vip-btn-ink,var(--on-primary,#FAF9F6));}" +
-      ".vip-pass-share-btn{border:1px solid var(--border-strong,rgba(17,17,17,0.18));background:var(--bg-card,var(--bg-surface-2,#F3F1EC));color:var(--text-primary,#111111);}" +
-      ".vip-pass-preview-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;}" +
-      ".vip-pass-stage{display:flex;align-items:center;justify-content:center;width:100%;max-width:320px;margin:0 auto;padding:8px;border-radius:24px;background:var(--bg-card,var(--bg-surface-2,#F3F1EC));border:1px solid var(--border-subtle,rgba(17,17,17,0.1));box-shadow:0 24px 48px -16px rgba(15,17,23,.24),0 4px 14px rgba(15,17,23,.08);}" +
-      "#vipPassPreviewCanvas{width:100%;max-width:320px;height:auto;aspect-ratio:9/16;border-radius:18px;display:block;margin:0 auto;background:#0B0C10;}" +
-      ".vip-pass-preview-status{font-size:.78rem;line-height:1.4;text-align:center;color:var(--text-secondary,var(--vip-ink-secondary,#5C5850));min-height:18px;}" +
+      ".vip-pass-toggle-input:focus-visible+.vip-pass-switch-ui{outline:2px solid var(--vip-gold,#A4813E);outline-offset:2px;}" +
+      ".vip-pass-toggle-text{line-height:1.3;}" +
+      ".vip-pass-studio-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:2px;}" +
+      ".vip-pass-download-btn,.vip-pass-share-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:12px;font-family:inherit;font-size:.9rem;font-weight:700;line-height:1;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform 140ms ease,background-color 140ms ease,border-color 140ms ease,color 140ms ease,box-shadow 140ms ease;}" +
+      ".vip-pass-download-btn svg,.vip-pass-share-btn svg{flex-shrink:0;}" +
+      ".vip-pass-download-btn{border:1px solid var(--vip-btn-bg,var(--primary-bg,#111111));background:var(--vip-btn-bg,var(--primary-bg,#111111));color:var(--vip-btn-ink,var(--on-primary,#FAF9F6));box-shadow:0 8px 22px -10px rgba(17,17,17,0.36);}" +
+      ".vip-pass-share-btn{border:1px solid var(--border-strong,var(--vip-border-strong,rgba(17,17,17,0.16)));background:var(--bg-surface,var(--vip-surface-2,#FFFFFF));color:var(--text-primary,var(--vip-ink,#111111));}" +
+      ".vip-pass-download-btn:active:not(:disabled),.vip-pass-share-btn:active:not(:disabled){transform:scale(0.985);}" +
+      ".vip-pass-download-btn:focus-visible,.vip-pass-share-btn:focus-visible{outline:2px solid var(--vip-gold,#A4813E);outline-offset:2px;}" +
+      ".vip-pass-download-btn:disabled,.vip-pass-share-btn:disabled{opacity:0.65;cursor:wait;}" +
+      ".vip-pass-preview-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;min-width:0;padding:0;background:transparent;border:none;}" +
+      ".vip-pass-stage{position:relative;width:100%;max-width:320px;aspect-ratio:9/16;margin:0 auto;padding:0;border-radius:22px;overflow:hidden;background:#0B0C10;border:1px solid rgba(164,129,62,0.34);box-shadow:0 28px 54px -18px rgba(17,17,17,0.28),0 12px 24px -10px rgba(17,17,17,0.14);}" +
+      "html[data-theme='dark'] .vip-pass-stage,[data-theme='dark'] .vip-pass-stage,html.dark .vip-pass-stage,.dark .vip-pass-stage,body.dark-mode .vip-pass-stage{border-color:rgba(216,185,121,0.28);box-shadow:0 32px 64px -16px rgba(0,0,0,0.72),0 10px 26px -8px rgba(0,0,0,0.52);}" +
+      "#vipPassPreviewCanvas{width:100%;height:100%;max-width:320px;aspect-ratio:9/16;display:block;border-radius:inherit;background:transparent;}" +
+      ".vip-pass-preview-status{margin:0;font-size:.78rem;font-weight:500;color:var(--text-secondary,var(--vip-ink-secondary,#5C5850));text-align:center;line-height:1.45;min-height:18px;max-width:320px;}" +
+      "@media (hover:hover) and (pointer:fine){" +
+        ".vip-pass-nick-clear:hover{color:var(--text-primary,var(--vip-ink,#111111));border-color:var(--vip-gold,#A4813E);}" +
+        ".vip-skin-btn:not(.is-active):hover{border-color:var(--vip-gold-soft-border,rgba(164,129,62,0.34));}" +
+        ".vip-pass-phone-toggle:hover{border-color:var(--vip-gold-soft-border,rgba(164,129,62,0.34));}" +
+        ".vip-pass-download-btn:hover:not(:disabled){background:var(--vip-btn-bg-hover,var(--primary-hover,#262522));border-color:var(--vip-btn-bg-hover,var(--primary-hover,#262522));transform:translateY(-1px);}" +
+        ".vip-pass-share-btn:hover:not(:disabled){border-color:var(--vip-gold,#A4813E);color:var(--vip-gold-ink,var(--text-tint-gold,#7A5B1F));transform:translateY(-1px);}" +
+      "}" +
       "@media (max-width:860px){" +
-        ".dth-vip-pass-studio{padding:20px 16px;}" +
-        ".vip-pass-studio-grid{grid-template-columns:minmax(0,1fr);gap:22px;justify-items:center;}" +
+        ".dth-vip-pass-studio{padding:22px 18px;}" +
+        ".vip-pass-studio-grid{grid-template-columns:minmax(0,1fr);gap:24px;justify-items:center;}" +
         ".vip-pass-studio-controls,.vip-pass-nick-wrap,.vip-pass-studio-actions{width:100%;max-width:100%;}" +
-        ".vip-pass-download-btn,.vip-pass-share-btn{flex:1 1 160px;}" +
-        ".vip-pass-preview-wrap{max-width:320px;margin:0 auto;}" +
+        ".vip-pass-download-btn,.vip-pass-share-btn{flex:1 1 150px;}" +
+        ".vip-pass-preview-wrap{width:100%;max-width:320px;margin:0 auto;}" +
+      "}" +
+      "@media (max-width:420px){" +
+        ".vip-skin-btn{padding:6px 11px 6px 8px;font-size:.79rem;}" +
       "}";
     (document.head || document.documentElement).appendChild(styleEl);
   }
@@ -2506,46 +2880,67 @@
 
       if (!panelVip && !vipMain) return null;
 
-      studio = document.createElement("section");
-      studio.id = "vipPassStoryStudio";
-      studio.className = "dth-vip-pass-studio";
-      studio.setAttribute("aria-label", "Tạo và tải Thẻ VIP Chia Sẻ Story");
-      studio.innerHTML =
-        '<div class="vip-pass-studio-grid">' +
-          '<div class="vip-pass-studio-controls">' +
-            '<div class="vip-pass-studio-eyebrow">XUẤT THẺ ĐẶC QUYỀN CÁ NHÂN</div>' +
-            '<h3 class="vip-pass-studio-title">Tạo &amp; Tải Thẻ VIP Chia Sẻ Story</h3>' +
-            '<p class="vip-pass-studio-desc">Thiết kế thẻ kim loại <strong>Collector Card</strong> độ nét 2K (1080×1920) đồng bộ hạng đặc quyền, mức chiết khấu và mã QR giới thiệu ẩn danh.</p>' +
-            '<div class="vip-pass-nick-wrap">' +
-              '<label for="vipPassNicknameInput" class="vip-pass-nick-label">Tên / Biệt danh in trên thẻ</label>' +
-              '<div class="vip-pass-nick-input-wrap">' +
-                '<input type="text" id="vipPassNicknameInput" class="vip-pass-nick-input" maxlength="32" placeholder="VD: Minh Khôi, Chủ Kênh DTH..." autocomplete="off">' +
-                '<button type="button" id="vipPassNickClearBtn" class="vip-pass-nick-clear" aria-label="Xóa tên hiển thị" hidden>× Xóa</button>' +
+      const studioSection = document.createElement("section");
+      studioSection.id = "vipPassStudioSection";
+      studioSection.className = "vip-section vip-section-studio";
+      studioSection.setAttribute("aria-labelledby", "vipPassStudioHeading");
+      studioSection.innerHTML =
+        '<div class="dth-vip-pass-studio">' +
+          '<div class="vip-pass-studio-grid">' +
+            '<div class="vip-pass-studio-controls">' +
+              '<div class="vip-pass-studio-head">' +
+                '<p class="vip-pass-studio-eyebrow">XUẤT THẺ ĐẶC QUYỀN CÁ NHÂN</p>' +
+                '<h2 id="vipPassStudioHeading" class="vip-pass-studio-title">Tạo &amp; Tải Thẻ VIP Chia Sẻ Story</h2>' +
+                '<p class="vip-pass-studio-desc">Cá nhân hóa thẻ kim loại <strong>Collector Card</strong> độ nét 2K (1080×1920) tự động đồng bộ hạng VIP, mức chiết khấu và mã QR giới thiệu ẩn danh.</p>' +
+              "</div>" +
+              '<div class="vip-pass-studio-divider" aria-hidden="true"></div>' +
+              '<div class="vip-pass-nick-wrap">' +
+                '<label for="vipPassNicknameInput" class="vip-pass-nick-label">Tên / Biệt danh in trên thẻ</label>' +
+                '<div class="vip-pass-nick-input-wrap">' +
+                  '<input type="text" id="vipPassNicknameInput" class="vip-pass-nick-input" maxlength="32" placeholder="VD: Minh Khôi, Chủ Kênh DTH..." autocomplete="off">' +
+                  '<button type="button" id="vipPassNickClearBtn" class="vip-pass-nick-clear" aria-label="Xóa tên hiển thị" hidden>× Xóa</button>' +
+                "</div>" +
+              "</div>" +
+              '<div class="vip-pass-skin-group">' +
+                '<span class="vip-pass-group-label">Skin Thẻ</span>' +
+                '<div id="vipPassSkinPicker" class="vip-pass-skin-list" role="group" aria-label="Chọn giao diện Skin Thẻ VIP">' +
+                  '<button type="button" class="vip-skin-btn is-active" data-pass-skin="obsidian" aria-pressed="true"><span class="vip-skin-swatch is-obsidian" aria-hidden="true"></span><span>Obsidian Gold</span></button>' +
+                  '<button type="button" class="vip-skin-btn" data-pass-skin="ivory" aria-pressed="false"><span class="vip-skin-swatch is-ivory" aria-hidden="true"></span><span>Ivory Pearl</span></button>' +
+                  '<button type="button" class="vip-skin-btn" data-pass-skin="champagne" aria-pressed="false"><span class="vip-skin-swatch is-champagne" aria-hidden="true"></span><span>Champagne Royal</span></button>' +
+                "</div>" +
+              "</div>" +
+              '<label class="vip-pass-phone-toggle" for="vipPassShowPhoneToggle">' +
+                '<input type="checkbox" id="vipPassShowPhoneToggle" class="vip-pass-toggle-input" role="switch" aria-checked="true" checked>' +
+                '<span class="vip-pass-switch-ui" aria-hidden="true"></span>' +
+                '<span class="vip-pass-toggle-text">Ẩn/Hiện SĐT xác thực</span>' +
+              "</label>" +
+              '<div class="vip-pass-studio-actions">' +
+                '<button type="button" id="btnDownloadVipPass" class="vip-pass-download-btn">' +
+                  '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                    '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>' +
+                    '<polyline points="7 10 12 15 17 10"/>' +
+                    '<line x1="12" y1="15" x2="12" y2="3"/>' +
+                  "</svg>" +
+                  "<span>Tải Ảnh PNG 2K</span>" +
+                "</button>" +
+                '<button type="button" id="btnShareVipPass" class="vip-pass-share-btn">' +
+                  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                    '<circle cx="18" cy="5" r="3"/>' +
+                    '<circle cx="6" cy="12" r="3"/>' +
+                    '<circle cx="18" cy="19" r="3"/>' +
+                    '<line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>' +
+                    '<line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>' +
+                  "</svg>" +
+                  "<span>Chia Sẻ Story</span>" +
+                "</button>" +
               "</div>" +
             "</div>" +
-            '<div class="vip-pass-skin-group">' +
-              '<span class="vip-pass-group-label">Skin Thẻ</span>' +
-              '<div id="vipPassSkinPicker" class="vip-pass-skin-list" role="group" aria-label="Chọn giao diện Skin Thẻ VIP">' +
-                '<button type="button" class="vip-skin-btn is-active" data-pass-skin="obsidian" aria-pressed="true"><span class="vip-skin-swatch is-obsidian" aria-hidden="true"></span><span>Obsidian Gold</span></button>' +
-                '<button type="button" class="vip-skin-btn" data-pass-skin="ivory" aria-pressed="false"><span class="vip-skin-swatch is-ivory" aria-hidden="true"></span><span>Ivory Pearl</span></button>' +
-                '<button type="button" class="vip-skin-btn" data-pass-skin="champagne" aria-pressed="false"><span class="vip-skin-swatch is-champagne" aria-hidden="true"></span><span>Champagne Royal</span></button>' +
+            '<div class="vip-pass-preview-wrap">' +
+              '<div class="vip-pass-stage">' +
+                '<canvas id="vipPassPreviewCanvas" width="1080" height="1920" aria-label="Xem trước thẻ DTHub Private Privilege Collector Card"></canvas>' +
               "</div>" +
+              '<p id="vipPassStudioStatus" class="vip-pass-preview-status" role="status" aria-live="polite" data-vip-pass-status="1">Sẵn sàng xuất ảnh 2K (1080×1920 PNG)</p>' +
             "</div>" +
-            '<label class="vip-pass-phone-toggle" for="vipPassShowPhoneToggle">' +
-              '<input type="checkbox" id="vipPassShowPhoneToggle" class="vip-pass-toggle-input" checked>' +
-              '<span class="vip-pass-switch-ui" aria-hidden="true"></span>' +
-              '<span class="vip-pass-toggle-text">Ẩn/Hiện SĐT xác thực</span>' +
-            "</label>" +
-            '<div class="vip-pass-studio-actions">' +
-              '<button type="button" id="btnDownloadVipPass" class="vip-pass-download-btn">Tải Ảnh PNG 2K</button>' +
-              '<button type="button" id="btnShareVipPass" class="vip-pass-share-btn">Chia Sẻ Story</button>' +
-            "</div>" +
-          "</div>" +
-          '<div class="vip-pass-preview-wrap">' +
-            '<div class="vip-pass-stage">' +
-              '<canvas id="vipPassPreviewCanvas" width="1080" height="1920" aria-label="Xem trước thẻ DTHub Private Privilege Collector Card"></canvas>' +
-            "</div>" +
-            '<span id="vipPassStudioStatus" class="vip-pass-preview-status" role="status" aria-live="polite" data-vip-pass-status="1">Sẵn sàng xuất ảnh 2K (1080×1920 PNG)</span>' +
           "</div>" +
         "</div>";
 
@@ -2554,21 +2949,22 @@
           document.getElementById("homeVipTierGrid")?.closest(".home-vip-block") ||
           document.getElementById("homeVipSimSection");
         if (tierGridBlock) {
-          tierGridBlock.insertAdjacentElement("afterend", studio);
+          tierGridBlock.insertAdjacentElement("afterend", studioSection);
         } else {
-          panelVip.appendChild(studio);
+          panelVip.appendChild(studioSection);
         }
-        studio.style.marginTop = "24px";
+        studioSection.style.marginTop = "24px";
       } else if (vipMain) {
         const container = vipMain.querySelector(".vip-container") || vipMain;
         const matrixSec = document.getElementById("vipTierMatrixSection");
         if (matrixSec) {
-          matrixSec.insertAdjacentElement("afterend", studio);
+          matrixSec.insertAdjacentElement("afterend", studioSection);
         } else {
-          container.appendChild(studio);
+          container.appendChild(studioSection);
         }
-        studio.style.marginTop = "40px";
+        studioSection.style.marginTop = "40px";
       }
+      studio = studioSection.querySelector(".dth-vip-pass-studio");
     }
 
     let nickInp = document.getElementById("vipPassNicknameInput");
@@ -2587,7 +2983,7 @@
       dlBtn = document.createElement("button");
       dlBtn.type = "button";
       dlBtn.id = "btnDownloadVipPass";
-      dlBtn.textContent = "📸 Tải Thẻ VIP Chia Sẻ Story";
+      dlBtn.textContent = "Tải Ảnh PNG 2K";
       studio.appendChild(dlBtn);
     }
 
@@ -2601,7 +2997,7 @@
       previewNode.width = PASS_W;
       previewNode.height = PASS_H;
       previewNode.style.cssText =
-        "width:100%;max-width:220px;height:auto;aspect-ratio:9/16;border-radius:16px;border:1px solid rgba(216,185,121,0.36);display:block;";
+        "width:100%;height:100%;max-width:320px;aspect-ratio:9/16;border-radius:inherit;display:block;background:transparent;";
       studio.appendChild(previewNode);
     }
     state.studioCanvas = ensureCanvasInContainer(previewNode);
@@ -2652,9 +3048,14 @@
 
       const phoneToggle = document.getElementById("vipPassShowPhoneToggle");
       if (phoneToggle) {
-        state.showPhone = Boolean(phoneToggle.checked);
+        const syncPhoneToggleState = () => {
+          const checked = Boolean(phoneToggle.checked);
+          state.showPhone = checked;
+          phoneToggle.setAttribute("aria-checked", checked ? "true" : "false");
+        };
+        syncPhoneToggleState();
         phoneToggle.addEventListener("change", () => {
-          state.showPhone = Boolean(phoneToggle.checked);
+          syncPhoneToggleState();
           renderStudioPreviewSafe();
         });
       }
@@ -2993,6 +3394,7 @@
     buildQrMatrix,
     renderVipPassCanvas: drawVipPassStoryCanvas,
     downloadVipPassPng,
+    shareVipPassStory,
     mountVipPassStudio: mountOrBindVipPassStudio,
   };
 })(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));

@@ -170,8 +170,11 @@ def test_layer2_signed_admin_token_lifecycle_and_cookie_free_access(monkeypatch)
 
     # Invalid token query param stays blocked
     r_bad_dash = cookieless.get("/admin?at=invalid.token")
-    assert r_bad_dash.status_code == 200
-    assert "adminLoginForm" in r_bad_dash.get_data(as_text=True)
+    assert r_bad_dash.status_code == 302
+    assert "/admin/login" in (r_bad_dash.headers.get("Location") or "")
+    r_bad_dash_page = cookieless.get("/admin?at=invalid.token", follow_redirects=True)
+    assert r_bad_dash_page.status_code == 200
+    assert "adminLoginForm" in r_bad_dash_page.get_data(as_text=True)
 
     r_bad_sub = cookieless.get("/admin/settings?at=invalid.token")
     assert r_bad_sub.status_code == 302

@@ -1476,12 +1476,16 @@ body.dark-mode .vip-brand-mark-bg {
 .vip-commit-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  grid-auto-rows: 1fr;
   gap: 18px;
 }
 
 .vip-commit-card {
   display: flex;
   flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
   padding: 24px 22px;
   border-radius: var(--vip-radius-md);
   border: 1px solid var(--vip-border);
@@ -1510,11 +1514,13 @@ body.dark-mode .vip-brand-mark-bg {
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.015em;
+  text-wrap: balance;
   color: var(--vip-ink);
 }
 
 .vip-commit-desc {
   margin: 0;
+  flex: 1 1 auto;
   font-size: 0.875rem;
   line-height: 1.6;
   color: var(--vip-ink-secondary);
@@ -1774,6 +1780,7 @@ body.dark-mode .vip-brand-mark-bg {
 
   .vip-commit-grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
     gap: 14px;
   }
 
@@ -1796,6 +1803,7 @@ body.dark-mode .vip-brand-mark-bg {
 
 .dth-vip-pass-studio {
   position: relative;
+  display: block;
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
@@ -2298,14 +2306,14 @@ body.dark-mode .vip-pass-stage {
   overflow-wrap: break-word;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 860px) {
   .dth-vip-pass-studio {
     padding: 22px 18px;
   }
 
   .vip-pass-studio-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 22px;
+    gap: 24px;
     justify-items: center;
   }
 
@@ -2318,14 +2326,21 @@ body.dark-mode .vip-pass-stage {
 
   .vip-pass-download-btn,
   .vip-pass-share-btn {
-    width: 100%;
-    flex: 1 1 100%;
+    flex: 1 1 150px;
   }
 
   .vip-pass-preview-wrap {
     width: 100%;
     max-width: 300px;
     margin: 0 auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .vip-pass-download-btn,
+  .vip-pass-share-btn {
+    width: 100%;
+    flex: 1 1 100%;
   }
 }
 

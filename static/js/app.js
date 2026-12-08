@@ -5234,6 +5234,13 @@ function selectMxhService(service, options = {}) {
   } catch (_) {}
 }
 
+function getMxhTotalHeroBox() {
+  return (
+    document.getElementById("mxhTotalHeroBox") ||
+    document.querySelector("#panel-mxh .mxh-total-hero-box")
+  );
+}
+
 function updateMxhSummary() {
   if (!gMxhSelectedService) return;
 
@@ -5295,9 +5302,10 @@ function updateMxhSummary() {
   finalAmount = Math.max(2000, finalAmount);
   window.gMxhSubtotalAfterSale = finalAmount;
 
+  const isFloorActive = Boolean(qty > 0 && rawAmount > 0 && rawAmount < 2000);
   const minQrHint = document.getElementById("mxhMinQrHintBadge");
   if (minQrHint) {
-    if (qty > 0 && rawAmount > 0 && rawAmount < 2000) {
+    if (isFloorActive) {
       minQrHint.innerHTML = `<i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Áp dụng sàn QR tối thiểu <strong>2.000đ</strong></span>`;
       minQrHint.hidden = false;
       minQrHint.style.display = "inline-flex";
@@ -5309,6 +5317,14 @@ function updateMxhSummary() {
   const voucherInfo = typeof renderVoucherSummaryRow === "function"
     ? renderVoucherSummaryRow("mxh", finalAmount)
     : { disc: 0, finalAmt: finalAmount };
+  const mxhHeroBox = getMxhTotalHeroBox();
+  if (mxhHeroBox) {
+    mxhHeroBox.classList.toggle("is-floor-active", isFloorActive);
+    mxhHeroBox.classList.toggle(
+      "is-voucher-active",
+      Boolean(voucherInfo && voucherInfo.applied && voucherInfo.applied.code)
+    );
+  }
   window.gMxhLastDisplayPrice = voucherInfo.finalAmt;
   if (summaryName) summaryName.textContent = cleanMxhRadioName(gMxhSelectedService.name || "", gMxhSelectedService.service_id);
   if (summaryQty) summaryQty.textContent = qty.toLocaleString("vi-VN");
@@ -14864,6 +14880,16 @@ function renderVoucherSummaryRow(scope, subtotal) {
       row.style.display = "none";
       if (tag) tag.textContent = "";
       if (discEl) discEl.textContent = "-0đ";
+    }
+  }
+
+  if (s === "mxh") {
+    const mxhHeroBox = getMxhTotalHeroBox();
+    if (mxhHeroBox) {
+      mxhHeroBox.classList.toggle(
+        "is-voucher-active",
+        Boolean(preview.applied && preview.applied.code)
+      );
     }
   }
 

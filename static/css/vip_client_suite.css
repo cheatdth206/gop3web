@@ -106,9 +106,10 @@ body.dark-mode {
 .vip-social-proof-box {
   width: 100%;
   box-sizing: border-box;
-  margin-top: 10px;
-  padding: 8px 12px;
-  border-radius: 10px;
+  margin-top: 12px;
+  margin-bottom: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
   background: var(--vip-surface-muted);
   border: 1px solid var(--vip-gold-border);
 }
@@ -147,7 +148,7 @@ body.dark-mode {
 }
 
 .vip-sp-inline-label.is-after .vip-sp-inline-num {
-  color: var(--vip-gold-ink);
+  color: var(--vip-gold-ink, var(--vip-gold-dark, #7A5B1F));
 }
 
 .vip-sp-inline-arrow {
@@ -240,9 +241,10 @@ body.dark-mode {
   width: 100%;
   box-sizing: border-box;
   margin-top: 12px;
+  margin-bottom: 0;
   padding: 0;
-  border-radius: 14px;
-  background: var(--vip-surface);
+  border-radius: 12px;
+  background: var(--vip-surface-muted);
   border: 1px solid var(--vip-border);
   overflow: hidden;
 }
@@ -374,7 +376,7 @@ body.dark-mode {
   min-width: 0;
   padding: 11px 13px;
   border-radius: 10px;
-  background: var(--vip-surface-muted);
+  background: var(--vip-surface);
   border: 1px solid var(--vip-border);
 }
 
@@ -629,17 +631,18 @@ body.dark-mode .dth-community-badge.is-expert {
 
 .dth-vip-pass-studio {
   position: relative;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   overflow: hidden;
-  padding: 24px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, #161B22 0%, #1C2128 55%, #262118 100%);
-  border: 1px solid var(--vip-gold-border);
-  color: #F4F2EC;
+  padding: 28px 30px;
+  border-radius: 22px;
+  background: var(--bg-surface, var(--vip-surface, #FFFFFF));
+  border: 1px solid var(--border-subtle, var(--vip-border));
+  color: var(--text-primary, var(--vip-ink));
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "zero" 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 @media (max-width: 768px) {

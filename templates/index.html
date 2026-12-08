@@ -435,7 +435,7 @@
               <button type="button" id="btnToggleVoucher_hotlike" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('hotlike')" aria-expanded="false" aria-controls="voucherBody_hotlike">
                 <span class="dth-voucher-toggle-left">
                   <i class="fa-solid fa-ticket"></i>
-                  <span>Mã giảm giá / Voucher hoàn tiền</span>
+                  <span>Mã giảm giá / Voucher</span>
                 </span>
                 <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
               </button>
@@ -837,7 +837,7 @@
                 <button type="button" id="btnToggleVoucher_locket" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('locket')" aria-expanded="false" aria-controls="voucherBody_locket">
                   <span class="dth-voucher-toggle-left">
                     <i class="fa-solid fa-ticket"></i>
-                    <span>Mã giảm giá / Voucher hoàn tiền</span>
+                    <span>Mã giảm giá / Voucher</span>
                   </span>
                   <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
                 </button>
@@ -1140,7 +1140,7 @@
             </div>
 
             <!-- Comment Input Box (Tự động hiển thị khi chọn dịch vụ bình luận) -->
-            <div class="form-group" id="mxhCommentGroup" style="display: none; margin-top: 14px;">
+            <div class="form-group" id="mxhCommentGroup" style="display: none; margin-top: 16px;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
                 <label for="mxhCommentsInput" style="margin: 0; font-weight: 700; color: var(--text-primary);">
                   <span class="step-num"><i class="fa-solid fa-comments" aria-hidden="true"></i></span> Nội dung bình luận: <strong id="mxhCommentCount" style="color: var(--text-tint-blue); font-size: 1.05rem;">0</strong>
@@ -1238,7 +1238,7 @@
             </div>
 
             <!-- Wide Total Payment Hero Box (WCAG AAA >= 7:1 Light & Dark) -->
-            <div class="mxh-total-hero-box">
+            <div id="mxhTotalHeroBox" class="mxh-total-hero-box">
               <div class="mxh-total-hero-main">
                 <strong id="mxhSummaryTotal" class="mxh-total-hero-amount vip-num" data-vnd="8500">8.500đ</strong>
                 <span class="mxh-total-hero-label">Tổng tiền thanh toán</span>
@@ -2043,24 +2043,87 @@
       </div>
 
       <!-- BLOCK 5: Private Privilege Pass Story Studio -->
-      <div id="homeVipPassStudio" class="dth-vip-pass-studio" aria-labelledby="homeVipPassStudioTitle">
-        <div class="dth-vip-pass-studio-head">
-          <div>
-            <p class="home-vip-eyebrow">XUẤT THẺ ĐẶC QUYỀN CÁ NHÂN</p>
-            <h3 id="homeVipPassStudioTitle" class="home-vip-block-title">Tạo &amp; Tải Thẻ VIP Chia Sẻ Story</h3>
-          </div>
-          <span class="home-vip-pass-chip">PNG HD • QR GIỚI THIỆU</span>
-        </div>
-        <div class="dth-vip-pass-studio-controls">
-          <div class="dth-input-wrap">
-            <input type="text" id="vipPassNicknameInput" class="form-input" maxlength="32" placeholder="Nhập biệt danh trên thẻ (VD: HuongLyVIP)..." aria-label="Biệt danh hiển thị trên Thẻ VIP Story">
-            <div class="dth-inline-actions">
-              <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="vipPassNicknameInput" aria-label="Xóa biệt danh"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
+      <div class="home-vip-block home-vip-studio-block">
+        <div id="homeVipPassStudio" class="dth-vip-pass-studio" aria-labelledby="homeVipPassStudioTitle">
+          <div class="vip-pass-studio-grid">
+            <div class="vip-pass-studio-controls">
+              <div class="vip-pass-studio-head">
+                <p class="vip-pass-studio-eyebrow">XUẤT THẺ ĐẶC QUYỀN CÁ NHÂN</p>
+                <h3 id="homeVipPassStudioTitle" class="vip-pass-studio-title">Tạo &amp; Tải Thẻ VIP Chia Sẻ Story</h3>
+                <p class="vip-pass-studio-desc">Cá nhân hóa thẻ kim loại <strong>Collector Card</strong> độ nét 2K (1080×1920) tự động đồng bộ hạng VIP, mức chiết khấu và mã QR giới thiệu ẩn danh.</p>
+              </div>
+
+              <div class="vip-pass-studio-divider" aria-hidden="true"></div>
+
+              <div class="vip-pass-nick-wrap">
+                <label for="vipPassNicknameInput" class="vip-pass-nick-label">Tên / Biệt danh in trên thẻ</label>
+                <div class="vip-pass-nick-input-wrap">
+                  <input
+                    type="text"
+                    id="vipPassNicknameInput"
+                    class="vip-pass-nick-input"
+                    maxlength="32"
+                    placeholder="VD: Minh Khôi, Chủ Kênh DTH..."
+                    autocomplete="off"
+                    aria-label="Biệt danh hiển thị trên Thẻ VIP Story"
+                  >
+                  <button type="button" id="vipPassNickClearBtn" class="vip-pass-nick-clear" aria-label="Xóa tên hiển thị" hidden>× Xóa</button>
+                </div>
+              </div>
+
+              <div class="vip-pass-skin-group">
+                <span class="vip-pass-group-label">Skin Thẻ</span>
+                <div id="vipPassSkinPicker" class="vip-pass-skin-list" role="group" aria-label="Chọn giao diện Skin Thẻ VIP">
+                  <button type="button" class="vip-skin-btn is-active" data-pass-skin="obsidian" aria-pressed="true">
+                    <span class="vip-skin-swatch is-obsidian" aria-hidden="true"></span>
+                    <span>Obsidian Gold</span>
+                  </button>
+                  <button type="button" class="vip-skin-btn" data-pass-skin="ivory" aria-pressed="false">
+                    <span class="vip-skin-swatch is-ivory" aria-hidden="true"></span>
+                    <span>Ivory Pearl</span>
+                  </button>
+                  <button type="button" class="vip-skin-btn" data-pass-skin="champagne" aria-pressed="false">
+                    <span class="vip-skin-swatch is-champagne" aria-hidden="true"></span>
+                    <span>Champagne Royal</span>
+                  </button>
+                </div>
+              </div>
+
+              <label class="vip-pass-phone-toggle" for="vipPassShowPhoneToggle">
+                <input type="checkbox" id="vipPassShowPhoneToggle" class="vip-pass-toggle-input" role="switch" aria-checked="true" checked>
+                <span class="vip-pass-switch-ui" aria-hidden="true"></span>
+                <span class="vip-pass-toggle-text">Ẩn/Hiện SĐT xác thực</span>
+              </label>
+
+              <div class="vip-pass-studio-actions">
+                <button type="button" id="btnDownloadVipPass" class="vip-pass-download-btn">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                  <span>Tải Ảnh PNG 2K</span>
+                </button>
+                <button type="button" id="btnShareVipPass" class="vip-pass-share-btn">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="18" cy="5" r="3"/>
+                    <circle cx="6" cy="12" r="3"/>
+                    <circle cx="18" cy="19" r="3"/>
+                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                  </svg>
+                  <span>Chia Sẻ Story</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="vip-pass-preview-wrap">
+              <div class="vip-pass-stage">
+                <canvas id="vipPassPreviewCanvas" width="1080" height="1920" aria-label="Xem trước thẻ DTHub Private Privilege Collector Card"></canvas>
+              </div>
+              <p id="vipPassStudioStatus" class="vip-pass-preview-status" role="status" aria-live="polite" data-vip-pass-status="1">Sẵn sàng xuất ảnh 2K (1080×1920 PNG)</p>
             </div>
           </div>
-          <button type="button" id="btnDownloadVipPass" class="home-vip-order-cta">
-            <span>📸 Tải Thẻ VIP Chia Sẻ Story</span>
-          </button>
         </div>
       </div>
     </section>
@@ -4105,20 +4168,6 @@
       flex-direction: column;
       gap: 8px;
     }
-    .dth-gift-voucher-row > .dth-gift-option-card {
-      margin: 0;
-      padding: 9px 12px;
-    }
-    .dth-gift-toggle {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: var(--text-primary, #151410);
-      cursor: pointer;
-      margin: 0;
-    }
     .dth-gift-toggle input[type="checkbox"] {
       width: 17px;
       height: 17px;
@@ -4438,7 +4487,6 @@
     .dth-sticky-meta-row,
     .dth-sticky-total-row,
     .dth-recent-orders-head,
-    .dth-vip-pass-studio-head,
     .dth-bottom-sheet-title-row {
       display: flex;
       align-items: center;
@@ -4468,15 +4516,6 @@
       flex-wrap: wrap;
       gap: 6px;
       align-items: center;
-    }
-    .dth-vip-pass-studio-controls {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-    .dth-vip-pass-studio-controls .dth-input-wrap {
-      flex: 1 1 240px;
     }
     .dth-mobile-sticky-info {
       display: flex;

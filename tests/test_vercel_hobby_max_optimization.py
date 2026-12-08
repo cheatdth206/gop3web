@@ -46,10 +46,9 @@ def test_vercelignore_and_requirements_lean_runtime():
         assert pattern in vercelignore, f"Missing {pattern} in .vercelignore"
 
     reqs = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
-    # Pillow==10.4.0 & gunicorn==22.0.0 are pinned runtime requirements (KPI card PNG + Procfile).
+    # Pillow==10.4.0 is pinned for KPI card PNG; gunicorn is excluded for lean Vercel serverless builds.
     assert "pillow==10.4.0" in reqs
-    assert "gunicorn==22.0.0" in reqs
-    for forbidden_pkg in ("pytest", "playwright", "coverage", "black", "flake8", "aiogram", "fastapi", "uvicorn", "python-dotenv"):
+    for forbidden_pkg in ("pytest", "playwright", "coverage", "black", "flake8", "aiogram", "fastapi", "uvicorn", "python-dotenv", "gunicorn"):
         assert forbidden_pkg not in reqs, f"Forbidden/dev package {forbidden_pkg} must not be in requirements.txt"
     assert (ROOT / "requirements-dev.txt").exists()
 

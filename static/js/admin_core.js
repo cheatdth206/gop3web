@@ -7,6 +7,7 @@
   const PAGE_REGISTRY = {};
   const IN_FLIGHT_APPROVES = new Set();
   const IN_FLIGHT_DELETES = new Set();
+  const IN_FLIGHT_STATUS_UPDATES = new Set();
   const selectedOrders = new Set();
   const AUTO_REFRESH_KEY = "dth_admin_autorefresh";
   const SIDEBAR_COLLAPSE_KEY = "dth_admin_sidebar_collapsed";
@@ -59,24 +60,24 @@
       p.startsWith("/admin/") ||
       p === "/api/admin/export-csv" ||
       p === "/api/admin/vip/kpi-card.png" ||
-      p.startsWith("/api/admin/stock-vault/export")
+      p.startsWith("/api/admin/stock-vault/")
     );
   }
 
-  function appendAdminTokenToUrl(rawHref) {
-    const href = String(rawHref || "").trim();
-    if (!href) return href;
-    const token = getAdminToken();
-    if (!token) return href;
-    try {
-      const parsed = new URL(href, window.location.origin);
-      if (parsed.origin !== window.location.origin) return href;
-      if (!isInternalAdminPath(parsed.pathname)) return href;
-      parsed.searchParams.set("at", token);
-      return parsed.pathname + parsed.search + parsed.hash;
-    } catch (_) {
-      return href;
+  function inferAdminDownloadFilename(pathname) {
+    const p = String(pathname || "");
+    if (p === "/api/admin/export-csv") return "dth_orders.csv";
+    if (p === "/api/admin/vip/kpi-card.png") return "dthub_kpi_card.png";
+    const svMatch = p.match(/^\/api\/admin\/stock-vault\/products\/([^/]+)\/export\/?$/);
+    if (svMatch && svMatch[1]) {
+      return `stock_product_${svMatch[1]}.txt`;
     }
+    const seg = p.split("/").filter(Boolean).pop();
+    return seg || "download";
+  }
+
+  function appendAdminTokenToUrl(rawHref) {
+    return String(rawHref || "").trim();
   }
 
   function initTelegramWebApp() {
@@ -517,6 +518,8 @@
 
     const canApprove = new Set(["PENDING", "WAITING_PAYMENT", "EXPIRED", "MANUAL_REVIEW", "FAILED", "PARTIAL_PAID"]).has(st);
     const canIssueVoucher = new Set(["FAILED", "MANUAL_REVIEW", "PAID"]).has(st);
+    const canCancel = !new Set(["COMPLETED", "DONE", "SUCCESS", "CANCELLED", "CANCELED", "REFUNDED"]).has(st);
+    const canMarkRefunded = st !== "REFUNDED";
     const combinedLog = String(extraLog || order.partner_log || order.error_log || order.error_msg || order.cancel_reason || "").trim();
     const diagHtml = diagnosePartnerErrorHtml(combinedLog);
     const refundAmt = Math.max(
@@ -524,7 +527,7 @@
       Math.round(Number(order.amount || 0)) + Math.round(Number(order.voucher_discount || 0)),
       Math.round(Number(order.amount || 0))
     );
-    const cartCanApprove = Boolean(cartId && !["COMPLETED", "DONE", "CANCELLED"].includes(st));
+    const cartCanApprove = Boolean(cartId && !["COMPLETED", "DONE", "CANCELLED", "CANCELED", "REFUNDED"].includes(st));
     const cartChipHtml = cartId
       ? `<button type="button" class="admin-badge badge-purple cart-batch-chip" data-filter-cart="${escapeHtml(cartId)}" data-close-modal="adminOrderDetailModal" title="Lọc toàn bộ đơn trong giỏ #${escapeHtml(cartId)}"><i class="fa-solid fa-cart-shopping"></i> Giỏ #${escapeHtml(cartId)}</button>${
           cartCanApprove
@@ -601,6 +604,16 @@
             : ""
         }
         <button type="button" class="btn-admin-action" data-action="push-order" data-order-code="${escapeHtml(oid)}"><i class="fa-solid fa-paper-plane"></i> Đẩy Web Mẹ</button>
+        ${
+          canCancel
+            ? `<button type="button" class="btn-admin-action btn-cancel-order" data-action="cancel-order" data-order-code="${escapeHtml(oid)}" data-close-modal="adminOrderDetailModal"><i class="fa-solid fa-ban text-warning"></i> Hủy đơn</button>`
+            : ""
+        }
+        ${
+          canMarkRefunded
+            ? `<button type="button" class="btn-admin-action btn-refund-order" data-action="refund-order" data-order-code="${escapeHtml(oid)}" data-close-modal="adminOrderDetailModal"><i class="fa-solid fa-rotate-left text-pink"></i> Đánh dấu Hoàn tiền</button>`
+            : ""
+        }
         <button type="button" class="btn-admin-secondary" data-close-modal="adminOrderDetailModal">Đóng</button>
       `;
     }
@@ -657,9 +670,9 @@
     }
 
     const token = getAdminToken();
-    const headers = new Headers({ "X-Requested-With": "XMLHttpRequest" });
+    const headers = { "X-Requested-With": "XMLHttpRequest" };
     if (token) {
-      headers.set("X-Admin-Token", token);
+      headers["X-Admin-Token"] = token;
     }
 
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -700,9 +713,15 @@
       const blob = await res.blob();
       const cd = String(res.headers.get("Content-Disposition") || "");
       const fnMatch = cd.match(/filename\*?=(?:UTF-8''|")?([^";\r\n]+)"?/i);
-      const resolvedFilename = fnMatch && fnMatch[1]
-        ? decodeURIComponent(fnMatch[1].trim().replace(/^["']|["']$/g, ""))
-        : fallbackFilename;
+      let resolvedFilename = fallbackFilename;
+      if (fnMatch && fnMatch[1]) {
+        const rawFn = fnMatch[1].trim().replace(/^["']|["']$/g, "");
+        try {
+          resolvedFilename = decodeURIComponent(rawFn);
+        } catch (_) {
+          resolvedFilename = rawFn;
+        }
+      }
 
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -717,12 +736,11 @@
       return true;
     } catch (err) {
       if (timer) clearTimeout(timer);
-      const authedHref = appendAdminTokenToUrl(targetUrl);
-      if (authedHref && authedHref !== targetUrl) {
-        window.open(authedHref, "_blank", "noopener");
-        return true;
-      }
-      showToast((err && err.message) || "Không thể tải tệp lúc này.", "error");
+      const errMsg =
+        err && err.name === "AbortError"
+          ? "Hết thời gian chờ tải tệp xuống."
+          : (err && err.message) || "Không thể tải tệp lúc này.";
+      showToast(errMsg, "error");
       return false;
     } finally {
       if (triggerEl && triggerEl.isConnected) {
@@ -740,7 +758,8 @@
     let cls = "status-pending";
     if (st === "COMPLETED" || st === "DONE" || st === "ACTIVE") cls = "status-completed";
     else if (st === "PROCESSING" || st === "PAID" || st === "USED") cls = "status-processing";
-    else if (["FAILED", "ERROR", "CANCELLED", "EXPIRED", "REVOKED"].includes(st)) cls = "status-failed";
+    else if (st === "REFUNDED") cls = "status-refunded";
+    else if (["FAILED", "ERROR", "CANCELLED", "CANCELED", "EXPIRED", "REVOKED"].includes(st)) cls = "status-failed";
     return `<span class="admin-status-pill ${cls}">${escapeHtml(st)}</span>`;
   }
 
@@ -750,7 +769,7 @@
     const cartId = extractCartBatchId(oid, orderObj);
     const trackHref = `/?tab=lookup&q=${encodeURIComponent(cartId || oid)}`;
     const ordSt = String((orderObj && orderObj.status) || "").trim().toUpperCase();
-    const canQuickApproveCart = Boolean(cartId && !["COMPLETED", "DONE", "CANCELLED"].includes(ordSt));
+    const canQuickApproveCart = Boolean(cartId && !["COMPLETED", "DONE", "CANCELLED", "CANCELED", "REFUNDED"].includes(ordSt));
     const cartBadgeHtml = cartId
       ? `<div class="cart-batch-chip-row">
            <button type="button" class="admin-badge badge-purple cart-batch-chip" data-filter-cart="${escapeHtml(cartId)}" title="Bấm để lọc toàn bộ các món thuộc giỏ #${escapeHtml(cartId)}"><i class="fa-solid fa-cart-shopping"></i> Giỏ #${escapeHtml(cartId)}</button>
@@ -1020,6 +1039,89 @@
         triggerBtn.innerHTML = origHtml;
       }
     }
+  }
+
+  async function updateOrderStatusAction(orderCode, targetStatus, triggerBtn = null, confirmMsg = "") {
+    const cleanCode = String(orderCode || "").trim().toUpperCase();
+    const nextStatus = String(targetStatus || "").trim().toUpperCase();
+    const flightKey = `${cleanCode}:${nextStatus}`;
+    if (!cleanCode || !nextStatus || IN_FLIGHT_STATUS_UPDATES.has(flightKey)) return false;
+
+    if (confirmMsg && !confirm(confirmMsg)) {
+      return false;
+    }
+
+    const origHtml = triggerBtn ? triggerBtn.innerHTML : "";
+    IN_FLIGHT_STATUS_UPDATES.add(flightKey);
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    }
+
+    try {
+      const data = await adminFetch("/api/admin/order/update-status", {
+        method: "POST",
+        body: JSON.stringify({ order_id: cleanCode, order_code: cleanCode, status: nextStatus }),
+      });
+      const vr =
+        data && data.voucher_restored && Number(data.voucher_restored.amount || 0) > 0
+          ? data.voucher_restored
+          : null;
+      let toastMsg =
+        (data && data.msg) ||
+        (nextStatus === "CANCELLED"
+          ? `Đã hủy đơn #${cleanCode} (CANCELLED).`
+          : `Đã đánh dấu hoàn tiền đơn #${cleanCode} (REFUNDED).`);
+      if (vr && !String(toastMsg).toLowerCase().includes("voucher")) {
+        const vCode = vr.code ? ` ${vr.code}` : "";
+        const rem =
+          vr.remaining_after !== undefined && vr.remaining_after !== null
+            ? ` (còn ${formatVND(vr.remaining_after)})`
+            : "";
+        toastMsg += ` Đã hoàn ${formatVND(vr.amount)} về voucher${vCode}${rem}.`;
+      }
+      showToast(toastMsg, "success");
+      emitRefresh(nextStatus === "CANCELLED" ? "cancel-order" : "refund-order", {
+        orderCode: cleanCode,
+        status: nextStatus,
+        data,
+      });
+      refreshSidebarCounts({ force: true });
+      return true;
+    } catch (err) {
+      if (!err.isAuthRedirect) {
+        showToast(err.message || `Không thể cập nhật đơn #${cleanCode} sang ${nextStatus}.`, "error");
+      }
+      return false;
+    } finally {
+      IN_FLIGHT_STATUS_UPDATES.delete(flightKey);
+      if (triggerBtn && triggerBtn.isConnected) {
+        triggerBtn.disabled = false;
+        triggerBtn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  async function cancelOrder(orderCode, triggerBtn = null) {
+    const cleanCode = String(orderCode || "").trim().toUpperCase();
+    if (!cleanCode) return false;
+    return updateOrderStatusAction(
+      cleanCode,
+      "CANCELLED",
+      triggerBtn,
+      `Xác nhận HỦY đơn hàng #${cleanCode} (CANCELLED)?\nNếu đơn có áp voucher hoàn tiền, hệ thống sẽ tự hoàn số dư về mã voucher của khách.`
+    );
+  }
+
+  async function markOrderRefunded(orderCode, triggerBtn = null) {
+    const cleanCode = String(orderCode || "").trim().toUpperCase();
+    if (!cleanCode) return false;
+    return updateOrderStatusAction(
+      cleanCode,
+      "REFUNDED",
+      triggerBtn,
+      `Xác nhận đánh dấu HOÀN TIỀN đơn hàng #${cleanCode} (REFUNDED)?\nNếu đơn có áp voucher chưa hoàn tất, số dư voucher sẽ được hoàn lại tương ứng.`
+    );
   }
 
   async function editOrderTarget(orderCode, currentVal = "", type = "code") {
@@ -1568,7 +1670,7 @@
       } else if (item.external) {
         window.open(item.external, "_blank", "noopener");
       } else if (item.href) {
-        window.location.href = appendAdminTokenToUrl(item.href);
+        window.location.href = item.href;
       }
     };
 
@@ -1791,7 +1893,7 @@
             setTimeout(() => icon?.classList.remove("fa-spin"), 300);
           }
         } else {
-          window.location.href = appendAdminTokenToUrl(window.location.pathname + window.location.search);
+          window.location.href = window.location.pathname + window.location.search;
         }
       });
     }
@@ -1942,6 +2044,32 @@
         return;
       }
 
+      const cancelBtn = e.target.closest('[data-action="cancel-order"]');
+      if (cancelBtn) {
+        e.preventDefault();
+        const code = cancelBtn.getAttribute("data-order-code");
+        const modalToClose = cancelBtn.getAttribute("data-close-modal");
+        if (code && !cancelBtn.disabled) {
+          cancelOrder(code, cancelBtn).then((ok) => {
+            if (ok && modalToClose) closeModal(modalToClose);
+          });
+        }
+        return;
+      }
+
+      const refundBtn = e.target.closest('[data-action="refund-order"]');
+      if (refundBtn) {
+        e.preventDefault();
+        const code = refundBtn.getAttribute("data-order-code");
+        const modalToClose = refundBtn.getAttribute("data-close-modal");
+        if (code && !refundBtn.disabled) {
+          markOrderRefunded(code, refundBtn).then((ok) => {
+            if (ok && modalToClose) closeModal(modalToClose);
+          });
+        }
+        return;
+      }
+
       const approveCartBtn = e.target.closest("[data-approve-cart]");
       if (approveCartBtn) {
         e.preventDefault();
@@ -2068,19 +2196,20 @@
         const navLink = e.target.closest?.("a[href]");
         if (navLink) {
           const rawHref = navLink.getAttribute("href") || "";
-          const token = getAdminToken();
-          if (token && rawHref && !rawHref.startsWith("#") && !rawHref.startsWith("javascript:")) {
+          if (rawHref && !rawHref.startsWith("#") && !rawHref.startsWith("javascript:")) {
             try {
               const parsed = new URL(rawHref, window.location.origin);
-              if (parsed.origin === window.location.origin && isInternalAdminPath(parsed.pathname)) {
-                const authedUrl = appendAdminTokenToUrl(parsed.pathname + parsed.search + parsed.hash);
-                if (!navLink.target || navLink.target === "_self") {
-                  e.preventDefault();
-                  window.location.href = authedUrl;
-                  return;
-                }
+              if (
+                parsed.origin === window.location.origin &&
+                (parsed.pathname.startsWith("/api/admin/") || isInternalAdminPath(parsed.pathname)) &&
+                parsed.pathname.startsWith("/api/admin/")
+              ) {
                 e.preventDefault();
-                window.open(authedUrl, navLink.target, "noopener");
+                const fallbackName =
+                  navLink.getAttribute("download") ||
+                  navLink.getAttribute("data-admin-download") ||
+                  inferAdminDownloadFilename(parsed.pathname);
+                downloadAdminFile(parsed.pathname + parsed.search, fallbackName, navLink);
                 return;
               }
             } catch (_) {}
@@ -2269,7 +2398,10 @@
     deleteOrder,
     pushOrder,
     markOrderComplete,
+    cancelOrder,
+    markOrderRefunded,
     editOrderTarget,
+    isInternalAdminPath,
     statusBadgeHtml,
     orderIdCellHtml,
     orderAmountCellHtml,
@@ -2315,6 +2447,8 @@
   global.deleteOrder = deleteOrder;
   global.pushOrder = pushOrder;
   global.markComplete = markOrderComplete;
+  global.cancelOrder = cancelOrder;
+  global.markOrderRefunded = markOrderRefunded;
   global.adminEditTarget = editOrderTarget;
   global.statusBadgeHtml = statusBadgeHtml;
   global.shortLogPreview = shortLogPreview;

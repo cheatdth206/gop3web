@@ -4,7 +4,7 @@
   {% set asset_ver = asset_ver|default(asset_version|default('20261207_v1', true), true) %}
   {% set svc_enabled = services_enabled if (services_enabled is defined and services_enabled is mapping) else {} %}
   {% set svc_catalog = services_catalog if (services_catalog is defined and services_catalog) else [] %}
-  {% set tools_cnt = (free_tools_count|default(16, true))|int %}
+  {% set tools_cnt = (studio_tools_count|default(free_tools_count|default(14, true), true))|int %}
   {% set bot_username = (telegram_bot_username|default('huonglyai_bot', true))|replace('@', '') %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -714,7 +714,7 @@
     .maint-modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 9992;
+      z-index: 10010;
       background: rgba(15, 17, 23, 0.72);
       display: flex;
       align-items: center;
@@ -824,6 +824,7 @@
     }
 
     /* Assistant Widget Scoped Contract */
+    html body #dthAssistantLauncher.dth-assistant-launcher,
     .dth-assistant-launcher {
       position: fixed;
       right: 16px;
@@ -846,6 +847,7 @@
       cursor: pointer;
     }
 
+    html body #dthAssistantPanel.dth-assistant-panel,
     .dth-assistant-panel {
       position: fixed;
       right: 16px;
@@ -861,6 +863,53 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+    }
+
+    @media (max-width: 1024px) {
+      html body #dthAssistantLauncher.dth-assistant-launcher,
+      html body .dth-assistant-launcher {
+        width: 44px;
+        min-width: 44px;
+        max-width: 44px;
+        height: 44px;
+        min-height: 44px;
+        padding: 0;
+        gap: 0;
+        border-radius: 50%;
+        right: 12px;
+        bottom: 20px;
+        z-index: 9520;
+      }
+      html body #dthAssistantLauncher.dth-assistant-launcher > span:not(.dth-asst-launcher-dot) {
+        display: none;
+      }
+      html body #dthAssistantLauncher.dth-assistant-launcher > .dth-asst-launcher-dot {
+        position: absolute;
+        top: 3px;
+        right: 3px;
+      }
+    }
+
+    @media (max-width: 768px) {
+      body {
+        padding-bottom: 120px;
+      }
+      .nav-btn,
+      .maint-modal-close,
+      .maint-bot-link,
+      .btn-refresh {
+        min-width: 44px;
+        min-height: 44px;
+      }
+      html body #dthAssistantPanel.dth-assistant-panel,
+      .dth-assistant-panel {
+        left: 12px;
+        right: 12px;
+        width: auto;
+        bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+        max-height: 70dvh;
+        z-index: 9550;
+      }
     }
 
     /* Skeleton Card */
@@ -1039,7 +1088,7 @@
           </div>
           <div class="telemetry-chip">
             <span>Khả dụng:</span>
-            <strong id="operationalCountText" class="telemetry-val">-- / {{ expected_service_count|default(6) }}</strong>
+            <strong id="operationalCountText" class="telemetry-val">-- / {{ expected_service_count|default(4) }}</strong>
           </div>
           <div class="telemetry-chip">
             <span>TB hệ thống (1h):</span>
@@ -1066,7 +1115,7 @@
     <div id="statusErrorBanner" class="error-banner" role="alert"></div>
 
     <section class="services-grid" id="servicesGrid" data-screen-label="status-services-grid" aria-label="Danh sách trạng thái dịch vụ">
-      {% for _ in range(expected_service_count|default(6)) %}
+      {% for _ in range(expected_service_count|default(4)) %}
       <article class="service-card" aria-hidden="true"><div class="skeleton-line w-40"></div><div class="skeleton-line h-44"></div><div class="skeleton-line w-70"></div></article>
       {% endfor %}
     </section>

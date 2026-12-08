@@ -594,7 +594,7 @@ def sync_customer_bot_webhook(
         me_res.get("username") or bot_username or cur_cfg["bot_username"]
     )
 
-    webhook_secret = cur_cfg["webhook_secret"] or secrets.token_urlsafe(32)
+    webhook_secret = str(cur_cfg.get("webhook_secret") or "").strip() or secrets.token_urlsafe(32)
     webhook_url = _resolve_customer_webhook_url()
 
     ok_set, code_set, _body_set, err_set = _call_telegram_bot_method_with_retry(
@@ -723,6 +723,125 @@ def _new_session():
 # ==============================================================================
 
 
+_TG_HTML_TAG_RE = re.compile(r"<(/?)([a-zA-Z0-9-]+)(?:\s[^>]*)?>")
+
+
+def _safe_truncate_telegram_html(raw_html: str, max_len: int) -> str:
+    """Scrub partner brands and truncate Telegram HTML safely within `max_len` without breaking tags or entities."""
+    s = _scrub_partner_brands(raw_html)
+    if len(s) <= max_len:
+        return s
+
+    out_parts: list[str] = []
+    out_len = 0
+    stack: list[str] = []
+
+    def _closing_len(stk: list[str]) -> int:
+        return sum(len(t) + 3 for t in stk)
+
+    def _append_ellipsis() -> None:
+        nonlocal out_len
+        if out_len + 3 + _closing_len(stack) <= max_len:
+            out_parts.append("...")
+            out_len += 3
+
+    pos = 0
+    for m in _TG_HTML_TAG_RE.finditer(s):
+        plain = s[pos : m.start()]
+        if plain:
+            avail = max_len - 3 - _closing_len(stack) - out_len
+            if len(plain) > avail:
+                piece = plain[: max(0, avail)]
+                amp_idx = piece.rfind("&")
+                if amp_idx != -1 and ";" not in piece[amp_idx:]:
+                    piece = piece[:amp_idx]
+                lt_idx = piece.rfind("<")
+                if lt_idx != -1:
+                    piece = piece[:lt_idx]
+                if piece:
+                    out_parts.append(piece)
+                    out_len += len(piece)
+                _append_ellipsis()
+                break
+            out_parts.append(plain)
+            out_len += len(plain)
+
+        tag_str = m.group(0)
+        is_close = m.group(1) == "/"
+        tag_name = m.group(2).lower()
+        if not is_close:
+            close_cost = len(tag_name) + 3
+            if out_len + len(tag_str) + 3 + _closing_len(stack) + close_cost > max_len:
+                _append_ellipsis()
+                break
+            out_parts.append(tag_str)
+            out_len += len(tag_str)
+            stack.append(tag_name)
+        else:
+            if stack and stack[-1] == tag_name:
+                if out_len + len(tag_str) <= max_len:
+                    out_parts.append(tag_str)
+                    out_len += len(tag_str)
+                    stack.pop()
+                else:
+                    break
+        pos = m.end()
+    else:
+        tail = s[pos:]
+        if tail:
+            avail = max_len - 3 - _closing_len(stack) - out_len
+            if len(tail) > avail:
+                piece = tail[: max(0, avail)]
+                amp_idx = piece.rfind("&")
+                if amp_idx != -1 and ";" not in piece[amp_idx:]:
+                    piece = piece[:amp_idx]
+                lt_idx = piece.rfind("<")
+                if lt_idx != -1:
+                    piece = piece[:lt_idx]
+                if piece:
+                    out_parts.append(piece)
+                    out_len += len(piece)
+                _append_ellipsis()
+            else:
+                out_parts.append(tail)
+                out_len += len(tail)
+
+    for tag_name in reversed(stack):
+        out_parts.append(f"</{tag_name}>")
+    return "".join(out_parts)[:max_len]
+
+
+def _sanitize_reply_markup(reply_markup: dict | None, for_edit: bool = False) -> dict | None:
+    """Ensure inline_keyboard callback_data strictly <= 64 UTF-8 bytes and skip non-inline markups on edits."""
+    if not isinstance(reply_markup, dict) or not reply_markup:
+        return None
+    if for_edit and "inline_keyboard" not in reply_markup:
+        return None
+    if "inline_keyboard" not in reply_markup or not isinstance(reply_markup["inline_keyboard"], list):
+        return reply_markup
+    clean_rows = []
+    for row in reply_markup["inline_keyboard"]:
+        if not isinstance(row, list):
+            continue
+        clean_row = []
+        for btn in row:
+            if not isinstance(btn, dict):
+                continue
+            b = dict(btn)
+            if "callback_data" in b and b["callback_data"] is not None:
+                cb_str = str(b["callback_data"])
+                cb_bytes = cb_str.encode("utf-8")
+                if len(cb_bytes) > 64:
+                    cb_str = cb_bytes[:64].decode("utf-8", errors="ignore")
+                b["callback_data"] = cb_str
+            clean_row.append(b)
+        if clean_row:
+            clean_rows.append(clean_row)
+    out = dict(reply_markup)
+    out["inline_keyboard"] = clean_rows
+    return out
+
+
 def send_customer_message_with_id(
     chat_id: str,
     text: str,
@@ -734,15 +853,16 @@ def send_customer_message_with_id(
     if not token:
         return False, None, "CUSTOMER_TELEGRAM_BOT_TOKEN is not configured."
 
-    safe_text = _scrub_partner_brands(text)[:4096]
+    safe_text = _safe_truncate_telegram_html(text, 4096) if str(parse_mode).upper() == "HTML" else _scrub_partner_brands(text)[:4096]
+    safe_markup = _sanitize_reply_markup(reply_markup, for_edit=False)
     payload: dict = {
         "chat_id": str(chat_id),
         "text": safe_text,
         "parse_mode": parse_mode,
         "disable_web_page_preview": True,
     }
-    if isinstance(reply_markup, dict) and reply_markup:
-        payload["reply_markup"] = reply_markup
+    if safe_markup:
+        payload["reply_markup"] = safe_markup
 
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     try:
@@ -798,7 +918,8 @@ def edit_customer_message(
     if message_id is None:
         return send_customer_message(chat_id, text, reply_markup=reply_markup, parse_mode=parse_mode, timeout=timeout)
 
-    safe_text = _scrub_partner_brands(text)[:4096]
+    safe_text = _safe_truncate_telegram_html(text, 4096) if str(parse_mode).upper() == "HTML" else _scrub_partner_brands(text)[:4096]
+    safe_markup = _sanitize_reply_markup(reply_markup, for_edit=True)
     payload: dict = {
         "chat_id": str(chat_id),
         "message_id": int(message_id),
@@ -806,8 +927,8 @@ def edit_customer_message(
         "parse_mode": parse_mode,
         "disable_web_page_preview": True,
     }
-    if isinstance(reply_markup, dict) and reply_markup:
-        payload["reply_markup"] = reply_markup
+    if safe_markup:
+        payload["reply_markup"] = safe_markup
 
     url = f"https://api.telegram.org/bot{token}/editMessageText"
     try:
@@ -848,7 +969,8 @@ def send_customer_document(
     if not token:
         return False, "CUSTOMER_TELEGRAM_BOT_TOKEN is not configured."
 
-    safe_caption = _scrub_partner_brands(caption)[:1024]
+    safe_caption = _safe_truncate_telegram_html(caption, 1024) if str(parse_mode).upper() == "HTML" else _scrub_partner_brands(caption)[:1024]
+    safe_markup = _sanitize_reply_markup(reply_markup, for_edit=False)
     url = f"https://api.telegram.org/bot{token}/sendDocument"
     form_data: dict = {
         "chat_id": str(chat_id),
@@ -856,8 +978,8 @@ def send_customer_document(
     }
     if safe_caption:
         form_data["caption"] = safe_caption
-    if isinstance(reply_markup, dict) and reply_markup:
-        form_data["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+    if safe_markup:
+        form_data["reply_markup"] = json.dumps(safe_markup, ensure_ascii=False)
 
     try:
         resp = pooled_post(
@@ -895,7 +1017,8 @@ def send_customer_photo(
     if not token:
         return False, "CUSTOMER_TELEGRAM_BOT_TOKEN is not configured."
 
-    safe_caption = _scrub_partner_brands(caption)[:1024]
+    safe_caption = _safe_truncate_telegram_html(caption, 1024) if str(parse_mode).upper() == "HTML" else _scrub_partner_brands(caption)[:1024]
+    safe_markup = _sanitize_reply_markup(reply_markup, for_edit=False)
     raw_photo = str(photo or "").strip()
     if not raw_photo:
         return False, "Empty photo payload."
@@ -912,8 +1035,8 @@ def send_customer_photo(
                 "caption": safe_caption,
                 "parse_mode": parse_mode,
             }
-            if isinstance(reply_markup, dict) and reply_markup:
-                form_data["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+            if safe_markup:
+                form_data["reply_markup"] = json.dumps(safe_markup, ensure_ascii=False)
             resp = pooled_post(
                 url,
                 data=form_data,
@@ -928,8 +1051,8 @@ def send_customer_photo(
                 "caption": safe_caption,
                 "parse_mode": parse_mode,
             }
-            if isinstance(reply_markup, dict) and reply_markup:
-                payload["reply_markup"] = reply_markup
+            if safe_markup:
+                payload["reply_markup"] = safe_markup
             resp = pooled_post(url, json=payload, requests_mod=requests, timeout=10)
 
         if resp.status_code == 200:
@@ -2347,7 +2470,7 @@ def _build_shop_welcome_text(db, user, lang: str = "vi", prefix_notice: str = ""
     body = t(
         "welcome_body",
         lang,
-        shop_url=get_public_shop_url() + "/",
+        shop_url=_esc(get_public_shop_url() + "/"),
         balance_vnd=fmt_vnd(bal),
         balance_usdt=fmt_usdt(bal, rate),
         rate_vnd=fmt_vnd(rate),
@@ -2625,7 +2748,7 @@ def _handle_start_or_cancel(
     return out
 
 
-def _handle_order_status_lookup(db, chat_id: str, order_code: str) -> dict:
+def _handle_order_status_lookup(db, chat_id: str, order_code: str, lang: str = "vi") -> dict:
     code = str(order_code or "").strip().lstrip("#").upper()
     order = db.get(models.Order, code)
     if order is not None:
@@ -2636,7 +2759,7 @@ def _handle_order_status_lookup(db, chat_id: str, order_code: str) -> dict:
             f"• Số tiền: <b>{_esc(format_currency_vnd(int(order.amount or 0)))}</b>\n"
             f"• Trạng thái: <b>{_esc(st_label)}</b>"
         )
-        send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard())
+        send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard(lang))
         return {"action": "order_lookup", "found": True, "order_id": order.order_id}
 
     batch = db.get(models.CartBatch, code) if hasattr(models, "CartBatch") else None
@@ -2648,13 +2771,13 @@ def _handle_order_status_lookup(db, chat_id: str, order_code: str) -> dict:
             f"• Tổng tiền: <b>{_esc(format_currency_vnd(int(batch.total_amount or 0)))}</b>\n"
             f"• Trạng thái: <b>{_esc(st_label)}</b>"
         )
-        send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard())
+        send_customer_message(chat_id, msg, reply_markup=_main_menu_keyboard(lang))
         return {"action": "order_lookup", "found": True, "order_id": batch.batch_code}
 
     send_customer_message(
         chat_id,
         f"Không tìm thấy mã đơn <code>#{_esc(code)}</code>. Vui lòng kiểm tra lại hoặc chọn menu bên dưới.",
-        reply_markup=_main_menu_keyboard(),
+        reply_markup=_main_menu_keyboard(lang),
     )
     return {"action": "order_lookup", "found": False, "order_id": code}
 
@@ -2798,6 +2921,7 @@ def _handle_locket_target_input(db, sess_row: models.TelegramCustomerSession, ch
     )
 
     clean_username = ""
+    looks_like_url = bool(re.search(r"https?://", raw, re.IGNORECASE) or any(ch in raw for ch in ("/", "?", "=")))
     m_url = _LOCKET_URL_RE.search(raw)
     if m_url:
         try:
@@ -2820,6 +2944,15 @@ def _handle_locket_target_input(db, sess_row: models.TelegramCustomerSession, ch
             p = urllib.parse.urlparse(m_url.group(0))
             segs = [s for s in (p.path or "").split("/") if s]
             clean_username = segs[-1].lstrip("@") if segs else ""
+    elif looks_like_url:
+        edit_customer_message(
+            chat_id,
+            pending_msg_id,
+            "❌ <b>Mục tiêu không hợp lệ:</b> Link không phải trang cá nhân Locket hợp lệ.\n"
+            "Vui lòng gửi link <code>https://locket.cam/ten_cua_ban</code> hoặc nhập username Locket!",
+            reply_markup=_cancel_keyboard(),
+        )
+        return {"action": "target_invalid_blocked", "blocked": True, "state": STATE_AWAITING_LOCKET_TARGET}
     else:
         clean_username = re.sub(r"[^A-Za-z0-9._-]", "", raw.lstrip("@")).strip()
 
@@ -2862,7 +2995,7 @@ def _handle_locket_target_input(db, sess_row: models.TelegramCustomerSession, ch
     }
 
 
-def _handle_social_link_input(db, sess_row: models.TelegramCustomerSession, chat_id: str, raw_url: str) -> dict:
+def _handle_social_link_input(db, sess_row: models.TelegramCustomerSession, chat_id: str, raw_url: str, lang: str = "vi") -> dict:
     """
     2-step verified Link Doctor pipeline for ALL social platforms:
       Step 1: Send immediate "⏳ Đang kiểm tra mục tiêu và trạng thái công khai, vui lòng chờ 1–3 giây..."
@@ -2891,6 +3024,7 @@ def _handle_social_link_input(db, sess_row: models.TelegramCustomerSession, chat
             ("shopee.vn", "shopee"), ("shp.ee", "shopee"),
             ("locket.cam", "locket"), ("locket.com", "locket"), ("locket.camera", "locket"),
             ("t.me", "telegram"), ("telegram.me", "telegram"),
+            ("x.com", "twitter"), ("twitter.com", "twitter"),
         ):
             if host_raw == dom or host_raw.endswith("." + dom):
                 pre_plat = pk
@@ -2902,7 +3036,7 @@ def _handle_social_link_input(db, sess_row: models.TelegramCustomerSession, chat
                 chat_id,
                 pending_msg_id,
                 f"❌ <b>{_esc(pre_junk)}</b>",
-                reply_markup=_main_menu_keyboard(),
+                reply_markup=_main_menu_keyboard(lang),
             )
             return {"action": "target_invalid_blocked", "blocked": True, "reason": pre_junk, "state": STATE_IDLE}
     except Exception:
@@ -2925,7 +3059,7 @@ def _handle_social_link_input(db, sess_row: models.TelegramCustomerSession, chat
             chat_id,
             pending_msg_id,
             f"❌ <b>{_esc(err_msg)}</b>",
-            reply_markup=_main_menu_keyboard(),
+            reply_markup=_main_menu_keyboard(lang),
         )
         return {"action": "target_invalid_blocked", "blocked": True, "reason": err_msg, "state": STATE_IDLE}
 
@@ -2943,7 +3077,7 @@ def _handle_social_link_input(db, sess_row: models.TelegramCustomerSession, chat
             pending_msg_id,
             f"🔒 <b>Không thể tạo đơn — Mục tiêu đang Riêng tư / Bị khóa:</b>\n{_esc(priv_msg)}\n\n"
             "Hãy chuyển bài viết/tài khoản sang chế độ <b>Công khai (Public)</b> rồi gửi lại link cho Bot nhé!",
-            reply_markup=_main_menu_keyboard(),
+            reply_markup=_main_menu_keyboard(lang),
         )
         return {"action": "target_private_blocked", "blocked": True, "reason": priv_msg, "state": STATE_IDLE}
 
@@ -3204,10 +3338,11 @@ def _prompt_for_zalo(sess_row: models.TelegramCustomerSession, chat_id: str, dra
         kb_rows.append([{"text": f"💳 Thanh toán bằng Ví ngay ({format_currency_vnd(amt_val)})", "callback_data": "zalo:wpay"}])
     kb_rows.append([{"text": "Hủy đơn này", "callback_data": "menu:cancel"}])
 
-    target_disp = str(draft.get("target") or draft.get("link") or draft.get("uid") or draft.get("username") or "Nhận qua Zalo/Email")
+    target_disp = str(draft.get("target") or draft.get("link") or draft.get("uid") or draft.get("username") or "Nhận qua Zalo/Email")[:220]
+    pkg_disp = str(chosen.get("package_name") or "Dịch vụ DTHub")[:140]
     msg = (
         "<b>Xác nhận gói đã chọn</b>\n"
-        f"• Gói: <b>{_esc(chosen.get('package_name'))}</b>\n"
+        f"• Gói: <b>{_esc(pkg_disp)}</b>\n"
         f"• Số lượng: <b>{int(chosen.get('quantity') or 1):,}</b>\n"
         f"• Mục tiêu: <code>{_esc(target_disp)}</code>\n"
         f"• Tổng thanh toán: <b>{_esc(format_currency_vnd(amt_val))}</b>\n\n"
@@ -3312,6 +3447,7 @@ def _handle_zalo_and_create_order(
     raw_zalo: str,
     username: str = "",
     first_name: str = "",
+    lang: str = "vi",
 ) -> dict:
     draft = sess_row.get_draft()
     selected = draft.get("selected_package") if isinstance(draft.get("selected_package"), dict) else None
@@ -3322,7 +3458,7 @@ def _handle_zalo_and_create_order(
         send_customer_message(
             chat_id,
             "Không tìm thấy đơn nháp hiện tại. Hãy chọn dịch vụ mới từ Menu chính nhé!",
-            reply_markup=_main_menu_keyboard(),
+            reply_markup=_main_menu_keyboard(lang),
         )
         return {"action": "draft_missing", "state": STATE_IDLE}
 
@@ -3344,7 +3480,7 @@ def _handle_zalo_and_create_order(
             chat_id,
             f"<b>Không thể tạo đơn:</b> {_esc(fw_reason)}\n"
             "Đơn nháp đã được hủy. Vui lòng liên hệ hỗ trợ nếu cần kiểm tra.",
-            reply_markup=_main_menu_keyboard(),
+            reply_markup=_main_menu_keyboard(lang),
         )
         return {"action": "firewall_blocked", "blocked": True, "state": STATE_IDLE}
 
@@ -3458,23 +3594,25 @@ def _handle_zalo_and_create_order(
     pay_kb_rows = [
         [{"text": f"💳 Thanh toán bằng Ví ngay ({format_currency_vnd(amount)})", "callback_data": f"svc:wpay:{order_id}"}],
     ]
-    pay_kb_rows.extend(_main_menu_keyboard().get("inline_keyboard") or [])
+    pay_kb_rows.extend(_main_menu_keyboard(lang).get("inline_keyboard") or [])
     pay_kb = {"inline_keyboard": pay_kb_rows}
 
     vip_line = (
-        f"• Ưu đãi VIP: <b>-{vip_pct}%{f' ({_esc(vip_tier_name)})' if vip_tier_name else ''}</b>\n"
+        f"• Ưu đãi VIP: <b>-{vip_pct}%{f' ({_esc(vip_tier_name[:40])})' if vip_tier_name else ''}</b>\n"
         if vip_pct > 0
         else ""
     )
+    pkg_disp = pkg_name[:120]
+    target_disp = target_val[:180]
     caption = (
         f"<b>ĐƠN HÀNG MỚI #{_esc(order_id)}</b>\n"
-        f"• Dịch vụ: <b>{_esc(pkg_name)}</b>\n"
-        f"• Mục tiêu: <code>{_esc(target_val)}</code>\n"
+        f"• Dịch vụ: <b>{_esc(pkg_disp)}</b>\n"
+        f"• Mục tiêu: <code>{_esc(target_disp)}</code>\n"
         f"{vip_line}"
         f"• Số tiền: <b>{_esc(format_currency_vnd(amount))}</b>\n"
-        f"• Ngân hàng: <b>{_esc(qr_info['bank_name'])}</b>\n"
-        f"• Số tài khoản: <code>{_esc(qr_info['account_number'])}</code>\n"
-        f"• Chủ TK: <b>{_esc(qr_info['account_name'])}</b>\n"
+        f"• Ngân hàng: <b>{_esc(qr_info['bank_name'][:80])}</b>\n"
+        f"• Số tài khoản: <code>{_esc(qr_info['account_number'][:40])}</code>\n"
+        f"• Chủ TK: <b>{_esc(qr_info['account_name'][:80])}</b>\n"
         f"• Nội dung CK (chính xác): <code>{_esc(order_id)}</code>\n\n"
         "Quét mã VietQR ở trên (hiệu lực 15 phút) HOẶC bấm <b>💳 Thanh toán bằng Ví ngay</b> để duyệt &amp; chạy tự động lập tức!"
     )
@@ -3951,6 +4089,7 @@ def _render_stock_product_detail_view(
         db=db,
     )
     if detail is None:
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
         _send_or_edit(chat_id, edit_msg_id, t("session_expired", lang), reply_markup=build_back_home_keyboard(lang, back_cb="shop:cats:1"))
         return {"action": "stock_prod_not_found", "product_id": int(product_id), "state": STATE_IDLE}
 
@@ -4022,6 +4161,10 @@ def _execute_stock_buy_flow(
 
     draft = sess_row.get_draft()
     coupon_code = str(draft.get("stock_coupon_code") or "").strip().upper()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
     res = purchase_digital_stock(
         chat_id=chat_id,
         product_id=int(product_id),
@@ -4035,6 +4178,11 @@ def _execute_stock_buy_flow(
 
     if not res.get("ok"):
         err_code = str(res.get("error_code") or "")
+        next_draft = dict(draft)
+        if err_code == "invalid_coupon":
+            next_draft.pop("stock_coupon_code", None)
+            next_draft.pop("stock_coupon_amount", None)
+        _update_customer_session(db, sess_row, STATE_IDLE, draft=next_draft)
         if err_code == "insufficient_balance":
             msg = t(
                 "err_insufficient_balance",
@@ -4156,7 +4304,7 @@ def _render_partner_view(db, chat_id: str, user, lang: str, edit_msg_id: int | N
         partner_badge=badge,
         discount_pct=f"{disc_pct:g}",
         key_status=_esc(key_status),
-        base_url=get_public_shop_url(),
+        base_url=_esc(get_public_shop_url()),
     )
     _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_partner_keyboard(has_key, lang=lang))
     return {"action": "partner_shown", "has_api_key": has_key, "state": STATE_IDLE}
@@ -4169,9 +4317,9 @@ def _render_help_view(chat_id: str, lang: str, edit_msg_id: int | None = None) -
     msg = t(
         "help_body",
         lang,
-        shop_url=get_public_shop_url() + "/",
-        support_tg=SUPPORT_TELEGRAM,
-        support_zalo=SUPPORT_ZALO,
+        shop_url=_esc(get_public_shop_url() + "/"),
+        support_tg=_esc(SUPPORT_TELEGRAM),
+        support_zalo=_esc(SUPPORT_ZALO),
     )
     _send_or_edit(chat_id, edit_msg_id, msg, reply_markup=build_help_keyboard(lang))
     return {"action": "help_shown", "state": STATE_IDLE}
@@ -4237,7 +4385,13 @@ def _handle_service_wallet_pay_order(
         _send_or_edit(chat_id, edit_msg_id, f"❌ Không tìm thấy đơn hàng <code>#{_esc(oid)}</code>.", reply_markup=build_back_home_keyboard(lang))
         return {"action": "svc_wpay_not_found", "order_id": oid, "state": STATE_IDLE}
 
-    owner_tg = str(order.telegram_chat_id or "").strip()
+    extra_tg = ""
+    if hasattr(order, "get_extra"):
+        try:
+            extra_tg = str(order.get_extra("customer_tg_chat_id") or order.get_extra("telegram_chat_id") or "").strip()
+        except Exception:
+            extra_tg = ""
+    owner_tg = str(order.telegram_chat_id or extra_tg or "").strip()
     if owner_tg and owner_tg != str(chat_id).strip():
         _send_or_edit(chat_id, edit_msg_id, "🚫 Bạn không phải chủ sở hữu đơn hàng này.", reply_markup=build_back_home_keyboard(lang))
         return {"action": "svc_wpay_forbidden", "order_id": oid, "state": STATE_IDLE}
@@ -4252,6 +4406,8 @@ def _handle_service_wallet_pay_order(
         return {"action": "svc_wpay_not_pending", "order_id": oid, "status": order.status, "state": STATE_IDLE}
 
     amt = max(0, int(order.amount or 0))
+    pkg_name_disp = str(order.package_name or order.service_type or "DTHub")[:140]
+    target_disp = str(order.target or order.uid or order.username or order.link or order.code or "N/A")[:220]
     tx_code = f"SVC_{oid}"[:64]
     rate = get_exchange_rate_usdt(db=db)
     now_dt = now_gmt7()
@@ -4281,7 +4437,7 @@ def _handle_service_wallet_pay_order(
             amount_vnd=amt,
             tx_type="purchase",
             tx_code=tx_code,
-            note=f"Thanh toán ví dịch vụ #{oid} ({order.package_name or order.service_type})",
+            note=f"Thanh toán ví dịch vụ #{oid} ({pkg_name_disp})",
             amount_usdt=round(amt / rate, 4) if rate > 0 else 0.0,
             auto_commit=False,
         )
@@ -4317,12 +4473,11 @@ def _handle_service_wallet_pay_order(
     except Exception as f_exc:
         logger.warning("[svc_wpay fulfill warning] oid=%s: %s", oid, f_exc)
 
-    target_disp = str(order.target or order.uid or order.username or order.link or order.code or "N/A")
     receipt = t(
         "service_wallet_paid_body",
         lang,
         order_id=_esc(oid),
-        package_name=_esc(order.package_name or order.service_type or "DTHub"),
+        package_name=_esc(pkg_name_disp),
         target=_esc(target_disp),
         amount_vnd=fmt_vnd(amt),
         balance_after_vnd=fmt_vnd(bal_after),
@@ -4373,18 +4528,19 @@ def _handle_shop_or_wallet_callback(
         return {"action": "shop_home", "state": STATE_IDLE}
 
     if cb_data == "shop:lang":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
         _send_or_edit(
             chat_id,
             cb_msg_id,
             t("language_picker_title", lang),
             reply_markup=build_language_picker_keyboard(lang, include_back=True),
         )
-        return {"action": "lang_picker_shown", "state": sess_row.state}
+        return {"action": "lang_picker_shown", "state": STATE_IDLE}
 
     if cb_data.startswith("shop:setlang:"):
         chosen_lang = normalize_lang(cb_data.split(":", 2)[2])
         set_user_lang(chat_id, chosen_lang, db=db)
-        db.commit()
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
         send_customer_message(
             chat_id,
             t("language_updated", chosen_lang),
@@ -4403,10 +4559,12 @@ def _handle_shop_or_wallet_callback(
         parts = cb_data.split(":")
         cid = safe_int(parts[2] if len(parts) >= 3 else 0, default=0, min_v=0)
         pg = safe_int(parts[3] if len(parts) >= 4 else 1, default=1, min_v=1, max_v=99)
+        _update_customer_session(db, sess_row, STATE_IDLE, draft=sess_row.get_draft())
         return _render_stock_products_view(db, chat_id, wallet_user, lang, category_id=cid, page=pg, edit_msg_id=cb_msg_id)
 
     if cb_data.startswith("shop:prod:"):
         pid = safe_int(cb_data.split(":", 2)[2], default=0, min_v=0)
+        _update_customer_session(db, sess_row, STATE_IDLE, draft=sess_row.get_draft())
         return _render_stock_product_detail_view(db, sess_row, chat_id, wallet_user, lang, product_id=pid, edit_msg_id=cb_msg_id)
 
     if cb_data.startswith("shop:buy:"):
@@ -4485,6 +4643,10 @@ def _handle_shop_or_wallet_callback(
         parts = cb_data.split(":")
         pid = safe_int(parts[2] if len(parts) >= 3 else 0, default=0, min_v=0)
         qty = safe_int(parts[3] if len(parts) >= 4 else 1, default=1, min_v=1, max_v=100)
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
         res = create_digital_preorder(chat_id, pid, quantity=qty, db=None)
         db.expire_all()
         _update_customer_session(db, sess_row, STATE_IDLE, draft={})
@@ -4524,8 +4686,13 @@ def _handle_shop_or_wallet_callback(
 
     if cb_data.startswith("shop:precan:"):
         pcode = cb_data.split(":", 2)[2].strip().upper()
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
         res = cancel_digital_preorder(chat_id, pcode, allow_admin=False, db=None)
         db.expire_all()
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
         if res.get("ok"):
             banner = t(
                 "preorder_cancelled_msg",
@@ -4539,19 +4706,22 @@ def _handle_shop_or_wallet_callback(
         return _render_preorders_view(db, chat_id, lang, edit_msg_id=cb_msg_id, banner=banner)
 
     if cb_data == "shop:ref":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
         return _render_referral_view(db, chat_id, wallet_user, lang, edit_msg_id=cb_msg_id)
 
     if cb_data == "shop:partner":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
         return _render_partner_view(db, chat_id, wallet_user, lang, edit_msg_id=cb_msg_id)
 
     if cb_data == "shop:genkey":
         raw_key, _prefix = generate_partner_api_key(chat_id, db=db)
-        db.commit()
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
         msg = t("partner_key_created", lang, raw_api_key=_esc(raw_key))
         send_customer_message(chat_id, msg, reply_markup=build_back_home_keyboard(lang, back_cb="shop:partner"))
         return {"action": "partner_key_generated", "api_key_prefix": _prefix, "state": STATE_IDLE}
 
     if cb_data == "shop:help":
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
         return _render_help_view(chat_id, lang, edit_msg_id=cb_msg_id)
 
     if cb_data == "wallet:bal":
@@ -4585,10 +4755,11 @@ def _handle_shop_or_wallet_callback(
     if cb_data == "wallet:usdt":
         pay_id = get_binance_pay_id(db=db)
         if not pay_id:
+            _update_customer_session(db, sess_row, STATE_IDLE, draft={})
             _send_or_edit(
                 chat_id,
                 cb_msg_id,
-                t("deposit_usdt_unconfigured", lang, support_tg=SUPPORT_TELEGRAM),
+                t("deposit_usdt_unconfigured", lang, support_tg=_esc(SUPPORT_TELEGRAM)),
                 reply_markup=build_back_home_keyboard(lang, back_cb="wallet:dep"),
             )
             return {"action": "usdt_unconfigured", "state": STATE_IDLE}
@@ -4599,7 +4770,7 @@ def _handle_shop_or_wallet_callback(
             lang,
             binance_pay_id=_esc(pay_id),
             rate_vnd=fmt_vnd(rate),
-            tx_hint=f"DTH{chat_id}",
+            tx_hint=_esc(f"DTH{chat_id}"),
         )
         _send_or_edit(
             chat_id,
@@ -4611,6 +4782,7 @@ def _handle_shop_or_wallet_callback(
 
     if cb_data.startswith("wallet:hist:"):
         pg = safe_int(cb_data.split(":", 2)[2], default=1, min_v=1, max_v=99)
+        _update_customer_session(db, sess_row, STATE_IDLE, draft={})
         return _render_wallet_history_view(db, chat_id, lang, page=pg, edit_msg_id=cb_msg_id)
 
     if cb_data.startswith("svc:wpay:"):
@@ -4639,7 +4811,9 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         # 1. Handle Inline Keyboard callback_query
         cb = update.get("callback_query")
         if isinstance(cb, dict):
-            cb_id = str(cb.get("id") or "")
+            cb_id = str(cb.get("id") or "").strip()
+            if cb_id:
+                answer_callback_query(cb_id)
             cb_data = str(cb.get("data") or "").strip()
             msg_obj = cb.get("message") if isinstance(cb.get("message"), dict) else {}
             cb_msg_id = msg_obj.get("message_id")
@@ -4668,14 +4842,12 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 db=sess,
             )
 
-            answer_callback_query(cb_id)
-
             if wallet_user is not None and bool(wallet_user.is_banned):
                 from services.tg_shop_i18n import SUPPORT_TELEGRAM, SUPPORT_ZALO, t
 
                 send_customer_message(
                     chat_id,
-                    t("banned_notice", user_lang, support_tg=SUPPORT_TELEGRAM, support_zalo=SUPPORT_ZALO),
+                    t("banned_notice", user_lang, support_tg=_esc(SUPPORT_TELEGRAM), support_zalo=_esc(SUPPORT_ZALO)),
                 )
                 return {"handled": True, "action": "user_banned", "state": STATE_IDLE}
 
@@ -4796,7 +4968,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 draft = sess_row.get_draft()
                 link_val = str(draft.get("link") or draft.get("target") or "").strip()
                 if link_val:
-                    res = _handle_social_link_input(sess, sess_row, chat_id, link_val)
+                    res = _handle_social_link_input(sess, sess_row, chat_id, link_val, lang=user_lang)
                     return {"handled": True, **res}
                 res = _handle_start_or_cancel(sess, sess_row, chat_id, cancelled=True)
                 return {"handled": True, **res}
@@ -4838,6 +5010,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                     sess_row.zalo_phone or "",
                     username=cb_username,
                     first_name=cb_first_name,
+                    lang=user_lang,
                 )
                 return {"handled": True, **res}
 
@@ -4849,6 +5022,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                     sess_row.zalo_phone or "",
                     username=cb_username,
                     first_name=cb_first_name,
+                    lang=user_lang,
                 )
                 if res.get("action") == "order_created" and res.get("order_id"):
                     wres = _handle_service_wallet_pay_order(sess, chat_id, res["order_id"], lang=user_lang)
@@ -4893,7 +5067,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
 
             send_customer_message(
                 chat_id,
-                t("banned_notice", user_lang, support_tg=SUPPORT_TELEGRAM, support_zalo=SUPPORT_ZALO),
+                t("banned_notice", user_lang, support_tg=_esc(SUPPORT_TELEGRAM), support_zalo=_esc(SUPPORT_ZALO)),
             )
             return {"handled": True, "action": "user_banned", "state": STATE_IDLE}
 
@@ -4974,10 +5148,12 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             return {"handled": True, **res}
 
         if cmd in ("/mute", "/tatthongbao"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
             res = _handle_subscriber_mute_toggle(sess, chat_id, mute=True)
             return {"handled": True, **res}
 
         if cmd in ("/unmute", "/batthongbao"):
+            _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
             res = _handle_subscriber_mute_toggle(sess, chat_id, mute=False)
             return {"handled": True, **res}
 
@@ -5033,6 +5209,19 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                     reply_markup=build_cancel_shop_keyboard(user_lang, back_cb=f"shop:prod:{pid}"),
                 )
                 return {"handled": True, "action": "stock_qty_exceeds", "state": STATE_AWAITING_STOCK_QTY}
+            if qty > 500:
+                send_customer_message(
+                    chat_id,
+                    t(
+                        "prompt_custom_qty",
+                        user_lang,
+                        product_name=_esc(det["name"]),
+                        stock_count=int(det["stock"]),
+                        max_qty=min(500, int(det["stock"])),
+                    ),
+                    reply_markup=build_cancel_shop_keyboard(user_lang, back_cb=f"shop:prod:{pid}"),
+                )
+                return {"handled": True, "action": "stock_qty_invalid", "state": STATE_AWAITING_STOCK_QTY}
             res = _execute_stock_buy_flow(sess, sess_row, chat_id, wallet_user, user_lang, product_id=pid, quantity=qty)
             return {"handled": True, **res}
 
@@ -5076,6 +5265,10 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 send_customer_message(chat_id, t("err_invalid_qty", user_lang), reply_markup=build_cancel_shop_keyboard(user_lang, back_cb=f"shop:prod:{pid}"))
                 return {"handled": True, "action": "preorder_qty_invalid", "state": STATE_AWAITING_PREORDER_QTY}
             qty = int(clean_num)
+            try:
+                sess.commit()
+            except Exception:
+                sess.rollback()
             res = create_digital_preorder(chat_id, pid, quantity=qty, db=None)
             sess.expire_all()
             _update_customer_session(sess, sess_row, STATE_IDLE, draft={})
@@ -5163,7 +5356,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 usdt_amt = float(raw_amt)
             except (TypeError, ValueError):
                 usdt_amt = 0.0
-            if usdt_amt <= 0 or usdt_amt > 1_000_000:
+            if not math.isfinite(usdt_amt) or usdt_amt <= 0 or usdt_amt > 1_000_000:
                 send_customer_message(
                     chat_id,
                     t("err_invalid_usdt_amount", user_lang),
@@ -5203,6 +5396,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
                 text,
                 username=msg_username,
                 first_name=msg_first_name,
+                lang=user_lang,
             )
             return {"handled": True, **res}
 
@@ -5242,7 +5436,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         # Auto-detect ANY supported social / Locket URL (TikTok, FB, IG, YT, Threads, Shopee, Tele, Locket)
         detected_social_url = _extract_any_social_url(text)
         if detected_social_url:
-            res = _handle_social_link_input(sess, sess_row, chat_id, detected_social_url)
+            res = _handle_social_link_input(sess, sess_row, chat_id, detected_social_url, lang=user_lang)
             return {"handled": True, **res}
 
         if cur_state in (STATE_AWAITING_TIKTOK_LINK, STATE_AWAITING_LINK):
@@ -5258,7 +5452,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
         # Order status lookup shortcut (e.g. #TT123456)
         m_ord = _ORDER_LOOKUP_RE.match(text.strip())
         if m_ord:
-            res = _handle_order_status_lookup(sess, chat_id, m_ord.group(1))
+            res = _handle_order_status_lookup(sess, chat_id, m_ord.group(1), lang=user_lang)
             return {"handled": True, **res}
 
         # Standalone 9-20 digit UID in IDLE -> auto-trigger Liên Quân UID lookup
@@ -5290,7 +5484,7 @@ def process_customer_telegram_update(update: dict, db=None) -> dict:
             chat_id,
             "Mình chưa hiểu yêu cầu này. Bạn có thể dán trực tiếp <b>link MXH / Locket</b>, "
             "gửi <b>UID Liên Quân (9–20 số)</b>, gửi mã đơn (VD: <code>#TT123456</code>), hoặc chọn menu bên dưới:",
-            reply_markup=_main_menu_keyboard(),
+            reply_markup=_main_menu_keyboard(user_lang),
         )
         return {"handled": True, "action": "fallback_help", "state": cur_state}
     except Exception as exc:

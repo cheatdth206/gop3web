@@ -221,12 +221,8 @@
         return "/admin";
       }
 
-      function buildAuthedDestination(token) {
-        const dest = resolveNextPath();
-        const tok = String(token || "").trim();
-        if (!tok) return dest;
-        const sep = dest.includes("?") ? "&" : "?";
-        return `${dest}${sep}at=${encodeURIComponent(tok)}`;
+      function buildAuthedDestination(_token) {
+        return resolveNextPath();
       }
 
       function showAutoBanner(text) {

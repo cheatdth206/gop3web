@@ -30,6 +30,14 @@ PREORDER_QTY_PRESETS: tuple[int, ...] = (1, 2, 3, 5, 10)
 VIETQR_DEPOSIT_PRESETS: tuple[int, ...] = (20000, 50000, 100000, 200000, 500000)
 
 
+def _cap_cb(prefix: str, value: str = "", max_bytes: int = 64) -> str:
+    """Build callback_data guaranteed <= max_bytes UTF-8 bytes."""
+    p_bytes = str(prefix).encode("utf-8")
+    avail = max(0, int(max_bytes) - len(p_bytes))
+    v_bytes = str(value or "").encode("utf-8")[:avail]
+    return prefix + v_bytes.decode("utf-8", errors="ignore")
+
+
 def get_bot_commands_payload() -> list[dict[str, str]]:
     """Return Telegram `setMyCommands` command list for @huonglyai_bot."""
     return [dict(item) for item in BOT_COMMANDS_LIST]
@@ -287,7 +295,7 @@ def build_preorders_keyboard(
                 rows.append([
                     {
                         "text": f"{t('btn_cancel_preorder', code)} ({pcode})",
-                        "callback_data": f"shop:precan:{pcode}",
+                        "callback_data": _cap_cb("shop:precan:", pcode),
                     }
                 ])
     rows.append([
@@ -422,8 +430,8 @@ def build_usdt_admin_approval_keyboard(tx_code: str) -> dict:
     return {
         "inline_keyboard": [
             [
-                {"text": "✅ Duyệt cộng ví", "callback_data": f"sh:uap:{code}"},
-                {"text": "❌ Từ chối", "callback_data": f"sh:urj:{code}"},
+                {"text": "✅ Duyệt cộng ví", "callback_data": _cap_cb("sh:uap:", code)},
+                {"text": "❌ Từ chối", "callback_data": _cap_cb("sh:urj:", code)},
             ],
             [{"text": "🏪 Quản lý Shop Bot", "callback_data": "sh:home"}],
         ]

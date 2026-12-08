@@ -114,6 +114,7 @@ def test_pay_for_me_single_order_privacy_and_live_paid_sync(isolated_db):
         "/api/pay-for-me/create",
         json={
             "order_code": "#hl17pay01",
+            "zalo": buyer_phone,
             "is_cart": False,
             "sender_alias": "Mèo Con",
             "message": "Trả hộ anh đơn Liên Quân nhé!",
@@ -131,7 +132,7 @@ def test_pay_for_me_single_order_privacy_and_live_paid_sync(isolated_db):
     # Calling create again reuses same token cleanly
     res_reuse = client.post(
         "/api/pay-for-me/create",
-        json={"order_code": "HL17PAY01", "is_cart": False, "sender_alias": "Mèo Con"},
+        json={"order_code": "HL17PAY01", "zalo": buyer_phone, "is_cart": False, "sender_alias": "Mèo Con"},
     )
     assert res_reuse.status_code == 200
     assert res_reuse.get_json()["token"] == token
@@ -246,8 +247,8 @@ def test_pay_for_me_cart_batch_and_error_guards(isolated_db):
     client = app_mod.app.test_client()
 
     # Nonexistent / cancelled guards
-    assert client.post("/api/pay-for-me/create", json={"order_code": "DOESNOTEXIST"}).status_code == 404
-    assert client.post("/api/pay-for-me/create", json={"order_code": "HL17CANC1"}).status_code == 400
+    assert client.post("/api/pay-for-me/create", json={"order_code": "DOESNOTEXIST", "zalo": buyer_phone}).status_code == 404
+    assert client.post("/api/pay-for-me/create", json={"order_code": "HL17CANC1", "zalo": buyer_phone}).status_code == 400
     assert client.get("/pay/invalid_token_xyz").status_code == 404
     assert client.get("/api/pay-for-me/invalid_token_xyz/status").status_code == 404
 
@@ -256,6 +257,7 @@ def test_pay_for_me_cart_batch_and_error_guards(isolated_db):
         "/api/pay-for-me/create",
         json={
             "order_code": "CART17PFM1",
+            "zalo": buyer_phone,
             "is_cart": True,
             "sender_alias": "Bé Bơ",
             "message": "Cảm ơn bạn thân!",
@@ -425,7 +427,10 @@ def test_pay_for_me_expired_and_gift_without_riddle(isolated_db):
         db.close()
 
     client = app_mod.app.test_client()
-    r = client.post("/api/pay-for-me/create", json={"order_code": "HL17EXP01", "sender_alias": "Minh"})
+    r = client.post(
+        "/api/pay-for-me/create",
+        json={"order_code": "HL17EXP01", "zalo": "0988777666", "sender_alias": "Minh"},
+    )
     assert r.status_code == 200
     tok = r.get_json()["token"]
 
@@ -502,7 +507,10 @@ def test_pay_for_me_uses_order_column_qr_url_even_without_config_account(isolate
         db.close()
 
     client = app_mod.app.test_client()
-    r_create = client.post("/api/pay-for-me/create", json={"order_code": "HL17QRCOL", "sender_alias": "An"})
+    r_create = client.post(
+        "/api/pay-for-me/create",
+        json={"order_code": "HL17QRCOL", "zalo": "0909888777", "sender_alias": "An"},
+    )
     assert r_create.status_code == 200
     tok = r_create.get_json()["token"]
 

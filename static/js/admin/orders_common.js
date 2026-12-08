@@ -75,12 +75,76 @@
     return { orderCode, phone, target };
   }
 
-  function injectQuickBlockButtonIntoRow(tr) {
-    if (!tr || !tr.matches("tr[data-order-id]")) return;
-    const actionWrap =
+  function extractRowOrderStatus(tr) {
+    if (!tr) return "";
+    const explicit = tr.getAttribute("data-order-status");
+    if (explicit) return String(explicit).trim().toUpperCase();
+    const pill = tr.querySelector(".admin-status-pill, .status-badge, td[data-label='Trạng Thái']");
+    return String((pill && pill.textContent) || "").trim().toUpperCase();
+  }
+
+  function resolveRowActionContainer(tr) {
+    if (!tr) return null;
+    return (
       tr.querySelector("div.action-buttons-cell") ||
       tr.querySelector("td.action-buttons-cell") ||
-      tr.querySelector('td[data-label="Hành Động"]');
+      tr.querySelector('td[data-label="Hành Động"]') ||
+      tr.querySelector('td[data-label="Thao Tác"]')
+    );
+  }
+
+  function injectOrderStatusButtonsIntoRow(tr) {
+    if (!tr || !tr.matches("tr[data-order-id]")) return;
+    const actionWrap = resolveRowActionContainer(tr);
+    if (!actionWrap) return;
+
+    const orderCode = String(
+      tr.getAttribute("data-order-id") ||
+      tr.querySelector("[data-order-code]")?.getAttribute("data-order-code") ||
+      ""
+    ).trim();
+    if (!orderCode) return;
+
+    const st = extractRowOrderStatus(tr);
+    const canCancel = !["COMPLETED", "DONE", "SUCCESS", "CANCELLED", "CANCELED", "REFUNDED"].includes(st);
+    const canRefund = st !== "REFUNDED";
+
+    const existingCancel = actionWrap.querySelector('[data-action="cancel-order"]');
+    if (!canCancel && existingCancel) {
+      existingCancel.remove();
+    } else if (canCancel && !existingCancel) {
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn-sm btn-cancel js-order-cancel-btn";
+      cancelBtn.setAttribute("data-action", "cancel-order");
+      cancelBtn.setAttribute("data-order-code", orderCode);
+      cancelBtn.title = `Hủy đơn hàng #${orderCode} (CANCELLED)`;
+      cancelBtn.innerHTML = '<i class="fa-solid fa-ban" aria-hidden="true"></i> Hủy đơn';
+      const anchor = actionWrap.querySelector('[data-action="delete-order"], .js-quick-fw-block');
+      if (anchor) actionWrap.insertBefore(cancelBtn, anchor);
+      else actionWrap.appendChild(cancelBtn);
+    }
+
+    const existingRefund = actionWrap.querySelector('[data-action="refund-order"]');
+    if (!canRefund && existingRefund) {
+      existingRefund.remove();
+    } else if (canRefund && !existingRefund) {
+      const refundBtn = document.createElement("button");
+      refundBtn.type = "button";
+      refundBtn.className = "btn-sm btn-refund js-order-refund-btn";
+      refundBtn.setAttribute("data-action", "refund-order");
+      refundBtn.setAttribute("data-order-code", orderCode);
+      refundBtn.title = `Đánh dấu hoàn tiền đơn #${orderCode} (REFUNDED)`;
+      refundBtn.innerHTML = '<i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Hoàn tiền';
+      const anchor = actionWrap.querySelector('[data-action="delete-order"], .js-quick-fw-block');
+      if (anchor) actionWrap.insertBefore(refundBtn, anchor);
+      else actionWrap.appendChild(refundBtn);
+    }
+  }
+
+  function injectQuickBlockButtonIntoRow(tr) {
+    if (!tr || !tr.matches("tr[data-order-id]")) return;
+    const actionWrap = resolveRowActionContainer(tr);
     if (!actionWrap) return;
     if (actionWrap.querySelector(".js-quick-fw-block")) return;
 
@@ -99,7 +163,10 @@
   }
 
   function scanOrderTables() {
-    document.querySelectorAll(".admin-table tbody tr[data-order-id]").forEach(injectQuickBlockButtonIntoRow);
+    document.querySelectorAll(".admin-table tbody tr[data-order-id]").forEach((tr) => {
+      injectOrderStatusButtonsIntoRow(tr);
+      injectQuickBlockButtonIntoRow(tr);
+    });
   }
 
   let gModalEl = null;
@@ -268,8 +335,9 @@
   let gQuickFwInitialized = false;
 
   function initOrdersQuickFirewall() {
-    if (gQuickFwInitialized) return;
+    if (gQuickFwInitialized || global.__dthOrdersCommonInitialized) return;
     gQuickFwInitialized = true;
+    global.__dthOrdersCommonInitialized = true;
     ensureQuickBlockStyles();
     scanOrderTables();
 

@@ -354,7 +354,7 @@
       "  position: fixed;",
       "  right: 12px;",
       "  bottom: 84px;",
-      "  z-index: 9985;",
+      "  z-index: 9550;",
       "  width: min(388px, calc(100vw - 24px));",
       "  max-height: min(560px, calc(100dvh - 108px));",
       "  border-radius: 20px;",
@@ -438,8 +438,8 @@
       "  align-items: center;",
       "  justify-content: center;",
       "  gap: 4px;",
-      "  min-height: 34px;",
-      "  padding: 0 10px;",
+      "  min-height: 44px;",
+      "  padding: 0 12px;",
       "  border-radius: 999px;",
       "  background: var(--bg-tint-gold, rgba(197, 160, 89, 0.15));",
       "  border: 1px solid var(--border-tint-gold, rgba(197, 160, 89, 0.48));",
@@ -453,8 +453,10 @@
       "  display: inline-flex;",
       "  align-items: center;",
       "  justify-content: center;",
-      "  width: 36px;",
-      "  height: 36px;",
+      "  min-width: 44px;",
+      "  min-height: 44px;",
+      "  width: 44px;",
+      "  height: 44px;",
       "  border-radius: 10px;",
       "  border: 1px solid var(--border-subtle, #E5E1D8);",
       "  background: var(--bg-surface, #FFFFFF);",
@@ -471,15 +473,19 @@
       "}",
       ".dth-asst-faq-summary-row {",
       "  display: flex;",
-      "  align-items: center;",
+      "  align-items: flex-start;",
       "  justify-content: space-between;",
       "  gap: 8px;",
       "}",
       ".dth-asst-faq-pills {",
       "  display: flex;",
+      "  flex-wrap: wrap;",
       "  align-items: center;",
       "  gap: 6px;",
-      "  overflow-x: auto;",
+      "  flex: 1 1 auto;",
+      "  min-width: 0;",
+      "  max-width: 100%;",
+      "  overflow-x: visible;",
       "  scrollbar-width: none;",
       "  padding: 2px 0;",
       "}",
@@ -490,6 +496,7 @@
       "  display: inline-flex;",
       "  align-items: center;",
       "  gap: 4px;",
+      "  max-width: 100%;",
       "  padding: 3px 8px;",
       "  border-radius: 999px;",
       "  background: var(--bg-surface-2, #F3F1EC);",
@@ -499,7 +506,8 @@
       "  font-weight: 700;",
       "  font-variant-numeric: tabular-nums;",
       "  font-feature-settings: \"tnum\" 1, \"zero\" 0;",
-      "  white-space: nowrap;",
+      "  white-space: normal;",
+      "  line-height: 1.3;",
       "}",
       ".dth-asst-faq-toggle {",
       "  flex-shrink: 0;",
@@ -574,8 +582,8 @@
       "  color: var(--text-tint-gold, #7A5B1F);",
       "}",
       ".dth-asst-messages {",
-      "  flex: 1 1 auto;",
-      "  min-height: 150px;",
+      "  flex: 1 1 80px;",
+      "  min-height: 80px;",
       "  overflow-y: auto;",
       "  padding: 12px 16px;",
       "  display: flex;",
@@ -675,7 +683,7 @@
       "  display: flex;",
       "  flex-direction: column;",
       "  gap: 8px;",
-      "  max-height: 290px;",
+      "  max-height: min(320px, 50dvh);",
       "  overflow-y: auto;",
       "  flex-shrink: 0;",
       "}",
@@ -890,15 +898,43 @@
       "  color: var(--text-primary, #F4F2EC);",
       "  border-color: var(--border-subtle, #2B323D);",
       "}",
+      "@media (max-width: 1024px) {",
+      "  #dthAssistantLauncher.dth-assistant-launcher,",
+      "  .dth-assistant-launcher {",
+      "    width: 44px;",
+      "    min-width: 44px;",
+      "    max-width: 44px;",
+      "    height: 44px;",
+      "    min-height: 44px;",
+      "    padding: 0;",
+      "    border-radius: 50%;",
+      "    gap: 0;",
+      "    z-index: 9520;",
+      "  }",
+      "  #dthAssistantLauncher.dth-assistant-launcher > span:not(.dth-asst-launcher-dot),",
+      "  .dth-assistant-launcher > span:not(.dth-asst-launcher-dot) {",
+      "    display: none;",
+      "  }",
+      "  #dthAssistantLauncher.dth-assistant-launcher .dth-asst-launcher-dot,",
+      "  .dth-assistant-launcher .dth-asst-launcher-dot {",
+      "    position: absolute;",
+      "    top: 4px;",
+      "    right: 4px;",
+      "  }",
+      "}",
       "@media (max-width: 768px) {",
       "  #dthAssistantLauncher.dth-assistant-launcher,",
       "  .dth-assistant-launcher {",
       "    right: 12px;",
       "    bottom: calc(76px + env(safe-area-inset-bottom, 0px));",
+      "    width: 44px;",
+      "    min-width: 44px;",
+      "    max-width: 44px;",
+      "    height: 44px;",
       "    min-height: 44px;",
-      "    max-width: 134px;",
-      "    padding: 0 11px;",
-      "    font-size: 0.78rem;",
+      "    padding: 0;",
+      "    border-radius: 50%;",
+      "    z-index: 9520;",
       "  }",
       "  .dth-assistant-panel {",
       "    left: 12px;",
@@ -1124,7 +1160,7 @@
         '<button type="submit" class="dth-asst-ticket-submit" id="dthAsstTicketSubmitBtn">Gửi phiếu tới Admin</button>' +
       "</form>" +
       '<form class="dth-asst-composer" id="dthAssistantForm" novalidate>' +
-        '<input type="text" class="dth-asst-input" id="dthAssistantInput" maxlength="500" autocomplete="off" placeholder="Hỏi bảng giá, Locket, hoặc nhập #mã_đơn..." aria-label="Nhập câu hỏi cho trợ lý DTHub">' +
+        '<input type="text" class="dth-asst-input" id="dthAssistantInput" maxlength="500" autocomplete="off" placeholder="Hỏi giá, Locket hoặc #mã_đơn..." aria-label="Nhập câu hỏi cho trợ lý DTHub">' +
         '<button type="submit" class="dth-asst-send" id="dthAssistantSendBtn">Gửi</button>' +
       "</form>";
 
@@ -1667,8 +1703,17 @@
 
   function openTicketForm(prefillOrderCode, prefillSubject) {
     if (!dom || !dom.ticketForm) return;
+    if (!state.isOpen || (dom.panel && dom.panel.hidden)) {
+      openPanel();
+    }
+    if (dom.faqDrawer && !dom.faqDrawer.hidden) {
+      state.isFaqExpanded = false;
+      dom.faqDrawer.hidden = true;
+      if (dom.faqToggleBtn) dom.faqToggleBtn.setAttribute("aria-expanded", "false");
+    }
     state.isTicketOpen = true;
     dom.ticketForm.hidden = false;
+    dom.ticketForm.style.display = "flex";
     if (dom.toggleTicketBtn) dom.toggleTicketBtn.setAttribute("aria-expanded", "true");
     setTicketFeedback("", false);
 
@@ -1683,10 +1728,23 @@
       dom.ticketPhone.value = detectedPhone;
     }
 
-    if (dom.ticketPhone && !dom.ticketPhone.value) {
-      dom.ticketPhone.focus();
-    } else if (dom.ticketBody) {
-      dom.ticketBody.focus();
+    if (typeof dom.ticketForm.scrollIntoView === "function") {
+      try {
+        const reduced = typeof global.matchMedia === "function" && global.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        dom.ticketForm.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+      } catch (_) {
+        try { dom.ticketForm.scrollIntoView(); } catch (__) {}
+      }
+    }
+
+    const focusTarget = dom.ticketPhone || dom.ticketBody;
+    if (focusTarget && typeof focusTarget.focus === "function") {
+      try { focusTarget.focus(); } catch (_) {}
+      setTimeout(function () {
+        if (dom && !dom.panel.hidden && dom.ticketForm && !dom.ticketForm.hidden) {
+          try { focusTarget.focus(); } catch (_) {}
+        }
+      }, 25);
     }
     scheduleReposition();
   }
@@ -1695,6 +1753,7 @@
     if (!dom || !dom.ticketForm) return;
     state.isTicketOpen = false;
     dom.ticketForm.hidden = true;
+    dom.ticketForm.style.display = "";
     if (dom.toggleTicketBtn) dom.toggleTicketBtn.setAttribute("aria-expanded", "false");
     setTicketFeedback("", false);
   }
@@ -1832,7 +1891,7 @@
     loadFaqIfNeeded();
 
     setTimeout(function () {
-      if (dom && !dom.panel.hidden && dom.chatInput) {
+      if (dom && !dom.panel.hidden && !state.isTicketOpen && dom.chatInput) {
         dom.chatInput.focus();
       }
     }, 20);
@@ -1861,7 +1920,7 @@
     if (!chip) return;
 
     if (chip.id === "ticket") {
-      if (state.isTicketOpen) {
+      if (state.isTicketOpen && dom.ticketForm && !dom.ticketForm.hidden) {
         closeTicketForm();
       } else {
         openTicketForm("", "");
@@ -1926,8 +1985,13 @@
     }
 
     if (dom.toggleTicketBtn) {
-      dom.toggleTicketBtn.addEventListener("click", function () {
-        if (state.isTicketOpen) {
+      dom.toggleTicketBtn.addEventListener("click", function (ev) {
+        if (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+        const isTicketVisible = Boolean(state.isTicketOpen && dom.ticketForm && !dom.ticketForm.hidden);
+        if (isTicketVisible) {
           closeTicketForm();
         } else {
           openTicketForm("", "");

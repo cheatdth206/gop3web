@@ -7,15 +7,23 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import urllib.parse
 from datetime import datetime
 
 import requests
 from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
+from services.telegram_bot import (
+    _strip_html_plain,
+    safe_callback_data,
+    sanitize_inline_keyboard_markup,
+    truncate_telegram_html,
+)
 from utils import format_datetime_vn
 
 logger = logging.getLogger(__name__)
+_TG_ADMIN_CB_TLS = threading.local()
 
 CONSOLE_CALLBACK_PREFIXES = ("m:", "d:", "o:", "ol:", "u:", "s:", "v:", "p:", "y:", "bc:", "sh:")
 
@@ -189,18 +197,7 @@ def _fmt_vnd(amount) -> str:
 
 
 def _safe_cb(prefix: str, value: str = "", max_bytes: int = 64) -> str:
-    p_bytes = prefix.encode("utf-8")
-    rem = max(0, max_bytes - len(p_bytes))
-    v_str = str(value or "")
-    out = []
-    used = 0
-    for ch in v_str:
-        cb = ch.encode("utf-8")
-        if used + len(cb) > rem:
-            break
-        out.append(ch)
-        used += len(cb)
-    return prefix + "".join(out)
+    return safe_callback_data(prefix, value, max_bytes=max_bytes)
 
 
 def _resolve_site_base_url(site_base_url: str = "", cfg: dict = None) -> str:
@@ -250,18 +247,27 @@ def tg_api_call(method: str, payload=None, files=None, timeout: int = 8) -> dict
             s = s.replace(bot_token, "[REDACTED]")
         return re.sub(r"/bot[0-9]{5,}:[A-Za-z0-9_-]{8,}/", "/bot[REDACTED]/", s)
 
+    safe_payload = dict(payload) if isinstance(payload, dict) else {}
+    if clean_method in ("sendMessage", "editMessageText") and "text" in safe_payload and safe_payload["text"] is not None:
+        safe_payload["text"] = truncate_telegram_html(str(safe_payload["text"]), max_len=4096)
+    elif clean_method == "answerCallbackQuery" and "text" in safe_payload and safe_payload["text"] is not None:
+        safe_payload["text"] = _strip_html_plain(str(safe_payload["text"]))[:200]
+    if safe_payload.get("caption"):
+        safe_payload["caption"] = truncate_telegram_html(str(safe_payload["caption"]), max_len=1024)
+    if isinstance(safe_payload.get("reply_markup"), dict):
+        safe_payload["reply_markup"] = sanitize_inline_keyboard_markup(safe_payload["reply_markup"])
+
     url = f"https://api.telegram.org/bot{bot_token}/{clean_method}"
     try:
         if files:
             data_fields = {}
-            if isinstance(payload, dict):
-                for k, v in payload.items():
-                    if v is None:
-                        continue
-                    data_fields[k] = json.dumps(v) if isinstance(v, (dict, list)) else str(v)
+            for k, v in safe_payload.items():
+                if v is None:
+                    continue
+                data_fields[k] = json.dumps(v) if isinstance(v, (dict, list)) else str(v)
             resp = pooled_post(url, data=data_fields, files=files, requests_mod=requests, timeout=timeout)
         else:
-            resp = pooled_post(url, json=(payload or {}), requests_mod=requests, timeout=timeout)
+            resp = pooled_post(url, json=safe_payload, requests_mod=requests, timeout=timeout)
         try:
             data = resp.json()
         except ValueError:
@@ -285,12 +291,12 @@ def tg_api_call(method: str, payload=None, files=None, timeout: int = 8) -> dict
 def tg_send_message(chat_id, text: str, reply_markup=None) -> dict:
     payload = {
         "chat_id": chat_id,
-        "text": str(text or "")[:4090],
+        "text": truncate_telegram_html(str(text or ""), max_len=4096),
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
     if reply_markup is not None:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
     return tg_api_call("sendMessage", payload=payload, timeout=8)
 
 
@@ -300,12 +306,12 @@ def tg_edit_message(chat_id, message_id, text: str, reply_markup=None) -> dict:
     payload = {
         "chat_id": chat_id,
         "message_id": int(message_id),
-        "text": str(text or "")[:4090],
+        "text": truncate_telegram_html(str(text or ""), max_len=4096),
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
     if reply_markup is not None:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
     res = tg_api_call("editMessageText", payload=payload, timeout=8)
     if res.get("ok"):
         return res
@@ -318,11 +324,12 @@ def tg_edit_message(chat_id, message_id, text: str, reply_markup=None) -> dict:
 def tg_answer_callback(cb_id, text: str = "", show_alert: bool = False) -> dict:
     if not cb_id:
         return {"ok": False}
+    _TG_ADMIN_CB_TLS.answered = True
     return tg_api_call(
         "answerCallbackQuery",
         payload={
             "callback_query_id": str(cb_id),
-            "text": str(text or "")[:200],
+            "text": _strip_html_plain(str(text or ""))[:200],
             "show_alert": bool(show_alert),
         },
         timeout=5,
@@ -332,10 +339,10 @@ def tg_answer_callback(cb_id, text: str = "", show_alert: bool = False) -> dict:
 def tg_send_document(chat_id, filename: str, file_bytes: bytes, caption: str = "", reply_markup=None) -> dict:
     payload = {"chat_id": chat_id}
     if caption:
-        payload["caption"] = str(caption)[:1020]
+        payload["caption"] = truncate_telegram_html(str(caption), max_len=1024)
         payload["parse_mode"] = "HTML"
     if reply_markup is not None:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
     files = {"document": (filename, file_bytes)}
     return tg_api_call("sendDocument", payload=payload, files=files, timeout=12)
 
@@ -347,9 +354,9 @@ def tg_send_photo(chat_id, photo_url: str, caption: str = "", reply_markup=None)
         "parse_mode": "HTML",
     }
     if caption:
-        payload["caption"] = str(caption)[:1020]
+        payload["caption"] = truncate_telegram_html(str(caption), max_len=1024)
     if reply_markup is not None:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
     return tg_api_call("sendPhoto", payload=payload, timeout=8)
 
 
@@ -513,7 +520,9 @@ def handle_admin_ticket_reply_callback(cb: dict, cfg: dict = None, site_base_url
     chat_id = (msg_obj.get("chat") or {}).get("id") or from_id
     active_cfg = cfg if isinstance(cfg, dict) else _get_cfg()
 
-    if not _is_admin(from_id, active_cfg):
+    if not _is_admin(from_id, active_cfg) or (
+        chat_id is not None and str(chat_id).strip() and not _is_admin(chat_id, active_cfg)
+    ):
         if cb_id:
             tg_answer_callback(cb_id, "⚠️ Bạn không có quyền quản trị!", show_alert=True)
         return {"ok": False, "forbidden": True, "text": "Không có quyền thao tác."}
@@ -1882,13 +1891,13 @@ def _render_delivery_menu(oid: str) -> tuple[str, dict]:
     kb = {
         "inline_keyboard": [
             [
-                {"text": "🎬 YouTube", "callback_data": _safe_cb(f"o:dt:{oid}:", "yt")},
-                {"text": "🎵 Spotify", "callback_data": _safe_cb(f"o:dt:{oid}:", "sp")},
-                {"text": "🍿 Netflix", "callback_data": _safe_cb(f"o:dt:{oid}:", "nf")},
+                {"text": "🎬 YouTube", "callback_data": safe_callback_data("o:dt:", oid, ":yt")},
+                {"text": "🎵 Spotify", "callback_data": safe_callback_data("o:dt:", oid, ":sp")},
+                {"text": "🍿 Netflix", "callback_data": safe_callback_data("o:dt:", oid, ":nf")},
             ],
             [
-                {"text": "🤖 ChatGPT", "callback_data": _safe_cb(f"o:dt:{oid}:", "gpt")},
-                {"text": "🎨 Canva Pro", "callback_data": _safe_cb(f"o:dt:{oid}:", "cv")},
+                {"text": "🤖 ChatGPT", "callback_data": safe_callback_data("o:dt:", oid, ":gpt")},
+                {"text": "🎨 Canva Pro", "callback_data": safe_callback_data("o:dt:", oid, ":cv")},
             ],
             [
                 {"text": "✍️ Tự Nhập Nội Dung", "callback_data": _safe_cb("o:dli:", oid)},
@@ -2033,15 +2042,15 @@ def _render_order_status_menu(oid: str) -> tuple[str, dict]:
     kb = {
         "inline_keyboard": [
             [
-                {"text": "💰 PAID", "callback_data": _safe_cb(f"o:ss:{oid}:", "P")},
-                {"text": "⚙️ PROCESSING", "callback_data": _safe_cb(f"o:ss:{oid}:", "R")},
+                {"text": "💰 PAID", "callback_data": safe_callback_data("o:ss:", oid, ":P")},
+                {"text": "⚙️ PROCESSING", "callback_data": safe_callback_data("o:ss:", oid, ":R")},
             ],
             [
-                {"text": "✅ COMPLETED", "callback_data": _safe_cb(f"o:ss:{oid}:", "C")},
-                {"text": "❌ FAILED", "callback_data": _safe_cb(f"o:ss:{oid}:", "F")},
+                {"text": "✅ COMPLETED", "callback_data": safe_callback_data("o:ss:", oid, ":C")},
+                {"text": "❌ FAILED", "callback_data": safe_callback_data("o:ss:", oid, ":F")},
             ],
             [
-                {"text": "🚫 CANCELLED", "callback_data": _safe_cb(f"o:ss:{oid}:", "X")},
+                {"text": "🚫 CANCELLED", "callback_data": safe_callback_data("o:ss:", oid, ":X")},
                 {"text": "🔙 Chi Tiết", "callback_data": _safe_cb("o:v:", oid)},
             ],
         ]
@@ -3772,12 +3781,12 @@ def _render_voucher_topup_menu(code: str, banner: str = "") -> tuple[str, dict]:
     kb = {
         "inline_keyboard": [
             [
-                {"text": "➕ +10.000đ", "callback_data": _safe_cb("v:tpa:", f"{vcode}:10000")},
-                {"text": "➕ +20.000đ", "callback_data": _safe_cb("v:tpa:", f"{vcode}:20000")},
+                {"text": "➕ +10.000đ", "callback_data": safe_callback_data("v:tpa:", vcode, ":10000")},
+                {"text": "➕ +20.000đ", "callback_data": safe_callback_data("v:tpa:", vcode, ":20000")},
             ],
             [
-                {"text": "➕ +50.000đ", "callback_data": _safe_cb("v:tpa:", f"{vcode}:50000")},
-                {"text": "➕ +100.000đ", "callback_data": _safe_cb("v:tpa:", f"{vcode}:100000")},
+                {"text": "➕ +50.000đ", "callback_data": safe_callback_data("v:tpa:", vcode, ":50000")},
+                {"text": "➕ +100.000đ", "callback_data": safe_callback_data("v:tpa:", vcode, ":100000")},
             ],
             [
                 {"text": "✍️ Nhập Số Tiền Tùy Ý", "callback_data": _safe_cb("v:tpc:", vcode)},
@@ -4552,6 +4561,19 @@ def _is_admin(sender_id, cfg: dict = None) -> bool:
 def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
     if not isinstance(cb, dict):
         return {"ok": False, "text": "Invalid callback"}
+    cb_id = cb.get("id")
+    cb_data = str(cb.get("data") or "").strip()
+    _TG_ADMIN_CB_TLS.answered = False
+    try:
+        return _process_telegram_callback_impl(cb, cfg=cfg, site_base_url=site_base_url, base_url=base_url)
+    except Exception as exc:
+        logger.exception("[process_telegram_callback] unhandled error for %s: %s", cb_data, exc)
+        if cb_id and not getattr(_TG_ADMIN_CB_TLS, "answered", False):
+            tg_answer_callback(cb_id, "❌ Lỗi hệ thống khi xử lý thao tác.", show_alert=True)
+        return {"ok": False, "text": str(exc)}
+
+
+def _process_telegram_callback_impl(cb: dict, cfg: dict = None, site_base_url: str = "", base_url: str = "") -> dict:
     site_base_url = site_base_url or base_url
 
     cb_id = cb.get("id")
@@ -4571,7 +4593,9 @@ def process_telegram_callback(cb: dict, cfg: dict = None, site_base_url: str = "
             base_url=base_url or site_base_url,
         )
 
-    if not _is_admin(from_id, active_cfg):
+    if not _is_admin(from_id, active_cfg) or (
+        chat_id is not None and str(chat_id).strip() and not _is_admin(chat_id, active_cfg)
+    ):
         tg_answer_callback(cb_id, "⚠️ Bạn không có quyền quản trị!", show_alert=True)
         return {"ok": False, "forbidden": True, "text": "Không có quyền thao tác."}
 
@@ -5600,7 +5624,10 @@ def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -
             raw_delta = segs[1]
             reason = segs[2] if len(segs) > 2 else "Admin điều chỉnh qua Telegram"
         try:
-            delta_val = int(re.sub(r"[.,\s]", "", raw_delta))
+            raw_digits = re.sub(r"[.,\sđdDĐ]|vnd|VND", "", raw_delta)
+            if not re.fullmatch(r"[+-]?\d+", raw_digits):
+                raise ValueError("invalid delta")
+            delta_val = int(raw_digits)
         except ValueError:
             tg_send_message(chat_id, "❌ Số tiền điều chỉnh phải là số nguyên (VD: <code>+50000</code> hoặc <code>-20000</code>).")
             return {"ok": False}
@@ -5690,6 +5717,9 @@ def _handle_force_reply_submission(action_parts: list, message: dict, chat_id) -
             tg_send_message(chat_id, "❌ category_id và Giá VNĐ phải là số nguyên.")
             return {"ok": False}
         pname = segs[1][:160]
+        if not pname:
+            tg_send_message(chat_id, "❌ Tên sản phẩm không được để trống.")
+            return {"ok": False}
         warranty = segs[3][:500] if len(segs) > 3 else "Bảo hành theo quy định DTHub"
         import models
         db = models.SessionLocal()
@@ -5760,7 +5790,7 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
                     base_url=base_url or site_base_url,
                 )
 
-    if not _is_admin(from_id, active_cfg):
+    if not _is_admin(from_id, active_cfg) or not _is_admin(chat_id, active_cfg):
         return {"ok": False, "handled": False, "is_admin": False}
 
     # 1. Check stateless ForceReply action first
@@ -5821,7 +5851,9 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
 
     if cmd in ("/report", "/baocao"):
         from services.admin_executive_kpi import send_admin_executive_brief_telegram
-        send_admin_executive_brief_telegram(chat_id=chat_id)
+        res_rep = send_admin_executive_brief_telegram(chat_id=chat_id)
+        if isinstance(res_rep, dict) and res_rep.get("ok") is False:
+            tg_send_message(chat_id, f"⚠️ Không thể gửi báo cáo điều hành: {_esc(res_rep.get('error') or 'Lỗi nội bộ')}")
         return {"ok": True, "handled": True, "is_admin": True}
 
     if cmd in ("/kpi", "/kpicard"):
@@ -6076,27 +6108,38 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": ok, "handled": True, "is_admin": True}
 
-    if cmd in ("/day", "/push") and arg:
+    if cmd in ("/day", "/push"):
+        if not arg:
+            tg_send_message(chat_id, "❓ Thiếu mã đơn cần đẩy lại.\n• Cú pháp: <code>/day MÃ_ĐƠN</code> (VD: <code>/day CS22445</code>)")
+            return {"ok": False, "handled": True, "is_admin": True}
         ok, msg = _action_order_retry(arg.upper())
         resp_text, kb = _render_order_detail(arg.upper(), banner=f"{'🚀' if ok else '❌'} {_esc(msg)}")
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": ok, "handled": True, "is_admin": True}
 
-    if cmd in ("/sua", "/update", "/doima", "/doilink") and arg:
-        sub = arg.split(None, 1)
-        if len(sub) == 2:
-            ok, msg = _action_order_edit_target(sub[0].upper(), sub[1])
-            resp_text, kb = _render_order_detail(sub[0].upper(), banner=f"{'✏️' if ok else '❌'} {msg}")
-            tg_send_message(chat_id, resp_text, reply_markup=kb)
-            return {"ok": ok, "handled": True, "is_admin": True}
+    if cmd in ("/sua", "/update", "/doima", "/doilink"):
+        sub = arg.split(None, 1) if arg else []
+        if len(sub) < 2:
+            tg_send_message(chat_id, "❓ Sai cú pháp.\n• Cú pháp: <code>/sua MÃ_ĐƠN giá_trị_mới</code>")
+            return {"ok": False, "handled": True, "is_admin": True}
+        ok, msg = _action_order_edit_target(sub[0].upper(), sub[1])
+        resp_text, kb = _render_order_detail(sub[0].upper(), banner=f"{'✏️' if ok else '❌'} {msg}")
+        tg_send_message(chat_id, resp_text, reply_markup=kb)
+        return {"ok": ok, "handled": True, "is_admin": True}
 
-    if cmd in ("/hoanthanh", "/done") and arg:
+    if cmd in ("/hoanthanh", "/done"):
+        if not arg:
+            tg_send_message(chat_id, "❓ Thiếu mã đơn cần hoàn thành.\n• Cú pháp: <code>/hoanthanh MÃ_ĐƠN</code>")
+            return {"ok": False, "handled": True, "is_admin": True}
         ok, msg = _action_order_set_status(arg.upper(), "C")
         resp_text, kb = _render_order_detail(arg.upper(), banner=f"{'✔️' if ok else '❌'} {_esc(msg)}")
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": ok, "handled": True, "is_admin": True}
 
-    if cmd in ("/huy", "/cancel") and arg:
+    if cmd in ("/huy", "/cancel"):
+        if not arg:
+            tg_send_message(chat_id, "❓ Thiếu mã đơn hoặc mã giỏ hàng cần hủy.\n• Cú pháp: <code>/huy MÃ_ĐƠN_HOẶC_MÃ_GIỎ</code>")
+            return {"ok": False, "handled": True, "is_admin": True}
         target_code = arg.split()[0].strip().lstrip("#").upper()
         if is_cart_batch_code(target_code):
             res_c = action_cart_batch_cancel(target_code)
@@ -6112,7 +6155,10 @@ def process_telegram_message(message: dict, cfg: dict = None, site_base_url: str
         tg_send_message(chat_id, resp_text, reply_markup=kb)
         return {"ok": ok, "handled": True, "is_admin": True}
 
-    if cmd in ("/xoa", "/delete") and arg:
+    if cmd in ("/xoa", "/delete"):
+        if not arg:
+            tg_send_message(chat_id, "❓ Thiếu mã đơn cần xóa.\n• Cú pháp: <code>/xoa MÃ_ĐƠN</code>")
+            return {"ok": False, "handled": True, "is_admin": True}
         from routes.admin import _execute_bulk_delete_orders
         res_body, sc = _execute_bulk_delete_orders([arg.upper()])
         ok = bool(res_body.get("ok")) and int(sc) < 400

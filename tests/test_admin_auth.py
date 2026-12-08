@@ -8,10 +8,13 @@ def test_admin_page_and_orders_require_authentication():
     client = app.test_client()
 
     page = client.get("/admin")
-    assert page.status_code == 200
-    assert b"adminLoginForm" in page.data
-    assert b"adminLayout" not in page.data
-    assert b"dth.sgmodule" not in page.data
+    assert page.status_code == 302
+    assert "/admin/login" in (page.headers.get("Location") or "")
+    login_page = client.get("/admin", follow_redirects=True)
+    assert login_page.status_code == 200
+    assert b"adminLoginForm" in login_page.data
+    assert b"adminLayout" not in login_page.data
+    assert b"dth.sgmodule" not in login_page.data
     assert client.get("/api/admin/orders").status_code == 401
     assert client.get("/api/admin/check-auth").status_code == 401
 
@@ -32,7 +35,9 @@ def test_admin_login_sets_expiring_http_only_session(monkeypatch):
     with client.session_transaction() as admin_session:
         admin_session["admin_expires_at"] = time.time() - 1
     assert client.get("/api/admin/orders").status_code == 401
-    assert b"adminLayout" not in client.get("/admin").data
+    expired_page = client.get("/admin")
+    assert expired_page.status_code == 302
+    assert b"adminLayout" not in client.get("/admin", follow_redirects=True).data
 
 
 def test_admin_login_fails_closed_without_configured_password(monkeypatch):

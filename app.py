@@ -81,6 +81,7 @@ from utils import (
     compute_mxh_unit_and_total,
     validate_mxh_link_platform,
     check_upstream_balance_guard,
+    resolve_hotlike_package_spec,
 )
 
 logger = logging.getLogger(__name__)
@@ -459,6 +460,9 @@ except Exception as _init_db_exc:
         logger.warning("init_db startup warning (non-fatal): %s", _init_db_exc)
 
 
+_EPHEMERAL_FALLBACK_SECRET = secrets.token_hex(32)
+
+
 def resolve_persistent_secret_key(*, db=None, target_engine=None, env=None) -> str:
     """
     Resolve Flask SECRET_KEY deterministically across deployments & serverless cold starts:
@@ -493,7 +497,7 @@ def resolve_persistent_secret_key(*, db=None, target_engine=None, env=None) -> s
         env_map.get("TELEGRAM_BOT_TOKEN")
         or env_map.get("DATABASE_URL")
         or env_map.get("ADMIN_PASSWORD")
-        or "dth_fallback_const"
+        or _EPHEMERAL_FALLBACK_SECRET
     )
     return hashlib.sha256(f"dth_session_v1:{_seed}".encode("utf-8")).hexdigest()
 
@@ -697,7 +701,8 @@ def require_admin_authentication():
     ):
         return None
     if request.path in {"/admin", "/admin/"} and not is_admin_authenticated():
-        return render_template("admin_login.html")
+        next_param = quote(request.path or "/admin", safe="/")
+        return redirect(f"/admin/login?next={next_param}", code=302)
     if request.path.startswith("/api/admin/"):
         if request.path not in {
             "/api/admin/login",
@@ -1688,13 +1693,20 @@ def save_bank_cache(cache):
 _telegram_msg_debounce_cache = {}
 
 def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40):
+    from services.telegram_bot import (
+        _resolve_target_chat_id,
+        _scrub_tg_secret,
+        sanitize_inline_keyboard_markup,
+        truncate_telegram_html,
+    )
     cfg = load_config()
     tg = cfg.get("telegram", {})
     is_direct_reply = chat_id is not None and str(chat_id).strip() != ""
     if not is_direct_reply and not tg.get("enabled", True):
         return False
     bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    target_chat_id = chat_id if is_direct_reply else tg.get("chat_id")
+    cfg_chat = tg.get("chat_id") or cfg.get("telegram_chat_id")
+    target_chat_id = _resolve_target_chat_id(chat_id, None) if is_direct_reply else _resolve_target_chat_id(None, cfg_chat)
     if not bot_token or not target_chat_id:
         logger.warning(
             "[Telegram sendMessage skipped] missing_token=%s missing_chat_id=%s",
@@ -1702,6 +1714,8 @@ def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40
             not bool(target_chat_id),
         )
         return False
+
+    safe_msg_text = truncate_telegram_html(str(msg_text or ""), max_len=4096)
 
     # Debounce check only for automated admin broadcasts (never suppress direct customer/webhook replies)
     if not is_direct_reply and debounce_sec and debounce_sec > 0:
@@ -1712,7 +1726,7 @@ def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40
                 if now_time - _telegram_msg_debounce_cache[k] > 600:
                     _telegram_msg_debounce_cache.pop(k, None)
 
-            norm_text = re.sub(r"\s+", " ", str(msg_text)).strip()
+            norm_text = re.sub(r"\s+", " ", safe_msg_text).strip()
             msg_hash = hashlib.md5(f"{target_chat_id}:{norm_text}".encode("utf-8")).hexdigest()
             if (now_time - _telegram_msg_debounce_cache.get(msg_hash, 0)) < debounce_sec:
                 safe_print(f"[Telegram Debounce] Skipped duplicate message within {debounce_sec}s")
@@ -1724,12 +1738,12 @@ def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     payload = {
         "chat_id": str(target_chat_id),
-        "text": msg_text,
+        "text": safe_msg_text,
         "parse_mode": "HTML",
         "disable_web_page_preview": True
     }
     if reply_markup:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
 
     try:
         r = pooled_post(url, json=payload, requests_mod=requests, timeout=6)
@@ -1743,11 +1757,11 @@ def send_telegram_msg(msg_text, reply_markup=None, chat_id=None, debounce_sec=40
                 "[Telegram sendMessage failed] status=%s chat_id=%s body=%s",
                 r.status_code,
                 target_chat_id,
-                (r.text or "")[:500],
+                _scrub_tg_secret((r.text or "")[:500], bot_token),
             )
         return ok
     except Exception as e:
-        logger.exception("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat_id, e)
+        logger.warning("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat_id, _scrub_tg_secret(str(e), bot_token))
         return False
 
 
@@ -1770,69 +1784,78 @@ def _send_telegram_alert_safe(msg_text, order_id=None, service_type="", status="
         return send_telegram_msg(msg_text)
 
 def notify_new_order(order):
+    import html as _html
+    from services.telegram_bot import safe_callback_data
+
     stype = classify_order_service_type(order)
-    oid = order.get("order_id")
-    amt = order.get("amount_formatted") or format_currency_vnd(order.get("amount", 0))
-    zalo = order.get("zalo") or "Chưa nhập"
+    oid = str(order.get("order_id") or "").strip()
+    oid_safe = _html.escape(oid)
+    amt_safe = _html.escape(str(order.get("amount_formatted") or format_currency_vnd(order.get("amount", 0))))
+    zalo_safe = _html.escape(str(order.get("zalo") or "Chưa nhập"))
+    pkg_safe = _html.escape(str(order.get("package_name") or ""))
 
     if stype == "chungsuc":
         title = "🎮 <b>[ĐƠN CHUNG SỨC MỚI]</b>"
         detail = (
-            f"• Gói: <b>{order.get('package_name')}</b> ({order.get('turns')} lượt)\n"
-            f"• Mã mời: <code>{order.get('code')}</code>\n"
+            f"• Gói: <b>{pkg_safe}</b> ({_html.escape(str(order.get('turns') or ''))} lượt)\n"
+            f"• Mã mời: <code>{_html.escape(str(order.get('code') or ''))}</code>\n"
         )
     elif stype == "locket":
         title = "💛 <b>[ĐƠN LOCKET GOLD MỚI]</b>"
         detail = (
-            f"• Username: <b>@{order.get('username')}</b>\n"
-            f"• Gói: <b>{order.get('package_name')}</b>\n"
+            f"• Username: <b>@{_html.escape(str(order.get('username') or ''))}</b>\n"
+            f"• Gói: <b>{pkg_safe}</b>\n"
         )
     elif stype == "hotlike":
         title = "🔥 <b>[ĐƠN TĂNG HOT MỚI]</b>"
         detail = (
-            f"• Dịch vụ: <b>{order.get('package_name')}</b>\n"
-            f"• UID: <code>{order.get('uid') or order.get('code')}</code>\n"
-            f"• Số lượng: <b>{order.get('quantity', 0):,}</b>\n"
+            f"• Dịch vụ: <b>{pkg_safe}</b>\n"
+            f"• UID: <code>{_html.escape(str(order.get('uid') or order.get('code') or ''))}</code>\n"
+            f"• Số lượng: <b>{int(order.get('quantity') or 0):,}</b>\n"
         )
     elif stype == "premium":
-        plat = order.get("platform_name") or "Chợ Premium"
-        title = f"💎 <b>[ĐƠN CHỢ PREMIUM MỚI - {plat.upper()}]</b>"
+        plat = str(order.get("platform_name") or "Chợ Premium")
+        title = f"💎 <b>[ĐƠN CHỢ PREMIUM MỚI - {_html.escape(plat.upper())}]</b>"
         detail = (
-            f"• Nền tảng: <b>{plat}</b>\n"
-            f"• Gói: <b>{order.get('package_name')}</b> ({order.get('duration', '')})\n"
-            f"• Tài khoản/Email: <code>{order.get('target')}</code>\n"
-            f"• Ghi chú: {order.get('note') or 'Không có'}\n"
+            f"• Nền tảng: <b>{_html.escape(plat)}</b>\n"
+            f"• Gói: <b>{pkg_safe}</b> ({_html.escape(str(order.get('duration', '') or ''))})\n"
+            f"• Tài khoản/Email: <code>{_html.escape(str(order.get('target') or ''))}</code>\n"
+            f"• Ghi chú: {_html.escape(str(order.get('note') or 'Không có'))}\n"
         )
     else:
         title = "🚀 <b>[ĐƠN MẠNG XÃ HỘI MỚI]</b>"
         detail = (
-            f"• Dịch vụ: <b>{order.get('package_name')}</b>\n"
-            f"• Link: <code>{order.get('link')}</code>\n"
-            f"• Số lượng: <b>{order.get('quantity', 0):,}</b>\n"
+            f"• Dịch vụ: <b>{pkg_safe}</b>\n"
+            f"• Link: <code>{_html.escape(str(order.get('link') or ''))}</code>\n"
+            f"• Số lượng: <b>{int(order.get('quantity') or 0):,}</b>\n"
         )
 
     msg = (
         f"{title}\n"
-        f"• Mã đơn: <b>#{oid}</b>\n"
+        f"• Mã đơn: <b>#{oid_safe}</b>\n"
         f"{detail}"
-        f"• Số tiền: <b>{amt}</b> | Zalo: <code>{zalo}</code>\n"
+        f"• Số tiền: <b>{amt_safe}</b> | Zalo: <code>{zalo_safe}</code>\n"
         f"⏳ <i>Trạng thái: Chờ thanh toán</i>"
     )
     reply_markup = {
         "inline_keyboard": [
             [
-                {"text": f"✅ Duyệt #{oid}", "callback_data": f"btn:duyet:{oid}"},
-                {"text": f"🚀 Đẩy #{oid}", "callback_data": f"btn:day:{oid}"}
+                {"text": f"✅ Duyệt #{oid}", "callback_data": safe_callback_data("btn:duyet:", oid)},
+                {"text": f"🚀 Đẩy #{oid}", "callback_data": safe_callback_data("btn:day:", oid)},
             ],
             [
                 {"text": "🏦 Quét Bank", "callback_data": "btn:bank"},
-                {"text": "📊 Thống Kê", "callback_data": "btn:stats"}
-            ]
+                {"text": "📊 Thống Kê", "callback_data": "btn:stats"},
+            ],
         ]
     }
     send_telegram_msg(msg, reply_markup=reply_markup)
 
+
 def notify_payment_success(order, trans_id=None, force=False):
+    import html as _html
+    from services.telegram_bot import safe_callback_data
+
     if not order:
         return
     s_tid = str(trans_id or "").strip()
@@ -1843,37 +1866,37 @@ def notify_payment_success(order, trans_id=None, force=False):
     order["telegram_paid_notified"] = True
     order["notified_paid"] = True
     stype = order.get("service_type")
-    oid = order.get("order_id")
-    amt = order.get("amount_formatted") or f"{order.get('amount', 0):,}đ"
+    oid = str(order.get("order_id") or "").strip()
+    oid_safe = _html.escape(oid)
+    amt_safe = _html.escape(str(order.get("amount_formatted") or f"{int(order.get('amount') or 0):,}đ"))
+    pkg_name = str(order.get("package_name") or "")
 
     if stype == "chungsuc":
-        svc_name = f"Chung Sức - {order.get('package_name')}"
+        svc_name = f"Chung Sức - {pkg_name}"
     elif stype == "locket":
-        svc_name = f"Locket Gold - {order.get('package_name')} (@{order.get('username')})"
+        svc_name = f"Locket Gold - {pkg_name} (@{order.get('username') or ''})"
     elif stype == "hotlike":
-        title = "🔥 <b>[ĐƠN TĂNG HOT MỚI]</b>"
-        detail = (
-            f"• Dịch vụ: <b>{order.get('package_name')}</b>\n"
-            f"• UID: <code>{order.get('uid') or order.get('code')}</code>\n"
-            f"• Số lượng: <b>{order.get('quantity', 0):,}</b>\n"
-        )
+        uid_val = order.get("uid") or order.get("code") or ""
+        qty_val = int(order.get("quantity") or 0)
+        svc_name = f"Tăng Hot - {pkg_name} (UID: {uid_val}, SL: {qty_val:,})"
     elif stype == "premium" or (oid and str(oid).startswith("PR")):
-        plat = order.get("platform_name") or "Chợ Premium"
-        svc_name = f"Chợ Premium - {plat} ({order.get('package_name')})"
+        plat = str(order.get("platform_name") or "Chợ Premium")
+        svc_name = f"Chợ Premium - {plat} ({pkg_name})"
     else:
-        svc_name = f"MXH - {order.get('package_name')}"
+        svc_name = f"MXH - {pkg_name}"
 
     msg = (
-        f"💰 <b>[THANH TOÁN THÀNH CÔNG: #{oid}]</b> (+{amt})\n"
-        f"• Dịch vụ: <b>{svc_name}</b>\n"
-        f"• Zalo: <code>{order.get('zalo', 'N/A')}</code> | GD: <code>{trans_id or 'Auto VietQR'}</code>\n"
+        f"💰 <b>[THANH TOÁN THÀNH CÔNG: #{oid_safe}]</b> (+{amt_safe})\n"
+        f"• Dịch vụ: <b>{_html.escape(svc_name)}</b>\n"
+        f"• Zalo: <code>{_html.escape(str(order.get('zalo', 'N/A') or 'N/A'))}</code> | "
+        f"GD: <code>{_html.escape(str(trans_id or 'Auto VietQR'))}</code>\n"
         f"⚡ <i>Hệ thống đang tự động kích hoạt...</i>"
     )
     reply_markup = {
         "inline_keyboard": [
             [
-                {"text": f"🚀 Đẩy Ngay #{oid}", "callback_data": f"btn:day:{oid}"},
-                {"text": "🔄 Check Web Mẹ", "callback_data": "btn:check"}
+                {"text": f"🚀 Đẩy Ngay #{oid}", "callback_data": safe_callback_data("btn:day:", oid)},
+                {"text": "🔄 Check Web Mẹ", "callback_data": "btn:check"},
             ]
         ]
     }
@@ -2644,6 +2667,11 @@ def format_mxh_service_for_client(
 
 def _extract_request_ref_code(data: dict = None) -> str:
     """Trích xuất và chuẩn hóa ref_code (Affiliate) từ JSON body hoặc query string."""
+    try:
+        if getattr(g, "_self_referral_stripped", False):
+            return ""
+    except RuntimeError:
+        pass
     raw = ""
     if isinstance(data, dict):
         raw = data.get("ref_code") or data.get("ref") or ""
@@ -3302,6 +3330,23 @@ def check_web_me_orders_status():
         "completed_orders": completed_orders
     }
 
+def _complete_locket_dict_in_place(order_dict: dict, oid: str) -> None:
+    """Complete a legacy dict-backed Locket order using paywall-signed links (never GitHub raw URL)."""
+    clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order_dict.get("username", "")).lstrip("@")) or "VIP"
+    pkg_type = str(order_dict.get("package_type") or order_dict.get("package_id") or "").strip().lower()
+    tok = str(order_dict.get("token") or "").strip() or secrets.token_hex(16)
+    order_dict["token"] = tok
+    order_dict["status"] = "COMPLETED"
+    order_dict["partner_status"] = "SUCCESS"
+    order_dict["gold_status"] = "ACTIVE"
+    if pkg_type != "no_dns":
+        order_dict["dns_link"] = f"/download-config?u={clean_u}&order_id={oid}&token={tok}"
+        order_dict["module_link"] = f"/api/download/sgmodule?order_id={oid}&token={tok}"
+    else:
+        order_dict["dns_link"] = None
+        order_dict["module_link"] = None
+
+
 def auto_push_eligible_orders():
     """Tự động đẩy bất kỳ đơn nào có trạng thái PAID hoặc PROCESSING mà chưa được đẩy sang web mẹ."""
     orders = load_orders()
@@ -3325,12 +3370,7 @@ def auto_push_eligible_orders():
                 if ok:
                     pushed.append(oid)
             elif stype == "locket" and o.get("gold_status") != "ACTIVE":
-                clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(o.get("username", "")).lstrip("@")) or "VIP"
-                o["status"] = "COMPLETED"
-                o["partner_status"] = "SUCCESS"
-                o["gold_status"] = "ACTIVE"
-                o["dns_link"] = f"/download-config?u={clean_u}"
-                o["module_link"] = LOCKET_SHADOW_MODULE_URL
+                _complete_locket_dict_in_place(o, oid)
                 pushed.append(oid)
     if pushed:
         save_orders(orders)
@@ -3584,6 +3624,77 @@ def _resolve_hotlike_maintenance_flags(upstream_status=None, include_model_state
     }
 
 
+def _apply_hotlike_balance_guard(status_dict: dict, cfg: dict | None = None) -> dict:
+    """Overlay real-time AutoNhanh cached balance guard onto hotlike status without sending Telegram spam."""
+    out = dict(status_dict or {})
+    resolved_cfg = cfg if isinstance(cfg, dict) else load_config()
+    if not isinstance(resolved_cfg, dict):
+        return out
+    settings = resolved_cfg.get("hotlike_services")
+    if not isinstance(settings, dict):
+        settings = {}
+
+    blocked: dict[str, str] = {}
+    for service_id in ("fire", "moment"):
+        svc = settings.get(service_id) if isinstance(settings.get(service_id), dict) else {}
+        _, _, _, min_cost = resolve_hotlike_package_spec(
+            svc,
+            default_mother_price=(1000 if service_id == "fire" else 800),
+        )
+        bal_ok, bal_msg = check_upstream_balance_guard(
+            resolved_cfg,
+            "autonhanh",
+            min_cost,
+            send_msg_fn=None,
+            context_label=f"Hotlike {service_id}",
+        )
+        if not bal_ok:
+            blocked[service_id] = str(bal_msg or "").strip() or (
+                "Dịch vụ hiện đang tạm bảo trì hệ thống xử lý tự động. "
+                "Vui lòng thử lại sau ít phút hoặc liên hệ CSKH để được hỗ trợ ngay!"
+            )
+
+    if not blocked:
+        return out
+
+    if "fire" in blocked:
+        out["fire_maintenance"] = True
+        out["fire_reason"] = out.get("fire_reason") or blocked["fire"]
+    if "moment" in blocked:
+        out["moment_maintenance"] = True
+        out["moment_reason"] = out.get("moment_reason") or blocked["moment"]
+
+    fire_m = bool(out.get("fire_maintenance"))
+    moment_m = bool(out.get("moment_maintenance"))
+    all_m = fire_m and moment_m
+    any_m = fire_m or moment_m
+
+    if all_m:
+        out["is_maintenance"] = True
+        out["partial_maintenance"] = False
+        out["status"] = "maintenance"
+        out["status_label"] = "Bảo trì"
+        out["reason"] = blocked.get("fire") or blocked.get("moment") or out.get("reason") or (
+            "Dịch vụ Tăng Hot hiện đang tạm bảo trì. Vui lòng quay lại sau."
+        )
+    elif any_m:
+        out["is_maintenance"] = False
+        out["partial_maintenance"] = True
+        out["status"] = "partial_maintenance"
+        out["status_label"] = "Bảo trì 1 phần"
+        if fire_m and not moment_m:
+            out["reason"] = (
+                "Gói Hot lửa hiện đang tạm bảo trì. Vui lòng chọn Hot like khoảnh khắc hoặc quay lại sau."
+            )
+        elif moment_m and not fire_m:
+            out["reason"] = (
+                "Gói Hot like khoảnh khắc hiện đang tạm bảo trì. Vui lòng chọn Hot lửa hoặc quay lại sau."
+            )
+        else:
+            out["reason"] = blocked.get("fire") or blocked.get("moment") or out.get("reason") or ""
+    return out
+
+
 def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
     local_status = _get_local_hotlike_maintenance_status()
     if local_status:
@@ -3595,7 +3706,7 @@ def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
             return fallback
         return s
 
-    def _finalize_hotlike_merged(merged: dict) -> dict:
+    def _finalize_hotlike_merged(merged: dict, *, apply_balance_guard: bool = True) -> dict:
         merged.setdefault("service_code", "FOLLOWHOT")
         flags = _resolve_hotlike_maintenance_flags(merged, include_model_state=True)
         merged["fire_maintenance"] = flags["fire_maintenance"]
@@ -3608,6 +3719,7 @@ def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
             )
             merged["reason"] = reason
             merged["is_maintenance"] = True
+            merged["partial_maintenance"] = False
             merged.setdefault("source", "upstream")
             merged["status"] = "maintenance"
             merged["status_label"] = "Bảo trì"
@@ -3634,6 +3746,8 @@ def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
             merged.setdefault("source", "cache" if not allow_remote else "upstream")
             merged.setdefault("status", "active")
             merged["status_label"] = "Không xác định" if merged.get("status") == "unknown" else "Đang hoạt động"
+        if apply_balance_guard:
+            return _apply_hotlike_balance_guard(merged)
         return merged
 
     if not allow_remote:
@@ -3641,7 +3755,7 @@ def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
         if not force_refresh and load_config is _ORIGINAL_LOAD_CONFIG:
             hot_cached = ram_cache_get("public:hotlike_service_status")
             if isinstance(hot_cached, dict):
-                return dict(hot_cached)
+                return _apply_hotlike_balance_guard(dict(hot_cached))
         cached = None
         try:
             from services.partners import get_cached_autonanh_service_status
@@ -3649,10 +3763,13 @@ def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
         except Exception:
             cached = None
         merged = dict(cached) if isinstance(cached, dict) else {"service_code": "FOLLOWHOT", "source": "db_cache"}
-        finalized = _finalize_hotlike_merged(merged)
         if not force_refresh and load_config is _ORIGINAL_LOAD_CONFIG:
-            ram_cache_set("public:hotlike_service_status", finalized, ttl=60.0)
-        return finalized
+            ram_cache_set(
+                "public:hotlike_service_status",
+                _finalize_hotlike_merged(dict(merged), apply_balance_guard=False),
+                ttl=60.0,
+            )
+        return _finalize_hotlike_merged(merged)
 
     try:
         status = get_autonanh_service_status("FOLLOWHOT", force_refresh=force_refresh)
@@ -3661,7 +3778,7 @@ def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
     except Exception as exc:
         logger.debug("Could not check AutoNhanh FOLLOWHOT status: %s", exc)
         flags = _resolve_hotlike_maintenance_flags({}, include_model_state=True)
-        return {
+        return _apply_hotlike_balance_guard({
             "service_code": "FOLLOWHOT",
             "is_maintenance": flags["all_maintenance"],
             "fire_maintenance": flags["fire_maintenance"],
@@ -3670,7 +3787,7 @@ def _get_public_hotlike_service_status(force_refresh=False, allow_remote=True):
             "source": "db_cache",
             "status": "maintenance" if flags["all_maintenance"] else ("partial_maintenance" if flags["any_maintenance"] else "active"),
             "status_label": "Bảo trì" if flags["all_maintenance"] else ("Bảo trì 1 phần" if flags["any_maintenance"] else "Đang hoạt động"),
-        }
+        })
 
 
 def build_hotlike_public_services(cfg, upstream_status=None):
@@ -3696,33 +3813,10 @@ def build_hotlike_public_services(cfg, upstream_status=None):
         service = settings.get(service_id, {})
         if not isinstance(service, dict):
             service = {}
-        try:
-            minimum = max(2000, int(service.get("min_quantity", 2000)))
-            markup = min(1000, max(0, int(service.get("markup_percent", 200))))
-        except (TypeError, ValueError):
-            minimum, markup = 2000, 200
-
-        try:
-            mother_price = int(service.get("mother_price_per_thousand"))
-        except (TypeError, ValueError):
-            mother_price = 0
-        if mother_price <= 0:
-            legacy_tiers = service.get("price_tiers", [])
-            if isinstance(legacy_tiers, list):
-                valid_tiers = []
-                for tier in legacy_tiers:
-                    if not isinstance(tier, dict):
-                        continue
-                    try:
-                        quantity = int(tier.get("quantity"))
-                        provider_cost = int(tier.get("provider_cost"))
-                    except (TypeError, ValueError):
-                        continue
-                    if quantity > 0 and provider_cost > 0:
-                        valid_tiers.append((quantity, provider_cost))
-                if valid_tiers:
-                    quantity, provider_cost = min(valid_tiers, key=lambda tier: tier[0])
-                    mother_price = (provider_cost * 1000 + quantity - 1) // quantity
+        minimum, markup, mother_price, min_cost = resolve_hotlike_package_spec(
+            service,
+            default_mother_price=0,
+        )
 
         sale_price = (mother_price * markup + 99) // 100
         sale_total = (minimum * sale_price + 999) // 1000
@@ -3735,6 +3829,16 @@ def build_hotlike_public_services(cfg, upstream_status=None):
             flags["fire_maintenance"] if service_id == "fire" else flags["moment_maintenance"]
         )
         svc_maintenance_reason = flags["reasons"].get(service_id, "") if svc_is_maintenance else ""
+        bal_ok, bal_msg = check_upstream_balance_guard(
+            cfg,
+            "autonhanh",
+            min_cost,
+            send_msg_fn=None,
+            context_label=f"Hotlike {service_id}",
+        )
+        if not bal_ok:
+            svc_is_maintenance = True
+            svc_maintenance_reason = svc_maintenance_reason or str(bal_msg or "").strip()
         available = (
             service.get("enabled") is True
             and mother_price > 0
@@ -4051,6 +4155,11 @@ def inject_asset_version():
             "google_site_verification": _DEFAULT_GOOGLE_SITE_VERIFICATION,
             "bing_site_verification": "",
         }
+    try:
+        from services.catalog_registry import get_free_tools_count
+        studio_tools_count = int(get_free_tools_count(active_only=True, studio_only=True))
+    except Exception:
+        studio_tools_count = 14
     return {
         "asset_ver": ASSET_VER,
         "asset_version": ASSET_VER,
@@ -4059,6 +4168,7 @@ def inject_asset_version():
         "google_site_verification": seo_settings.get("google_site_verification") or _DEFAULT_GOOGLE_SITE_VERIFICATION,
         "bing_site_verification": seo_settings.get("bing_site_verification", ""),
         "site_base_url": _get_seo_public_base_url(),
+        "studio_tools_count": studio_tools_count,
     }
 
 
@@ -4119,9 +4229,6 @@ def admin_login_page():
         next_path = str(request.args.get("next") or "/admin").strip()
         if not next_path.startswith("/admin") or next_path.startswith("//") or "\\" in next_path or next_path == "/admin/login":
             next_path = "/admin"
-        at = (request.args.get("at") or "").strip()
-        if at and verify_admin_auth_token(at):
-            return redirect(f"{next_path}?at={quote(at, safe='')}")
         return redirect(next_path)
     return render_template("admin_login.html")
 
@@ -4260,7 +4367,13 @@ def public_config():
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         cached = ram_cache_get("public:config")
         if cached is not None:
-            return jsonify(cached)
+            try:
+                fresh_hl_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
+            except TypeError:
+                fresh_hl_status = _get_public_hotlike_service_status()
+            out = dict(cached)
+            out["hotlike_service_status"] = fresh_hl_status
+            return jsonify(out)
 
     cfg = load_config()
     pay = cfg.get("payment", {})
@@ -4355,7 +4468,20 @@ def public_services_catalog():
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         cached = ram_cache_get("public:services_catalog")
         if cached is not None:
-            return jsonify(cached)
+            cfg_cur = load_config()
+            try:
+                fresh_hl_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
+            except TypeError:
+                fresh_hl_status = _get_public_hotlike_service_status()
+            fresh_hl_services, fresh_hl_default = build_hotlike_public_services(cfg_cur, fresh_hl_status)
+            out = dict(cached)
+            cat_copy = dict(out.get("catalog") or {})
+            hl_copy = dict(cat_copy.get("hotlike") or {})
+            hl_copy["default_service"] = _sanitize_public_catalog_obj(fresh_hl_default)
+            hl_copy["services"] = _sanitize_public_catalog_obj(fresh_hl_services)
+            cat_copy["hotlike"] = hl_copy
+            out["catalog"] = cat_copy
+            return jsonify(out)
 
     cfg = load_config()
     is_sale, sale_pct = is_sale_active()
@@ -4652,7 +4778,19 @@ def get_chungsuc_packages():
     if not force_fresh and load_config is _ORIGINAL_LOAD_CONFIG:
         cached = ram_cache_get("public:chungsuc_packages")
         if isinstance(cached, dict):
-            return jsonify(cached)
+            cfg_cur = load_config()
+            try:
+                fresh_hl_status = _get_public_hotlike_service_status(force_refresh=False, allow_remote=False)
+            except TypeError:
+                fresh_hl_status = _get_public_hotlike_service_status()
+            fresh_hl_services, fresh_hl_default = build_hotlike_public_services(cfg_cur, fresh_hl_status)
+            out = dict(cached)
+            out.update(_sanitize_public_catalog_obj({
+                "hotlike_services": fresh_hl_services,
+                "default_hotlike_service": fresh_hl_default,
+                "hotlike_service_status": fresh_hl_status,
+            }))
+            return jsonify(out)
     cfg = load_config()
     pkgs = cfg.get("chungsuc_packages", {})
     is_sale, sale_pct = is_sale_active()
@@ -4903,7 +5041,7 @@ def _check_locket_oracle_rate_limit(client_ip: str, has_phone: bool = False) -> 
 
 
 def _enforce_public_order_guards(data: dict, service_type: str, zalo: str = "", check_rate: bool = True, target: str = ""):
-    """Unified Privacy-Consent, Blacklist, Firewall, Rate-Limit, and Turnstile enforcement across all 5 public order endpoints."""
+    """Unified Privacy-Consent, Blacklist, Firewall, Anti-Abuse, Rate-Limit, and Turnstile enforcement across all 5 public order endpoints."""
     from routes.orders import (
         get_client_ip,
         check_order_rate_limit,
@@ -4926,6 +5064,75 @@ def _enforce_public_order_guards(data: dict, service_type: str, zalo: str = "", 
     fw_blocked, fw_reason = _check_firewall_guard(ip=client_ip, phone=zalo, target=raw_target)
     if fw_blocked:
         return client_ip, _build_firewall_block_response(fw_reason)
+
+    try:
+        from services.anti_abuse import (
+            check_affiliate_self_referral,
+            check_limited_slot_pending_spam,
+        )
+        req_ref = _extract_request_ref_code(data)
+        if req_ref:
+            req_fp = safe_str(
+                (data.get("fingerprint") if isinstance(data, dict) else "")
+                or request.headers.get("X-Client-Fingerprint"),
+                max_len=120,
+            )
+            self_ref, _self_reason = check_affiliate_self_referral(
+                ref_code=req_ref,
+                buyer_phone=zalo,
+                buyer_ip=client_ip,
+                fingerprint=req_fp,
+            )
+            if self_ref:
+                if isinstance(data, dict):
+                    data.pop("ref_code", None)
+                    data.pop("ref", None)
+                try:
+                    g._self_referral_stripped = True
+                except RuntimeError:
+                    pass
+        slot_blocked, slot_reason = check_limited_slot_pending_spam(
+            ip_address=client_ip,
+            phone=zalo,
+            service_type=service_type,
+        )
+        if slot_blocked:
+            return client_ip, (jsonify({"success": False, "ok": False, "msg": slot_reason, "error": slot_reason}), 429)
+    except Exception as anti_exc:
+        logger.warning("[_enforce_public_order_guards anti-abuse warning] %s", anti_exc)
+
+    if client_ip:
+        db = models.SessionLocal()
+        try:
+            from sqlalchemy import or_
+            ip_cond = (
+                or_(models.Order.ip_address == client_ip, models.Order.extra_data.like(f"%{client_ip}%"))
+                if hasattr(models.Order, "ip_address")
+                else models.Order.extra_data.like(f"%{client_ip}%")
+            )
+            unpaid_orders_count = db.query(models.Order).filter(
+                ip_cond,
+                models.Order.status.in_(["PENDING", "EXPIRED", "CANCELLED"]),
+            ).count()
+            paid_orders_count = db.query(models.Order).filter(
+                ip_cond,
+                models.Order.status.in_(["PAID", "PROCESSING", "COMPLETED"]),
+            ).count()
+            if unpaid_orders_count >= 10 and paid_orders_count == 0:
+                models.add_to_blacklist("ip", client_ip, "Tạo quá 10 đơn ảo liên tiếp không thanh toán")
+                return client_ip, (jsonify({
+                    "success": False,
+                    "msg": "IP của bạn đã bị đưa vào danh sách đen do tạo quá 10 đơn ảo không thanh toán (403 Forbidden)."
+                }), 403)
+        except Exception as spam_exc:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            logger.warning("[_enforce_public_order_guards unpaid check warning] %s", spam_exc)
+        finally:
+            db.close()
+
     if check_rate and not check_order_rate_limit(client_ip):
         return client_ip, (jsonify({
             "success": False,
@@ -5182,7 +5389,6 @@ def create_hotlike_order():
     wish_message = safe_str(data.get("wish_message"), max_len=500)
     gift_3d_opts = _parse_gift_3d_options(data) if is_gift else {}
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
-    ref_code = _extract_request_ref_code(data)
     raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
     zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     if is_gift and not uid:
@@ -5204,6 +5410,7 @@ def create_hotlike_order():
     )
     if guard_err is not None:
         return guard_err
+    ref_code = _extract_request_ref_code(data)
 
     local_hotlike_status = _get_local_hotlike_maintenance_status(cfg)
     if local_hotlike_status:
@@ -5583,7 +5790,6 @@ def create_chungsuc_order():
     data = safe_json_dict(request)
     raw_code = safe_str(data.get("code") or data.get("invite_code"), max_len=256)
     package_id = safe_str(data.get("package_id"), max_len=64, default="full_3_ruong")
-    ref_code = _extract_request_ref_code(data)
     raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
     zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     idem_key = _extract_app_idempotency_key(data)
@@ -5602,6 +5808,7 @@ def create_chungsuc_order():
     )
     if guard_err is not None:
         return guard_err
+    ref_code = _extract_request_ref_code(data)
 
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     if services_enabled.get("chungsuc", True) is False:
@@ -5943,7 +6150,6 @@ def create_locket_order():
     uid = safe_str(data.get("uid"), max_len=128)
     avatar = safe_str(data.get("avatar"), max_len=512)
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
-    ref_code = _extract_request_ref_code(data)
     idem_key = _extract_app_idempotency_key(data)
 
     cfg = load_config()
@@ -5960,6 +6166,7 @@ def create_locket_order():
     )
     if guard_err is not None:
         return guard_err
+    ref_code = _extract_request_ref_code(data)
 
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     if services_enabled.get("locket", True) is False:
@@ -6445,7 +6652,6 @@ def create_mxh_order():
     raw_zalo_input = data.get("zalo") if data.get("zalo") is not None else data.get("phone")
     zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
-    ref_code = _extract_request_ref_code(data)
     idem_key = _extract_app_idempotency_key(data)
 
     cfg = load_config()
@@ -6462,6 +6668,7 @@ def create_mxh_order():
     )
     if guard_err is not None:
         return guard_err
+    ref_code = _extract_request_ref_code(data)
 
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     if services_enabled.get("mxh", True) is False:
@@ -6937,7 +7144,6 @@ def create_premium_order():
     zalo_for_guard = safe_str(raw_zalo_input, max_len=32)
     note = safe_str(data.get("note"), max_len=500)
     voucher_code = safe_str(data.get("voucher_code"), max_len=40).upper()
-    ref_code = _extract_request_ref_code(data)
     idem_key = _extract_app_idempotency_key(data)
 
     cfg = load_config()
@@ -6954,6 +7160,7 @@ def create_premium_order():
     )
     if guard_err is not None:
         return guard_err
+    ref_code = _extract_request_ref_code(data)
 
     services_enabled = get_services_enabled(cfg.get("services_enabled"))
     if not services_enabled.get("premium", True):
@@ -7274,6 +7481,7 @@ def handle_admin_stats_menu():
         except Exception:
             pass
 
+    import html as _html
     msg = (
         "📊 <b>BÁO CÁO TOÀN DIỆN HỆ THỐNG DTH</b>\n"
         f"⏰ <i>Cập nhật: {models.now_gmt7().strftime('%H:%M:%S %d/%m/%Y')}</i>\n"
@@ -7282,12 +7490,12 @@ def handle_admin_stats_menu():
         f"✅ <b>Đã hoàn thành:</b> {completed} đơn\n"
         f"⚙️ <b>Đang xử lý:</b> {processing} đơn\n"
         f"⏳ <b>Chờ thanh toán:</b> {pending} đơn\n\n"
-        f"💰 <b>Tổng doanh thu:</b> {format_currency_vnd(total_rev)}\n"
-        f"📈 <b>Doanh thu hôm nay:</b> {format_currency_vnd(today_rev)}\n"
+        f"💰 <b>Tổng doanh thu:</b> {_html.escape(str(format_currency_vnd(total_rev)))}\n"
+        f"📈 <b>Doanh thu hôm nay:</b> {_html.escape(str(format_currency_vnd(today_rev)))}\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "💳 <b>SỐ DƯ WEB MẸ (ĐỐI TÁC):</b>\n"
-        f"• AutoNhanh (Chung Sức): <b>{an_bal}</b>\n"
-        f"• TangTim (Mạng Xã Hội): <b>{tt_bal}</b>\n"
+        f"• AutoNhanh (Chung Sức): <b>{_html.escape(str(an_bal))}</b>\n"
+        f"• TangTim (Mạng Xã Hội): <b>{_html.escape(str(tt_bal))}</b>\n"
         "━━━━━━━━━━━━━━━━━━"
     )
     kb = {
@@ -7361,10 +7569,11 @@ def handle_admin_list_orders(service_filter="all"):
         )
 
         order_btns = []
+        from services.telegram_bot import safe_callback_data as _safe_cb_app
         if st in ("PENDING", "PAID"):
-            order_btns.append({"text": f"✅ Duyệt #{oid}", "callback_data": f"btn:duyet:{oid}"})
-        order_btns.append({"text": f"🚀 Đẩy #{oid}", "callback_data": f"btn:day:{oid}"})
-        order_btns.append({"text": f"🗑️ Xóa #{oid}", "callback_data": f"btn:xoa:{oid}"})
+            order_btns.append({"text": f"✅ Duyệt #{oid}", "callback_data": _safe_cb_app("btn:duyet:", oid)})
+        order_btns.append({"text": f"🚀 Đẩy #{oid}", "callback_data": _safe_cb_app("btn:day:", oid)})
+        order_btns.append({"text": f"🗑️ Xóa #{oid}", "callback_data": _safe_cb_app("btn:xoa:", oid)})
         kb_rows.append(order_btns)
 
     kb_rows.append([
@@ -7381,22 +7590,28 @@ def handle_admin_list_orders(service_filter="all"):
     return "\n".join(msg_lines), {"inline_keyboard": kb_rows}
 
 def handle_admin_duyet_command(oid):
+    import html as _html
     oid = str(oid or "").strip().upper()
+    oid_safe = _html.escape(oid)
     from routes.admin import approve_admin_order_in_db
     payload, status_code = approve_admin_order_in_db(oid)
     if status_code != 404:
         if status_code >= 400 or not payload.get("ok"):
-            return f"❌ {payload.get('error') or payload.get('msg') or f'Không thể duyệt đơn #{oid}.'}"
+            err_msg = _html.escape(str(payload.get("error") or payload.get("msg") or f"Không thể duyệt đơn #{oid}."))
+            return f"❌ {err_msg}"
         ord_data = payload.get("order") or {}
+        svc_safe = _html.escape(str(ord_data.get("package_name") or ord_data.get("service_type") or "Dịch vụ"))
+        st_safe = _html.escape(str(ord_data.get("status") or "COMPLETED"))
+        msg_safe = _html.escape(str(payload.get("msg") or "Đã duyệt thành công"))
         return (
-            f"✅ <b>[ĐÃ DUYỆT ĐƠN #{oid}]</b>\n"
-            f"• Dịch vụ: {ord_data.get('package_name') or ord_data.get('service_type') or 'Dịch vụ'}\n"
-            f"• Trạng thái: <b>{ord_data.get('status') or 'COMPLETED'}</b>\n"
-            f"• Kết quả: <b>{payload.get('msg') or 'Đã duyệt thành công'}</b>"
+            f"✅ <b>[ĐÃ DUYỆT ĐƠN #{oid_safe}]</b>\n"
+            f"• Dịch vụ: {svc_safe}\n"
+            f"• Trạng thái: <b>{st_safe}</b>\n"
+            f"• Kết quả: <b>{msg_safe}</b>"
         )
     orders = load_orders()
     if oid not in orders:
-        return f"❌ Không tìm thấy đơn <b>#{oid}</b> trong hệ thống."
+        return f"❌ Không tìm thấy đơn <b>#{oid_safe}</b> trong hệ thống."
     order = orders[oid]
     order["status"] = "PAID"
     order["paid_at"] = f"{models.now_gmt7().strftime('%Y-%m-%d %H:%M:%S')} (Duyệt qua Telegram)"
@@ -7407,12 +7622,7 @@ def handle_admin_duyet_command(oid):
         ok, res = autonhanh_process_order(order, force=True)
         push_msg = f"Đã đẩy AutoNhanh (Batch: {order.get('autonhanh_batch_id')})" if ok else f"Lỗi AutoNhanh: {res}"
     elif stype == "locket":
-        clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.get("username", "")).lstrip("@")) or "VIP"
-        order["status"] = "COMPLETED"
-        order["partner_status"] = "SUCCESS"
-        order["gold_status"] = "ACTIVE"
-        order["dns_link"] = f"/download-config?u={clean_u}"
-        order["module_link"] = LOCKET_SHADOW_MODULE_URL
+        _complete_locket_dict_in_place(order, oid)
         order["telegram_gold_notified"] = True
         push_msg = "Đã cấp cấu hình DNS/Module Locket Gold VIP!"
     elif stype == "premium":
@@ -7424,11 +7634,11 @@ def handle_admin_duyet_command(oid):
 
     save_orders(orders)
     return (
-        f"✅ <b>[ĐÃ DUYỆT ĐƠN #{oid}]</b>\n"
-        f"• Dịch vụ: {order.get('package_name')}\n"
-        f"• Số tiền: {order.get('amount_formatted')}\n"
-        f"• Trạng thái: <b>{order.get('status')}</b>\n"
-        f"• Kết quả đẩy: <b>{push_msg}</b>"
+        f"✅ <b>[ĐÃ DUYỆT ĐƠN #{oid_safe}]</b>\n"
+        f"• Dịch vụ: {_html.escape(str(order.get('package_name') or ''))}\n"
+        f"• Số tiền: {_html.escape(str(order.get('amount_formatted') or ''))}\n"
+        f"• Trạng thái: <b>{_html.escape(str(order.get('status') or ''))}</b>\n"
+        f"• Kết quả đẩy: <b>{_html.escape(push_msg)}</b>"
     )
 
 def handle_admin_update_target(oid, new_val):
@@ -7508,41 +7718,43 @@ def handle_admin_update_target(oid, new_val):
     return f"❌ Không tìm thấy đơn <b>#{_html.escape(oid)}</b> trong hệ thống."
 
 def handle_admin_day_command(oid):
+    import html as _html
     oid = str(oid or "").strip().upper()
+    oid_safe = _html.escape(oid)
     from routes.admin import approve_admin_order_in_db
     payload, status_code = approve_admin_order_in_db(oid)
     if status_code != 404:
         if status_code >= 400 or not payload.get("ok"):
-            return f"❌ {payload.get('error') or payload.get('msg') or f'Không thể đẩy đơn #{oid}.'}"
-        return f"🚀 <b>[XỬ LÝ ĐƠN #{oid}]</b>\n{payload.get('msg') or 'Đã xử lý đơn thành công!'}"
+            err_msg = _html.escape(str(payload.get("error") or payload.get("msg") or f"Không thể đẩy đơn #{oid}."))
+            return f"❌ {err_msg}"
+        return f"🚀 <b>[XỬ LÝ ĐƠN #{oid_safe}]</b>\n{_html.escape(str(payload.get('msg') or 'Đã xử lý đơn thành công!'))}"
     orders = load_orders()
     if oid not in orders:
-        return f"❌ Không tìm thấy đơn <b>#{oid}</b> trong hệ thống."
+        return f"❌ Không tìm thấy đơn <b>#{oid_safe}</b> trong hệ thống."
     order = orders[oid]
     stype = classify_order_service_type(order, oid) or "mxh"
     if stype == "chungsuc":
         ok, res = autonhanh_process_order(order, force=True)
-        return f"🚀 <b>[ĐẨY AUTONHANH #{oid}]</b>\nKết quả: {'✅ Thành công (Batch ' + str(order.get('autonhanh_batch_id')) + ')' if ok else '❌ Thất bại: ' + str(res)}"
+        res_txt = "✅ Thành công (Batch " + _html.escape(str(order.get("autonhanh_batch_id"))) + ")" if ok else "❌ Thất bại: " + _html.escape(str(res))
+        return f"🚀 <b>[ĐẨY AUTONHANH #{oid_safe}]</b>\nKết quả: {res_txt}"
     elif stype == "locket":
-        clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(order.get("username", "")).lstrip("@")) or "VIP"
-        order["status"] = "COMPLETED"
-        order["partner_status"] = "SUCCESS"
-        order["gold_status"] = "ACTIVE"
-        order["dns_link"] = f"/download-config?u={clean_u}"
-        order["module_link"] = LOCKET_SHADOW_MODULE_URL
+        _complete_locket_dict_in_place(order, oid)
         save_orders(orders)
-        return f"🚀 <b>[HOÀN THÀNH LOCKET #{oid}]</b>\nĐã cấp cấu hình DNS/Module Gold VIP!"
+        return f"🚀 <b>[HOÀN THÀNH LOCKET #{oid_safe}]</b>\nĐã cấp cấu hình DNS/Module Gold VIP!"
     else:
         ok, res = tangtim_process_order(order)
-        return f"🚀 <b>[ĐẨY TANGTIM #{oid}]</b>\nKết quả: {'✅ Thành công (Order ID ' + str(order.get('tangtim_order_id')) + ')' if ok else '❌ Thất bại: ' + str(res)}"
+        res_txt = "✅ Thành công (Order ID " + _html.escape(str(order.get("tangtim_order_id"))) + ")" if ok else "❌ Thất bại: " + _html.escape(str(res))
+        return f"🚀 <b>[ĐẨY TANGTIM #{oid_safe}]</b>\nKết quả: {res_txt}"
 
 def handle_admin_bank_scan():
+    import html as _html
     res = check_and_process_zalopay_history(force=True)
     matched = res.get("matched", [])
     if matched:
+        matched_safe = ", ".join(_html.escape(str(m)) for m in matched)
         return (
             f"🎉 <b>[QUÉT NGÂN HÀNG THÀNH CÔNG]</b>\n"
-            f"• Khớp thành công: <b>{len(matched)} đơn</b> ({', '.join(matched)})\n"
+            f"• Khớp thành công: <b>{len(matched)} đơn</b> ({matched_safe})\n"
             f"• Hệ thống đã tự động đẩy các đơn này sang web mẹ!"
         )
     else:
@@ -7554,12 +7766,14 @@ def handle_admin_bank_scan():
         )
 
 def handle_admin_check_web():
+    import html as _html
     res = check_web_me_orders_status()
     completed = res.get("completed_orders", [])
     if completed:
+        comp_safe = ", ".join(_html.escape(str(c)) for c in completed)
         return (
             f"🎉 <b>[CHECK 2 WEB MẸ: HOÀN TẤT!]</b>\n"
-            f"• Đã có <b>{len(completed)} đơn</b> hoàn thành: {', '.join(completed)}\n"
+            f"• Đã có <b>{len(completed)} đơn</b> hoàn thành: {comp_safe}\n"
             f"• Hệ thống đã cập nhật sang COMPLETED và gửi thông báo!"
         )
     else:
@@ -7576,10 +7790,9 @@ def telegram_webhook():
     cfg = load_config()
     tg = cfg.get("telegram", {})
     update = safe_json_dict(request)
-    from services.telegram_bot import is_telegram_admin_user
+    from services.telegram_bot import _resolve_target_chat_id, _strip_html_plain, is_telegram_admin_user, truncate_telegram_html
     bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    admin_user_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
-    admin_chat_id = admin_user_id or str(tg.get("chat_id") or cfg.get("telegram_chat_id") or "")
+    admin_chat_id = _resolve_target_chat_id(None, tg.get("chat_id") or cfg.get("telegram_chat_id"))
 
     if not bot_token:
         logger.warning("[Telegram Webhook] TELEGRAM_BOT_TOKEN is not configured; skipping update.")
@@ -7598,39 +7811,115 @@ def telegram_webhook():
         logger.warning("[Telegram Webhook] Rejected invalid X-Telegram-Bot-Api-Secret-Token (returning 200 ignored to stop retry loop).")
         return jsonify({"ok": True, "ignored": True}), 200
 
-    # 1. Xử lý Callback Query (Nút bấm Inline)
-    if "callback_query" in update:
-        cb = update["callback_query"]
-        cb_id = cb.get("id")
-        cb_data = str(cb.get("data") or "")
-        from_id = str((cb.get("from") or {}).get("id") or "")
-        chat_id = cb.get("message", {}).get("chat", {}).get("id") or admin_chat_id
-
-        if cb_data.startswith("adm:"):
-            from services.telegram_bot import handle_admin_callback
-            res = handle_admin_callback(None, cb) or {}
-            res_text = str(res.get("text") or "")
+    try:
+        return _handle_telegram_webhook_update(
+            update,
+            bot_token=bot_token,
+            cfg=cfg,
+            base_url=base_url,
+            admin_chat_id=admin_chat_id,
+            CONSOLE_CALLBACK_PREFIXES=CONSOLE_CALLBACK_PREFIXES,
+            process_telegram_callback=process_telegram_callback,
+            process_telegram_message=process_telegram_message,
+            parse_force_reply_action=parse_force_reply_action,
+            is_telegram_admin_user=is_telegram_admin_user,
+            _strip_html_plain=_strip_html_plain,
+            truncate_telegram_html=truncate_telegram_html,
+        )
+    except Exception as exc:
+        logger.exception("[Telegram Webhook] unhandled error: %s", exc)
+        cb_id_fallback = ((update.get("callback_query") or {}).get("id") if isinstance(update, dict) else None)
+        if cb_id_fallback:
             try:
                 pooled_post(
                     f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery",
                     json={
-                        "callback_query_id": cb_id,
-                        "text": res_text[:200],
-                        "show_alert": not bool(res.get("ok")),
+                        "callback_query_id": cb_id_fallback,
+                        "text": "❌ Lỗi hệ thống khi xử lý thao tác.",
+                        "show_alert": True,
                     },
                     requests_mod=requests,
                     timeout=5,
                 )
             except Exception:
                 pass
+        return jsonify({"ok": False, "ignored": False, "error": "internal_error"}), 200
 
-            if res.get("ok"):
-                msg_obj = cb.get("message") or {}
+
+def _handle_telegram_webhook_update(
+    update,
+    *,
+    bot_token,
+    cfg,
+    base_url,
+    admin_chat_id,
+    CONSOLE_CALLBACK_PREFIXES,
+    process_telegram_callback,
+    process_telegram_message,
+    parse_force_reply_action,
+    is_telegram_admin_user,
+    _strip_html_plain,
+    truncate_telegram_html,
+):
+    # 1. Xử lý Callback Query (Nút bấm Inline)
+    if "callback_query" in update:
+        cb = update["callback_query"]
+        cb_id = cb.get("id")
+        cb_data = str(cb.get("data") or "")
+        from_id = str((cb.get("from") or {}).get("id") or "")
+        msg_obj = cb.get("message") or {}
+        raw_msg_chat_id = (msg_obj.get("chat") or {}).get("id")
+        chat_id = raw_msg_chat_id or admin_chat_id
+
+        if cb_data.startswith("bc:"):
+            from services.telegram_admin_broadcast_commands import handle_admin_broadcast_callback
+            bc_cb_res = handle_admin_broadcast_callback(
+                cb,
+                cfg=cfg,
+                site_base_url=base_url,
+                base_url=base_url,
+            )
+            if isinstance(bc_cb_res, dict) and bc_cb_res.get("denied"):
+                return jsonify({"ok": True, "ignored": True}), 200
+            return jsonify({"ok": True}), 200
+
+        is_cb_admin = is_telegram_admin_user(from_id, cfg) and (
+            raw_msg_chat_id is None
+            or str(raw_msg_chat_id).strip() == ""
+            or is_telegram_admin_user(raw_msg_chat_id, cfg)
+        )
+        if not is_cb_admin:
+            if cb_id:
+                try:
+                    pooled_post(
+                        f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery",
+                        json={
+                            "callback_query_id": cb_id,
+                            "text": "⚠️ Bạn không có quyền quản trị bot này!",
+                            "show_alert": True,
+                        },
+                        requests_mod=requests,
+                        timeout=5,
+                    )
+                except Exception:
+                    pass
+            return jsonify({"ok": True, "ignored": True, "text": "Không có quyền thao tác."}), 200
+
+        if cb_data.startswith("adm:"):
+            import html as _html
+            res = process_telegram_callback(cb, base_url=base_url, cfg=cfg) or {}
+            res_text = str(res.get("text") or "")
+            if res.get("ok") and not res.get("html_text") and not cb_data.startswith("adm:tkr:"):
                 msg_id = msg_obj.get("message_id")
-                msg_chat_id = (msg_obj.get("chat") or {}).get("id") or chat_id
+                msg_chat_id = raw_msg_chat_id or chat_id
                 if msg_id and msg_chat_id:
                     orig_text = str(msg_obj.get("text") or "").strip()
-                    new_text = f"{orig_text}\n\n{res_text}".strip() if orig_text else res_text
+                    safe_orig = _html.escape(orig_text) if orig_text else ""
+                    safe_res = _html.escape(_strip_html_plain(res_text))
+                    new_text = truncate_telegram_html(
+                        f"{safe_orig}\n\n{safe_res}".strip() if safe_orig else safe_res,
+                        max_len=4096,
+                    )
                     try:
                         pooled_post(
                             f"https://api.telegram.org/bot{bot_token}/editMessageText",
@@ -7645,33 +7934,9 @@ def telegram_webhook():
                         )
                     except Exception:
                         pass
-                return jsonify({"ok": True, "text": res_text})
-
-            if res_text == "Không có quyền thao tác.":
-                return jsonify({"ok": True, "ignored": True, "text": res_text}), 200
-            return jsonify({"ok": True, "ignored": True, "text": res_text}), 200
-
-        if cb_data.startswith("bc:"):
-            from services.telegram_admin_broadcast_commands import handle_admin_broadcast_callback
-            bc_cb_res = handle_admin_broadcast_callback(
-                cb,
-                cfg=cfg,
-                site_base_url=base_url,
-                base_url=base_url,
-            )
-            if isinstance(bc_cb_res, dict) and bc_cb_res.get("denied"):
-                return jsonify({"ok": True, "ignored": True}), 200
-            return jsonify({"ok": True}), 200
-
-        if not is_telegram_admin_user(from_id, cfg):
-            try:
-                pooled_post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
-                    "callback_query_id": cb_id,
-                    "text": "⚠️ Bạn không có quyền quản trị bot này!",
-                    "show_alert": True
-                }, requests_mod=requests, timeout=5)
-            except Exception: pass
-            return jsonify({"ok": True})
+            if res.get("ok"):
+                return jsonify({"ok": True, "text": res_text}), 200
+            return jsonify({"ok": True, "ignored": bool(res.get("forbidden")), "text": res_text}), 200
 
         if cb_data.startswith(CONSOLE_CALLBACK_PREFIXES):
             process_telegram_callback(cb, base_url=base_url, cfg=cfg)
@@ -7682,7 +7947,8 @@ def telegram_webhook():
                 "callback_query_id": cb_id,
                 "text": "⚡ Đang xử lý lệnh..."
             }, requests_mod=requests, timeout=5)
-        except Exception: pass
+        except Exception:
+            pass
 
         if cb_data.startswith("btn:duyet:"):
             oid = cb_data.split("btn:duyet:")[1].strip().upper()
@@ -7769,8 +8035,9 @@ def telegram_webhook():
                 db_x.rollback()
             finally:
                 db_x.close()
+            import html as _html
             invalidate_runtime_caches()
-            send_telegram_msg(f"🗑️ <b>[ĐÃ XÓA VĨNH VIỄN #{oid}]</b>\nĐơn hàng đã được xóa khỏi hệ thống và sẽ không bao giờ xuất hiện lại.", chat_id=chat_id)
+            send_telegram_msg(f"🗑️ <b>[ĐÃ XÓA VĨNH VIỄN #{_html.escape(oid)}]</b>\nĐơn hàng đã được xóa khỏi hệ thống và sẽ không bao giờ xuất hiện lại.", chat_id=chat_id)
 
         elif cb_data == "btn:popup_status":
             import html as _html
@@ -7827,16 +8094,27 @@ def telegram_webhook():
 
     # 2. Xử lý Tin nhắn thường / Lệnh text
     message = update.get("message") or {}
+    if not isinstance(message, dict) or not message:
+        return jsonify({"ok": True})
     text = str(message.get("text") or "").strip()
     caption = str(message.get("caption") or "").strip()
     has_photo = bool(message.get("photo"))
     reply_msg = message.get("reply_to_message") if isinstance(message.get("reply_to_message"), dict) else {}
     reply_to_text = str(reply_msg.get("text") or reply_msg.get("caption") or "")
-    from_id = str((message.get("from") or {}).get("id") or "")
-    raw_chat_id = (message.get("chat") or {}).get("id")
+    chat_obj = message.get("chat") if isinstance(message.get("chat"), dict) else {}
+    chat_type = str(chat_obj.get("type") or "").strip().lower()
+    from_id = str((message.get("from") or {}).get("id") or "").strip()
+    raw_chat_id = chat_obj.get("id")
     chat_id = raw_chat_id or admin_chat_id
 
-    if isinstance(message, dict) and raw_chat_id is not None and (text or caption or has_photo):
+    is_admin_sender = is_telegram_admin_user(from_id, cfg)
+    is_admin_chat = (raw_chat_id is None) or is_telegram_admin_user(raw_chat_id, cfg)
+    is_admin_actor = bool(is_admin_sender and is_admin_chat)
+
+    if chat_type in ("group", "supergroup", "channel") and not is_admin_actor:
+        return jsonify({"ok": True, "ignored": True}), 200
+
+    if raw_chat_id is not None and (text or caption or has_photo):
         action_parts_bc = parse_force_reply_action(message)
         is_non_bc_force_reply = bool(
             action_parts_bc and not str(action_parts_bc[0] or "").strip().upper().startswith("BC_")
@@ -7870,23 +8148,32 @@ def telegram_webhook():
     from services.telegram_bot import extract_telegram_order_code, handle_telegram_start
     extracted_order_code = extract_telegram_order_code(text)
 
+    if not is_admin_actor:
+        if (
+            (raw_chat_id is not None and not is_admin_chat and is_admin_sender)
+            or bool(parse_force_reply_action(message))
+            or bool(message.get("document") or has_photo)
+            or bool(text.startswith("/") and not is_start_command)
+        ):
+            return jsonify({"ok": True, "ignored": True}), 200
+
     # Admin ForceReply (e.g. replying an order code to [#ACTION:MATCH:...]) takes priority over customer tracking
-    if is_admin_sender and parse_force_reply_action(message):
+    if is_admin_actor and parse_force_reply_action(message):
         res_fr = process_telegram_message(message, base_url=base_url, cfg=cfg)
         if isinstance(res_fr, dict) and res_fr.get("handled"):
             return jsonify({"ok": True})
 
     # Always check & link extracted order code BEFORE bare /start greeting or admin menu
-    if extracted_order_code and (is_start_command or not text.startswith("/")):
+    if extracted_order_code and (is_start_command or (not is_admin_actor and not text.startswith("/"))):
         reply = handle_telegram_start(None, chat_id, text)
         send_telegram_msg(reply, chat_id=chat_id)
         return jsonify({"ok": True})
 
-    if is_start_command and not is_admin_sender:
+    if is_start_command and not is_admin_actor:
         send_telegram_msg(handle_telegram_start(None, chat_id, text), chat_id=chat_id)
         return jsonify({"ok": True})
 
-    if not is_admin_sender:
+    if not is_admin_actor:
         send_telegram_msg(
             "Chào bạn! Hãy gửi trực tiếp mã đơn hàng (VD: HL..., LK..., CS...) "
             "vào đây để bot tự động theo dõi và báo tiến độ cho bạn.",
@@ -8034,8 +8321,9 @@ def telegram_webhook():
                 db_d.rollback()
             finally:
                 db_d.close()
+            import html as _html
             invalidate_runtime_caches()
-            send_telegram_msg(f"🗑️ <b>[ĐÃ XÓA VĨNH VIỄN #{oid}]</b>\nĐơn đã được xóa triệt để khỏi hệ thống và sẽ không bao giờ hồi lại.", chat_id=chat_id)
+            send_telegram_msg(f"🗑️ <b>[ĐÃ XÓA VĨNH VIỄN #{_html.escape(oid)}]</b>\nĐơn đã được xóa triệt để khỏi hệ thống và sẽ không bao giờ hồi lại.", chat_id=chat_id)
 
     elif cmd in ("/gold", "/locket"):
         send_telegram_msg(
@@ -8114,9 +8402,17 @@ def telegram_webhook():
 
     return jsonify({"ok": True})
 
-@app.route("/api/telegram/set-webhook", methods=["GET", "POST"])
+@app.route("/api/telegram/set-webhook", methods=["POST"])
 @admin_required
 def telegram_set_webhook():
+    csrf_ok, csrf_err = _check_admin_csrf()
+    if not csrf_ok:
+        return jsonify({
+            "ok": False,
+            "success": False,
+            "error": csrf_err,
+            "msg": csrf_err,
+        }), 403
     bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     if not bot_token:
         return jsonify({"success": False, "msg": "Chưa cấu hình Telegram Bot Token"}), 400
@@ -8712,23 +9008,85 @@ def admin_update_order_status():
             if v_res.get("refunded") and int(v_res.get("amount") or 0) > 0:
                 voucher_restored = v_res
         now_dt = models.now_gmt7()
-        db_order.status = new_st
-        db_order.updated_at = now_dt
-        if new_st in ("PAID", "COMPLETED", "DONE", "SUCCESS"):
-            db_order.paid_at = db_order.paid_at or now_dt
-        if new_st == "COMPLETED":
-            db_order.partner_status = "SUCCESS"
-            db_order.completed_at = db_order.completed_at or now_dt
-        db.commit()
-        if new_st in ("PAID", "COMPLETED", "DONE", "SUCCESS"):
-            try:
-                from services.fulfillment import award_affiliate_commission_if_eligible
-                award_affiliate_commission_if_eligible(db, db_order)
-            except Exception as aff_exc:
-                logger.warning("Affiliate commission hook failed on admin status update for %s: %s", oid, aff_exc)
-        bcode = getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code")
-        if bcode:
-            models.cleanup_or_sync_cart_batch(db, bcode)
+        effective_st = new_st
+        completed_flag = False
+        msg_out = f"Đã cập nhật trạng thái đơn {oid} sang {new_st}"
+        handled_locket_helper = False
+
+        if new_st in ("COMPLETED", "DONE", "SUCCESS"):
+            db_order.token = getattr(db_order, "token", None) or secrets.token_hex(16)
+            if models.is_gift_order(db, db_order):
+                try:
+                    models.mark_gift_ready_by_order(db, oid)
+                except Exception as gift_exc:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
+                    logger.warning("mark_gift_ready_by_order failed on admin status update for %s: %s", oid, gift_exc)
+                db_order.status = "PAID"
+                db_order.partner_status = "GIFT_READY"
+                db_order.paid_at = db_order.paid_at or now_dt
+                db_order.updated_at = now_dt
+                db.commit()
+                effective_st = "PAID"
+                completed_flag = False
+                msg_out = f"Đã duyệt đơn quà tặng #{oid} — Chờ người nhận mở quà."
+            else:
+                stype = classify_order_service_type(db_order, oid) or ""
+                if stype == "locket":
+                    from services.fulfillment import complete_locket_order_in_db
+                    lk_res = complete_locket_order_in_db(db, db_order, now_dt=now_dt, notify_customer=True)
+                    handled_locket_helper = True
+                    effective_st = str(lk_res.get("status") or "COMPLETED")
+                    completed_flag = not bool(lk_res.get("is_gift_ready"))
+                    msg_out = lk_res.get("msg") or f"Đã cập nhật trạng thái đơn {oid} sang {effective_st}"
+                else:
+                    db_order.status = new_st
+                    db_order.partner_status = "SUCCESS"
+                    db_order.paid_at = db_order.paid_at or now_dt
+                    db_order.completed_at = db_order.completed_at or now_dt
+                    db_order.updated_at = now_dt
+                    db.commit()
+                    completed_flag = True
+        else:
+            db_order.status = new_st
+            db_order.updated_at = now_dt
+            if new_st == "PAID":
+                db_order.paid_at = db_order.paid_at or now_dt
+            db.commit()
+
+        if not handled_locket_helper:
+            if effective_st in ("PAID", "COMPLETED", "DONE", "SUCCESS"):
+                try:
+                    from services.fulfillment import award_affiliate_commission_if_eligible
+                    award_affiliate_commission_if_eligible(db, db_order)
+                except Exception as aff_exc:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
+                    logger.warning("Affiliate commission hook failed on admin status update for %s: %s", oid, aff_exc)
+            bcode = getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code")
+            if bcode:
+                try:
+                    models.cleanup_or_sync_cart_batch(db, bcode)
+                except Exception as batch_exc:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
+                    logger.warning("Cart batch sync failed on admin status update for %s: %s", oid, batch_exc)
+            if new_st in ("COMPLETED", "DONE", "SUCCESS"):
+                try:
+                    from services.telegram_customer_service import notify_customer_order_status
+                    notify_customer_order_status(db_order, "COMPLETED" if completed_flag else "PAID")
+                except Exception as notify_exc:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
+                    logger.warning("Customer notify failed on admin status update for %s: %s", oid, notify_exc)
     except Exception as exc:
         db.rollback()
         return jsonify({"success": False, "msg": f"Lỗi cập nhật DB: {exc}"}), 500
@@ -8736,13 +9094,12 @@ def admin_update_order_status():
         db.close()
 
     invalidate_runtime_caches()
-    msg_out = f"Đã cập nhật trạng thái đơn {oid} sang {new_st}"
     if voucher_restored and int(voucher_restored.get("amount") or 0) > 0:
         msg_out += (
             f" và hoàn {int(voucher_restored['amount']):,}đ về voucher "
             f"{voucher_restored.get('code')} (còn {int(voucher_restored.get('remaining_after') or 0):,}đ)"
         )
-    return jsonify({"success": True, "voucher_restored": voucher_restored, "msg": msg_out})
+    return jsonify({"success": True, "status": effective_st, "voucher_restored": voucher_restored, "msg": msg_out})
 
 @app.route("/api/admin/order/accept", methods=["POST"])
 @admin_required
@@ -8773,22 +9130,17 @@ def _admin_push_order_db_core(oid: str):
         stype = classify_order_service_type(db_order, oid_up) or "mxh"
 
         if stype == "locket":
-            clean_u = re.sub(r"[^A-Za-z0-9_.-]", "", str(db_order.username or "").lstrip("@")) or "VIP"
-            pkg_type = str(db_order.package_type or db_order.package_id or "").strip().lower()
-            now_dt = models.now_gmt7()
-            db_order.status = "COMPLETED"
-            db_order.partner_status = "SUCCESS"
-            if pkg_type != "no_dns":
-                db_order.dns_link = f"/download-config?u={clean_u}&order_id={oid_up}"
-                db_order.module_link = LOCKET_SHADOW_MODULE_URL
-            db_order.completed_at = db_order.completed_at or now_dt
-            db_order.updated_at = now_dt
-            db.commit()
-            bcode = getattr(db_order, "batch_code", None) or db_order.get_extra("batch_code")
-            if bcode:
-                models.cleanup_or_sync_cart_batch(db, bcode)
+            from services.fulfillment import complete_locket_order_in_db
+            lk_res = complete_locket_order_in_db(db, db_order, now_dt=models.now_gmt7(), notify_customer=True)
             invalidate_runtime_caches()
-            return {"success": True, "ok": True, "result": "Đã hoàn thành đơn Locket Gold (DNS/Module VIP)", "msg": f"Đã hoàn thành đơn Locket #{oid_up}!"}, 200
+            if lk_res.get("is_gift_ready"):
+                return {"success": True, "ok": True, "result": lk_res["msg"], "msg": lk_res["msg"]}, 200
+            return {
+                "success": True,
+                "ok": True,
+                "result": "Đã hoàn thành đơn Locket Gold (DNS/Module VIP)",
+                "msg": lk_res.get("msg") or f"Đã hoàn thành đơn Locket #{oid_up}!",
+            }, 200
 
         claimed = models.claim_order_for_dispatch(
             oid_up,

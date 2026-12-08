@@ -41,11 +41,180 @@ _ADMIN_LOGIN_FAIL_LOCK = threading.Lock()
 _ADMIN_LOGIN_FAIL_TRACKER = {}
 _ADMIN_LOGIN_MAX_FAILS = 10
 _ADMIN_LOGIN_WINDOW_SEC = 300.0
+_BATCH_TIME_BUDGET_SEC = 11.0
+
+_EPHEMERAL_ADMIN_TOKEN_FALLBACK_SECRET = secrets.token_hex(32)
+_ADMIN_LOGOUT_REVOKED_AT_KEY = "admin_logout_revoked_at"
+_ADMIN_TOKEN_VERSION_KEY = "admin_token_version"
+_ADMIN_LOGIN_FAIL_DB_PREFIX = "adm_lf_"
 
 
 ADMIN_SESSION_TTL = 8 * 60 * 60
 ADMIN_TOKEN_MAX_TTL = 8 * 60 * 60
 TELEGRAM_INITDATA_MAX_AGE = 24 * 60 * 60
+
+
+def _ensure_app_config_ready_safe() -> None:
+    try:
+        if hasattr(models, "ensure_app_config_table"):
+            models.ensure_app_config_table()
+    except Exception:
+        pass
+
+
+def _run_app_config_tx(fn, default_ret):
+    """Run an AppConfig DB callback with missing-table auto-heal, rollback on error, and close."""
+    setting_cls = getattr(models, "Setting", None) or getattr(models, "AppConfig", None)
+    if setting_cls is None:
+        return default_ret
+    for attempt in range(2):
+        db = models.SessionLocal()
+        try:
+            return fn(db, setting_cls)
+        except Exception as exc:
+            _safe_rollback(db)
+            is_missing = getattr(models, "_is_missing_table_error", None)
+            if attempt == 0 and callable(is_missing) and is_missing(exc):
+                _ensure_app_config_ready_safe()
+                continue
+            return default_ret
+        finally:
+            db.close()
+    return default_ret
+
+
+def _parse_active_login_fails(raw_val: str | None, now_wall: float) -> list[float]:
+    if not raw_val or not str(raw_val).strip():
+        return []
+    try:
+        raw_list = json.loads(raw_val)
+    except Exception:
+        return []
+    if not isinstance(raw_list, list):
+        return []
+    active = []
+    for item in raw_list:
+        try:
+            ts = float(item)
+        except (TypeError, ValueError):
+            continue
+        if (now_wall - ts) < _ADMIN_LOGIN_WINDOW_SEC:
+            active.append(ts)
+    return active
+
+
+def _get_admin_revocation_state() -> tuple[float | None, int]:
+    """Read (admin_logout_revoked_at, admin_token_version) from AppConfig safely."""
+    def _op(db, setting_cls):
+        rows = (
+            db.query(setting_cls)
+            .filter(setting_cls.key.in_((_ADMIN_LOGOUT_REVOKED_AT_KEY, _ADMIN_TOKEN_VERSION_KEY)))
+            .all()
+        )
+        vals = {str(r.key): str(r.value or "").strip() for r in rows}
+        revoked_raw = vals.get(_ADMIN_LOGOUT_REVOKED_AT_KEY, "")
+        tv_raw = vals.get(_ADMIN_TOKEN_VERSION_KEY, "")
+        revoked_at = None
+        if revoked_raw:
+            try:
+                revoked_at = float(revoked_raw)
+            except (TypeError, ValueError):
+                revoked_at = None
+        try:
+            tv_val = max(0, int(tv_raw)) if tv_raw else 0
+        except (TypeError, ValueError):
+            tv_val = 0
+        return revoked_at, tv_val
+
+    return _run_app_config_tx(_op, (None, 0))
+
+
+def _bump_admin_revocation_state(revoked_at_ts: float) -> tuple[float, int]:
+    """Persist admin_logout_revoked_at and increment admin_token_version atomically in AppConfig."""
+    def _op(db, setting_cls):
+        rows = {
+            str(r.key): r
+            for r in db.query(setting_cls)
+            .filter(setting_cls.key.in_((_ADMIN_LOGOUT_REVOKED_AT_KEY, _ADMIN_TOKEN_VERSION_KEY)))
+            .all()
+        }
+        prev_revoked = None
+        rev_row = rows.get(_ADMIN_LOGOUT_REVOKED_AT_KEY)
+        if rev_row is not None and str(rev_row.value or "").strip():
+            try:
+                prev_revoked = float(str(rev_row.value).strip())
+            except (TypeError, ValueError):
+                prev_revoked = None
+
+        prev_tv = 0
+        tv_row = rows.get(_ADMIN_TOKEN_VERSION_KEY)
+        if tv_row is not None and str(tv_row.value or "").strip():
+            try:
+                prev_tv = max(0, int(str(tv_row.value).strip()))
+            except (TypeError, ValueError):
+                prev_tv = 0
+
+        new_revoked = max(float(revoked_at_ts), prev_revoked) if prev_revoked is not None else float(revoked_at_ts)
+        new_tv = prev_tv + 1
+        now_dt = now_gmt7()
+
+        for k, v in (
+            (_ADMIN_LOGOUT_REVOKED_AT_KEY, f"{new_revoked:.6f}"),
+            (_ADMIN_TOKEN_VERSION_KEY, str(new_tv)),
+        ):
+            row = rows.get(k)
+            if row is None:
+                db.add(setting_cls(key=k, value=v, updated_at=now_dt))
+            else:
+                row.value = v
+                row.updated_at = now_dt
+        db.commit()
+        return new_revoked, new_tv
+
+    return _run_app_config_tx(_op, (float(revoked_at_ts), 1))
+
+
+def _admin_login_ip_key(client_ip: str) -> str:
+    ip_hash = hashlib.sha256(f"admin_login_ip:{client_ip}".encode("utf-8")).hexdigest()[:32]
+    return f"{_ADMIN_LOGIN_FAIL_DB_PREFIX}{ip_hash}"
+
+
+def _get_admin_login_fails_db(ip_key: str, now_wall: float) -> list[float]:
+    def _op(db, setting_cls):
+        row = db.query(setting_cls).filter(setting_cls.key == ip_key).first()
+        return _parse_active_login_fails(row.value if row is not None else None, now_wall)
+
+    return _run_app_config_tx(_op, [])
+
+
+def _record_admin_login_fail_db(ip_key: str, now_wall: float) -> list[float]:
+    def _op(db, setting_cls):
+        row = db.query(setting_cls).filter(setting_cls.key == ip_key).first()
+        active = _parse_active_login_fails(row.value if row is not None else None, now_wall)
+        active.append(float(now_wall))
+        max_keep = max(_ADMIN_LOGIN_MAX_FAILS * 2, 32)
+        if len(active) > max_keep:
+            active = active[-max_keep:]
+        val_str = json.dumps(active)
+        now_dt = now_gmt7()
+        if row is None:
+            db.add(setting_cls(key=ip_key, value=val_str, updated_at=now_dt))
+        else:
+            row.value = val_str
+            row.updated_at = now_dt
+        db.commit()
+        return active
+
+    return _run_app_config_tx(_op, [])
+
+
+def _clear_admin_login_fail_db(ip_key: str) -> None:
+    def _op(db, setting_cls):
+        db.query(setting_cls).filter(setting_cls.key == ip_key).delete(synchronize_session=False)
+        db.commit()
+        return None
+
+    _run_app_config_tx(_op, None)
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -81,7 +250,7 @@ def _get_admin_token_secret() -> bytes:
             os.getenv("TELEGRAM_BOT_TOKEN")
             or os.getenv("DATABASE_URL")
             or os.getenv("ADMIN_PASSWORD")
-            or "dth_fallback_const"
+            or _EPHEMERAL_ADMIN_TOKEN_FALLBACK_SECRET
         )
         secret_str = hashlib.sha256(f"dth_session_v1:{seed}".encode("utf-8")).hexdigest()
     return hmac.new(secret_str.encode("utf-8"), b"dth_admin_token_v1", hashlib.sha256).digest()
@@ -95,12 +264,15 @@ def issue_admin_auth_token(ttl: int = ADMIN_SESSION_TTL, tg_id=None) -> str:
         effective_ttl = ADMIN_SESSION_TTL
     effective_ttl = max(1, min(effective_ttl, ADMIN_TOKEN_MAX_TTL))
 
-    now_ts = int(time.time())
+    revoked_at, current_tv = _get_admin_revocation_state()
+    now_ts = time.time()
+    iat_val = (revoked_at + 0.001) if (revoked_at is not None and now_ts <= revoked_at) else now_ts
     payload = {
         "v": 1,
         "sub": "admin",
-        "iat": now_ts,
-        "exp": now_ts + effective_ttl,
+        "iat": iat_val,
+        "exp": iat_val + effective_ttl,
+        "tv": int(current_tv),
         "nonce": secrets.token_hex(8),
     }
     if tg_id is not None and str(tg_id).strip():
@@ -158,7 +330,17 @@ def verify_admin_auth_token(token, return_payload: bool = False):
     if iat > now_ts + 60:
         return invalid_ret
     lifetime = exp - iat
-    if lifetime <= 0 or lifetime > ADMIN_TOKEN_MAX_TTL:
+    if lifetime <= 0 or lifetime > ADMIN_TOKEN_MAX_TTL + 1e-4:
+        return invalid_ret
+
+    revoked_at, current_tv = _get_admin_revocation_state()
+    if revoked_at is not None and float(iat) <= float(revoked_at):
+        return invalid_ret
+    try:
+        token_tv = int(payload.get("tv", 0) or 0)
+    except (TypeError, ValueError):
+        return invalid_ret
+    if token_tv < int(current_tv):
         return invalid_ret
 
     return payload if return_payload else True
@@ -185,12 +367,17 @@ def extract_admin_token_from_request() -> str:
 
 def _establish_admin_session(tg_id=None) -> float:
     """Establish Flask session cookie flags for Admin (8-hour TTL)."""
-    expires_at = time.time() + ADMIN_SESSION_TTL
+    revoked_at, current_tv = _get_admin_revocation_state()
+    now_ts = time.time()
+    iat_val = (revoked_at + 0.001) if (revoked_at is not None and now_ts <= revoked_at) else now_ts
+    expires_at = now_ts + ADMIN_SESSION_TTL
     session.clear()
     session.permanent = True
     session["is_admin"] = True
     session["admin_logged_in"] = True
     session["admin_expires_at"] = expires_at
+    session["admin_iat"] = iat_val
+    session["admin_tv"] = int(current_tv)
     if tg_id is not None and str(tg_id).strip():
         session["admin_tg_id"] = str(tg_id).strip()
     return expires_at
@@ -203,7 +390,23 @@ def is_admin_authenticated():
     if has_session_flag:
         expires_at = session.get("admin_expires_at")
         if isinstance(expires_at, (int, float)) and now_ts < expires_at:
-            return True
+            has_rev_meta = ("admin_tv" in session) or ("admin_iat" in session)
+            if not has_rev_meta:
+                return True
+            revoked_at, current_tv = _get_admin_revocation_state()
+            sess_iat = session.get("admin_iat")
+            sess_tv = session.get("admin_tv", 0)
+            revoked_by_ts = (
+                revoked_at is not None
+                and isinstance(sess_iat, (int, float))
+                and float(sess_iat) <= float(revoked_at)
+            )
+            try:
+                revoked_by_tv = int(sess_tv or 0) < int(current_tv)
+            except (TypeError, ValueError):
+                revoked_by_tv = True
+            if not revoked_by_ts and not revoked_by_tv:
+                return True
         session.clear()
 
     token = extract_admin_token_from_request()
@@ -341,7 +544,10 @@ def admin_required(f):
 def admin_login():
     from routes.orders import get_client_ip
     client_ip = get_client_ip()
+    ip_key = _admin_login_ip_key(client_ip)
     now_t = time.monotonic()
+    now_wall = time.time()
+    db_fails = _get_admin_login_fails_db(ip_key, now_wall)
     with _ADMIN_LOGIN_FAIL_LOCK:
         if len(_ADMIN_LOGIN_FAIL_TRACKER) > 2048:
             stale_ips = [
@@ -355,7 +561,7 @@ def admin_login():
             _ADMIN_LOGIN_FAIL_TRACKER[client_ip] = fails
         else:
             _ADMIN_LOGIN_FAIL_TRACKER.pop(client_ip, None)
-        if len(fails) >= _ADMIN_LOGIN_MAX_FAILS:
+        if max(len(fails), len(db_fails)) >= _ADMIN_LOGIN_MAX_FAILS:
             return jsonify({
                 "ok": False,
                 "success": False,
@@ -372,6 +578,7 @@ def admin_login():
     if hmac.compare_digest(pwd.encode("utf-8"), correct_pwd.encode("utf-8")):
         with _ADMIN_LOGIN_FAIL_LOCK:
             _ADMIN_LOGIN_FAIL_TRACKER.pop(client_ip, None)
+        _clear_admin_login_fail_db(ip_key)
         expires_at = _establish_admin_session()
         admin_token = issue_admin_auth_token()
         return jsonify({
@@ -393,6 +600,7 @@ def admin_login():
         fails = [ts for ts in _ADMIN_LOGIN_FAIL_TRACKER.get(client_ip, []) if now_t - ts < _ADMIN_LOGIN_WINDOW_SEC]
         fails.append(now_t)
         _ADMIN_LOGIN_FAIL_TRACKER[client_ip] = fails
+    _record_admin_login_fail_db(ip_key, time.time())
     return jsonify({"ok": False, "success": False, "msg": "Mật khẩu quản trị viên không chính xác."}), 401
 
 
@@ -454,6 +662,7 @@ def admin_telegram_webapp_login():
 
 @admin_bp.route("/api/admin/logout", methods=["POST"])
 def admin_logout():
+    _bump_admin_revocation_state(time.time())
     session.clear()
     return jsonify({"ok": True, "success": True, "msg": "Đã đăng xuất."})
 
@@ -2800,19 +3009,30 @@ def admin_get_orders():
 @admin_required
 def admin_sync_all_orders():
     """Đồng bộ tất cả đơn hàng từ Web Mẹ và orders.json vào Database."""
+    started = time.monotonic()
     try:
         models.migrate_legacy_json_to_db()
     except Exception:
         pass
     db = models.SessionLocal()
     synced = []
+    remaining_codes = []
+    has_more = False
     try:
         from services.partners import sync_smm_order_live
         active_mxh = db.query(models.Order).filter(
             models.Order.service_type == "mxh",
             models.Order.status.in_(["PROCESSING", "PAID"])
         ).all()
-        for o in active_mxh:
+        for idx, o in enumerate(active_mxh):
+            if (time.monotonic() - started) >= _BATCH_TIME_BUDGET_SEC:
+                has_more = True
+                remaining_codes = [
+                    str(rem_o.order_id).strip().upper()
+                    for rem_o in active_mxh[idx:]
+                    if getattr(rem_o, "order_id", None)
+                ]
+                break
             try:
                 with db.begin_nested():
                     if sync_smm_order_live(o, db=db, force=True):
@@ -2822,11 +3042,21 @@ def admin_sync_all_orders():
         db.commit()
         if synced:
             _invalidate_runtime_caches_safe()
+        remaining_count = len(remaining_codes)
+        msg = f"Đã đồng bộ thành công {len(synced)} đơn MXH!"
+        if has_more:
+            msg = (
+                f"Đã đồng bộ {len(synced)} đơn MXH trong giới hạn thời gian; "
+                f"còn {remaining_count} đơn chưa xử lý hết."
+            )
         res = jsonify({
             "ok": True,
             "success": True,
-            "msg": f"Đã đồng bộ thành công {len(synced)} đơn MXH!",
+            "msg": msg,
             "synced": synced,
+            "has_more": has_more,
+            "remaining_count": remaining_count,
+            "remaining_codes": remaining_codes,
         })
         res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return res
@@ -3100,18 +3330,8 @@ def approve_admin_order_in_db(order_id):
                 else:
                     partner_warning = "Đơn đang được một tiến trình khác đẩy sang đối tác."
             elif stype == "locket":
-                import re as _re
-                clean_u = _re.sub(r"[^A-Za-z0-9_.-]", "", str(order.username or "").lstrip("@")) or "VIP"
-                pkg_type = str(order.package_type or order.package_id or "").strip().lower()
-                if not order.token:
-                    order.token = secrets.token_hex(16)
-                order.status = "COMPLETED"
-                order.partner_status = "SUCCESS"
-                if pkg_type != "no_dns":
-                    order.dns_link = f"/download-config?u={clean_u}&order_id={oid}&token={order.token}"
-                    order.module_link = f"/api/download/sgmodule?order_id={oid}&token={order.token}"
-                order.completed_at = now_dt
-                db.commit()
+                from services.fulfillment import complete_locket_order_in_db
+                complete_locket_order_in_db(db, order, now_dt=now_dt, notify_customer=False)
             elif stype == "mxh":
                 if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
                     try:
@@ -3562,10 +3782,11 @@ def admin_bulk_delete_orders_bp():
 @admin_bp.route("/api/admin/orders/bulk-action", methods=["POST"])
 @admin_required
 def admin_bulk_orders_bp():
-    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeoutError
     from flask import current_app
     from sqlalchemy import or_
 
+    started = time.monotonic()
     data = safe_json_dict(request)
     action = safe_str(data.get("action"), max_len=32).lower()
     if action not in ("approve", "complete", "push", "delete"):
@@ -3610,6 +3831,9 @@ def admin_bulk_orders_bp():
             else:
                 target_rows = batch_rows
             order_codes = [str(r.order_id).strip().upper() for r in target_rows if r.order_id]
+        except Exception:
+            _safe_rollback(db_batch)
+            raise
         finally:
             db_batch.close()
 
@@ -3636,6 +3860,8 @@ def admin_bulk_orders_bp():
     if action == "complete":
         succeeded = []
         failed = []
+        remaining_codes = []
+        has_more = False
         touched_batches = set()
         if batch_code:
             touched_batches.add(batch_code)
@@ -3646,7 +3872,11 @@ def admin_bulk_orders_bp():
                 str(r.order_id).upper(): r
                 for r in db.query(models.Order).filter(models.Order.order_id.in_(order_codes)).all()
             }
-            for code in order_codes:
+            for idx, code in enumerate(order_codes):
+                if (time.monotonic() - started) >= _BATCH_TIME_BUDGET_SEC:
+                    has_more = True
+                    remaining_codes = list(order_codes[idx:])
+                    break
                 db_order = rows_map.get(code)
                 if not db_order:
                     failed.append({"order_id": code, "order_code": code, "error": "Không tìm thấy đơn hàng"})
@@ -3661,6 +3891,8 @@ def admin_bulk_orders_bp():
                 succeeded.append(code)
             db.commit()
             for code in succeeded:
+                if (time.monotonic() - started) >= _BATCH_TIME_BUDGET_SEC:
+                    break
                 ord_obj = rows_map.get(code)
                 _trigger_affiliate_commission_safe(db, ord_obj)
                 if ord_obj is not None:
@@ -3688,6 +3920,13 @@ def admin_bulk_orders_bp():
                 pass
         _invalidate_runtime_caches_safe()
 
+        remaining_count = len(remaining_codes)
+        msg_complete = f"Đã hoàn tất {len(succeeded)}/{len(order_codes)} đơn hàng!"
+        if has_more:
+            msg_complete = (
+                f"Đã hoàn tất {len(succeeded)}/{len(order_codes)} đơn hàng "
+                f"(dừng theo giới hạn thời gian, còn {remaining_count} đơn)."
+            )
         return jsonify({
             "ok": True,
             "success": True,
@@ -3698,7 +3937,10 @@ def admin_bulk_orders_bp():
             "failed_count": len(failed),
             "succeeded": succeeded,
             "failed": failed,
-            "msg": f"Đã hoàn tất {len(succeeded)}/{len(order_codes)} đơn hàng!",
+            "has_more": has_more,
+            "remaining_count": remaining_count,
+            "remaining_codes": remaining_codes,
+            "msg": msg_complete,
         }), 200
 
     # Dynamic Bundle Builder: dispatch Combo parent batches idempotently via dispatch_bundle_children()
@@ -3735,6 +3977,23 @@ def admin_bulk_orders_bp():
             db_bchk.close()
 
         if has_bmaps:
+            if (time.monotonic() - started) >= _BATCH_TIME_BUDGET_SEC:
+                return jsonify({
+                    "ok": True,
+                    "success": True,
+                    "action": action,
+                    "is_bundle": True,
+                    "batch_code": batch_code,
+                    "total_count": len(order_codes),
+                    "success_count": 0,
+                    "failed_count": 0,
+                    "succeeded": [],
+                    "failed": [],
+                    "has_more": True,
+                    "remaining_count": len(order_codes),
+                    "remaining_codes": list(order_codes),
+                    "msg": f"Combo #{batch_code} vượt giới hạn thời gian xử lý; còn {len(order_codes)} đơn.",
+                }), 200
             from services.bundle_service import dispatch_bundle_children
             d_res = dispatch_bundle_children(batch_code, db=None, force=(action == "push"))
             _invalidate_runtime_caches_safe()
@@ -3761,6 +4020,9 @@ def admin_bulk_orders_bp():
                 "failed_count": len(failed),
                 "succeeded": succeeded,
                 "failed": failed,
+                "has_more": False,
+                "remaining_count": 0,
+                "remaining_codes": [],
                 "dispatch": d_res,
                 "msg": (
                     f"Đã {act_label} Combo #{batch_code}: "
@@ -3787,20 +4049,53 @@ def admin_bulk_orders_bp():
                     pass
 
     raw_results = {}
+    remaining_codes = []
+    has_more = False
     if len(order_codes) == 1:
-        c0, r0, sc0, err0 = _process_one_order(order_codes[0])
-        raw_results[c0] = (r0, sc0, err0)
+        if (time.monotonic() - started) >= _BATCH_TIME_BUDGET_SEC:
+            has_more = True
+            remaining_codes = list(order_codes)
+        else:
+            c0, r0, sc0, err0 = _process_one_order(order_codes[0])
+            raw_results[c0] = (r0, sc0, err0)
     else:
         workers = min(4, len(order_codes))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [pool.submit(_process_one_order, code) for code in order_codes]
-            for fut in as_completed(futs):
-                code, res, sc, err = fut.result()
-                raw_results[code] = (res, sc, err)
+        pool = ThreadPoolExecutor(max_workers=workers)
+        try:
+            for start_idx in range(0, len(order_codes), workers):
+                if (time.monotonic() - started) >= _BATCH_TIME_BUDGET_SEC:
+                    has_more = True
+                    remaining_codes = list(order_codes[start_idx:])
+                    break
+                chunk = order_codes[start_idx:start_idx + workers]
+                futs = {pool.submit(_process_one_order, code): code for code in chunk}
+                rem_budget = max(0.05, _BATCH_TIME_BUDGET_SEC - (time.monotonic() - started))
+                try:
+                    for fut in as_completed(futs, timeout=rem_budget):
+                        code, res, sc, err = fut.result()
+                        raw_results[code] = (res, sc, err)
+                except (FuturesTimeoutError, TimeoutError):
+                    has_more = True
+                    unfinished_chunk = [
+                        code for _fut, code in futs.items()
+                        if code not in raw_results
+                    ]
+                    for fut in futs:
+                        fut.cancel()
+                    remaining_codes = unfinished_chunk + list(order_codes[start_idx + workers:])
+                    break
+        finally:
+            try:
+                pool.shutdown(wait=not has_more, cancel_futures=has_more)
+            except TypeError:
+                pool.shutdown(wait=not has_more)
 
+    remaining_set = set(remaining_codes)
     succeeded = []
     failed = []
     for code in order_codes:
+        if code in remaining_set:
+            continue
         res, status_code, err = raw_results.get(code, (None, 500, "Không nhận được kết quả xử lý"))
         if err is None and isinstance(res, dict) and res.get("ok") and status_code < 400:
             succeeded.append(code)
@@ -3820,7 +4115,14 @@ def admin_bulk_orders_bp():
             pass
     _invalidate_runtime_caches_safe()
 
+    remaining_count = len(remaining_codes)
     act_label = "duyệt" if action == "approve" else "đẩy"
+    msg_bulk = (
+        f"Đã {act_label} thành công {len(succeeded)}/{len(order_codes)} đơn hàng"
+        + (f" (giỏ #{batch_code})" if batch_code else "")
+        + (f", lỗi {len(failed)} đơn" if failed else "")
+        + (f", còn {remaining_count} đơn chưa xử lý hết." if has_more else ("." if failed else "!"))
+    )
     return jsonify({
         "ok": True,
         "success": True,
@@ -3831,11 +4133,10 @@ def admin_bulk_orders_bp():
         "failed_count": len(failed),
         "succeeded": succeeded,
         "failed": failed,
-        "msg": (
-            f"Đã {act_label} thành công {len(succeeded)}/{len(order_codes)} đơn hàng"
-            + (f" (giỏ #{batch_code})" if batch_code else "")
-            + (f", lỗi {len(failed)} đơn." if failed else "!")
-        ),
+        "has_more": has_more,
+        "remaining_count": remaining_count,
+        "remaining_codes": remaining_codes,
+        "msg": msg_bulk,
     }), 200
 
 
@@ -3990,7 +4291,8 @@ def _render_admin_subpage(template_name: str, active_page: str):
 @admin_bp.route("/admin", methods=["GET"])
 def admin_page():
     if not is_admin_authenticated():
-        return render_template("admin_login.html")
+        next_param = urllib.parse.quote(request.path or "/admin", safe="/")
+        return redirect(f"/admin/login?next={next_param}", code=302)
     return render_template("admin/dashboard.html", **_build_admin_page_ctx("dashboard"))
 
 

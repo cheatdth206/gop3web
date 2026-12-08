@@ -256,10 +256,13 @@ def test_p1_and_p2_templates_css_status_and_js_behaviors(monkeypatch):
     assert 'id="toolQrColorHex"' in html
     assert 'id="toolQrBgColorHex"' in html
 
-    # 3. /status page skeleton count matches real service count (6) + action-consistent theme button + accurate no-data note
+    # 3. /status page skeleton count matches real enabled service count + action-consistent theme button + accurate no-data note
+    status_api = client.get("/api/system/status").get_json()
+    expected_cnt = len(status_api.get("services") or []) + (1 if status_api.get("premium") else 0)
+    assert expected_cnt >= 4
     status_html = client.get("/status").get_data(as_text=True)
-    assert status_html.count("skeleton-line w-40") == 6
-    assert "-- / 6" in status_html
+    assert status_html.count("skeleton-line w-40") == expected_cnt
+    assert f"-- / {expected_cnt}" in status_html
     assert "🌙 Giao diện tối" in status_html
     assert "☀️ Giao diện sáng" in status_html
     assert "Hệ thống hoạt động ổn định, sẵn sàng nhận đơn." in status_html

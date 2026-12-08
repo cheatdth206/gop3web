@@ -2071,6 +2071,30 @@ td > div.action-buttons-cell,
   color: #FFFFFF;
 }
 
+.btn-cancel {
+  background: var(--status-pending-bg);
+  border-color: var(--status-pending-border);
+  color: var(--status-pending);
+}
+
+.btn-cancel:hover:not(:disabled) {
+  background: #D97706;
+  border-color: #D97706;
+  color: #FFFFFF;
+}
+
+.btn-refund {
+  background: var(--status-refunded-bg);
+  border-color: var(--status-refunded-border);
+  color: var(--status-refunded);
+}
+
+.btn-refund:hover:not(:disabled) {
+  background: #B81D5B;
+  border-color: #B81D5B;
+  color: #FFFFFF;
+}
+
 /* Badges & Status Pills (Sharp 6px Studio Geometry) */
 .badge,
 .admin-badge,
@@ -2179,6 +2203,13 @@ td > div.action-buttons-cell,
   background: var(--status-failed-bg);
   border-color: var(--status-failed-border);
   color: var(--status-failed);
+}
+
+.admin-status-pill.status-refunded,
+.status-badge.status-refunded {
+  background: var(--status-refunded-bg);
+  border-color: var(--status-refunded-border);
+  color: var(--status-refunded);
 }
 
 /* Copy Chips & Code Pills */
@@ -2491,7 +2522,10 @@ textarea.admin-input {
 .admin-table-responsive,
 .table-responsive {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
   border-radius: var(--radius-card);
   border: 1px solid var(--admin-card-border);
   background: var(--admin-surface);
@@ -4723,8 +4757,10 @@ textarea.admin-input {
   }
 
   .btn-hamburger {
-    width: 34px;
-    height: 34px;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
   }
 
   .topbar-title {
@@ -4740,12 +4776,32 @@ textarea.admin-input {
   }
 
   .btn-topbar-action {
-    width: 34px;
-    min-width: 34px;
-    height: 34px;
-    padding: 0;
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 10px;
     gap: 0;
     border-radius: var(--radius-control);
+  }
+
+  .admin-topbar .btn-topbar-action {
+    width: 44px;
+    padding: 0;
+  }
+
+  .btn-sm {
+    min-height: 44px;
+    height: auto;
+  }
+
+  .admin-input,
+  .inbox-filters .admin-input {
+    min-height: 44px;
+  }
+
+  textarea.admin-input {
+    min-height: 80px;
   }
 
   .admin-layout,
@@ -5020,7 +5076,7 @@ textarea.admin-input {
   .admin-table tbody td.action-buttons-cell .btn-sm {
     width: 100%;
     justify-content: center;
-    min-height: 34px;
+    min-height: 44px;
   }
 
   .admin-table tbody td.col-checkbox {
@@ -5040,7 +5096,7 @@ textarea.admin-input {
   .voucher-bulk-actions .btn-sm {
     flex: 1;
     justify-content: center;
-    min-height: 36px;
+    min-height: 44px;
   }
 
   .profit-golden-grid,
@@ -5071,6 +5127,7 @@ textarea.admin-input {
     align-items: center;
     justify-content: center;
     gap: 3px;
+    min-height: 44px;
     padding: 6px 4px;
     border-radius: var(--radius-control);
     border: none;
@@ -5123,9 +5180,14 @@ textarea.admin-input {
   }
 
   .btn-topbar-action {
-    width: 32px;
-    min-width: 32px;
-    height: 32px;
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+  }
+
+  .admin-topbar .btn-topbar-action {
+    width: 44px;
+    padding: 0;
   }
 }
 
@@ -7310,7 +7372,8 @@ table.seo-url-table,
     min-width: 0 !important;
     max-width: 100% !important;
     flex: 1 0 100%;
-    height: 38px;
+    min-height: 44px;
+    height: 44px;
     font-size: 16px;
   }
 
@@ -7695,7 +7758,8 @@ table.seo-url-table,
   .bundle-picker-search-wrap input,
   .bundle-picker-search-wrap .admin-input {
     font-size: 16px;
-    height: 42px;
+    min-height: 44px;
+    height: 44px;
   }
 
   .bundle-picker-list {
@@ -8749,7 +8813,8 @@ body.dark-mode .inbox-filters .admin-select option {
   color: var(--status-failed);
 }
 
-.inbox-empty-state {
+.inbox-empty-state,
+.inbox-loading-state {
   font-size: 0.84rem;
   line-height: 1.45;
   color: var(--admin-muted);
@@ -8869,5 +8934,147 @@ body.dark-mode .inbox-filters .admin-select option {
   .inbox-reply-textarea,
   .sidebar-tab .tab-count {
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   DESKTOP STICKY RIGHT ACTION COLUMN & MOBILE HIT-TARGET SAFETY NET
+   -------------------------------------------------------------------------- */
+@media (min-width: 769px) {
+  .admin-table-responsive,
+  .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+  }
+
+  #crmCustomersTable thead th:last-child,
+  #unmatchedTransTable thead th:last-child,
+  #mxhOrdersTable thead th:last-child,
+  .admin-table thead th[data-label="Thao Tác"]:last-child,
+  .admin-table thead th[data-label="Hành Động"]:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 6;
+    background-color: var(--admin-table-head-bg);
+    box-shadow: -4px 0 10px -4px rgba(21, 20, 16, 0.14), inset 1px 0 0 var(--admin-border);
+  }
+
+  #crmCustomersTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  #unmatchedTransTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  #mxhOrdersTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  .admin-table tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td.action-buttons-cell:last-child,
+  .admin-table tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td[data-label="Thao Tác"]:last-child,
+  .admin-table tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td[data-label="Hành Động"]:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 3;
+    background-color: var(--admin-surface);
+    box-shadow: -4px 0 10px -4px rgba(21, 20, 16, 0.10), inset 1px 0 0 var(--admin-row-border);
+  }
+
+  #crmCustomersTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row):hover td:last-child,
+  #unmatchedTransTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row):hover td:last-child,
+  #mxhOrdersTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row):hover td:last-child,
+  .admin-table tbody tr:not(.admin-empty-row):not(.admin-skeleton-row):hover td.action-buttons-cell:last-child,
+  .admin-table tbody tr:not(.admin-empty-row):not(.admin-skeleton-row):hover td[data-label="Thao Tác"]:last-child,
+  .admin-table tbody tr:not(.admin-empty-row):not(.admin-skeleton-row):hover td[data-label="Hành Động"]:last-child {
+    background-color: var(--admin-row-hover);
+  }
+
+  .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td.action-buttons-cell:last-child {
+    background-color: #FEF8E1;
+  }
+
+  html[data-theme="dark"] .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  [data-theme="dark"] .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  html.dark .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  .dark .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  body.dark-mode .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  html[data-theme="dark"] .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td.action-buttons-cell:last-child,
+  [data-theme="dark"] .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td.action-buttons-cell:last-child,
+  html.dark .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td.action-buttons-cell:last-child,
+  .dark .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td.action-buttons-cell:last-child,
+  body.dark-mode .admin-table tbody tr.row-selected:not(.admin-empty-row):not(.admin-skeleton-row) td.action-buttons-cell:last-child {
+    background-color: #332D1B;
+  }
+
+  html[data-theme="dark"] #crmCustomersTable thead th:last-child,
+  [data-theme="dark"] #crmCustomersTable thead th:last-child,
+  html[data-theme="dark"] #unmatchedTransTable thead th:last-child,
+  [data-theme="dark"] #unmatchedTransTable thead th:last-child,
+  html[data-theme="dark"] #mxhOrdersTable thead th:last-child,
+  [data-theme="dark"] #mxhOrdersTable thead th:last-child,
+  html[data-theme="dark"] .admin-table thead th[data-label="Thao Tác"]:last-child,
+  [data-theme="dark"] .admin-table thead th[data-label="Thao Tác"]:last-child,
+  html[data-theme="dark"] .admin-table thead th[data-label="Hành Động"]:last-child,
+  [data-theme="dark"] .admin-table thead th[data-label="Hành Động"]:last-child,
+  html[data-theme="dark"] #crmCustomersTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  [data-theme="dark"] #crmCustomersTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  html[data-theme="dark"] #unmatchedTransTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  [data-theme="dark"] #unmatchedTransTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  html[data-theme="dark"] #mxhOrdersTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  [data-theme="dark"] #mxhOrdersTable tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td:last-child,
+  html[data-theme="dark"] .admin-table tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td.action-buttons-cell:last-child,
+  [data-theme="dark"] .admin-table tbody tr:not(.admin-empty-row):not(.admin-skeleton-row) td.action-buttons-cell:last-child {
+    box-shadow: -6px 0 12px -4px rgba(0, 0, 0, 0.45), inset 1px 0 0 var(--admin-border);
+  }
+
+  #mxhOrdersTable td.action-buttons-cell,
+  #csOrdersTable td.action-buttons-cell,
+  #hlOrdersTable td.action-buttons-cell,
+  #lkOrdersTable td.action-buttons-cell,
+  #ordersPremiumTable td.action-buttons-cell {
+    white-space: normal;
+  }
+
+  #mxhOrdersTable td > div.action-buttons-cell,
+  #csOrdersTable td > div.action-buttons-cell,
+  #hlOrdersTable td > div.action-buttons-cell,
+  #lkOrdersTable td > div.action-buttons-cell,
+  #ordersPremiumTable td > div.action-buttons-cell {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 215px;
+    max-width: 295px;
+  }
+}
+
+@media (max-width: 768px) {
+  .admin-mobile-nav-btn,
+  .btn-topbar-action,
+  .btn-sm,
+  .btn-admin-primary,
+  .btn-admin-action,
+  .btn-admin-secondary,
+  .btn-admin-danger,
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .admin-input,
+  .inbox-filters .admin-input {
+    min-height: 44px;
+  }
+
+  .btn-admin-primary,
+  .btn-admin-action,
+  .btn-admin-secondary,
+  .btn-admin-danger,
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger {
+    height: auto;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .btn-sm {
+    height: auto;
+  }
+
+  textarea.admin-input {
+    min-height: 80px;
   }
 }

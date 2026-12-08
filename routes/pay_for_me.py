@@ -18,6 +18,8 @@ import os
 import re
 import secrets
 import sys
+import threading
+import time
 import urllib.parse
 from datetime import timedelta
 
@@ -48,6 +50,154 @@ _SERVICE_LABELS = {
 }
 
 _NO_STORE_HEADER = "no-store, no-cache, must-revalidate, max-age=0"
+
+_PFM_RATE_LOCK = threading.Lock()
+_PFM_CREATE_RATE_BUCKETS: dict[str, list[float]] = {}
+_PFM_LOOKUP_RATE_BUCKETS: dict[str, list[float]] = {}
+_PFM_MISS_RATE_BUCKETS: dict[str, list[float]] = {}
+_PFM_RATE_WINDOW_SEC = 60.0
+_PFM_CREATE_MAX_REQ = 20
+_PFM_LOOKUP_MAX_REQ = 60
+_PFM_MISS_MAX_REQ = 20
+
+
+def reset_pay_for_me_rate_limits() -> None:
+    """Clear per-IP Pay-For-Me rate-limit buckets (useful for isolated unit tests)."""
+    with _PFM_RATE_LOCK:
+        _PFM_CREATE_RATE_BUCKETS.clear()
+        _PFM_LOOKUP_RATE_BUCKETS.clear()
+        _PFM_MISS_RATE_BUCKETS.clear()
+
+
+def _resolve_pfm_client_ip() -> str:
+    try:
+        from routes.orders import get_client_ip
+        ip_val = str(get_client_ip() or "").strip()
+        if ip_val:
+            return ip_val[:64]
+    except Exception:
+        pass
+    return str(request.remote_addr or "127.0.0.1").strip()[:64] or "127.0.0.1"
+
+
+def _consume_pfm_bucket(
+    buckets: dict[str, list[float]],
+    client_ip: str,
+    max_req: int,
+    window_sec: float = _PFM_RATE_WINDOW_SEC,
+) -> bool:
+    now_mono = time.monotonic()
+    with _PFM_RATE_LOCK:
+        if len(buckets) > 2048:
+            stale = [
+                k for k, vals in buckets.items()
+                if not vals or (now_mono - vals[-1]) >= window_sec
+            ]
+            for k in stale:
+                buckets.pop(k, None)
+        hits = [ts for ts in buckets.get(client_ip, []) if (now_mono - ts) < window_sec]
+        if len(hits) >= max_req:
+            buckets[client_ip] = hits
+            return False
+        hits.append(now_mono)
+        buckets[client_ip] = hits
+        return True
+
+
+def _is_pfm_bucket_exhausted(
+    buckets: dict[str, list[float]],
+    client_ip: str,
+    max_req: int,
+    window_sec: float = _PFM_RATE_WINDOW_SEC,
+) -> bool:
+    now_mono = time.monotonic()
+    with _PFM_RATE_LOCK:
+        hits = [ts for ts in buckets.get(client_ip, []) if (now_mono - ts) < window_sec]
+        if hits:
+            buckets[client_ip] = hits
+        else:
+            buckets.pop(client_ip, None)
+        return len(hits) >= max_req
+
+
+def _normalize_pfm_zalo(raw_val) -> str:
+    if hasattr(models, "normalize_phone"):
+        return str(models.normalize_phone(raw_val) or "").strip()
+    digits = re.sub(r"\D", "", str(raw_val or ""))
+    if digits.startswith("84") and len(digits) >= 10:
+        digits = "0" + digits[2:]
+    return digits
+
+
+def _is_pfm_admin_authenticated() -> bool:
+    try:
+        from routes.admin import is_admin_authenticated
+        return bool(is_admin_authenticated())
+    except Exception:
+        return False
+
+
+def _verify_pay_for_me_owner(
+    db,
+    order_code: str,
+    is_cart: bool,
+    provided_token: str,
+    provided_zalo: str,
+) -> bool:
+    """Verify caller owns the Order/CartBatch via Admin auth, order token, or normalized Zalo phone."""
+    if _is_pfm_admin_authenticated():
+        return True
+
+    expected_tokens: list[str] = []
+    expected_zalos: list[str] = []
+    if is_cart:
+        batch = db.get(models.CartBatch, order_code)
+        children = (
+            db.query(models.Order)
+            .filter(models.Order.batch_code == order_code)
+            .all()
+        )
+        if not children:
+            children = (
+                db.query(models.Order)
+                .filter(models.Order.order_id.like(f"{order_code}-%"))
+                .all()
+            )
+        if batch is not None and getattr(batch, "zalo", None):
+            expected_zalos.append(str(batch.zalo))
+        for ch in children:
+            tok = str(getattr(ch, "token", "") or "").strip()
+            if tok:
+                expected_tokens.append(tok)
+            zal = str(getattr(ch, "zalo", "") or "").strip()
+            if zal:
+                expected_zalos.append(zal)
+    else:
+        order = db.get(models.Order, order_code)
+        if order is not None:
+            tok = str(getattr(order, "token", "") or "").strip()
+            if tok:
+                expected_tokens.append(tok)
+            zal = str(getattr(order, "zalo", "") or "").strip()
+            if zal:
+                expected_zalos.append(zal)
+
+    clean_tok = str(provided_token or "").strip()
+    if clean_tok:
+        tok_bytes = clean_tok.encode("utf-8")
+        for exp_tok in expected_tokens:
+            if hmac.compare_digest(tok_bytes, exp_tok.encode("utf-8")):
+                return True
+
+    norm_provided = _normalize_pfm_zalo(provided_zalo)
+    if norm_provided and len(norm_provided) >= 8:
+        z_bytes = norm_provided.encode("utf-8")
+        for raw_exp_z in expected_zalos:
+            norm_exp = _normalize_pfm_zalo(raw_exp_z)
+            if norm_exp and hmac.compare_digest(z_bytes, norm_exp.encode("utf-8")):
+                return True
+
+    return False
 
 
 def _no_store_response(payload, status: int = 200):
@@ -370,6 +520,18 @@ def verify_riddle_unlock_proof(gift_token: str, expected_hash: str, proof: str) 
 # ==============================================================================
 @pay_for_me_bp.route("/api/pay-for-me/create", methods=["POST"])
 def create_pay_for_me_link():
+    client_ip = _resolve_pfm_client_ip()
+    if not _consume_pfm_bucket(_PFM_CREATE_RATE_BUCKETS, client_ip, _PFM_CREATE_MAX_REQ):
+        return _no_store_response(
+            {
+                "ok": False,
+                "success": False,
+                "code": "RATE_LIMITED",
+                "msg": "Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.",
+            },
+            429,
+        )
+
     data = _safe_json_body()
     raw_code = str(data.get("order_code") or data.get("order_id") or data.get("batch_code") or "").strip()
     is_cart_hint = data.get("is_cart")
@@ -380,11 +542,30 @@ def create_pay_for_me_link():
 
     sender_alias = _clean_public_text(data.get("sender_alias") or "", 60)
     message = _clean_public_text(data.get("message") or "", 280)
+    provided_token = str(
+        data.get("token") or data.get("order_token") or request.headers.get("X-Order-Token") or ""
+    ).strip()
+    provided_zalo = str(
+        data.get("zalo") or data.get("phone") or data.get("customer_zalo") or ""
+    ).strip()
 
     if not raw_code:
         return _no_store_response(
             {"ok": False, "success": False, "msg": "Vui lòng cung cấp mã đơn hàng cần nhờ thanh toán hộ."},
             400,
+        )
+
+    is_admin = _is_pfm_admin_authenticated()
+    norm_provided_zalo = _normalize_pfm_zalo(provided_zalo)
+    if not is_admin and not provided_token and len(norm_provided_zalo) < 8:
+        return _no_store_response(
+            {
+                "ok": False,
+                "success": False,
+                "code": "PAY_FOR_ME_FORBIDDEN",
+                "msg": "Vui lòng xác thực chủ đơn (SĐT Zalo đặt đơn hoặc mã token đơn hàng) để tạo link nhờ trả hộ.",
+            },
+            403,
         )
 
     models.init_db()
@@ -396,14 +577,26 @@ def create_pay_for_me_link():
                 {"ok": False, "success": False, "msg": "Không tìm thấy đơn hàng hoặc giỏ hàng hợp lệ."},
                 404,
             )
+
+        code = resolved["order_code"]
+        is_cart = bool(resolved["is_cart"])
+        if not _verify_pay_for_me_owner(db, code, is_cart, provided_token, provided_zalo):
+            return _no_store_response(
+                {
+                    "ok": False,
+                    "success": False,
+                    "code": "PAY_FOR_ME_FORBIDDEN",
+                    "msg": "Thông tin xác thực không khớp với chủ đơn hàng, không thể tạo hoặc ghi đè liên kết.",
+                },
+                403,
+            )
+
         if resolved.get("is_cancelled"):
             return _no_store_response(
                 {"ok": False, "success": False, "msg": "Đơn hàng này đã bị hủy, không thể tạo link nhờ trả hộ."},
                 400,
             )
 
-        code = resolved["order_code"]
-        is_cart = bool(resolved["is_cart"])
         now_vn = models.now_gmt7()
         exp_dt = resolved.get("expires_at_dt") or (now_vn + timedelta(minutes=30))
 
@@ -479,8 +672,21 @@ def create_pay_for_me_link():
 
 @pay_for_me_bp.route("/pay/<token>", methods=["GET"])
 def pay_for_me_page(token):
+    client_ip = _resolve_pfm_client_ip()
+    if (
+        not _consume_pfm_bucket(_PFM_LOOKUP_RATE_BUCKETS, client_ip, _PFM_LOOKUP_MAX_REQ)
+        or _is_pfm_bucket_exhausted(_PFM_MISS_RATE_BUCKETS, client_ip, _PFM_MISS_MAX_REQ)
+    ):
+        resp = make_response("Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.", 429)
+        resp.headers["Cache-Control"] = _NO_STORE_HEADER
+        return resp
+
     clean_tok = str(token or "").strip()
     if not clean_tok or len(clean_tok) > 64:
+        if not _consume_pfm_bucket(_PFM_MISS_RATE_BUCKETS, client_ip, _PFM_MISS_MAX_REQ):
+            resp = make_response("Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.", 429)
+            resp.headers["Cache-Control"] = _NO_STORE_HEADER
+            return resp
         resp = make_response(
             render_template("pay_for_me.html", not_found=True, pay_data=None, pay_token=""),
             404,
@@ -493,6 +699,10 @@ def pay_for_me_page(token):
     try:
         link = db.query(models.PayForMeLink).filter(models.PayForMeLink.token == clean_tok).first()
         if link is None:
+            if not _consume_pfm_bucket(_PFM_MISS_RATE_BUCKETS, client_ip, _PFM_MISS_MAX_REQ):
+                resp = make_response("Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.", 429)
+                resp.headers["Cache-Control"] = _NO_STORE_HEADER
+                return resp
             resp = make_response(
                 render_template("pay_for_me.html", not_found=True, pay_data=None, pay_token=clean_tok),
                 404,
@@ -502,6 +712,10 @@ def pay_for_me_page(token):
 
         resolved = _resolve_order_or_cart(db, link.order_code, is_cart_hint=bool(link.is_cart))
         if not resolved:
+            if not _consume_pfm_bucket(_PFM_MISS_RATE_BUCKETS, client_ip, _PFM_MISS_MAX_REQ):
+                resp = make_response("Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.", 429)
+                resp.headers["Cache-Control"] = _NO_STORE_HEADER
+                return resp
             resp = make_response(
                 render_template("pay_for_me.html", not_found=True, pay_data=None, pay_token=clean_tok),
                 404,
@@ -525,8 +739,33 @@ def pay_for_me_page(token):
 
 @pay_for_me_bp.route("/api/pay-for-me/<token>/status", methods=["GET"])
 def pay_for_me_status(token):
+    client_ip = _resolve_pfm_client_ip()
+    if (
+        not _consume_pfm_bucket(_PFM_LOOKUP_RATE_BUCKETS, client_ip, _PFM_LOOKUP_MAX_REQ)
+        or _is_pfm_bucket_exhausted(_PFM_MISS_RATE_BUCKETS, client_ip, _PFM_MISS_MAX_REQ)
+    ):
+        return _no_store_response(
+            {
+                "ok": False,
+                "success": False,
+                "code": "RATE_LIMITED",
+                "msg": "Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.",
+            },
+            429,
+        )
+
     clean_tok = str(token or "").strip()
     if not clean_tok or len(clean_tok) > 64:
+        if not _consume_pfm_bucket(_PFM_MISS_RATE_BUCKETS, client_ip, _PFM_MISS_MAX_REQ):
+            return _no_store_response(
+                {
+                    "ok": False,
+                    "success": False,
+                    "code": "RATE_LIMITED",
+                    "msg": "Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.",
+                },
+                429,
+            )
         return _no_store_response(
             {"ok": False, "success": False, "msg": "Không tìm thấy liên kết nhờ thanh toán hộ."},
             404,
@@ -537,12 +776,32 @@ def pay_for_me_status(token):
     try:
         link = db.query(models.PayForMeLink).filter(models.PayForMeLink.token == clean_tok).first()
         if link is None:
+            if not _consume_pfm_bucket(_PFM_MISS_RATE_BUCKETS, client_ip, _PFM_MISS_MAX_REQ):
+                return _no_store_response(
+                    {
+                        "ok": False,
+                        "success": False,
+                        "code": "RATE_LIMITED",
+                        "msg": "Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.",
+                    },
+                    429,
+                )
             return _no_store_response(
                 {"ok": False, "success": False, "msg": "Không tìm thấy liên kết nhờ thanh toán hộ."},
                 404,
             )
         resolved = _resolve_order_or_cart(db, link.order_code, is_cart_hint=bool(link.is_cart))
         if not resolved:
+            if not _consume_pfm_bucket(_PFM_MISS_RATE_BUCKETS, client_ip, _PFM_MISS_MAX_REQ):
+                return _no_store_response(
+                    {
+                        "ok": False,
+                        "success": False,
+                        "code": "RATE_LIMITED",
+                        "msg": "Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.",
+                    },
+                    429,
+                )
             return _no_store_response(
                 {"ok": False, "success": False, "msg": "Đơn hàng tương ứng không còn tồn tại."},
                 404,

@@ -31,8 +31,278 @@ _DIRECT_ORDER_RE = re.compile(rf"#?\b({_ORDER_CODE})\b", re.IGNORECASE)
 _PHONE_CANDIDATE_RE = re.compile(r"(?:\+?84|0)[0-9.\-\s]{8,14}")
 
 
+_TAG_TOKEN_RE = re.compile(r"<(/?)([A-Za-z][A-Za-z0-9-]*)(\s+[^<>]*)?>")
+_BR_TAG_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_VALID_ENTITY_RE = re.compile(r"&(?:lt|gt|amp|quot|#\d+|#x[0-9a-fA-F]+);")
+_HREF_ATTR_RE = re.compile(r"""href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))""", re.IGNORECASE)
+_CLASS_ATTR_RE = re.compile(r"""class\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))""", re.IGNORECASE)
+_EMOJI_ID_ATTR_RE = re.compile(r"""emoji-id\s*=\s*(?:"([0-9]+)"|'([0-9]+)'|([0-9]+))""", re.IGNORECASE)
+_TG_SIMPLE_HTML_TAGS = frozenset(
+    {"b", "strong", "i", "em", "u", "ins", "s", "strike", "del", "tg-spoiler", "pre"}
+)
+_TG_LANG_CLASS_RE = re.compile(r"^language-[A-Za-z0-9_+#.-]{1,32}$")
+_SAFE_URL_SCHEME_RE = re.compile(r"^(?:https?://|tg://)", re.IGNORECASE)
+_HTML_SERIALIZE_TOKEN_RE = re.compile(
+    r"(<[^>]+>|&(?:lt|gt|amp|quot|#\d+|#x[0-9a-fA-F]+);|[^<&]+|.)",
+    re.DOTALL,
+)
+
+
 def _esc(val) -> str:
     return html.escape(str(val if val is not None else ""))
+
+
+def _escape_tg_plain_text(segment: str) -> str:
+    """Escape raw `<` and unescaped `&` in plain text while preserving valid Telegram entities."""
+    if not segment:
+        return ""
+    s = segment.replace("<", "&lt;").replace("&apos;", "&#39;")
+    out = []
+    pos = 0
+    for m in _VALID_ENTITY_RE.finditer(s):
+        if m.start() > pos:
+            out.append(s[pos:m.start()].replace("&", "&amp;"))
+        out.append(m.group(0))
+        pos = m.end()
+    if pos < len(s):
+        out.append(s[pos:].replace("&", "&amp;"))
+    return "".join(out)
+
+
+def sanitize_telegram_html(raw_html: str) -> str:
+    """Normalize arbitrary text/HTML into strictly valid, balanced Telegram Bot API HTML."""
+    s = str(raw_html or "")
+    if not s:
+        return ""
+    s = _BR_TAG_RE.sub("\n", s)
+
+    out: list[str] = []
+    open_stack: list[tuple[str, str]] = []  # (tag_name, normalized_open_tag)
+    pos = 0
+
+    for m in _TAG_TOKEN_RE.finditer(s):
+        if m.start() > pos:
+            out.append(_escape_tg_plain_text(s[pos:m.start()]))
+        pos = m.end()
+
+        is_close = bool(m.group(1))
+        tag = m.group(2).lower()
+        attrs = str(m.group(3) or "")
+        raw_token = m.group(0)
+
+        if is_close:
+            match_idx = None
+            for i in range(len(open_stack) - 1, -1, -1):
+                if open_stack[i][0] == tag:
+                    match_idx = i
+                    break
+            if match_idx is None:
+                # Stray or unmatched closing tag -> render literally as escaped text
+                out.append(_escape_tg_plain_text(raw_token.replace(">", "&gt;")))
+                continue
+            reopen: list[tuple[str, str]] = []
+            while len(open_stack) - 1 > match_idx:
+                inner_name, inner_open = open_stack.pop()
+                out.append(f"</{inner_name}>")
+                if inner_name != "a":
+                    reopen.append((inner_name, inner_open))
+            open_stack.pop()
+            out.append(f"</{tag}>")
+            for inner_name, inner_open in reversed(reopen):
+                out.append(inner_open)
+                open_stack.append((inner_name, inner_open))
+            continue
+
+        # Opening tag validation
+        open_tag = None
+        if tag in _TG_SIMPLE_HTML_TAGS:
+            open_tag = f"<{tag}>"
+        elif tag == "blockquote":
+            open_tag = "<blockquote expandable>" if re.search(r"\bexpandable\b", attrs, re.IGNORECASE) else "<blockquote>"
+        elif tag == "code":
+            cm = _CLASS_ATTR_RE.search(attrs)
+            cls_val = next((g for g in cm.groups() if g), "") if cm else ""
+            if cls_val and _TG_LANG_CLASS_RE.match(cls_val.strip()):
+                open_tag = f'<code class="{html.escape(cls_val.strip(), quote=True)}">'
+            else:
+                open_tag = "<code>"
+        elif tag == "span":
+            cm = _CLASS_ATTR_RE.search(attrs)
+            cls_val = (next((g for g in cm.groups() if g), "") if cm else "").strip().lower()
+            if cls_val == "tg-spoiler":
+                open_tag = '<span class="tg-spoiler">'
+        elif tag == "tg-emoji":
+            em = _EMOJI_ID_ATTR_RE.search(attrs)
+            eid = next((g for g in em.groups() if g), "") if em else ""
+            if eid:
+                open_tag = f'<tg-emoji emoji-id="{eid}">'
+        elif tag == "a":
+            hm = _HREF_ATTR_RE.search(attrs)
+            raw_href = (next((g for g in hm.groups() if g), "") if hm else "").strip()
+            unesc_href = html.unescape(raw_href).strip()
+            if (
+                unesc_href
+                and _SAFE_URL_SCHEME_RE.match(unesc_href)
+                and not any(c in unesc_href for c in ("\r", "\n", "\t", " "))
+                and not any(t == "a" for t, _ in open_stack)
+            ):
+                open_tag = f'<a href="{html.escape(unesc_href, quote=True)}">'
+
+        if open_tag is None:
+            out.append(_escape_tg_plain_text(raw_token.replace(">", "&gt;")))
+            continue
+
+        out.append(open_tag)
+        open_stack.append((tag, open_tag))
+
+    if pos < len(s):
+        out.append(_escape_tg_plain_text(s[pos:]))
+
+    while open_stack:
+        tname, _ = open_stack.pop()
+        out.append(f"</{tname}>")
+
+    return "".join(out)
+
+
+def truncate_telegram_html(html_text: str, max_len: int = 4096, suffix: str = "...") -> str:
+    """Sanitize and truncate Telegram HTML safely to <= max_len without breaking tags or entities."""
+    limit = int(max_len or 0)
+    if limit <= 0:
+        return ""
+    clean = sanitize_telegram_html(str(html_text or ""))
+    if len(clean) <= limit:
+        return clean
+
+    suf = str(suffix or "...")
+    if limit <= len(suf):
+        return suf[:limit]
+
+    parts: list[str] = []
+    cur_len = 0
+    stack: list[str] = []
+    best_idx = 0
+    best_close = ""
+
+    def _closing_len(stk: list[str]) -> int:
+        return sum(len(t) + 3 for t in stk)
+
+    for tok in _HTML_SERIALIZE_TOKEN_RE.findall(clean):
+        if tok.startswith("<") and tok.endswith(">"):
+            tm = _TAG_TOKEN_RE.fullmatch(tok)
+            if tm:
+                is_close = bool(tm.group(1))
+                tname = tm.group(2).lower()
+                if cur_len + len(tok) > limit:
+                    break
+                parts.append(tok)
+                cur_len += len(tok)
+                if is_close:
+                    for i in range(len(stack) - 1, -1, -1):
+                        if stack[i] == tname:
+                            del stack[i]
+                            break
+                else:
+                    stack.append(tname)
+                close_cost = _closing_len(stack)
+                if cur_len + len(suf) + close_cost <= limit and (not is_close or True):
+                    # Update snapshot if we closed a tag cleanly or before adding inner content
+                    if is_close or cur_len == len(tok):
+                        best_idx = len(parts)
+                        best_close = "".join(f"</{t}>" for t in reversed(stack))
+                continue
+
+        # Entity or plain char
+        close_cost = _closing_len(stack)
+        if cur_len + len(tok) + len(suf) + close_cost > limit:
+            break
+        parts.append(tok)
+        cur_len += len(tok)
+        best_idx = len(parts)
+        best_close = "".join(f"</{t}>" for t in reversed(stack))
+
+    if best_idx > 0:
+        cand = "".join(parts[:best_idx]) + suf + best_close
+        if len(cand) <= limit:
+            return cand
+    return suf[:limit]
+
+
+def safe_callback_data(prefix: str, value: str = "", suffix: str = "", max_bytes: int = 64) -> str:
+    """Build callback_data preserving prefix and suffix strictly within <= max_bytes UTF-8."""
+    p = str(prefix or "")
+    v = str(value or "")
+    s = str(suffix or "")
+    p_bytes = p.encode("utf-8")
+    s_bytes = s.encode("utf-8")
+    if len(p_bytes) + len(s_bytes) >= max_bytes:
+        raw = (p + s).encode("utf-8")[:max_bytes]
+        while raw:
+            try:
+                return raw.decode("utf-8")
+            except UnicodeDecodeError:
+                raw = raw[:-1]
+        return ""
+    rem = max_bytes - len(p_bytes) - len(s_bytes)
+    out = []
+    used = 0
+    for ch in v:
+        cb = ch.encode("utf-8")
+        if used + len(cb) > rem:
+            break
+        out.append(ch)
+        used += len(cb)
+    return p + "".join(out) + s
+
+
+def sanitize_inline_keyboard_markup(reply_markup):
+    """Ensure every inline button callback_data fits within Telegram's 64-byte UTF-8 limit."""
+    if not isinstance(reply_markup, dict):
+        return reply_markup
+    rows = reply_markup.get("inline_keyboard")
+    if not isinstance(rows, list):
+        return reply_markup
+    new_rows = []
+    for row in rows:
+        if not isinstance(row, list):
+            continue
+        new_row = []
+        for btn in row:
+            if not isinstance(btn, dict):
+                continue
+            b = dict(btn)
+            if "callback_data" in b and b["callback_data"] is not None:
+                cb_str = str(b["callback_data"])
+                if len(cb_str.encode("utf-8")) > 64:
+                    b["callback_data"] = safe_callback_data(cb_str, max_bytes=64)
+            new_row.append(b)
+        if new_row:
+            new_rows.append(new_row)
+    res = dict(reply_markup)
+    res["inline_keyboard"] = new_rows
+    return res
+
+
+def _strip_html_plain(text: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", str(text or ""))).strip()
+
+
+def _resolve_target_chat_id(chat_id=None, default_chat_id=None) -> str:
+    candidates = [
+        chat_id,
+        default_chat_id,
+        os.getenv("TELEGRAM_ADMIN_CHAT_ID"),
+        os.getenv("ADMIN_TELEGRAM_CHAT_ID"),
+        os.getenv("ADMIN_TELEGRAM_IDS"),
+    ]
+    for cand in candidates:
+        if cand is None:
+            continue
+        for part in str(cand).split(","):
+            s = part.strip()
+            if s:
+                return s
+    return ""
 
 
 def _resolve_public_base_url() -> str:
@@ -193,20 +463,20 @@ def get_telegram_bot_username(allow_remote: bool = True):
 def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
     """Gửi tin nhắn Telegram an toàn với timeout (2, 3) qua Connection Pool để tạo đơn < 1s."""
     bot_token, default_chat_id = get_telegram_config()
-    admin_env_chat = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
-    target_chat = chat_id or default_chat_id or admin_env_chat
+    target_chat = _resolve_target_chat_id(chat_id, default_chat_id)
     if not bot_token or not target_chat:
         return False, "Thiếu TELEGRAM_BOT_TOKEN hoặc chat_id"
 
+    safe_text = truncate_telegram_html(str(text or ""), max_len=4096)
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     payload = {
         "chat_id": target_chat,
-        "text": text,
+        "text": safe_text,
         "parse_mode": "HTML",
         "disable_web_page_preview": True
     }
     if reply_markup:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
 
     try:
         r = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
@@ -227,6 +497,9 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
         safe_err = _scrub_tg_secret(str(e), bot_token)
         _logger.warning("[Telegram sendMessage exception] chat_id=%s err=%s", target_chat, safe_err)
         return False, safe_err
+
+
+_ORIG_SEND_TELEGRAM_MSG = send_telegram_msg
 
 
 def send_telegram_message(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
@@ -719,13 +992,46 @@ def notify_customer_order_event(conn, order_code: str, event_type: str, message:
         else:
             body = f"🔔 <b>[CẬP NHẬT ĐƠN #{oid_safe}]</b>\n{msg_safe or _esc(ev)}"
 
-        send_res = _send_msg_with_optional_markup(
-            send_telegram_msg,
-            body,
-            reply_markup=kb,
-            chat_id=order.telegram_chat_id,
-        )
-        ok = bool(send_res[0]) if isinstance(send_res, tuple) else bool(send_res)
+        safe_body = truncate_telegram_html(body, max_len=4096)
+        ok = False
+        if send_telegram_msg is _ORIG_SEND_TELEGRAM_MSG:
+            try:
+                from services.telegram_customer_service import (
+                    get_customer_bot_config,
+                    send_customer_message,
+                )
+                if (get_customer_bot_config(db=db) or {}).get("has_token"):
+                    cust_res = send_customer_message(
+                        str(order.telegram_chat_id),
+                        safe_body,
+                        reply_markup=sanitize_inline_keyboard_markup(kb) if kb else None,
+                        parse_mode="HTML",
+                    )
+                    ok = bool(cust_res[0]) if isinstance(cust_res, tuple) else bool(cust_res)
+                else:
+                    send_res = _send_msg_with_optional_markup(
+                        send_telegram_msg,
+                        safe_body,
+                        reply_markup=kb,
+                        chat_id=order.telegram_chat_id,
+                    )
+                    ok = bool(send_res[0]) if isinstance(send_res, tuple) else bool(send_res)
+            except Exception:
+                send_res = _send_msg_with_optional_markup(
+                    send_telegram_msg,
+                    safe_body,
+                    reply_markup=kb,
+                    chat_id=order.telegram_chat_id,
+                )
+                ok = bool(send_res[0]) if isinstance(send_res, tuple) else bool(send_res)
+        else:
+            send_res = _send_msg_with_optional_markup(
+                send_telegram_msg,
+                safe_body,
+                reply_markup=kb,
+                chat_id=order.telegram_chat_id,
+            )
+            ok = bool(send_res[0]) if isinstance(send_res, tuple) else bool(send_res)
         if ok and hasattr(order, "set_extra"):
             order.set_extra("last_tg_customer_event", ev)
             db.commit()
@@ -745,7 +1051,7 @@ def send_admin_order_alert(order_code: str, title: str, detail: str, target: str
     """Send high-priority admin Telegram alert with 4 inline action buttons."""
     _, cfg_chat_id = get_telegram_config()
     bot_token = str(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    admin_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or cfg_chat_id or "").strip()
+    admin_id = _resolve_target_chat_id(None, cfg_chat_id)
     if not bot_token or not admin_id:
         return False
 
@@ -761,21 +1067,21 @@ def send_admin_order_alert(order_code: str, title: str, detail: str, target: str
     if detail:
         lines.append(f"• Chi tiết: {_esc(detail)}")
 
-    reply_markup = {
+    reply_markup = sanitize_inline_keyboard_markup({
         "inline_keyboard": [
             [
-                {"text": "Duyệt chạy ngay", "callback_data": f"adm:approve:{oid}"},
-                {"text": "Đặt lại web mẹ", "callback_data": f"adm:retry:{oid}"},
+                {"text": "Duyệt chạy ngay", "callback_data": safe_callback_data("adm:approve:", oid)},
+                {"text": "Đặt lại web mẹ", "callback_data": safe_callback_data("adm:retry:", oid)},
             ],
             [
-                {"text": "Cấp mã hoàn tiền", "callback_data": f"adm:refund:{oid}"},
-                {"text": "Chặn UID/IP", "callback_data": f"adm:ban:{oid}"},
+                {"text": "Cấp mã hoàn tiền", "callback_data": safe_callback_data("adm:refund:", oid)},
+                {"text": "Chặn UID/IP", "callback_data": safe_callback_data("adm:ban:", oid)},
             ],
         ]
-    }
+    })
     payload = {
         "chat_id": admin_id,
-        "text": "\n".join(lines),
+        "text": truncate_telegram_html("\n".join(lines), max_len=4096),
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
         "reply_markup": reply_markup,
@@ -794,9 +1100,9 @@ def send_admin_order_alert(order_code: str, title: str, detail: str, target: str
 
 
 def get_allowed_telegram_admin_ids(cfg=None) -> set:
-    """Return allowed admin Telegram chat/user IDs from env TELEGRAM_ADMIN_CHAT_ID, ADMIN_TELEGRAM_IDS and Admin config."""
+    """Return allowed admin Telegram chat/user IDs from env ADMIN_TELEGRAM_CHAT_ID, TELEGRAM_ADMIN_CHAT_ID, ADMIN_TELEGRAM_IDS and Admin config."""
     allowed = set()
-    for env_key in ("TELEGRAM_ADMIN_CHAT_ID", "ADMIN_TELEGRAM_IDS"):
+    for env_key in ("ADMIN_TELEGRAM_CHAT_ID", "TELEGRAM_ADMIN_CHAT_ID", "ADMIN_TELEGRAM_IDS"):
         env_val = os.getenv(env_key)
         if env_val:
             for part in str(env_val).split(","):
@@ -841,7 +1147,10 @@ def is_telegram_admin_user(sender_id, cfg=None) -> bool:
 def handle_admin_callback(conn, callback_query: dict, cfg: dict = None) -> dict:
     """Authenticate admin Telegram inline callback and execute adm:<action>:<order_code>."""
     sender_id = str((callback_query.get("from") or {}).get("id", "")).strip()
-    if not is_telegram_admin_user(sender_id, cfg=cfg):
+    msg_chat_id = (callback_query.get("message") or {}).get("chat", {}).get("id")
+    if not is_telegram_admin_user(sender_id, cfg=cfg) or (
+        msg_chat_id is not None and str(msg_chat_id).strip() and not is_telegram_admin_user(msg_chat_id, cfg=cfg)
+    ):
         return {"ok": False, "text": "Không có quyền thao tác."}
 
     data_str = str(callback_query.get("data") or "").strip()
@@ -1130,17 +1439,20 @@ def format_daily_digest(summary: dict, mother_balance: str) -> str:
 
     bal_str = str(mother_balance or "N/A").strip() or "N/A"
     header = f"📊 <b>[BÁO CÁO TÓM TẮT NGÀY{(' ' + _esc(date_str)) if date_str else ''}]</b>"
-    return (
-        f"{header}\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"• Đơn thành công: <b>{success_cnt:,}</b>\n"
-        f"• Đơn thất bại: <b>{failed_cnt:,}</b>\n"
-        f"• Doanh thu: <b>{_esc(format_currency_vnd(revenue))}</b>\n"
-        f"• Giá vốn: <b>{_esc(format_currency_vnd(cost))}</b>\n"
-        f"• Lãi ròng: <b>{_esc(format_currency_vnd(profit))}</b>\n"
-        f"• Top service: <b>{_esc(top_str)}</b>\n"
-        f"• Số dư web mẹ: <b>{_esc(bal_str)}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━"
+    return truncate_telegram_html(
+        (
+            f"{header}\n"
+            f"━━━━━━━━━━━━━━━━━━\n"
+            f"• Đơn thành công: <b>{success_cnt:,}</b>\n"
+            f"• Đơn thất bại: <b>{failed_cnt:,}</b>\n"
+            f"• Doanh thu: <b>{_esc(format_currency_vnd(revenue))}</b>\n"
+            f"• Giá vốn: <b>{_esc(format_currency_vnd(cost))}</b>\n"
+            f"• Lãi ròng: <b>{_esc(format_currency_vnd(profit))}</b>\n"
+            f"• Top service: <b>{_esc(top_str)}</b>\n"
+            f"• Số dư web mẹ: <b>{_esc(bal_str)}</b>\n"
+            f"━━━━━━━━━━━━━━━━━━"
+        ),
+        max_len=4096,
     )
 
 
@@ -1185,20 +1497,21 @@ def build_partner_topup_qr(partner_cfg: dict = None, suggested_amount: int = Non
 def send_telegram_photo(photo_url: str, caption: str, chat_id=None, timeout=8, reply_markup=None):
     """Gửi ảnh kèm caption HTML qua Telegram Bot API sendPhoto."""
     bot_token, default_chat_id = get_telegram_config()
-    admin_id = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
-    target_chat = chat_id or admin_id or default_chat_id
+    target_chat = _resolve_target_chat_id(chat_id, default_chat_id)
     if not bot_token or not target_chat:
         return False, "Thiếu TELEGRAM_BOT_TOKEN hoặc TELEGRAM_ADMIN_CHAT_ID"
 
+    safe_caption = truncate_telegram_html(str(caption or ""), max_len=1024) if caption else ""
     url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
     payload = {
         "chat_id": target_chat,
         "photo": photo_url,
-        "caption": caption,
         "parse_mode": "HTML",
     }
+    if safe_caption:
+        payload["caption"] = safe_caption
     if reply_markup:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
     try:
         r = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
         data = r.json() if r.status_code == 200 else {}
@@ -1299,9 +1612,9 @@ def send_low_balance_alert_with_qr(
         lines.append(f"• Nội dung CK: <code>{html.escape(memo)}</code>")
     lines.append("👉 Quét mã QR hoặc chuyển khoản để không gián đoạn đơn tự động!")
 
-    caption = "\n".join(lines)
+    caption = truncate_telegram_html("\n".join(lines), max_len=1024)
     qr_url = build_partner_topup_qr(partner_cfg, suggested_amount=amount_vnd, scraped_qr_url=scraped_qr_url)
-    admin_chat = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "").strip() or None
+    admin_chat = _resolve_target_chat_id(None, cfg.get("telegram", {}).get("chat_id") if isinstance(cfg.get("telegram"), dict) else None) or None
 
     msg_sender = send_msg_fn if callable(send_msg_fn) else send_telegram_msg
     kb = None

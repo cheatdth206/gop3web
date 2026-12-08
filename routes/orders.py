@@ -6217,6 +6217,14 @@ def api_claim_gift(gift_token):
         if not raw_target:
             return jsonify({"ok": False, "success": False, "msg": "Vui lòng nhập tài khoản / UID / link nhận quà."}), 400
 
+        client_ip = get_client_ip()
+        bl_blocked, bl_reason = models.is_blacklisted(ip=client_ip)
+        if bl_blocked:
+            return _build_firewall_block_response(bl_reason)
+        fw_raw_blocked, fw_raw_reason = _check_firewall_guard(ip=client_ip, target=raw_target)
+        if fw_raw_blocked:
+            return _build_firewall_block_response(fw_raw_reason)
+
         if not _is_gift_link_valid_and_not_orphan(gift_token):
             return jsonify({"ok": False, "success": False, "msg": "Link quà tặng không tồn tại hoặc đơn hàng đã bị xóa."}), 404
         public_info = models.get_public_gift_info(None, gift_token)
@@ -6289,6 +6297,10 @@ def api_claim_gift(gift_token):
 
         if not clean_target:
             return jsonify({"ok": False, "success": False, "msg": "Thông tin tài khoản nhận quà không hợp lệ."}), 400
+
+        fw_clean_blocked, fw_clean_reason = _check_firewall_guard(ip=client_ip, target=clean_target)
+        if fw_clean_blocked:
+            return _build_firewall_block_response(fw_clean_reason)
 
         if svc_type == "mxh":
             has_space = any(ch.isspace() for ch in clean_target)
@@ -6520,6 +6532,16 @@ def _load_status_catalog_snapshot(cfg: dict | None = None) -> tuple[dict, list[d
     return resolved_cfg, services_catalog, services_enabled, free_tools_count
 
 
+def _apply_service_config_rows(svc_configs: dict, services_enabled: dict, services_catalog: list) -> None:
+    """Apply ServiceConfig active flags onto services_enabled and services_catalog."""
+    for sk_cfg, sc_row in svc_configs.items():
+        if sk_cfg in services_enabled:
+            services_enabled[sk_cfg] = bool(sc_row.is_active)
+    for item in services_catalog:
+        if isinstance(item, dict) and item.get("key") in services_enabled:
+            item["enabled"] = bool(services_enabled[item["key"]])
+
+
 def build_system_status_payload(conn=None) -> dict:
     """Thống kê trạng thái các nhóm dịch vụ trong 1 giờ gần nhất đồng bộ với catalog_registry."""
     cfg, services_catalog, services_enabled, free_tools_count = _load_status_catalog_snapshot()
@@ -6555,12 +6577,7 @@ def build_system_status_payload(conn=None) -> dict:
         if own_session:
             db.close()
 
-    for sk_cfg, sc_row in svc_configs.items():
-        if sk_cfg in services_enabled:
-            services_enabled[sk_cfg] = bool(sc_row.is_active)
-    for item in services_catalog:
-        if isinstance(item, dict) and item.get("key") in services_enabled:
-            item["enabled"] = bool(services_enabled[item["key"]])
+    _apply_service_config_rows(svc_configs, services_enabled, services_catalog)
 
     hl_fire_maint = False
     hl_moment_maint = False
@@ -6764,11 +6781,39 @@ def api_system_status():
 @orders_bp.route("/status", methods=["GET"])
 def system_status_page():
     _, services_catalog, services_enabled, free_tools_count = _load_status_catalog_snapshot()
+    db = models.SessionLocal()
+    try:
+        svc_configs = {
+            str(getattr(sc, "service_key", "") or "").strip().lower(): sc
+            for sc in db.query(models.ServiceConfig).all()
+        }
+        _apply_service_config_rows(svc_configs, services_enabled, services_catalog)
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    finally:
+        db.close()
+
+    expected_service_count = 1  # Auto Bank is always shown on /status
+    for svc_key in ("chungsuc", "hotlike", "locket", "mxh", "premium"):
+        if bool(services_enabled.get(svc_key, True)):
+            expected_service_count += 1
+
+    studio_tools_count = 14
+    try:
+        from services.catalog_registry import get_free_tools_count
+        studio_tools_count = int(get_free_tools_count(active_only=True, studio_only=True) or 0)
+    except Exception:
+        studio_tools_count = 14
+
     return render_template(
         "status.html",
-        expected_service_count=6,
+        expected_service_count=expected_service_count,
         services_catalog=services_catalog,
         free_tools_count=free_tools_count,
+        studio_tools_count=studio_tools_count,
         services_enabled=services_enabled,
     )
 

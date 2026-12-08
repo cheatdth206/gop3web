@@ -50,8 +50,22 @@
     let dnsCount = 0;
     filtered.forEach((o) => {
       sumRev += Number(o.amount || 0);
-      const pkgStr = `${o.package_id || ""} ${o.package_name || ""}`.toLowerCase();
-      if (pkgStr.includes("with_dns") || pkgStr.includes("vĩnh viễn") || pkgStr.includes("giữ gold")) {
+      const pkgType = String(o.package_type || "").trim().toLowerCase();
+      const pkgStr = `${pkgType} ${o.package_id || ""} ${o.package_name || ""}`.toLowerCase();
+      if (
+        pkgType === "no_dns" ||
+        pkgStr.includes("no_dns") ||
+        pkgStr.includes("không giữ") ||
+        pkgStr.includes("khong giu")
+      ) {
+        return;
+      }
+      if (
+        pkgType === "with_dns" ||
+        pkgStr.includes("with_dns") ||
+        pkgStr.includes("giữ gold") ||
+        pkgStr.includes("vĩnh viễn")
+      ) {
         dnsCount += 1;
       }
     });

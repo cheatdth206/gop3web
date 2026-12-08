@@ -396,6 +396,7 @@ def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env
     r_lk_type = client.post(
         "/api/locket/order",
         json={"username": "locket_user_a", "package_type": "no_dns", "zalo": normal_phone},
+        environ_base={"REMOTE_ADDR": "10.21.1.1"},
     )
     assert r_lk_type.status_code == 200, r_lk_type.get_data(as_text=True)
     d_lk_type = r_lk_type.get_json()
@@ -405,6 +406,7 @@ def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env
     r_lk_pkgid = client.post(
         "/api/locket/order",
         json={"username": "locket_user_b", "package_id": "no_dns", "zalo": normal_phone},
+        environ_base={"REMOTE_ADDR": "10.21.1.2"},
     )
     assert r_lk_pkgid.status_code == 200
     assert r_lk_pkgid.get_json()["amount"] == 30000
@@ -419,6 +421,7 @@ def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env
                 {"service_type": "locket", "package_type": "with_dns", "target": "cart_lk_2"},
             ],
         },
+        environ_base={"REMOTE_ADDR": "10.21.1.3"},
     )
     assert r_cart_norm.status_code == 200, r_cart_norm.get_data(as_text=True)
     d_cart_norm = r_cart_norm.get_json()
@@ -431,6 +434,7 @@ def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env
     r_lk_vip = client.post(
         "/api/locket/order",
         json={"username": "locket_vip_u1", "package_type": "with_dns", "zalo": "+84 908 887 777"},
+        environ_base={"REMOTE_ADDR": "10.21.1.4"},
     )
     assert r_lk_vip.status_code == 200, r_lk_vip.get_data(as_text=True)
     d_lk_vip = r_lk_vip.get_json()
@@ -445,6 +449,7 @@ def test_group1_locket_pricing_parity_no_global_sale_and_vip_discount(phase2_env
                 {"service_type": "locket", "package_id": "with_dns", "target": "locket_vip_u2"},
             ],
         },
+        environ_base={"REMOTE_ADDR": "10.21.1.5"},
     )
     assert r_cart_vip.status_code == 200, r_cart_vip.get_data(as_text=True)
     d_cart_vip = r_cart_vip.get_json()
@@ -616,7 +621,7 @@ def test_group2_anti_idor_strict_reuse_and_idempotency_key(
 
     # 1. User A creates PENDING order
     p_a = dict(base_payload, zalo=phone_a)
-    r1 = client.post(endpoint, json=p_a)
+    r1 = client.post(endpoint, json=p_a, environ_base={"REMOTE_ADDR": "10.22.1.1"})
     assert r1.status_code == 200, f"{endpoint} failed: {r1.get_data(as_text=True)}"
     d1 = r1.get_json()
     assert d1["success"] is True
@@ -624,7 +629,7 @@ def test_group2_anti_idor_strict_reuse_and_idempotency_key(
 
     # 2. User B sends identical target/package/qty -> MUST NOT reuse User A's order or leak phone_a!
     p_b = dict(base_payload, zalo=phone_b)
-    r_b = client.post(endpoint, json=p_b)
+    r_b = client.post(endpoint, json=p_b, environ_base={"REMOTE_ADDR": "10.22.1.2"})
     assert r_b.status_code == 200, r_b.get_data(as_text=True)
     raw_b = r_b.get_data(as_text=True)
     d_b = r_b.get_json()
@@ -632,7 +637,7 @@ def test_group2_anti_idor_strict_reuse_and_idempotency_key(
     assert phone_a not in raw_b
 
     # 3. Same User A submits exact same fields -> reuses PENDING order
-    r_a2 = client.post(endpoint, json=p_a)
+    r_a2 = client.post(endpoint, json=p_a, environ_base={"REMOTE_ADDR": "10.22.1.1"})
     assert r_a2.status_code == 200
     d_a2 = r_a2.get_json()
     assert d_a2["order_code"] == oid_a
@@ -640,18 +645,28 @@ def test_group2_anti_idor_strict_reuse_and_idempotency_key(
 
     # 4. Same User A changes package/qty/target -> brand new order
     p_a_diff = dict(p_a, **diff_field_patch)
-    r_a3 = client.post(endpoint, json=p_a_diff)
+    r_a3 = client.post(endpoint, json=p_a_diff, environ_base={"REMOTE_ADDR": "10.22.1.3"})
     assert r_a3.status_code == 200
     assert r_a3.get_json()["order_code"] != oid_a
 
     # 5. X-Idempotency-Key deduplication
     idem_key = f"idem-qa-{endpoint.strip('/').replace('/', '-')}-001"
     p_idem = dict(p_a_diff, zalo="0907776665")
-    r_i1 = client.post(endpoint, json=p_idem, headers={"X-Idempotency-Key": idem_key})
+    r_i1 = client.post(
+        endpoint,
+        json=p_idem,
+        headers={"X-Idempotency-Key": idem_key},
+        environ_base={"REMOTE_ADDR": "10.22.1.4"},
+    )
     assert r_i1.status_code == 200
     oid_i1 = r_i1.get_json()["order_code"]
 
-    r_i2 = client.post(endpoint, json=p_idem, headers={"X-Idempotency-Key": idem_key})
+    r_i2 = client.post(
+        endpoint,
+        json=p_idem,
+        headers={"X-Idempotency-Key": idem_key},
+        environ_base={"REMOTE_ADDR": "10.22.1.5"},
+    )
     assert r_i2.status_code == 200
     assert r_i2.get_json()["order_code"] == oid_i1
 

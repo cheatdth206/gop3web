@@ -542,6 +542,7 @@
       box-shadow: 0 0 0 3px rgba(197, 160, 89, 0.25);
     }
     /* Scoped 24/7 Assistant Widget Contract */
+    html body #dthAssistantLauncher.dth-assistant-launcher,
     .dth-assistant-launcher {
       position: fixed;
       right: 16px;
@@ -563,6 +564,7 @@
       box-shadow: var(--card-shadow);
       cursor: pointer;
     }
+    html body #dthAssistantPanel.dth-assistant-panel,
     .dth-assistant-panel {
       position: fixed;
       right: 16px;
@@ -588,6 +590,153 @@
       --border-tint-gold: var(--border-tint-amber);
       --bg-tint-gold: var(--bg-tint-amber);
       --text-tint-gold: var(--text-tint-amber);
+    }
+    /* Lightweight Receipt Modal (#receiptModal) */
+    .receipt-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 10015;
+      background: rgba(15, 17, 23, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .receipt-modal-backdrop[hidden] {
+      display: none !important;
+    }
+    .receipt-modal-card {
+      width: 100%;
+      max-width: 440px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      background: var(--card-bg);
+      color: var(--text);
+      border: 1px solid var(--border-tint-amber);
+      border-radius: 18px;
+      padding: 20px 20px 24px;
+      box-shadow: var(--card-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .receipt-modal-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .receipt-modal-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-tint-emerald);
+      border: 1px solid var(--border-tint-emerald);
+      color: var(--text-tint-emerald);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+    .receipt-modal-title {
+      margin: 8px 0 0;
+      font-size: 1.12rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .receipt-modal-close {
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--text);
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .receipt-rows {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .receipt-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 0;
+      font-size: 0.86rem;
+      border-bottom: 1px dashed var(--border);
+    }
+    .receipt-row:last-child {
+      border-bottom: none;
+    }
+    .receipt-row-label {
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .receipt-row-val {
+      color: var(--text);
+      font-weight: 700;
+      text-align: right;
+      word-break: break-word;
+    }
+    .receipt-footer-note {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      text-align: center;
+      line-height: 1.45;
+    }
+    @media (max-width: 1024px) {
+      html body #dthAssistantLauncher.dth-assistant-launcher,
+      html body .dth-assistant-launcher {
+        width: 44px;
+        min-width: 44px;
+        max-width: 44px;
+        height: 44px;
+        min-height: 44px;
+        padding: 0;
+        gap: 0;
+        border-radius: 50%;
+        right: 12px;
+        bottom: 20px;
+        z-index: 9520;
+      }
+      html body #dthAssistantLauncher.dth-assistant-launcher > span:not(.dth-asst-launcher-dot) {
+        display: none;
+      }
+      html body #dthAssistantLauncher.dth-assistant-launcher > .dth-asst-launcher-dot {
+        position: absolute;
+        top: 3px;
+        right: 3px;
+      }
+    }
+    @media (max-width: 768px) {
+      body {
+        padding-bottom: 128px;
+      }
+      .theme-toggle-btn,
+      .track-ticket-chip,
+      .dth-voucher-copy-btn,
+      #btnCloseSupportTicket,
+      .btn-action,
+      .receipt-modal-close {
+        min-width: 44px;
+        min-height: 44px;
+      }
+      html body #dthAssistantPanel.dth-assistant-panel,
+      .dth-assistant-panel {
+        left: 12px;
+        right: 12px;
+        width: auto;
+        bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+        max-height: 70dvh;
+        z-index: 9550;
+      }
     }
     .site-legal-footer {
       width: 100%;
@@ -892,6 +1041,9 @@
 
     <div class="action-group">
       {% if order.status in ('COMPLETED', 'SUCCESS') %}
+      <button type="button" id="btnViewOrderReceipt" class="btn-action btn-secondary" onclick="openTrackReceiptModal()">
+        <span>🧾 Xem Biên Lai</span>
+      </button>
       <a href="/danh-gia?order={{ order.order_id }}" id="btnReviewOrderCta" class="btn-action btn-gold-cta">
         <span>⭐ Đánh giá đơn nhận Voucher 3%–5%</span>
       </a>
@@ -903,7 +1055,10 @@
         <i class="fa-solid fa-share-nodes"></i> Sao Chép Link
       </button>
       <a href="{{ order.telegram_link_url or ('https://t.me/' ~ bot_username ~ '?start=' ~ (order.telegram_start_param or ('ord_' ~ order.order_id))) }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
-        <i class="fa-brands fa-telegram" aria-hidden="true"></i> Nhận thông báo đơn &amp; GiftCode qua Telegram
+        <i class="fa-brands fa-telegram" aria-hidden="true"></i> Bot đặt đơn &amp; thông báo tự động (@{{ bot_username }})
+      </a>
+      <a href="{{ support_telegram_url|default('https://t.me/dth260106', true) }}" target="_blank" rel="noopener noreferrer" class="btn-action btn-secondary">
+        <i class="fa-solid fa-headset" aria-hidden="true"></i> Hỗ trợ trực tiếp chủ shop (@dth260106)
       </a>
       <button type="button" class="btn-action btn-secondary" data-notify-order="{{ order.order_id }}">
         <i class="fa-regular fa-bell"></i> Bật thông báo trình duyệt
@@ -959,9 +1114,28 @@
         <button type="submit" id="btnSubmitSupportTicket" class="btn-action btn-primary" style="width:100%;">
           Gửi Ticket Về Admin Ngay
         </button>
+        <p style="font-size:0.78rem;color:var(--text-muted);line-height:1.45;">
+          Telegram chính thức: <a href="https://t.me/{{ bot_username }}?start=web" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;"><strong>@{{ bot_username }}</strong></a> (Bot đặt đơn &amp; thông báo tự động) • <a href="{{ support_telegram_url|default('https://t.me/dth260106', true) }}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;"><strong>@dth260106</strong></a> (Hỗ trợ trực tiếp chủ shop).
+        </p>
         <div id="trackTicketFeedback" role="status" aria-live="polite" hidden></div>
       </form>
     </section>
+  </div>
+
+  <!-- Lightweight Electronic Receipt Modal -->
+  <div id="receiptModal" class="receipt-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="receiptModalTitle" hidden>
+    <div class="receipt-modal-card">
+      <div class="receipt-modal-head">
+        <div>
+          <span class="receipt-modal-badge"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> BIÊN LAI ĐIỆN TỬ DTHUB</span>
+          <h2 id="receiptModalTitle" class="receipt-modal-title">Biên Lai Đơn Hàng</h2>
+        </div>
+        <button type="button" id="btnCloseReceiptModal" class="receipt-modal-close" aria-label="Đóng biên lai">✕</button>
+      </div>
+      <div id="receiptModalRows" class="receipt-rows"></div>
+      <p class="receipt-footer-note">Biên lai xác nhận đơn hàng đã hoàn tất 100% và được bảo hành theo chính sách DTHub (https://dth206.vercel.app).</p>
+      <button type="button" id="btnDismissReceiptModal" class="btn-action btn-primary" style="width:100%;">Đóng biên lai</button>
+    </div>
   </div>
 
   <footer class="site-legal-footer" role="contentinfo" aria-label="Liên kết pháp lý và chính sách">
@@ -995,7 +1169,7 @@
           "left: 50%",
           "bottom: max(20px, env(safe-area-inset-bottom, 20px))",
           "transform: translateX(-50%) translateY(12px)",
-          "z-index: 99999",
+          "z-index: 9800",
           "max-width: calc(100vw - 28px)",
           "width: max-content",
           "padding: 12px 16px",
@@ -1208,8 +1382,91 @@
         e.preventDefault();
         const oid = notifyBtn.getAttribute("data-notify-order") || "";
         if (oid) enableTrackBrowserNotify(oid);
+        return;
+      }
+      const receiptBtn = e.target.closest("[data-open-receipt-idx]");
+      if (receiptBtn) {
+        e.preventDefault();
+        const idx = Number(receiptBtn.getAttribute("data-open-receipt-idx"));
+        const list = Array.isArray(window.__trackLookupOrders) ? window.__trackLookupOrders : [];
+        if (Number.isInteger(idx) && list[idx]) {
+          openTrackReceiptModal(list[idx], receiptBtn);
+        }
       }
     });
+
+    const __serverOrderReceipt = {% if order %}{{ {
+      "order_id": order.order_id,
+      "package_name": order.package_name or order.service_name,
+      "service_name": order.service_name or order.package_name,
+      "uid": order.uid or "",
+      "quantity": order.quantity or 0,
+      "start_count": order.start_count if (order.start_count is defined and order.start_count) else 0,
+      "created_at": order.created_at or "",
+      "completed_at": order.completed_at or "",
+      "status": order.status or "",
+      "voucher_code": order.voucher_code or "",
+      "voucher_discount": order.voucher_discount or 0
+    }|tojson }}{% else %}null{% endif %};
+    let __receiptLastFocus = null;
+
+    function openTrackReceiptModal(orderData, triggerEl) {
+      const modal = document.getElementById("receiptModal");
+      const rowsEl = document.getElementById("receiptModalRows");
+      const titleEl = document.getElementById("receiptModalTitle");
+      const ord = orderData || __serverOrderReceipt;
+      if (!modal || !rowsEl || !ord) return;
+      __receiptLastFocus = triggerEl || document.activeElement || null;
+      const code = String(ord.order_code || ord.order_id || "").trim();
+      if (titleEl) titleEl.textContent = code ? `Biên Lai Đơn #${code}` : "Biên Lai Đơn Hàng";
+      const rows = [
+        ["Mã đơn hàng", code ? `#${code}` : "—"],
+        ["Dịch vụ / Gói", String(ord.package_name || ord.service_label || ord.service_name || "DTHub")],
+      ];
+      if (ord.uid || ord.target_masked) {
+        rows.push([ord.service_type === "hotlike" ? "UID / Mã" : "Mục tiêu", String(ord.uid || ord.target_masked)]);
+      }
+      const qtyNum = Number(ord.quantity || 0);
+      if (Number.isFinite(qtyNum) && qtyNum > 0) {
+        rows.push(["Số lượng", qtyNum.toLocaleString("vi-VN")]);
+      }
+      const startNum = Number(ord.start_count || 0);
+      if (Number.isFinite(startNum) && startNum > 0) {
+        rows.push(["Chỉ số Start", startNum.toLocaleString("vi-VN")]);
+      }
+      if (ord.created_at || ord.created_time) {
+        rows.push(["Tạo đơn lúc", String(ord.created_at || ord.created_time)]);
+      }
+      if (ord.completed_at) {
+        rows.push(["Hoàn tất lúc", String(ord.completed_at)]);
+      }
+      const vCode = String(ord.voucher_code || "").trim();
+      const vDisc = Number(ord.voucher_discount || 0);
+      if (vCode && vDisc > 0) {
+        rows.push(["Voucher áp dụng", `${vCode} (-${vDisc.toLocaleString("vi-VN")}đ)`]);
+      }
+      rows.push(["Trạng thái", "ĐÃ HOÀN TẤT (100%)"]);
+      rowsEl.innerHTML = rows.map(([k, v]) => `
+        <div class="receipt-row">
+          <span class="receipt-row-label">${escapeHtmlSafe(k)}</span>
+          <span class="receipt-row-val font-mono">${escapeHtmlSafe(v)}</span>
+        </div>
+      `).join("");
+      modal.hidden = false;
+      const closeBtn = document.getElementById("btnCloseReceiptModal");
+      if (closeBtn) closeBtn.focus();
+    }
+    window.openTrackReceiptModal = openTrackReceiptModal;
+
+    function closeTrackReceiptModal() {
+      const modal = document.getElementById("receiptModal");
+      if (!modal) return;
+      modal.hidden = true;
+      if (__receiptLastFocus && typeof __receiptLastFocus.focus === "function") {
+        __receiptLastFocus.focus();
+      }
+    }
+    window.closeTrackReceiptModal = closeTrackReceiptModal;
 
     async function fetchTrackLookup(q) {
       const target = document.getElementById("trackDynamicResults");
@@ -1232,7 +1489,8 @@
         });
         renderTrackRecentOrders();
 
-        target.innerHTML = orders.map((o) => {
+        window.__trackLookupOrders = orders;
+        target.innerHTML = orders.map((o, idx) => {
           const code = String(o.order_code || o.order_id || "").trim();
           const stUpper = String(o.status || "").trim().toUpperCase();
           const isCompleted = stUpper === "COMPLETED" || stUpper === "SUCCESS" || o.can_review === true;
@@ -1290,9 +1548,9 @@
               ${vipBlock}
               ${!o.is_summary ? `
                 <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                  <a href="/track/${encodeURIComponent(code)}" class="btn-action btn-secondary" style="flex:0 0 auto;min-height:36px;padding:6px 12px;font-size:0.82rem;">Xem chi tiết đơn &rarr;</a>
-                  ${isCompleted ? `<a href="${escapeHtmlSafe(reviewUrl)}" class="btn-action btn-gold-cta" style="flex:0 0 auto;width:auto;min-height:36px;padding:6px 12px;font-size:0.82rem;">⭐ Đánh giá đơn nhận Voucher 3%–5%</a>` : ""}
-                  <button type="button" class="btn-action btn-secondary" data-open-ticket="${escapeHtmlSafe(code)}" style="flex:0 0 auto;min-height:36px;padding:6px 12px;font-size:0.82rem;">📩 Tạo Ticket Hỗ Trợ / Bảo Hành</button>
+                  <a href="/track/${encodeURIComponent(code)}" class="btn-action btn-secondary" style="flex:0 0 auto;min-height:44px;padding:8px 12px;font-size:0.82rem;">Xem chi tiết đơn &rarr;</a>
+                  ${isCompleted ? `<button type="button" class="btn-action btn-secondary" data-open-receipt-idx="${idx}" style="flex:0 0 auto;min-height:44px;padding:8px 12px;font-size:0.82rem;">🧾 Xem Biên Lai</button><a href="${escapeHtmlSafe(reviewUrl)}" class="btn-action btn-gold-cta" style="flex:0 0 auto;width:auto;min-height:44px;padding:8px 12px;font-size:0.82rem;">⭐ Đánh giá đơn nhận Voucher 3%–5%</a>` : ""}
+                  <button type="button" class="btn-action btn-secondary" data-open-ticket="${escapeHtmlSafe(code)}" style="flex:0 0 auto;min-height:44px;padding:8px 12px;font-size:0.82rem;">📩 Tạo Ticket Hỗ Trợ / Bảo Hành</button>
                 </div>
               ` : `<div style="margin-top:6px;font-size:0.8rem;color:var(--text-muted);">${escapeHtmlSafe(o.note || "")}</div>`}
             </div>
@@ -1322,6 +1580,22 @@
         created_at: {{ order.created_at|tojson }}
       });
       {% endif %}
+
+      const receiptModal = document.getElementById("receiptModal");
+      const closeReceiptBtn = document.getElementById("btnCloseReceiptModal");
+      const dismissReceiptBtn = document.getElementById("btnDismissReceiptModal");
+      if (closeReceiptBtn) closeReceiptBtn.addEventListener("click", closeTrackReceiptModal);
+      if (dismissReceiptBtn) dismissReceiptBtn.addEventListener("click", closeTrackReceiptModal);
+      if (receiptModal) {
+        receiptModal.addEventListener("click", (ev) => {
+          if (ev.target === receiptModal) closeTrackReceiptModal();
+        });
+      }
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && receiptModal && !receiptModal.hidden) {
+          closeTrackReceiptModal();
+        }
+      });
 
       renderTrackRecentOrders();
 

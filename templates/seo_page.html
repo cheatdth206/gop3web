@@ -221,7 +221,7 @@
         var li = document.createElement("li");
         var a = document.createElement("a");
         a.href = "#" + h.id;
-        a.textContent = (h.textContent || "").trim();
+        a.textContent = (h.textContent || "").trim().replace(/^\s*\d+[\.\)]\s*/, "");
         li.appendChild(a);
         tocList.appendChild(li);
       });

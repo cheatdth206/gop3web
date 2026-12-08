@@ -462,12 +462,20 @@ def test_nine_tier_order_pricing_vip_enabled_false_and_crm_override(isolated_vip
     assert r_tiers_off.get_json()["vip_enabled"] is False
     assert r_tiers_off.get_json()["max_discount_pct"] == 0
 
+    phone_tier6_full = "0933445599"
+    db_off = models.SessionLocal()
+    try:
+        _seed_paid_order(db_off, "ORD_T6_FULL", phone_tier6_full, 1_500_000)
+        db_off.commit()
+    finally:
+        db_off.close()
+
     r_full = client.post(
         "/api/locket/order",
         json={
             "username": "vipbuyer_off",
             "package_type": "with_dns",
-            "zalo": phone_tier6,
+            "zalo": phone_tier6_full,
             "privacy_consent": True,
             "idempotency_key": uuid.uuid4().hex,
         },

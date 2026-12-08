@@ -279,9 +279,9 @@ def test_critical_05_and_07_telegram_webhook_secret_set_webhook_and_bind_ownersh
         assert tg_admin.verify_telegram_webhook_secret({}, "") is False
         assert tg_admin.verify_telegram_webhook_secret({"X-Telegram-Bot-Api-Secret-Token": expected_secret}, bot_token) is True
 
-    # 2. /api/telegram/set-webhook is admin-only (401 unauth) and ignores spoofed X-Forwarded-Host
+    # 2. /api/telegram/set-webhook is POST-only (405 GET) & admin-only (401 unauth) and ignores spoofed X-Forwarded-Host
     pub = app.test_client()
-    assert pub.get("/api/telegram/set-webhook").status_code == 401
+    assert pub.get("/api/telegram/set-webhook").status_code == 405
     assert pub.post("/api/telegram/set-webhook").status_code == 401
 
     captured_base = []

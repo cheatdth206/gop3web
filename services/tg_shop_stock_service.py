@@ -498,7 +498,7 @@ def purchase_digital_stock(
             coupon_discount_vnd = 0
             applied_coupon = ""
 
-            if clean_coupon:
+            if clean_coupon and subtotal_vnd > 0:
                 v_cands = [x for x in (user.zalo_phone, cid) if str(x or "").strip()]
                 v_res = models.consume_refund_voucher(
                     sess,
@@ -651,6 +651,18 @@ def purchase_digital_stock(
 # ==============================================================================
 
 
+def _safe_escaped_preview(lines: list[str], max_len: int = 2400) -> str:
+    """Escape plain-text lines to HTML and truncate cleanly without splitting HTML entities like &amp;."""
+    escaped = html.escape("\n".join(str(x) for x in lines))
+    if len(escaped) <= max_len:
+        return escaped
+    cut = escaped[:max_len]
+    amp_idx = cut.rfind("&")
+    if amp_idx != -1 and ";" not in cut[amp_idx:]:
+        cut = cut[:amp_idx]
+    return cut + "..."
+
+
 def deliver_items_to_customer(
     chat_id: str | int,
     order_code: str,
@@ -679,14 +691,16 @@ def deliver_items_to_customer(
         preview_lines = items[:5] + [f"... (+{qty - 5} items in attached .txt file)"]
     else:
         preview_lines = items
-    preview_txt = html.escape("\n".join(str(x) for x in preview_lines))[:2800]
+    preview_txt = _safe_escaped_preview(preview_lines, max_len=2400)
+    safe_prod_name = str(product_name or "")[:150]
+    safe_warranty = str(warranty_desc or "DTHub")[:250]
 
     if is_preorder:
         msg = t(
             "preorder_fulfilled_body",
             code,
             preorder_code=html.escape(str(order_code)),
-            product_name=html.escape(str(product_name)),
+            product_name=html.escape(safe_prod_name),
             quantity=qty,
             total_paid_vnd=fmt_vnd(total_paid_vnd),
             items_preview=preview_txt,
@@ -705,13 +719,13 @@ def deliver_items_to_customer(
             "buy_success_body",
             code,
             order_code=html.escape(str(order_code)),
-            product_name=html.escape(str(product_name)),
+            product_name=html.escape(safe_prod_name),
             quantity=qty,
             total_paid_vnd=fmt_vnd(total_paid_vnd),
             total_paid_usdt=fmt_usdt(total_paid_vnd, exchange_rate_usdt),
             coupon_used_line=coupon_line,
             balance_after_vnd=fmt_vnd(balance_after_vnd or 0),
-            warranty_desc=html.escape(warranty_desc or "DTHub"),
+            warranty_desc=html.escape(safe_warranty),
             items_preview=preview_txt,
         )
         msg = f"{header}\n{body}"
@@ -727,7 +741,7 @@ def deliver_items_to_customer(
             "buy_bulk_doc_caption",
             code,
             order_code=html.escape(str(order_code)),
-            product_name=html.escape(str(product_name)),
+            product_name=html.escape(safe_prod_name),
             quantity=qty,
             shop_name=SHOP_NAME,
         )

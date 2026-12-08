@@ -33,11 +33,11 @@
   {% set _vip_min_pct = (_vip_tiers_sorted[0].discount_pct) if _vip_tiers_sorted else 2 %}
   {% set _vip_max_pct = (_vip_tiers_sorted | map(attribute='discount_pct') | max) if _vip_tiers_sorted else 25 %}
   {% set _vip_tier_count = (_vip_tiers_sorted | length) if _vip_tiers_sorted else 9 %}
-  {% set _tools_count = free_tools_count|default(16, true) %}
+  {% set _tools_count = studio_tools_count|default(14, true) %}
   {% set _svc_map = services_catalog_map if (services_catalog_map is defined and services_catalog_map is mapping) else {} %}
   <meta charset="UTF-8">
   <meta name="google-site-verification" content="{{ google_site_verification or 'roR6hohrk0RCmp9QMoIUBCkUXWcSdOekoDpkd6OhdR0' }}">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{ _page_title }}</title>
   
   <meta name="description" content="Tăng hot Liên Quân theo UID với số lượng tùy chọn từ 2.000 like. Nâng cấp Locket Gold và dịch vụ mạng xã hội uy tín tại DTHub.">
@@ -162,7 +162,7 @@
             <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
           </svg>
           <span class="dth-cart-label">Giỏ hàng</span>
-          <span id="headerCartBadge" class="dth-cart-badge">0</span>
+          <span id="headerCartBadge" class="dth-cart-badge" hidden>0</span>
         </button>
 
         <div class="dth-notif-wrap" id="headerNotifWrap">
@@ -307,7 +307,7 @@
             <label for="hotLikeUid"><span class="step-num">1</span> UID Liên Quân <span class="req">*</span></label>
             <div class="hotlike-uid-row">
               <div class="dth-input-wrap">
-                <input type="text" id="hotLikeUid" class="form-input" inputmode="numeric" autocomplete="off" placeholder="Nhập UID nhân vật của bạn" aria-describedby="hotLikeUidHint" maxlength="32">
+                <input type="text" id="hotLikeUid" class="form-input" inputmode="numeric" autocomplete="off" placeholder="Nhập UID Liên Quân..." aria-describedby="hotLikeUidHint" maxlength="32">
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="hotLikeUid" aria-label="Dán UID Liên Quân"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="hotLikeUid" aria-label="Xóa UID Liên Quân"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -375,7 +375,7 @@
           <div class="form-group hotlike-zalo-group">
             <label for="hotLikeZalo"><span class="step-num">3</span> Số Zalo Nhận Thông Báo &amp; Hỗ Trợ <span class="req text-danger" aria-hidden="true">*</span></label>
             <div class="dth-input-wrap">
-              <input type="tel" id="hotLikeZalo" class="form-input" inputmode="numeric" autocomplete="tel" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số Zalo nhận thông báo Tăng Hot" maxlength="15" required>
+              <input type="tel" id="hotLikeZalo" class="form-input" inputmode="numeric" autocomplete="tel" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số Zalo nhận thông báo Tăng Hot" maxlength="15" required>
               <div class="dth-inline-actions">
                 <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="hotLikeZalo" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                 <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="hotLikeZalo" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -566,7 +566,7 @@
             <div class="form-group">
               <label for="csCodeInput"><span class="step-num">1</span> Link hoặc Mã Mời Chung Sức <span class="req">*</span></label>
               <div class="dth-input-wrap">
-                <input type="text" id="csCodeInput" class="form-input" autocomplete="off" placeholder="Dán nguyên tin nhắn hoặc mã mời (VD: --LQ98A7B6--)..." aria-label="Link hoặc mã mời Chung Sức Liên Quân" required>
+                <input type="text" id="csCodeInput" class="form-input" autocomplete="off" placeholder="Dán link hoặc mã Chung Sức..." aria-label="Link hoặc mã mời Chung Sức Liên Quân" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" id="btnPasteCS" data-action="paste" data-target="csCodeInput" aria-label="Dán mã mời Chung Sức từ bộ nhớ tạm">
                     <i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span>
@@ -603,7 +603,7 @@
             <div class="form-group">
               <label for="csZaloInput"><span class="step-num">3</span> Số Điện Thoại Zalo Hỗ Trợ &amp; Bảo Hiểm <span class="req text-danger" aria-hidden="true">*</span></label>
               <div class="dth-input-wrap">
-                <input type="tel" id="csZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo cho đơn Chung Sức" maxlength="15" required>
+                <input type="tel" id="csZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo cho đơn Chung Sức" maxlength="15" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="csZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="csZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -722,7 +722,7 @@
               </label>
               <div class="input-with-action">
                 <div class="dth-input-wrap">
-                  <input type="text" id="locketUserInput" class="form-input" placeholder="Ví dụ: locket.cam/username hoặc @username..." aria-label="Tên người dùng hoặc link Locket Profile" required>
+                  <input type="text" id="locketUserInput" class="form-input" placeholder="@username hoặc link Locket..." aria-label="Tên người dùng hoặc link Locket Profile" required>
                   <div class="dth-inline-actions">
                     <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="locketUserInput" aria-label="Dán link hoặc username Locket"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                     <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="locketUserInput" aria-label="Xóa username Locket"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -777,7 +777,7 @@
                 <span class="step-num">3</span> Số Zalo Nhận Hỗ Trợ Kích Hoạt <span class="req text-danger" aria-hidden="true">*</span>
               </label>
               <div class="dth-input-wrap">
-                <input type="tel" id="locketZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận hỗ trợ Locket Gold" required>
+                <input type="tel" id="locketZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo nhận hỗ trợ Locket Gold" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="locketZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="locketZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -1100,7 +1100,7 @@
                     <span class="step-num">2</span> Nhập Link: <span class="req">*</span>
                   </label>
                   <div class="dth-input-wrap">
-                    <input type="url" id="mxhLinkInput" class="form-input" placeholder="Dán link TikTok, FB, IG..." aria-label="Đường dẫn liên kết mạng xã hội cần tăng tương tác" required>
+                    <input type="url" id="mxhLinkInput" class="form-input" placeholder="Dán link TikTok, FB..." aria-label="Đường dẫn liên kết mạng xã hội cần tăng tương tác" required>
                     <div class="dth-inline-actions">
                       <button type="button" class="dth-inline-action-btn" id="btnPasteMXH" data-action="paste" data-target="mxhLinkInput" aria-label="Dán link bài viết hoặc video"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                       <button type="button" class="dth-inline-action-btn is-clear" id="btnClearMXH" data-action="clear" data-target="mxhLinkInput" aria-label="Xóa link"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -1160,7 +1160,7 @@
                 <span class="step-num">4</span> Số Zalo Nhận Thông Báo <span class="req text-danger" aria-hidden="true">*</span>
               </label>
               <div class="dth-input-wrap">
-                <input type="tel" id="mxhZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông báo đơn hàng MXH" required>
+                <input type="tel" id="mxhZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông báo đơn hàng MXH" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="mxhZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="mxhZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -1242,7 +1242,10 @@
               <div class="mxh-total-hero-main">
                 <strong id="mxhSummaryTotal" class="mxh-total-hero-amount vip-num" data-vnd="8500">8.500đ</strong>
                 <span class="mxh-total-hero-label">Tổng tiền thanh toán</span>
-                <div id="mxhMinQrHintBadge" class="mxh-total-hero-floor-note" hidden style="display: none;"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Áp dụng sàn QR tối thiểu <strong>2.000đ</strong></span></div>
+                <div id="mxhMinQrHintBadge" class="mxh-total-hero-floor-note" hidden style="display: none;">
+                  <span class="mxh-floor-line">Tạm tính theo lượt: <strong id="mxhMinQrBaseText">—</strong></span>
+                  <span class="mxh-floor-line"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Áp mức thanh toán VietQR tối thiểu: <strong>2.000đ</strong></span></span>
+                </div>
               </div>
               <div class="mxh-total-hero-breakdown">
                 <div class="mxh-breakdown-row mxh-breakdown-detail-row">
@@ -1425,7 +1428,7 @@
                 <span class="step-num">2</span> Email / Tài Khoản Nhận Bản Quyền <span class="req">*</span>
               </label>
               <div class="dth-input-wrap">
-                <input type="text" id="premTargetInput" class="form-input" placeholder="Nhập Email hoặc Tài khoản của bạn..." aria-label="Email hoặc tài khoản nhận bản quyền" required>
+                <input type="text" id="premTargetInput" class="form-input" placeholder="Email hoặc tài khoản nhận..." aria-label="Email hoặc tài khoản nhận bản quyền" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" id="btnPastePremTarget" data-action="paste" data-target="premTargetInput" aria-label="Dán tài khoản hoặc email"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="premTargetInput" aria-label="Xóa tài khoản hoặc email"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -1442,7 +1445,7 @@
                 <span class="step-num">3</span> Số Điện Thoại Zalo Nhận Bàn Giao <span class="req text-danger" aria-hidden="true">*</span>
               </label>
               <div class="dth-input-wrap">
-                <input type="tel" id="premZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông tin bàn giao" required>
+                <input type="tel" id="premZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo nhận thông tin bàn giao" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="premZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="premZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -1469,7 +1472,7 @@
               <button type="button" id="btnToggleVoucher_prem" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('prem')" aria-expanded="false" aria-controls="voucherBody_prem">
                 <span class="dth-voucher-toggle-left">
                   <i class="fa-solid fa-ticket"></i>
-                  <span>Mã giảm giá / Voucher hoàn tiền</span>
+                  <span>Mã giảm giá / Voucher</span>
                 </span>
                 <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
               </button>
@@ -1521,7 +1524,7 @@
             </div>
 
             <!-- Submit Button -->
-            <button type="button" id="btnSubmitPremium" class="btn-primary-gradient btn-gold">
+            <button type="submit" id="btnSubmitPremium" class="btn-primary-gradient btn-gold">
               <i class="fa-solid fa-crown"></i> <span>Thanh Toán & Đăng Ký Ngay</span>
             </button>
           </form>
@@ -1647,7 +1650,7 @@
           <div class="input-with-action lb-lookup-row">
             <label for="lbLookupPhone" class="sr-only">Số Zalo tra cứu hạng VIP</label>
             <div class="dth-input-wrap">
-              <input type="tel" id="lbLookupPhone" class="form-input" inputmode="numeric" placeholder="Nhập số Zalo của bạn (VD: 0987xxxxxx)..." aria-label="Số Zalo tra cứu thứ hạng Top Đại Gia">
+              <input type="tel" id="lbLookupPhone" class="form-input" inputmode="numeric" placeholder="SĐT Zalo của bạn..." aria-label="Số Zalo tra cứu thứ hạng Top Đại Gia">
               <div class="dth-inline-actions">
                 <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="lbLookupPhone" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                 <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="lbLookupPhone" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -1675,7 +1678,7 @@
             <label for="affiliateZaloInput" class="sr-only">Số Zalo nhận hoa hồng giới thiệu</label>
             <div class="input-with-action lb-lookup-row">
               <div class="dth-input-wrap">
-                <input type="tel" id="affiliateZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo của bạn (10 số, VD: 0912345678)..." aria-label="Số điện thoại Zalo lấy link giới thiệu Affiliate" required>
+                <input type="tel" id="affiliateZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo nhận hoa hồng..." aria-label="Số điện thoại Zalo lấy link giới thiệu Affiliate" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="affiliateZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="affiliateZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -1832,7 +1835,7 @@
                   inputmode="numeric"
                   autocomplete="tel"
                   maxlength="15"
-                  placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)"
+                  placeholder="SĐT Zalo (VD: 0912345678)"
                   aria-describedby="homeVipLookupMsg homeVipLookupPrivacy"
                 >
                 <div class="dth-inline-actions">
@@ -2063,7 +2066,7 @@
                     id="vipPassNicknameInput"
                     class="vip-pass-nick-input"
                     maxlength="32"
-                    placeholder="VD: Minh Khôi, Chủ Kênh DTH..."
+                    placeholder="VD: Minh Khôi, DTH..."
                     autocomplete="off"
                     aria-label="Biệt danh hiển thị trên Thẻ VIP Story"
                   >
@@ -2166,7 +2169,7 @@
           <form id="lookupSearchForm" class="input-with-action" onsubmit="event.preventDefault(); performLookup(); return false;">
             <label for="lookupInput" class="sr-only">Mã đơn hàng hoặc Số Zalo</label>
             <div class="dth-input-wrap">
-              <input type="text" id="lookupInput" class="form-input" autocomplete="off" placeholder="Nhập Mã đơn (VD: {{ lookup_code_examples | join(', ') }}), UID hoặc Số Zalo rồi nhấn Enter..." aria-label="Mã đơn hàng, UID hoặc số điện thoại Zalo cần tra cứu">
+              <input type="text" id="lookupInput" class="form-input" autocomplete="off" placeholder="Mã đơn, UID hoặc SĐT Zalo..." aria-label="Mã đơn hàng, UID hoặc số điện thoại Zalo cần tra cứu">
               <div class="dth-inline-actions">
                 <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="lookupInput" aria-label="Dán mã đơn hoặc SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                 <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="lookupInput" aria-label="Xóa ô tra cứu"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -2232,7 +2235,7 @@
           </label>
           <div class="gc-search-row">
             <div class="dth-input-wrap">
-              <input type="text" id="giftCodeInput" class="form-input gc-code-input" placeholder="VD: DTHUBVIP, EVENT-ABC123..." maxlength="40" autocomplete="off" spellcheck="false">
+              <input type="text" id="giftCodeInput" class="form-input gc-code-input" placeholder="Nhập mã GiftCode..." maxlength="40" autocomplete="off" spellcheck="false">
               <div class="dth-inline-actions">
                 <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="giftCodeInput" aria-label="Dán mã GiftCode"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                 <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="giftCodeInput" aria-label="Xóa mã GiftCode"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -2279,7 +2282,7 @@
                 <i class="fa-solid fa-comment-dots"></i> Số Zalo nhận thông báo <span class="req text-danger" aria-hidden="true">*</span> <span id="gcZaloReqHint" class="gc-opt-hint"></span>
               </label>
               <div class="dth-input-wrap">
-                <input type="tel" id="gcZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số điện thoại Zalo nhận quà GiftCode" required>
+                <input type="tel" id="gcZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số điện thoại Zalo nhận quà GiftCode" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="gcZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="gcZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -2385,7 +2388,7 @@
                 </label>
                 <div class="sc-lookup-row">
                   <div class="dth-input-wrap">
-                    <input type="text" id="shareCardTargetInput" class="form-input sc-lookup-input" inputmode="numeric" autocomplete="off" placeholder="Nhập UID Liên Quân (VD: 1879586756)..." aria-describedby="shareCardStatusHint">
+                    <input type="text" id="shareCardTargetInput" class="form-input sc-lookup-input" inputmode="numeric" autocomplete="off" placeholder="Nhập UID Liên Quân..." aria-describedby="shareCardStatusHint">
                     <div class="dth-inline-actions">
                       <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="shareCardTargetInput" aria-label="Dán UID"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                       <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="shareCardTargetInput" aria-label="Xóa UID"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -2463,7 +2466,7 @@
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <label for="toolUidInput" class="sr-only">Link cần lấy UID</label>
               <div class="dth-input-wrap" style="flex: 1; min-width: 260px;">
-                <input type="text" id="toolUidInput" class="form-input" placeholder="Dán link Facebook profile/post, TikTok video/user, hoặc Instagram..." aria-label="Đường dẫn liên kết cần trích xuất UID" required>
+                <input type="text" id="toolUidInput" class="form-input" placeholder="Dán link FB, TikTok, IG..." aria-label="Đường dẫn liên kết cần trích xuất UID" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="toolUidInput" aria-label="Dán link cần lấy UID"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="toolUidInput" aria-label="Xóa link"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -2500,7 +2503,7 @@
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <label for="toolTiktokInput" class="sr-only">Link video TikTok</label>
               <div class="dth-input-wrap" style="flex: 1; min-width: 260px;">
-                <input type="url" id="toolTiktokInput" class="form-input" placeholder="Dán link video TikTok (vd: https://vt.tiktok.com/... hoặc tiktok.com/@user/video/...)..." aria-label="Đường dẫn video TikTok cần tải không logo" required>
+                <input type="url" id="toolTiktokInput" class="form-input" placeholder="Dán link video TikTok..." aria-label="Đường dẫn video TikTok cần tải không logo" required>
                 <div class="dth-inline-actions">
                   <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="toolTiktokInput" aria-label="Dán link TikTok"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
                   <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="toolTiktokInput" aria-label="Xóa link TikTok"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -3061,7 +3064,10 @@
             <i class="fa-solid fa-comment-dots" aria-hidden="true"></i> <span>Nhắn Zalo Hỗ Trợ</span>
           </a>
           <a href="{{ cfg.shop_info.support_telegram or 'https://t.me/dth260106' }}" target="_blank" rel="noopener noreferrer" class="guide-jump-btn">
-            <i class="fa-brands fa-telegram" aria-hidden="true"></i> <span>Nhắn Telegram</span>
+            <i class="fa-brands fa-telegram" aria-hidden="true"></i> <span>Hỗ trợ trực tiếp chủ shop (@dth260106)</span>
+          </a>
+          <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="guide-jump-btn">
+            <i class="fa-solid fa-robot" aria-hidden="true"></i> <span>Bot đặt đơn &amp; thông báo (@{{ telegram_bot_username or 'huonglyai_bot' }})</span>
           </a>
           <a href="/status" class="guide-jump-btn">
             <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> <span>Trạng Thái Hệ Thống</span>
@@ -3170,9 +3176,13 @@
           <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
           <span>Zalo Hỗ Trợ</span>
         </a>
-        <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link">
+        <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link" aria-label="Bot đặt đơn và thông báo tự động Telegram @{{ telegram_bot_username or 'huonglyai_bot' }}">
+          <i class="fa-solid fa-robot" aria-hidden="true"></i>
+          <span>Bot Đặt Đơn @{{ telegram_bot_username or 'huonglyai_bot' }}</span>
+        </a>
+        <a href="{{ cfg.shop_info.support_telegram or 'https://t.me/dth260106' }}" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link" aria-label="Hỗ trợ trực tiếp chủ shop Telegram @dth260106">
           <i class="fa-brands fa-telegram" aria-hidden="true"></i>
-          <span>Telegram @{{ telegram_bot_username or 'huonglyai_bot' }}</span>
+          <span>Hỗ Trợ Chủ Shop (@dth260106)</span>
         </a>
         <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer" class="dth-drawer-item dth-drawer-link">
           <i class="fa-regular fa-heart" aria-hidden="true"></i>
@@ -3181,12 +3191,10 @@
         <a href="/status" class="dth-drawer-item dth-drawer-link">
           <span aria-hidden="true">📈</span>
           <span>Trạng thái hệ thống</span>
-          <span class="dth-drawer-item-badge">/status</span>
         </a>
         <a href="/danh-gia" class="dth-drawer-item dth-drawer-link">
           <span aria-hidden="true">⭐</span>
           <span>Đánh giá khách hàng</span>
-          <span class="dth-drawer-item-badge">/danh-gia</span>
         </a>
       </div>
     </div>
@@ -3591,7 +3599,8 @@
       </div>
       <div class="footer-links">
         <a href="{{ cfg.shop_info.support_zalo or 'https://zalo.me/0899195660' }}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-comment-dots"></i> Zalo: {{ cfg.shop_info.support_phone or '0899195660' }}</a>
-        <a href="{{ cfg.shop_info.support_telegram or 'https://t.me/dth260106' }}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-telegram"></i> Telegram: @dth260106</a>
+        <a href="{{ cfg.shop_info.support_telegram or 'https://t.me/dth260106' }}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-telegram"></i> Hỗ trợ trực tiếp chủ shop: @dth260106</a>
+        <a href="https://t.me/{{ telegram_bot_username or 'huonglyai_bot' }}?start=web" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-robot"></i> Bot đặt đơn &amp; thông báo tự động: @{{ telegram_bot_username or 'huonglyai_bot' }}</a>
         <a href="https://locket.cam/dth206" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-heart" style="color: var(--text-tint-rose);"></i> Locket: locket.cam/dth206</a>
       </div>
     </div>
@@ -4636,7 +4645,7 @@
         <div class="form-group" style="margin-bottom: 0;">
           <label for="cartZaloInput" style="font-weight: 700; font-size: 0.86rem;">Số Zalo liên hệ nhận hỗ trợ <span class="req text-danger" aria-hidden="true">*</span></label>
           <div class="dth-input-wrap">
-            <input type="tel" id="cartZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="Nhập SĐT Zalo (10 số, VD: 0912345678)" aria-label="Số Zalo nhận hỗ trợ đơn gộp" required>
+            <input type="tel" id="cartZaloInput" class="form-input" inputmode="numeric" autocomplete="tel" maxlength="15" data-zalo-sync="1" placeholder="SĐT Zalo (VD: 0912345678)" aria-label="Số Zalo nhận hỗ trợ đơn gộp" required>
             <div class="dth-inline-actions">
               <button type="button" class="dth-inline-action-btn" data-action="paste" data-target="cartZaloInput" aria-label="Dán SĐT Zalo"><i class="fa-regular fa-paste" aria-hidden="true"></i> <span>Dán</span></button>
               <button type="button" class="dth-inline-action-btn is-clear" data-action="clear" data-target="cartZaloInput" aria-label="Xóa SĐT Zalo"><span aria-hidden="true">✕</span> <span>Xóa</span></button>
@@ -4654,7 +4663,7 @@
           <button type="button" id="btnToggleVoucher_cart" class="dth-voucher-toggle-btn" onclick="toggleVoucherBox('cart')" aria-expanded="false" aria-controls="voucherBody_cart">
             <span class="dth-voucher-toggle-left">
               <i class="fa-solid fa-ticket"></i>
-              <span>Mã giảm giá / Voucher hoàn tiền</span>
+              <span>Mã giảm giá / Voucher</span>
             </span>
             <span class="dth-voucher-toggle-hint">Nhập mã <i class="fa-solid fa-chevron-down"></i></span>
           </button>

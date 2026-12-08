@@ -25,6 +25,7 @@ import html
 import json
 import logging
 import re
+import threading
 import time
 import urllib.parse
 
@@ -33,8 +34,15 @@ import requests
 import models
 from services.http_pool import pooled_post
 from services import telegram_broadcast_service as bc_svc
+from services.telegram_bot import (
+    _strip_html_plain,
+    sanitize_inline_keyboard_markup,
+    sanitize_telegram_html,
+    truncate_telegram_html,
+)
 
 logger = logging.getLogger(__name__)
+_BC_CB_TLS = threading.local()
 
 BROADCAST_CALLBACK_PREFIX = "bc:"
 BROADCAST_STATE_KEY_PREFIX = "tg_bc_state:"
@@ -266,12 +274,12 @@ def _send_admin_message(
 ) -> dict:
     payload: dict = {
         "chat_id": str(chat_id),
-        "text": str(text or "")[:4090],
+        "text": truncate_telegram_html(str(text or ""), max_len=4096),
         "parse_mode": "HTML",
         "disable_web_page_preview": bool(disable_web_page_preview),
     }
     if reply_markup is not None:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
     return _tg_admin_api_call("sendMessage", payload=payload, cfg=cfg, http_post=http_post, timeout=8)
 
 
@@ -289,9 +297,9 @@ def _send_admin_photo(
         "parse_mode": "HTML",
     }
     if caption:
-        payload["caption"] = str(caption)[:1020]
+        payload["caption"] = truncate_telegram_html(str(caption), max_len=1024)
     if reply_markup is not None:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
     return _tg_admin_api_call("sendPhoto", payload=payload, cfg=cfg, http_post=http_post, timeout=8)
 
 
@@ -308,12 +316,12 @@ def _edit_or_send_admin_message(
     payload: dict = {
         "chat_id": str(chat_id),
         "message_id": int(message_id),
-        "text": str(text or "")[:4090],
+        "text": truncate_telegram_html(str(text or ""), max_len=4096),
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
     if reply_markup is not None:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
     res = _tg_admin_api_call("editMessageText", payload=payload, cfg=cfg, http_post=http_post, timeout=8)
     if res.get("ok"):
         return res
@@ -332,11 +340,12 @@ def _answer_admin_callback(
 ) -> dict:
     if not cb_id:
         return {"ok": False}
+    _BC_CB_TLS.answered = True
     return _tg_admin_api_call(
         "answerCallbackQuery",
         payload={
             "callback_query_id": str(cb_id),
-            "text": str(text or "")[:200],
+            "text": _strip_html_plain(str(text or ""))[:200],
             "show_alert": bool(show_alert),
         },
         cfg=cfg,
@@ -416,7 +425,7 @@ def parse_broadcast_content_and_cta(raw_text: str) -> dict:
                 cta_label, cta_url = parsed_last
                 kept_lines.pop()
 
-    message_html = "\n".join(kept_lines).strip()
+    message_html = sanitize_telegram_html("\n".join(kept_lines).strip()).strip()
     if not title and message_html:
         first_line = next((re.sub(r"<[^>]+>", "", l).strip() for l in message_html.splitlines() if l.strip()), "")
         title = (first_line[:80] + ("..." if len(first_line) > 80 else "")) if first_line else "Chiến dịch Broadcast Telegram"
@@ -520,7 +529,7 @@ def _build_preview_keyboard(campaign_id: int) -> dict:
 def _render_campaign_preview_text(camp: dict, active_reachable: int | None = None) -> str:
     cid = int(camp.get("id") or 0)
     title = _esc(camp.get("title") or f"Chiến dịch #{cid}")
-    msg_html = str(camp.get("message_html") or "")
+    msg_html = sanitize_telegram_html(str(camp.get("message_html") or ""))
     photo_url = str(camp.get("photo_url") or "").strip()
     cta_label = str(camp.get("cta_label") or "").strip()
     cta_url = str(camp.get("cta_url") or "").strip()
@@ -563,7 +572,7 @@ def _deliver_campaign_preview(
     kb = _build_preview_keyboard(int(camp["id"]))
     photo_url = str(camp.get("photo_url") or "").strip()
 
-    if photo_url and len(preview_text) <= 1000:
+    if photo_url and len(truncate_telegram_html(preview_text, max_len=4096)) <= 1000:
         photo_res = _send_admin_photo(
             chat_id,
             photo=photo_url,
@@ -1036,6 +1045,43 @@ def handle_admin_broadcast_callback(
     if not cb_data.startswith(BROADCAST_CALLBACK_PREFIX):
         return {"ok": False, "handled": False, "denied": False}
 
+    chat_id, sender_id, _msg_id, cb_id = _extract_callback_actors(callback_query)
+    _BC_CB_TLS.answered = False
+    try:
+        return _handle_admin_broadcast_callback_impl(
+            callback_query=callback_query,
+            cfg=cfg,
+            db=db,
+            http_post=http_post,
+            site_base_url=site_base_url,
+            base_url=base_url,
+            batch_size=batch_size,
+            delay_seconds=delay_seconds,
+        )
+    except Exception as exc:
+        logger.exception("[handle_admin_broadcast_callback] unhandled error for %s: %s", cb_data, exc)
+        if cb_id and not getattr(_BC_CB_TLS, "answered", False):
+            _answer_admin_callback(
+                cb_id,
+                "❌ Lỗi hệ thống khi xử lý Broadcast.",
+                show_alert=True,
+                cfg=cfg,
+                http_post=http_post,
+            )
+        return {"ok": False, "handled": True, "denied": False, "error": str(exc)}
+
+
+def _handle_admin_broadcast_callback_impl(
+    callback_query: dict,
+    cfg: dict | None = None,
+    db=None,
+    http_post=None,
+    site_base_url: str = "",
+    base_url: str = "",
+    batch_size: int = DEFAULT_BATCH_SIZE,
+    delay_seconds: float = 0.05,
+) -> dict:
+    cb_data = str(callback_query.get("data") or "").strip()
     chat_id, sender_id, message_id, cb_id = _extract_callback_actors(callback_query)
 
     # STRICT ADMIN AUTHORIZATION (FAIL-CLOSED)

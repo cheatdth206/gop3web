@@ -9,10 +9,24 @@
   const URL_EXTRACT_RE = /https?:\/\/[^\s<>"'`]+/i;
   const UID_EXPLICIT_RE = /\b(?:uid|id(?:\s*game)?)\s*[:#=-]?\s*(\d{9,20})\b/i;
   const PURE_UID_RE = /^\d{9,20}$/;
-  const LOCKET_URL_RE = /(?:https?:\/\/)?(?:www\.)?locket\.(?:cam|camera)\/([a-zA-Z0-9._-]{2,32})/i;
+  const LOCKET_URL_RE = /(?:https?:\/\/)?(?:www\.)?locket\.(?:cam|com|camera)\/(?:(?:links|u|user)\/)?([a-zA-Z0-9._-]{2,32})/i;
   const LOCKET_HINT_RE = /\blocket(?:\s*gold)?\s*[:#=@-]?\s*@?([a-zA-Z0-9._]{3,30})\b/i;
   const HANDLE_ONLY_RE = /^@([a-zA-Z][a-zA-Z0-9._]{2,29})$/;
   const USERNAME_ONLY_RE = /^(?=[a-zA-Z0-9._]{3,30}$)(?=.*[a-zA-Z])[a-zA-Z0-9][a-zA-Z0-9._]*[a-zA-Z0-9]$/;
+  const COMMON_NON_LOCKET_WORDS = new Set([
+    "gold", "vip", "tiktok", "facebook", "instagram", "youtube", "threads", "shopee",
+    "twitter", "telegram", "locket", "admin", "dthub", "login", "logout", "home",
+    "order", "orders", "status", "gift", "giftcode", "voucher", "support", "ticket",
+    "premium", "hotlike", "chungsuc", "vietqr", "shadowrocket", "dns", "free",
+    "pro", "plus", "max", "basic", "hello", "world", "test", "user", "username",
+    "copy", "paste", "clear", "check", "error", "true", "false", "null", "undefined"
+  ]);
+
+  function isLocketTabActive() {
+    if (typeof document === "undefined") return false;
+    const locketPanel = document.getElementById("panel-locket");
+    return Boolean(locketPanel && locketPanel.classList.contains("active"));
+  }
 
   function cleanTrailingPunct(url) {
     return String(url || "").trim().replace(/[),.;!?]+$/, "");
@@ -22,18 +36,20 @@
     const raw = String(rawInput || "").trim();
     if (!raw) return null;
 
-    // 1. Locket link (locket.cam/username)
+    // 1. Locket link (locket.cam / locket.com / locket.camera)
     const locketUrlMatch = raw.match(LOCKET_URL_RE);
     if (locketUrlMatch && locketUrlMatch[1]) {
-      const uname = locketUrlMatch[1].replace(/^@+/, "").trim();
-      return {
-        tab: "locket",
-        platform: "locket",
-        action: "gold",
-        target: uname,
-        label: "Locket Gold (@" + uname + ")",
-        icon: "fa-solid fa-camera-retro"
-      };
+      const uname = cleanTrailingPunct(locketUrlMatch[1]).replace(/^@+/, "").trim();
+      if (uname) {
+        return {
+          tab: "locket",
+          platform: "locket",
+          action: "gold",
+          target: uname,
+          label: "Locket Gold (@" + uname + ")",
+          icon: "fa-solid fa-camera-retro"
+        };
+      }
     }
 
     // 2. HTTP(S) Social URLs
@@ -150,7 +166,7 @@
       };
     }
 
-    // 5. Bare @handle or clean username -> Locket username
+    // 5. Explicit @handle -> Locket username (bare words without @ only allowed when Locket tab is active and not a common word)
     const handleMatch = raw.match(HANDLE_ONLY_RE);
     if (handleMatch && handleMatch[1]) {
       return {
@@ -162,7 +178,14 @@
         icon: "fa-solid fa-camera-retro"
       };
     }
-    if (!/\s/.test(raw) && !raw.includes("/") && !raw.includes("@") && USERNAME_ONLY_RE.test(raw)) {
+    if (
+      isLocketTabActive() &&
+      !/\s/.test(raw) &&
+      !raw.includes("/") &&
+      !raw.includes("@") &&
+      USERNAME_ONLY_RE.test(raw) &&
+      !COMMON_NON_LOCKET_WORDS.has(raw.toLowerCase())
+    ) {
       return {
         tab: "locket",
         platform: "locket",

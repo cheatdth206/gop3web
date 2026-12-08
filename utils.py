@@ -819,12 +819,53 @@ def validate_mxh_link_platform(link: str, s_target: dict = None, explicit_platfo
     )
 
 
+_UNSET_SEND_MSG_FN = object()
+
+
+def resolve_hotlike_package_spec(service_cfg, default_mother_price: int = 0) -> tuple[int, int, int, int]:
+    """Return (min_quantity, markup_percent, mother_price_per_thousand, min_cost) for a hotlike package."""
+    svc = service_cfg if isinstance(service_cfg, dict) else {}
+    try:
+        minimum = max(2000, int(svc.get("min_quantity", 2000)))
+    except (TypeError, ValueError):
+        minimum = 2000
+    try:
+        markup = min(1000, max(0, int(svc.get("markup_percent", 200))))
+    except (TypeError, ValueError):
+        markup = 200
+    try:
+        mother_price = int(svc.get("mother_price_per_thousand"))
+    except (TypeError, ValueError):
+        mother_price = 0
+    if mother_price <= 0:
+        legacy_tiers = svc.get("price_tiers", [])
+        if isinstance(legacy_tiers, list):
+            valid_tiers = []
+            for tier in legacy_tiers:
+                if not isinstance(tier, dict):
+                    continue
+                try:
+                    quantity = int(tier.get("quantity"))
+                    provider_cost = int(tier.get("provider_cost"))
+                except (TypeError, ValueError):
+                    continue
+                if quantity > 0 and provider_cost > 0:
+                    valid_tiers.append((quantity, provider_cost))
+            if valid_tiers:
+                quantity, provider_cost = min(valid_tiers, key=lambda tier: tier[0])
+                mother_price = (provider_cost * 1000 + quantity - 1) // quantity
+    if mother_price <= 0 and default_mother_price > 0 and "mother_price_per_thousand" not in svc and "price_tiers" not in svc:
+        mother_price = default_mother_price
+    min_cost = (minimum * mother_price + 999) // 1000 if mother_price > 0 else 0
+    return minimum, markup, mother_price, min_cost
+
+
 def check_upstream_balance_guard(
     cfg,
     partner: str,
     cost_amount: int,
     *,
-    send_msg_fn=None,
+    send_msg_fn=_UNSET_SEND_MSG_FN,
     context_label: str = "",
 ) -> tuple[bool, str]:
     """
@@ -907,38 +948,42 @@ def check_upstream_balance_guard(
              f"dưới ngưỡng an toàn {format_currency_vnd(threshold)}."
     )
 
-    alerted = False
-    try:
-        from services.telegram_bot import send_low_balance_alert_with_qr
-        partner_topup_all = cfg_dict.get("partner_topup") if isinstance(cfg_dict.get("partner_topup"), dict) else {}
-        p_topup = partner_topup_all.get(pkey) if isinstance(partner_topup_all.get(pkey), dict) else {}
-        res_tg = send_low_balance_alert_with_qr(
-            partner=pkey,
-            balance=int(known_bal),
-            threshold=max(threshold, req_cost),
-            reason=reason_admin,
-            force=True,
-            partner_cfg=p_topup,
-            send_msg_fn=send_msg_fn,
-        )
-        alerted = bool(isinstance(res_tg, dict) and res_tg.get("ok"))
-    except Exception:
-        alerted = False
+    should_notify = send_msg_fn is not None
+    actual_send_msg_fn = None if send_msg_fn is _UNSET_SEND_MSG_FN else send_msg_fn
 
-    if not alerted:
+    if should_notify:
+        alerted = False
         try:
-            tg_sender = send_msg_fn
-            if not callable(tg_sender):
-                from services.telegram_bot import send_telegram_msg as tg_sender
-            tg_sender(
-                f"🚨 <b>[CHẶN ĐƠN TỰ ĐỘNG - SỐ DƯ {pkey.upper()} THẤP]</b>\n"
-                f"• Số dư hiện tại: <b>{format_currency_vnd(known_bal)}</b>\n"
-                f"• Giá vốn đơn yêu cầu: <b>{format_currency_vnd(req_cost)}</b>\n"
-                f"• Lý do: {reason_admin}\n"
-                f"👉 Vui lòng nạp thêm số dư để hệ thống nhận đơn lại bình thường!"
+            from services.telegram_bot import send_low_balance_alert_with_qr
+            partner_topup_all = cfg_dict.get("partner_topup") if isinstance(cfg_dict.get("partner_topup"), dict) else {}
+            p_topup = partner_topup_all.get(pkey) if isinstance(partner_topup_all.get(pkey), dict) else {}
+            res_tg = send_low_balance_alert_with_qr(
+                partner=pkey,
+                balance=int(known_bal),
+                threshold=max(threshold, req_cost),
+                reason=reason_admin,
+                force=True,
+                partner_cfg=p_topup,
+                send_msg_fn=actual_send_msg_fn,
             )
+            alerted = bool(isinstance(res_tg, dict) and res_tg.get("ok"))
         except Exception:
-            pass
+            alerted = False
+
+        if not alerted:
+            try:
+                tg_sender = actual_send_msg_fn
+                if not callable(tg_sender):
+                    from services.telegram_bot import send_telegram_msg as tg_sender
+                tg_sender(
+                    f"🚨 <b>[CHẶN ĐƠN TỰ ĐỘNG - SỐ DƯ {pkey.upper()} THẤP]</b>\n"
+                    f"• Số dư hiện tại: <b>{format_currency_vnd(known_bal)}</b>\n"
+                    f"• Giá vốn đơn yêu cầu: <b>{format_currency_vnd(req_cost)}</b>\n"
+                    f"• Lý do: {reason_admin}\n"
+                    f"👉 Vui lòng nạp thêm số dư để hệ thống nhận đơn lại bình thường!"
+                )
+            except Exception:
+                pass
 
     return (
         False,

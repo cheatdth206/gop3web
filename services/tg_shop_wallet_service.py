@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import html
 import logging
+import math
 import os
 import re
 import secrets
@@ -760,7 +761,9 @@ def create_vietqr_deposit_request(chat_id: str | int, amount_vnd: int, db=None) 
             note="VietQR BVBank wallet top-up",
             created_at=now_gmt7(),
         )
-        sess.add(tx)
+        with sess.begin_nested():
+            sess.add(tx)
+            sess.flush()
         if own_db:
             sess.commit()
         else:
@@ -1056,7 +1059,7 @@ def create_usdt_deposit_request(
 
     if len(clean_oid) < 4:
         return {"ok": False, "error": "Mã Binance Order ID không hợp lệ."}
-    if usdt_val <= 0 or usdt_val > 1_000_000:
+    if not math.isfinite(usdt_val) or usdt_val <= 0 or usdt_val > 1_000_000:
         return {"ok": False, "error": "Số lượng USDT không hợp lệ."}
 
     gw_id = f"BINANCE:{clean_oid.upper()}"
@@ -1091,7 +1094,9 @@ def create_usdt_deposit_request(
             note=f"Binance Pay Order ID: {clean_oid}",
             created_at=now_gmt7(),
         )
-        sess.add(tx)
+        with sess.begin_nested():
+            sess.add(tx)
+            sess.flush()
         if own_db:
             sess.commit()
         else:

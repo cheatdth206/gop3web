@@ -17,6 +17,7 @@ import logging
 import math
 import os
 import re
+import secrets
 import threading
 import time
 from sqlalchemy import and_, func, or_
@@ -711,6 +712,124 @@ def _call_partner_bounded(
         pool.shutdown(wait=not timed_out, cancel_futures=True)
 
 
+def complete_locket_order_in_db(db, order, now_dt=None, *, notify_customer: bool = True) -> dict:
+    """Complete a Locket Gold order (or mark unclaimed gift ready) in DB with strict paywall links and hooks."""
+    now_dt = now_dt or now_gmt7()
+    oid = str(getattr(order, "order_id", "") or "").strip().upper()
+    try:
+        if models.is_gift_order(db, order):
+            try:
+                models.mark_gift_ready_by_order(db, oid)
+            except Exception as gift_exc:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                logger.warning("[complete_locket_order_in_db gift ready warning] #%s: %s", oid, gift_exc)
+
+            order.status = "PAID"
+            order.partner_status = "GIFT_READY"
+            order.paid_at = getattr(order, "paid_at", None) or now_dt
+            if hasattr(order, "updated_at"):
+                order.updated_at = now_dt
+            db.commit()
+
+            try:
+                award_affiliate_commission_if_eligible(db, order)
+            except Exception as aff_exc:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                logger.warning("[complete_locket_order_in_db gift affiliate warning] #%s: %s", oid, aff_exc)
+
+            return {
+                "is_gift_ready": True,
+                "status": "PAID",
+                "partner_status": "GIFT_READY",
+                "msg": f"Đã duyệt đơn quà tặng #{oid} — Chờ người nhận mở quà.",
+            }
+
+        order.token = getattr(order, "token", None) or secrets.token_hex(16)
+        raw_user = str(getattr(order, "username", None) or getattr(order, "target", None) or "").strip()
+        clean_u = clean_locket_username(raw_user) or re.sub(r"[^A-Za-z0-9_.-]", "", raw_user.lstrip("@")) or "VIP"
+        pkg_type = str(getattr(order, "package_type", None) or getattr(order, "package_id", None) or "").strip().lower()
+        keep_gold = pkg_type != "no_dns"
+
+        order.status = "COMPLETED"
+        order.partner_status = "SUCCESS"
+        order.paid_at = getattr(order, "paid_at", None) or now_dt
+        order.completed_at = getattr(order, "completed_at", None) or now_dt
+        if hasattr(order, "updated_at"):
+            order.updated_at = now_dt
+
+        if keep_gold:
+            order.dns_link = f"/download-config?u={clean_u}&order_id={oid}&token={order.token}"
+            order.module_link = f"/api/download/sgmodule?order_id={oid}&token={order.token}"
+        else:
+            order.dns_link = None
+            order.module_link = None
+
+        if hasattr(order, "set_extra"):
+            order.set_extra("gold_status", "ACTIVE")
+            order.set_extra("show_locket_vip_config", bool(keep_gold))
+            order.set_extra("is_dispatched", True)
+            order.set_extra("provider_pushed", True)
+            order.set_extra("fulfilled_at", now_dt.isoformat())
+            order.set_extra("error_msg", None)
+        db.commit()
+
+        try:
+            award_affiliate_commission_if_eligible(db, order)
+        except Exception as aff_exc:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            logger.warning("[complete_locket_order_in_db affiliate warning] #%s: %s", oid, aff_exc)
+
+        bcode = getattr(order, "batch_code", None) or (
+            order.get_extra("batch_code") if hasattr(order, "get_extra") else None
+        )
+        if bcode:
+            try:
+                models.cleanup_or_sync_cart_batch(db, bcode)
+            except Exception as batch_exc:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                logger.warning("[complete_locket_order_in_db batch sync warning] #%s (%s): %s", oid, bcode, batch_exc)
+
+        if notify_customer:
+            try:
+                from services.telegram_customer_service import notify_customer_order_status
+                notify_customer_order_status(order, "COMPLETED")
+            except Exception as notify_exc:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                logger.warning("[complete_locket_order_in_db notify warning] #%s: %s", oid, notify_exc)
+
+        return {
+            "is_gift_ready": False,
+            "status": "COMPLETED",
+            "partner_status": "SUCCESS",
+            "order_id": oid,
+            "token": order.token,
+            "dns_link": getattr(order, "dns_link", None),
+            "module_link": getattr(order, "module_link", None),
+            "msg": f"Đã hoàn thành đơn Locket #{oid}!",
+        }
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise
+
+
 def fulfill_single_order(
     order_id: str,
     *,
@@ -822,12 +941,14 @@ def fulfill_single_order(
                     if not order.target and clean_u != "VIP":
                         order.target = clean_u
 
+                    order.token = order.token or secrets.token_hex(16)
                     order.status = "COMPLETED"
                     order.partner_status = "SUCCESS"
+                    order.paid_at = getattr(order, "paid_at", None) or now_dt
                     order.completed_at = order.completed_at or now_dt
                     if keep_gold:
-                        order.dns_link = f"/download-config?u={clean_u}&order_id={oid}"
-                        order.module_link = LOCKET_SHADOW_MODULE_URL
+                        order.dns_link = f"/download-config?u={clean_u}&order_id={oid}&token={order.token}"
+                        order.module_link = f"/api/download/sgmodule?order_id={oid}&token={order.token}"
                     else:
                         order.dns_link = None
                         order.module_link = None

@@ -435,7 +435,7 @@ body.dark-mode {
 .vip-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9990;
+  z-index: 10015;
   background: rgba(11, 11, 11, 0.72);
   display: flex;
   align-items: center;
@@ -652,8 +652,14 @@ body.dark-mode .dth-community-badge.is-expert {
     font-size: max(16px, 1rem);
   }
 
+  .vip-currency-btn,
+  .vip-pa-summary,
+  .vip-pa-chip,
+  .vip-clone-btn,
+  .vip-verify-review-btn,
   .vip-modal-close,
-  .vip-star-btn {
+  .vip-star-btn,
+  .vip-submit-gold {
     min-width: 44px;
     min-height: 44px;
   }

@@ -240,19 +240,18 @@ def test_isolation_from_admin_bot_and_status_no_leak(bot_env, monkeypatch):
 def test_webhook_secret_token_enforcement(bot_env, monkeypatch):
     client = bot_env["client"]
 
-    # 1. Manual webhook mode (no strict lock in DB, even with or without env secret):
-    #    - Omitting X-Telegram-Bot-Api-Secret-Token MUST still process valid Telegram update (no 403/503 trap!)
+    # 1. Fail-closed (D.18): missing webhook secret config -> 503
     monkeypatch.delenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET", raising=False)
     r_no_sec_env = client.post("/api/telegram/customer-webhook", json=_msg_update(100, "/start"))
-    assert r_no_sec_env.status_code == 200
-    assert r_no_sec_env.get_json()["result"]["action"] == "start"
+    assert r_no_sec_env.status_code == 503
+    assert r_no_sec_env.get_json()["error"] == "missing_webhook_secret"
 
+    # 2. When secret is configured: missing or invalid X-Telegram-Bot-Api-Secret-Token -> ALWAYS 403
     monkeypatch.setenv("CUSTOMER_TELEGRAM_WEBHOOK_SECRET", CUST_SECRET)
-    r_manual_no_hdr = client.post("/api/telegram/customer-webhook", json=_msg_update(101, "/start"))
-    assert r_manual_no_hdr.status_code == 200
-    assert r_manual_no_hdr.get_json()["result"]["action"] == "start"
+    r_missing_hdr = client.post("/api/telegram/customer-webhook", json=_msg_update(101, "/start"))
+    assert r_missing_hdr.status_code == 403
+    assert r_missing_hdr.get_json()["error"] == "invalid_webhook_secret"
 
-    # 2. If caller supplies an invalid secret header while secret is configured -> ALWAYS 403
     assert client.post(
         "/api/telegram/customer-webhook",
         json=_msg_update(101, "/start"),

@@ -54,22 +54,28 @@ def customer_telegram_webhook_receive():
             "msg": "CUSTOMER_TELEGRAM_BOT_TOKEN chưa được cấu hình.",
         }, 503)
 
-    expected_secret = cfg["webhook_secret"]
-    strict_mode = bool(cfg.get("webhook_strict"))
-    provided_secret = str(request.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
+    expected_secret = str(cfg.get("webhook_secret") or "").strip()
+    if not expected_secret:
+        return _no_store_json({
+            "ok": False,
+            "success": False,
+            "error": "missing_webhook_secret",
+            "code": "CUSTOMER_WEBHOOK_SECRET_MISSING",
+            "msg": "CUSTOMER_TELEGRAM_WEBHOOK_SECRET chưa được cấu hình.",
+        }, 503)
 
-    if expected_secret and (provided_secret or strict_mode):
-        if not provided_secret or not hmac.compare_digest(
-            provided_secret.encode("utf-8"),
-            expected_secret.encode("utf-8"),
-        ):
-            return _no_store_json({
-                "ok": False,
-                "success": False,
-                "error": "invalid_webhook_secret",
-                "code": "INVALID_WEBHOOK_SECRET",
-                "msg": "Forbidden: invalid Telegram webhook secret token.",
-            }, 403)
+    provided_secret = str(request.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
+    if not provided_secret or not hmac.compare_digest(
+        provided_secret.encode("utf-8"),
+        expected_secret.encode("utf-8"),
+    ):
+        return _no_store_json({
+            "ok": False,
+            "success": False,
+            "error": "invalid_webhook_secret",
+            "code": "INVALID_WEBHOOK_SECRET",
+            "msg": "Forbidden: invalid Telegram webhook secret token.",
+        }, 403)
 
     update = safe_json_dict(request)
     if not update:

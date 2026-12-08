@@ -15,9 +15,12 @@ Routes (all protected by @admin_required + CSRF + private, no-store):
 from __future__ import annotations
 
 import importlib
+import logging
 from typing import Any
 
 from flask import Blueprint, jsonify, make_response, request, session
+
+logger = logging.getLogger(__name__)
 
 import models
 from routes.admin import _render_admin_subpage, admin_required
@@ -453,9 +456,13 @@ def api_admin_preview_test_broadcast():
     except ValueError as exc:
         db.rollback()
         return _no_store_json({"ok": False, "success": False, "msg": str(exc)}, 400)
-    except Exception:
+    except Exception as exc:
         db.rollback()
-        raise
+        logger.exception("[api_admin_preview_test_broadcast] error: %s", exc)
+        return _no_store_json(
+            {"ok": False, "success": False, "msg": "Không thể gửi tin thử tới Admin lúc này."},
+            500,
+        )
     finally:
         db.close()
 
@@ -495,9 +502,13 @@ def api_admin_test_broadcast_campaign(cid: int):
     except ValueError as exc:
         db.rollback()
         return _no_store_json({"ok": False, "success": False, "msg": str(exc)}, 400)
-    except Exception:
+    except Exception as exc:
         db.rollback()
-        raise
+        logger.exception("[api_admin_test_broadcast_campaign] error: %s", exc)
+        return _no_store_json(
+            {"ok": False, "success": False, "msg": "Không thể gửi tin thử chiến dịch lúc này."},
+            500,
+        )
     finally:
         db.close()
 
@@ -542,9 +553,13 @@ def api_admin_send_broadcast_batch(cid: int):
     except ValueError as exc:
         db.rollback()
         return _no_store_json({"ok": False, "success": False, "msg": str(exc)}, 400)
-    except Exception:
+    except Exception as exc:
         db.rollback()
-        raise
+        logger.exception("[api_admin_send_broadcast_batch] error: %s", exc)
+        return _no_store_json(
+            {"ok": False, "success": False, "msg": "Không thể phát lô broadcast lúc này."},
+            500,
+        )
     finally:
         db.close()
 
@@ -580,8 +595,12 @@ def api_admin_cancel_broadcast_campaign(cid: int):
     except ValueError as exc:
         db.rollback()
         return _no_store_json({"ok": False, "success": False, "msg": str(exc)}, 400)
-    except Exception:
+    except Exception as exc:
         db.rollback()
-        raise
+        logger.exception("[api_admin_cancel_broadcast_campaign] error: %s", exc)
+        return _no_store_json(
+            {"ok": False, "success": False, "msg": "Không thể hủy chiến dịch lúc này."},
+            500,
+        )
     finally:
         db.close()

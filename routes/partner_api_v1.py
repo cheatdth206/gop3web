@@ -170,7 +170,11 @@ def api_v1_create_order():
 
     data = safe_json_dict(request)
     product_id = safe_int(data.get("product_id"), default=0, min_v=0)
-    quantity = safe_int(data.get("quantity"), default=1, min_v=0, max_v=500)
+    raw_qty = data.get("quantity")
+    if "quantity" not in data or raw_qty is None:
+        quantity = 1
+    else:
+        quantity = safe_int(raw_qty, default=-1, min_v=-1, max_v=10_000_000)
     coupon_code = safe_str(data.get("coupon_code") or data.get("voucher_code"), max_len=40).upper()
 
     if product_id <= 0:

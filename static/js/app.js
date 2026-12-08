@@ -382,7 +382,7 @@ let gMxhPickerCollapsed = false;
 let gMxhPickerBound = false;
 let gMxhLastFilteredServices = [];
 const MXH_INITIAL_VISIBLE_COUNT = 6;
-const MXH_RENDER_CHUNK_SIZE = 12;
+const MXH_RENDER_CHUNK_SIZE = 24;
 let gMxhFilteredServices = [];
 let gMxhRenderedCount = 0;
 let gMxhScrollRafPending = false;
@@ -469,6 +469,74 @@ function formatDthPrice(vndAmount, options = {}) {
   return `${prefix}${Math.round(abs).toLocaleString("vi-VN")}đ${suffix}`;
 }
 window.formatDthPrice = formatDthPrice;
+
+function formatVnd(vndAmount, options = {}) {
+  return formatDthPrice(vndAmount, options);
+}
+window.formatVnd = formatVnd;
+
+function pyBankerRound(num) {
+  const n = Number(num);
+  if (!Number.isFinite(n)) return 0;
+  const sign = n < 0 ? -1 : 1;
+  const abs = Math.abs(n);
+  const fl = Math.floor(abs);
+  const diff = abs - fl;
+  if (Math.abs(diff - 0.5) < 1e-12) {
+    return sign * (fl % 2 === 0 ? fl : fl + 1);
+  }
+  return sign * Math.round(abs);
+}
+
+function pyRoundToStep(val, step = 1000) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 0;
+  let rounded = pyBankerRound(num);
+  const s = Math.trunc(Number(step) || 0);
+  if (s > 0) {
+    rounded = pyBankerRound(rounded / s) * s;
+  }
+  return Math.max(0, rounded);
+}
+window.pyRoundToStep = pyRoundToStep;
+
+function applyVipDiscountVnd(baseAmount, vipPct, minAmount = 1000, roundStep = 1000) {
+  const amt = Math.max(0, Math.trunc(Number(baseAmount) || 0));
+  const pct = Math.max(0, Math.min(50, Math.trunc(Number(vipPct) || 0)));
+  if (pct <= 0 || amt <= 0) return amt;
+  const minAmt = Math.trunc(Number(minAmount) || 0);
+  const step = Math.trunc(Number(roundStep) || 0);
+  if (step > 0) {
+    const discounted = amt - Math.floor((amt * pct) / 100);
+    return Math.max(minAmt, pyRoundToStep(discounted, step));
+  }
+  return Math.max(minAmt, Math.ceil((amt * (100 - pct)) / 100));
+}
+window.applyVipDiscountVnd = applyVipDiscountVnd;
+
+function sanitizeSafeDomId(rawId) {
+  if (rawId === false || rawId === null || rawId === undefined) return "";
+  const s = String(rawId).trim();
+  if (!s || s === "false" || s === "null" || s === "undefined") return "";
+  return s;
+}
+
+function setSafeDomId(el, rawId) {
+  if (!el) return;
+  const cleanId = sanitizeSafeDomId(rawId);
+  if (cleanId) {
+    el.id = cleanId;
+  } else {
+    el.removeAttribute("id");
+  }
+}
+
+function stripInvalidDomIds(root = document) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  root.querySelectorAll('[id="false"], [id=""]').forEach((el) => {
+    el.removeAttribute("id");
+  });
+}
 
 function setElementVndPrice(el, vndAmount, options = {}) {
   if (!el) return;
@@ -1832,6 +1900,17 @@ document.addEventListener("click", (e) => {
       const key = openPayBtn.getAttribute("data-open-pay-key") || "";
       const orderObj = window._dthLookupOrderStore ? window._dthLookupOrderStore.get(key) : null;
       if (orderObj) openPaymentModal(orderObj);
+      return;
+    }
+
+    const openReceiptBtn = e.target.closest("[data-open-receipt]");
+    if (openReceiptBtn) {
+      e.preventDefault();
+      const key = openReceiptBtn.getAttribute("data-open-receipt") || "";
+      const orderObj = window._dthLookupOrderStore ? window._dthLookupOrderStore.get(key) : null;
+      if (orderObj && typeof openReceiptModal === "function") {
+        openReceiptModal(orderObj);
+      }
       return;
     }
 
@@ -4350,6 +4429,7 @@ function renderMxhSmartPicker() {
   }
 
   renderMxhSelectedSummary();
+  stripInvalidDomIds(listEl);
 }
 
 function updateMxhRadioSelectionInPlace(selectedId) {
@@ -5278,7 +5358,7 @@ function updateMxhSummary() {
 
   const baseRate = roundMxhUnitPrice(gMxhSelectedService.price_per_unit || gMxhSelectedService.unit_price || 0.05) || 0.05;
   const baseTotal = Math.round(qty * baseRate);
-  let finalAmount = baseTotal;
+  let afterSale = qty > 0 ? Math.max(1000, baseTotal) : 0;
 
   if (baseAmountElem) {
     setElementVndPrice(baseAmountElem, baseTotal);
@@ -5286,8 +5366,9 @@ function updateMxhSummary() {
 
   if (gMxhSelectedService.has_sale && gMxhSelectedService.sale_price) {
     const saleRate = roundMxhUnitPrice(gMxhSelectedService.sale_price);
-    finalAmount = Math.round(qty * saleRate);
-    const saved = baseTotal - finalAmount;
+    const saleTotal = Math.round(qty * saleRate);
+    afterSale = qty > 0 ? Math.max(1000, saleTotal) : 0;
+    const saved = baseTotal - saleTotal;
     if (saved > 0 && discountRow && discountElem) {
       discountRow.style.display = "flex";
       setElementVndPrice(discountElem, saved, { prefix: "-" });
@@ -5298,20 +5379,26 @@ function updateMxhSummary() {
     discountRow.style.display = "none";
   }
 
-  const rawAmount = finalAmount;
-  finalAmount = Math.max(2000, finalAmount);
+  const mxhVipPct = Math.max(0, Math.min(50, Math.trunc(Number(window.gMxhVipDiscountPct) || 0)));
+  const rawAfterVip = afterSale > 0 ? applyVipDiscountVnd(afterSale, mxhVipPct, 1000, 1000) : 0;
+  window.gMxhRawAmountBeforeFloor = rawAfterVip;
+  const finalAmount = rawAfterVip > 0 ? Math.max(2000, rawAfterVip) : 0;
   window.gMxhSubtotalAfterSale = finalAmount;
 
-  const isFloorActive = Boolean(qty > 0 && rawAmount > 0 && rawAmount < 2000);
+  const isFloorActive = Boolean(qty > 0 && rawAfterVip > 0 && rawAfterVip < 2000);
   const minQrHint = document.getElementById("mxhMinQrHintBadge");
   if (minQrHint) {
     if (isFloorActive) {
-      minQrHint.innerHTML = `<i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Áp dụng sàn QR tối thiểu <strong>2.000đ</strong></span>`;
+      const rawFmt = escapeHtmlSafe(formatVnd(rawAfterVip));
+      minQrHint.innerHTML =
+        `<span class="mxh-min-qr-line"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Tạm tính theo lượt: <strong class="vip-num">${rawFmt}</strong></span></span>` +
+        `<span class="mxh-min-qr-line">Áp mức thanh toán VietQR tối thiểu: <strong class="vip-num">2.000đ</strong></span>`;
       minQrHint.hidden = false;
-      minQrHint.style.display = "inline-flex";
+      minQrHint.style.display = "flex";
     } else {
       minQrHint.hidden = true;
       minQrHint.style.display = "none";
+      minQrHint.innerHTML = "";
     }
   }
   const voucherInfo = typeof renderVoucherSummaryRow === "function"
@@ -5328,16 +5415,17 @@ function updateMxhSummary() {
   window.gMxhLastDisplayPrice = voucherInfo.finalAmt;
   if (summaryName) summaryName.textContent = cleanMxhRadioName(gMxhSelectedService.name || "", gMxhSelectedService.service_id);
   if (summaryQty) summaryQty.textContent = qty.toLocaleString("vi-VN");
+  const totalOpts = (voucherInfo.finalAmt === 0 && voucherInfo.disc > 0)
+    ? { suffix: " (Thanh toán bằng Voucher)" }
+    : (mxhVipPct > 0 && voucherInfo.finalAmt > 0
+        ? { suffix: ` (Đã giảm ${mxhVipPct}% VIP)` }
+        : {});
   if (summaryTotal) {
-    if (voucherInfo.finalAmt === 0 && voucherInfo.disc > 0) {
-      setElementVndPrice(summaryTotal, 0, { suffix: " (Thanh toán bằng Voucher)" });
-    } else {
-      setElementVndPrice(summaryTotal, voucherInfo.finalAmt);
-    }
+    setElementVndPrice(summaryTotal, voucherInfo.finalAmt, totalOpts);
   }
   const stickyTotalEl = document.getElementById("mxhStickyTotal");
   if (stickyTotalEl) {
-    setElementVndPrice(stickyTotalEl, voucherInfo.finalAmt);
+    setElementVndPrice(stickyTotalEl, voucherInfo.finalAmt, totalOpts);
   }
   syncMxhQtyPresets(gMxhSelectedService, qty);
   if (typeof syncMobileStickyCheckout === "function") {
@@ -6264,8 +6352,9 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
     const batchDispatching = isOrderSystemDispatching(o) || (
       (st === "FAILED" || st === "MANUAL_REVIEW") && !childItems.some(it => it && it.needs_customer_update)
     );
+    const isBatchCompleted = st === "COMPLETED" || st === "DONE" || st === "SUCCESS";
     let statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
-    if (st === "COMPLETED" || st === "DONE") {
+    if (isBatchCompleted) {
       statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
     } else if (st === "PROCESSING" || st === "PAID") {
       statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
@@ -6379,12 +6468,17 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
     const totalFormatted = totalAmtNum != null
       ? formatDthPrice(totalAmtNum)
       : (o.amount_formatted || "0đ");
+    const batchReceiptBtnHtml = isBatchCompleted ? `
+      <button type="button" class="btn-reorder-order btn-view-receipt" data-open-receipt="${esc(batchStoreKey)}" style="background:var(--bg-tint-blue);color:var(--text-tint-blue);border-color:var(--border-tint-blue);">
+        🧾 Xem Biên Lai
+      </button>
+    ` : "";
     const batchTicketBtnHtml = (!o.is_summary && batchCode) ? `
       <button type="button" class="btn-reorder-order" data-open-support-ticket="${esc(batchCode)}" data-ticket-zalo="${esc(String(o.zalo || ""))}">
         📩 Tạo Ticket Hỗ Trợ / Bảo Hành
       </button>
     ` : "";
-    const batchReviewBtnHtml = (!o.is_summary && batchCode && (st === "COMPLETED" || st === "DONE" || o.can_review === true)) ? `
+    const batchReviewBtnHtml = (!o.is_summary && batchCode && (isBatchCompleted || o.can_review === true)) ? `
       <a href="${esc(o.review_url || `/danh-gia?order=${encodeURIComponent(batchCode)}`)}" class="btn-reorder-order" style="text-decoration:none;background:var(--bg-tint-gold);color:var(--text-tint-gold);border-color:var(--border-tint-gold);">
         ⭐ Đánh giá nhận Voucher 3%–5%
       </a>
@@ -6407,7 +6501,7 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
         ${itemsHtml ? `<div class="lookup-batch-items">${itemsHtml}</div>` : ""}
         ${batchLocketVipBoxesHtml}
       </div>
-      ${(reopenQrBtnHtml || batchReorderBtnHtml || batchTicketBtnHtml || batchReviewBtnHtml) ? `<div class="lookup-card-footer">${reopenQrBtnHtml}${batchReorderBtnHtml}${batchTicketBtnHtml}${batchReviewBtnHtml}</div>` : ""}
+      ${(reopenQrBtnHtml || batchReceiptBtnHtml || batchReorderBtnHtml || batchTicketBtnHtml || batchReviewBtnHtml) ? `<div class="lookup-card-footer">${reopenQrBtnHtml}${batchReceiptBtnHtml}${batchReorderBtnHtml}${batchTicketBtnHtml}${batchReviewBtnHtml}</div>` : ""}
     `;
     return card;
   }
@@ -6418,6 +6512,7 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
 
   let statusHtml = "";
   const st = String(o.status || "PENDING").toUpperCase();
+  const isCompletedOrder = st === "COMPLETED" || st === "DONE" || st === "SUCCESS";
   const showLocketVip =
     o.show_locket_vip_config === true ||
     Boolean(o.locket_vip && o.locket_vip.show_locket_vip_config === true);
@@ -6428,7 +6523,7 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
   const singleDispatching = isOrderSystemDispatching(o);
   if (o.needs_customer_update) {
     statusHtml = `<span class="status-pill failed" style="background:var(--bg-tint-gold);color:var(--text-tint-gold);border:1.5px solid var(--border-tint-gold);font-weight:700;"><i class="fa-solid fa-triangle-exclamation"></i> Cần Đổi ${o.customer_update_type === 'code' ? 'Mã' : 'Link'} Mới</span>`;
-  } else if (st === "COMPLETED" || st === "DONE") {
+  } else if (isCompletedOrder) {
     statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
   } else if (st === "PROCESSING" || st === "PAID") {
     statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
@@ -6453,7 +6548,7 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
 
   // VIP Delivery box for Premium
   let vipPremiumHtml = "";
-  if (st === "COMPLETED" && isPremium) {
+  if (isCompletedOrder && isPremium) {
     const plat = (o.platform || "").toLowerCase();
     let guideStep = "";
     if (plat === "youtube") {
@@ -6514,10 +6609,10 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
   const remains = Number(o.remains != null ? o.remains : Math.max(0, qty - delivered));
   const startCount = o.start_count != null ? Number(o.start_count) : null;
   const currentCount = startCount != null ? (startCount + delivered) : null;
-  const progressPct = Math.min(100, Math.max(0, o.progress != null ? Number(o.progress) : (qty ? Math.round(delivered * 100 / qty) : (st === "COMPLETED" ? 100 : 0))));
+  const progressPct = Math.min(100, Math.max(0, o.progress != null ? Number(o.progress) : (qty ? Math.round(delivered * 100 / qty) : (isCompletedOrder ? 100 : 0))));
 
   if ((isMxh || qty > 0) && !isLocket && !isPremium) {
-    const barColor = (st === "COMPLETED") ? "#10b981" : "#007BFF";
+    const barColor = isCompletedOrder ? "#10b981" : "#007BFF";
     const refreshBtn = (st === "PROCESSING" || st === "PAID") ? `
       <button type="button" data-refresh-order="${esc(o.order_id || "")}" style="background:var(--bg-tint-blue);border:1px solid var(--border-tint-blue);color:var(--text-tint-blue);padding:3px 8px;border-radius:6px;font-size:0.75rem;cursor:pointer;font-weight:700;">
         <i class="fa-solid fa-arrows-rotate"></i> Cập nhật
@@ -6597,7 +6692,7 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
   }
 
   let processingNote = "";
-  if (st === "COMPLETED" || st === "DONE") {
+  if (isCompletedOrder) {
     processingNote = `
       <div style="font-size: 0.86rem; color: var(--text-tint-emerald); font-weight: 700; margin-top: 12px; padding: 10px 14px; background: var(--bg-tint-emerald); border-radius: 10px; border: 1.5px solid var(--border-tint-emerald); display: flex; align-items: center; gap: 8px;">
         <i class="fa-solid fa-circle-check text-green" style="font-size: 1.15rem;"></i>
@@ -6641,12 +6736,17 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
   const singleAmountFormatted = singleAmtNum != null
     ? formatDthPrice(singleAmtNum)
     : (o.amount_formatted || "0đ");
+  const singleReceiptBtnHtml = isCompletedOrder ? `
+    <button type="button" class="btn-reorder-order btn-view-receipt" data-open-receipt="${esc(singleStoreKey)}" style="background:var(--bg-tint-blue);color:var(--text-tint-blue);border-color:var(--border-tint-blue);">
+      🧾 Xem Biên Lai
+    </button>
+  ` : "";
   const singleTicketBtnHtml = (!o.is_summary && singleOrderCode) ? `
     <button type="button" class="btn-reorder-order" data-open-support-ticket="${esc(singleOrderCode)}" data-ticket-zalo="${esc(String(o.zalo || ""))}">
       📩 Tạo Ticket Hỗ Trợ / Bảo Hành
     </button>
   ` : "";
-  const singleReviewBtnHtml = (!o.is_summary && singleOrderCode && (st === "COMPLETED" || st === "DONE" || o.can_review === true)) ? `
+  const singleReviewBtnHtml = (!o.is_summary && singleOrderCode && (isCompletedOrder || o.can_review === true)) ? `
     <a href="${esc(o.review_url || `/danh-gia?order=${encodeURIComponent(singleOrderCode)}`)}" class="btn-reorder-order" style="text-decoration:none;background:var(--bg-tint-gold);color:var(--text-tint-gold);border-color:var(--border-tint-gold);">
       ⭐ Đánh giá nhận Voucher 3%–5%
     </a>
@@ -6683,7 +6783,7 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
       ${vipDownloadHtml}
       ${vipPremiumHtml}
     </div>
-    ${(payBtnHtml || singleReorderBtnHtml || singleTicketBtnHtml || singleReviewBtnHtml) ? `<div class="lookup-card-footer">${payBtnHtml}${singleReorderBtnHtml}${singleTicketBtnHtml}${singleReviewBtnHtml}</div>` : ""}
+    ${(payBtnHtml || singleReceiptBtnHtml || singleReorderBtnHtml || singleTicketBtnHtml || singleReviewBtnHtml) ? `<div class="lookup-card-footer">${payBtnHtml}${singleReceiptBtnHtml}${singleReorderBtnHtml}${singleTicketBtnHtml}${singleReviewBtnHtml}</div>` : ""}
   `;
 
   return card;
@@ -8729,6 +8829,7 @@ function openReceiptModal(order) {
   const modal = document.getElementById("receiptModal");
   if (!modal) return;
   order = order || window.gCurrentOrder || window.__lastPaidOrder || {};
+  window.__lastReceiptOrder = order;
   openModal("receiptModal");
 
   const modalBody = modal.querySelector(".modal-body");
@@ -8801,10 +8902,10 @@ function openReceiptModal(order) {
   // Receipt rows
   const rows = [
     ["Mã đơn hàng:", `#${order.order_id || order.order_code || ""}`],
-    ["Dịch vụ:", order.package_name || order.service_name || "DTHub"],
-    ["Tài khoản / Mục tiêu:", order.username ? `@${order.username}` : (order.zalo || "VIP")],
+    ["Dịch vụ:", order.package_name || order.service_name || order.service_label || "DTHub"],
+    ["Tài khoản / Mục tiêu:", order.username ? `@${order.username}` : (order.uid || order.code || order.link || order.target || order.zalo || "VIP")],
     ["Phương thức:", order.paid_by_voucher ? "Voucher Hoàn Tiền DTHub" : "VietQR Bản Việt (BVBank - ZaloPay)"],
-    ["Thời gian:", order.paid_at || new Date().toLocaleString("vi-VN")],
+    ["Thời gian:", order.paid_at || order.completed_at || order.created_at || new Date().toLocaleString("vi-VN")],
     ["Trạng thái bàn giao:", "ĐÃ HOÀN TẤT (100%)"]
   ];
 
@@ -8853,8 +8954,10 @@ function closeReceiptModal() {
 function downloadReceiptImage() {
   const canvas = document.getElementById("receiptCanvas");
   if (!canvas) return;
+  const recOrder = window.__lastReceiptOrder || gCurrentOrder;
+  const oid = recOrder ? (recOrder.order_id || recOrder.order_code || "Receipt") : "Receipt";
   const link = document.createElement("a");
-  link.download = `DTH_BienLai_${gCurrentOrder ? gCurrentOrder.order_id : "Receipt"}.png`;
+  link.download = `DTH_BienLai_${oid}.png`;
   link.href = canvas.toDataURL("image/png");
   link.click();
 }
@@ -8862,12 +8965,14 @@ function downloadReceiptImage() {
 function shareReceipt() {
   const canvas = document.getElementById("receiptCanvas");
   if (!canvas) return;
+  const recOrder = window.__lastReceiptOrder || gCurrentOrder;
+  const oid = recOrder ? (recOrder.order_id || recOrder.order_code || "") : "";
   canvas.toBlob(blob => {
     if (navigator.share && blob) {
       const file = new File([blob], "bien_lai.png", { type: "image/png" });
       navigator.share({
         title: "Biên Lai Thanh Toán DTHub",
-        text: `Đã thanh toán thành công đơn #${gCurrentOrder ? gCurrentOrder.order_id : ""}`,
+        text: `Đã thanh toán thành công đơn #${oid}`,
         files: [file]
       }).catch(() => {});
     } else {
@@ -8875,6 +8980,7 @@ function shareReceipt() {
     }
   });
 }
+window.openReceiptModal = openReceiptModal;
 
 // 6. User Orders Local Storage & Personal Stats
 function saveUserOrderLocal(order) {
@@ -9095,7 +9201,7 @@ function renderOrderNotifyActions(orderCode, botUsername, telegramStartParam = "
       resolvedHref = `https://t.me/${encodeURIComponent(bot)}?start=${encodeURIComponent(startParam)}`;
     }
   }
-  const telegramLink = `<a href="${escapeHtmlSafe(resolvedHref)}" target="_blank" rel="noopener noreferrer" class="dth-tg-notify-cta" aria-label="Nhận thông báo đơn &amp; GiftCode qua Telegram"><i class="fa-brands fa-telegram" aria-hidden="true"></i><span>Nhận thông báo đơn &amp; GiftCode qua Telegram</span></a>`;
+  const telegramLink = `<a href="${escapeHtmlSafe(resolvedHref)}" target="_blank" rel="noopener noreferrer" class="dth-tg-notify-cta" aria-label="Nhận thông báo tự động &amp; GiftCode qua Bot @${escapeHtmlSafe(bot)}"><i class="fa-brands fa-telegram" aria-hidden="true"></i><span>Nhận thông báo tự động qua Bot @${escapeHtmlSafe(bot)}</span></a>`;
   return `
     <div class="notify-actions dth-notify-actions-wrap">
       ${telegramLink}
@@ -9129,6 +9235,8 @@ window.enableBrowserNotify = enableBrowserNotify;
 window.gHotlikeVipDiscountPct = 0;
 window.gHotlikeUidVipPct = 0;
 window.gHotlikePhoneVipPct = 0;
+window.gMxhVipDiscountPct = 0;
+window.gMxhRawAmountBeforeFloor = 0;
 
 function formatVipMoneyNumber(value) {
   const num = Math.max(0, Math.round(Number(value) || 0));
@@ -9429,8 +9537,15 @@ function applyPublicVipMeta(payload) {
     window.gHotlikePhoneVipPct = 0;
     window.gHotlikeUidVipPct = 0;
     window.gHotlikeVipDiscountPct = 0;
+    window.gMxhVipDiscountPct = 0;
     if (typeof window.updateHotLikeSummary === "function") {
       window.updateHotLikeSummary();
+    }
+    if (typeof updateMxhSummary === "function") {
+      updateMxhSummary();
+    }
+    if (typeof renderCartModalBody === "function") {
+      renderCartModalBody();
     }
     const mxhBadge = document.getElementById("mxhVipBadge");
     if (mxhBadge) {
@@ -10224,6 +10339,12 @@ function setHomeVipLookupLoading(loading) {
 function applyResolvedHomeVipCheck(rawData, phone, badgeEl = null, badgeId = "mxhVipBadge") {
   const norm = normalizeVipCheckPayload(rawData, phone);
   if (!norm) {
+    window.gHotlikePhoneVipPct = 0;
+    window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, 0);
+    window.gMxhVipDiscountPct = 0;
+    if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
+    if (typeof updateMxhSummary === "function") updateMxhSummary();
+    if (typeof renderCartModalBody === "function") renderCartModalBody();
     renderVipZaloInlineHints(null);
     if (badgeEl && badgeId !== "hotLikeVipBadge") {
       badgeEl.style.display = "none";
@@ -10246,7 +10367,10 @@ function applyResolvedHomeVipCheck(rawData, phone, badgeEl = null, badgeId = "mx
   const pct = norm.discountPct;
   window.gHotlikePhoneVipPct = pct;
   window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
+  window.gMxhVipDiscountPct = pct;
   if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
+  if (typeof updateMxhSummary === "function") updateMxhSummary();
+  if (typeof renderCartModalBody === "function") renderCartModalBody();
 
   renderVipZaloInlineHints(norm);
   const mxhBadge = document.getElementById("mxhVipBadge");
@@ -10627,7 +10751,10 @@ function checkVipForInput(inputEl, immediate = false) {
   } else {
     window.gHotlikePhoneVipPct = 0;
     window.gHotlikeVipDiscountPct = Math.max(window.gHotlikeUidVipPct || 0, window.gHotlikePhoneVipPct || 0);
+    window.gMxhVipDiscountPct = 0;
     if (typeof window.updateHotLikeSummary === "function") window.updateHotLikeSummary();
+    if (typeof updateMxhSummary === "function") updateMxhSummary();
+    if (typeof renderCartModalBody === "function") renderCartModalBody();
     renderVipZaloInlineHints(null);
     const mxhBadge = document.getElementById("mxhVipBadge");
     if (mxhBadge) {
@@ -13609,6 +13736,18 @@ function initPayForMeModalControls() {
     );
     const senderAlias = String(document.getElementById("pfmModalAliasInput")?.value || "").trim();
     const message = String(document.getElementById("pfmModalMessageInput")?.value || "").trim();
+    const orderZalo =
+      (gCurrentOrder && (gCurrentOrder.zalo || gCurrentOrder.phone)) ||
+      (document.getElementById("cartZaloInput")?.value || "").trim() ||
+      (document.getElementById("hotLikeZalo")?.value || "").trim() ||
+      (document.getElementById("csZaloInput")?.value || "").trim() ||
+      (document.getElementById("locketZaloInput")?.value || "").trim() ||
+      (document.getElementById("mxhZaloInput")?.value || "").trim() ||
+      (document.getElementById("premZaloInput")?.value || "").trim() ||
+      (() => {
+        try { return localStorage.getItem("dth_last_zalo") || ""; } catch (_) { return ""; }
+      })();
+    const orderToken = String((gCurrentOrder && (gCurrentOrder.token || gCurrentOrder.order_token)) || "").trim();
 
     const origHtml = createBtn.innerHTML;
     createBtn.disabled = true;
@@ -13622,6 +13761,8 @@ function initPayForMeModalControls() {
           is_cart: isCart,
           sender_alias: senderAlias,
           message: message,
+          zalo: String(orderZalo || "").trim(),
+          token: orderToken,
         }),
       });
       if (!res.ok || !data || !data.ok) {
@@ -13796,10 +13937,12 @@ function renderCartBadge() {
   if (headerBadge) {
     headerBadge.textContent = countStr;
     headerBadge.hidden = items.length <= 0;
+    headerBadge.style.display = items.length <= 0 ? "none" : "";
   }
   if (mobileBadge) {
     mobileBadge.textContent = countStr;
     mobileBadge.hidden = items.length <= 0;
+    mobileBadge.style.display = items.length <= 0 ? "none" : "";
   }
 }
 
@@ -14056,6 +14199,7 @@ function addToCart(type) {
       uid: uid,
       service_key: selected.value,
       quantity: quantity,
+      raw_amount: price,
       amount: price,
       is_gift: isGift,
       sender_name: senderName,
@@ -14084,6 +14228,7 @@ function addToCart(type) {
       estPrice = Math.round((customPacks * pPerPack) / 1000) * 1000;
       pkgTitle = `Chung Sức Tùy Chọn (${customPacks} gói)`;
     }
+    const csFinalAmount = Number.isFinite(estPrice) && estPrice > 0 ? estPrice : 20000;
     newItem = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       service_type: "chungsuc",
@@ -14094,7 +14239,8 @@ function addToCart(type) {
       package_id: pkgKey,
       custom_packs: pkgKey === "goi_tuy_chon" ? customPacks : undefined,
       quantity: pkgKey === "goi_tuy_chon" ? customPacks : 1,
-      amount: Number.isFinite(estPrice) && estPrice > 0 ? estPrice : 20000
+      raw_amount: csFinalAmount,
+      amount: csFinalAmount
     };
   } else if (type === "premium") {
     const plat = typeof gSelectedPremPlatform === "string" ? gSelectedPremPlatform : "";
@@ -14113,6 +14259,7 @@ function addToCart(type) {
       return;
     }
     const pkgPrice = Number(pkg.price || 0);
+    const premFinalAmount = Number.isFinite(pkgPrice) ? pkgPrice : 0;
     newItem = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       service_type: "premium",
@@ -14121,7 +14268,8 @@ function addToCart(type) {
       platform: plat,
       package_id: pkgId,
       quantity: 1,
-      amount: Number.isFinite(pkgPrice) ? pkgPrice : 0
+      raw_amount: premFinalAmount,
+      amount: premFinalAmount
     };
   } else if (type === "locket") {
     const rawUser = (document.getElementById("locketUserInput")?.value || "").trim();
@@ -14186,6 +14334,7 @@ function addToCart(type) {
           package_id: normPkg,
           package_name: pkgName,
           quantity: 1,
+          raw_amount: finalPkgPrice,
           amount: finalPkgPrice,
           is_gift: false,
           updated_at: Date.now()
@@ -14224,6 +14373,7 @@ function addToCart(type) {
       package_id: normPkg,
       package_name: pkgName,
       quantity: 1,
+      raw_amount: finalPkgPrice,
       amount: finalPkgPrice,
       is_gift: isGift,
       sender_name: senderName,
@@ -14264,8 +14414,14 @@ function addToCart(type) {
       }
       commentsStr = lines.join("\n");
     }
-    const totalText = document.getElementById("mxhSummaryTotal")?.textContent || "0";
-    const parsedTotal = Number(window.gMxhSubtotalAfterSale || totalText.replace(/[^\d]/g, "")) || 0;
+    const mxhBaseRate = roundMxhUnitPrice(gMxhSelectedService.price_per_unit || gMxhSelectedService.unit_price || 0.05) || 0.05;
+    const mxhEffRate = (gMxhSelectedService.has_sale && gMxhSelectedService.sale_price)
+      ? (roundMxhUnitPrice(gMxhSelectedService.sale_price) || mxhBaseRate)
+      : mxhBaseRate;
+    const mxhAfterSale = qty > 0 ? Math.max(1000, Math.round(qty * mxhEffRate)) : 0;
+    const mxhVipPct = Math.max(0, Math.min(50, Math.trunc(Number(window.gMxhVipDiscountPct) || 0)));
+    const rawCalc = mxhAfterSale > 0 ? applyVipDiscountVnd(mxhAfterSale, mxhVipPct, 1000, 1000) : 0;
+    const rawAmount = Math.max(1000, Number(window.gMxhRawAmountBeforeFloor) || rawCalc || 0);
     const mxhSnapCart = getMxhTargetStartCount(link, gMxhSelectedService?.action);
     newItem = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -14276,7 +14432,8 @@ function addToCart(type) {
       service_id: gMxhSelectedService.service_id,
       quantity: qty,
       comments: commentsStr,
-      amount: parsedTotal,
+      raw_amount: rawAmount,
+      amount: rawAmount,
       is_gift: isGift,
       sender_name: senderName,
       wish_message: wishMessage,
@@ -14309,6 +14466,7 @@ function removeCartItem(idx) {
   if (idx < 0 || idx >= items.length) return;
   items.splice(idx, 1);
   saveCartItems(items);
+  renderCartBadge();
   renderCartModalBody();
 }
 
@@ -14393,7 +14551,7 @@ function renderCartModalBody() {
     ? window._dthCartItemErrors
     : {};
   items.forEach((item, idx) => {
-    const amt = Number(item.amount || item.price) || 0;
+    const amt = Math.max(0, Number(item.raw_amount ?? item.amount ?? item.price) || 0);
     total += amt;
     const itemErrText = itemErrors[idx] ? String(itemErrors[idx]) : "";
     const isDupRow = duplicateIndices.has(idx);
@@ -14454,12 +14612,14 @@ function renderCartModalBody() {
   const voucherInfo = typeof renderVoucherSummaryRow === "function"
     ? renderVoucherSummaryRow("cart", total)
     : { disc: 0, finalAmt: total };
-  window.gCartLastDisplayPrice = voucherInfo.finalAmt;
+  const afterVoucher = Math.max(0, Number(voucherInfo.finalAmt || 0));
+  const payableTotal = afterVoucher > 0 ? Math.max(2000, afterVoucher) : 0;
+  window.gCartLastDisplayPrice = payableTotal;
   if (totalEl) {
-    if (voucherInfo.finalAmt === 0 && voucherInfo.disc > 0) {
+    if (payableTotal === 0 && voucherInfo.disc > 0) {
       setElementVndPrice(totalEl, 0, { suffix: " (Thanh toán bằng Voucher)" });
     } else {
-      setElementVndPrice(totalEl, voucherInfo.finalAmt);
+      setElementVndPrice(totalEl, payableTotal);
     }
   }
   if (typeof renderMobileSheetCart === "function") {
@@ -14642,6 +14802,8 @@ async function checkoutCartBatch() {
       order_code: batchCode,
       batch_code: batchCode,
       is_cart_batch: true,
+      zalo: batchObj.zalo || data.zalo || zalo,
+      token: batchObj.token || data.token || "",
       items: batchItemsOut,
       orders: batchItemsOut,
       gift_urls: batchGiftUrls,
@@ -14723,7 +14885,7 @@ function getScopeSubtotal(scope) {
   if (s === "mxh") return Number(window.gMxhSubtotalAfterSale || 0);
   if (s === "prem") return Number(window.gPremSubtotal || 0);
   if (s === "cart") {
-    return getCartItems().reduce((sum, it) => sum + Number(it.amount || it.price || 0), 0);
+    return getCartItems().reduce((sum, it) => sum + Math.max(0, Number(it.raw_amount ?? it.amount ?? it.price ?? 0) || 0), 0);
   }
   return 0;
 }
@@ -16120,18 +16282,26 @@ const SmartTargetMemory = (function () {
 
   function ensureChipContainer(inputEl, bucket) {
     if (!inputEl) return null;
-    const cid = `smartChips_${bucket}_${inputEl.id}`;
-    let box = document.getElementById(cid);
+    const rawInputId = sanitizeSafeDomId(inputEl.id);
+    const cid = rawInputId ? `smartChips_${bucket}_${rawInputId}` : "";
+    let box = cid ? document.getElementById(cid) : null;
+    const anchor = inputEl.closest(".input-with-action") || inputEl.closest(".dth-input-wrap") || inputEl;
+    if (!box && !cid && anchor && anchor.nextElementSibling && anchor.nextElementSibling.classList.contains("smart-target-chips")) {
+      box = anchor.nextElementSibling;
+    }
     if (!box) {
       box = document.createElement("div");
-      box.id = cid;
+      setSafeDomId(box, cid);
       box.className = "smart-target-chips";
       box.setAttribute("data-smart-bucket", bucket);
-      box.setAttribute("data-target-input", inputEl.id);
-      const anchor = inputEl.closest(".input-with-action") || inputEl.closest(".dth-input-wrap") || inputEl;
+      if (rawInputId) {
+        box.setAttribute("data-target-input", rawInputId);
+      }
       if (anchor.parentNode) {
         anchor.parentNode.insertBefore(box, anchor.nextSibling);
       }
+    } else {
+      setSafeDomId(box, cid);
     }
     if (bucket === "zalo_phones") {
       box.classList.add("is-zalo-chips");
@@ -16267,6 +16437,7 @@ const SmartTargetMemory = (function () {
 
   function renderAll() {
     BUCKETS.forEach(renderBucket);
+    stripInvalidDomIds(document);
   }
 
   function init() {
@@ -16339,6 +16510,7 @@ function buildCartItemFromLookupOrder(o) {
         uid: rawTarget,
         service_key: svcKey,
         quantity: finalQty,
+        raw_amount: price || estAmt,
         amount: price || estAmt,
       },
     };
@@ -16350,6 +16522,7 @@ function buildCartItemFromLookupOrder(o) {
     if (!pkg) {
       return { ok: false, fallbackTab: "chungsuc", target: rawTarget, quantity: qty, reason: "Gói Chung Sức cũ đã thay đổi — hãy chọn gói hiện hành!" };
     }
+    const csAmt = Number(pkg.price || estAmt || 20000);
     return {
       ok: true,
       item: {
@@ -16361,7 +16534,8 @@ function buildCartItemFromLookupOrder(o) {
         invite_code: rawTarget,
         package_id: pkgKey,
         quantity: qty,
-        amount: Number(pkg.price || estAmt || 20000),
+        raw_amount: csAmt,
+        amount: csAmt,
       },
     };
   }
@@ -16371,6 +16545,7 @@ function buildCartItemFromLookupOrder(o) {
     const card = document.querySelector(`.locket-pkg-item[data-pkg="${pkgType}"]`);
     const cleanU = typeof cleanLocketUser === "function" ? (cleanLocketUser(rawTarget) || rawTarget) : rawTarget;
     const pkgName = card?.dataset.name || o.package_name || (pkgType === "with_dns" ? "Giữ Gold (Vĩnh Viễn)" : "Không Giữ Gold");
+    const lkAmt = Number(card?.dataset.price || estAmt || (pkgType === "with_dns" ? 30000 : 10000));
     return {
       ok: true,
       item: {
@@ -16383,7 +16558,8 @@ function buildCartItemFromLookupOrder(o) {
         package_id: pkgType,
         package_name: pkgName,
         quantity: 1,
-        amount: Number(card?.dataset.price || estAmt || (pkgType === "with_dns" ? 30000 : 10000)),
+        raw_amount: lkAmt,
+        amount: lkAmt,
       },
     };
   }
@@ -16406,7 +16582,9 @@ function buildCartItemFromLookupOrder(o) {
     const minQ = Math.max(1, Number(matched.min || matched.min_qty || 10));
     const maxQ = Number(matched.max || matched.max_qty || 0);
     const finalQty = (maxQ >= minQ) ? Math.min(maxQ, Math.max(minQ, qty)) : Math.max(minQ, qty);
-    const calcAmt = perUnitRate > 0 ? Math.max(1000, Math.round(perUnitRate * finalQty)) : estAmt;
+    const afterSaleAmt = perUnitRate > 0 ? Math.max(1000, Math.round(perUnitRate * finalQty)) : estAmt;
+    const mxhVipPct = Math.max(0, Math.min(50, Math.trunc(Number(window.gMxhVipDiscountPct) || 0)));
+    const calcAmt = perUnitRate > 0 ? applyVipDiscountVnd(afterSaleAmt, mxhVipPct, 1000, 1000) : estAmt;
     return {
       ok: true,
       item: {
@@ -16417,6 +16595,7 @@ function buildCartItemFromLookupOrder(o) {
         link: rawTarget,
         service_id: sid || String(matched.service_id || ""),
         quantity: finalQty,
+        raw_amount: calcAmt,
         amount: calcAmt,
       },
     };
@@ -16431,6 +16610,7 @@ function buildCartItemFromLookupOrder(o) {
     if (!svcObj || svcObj.active === false || !pkgObj || pkgObj.active === false) {
       return { ok: false, fallbackTab: "premium", target: rawTarget, quantity: 1, reason: "Gói Premium cũ hiện ngưng bán — mời bạn chọn gói thay thế trong Chợ Premium!" };
     }
+    const premAmt = Number(pkgObj.price || estAmt || 0);
     return {
       ok: true,
       item: {
@@ -16441,7 +16621,8 @@ function buildCartItemFromLookupOrder(o) {
         platform: plat,
         package_id: pkgId,
         quantity: 1,
-        amount: Number(pkgObj.price || estAmt || 0),
+        raw_amount: premAmt,
+        amount: premAmt,
       },
     };
   }
@@ -17633,7 +17814,7 @@ async function handleDsarFormSubmit(e) {
     renderLegalInlineFeedback(
       resultBox,
       "error",
-      `<i class="fa-solid fa-wifi" aria-hidden="true"></i> <span>Lỗi kết nối máy chủ. Vui lòng thử lại hoặc liên hệ Zalo 0899195660 / Telegram @dth260106.</span>`
+      `<i class="fa-solid fa-wifi" aria-hidden="true"></i> <span>Lỗi kết nối máy chủ. Vui lòng thử lại hoặc liên hệ Zalo 0899195660 / Telegram hỗ trợ trực tiếp @dth260106.</span>`
     );
   } finally {
     if (submitBtn) {
@@ -17986,14 +18167,15 @@ function renderNotificationDropdown(items) {
     badgeEl.hidden = unread <= 0;
   }
 
-  const tgUrl = getSafeTelegramBotStartUrl(window.gTelegramBotUsername);
+  const botHandle = String(window.gTelegramBotUsername || "huonglyai_bot").replace(/^@+/, "") || "huonglyai_bot";
+  const tgUrl = getSafeTelegramBotStartUrl(botHandle);
   if (list.length === 0) {
     listEl.innerHTML = `
       <div class="dth-empty-state" style="padding: 16px 12px;">
         <i class="fa-regular fa-bell-slash" aria-hidden="true"></i>
-        <p style="margin:6px 0 10px;font-size:0.84rem;">Chưa có thông báo mới. Theo dõi đơn tự động 24/7 qua Telegram Bot.</p>
+        <p style="margin:6px 0 10px;font-size:0.84rem;">Chưa có thông báo mới. Theo dõi đơn tự động 24/7 qua Bot tự động (@${escapeHtmlSafe(botHandle)}).</p>
         <a href="${escapeHtmlSafe(tgUrl)}" target="_blank" rel="noopener noreferrer" class="dth-inline-action-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
-          <i class="fa-brands fa-telegram"></i> Mở Bot Telegram
+          <i class="fa-brands fa-telegram"></i> Mở Bot tự động (@${escapeHtmlSafe(botHandle)})
         </a>
       </div>
     `;
@@ -18036,7 +18218,7 @@ function renderNotificationDropdown(items) {
     ${rowsHtml}
     <div style="padding:10px 12px;text-align:center;background:var(--bg-surface-2);">
       <a href="${escapeHtmlSafe(tgUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--text-tint-blue);font-size:0.8rem;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
-        <i class="fa-brands fa-telegram"></i> Nhận thông báo đơn qua Telegram Bot &rarr;
+        <i class="fa-brands fa-telegram"></i> Nhận thông báo đơn qua Bot tự động (@${escapeHtmlSafe(botHandle)}) &rarr;
       </a>
     </div>
   `;
@@ -18375,7 +18557,7 @@ function renderMobileSheetCart() {
   }
   let total = 0;
   listEl.innerHTML = items.map((it, idx) => {
-    const amt = Number(it.amount || it.price || 0);
+    const amt = Math.max(0, Number(it.raw_amount ?? it.amount ?? it.price) || 0);
     total += amt;
     const itemTitle = it.title || it.service_type || "Dịch vụ";
     return `
@@ -18393,7 +18575,9 @@ function renderMobileSheetCart() {
   }).join("");
   if (totalEl) {
     const vInfo = typeof computeVoucherPreview === "function" ? computeVoucherPreview("cart", total) : { finalAmt: total };
-    setElementVndPrice(totalEl, vInfo.finalAmt);
+    const afterVoucher = Math.max(0, Number(vInfo.finalAmt || 0));
+    const payableTotal = afterVoucher > 0 ? Math.max(2000, afterVoucher) : 0;
+    setElementVndPrice(totalEl, payableTotal);
   }
 }
 
@@ -18611,13 +18795,14 @@ function openMaintenanceAlertModal(serviceKey = "mxh", serviceName = "") {
         }
         const rawBotLink = safeHrefUrl(data.bot_link || "", true);
         const safeBotLink = rawBotLink && rawBotLink !== "#" ? rawBotLink : getSafeTelegramBotStartUrl("");
-        const resultMsg = (data && (data.msg || data.message)) || "Đã lưu đăng ký! Hãy bấm nút bên dưới để Bot Telegram có thể nhắn tin cho bạn.";
+        const botHandle = String(window.gTelegramBotUsername || "huonglyai_bot").replace(/^@+/, "") || "huonglyai_bot";
+        const resultMsg = (data && (data.msg || data.message)) || "Đã lưu đăng ký! Hãy bấm nút bên dưới để Bot tự động Telegram có thể nhắn tin cho bạn.";
         if (resBox) {
           resBox.hidden = false;
           resBox.innerHTML = `
             <div style="font-weight:700;color:var(--text-tint-emerald);margin-bottom:6px;">✓ ${escapeHtmlSafe(resultMsg)}</div>
             <a href="${escapeHtmlSafe(safeBotLink)}" target="_blank" rel="noopener noreferrer" class="btn-secondary-glass" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;padding:6px 12px;">
-              <i class="fa-brands fa-telegram"></i> Mở Bot Telegram & Bấm Start
+              <i class="fa-brands fa-telegram"></i> Mở Bot tự động (@${escapeHtmlSafe(botHandle)}) & Bấm Start
             </a>
           `;
         }
@@ -18786,6 +18971,7 @@ function initDthUiEnhancements() {
   try { initHeaderNotificationBell(); } catch (_) {}
   try { initInlineTargetPasteWatcher(); } catch (_) {}
   try { renderCartBadge(); } catch (_) {}
+  try { stripInvalidDomIds(document); } catch (_) {}
   try { syncMobileStickyCheckout(); } catch (_) {}
   try { refreshAllCurrencyDisplays(); } catch (_) {}
 

@@ -19,6 +19,11 @@ from sqlalchemy.exc import IntegrityError
 import models
 from config_manager import config_manager
 from services.http_pool import pooled_post
+from services.telegram_bot import (
+    sanitize_inline_keyboard_markup,
+    sanitize_telegram_html,
+    truncate_telegram_html,
+)
 
 _VALID_SEGMENTS = frozenset({"all_active", "with_zalo", "recent_30d"})
 _TELEGRAM_FILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,240}$")
@@ -127,6 +132,7 @@ def resolve_admin_chat_ids(cfg=None) -> list[str]:
     raw_sources = [
         os.getenv("ADMIN_TELEGRAM_CHAT_ID") or "",
         os.getenv("TELEGRAM_ADMIN_CHAT_ID") or "",
+        os.getenv("ADMIN_TELEGRAM_IDS") or "",
         os.getenv("TELEGRAM_CHAT_ID") or "",
     ]
     c = _load_cfg_safe(cfg)
@@ -468,7 +474,10 @@ def create_campaign(
 ) -> dict:
     """Validate and create a READY TelegramBroadcastCampaign with computed total_targets."""
     clean_title = str(title or "").strip()[:160]
-    clean_msg = str(message_html or "").strip()
+    raw_msg = str(message_html or "").strip()
+    if not raw_msg:
+        raise ValueError("Nội dung tin nhắn thông báo không được để trống.")
+    clean_msg = sanitize_telegram_html(raw_msg).strip()
     if not clean_msg:
         raise ValueError("Nội dung tin nhắn thông báo không được để trống.")
     if len(clean_msg) > 4096:
@@ -635,20 +644,20 @@ def _invoke_telegram_api(
         payload = {
             "chat_id": str(chat_id),
             "photo": photo_url,
-            "caption": str(message_html or "")[:1024],
+            "caption": truncate_telegram_html(str(message_html or ""), max_len=1024),
             "parse_mode": "HTML",
         }
     else:
         method = "sendMessage"
         payload = {
             "chat_id": str(chat_id),
-            "text": str(message_html or "")[:4096],
+            "text": truncate_telegram_html(str(message_html or ""), max_len=4096),
             "parse_mode": "HTML",
             "disable_web_page_preview": False,
         }
 
     if reply_markup:
-        payload["reply_markup"] = reply_markup
+        payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
 
     api_url = f"https://api.telegram.org/bot{token}/{method}"
     try:
@@ -734,7 +743,8 @@ def send_test_to_admin(
 
     prefix = "<b>[BẢN GỬI THỬ ADMIN]</b>\n\n"
     max_body = 1024 if photo_url else 4096
-    test_text = (prefix + msg_html)[:max_body]
+    safe_msg_html = sanitize_telegram_html(msg_html)
+    test_text = truncate_telegram_html(prefix + safe_msg_html, max_len=max_body)
     markup = build_broadcast_reply_markup(cta_label=cta_label, cta_url=cta_url, include_mute_button=True)
 
     ok, status_code, _body, err_msg = _invoke_telegram_api(

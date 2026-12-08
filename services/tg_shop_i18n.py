@@ -82,7 +82,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Core / Welcome / Language / Errors
         "welcome_header": "✨ <b>DTHub — Cửa Hàng Số Tự Động 24/7</b>",
         "welcome_body": (
-            "Chào mừng bạn đến với <b>DTHub</b> ({shop_url})!\n"
+            "Chào mừng bạn đến với <b>DTHub</b> (<a href=\"{shop_url}\">dth206.vercel.app</a>)!\n"
             "• Số dư ví: <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
             "• Tỷ giá hiện tại: <code>1 USDT = {rate_vnd}</code>\n"
             "• Kho tài khoản giao ngay 24/7, dịch vụ Liên Quân • Locket Gold • MXH tự động.\n\n"
@@ -107,7 +107,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "stock_prods_title": (
             "📂 <b>Danh mục: {category_name}</b>\n"
             "• Ví của bạn: <b>{balance_vnd}</b>\n"
-            "• Chọn sản phẩm để xem chi tiết & mua tự động:"
+            "• Chọn sản phẩm để xem chi tiết &amp; mua tự động:"
         ),
         "stock_prods_empty": "⚠️ Danh mục <b>{category_name}</b> hiện chưa có sản phẩm nào đang bán.",
         "stock_detail_body": (
@@ -123,7 +123,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "stock_partner_line": "• Giá đại lý (-{discount_pct}%): <b>{final_price_vnd}</b>\n",
         "stock_coupon_line": "• Mã giảm giá <code>{coupon_code}</code>: <b>-{coupon_discount_vnd}</b>\n",
-        "stock_action_in_stock": "Chọn nhanh số lượng bên dưới để thanh toán & nhận hàng ngay lập tức:",
+        "stock_action_in_stock": "Chọn nhanh số lượng bên dưới để thanh toán &amp; nhận hàng ngay lập tức:",
         "stock_action_out_of_stock": (
             "🔴 Sản phẩm tạm hết hàng trong kho.\n"
             "Bạn có thể bấm <b>⏳ Đặt trước ngay (FIFO)</b> — hệ thống sẽ giữ tiền an toàn và <b>tự động giao hàng ngay khi có hàng mới</b> (có thể hủy hoàn 100% bất cứ lúc nào khi chưa giao)."
@@ -181,7 +181,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "• Đã tạm giữ ví: <b>{total_paid_vnd}</b>\n"
             "• Số dư còn lại: <b>{balance_after_vnd}</b>\n\n"
             "Hệ thống sẽ <b>tự động giao hàng theo thứ tự FIFO</b> ngay khi Admin nhập thêm kho.\n"
-            "Bạn có thể vào <code>/dattruoc</code> để hủy & hoàn tiền 100% về ví bất cứ lúc nào nếu đơn chưa giao!"
+            "Bạn có thể vào <code>/dattruoc</code> để hủy &amp; hoàn tiền 100% về ví bất cứ lúc nào nếu đơn chưa giao!"
         ),
         "preorders_list_title": (
             "⏳ <b>DANH SÁCH ĐƠN ĐẶT TRƯỚC CỦA BẠN</b>\n"
@@ -195,7 +195,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "preorder_cancel_failed": "⚠️ Không thể hủy đơn đặt trước này: {error}",
         "preorder_fulfilled_body": (
-            "🎉 <b>ĐƠN ĐẶT TRƯỚC #{preorder_code} ĐÃ CÓ HÀNG & GIAO TỰ ĐỘNG!</b>\n"
+            "🎉 <b>ĐƠN ĐẶT TRƯỚC #{preorder_code} ĐÃ CÓ HÀNG &amp; GIAO TỰ ĐỘNG!</b>\n"
             "• Sản phẩm: <b>{product_name}</b> × <b>{quantity}</b>\n"
             "• Đã thanh toán: <b>{total_paid_vnd}</b>\n\n"
             "📦 <b>Nội dung bàn giao:</b>\n"
@@ -229,7 +229,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "✏️ <b>Nhập số tiền VNĐ muốn nạp (tối thiểu 10.000đ)</b>\n"
             "VD: <code>50000</code> hoặc <code>150000</code>:"
         ),
-        "err_min_deposit_vnd": "⚠️ Số tiền nạp tối thiểu là <b>10.000đ</b>. Vui lòng nhập số nguyên dương >= 10000.",
+        "err_min_deposit_vnd": "⚠️ Số tiền nạp tối thiểu là <b>10.000đ</b>. Vui lòng nhập số nguyên dương &gt;= 10000.",
         "deposit_vietqr_caption": (
             "🏦 <b>MÃ VIETQR NẠP VÍ TỰ ĐỘNG</b>\n"
             "• Mã nạp: <code>{tx_code}</code>\n"
@@ -259,7 +259,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Vui lòng nhập <b>số lượng USDT</b> bạn vừa chuyển (VD: <code>10</code> hoặc <code>25.5</code>):"
         ),
         "err_invalid_usdt_order_id": "⚠️ Mã Binance Order ID chưa hợp lệ (tối thiểu 4 ký tự). Vui lòng nhập lại:",
-        "err_invalid_usdt_amount": "⚠️ Số USDT không hợp lệ (phải > 0, VD: <code>5</code> hoặc <code>12.5</code>). Vui lòng nhập lại:",
+        "err_invalid_usdt_amount": "⚠️ Số USDT không hợp lệ (phải &gt; 0, VD: <code>5</code> hoặc <code>12.5</code>). Vui lòng nhập lại:",
         "deposit_usdt_submitted": (
             "⏳ <b>ĐÃ GỬI YÊU CẦU DUYỆT NẠP BINANCE PAY!</b>\n"
             "• Mã phiếu: <code>{tx_code}</code>\n"
@@ -333,7 +333,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Help & Services Wallet Pay
         "help_body": (
             "🆘 <b>TRUNG TÂM HỖ TRỢ DTHUB 24/7</b>\n"
-            "• Website: {shop_url}\n"
+            "• Website: <a href=\"{shop_url}\">dth206.vercel.app</a>\n"
             "• Telegram CSKH: <b>{support_tg}</b>\n"
             "• Zalo hỗ trợ: <code>{support_zalo}</code>\n\n"
             "📌 <b>Lệnh nhanh:</b>\n"
@@ -398,10 +398,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Core / Welcome / Language / Errors
         "welcome_header": "✨ <b>DTHub — 24/7 Automated Digital Shop</b>",
         "welcome_body": (
-            "Welcome to <b>DTHub</b> ({shop_url})!\n"
+            "Welcome to <b>DTHub</b> (<a href=\"{shop_url}\">dth206.vercel.app</a>)!\n"
             "• Wallet Balance: <b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
             "• Exchange Rate: <code>1 USDT = {rate_vnd}</code>\n"
-            "• Instant 24/7 digital stock vault + Arena of Valor, Locket Gold & Social Media services.\n\n"
+            "• Instant 24/7 digital stock vault + Arena of Valor, Locket Gold &amp; Social Media services.\n\n"
             "Choose an option below or paste any social URL / Game UID / Order ID:"
         ),
         "language_picker_title": (
@@ -423,7 +423,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "stock_prods_title": (
             "📂 <b>Category: {category_name}</b>\n"
             "• Your Wallet: <b>{balance_vnd}</b>\n"
-            "• Select a product to view details & buy instantly:"
+            "• Select a product to view details &amp; buy instantly:"
         ),
         "stock_prods_empty": "⚠️ Category <b>{category_name}</b> currently has no active products.",
         "stock_detail_body": (
@@ -545,7 +545,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "✏️ <b>Enter deposit amount in VND (minimum 10,000)</b>\n"
             "Example: <code>50000</code> or <code>150000</code>:"
         ),
-        "err_min_deposit_vnd": "⚠️ Minimum deposit is <b>10,000 VND</b>. Please enter an integer >= 10000.",
+        "err_min_deposit_vnd": "⚠️ Minimum deposit is <b>10,000 VND</b>. Please enter an integer &gt;= 10000.",
         "deposit_vietqr_caption": (
             "🏦 <b>AUTO VIETQR WALLET TOP-UP</b>\n"
             "• Deposit Code: <code>{tx_code}</code>\n"
@@ -575,7 +575,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Please enter the <b>USDT amount</b> you transferred (e.g. <code>10</code> or <code>25.5</code>):"
         ),
         "err_invalid_usdt_order_id": "⚠️ Invalid Binance Order ID (at least 4 characters). Please try again:",
-        "err_invalid_usdt_amount": "⚠️ Invalid USDT amount (must be > 0, e.g. <code>5</code> or <code>12.5</code>). Please retry:",
+        "err_invalid_usdt_amount": "⚠️ Invalid USDT amount (must be &gt; 0, e.g. <code>5</code> or <code>12.5</code>). Please retry:",
         "deposit_usdt_submitted": (
             "⏳ <b>BINANCE PAY DEPOSIT SUBMITTED!</b>\n"
             "• Ticket: <code>{tx_code}</code>\n"
@@ -649,7 +649,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Help & Services Wallet Pay
         "help_body": (
             "🆘 <b>DTHUB 24/7 HELP &amp; SUPPORT</b>\n"
-            "• Website: {shop_url}\n"
+            "• Website: <a href=\"{shop_url}\">dth206.vercel.app</a>\n"
             "• Telegram Support: <b>{support_tg}</b>\n"
             "• Zalo Support: <code>{support_zalo}</code>\n\n"
             "📌 <b>Quick Commands:</b>\n"
@@ -714,7 +714,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Core / Welcome / Language / Errors
         "welcome_header": "✨ <b>DTHub — 24/7 全自动数字商品商店</b>",
         "welcome_body": (
-            "欢迎来到 <b>DTHub</b> ({shop_url})！\n"
+            "欢迎来到 <b>DTHub</b> (<a href=\"{shop_url}\">dth206.vercel.app</a>)！\n"
             "• 钱包余额：<b>{balance_vnd}</b> (≈ <b>{balance_usdt} USDT</b>)\n"
             "• 当前汇率：<code>1 USDT = {rate_vnd}</code>\n"
             "• 24小时自动发卡、账号库存直发，以及热门游戏 • Locket Gold • 社媒增值服务。\n\n"
@@ -861,7 +861,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "✏️ <b>请输入要充值的 VNĐ 金额（最低 10,000）</b>\n"
             "例如：<code>50000</code> 或 <code>150000</code>："
         ),
-        "err_min_deposit_vnd": "⚠️ 最低充值金额为 <b>10,000 VNĐ</b>，请输入 >= 10000 的正整数。",
+        "err_min_deposit_vnd": "⚠️ 最低充值金额为 <b>10,000 VNĐ</b>，请输入 &gt;= 10000 的正整数。",
         "deposit_vietqr_caption": (
             "🏦 <b>VIETQR 自动充值二维码</b>\n"
             "• 充值单号：<code>{tx_code}</code>\n"
@@ -964,7 +964,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Help & Services Wallet Pay
         "help_body": (
             "🆘 <b>DTHub 24/7 帮助与客服中心</b>\n"
-            "• 官网：{shop_url}\n"
+            "• 官网：<a href=\"{shop_url}\">dth206.vercel.app</a>\n"
             "• Telegram 客服：<b>{support_tg}</b>\n"
             "• Zalo 客服：<code>{support_zalo}</code>\n\n"
             "📌 <b>快捷指令：</b>\n"
@@ -1050,11 +1050,14 @@ def fmt_vnd(amount: int | float) -> str:
 
 def fmt_usdt(amount_vnd: int | float, exchange_rate_usdt: float = DEFAULT_EXCHANGE_RATE_USDT) -> str:
     """Convert VNĐ to formatted USDT string (2 decimals, e.g. '1.96')."""
+    import math
+
     try:
         rate = float(exchange_rate_usdt or DEFAULT_EXCHANGE_RATE_USDT)
-        if rate <= 0:
+        if not math.isfinite(rate) or rate <= 0:
             rate = float(DEFAULT_EXCHANGE_RATE_USDT)
-        usdt = float(amount_vnd or 0) / rate
+        amt_f = float(amount_vnd or 0)
+        usdt = (amt_f / rate) if math.isfinite(amt_f) else 0.0
     except (TypeError, ValueError):
         usdt = 0.0
     return f"{usdt:.2f}"

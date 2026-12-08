@@ -305,9 +305,11 @@ def test_ssot_catalog_registry_syncs_across_home_blog_status_llms_and_sitemap(qa
     r_home = client.get("/")
     assert r_home.status_code == 200
     home_html = r_home.get_data(as_text=True)
+    studio_count = len(studio_tools)
+    assert studio_count == 14
     assert 'id="toolsStudioTabs"' in home_html
-    assert f'data-tools-count="{total_count}"' in home_html
-    assert f"Free Tools ({total_count})" in home_html
+    assert f'data-tools-count="{studio_count}"' in home_html
+    assert f"Free Tools ({studio_count})" in home_html
     assert "/kiem-tra-shadowban-tiktok" in home_html
     assert "/tinh-thu-nhap-kenh" in home_html
     assert "tg://" not in home_html.lower()
@@ -337,7 +339,7 @@ def test_ssot_catalog_registry_syncs_across_home_blog_status_llms_and_sitemap(qa
     r_status = client.get("/status")
     assert r_status.status_code == 200
     status_html = r_status.get_data(as_text=True)
-    assert f'id="statusFreeToolsCount" class="telemetry-val">{total_count}<' in status_html
+    assert f'id="statusFreeToolsCount" class="telemetry-val">{studio_count}<' in status_html
 
     # 5. /sitemap.xml
     r_map = client.get("/sitemap.xml")

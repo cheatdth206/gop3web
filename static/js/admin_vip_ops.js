@@ -254,7 +254,7 @@
       const st = String(status || "PENDING").trim().toUpperCase();
       if (st === "COMPLETED" || st === "DONE" || st === "ACTIVE") return "is-completed";
       if (st === "PROCESSING" || st === "PAID" || st === "USED") return "is-processing";
-      if (["FAILED", "ERROR", "CANCELLED", "EXPIRED", "REVOKED"].indexOf(st) !== -1) return "is-failed";
+      if (["FAILED", "ERROR", "CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "REVOKED"].indexOf(st) !== -1) return "is-failed";
       return "is-pending";
     }
 
@@ -310,8 +310,17 @@
 
     function reconcileTicketList(rows) {
       const prevScrollTop = listEl.scrollTop;
+      listEl.querySelectorAll('.inbox-loading-state, [data-loading="1"]').forEach(function (el) {
+        el.remove();
+      });
       if (!rows.length) {
-        if (!listEl.querySelector(".inbox-empty-state") || listEl.querySelector(".inbox-item")) {
+        const emptyEl = listEl.querySelector(".inbox-empty-state");
+        if (
+          !emptyEl ||
+          emptyEl.classList.contains("text-danger") ||
+          listEl.querySelector(".inbox-item") ||
+          listEl.children.length !== 1
+        ) {
           listEl.innerHTML = '<p class="inbox-empty-state">Không có phiếu hỗ trợ nào khớp bộ lọc.</p>';
         }
         return;

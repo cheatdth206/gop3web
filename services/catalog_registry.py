@@ -26,9 +26,11 @@ from typing import Any
 import config_manager
 import models
 from utils import (
+    check_upstream_balance_guard,
     extract_mxh_raw_unit_price,
     format_currency_vnd,
     is_sale_campaign_active,
+    resolve_hotlike_package_spec,
     resolve_locket_package_pricing,
 )
 from validation import resolve_trusted_public_base_url, safe_float, safe_int
@@ -857,6 +859,23 @@ def get_services_catalog(
                 moment_en = moment_cfg.get("enabled", True) is not False
                 fire_m = bool(hl_state.get("fire_maintenance")) or (not fire_en)
                 moment_m = bool(hl_state.get("moment_maintenance")) or (not moment_en)
+                for pkg_k, pkg_c in (("fire", fire_cfg), ("moment", moment_cfg)):
+                    _, _, _, min_cost = resolve_hotlike_package_spec(
+                        pkg_c,
+                        default_mother_price=(1000 if pkg_k == "fire" else 800),
+                    )
+                    bal_ok, _ = check_upstream_balance_guard(
+                        resolved_cfg,
+                        "autonhanh",
+                        min_cost,
+                        send_msg_fn=None,
+                        context_label=f"Hotlike {pkg_k}",
+                    )
+                    if not bal_ok:
+                        if pkg_k == "fire":
+                            fire_m = True
+                        else:
+                            moment_m = True
                 all_m = (not enabled) or db_maint or (fire_m and moment_m)
                 any_m = fire_m or moment_m
                 is_maint = all_m

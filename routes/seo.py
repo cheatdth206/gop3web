@@ -382,23 +382,23 @@ def _evaluate_shadowban_metrics(
     """Compute shadowban suppression risk, 1K/10K milestones & 1-tap recovery CTAs."""
     username = _sanitize_public_copy(profile.get("username"), fallback="")
     nickname = _sanitize_public_copy(profile.get("nickname"), fallback=username or "Kênh TikTok")
-    follower_count = max(0, safe_int(profile.get("follower_count"), default=0))
-    video_count = max(0, safe_int(profile.get("video_count"), default=len(videos)))
-    heart_count = max(0, safe_int(profile.get("heart_count"), default=0))
+    follower_count = max(0, safe_int(profile.get("follower_count"), default=0, max_v=10_000_000_000))
+    video_count = max(0, safe_int(profile.get("video_count"), default=len(videos), max_v=10_000_000_000))
+    heart_count = max(0, safe_int(profile.get("heart_count"), default=0, max_v=10_000_000_000))
     private_account = bool(profile.get("private_account", False))
     profile_url = str(profile.get("profile_url") or (f"https://www.tiktok.com/@{username}" if username else "https://www.tiktok.com")).strip()
 
-    avg_views = max(0, safe_int(metrics.get("avg_views"), default=0))
-    avg_likes = max(0, safe_int(metrics.get("avg_likes"), default=0))
-    total_views = max(0, safe_int(metrics.get("total_views"), default=0))
+    avg_views = max(0, safe_int(metrics.get("avg_views"), default=0, max_v=10_000_000_000))
+    avg_likes = max(0, safe_int(metrics.get("avg_likes"), default=0, max_v=10_000_000_000))
+    total_views = max(0, safe_int(metrics.get("total_views"), default=0, max_v=10_000_000_000))
     like_rate_pct = float(metrics.get("like_rate_pct") or 0.0)
     engagement_rate_pct = float(metrics.get("engagement_rate_pct") or 0.0)
     posts_per_week = float(metrics.get("posts_per_week") or 0.0)
     view_consistency_pct = float(metrics.get("view_consistency_pct") or 0.0)
 
     analyzed_count = len(videos)
-    low_view_videos = sum(1 for v in videos if safe_int(v.get("play_count"), default=0) < 250)
-    zero_view_videos = sum(1 for v in videos if safe_int(v.get("play_count"), default=0) < 50)
+    low_view_videos = sum(1 for v in videos if safe_int(v.get("play_count"), default=0, max_v=10_000_000_000) < 250)
+    zero_view_videos = sum(1 for v in videos if safe_int(v.get("play_count"), default=0, max_v=10_000_000_000) < 50)
     view_to_follower_pct = round((avg_views / float(follower_count)) * 100.0, 2) if follower_count > 0 else 0.0
 
     # --- Shadowban / Suppression Risk Scoring (0..100, higher = more suppressed) ---
@@ -547,7 +547,7 @@ def _evaluate_shadowban_metrics(
     rec_follow_10k = 0 if missing_10k == 0 else max(500, int(math.ceil(missing_10k / 100.0) * 100))
 
     # View boost recommendation to escape 200-view jail or reach 100k 30d momentum
-    base_rec_views = safe_int(recommended_boost.get("recommended_views"), default=0)
+    base_rec_views = safe_int(recommended_boost.get("recommended_views"), default=0, max_v=10_000_000_000)
     if base_rec_views <= 0:
         if avg_views < 500 or is_suspected:
             base_rec_views = 2000
@@ -556,7 +556,7 @@ def _evaluate_shadowban_metrics(
         else:
             base_rec_views = 0
 
-    base_rec_likes = safe_int(recommended_boost.get("recommended_likes"), default=0)
+    base_rec_likes = safe_int(recommended_boost.get("recommended_likes"), default=0, max_v=10_000_000_000)
     if base_rec_likes <= 0 and avg_views > 0 and like_rate_pct < 5.0:
         gap_likes = max(0, int(math.ceil(max(avg_views, 1000) * 0.05)) - avg_likes)
         base_rec_likes = max(100, int(math.ceil(gap_likes / 50.0) * 50)) if gap_likes > 0 else 0
@@ -767,30 +767,30 @@ def api_shadowban_check():
         )
 
     raw_f = data.get("followers") if data.get("followers") is not None else data.get("follower_count", 0)
-    ok_f, follower_cnt, err_f = parse_strict_int_bounded(raw_f or 0, min_v=0, max_v=500_000_000, label="Số Follow")
+    ok_f, follower_cnt, err_f = parse_strict_int_bounded(raw_f or 0, min_v=0, max_v=10_000_000_000, label="Số Follow")
     if not ok_f:
         return _no_store_json({"ok": False, "success": False, "code": "BAD_INPUT", "error": err_f, "msg": err_f}, 400)
 
     ok_v, avg_views, err_v = parse_strict_int_bounded(
-        data.get("avg_views") or 0, min_v=0, max_v=500_000_000, label="View trung bình"
+        data.get("avg_views") or 0, min_v=0, max_v=10_000_000_000, label="View trung bình"
     )
     if not ok_v:
         return _no_store_json({"ok": False, "success": False, "code": "BAD_INPUT", "error": err_v, "msg": err_v}, 400)
 
     ok_l, avg_likes, err_l = parse_strict_int_bounded(
-        data.get("avg_likes") or 0, min_v=0, max_v=100_000_000, label="Tim trung bình"
+        data.get("avg_likes") or 0, min_v=0, max_v=10_000_000_000, label="Tim trung bình"
     )
     if not ok_l:
         return _no_store_json({"ok": False, "success": False, "code": "BAD_INPUT", "error": err_l, "msg": err_l}, 400)
 
     ok_c, avg_comments, err_c = parse_strict_int_bounded(
-        data.get("avg_comments") or 0, min_v=0, max_v=10_000_000, label="Bình luận trung bình"
+        data.get("avg_comments") or 0, min_v=0, max_v=10_000_000_000, label="Bình luận trung bình"
     )
     if not ok_c:
         return _no_store_json({"ok": False, "success": False, "code": "BAD_INPUT", "error": err_c, "msg": err_c}, 400)
 
     ok_s, avg_shares, err_s = parse_strict_int_bounded(
-        data.get("avg_shares") or 0, min_v=0, max_v=10_000_000, label="Chia sẻ trung bình"
+        data.get("avg_shares") or 0, min_v=0, max_v=10_000_000_000, label="Chia sẻ trung bình"
     )
     if not ok_s:
         return _no_store_json({"ok": False, "success": False, "code": "BAD_INPUT", "error": err_s, "msg": err_s}, 400)

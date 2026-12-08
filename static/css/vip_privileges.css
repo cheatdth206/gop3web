@@ -1837,6 +1837,18 @@ body.dark-mode .vip-brand-mark-bg {
   opacity: 0.65;
 }
 
+@media (min-width: 861px) {
+  .vip-pass-studio-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 28px;
+    align-items: center;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}
+
 .vip-pass-studio-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
@@ -1933,7 +1945,7 @@ body.dark-mode .vip-brand-mark-bg {
   max-width: 100%;
   min-width: 0;
   min-height: 46px;
-  padding: 10px 80px 10px 14px;
+  padding: 10px 88px 10px 14px;
   border-radius: 12px;
   border: 1px solid var(--border-strong, var(--vip-border-strong));
   background: var(--vip-surface-3, var(--bg-card));
@@ -2178,7 +2190,7 @@ body.dark-mode .vip-brand-mark-bg {
 }
 
 .vip-pass-download-btn {
-  flex: 1 1 220px;
+  flex: 1 1 180px;
   max-width: 100%;
   min-width: 0;
   white-space: normal;
@@ -2191,9 +2203,11 @@ body.dark-mode .vip-brand-mark-bg {
 }
 
 .vip-pass-share-btn {
-  flex: 0 1 auto;
+  flex: 1 1 140px;
   max-width: 100%;
   min-width: 0;
+  white-space: normal;
+  text-align: center;
   box-sizing: border-box;
   border: 1px solid var(--border-strong, var(--vip-border-strong));
   background: var(--bg-surface, var(--vip-surface-2));
@@ -2354,6 +2368,33 @@ body.dark-mode .vip-pass-stage {
 @media (max-width: 768px) {
   .vip-phone-input {
     font-size: max(16px, 1rem);
+  }
+
+  .vip-pass-nick-input {
+    min-height: 52px;
+    padding-right: 92px;
+  }
+
+  .vip-pass-nick-clear {
+    right: 4px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .vip-back-link,
+  .vip-theme-btn,
+  .vip-input-clear,
+  .vip-submit-btn,
+  .vip-pass-refresh-btn,
+  .vip-preset-btn,
+  .vip-footer-link,
+  .vip-skin-btn,
+  .vip-pass-phone-toggle,
+  .vip-pass-download-btn,
+  .vip-pass-share-btn,
+  .vip-cta-primary {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 

@@ -204,8 +204,18 @@
           `
           : '<span class="text-dim">N/A</span>';
 
+        const canDone = !["COMPLETED", "DONE", "SUCCESS", "CANCELLED", "CANCELED", "REFUNDED"].includes(st);
+        const showInlineApprove = canApprove.has(st);
+        const showInlineDone = !showInlineApprove && canDone;
+        const canIssueVoucher = ["FAILED", "MANUAL_REVIEW", "PAID"].includes(st);
+        const refundAmt = Math.max(
+          Math.round(Number(o.item_amount || 0)),
+          Math.round(Number(o.amount || 0)) + Math.round(Number(o.voucher_discount || 0)),
+          Math.round(Number(o.amount || 0))
+        );
+
         return `
-          <tr data-order-id="${C.escapeHtml(oid)}">
+          <tr data-order-id="${C.escapeHtml(oid)}" data-order-status="${C.escapeHtml(st)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid, o)}</td>
             <td data-label="Loại Dịch Vụ">
@@ -225,14 +235,39 @@
               <div class="action-buttons-cell">
                 <button type="button" class="btn-sm btn-secondary" data-action="view-hl-order" data-order-code="${C.escapeHtml(oid)}" title="Xem chi tiết đơn"><i class="fa-regular fa-eye"></i></button>
                 ${
-                  canApprove.has(st)
+                  showInlineApprove
                     ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-check"></i> Duyệt</button>`
+                    : showInlineDone
+                    ? `<button type="button" class="btn-sm btn-complete" data-action="complete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-circle-check"></i> Xong</button>`
                     : ""
                 }
-                <button type="button" class="btn-sm btn-edit" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(target)}" data-target-type="uid" title="Sửa UID mục tiêu"><i class="fa-solid fa-pen"></i> Sửa</button>
-                <button type="button" class="btn-sm btn-push" data-action="push-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-paper-plane"></i> Đẩy</button>
-                <button type="button" class="btn-sm btn-complete" data-action="complete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-circle-check"></i> Xong</button>
-                <button type="button" class="btn-sm btn-delete" data-action="delete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-trash"></i> Xóa</button>
+                <div class="admin-row-menu-wrap">
+                  <button type="button" class="btn-sm btn-secondary admin-more-actions-btn" data-action-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Thao tác khác cho đơn #${C.escapeHtml(oid)}" title="Thao tác khác">
+                    <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+                  </button>
+                  <div class="admin-row-menu-panel" role="menu" hidden>
+                    <button type="button" class="admin-menu-item" role="menuitem" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(target)}" data-target-type="uid">
+                      <i class="fa-solid fa-pen" aria-hidden="true"></i> <span>Sửa UID</span>
+                    </button>
+                    <button type="button" class="admin-menu-item" role="menuitem" data-action="push-order" data-order-code="${C.escapeHtml(oid)}">
+                      <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> <span>Đẩy đơn</span>
+                    </button>
+                    ${
+                      !showInlineDone
+                        ? `<button type="button" class="admin-menu-item is-emerald" role="menuitem" data-action="complete-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> <span>Hoàn thành</span></button>`
+                        : ""
+                    }
+                    ${
+                      canIssueVoucher
+                        ? `<button type="button" class="admin-menu-item is-emerald" role="menuitem" data-action="issue-order-voucher" data-order-code="${C.escapeHtml(oid)}" data-order-amount="${refundAmt}" data-order-zalo="${C.escapeHtml(o.zalo || "")}"><i class="fa-solid fa-ticket" aria-hidden="true"></i> <span>Cấp Voucher</span></button>`
+                        : ""
+                    }
+                    <div class="admin-menu-divider" role="separator"></div>
+                    <button type="button" class="admin-menu-item is-danger" role="menuitem" data-action="delete-order" data-order-code="${C.escapeHtml(oid)}">
+                      <i class="fa-solid fa-trash" aria-hidden="true"></i> <span>Xóa đơn</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </td>
           </tr>

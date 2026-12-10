@@ -2,7 +2,7 @@
 {% set active_page = "db_health" %}
 
 {% block title %}Sức Khỏe DB Neon 1GB{% endblock %}
-{% block page_title %}Sức Khỏe Cơ Sở Dữ Liệu Neon PostgreSQL (Giới Hạn 1.024 MB){% endblock %}
+{% block page_title %}Sức Khỏe Cơ Sở Dữ Liệu{% endblock %}
 
 {% block head_extra %}
 <style>
@@ -14,6 +14,34 @@
   .dbh-table th, .dbh-table td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--admin-row-border); color:var(--admin-text); }
   .dbh-table th { color:var(--admin-table-head-text); background:var(--admin-table-head-bg); font-weight:700; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.03em; }
   .dbh-meta-note { font-size:0.78rem; color:var(--admin-muted); }
+  .dbh-card strong { color:var(--admin-text); }
+  #dbhCleanupResult { color:var(--admin-text); }
+  #btnRunSafeCleanup, .dbh-cleanup-btn {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    flex-wrap:wrap;
+    gap:6px;
+    width:100%;
+    max-width:100%;
+    height:auto;
+    min-height:42px;
+    white-space:normal;
+    text-align:center;
+    padding:10px 16px;
+    line-height:1.4;
+    word-break:break-word;
+    box-sizing:border-box;
+    background:var(--admin-primary-btn-bg);
+    border:1px solid var(--admin-primary-btn-bg);
+    color:var(--admin-on-primary);
+  }
+  #btnRunSafeCleanup:hover:not(:disabled), .dbh-cleanup-btn:hover:not(:disabled) {
+    background:var(--admin-primary-btn-hover);
+    border-color:var(--admin-primary-btn-hover);
+    color:var(--admin-on-primary);
+  }
+  #btnRunSafeCleanup i, .dbh-cleanup-btn i { color:currentColor; flex-shrink:0; }
   @media (max-width:860px) { .dbh-grid { grid-template-columns:1fr; } }
 </style>
 {% endblock %}
@@ -39,8 +67,8 @@
         <strong>Bảo Toàn 100% Dữ Liệu Tài Chính</strong>
         <p class="dbh-meta-note" style="margin:6px 0 0;">Tuyệt đối KHÔNG đụng vào Đơn hàng, Giao dịch ngân hàng, Voucher, GiftCode hay Khách hàng VIP.</p>
       </div>
-      <button type="button" id="btnRunSafeCleanup" class="btn-admin-primary">
-        <i class="fa-solid fa-broom"></i> Dọn Nháp &amp; Log Cũ &gt; 90 Ngày (An Toàn 100%)
+      <button type="button" id="btnRunSafeCleanup" class="btn-admin-primary dbh-cleanup-btn">
+        <i class="fa-solid fa-broom" aria-hidden="true"></i> <span>Dọn Nháp &amp; Log Cũ &gt; 90 Ngày (An Toàn 100%)</span>
       </button>
     </div>
   </div>

@@ -20,11 +20,27 @@
 
   function renderSummary(summary) {
     const s = summary || {};
+    const repeatCash = Number(s.repeat_cash_total || 0);
+    const allCash = s.all_cash_total !== undefined
+      ? Number(s.all_cash_total || 0)
+      : gCustomers.reduce((acc, c) => acc + Number(c.total_cash_paid || 0), 0);
+    const oneTimeCash = s.one_time_cash_total !== undefined
+      ? Number(s.one_time_cash_total || 0)
+      : Math.max(0, allCash - repeatCash);
+    const allFmt = s.all_cash_total_formatted || C.formatVND(allCash);
+    const oneTimeFmt = s.one_time_cash_total_formatted || C.formatVND(oneTimeCash);
+
     setText("crmStatTotalCustomers", Number(s.total_customers || 0).toLocaleString("vi-VN"));
     setText("crmStatVipCount", Number(s.vip_customers_count || 0).toLocaleString("vi-VN"));
     setText("crmStatRepeatRate", `${Number(s.repeat_rate_pct || 0).toFixed(1)}%`);
     setText("crmStatRepeatCount", `${Number(s.repeat_customers_count || 0).toLocaleString("vi-VN")} khách mua từ 2 đơn`);
-    setText("crmStatRepeatCash", s.repeat_cash_total_formatted || C.formatVND(s.repeat_cash_total || 0));
+    setText("crmStatRepeatCash", s.repeat_cash_total_formatted || C.formatVND(repeatCash));
+    setText(
+      "crmStatRepeatCashSub",
+      oneTimeCash > 0
+        ? `Toàn bộ định danh: ${allFmt} (khách 1 đơn: ${oneTimeFmt})`
+        : `Toàn bộ định danh: ${allFmt} (100% khách quen)`
+    );
   }
 
   function renderTargetsChipsHtml(targets, maxShow = 3) {
@@ -71,6 +87,7 @@
     const sortBy = document.getElementById("crmSortSelect")?.value || "cash_desc";
 
     const list = gCustomers.filter((c) => {
+      if (gActiveSegment === "repeat" && !(Number(c.success_orders || 0) >= 2 || Number(c.total_orders || 0) >= 2)) return false;
       if (gActiveSegment === "loyal" && Number(c.total_orders || 0) < 3) return false;
       if (gActiveSegment === "vip" && !(c.is_vip || c.is_vip_override)) return false;
       if (gActiveSegment === "override" && !c.is_vip_override) return false;
@@ -111,11 +128,19 @@
   function renderTable() {
     const tbody = document.getElementById("crmCustomersTableBody");
     if (!tbody) return;
+    const q = (document.getElementById("crmSearchInput")?.value || "").trim();
     const filtered = getFilteredCustomers();
     const cashSum = filtered.reduce((acc, c) => acc + Number(c.total_cash_paid || 0), 0);
 
     setText("crmFilteredCount", filtered.length.toLocaleString("vi-VN"));
     setText("crmFilteredCashSum", C.formatVND(cashSum));
+    if (gActiveSegment === "all" && !q) {
+      setText("crmFilteredCashLabel", "Tổng thực nạp toàn bộ khách định danh (gồm cả 1 đơn)");
+    } else if (gActiveSegment === "repeat" && !q) {
+      setText("crmFilteredCashLabel", "Tổng thực nạp Khách Quen (≥ 2 đơn)");
+    } else {
+      setText("crmFilteredCashLabel", "Tổng thực nạp nhóm lọc");
+    }
 
     if (filtered.length === 0) {
       C.renderEmptyRow(tbody, 7, "Không tìm thấy khách hàng nào khớp bộ lọc.");
@@ -163,14 +188,21 @@
             <td class="col-nowrap action-buttons-cell" data-label="Thao tác">
               <div class="action-buttons-cell">
                 <button type="button" class="btn-sm btn-secondary" data-action="crm-detail" data-phone="${C.escapeHtml(phone)}" title="Xem hồ sơ 360°">
-                  <i class="fa-solid fa-address-card"></i> Hồ sơ 360°
+                  <i class="fa-solid fa-address-card"></i> Hồ sơ
                 </button>
-                <button type="button" class="btn-sm btn-edit" data-action="crm-vip" data-phone="${C.escapeHtml(phone)}" title="Đặc cách hạng VIP">
-                  <i class="fa-solid fa-crown"></i> Đặc cách VIP
-                </button>
-                <button type="button" class="btn-sm btn-accept" data-action="crm-gift" data-phone="${C.escapeHtml(phone)}" title="Tặng Voucher & mở Zalo gửi ngay">
-                  <i class="fa-solid fa-gift"></i> Tặng Voucher
-                </button>
+                <div class="admin-row-menu-wrap">
+                  <button type="button" class="btn-sm btn-secondary admin-more-actions-btn" data-action-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Thao tác khác cho ${C.escapeHtml(phone)}" title="Thao tác khác">
+                    <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+                  </button>
+                  <div class="admin-row-menu-panel" role="menu" hidden>
+                    <button type="button" class="admin-menu-item" role="menuitem" data-action="crm-vip" data-phone="${C.escapeHtml(phone)}">
+                      <i class="fa-solid fa-crown text-gold" aria-hidden="true"></i> <span>Đặc cách VIP</span>
+                    </button>
+                    <button type="button" class="admin-menu-item is-emerald" role="menuitem" data-action="crm-gift" data-phone="${C.escapeHtml(phone)}">
+                      <i class="fa-solid fa-gift" aria-hidden="true"></i> <span>Tặng Voucher &amp; Zalo</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </td>
           </tr>

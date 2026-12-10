@@ -370,7 +370,7 @@ body.dark-mode .vip-brand-mark-bg {
    ========================================================================== */
 .vip-main {
   padding-top: 40px;
-  padding-bottom: 84px;
+  padding-bottom: 96px;
 }
 
 .vip-notice-banner {
@@ -948,6 +948,7 @@ body.dark-mode .vip-brand-mark-bg {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
+  padding-bottom: 24px;
 }
 
 .vip-tier-grid[data-tier-count="1"] {
@@ -1537,7 +1538,7 @@ body.dark-mode .vip-brand-mark-bg {
 .vip-footer-inner {
   min-height: 76px;
   padding-top: 16px;
-  padding-bottom: 16px;
+  padding-bottom: 96px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1737,7 +1738,7 @@ body.dark-mode .vip-brand-mark-bg {
 
   .vip-main {
     padding-top: 24px;
-    padding-bottom: 60px;
+    padding-bottom: 96px;
   }
 
   .vip-section {

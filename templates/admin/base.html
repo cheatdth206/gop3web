@@ -289,6 +289,46 @@
           </button>
         </div>
       </header>
+      <script>
+        (function () {
+          try {
+            var raw = sessionStorage.getItem('dth_admin_sidebar_counts');
+            if (!raw) return;
+            var c = JSON.parse(raw);
+            if (!c || typeof c !== 'object') return;
+            var pairs = [
+              ['badgeCountCs', c.chungsuc],
+              ['badgeCountHl', c.hotlike],
+              ['badgeCountLk', c.locket],
+              ['badgeCountMxh', c.mxh],
+              ['badgeCountPr', c.premium],
+              ['badgeCountGifts', c.gifts]
+            ];
+            for (var i = 0; i < pairs.length; i++) {
+              var k = pairs[i][0], v = pairs[i][1];
+              if (v !== undefined && v !== null) {
+                var el = document.getElementById(k);
+                if (el) el.textContent = String(v);
+              }
+            }
+            if (c.inbox_open !== undefined && c.inbox_open !== null) {
+              var ibNum = Math.max(0, Math.round(Number(c.inbox_open) || 0));
+              var ibEl = document.getElementById('badgeCountInbox');
+              if (ibEl) {
+                ibEl.textContent = String(ibNum);
+                if (ibNum > 0) ibEl.classList.add('has-unread');
+              }
+            }
+            if (c.pending !== undefined && c.pending !== null) {
+              var pNum = Math.max(0, Math.round(Number(c.pending) || 0));
+              var pEl = document.getElementById('topbarPendingCount');
+              var pBadge = document.getElementById('topbarPendingBadge');
+              if (pEl) pEl.textContent = String(pNum);
+              if (pBadge && pNum > 0) pBadge.classList.add('has-pending');
+            }
+          } catch (e) {}
+        })();
+      </script>
 
       <main class="admin-content-area">
         {% block content %}{% endblock %}

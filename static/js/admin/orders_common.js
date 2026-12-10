@@ -86,6 +86,7 @@
   function resolveRowActionContainer(tr) {
     if (!tr) return null;
     return (
+      tr.querySelector(".admin-row-menu-panel") ||
       tr.querySelector("div.action-buttons-cell") ||
       tr.querySelector("td.action-buttons-cell") ||
       tr.querySelector('td[data-label="Hành Động"]') ||
@@ -97,6 +98,7 @@
     if (!tr || !tr.matches("tr[data-order-id]")) return;
     const actionWrap = resolveRowActionContainer(tr);
     if (!actionWrap) return;
+    const isMenu = actionWrap.classList.contains("admin-row-menu-panel");
 
     const orderCode = String(
       tr.getAttribute("data-order-id") ||
@@ -115,12 +117,15 @@
     } else if (canCancel && !existingCancel) {
       const cancelBtn = document.createElement("button");
       cancelBtn.type = "button";
-      cancelBtn.className = "btn-sm btn-cancel js-order-cancel-btn";
+      cancelBtn.className = isMenu
+        ? "admin-menu-item is-warning js-order-cancel-btn"
+        : "btn-sm btn-cancel js-order-cancel-btn";
+      if (isMenu) cancelBtn.setAttribute("role", "menuitem");
       cancelBtn.setAttribute("data-action", "cancel-order");
       cancelBtn.setAttribute("data-order-code", orderCode);
       cancelBtn.title = `Hủy đơn hàng #${orderCode} (CANCELLED)`;
-      cancelBtn.innerHTML = '<i class="fa-solid fa-ban" aria-hidden="true"></i> Hủy đơn';
-      const anchor = actionWrap.querySelector('[data-action="delete-order"], .js-quick-fw-block');
+      cancelBtn.innerHTML = '<i class="fa-solid fa-ban" aria-hidden="true"></i> <span>Hủy đơn</span>';
+      const anchor = actionWrap.querySelector('.admin-menu-divider, [data-action="delete-order"], .js-quick-fw-block');
       if (anchor) actionWrap.insertBefore(cancelBtn, anchor);
       else actionWrap.appendChild(cancelBtn);
     }
@@ -131,12 +136,15 @@
     } else if (canRefund && !existingRefund) {
       const refundBtn = document.createElement("button");
       refundBtn.type = "button";
-      refundBtn.className = "btn-sm btn-refund js-order-refund-btn";
+      refundBtn.className = isMenu
+        ? "admin-menu-item is-pink js-order-refund-btn"
+        : "btn-sm btn-refund js-order-refund-btn";
+      if (isMenu) refundBtn.setAttribute("role", "menuitem");
       refundBtn.setAttribute("data-action", "refund-order");
       refundBtn.setAttribute("data-order-code", orderCode);
       refundBtn.title = `Đánh dấu hoàn tiền đơn #${orderCode} (REFUNDED)`;
-      refundBtn.innerHTML = '<i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Hoàn tiền';
-      const anchor = actionWrap.querySelector('[data-action="delete-order"], .js-quick-fw-block');
+      refundBtn.innerHTML = '<i class="fa-solid fa-rotate-left" aria-hidden="true"></i> <span>Hoàn tiền</span>';
+      const anchor = actionWrap.querySelector('.admin-menu-divider, [data-action="delete-order"], .js-quick-fw-block');
       if (anchor) actionWrap.insertBefore(refundBtn, anchor);
       else actionWrap.appendChild(refundBtn);
     }
@@ -147,19 +155,25 @@
     const actionWrap = resolveRowActionContainer(tr);
     if (!actionWrap) return;
     if (actionWrap.querySelector(".js-quick-fw-block")) return;
+    const isMenu = actionWrap.classList.contains("admin-row-menu-panel");
 
     const meta = extractRowFirewallMeta(tr);
     if (!meta.phone && !meta.target) return;
 
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "btn-sm btn-quick-fw js-quick-fw-block";
+    btn.className = isMenu
+      ? "admin-menu-item is-danger js-quick-fw-block"
+      : "btn-sm btn-quick-fw js-quick-fw-block";
+    if (isMenu) btn.setAttribute("role", "menuitem");
     btn.setAttribute("data-fw-order", meta.orderCode);
     btn.setAttribute("data-fw-phone", meta.phone);
     btn.setAttribute("data-fw-target", meta.target);
     btn.title = "Chặn nhanh SĐT Zalo hoặc Target của đơn này trên Tường Lửa";
-    btn.innerHTML = '<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Chặn nhanh';
-    actionWrap.appendChild(btn);
+    btn.innerHTML = '<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <span>Chặn nhanh</span>';
+    const anchor = isMenu ? actionWrap.querySelector('[data-action="delete-order"]') : null;
+    if (anchor) actionWrap.insertBefore(btn, anchor);
+    else actionWrap.appendChild(btn);
   }
 
   function scanOrderTables() {

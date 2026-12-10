@@ -4708,6 +4708,9 @@ def admin_list_customers():
         customers.sort(key=lambda c: (-c["total_cash_paid"], -c["total_orders"], -c["last_order_at_ts"]))
         total_customers = len(customers)
         repeat_rate_pct = round((repeat_count * 100.0) / total_customers, 1) if total_customers > 0 else 0.0
+        all_cash_total = sum(int(c.get("total_cash_paid") or 0) for c in customers)
+        one_time_customers_count = max(0, total_customers - repeat_count)
+        one_time_cash_total = max(0, all_cash_total - repeat_cash_total)
 
         return jsonify({
             "ok": True,
@@ -4719,6 +4722,11 @@ def admin_list_customers():
                 "repeat_rate_pct": repeat_rate_pct,
                 "repeat_cash_total": repeat_cash_total,
                 "repeat_cash_total_formatted": format_currency_vnd(repeat_cash_total),
+                "all_cash_total": all_cash_total,
+                "all_cash_total_formatted": format_currency_vnd(all_cash_total),
+                "one_time_customers_count": one_time_customers_count,
+                "one_time_cash_total": one_time_cash_total,
+                "one_time_cash_total_formatted": format_currency_vnd(one_time_cash_total),
             },
             "vip_tiers": tiers,
             "customers": _json_safe(customers),

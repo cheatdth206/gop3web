@@ -13,6 +13,7 @@
   const SIDEBAR_COLLAPSE_KEY = "dth_admin_sidebar_collapsed";
   const ALERT_SOUND_KEY = "dth_admin_alert_sound";
   const ADMIN_TOKEN_KEY = "dth_admin_token";
+  const SIDEBAR_COUNTS_CACHE_KEY = "dth_admin_sidebar_counts";
 
   function getAdminToken() {
     try {
@@ -32,7 +33,64 @@
   function clearAdminToken() {
     try {
       sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+      sessionStorage.removeItem(SIDEBAR_COUNTS_CACHE_KEY);
     } catch (_) {}
+  }
+
+  function readCachedSidebarCounts() {
+    try {
+      const raw = sessionStorage.getItem(SIDEBAR_COUNTS_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeCachedSidebarCounts(partial) {
+    if (!partial || typeof partial !== "object") return;
+    try {
+      const prev = readCachedSidebarCounts() || {};
+      const next = { ...prev, ...partial, ts: Date.now() };
+      sessionStorage.setItem(SIDEBAR_COUNTS_CACHE_KEY, JSON.stringify(next));
+    } catch (_) {}
+  }
+
+  function applySidebarCountsToDom(cached) {
+    if (!cached || typeof cached !== "object") return;
+    const map = [
+      ["badgeCountCs", cached.chungsuc],
+      ["badgeCountHl", cached.hotlike],
+      ["badgeCountLk", cached.locket],
+      ["badgeCountMxh", cached.mxh],
+      ["badgeCountPr", cached.premium],
+      ["badgeCountGifts", cached.gifts],
+    ];
+    map.forEach(([id, val]) => {
+      if (val === undefined || val === null) return;
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    });
+    if (cached.inbox_open !== undefined && cached.inbox_open !== null) {
+      const inboxNum = Math.max(0, Math.round(Number(cached.inbox_open) || 0));
+      const inboxEl = document.getElementById("badgeCountInbox");
+      if (inboxEl) {
+        inboxEl.textContent = String(inboxNum);
+        inboxEl.classList.toggle("has-unread", inboxNum > 0);
+      }
+    }
+    if (cached.pending !== undefined && cached.pending !== null) {
+      const pendingNum = Math.max(0, Math.round(Number(cached.pending) || 0));
+      const pendingBadge = document.getElementById("topbarPendingBadge");
+      const pendingCountEl = document.getElementById("topbarPendingCount");
+      if (pendingCountEl) pendingCountEl.textContent = String(pendingNum);
+      if (pendingBadge) pendingBadge.classList.toggle("has-pending", pendingNum > 0);
+    }
+  }
+
+  function hydrateSidebarCountsFromCache() {
+    applySidebarCountsToDom(readCachedSidebarCounts());
   }
 
   function hydrateAdminTokenFromUrl() {
@@ -1204,6 +1262,7 @@
       gSidebarCountsData.counts.inbox_open = num;
       gSidebarCountsData.counts.support_open = num;
     }
+    writeCachedSidebarCounts({ inbox_open: num });
     return num;
   }
 
@@ -1230,7 +1289,22 @@
       gSidebarCountsData = data;
       gSidebarCountsLastTs = Date.now();
       if (data && data.counts) {
-        updateInboxBadgeCount(data.counts.inbox_open ?? data.counts.support_open ?? 0);
+        const c = data.counts;
+        const stCounts = data.status_counts || {};
+        const cachedPayload = {
+          chungsuc: c.chungsuc ?? 0,
+          hotlike: c.hotlike ?? 0,
+          locket: c.locket ?? 0,
+          mxh: c.mxh ?? 0,
+          premium: c.premium ?? 0,
+          gifts: c.gifts ?? c.gift ?? 0,
+          inbox_open: c.inbox_open ?? c.support_open ?? 0,
+        };
+        if (stCounts.PENDING !== undefined) {
+          cachedPayload.pending = Math.max(0, Math.round(Number(stCounts.PENDING) || 0));
+        }
+        writeCachedSidebarCounts(cachedPayload);
+        updateInboxBadgeCount(cachedPayload.inbox_open);
       }
       return data;
     }
@@ -1275,6 +1349,16 @@
         const pendingCountEl = document.getElementById("topbarPendingCount");
         if (pendingCountEl) pendingCountEl.textContent = String(pendingNum);
         if (pendingBadge) pendingBadge.classList.toggle("has-pending", pendingNum > 0);
+        writeCachedSidebarCounts({
+          chungsuc: c.chungsuc ?? 0,
+          hotlike: c.hotlike ?? 0,
+          locket: c.locket ?? 0,
+          mxh: c.mxh ?? 0,
+          premium: c.premium ?? 0,
+          gifts: c.gifts ?? c.gift ?? 0,
+          inbox_open: c.inbox_open ?? c.support_open ?? 0,
+          pending: pendingNum,
+        });
         gSidebarCountsLastTs = Date.now();
         return data;
       } catch (err) {
@@ -1929,8 +2013,80 @@
     document.getElementById("btnBulkClear")?.addEventListener("click", () => clearBulkSelection());
   }
 
+  function closeAllRowActionMenus(exceptPanel = null) {
+    document.querySelectorAll(".admin-row-menu-panel:not([hidden])").forEach((panel) => {
+      if (exceptPanel && panel === exceptPanel) return;
+      panel.hidden = true;
+      const wrap = panel.closest(".admin-row-menu-wrap");
+      const trig = wrap ? wrap.querySelector("[data-action-menu-trigger]") : null;
+      if (trig) trig.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function openRowActionMenu(triggerEl) {
+    if (!triggerEl) return;
+    const wrap = triggerEl.closest(".admin-row-menu-wrap");
+    const panel = wrap ? wrap.querySelector(".admin-row-menu-panel") : null;
+    if (!panel) return;
+
+    const wasOpen = !panel.hidden;
+    closeAllRowActionMenus();
+    if (wasOpen) return;
+
+    panel.style.visibility = "hidden";
+    panel.hidden = false;
+
+    const rect = triggerEl.getBoundingClientRect();
+    const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+    const panelW = panel.offsetWidth || 190;
+    const panelH = panel.offsetHeight || 160;
+
+    let left = rect.right - panelW;
+    if (left < 8) left = 8;
+    if (left + panelW > vw - 8) left = Math.max(8, vw - panelW - 8);
+
+    let top = rect.bottom + 4;
+    if (top + panelH > vh - 8 && rect.top - panelH - 4 >= 8) {
+      top = rect.top - panelH - 4;
+    }
+
+    panel.style.left = `${Math.round(left)}px`;
+    panel.style.top = `${Math.round(top)}px`;
+    panel.style.visibility = "";
+    triggerEl.setAttribute("aria-expanded", "true");
+  }
+
   function initDelegatedEvents() {
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAllRowActionMenus();
+    });
+    window.addEventListener("resize", () => closeAllRowActionMenus(), { passive: true });
+    document.addEventListener(
+      "scroll",
+      (e) => {
+        if (e.target && e.target.closest && e.target.closest(".admin-row-menu-panel")) return;
+        closeAllRowActionMenus();
+      },
+      { passive: true, capture: true }
+    );
+
     document.addEventListener("click", (e) => {
+      const menuTrigger = e.target.closest?.("[data-action-menu-trigger]");
+      if (menuTrigger) {
+        e.preventDefault();
+        openRowActionMenu(menuTrigger);
+        return;
+      }
+
+      if (e.target.closest?.(".admin-row-menu-panel")) {
+        const clickedMenuBtn = e.target.closest("button, a");
+        if (clickedMenuBtn) {
+          closeAllRowActionMenus();
+        }
+      } else {
+        closeAllRowActionMenus();
+      }
       const clickedCb = e.target.closest?.(".order-select-cb, .order-checkbox");
       if (clickedCb) {
         const allCbs = getRowCheckboxes();
@@ -2354,6 +2510,7 @@
     initGlobalButtons();
     initCommandPalette();
     initDelegatedEvents();
+    hydrateSidebarCountsFromCache();
     const active = getActiveAdminPage();
     if (active && PAGE_REGISTRY[active]) {
       runActivePage(active);

@@ -1016,43 +1016,61 @@
         </button>
       </div>
 
-      <!-- BỘ LỌC TÀI NGUYÊN: LỌC TÂY RA TÂY, VIỆT RA VIỆT -->
-      <div class="mxh-origin-filter-group" id="mxhOriginFilter">
-        <button type="button" class="origin-pill active" data-origin="all">
-          <i class="fa-solid fa-layer-group"></i> Tất Cả Tài Nguyên
-        </button>
-        <button type="button" class="origin-pill btn-orig-viet" data-origin="viet">
-          <i class="fa-solid fa-flag text-red"></i> Tài Nguyên Việt
-        </button>
-        <button type="button" class="origin-pill btn-orig-tay" data-origin="tay">
-          <i class="fa-solid fa-earth-americas text-cyan"></i> Quốc Tế (Tây)
-        </button>
-      </div>
+      <!-- Bộ lọc phụ & Gợi ý nhanh (Gom gọn) -->
+      <details class="mxh-secondary-filters-bar" id="mxhSecondaryFilters">
+        <summary class="mxh-secondary-filters-summary">
+          <span class="mxh-sec-filter-title">
+            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+            <span>Bộ lọc nâng cao &amp; Gợi ý nhanh</span>
+            <span class="mxh-sec-filter-active-badge" id="mxhSecondaryFilterBadge" hidden></span>
+          </span>
+          <span class="mxh-sec-filter-hint">
+            <span>Nguồn Việt/Tây • Loại link • Chọn nhanh</span>
+            <i class="fa-solid fa-chevron-down mxh-sec-chevron" aria-hidden="true"></i>
+          </span>
+        </summary>
+        <div class="mxh-secondary-filters-body">
+          <div class="mxh-subfilter-inline-row">
+            <!-- BỘ LỌC TÀI NGUYÊN: LỌC TÂY RA TÂY, VIỆT RA VIỆT -->
+            <div class="mxh-origin-filter-group" id="mxhOriginFilter">
+              <button type="button" class="origin-pill active" data-origin="all">
+                <i class="fa-solid fa-layer-group"></i> Tất Cả Tài Nguyên
+              </button>
+              <button type="button" class="origin-pill btn-orig-viet" data-origin="viet">
+                <i class="fa-solid fa-flag text-red"></i> Tài Nguyên Việt
+              </button>
+              <button type="button" class="origin-pill btn-orig-tay" data-origin="tay">
+                <i class="fa-solid fa-earth-americas text-cyan"></i> Quốc Tế (Tây)
+              </button>
+            </div>
 
-      <!-- Bộ lọc loại Link (Tất cả / Video / Profile / Livestream / Story) -->
-      <div class="dth-link-type-filter dth-scroll-fade-x" id="mxhLinkTypeFilter" role="group" aria-label="Lọc theo loại liên kết">
-        <button type="button" class="dth-qty-chip is-active" data-link-type="all" aria-pressed="true">Tất cả link</button>
-        <button type="button" class="dth-qty-chip" data-link-type="video" aria-pressed="false">Video / Reels</button>
-        <button type="button" class="dth-qty-chip" data-link-type="profile" aria-pressed="false">Profile / Kênh</button>
-        <button type="button" class="dth-qty-chip" data-link-type="livestream" aria-pressed="false">Livestream</button>
-        <button type="button" class="dth-qty-chip" data-link-type="story" aria-pressed="false">Story</button>
-      </div>
+            <!-- Bộ lọc loại Link (Tất cả / Video / Profile / Livestream / Story) -->
+            <div class="dth-link-type-filter dth-scroll-fade-x" id="mxhLinkTypeFilter" role="group" aria-label="Lọc theo loại liên kết">
+              <button type="button" class="dth-qty-chip is-active" data-link-type="all" aria-pressed="true">Tất cả link</button>
+              <button type="button" class="dth-qty-chip" data-link-type="video" aria-pressed="false">Video / Reels</button>
+              <button type="button" class="dth-qty-chip" data-link-type="profile" aria-pressed="false">Profile / Kênh</button>
+              <button type="button" class="dth-qty-chip" data-link-type="livestream" aria-pressed="false">Livestream</button>
+              <button type="button" class="dth-qty-chip" data-link-type="story" aria-pressed="false">Story</button>
+            </div>
+          </div>
 
-      <!-- 3 Thẻ Gợi Ý Nhu Cầu MXH -->
-      <div class="dth-mxh-presets-grid" id="mxhNeedPresets" role="group" aria-label="Gợi ý chọn nhanh gói theo nhu cầu">
-        <button type="button" class="dth-mxh-preset-card" data-need-preset="fast_cheap" aria-pressed="false">
-          <span class="dth-mxh-preset-title">⚡ Lên nhanh giá rẻ</span>
-          <span class="dth-mxh-preset-desc">Ưu tiên tốc độ chạy tức thì &amp; chi phí tối ưu nhất</span>
-        </button>
-        <button type="button" class="dth-mxh-preset-card" data-need-preset="safe_nodrop" aria-pressed="false">
-          <span class="dth-mxh-preset-title">🛡️ An toàn không tụt</span>
-          <span class="dth-mxh-preset-desc">Máy chủ ổn định, tỷ lệ tụt thấp &amp; có bảo hành</span>
-        </button>
-        <button type="button" class="dth-mxh-preset-card" data-need-preset="real_vn" aria-pressed="false">
-          <span class="dth-mxh-preset-title">🇻🇳 Tương tác Việt thật</span>
-          <span class="dth-mxh-preset-desc">Tài khoản Việt Nam tự nhiên, phù hợp bán hàng &amp; seeding</span>
-        </button>
-      </div>
+          <!-- 3 Thẻ Gợi Ý Nhu Cầu MXH -->
+          <div class="dth-mxh-presets-grid" id="mxhNeedPresets" role="group" aria-label="Gợi ý chọn nhanh gói theo nhu cầu">
+            <button type="button" class="dth-mxh-preset-card" data-need-preset="fast_cheap" aria-pressed="false">
+              <span class="dth-mxh-preset-title">⚡ Lên nhanh giá rẻ</span>
+              <span class="dth-mxh-preset-desc">Ưu tiên tốc độ chạy tức thì &amp; chi phí tối ưu nhất</span>
+            </button>
+            <button type="button" class="dth-mxh-preset-card" data-need-preset="safe_nodrop" aria-pressed="false">
+              <span class="dth-mxh-preset-title">🛡️ An toàn không tụt</span>
+              <span class="dth-mxh-preset-desc">Máy chủ ổn định, tỷ lệ tụt thấp &amp; có bảo hành</span>
+            </button>
+            <button type="button" class="dth-mxh-preset-card" data-need-preset="real_vn" aria-pressed="false">
+              <span class="dth-mxh-preset-title">🇻🇳 Tương tác Việt thật</span>
+              <span class="dth-mxh-preset-desc">Tài khoản Việt Nam tự nhiên, phù hợp bán hàng &amp; seeding</span>
+            </button>
+          </div>
+        </div>
+      </details>
 
       <div class="order-grid mxh-studio-grid">
         <!-- Left Column: Radio 1-Line List + Order Form + Total Hero Box -->
@@ -1238,9 +1256,13 @@
             </div>
 
             <!-- Wide Total Payment Hero Box (WCAG AAA >= 7:1 Light & Dark) -->
-            <div id="mxhTotalHeroBox" class="mxh-total-hero-box">
+            <div id="mxhTotalHeroBox" class="mxh-total-hero-box is-loading-summary">
+              <div class="mxh-hero-loading-skeleton" aria-hidden="true">
+                <div class="dth-skeleton mxh-skel-line is-sm"></div>
+                <div class="dth-skeleton mxh-skel-total"></div>
+              </div>
               <div class="mxh-total-hero-main">
-                <strong id="mxhSummaryTotal" class="mxh-total-hero-amount vip-num" data-vnd="8500">8.500đ</strong>
+                <strong id="mxhSummaryTotal" class="mxh-total-hero-amount vip-num">—</strong>
                 <span class="mxh-total-hero-label">Tổng tiền thanh toán</span>
                 <div id="mxhMinQrHintBadge" class="mxh-total-hero-floor-note" hidden style="display: none;">
                   <span class="mxh-floor-line">Tạm tính theo lượt: <strong id="mxhMinQrBaseText">—</strong></span>
@@ -1250,15 +1272,15 @@
               <div class="mxh-total-hero-breakdown">
                 <div class="mxh-breakdown-row mxh-breakdown-detail-row">
                   <span>Dịch vụ:</span>
-                  <strong id="mxhSummaryName">1.000 Tim TikTok Việt</strong>
+                  <strong id="mxhSummaryName">Đang tải gói...</strong>
                 </div>
                 <div class="mxh-breakdown-row mxh-breakdown-detail-row">
                   <span>Số lượng:</span>
-                  <strong id="mxhSummaryQty">1.000</strong>
+                  <strong id="mxhSummaryQty">—</strong>
                 </div>
                 <div class="mxh-breakdown-row mxh-breakdown-detail-row" id="mxhBasePriceRow">
                   <span>Tạm tính:</span>
-                  <strong id="mxhSummaryBaseAmount">8.500đ</strong>
+                  <strong id="mxhSummaryBaseAmount">—</strong>
                 </div>
                 <div class="mxh-breakdown-row mxh-breakdown-detail-row" id="mxhSaleDiscountRow" style="display: none;">
                   <span>Khuyến mãi:</span>
@@ -1301,9 +1323,15 @@
         </div>
 
         <!-- Right Column: Sticky Two-Tier Summary & Callout Cards -->
-        <aside class="order-info-column mxh-callout-column dth-sticky-summary" id="mxhCalloutPanel" aria-label="Tóm tắt gói dịch vụ và lưu ý quan trọng">
+        <aside class="order-info-column mxh-callout-column dth-sticky-summary is-loading-summary" id="mxhCalloutPanel" aria-label="Tóm tắt gói dịch vụ và lưu ý quan trọng" aria-busy="true">
           <!-- Tier 1: Key Pricing, 24h Speed, Warranty & Total -->
           <div class="dth-summary-tier-top">
+            <div id="mxhStickySummarySkeleton" class="mxh-sticky-summary-skeleton" aria-hidden="true">
+              <div class="dth-skeleton mxh-skel-line is-sm"></div>
+              <div class="dth-skeleton mxh-skel-line is-lg"></div>
+              <div class="dth-skeleton mxh-skel-line is-md"></div>
+              <div class="dth-skeleton mxh-skel-total"></div>
+            </div>
             <div class="mxh-callout-card mxh-callout-emerald" id="mxhCalloutLimits">
               <div class="mxh-callout-title">🟢 Đánh giá &amp; Giới hạn</div>
               <div id="mxhMaintenanceBadgeWrap" class="mxh-callout-maint-wrap" hidden>
@@ -1312,9 +1340,9 @@
               <div class="mxh-callout-pkg-title" id="mxhServiceTitle">Đang tải thông tin gói...</div>
               <div class="mxh-callout-body" id="mxhCalloutLimitsText">
                 <div class="mxh-callout-limits-grid">
-                  <span>Tối thiểu: <strong id="mxhMinQty">100</strong></span>
-                  <span>Tối đa: <strong id="mxhMaxQty">50.000</strong></span>
-                  <span>Đơn giá: <strong id="mxhUnitPrice" data-vnd="0">0đ</strong> / lượt</span>
+                  <span>Tối thiểu: <strong id="mxhMinQty">—</strong></span>
+                  <span>Tối đa: <strong id="mxhMaxQty">—</strong></span>
+                  <span>Đơn giá: <strong id="mxhUnitPrice">—</strong> / lượt</span>
                 </div>
               </div>
               <div id="mxhServiceDesc" class="mxh-callout-desc-note" hidden></div>
@@ -1329,7 +1357,7 @@
 
             <div class="dth-sticky-total-row">
               <span>Tổng thanh toán</span>
-              <strong id="mxhStickyTotal" class="text-gold vip-num" data-vnd="8500">8.500đ</strong>
+              <strong id="mxhStickyTotal" class="text-gold vip-num">—</strong>
             </div>
           </div>
 
@@ -3614,15 +3642,10 @@
           <a href="/cham-diem-kenh-tiktok" class="site-legal-link"><i class="fa-solid fa-stethoscope" aria-hidden="true"></i> Chấm Điểm TikTok</a>
           <a href="/kiem-tra-shadowban-tiktok" class="site-legal-link"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Check Shadowban TikTok</a>
           <a href="/tinh-thu-nhap-kenh" class="site-legal-link"><i class="fa-solid fa-sack-dollar" aria-hidden="true"></i> Tính Thu Nhập Kênh</a>
-          <span class="site-legal-sep" aria-hidden="true">•</span>
           <a href="/dac-quyen-vip" id="footerVipBadge" class="site-legal-link">Đặc Quyền VIP</a>
-          <span class="site-legal-sep" aria-hidden="true">•</span>
           <a href="/danh-gia" class="site-legal-link"><i class="fa-solid fa-star" aria-hidden="true"></i> Đánh giá thật</a>
-          <span class="site-legal-sep" aria-hidden="true">•</span>
           <a href="/privacy" class="site-legal-link"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Chính sách Quyền riêng tư</a>
-          <span class="site-legal-sep" aria-hidden="true">•</span>
           <a href="/terms" class="site-legal-link"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Điều khoản Dịch vụ</a>
-          <span class="site-legal-sep" aria-hidden="true">•</span>
           <a href="/refund-policy" class="site-legal-link"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Chính sách Bảo hành &amp; Hoàn tiền</a>
         </div>
         <div class="site-legal-meta">Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ Dữ liệu Cá nhân • Không bao giờ yêu cầu mật khẩu hay mã OTP</div>
@@ -4440,9 +4463,12 @@
     .input-with-action > .dth-input-wrap,
     .hotlike-uid-row > .dth-input-wrap,
     .sc-lookup-row > .dth-input-wrap,
-    .gc-search-row > .dth-input-wrap,
-    .home-vip-lookup-controls > .dth-input-wrap {
+    .gc-search-row > .dth-input-wrap {
       flex: 1 1 auto;
+      min-width: 0;
+    }
+    .home-vip-lookup-controls > .dth-input-wrap {
+      flex: 1 1 300px;
       min-width: 0;
     }
     .dth-input-wrap {

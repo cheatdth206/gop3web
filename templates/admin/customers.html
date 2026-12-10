@@ -36,8 +36,9 @@
     <div class="stat-card">
       <div class="stat-icon icon-pending"><i class="fa-solid fa-sack-dollar"></i></div>
       <div class="stat-data">
-        <span class="stat-label">Tổng Thực Nạp Nhóm Khách Quen</span>
+        <span class="stat-label">Tổng Thực Nạp Khách Quen (2+ đơn)</span>
         <strong class="stat-value text-green" id="crmStatRepeatCash">0đ</strong>
+        <small class="voucher-issued-sub" id="crmStatRepeatCashSub">Toàn bộ định danh: 0đ</small>
       </div>
     </div>
   </div>
@@ -76,6 +77,7 @@
 
       <div class="status-pills-row" id="crmSegmentPills" role="tablist" aria-label="Lọc phân khúc khách hàng">
         <button type="button" class="status-pill active" data-crm-segment="all">Tất cả</button>
+        <button type="button" class="status-pill" data-crm-segment="repeat">Khách Quen (&ge; 2 đơn)</button>
         <button type="button" class="status-pill" data-crm-segment="loyal">Khách Ruột (&ge; 3 đơn)</button>
         <button type="button" class="status-pill" data-crm-segment="vip">Đang có VIP</button>
         <button type="button" class="status-pill" data-crm-segment="override">Đặc cách VIP</button>
@@ -87,7 +89,7 @@
       <div class="orders-live-metrics">
         <span>Đang hiển thị: <strong id="crmFilteredCount">0</strong> khách hàng</span>
         <span class="orders-live-divider">|</span>
-        <span>Tổng thực nạp nhóm lọc: <strong class="text-gold" id="crmFilteredCashSum">0đ</strong></span>
+        <span><span id="crmFilteredCashLabel">Tổng thực nạp nhóm lọc</span>: <strong class="text-gold" id="crmFilteredCashSum">0đ</strong></span>
       </div>
       <button type="button" class="btn-sm btn-secondary" id="btnClearCrmFilter" style="display: none;">
         <i class="fa-solid fa-xmark"></i> Xóa bộ lọc

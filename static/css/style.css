@@ -19891,3 +19891,407 @@ body.dark-mode .dth-drawer-setting-row {
     border-radius: 9px;
   }
 }
+
+/* ==========================================================================
+   25. GIFT 3D LOOKUP CARD & BATCH GIFT LINKS (LIGHT / DARK / 390PX MOBILE)
+   ========================================================================== */
+.dth-lookup-gift-card {
+  margin: 14px 0 8px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-tint-gold);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.dth-lookup-gift-card.is-claimed {
+  border-color: var(--border-tint-emerald);
+}
+
+.dth-lookup-gift-card.is-waiting {
+  background: var(--bg-tint-gold);
+  border: 1px dashed var(--border-tint-gold);
+  color: var(--text-tint-gold);
+}
+
+[data-theme="dark"] .dth-lookup-gift-card,
+html.dark .dth-lookup-gift-card,
+.dark .dth-lookup-gift-card,
+body.dark-mode .dth-lookup-gift-card {
+  background: var(--bg-surface-2);
+  border-color: var(--border-tint-gold);
+}
+
+[data-theme="dark"] .dth-lookup-gift-card.is-claimed,
+html.dark .dth-lookup-gift-card.is-claimed,
+.dark .dth-lookup-gift-card.is-claimed,
+body.dark-mode .dth-lookup-gift-card.is-claimed {
+  border-color: var(--border-tint-emerald);
+}
+
+[data-theme="dark"] .dth-lookup-gift-card.is-waiting,
+html.dark .dth-lookup-gift-card.is-waiting,
+.dark .dth-lookup-gift-card.is-waiting,
+body.dark-mode .dth-lookup-gift-card.is-waiting {
+  background: var(--bg-tint-gold);
+  border-color: var(--border-tint-gold);
+}
+
+.dth-lookup-gift-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.dth-lookup-gift-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.dth-lookup-gift-title i {
+  color: var(--text-tint-gold);
+  flex-shrink: 0;
+}
+
+.dth-lookup-gift-card.is-claimed .dth-lookup-gift-title i {
+  color: var(--text-tint-emerald);
+}
+
+.dth-lookup-gift-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  max-width: 100%;
+}
+
+.dth-lookup-gift-pill.is-waiting-claim {
+  background: var(--bg-tint-gold);
+  border: 1px solid var(--border-tint-gold);
+  color: var(--text-tint-gold);
+}
+
+.dth-lookup-gift-pill.is-claimed {
+  background: var(--bg-tint-emerald);
+  border: 1px solid var(--border-tint-emerald);
+  color: var(--text-tint-emerald);
+}
+
+.dth-lookup-gift-pill.is-waiting-payment {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-tint-gold);
+  color: var(--text-tint-gold);
+}
+
+.dth-lookup-gift-claimed-at {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-tint-emerald);
+}
+
+.dth-lookup-gift-url {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.45;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+[data-theme="dark"] .dth-lookup-gift-url,
+html.dark .dth-lookup-gift-url,
+.dark .dth-lookup-gift-url,
+body.dark-mode .dth-lookup-gift-url {
+  background: var(--bg-input);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.dth-lookup-gift-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.btn-copy.dth-lookup-gift-copy-btn,
+.dth-lookup-gift-copy-btn,
+.dth-lookup-gift-open-btn,
+a.dth-lookup-gift-open-btn {
+  flex: 1 1 160px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-copy.dth-lookup-gift-copy-btn,
+.dth-lookup-gift-copy-btn {
+  background: var(--primary-bg);
+  color: var(--on-primary);
+  border: 1px solid var(--primary-bg);
+}
+
+.btn-copy.dth-lookup-gift-copy-btn:hover,
+.dth-lookup-gift-copy-btn:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--on-primary);
+}
+
+.dth-lookup-gift-open-btn,
+a.dth-lookup-gift-open-btn {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+}
+
+.dth-lookup-gift-open-btn:hover,
+a.dth-lookup-gift-open-btn:hover {
+  border-color: var(--brand);
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+}
+
+.dth-lookup-gift-note {
+  margin: 0;
+  font-size: 0.81rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.dth-lookup-gift-waiting-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-tint-gold);
+}
+
+.dth-lookup-gift-waiting-note i {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+body .dth-pay-gift-box {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body .dth-pay-gift-box .dth-pay-gift-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+body .dth-pay-gift-box .dth-pay-gift-head i {
+  color: var(--text-tint-gold);
+}
+
+.dth-pay-gift-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.dth-pay-gift-item.is-waiting {
+  background: var(--bg-tint-gold);
+  border-style: dashed;
+  border-color: var(--border-tint-gold);
+}
+
+.dth-pay-gift-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+body .dth-pay-gift-box .dth-pay-gift-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+body .dth-pay-gift-box .dth-pay-gift-row input {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.dth-pay-gift-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.btn-copy.dth-pay-gift-copy-btn,
+.btn-copy.dth-pay-gift-open-btn {
+  min-height: 38px;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.btn-copy.dth-pay-gift-copy-btn {
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+  color: var(--on-primary);
+}
+
+.btn-copy.dth-pay-gift-copy-btn:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--on-primary);
+}
+
+.btn-copy.dth-pay-gift-open-btn {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.btn-copy.dth-pay-gift-open-btn:hover {
+  background: var(--bg-surface-2);
+  border-color: var(--brand);
+  color: var(--text-primary);
+}
+
+.dth-pay-gift-waiting-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-tint-gold);
+}
+
+.dth-pay-gift-waiting-note i {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .dth-lookup-gift-card {
+    padding: 14px 12px;
+  }
+
+  .dth-lookup-gift-actions {
+    flex-direction: column;
+  }
+
+  .btn-copy.dth-lookup-gift-copy-btn,
+  .dth-lookup-gift-copy-btn,
+  .dth-lookup-gift-open-btn,
+  a.dth-lookup-gift-open-btn {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 44px;
+  }
+
+  body .dth-pay-gift-box {
+    padding: 12px;
+  }
+
+  body .dth-pay-gift-box .dth-pay-gift-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  body .dth-pay-gift-box .dth-pay-gift-row input {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .dth-pay-gift-btns {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-copy.dth-pay-gift-copy-btn,
+  .btn-copy.dth-pay-gift-open-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+}

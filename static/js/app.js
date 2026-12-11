@@ -6176,41 +6176,88 @@ function resolveAbsoluteGiftUrl(rawUrl, fallbackToken = "") {
   const rel = String(rawUrl || (fallbackToken ? `/gift/${fallbackToken}` : "")).trim();
   if (!rel) return "";
   if (/^https?:\/\//i.test(rel)) return rel;
-  if (rel.startsWith("/")) return `${window.location.origin}${rel}`;
-  return `${window.location.origin}/${rel}`;
+  const origin =
+    typeof window !== "undefined" && window.location && window.location.origin
+      ? window.location.origin
+      : "";
+  if (rel.startsWith("/")) return `${origin}${rel}`;
+  return origin ? `${origin}/${rel}` : `/${rel}`;
 }
 
-function collectOrderGiftEntries(order, fallbackOrder = null) {
-  const seen = new Set();
+function collectOrderGiftEntries(order, fallbackOrder = null, opts = {}) {
+  const includeWaiting = Boolean(opts && opts.includeWaiting);
+  const seen = new Map();
+  const waitingSeen = new Set();
   const entries = [];
-  const pushEntry = (rawUrl, rawToken, label) => {
+  const pushEntry = (rawUrl, rawToken, label, meta = null) => {
     const absUrl = resolveAbsoluteGiftUrl(rawUrl, rawToken);
-    if (!absUrl || seen.has(absUrl)) return;
-    seen.add(absUrl);
-    entries.push({ url: absUrl, label: String(label || "").trim() });
+    if (!absUrl) return;
+    const m = meta && typeof meta === "object" ? meta : {};
+    const existing = seen.get(absUrl);
+    if (existing) {
+      if (!existing.label && label) existing.label = String(label || "").trim();
+      if (!existing.gift_status && m.gift_status) existing.gift_status = String(m.gift_status).trim();
+      if (!existing.gift_claim_status && m.gift_claim_status) existing.gift_claim_status = String(m.gift_claim_status).trim();
+      if (!existing.gift_claimed_at && m.gift_claimed_at) existing.gift_claimed_at = String(m.gift_claimed_at).trim();
+      if (!existing.order_id && m.order_id) existing.order_id = String(m.order_id).trim();
+      return;
+    }
+    const entry = {
+      url: absUrl,
+      label: String(label || "").trim(),
+      gift_status: String(m.gift_status || "").trim(),
+      gift_claim_status: String(m.gift_claim_status || "").trim(),
+      gift_claimed_at: String(m.gift_claimed_at || "").trim(),
+      order_id: String(m.order_id || "").trim(),
+      is_waiting: false,
+    };
+    seen.set(absUrl, entry);
+    entries.push(entry);
+  };
+  const pushWaitingEntry = (itemObj, idx, fallbackLabel = "") => {
+    const oid = String((itemObj && (itemObj.order_id || itemObj.order_code)) || "").trim();
+    const dedupKey = oid || `idx_${idx}`;
+    if (waitingSeen.has(dedupKey)) return;
+    waitingSeen.add(dedupKey);
+    const lbl = String(
+      (itemObj && (itemObj.package_name || itemObj.service_label || (oid ? `Đơn #${oid}` : ""))) ||
+      fallbackLabel ||
+      `Quà tặng #${idx + 1}`
+    ).trim();
+    entries.push({
+      url: "",
+      label: lbl,
+      gift_status: String((itemObj && itemObj.gift_status) || "waiting_payment").trim(),
+      gift_claim_status: String((itemObj && itemObj.gift_claim_status) || "WAITING_PAYMENT").trim(),
+      gift_claimed_at: "",
+      order_id: oid,
+      is_waiting: true,
+    });
   };
   const scanSource = (src) => {
     if (!src || typeof src !== "object") return;
+    const list = Array.isArray(src.items) ? src.items : (Array.isArray(src.orders) ? src.orders : []);
+    list.forEach((it, idx) => {
+      if (!it || typeof it !== "object") return;
+      const lbl = it.package_name || it.service_label || (it.order_id ? `Đơn #${it.order_id}` : `Quà tặng #${idx + 1}`);
+      if (it.gift_url || it.gift_token) {
+        pushEntry(it.gift_url || "", it.gift_token || "", lbl, it);
+      } else if (includeWaiting && it.is_gift) {
+        pushWaitingEntry(it, idx, lbl);
+      }
+    });
     if (Array.isArray(src.gift_urls)) {
       src.gift_urls.forEach((g, idx) => {
         if (typeof g === "string") {
           pushEntry(g, "", src.gift_urls.length > 1 ? `Quà tặng #${idx + 1}` : "");
         } else if (g && typeof g === "object") {
           const lbl = g.package_name || g.title || (g.order_id ? `Đơn #${g.order_id}` : (src.gift_urls.length > 1 ? `Quà tặng #${idx + 1}` : ""));
-          pushEntry(g.gift_url || g.url || "", g.gift_token || g.token || "", lbl);
+          pushEntry(g.gift_url || g.url || "", g.gift_token || g.token || "", lbl, g);
         }
       });
     }
-    const list = Array.isArray(src.items) ? src.items : (Array.isArray(src.orders) ? src.orders : []);
-    list.forEach((it, idx) => {
-      if (!it || typeof it !== "object") return;
-      if (it.gift_url || it.gift_token) {
-        const lbl = it.package_name || it.service_label || (it.order_id ? `Đơn #${it.order_id}` : `Quà tặng #${idx + 1}`);
-        pushEntry(it.gift_url || "", it.gift_token || "", lbl);
-      }
-    });
     if (src.gift_url || src.gift_token) {
-      pushEntry(src.gift_url || "", src.gift_token || "", "");
+      pushEntry(src.gift_url || "", src.gift_token || "", "", src);
     }
   };
   scanSource(order);
@@ -6220,28 +6267,122 @@ function collectOrderGiftEntries(order, fallbackOrder = null) {
 
 function renderGiftLinksBoxHtml(entries, headingText = "Link Quà Tặng Ẩn Danh Đã Sẵn Sàng:") {
   if (!Array.isArray(entries) || entries.length === 0) return "";
+  const baseHeading = String(headingText || "Link Quà Tặng 3D:").replace(/:$/, "");
   const title = entries.length > 1
-    ? `Danh Sách Link Quà Tặng Ẩn Danh (${entries.length} quà):`
+    ? `${baseHeading} (${entries.length} quà):`
     : headingText;
   const rowsHtml = entries.map((entry, idx) => {
-    const safeUrl = escapeHtmlSafe(entry.url);
-    const labelHtml = (entries.length > 1 || entry.label)
-      ? `<div style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px;">${idx + 1}. ${escapeHtmlSafe(entry.label || `Quà tặng #${idx + 1}`)}</div>`
+    const safeUrl = entry && entry.url ? escapeHtmlSafe(entry.url) : "";
+    const gStatus = String((entry && entry.gift_status) || "").trim().toLowerCase();
+    const gClaim = String((entry && entry.gift_claim_status) || "").trim().toUpperCase();
+    const isClaimed = gStatus === "claimed" || gClaim === "CLAIMED";
+    const isWaitingPay = !safeUrl || Boolean(entry && entry.is_waiting) || gStatus === "waiting_payment" || gClaim === "WAITING_PAYMENT";
+    let pillHtml = "";
+    if (isWaitingPay) {
+      pillHtml = `<span class="dth-lookup-gift-pill is-waiting-payment"><i class="fa-solid fa-clock" aria-hidden="true"></i> Chờ thanh toán</span>`;
+    } else if (isClaimed) {
+      pillHtml = `<span class="dth-lookup-gift-pill is-claimed"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Đã mở quà</span>`;
+    } else if (gStatus === "waiting_claim" || gClaim === "READY") {
+      pillHtml = `<span class="dth-lookup-gift-pill is-waiting-claim"><i class="fa-solid fa-gift" aria-hidden="true"></i> Chờ người nhận mở quà</span>`;
+    }
+    const showLabel = entries.length > 1 || Boolean(entry && entry.label) || Boolean(pillHtml);
+    const labelText = (entry && entry.label) ? escapeHtmlSafe(entry.label) : `Quà tặng #${idx + 1}`;
+    const headHtml = showLabel
+      ? `<div class="dth-pay-gift-item-head"><span>${entries.length > 1 || (entry && entry.label) ? `${idx + 1}. ${labelText}` : ""}</span>${pillHtml}</div>`
+      : "";
+    if (isWaitingPay) {
+      return `
+        <div class="dth-pay-gift-item is-waiting">
+          ${headHtml}
+          <div class="dth-pay-gift-waiting-note"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> <span>Link quà tặng sẽ tự động hiển thị tại đây ngay sau khi đơn được xác nhận thanh toán.</span></div>
+        </div>
+      `;
+    }
+    const claimedHtml = (isClaimed && entry && entry.gift_claimed_at)
+      ? `<div class="dth-lookup-gift-claimed-at"><i class="fa-regular fa-clock" aria-hidden="true"></i> <span>Đã mở quà lúc <strong class="font-mono">${escapeHtmlSafe(entry.gift_claimed_at)}</strong></span></div>`
       : "";
     return `
-      <div style="display: flex; flex-direction: column; gap: 2px;">
-        ${labelHtml}
+      <div class="dth-pay-gift-item">
+        ${headHtml}
+        ${claimedHtml}
         <div class="dth-pay-gift-row">
           <input type="text" class="form-input" value="${safeUrl}" readonly aria-label="Link nhận quà tặng ${idx + 1}">
-          <button type="button" class="btn-copy" data-copy-text="${safeUrl}" data-copy-msg="Đã sao chép link quà tặng!">Copy Link</button>
+          <div class="dth-pay-gift-btns">
+            <button type="button" class="btn-copy dth-pay-gift-copy-btn" data-copy-text="${safeUrl}" data-copied-label="Đã sao chép!" data-copy-msg="Đã sao chép link quà tặng 3D!"><i class="fa-regular fa-copy" aria-hidden="true"></i> Sao chép link quà</button>
+            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn-copy dth-pay-gift-open-btn"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Mở hộp quà</a>
+          </div>
         </div>
       </div>
     `;
   }).join("");
   return `
     <div class="dth-pay-gift-box" style="margin-bottom: 14px; text-align: left;">
-      <div class="dth-pay-gift-head"><span>${escapeHtmlSafe(title)}</span></div>
-      <div style="display: flex; flex-direction: column; gap: 8px;">${rowsHtml}</div>
+      <div class="dth-pay-gift-head"><i class="fa-solid fa-gift" aria-hidden="true"></i> <span>${escapeHtmlSafe(title)}</span></div>
+      <div style="display: flex; flex-direction: column; gap: 10px;">${rowsHtml}</div>
+    </div>
+  `;
+}
+
+function buildLookupGiftLinkCardHtml(o) {
+  if (!o || !o.is_gift || o.is_summary) return "";
+  const esc = escapeHtmlSafe;
+  const rawGiftUrl = String(o.gift_url || "").trim();
+  const safeCandidate = rawGiftUrl ? safeHrefUrl(rawGiftUrl, false) : "#";
+  const absGiftUrl = safeCandidate !== "#" ? resolveAbsoluteGiftUrl(safeCandidate) : "";
+
+  if (absGiftUrl) {
+    const gStatus = String(o.gift_status || "").trim().toLowerCase();
+    const gClaim = String(o.gift_claim_status || "").trim().toUpperCase();
+    const isClaimed = gStatus === "claimed" || gClaim === "CLAIMED";
+    const pillCls = isClaimed ? "is-claimed" : "is-waiting-claim";
+    const pillIcon = isClaimed ? "fa-circle-check" : "fa-gift";
+    const pillText = isClaimed ? "Đã mở quà" : "Chờ người nhận mở quà";
+    const claimedAtHtml = (isClaimed && o.gift_claimed_at)
+      ? `<div class="dth-lookup-gift-claimed-at"><i class="fa-regular fa-clock" aria-hidden="true"></i> <span>Đã mở quà lúc <strong class="font-mono">${esc(o.gift_claimed_at)}</strong></span></div>`
+      : "";
+    const noteText = isClaimed
+      ? "Người nhận đã mở hộp quà 3D này và nhập tài khoản Locket nhận quà."
+      : "Hãy gửi link này cho người nhận để họ tự nhập tài khoản Locket và mở hộp quà 3D nhé.";
+    const safeEscUrl = esc(absGiftUrl);
+    return `
+      <div class="dth-lookup-gift-card${isClaimed ? " is-claimed" : ""}">
+        <div class="dth-lookup-gift-head">
+          <div class="dth-lookup-gift-title">
+            <i class="fa-solid fa-gift" aria-hidden="true"></i>
+            <span>Link Quà Tặng 3D</span>
+          </div>
+          <span class="dth-lookup-gift-pill ${pillCls}"><i class="fa-solid ${pillIcon}" aria-hidden="true"></i> ${pillText}</span>
+        </div>
+        ${claimedAtHtml}
+        <div class="dth-lookup-gift-url">${safeEscUrl}</div>
+        <div class="dth-lookup-gift-actions">
+          <button type="button" class="btn-copy dth-lookup-gift-copy-btn" data-copy-text="${safeEscUrl}" data-copied-label="Đã sao chép!" data-copy-msg="Đã sao chép link quà tặng 3D!">
+            <i class="fa-regular fa-copy" aria-hidden="true"></i>
+            <span>Sao chép link quà</span>
+          </button>
+          <a href="${safeEscUrl}" target="_blank" rel="noopener noreferrer" class="dth-lookup-gift-open-btn">
+            <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+            <span>Mở hộp quà</span>
+          </a>
+        </div>
+        <p class="dth-lookup-gift-note">${noteText}</p>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="dth-lookup-gift-card is-waiting">
+      <div class="dth-lookup-gift-head">
+        <div class="dth-lookup-gift-title">
+          <i class="fa-solid fa-gift" aria-hidden="true"></i>
+          <span>Link Quà Tặng 3D</span>
+        </div>
+        <span class="dth-lookup-gift-pill is-waiting-payment"><i class="fa-solid fa-clock" aria-hidden="true"></i> Chờ thanh toán</span>
+      </div>
+      <div class="dth-lookup-gift-waiting-note">
+        <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
+        <span>Link quà tặng sẽ tự động hiển thị tại đây ngay sau khi đơn được xác nhận thanh toán.</span>
+      </div>
     </div>
   `;
 }
@@ -6313,10 +6454,10 @@ function buildLocketVipBoxHtml(o, customTitle = "") {
         Đơn hàng Locket Gold đã kích hoạt thành công! Cài đặt ngay Module Shadowrocket All-in-One độc quyền (dth.sgmodule) để mở khóa Gold vĩnh viễn, video dài 60s và khung Widget VIP:
       </p>
       <div style="display: flex; flex-direction: column; gap: 10px;">
-        <a href="https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
+        <a href="https://ig.me/m/dth206._?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
           <span style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
             <i class="fa-brands fa-instagram" style="font-size: 1.25rem; flex-shrink: 0;"></i>
-            <span>Nhắn "Tải shadowrocket" tới IG @dth206_. nhận ID Apple</span>
+            <span>Nhắn "Tải shadowrocket" tới IG @dth206._ nhận ID Apple</span>
           </span>
           <i class="fa-solid fa-arrow-up-right-from-square" style="flex-shrink: 0;"></i>
         </a>
@@ -6450,18 +6591,22 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
     const itemsHtml = childItems.map((it, idx) => {
       const cSt = String(it.status || st || "PENDING").toUpperCase();
       const itemDispatching = isOrderSystemDispatching(it);
+      const isChildGiftWaiting = Boolean(it.is_gift_waiting_claim && String(it.gift_claim_status || "").toUpperCase() === "READY");
       const cBadge = (cSt === "COMPLETED" || cSt === "DONE")
         ? `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`
-        : (cSt === "PROCESSING" || cSt === "PAID")
-          ? `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`
-          : cSt === "EXPIRED"
-            ? `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`
-            : itemDispatching
-              ? `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`
-              : (cSt === "FAILED" || cSt === "MANUAL_REVIEW")
-                ? `<span class="status-pill pending"><i class="fa-solid fa-triangle-exclamation"></i> Cần Cập Nhật</span>`
-                : `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
-      const targetText = String(it.target || it.uid || it.username || it.link || it.code || "").trim();
+        : isChildGiftWaiting
+          ? `<span class="status-pill pending"><i class="fa-solid fa-gift"></i> Chờ Mở Quà</span>`
+          : (cSt === "PROCESSING" || cSt === "PAID")
+            ? `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`
+            : cSt === "EXPIRED"
+              ? `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`
+              : itemDispatching
+                ? `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`
+                : (cSt === "FAILED" || cSt === "MANUAL_REVIEW")
+                  ? `<span class="status-pill pending"><i class="fa-solid fa-triangle-exclamation"></i> Cần Cập Nhật</span>`
+                  : `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
+      const rawTargetText = String(it.target || it.uid || it.username || it.link || it.code || "").trim();
+      const targetText = /^@?GIFT_PENDING$/i.test(rawTargetText) ? "" : rawTargetText;
       const targetDisplay = truncateDisplayTarget(targetText, 50);
       const realItemAmt = Number(it.item_amount || 0) || (Number(it.amount || 0) + Number(it.voucher_discount || 0));
       const itemPrice = realItemAmt > 0
@@ -6541,7 +6686,10 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
 
     const batchCreatedAt = o.created_at || o.created_time || "";
     const batchZalo = o.zalo || o.zalo_masked || "";
-    const batchGiftBannerHtml = renderGiftLinksBoxHtml(collectOrderGiftEntries({ ...o, items: childItems }));
+    const batchGiftBannerHtml = renderGiftLinksBoxHtml(
+      collectOrderGiftEntries({ ...o, items: childItems }, null, { includeWaiting: true }),
+      "Link Quà Tặng 3D:"
+    );
     const totalAmtNum = o.amount != null ? Number(o.amount) : null;
     const totalFormatted = totalAmtNum != null
       ? formatDthPrice(totalAmtNum)
@@ -6599,10 +6747,16 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
   const isPremium = o.service_type === "premium" || (o.order_id && String(o.order_id).startsWith("PR"));
 
   const singleDispatching = isOrderSystemDispatching(o);
+  const isGiftReadyWaiting = Boolean(
+    o.is_gift_waiting_claim &&
+    String(o.gift_claim_status || "").trim().toUpperCase() === "READY"
+  );
   if (o.needs_customer_update) {
     statusHtml = `<span class="status-pill failed" style="background:var(--bg-tint-gold);color:var(--text-tint-gold);border:1.5px solid var(--border-tint-gold);font-weight:700;"><i class="fa-solid fa-triangle-exclamation"></i> Cần Đổi ${o.customer_update_type === 'code' ? 'Mã' : 'Link'} Mới</span>`;
   } else if (isCompletedOrder) {
     statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
+  } else if (isGiftReadyWaiting) {
+    statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-gift"></i> Chờ Mở Quà</span>`;
   } else if (st === "PROCESSING" || st === "PAID") {
     statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
   } else if (st === "PENDING") {
@@ -6785,7 +6939,7 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
         <span>${esc(cleanDispatchNote)}</span>
       </div>
     `;
-  } else if (!o.needs_customer_update && (st === "PROCESSING" || st === "PAID")) {
+  } else if (!o.needs_customer_update && !isGiftReadyWaiting && (st === "PROCESSING" || st === "PAID")) {
     processingNote = `
       <div style="font-size: 0.84rem; color: var(--text-tint-blue); margin-top: 12px; padding: 10px 14px; background: var(--bg-tint-blue); border-radius: 10px; border: 1.5px solid var(--border-tint-blue); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
         <div style="display: flex; align-items: center; gap: 8px;">
@@ -6831,6 +6985,15 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
   ` : "";
   const trackHref = safeHrefUrl(o.track_url || `/track/${encodeURIComponent(singleOrderCode)}`, false);
   const trackDisplayPath = o.track_url || `/track/${singleOrderCode}`;
+  const isGiftPendingToken = (val) => /^@?GIFT_PENDING$/i.test(String(val || "").trim());
+  const cleanTargetMasked = isGiftPendingToken(o.target_masked) ? "" : (o.target_masked || "");
+  const cleanTarget = isGiftPendingToken(o.target) ? "" : (o.target || "");
+  const cleanCode = isGiftPendingToken(o.code) ? "" : (o.code || "");
+  const cleanUid = (isHotlikeOrder && !isGiftPendingToken(o.uid)) ? (o.uid || "") : "";
+  const cleanLqCode = cleanCode || cleanUid;
+  const cleanUsername = isGiftPendingToken(o.username) ? "" : (o.username || "");
+  const cleanLink = isGiftPendingToken(o.link) ? "" : (o.link || "");
+  const singleGiftCardHtml = buildLookupGiftLinkCardHtml(o);
   card.innerHTML = `
     <div class="lookup-card-header">
       <div>
@@ -6843,15 +7006,16 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
       <div class="lookup-row"><span>Dịch vụ:</span> <strong>${esc(o.service_label || o.package_name || "Dịch vụ")}</strong></div>
       ${o.status_text ? `<div class="lookup-row"><span>Trạng thái:</span> <strong>${esc(o.status_text)}</strong></div>` : ""}
       ${o.platform_name ? `<div class="lookup-row"><span>Nền tảng:</span> <strong class="text-gold">${esc(o.platform_name)}</strong></div>` : ""}
-      ${o.target_masked && !o.target && !isHotlikeOrder ? `<div class="lookup-row"><span>Mục tiêu:</span> <code>${esc(o.target_masked)}</code></div>` : ""}
-      ${o.target && !isHotlikeOrder && !(isLocket && o.username) ? `<div class="lookup-row"><span>Tài khoản/Email:</span> <code>${esc(o.target)}</code></div>` : ""}
+      ${cleanTargetMasked && !cleanTarget && !isHotlikeOrder ? `<div class="lookup-row"><span>Mục tiêu:</span> <code>${esc(cleanTargetMasked)}</code></div>` : ""}
+      ${cleanTarget && !isHotlikeOrder && !(isLocket && cleanUsername) ? `<div class="lookup-row"><span>Tài khoản/Email:</span> <code>${esc(cleanTarget)}</code></div>` : ""}
       ${o.duration ? `<div class="lookup-row"><span>Thời hạn:</span> <strong class="text-cyan">${esc(o.duration)}</strong></div>` : ""}
       <div class="lookup-row"><span>Số tiền:</span> <strong class="text-gold" ${singleAmtNum != null ? `data-vnd="${singleAmtNum}"` : ""}>${esc(singleAmountFormatted)}</strong></div>
       ${singleZalo ? `<div class="lookup-row"><span>Zalo:</span> <code>${esc(singleZalo)}</code></div>` : ""}
-      ${(o.code || (isHotlikeOrder && o.uid)) ? `<div class="lookup-row"><span>Mã Liên Quân:</span> <code>${esc(o.code || o.uid)}</code></div>` : ""}
-      ${o.username ? `<div class="lookup-row"><span>Username Locket:</span> <code>@${esc(o.username)}</code></div>` : ""}
-      ${o.link ? `<div class="lookup-row"><span>Link MXH:</span> <span class="lookup-link" title="${esc(o.link)}">${esc(truncateDisplayTarget(o.link, 50))}</span></div>` : ""}
+      ${cleanLqCode ? `<div class="lookup-row"><span>Mã Liên Quân:</span> <code>${esc(cleanLqCode)}</code></div>` : ""}
+      ${cleanUsername ? `<div class="lookup-row"><span>Username Locket:</span> <code>@${esc(cleanUsername)}</code></div>` : ""}
+      ${cleanLink ? `<div class="lookup-row"><span>Link MXH:</span> <span class="lookup-link" title="${esc(cleanLink)}">${esc(truncateDisplayTarget(cleanLink, 50))}</span></div>` : ""}
       ${o.paid_at ? `<div class="lookup-row"><span>Thanh toán lúc:</span> <span class="text-green">${esc(o.paid_at)}</span></div>` : ""}
+      ${singleGiftCardHtml}
       ${typeof buildVoucherReceiptBannerHtml === "function" ? buildVoucherReceiptBannerHtml(o, { isPublicLookup: true }) : ""}
       ${!o.is_summary && singleOrderCode ? `<div class="lookup-row"><span>Link theo dõi:</span> <a href="${esc(trackHref)}" target="_blank" rel="noopener noreferrer" style="color:var(--text-tint-blue);font-weight:700;text-decoration:none;">${esc(trackDisplayPath)} &rarr;</a></div>` : ""}
       ${!o.is_summary && singleOrderCode ? renderOrderNotifyActions(singleOrderCode, window.gTelegramBotUsername || "", o.telegram_start_param || "", o.telegram_link_url || "") : ""}
@@ -7723,10 +7887,10 @@ function handlePaymentSuccess(order) {
           </p>
 
           <div style="display: flex; flex-direction: column; gap: 12px;">
-            <a href="https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
+            <a href="https://ig.me/m/dth206._?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="vip-dl-btn btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
               <span style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
                 <i class="fa-brands fa-instagram" style="font-size: 1.25rem; flex-shrink: 0;"></i>
-                <span>Nhắn "Tải shadowrocket" tới IG @dth206_. nhận ID Apple</span>
+                <span>Nhắn "Tải shadowrocket" tới IG @dth206._ nhận ID Apple</span>
               </span>
               <i class="fa-solid fa-arrow-up-right-from-square" style="flex-shrink: 0;"></i>
             </a>
@@ -8140,8 +8304,13 @@ function copyToClipboard(textOrElemId, customMsg, triggerBtn = null) {
       if (btnEl._dthCopyTimer) {
         clearTimeout(btnEl._dthCopyTimer);
       }
+      const copiedLabel = typeof btnEl.getAttribute === "function"
+        ? String(btnEl.getAttribute("data-copied-label") || "").trim()
+        : "";
       btnEl.classList.add("is-copied-btn");
-      btnEl.innerHTML = '<i class="fa-solid fa-check"></i> Đã sao chép ✓';
+      btnEl.innerHTML = copiedLabel
+        ? `<i class="fa-solid fa-check"></i> ${escapeHtmlSafe(copiedLabel)}`
+        : '<i class="fa-solid fa-check"></i> Đã sao chép ✓';
       btnEl._dthCopyTimer = setTimeout(() => {
         btnEl.classList.remove("is-copied-btn");
         if (btnEl.dataset.origCopyHtml) {
@@ -15454,7 +15623,7 @@ function handleIgShadowrocketClick() {
     navigator.clipboard.writeText(msg).catch(() => {});
   }
   if (typeof showToast === "function") {
-    showToast('Đã sao chép "Tải shadowrocket" — hãy Dán & Gửi cho @dth206_. để nhận ID Apple tải Shadowrocket!', "success");
+    showToast('Đã sao chép "Tải shadowrocket" — hãy Dán & Gửi cho @dth206._ để nhận ID Apple tải Shadowrocket!', "success");
   }
   return true;
 }

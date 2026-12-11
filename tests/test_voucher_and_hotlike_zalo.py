@@ -284,8 +284,8 @@ def test_premium_tab_clean_and_ig_shadowrocket_handle(monkeypatch):
     html = app.test_client().get("/").get_data(as_text=True)
     assert f'href="/static/css/style.css?v={app_mod.ASSET_VER}"' in html
     assert f'src="/static/js/app.js?v={app_mod.ASSET_VER}"' in html
-    assert "https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" in html
-    assert "dth206._" not in html
+    assert "https://ig.me/m/dth206._?text=T%E1%BA%A3i%20shadowrocket" in html
+    assert "dth206_." not in html
 
     # Tab premium desktop & mobile must not contain badge-maintenance
     import re

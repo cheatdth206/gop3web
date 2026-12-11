@@ -9,6 +9,7 @@
   const IN_FLIGHT_DELETES = new Set();
   const IN_FLIGHT_STATUS_UPDATES = new Set();
   const selectedOrders = new Set();
+  const COPY_FEEDBACK_TIMERS = new WeakMap();
   const AUTO_REFRESH_KEY = "dth_admin_autorefresh";
   const SIDEBAR_COLLAPSE_KEY = "dth_admin_sidebar_collapsed";
   const ALERT_SOUND_KEY = "dth_admin_alert_sound";
@@ -563,15 +564,31 @@
     const oid = String(order.order_id || order.order_code || "").trim();
     const cartId = extractCartBatchId(oid, order);
     const st = String(order.status || "PENDING").toUpperCase();
-    const target = String(
+    const isGift = Boolean(order.is_gift);
+    const giftClaimStatus = order.claim_status || order.gift_status || "WAITING_PAYMENT";
+    const fullGiftUrl = isGift ? buildFullGiftUrl(order) : "";
+    const giftClaimedAt = String(order.gift_claimed_at || "").trim();
+    const giftSender = String(order.sender_name || "").trim();
+    const giftWish = String(order.wish_message || "").trim();
+    const rawGiftClaimedTarget = String(order.claimed_target || "").trim();
+    const giftClaimedTarget =
+      rawGiftClaimedTarget && rawGiftClaimedTarget.toUpperCase() !== "GIFT_PENDING" ? rawGiftClaimedTarget : "";
+    const rawTarget = String(
       order.claimed_target || order.username || order.code || order.uid || order.link || order.target || "N/A"
     );
+    const isPendingGiftTarget =
+      isGift && (!rawTarget || rawTarget === "N/A" || rawTarget.toUpperCase() === "GIFT_PENDING");
+    const target = isPendingGiftTarget ? "" : rawTarget;
     const titleEl = document.getElementById("orderDetailTitle");
     const bodyEl = document.getElementById("orderDetailBody");
     const footerEl = document.getElementById("orderDetailFooter");
 
     if (titleEl) {
-      titleEl.innerHTML = `<i class="fa-solid fa-receipt text-cyan"></i> Chi Tiết Đơn #${escapeHtml(oid)}`;
+      titleEl.innerHTML = `<i class="fa-solid fa-receipt text-cyan"></i> <span>Chi Tiết Đơn #${escapeHtml(oid)}</span>${
+        isGift
+          ? ` <span class="gift-badge"><i class="fa-solid fa-gift"></i> Gift 3D</span> ${giftClaimBadgeHtml(giftClaimStatus)}`
+          : ""
+      }`;
     }
 
     const canApprove = new Set(["PENDING", "WAITING_PAYMENT", "EXPIRED", "MANUAL_REVIEW", "FAILED", "PARTIAL_PAID"]).has(st);
@@ -594,6 +611,42 @@
         }`
       : "";
     const lookupHref = `/?tab=lookup&q=${encodeURIComponent(cartId || oid)}`;
+    const giftDetailBoxHtml = isGift
+      ? `<div class="order-detail-item full order-detail-gift-box">
+           <span class="order-detail-label">Thông Tin Quà Tặng (Gift 3D)</span>
+           <div class="order-detail-gift-head">
+             <div class="order-detail-gift-title">
+               <span class="gift-badge"><i class="fa-solid fa-gift"></i> Gift 3D</span>
+               ${giftClaimBadgeHtml(giftClaimStatus)}
+             </div>
+             ${
+               giftClaimedAt
+                 ? `<span class="order-detail-gift-time"><i class="fa-regular fa-clock"></i> Đã mở: ${escapeHtml(giftClaimedAt)}</span>`
+                 : ""
+             }
+           </div>
+           ${
+             fullGiftUrl
+               ? `<div class="order-detail-gift-url-row">
+                    <a href="${escapeHtml(fullGiftUrl)}" target="_blank" rel="noopener noreferrer" class="order-detail-gift-url" title="Mở hộp quà: ${escapeHtml(fullGiftUrl)}">${escapeHtml(fullGiftUrl)}</a>
+                    <div class="order-detail-gift-actions">
+                      <button type="button" class="btn-sm btn-push" data-copy-text="${escapeHtml(fullGiftUrl)}" data-copy-msg="Đã sao chép link quà tặng!" data-copied-label="Đã sao chép!"><i class="fa-regular fa-copy"></i> Copy link quà</button>
+                      <a href="${escapeHtml(fullGiftUrl)}" target="_blank" rel="noopener noreferrer" class="btn-sm btn-secondary"><i class="fa-solid fa-up-right-from-square"></i> Mở hộp quà</a>
+                    </div>
+                  </div>`
+               : `<div class="order-detail-gift-empty text-dim">Chưa có link quà tặng cho đơn này.</div>`
+           }
+           ${
+             giftSender || giftWish || giftClaimedTarget
+               ? `<div class="order-detail-gift-meta">
+                    ${giftSender ? `<div class="order-detail-gift-meta-row"><span class="gift-meta-k">Người gửi:</span> <strong>${escapeHtml(giftSender)}</strong></div>` : ""}
+                    ${giftWish ? `<div class="order-detail-gift-meta-row"><span class="gift-meta-k">Lời chúc:</span> <span>${escapeHtml(giftWish)}</span></div>` : ""}
+                    ${giftClaimedTarget ? `<div class="order-detail-gift-meta-row"><span class="gift-meta-k">Đích đã nhận:</span> <code>${escapeHtml(giftClaimedTarget)}</code></div>` : ""}
+                  </div>`
+               : ""
+           }
+         </div>`
+      : "";
 
     if (bodyEl) {
       bodyEl.innerHTML = `
@@ -621,10 +674,15 @@
           <div class="order-detail-item full">
             <span class="order-detail-label">Mục Tiêu / UID / Link</span>
             <div class="order-detail-value" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <code style="word-break:break-all;">${escapeHtml(target)}</code>
-              <button type="button" class="btn-sm btn-push" data-copy-text="${escapeHtml(target)}" data-copy-msg="Đã sao chép mục tiêu!">Copy</button>
+              ${
+                isPendingGiftTarget
+                  ? `<span class="text-dim">Chờ người nhận mở quà</span>`
+                  : `<code style="word-break:break-all;">${escapeHtml(target)}</code>
+                     <button type="button" class="btn-sm btn-push" data-copy-text="${escapeHtml(target)}" data-copy-msg="Đã sao chép mục tiêu!">Copy</button>`
+              }
             </div>
           </div>
+          ${giftDetailBoxHtml}
           <div class="order-detail-item">
             <span class="order-detail-label">Tạo Lúc</span>
             <div class="order-detail-value">${escapeHtml(formatTimeVN(order.created_time || order.created_at))}</div>
@@ -2156,10 +2214,29 @@
       const copyBtn = e.target.closest("[data-copy-text]");
       if (copyBtn) {
         e.preventDefault();
-        copyText(
-          copyBtn.getAttribute("data-copy-text") || "",
-          copyBtn.getAttribute("data-copy-msg") || "Đã sao chép!"
-        );
+        const textToCopy = copyBtn.getAttribute("data-copy-text") || "";
+        const copyMsg = copyBtn.getAttribute("data-copy-msg") || "Đã sao chép!";
+        const copiedLabel = copyBtn.getAttribute("data-copied-label");
+        copyText(textToCopy, copyMsg).then((ok) => {
+          if (!ok || !copiedLabel || !copyBtn.isConnected) return;
+          if (!Object.prototype.hasOwnProperty.call(copyBtn.dataset, "copyOrigHtml")) {
+            copyBtn.dataset.copyOrigHtml = copyBtn.innerHTML;
+          }
+          const prevTimer = COPY_FEEDBACK_TIMERS.get(copyBtn);
+          if (prevTimer) clearTimeout(prevTimer);
+          copyBtn.classList.add("is-copied");
+          copyBtn.innerHTML = `<i class="fa-solid fa-check"></i> ${escapeHtml(copiedLabel)}`;
+          const tid = setTimeout(() => {
+            COPY_FEEDBACK_TIMERS.delete(copyBtn);
+            if (!copyBtn.isConnected) return;
+            if (Object.prototype.hasOwnProperty.call(copyBtn.dataset, "copyOrigHtml")) {
+              copyBtn.innerHTML = copyBtn.dataset.copyOrigHtml;
+              delete copyBtn.dataset.copyOrigHtml;
+            }
+            copyBtn.classList.remove("is-copied");
+          }, 1800);
+          COPY_FEEDBACK_TIMERS.set(copyBtn, tid);
+        });
         return;
       }
 
@@ -2435,29 +2512,62 @@
     gReloadHandler = typeof fn === "function" ? fn : null;
   }
 
+  function buildFullGiftUrl(order) {
+    if (!order || typeof order !== "object") return "";
+    const tok = String(order.gift_token || "").trim();
+    const raw = String(order.gift_full_url || order.gift_url || (tok ? `/gift/${tok}` : "")).trim();
+    if (!raw || /^(?:javascript|data|vbscript):/i.test(raw)) return "";
+    if (/^https?:\/\//i.test(raw)) return raw;
+    const origin =
+      typeof window !== "undefined" && window.location && window.location.origin
+        ? window.location.origin
+        : "";
+    if (!origin) return raw;
+    return `${origin}${raw.startsWith("/") ? "" : "/"}${raw}`;
+  }
+
   function giftClaimBadgeHtml(claimStatus) {
     const cs = String(claimStatus || "WAITING_PAYMENT").trim().toUpperCase();
     if (cs === "CLAIMED") {
-      return '<span class="gift-claim-pill gift-claimed"><i class="fa-solid fa-circle-check"></i> Đã nhận quà</span>';
+      return '<span class="gift-claim-pill gift-claimed"><i class="fa-solid fa-circle-check"></i> Đã mở quà</span>';
     }
-    if (cs === "READY") {
-      return '<span class="gift-claim-pill gift-ready"><i class="fa-solid fa-gift"></i> Sẵn sàng nhận quà</span>';
+    if (cs === "READY" || cs === "WAITING_CLAIM") {
+      return '<span class="gift-claim-pill gift-ready"><i class="fa-solid fa-gift"></i> Chờ mở quà</span>';
     }
     return '<span class="gift-claim-pill gift-waiting"><i class="fa-solid fa-clock"></i> Chờ thanh toán</span>';
   }
 
   function renderGiftMetaHtml(o) {
     if (!o || !o.is_gift) return "";
+    const fullGiftUrl = buildFullGiftUrl(o);
+    let shortGiftLabel = String(
+      o.gift_url || (o.gift_token ? `/gift/${String(o.gift_token).trim()}` : "")
+    ).trim();
+    if (!shortGiftLabel && fullGiftUrl) {
+      shortGiftLabel = fullGiftUrl.replace(/^https?:\/\/[^/]+/i, "") || fullGiftUrl;
+    }
+    const claimStatus = o.claim_status || o.gift_status;
+    const claimedAt = String(o.gift_claimed_at || "").trim();
     const sender = String(o.sender_name || "").trim();
     const wish = String(o.wish_message || "").trim();
-    const claimed = String(o.claimed_target || "").trim();
+    const rawClaimed = String(o.claimed_target || "").trim();
+    const claimed = rawClaimed && rawClaimed.toUpperCase() !== "GIFT_PENDING" ? rawClaimed : "";
     const wishShort = wish.length > 42 ? `${wish.slice(0, 42)}…` : wish;
     return `
       <div class="gift-meta-preview">
         <div class="gift-meta-badges">
-          <span class="gift-badge"><i class="fa-solid fa-gift"></i> Quà tặng</span>
-          ${giftClaimBadgeHtml(o.claim_status)}
+          <span class="gift-badge"><i class="fa-solid fa-gift"></i> Gift 3D</span>
+          ${giftClaimBadgeHtml(claimStatus)}
+          ${claimedAt ? `<span class="gift-claimed-time" title="Thời gian mở quà">${escapeHtml(claimedAt)}</span>` : ""}
         </div>
+        ${
+          fullGiftUrl
+            ? `<div class="gift-link-inline">
+                 <a href="${escapeHtml(fullGiftUrl)}" target="_blank" rel="noopener noreferrer" class="gift-link-anchor" title="Mở hộp quà: ${escapeHtml(fullGiftUrl)}"><i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i><span>${escapeHtml(shortGiftLabel || fullGiftUrl)}</span></a>
+                 <button type="button" class="btn-copy-gift-mini" data-copy-text="${escapeHtml(fullGiftUrl)}" data-copy-msg="Đã sao chép link quà tặng!" data-copied-label="Đã copy!">Copy link quà</button>
+               </div>`
+            : ""
+        }
         ${sender ? `<small class="text-muted">Người gửi: <strong>${escapeHtml(sender)}</strong></small>` : ""}
         ${wishShort ? `<small class="text-muted" title="${escapeHtml(wish)}">Lời chúc: <em>${escapeHtml(wishShort)}</em></small>` : ""}
         ${claimed ? `<small class="text-green">Đích đã nhận: <code>${escapeHtml(claimed)}</code></small>` : ""}
@@ -2565,6 +2675,7 @@
     extractCartBatchId,
     diagnosePartnerErrorHtml,
     zaloCellHtml,
+    buildFullGiftUrl,
     giftClaimBadgeHtml,
     renderGiftMetaHtml,
     bindOrderTypeTabs,

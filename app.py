@@ -1931,17 +1931,21 @@ def extract_invite_code(text):
 def autonhanh_login(username=None, password=None):
     cfg = load_config()
     an_cfg = cfg.get("autonhanh", {})
-    user = username or an_cfg.get("username")
-    pwd = password or an_cfg.get("password")
+    from services.partner_http import build_partner_headers, clean_secret_value, safe_parse_json_response
+
+    user = clean_secret_value(username or an_cfg.get("username"))
+    pwd = str(password or an_cfg.get("password") or "").strip()
     if not user or not pwd:
         return None, "Chưa cấu hình tài khoản AutoNhanh"
 
     url = f"{AUTONHANH_API_BASE}/auth/login"
-    headers = {"Content-Type": "application/json"}
-    payload = {"username": str(user).strip(), "password": str(pwd)}
+    headers = build_partner_headers({"Content-Type": "application/json"})
+    payload = {"username": user, "password": pwd}
     try:
         res = pooled_post(url, json=payload, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-        data = res.json()
+        ok_j, data, parse_err = safe_parse_json_response(res, partner_name="AutoNhanh", url=url, secret_values=(pwd,))
+        if not ok_j or not isinstance(data, dict):
+            return None, parse_err or f"HTTP {getattr(res, 'status_code', 'N/A')}"
         if res.status_code == 200 and data.get("token"):
             token = data.get("token")
             an_cfg["token"] = token
@@ -1955,14 +1959,25 @@ def autonhanh_login(username=None, password=None):
 def autonhanh_fetch_balance(token=None):
     cfg = load_config()
     an_cfg = cfg.get("autonhanh", {})
-    api_token = (token or an_cfg.get("api_token") or os.environ.get("AUTONHANH_API_TOKEN") or "").strip()
+    from services.partner_http import clean_secret_value, safe_partner_request
+
+    api_token = clean_secret_value(token or an_cfg.get("api_token") or os.environ.get("AUTONHANH_API_TOKEN") or "")
     url = f"{AUTONHANH_API_BASE}/wallets/me"
     headers = {"x-api-token": api_token, "Content-Type": "application/json"}
     try:
-        res = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-        if res.status_code == 200:
-            return res.json().get("balance", 0), None
-        return None, f"HTTP {res.status_code}"
+        ok_j, res, data, err = safe_partner_request(
+            "GET",
+            url,
+            partner_name="AutoNhanh",
+            read_only=True,
+            secret_values=(api_token,),
+            requests_mod=requests,
+            headers=headers,
+            timeout=DEFAULT_HTTP_TIMEOUT,
+        )
+        if ok_j and getattr(res, "status_code", 0) == 200 and isinstance(data, dict):
+            return data.get("balance", 0), None
+        return None, err or f"HTTP {getattr(res, 'status_code', 'N/A')}"
     except Exception as e:
         return None, str(e)
 
@@ -2140,7 +2155,13 @@ def autonhanh_process_order(order, force=False):
 
     try:
         res = pooled_post(url, json=payload, headers=headers, requests_mod=requests, timeout=(5, 25))
-        res_data = res.json()
+        from services.partner_http import safe_parse_json_response
+        ok_j, parsed_res, parse_err = safe_parse_json_response(res, partner_name="AutoNhanh", url=url, secret_values=(token,))
+        res_data = parsed_res if (ok_j and isinstance(parsed_res, dict)) else {}
+        if not ok_j and getattr(res, "status_code", 0) not in (200, 201):
+            order["autonhanh_status"] = "FAILED"
+            order["autonhanh_error"] = parse_err
+            return False, parse_err
         if res.status_code in (200, 201) and res_data.get("id"):
             batch_id = res_data.get("id")
             raw_st = str(res_data.get("status", "RUNNING")).upper()
@@ -2238,32 +2259,63 @@ def is_sale_active():
 
 def tangtim_fetch_balance():
     cfg = load_config()
-    tt_cfg = cfg.get("tangtim", {})
+    tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
     api_url = tt_cfg.get("api_url", "https://tangtim.vn/api/v2")
-    api_key = tt_cfg.get("api_key")
-    if not api_key:
-        return None, None, None
+    api_key = tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or ""
     usd_rate = float(tt_cfg.get("usd_rate", 25500))
+    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+
+    clean_key = clean_secret_value(api_key)
+    norm_url = normalize_partner_url(api_url, "https://tangtim.vn/api/v2")
+    if not clean_key or not norm_url:
+        return None, None, None
     try:
-        res = pooled_post(api_url, data={"key": api_key, "action": "balance"}, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-        if res.status_code == 200:
-            data = res.json()
+        ok, _res, data, err = safe_partner_request(
+            "POST",
+            norm_url,
+            partner_name="MXH",
+            read_only=True,
+            secret_values=(clean_key,),
+            requests_mod=requests,
+            form_encoded=True,
+            data={"key": clean_key, "action": "balance"},
+            timeout=(4, 7),
+        )
+        if ok and isinstance(data, dict) and data.get("balance") is not None and not data.get("error"):
             raw_usd = float(data.get("balance") or 0)
             bal_vnd = int(round(raw_usd * usd_rate))
             return bal_vnd, format_currency_vnd(bal_vnd), raw_usd
+        if err:
+            print(f"[TangTim Balance Error] {err}")
     except Exception as e:
         print(f"[TangTim Balance Error] {e}")
     return None, None, None
 
 def tangtim_fetch_all_services():
     cfg = load_config()
-    tt_cfg = cfg.get("tangtim", {})
-    api_url = tt_cfg.get("api_url", "https://tangtim.vn/api/v2")
-    api_key = (tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
+    tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
+    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+
+    norm_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
+    if not api_key or not norm_url:
+        return None
     try:
-        res = pooled_post(api_url, data={"key": api_key, "action": "services"}, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-        if res.status_code == 200:
-            return res.json()
+        ok, _res, data, err = safe_partner_request(
+            "POST",
+            norm_url,
+            partner_name="MXH",
+            read_only=True,
+            secret_values=(api_key,),
+            requests_mod=requests,
+            form_encoded=True,
+            data={"key": api_key, "action": "services"},
+            timeout=(4, 8),
+        )
+        if ok and data is not None:
+            return data
+        if err:
+            print(f"[TangTim Services Error] {err}")
     except Exception as e:
         print(f"[TangTim Services Error] {e}")
     return None
@@ -2793,43 +2845,112 @@ def recalculate_service_prices(cfg):
 
 def tangtim_process_order(order):
     cfg = load_config()
-    tt_cfg = cfg.get("tangtim", {})
+    tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
     if not tt_cfg.get("enabled", True):
-        return False, "TangTim is disabled"
+        return False, "Dịch vụ MXH đang bảo trì"
 
-    api_url = tt_cfg.get("api_url", "https://tangtim.vn/api/v2")
-    api_key = (tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
-    service_id = order.get("service_id")
-    link = order.get("link")
+    from services.partner_http import (
+        build_partner_headers,
+        clean_secret_value,
+        normalize_partner_url,
+        redact_partner_secrets,
+        safe_parse_json_response,
+    )
+
+    api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
+    service_id = order.get("package_id") or order.get("service_id")
+    link = str(order.get("link") or order.get("target") or "").strip()
     quantity = int(order.get("quantity") or 1000)
     comments = order.get("comments") or ""
 
+    if not api_key:
+        return False, "Chưa cấu hình API Key đối tác MXH"
+    if not api_url:
+        return False, "Chưa cấu hình URL API đối tác MXH"
     if not service_id or not link:
         return False, "Thiếu service_id hoặc link"
 
     payload = {
         "key": api_key,
         "action": "add",
-        "service": str(service_id),
+        "service": str(service_id).strip(),
         "link": link,
-        "quantity": str(quantity)
+        "quantity": str(quantity),
     }
     if comments:
         payload["comments"] = comments
 
+    oid = str(order.get("order_id") or "").strip()
+
+    def _record_db_dispatch_result(updates: dict, extras: dict) -> None:
+        if not oid:
+            return
+        try:
+            db = models.SessionLocal()
+            try:
+                db_o = db.get(models.Order, oid)
+                if db_o:
+                    for k, v in updates.items():
+                        setattr(db_o, k, v)
+                    for ek, ev in extras.items():
+                        db_o.set_extra(ek, ev)
+                    db.commit()
+            except Exception:
+                db.rollback()
+            finally:
+                db.close()
+        except Exception:
+            pass
+
     try:
-        res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-        res_data = res.json()
-        if res.status_code == 200 and res_data.get("order"):
+        # Write action (`add` order): ZERO blind retries after sending POST to prevent double-ordering.
+        res = pooled_post(
+            api_url,
+            data=payload,
+            headers=build_partner_headers(form_encoded=True),
+            requests_mod=requests,
+            timeout=(4, 8),
+        )
+        ok_json, res_data, parse_err = safe_parse_json_response(
+            res,
+            partner_name="MXH",
+            url=api_url,
+            secret_values=(api_key,),
+        )
+        if not ok_json or not isinstance(res_data, dict):
+            safe_err = (parse_err or "Máy chủ MXH trả phản hồi không hợp lệ") + " — cần kiểm tra lại trạng thái đơn trên đối tác trước khi đẩy lại"
+            _record_db_dispatch_result(
+                {"partner_status": "FAILED", "cancel_reason": safe_err},
+                {"tangtim_status": "NEEDS_VERIFY", "tangtim_error": safe_err, "error_msg": safe_err, "needs_sync_verify": True},
+            )
+            order["tangtim_status"] = "NEEDS_VERIFY"
+            order["tangtim_error"] = safe_err
+            return False, safe_err
+
+        if getattr(res, "status_code", 0) == 200 and res_data.get("order"):
             tt_order_id = res_data.get("order")
             order["tangtim_order_id"] = tt_order_id
             order["tangtim_status"] = "IN_PROGRESS"
             order["tangtim_response"] = res_data
             order["status"] = "PROCESSING"
 
-            orders = load_orders()
-            orders[order.get("order_id")] = order
-            save_orders(orders)
+            _record_db_dispatch_result(
+                {
+                    "status": "PROCESSING",
+                    "partner_status": "PROCESSING",
+                    "partner_order_id": str(tt_order_id),
+                },
+                {
+                    "tangtim_order_id": tt_order_id,
+                    "tangtim_status": "IN_PROGRESS",
+                    "tangtim_error": None,
+                    "error_msg": None,
+                    "needs_sync_verify": False,
+                    "is_dispatched": True,
+                    "provider_pushed": True,
+                },
+            )
 
             reply_kb = {
                 "inline_keyboard": [
@@ -2840,27 +2961,39 @@ def tangtim_process_order(order):
                 ]
             }
             send_telegram_msg(
-                f"🚀 <b>[TANGTIM ĐÃ NHẬN ĐƠN MXH]</b>\n"
-                f"• Đơn: <b>#{order.get('order_id')}</b>\n"
-                f"• Gói: {order.get('package_name')}\n"
-                f"• Order ID máy chủ: <code>{tt_order_id}</code>\n"
+                f"🚀 <b>[MXH ĐÃ NHẬN ĐƠN]</b>\n"
+                f"• Đơn: <b>#{html.escape(oid)}</b>\n"
+                f"• Gói: {html.escape(str(order.get('package_name') or ''))}\n"
+                f"• Order ID máy chủ: <code>{html.escape(str(tt_order_id))}</code>\n"
                 f"• Số lượng: <b>{quantity:,}</b>\n"
-                f"<i>Hệ thống cron sẽ tự động kiểm tra và báo Telegram khi hoàn tất 100%!</i>",
+                f"<i>Hệ thống sẽ tự động kiểm tra và báo Telegram khi hoàn tất 100%!</i>",
                 reply_markup=reply_kb
             )
             return True, res_data
-        else:
-            err = res_data.get("error") or res_data.get("message") or f"HTTP {res.status_code}"
-            order["tangtim_status"] = "FAILED"
-            order["tangtim_error"] = err
+
+        raw_err = res_data.get("error") or res_data.get("message") or f"HTTP {getattr(res, 'status_code', 'N/A')}"
+        err = redact_partner_secrets(str(raw_err), (api_key,))
+        low_err = err.lower()
+        is_customer_link_err = any(
+            k in low_err
+            for k in ("link", "url", "private", "riêng tư", "not found", "invalid link", "incorrect link", "unavailable")
+        )
+        _record_db_dispatch_result(
+            {"partner_status": "FAILED", "cancel_reason": err},
+            {
+                "tangtim_status": "FAILED",
+                "tangtim_error": err,
+                "error_msg": err,
+                "needs_customer_update": bool(is_customer_link_err),
+                "customer_update_type": "link" if is_customer_link_err else "",
+            },
+        )
+        order["tangtim_status"] = "FAILED"
+        order["tangtim_error"] = err
+        if is_customer_link_err:
             order["needs_customer_update"] = True
             order["customer_update_type"] = "link"
             order["customer_error_msg"] = "Link bài viết / trang cá nhân của bạn không hợp lệ hoặc đang ở chế độ riêng tư. Vui lòng nhập link công khai mới bên dưới để hệ thống tiếp tục tăng tương tác!"
-            orders = load_orders()
-            orders[order.get("order_id")] = order
-            save_orders(orders)
-
-            oid = order.get("order_id")
             reply_kb = {
                 "inline_keyboard": [
                     [
@@ -2876,28 +3009,30 @@ def tangtim_process_order(order):
             _send_telegram_alert_safe(
                 f"⚠️ <b>[ĐƠN MXH: LỖI LINK BÀI VIẾT]</b>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
-                f"• Đơn hàng: <b>#{oid}</b>\n"
-                f"• Gói: {order.get('package_name')}\n"
-                f"• Khách điền link: <code>{link}</code>\n"
-                f"• Trạng thái tiền: <b>✅ ĐÃ THANH TOÁN ({order.get('amount_formatted', 'N/A')})</b>\n"
+                f"• Đơn hàng: <b>#{html.escape(oid)}</b>\n"
+                f"• Gói: {html.escape(str(order.get('package_name') or ''))}\n"
+                f"• Khách điền link: <code>{html.escape(link)}</code>\n"
+                f"• Trạng thái tiền: <b>✅ ĐÃ THANH TOÁN ({html.escape(str(order.get('amount_formatted', 'N/A')))})</b>\n"
                 f"• Lỗi máy chủ: <b>Link không hợp lệ hoặc bài viết riêng tư</b>\n"
-                f"• Zalo khách: <code>{order.get('zalo', 'N/A')}</code>\n"
+                f"• Zalo khách: <code>{html.escape(str(order.get('zalo', 'N/A')))}</code>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
-                f"👉 Admin sửa ngay bằng lệnh: <code>/sua {oid} &lt;link_mới&gt;</code>\n"
+                f"👉 Admin sửa ngay bằng lệnh: <code>/sua {html.escape(oid)} &lt;link_mới&gt;</code>\n"
                 f"<i>(Khách hàng cũng đã nhận được thông báo yêu cầu dán link mới trên web)</i>",
                 order_id=oid,
                 service_type=order.get("service_type") or "mxh",
                 status="FAILED",
                 fallback_kb=reply_kb,
             )
-            return False, err
+        return False, err
     except Exception as e:
-        err = f"Lỗi máy chủ MXH: {e}"
-        order["tangtim_status"] = "ERROR"
+        safe_exc = redact_partner_secrets(str(e), (api_key,))
+        err = f"Lỗi kết nối máy chủ MXH ({safe_exc}) — cần kiểm tra lại trạng thái đơn trên đối tác trước khi đẩy lại"
+        _record_db_dispatch_result(
+            {"partner_status": "FAILED", "cancel_reason": err},
+            {"tangtim_status": "NEEDS_VERIFY", "tangtim_error": err, "error_msg": err, "needs_sync_verify": True},
+        )
+        order["tangtim_status"] = "NEEDS_VERIFY"
         order["tangtim_error"] = err
-        orders = load_orders()
-        orders[order.get("order_id")] = order
-        save_orders(orders)
         return False, err
 
 def tangtim_check_orders_status(tangtim_order_ids):
@@ -2905,9 +3040,13 @@ def tangtim_check_orders_status(tangtim_order_ids):
     if not tangtim_order_ids:
         return {}
     cfg = load_config()
-    tt_cfg = cfg.get("tangtim", {})
-    api_url = tt_cfg.get("api_url", "https://tangtim.vn/api/v2")
-    api_key = (tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
+    tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
+    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+
+    api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
+    if not api_url or not api_key:
+        return {}
 
     clean_ids = [str(i).strip() for i in tangtim_order_ids if str(i).strip()]
     if not clean_ids:
@@ -2917,19 +3056,35 @@ def tangtim_check_orders_status(tangtim_order_ids):
     try:
         if len(clean_ids) == 1:
             payload = {"key": api_key, "action": "status", "order": clean_ids[0]}
-            res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-            if res.status_code == 200:
-                data = res.json()
-                if isinstance(data, dict):
-                    results[clean_ids[0]] = data
+            ok_req, _res, data, _err = safe_partner_request(
+                "POST",
+                api_url,
+                partner_name="MXH",
+                read_only=True,
+                secret_values=(api_key,),
+                requests_mod=requests,
+                form_encoded=True,
+                data=payload,
+                timeout=DEFAULT_HTTP_TIMEOUT,
+            )
+            if ok_req and isinstance(data, dict):
+                results[clean_ids[0]] = data
         else:
             ids_str = ",".join(clean_ids[:100])
             payload = {"key": api_key, "action": "status", "orders": ids_str}
-            res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-            if res.status_code == 200:
-                data = res.json()
-                if isinstance(data, dict):
-                    results = data
+            ok_req, _res, data, _err = safe_partner_request(
+                "POST",
+                api_url,
+                partner_name="MXH",
+                read_only=True,
+                secret_values=(api_key,),
+                requests_mod=requests,
+                form_encoded=True,
+                data=payload,
+                timeout=DEFAULT_HTTP_TIMEOUT,
+            )
+            if ok_req and isinstance(data, dict):
+                results = data
     except Exception as ex:
         print(f"[TangTim Status Check Error] {ex}")
 

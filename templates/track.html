@@ -445,6 +445,169 @@
       cursor: pointer;
       flex-shrink: 0;
     }
+    .dth-gift-link-card {
+      margin-top: 16px;
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border-tint-amber);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+    }
+    .dth-gift-link-card.is-claimed {
+      border-color: var(--border-tint-emerald);
+    }
+    .dth-gift-link-card.is-waiting {
+      background: var(--bg-tint-amber);
+      border: 1px dashed var(--border-tint-amber);
+      color: var(--text-tint-amber);
+    }
+    .dth-gift-link-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .dth-gift-link-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.94rem;
+      font-weight: 800;
+      color: var(--text);
+      min-width: 0;
+    }
+    .dth-gift-link-title i {
+      color: var(--gold);
+      flex-shrink: 0;
+    }
+    .dth-gift-link-card.is-claimed .dth-gift-link-title i {
+      color: var(--green);
+    }
+    .dth-gift-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      line-height: 1.25;
+      max-width: 100%;
+    }
+    .dth-gift-status-pill.is-waiting-claim {
+      background: var(--bg-tint-amber);
+      border: 1px solid var(--border-tint-amber);
+      color: var(--text-tint-amber);
+    }
+    .dth-gift-status-pill.is-claimed {
+      background: var(--bg-tint-emerald);
+      border: 1px solid var(--border-tint-emerald);
+      color: var(--text-tint-emerald);
+    }
+    .dth-gift-status-pill.is-waiting-payment {
+      background: var(--card-bg);
+      border: 1px solid var(--border-tint-amber);
+      color: var(--text-tint-amber);
+    }
+    .dth-gift-claimed-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-tint-emerald);
+    }
+    .dth-gift-url-box {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      font-weight: 600;
+      line-height: 1.45;
+      word-break: break-all;
+      overflow-wrap: anywhere;
+      user-select: all;
+    }
+    .dth-gift-link-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .dth-gift-copy-btn,
+    .dth-gift-open-btn {
+      flex: 1 1 160px;
+      min-height: 44px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 0.16s ease, border-color 0.16s ease;
+    }
+    .dth-gift-copy-btn {
+      background: var(--primary-bg);
+      color: var(--primary-text);
+      border: 1px solid var(--primary-bg);
+    }
+    .dth-gift-copy-btn:hover {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+    .dth-gift-copy-btn.is-copied {
+      background: var(--bg-tint-emerald);
+      color: var(--text-tint-emerald);
+      border-color: var(--border-tint-emerald);
+    }
+    .dth-gift-open-btn,
+    a.dth-gift-open-btn {
+      background: var(--card-bg);
+      color: var(--text);
+      border: 1px solid var(--border-hover);
+    }
+    .dth-gift-open-btn:hover,
+    a.dth-gift-open-btn:hover {
+      border-color: var(--brand);
+    }
+    .dth-gift-link-note {
+      font-size: 0.81rem;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }
+    .dth-gift-waiting-body {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      line-height: 1.5;
+      color: var(--text-tint-amber);
+    }
+    .dth-gift-waiting-body i {
+      margin-top: 3px;
+      flex-shrink: 0;
+    }
     .theme-toggle-btn {
       position: absolute;
       top: 16px;
@@ -722,6 +885,8 @@
       .theme-toggle-btn,
       .track-ticket-chip,
       .dth-voucher-copy-btn,
+      .dth-gift-copy-btn,
+      .dth-gift-open-btn,
       #btnCloseSupportTicket,
       .btn-action,
       .receipt-modal-close {
@@ -736,6 +901,22 @@
         bottom: calc(76px + env(safe-area-inset-bottom, 0px));
         max-height: 70dvh;
         z-index: 9550;
+      }
+    }
+    @media (max-width: 480px) {
+      .track-card {
+        padding: 22px 14px;
+      }
+      .dth-gift-link-card {
+        padding: 14px 12px;
+      }
+      .dth-gift-link-actions {
+        flex-direction: column;
+      }
+      .dth-gift-copy-btn,
+      .dth-gift-open-btn {
+        flex: 1 1 auto;
+        width: 100%;
       }
     }
     .site-legal-footer {
@@ -860,8 +1041,8 @@
           <span>2. Thanh toán</span>
         </div>
         <div class="step-item {% if order.progress_percent >= 75 %}done{% elif order.progress_percent >= 50 %}active{% endif %}">
-          <div class="step-icon"><i class="fa-solid {% if order.is_gift_waiting_claim %}fa-gift{% else %}fa-gears{% endif %}"></i></div>
-          <span>{% if order.is_gift_waiting_claim %}3. Chờ mở quà{% else %}3. Đang buff{% endif %}</span>
+          <div class="step-icon"><i class="fa-solid {% if order.is_gift or order.is_gift_waiting_claim %}fa-gift{% else %}fa-gears{% endif %}"></i></div>
+          <span>{% if order.is_gift_waiting_claim %}3. Chờ mở quà{% elif order.is_gift %}3. Mở quà{% else %}3. Đang buff{% endif %}</span>
         </div>
         <div class="step-item {% if order.progress_percent >= 100 %}done{% elif order.progress_percent >= 75 %}active{% endif %}">
           <div class="step-icon"><i class="fa-solid fa-circle-check"></i></div>
@@ -995,6 +1176,63 @@
       {% endif %}
     </div>
 
+    {% if order.is_gift %}
+      {% if order.gift_url %}
+      {% set is_gift_claimed = (order.gift_status == 'claimed' or order.gift_claim_status == 'CLAIMED') %}
+      <div class="dth-gift-link-card{% if is_gift_claimed %} is-claimed{% endif %}">
+        <div class="dth-gift-link-head">
+          <div class="dth-gift-link-title">
+            <i class="fa-solid fa-gift" aria-hidden="true"></i>
+            <span>Link Quà Tặng 3D</span>
+          </div>
+          {% if is_gift_claimed %}
+          <span class="dth-gift-status-pill is-claimed"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Đã mở quà</span>
+          {% else %}
+          <span class="dth-gift-status-pill is-waiting-claim"><i class="fa-solid fa-gift" aria-hidden="true"></i> Chờ người nhận mở quà</span>
+          {% endif %}
+        </div>
+        {% if is_gift_claimed and order.gift_claimed_at %}
+        <div class="dth-gift-claimed-meta">
+          <i class="fa-regular fa-clock" aria-hidden="true"></i>
+          <span>Đã mở quà lúc <strong class="font-mono">{{ order.gift_claimed_at }}</strong></span>
+        </div>
+        {% endif %}
+        <div class="dth-gift-url-box">{{ order.gift_url }}</div>
+        <div class="dth-gift-link-actions">
+          <button type="button" class="dth-gift-copy-btn" data-copy-gift-url="{{ order.gift_url }}">
+            <i class="fa-regular fa-copy" aria-hidden="true"></i>
+            <span>Sao chép link quà</span>
+          </button>
+          <a href="{{ order.gift_url }}" target="_blank" rel="noopener noreferrer" class="dth-gift-open-btn">
+            <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+            <span>Mở hộp quà</span>
+          </a>
+        </div>
+        <p class="dth-gift-link-note">
+          {% if is_gift_claimed %}
+          Người nhận đã mở hộp quà 3D này và nhập tài khoản Locket nhận quà.
+          {% else %}
+          Hãy gửi link này cho người nhận để họ tự nhập tài khoản Locket và mở hộp quà 3D nhé.
+          {% endif %}
+        </p>
+      </div>
+      {% else %}
+      <div class="dth-gift-link-card is-waiting">
+        <div class="dth-gift-link-head">
+          <div class="dth-gift-link-title">
+            <i class="fa-solid fa-gift" aria-hidden="true"></i>
+            <span>Link Quà Tặng 3D</span>
+          </div>
+          <span class="dth-gift-status-pill is-waiting-payment"><i class="fa-solid fa-clock" aria-hidden="true"></i> Chờ thanh toán</span>
+        </div>
+        <div class="dth-gift-waiting-body">
+          <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
+          <span>Link quà tặng sẽ tự động hiển thị tại đây ngay sau khi đơn được xác nhận thanh toán.</span>
+        </div>
+      </div>
+      {% endif %}
+    {% endif %}
+
     {% if order.voucher_code and order.voucher_discount and order.voucher_discount > 0 %}
     {% set v_rem = order.voucher_remaining_after if (order.voucher_remaining_after is defined and order.voucher_remaining_after is not none) else (order.voucher_remaining if (order.voucher_remaining is defined and order.voucher_remaining is not none) else none) %}
     <div class="dth-voucher-receipt-banner">
@@ -1018,10 +1256,10 @@
         <i class="fa-solid fa-crown" style="color: var(--gold);"></i> CẤU HÌNH &amp; MODULE SHADOWROCKET GIỮ GOLD VIP (iOS)
       </div>
       <div style="display: flex; flex-direction: column; gap: 8px;">
-        <a href="https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="btn-action btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
+        <a href="https://ig.me/m/dth206._?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="btn-action btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()">
           <span style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
             <i class="fa-brands fa-instagram" aria-hidden="true" style="font-size: 1.15rem; flex-shrink: 0;"></i>
-            <span style="min-width: 0; flex: 1;">Nhắn "Tải shadowrocket" tới IG @dth206_. nhận ID Apple</span>
+            <span style="min-width: 0; flex: 1;">Nhắn "Tải shadowrocket" tới IG @dth206._ nhận ID Apple</span>
           </span>
           <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" style="font-size: 0.85rem; flex-shrink: 0; opacity: 0.92;"></i>
         </a>
@@ -1221,7 +1459,7 @@
       if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(msg).catch(() => {});
       }
-      showIgCopyToast('Đã sao chép "Tải shadowrocket" — hãy Dán & Gửi cho @dth206_. để nhận ID Apple tải Shadowrocket!');
+      showIgCopyToast('Đã sao chép "Tải shadowrocket" — hãy Dán & Gửi cho @dth206._ để nhận ID Apple tải Shadowrocket!');
     }
     window.handleIgShadowrocketClick = handleIgShadowrocketClick;
 
@@ -1263,6 +1501,122 @@
       }).catch(() => {
         showIgCopyToast("Đường dẫn: " + window.location.href);
       });
+    }
+
+    function copyGiftUrl(rawUrl, btnEl) {
+      const url = String(rawUrl || "").trim();
+      if (!url) return;
+      const markCopied = () => {
+        showIgCopyToast("Đã sao chép link quà tặng 3D!");
+        if (btnEl) {
+          if (!btnEl.dataset.origHtml) {
+            btnEl.dataset.origHtml = btnEl.innerHTML;
+          }
+          if (btnEl._dthGiftCopyTimer) {
+            clearTimeout(btnEl._dthGiftCopyTimer);
+          }
+          btnEl.classList.add("is-copied");
+          btnEl.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> <span>Đã sao chép!</span>';
+          btnEl._dthGiftCopyTimer = setTimeout(() => {
+            btnEl.classList.remove("is-copied");
+            if (btnEl.dataset.origHtml) {
+              btnEl.innerHTML = btnEl.dataset.origHtml;
+            }
+          }, 2000);
+        }
+      };
+      const fallbackCopy = () => {
+        let copied = false;
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = url;
+          ta.setAttribute("readonly", "");
+          ta.readOnly = true;
+          ta.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ta.setSelectionRange(0, url.length);
+          copied = document.execCommand("copy");
+          document.body.removeChild(ta);
+        } catch (_) {
+          copied = false;
+        }
+        if (copied) {
+          markCopied();
+        } else {
+          showIgCopyToast("Không thể tự động sao chép, vui lòng giữ vào link để copy thủ công.");
+        }
+      };
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(url).then(markCopied).catch(fallbackCopy);
+      } else {
+        fallbackCopy();
+      }
+    }
+
+    function buildTrackGiftCardHtml(o, itemLabel = "") {
+      if (!o || !o.is_gift || o.is_summary) return "";
+      const safeUrl = safeHrefUrl(o.gift_url, false);
+      const labelHtml = itemLabel
+        ? `<div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);">${escapeHtmlSafe(itemLabel)}</div>`
+        : "";
+      if (safeUrl) {
+        const isClaimed =
+          String(o.gift_status || "").trim().toLowerCase() === "claimed" ||
+          String(o.gift_claim_status || "").trim().toUpperCase() === "CLAIMED";
+        const pillCls = isClaimed ? "is-claimed" : "is-waiting-claim";
+        const pillIcon = isClaimed ? "fa-circle-check" : "fa-gift";
+        const pillText = isClaimed ? "Đã mở quà" : "Chờ người nhận mở quà";
+        const claimedMetaHtml = (isClaimed && o.gift_claimed_at)
+          ? `<div class="dth-gift-claimed-meta"><i class="fa-regular fa-clock" aria-hidden="true"></i> <span>Đã mở quà lúc <strong class="font-mono">${escapeHtmlSafe(o.gift_claimed_at)}</strong></span></div>`
+          : "";
+        const noteText = isClaimed
+          ? "Người nhận đã mở hộp quà 3D này và nhập tài khoản Locket nhận quà."
+          : "Hãy gửi link này cho người nhận để họ tự nhập tài khoản Locket và mở hộp quà 3D nhé.";
+        const escUrl = escapeHtmlSafe(safeUrl);
+        return `
+          <div class="dth-gift-link-card${isClaimed ? " is-claimed" : ""}" style="margin-top:12px;">
+            ${labelHtml}
+            <div class="dth-gift-link-head">
+              <div class="dth-gift-link-title">
+                <i class="fa-solid fa-gift" aria-hidden="true"></i>
+                <span>Link Quà Tặng 3D</span>
+              </div>
+              <span class="dth-gift-status-pill ${pillCls}"><i class="fa-solid ${pillIcon}" aria-hidden="true"></i> ${pillText}</span>
+            </div>
+            ${claimedMetaHtml}
+            <div class="dth-gift-url-box">${escUrl}</div>
+            <div class="dth-gift-link-actions">
+              <button type="button" class="dth-gift-copy-btn" data-copy-gift-url="${escUrl}">
+                <i class="fa-regular fa-copy" aria-hidden="true"></i>
+                <span>Sao chép link quà</span>
+              </button>
+              <a href="${escUrl}" target="_blank" rel="noopener noreferrer" class="dth-gift-open-btn">
+                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                <span>Mở hộp quà</span>
+              </a>
+            </div>
+            <p class="dth-gift-link-note">${noteText}</p>
+          </div>
+        `;
+      }
+      return `
+        <div class="dth-gift-link-card is-waiting" style="margin-top:12px;">
+          ${labelHtml}
+          <div class="dth-gift-link-head">
+            <div class="dth-gift-link-title">
+              <i class="fa-solid fa-gift" aria-hidden="true"></i>
+              <span>Link Quà Tặng 3D</span>
+            </div>
+            <span class="dth-gift-status-pill is-waiting-payment"><i class="fa-solid fa-clock" aria-hidden="true"></i> Chờ thanh toán</span>
+          </div>
+          <div class="dth-gift-waiting-body">
+            <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
+            <span>Link quà tặng sẽ tự động hiển thị tại đây ngay sau khi đơn được xác nhận thanh toán.</span>
+          </div>
+        </div>
+      `;
     }
 
     function escapeHtmlSafe(value) {
@@ -1375,6 +1729,13 @@
         e.preventDefault();
         const code = copyVoucherBtn.getAttribute("data-copy-voucher") || "";
         if (code) copyVoucherCode(code);
+        return;
+      }
+      const copyGiftBtn = e.target.closest("[data-copy-gift-url]");
+      if (copyGiftBtn) {
+        e.preventDefault();
+        const giftUrl = copyGiftBtn.getAttribute("data-copy-gift-url") || "";
+        if (giftUrl) copyGiftUrl(giftUrl, copyGiftBtn);
         return;
       }
       const notifyBtn = e.target.closest("[data-notify-order]");
@@ -1496,16 +1857,22 @@
           const isCompleted = stUpper === "COMPLETED" || stUpper === "SUCCESS" || o.can_review === true;
           const isHotlike = o.service_type === "hotlike";
           const targetLabel = isHotlike ? "Mã Liên Quân" : "Mục tiêu";
-          const targetVal = isHotlike ? (o.code || o.uid || o.target_masked || "") : (o.target_masked || "");
+          const rawTargetVal = isHotlike ? (o.code || o.uid || o.target_masked || "") : (o.target_masked || "");
+          const targetVal = /^@?GIFT_PENDING$/i.test(String(rawTargetVal).trim()) ? "" : rawTargetVal;
+          const giftCardHtml = (!o.is_summary && o.is_gift)
+            ? buildTrackGiftCardHtml(o)
+            : ((!o.is_summary && o.is_cart_batch && Array.isArray(o.items))
+              ? o.items.filter((it) => it && it.is_gift).map((it, gIdx, arr) => buildTrackGiftCardHtml(it, arr.length > 1 || it.package_name ? `${gIdx + 1}. ${it.package_name || it.service_label || it.order_id || "Quà tặng 3D"}` : "")).join("")
+              : "");
           const safeShadowHref = safeHrefUrl(o.shadowrocket_install_url, true);
           const safeDnsHref = safeHrefUrl(o.signed_config_url || o.dns_link, false);
           const vipBlock = o.show_locket_vip_config === true ? `
             <div style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-bg);display:flex;flex-direction:column;gap:8px;">
               <strong style="font-size:0.82rem;color:var(--text);"><i class="fa-solid fa-crown" style="color:var(--gold);"></i> Cấu hình Giữ Gold VIP:</strong>
-              <a href="https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()" style="padding:9px 12px;font-size:0.82rem;">
+              <a href="https://ig.me/m/dth206._?text=T%E1%BA%A3i%20shadowrocket" target="_blank" rel="noopener noreferrer" class="btn-ig-shadowrocket" onclick="handleIgShadowrocketClick()" style="padding:9px 12px;font-size:0.82rem;">
                 <span style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
                   <i class="fa-brands fa-instagram" aria-hidden="true" style="font-size:1.05rem;flex-shrink:0;"></i>
-                  <span style="min-width:0;flex:1;">Nhắn "Tải shadowrocket" tới IG @dth206_. nhận ID Apple</span>
+                  <span style="min-width:0;flex:1;">Nhắn "Tải shadowrocket" tới IG @dth206._ nhận ID Apple</span>
                 </span>
                 <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" style="font-size:0.78rem;flex-shrink:0;opacity:0.92;"></i>
               </a>
@@ -1544,6 +1911,7 @@
               <div style="font-size:0.84rem;color:var(--text-muted);">
                 ${targetVal ? `${escapeHtmlSafe(targetLabel)}: <strong>${escapeHtmlSafe(targetVal)}</strong> • ` : ""}Số lượng: <strong class="font-mono">${Number.isFinite(qtyDisp) ? qtyDisp.toLocaleString("vi-VN") : "0"}</strong>${startDisp > 0 ? ` • Start: <strong class="font-mono">${startDisp.toLocaleString("vi-VN")}</strong>` : ""} • Tạo lúc: ${escapeHtmlSafe(createdDisp)}
               </div>
+              ${giftCardHtml}
               ${voucherBlock}
               ${vipBlock}
               ${!o.is_summary ? `

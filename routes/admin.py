@@ -2911,6 +2911,11 @@ def admin_get_orders():
         svc_normal_total = svc_all_total - svc_gift_total
 
         paid_statuses = ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS")
+        admin_base = (
+            _resolve_request_base_url()
+            or (request.url_root or "").strip().rstrip("/")
+            or "https://dth206.vercel.app"
+        ).rstrip("/")
         gift_synced = False
         all_items = []
         normal_items = []
@@ -2920,9 +2925,10 @@ def admin_get_orders():
             oid_up = str(o.order_id or "").strip().upper()
             g = gift_map.get(oid_up)
             is_gift = _detect_is_gift(o)
+            o_is_paid = models._is_order_paid_status(o.status, o.paid_at)
 
             if g is not None and str(g.claim_status or "").upper() == "WAITING_PAYMENT":
-                if o.paid_at is not None or str(o.status or "").strip().upper() in paid_statuses:
+                if o_is_paid:
                     g.claim_status = "READY"
                     gift_synced = True
 
@@ -2939,12 +2945,28 @@ def admin_get_orders():
                 d["batch_code"] = resolved_bcode
             d["is_gift"] = is_gift
             if is_gift:
-                claim_st = str(g.claim_status or "WAITING_PAYMENT").upper() if g else (
-                    "READY" if (o.paid_at is not None or str(o.status or "").strip().upper() in paid_statuses) else "WAITING_PAYMENT"
+                tok = (
+                    (g.gift_token if g and g.gift_token else None)
+                    or (o.get_extra("gift_token") if hasattr(o, "get_extra") else None)
                 )
-                d["gift_token"] = g.gift_token if g else None
-                d["gift_url"] = f"/gift/{g.gift_token}" if (g and g.gift_token) else None
+                tok = str(tok or "").strip() or None
+                claim_st = str(g.claim_status or "WAITING_PAYMENT").strip().upper() if g else (
+                    "READY" if o_is_paid else "WAITING_PAYMENT"
+                )
+                if claim_st == "CLAIMED":
+                    gift_status = "claimed"
+                elif o_is_paid or claim_st == "READY":
+                    gift_status = "waiting_claim"
+                else:
+                    gift_status = "waiting_payment"
+                claimed_dt = g.claimed_at if (g and claim_st == "CLAIMED" and g.claimed_at) else None
+                d["gift_token"] = tok
+                d["gift_url"] = f"/gift/{tok}" if tok else None
+                d["gift_full_url"] = f"{admin_base}/gift/{tok}" if tok else None
                 d["claim_status"] = claim_st
+                d["gift_status"] = gift_status
+                d["gift_claimed_at"] = format_datetime_vn(claimed_dt) if claimed_dt else None
+                d["gift_claimed_at_iso"] = models._dt_to_iso(claimed_dt) if (claimed_dt and hasattr(models, "_dt_to_iso")) else None
                 d["sender_name"] = (
                     (g.sender_name if g and g.sender_name else "")
                     or (str(o.get_extra("sender_name") or "") if hasattr(o, "get_extra") else "")
@@ -2957,9 +2979,13 @@ def admin_get_orders():
             else:
                 d["gift_token"] = None
                 d["gift_url"] = None
+                d["gift_full_url"] = None
                 d["claim_status"] = None
-                d["sender_name"] = ""
-                d["wish_message"] = ""
+                d["gift_status"] = None
+                d["gift_claimed_at"] = None
+                d["gift_claimed_at_iso"] = None
+                d["sender_name"] = None
+                d["wish_message"] = None
                 d["claimed_target"] = None
 
             all_items.append(d)

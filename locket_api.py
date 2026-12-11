@@ -328,10 +328,9 @@ class LocketAPI:
                     requests_mod=requests,
                     timeout=(min(2.0, rem_http), rem_http),
                 )
-                try:
-                    jdata = res.json()
-                except Exception:
-                    jdata = None
+                from services.partner_http import safe_parse_json_response
+                ok_j, parsed_j, _ = safe_parse_json_response(res, partner_name="Locket", url=url)
+                jdata = parsed_j if ok_j else None
             except Exception:
                 pass
 
@@ -498,7 +497,9 @@ class LocketAPI:
                         user_not_found = True
                         break
                     if res.ok:
-                        d = res.json() or {}
+                        from services.partner_http import safe_parse_json_response
+                        ok_j, parsed_d, _ = safe_parse_json_response(res, partner_name="Locket Profile", url=url)
+                        d = parsed_d if (ok_j and isinstance(parsed_d, dict)) else {}
                         if d.get("status") == "error" and d.get("code") == 404:
                             user_not_found = True
                             break

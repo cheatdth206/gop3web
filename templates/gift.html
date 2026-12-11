@@ -907,7 +907,7 @@
         if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(msg).catch(() => {});
         }
-        showIgCopyToast('Đã sao chép "Tải shadowrocket" — hãy Dán & Gửi cho @dth206_. để nhận ID Apple tải Shadowrocket!');
+        showIgCopyToast('Đã sao chép "Tải shadowrocket" — hãy Dán & Gửi cho @dth206._ để nhận ID Apple tải Shadowrocket!');
       }
       window.handleIgShadowrocketClick = handleIgShadowrocketClick;
 
@@ -963,12 +963,12 @@
           return;
         }
         const aIg = document.createElement("a");
-        aIg.href = "https://ig.me/m/dth206_.?text=T%E1%BA%A3i%20shadowrocket";
+        aIg.href = "https://ig.me/m/dth206._?text=T%E1%BA%A3i%20shadowrocket";
         aIg.target = "_blank";
         aIg.rel = "noopener noreferrer";
         aIg.className = "btn-ig-shadowrocket";
         aIg.setAttribute("onclick", "handleIgShadowrocketClick()");
-        aIg.innerHTML = `<span style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><i class="fa-brands fa-instagram" aria-hidden="true" style="font-size:1.15rem;flex-shrink:0;"></i><span style="min-width:0;flex:1;">Nhắn "Tải shadowrocket" tới IG @dth206_. nhận ID Apple</span></span><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" style="font-size:0.85rem;flex-shrink:0;opacity:0.92;"></i>`;
+        aIg.innerHTML = `<span style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><i class="fa-brands fa-instagram" aria-hidden="true" style="font-size:1.15rem;flex-shrink:0;"></i><span style="min-width:0;flex:1;">Nhắn "Tải shadowrocket" tới IG @dth206._ nhận ID Apple</span></span><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" style="font-size:0.85rem;flex-shrink:0;opacity:0.92;"></i>`;
         locketLinksEl.appendChild(aIg);
 
         const safeShadowUrl = safeGiftUrl(shadowUrl, true);

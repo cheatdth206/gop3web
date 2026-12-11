@@ -1034,13 +1034,17 @@ def fetch_tangtim_balance_and_alert(force=False, order_id="", batch_code="", rea
     global _last_tangtim_balance_alert_ts
     cfg = config_manager.load_config() or {}
     tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
+    api_url = tt_cfg.get("api_url", "https://tangtim.vn/api/v2")
+    api_key = tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or ""
     threshold = int(
         tt_cfg.get("balance_alert_threshold")
         or cfg.get("min_tangtim_balance")
         or 50000
     )
-    api_url = str(tt_cfg.get("api_url") or "https://tangtim.vn/api/v2").strip()
-    api_key = str(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
+    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+
+    api_url = normalize_partner_url(api_url, "https://tangtim.vn/api/v2")
+    api_key = clean_secret_value(api_key)
     usd_rate = float(tt_cfg.get("usd_rate") or 25500)
 
     if not api_key:
@@ -1059,14 +1063,18 @@ def fetch_tangtim_balance_and_alert(force=False, order_id="", batch_code="", rea
     balance_usd = None
     currency = "USD"
     try:
-        res = pooled_post(
+        ok_req, _res, data, err_req = safe_partner_request(
+            "POST",
             api_url,
-            data={"key": api_key, "action": "balance"},
+            partner_name="MXH",
+            read_only=True,
+            secret_values=(api_key,),
             requests_mod=requests,
+            form_encoded=True,
+            data={"key": api_key, "action": "balance"},
             timeout=timeout,
         )
-        data = res.json() if res.status_code == 200 else {}
-        if isinstance(data, dict) and data.get("balance") is not None and not data.get("error"):
+        if ok_req and isinstance(data, dict) and data.get("balance") is not None and not data.get("error"):
             raw_bal = float(data.get("balance") or 0)
             currency = str(data.get("currency") or "USD").strip().upper()
             if currency == "VND":
@@ -1075,6 +1083,17 @@ def fetch_tangtim_balance_and_alert(force=False, order_id="", batch_code="", rea
             else:
                 balance_usd = round(raw_bal, 4)
                 balance_vnd = int(round(raw_bal * usd_rate))
+        elif not ok_req:
+            return {
+                "ok": False,
+                "partner": "tangtim",
+                "balance": None,
+                "balance_vnd": None,
+                "threshold": threshold,
+                "low_balance": False,
+                "alert_sent": False,
+                "error": err_req,
+            }
     except Exception as exc:
         return {
             "ok": False,
@@ -2613,31 +2632,83 @@ def autonhanh_process_order(order, force=False):
 # ==========================================
 def tangtim_process_order(order):
     cfg = config_manager.load_config()
-    tt_cfg = cfg.get("tangtim", {})
+    tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
     if not tt_cfg.get("enabled", True):
         return False, "Dịch vụ MXH đang bảo trì"
 
-    api_url = tt_cfg.get("api_url", "https://tangtim.vn/api/v2")
-    api_key = (tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
-    service_id = order.get("package_id") or order.get("service_id")
-    link = order.get("link")
-    quantity = int(order.get("quantity") or 1000)
+    from services.partner_http import (
+        build_partner_headers,
+        clean_secret_value,
+        normalize_partner_url,
+        redact_partner_secrets,
+        safe_parse_json_response,
+    )
 
+    api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
+    service_id = order.get("package_id") or order.get("service_id")
+    link = str(order.get("link") or order.get("target") or "").strip()
+    quantity = int(order.get("quantity") or 1000)
+    comments = order.get("comments") or ""
+
+    if not api_key:
+        return False, "Chưa cấu hình API Key đối tác MXH"
+    if not api_url:
+        return False, "Chưa cấu hình URL API đối tác MXH"
     if not service_id or not link:
         return False, "Thiếu service_id hoặc link"
 
     payload = {
         "key": api_key,
         "action": "add",
-        "service": str(service_id),
+        "service": str(service_id).strip(),
         "link": link,
-        "quantity": str(quantity)
+        "quantity": str(quantity),
     }
+    if comments:
+        payload["comments"] = comments
+
+    oid = str(order.get("order_id") or "").strip()
+
+    def _flag_verify_in_db(err_msg: str) -> None:
+        if not oid:
+            return
+        db = _new_independent_session()
+        try:
+            db_o = db.query(models.Order).filter_by(order_id=oid).first()
+            if db_o:
+                db_o.set_extra("needs_sync_verify", True)
+                db_o.set_extra("tangtim_error", err_msg)
+                db.commit()
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+        finally:
+            db.close()
 
     try:
-        res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=(5, 20))
-        res_data = res.json()
-        if res.status_code == 200 and res_data.get("order"):
+        # Write action (`add` order): NEVER retry blindly after HTTP call to avoid duplicate partner orders.
+        res = pooled_post(
+            api_url,
+            data=payload,
+            headers=build_partner_headers(form_encoded=True),
+            requests_mod=requests,
+            timeout=(4, 8),
+        )
+        ok_json, res_data, parse_err = safe_parse_json_response(
+            res,
+            partner_name="MXH",
+            url=api_url,
+            secret_values=(api_key,),
+        )
+        if not ok_json or not isinstance(res_data, dict):
+            err_msg = (parse_err or "Máy chủ MXH trả phản hồi không hợp lệ") + " — cần kiểm tra lại trạng thái đơn trên đối tác trước khi đẩy lại"
+            _flag_verify_in_db(err_msg)
+            return False, err_msg
+
+        if getattr(res, "status_code", 0) == 200 and res_data.get("order"):
             tt_order_id = res_data.get("order")
             db = _new_independent_session()
             try:
@@ -2647,6 +2718,8 @@ def tangtim_process_order(order):
                     db_o.status = "PROCESSING"
                     db_o.partner_order_id = str(tt_order_id)
                     db_o.set_extra("tangtim_order_id", tt_order_id)
+                    db_o.set_extra("needs_sync_verify", False)
+                    db_o.set_extra("tangtim_error", None)
                     db.commit()
             except Exception:
                 try:
@@ -2667,7 +2740,8 @@ def tangtim_process_order(order):
             except Exception:
                 pass
             return True, tt_order_id
-        err_msg = str(res_data.get("error") or "Không thể khởi tạo tiến trình MXH")
+        raw_err = res_data.get("error") or res_data.get("message") or "Không thể khởi tạo tiến trình MXH"
+        err_msg = redact_partner_secrets(str(raw_err), (api_key,))
         if _is_low_balance_error_text(err_msg):
             try:
                 post_dispatch_balance_watchdog(
@@ -2681,7 +2755,10 @@ def tangtim_process_order(order):
                 pass
         return False, err_msg
     except Exception as e:
-        return False, str(e)
+        safe_exc = redact_partner_secrets(str(e), (api_key,))
+        err_msg = f"Lỗi kết nối máy chủ MXH ({safe_exc}) — cần kiểm tra lại trạng thái đơn trên đối tác trước khi đẩy lại"
+        _flag_verify_in_db(err_msg)
+        return False, err_msg
 
 
 def check_smm_order_status(tt_order_id):
@@ -3616,23 +3693,29 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
     - Missing upstream server -> upstream_available=False (and active=False while keeping DB/config row).
     - Reappearing server -> upstream_available=True, strictly respecting admin_disabled=True.
     """
+    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+
     tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
-    api_url = str(tt_cfg.get("api_url") or "https://tangtim.vn/api/v2").strip()
-    api_key = str(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
+    api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
     if not api_key:
         return {"ok": False, "skipped": True, "reason": "missing_api_key", "changed": False}
 
     req_timeout = min(4.5, max(0.5, _safe_float_val(timeout, PARTNER_CATALOG_SYNC_TIMEOUT)))
-    try:
-        res = pooled_post(
-            api_url,
-            data={"key": api_key, "action": "services"},
-            requests_mod=requests,
-            timeout=req_timeout,
-        )
-    except Exception as exc:
-        logger.warning("TangTim auto-sync HTTP error (preserving existing catalog): %s", exc)
-        return {"ok": False, "skipped": False, "changed": False, "error": str(exc)[:180]}
+    ok_req, res, raw_services, err_req = safe_partner_request(
+        "POST",
+        api_url,
+        partner_name="MXH",
+        read_only=True,
+        secret_values=(api_key,),
+        requests_mod=requests,
+        form_encoded=True,
+        data={"key": api_key, "action": "services"},
+        timeout=req_timeout,
+    )
+    if not ok_req:
+        logger.warning("TangTim auto-sync error (preserving existing catalog): %s", err_req)
+        return {"ok": False, "skipped": False, "changed": False, "error": str(err_req)[:180]}
 
     if getattr(res, "status_code", 0) != 200:
         return {
@@ -3641,12 +3724,6 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
             "changed": False,
             "error": f"TangTim HTTP {getattr(res, 'status_code', 'N/A')}",
         }
-
-    try:
-        raw_services = res.json()
-    except (ValueError, TypeError) as exc:
-        logger.warning("TangTim auto-sync invalid JSON (preserving existing catalog): %s", exc)
-        return {"ok": False, "skipped": False, "changed": False, "error": "invalid_json"}
 
     if not isinstance(raw_services, list) or not raw_services:
         logger.warning("TangTim auto-sync returned non-list or empty services (preserving existing catalog)")

@@ -4729,6 +4729,15 @@ def mask_public_lookup_payload(payload: dict) -> dict:
     if is_gift_item:
         d["zalo"] = None
         d["zalo_masked"] = None
+        if "status" in d:
+            st_m = str(d.get("status") or "").strip().upper()
+            paid_m = st_m in ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS") or (
+                bool(d.get("paid_at"))
+                and st_m not in ("", "PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED", "CANCELLED", "CANCELED")
+            )
+            if not paid_m:
+                d["gift_url"] = None
+                d.pop("gift_token", None)
     else:
         raw_zalo = d.get("zalo")
         if raw_zalo:
@@ -5040,12 +5049,22 @@ def sanitize_client_payload_dict(payload: dict, preserve_vip_links: bool = False
     d = dict(payload)
 
     # 1. Strip internal/forbidden keys
+    st_up_guard = str(d.get("status") or "").strip().upper()
+    is_paid_guard = st_up_guard in ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS") or (
+        bool(d.get("paid_at"))
+        and st_up_guard not in ("", "PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED", "CANCELLED", "CANCELED")
+    )
     for key in list(d.keys()):
         kl = str(key).lower()
         if preserve_vip_links and kl == "token":
             continue
+        if not is_paid_guard and kl == "gift_token":
+            d.pop(key, None)
+            continue
         if kl in _CLIENT_FORBIDDEN_EXACT_KEYS or any(sub in kl for sub in _CLIENT_FORBIDDEN_KEY_SUBSTRINGS):
             d.pop(key, None)
+    if not is_paid_guard and "status" in d and "gift_url" in d:
+        d["gift_url"] = None
 
     # 2. Convert internal partner/system errors into calm customer-friendly dispatching status
     dispatching = is_internal_partner_error(d)
@@ -5091,10 +5110,43 @@ def sanitize_client_payload_dict(payload: dict, preserve_vip_links: bool = False
     return d
 
 
-def build_public_lookup_item(order):
+def resolve_gift_public_base_url(explicit_base_url=None) -> str:
+    """Resolve the public base URL for Gift 3D links (explicit -> trusted env -> request root -> default)."""
+    explicit = str(explicit_base_url or "").strip().rstrip("/")
+    if explicit:
+        return explicit
+    try:
+        from validation import resolve_trusted_public_base_url
+        trusted = str(resolve_trusted_public_base_url() or "").strip().rstrip("/")
+        if trusted:
+            return trusted
+    except Exception:
+        pass
+    try:
+        import flask
+        if flask.has_request_context():
+            root = str(flask.request.url_root or "").strip().rstrip("/")
+            if root:
+                return root
+    except Exception:
+        pass
+    return "https://dth206.vercel.app"
+
+
+def _is_order_paid_status(status_val, paid_at_val=None) -> bool:
+    """Return True when an order status/paid_at indicates confirmed payment."""
+    st = str(status_val or "PENDING").strip().upper()
+    if st in ("PAID", "PROCESSING", "COMPLETED", "DONE", "SUCCESS"):
+        return True
+    if paid_at_val and st not in ("PENDING", "WAITING_PAYMENT", "PARTIAL_PAID", "EXPIRED", "CANCELLED", "CANCELED"):
+        return True
+    return False
+
+
+def build_public_lookup_item(order, db=None, public_base_url=None):
     """Build sanitized public lookup payload for /api/orders/lookup (no mother-site prices/IDs, DetachedInstance-safe)."""
     d = order.sanitize_for_client(exact_match=True) if hasattr(order, "sanitize_for_client") else sanitize_client_payload_dict(dict(order))
-    show_vip = is_locket_vip_order(d)
+    show_vip = is_locket_vip_order(d, db=db)
     service_labels = {
         "hotlike": "Tăng Hot Liên Quân",
         "chungsuc": "Chung Sức Liên Quân",
@@ -5116,19 +5168,81 @@ def build_public_lookup_item(order):
         "MANUAL_REVIEW": PUBLIC_DISPATCHING_STATUS_TEXT,
         "CANCELLED": "Đã hủy",
     }
-    oid_val = d.get("order_id") or ""
+    oid_val = str(d.get("order_id") or "").strip()
     stype_val = d.get("service_type") or ""
     uid_val = d.get("uid")
     zalo_val = d.get("zalo") or ""
+    st = str(d.get("status") or "PENDING").strip().upper()
+    raw_paid_at = (
+        order._safe_attr("paid_at", None)
+        if hasattr(order, "_safe_attr")
+        else (getattr(order, "paid_at", None) if not isinstance(order, dict) else order.get("paid_at"))
+    )
+    if raw_paid_at is None:
+        raw_paid_at = d.get("paid_at")
+    is_paid = _is_order_paid_status(st, raw_paid_at)
 
-    is_gift_flag = bool(d.get("is_gift"))
+    gift_info = get_gift_link_summary_by_order(db, oid_val) if oid_val else None
+    has_gift_extra = bool(order.get_extra("is_gift")) if hasattr(order, "get_extra") else False
+    has_gift_partner = str(d.get("partner_status") or "").strip().upper() == "GIFT_READY"
+    has_gift_pending = any(
+        str(d.get(fld) or "").strip().upper() == "GIFT_PENDING"
+        for fld in ("target", "code", "username", "link", "uid")
+    )
+    is_gift_flag = bool(
+        gift_info is not None
+        or d.get("is_gift")
+        or has_gift_extra
+        or has_gift_partner
+        or has_gift_pending
+        or (oid_val and is_gift_order(db, order))
+    )
+
     is_gift_waiting_claim = False
     gift_claim_status = None
-    if oid_val and is_gift_order(None, order):
-        is_gift_flag = True
-        gift_claim_status = sync_gift_status_from_order(None, oid_val) or "READY"
-        if gift_claim_status in ("READY", "WAITING_PAYMENT"):
-            is_gift_waiting_claim = True
+    gift_status = None
+    gift_claimed_at = None
+    gift_url_val = None
+    if is_gift_flag:
+        if gift_info is not None:
+            gift_claim_status = str(gift_info.get("claim_status") or "WAITING_PAYMENT").strip().upper()
+            if gift_claim_status == "WAITING_PAYMENT" and is_paid:
+                try:
+                    sync_gift_status_from_order(db, oid_val)
+                except Exception:
+                    pass
+                gift_claim_status = "READY"
+        else:
+            gift_claim_status = "READY" if is_paid else "WAITING_PAYMENT"
+
+        if gift_claim_status == "CLAIMED":
+            gift_status = "claimed"
+        elif is_paid or gift_claim_status == "READY":
+            gift_status = "waiting_claim"
+        else:
+            gift_status = "waiting_payment"
+
+        is_gift_waiting_claim = bool(gift_claim_status in ("READY", "WAITING_PAYMENT"))
+        if gift_claim_status == "CLAIMED" and gift_info is not None:
+            gift_claimed_at = gift_info.get("claimed_at")
+
+        raw_gift_tok = (
+            (gift_info.get("gift_token") if gift_info else None)
+            or d.get("gift_token")
+            or (order.get_extra("gift_token") if hasattr(order, "get_extra") else None)
+        )
+        tok_str = str(raw_gift_tok or "").strip()
+        if is_paid and tok_str:
+            gift_url_val = f"{resolve_gift_public_base_url(public_base_url)}/gift/{tok_str}"
+            d["gift_token"] = tok_str
+        else:
+            gift_url_val = None
+            d.pop("gift_token", None)
+
+        if is_gift_waiting_claim:
+            show_vip = False
+    else:
+        d.pop("gift_token", None)
 
     raw_target = (
         d.get("uid")
@@ -5139,7 +5253,6 @@ def build_public_lookup_item(order):
         or ("" if is_gift_flag else d.get("zalo"))
         or ""
     )
-    st = str(d.get("status") or "PENDING").upper()
     exp_ms = d.get("expires_at_ms")
     srv_ms = now_utc_ms()
 
@@ -5150,7 +5263,7 @@ def build_public_lookup_item(order):
         display_status_text = PUBLIC_DISPATCHING_STATUS_TEXT
     else:
         display_status_text = status_texts.get(st, st)
-    if is_gift_waiting_claim and (gift_claim_status == "READY" or st in ("PAID", "PROCESSING", "COMPLETED", "DONE")):
+    if is_gift_flag and is_gift_waiting_claim and is_paid:
         display_status_text = "Đã thanh toán — Chờ người nhận mở quà"
 
     # Đơn Tăng Hot chỉ giữ Mã Liên Quân (UID), không lặp Tài khoản/Email (target)
@@ -5187,12 +5300,19 @@ def build_public_lookup_item(order):
         "target_masked": "" if (is_gift_flag and not raw_target) else mask_sensitive_target(raw_target, is_phone=(not is_gift_flag and raw_target == zalo_val)),
         "status_text": display_status_text,
         "show_locket_vip_config": show_vip,
-        "is_gift_waiting_claim": is_gift_waiting_claim,
-        "gift_claim_status": gift_claim_status,
+        "is_gift": is_gift_flag,
+        "gift_url": gift_url_val if is_gift_flag else None,
+        "gift_status": gift_status if is_gift_flag else None,
+        "gift_claim_status": gift_claim_status if is_gift_flag else None,
+        "gift_claimed_at": gift_claimed_at if is_gift_flag else None,
+        "is_gift_waiting_claim": is_gift_waiting_claim if is_gift_flag else False,
         "expires_at_ms": exp_ms,
         "server_time_ms": srv_ms,
         "hotlike_progress": None if is_gift_waiting_claim else safe_hp,
     })
+    if not is_gift_flag or not is_paid:
+        d["gift_url"] = None
+        d.pop("gift_token", None)
     if not show_vip:
         d["dns_link"] = None
         d["module_link"] = None
@@ -8141,6 +8261,84 @@ def is_gift_order(conn, order_obj) -> bool:
             db.close()
 
 
+def get_gift_link_summary_by_order(conn, order_code) -> dict | None:
+    """Return a plain dict summary of the GiftLink row matching `order_code` (case-insensitive), or None."""
+    oc = str(order_code or "").strip()
+    if not oc:
+        return None
+    oc_upper = oc.upper()
+
+    own_session = conn is None
+    db = SessionLocal() if own_session else conn
+    try:
+        if _is_sa_session(db):
+            if own_session:
+                gift = (
+                    db.query(GiftLink)
+                    .filter(func.upper(GiftLink.order_code) == oc_upper)
+                    .first()
+                )
+            else:
+                with db.begin_nested():
+                    gift = (
+                        db.query(GiftLink)
+                        .filter(func.upper(GiftLink.order_code) == oc_upper)
+                        .first()
+                    )
+            if not gift:
+                return None
+            return {
+                "gift_token": gift.gift_token,
+                "order_code": gift.order_code,
+                "claim_status": str(gift.claim_status or "WAITING_PAYMENT").strip().upper(),
+                "claimed_at": format_datetime_vn(gift.claimed_at) if gift.claimed_at else None,
+                "claimed_at_iso": _dt_to_iso(gift.claimed_at) if gift.claimed_at else None,
+                "claimed_target": gift.claimed_target,
+                "sender_name": gift.sender_name or "",
+                "wish_message": gift.wish_message or "",
+            }
+
+        ph = _db_ph(getattr(db, "connection", db))
+        close_cur = hasattr(db, "cursor")
+        cur = db.cursor() if close_cur else db
+        try:
+            cur.execute(
+                f"SELECT gift_token, order_code, claim_status, claimed_at, claimed_target, sender_name, wish_message "
+                f"FROM gift_links WHERE UPPER(order_code) = {ph} LIMIT 1",
+                (oc_upper,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            claimed_raw = _row_val(row, 3, "claimed_at")
+            return {
+                "gift_token": _row_val(row, 0, "gift_token"),
+                "order_code": _row_val(row, 1, "order_code"),
+                "claim_status": str(_row_val(row, 2, "claim_status") or "WAITING_PAYMENT").strip().upper(),
+                "claimed_at": format_datetime_vn(claimed_raw) if claimed_raw else None,
+                "claimed_at_iso": _dt_to_iso(claimed_raw) if claimed_raw else None,
+                "claimed_target": _row_val(row, 4, "claimed_target"),
+                "sender_name": _row_val(row, 5, "sender_name") or "",
+                "wish_message": _row_val(row, 6, "wish_message") or "",
+            }
+        finally:
+            if close_cur:
+                try:
+                    cur.close()
+                except Exception:
+                    pass
+    except Exception:
+        if own_session:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+        return None
+    finally:
+        if own_session:
+            db.close()
+
+
 def sync_gift_status_from_order(conn, gift_token_or_order_code) -> str | None:
     """Sync gift_links.claim_status from WAITING_PAYMENT -> READY when parent order is paid."""
     key = str(gift_token_or_order_code or "").strip()
@@ -8155,14 +8353,14 @@ def sync_gift_status_from_order(conn, gift_token_or_order_code) -> str | None:
             from sqlalchemy import or_
             gift = (
                 db.query(GiftLink)
-                .filter(or_(GiftLink.gift_token == key, GiftLink.order_code == key.upper()))
+                .filter(or_(GiftLink.gift_token == key, func.upper(GiftLink.order_code) == key.upper()))
                 .first()
             )
             if not gift:
                 return None
             cur_claim = str(gift.claim_status or "WAITING_PAYMENT").upper()
             if cur_claim == "WAITING_PAYMENT":
-                order = db.query(Order).filter(Order.order_id == gift.order_code).first()
+                order = db.query(Order).filter(func.upper(Order.order_id) == str(gift.order_code or "").upper()).first()
                 if order and (
                     order.paid_at is not None
                     or str(order.status or "").strip().upper() in paid_statuses
@@ -8177,7 +8375,7 @@ def sync_gift_status_from_order(conn, gift_token_or_order_code) -> str | None:
         try:
             cur.execute(
                 f"SELECT gift_token, order_code, claim_status FROM gift_links "
-                f"WHERE gift_token = {ph} OR order_code = {ph} LIMIT 1",
+                f"WHERE gift_token = {ph} OR UPPER(order_code) = {ph} LIMIT 1",
                 (key, key.upper()),
             )
             row = cur.fetchone()

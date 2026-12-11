@@ -394,8 +394,14 @@ def verify_turnstile(token, client_ip):
         )
         if resp.status_code != 200:
             return False
-        data = resp.json()
-        return bool(isinstance(data, dict) and data.get("success", False))
+        from services.partner_http import safe_parse_json_response
+        ok_j, data, _ = safe_parse_json_response(
+            resp,
+            partner_name="Turnstile",
+            url="https://challenges.cloudflare.com/turnstile/v0/siteverify",
+            secret_values=(secret,),
+        )
+        return bool(ok_j and isinstance(data, dict) and data.get("success", False))
     except Exception as e:
         print(f"[verify_turnstile Warning] {e}")
         return False
@@ -1721,7 +1727,11 @@ def serialize_full_lookup_order(order_obj, client_ip: str, db=None, include_sign
     Ensures 100% field parity with ?tab=lookup (including masked Zalo, track_url,
     telegram_start_param, delivery_info, progress fields, and freshly signed Locket VIP links).
     """
-    item = models.build_public_lookup_item(order_obj)
+    item = models.build_public_lookup_item(
+        order_obj,
+        db=db,
+        public_base_url=models.resolve_gift_public_base_url(),
+    )
     if include_signed_vip:
         signed_part = enrich_order_with_signed_links(order_obj, client_ip, db=db)
         merged = dict(signed_part)
@@ -1742,6 +1752,14 @@ def serialize_full_lookup_order(order_obj, client_ip: str, db=None, include_sign
                 if signed_part.get(k) is not None:
                     merged[k] = signed_part[k]
         merged["show_locket_vip_config"] = bool(signed_part.get("show_locket_vip_config"))
+        raw_paid_val = (
+            order_obj._safe_attr("paid_at", None)
+            if hasattr(order_obj, "_safe_attr")
+            else getattr(order_obj, "paid_at", None)
+        ) or merged.get("paid_at")
+        if not models._is_order_paid_status(merged.get("status"), raw_paid_val):
+            merged.pop("gift_token", None)
+            merged["gift_url"] = None
         item = merged
 
     oid_val = str(item.get("order_id") or getattr(order_obj, "order_id", "") or "").strip()
@@ -2134,6 +2152,84 @@ def lookup_orders():
                         formatted_b = _format_batch_response(
                             batch_children, q_clean, b_name, b_acc, b_holder, reused=False, db=db, client_ip=client_ip
                         )
+                        child_by_oid = {
+                            str(ch.order_id or "").strip().upper(): ch
+                            for ch in batch_children
+                            if getattr(ch, "order_id", None)
+                        }
+                        gift_base_url = models.resolve_gift_public_base_url()
+                        batch_items_clean = formatted_b.get("orders") or []
+                        for it in batch_items_clean:
+                            if not isinstance(it, dict):
+                                continue
+                            ch_oid = str(it.get("order_id") or it.get("order_code") or "").strip()
+                            ch_obj = child_by_oid.get(ch_oid.upper())
+                            ch_st = (ch_obj.status if ch_obj is not None else None) or it.get("status")
+                            ch_paid_at = (ch_obj.paid_at if ch_obj is not None else None) or it.get("paid_at")
+                            ch_is_paid = models._is_order_paid_status(ch_st, ch_paid_at)
+                            gift_info = models.get_gift_link_summary_by_order(db, ch_oid) if ch_oid else None
+                            has_gift_extra = bool(ch_obj.get_extra("is_gift")) if (ch_obj is not None and hasattr(ch_obj, "get_extra")) else False
+                            has_gift_partner = str((ch_obj.partner_status if ch_obj is not None else it.get("partner_status")) or "").strip().upper() == "GIFT_READY"
+                            has_gift_pending = any(
+                                str(it.get(fld) or (getattr(ch_obj, fld, "") if ch_obj is not None else "") or "").strip().upper() == "GIFT_PENDING"
+                                for fld in ("target", "code", "username", "link", "uid")
+                            )
+                            ch_is_gift = bool(
+                                gift_info is not None
+                                or it.get("is_gift")
+                                or has_gift_extra
+                                or has_gift_partner
+                                or has_gift_pending
+                                or (ch_obj is not None and models.is_gift_order(db, ch_obj))
+                            )
+                            if ch_is_gift:
+                                if gift_info is not None:
+                                    ch_claim_st = str(gift_info.get("claim_status") or "WAITING_PAYMENT").strip().upper()
+                                    if ch_claim_st == "WAITING_PAYMENT" and ch_is_paid:
+                                        try:
+                                            models.sync_gift_status_from_order(db, ch_oid)
+                                        except Exception:
+                                            pass
+                                        ch_claim_st = "READY"
+                                else:
+                                    ch_claim_st = "READY" if ch_is_paid else "WAITING_PAYMENT"
+                                ch_tok = str(
+                                    (gift_info.get("gift_token") if gift_info else None)
+                                    or it.get("gift_token")
+                                    or (ch_obj.get_extra("gift_token") if ch_obj is not None and hasattr(ch_obj, "get_extra") else None)
+                                    or ""
+                                ).strip()
+                                it["is_gift"] = True
+                                it["zalo"] = None
+                                it["zalo_masked"] = None
+                                if ch_is_paid:
+                                    ch_gift_status = "claimed" if ch_claim_st == "CLAIMED" else "waiting_claim"
+                                    it["gift_url"] = f"{gift_base_url}/gift/{ch_tok}" if ch_tok else None
+                                    if ch_tok:
+                                        it["gift_token"] = ch_tok
+                                    else:
+                                        it.pop("gift_token", None)
+                                    it["gift_status"] = ch_gift_status
+                                    it["gift_claim_status"] = ch_claim_st
+                                    it["gift_claimed_at"] = gift_info.get("claimed_at") if (gift_info and ch_claim_st == "CLAIMED") else None
+                                    it["is_gift_waiting_claim"] = bool(ch_claim_st in ("READY", "WAITING_PAYMENT"))
+                                    if it["is_gift_waiting_claim"]:
+                                        it["status_text"] = "Đã thanh toán — Chờ người nhận mở quà"
+                                else:
+                                    it["gift_url"] = None
+                                    it.pop("gift_token", None)
+                                    it["gift_status"] = "waiting_payment"
+                                    it["gift_claim_status"] = "WAITING_PAYMENT"
+                                    it["gift_claimed_at"] = None
+                                    it["is_gift_waiting_claim"] = True
+                            else:
+                                it["is_gift"] = False
+                                it["gift_url"] = None
+                                it.pop("gift_token", None)
+                                it["gift_status"] = None
+                                it["gift_claim_status"] = None
+                                it["gift_claimed_at"] = None
+                                it["is_gift_waiting_claim"] = False
                         try:
                             from services.fulfillment import compute_batch_aggregate_status
                             agg_st = compute_batch_aggregate_status(batch_children)
@@ -2146,7 +2242,6 @@ def lookup_orders():
                         v_rem = batch_children[0].get_extra("voucher_remaining_after")
                         if v_rem is None and cart_batch_row is not None:
                             v_rem = cart_batch_row.voucher_remaining_after
-                        batch_items_clean = formatted_b.get("orders") or []
                         any_customer_update = any(bool(it.get("needs_customer_update")) for it in batch_items_clean if isinstance(it, dict))
                         batch_dispatching = bool(
                             str(agg_st or "").upper() in ("FAILED", "MANUAL_REVIEW")
@@ -2302,7 +2397,7 @@ def lookup_orders():
             # Tra cứu bằng SĐT Zalo chỉ xem danh sách tóm tắt (che một phần thông tin nhạy cảm & ẩn mã đơn đầy đủ)
             summary_results = []
             for o in matched[:10]:
-                item = models.build_public_lookup_item(o)
+                item = models.build_public_lookup_item(o, db=db)
                 oid = str(o.order_id).strip().upper()
                 masked_id = f"{oid[:2]}-***{oid[-3:]}" if len(oid) > 5 else f"***{oid[-2:]}"
                 item.update({
@@ -2317,6 +2412,9 @@ def lookup_orders():
                     "track_url": None,
                     "telegram_start_param": None,
                     "show_locket_vip_config": False,
+                    "gift_url": None,
+                    "gift_token": None,
+                    "gift_status": None,
                     "is_summary": True,
                     "requires_full_id": True,
                     "note": "Nhập chính xác Mã đơn hàng đầy đủ để xem chi tiết tiến độ và tài nguyên đơn hàng!",
@@ -3969,7 +4067,9 @@ def tiktok_download_tool():
             timeout=7,
             headers={"User-Agent": _TIKTOK_DOWNLOAD_UA, "Accept": "application/json"},
         )
-        res_json = resp.json() if resp.status_code == 200 else {}
+        from services.partner_http import safe_parse_json_response
+        ok_j, parsed_res, _ = safe_parse_json_response(resp, partner_name="TikTok", url=api_url)
+        res_json = parsed_res if (resp.status_code == 200 and ok_j and isinstance(parsed_res, dict)) else {}
 
         if isinstance(res_json, dict) and res_json.get("code") == 0 and isinstance(res_json.get("data"), dict):
             v_data = res_json["data"]
@@ -4227,10 +4327,51 @@ def public_track_order(order_id=None):
                 return render_template("track.html", error=None, order=None, initial_query=q_param), 200
             return render_template("track.html", error=f"Không tìm thấy thông tin đơn hàng #{oid}.", order=None, initial_query=q_param or oid), 404
 
+        gift_info = models.get_gift_link_summary_by_order(db, oid)
         is_gift_waiting = _is_gift_pending_order_obj(order, db)
+        has_gift_extra = bool(order.get_extra("is_gift")) if hasattr(order, "get_extra") else False
+        is_gift = bool(gift_info is not None or is_gift_waiting or has_gift_extra)
+        is_paid = models._is_order_paid_status(order.status, order.paid_at)
+
         gift_claim_status = None
-        if is_gift_waiting:
-            gift_claim_status = models.sync_gift_status_from_order(db, oid) or "READY"
+        gift_status = None
+        gift_claimed_at = None
+        gift_url = None
+        is_gift_waiting_claim = False
+        if is_gift:
+            if gift_info is not None:
+                gift_claim_status = str(gift_info.get("claim_status") or "WAITING_PAYMENT").strip().upper()
+                if gift_claim_status == "WAITING_PAYMENT" and is_paid:
+                    try:
+                        synced_claim = models.sync_gift_status_from_order(db, oid)
+                    except Exception:
+                        synced_claim = None
+                    gift_claim_status = str(synced_claim or "READY").strip().upper()
+                    if gift_claim_status == "WAITING_PAYMENT":
+                        gift_claim_status = "READY"
+            else:
+                gift_claim_status = "READY" if is_paid else "WAITING_PAYMENT"
+
+            if gift_claim_status == "CLAIMED":
+                gift_status = "claimed"
+            elif is_paid or gift_claim_status == "READY":
+                gift_status = "waiting_claim"
+            else:
+                gift_status = "waiting_payment"
+
+            is_gift_waiting_claim = bool(gift_claim_status in ("READY", "WAITING_PAYMENT"))
+            if gift_claim_status == "CLAIMED" and gift_info is not None:
+                gift_claimed_at = gift_info.get("claimed_at")
+
+            raw_tok = (
+                (gift_info.get("gift_token") if gift_info else None)
+                or (order.get_extra("gift_token") if hasattr(order, "get_extra") else None)
+            )
+            tok_str = str(raw_tok or "").strip()
+            if is_paid and tok_str:
+                gift_url = f"{models.resolve_gift_public_base_url()}/gift/{tok_str}"
+            else:
+                gift_url = None
 
         if (not is_gift_waiting) and (order.service_type in ("hotlike", "chungsuc") or order.order_id.startswith(("HL", "CS"))) and order.partner_order_id and order.status in ("PAID", "PROCESSING"):
             try:
@@ -4298,8 +4439,12 @@ def public_track_order(order_id=None):
             "shadowrocket_install_url": vip_links.get("shadowrocket_install_url") if show_vip else None,
             "video_guide_shadowrocket_url": vip_links.get("video_guide_shadowrocket_url") if show_vip else None,
             "video_guide_module_url": vip_links.get("video_guide_module_url") if show_vip else None,
-            "is_gift_waiting_claim": bool(is_gift_waiting and gift_claim_status in ("READY", "WAITING_PAYMENT")),
+            "is_gift": is_gift,
+            "gift_url": gift_url,
+            "gift_status": gift_status,
             "gift_claim_status": gift_claim_status,
+            "gift_claimed_at": gift_claimed_at,
+            "is_gift_waiting_claim": is_gift_waiting_claim,
             "hotlike_progress": None if is_gift_waiting else safe_hp,
         }
         _attach_order_tracking_extras(safe_data, order, allow_review_and_ticket=True)

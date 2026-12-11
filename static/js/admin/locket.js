@@ -115,6 +115,10 @@
         o.uid,
         o.zalo,
         o.package_name,
+        o.gift_token,
+        o.gift_url,
+        o.gift_full_url,
+        o.sender_name,
       ]
         .map((x) => String(x || "").toLowerCase())
         .join(" ");
@@ -146,7 +150,12 @@
         const avatar = o.profile_picture_url || DEFAULT_AVATAR;
         const rawLog = buildOrderLogText(o);
         const giftMetaHtml = C.renderGiftMetaHtml(o);
-        const isPendingGiftTarget = user.toUpperCase() === "GIFT_PENDING";
+        const fullGiftUrl =
+          typeof C.buildFullGiftUrl === "function"
+            ? C.buildFullGiftUrl(o)
+            : String(o.gift_full_url || o.gift_url || (o.gift_token ? `/gift/${o.gift_token}` : "")).trim();
+        const isPendingGiftTarget =
+          user.toUpperCase() === "GIFT_PENDING" || (Boolean(o.is_gift) && !user);
 
         const uidQuickHtml = uidStr
           ? `
@@ -176,9 +185,13 @@
             <td class="col-target" data-label="Khách Hàng">
               <div class="lk-user-cell">
                 <img src="${C.escapeHtml(avatar)}" alt="" class="lk-avatar-img" loading="lazy" onerror="this.onerror=null;this.src='/static/favicon.svg';">
-                <div>
+                <div style="min-width:0;">
                   <div style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                    <strong class="text-pink font-semibold">${isPendingGiftTarget ? C.escapeHtml(user) : `@${C.escapeHtml(user || "N/A")}`}</strong>
+                    ${
+                      isPendingGiftTarget
+                        ? '<span class="text-dim">Chờ người nhận mở quà</span>'
+                        : `<strong class="text-pink font-semibold">@${C.escapeHtml(user || "N/A")}</strong>`
+                    }
                     ${
                       user && !isPendingGiftTarget
                         ? `<button type="button" class="code-copy-btn" data-copy-text="${C.escapeHtml(user)}" data-copy-msg="Đã sao chép username @${C.escapeHtml(user)}!" title="Sao chép Username"><i class="fa-regular fa-copy"></i></button>`
@@ -214,7 +227,18 @@
                     <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                   </button>
                   <div class="admin-row-menu-panel" role="menu" hidden>
-                    <button type="button" class="admin-menu-item" role="menuitem" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(user)}" data-target-type="username">
+                    ${
+                      o.is_gift && fullGiftUrl
+                        ? `<button type="button" class="admin-menu-item" role="menuitem" data-copy-text="${C.escapeHtml(fullGiftUrl)}" data-copy-msg="Đã sao chép link quà tặng!" data-copied-label="Đã copy!">
+                             <i class="fa-regular fa-copy" aria-hidden="true"></i> <span>Copy link quà</span>
+                           </button>
+                           <a href="${C.escapeHtml(fullGiftUrl)}" target="_blank" rel="noopener noreferrer" class="admin-menu-item" role="menuitem">
+                             <i class="fa-solid fa-gift" aria-hidden="true"></i> <span>Mở hộp quà</span>
+                           </a>
+                           <div class="admin-menu-divider" role="separator"></div>`
+                        : ""
+                    }
+                    <button type="button" class="admin-menu-item" role="menuitem" data-action="edit-order-target" data-order-code="${C.escapeHtml(oid)}" data-order-target="${C.escapeHtml(isPendingGiftTarget ? "" : user)}" data-target-type="username">
                       <i class="fa-solid fa-pen" aria-hidden="true"></i> <span>Sửa Username</span>
                     </button>
                     <button type="button" class="admin-menu-item" role="menuitem" data-action="push-order" data-order-code="${C.escapeHtml(oid)}">

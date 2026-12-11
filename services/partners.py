@@ -1046,17 +1046,18 @@ def fetch_tangtim_balance_and_alert(force=False, order_id="", batch_code="", rea
     global _last_tangtim_balance_alert_ts
     cfg = config_manager.load_config() or {}
     tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
-    api_url = tt_cfg.get("api_url", "https://tangtim.vn/api/v2")
-    api_key = tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or ""
     threshold = int(
         tt_cfg.get("balance_alert_threshold")
         or cfg.get("min_tangtim_balance")
         or 50000
     )
-    from services.partner_http import clean_secret_value, normalize_mxh_api_url, safe_partner_request
+    from services.partner_http import (
+        parse_tangtim_balance_payload,
+        resolve_tangtim_credentials,
+        safe_partner_request,
+    )
 
-    api_url = normalize_mxh_api_url(api_url, "https://tangtim.vn/api/v2")
-    api_key = clean_secret_value(api_key)
+    api_url, api_key = resolve_tangtim_credentials(cfg)
     usd_rate = float(tt_cfg.get("usd_rate") or 25500)
 
     if not api_key:
@@ -1087,16 +1088,7 @@ def fetch_tangtim_balance_and_alert(force=False, order_id="", batch_code="", rea
             data={"key": api_key, "action": "balance"},
             timeout=timeout,
         )
-        if ok_req and isinstance(data, dict) and data.get("balance") is not None and not data.get("error"):
-            raw_bal = float(data.get("balance") or 0)
-            currency = str(data.get("currency") or "USD").strip().upper()
-            if currency == "VND":
-                balance_vnd = int(round(raw_bal))
-                balance_usd = round(raw_bal / usd_rate, 4) if usd_rate > 0 else 0.0
-            else:
-                balance_usd = round(raw_bal, 4)
-                balance_vnd = int(round(raw_bal * usd_rate))
-        elif not ok_req:
+        if not ok_req:
             return {
                 "ok": False,
                 "partner": "tangtim",
@@ -1107,6 +1099,25 @@ def fetch_tangtim_balance_and_alert(force=False, order_id="", batch_code="", rea
                 "alert_sent": False,
                 "error": err_req,
             }
+        ok_bal, bal_info, bal_err = parse_tangtim_balance_payload(
+            data,
+            usd_rate=usd_rate,
+            secret_values=(api_key,),
+        )
+        if not ok_bal or not isinstance(bal_info, dict):
+            return {
+                "ok": False,
+                "partner": "tangtim",
+                "balance": None,
+                "balance_vnd": None,
+                "threshold": threshold,
+                "low_balance": False,
+                "alert_sent": False,
+                "error": bal_err or "Không lấy được số dư TangTim",
+            }
+        balance_vnd = bal_info["balance_vnd"]
+        balance_usd = bal_info["balance_usd"]
+        currency = bal_info["currency"]
     except Exception as exc:
         return {
             "ok": False,
@@ -2651,14 +2662,13 @@ def tangtim_process_order(order):
         return False, "Dịch vụ MXH đang bảo trì"
 
     from services.partner_http import (
-        clean_secret_value,
         mxh_partner_request,
-        normalize_mxh_api_url,
+        parse_tangtim_add_response,
         redact_partner_secrets,
+        resolve_tangtim_credentials,
     )
 
-    api_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
-    api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
+    api_url, api_key = resolve_tangtim_credentials(cfg)
     service_id = order.get("package_id") or order.get("service_id")
     link = str(order.get("link") or order.get("target") or "").strip()
     quantity = int(order.get("quantity") or 1000)
@@ -2722,8 +2732,12 @@ def tangtim_process_order(order):
             _flag_verify_in_db(err_msg)
             return False, err_msg
 
-        if getattr(res, "status_code", 0) == 200 and res_data.get("order"):
-            tt_order_id = res_data.get("order")
+        ok_add, tt_order_id, add_err = parse_tangtim_add_response(
+            res_data,
+            status_code=getattr(res, "status_code", 0),
+            secret_values=(api_key,),
+        )
+        if ok_add and tt_order_id:
             db = _new_independent_session()
             try:
                 db_o = db.query(models.Order).filter_by(order_id=order.get("order_id")).first()
@@ -2754,12 +2768,47 @@ def tangtim_process_order(order):
             except Exception:
                 pass
             return True, tt_order_id
-        raw_err = (
-            res_data.get("error")
-            or res_data.get("message")
-            or (f"HTTP {getattr(res, 'status_code', 'N/A')}" if getattr(res, "status_code", 0) >= 400 else "Không thể khởi tạo tiến trình MXH")
+
+        err_msg = add_err or "Không thể khởi tạo tiến trình MXH"
+        low_err = err_msg.lower()
+        is_customer_link_err = (
+            not _is_low_balance_error_text(err_msg)
+            and any(
+                k in low_err
+                for k in (
+                    "invalid link",
+                    "incorrect link",
+                    "wrong link",
+                    "bad link",
+                    "link không hợp lệ",
+                    "link bài viết",
+                    "private",
+                    "riêng tư",
+                    "post not found",
+                    "video not found",
+                    "unavailable",
+                )
+            )
         )
-        err_msg = redact_partner_secrets(str(raw_err), (api_key,))
+        if oid:
+            db = _new_independent_session()
+            try:
+                db_o = db.query(models.Order).filter_by(order_id=oid).first()
+                if db_o:
+                    db_o.set_extra("tangtim_error", err_msg)
+                    db_o.set_extra("tangtim_status", "FAILED")
+                    if is_customer_link_err:
+                        db_o.set_extra("needs_customer_update", True)
+                        db_o.set_extra("customer_update_type", "link")
+                    db.commit()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+            finally:
+                db.close()
+
         if _is_low_balance_error_text(err_msg):
             try:
                 post_dispatch_balance_watchdog(
@@ -2780,47 +2829,100 @@ def tangtim_process_order(order):
 
 
 def check_smm_order_status(tt_order_id):
-    """Quét trạng thái đơn hàng SMM từ máy chủ đối tác (TangTim API v2)."""
+    """Quét trạng thái đơn hàng SMM đơn lẻ từ máy chủ đối tác (TangTim API v2)."""
     if not tt_order_id:
         return None
     cfg = config_manager.load_config()
-    tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
-    from services.partner_http import clean_secret_value, normalize_mxh_api_url, safe_partner_request
+    from services.partner_http import resolve_tangtim_credentials, tangtim_check_orders_status_request
 
-    api_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
-    api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
+    api_url, api_key = resolve_tangtim_credentials(cfg)
     if not api_url or not api_key:
         return None
     try:
-        payload = {"key": api_key, "action": "status", "order": str(tt_order_id).strip()}
-        ok_req, res, data, _err = safe_partner_request(
-            "POST",
-            api_url,
-            partner_name="MXH",
-            read_only=True,
-            secret_values=(api_key,),
+        oid_str = str(tt_order_id).strip()
+        status_map = tangtim_check_orders_status_request(
+            oid_str,
+            api_url=api_url,
+            api_key=api_key,
             requests_mod=requests,
             http_fn=pooled_post,
-            form_encoded=True,
-            data=payload,
             timeout=DEFAULT_HTTP_TIMEOUT,
         )
-        if ok_req and getattr(res, "status_code", 0) == 200 and isinstance(data, dict) and not data.get("error"):
-            return data
+        info = status_map.get(oid_str)
+        if isinstance(info, dict) and not info.get("error"):
+            return info
     except Exception as ex:
         print(f"[check_smm_order_status error] {ex}")
     return None
 
 
-def sync_smm_order_live(order_obj, db=None, force=False):
+def check_smm_orders_status(tt_order_ids):
+    """Quét hàng loạt trạng thái đơn SMM (tối đa 100 ID/request, tự động chia chunk) qua TangTim API v2."""
+    if not tt_order_ids:
+        return {}
+    cfg = config_manager.load_config()
+    from services.partner_http import resolve_tangtim_credentials, tangtim_check_orders_status_request
+
+    api_url, api_key = resolve_tangtim_credentials(cfg)
+    if not api_url or not api_key:
+        return {}
+    try:
+        return tangtim_check_orders_status_request(
+            tt_order_ids,
+            api_url=api_url,
+            api_key=api_key,
+            requests_mod=requests,
+            http_fn=pooled_post,
+            timeout=DEFAULT_HTTP_TIMEOUT,
+        )
+    except Exception as ex:
+        print(f"[check_smm_orders_status error] {ex}")
+        return {}
+
+
+def tangtim_request_refill(order_ids):
+    """Gửi yêu cầu bảo hành (action=refill) cho 1 đơn (`order`) hoặc nhiều đơn (`orders` tối đa 100 ID/lô)."""
+    cfg = config_manager.load_config()
+    from services.partner_http import resolve_tangtim_credentials, tangtim_create_refill_request
+
+    api_url, api_key = resolve_tangtim_credentials(cfg)
+    return tangtim_create_refill_request(
+        order_ids,
+        api_url=api_url,
+        api_key=api_key,
+        requests_mod=requests,
+        http_fn=pooled_post,
+        timeout=(4, 8),
+    )
+
+
+def tangtim_check_refill_status(refill_ids):
+    """Kiểm tra trạng thái bảo hành (action=refill_status) cho 1 mã (`refill`) hoặc nhiều mã (`refills`)."""
+    cfg = config_manager.load_config()
+    from services.partner_http import resolve_tangtim_credentials, tangtim_check_refill_status_request
+
+    api_url, api_key = resolve_tangtim_credentials(cfg)
+    return tangtim_check_refill_status_request(
+        refill_ids,
+        api_url=api_url,
+        api_key=api_key,
+        requests_mod=requests,
+        http_fn=pooled_post,
+        timeout=DEFAULT_HTTP_TIMEOUT,
+    )
+
+
+def sync_smm_order_live(order_obj, db=None, force=False, status_info=None):
     """
     Đồng bộ tức thì tiến độ và trạng thái đơn MXH từ web mẹ vào order_obj và Database.
-    Mapping đầy đủ mọi biến thể trạng thái từ đối tác:
-    - Hoàn thành: 'hoàn thành', 'completed', 'success', 'done', 'da_chay', 'finish' hoặc remains == 0
-    - Đang chạy: 'in progress', 'in_progress', 'processing', 'running', 'đang chạy'
-    - Một phần: 'partial', 'hoàn thành một phần'
-    - Đã hủy: 'canceled', 'cancelled', 'refunded', 'hủy', 'đã hủy'
-    - Chờ xử lý: 'pending', 'queued'
+    Chuẩn hóa chính xác 6 trạng thái của tangtim.vn:
+    - Pending -> PROCESSING (partner_status=PENDING)
+    - Processing -> PROCESSING (partner_status=PROCESSING)
+    - In progress -> PROCESSING (partner_status=PROCESSING)
+    - Completed -> COMPLETED (partner_status=SUCCESS, 100%) — CHỈ Completed mới là 100% Hoàn tất
+    - Partial -> MANUAL_REVIEW (partner_status=PARTIAL)
+    - Canceled -> FAILED (partner_status=FAILED)
+    Lưu ý `remains` âm (ví dụ "-2" khi buff dư) luôn được clamp về 0.
     """
     if not order_obj:
         return False
@@ -2838,69 +2940,39 @@ def sync_smm_order_live(order_obj, db=None, force=False):
     if not tt_id:
         return False
 
-    info = check_smm_order_status(tt_id)
+    info = status_info if isinstance(status_info, dict) else check_smm_order_status(tt_id)
     if not info or not isinstance(info, dict) or info.get("error"):
         return False
 
-    status_str = str(info.get("status", "")).strip().lower()
-    sc = info.get("start_count")
-    rem = info.get("remains")
+    from services.partner_http import parse_tangtim_status_entry
+
     qty = int(getattr(order_obj, "quantity", 0) or 0)
+    parsed = parse_tangtim_status_entry(info, quantity=qty)
+    if not parsed.get("ok"):
+        return False
 
     # 1. Update start_count
-    if sc is not None and str(sc).strip() != "":
-        try:
-            sc_val = int(float(sc))
-            if hasattr(order_obj, "start_count"):
-                order_obj.start_count = sc_val
-            if hasattr(order_obj, "set_extra"):
-                order_obj.set_extra("start_count", sc_val)
-        except Exception:
-            pass
+    if parsed.get("start_count") is not None:
+        sc_val = int(parsed["start_count"])
+        if hasattr(order_obj, "start_count"):
+            order_obj.start_count = sc_val
+        if hasattr(order_obj, "set_extra"):
+            order_obj.set_extra("start_count", sc_val)
 
-    # 2. Update remains & delivered
-    rem_val = None
-    if rem is not None and str(rem).strip() != "":
-        try:
-            rem_val = max(0, int(float(rem)))
-            order_obj.remains = rem_val
-            deliv = max(0, min(qty, qty - rem_val)) if qty else 0
-            order_obj.delivered = deliv
-        except Exception:
-            pass
+    # 2. Update clamped remains (>= 0) & delivered
+    if parsed.get("remains") is not None:
+        order_obj.remains = max(0, int(parsed["remains"]))
+        if parsed.get("delivered") is not None:
+            order_obj.delivered = max(0, int(parsed["delivered"]))
 
-    # 3. Status Mapping (High #9: NEVER map Partial/Canceled/Cancelled/Refunded to COMPLETED)
+    # 3. Exact 6-status mapping (ONLY `Completed` sets `COMPLETED` / 100%)
     prev_status = str(getattr(order_obj, "status", "") or "").strip().upper()
-    partial_keywords = ('partial', 'hoàn thành một phần', 'hoan thanh mot phan')
-    failed_keywords = (
-        'canceled', 'cancelled', 'refunded', 'failed', 'error',
-        'hủy', 'đã hủy', 'huy', 'da huy', 'hoàn tiền', 'hoan tien',
-    )
-    completed_keywords = ('hoàn thành', 'hoan thanh', 'completed', 'success', 'done', 'da_chay', 'finish', 'finished')
-    in_progress_keywords = ('in progress', 'in_progress', 'processing', 'running', 'đang chạy', 'dang chay')
-    pending_keywords = ('pending', 'queued')
+    internal_st = parsed.get("internal_status")
+    partner_st = parsed.get("partner_status")
+    canonical_st = parsed.get("canonical_status")
+    raw_st_low = str(parsed.get("raw_status") or "").strip().lower()
 
-    if status_str in partial_keywords:
-        order_obj.status = "MANUAL_REVIEW"
-        order_obj.partner_status = "PARTIAL"
-        if hasattr(order_obj, "set_extra"):
-            order_obj.set_extra("smm_partner_raw_status", status_str)
-    elif status_str in failed_keywords:
-        order_obj.status = "FAILED"
-        order_obj.partner_status = "FAILED"
-        if hasattr(order_obj, "set_extra"):
-            order_obj.set_extra("smm_partner_raw_status", status_str)
-    elif (
-        (status_str in completed_keywords)
-        or (
-            qty > 0
-            and rem_val is not None
-            and rem_val <= 0
-            and status_str not in in_progress_keywords
-            and status_str not in pending_keywords
-        )
-        or (status_str == "" and rem_val == 0)
-    ):
+    if internal_st == "COMPLETED":
         order_obj.status = "COMPLETED"
         order_obj.partner_status = "SUCCESS"
         order_obj.remains = 0
@@ -2908,16 +2980,23 @@ def sync_smm_order_live(order_obj, db=None, force=False):
             order_obj.delivered = qty
         if not getattr(order_obj, "completed_at", None):
             order_obj.completed_at = now_gmt7()
-    elif status_str in in_progress_keywords:
-        if order_obj.status != "COMPLETED":
+    elif internal_st in ("MANUAL_REVIEW", "FAILED"):
+        order_obj.status = internal_st
+        order_obj.partner_status = partner_st
+        if hasattr(order_obj, "set_extra"):
+            order_obj.set_extra("smm_partner_raw_status", raw_st_low)
+    elif internal_st == "PROCESSING":
+        if str(getattr(order_obj, "status", "") or "").strip().upper() != "COMPLETED":
             order_obj.status = "PROCESSING"
-            order_obj.partner_status = "PROCESSING"
-    elif status_str in pending_keywords:
-        if order_obj.status != "COMPLETED":
-            order_obj.partner_status = "PROCESSING"
+            order_obj.partner_status = partner_st or "PROCESSING"
 
     if hasattr(order_obj, "set_extra"):
         order_obj.set_extra("tangtim_order_id", tt_id)
+        order_obj.set_extra("tangtim_status", canonical_st)
+        if parsed.get("charge") is not None:
+            order_obj.set_extra("tangtim_charge", parsed["charge"])
+        if parsed.get("currency"):
+            order_obj.set_extra("tangtim_currency", parsed["currency"])
         order_obj.set_extra("buff_count", order_obj.delivered)
         if getattr(order_obj, "start_count", None) is not None:
             order_obj.set_extra("current_count", (order_obj.start_count or 0) + (order_obj.delivered or 0))
@@ -3724,11 +3803,14 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
     - Missing upstream server -> upstream_available=False (and active=False while keeping DB/config row).
     - Reappearing server -> upstream_available=True, strictly respecting admin_disabled=True.
     """
-    from services.partner_http import clean_secret_value, normalize_mxh_api_url, safe_partner_request
+    from services.partner_http import (
+        parse_tangtim_services_response,
+        resolve_tangtim_credentials,
+        safe_partner_request,
+    )
 
     tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
-    api_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
-    api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
+    api_url, api_key = resolve_tangtim_credentials(cfg)
     if not api_key:
         return {"ok": False, "skipped": True, "reason": "missing_api_key", "changed": False}
 
@@ -3757,23 +3839,32 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
             "error": f"TangTim HTTP {getattr(res, 'status_code', 'N/A')}",
         }
 
-    if not isinstance(raw_services, list) or not raw_services:
-        logger.warning("TangTim auto-sync returned non-list or empty services (preserving existing catalog)")
-        return {"ok": False, "skipped": False, "changed": False, "error": "empty_or_invalid_payload"}
+    ok_svcs, parsed_services, parse_svc_err = parse_tangtim_services_response(
+        raw_services,
+        secret_values=(api_key,),
+    )
+    if not ok_svcs or not parsed_services:
+        logger.warning("TangTim auto-sync returned non-list/error/empty services (preserving existing catalog): %s", parse_svc_err)
+        return {"ok": False, "skipped": False, "changed": False, "error": parse_svc_err or "empty_or_invalid_payload"}
 
     upstream_map = {}
-    for item in raw_services:
-        if not isinstance(item, dict):
-            continue
-        raw_sid = item.get("service") if item.get("service") is not None else item.get("service_id")
-        sid_str = str(raw_sid or "").strip()
-        if not sid_str:
-            continue
-        try:
-            sid_norm = str(int(float(sid_str)))
-        except (TypeError, ValueError):
-            sid_norm = sid_str
-        upstream_map[sid_norm] = item
+    raw_type_present = set()
+    if isinstance(raw_services, list):
+        for raw_it in raw_services:
+            if isinstance(raw_it, dict) and "type" in raw_it and raw_it.get("type"):
+                raw_sid = raw_it.get("service") if raw_it.get("service") is not None else raw_it.get("service_id")
+                sid_s = str(raw_sid or "").strip()
+                if sid_s:
+                    try:
+                        sid_s = str(int(float(sid_s)))
+                    except (TypeError, ValueError):
+                        pass
+                    raw_type_present.add(sid_s)
+
+    for item in parsed_services:
+        sid_norm = str(item.get("service") or "").strip()
+        if sid_norm:
+            upstream_map[sid_norm] = item
 
     if not upstream_map:
         return {"ok": False, "skipped": False, "changed": False, "error": "no_valid_upstream_services"}
@@ -3966,7 +4057,7 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
                         svc["unit_price"] = pricing["price_per_unit"]
                     svc_changed = True
 
-            # Sync explicit upstream maintenance flag if provided
+            # Sync explicit upstream maintenance, refill, and type flags if provided
             if "is_maintenance" in upstream:
                 up_maint = bool(upstream.get("is_maintenance"))
                 if bool(svc.get("is_maintenance", False)) != up_maint:
@@ -3976,6 +4067,12 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
                 up_refill = bool(upstream.get("refill"))
                 if bool(svc.get("refill", False)) != up_refill:
                     svc["refill"] = up_refill
+                    svc_changed = True
+            if sid_key in raw_type_present:
+                up_type = str(upstream.get("type") or "").strip()
+                if up_type and svc.get("upstream_type") != up_type:
+                    svc["upstream_type"] = up_type
+                    svc_changed = True
 
             if svc_changed:
                 changed = True

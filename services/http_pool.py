@@ -40,6 +40,7 @@ _SESSION.headers.update({
     "User-Agent": DEFAULT_USER_AGENT,
 })
 _ORIG_SESSION_REQUEST = _SESSION.request
+_ORIG_SESSION_CLASS_REQUEST = requests.Session.request
 
 _BLOCKED_HOSTNAMES = frozenset({
     "localhost",

@@ -113,13 +113,50 @@ def normalize_mxh_api_url(raw_url: Any, default_url: str = DEFAULT_MXH_API_URL) 
     if scheme == "http" and is_tangtim_host:
         scheme = "https"
 
-    path = parsed.path.rstrip("/")
+    path = re.sub(r"/+", "/", parsed.path or "").rstrip("/")
     if path in ("", "/"):
         path = "/api/v2"
     elif is_tangtim_host and path.lower() == "/api":
         path = "/api/v2"
 
     return urlunsplit((scheme, parsed.netloc, path, parsed.query, parsed.fragment))
+
+
+_MASKED_SECRET_RE = re.compile(r"^[*\u2022]{3,}$")
+
+
+def is_masked_secret_value(raw_val: Any) -> bool:
+    """Return True if value is a UI mask placeholder like `********` or `••••••••`."""
+    cleaned = clean_secret_value(raw_val)
+    return bool(cleaned and _MASKED_SECRET_RE.fullmatch(cleaned))
+
+
+def resolve_tangtim_credentials(
+    cfg: dict | None = None,
+    *,
+    api_url: Any = "",
+    api_key: Any = "",
+    default_url: str = DEFAULT_MXH_API_URL,
+) -> tuple[str, str]:
+    """Resolve normalized TangTim API URL and trimmed non-masked API Key from explicit/config/env."""
+    tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) and isinstance(cfg.get("tangtim"), dict) else {}
+
+    raw_url = (
+        clean_secret_value(api_url)
+        or clean_secret_value(tt_cfg.get("api_url"))
+        or clean_secret_value(os.environ.get("TANGTIM_API_URL"))
+        or default_url
+    )
+    norm_url = normalize_mxh_api_url(raw_url, default_url)
+
+    resolved_key = ""
+    for candidate in (api_key, tt_cfg.get("api_key"), os.environ.get("TANGTIM_API_KEY")):
+        cleaned = clean_secret_value(candidate)
+        if cleaned and not is_masked_secret_value(cleaned):
+            resolved_key = cleaned
+            break
+
+    return norm_url, resolved_key
 
 
 def get_mxh_proxy_url(cfg: dict | None = None) -> str:
@@ -144,6 +181,8 @@ def build_partner_headers(
     *,
     accept: str = "application/json, text/plain, */*",
     form_encoded: bool = False,
+    origin: str | None = None,
+    referer: str | None = None,
 ) -> dict[str, str]:
     """Build standard browser-like headers preserving any caller overrides."""
     merged = {
@@ -151,6 +190,10 @@ def build_partner_headers(
         "Accept-Language": DEFAULT_PARTNER_HEADERS["Accept-Language"],
         "User-Agent": DEFAULT_PARTNER_USER_AGENT,
     }
+    if origin:
+        merged["Origin"] = str(origin)
+    if referer:
+        merged["Referer"] = str(referer)
     if form_encoded:
         merged["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
     if isinstance(extra_headers, dict):
@@ -738,10 +781,26 @@ def mxh_partner_request(
 
     req_kwargs = dict(req_kwargs)
     req_kwargs.setdefault("timeout", (4, 8))
+    parsed_mxh = urlsplit(norm_url)
+    origin_hdr = (
+        f"{parsed_mxh.scheme}://{parsed_mxh.netloc}"
+        if parsed_mxh.scheme and parsed_mxh.netloc
+        else "https://tangtim.vn"
+    )
+    referer_hdr = f"{origin_hdr}/"
     if "headers" in req_kwargs and isinstance(req_kwargs["headers"], dict):
-        req_kwargs["headers"] = build_partner_headers(req_kwargs["headers"], form_encoded=form_encoded)
+        req_kwargs["headers"] = build_partner_headers(
+            req_kwargs["headers"],
+            form_encoded=form_encoded,
+            origin=origin_hdr,
+            referer=referer_hdr,
+        )
     else:
-        req_kwargs["headers"] = build_partner_headers(form_encoded=form_encoded)
+        req_kwargs["headers"] = build_partner_headers(
+            form_encoded=form_encoded,
+            origin=origin_hdr,
+            referer=referer_hdr,
+        )
 
     # SMM Panel v2 requires POST form-urlencoded (`data=`), never JSON body
     if "json" in req_kwargs and "data" not in req_kwargs:
@@ -785,13 +844,15 @@ def mxh_partner_request(
             )
             status_code = getattr(resp, "status_code", None)
 
-            # Automatic Chrome TLS fallback strictly on non-JSON HTTP 403 Cloudflare/WAF blocks
-            if (
-                not ok_json
-                and status_code == 403
-                and allow_cf_fallback
-                and ((not is_patched) or cf_hook_patched)
-            ):
+            # Automatic Chrome TLS fallback strictly on non-JSON HTTP 403 (or read-only CF 503) WAF blocks
+            should_cf_fallback = False
+            if not ok_json and allow_cf_fallback and ((not is_patched) or cf_hook_patched):
+                if status_code == 403:
+                    should_cf_fallback = True
+                elif status_code == 503 and read_only:
+                    is_cf_503, _, _ = is_cloudflare_or_waf_block(resp, secret_values=all_secrets)
+                    should_cf_fallback = is_cf_503
+            if should_cf_fallback:
                 fb_resp, fb_transport = _cf_tls_fallback_request(
                     method.upper(),
                     norm_url,
@@ -807,6 +868,7 @@ def mxh_partner_request(
                         partner_name=partner_name,
                         url=norm_url,
                         secret_values=all_secrets,
+                        mask_replacements=mask_replacements,
                     )
                     fb_status = getattr(fb_resp, "status_code", None)
                     if fb_ok or fb_status != 403:
@@ -850,7 +912,7 @@ def mxh_partner_request(
                         **meta,
                     }
         except requests.exceptions.Timeout as exc:
-            safe_exc = redact_partner_secrets(str(exc), all_secrets)
+            safe_exc = redact_partner_secrets(str(exc), all_secrets, mask_replacements=mask_replacements)
             logger.warning(
                 "[%s HTTP Timeout] attempt=%s/%s url=%s err=%s",
                 partner_name,
@@ -863,7 +925,7 @@ def mxh_partner_request(
             if not read_only:
                 break
         except requests.exceptions.RequestException as exc:
-            safe_exc = redact_partner_secrets(str(exc), all_secrets)
+            safe_exc = redact_partner_secrets(str(exc), all_secrets, mask_replacements=mask_replacements)
             logger.warning(
                 "[%s HTTP Error] attempt=%s/%s url=%s err=%s",
                 partner_name,
@@ -876,7 +938,7 @@ def mxh_partner_request(
             if not read_only:
                 break
         except Exception as exc:
-            safe_exc = redact_partner_secrets(str(exc), all_secrets)
+            safe_exc = redact_partner_secrets(str(exc), all_secrets, mask_replacements=mask_replacements)
             logger.warning(
                 "[%s Unexpected HTTP Error] attempt=%s/%s url=%s err=%s",
                 partner_name,
@@ -918,8 +980,7 @@ def diagnose_mxh_connection(
 ) -> dict[str, Any]:
     """Read-only MXH partner connection diagnostic (ONLY calls `balance` or `services`, never `add`)."""
     tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) and isinstance(cfg.get("tangtim"), dict) else {}
-    norm_url = normalize_mxh_api_url(api_url or tt_cfg.get("api_url"), DEFAULT_MXH_API_URL)
-    clean_key = clean_secret_value(api_key or tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
+    norm_url, clean_key = resolve_tangtim_credentials(cfg, api_url=api_url, api_key=api_key)
     eff_action = "services" if str(action or "").strip().lower() == "services" else "balance"
     eff_proxy = get_mxh_proxy_url(cfg)
 
@@ -1053,21 +1114,22 @@ def diagnose_mxh_connection(
         }
 
     # action == "balance"
-    if isinstance(data, dict) and data.get("balance") is not None and not data.get("error"):
-        try:
-            raw_bal = float(data.get("balance") or 0)
-        except (TypeError, ValueError):
-            raw_bal = 0.0
-        currency = str(data.get("currency") or "USD").strip().upper()
-        rate = float(usd_rate or tt_cfg.get("usd_rate") or 25500)
+    rate = float(usd_rate or tt_cfg.get("usd_rate") or 25500)
+    ok_bal, bal_info, bal_err = parse_tangtim_balance_payload(
+        data,
+        usd_rate=rate,
+        secret_values=(clean_key,),
+    )
+    if ok_bal and isinstance(bal_info, dict):
+        bal_usd = bal_info["balance_usd"]
+        bal_vnd = bal_info["balance_vnd"]
+        bal_fmt = bal_info["balance_formatted"]
+        currency = bal_info["currency"]
         if currency == "VND":
-            bal_vnd = int(round(raw_bal))
-            bal_usd = round(raw_bal / rate, 4) if rate > 0 else 0.0
+            bal_desc = f"{bal_fmt} (VND)"
         else:
-            bal_usd = round(raw_bal, 4)
-            bal_vnd = int(round(raw_bal * rate))
-        bal_fmt = f"{bal_vnd:,}".replace(",", ".") + "đ"
-        msg = f"Kết nối MXH thành công (HTTP {status_code or 200} via {transport}, {latency_ms}ms) — Số dư: {bal_usd}$ (~{bal_fmt})"
+            bal_desc = f"{bal_usd}$ (~{bal_fmt})"
+        msg = f"Kết nối MXH thành công (HTTP {status_code or 200} via {transport}, {latency_ms}ms) — Số dư: {bal_desc}"
         return {
             "ok": True,
             "success": True,
@@ -1090,10 +1152,7 @@ def diagnose_mxh_connection(
             "msg": msg,
         }
 
-    api_err = ""
-    if isinstance(data, dict):
-        api_err = str(data.get("error") or data.get("message") or "").strip()
-    err_msg = redact_partner_secrets(api_err or f"Không đọc được số dư từ phản hồi HTTP {status_code or 'N/A'}", (clean_key,))
+    err_msg = bal_err or redact_partner_secrets(f"Không đọc được số dư từ phản hồi HTTP {status_code or 'N/A'}", (clean_key,))
     return {
         "ok": False,
         "success": False,
@@ -1110,6 +1169,700 @@ def diagnose_mxh_connection(
         "latency_ms": latency_ms,
         "error": err_msg,
         "msg": f"HTTP {status_code or 'N/A'}: {err_msg}",
+    }
+
+
+def parse_api_bool(val: Any, default: bool = False) -> bool:
+    """Parse boolean values safely across JSON booleans, ints, and `"0"`/`"1"`/`"false"`/`"true"` strings."""
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return val != 0
+    low = str(val).strip().lower()
+    if low in ("1", "true", "yes", "y", "on"):
+        return True
+    if low in ("0", "false", "no", "n", "off", "none", "null", ""):
+        return False
+    return default
+
+
+def parse_api_float(val: Any, default: float | None = None) -> float | None:
+    """Parse numeric API value (including comma-separated strings) into a finite float."""
+    if val is None or isinstance(val, (bool, dict, list, tuple, set)):
+        return default
+    if isinstance(val, (int, float)):
+        f = float(val)
+        return f if f == f and abs(f) != float("inf") else default
+    txt = str(val).strip().replace(" ", "")
+    if not txt:
+        return default
+    if "," in txt and "." in txt:
+        txt = txt.replace(",", "")
+    elif "," in txt and re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+", txt):
+        txt = txt.replace(",", "")
+    elif "," in txt:
+        txt = txt.replace(",", ".")
+    try:
+        f = float(txt)
+        return f if f == f and abs(f) != float("inf") else default
+    except (TypeError, ValueError):
+        return default
+
+
+def parse_api_int(val: Any, default: int | None = None) -> int | None:
+    """Parse numeric API value into int (supports float/string numbers like `"-2"` or `"1,000"`)."""
+    f = parse_api_float(val, default=None)
+    if f is None:
+        return default
+    try:
+        return int(round(f)) if isinstance(val, float) or ("." in str(val)) else int(f)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def parse_tangtim_balance_payload(
+    data: Any,
+    *,
+    usd_rate: float = 25500.0,
+    secret_values: Iterable[Any] = (),
+) -> tuple[bool, dict[str, Any] | None, str]:
+    """Parse TangTim `action=balance` payload `{"balance": "...", "currency": "VND"|"USD"}`."""
+    if not isinstance(data, dict):
+        return False, None, "Phản hồi số dư MXH không hợp lệ"
+    if data.get("error"):
+        err = redact_partner_secrets(str(data.get("error")), secret_values)
+        return False, None, err
+    if data.get("balance") is None:
+        msg = str(data.get("message") or "").strip()
+        return False, None, redact_partner_secrets(msg or "Không đọc được số dư đối tác MXH", secret_values)
+
+    raw_bal = parse_api_float(data.get("balance"), default=None)
+    if raw_bal is None:
+        return False, None, "Giá trị số dư đối tác MXH không hợp lệ"
+
+    currency = str(data.get("currency") or "USD").strip().upper()
+    rate = float(usd_rate or 25500.0)
+    if currency == "VND":
+        bal_vnd = int(round(raw_bal))
+        bal_usd = round(raw_bal / rate, 4) if rate > 0 else 0.0
+    else:
+        bal_usd = round(raw_bal, 4)
+        bal_vnd = int(round(raw_bal * rate))
+
+    return True, {
+        "raw_balance": raw_bal,
+        "currency": currency,
+        "balance_vnd": bal_vnd,
+        "balance_usd": bal_usd,
+        "balance_formatted": f"{bal_vnd:,}".replace(",", ".") + "đ",
+    }, ""
+
+
+def parse_tangtim_service_item(item: Any) -> dict[str, Any] | None:
+    """Normalize a single TangTim `action=services` object `{service, name, type, category, rate, min, max, refill}`."""
+    if not isinstance(item, dict):
+        return None
+    raw_sid = item.get("service") if item.get("service") is not None else item.get("service_id")
+    sid_str = str(raw_sid or "").strip()
+    if not sid_str:
+        return None
+    sid_int = parse_api_int(sid_str, default=None)
+    service_val: int | str = sid_int if (sid_int is not None and sid_int > 0) else sid_str
+
+    rate_val = parse_api_float(item.get("rate"), default=0.0) or 0.0
+    min_val = parse_api_int(item.get("min"), default=10)
+    if min_val is None or min_val < 1:
+        min_val = 10
+    max_val = parse_api_int(item.get("max"), default=1000000)
+    if max_val is None or max_val < min_val:
+        max_val = max(min_val, 1000000)
+
+    out: dict[str, Any] = {
+        "service": service_val,
+        "service_id": service_val,
+        "name": str(item.get("name") or "").strip(),
+        "type": str(item.get("type") or "Default").strip() or "Default",
+        "category": str(item.get("category") or "").strip(),
+        "rate": rate_val,
+        "min": min_val,
+        "max": max_val,
+        "refill": parse_api_bool(item.get("refill"), default=False),
+    }
+    if "is_maintenance" in item:
+        out["is_maintenance"] = parse_api_bool(item.get("is_maintenance"), default=False)
+    if "cancel" in item:
+        out["cancel"] = parse_api_bool(item.get("cancel"), default=False)
+    if "dripfeed" in item:
+        out["dripfeed"] = parse_api_bool(item.get("dripfeed"), default=False)
+    for opt_k in ("description", "details", "action"):
+        if opt_k in item and item.get(opt_k) is not None:
+            out[opt_k] = item.get(opt_k)
+    return out
+
+
+def parse_tangtim_services_response(
+    data: Any,
+    *,
+    secret_values: Iterable[Any] = (),
+) -> tuple[bool, list[dict[str, Any]], str]:
+    """Parse TangTim `action=services` list or `{"error": "..."}` response cleanly."""
+    if isinstance(data, dict):
+        if data.get("error"):
+            return False, [], redact_partner_secrets(str(data.get("error")), secret_values)
+        nested = data.get("services") or data.get("data")
+        if isinstance(nested, list):
+            data = nested
+        else:
+            msg = str(data.get("message") or "").strip()
+            return False, [], redact_partner_secrets(msg or "Phản hồi danh mục dịch vụ MXH không hợp lệ", secret_values)
+    if not isinstance(data, list):
+        return False, [], "Phản hồi danh mục dịch vụ MXH không phải danh sách"
+    parsed = [norm for item in data if (norm := parse_tangtim_service_item(item)) is not None]
+    return True, parsed, ""
+
+
+def parse_tangtim_add_response(
+    data: Any,
+    *,
+    status_code: int | None = 200,
+    secret_values: Iterable[Any] = (),
+) -> tuple[bool, Any, str]:
+    """Parse TangTim `action=add` response (`{"order": 99999}` vs `{"error": "..."}`)."""
+    if not isinstance(data, dict):
+        return False, None, "Máy chủ MXH trả phản hồi tạo đơn không hợp lệ"
+    if data.get("error"):
+        return False, None, redact_partner_secrets(str(data.get("error")), secret_values)
+    order_val = data.get("order")
+    order_str = str(order_val).strip() if order_val is not None else ""
+    if (status_code is None or status_code == 200) and order_str and order_str != "0":
+        return True, order_val, ""
+    fallback = (
+        data.get("message")
+        or (f"HTTP {status_code}" if isinstance(status_code, int) and status_code >= 400 else "Không thể khởi tạo tiến trình MXH")
+    )
+    return False, None, redact_partner_secrets(str(fallback), secret_values)
+
+
+_TT_COMPLETED_STATUSES = frozenset({
+    "completed", "complete", "hoàn thành", "hoan thanh", "success", "done", "finish", "finished", "da chay",
+})
+_TT_PARTIAL_STATUSES = frozenset({
+    "partial", "hoàn thành một phần", "hoan thanh mot phan",
+})
+_TT_CANCELED_STATUSES = frozenset({
+    "canceled", "cancelled", "refunded", "failed", "error",
+    "hủy", "đã hủy", "huy", "da huy", "hoàn tiền", "hoan tien",
+})
+_TT_IN_PROGRESS_STATUSES = frozenset({
+    "in progress", "running", "đang chạy", "dang chay",
+})
+_TT_PROCESSING_STATUSES = frozenset({"processing"})
+_TT_PENDING_STATUSES = frozenset({"pending", "queued"})
+
+
+def normalize_tangtim_order_status(raw_status: Any) -> dict[str, Any]:
+    """Map TangTim API v2 statuses (`Pending`, `Processing`, `In progress`, `Completed`, `Partial`, `Canceled`)
+    to canonical web internal statuses. Strictly ONLY `Completed` maps to `COMPLETED` (100%)."""
+    raw = str(raw_status or "").strip()
+    norm = re.sub(r"[\s_-]+", " ", raw.lower()).strip()
+
+    if norm in _TT_COMPLETED_STATUSES:
+        return {
+            "raw_status": raw,
+            "canonical_status": "Completed",
+            "internal_status": "COMPLETED",
+            "partner_status": "SUCCESS",
+            "is_completed": True,
+        }
+    if norm in _TT_PARTIAL_STATUSES:
+        return {
+            "raw_status": raw,
+            "canonical_status": "Partial",
+            "internal_status": "MANUAL_REVIEW",
+            "partner_status": "PARTIAL",
+            "is_completed": False,
+        }
+    if norm in _TT_CANCELED_STATUSES:
+        return {
+            "raw_status": raw,
+            "canonical_status": "Canceled",
+            "internal_status": "FAILED",
+            "partner_status": "FAILED",
+            "is_completed": False,
+        }
+    if norm in _TT_IN_PROGRESS_STATUSES:
+        return {
+            "raw_status": raw,
+            "canonical_status": "In progress",
+            "internal_status": "PROCESSING",
+            "partner_status": "PROCESSING",
+            "is_completed": False,
+        }
+    if norm in _TT_PROCESSING_STATUSES:
+        return {
+            "raw_status": raw,
+            "canonical_status": "Processing",
+            "internal_status": "PROCESSING",
+            "partner_status": "PROCESSING",
+            "is_completed": False,
+        }
+    if norm in _TT_PENDING_STATUSES:
+        return {
+            "raw_status": raw,
+            "canonical_status": "Pending",
+            "internal_status": "PROCESSING",
+            "partner_status": "PENDING",
+            "is_completed": False,
+        }
+    return {
+        "raw_status": raw,
+        "canonical_status": raw or "Unknown",
+        "internal_status": None,
+        "partner_status": None,
+        "is_completed": False,
+    }
+
+
+def parse_tangtim_status_entry(
+    info: Any,
+    *,
+    quantity: int = 0,
+    secret_values: Iterable[Any] = (),
+) -> dict[str, Any]:
+    """Parse `{charge, start_count, status, remains}` (clamping negative `remains` like `-2` to `0`)."""
+    if not isinstance(info, dict):
+        return {"ok": False, "error": "Phản hồi trạng thái đơn không hợp lệ"}
+    if info.get("error"):
+        return {"ok": False, "error": redact_partner_secrets(str(info.get("error")), secret_values)}
+
+    qty = max(0, int(quantity or 0))
+    charge_val = parse_api_float(info.get("charge"), default=None)
+    currency = str(info.get("currency") or "").strip().upper()
+
+    raw_sc = parse_api_int(info.get("start_count"), default=None)
+    start_count = max(0, raw_sc) if raw_sc is not None else None
+
+    raw_rem = parse_api_int(info.get("remains"), default=None)
+    # Clamp negative `remains` (e.g. "-2" on over-delivery) to 0 so customer UI never shows <0 or >100%
+    remains = max(0, raw_rem) if raw_rem is not None else None
+
+    mapped = normalize_tangtim_order_status(info.get("status"))
+    is_completed = bool(mapped["is_completed"])
+
+    if is_completed:
+        remains = 0
+        delivered = qty if qty > 0 else 0
+        progress = 100
+    else:
+        if qty > 0 and remains is not None:
+            clamped_rem = min(qty, remains)
+            delivered = max(0, min(qty, qty - clamped_rem))
+            progress = max(0, min(99, int(round(delivered * 100 / qty))))
+        else:
+            delivered = None
+            progress = 0 if mapped["canonical_status"] == "Canceled" else None
+
+    return {
+        "ok": True,
+        "error": "",
+        "charge": charge_val,
+        "currency": currency,
+        "start_count": start_count,
+        "raw_remains": raw_rem,
+        "remains": remains,
+        "delivered": delivered,
+        "progress": progress,
+        **mapped,
+    }
+
+
+def tangtim_check_orders_status_request(
+    order_ids: str | int | Iterable[Any],
+    *,
+    api_url: str,
+    api_key: str,
+    requests_mod: Any = None,
+    http_fn: Any = None,
+    timeout: Any = (3, 8),
+) -> dict[str, dict[str, Any]]:
+    """Query TangTim `action=status` for single `order` or batched `orders` (up to 100 IDs per request)."""
+    norm_url = normalize_mxh_api_url(api_url)
+    clean_key = clean_secret_value(api_key)
+    if not norm_url or not clean_key:
+        return {}
+
+    if isinstance(order_ids, (str, int)):
+        raw_list = [p.strip() for p in str(order_ids).split(",") if p.strip()]
+    else:
+        raw_list = [str(i).strip() for i in (order_ids or ()) if str(i).strip()]
+
+    # Deduplicate preserving order
+    clean_ids: list[str] = []
+    seen: set[str] = set()
+    for oid in raw_list:
+        if oid not in seen:
+            seen.add(oid)
+            clean_ids.append(oid)
+    if not clean_ids:
+        return {}
+
+    results: dict[str, dict[str, Any]] = {}
+    for idx in range(0, len(clean_ids), 100):
+        chunk = clean_ids[idx : idx + 100]
+        if len(chunk) == 1:
+            payload = {"key": clean_key, "action": "status", "order": chunk[0]}
+        else:
+            payload = {"key": clean_key, "action": "status", "orders": ",".join(chunk)}
+
+        res = mxh_partner_request(
+            "POST",
+            norm_url,
+            partner_name="MXH",
+            read_only=True,
+            secret_values=(clean_key,),
+            requests_mod=requests_mod,
+            http_fn=http_fn,
+            form_encoded=True,
+            data=payload,
+            timeout=timeout,
+        )
+        if not res.get("ok"):
+            continue
+        data = res.get("data")
+        if not isinstance(data, dict):
+            continue
+
+        if len(chunk) == 1:
+            if chunk[0] in data and isinstance(data[chunk[0]], dict):
+                results[chunk[0]] = data[chunk[0]]
+            elif not data.get("error"):
+                results[chunk[0]] = data
+        else:
+            # Batch returns { "123": {...}, "456": {"error": "..."} }
+            has_id_keys = any(str(k).strip() in seen for k in data.keys())
+            if data.get("error") and not has_id_keys:
+                continue
+            for k, v in data.items():
+                k_str = str(k).strip()
+                if isinstance(v, dict) and k_str:
+                    results[k_str] = v
+
+    return results
+
+
+def _normalize_id_list(raw_ids: Any) -> tuple[bool, list[str]]:
+    """Return `(is_single_input, deduplicated_id_list)`."""
+    if raw_ids is None:
+        return True, []
+    if isinstance(raw_ids, (int, str)):
+        parts = [p.strip() for p in str(raw_ids).split(",") if p.strip()]
+        is_single = isinstance(raw_ids, int) or ("," not in str(raw_ids) and len(parts) <= 1)
+        seen: set[str] = set()
+        out = [p for p in parts if not (p in seen or seen.add(p))]
+        return is_single, out
+    seen_seq: set[str] = set()
+    out_seq: list[str] = []
+    for item in raw_ids:
+        s = str(item or "").strip()
+        if s and s not in seen_seq:
+            seen_seq.add(s)
+            out_seq.append(s)
+    return False, out_seq
+
+
+def _extract_nested_error(val: Any, secret_values: Iterable[Any] = ()) -> str:
+    if isinstance(val, dict) and val.get("error"):
+        return redact_partner_secrets(str(val.get("error")), secret_values)
+    return ""
+
+
+def tangtim_create_refill_request(
+    order_ids: str | int | Iterable[Any],
+    *,
+    api_url: str,
+    api_key: str,
+    requests_mod: Any = None,
+    http_fn: Any = None,
+    timeout: Any = (4, 8),
+) -> dict[str, Any]:
+    """Create refill(s) via TangTim `action=refill` (`order` single or `orders` up to 100 IDs).
+    Write action: NEVER retries blindly. Handles both dict and array responses with item `{"error": ...}`.
+    """
+    norm_url = normalize_mxh_api_url(api_url)
+    clean_key = clean_secret_value(api_key)
+    if not norm_url or not clean_key:
+        return {"ok": False, "refill": None, "results": [], "succeeded": [], "failed": [], "error": "Chưa cấu hình API Key hoặc URL TangTim."}
+
+    is_single, clean_ids = _normalize_id_list(order_ids)
+    if not clean_ids:
+        return {"ok": False, "refill": None, "results": [], "succeeded": [], "failed": [], "error": "Thiếu mã đơn TangTim để bảo hành (refill)."}
+
+    results: list[dict[str, Any]] = []
+    succeeded: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
+    raw_responses: list[Any] = []
+    top_errors: list[str] = []
+
+    for idx in range(0, len(clean_ids), 100):
+        chunk = clean_ids[idx : idx + 100]
+        use_single_param = is_single and len(chunk) == 1
+        payload = (
+            {"key": clean_key, "action": "refill", "order": chunk[0]}
+            if use_single_param
+            else {"key": clean_key, "action": "refill", "orders": ",".join(chunk)}
+        )
+
+        res = mxh_partner_request(
+            "POST",
+            norm_url,
+            partner_name="MXH",
+            read_only=False,
+            secret_values=(clean_key,),
+            requests_mod=requests_mod,
+            http_fn=http_fn,
+            form_encoded=True,
+            data=payload,
+            timeout=timeout,
+        )
+        if not res.get("ok"):
+            err_txt = str(res.get("error") or "Lỗi kết nối máy chủ MXH")
+            top_errors.append(err_txt)
+            for oid in chunk:
+                row = {"order": oid, "ok": False, "refill": None, "error": err_txt}
+                results.append(row)
+                failed.append(row)
+            continue
+
+        data = res.get("data")
+        raw_responses.append(data)
+
+        if isinstance(data, dict):
+            top_err = _extract_nested_error(data, (clean_key,))
+            if top_err:
+                top_errors.append(top_err)
+                for oid in chunk:
+                    row = {"order": oid, "ok": False, "refill": None, "error": top_err}
+                    results.append(row)
+                    failed.append(row)
+            elif "refill" in data:
+                ref_raw = data.get("refill")
+                nested_err = _extract_nested_error(ref_raw, (clean_key,))
+                if nested_err or not ref_raw:
+                    err_txt = nested_err or "Không tạo được yêu cầu refill"
+                    row = {"order": chunk[0], "ok": False, "refill": None, "error": err_txt}
+                    results.append(row)
+                    failed.append(row)
+                    top_errors.append(err_txt)
+                else:
+                    row = {"order": chunk[0], "ok": True, "refill": str(ref_raw).strip(), "error": ""}
+                    results.append(row)
+                    succeeded.append(row)
+            else:
+                # Dict keyed by order id?
+                matched_any = False
+                for oid in chunk:
+                    if oid in data and isinstance(data[oid], dict):
+                        matched_any = True
+                        sub = data[oid]
+                        sub_err = _extract_nested_error(sub, (clean_key,)) or _extract_nested_error(sub.get("refill"), (clean_key,))
+                        if sub_err:
+                            row = {"order": oid, "ok": False, "refill": None, "error": sub_err}
+                            results.append(row)
+                            failed.append(row)
+                        else:
+                            ref_val = sub.get("refill")
+                            row = {"order": oid, "ok": bool(ref_val), "refill": str(ref_val).strip() if ref_val else None, "error": "" if ref_val else "Thiếu mã refill"}
+                            results.append(row)
+                            (succeeded if row["ok"] else failed).append(row)
+                if not matched_any:
+                    err_txt = "Phản hồi refill không hợp lệ"
+                    top_errors.append(err_txt)
+                    for oid in chunk:
+                        row = {"order": oid, "ok": False, "refill": None, "error": err_txt}
+                        results.append(row)
+                        failed.append(row)
+        elif isinstance(data, list):
+            for item in data:
+                if not isinstance(item, dict):
+                    continue
+                oid_val = str(item.get("order") or "").strip()
+                item_err = _extract_nested_error(item, (clean_key,)) or _extract_nested_error(item.get("refill"), (clean_key,))
+                ref_val = item.get("refill")
+                if item_err:
+                    row = {"order": oid_val, "ok": False, "refill": None, "error": item_err}
+                    results.append(row)
+                    failed.append(row)
+                elif ref_val is not None and str(ref_val).strip() and str(ref_val).strip() != "0":
+                    row = {"order": oid_val, "ok": True, "refill": str(ref_val).strip(), "error": ""}
+                    results.append(row)
+                    succeeded.append(row)
+                else:
+                    row = {"order": oid_val, "ok": False, "refill": None, "error": "Không tạo được yêu cầu refill"}
+                    results.append(row)
+                    failed.append(row)
+        else:
+            err_txt = "Phản hồi refill không hợp lệ"
+            top_errors.append(err_txt)
+            for oid in chunk:
+                row = {"order": oid, "ok": False, "refill": None, "error": err_txt}
+                results.append(row)
+                failed.append(row)
+
+    first_refill = succeeded[0]["refill"] if len(succeeded) == 1 and is_single else None
+    overall_ok = len(succeeded) > 0 and (not is_single or len(failed) == 0)
+    overall_err = ""
+    if not overall_ok:
+        overall_err = top_errors[0] if top_errors else (failed[0]["error"] if failed else "Không tạo được yêu cầu refill")
+
+    return {
+        "ok": overall_ok,
+        "refill": first_refill,
+        "results": results,
+        "succeeded": succeeded,
+        "failed": failed,
+        "error": overall_err,
+        "raw": raw_responses[0] if len(raw_responses) == 1 else raw_responses,
+    }
+
+
+def tangtim_check_refill_status_request(
+    refill_ids: str | int | Iterable[Any],
+    *,
+    api_url: str,
+    api_key: str,
+    requests_mod: Any = None,
+    http_fn: Any = None,
+    timeout: Any = (4, 8),
+) -> dict[str, Any]:
+    """Query refill status via TangTim `action=refill_status` (`refill` single or `refills` up to 100 IDs).
+    Read-only: allows 1x fast retry on transient network/5xx. Handles dict and array responses with `{"error": ...}`.
+    """
+    norm_url = normalize_mxh_api_url(api_url)
+    clean_key = clean_secret_value(api_key)
+    if not norm_url or not clean_key:
+        return {"ok": False, "status": "", "results": [], "by_id": {}, "error": "Chưa cấu hình API Key hoặc URL TangTim."}
+
+    is_single, clean_ids = _normalize_id_list(refill_ids)
+    if not clean_ids:
+        return {"ok": False, "status": "", "results": [], "by_id": {}, "error": "Thiếu mã refill để kiểm tra."}
+
+    results: list[dict[str, Any]] = []
+    by_id: dict[str, dict[str, Any]] = {}
+    raw_responses: list[Any] = []
+    top_errors: list[str] = []
+
+    for idx in range(0, len(clean_ids), 100):
+        chunk = clean_ids[idx : idx + 100]
+        use_single_param = is_single and len(chunk) == 1
+        payload = (
+            {"key": clean_key, "action": "refill_status", "refill": chunk[0]}
+            if use_single_param
+            else {"key": clean_key, "action": "refill_status", "refills": ",".join(chunk)}
+        )
+
+        res = mxh_partner_request(
+            "POST",
+            norm_url,
+            partner_name="MXH",
+            read_only=True,
+            secret_values=(clean_key,),
+            requests_mod=requests_mod,
+            http_fn=http_fn,
+            form_encoded=True,
+            data=payload,
+            timeout=timeout,
+        )
+        if not res.get("ok"):
+            err_txt = str(res.get("error") or "Lỗi kết nối máy chủ MXH")
+            top_errors.append(err_txt)
+            for rid in chunk:
+                row = {"refill": rid, "ok": False, "status": "", "error": err_txt}
+                results.append(row)
+                by_id[rid] = row
+            continue
+
+        data = res.get("data")
+        raw_responses.append(data)
+
+        if isinstance(data, dict):
+            top_err = _extract_nested_error(data, (clean_key,))
+            if top_err:
+                top_errors.append(top_err)
+                for rid in chunk:
+                    row = {"refill": rid, "ok": False, "status": "", "error": top_err}
+                    results.append(row)
+                    by_id[rid] = row
+            elif "status" in data:
+                st_raw = data.get("status")
+                nested_err = _extract_nested_error(st_raw, (clean_key,))
+                if nested_err:
+                    row = {"refill": chunk[0], "ok": False, "status": "", "error": nested_err}
+                    top_errors.append(nested_err)
+                else:
+                    row = {"refill": chunk[0], "ok": bool(st_raw), "status": str(st_raw or "").strip(), "error": "" if st_raw else "Không có trạng thái refill"}
+                results.append(row)
+                by_id[chunk[0]] = row
+            else:
+                matched_any = False
+                for rid in chunk:
+                    if rid in data and isinstance(data[rid], dict):
+                        matched_any = True
+                        sub = data[rid]
+                        sub_err = _extract_nested_error(sub, (clean_key,)) or _extract_nested_error(sub.get("status"), (clean_key,))
+                        if sub_err:
+                            row = {"refill": rid, "ok": False, "status": "", "error": sub_err}
+                        else:
+                            st_val = str(sub.get("status") or "").strip()
+                            row = {"refill": rid, "ok": bool(st_val), "status": st_val, "error": "" if st_val else "Không có trạng thái refill"}
+                        results.append(row)
+                        by_id[rid] = row
+                if not matched_any:
+                    err_txt = "Phản hồi trạng thái refill không hợp lệ"
+                    top_errors.append(err_txt)
+                    for rid in chunk:
+                        row = {"refill": rid, "ok": False, "status": "", "error": err_txt}
+                        results.append(row)
+                        by_id[rid] = row
+        elif isinstance(data, list):
+            for item in data:
+                if not isinstance(item, dict):
+                    continue
+                rid_val = str(item.get("refill") or "").strip()
+                item_err = _extract_nested_error(item, (clean_key,)) or _extract_nested_error(item.get("status"), (clean_key,))
+                st_val = item.get("status")
+                if item_err:
+                    row = {"refill": rid_val, "ok": False, "status": "", "error": item_err}
+                elif st_val is not None and str(st_val).strip():
+                    row = {"refill": rid_val, "ok": True, "status": str(st_val).strip(), "error": ""}
+                else:
+                    row = {"refill": rid_val, "ok": False, "status": "", "error": "Không có trạng thái refill"}
+                results.append(row)
+                if rid_val:
+                    by_id[rid_val] = row
+        else:
+            err_txt = "Phản hồi trạng thái refill không hợp lệ"
+            top_errors.append(err_txt)
+            for rid in chunk:
+                row = {"refill": rid, "ok": False, "status": "", "error": err_txt}
+                results.append(row)
+                by_id[rid] = row
+
+    any_ok = any(r.get("ok") for r in results)
+    overall_ok = any_ok and (not is_single or len(top_errors) == 0)
+    single_status = results[0]["status"] if (is_single and len(results) == 1 and results[0].get("ok")) else ""
+    overall_err = ""
+    if not overall_ok:
+        overall_err = top_errors[0] if top_errors else next((r["error"] for r in results if r.get("error")), "Không kiểm tra được trạng thái refill")
+
+    return {
+        "ok": overall_ok,
+        "status": single_status,
+        "results": results,
+        "by_id": by_id,
+        "error": overall_err,
+        "raw": raw_responses[0] if len(raw_responses) == 1 else raw_responses,
     }
 
 
@@ -1198,7 +1951,7 @@ def safe_partner_request(
                 if not read_only:
                     return False, resp, parsed, last_err
         except requests.exceptions.Timeout as exc:
-            safe_exc = redact_partner_secrets(str(exc), secret_values)
+            safe_exc = redact_partner_secrets(str(exc), secret_values, mask_replacements=mask_replacements)
             logger.warning(
                 "[%s HTTP Timeout] attempt=%s/%s url=%s err=%s",
                 partner_name,
@@ -1211,7 +1964,7 @@ def safe_partner_request(
             if not read_only:
                 return False, None, None, last_err
         except requests.exceptions.RequestException as exc:
-            safe_exc = redact_partner_secrets(str(exc), secret_values)
+            safe_exc = redact_partner_secrets(str(exc), secret_values, mask_replacements=mask_replacements)
             logger.warning(
                 "[%s HTTP Error] attempt=%s/%s url=%s err=%s",
                 partner_name,
@@ -1224,7 +1977,7 @@ def safe_partner_request(
             if not read_only:
                 return False, None, None, last_err
         except Exception as exc:
-            safe_exc = redact_partner_secrets(str(exc), secret_values)
+            safe_exc = redact_partner_secrets(str(exc), secret_values, mask_replacements=mask_replacements)
             logger.warning(
                 "[%s Unexpected HTTP Error] attempt=%s/%s url=%s err=%s",
                 partner_name,

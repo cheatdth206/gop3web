@@ -2258,17 +2258,22 @@ def is_sale_active():
     cfg = load_config()
     return is_sale_campaign_active(cfg)
 
+_MXH_LAST_ERROR_TLS = threading.local()
+
+
 def tangtim_fetch_balance():
+    _MXH_LAST_ERROR_TLS.balance = ""
     cfg = load_config()
     tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
     api_url = tt_cfg.get("api_url", "https://tangtim.vn/api/v2")
     api_key = tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or ""
     usd_rate = float(tt_cfg.get("usd_rate", 25500))
-    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+    from services.partner_http import clean_secret_value, normalize_mxh_api_url, redact_partner_secrets, safe_partner_request
 
     clean_key = clean_secret_value(api_key)
-    norm_url = normalize_partner_url(api_url, "https://tangtim.vn/api/v2")
+    norm_url = normalize_mxh_api_url(api_url, "https://tangtim.vn/api/v2")
     if not clean_key or not norm_url:
+        _MXH_LAST_ERROR_TLS.balance = "Chưa cấu hình API Key hoặc URL TangTim."
         return None, None, None
     try:
         ok, _res, data, err = safe_partner_request(
@@ -2287,20 +2292,26 @@ def tangtim_fetch_balance():
             raw_usd = float(data.get("balance") or 0)
             bal_vnd = int(round(raw_usd * usd_rate))
             return bal_vnd, format_currency_vnd(bal_vnd), raw_usd
-        if err:
+        if ok and isinstance(data, dict) and data.get("error"):
+            _MXH_LAST_ERROR_TLS.balance = redact_partner_secrets(str(data.get("error")), (clean_key,))
+        elif err:
+            _MXH_LAST_ERROR_TLS.balance = err
             print(f"[TangTim Balance Error] {err}")
     except Exception as e:
+        _MXH_LAST_ERROR_TLS.balance = redact_partner_secrets(str(e), (clean_key,))
         print(f"[TangTim Balance Error] {e}")
     return None, None, None
 
 def tangtim_fetch_all_services():
+    _MXH_LAST_ERROR_TLS.services = ""
     cfg = load_config()
     tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
-    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+    from services.partner_http import clean_secret_value, normalize_mxh_api_url, redact_partner_secrets, safe_partner_request
 
-    norm_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    norm_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
     api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
     if not api_key or not norm_url:
+        _MXH_LAST_ERROR_TLS.services = "Chưa cấu hình API Key hoặc URL TangTim."
         return None
     try:
         ok, _res, data, err = safe_partner_request(
@@ -2315,11 +2326,16 @@ def tangtim_fetch_all_services():
             data={"key": api_key, "action": "services"},
             timeout=(4, 8),
         )
+        if ok and isinstance(data, dict) and data.get("error"):
+            _MXH_LAST_ERROR_TLS.services = redact_partner_secrets(str(data.get("error")), (api_key,))
+            return data
         if ok and data is not None:
             return data
         if err:
+            _MXH_LAST_ERROR_TLS.services = err
             print(f"[TangTim Services Error] {err}")
     except Exception as e:
+        _MXH_LAST_ERROR_TLS.services = redact_partner_secrets(str(e), (api_key,))
         print(f"[TangTim Services Error] {e}")
     return None
 
@@ -2853,15 +2869,14 @@ def tangtim_process_order(order):
         return False, "Dịch vụ MXH đang bảo trì"
 
     from services.partner_http import (
-        build_partner_headers,
         clean_secret_value,
-        normalize_partner_url,
+        mxh_partner_request,
+        normalize_mxh_api_url,
         redact_partner_secrets,
-        safe_parse_json_response,
     )
     import html
 
-    api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
     api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
     service_id = order.get("package_id") or order.get("service_id")
     link = str(order.get("link") or order.get("target") or "").strip()
@@ -2909,20 +2924,21 @@ def tangtim_process_order(order):
 
     try:
         # Write action (`add` order): ZERO blind retries after sending POST to prevent double-ordering.
-        res = pooled_post(
+        req_res = mxh_partner_request(
+            "POST",
             api_url,
-            data=payload,
-            headers=build_partner_headers(form_encoded=True),
+            partner_name="MXH",
+            read_only=False,
+            secret_values=(api_key,),
             requests_mod=requests,
+            post_fn=pooled_post,
+            data=payload,
             timeout=(4, 8),
         )
-        ok_json, res_data, parse_err = safe_parse_json_response(
-            res,
-            partner_name="MXH",
-            url=api_url,
-            secret_values=(api_key,),
-        )
-        if not ok_json or not isinstance(res_data, dict):
+        res = req_res.get("response")
+        res_data = req_res.get("data")
+        if not req_res.get("ok") or not isinstance(res_data, dict):
+            parse_err = str(req_res.get("error") or "").strip()
             safe_err = (parse_err or "Máy chủ MXH trả phản hồi không hợp lệ") + " — cần kiểm tra lại trạng thái đơn trên đối tác trước khi đẩy lại"
             _record_db_dispatch_result(
                 {"partner_status": "FAILED", "cancel_reason": safe_err},
@@ -3045,9 +3061,9 @@ def tangtim_check_orders_status(tangtim_order_ids):
         return {}
     cfg = load_config()
     tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
-    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+    from services.partner_http import clean_secret_value, normalize_mxh_api_url, safe_partner_request
 
-    api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
     api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
     if not api_url or not api_key:
         return {}
@@ -7630,10 +7646,10 @@ def handle_admin_stats_menu():
 
     tt_bal = "Đang kiểm tra..."
     tt_cfg_stat = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
-    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+    from services.partner_http import clean_secret_value, normalize_mxh_api_url, safe_partner_request
 
     tt_key = clean_secret_value(tt_cfg_stat.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
-    tt_url = normalize_partner_url(tt_cfg_stat.get("api_url"), "https://tangtim.vn/api/v2")
+    tt_url = normalize_mxh_api_url(tt_cfg_stat.get("api_url"), "https://tangtim.vn/api/v2")
     if tt_key and tt_url:
         try:
             ok_s, r, d, _ = safe_partner_request(
@@ -9681,15 +9697,63 @@ def admin_update_mxh_config():
         return jsonify({"success": False, "msg": "Cấu hình TangTim không hợp lệ."}), 400
     cfg = load_config()
     if isinstance(data.get("tangtim"), dict):
+        from services.partner_http import clean_secret_value, normalize_mxh_api_url
+
         tt = cfg.setdefault("tangtim", {})
         for k, v in data["tangtim"].items():
-            if k == "api_key" and (is_masked_secret(v) or not str(v or "").strip()):
-                continue
-            tt[k] = v
+            if k == "api_key":
+                if is_masked_secret(v) or not str(v or "").strip():
+                    continue
+                tt["api_key"] = clean_secret_value(v)
+            elif k == "api_url":
+                tt["api_url"] = normalize_mxh_api_url(v, "https://tangtim.vn/api/v2")
+            else:
+                tt[k] = v
     if "sale_campaign" in data:
         cfg["sale_campaign"] = merge_preserving_existing(cfg.get("sale_campaign", {}), data["sale_campaign"])
     save_config(cfg)
     return jsonify({"success": True, "msg": "Cập nhật cấu hình MXH thành công!"})
+
+
+@app.route("/api/admin/mxh/test-connection", methods=["POST"])
+@app.route("/api/admin/tangtim/test-connection", methods=["POST"])
+@admin_required
+def admin_test_mxh_connection():
+    """Read-only MXH partner connectivity check (calls `balance` or `services`, never `add`)."""
+    from services.partner_http import clean_secret_value, diagnose_mxh_connection
+
+    payload = safe_json_dict(request)
+    cfg = load_config() or {}
+    tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
+
+    raw_url = payload.get("api_url") if isinstance(payload, dict) else ""
+    raw_key = payload.get("api_key") if isinstance(payload, dict) else ""
+    if is_masked_secret(raw_key):
+        raw_key = ""
+    raw_action = (payload.get("action") if isinstance(payload, dict) else "") or "balance"
+    usd_rate = float(tt_cfg.get("usd_rate") or 25500)
+
+    diag = diagnose_mxh_connection(
+        api_url=str(raw_url or "").strip(),
+        api_key=clean_secret_value(raw_key),
+        action=str(raw_action).strip().lower(),
+        usd_rate=usd_rate,
+        cfg=cfg,
+        requests_mod=requests,
+        timeout=(4, 8),
+    )
+
+    if diag.get("ok") and diag.get("action_tested") == "balance" and diag.get("balance_vnd") is not None:
+        try:
+            tt_store = cfg.setdefault("tangtim", {})
+            tt_store["last_balance_vnd"] = diag["balance_vnd"]
+            tt_store["last_balance"] = diag.get("balance_usd")
+            tt_store["last_check_time"] = models.now_gmt7().strftime("%Y-%m-%d %H:%M:%S")
+            save_config(cfg, sync_github=False)
+        except Exception:
+            pass
+
+    return jsonify(diag), 200
 
 @app.route("/api/admin/margin", methods=["POST"])
 @app.route("/api/admin/tangtim/margin", methods=["POST"])
@@ -9740,9 +9804,11 @@ def admin_adjust_chungsuc_percent():
 @app.route("/api/admin/mxh/sync-services", methods=["POST"])
 @admin_required
 def admin_sync_mxh_services():
+    _MXH_LAST_ERROR_TLS.services = ""
     raw_services = tangtim_fetch_all_services()
     if not raw_services or not isinstance(raw_services, list):
-        return jsonify({"success": False, "msg": "Không thể kết nối máy chủ TangTim."}), 502
+        detail_err = getattr(_MXH_LAST_ERROR_TLS, "services", "") or "Không thể kết nối máy chủ TangTim."
+        return jsonify({"success": False, "msg": detail_err}), 502
 
     cfg = load_config()
     tt_cfg = cfg.get("tangtim", {})
@@ -10026,8 +10092,12 @@ def check_user_paid():
 @app.route("/api/admin/tangtim/balance")
 @admin_required
 def admin_tangtim_balance():
-    if not load_config().get("tangtim", {}).get("api_key"):
+    cfg_bal = load_config() or {}
+    tt_cfg_bal = cfg_bal.get("tangtim", {}) if isinstance(cfg_bal, dict) else {}
+    has_key = bool(str(tt_cfg_bal.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip())
+    if not has_key:
         return jsonify({"success": False, "msg": "Chưa cấu hình API Key TangTim."}), 400
+    _MXH_LAST_ERROR_TLS.balance = ""
     bal_vnd, formatted, raw_usd = tangtim_fetch_balance()
     if bal_vnd is not None:
         cfg = load_config()
@@ -10041,7 +10111,8 @@ def admin_tangtim_balance():
             "balance_formatted": formatted,
             "balance_usd": raw_usd
         })
-    return jsonify({"success": False, "msg": "Lỗi kết nối máy chủ TangTim."}), 502
+    detail_err = getattr(_MXH_LAST_ERROR_TLS, "balance", "") or "Lỗi kết nối máy chủ TangTim."
+    return jsonify({"success": False, "msg": detail_err}), 502
 
 @app.route("/api/admin/autonhanh/balance")
 @admin_required
@@ -10109,9 +10180,11 @@ def admin_sync_services_alias():
 @app.route("/api/admin/tangtim/sync-maintenance", methods=["POST"])
 @admin_required
 def admin_sync_maintenance():
+    _MXH_LAST_ERROR_TLS.services = ""
     raw_services = tangtim_fetch_all_services()
     if not raw_services or not isinstance(raw_services, list):
-        return jsonify({"success": False, "msg": "Không thể kết nối máy chủ TangTim."}), 502
+        detail_err = getattr(_MXH_LAST_ERROR_TLS, "services", "") or "Không thể kết nối máy chủ TangTim."
+        return jsonify({"success": False, "msg": detail_err}), 502
     cfg = load_config()
     existing = {str(s.get("service_id") or s.get("service")): s for s in cfg.get("services", [])}
     for rs in raw_services:

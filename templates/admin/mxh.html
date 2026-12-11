@@ -184,6 +184,9 @@
     <div class="card-header flex-between">
       <h3><i class="fa-solid fa-server text-blue"></i> Cấu Hình TangTim API (Máy Chủ MXH)</h3>
       <div class="quick-adjust-actions">
+        <button type="button" class="btn-admin-action" id="btnTestMxhConn">
+          <i class="fa-solid fa-stethoscope text-emerald"></i> Test Kết Nối MXH
+        </button>
         <button type="button" class="btn-admin-action" id="btnCheckTangTimBal">
           <i class="fa-solid fa-wallet text-gold"></i> Kiểm Tra Số Dư TangTim
         </button>
@@ -195,6 +198,8 @@
         </button>
       </div>
     </div>
+
+    <div id="mxhConnDiagResult" class="status-banner status-banner-compact" style="display:none;margin-bottom:14px;"></div>
 
     <form id="mxhConfigForm" class="admin-form" onsubmit="return false;">
       <div class="form-row">

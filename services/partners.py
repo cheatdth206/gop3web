@@ -1053,9 +1053,9 @@ def fetch_tangtim_balance_and_alert(force=False, order_id="", batch_code="", rea
         or cfg.get("min_tangtim_balance")
         or 50000
     )
-    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+    from services.partner_http import clean_secret_value, normalize_mxh_api_url, safe_partner_request
 
-    api_url = normalize_partner_url(api_url, "https://tangtim.vn/api/v2")
+    api_url = normalize_mxh_api_url(api_url, "https://tangtim.vn/api/v2")
     api_key = clean_secret_value(api_key)
     usd_rate = float(tt_cfg.get("usd_rate") or 25500)
 
@@ -2651,14 +2651,13 @@ def tangtim_process_order(order):
         return False, "Dịch vụ MXH đang bảo trì"
 
     from services.partner_http import (
-        build_partner_headers,
         clean_secret_value,
-        normalize_partner_url,
+        mxh_partner_request,
+        normalize_mxh_api_url,
         redact_partner_secrets,
-        safe_parse_json_response,
     )
 
-    api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
     api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
     service_id = order.get("package_id") or order.get("service_id")
     link = str(order.get("link") or order.get("target") or "").strip()
@@ -2704,20 +2703,21 @@ def tangtim_process_order(order):
 
     try:
         # Write action (`add` order): NEVER retry blindly after HTTP call to avoid duplicate partner orders.
-        res = pooled_post(
+        req_res = mxh_partner_request(
+            "POST",
             api_url,
-            data=payload,
-            headers=build_partner_headers(form_encoded=True),
+            partner_name="MXH",
+            read_only=False,
+            secret_values=(api_key,),
             requests_mod=requests,
+            post_fn=pooled_post,
+            data=payload,
             timeout=(4, 8),
         )
-        ok_json, res_data, parse_err = safe_parse_json_response(
-            res,
-            partner_name="MXH",
-            url=api_url,
-            secret_values=(api_key,),
-        )
-        if not ok_json or not isinstance(res_data, dict):
+        res = req_res.get("response")
+        res_data = req_res.get("data")
+        if not req_res.get("ok") or not isinstance(res_data, dict):
+            parse_err = str(req_res.get("error") or "").strip()
             err_msg = (parse_err or "Máy chủ MXH trả phản hồi không hợp lệ") + " — cần kiểm tra lại trạng thái đơn trên đối tác trước khi đẩy lại"
             _flag_verify_in_db(err_msg)
             return False, err_msg
@@ -2754,7 +2754,11 @@ def tangtim_process_order(order):
             except Exception:
                 pass
             return True, tt_order_id
-        raw_err = res_data.get("error") or res_data.get("message") or "Không thể khởi tạo tiến trình MXH"
+        raw_err = (
+            res_data.get("error")
+            or res_data.get("message")
+            or (f"HTTP {getattr(res, 'status_code', 'N/A')}" if getattr(res, "status_code", 0) >= 400 else "Không thể khởi tạo tiến trình MXH")
+        )
         err_msg = redact_partner_secrets(str(raw_err), (api_key,))
         if _is_low_balance_error_text(err_msg):
             try:
@@ -2781,9 +2785,9 @@ def check_smm_order_status(tt_order_id):
         return None
     cfg = config_manager.load_config()
     tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
-    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+    from services.partner_http import clean_secret_value, normalize_mxh_api_url, safe_partner_request
 
-    api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
     api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
     if not api_url or not api_key:
         return None
@@ -3720,10 +3724,10 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
     - Missing upstream server -> upstream_available=False (and active=False while keeping DB/config row).
     - Reappearing server -> upstream_available=True, strictly respecting admin_disabled=True.
     """
-    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+    from services.partner_http import clean_secret_value, normalize_mxh_api_url, safe_partner_request
 
     tt_cfg = cfg.get("tangtim") if isinstance(cfg.get("tangtim"), dict) else {}
-    api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
     api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
     if not api_key:
         return {"ok": False, "skipped": True, "reason": "missing_api_key", "changed": False}

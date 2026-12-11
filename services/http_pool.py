@@ -26,11 +26,20 @@ _ORIG_METHOD_MAP = {
     "request": _ORIG_REQUEST,
 }
 
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
 _SESSION = requests.Session()
 _ADAPTER = HTTPAdapter(pool_connections=16, pool_maxsize=32, max_retries=0)
 _SESSION.mount("http://", _ADAPTER)
 _SESSION.mount("https://", _ADAPTER)
-_SESSION.headers.update({"Connection": "keep-alive"})
+_SESSION.headers.update({
+    "Connection": "keep-alive",
+    "User-Agent": DEFAULT_USER_AGENT,
+})
+_ORIG_SESSION_REQUEST = _SESSION.request
 
 _BLOCKED_HOSTNAMES = frozenset({
     "localhost",
@@ -198,6 +207,15 @@ def _is_same_origin(url_a: str, url_b: str) -> bool:
     return sa == sb and (pa.hostname or "").lower() == (pb.hostname or "").lower() and port_a == port_b
 
 
+def _is_same_host_redirect(url_a: str, url_b: str) -> bool:
+    """Return True when redirect stays on same host (or strips/adds www. on same domain)."""
+    pa = urllib.parse.urlparse(url_a)
+    pb = urllib.parse.urlparse(url_b)
+    ha = (pa.hostname or "").lower().removeprefix("www.")
+    hb = (pb.hostname or "").lower().removeprefix("www.")
+    return bool(ha) and ha == hb
+
+
 def _strip_sensitive_headers(headers):
     if not headers:
         return headers
@@ -233,7 +251,7 @@ def clamp_timeout(timeout=None):
     return DEFAULT_HTTP_TIMEOUT
 
 
-def pooled_request(method, url, *, requests_mod=None, timeout=None, **kwargs):
+def pooled_request(method, url, *, requests_mod=None, timeout=None, preserve_post_redirects=False, **kwargs):
     """Execute an SSRF-guarded HTTP request via shared keep-alive Session, preserving caller timeout and honoring monkeypatches."""
     method_lower = str(method or "GET").strip().lower()
     effective_timeout = clamp_timeout(timeout)
@@ -295,12 +313,13 @@ def pooled_request(method, url, *, requests_mod=None, timeout=None, **kwargs):
         if not _is_same_origin(current_url, next_url) and "headers" in req_kwargs:
             req_kwargs["headers"] = _strip_sensitive_headers(req_kwargs["headers"])
 
+        keep_post = bool(preserve_post_redirects and current_method == "POST" and _is_same_host_redirect(current_url, next_url))
         if status_code == 303 and current_method not in ("GET", "HEAD"):
             current_method = "GET"
             req_kwargs.pop("data", None)
             req_kwargs.pop("json", None)
             req_kwargs.pop("files", None)
-        elif status_code in (301, 302) and current_method == "POST":
+        elif status_code in (301, 302) and current_method == "POST" and not keep_post:
             current_method = "GET"
             req_kwargs.pop("data", None)
             req_kwargs.pop("json", None)

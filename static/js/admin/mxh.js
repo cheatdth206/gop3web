@@ -380,6 +380,66 @@
     }
   }
 
+  function renderConnDiagResult(res) {
+    const box = document.getElementById("mxhConnDiagResult");
+    if (!box || !res) return;
+    const isOk = Boolean(res.ok || res.success);
+    const statusText = res.status_code !== null && res.status_code !== undefined ? `HTTP ${res.status_code}` : "HTTP N/A";
+    const titlePart = res.title ? ` • Title: <code>${C.escapeHtml(res.title)}</code>` : "";
+    const cfPart = res.cf_mitigated ? ` • CF: <code>${C.escapeHtml(res.cf_mitigated)}</code>` : "";
+    const proxyPart = res.via_proxy ? " • Proxy: <strong>BẬT</strong>" : " • Proxy: Trực tiếp";
+    const transportPart = res.transport ? ` • Transport: <code>${C.escapeHtml(res.transport)}</code>` : "";
+    const latPart = Number.isFinite(Number(res.latency_ms)) ? ` • ${Math.round(Number(res.latency_ms))}ms` : "";
+    const badgeCls = isOk ? "badge-emerald" : "badge-red";
+    const headline = isOk ? "KẾT NỐI OK" : "KẾT NỐI LỖI";
+    box.style.display = "block";
+    box.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:4px;">
+        <span class="admin-badge ${badgeCls}">${headline}</span>
+        <strong>${C.escapeHtml(statusText)}</strong>
+        <span><code>${C.escapeHtml(res.api_url || "")}</code></span>
+        <small class="text-dim">${transportPart}${proxyPart}${latPart}${cfPart}${titlePart}</small>
+      </div>
+      <div style="font-size:0.9rem;">${C.escapeHtml(res.msg || res.error || "")}</div>
+    `;
+  }
+
+  async function testMxhConnection() {
+    const btn = document.getElementById("btnTestMxhConn");
+    const origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang test...';
+    }
+    const payload = {
+      api_url: (document.getElementById("ttApiUrl")?.value || "").trim(),
+      action: "balance",
+    };
+    const keyVal = (document.getElementById("ttApiKey")?.value || "").trim();
+    if (keyVal) payload.api_key = keyVal;
+
+    try {
+      const data = await C.adminFetch("/api/admin/mxh/test-connection", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      renderConnDiagResult(data);
+      if (data.balance_formatted) {
+        const balEl = document.getElementById("balTangTim");
+        if (balEl) balEl.textContent = data.balance_formatted;
+      }
+      C.showToast(data.msg || "Kết nối MXH thành công!", "success");
+    } catch (err) {
+      if (err && err.data) renderConnDiagResult(err.data);
+      if (!err.isAuthRedirect) C.showToast(err.message || "Test kết nối MXH thất bại.", "error");
+    } finally {
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
   async function syncMaintenance() {
     const btn = document.getElementById("btnSyncMaintenance");
     const origHtml = btn ? btn.innerHTML : "";
@@ -658,6 +718,7 @@
     });
 
     document.getElementById("btnSaveMarginPercent")?.addEventListener("click", saveMarginPercent);
+    document.getElementById("btnTestMxhConn")?.addEventListener("click", testMxhConnection);
     document.getElementById("btnCheckTangTimBal")?.addEventListener("click", checkTangTimBalance);
     document.getElementById("btnSubnavCheckTtBal")?.addEventListener("click", checkTangTimBalance);
     document.getElementById("btnSyncMaintenance")?.addEventListener("click", syncMaintenance);

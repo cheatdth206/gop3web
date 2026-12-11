@@ -524,6 +524,14 @@
     if (isLowBalance) {
       return '<div class="diag-badge diag-badge-danger"><i class="fa-solid fa-wallet"></i> ⚠️ Hết số dư web mẹ (Nạp ví rồi bấm Đẩy lại)</div>';
     }
+    const isWafBlocked =
+      low.includes("http 403") ||
+      low.includes("cloudflare") ||
+      low.includes("just a moment") ||
+      low.includes("forbidden");
+    if (isWafBlocked) {
+      return '<div class="diag-badge diag-badge-danger"><i class="fa-solid fa-shield-halved"></i> 🛡️ Bị Cloudflare/WAF chặn (HTTP 403 — Kiểm tra API URL / MXH_PROXY_URL)</div>';
+    }
     const isTimeout =
       low.includes("read timed out") ||
       low.includes("connecttimeout") ||

@@ -6757,16 +6757,18 @@ function buildFullLookupOrderCardElement(o, opts = {}) {
     statusHtml = `<span class="status-pill completed"><i class="fa-solid fa-circle-check"></i> Hoàn Thành</span>`;
   } else if (isGiftReadyWaiting) {
     statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-gift"></i> Chờ Mở Quà</span>`;
-  } else if (st === "PROCESSING" || st === "PAID") {
-    statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
-  } else if (st === "PENDING") {
-    statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
   } else if (singleDispatching) {
     statusHtml = `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`;
+  } else if (st === "PROCESSING" || st === "IN_PROGRESS" || st === "RUNNING" || st === "PARTIAL" || st === "COORDINATING" || st === "PAID_PENDING" || st === "PAID") {
+    statusHtml = `<span class="status-pill processing"><i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang Xử Lý</span>`;
+  } else if (st === "PENDING" || st === "UNPAID" || st === "WAITING_PAYMENT" || st === "PARTIAL_PAID") {
+    statusHtml = `<span class="status-pill pending"><i class="fa-solid fa-clock"></i> Chờ Thanh Toán</span>`;
   } else if (st === "EXPIRED") {
     statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-hourglass-end"></i> Hết Hạn</span>`;
-  } else if (st === "CANCELLED") {
+  } else if (st === "CANCELLED" || st === "CANCELED") {
     statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-ban"></i> Đã Hủy</span>`;
+  } else if (st === "REFUNDED") {
+    statusHtml = `<span class="status-pill failed"><i class="fa-solid fa-rotate-left"></i> Đã Hoàn Tiền</span>`;
   } else {
     statusHtml = `<span class="status-pill dispatching"><i class="fa-solid fa-hourglass-half"></i> Đang Điều Phối Xử Lý</span>`;
   }

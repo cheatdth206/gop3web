@@ -10,7 +10,7 @@ import requests
 from services.http_pool import DEFAULT_HTTP_TIMEOUT, pooled_get, pooled_post
 import logging
 from datetime import datetime, timedelta
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from config_manager import config_manager
 import models
@@ -184,13 +184,23 @@ def _is_outgoing_transaction(tx) -> bool:
         if tx.get(key) is False:
             return True
 
-    # Strict direction fields: if present, MUST indicate incoming credit
+    # Strict direction fields: reject explicit outgoing/debit indicators while tolerating bank channel labels (QR/IBFT/NAPAS/Bank)
     for key in ("transferType", "transfer_type", "direction", "credit_debit", "creditDebit", "dc", "cd", "flow"):
         val = tx.get(key)
         if val is not None and str(val).strip() != "":
             norm = str(val).strip().lower()
-            if norm not in _INCOMING_DIRECTION_VALUES:
+            if norm in _INCOMING_DIRECTION_VALUES:
+                continue
+            if norm in _OUTGOING_TYPE_VALUES or norm in ("0", "false") or norm.startswith(
+                ("out", "debit", "withdraw", "send", "chi_", "chuyen_ra", "chuyen_di", "tru")
+            ):
                 return True
+            if norm in (
+                "qr", "vietqr", "ibft", "napas", "zalopay", "bank_transfer",
+                "transfer", "payment", "payos", "casso", "sepay", "online", "bank",
+            ):
+                continue
+            return True
 
     # Signed indicator fields (ZaloPay / bank APIs: io=1 incoming, io=-1 outgoing)
     for key in ("io", "sign"):
@@ -475,7 +485,13 @@ def extract_transaction_details(item):
                     amount_text = re.sub(r"(?:VND|VNĐ|đ|Đ|\s)", "", raw_text, flags=re.IGNORECASE)
                     if amount_text.startswith("+"):
                         amount_text = amount_text[1:]
-                    if re.fullmatch(r"\d+[.,]\d{1,2}", amount_text):
+                    if re.fullmatch(r"\d{1,3}(?:,\d{3})+\.\d{1,2}", amount_text):
+                        parsed_f = float(amount_text.replace(",", ""))
+                        amount = int(round(parsed_f)) if parsed_f > 0 else 0
+                    elif re.fullmatch(r"\d{1,3}(?:\.\d{3})+,\d{1,2}", amount_text):
+                        parsed_f = float(amount_text.replace(".", "").replace(",", "."))
+                        amount = int(round(parsed_f)) if parsed_f > 0 else 0
+                    elif re.fullmatch(r"\d+[.,]\d{1,2}", amount_text):
                         parsed_f = float(amount_text.replace(",", "."))
                         amount = int(round(parsed_f)) if parsed_f > 0 else 0
                     else:
@@ -614,22 +630,27 @@ def get_bank_api_key_status(cfg=None) -> dict:
 
 
 def create_zalopay_qr(amount, order_code, cfg=None):
+    from services.partner_http import build_partner_headers, clean_secret_value, safe_parse_json_response
+
     env_zp_token = _extract_valid_secret(os.environ.get("THUEAPIBANK_ZALOPAY_TOKEN", ""))
     if cfg is None and env_zp_token:
-        api_token = env_zp_token
+        api_token = clean_secret_value(env_zp_token)
     else:
         api_token, _source = resolve_bank_api_key(cfg)
+        api_token = clean_secret_value(api_token)
     if not api_token:
         raise RuntimeError("Bank API key is not configured.")
 
+    qr_api_url = "https://thueapibank.vn/zalopay/qrcode"
     try:
         response = pooled_post(
-            "https://thueapibank.vn/zalopay/qrcode",
+            qr_api_url,
             data={
                 "token": api_token,
                 "amount": int(amount),
                 "message": str(order_code)
             },
+            headers=build_partner_headers(form_encoded=True),
             requests_mod=requests,
             timeout=DEFAULT_HTTP_TIMEOUT,
         )
@@ -638,10 +659,14 @@ def create_zalopay_qr(amount, order_code, cfg=None):
     if response.status_code < 200 or response.status_code >= 300:
         raise RuntimeError(f"ZaloPay QR API returned HTTP {response.status_code}.")
 
-    try:
-        payload = response.json()
-    except ValueError as exc:
-        raise RuntimeError("ZaloPay QR API returned invalid JSON.") from exc
+    ok_j, payload, parse_err = safe_parse_json_response(
+        response,
+        partner_name="ZaloPay QR",
+        url=qr_api_url,
+        secret_values=(api_token,),
+    )
+    if not ok_j:
+        raise RuntimeError(parse_err or "ZaloPay QR API returned invalid JSON.")
 
     if not isinstance(payload, dict):
         raise RuntimeError("ZaloPay QR API returned an invalid response.")
@@ -768,17 +793,23 @@ def _fulfill_paid_order(db, order, s_trans_id):
         db.rollback()
         logger.warning("[set is_notified Error] #%s: %s", oid, flag_err)
 
-    from services.fulfillment import fulfill_single_order
-    fulfill_single_order(
-        oid,
-        force=False,
-        resolve_uid_remote=True,
-        autonhanh_fn=autonhanh_process_order,
-        tangtim_fn=tangtim_process_order,
-        notify_fail=True,
-    )
+    try:
+        from services.fulfillment import fulfill_single_order
+        fulfill_single_order(
+            oid,
+            force=False,
+            resolve_uid_remote=True,
+            autonhanh_fn=autonhanh_process_order,
+            tangtim_fn=tangtim_process_order,
+            notify_fail=True,
+        )
+    except Exception as fulfill_err:
+        logger.warning("[_fulfill_paid_order Error] #%s: %s", oid, fulfill_err)
     if db is not None:
-        db.expire_all()
+        try:
+            db.expire_all()
+        except Exception:
+            pass
 
 
 def _parse_extra_dict(order) -> dict:
@@ -808,6 +839,104 @@ def _claim_processed_transaction(s_trans_id: str, amount: int, raw_desc: str, ma
     )
 
 
+_ORDER_CODE_EXTRACTOR_RE = re.compile(
+    r"(?:^|[^A-Z0-9])#?(CARTB?|CS|LK|TT|PR|HL|BND|VIP|NAP|GOP)[-_\s]?([A-Z0-9]{4,20})(?=[^A-Z0-9]|$)",
+    re.IGNORECASE,
+)
+
+
+def extract_order_codes_from_description(raw_desc: str) -> list[str]:
+    """Extract normalized order/batch/deposit codes from noisy bank descriptions (SEVQR/MBVCB/dashes/spaces/lowercase)."""
+    raw = str(raw_desc or "").strip()
+    if not raw:
+        return []
+    found = []
+    seen = set()
+
+    def _add(code: str) -> None:
+        c = str(code or "").strip().upper()
+        if c and c not in seen:
+            seen.add(c)
+            found.append(c)
+
+    for m in _ORDER_CODE_EXTRACTOR_RE.finditer(raw):
+        _add(f"{m.group(1)}{m.group(2)}")
+
+    clean = clean_transaction_description(raw)
+    if clean:
+        for m in re.finditer(r"(CARTB?|CS|LK|TT|PR|HL|BND|VIP|NAP|GOP)[A-Z0-9]{4,20}", clean, re.IGNORECASE):
+            _add(m.group(0))
+    return found
+
+
+def _record_unmatched_tx_safe(
+    db,
+    s_trans_id: str,
+    amount: int,
+    raw_desc: str,
+    *,
+    reason_code: str = "",
+    mismatch_reason: str = "",
+    matched_order_id: str | None = None,
+    status: str = "PENDING",
+    notify_telegram: bool = True,
+) -> bool:
+    """Persist an unmatched/underpaid/mismatched transfer safely with explicit admin reason."""
+    if not s_trans_id or amount <= 0:
+        return False
+    existing = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
+    if existing is not None:
+        changed = False
+        if status == "PENDING" and str(existing.status or "PENDING").upper() == "PENDING":
+            if reason_code and not getattr(existing, "reason_code", None):
+                existing.reason_code = reason_code
+                changed = True
+            if mismatch_reason and not getattr(existing, "mismatch_reason", None):
+                existing.mismatch_reason = mismatch_reason
+                changed = True
+            if matched_order_id and not existing.matched_order_id:
+                existing.matched_order_id = matched_order_id
+                changed = True
+        if changed:
+            try:
+                db.commit()
+            except Exception:
+                db.rollback()
+        return False
+
+    inserted = False
+    try:
+        row_kwargs = dict(
+            trans_id=s_trans_id,
+            amount=amount,
+            description=(raw_desc or "")[:500],
+            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
+            trans_time=now_gmt7(),
+            status=status,
+            matched_order_id=matched_order_id,
+        )
+        if hasattr(models.UnmatchedTransaction, "reason_code"):
+            row_kwargs["reason_code"] = reason_code or None
+        if hasattr(models.UnmatchedTransaction, "mismatch_reason"):
+            row_kwargs["mismatch_reason"] = (mismatch_reason or "")[:500] or None
+        db.add(models.UnmatchedTransaction(**row_kwargs))
+        db.commit()
+        inserted = True
+    except IntegrityError:
+        db.rollback()
+    except Exception as exc:
+        db.rollback()
+        logger.warning("[_record_unmatched_tx_safe Error] tx=%s: %s", s_trans_id, exc)
+
+    if inserted and notify_telegram:
+        try:
+            from services.telegram_bot import notify_unmatched_transaction
+            notify_unmatched_transaction(s_trans_id, amount, raw_desc, "BVBank - ZaloPay")
+        except Exception:
+            pass
+    return inserted
+
+
 def match_and_process_transactions(trans_list):
     if not trans_list:
         return []
@@ -828,6 +957,7 @@ def match_and_process_transactions(trans_list):
                 models.Order.created_at >= cutoff_time
             ).all()
         ]
+        active_oid_set = {str(x).strip().upper() for x in active_order_ids if x}
 
         for item in trans_list:
             tx = item
@@ -857,36 +987,32 @@ def match_and_process_transactions(trans_list):
             ):
                 continue
 
-            # TẦNG 4: Bộ lọc thời gian giao dịch (Chỉ xử lý trong vòng 60 phút gần nhất)
+            # TẦNG 4: Bộ lọc thời gian giao dịch (24h để không rớt webhook trễ hoặc lệch múi giờ +7h UTC)
             tx_time = parse_trans_time(tx)
             if tx_time:
                 diff_sec = (now_gmt7() - tx_time).total_seconds()
-                if diff_sec > 3600:
-                    logger.debug(f"[Tier 4 Time Window] Bỏ qua giao dịch cũ {s_trans_id} phát sinh {int(diff_sec/60)} phút trước (> 60 phút).")
+                if diff_sec > 86400:
+                    logger.debug(f"[Tier 4 Time Window] Bỏ qua giao dịch cũ {s_trans_id} phát sinh {int(diff_sec/3600)} giờ trước (> 24 giờ).")
                     continue
 
             clean_desc = clean_transaction_description(raw_desc)
             if not clean_desc:
                 continue
 
+            extracted_codes = extract_order_codes_from_description(raw_desc)
             matched_this_item = False
+            already_paid_conflict_oid = None
+            already_paid_status = None
 
-            # Batch cart reconciliation (CART[A-Z0-9]{4,10}) before single-order matching
+            # Batch cart reconciliation (CART... / CARTB...) before single-order matching
             if hasattr(models.Order, "batch_code"):
-                batch_candidates = []
-                for src, pat in (
-                    (raw_desc or "", r'(?<![A-Z0-9])CART[A-Z0-9]{4,10}(?![A-Z0-9])'),
-                    (raw_desc or "", r'CART[A-Z0-9]{4,10}'),
-                    (clean_desc or "", r'CART[A-Z0-9]{4,10}'),
-                ):
-                    for m in re.finditer(pat, src, re.IGNORECASE):
-                        bc = m.group(0).upper()
-                        if bc not in batch_candidates:
-                            batch_candidates.append(bc)
+                batch_candidates = [
+                    c for c in extracted_codes if c.startswith("CART")
+                ]
 
                 if not batch_candidates and "CART" in clean_desc:
                     pending_batch_rows = db.query(models.Order.batch_code).filter(
-                        models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
+                        models.Order.status.in_(["PENDING", "PARTIAL_PAID", "EXPIRED"]),
                         models.Order.batch_code.isnot(None),
                     ).distinct().all()
                     for (bc_val,) in pending_batch_rows:
@@ -895,11 +1021,20 @@ def match_and_process_transactions(trans_list):
                             batch_candidates.append(bc_up)
 
                 for bc in batch_candidates:
-                    batch_orders = db.query(models.Order).filter(
-                        models.Order.batch_code == bc,
-                        models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
+                    all_batch_orders = db.query(models.Order).filter(
+                        func.upper(models.Order.batch_code) == bc.upper(),
                     ).all()
+                    if not all_batch_orders:
+                        continue
+                    batch_orders = [
+                        o for o in all_batch_orders
+                        if str(o.status or "").strip().upper() in ("PENDING", "PARTIAL_PAID", "EXPIRED")
+                    ]
                     if not batch_orders:
+                        first_b = all_batch_orders[0]
+                        if str(getattr(first_b, "bank_trans_id", "") or "").strip() != s_trans_id:
+                            already_paid_conflict_oid = bc
+                            already_paid_status = str(first_b.status or "PAID").upper()
                         continue
 
                     matched_this_item = True
@@ -921,7 +1056,7 @@ def match_and_process_transactions(trans_list):
                         batch_oids = [o.order_id for o in batch_orders]
                         db.query(models.Order).filter(
                             models.Order.order_id.in_(batch_oids),
-                            models.Order.status.in_(["PENDING", "PARTIAL_PAID"]),
+                            models.Order.status.in_(["PENDING", "PARTIAL_PAID", "EXPIRED"]),
                         ).update({
                             "status": "EXPIRED",
                             "partner_status": "LATE_PAYMENT_REVIEW",
@@ -931,6 +1066,17 @@ def match_and_process_transactions(trans_list):
                         db.expire_all()
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                         processed_db_ids.add(s_trans_id)
+                        _record_unmatched_tx_safe(
+                            db,
+                            s_trans_id,
+                            amount,
+                            f"[LATE_EXPIRED #{bc}] {raw_desc[:450]}",
+                            reason_code="EXPIRED_ORDER",
+                            mismatch_reason=f"Đơn giỏ hàng #{bc} đã quá hạn thanh toán 15 phút (Nhận {amount:,}đ / Cần {batch_total:,}đ)",
+                            matched_order_id=bc,
+                            status="PENDING",
+                            notify_telegram=False,
+                        )
                         try:
                             from services.telegram_bot import send_admin_order_alert
                             send_admin_order_alert(
@@ -1016,20 +1162,26 @@ def match_and_process_transactions(trans_list):
                                     if child_order:
                                         _award_affiliate_commission_safe(db, child_order)
                                 db.expire_all()
-                                if _has_bundle_order_maps(db, bc):
-                                    from services.bundle_service import dispatch_bundle_children
-                                    dispatch_bundle_children(bc, db=db, force=False)
-                                else:
-                                    from services.fulfillment import fulfill_cart_batch
-                                    fulfill_cart_batch(
-                                        bc,
-                                        force=False,
-                                        resolve_uid_remote=True,
-                                        autonhanh_fn=autonhanh_process_order,
-                                        tangtim_fn=tangtim_process_order,
-                                        notify_fail=True,
-                                    )
-                                db.expire_all()
+                                try:
+                                    if _has_bundle_order_maps(db, bc):
+                                        from services.bundle_service import dispatch_bundle_children
+                                        dispatch_bundle_children(bc, db=db, force=False)
+                                    else:
+                                        from services.fulfillment import fulfill_cart_batch
+                                        fulfill_cart_batch(
+                                            bc,
+                                            force=False,
+                                            resolve_uid_remote=True,
+                                            autonhanh_fn=autonhanh_process_order,
+                                            tangtim_fn=tangtim_process_order,
+                                            notify_fail=True,
+                                        )
+                                except Exception as batch_fulfill_err:
+                                    logger.warning("[batch fulfill Error] #%s: %s", bc, batch_fulfill_err)
+                                try:
+                                    db.expire_all()
+                                except Exception:
+                                    pass
                         else:
                             KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                             processed_db_ids.add(s_trans_id)
@@ -1068,6 +1220,18 @@ def match_and_process_transactions(trans_list):
                         db.commit()
                         db.expire_all()
 
+                        rem_batch = max(0, batch_total - cumulative_batch_paid)
+                        _record_unmatched_tx_safe(
+                            db,
+                            s_trans_id,
+                            amount,
+                            raw_desc,
+                            reason_code="UNDERPAID",
+                            mismatch_reason=f"Chuyển thiếu {rem_batch:,}đ cho giỏ hàng #{bc} (Đã nhận {cumulative_batch_paid:,}đ / Cần {batch_total:,}đ)",
+                            matched_order_id=bc,
+                            status="PENDING",
+                            notify_telegram=False,
+                        )
                         if any_updated:
                             from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
                             kb = None
@@ -1081,7 +1245,7 @@ def match_and_process_transactions(trans_list):
                                 f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN GIỎ HÀNG #{html.escape(bc)}]</b>\n"
                                 f"• Số tiền cần chuyển: <b>{batch_total:,}đ</b>\n"
                                 f"• Giao dịch này: <b>{amount:,}đ</b>\n"
-                                f"• Tổng ĐÃ nhận (cộng dồn): <b>{cumulative_batch_paid:,}đ</b> (Còn thiếu: {batch_total - cumulative_batch_paid:,}đ)\n"
+                                f"• Tổng ĐÃ nhận (cộng dồn): <b>{cumulative_batch_paid:,}đ</b> (Còn thiếu: {rem_batch:,}đ)\n"
                                 f"• Mã giao dịch: <code>{html.escape(s_trans_id)}</code>",
                                 reply_markup=kb,
                             )
@@ -1090,7 +1254,18 @@ def match_and_process_transactions(trans_list):
             if matched_this_item:
                 continue
 
-            for candidate_oid in active_order_ids:
+            single_candidates = list(active_order_ids)
+            for ext_c in extracted_codes:
+                if ext_c.startswith(("CART", "NAP", "GOP")):
+                    continue
+                if ext_c not in active_oid_set:
+                    found_old = db.query(models.Order.order_id).filter(
+                        func.upper(models.Order.order_id) == ext_c.upper()
+                    ).first()
+                    if found_old and found_old[0] and found_old[0] not in single_candidates:
+                        single_candidates.append(found_old[0])
+
+            for candidate_oid in single_candidates:
                 order = db.get(models.Order, candidate_oid)
                 if not order:
                     continue
@@ -1103,15 +1278,21 @@ def match_and_process_transactions(trans_list):
                     cur_order_status not in ("PENDING", "EXPIRED", "PARTIAL_PAID")
                     or getattr(order, "is_notified", False) is True
                 ):
+                    if (oid in extracted_codes or clean_oid in extracted_codes) and str(getattr(order, "bank_trans_id", "") or "").strip() != s_trans_id:
+                        already_paid_conflict_oid = oid
+                        already_paid_status = cur_order_status
                     logger.info(
                         f"[Tier 3 Order Check] Đơn #{oid} đã được xử lý trước đó "
                         f"(status={order.status}, is_notified={getattr(order, 'is_notified', False)}). Bỏ qua."
                     )
                     continue
 
-                # Regex bóc tách mã đơn chuẩn hóa: Prefix (CS, LK, TT, PR, HL) + 4-10 ký tự [A-Z0-9]
-                extracted_oids = [m.group(0).strip().upper() for m in re.finditer(r'(?:^|\s)(CS|LK|TT|PR|HL)[A-Z0-9]{4,10}(?:\s|$)', raw_desc, re.IGNORECASE)]
-                is_matched = bool((oid in extracted_oids) or (clean_oid in extracted_oids) or (oid in clean_desc) or (clean_oid in clean_desc))
+                is_matched = bool(
+                    (oid in extracted_codes)
+                    or (clean_oid in extracted_codes)
+                    or (oid in clean_desc)
+                    or (clean_oid in clean_desc)
+                )
 
                 if is_matched:
                     matched_this_item = True
@@ -1145,21 +1326,17 @@ def match_and_process_transactions(trans_list):
                         KNOWN_PROCESSED_TRANSACTIONS.add(s_trans_id)
                         processed_db_ids.add(s_trans_id)
 
-                        unmatched_existing = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
-                        if not unmatched_existing:
-                            try:
-                                db.add(models.UnmatchedTransaction(
-                                    trans_id=s_trans_id,
-                                    amount=amount,
-                                    description=f"[LATE_EXPIRED #{oid}] {raw_desc[:450]}",
-                                    bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
-                                    trans_time=now_dt,
-                                    status="PENDING",
-                                    matched_order_id=oid,
-                                ))
-                                db.commit()
-                            except IntegrityError:
-                                db.rollback()
+                        _record_unmatched_tx_safe(
+                            db,
+                            s_trans_id,
+                            amount,
+                            f"[LATE_EXPIRED #{oid}] {raw_desc[:450]}",
+                            reason_code="EXPIRED_ORDER",
+                            mismatch_reason=f"Đơn #{oid} đã quá hạn thanh toán 15 phút (Nhận {amount:,}đ / Cần {expected_amount:,}đ)",
+                            matched_order_id=oid,
+                            status="PENDING",
+                            notify_telegram=False,
+                        )
 
                         from services.telegram_bot import send_telegram_msg, _send_msg_with_optional_markup
                         kb_late = None
@@ -1281,6 +1458,19 @@ def match_and_process_transactions(trans_list):
                         db.commit()
                         db.expire_all()
 
+                        remaining_amt = max(0, expected_amount - cumulative_paid)
+                        _record_unmatched_tx_safe(
+                            db,
+                            s_trans_id,
+                            amount,
+                            raw_desc,
+                            reason_code="UNDERPAID",
+                            mismatch_reason=f"Chuyển thiếu {remaining_amt:,}đ cho đơn #{oid} (Đã nhận {cumulative_paid:,}đ / Cần {expected_amount:,}đ)",
+                            matched_order_id=oid,
+                            status="PENDING",
+                            notify_telegram=False,
+                        )
+
                         if affected_partial == 1:
                             order = db.get(models.Order, oid)
                             if order:
@@ -1291,7 +1481,6 @@ def match_and_process_transactions(trans_list):
                                     kb_partial = build_order_alert_keyboard(oid, getattr(order, "service_type", ""), status="PARTIAL_PAID")
                                 except Exception:
                                     kb_partial = None
-                                remaining_amt = max(0, expected_amount - cumulative_paid)
                                 _send_msg_with_optional_markup(
                                     send_telegram_msg,
                                     f"⚠️ <b>[CẢNH BÁO CHUYỂN THIẾU TIỀN]</b>\n"
@@ -1353,28 +1542,29 @@ def match_and_process_transactions(trans_list):
                     logger.warning("[bank pool_pot hook warning] %s", pool_exc)
 
             if not matched_this_item and amount > 0:
-                unmatched_existing = db.query(models.UnmatchedTransaction).filter_by(trans_id=s_trans_id).first()
-                if not unmatched_existing:
-                    inserted_unmatched = False
-                    try:
-                        db.add(models.UnmatchedTransaction(
-                            trans_id=s_trans_id,
-                            amount=amount,
-                            description=raw_desc[:500],
-                            bank_name="BVBank - ZaloPay (99ZP24261M43061759)",
-                            trans_time=now_gmt7(),
-                            status="PENDING"
-                        ))
-                        db.commit()
-                        inserted_unmatched = True
-                    except IntegrityError:
-                        db.rollback()
-                    if inserted_unmatched:
-                        try:
-                            from services.telegram_bot import notify_unmatched_transaction
-                            notify_unmatched_transaction(s_trans_id, amount, raw_desc, "BVBank - ZaloPay")
-                        except Exception:
-                            pass
+                if already_paid_conflict_oid:
+                    r_code = "ALREADY_PAID_ORDER"
+                    r_msg = f"Đơn #{already_paid_conflict_oid} đã được thanh toán trước đó ({already_paid_status or 'PAID'})"
+                    m_oid = already_paid_conflict_oid
+                elif extracted_codes:
+                    r_code = "WRONG_ORDER_CODE"
+                    r_msg = f"Không tìm thấy đơn hàng khớp mã {', '.join('#' + c for c in extracted_codes[:3])}"
+                    m_oid = None
+                else:
+                    r_code = "MISSING_ORDER_CODE"
+                    r_msg = "Nội dung chuyển khoản không chứa mã đơn hàng hợp lệ"
+                    m_oid = None
+                _record_unmatched_tx_safe(
+                    db,
+                    s_trans_id,
+                    amount,
+                    raw_desc,
+                    reason_code=r_code,
+                    mismatch_reason=r_msg,
+                    matched_order_id=m_oid,
+                    status="PENDING",
+                    notify_telegram=True,
+                )
 
         # Check for expired pending orders (> 15 minutes)
         models.expire_stale_qr_orders()
@@ -1412,25 +1602,32 @@ def fetch_and_sync_zalopay_bank(force=False):
             return {"status": "disabled", "msg": "Quét ngân hàng tự động đang tắt"}
 
         api_token, api_source = resolve_bank_api_key(cfg)
+        from services.partner_http import clean_secret_value, safe_partner_request
+
+        api_token = clean_secret_value(api_token)
         if not api_token:
             return {"status": "unconfigured", "msg": "Chưa cấu hình API Key Thuê Bank (Settings hoặc BANK_API_KEY / THUEBANK_API_KEY)"}
         api_url = f"https://thueapibank.vn/historyapizalopay/{api_token}"
 
         try:
+            masked_token = mask_bank_api_key(api_token)
             _last_bank_fetch = now
-            r = pooled_get(
+            ok_j, r, data, err_req = safe_partner_request(
+                "GET",
                 api_url,
-                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DTH-BankSync/2.0"},
+                partner_name="Ngân hàng",
+                read_only=True,
+                mask_replacements={api_token: masked_token},
                 requests_mod=requests,
+                http_fn=pooled_get,
                 timeout=DEFAULT_HTTP_TIMEOUT,
             )
 
-            if r.status_code == 429:
+            if r is not None and getattr(r, "status_code", 0) == 429:
                 _rate_limit_until = now + 60
                 return {"status": "rate_limited", "msg": "429 backoff 60s"}
 
-            if r.status_code == 200:
-                data = r.json()
+            if ok_j and r is not None and getattr(r, "status_code", 0) == 200 and data is not None:
                 trans_list = []
                 if isinstance(data, dict):
                     trans_list = data.get("data") or data.get("transactions") or data.get("records") or []
@@ -1440,25 +1637,25 @@ def fetch_and_sync_zalopay_bank(force=False):
                     trans_list = data
 
                 if len(trans_list) > 15:
+                    fallback_dt = datetime.min.replace(tzinfo=models.VN_TZ)
                     timed_transactions = [
-                        (parse_trans_time(item), index, item)
+                        (parse_trans_time(item) or fallback_dt, -index, item)
                         for index, item in enumerate(trans_list)
                     ]
-                    if all(trans_time is not None for trans_time, _, _ in timed_transactions):
-                        trans_list = [
-                            item for _, _, item in sorted(
-                                timed_transactions,
-                                key=lambda entry: entry[0],
-                                reverse=True
-                            )[:15]
-                        ]
-                    else:
-                        trans_list = trans_list[:15]
+                    trans_list = [
+                        item for _, _, item in sorted(
+                            timed_transactions,
+                            key=lambda entry: (entry[0], entry[1]),
+                            reverse=True,
+                        )[:15]
+                    ]
 
                 matched = match_and_process_transactions(trans_list)
                 return {"status": "success", "matched": matched, "count": len(trans_list), "source": api_source}
 
-            return {"status": "error", "http_code": r.status_code}
+            if r is not None and getattr(r, "status_code", 0) != 200:
+                return {"status": "error", "http_code": r.status_code, "error": err_req}
+            return {"status": "error", "error": err_req}
 
         except Exception as e:
             safe_err = _sanitize_bank_secret_text(str(e), api_token)

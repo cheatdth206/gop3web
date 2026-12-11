@@ -205,6 +205,10 @@
           : '<span class="text-dim">N/A</span>';
 
         const canDone = !["COMPLETED", "DONE", "SUCCESS", "CANCELLED", "CANCELED", "REFUNDED"].includes(st);
+        const pst = String(o.partner_status || "").toUpperCase();
+        const showInlineRetryPush =
+          ["PAID", "FAILED", "MANUAL_REVIEW"].includes(st) &&
+          (pst === "FAILED" || Boolean(o.error_msg || o.autonhanh_error || o.partner_push_error || o.needs_sync_verify));
         const showInlineApprove = canApprove.has(st);
         const showInlineDone = !showInlineApprove && canDone;
         const canIssueVoucher = ["FAILED", "MANUAL_REVIEW", "PAID"].includes(st);
@@ -234,6 +238,11 @@
             <td class="col-nowrap action-buttons-cell" data-label="Hành Động">
               <div class="action-buttons-cell">
                 <button type="button" class="btn-sm btn-secondary" data-action="view-hl-order" data-order-code="${C.escapeHtml(oid)}" title="Xem chi tiết đơn"><i class="fa-regular fa-eye"></i></button>
+                ${
+                  showInlineRetryPush
+                    ? `<button type="button" class="btn-sm btn-warning" data-action="push-order" data-order-code="${C.escapeHtml(oid)}" title="Đẩy lại đơn sang đối tác"><i class="fa-solid fa-rotate-right"></i> Đẩy lại</button>`
+                    : ""
+                }
                 ${
                   showInlineApprove
                     ? `<button type="button" class="btn-sm btn-accept" data-action="approve-order" data-order-code="${C.escapeHtml(oid)}"><i class="fa-solid fa-check"></i> Duyệt</button>`

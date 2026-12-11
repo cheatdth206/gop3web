@@ -65,14 +65,14 @@ def _ensure_standard_status_headers(headers: dict) -> dict:
 
 
 def _autonanh_http_error(endpoint, response):
-    try:
-        response_data = response.json()
-    except ValueError:
-        response_data = {}
+    from services.partner_http import redact_partner_secrets, safe_parse_json_response
+
+    ok_j, parsed, parse_err = safe_parse_json_response(response, partner_name="AutoNhanh", url=endpoint)
+    response_data = parsed if (ok_j and isinstance(parsed, dict)) else {}
 
     retry_after = None
-    if response.status_code == 429:
-        retry_after = response.headers.get("Retry-After")
+    if getattr(response, "status_code", None) == 429:
+        retry_after = response.headers.get("Retry-After") if hasattr(response, "headers") else None
         if not retry_after and isinstance(response_data, dict):
             details = response_data.get("details")
             if isinstance(details, dict):
@@ -89,14 +89,16 @@ def _autonanh_http_error(endpoint, response):
             detail = f" ({error_code})" if error_code else ""
             message = f": {error_message}" if error_message else ""
             retry_detail = f" | Retry-After: {retry_after}s" if retry_after else ""
-            return (
+            return redact_partner_secrets(
                 f"URL: {endpoint} | HTTP {response.status_code} | AutoNhanh error{detail}"
                 f"{message}{retry_detail}"
             )
 
-    excerpt = " ".join((response.text or "").split())[:200]
+    if not ok_j and parse_err:
+        return parse_err
+    excerpt = redact_partner_secrets(" ".join((getattr(response, "text", None) or "").split())[:200])
     retry_detail = f" | Retry-After: {retry_after}s" if retry_after else ""
-    return f"URL: {endpoint} | HTTP {response.status_code} | Response: {excerpt}{retry_detail}"
+    return f"URL: {endpoint} | HTTP {getattr(response, 'status_code', 'N/A')} | Response: {excerpt}{retry_detail}"
 
 
 # ==========================================
@@ -112,11 +114,21 @@ def autonhanh_login():
 
     try:
         url = f"{AUTONHANH_API_BASE}/auth/login"
-        r = pooled_post(url, json={"username": username, "password": password}, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-        try:
-            data = r.json()
-        except ValueError:
-            data = {}
+        from services.partner_http import build_partner_headers, safe_parse_json_response
+        r = pooled_post(
+            url,
+            json={"username": username, "password": password},
+            headers=build_partner_headers({"Content-Type": "application/json"}),
+            requests_mod=requests,
+            timeout=DEFAULT_HTTP_TIMEOUT,
+        )
+        ok_j, parsed_login, _ = safe_parse_json_response(
+            r,
+            partner_name="AutoNhanh",
+            url=url,
+            secret_values=(password,),
+        )
+        data = parsed_login if (ok_j and isinstance(parsed_login, dict)) else {}
         if r.status_code == 200 and data.get("token"):
             token = data["token"]
             an_cfg["token"] = token
@@ -842,10 +854,10 @@ def get_autonanh_service_status(service_code="FOLLOWHOT", force_refresh=False, t
     if response.status_code >= 400:
         raise RuntimeError(_autonanh_http_error(url, response))
 
-    try:
-        response_data = response.json()
-    except ValueError as exc:
-        raise RuntimeError(f"AutoNhanh trả về JSON không hợp lệ khi đọc {url}.") from exc
+    from services.partner_http import safe_parse_json_response
+    ok_j, response_data, parse_err = safe_parse_json_response(response, partner_name="AutoNhanh", url=url)
+    if not ok_j:
+        raise RuntimeError(parse_err or f"AutoNhanh trả về JSON không hợp lệ khi đọc {url}.")
 
     if isinstance(response_data, list):
         services = response_data
@@ -1070,6 +1082,7 @@ def fetch_tangtim_balance_and_alert(force=False, order_id="", batch_code="", rea
             read_only=True,
             secret_values=(api_key,),
             requests_mod=requests,
+            http_fn=pooled_post,
             form_encoded=True,
             data={"key": api_key, "action": "balance"},
             timeout=timeout,
@@ -1842,10 +1855,12 @@ def autonhanh_fetch_balance(token=None):
                 headers, _, _ = _autonanh_headers(an_cfg, force_login=True)
                 if headers:
                     r = pooled_get(url, headers=headers, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-            data = r.json()
+            from services.partner_http import safe_parse_json_response
+            ok_j, parsed_bal, parse_err = safe_parse_json_response(r, partner_name="AutoNhanh", url=url)
+            data = parsed_bal if (ok_j and isinstance(parsed_bal, dict)) else {}
             if r.status_code == 200 and "balance" in data:
                 return int(data["balance"]), None
-            last_err = data.get("message") or _autonanh_http_error(url, r)
+            last_err = data.get("message") or parse_err or _autonanh_http_error(url, r)
         except Exception as e:
             last_err = str(e)
     return None, last_err
@@ -2556,10 +2571,9 @@ def autonhanh_process_order(order, force=False):
                     )
                     continue
                 raise
-        try:
-            data = r.json()
-        except ValueError:
-            data = {}
+        from services.partner_http import safe_parse_json_response
+        ok_j, parsed_cs, parse_err = safe_parse_json_response(r, partner_name="AutoNhanh", url=url)
+        data = parsed_cs if (ok_j and isinstance(parsed_cs, dict)) else {}
         if r.status_code in (200, 201) and isinstance(data, dict) and data.get("id"):
             batch_id = data["id"]
             db = _new_independent_session()
@@ -2766,16 +2780,29 @@ def check_smm_order_status(tt_order_id):
     if not tt_order_id:
         return None
     cfg = config_manager.load_config()
-    tt_cfg = cfg.get("tangtim", {})
-    api_url = tt_cfg.get("api_url", "https://tangtim.vn/api/v2")
-    api_key = (tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "").strip()
+    tt_cfg = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
+    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+
+    api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
+    api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
+    if not api_url or not api_key:
+        return None
     try:
         payload = {"key": api_key, "action": "status", "order": str(tt_order_id).strip()}
-        res = pooled_post(api_url, data=payload, requests_mod=requests, timeout=DEFAULT_HTTP_TIMEOUT)
-        if res.status_code == 200:
-            data = res.json()
-            if isinstance(data, dict) and not data.get("error"):
-                return data
+        ok_req, res, data, _err = safe_partner_request(
+            "POST",
+            api_url,
+            partner_name="MXH",
+            read_only=True,
+            secret_values=(api_key,),
+            requests_mod=requests,
+            http_fn=pooled_post,
+            form_encoded=True,
+            data=payload,
+            timeout=DEFAULT_HTTP_TIMEOUT,
+        )
+        if ok_req and getattr(res, "status_code", 0) == 200 and isinstance(data, dict) and not data.get("error"):
+            return data
     except Exception as ex:
         print(f"[check_smm_order_status error] {ex}")
     return None
@@ -3709,6 +3736,7 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
         read_only=True,
         secret_values=(api_key,),
         requests_mod=requests,
+        http_fn=pooled_post,
         form_encoded=True,
         data={"key": api_key, "action": "services"},
         timeout=req_timeout,

@@ -1853,6 +1853,45 @@ def check_order_status(order_id=None):
         server_ms = int(time.time() * 1000)
 
         if order.status in ("PAID", "PROCESSING", "COMPLETED"):
+            svc_kind = classify_order_service_type(order, oid)
+            partner_st_now = str(order.partner_status or "").upper()
+            if (
+                order.status == "PAID"
+                and not _is_gift_pending_order_obj(order, db)
+                and not order.partner_order_id
+                and partner_st_now not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY")
+            ):
+                if svc_kind in ("chungsuc", "hotlike"):
+                    if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
+                        order = db.get(models.Order, oid)
+                        if order:
+                            order_data = order.to_dict()
+                            try:
+                                from services.partners import autonhanh_process_order
+                                autonhanh_process_order(order_data)
+                            except Exception as ex_auto:
+                                print(f"[check_order_status AutoNhanh warning] {ex_auto}")
+                            db.expire_all()
+                            order = db.get(models.Order, oid)
+                            if order and str(order.status or "").upper() == "DISPATCHING":
+                                order.status = "PAID"
+                                order.updated_at = now_gmt7()
+                                db.commit()
+                elif svc_kind == "mxh" or (svc_kind == "locket" and (order.username or order.uid)):
+                    try:
+                        from services.fulfillment import fulfill_single_order
+                        fulfill_single_order(
+                            oid,
+                            force=False,
+                            resolve_uid_remote=(svc_kind != "locket"),
+                            notify_fail=True,
+                        )
+                        db.expire_all()
+                        order = db.get(models.Order, oid)
+                    except Exception as ex_ful:
+                        print(f"[check_order_status fulfill warning] {ex_ful}")
+            if not order:
+                return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
             client_order = enrich_order_with_signed_links(order, client_ip)
             res = jsonify(_build_order_status_json(order, client_order, exp_ms, server_ms, True))
             res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -1922,30 +1961,44 @@ def check_order_status(order_id=None):
                 db.commit()
                 order = db.get(models.Order, oid) or order
         partner_status = str(order.partner_status or "").upper()
-        if is_paid and not _is_gift_pending_order_obj(order, db) and (
-            order.service_type in ("chungsuc", "hotlike")
-            or oid.startswith(("CS", "HL"))
-        ) and not order.partner_order_id and partner_status not in (
+        svc_kind_post = classify_order_service_type(order, oid)
+        if is_paid and not _is_gift_pending_order_obj(order, db) and not order.partner_order_id and partner_status not in (
             "PROCESSING", "RUNNING", "SUCCESS", "FAILED", "ERROR", "GIFT_READY"
         ):
-            # Atomic claim before handing off to partner submitter (prevents double-push)
-            if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
-                order = db.get(models.Order, oid)
-                if order:
-                    order_data = order.to_dict()
-                    try:
-                        from services.partners import autonhanh_process_order
-                        autonhanh_process_order(order_data)
-                    except Exception as ex_auto:
-                        print(f"[check_order_status AutoNhanh warning] {ex_auto}")
+            if svc_kind_post in ("chungsuc", "hotlike"):
+                # Atomic claim before handing off to partner submitter (prevents double-push)
+                if models.claim_order_for_dispatch(oid, stale_seconds=180, allowed_statuses=("PAID",)):
+                    order = db.get(models.Order, oid)
+                    if order:
+                        order_data = order.to_dict()
+                        try:
+                            from services.partners import autonhanh_process_order
+                            autonhanh_process_order(order_data)
+                        except Exception as ex_auto:
+                            print(f"[check_order_status AutoNhanh warning] {ex_auto}")
+                        db.expire_all()
+                        order = db.get(models.Order, oid)
+                        if not order:
+                            return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
+                        if str(order.status or "").upper() == "DISPATCHING":
+                            order.status = "PAID"
+                            order.updated_at = now_gmt7()
+                            db.commit()
+            elif svc_kind_post == "mxh" or (svc_kind_post == "locket" and (order.username or order.uid)):
+                try:
+                    from services.fulfillment import fulfill_single_order
+                    fulfill_single_order(
+                        oid,
+                        force=False,
+                        resolve_uid_remote=(svc_kind_post != "locket"),
+                        notify_fail=True,
+                    )
                     db.expire_all()
                     order = db.get(models.Order, oid)
                     if not order:
                         return jsonify({"success": False, "msg": "Không tìm thấy mã đơn hàng."}), 404
-                    if str(order.status or "").upper() == "DISPATCHING":
-                        order.status = "PAID"
-                        order.updated_at = now_gmt7()
-                        db.commit()
+                except Exception as ex_ful_post:
+                    print(f"[check_order_status fulfill warning] {ex_ful_post}")
 
         client_order = enrich_order_with_signed_links(order, client_ip)
 
@@ -4390,18 +4443,66 @@ def public_track_order(order_id=None):
             "premium": "Chợ Tài Khoản Premium"
         }
 
-        # Progress calculation
-        pct = 100
-        if order.status in ("PENDING", "PARTIAL_PAID"):
-            pct = 25
-        elif order.status == "PAID":
-            pct = 50
-        elif order.status == "PROCESSING":
-            pct = 75
-        elif order.status in ("COMPLETED", "SUCCESS"):
+        # Pipeline progress calculation (strictly NO fallback to 100%; ONLY COMPLETED/DONE/SUCCESS = 100%)
+        raw_status_up = str(order.status or "").strip().upper()
+        raw_pstatus_up = str(order.partner_status or "").strip().upper()
+        needs_cust_upd = bool(order.get_extra("needs_customer_update")) if hasattr(order, "get_extra") else False
+        is_term_neg = bool(
+            raw_status_up in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED")
+            or (raw_status_up == "FAILED" and needs_cust_upd)
+        )
+        is_sys_dispatching = bool(
+            (not is_term_neg)
+            and (not needs_cust_upd)
+            and raw_status_up not in ("COMPLETED", "DONE", "SUCCESS")
+            and (
+                raw_status_up in ("DISPATCHING", "COORDINATING", "PAID_PENDING", "FAILED", "MANUAL_REVIEW")
+                or raw_pstatus_up in ("DISPATCHING", "COORDINATING", "FAILED", "ERROR", "MANUAL_REVIEW")
+            )
+        )
+
+        is_gift_waiting_state = bool(
+            is_gift_waiting_claim
+            or (is_gift_waiting and gift_claim_status in (None, "", "READY", "WAITING_PAYMENT"))
+        )
+
+        if raw_status_up in ("COMPLETED", "DONE", "SUCCESS") and not is_gift_waiting_state:
             pct = 100
-        if is_gift_waiting and gift_claim_status == "READY":
+        elif is_term_neg:
+            pct = 0
+        elif raw_status_up in ("PENDING", "UNPAID", "WAITING_PAYMENT", "PARTIAL_PAID"):
+            pct = 25
+        elif is_gift_waiting_state or gift_claim_status == "READY":
             pct = 50
+        elif (
+            raw_status_up in ("PROCESSING", "IN_PROGRESS", "RUNNING", "PARTIAL", "COORDINATING", "PAID_PENDING", "DISPATCHING", "FAILED", "MANUAL_REVIEW")
+            or raw_pstatus_up in ("PROCESSING", "IN_PROGRESS", "RUNNING", "PARTIAL", "COORDINATING", "DISPATCHING", "FAILED", "ERROR", "MANUAL_REVIEW")
+            or is_sys_dispatching
+        ):
+            pct = 75
+        elif raw_status_up == "PAID":
+            pct = 50
+        else:
+            pct = 50
+
+        qty_int = max(0, int(order.quantity or 0))
+        delivered_raw = max(0, int(order.delivered or 0))
+        if raw_status_up in ("COMPLETED", "DONE", "SUCCESS") and qty_int > 0:
+            actual_delivered = max(delivered_raw, qty_int)
+            actual_remains = 0
+            buff_pct = 100
+        elif qty_int > 0:
+            if order.remains is not None:
+                actual_remains = max(0, min(qty_int, int(order.remains or 0)))
+                actual_delivered = max(delivered_raw, qty_int - actual_remains)
+            else:
+                actual_delivered = min(qty_int, delivered_raw)
+                actual_remains = max(0, qty_int - actual_delivered)
+            buff_pct = max(0, min(99, int(round(actual_delivered * 100 / qty_int))))
+        else:
+            actual_delivered = delivered_raw
+            actual_remains = max(0, int(order.remains or 0)) if order.remains is not None else 0
+            buff_pct = 100 if raw_status_up in ("COMPLETED", "DONE", "SUCCESS") else 0
 
         raw_hp = order.get_extra("hotlike_progress") if hasattr(order, "get_extra") else None
         safe_hp = None
@@ -4422,14 +4523,20 @@ def public_track_order(order_id=None):
             "service_type": order.service_type,
             "service_name": svc_display_map.get(order.service_type, "Dịch Vụ Số"),
             "package_name": order.package_name or "Gói dịch vụ",
-            "status": order.status,
-            "partner_status": order.partner_status,
+            "status": raw_status_up or order.status,
+            "partner_status": raw_pstatus_up or order.partner_status,
+            "needs_customer_update": needs_cust_upd,
+            "is_system_dispatching": is_sys_dispatching,
+            "is_terminal_negative": is_term_neg,
             "uid": (order.uid or order.code) if order.service_type == "hotlike" else None,
             "created_at": format_datetime_vn(order.created_at, "%d/%m/%Y %H:%M") or "Vừa xong",
             "completed_at": format_datetime_vn(order.completed_at, "%d/%m/%Y %H:%M") if order.completed_at else None,
             "quantity": order.quantity,
-            "delivered": order.delivered,
-            "remains": order.remains,
+            "delivered": actual_delivered if qty_int > 0 else order.delivered,
+            "remains": actual_remains if qty_int > 0 else order.remains,
+            "actual_delivered": actual_delivered,
+            "actual_remains": actual_remains,
+            "buff_percent": buff_pct,
             "progress_percent": pct,
             "telegram_link_url": tg_link_url,
             "telegram_start_param": tg_start_param,

@@ -69,46 +69,138 @@ def _order_is_paid(order) -> bool:
     return False
 
 
+def _resolve_expected_webhook_secrets() -> list[str]:
+    """Collect configured bank/payment webhook secrets across Env Vars and Settings (stripped)."""
+    from services.partner_http import clean_secret_value
+
+    candidates = []
+    for env_key in (
+        "BANK_WEBHOOK_SECRET",
+        "WEBHOOK_SECRET",
+        "SEPAY_WEBHOOK_SECRET",
+        "SEPAY_API_KEY",
+        "CASSO_WEBHOOK_SECRET",
+        "CASSO_SECURE_TOKEN",
+        "PAYOS_CHECKSUM_KEY",
+        "PAYOS_WEBHOOK_SECRET",
+        "THUEAPIBANK_WEBHOOK_SECRET",
+    ):
+        val = clean_secret_value(os.environ.get(env_key, ""))
+        if val:
+            candidates.append(val)
+
+    try:
+        import config_manager
+        cfg = config_manager.load_config() or {}
+        pay_cfg = cfg.get("payment") if isinstance(cfg.get("payment"), dict) else {}
+        tapi = pay_cfg.get("thueapibank") if isinstance(pay_cfg.get("thueapibank"), dict) else {}
+        for cfg_val in (
+            pay_cfg.get("webhook_secret"),
+            pay_cfg.get("bank_webhook_secret"),
+            pay_cfg.get("sepay_api_key"),
+            pay_cfg.get("sepay_webhook_secret"),
+            pay_cfg.get("casso_secure_token"),
+            pay_cfg.get("payos_checksum_key"),
+            tapi.get("webhook_secret"),
+        ):
+            val = clean_secret_value(cfg_val)
+            if val and not (val.startswith("••••") or set(val) <= {"*"}):
+                candidates.append(val)
+    except Exception:
+        pass
+
+    deduped = []
+    seen = set()
+    for sec in candidates:
+        if sec not in seen:
+            seen.add(sec)
+            deduped.append(sec)
+    return deduped
+
+
+def _extract_provided_webhook_secret() -> str:
+    """Extract webhook token across ThueAPIBank, SePay (Apikey), Casso (secure-token), and Bearer headers."""
+    from services.partner_http import clean_secret_value
+
+    for hdr in (
+        "X-Bank-Webhook-Secret",
+        "X-Webhook-Secret",
+        "X-Webhook-Token",
+        "secure-token",
+        "X-Secure-Token",
+        "X-Api-Key",
+        "X-Signature",
+    ):
+        raw_h = clean_secret_value(request.headers.get(hdr, ""))
+        if raw_h:
+            return raw_h
+
+    authorization = str(request.headers.get("Authorization") or "").strip()
+    low_auth = authorization.lower()
+    for prefix in ("bearer ", "apikey ", "token "):
+        if low_auth.startswith(prefix):
+            return clean_secret_value(authorization[len(prefix):])
+    return ""
+
+
+def _extract_webhook_transactions(payload) -> list[dict]:
+    """Normalize ThueAPIBank, SePay, Casso, PayOS webhook payloads into a list of transaction dicts."""
+    if isinstance(payload, list):
+        return [t for t in payload if isinstance(t, dict)]
+    if not isinstance(payload, dict):
+        return []
+
+    for key in ("transactions", "records", "data"):
+        inner = payload.get(key)
+        if isinstance(inner, list):
+            return [t for t in inner if isinstance(t, dict)]
+        if isinstance(inner, dict):
+            # PayOS / wrapped tx object: promote top-level fields if missing inside data
+            merged = dict(inner)
+            if "trans_id" not in merged and "id" not in merged:
+                for id_k in ("reference", "orderCode", "id"):
+                    if payload.get(id_k):
+                        merged[id_k] = payload[id_k]
+                        break
+            return [merged]
+
+    if payload:
+        return [payload]
+    return []
+
+
 @payments_bp.route("/api/webhook/bank", methods=["POST"])
 @payments_bp.route("/api/webhook/zalopay", methods=["POST"])
 @payments_bp.route("/api/webhook/thueapibank", methods=["POST"])
 def webhook_bank_receiver():
     """
-    Webhook thời gian thực nhận biến động số dư từ ThueApiBank / SePay / Casso / Ngân hàng.
+    Webhook thời gian thực nhận biến động số dư từ ThueApiBank / SePay / Casso / PayOS / Ngân hàng.
     Đọc ghi thống nhất qua models.SessionLocal() (Database Single Source of Truth).
     """
-    expected_secret = str(os.environ.get("BANK_WEBHOOK_SECRET") or "").strip()
-    if not expected_secret:
+    expected_secrets = _resolve_expected_webhook_secrets()
+    if not expected_secrets:
         return jsonify({"success": False, "msg": "Bank webhook authentication is not configured."}), 503
 
-    provided_secret = (
-        request.headers.get("X-Bank-Webhook-Secret")
-        or request.headers.get("X-Webhook-Secret")
-        or ""
-    ).strip()
-    authorization = request.headers.get("Authorization", "")
-    if not provided_secret and authorization.lower().startswith("bearer "):
-        provided_secret = authorization[7:].strip()
-    if not provided_secret or not hmac.compare_digest(
-        provided_secret.encode("utf-8"),
-        expected_secret.encode("utf-8"),
+    provided_secret = _extract_provided_webhook_secret()
+    if not provided_secret or not any(
+        hmac.compare_digest(provided_secret.encode("utf-8"), exp_sec.encode("utf-8"))
+        for exp_sec in expected_secrets
     ):
         return jsonify({"success": False, "msg": "Unauthorized bank webhook."}), 403
 
     payload = request.get_json(silent=True)
     if payload is None:
+        raw_body = request.get_data(as_text=True) or ""
+        if raw_body.strip().startswith(("{", "[")):
+            try:
+                import json as _json
+                payload = _json.loads(raw_body)
+            except Exception:
+                payload = None
+    if payload is None:
         payload = request.form.to_dict()
-    trans_list = []
-    if isinstance(payload, list):
-        trans_list = payload
-    elif isinstance(payload, dict):
-        transactions = payload.get("data") or payload.get("transactions") or payload.get("records")
-        if isinstance(transactions, list):
-            trans_list = transactions
-        elif isinstance(transactions, dict):
-            trans_list = [transactions]
-        elif payload:
-            trans_list = [payload]
+
+    trans_list = _extract_webhook_transactions(payload)
     if not trans_list:
         return jsonify({"success": False, "msg": "Webhook payload must include bank transactions."}), 400
 
@@ -533,15 +625,27 @@ def client_confirm_paid():
             if _is_gift_pending(order) and str(order.partner_status or "").upper() != "GIFT_READY":
                 order.partner_status = "GIFT_READY"
                 db.commit()
+        svc_kind = classify_order_service_type(order)
         if (
             is_paid
             and order.status in ("PAID", "DISPATCHING")
             and not _is_gift_pending(order)
-            and classify_order_service_type(order) in ("chungsuc", "hotlike")
             and not order.partner_order_id
             and str(order.partner_status or "").upper() not in ("PROCESSING", "RUNNING", "SUCCESS", "COMPLETED", "FAILED", "ERROR", "GIFT_READY")
         ):
-            _dispatch_autonhanh_atomic(order.order_id)
+            if svc_kind in ("chungsuc", "hotlike"):
+                _dispatch_autonhanh_atomic(order.order_id)
+            elif svc_kind in ("mxh", "locket"):
+                try:
+                    from services.fulfillment import fulfill_single_order
+                    fulfill_single_order(
+                        order.order_id,
+                        force=False,
+                        resolve_uid_remote=True,
+                        notify_fail=True,
+                    )
+                except Exception as fulfill_err:
+                    print(f"[confirm-paid synchronous fulfill warning] {fulfill_err}")
             order = (
                 db.query(models.Order)
                 .filter_by(order_id=order_id)

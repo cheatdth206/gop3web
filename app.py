@@ -1972,6 +1972,7 @@ def autonhanh_fetch_balance(token=None):
             read_only=True,
             secret_values=(api_token,),
             requests_mod=requests,
+            http_fn=pooled_get,
             headers=headers,
             timeout=DEFAULT_HTTP_TIMEOUT,
         )
@@ -2277,6 +2278,7 @@ def tangtim_fetch_balance():
             read_only=True,
             secret_values=(clean_key,),
             requests_mod=requests,
+            http_fn=pooled_post,
             form_encoded=True,
             data={"key": clean_key, "action": "balance"},
             timeout=(4, 7),
@@ -2308,6 +2310,7 @@ def tangtim_fetch_all_services():
             read_only=True,
             secret_values=(api_key,),
             requests_mod=requests,
+            http_fn=pooled_post,
             form_encoded=True,
             data={"key": api_key, "action": "services"},
             timeout=(4, 8),
@@ -2856,6 +2859,7 @@ def tangtim_process_order(order):
         redact_partner_secrets,
         safe_parse_json_response,
     )
+    import html
 
     api_url = normalize_partner_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
     api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
@@ -3063,6 +3067,7 @@ def tangtim_check_orders_status(tangtim_order_ids):
                 read_only=True,
                 secret_values=(api_key,),
                 requests_mod=requests,
+                http_fn=pooled_post,
                 form_encoded=True,
                 data=payload,
                 timeout=DEFAULT_HTTP_TIMEOUT,
@@ -3079,6 +3084,7 @@ def tangtim_check_orders_status(tangtim_order_ids):
                 read_only=True,
                 secret_values=(api_key,),
                 requests_mod=requests,
+                http_fn=pooled_post,
                 form_encoded=True,
                 data=payload,
                 timeout=DEFAULT_HTTP_TIMEOUT,
@@ -7623,16 +7629,30 @@ def handle_admin_stats_menu():
             an_bal = f"{bal:,} Xu"
 
     tt_bal = "Đang kiểm tra..."
-    tt_key = cfg.get("tangtim", {}).get("api_key")
-    if tt_key:
+    tt_cfg_stat = cfg.get("tangtim", {}) if isinstance(cfg, dict) else {}
+    from services.partner_http import clean_secret_value, normalize_partner_url, safe_partner_request
+
+    tt_key = clean_secret_value(tt_cfg_stat.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
+    tt_url = normalize_partner_url(tt_cfg_stat.get("api_url"), "https://tangtim.vn/api/v2")
+    if tt_key and tt_url:
         try:
-            r = pooled_post("https://tangtim.vn/api/v2", data={"key": tt_key, "action": "balance"}, requests_mod=requests, timeout=6)
-            if r.status_code == 200:
-                d = r.json()
-                if "balance" in d:
-                    b_usd = float(d["balance"])
-                    b_vnd = int(b_usd * 25500)
-                    tt_bal = f"{b_usd:.2f}$ (~{format_currency_vnd(b_vnd)})"
+            ok_s, r, d, _ = safe_partner_request(
+                "POST",
+                tt_url,
+                partner_name="MXH",
+                read_only=True,
+                secret_values=(tt_key,),
+                requests_mod=requests,
+                http_fn=pooled_post,
+                form_encoded=True,
+                data={"key": tt_key, "action": "balance"},
+                timeout=6,
+            )
+            if ok_s and getattr(r, "status_code", 0) == 200 and isinstance(d, dict) and "balance" in d:
+                b_usd = float(d["balance"])
+                usd_r = float(tt_cfg_stat.get("usd_rate") or 25500)
+                b_vnd = int(round(b_usd * usd_r))
+                tt_bal = f"{b_usd:.2f}$ (~{format_currency_vnd(b_vnd)})"
         except Exception:
             pass
 
@@ -9320,15 +9340,24 @@ def _admin_push_order_db_core(oid: str):
         else:
             return {"success": False, "ok": False, "msg": "Loại đơn không hỗ trợ đẩy tự động."}, 400
 
+        was_paid_before_push = (
+            cur_st == "PAID"
+            or getattr(db_order, "paid_at", None) is not None
+        )
         # Ensure order never stays stuck in DISPATCHING after synchronous partner call returns
         db_after = models.SessionLocal()
         try:
             row_after = db_after.get(models.Order, oid_up)
             if row_after and str(row_after.status or "").upper() == "DISPATCHING":
-                row_after.status = "PROCESSING" if ok else "FAILED"
-                row_after.partner_status = "PROCESSING" if ok else "FAILED"
-                if not ok:
+                if ok:
+                    row_after.status = "PROCESSING"
+                    row_after.partner_status = "PROCESSING"
+                else:
+                    is_cust_err = bool(row_after.get_extra("needs_customer_update"))
+                    row_after.status = "PAID" if (was_paid_before_push and not is_cust_err) else "FAILED"
+                    row_after.partner_status = "FAILED"
                     row_after.set_extra("error_msg", str(res))
+                    row_after.cancel_reason = str(res)[:500]
                 row_after.updated_at = models.now_gmt7()
                 db_after.commit()
                 bcode = getattr(row_after, "batch_code", None) or row_after.get_extra("batch_code")
@@ -9561,7 +9590,15 @@ def admin_locket_login():
             requests_mod=requests,
             timeout=DEFAULT_HTTP_TIMEOUT,
         )
-        res_data = res.json()
+        from services.partner_http import safe_parse_json_response
+        ok_j, res_data, parse_err = safe_parse_json_response(
+            res,
+            partner_name="Locket",
+            url=url,
+            secret_values=(pwd,),
+        )
+        if not ok_j or not isinstance(res_data, dict):
+            return jsonify({"success": False, "msg": parse_err or "Máy chủ Locket phản hồi không hợp lệ."}), 502
         if not res.ok:
             err_code = res_data.get("error", {}).get("message", "Đăng nhập thất bại")
             trans = {

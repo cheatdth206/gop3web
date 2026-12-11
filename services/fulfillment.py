@@ -1210,19 +1210,72 @@ def fulfill_single_order(
                     "partner_order_id": fresh.partner_order_id,
                 }
 
-            # Failure path: never leave spinning in DISPATCHING/PROCESSING/PAID forever
+            # Failure path: distinguish customer target mistake vs upstream/partner API error.
+            # If the customer ALREADY paid and upstream/partner API errored or timed out,
+            # NEVER erase the paid state back to FAILED — keep status="PAID" with partner_status="FAILED",
+            # record error details for Admin retry, and notify Telegram Admin immediately.
             err_text = str(res_or_err or "Đối tác từ chối đơn hoặc lỗi kết nối.").strip()[:500]
             _, _, is_timeout_err = _detect_partner_and_error_kind(fresh, err_text)
             safe_user_note = _scrub_partner_error_for_user(err_text)
-            fresh.status = "FAILED"
+            err_low = err_text.lower()
+            is_upstream_err = any(
+                tok in err_low
+                for tok in (
+                    "balance",
+                    "số dư",
+                    "xu",
+                    "api key",
+                    "timeout",
+                    "timed out",
+                    "http 4",
+                    "http 5",
+                    "máy chủ",
+                    "phản hồi rỗng",
+                    "trả về html",
+                    "bảo trì",
+                    "không phải json",
+                    "cần kiểm tra",
+                    "kết nối",
+                    "autonhanh",
+                    "tangtim",
+                    "maintenance",
+                )
+            )
+            is_customer_target_err = (
+                bool(fresh.get_extra("needs_customer_update"))
+                or (
+                    not is_upstream_err
+                    and any(
+                        tok in err_low
+                        for tok in (
+                            "riêng tư",
+                            "private",
+                            "invalid link",
+                            "incorrect link",
+                            "sai link",
+                            "link bài viết",
+                            "mã mời",
+                            "invite_code",
+                            "invalid_service_code",
+                            "uid không hợp lệ",
+                            "bài viết đã xóa",
+                        )
+                    )
+                )
+            )
+            has_paid_record = bool(getattr(fresh, "paid_at", None)) or str(fresh.status or "").strip().upper() in ("PAID", "DISPATCHING")
+            preserve_paid_state = has_paid_record and not is_customer_target_err
+
+            fresh.status = "PAID" if preserve_paid_state else "FAILED"
             fresh.partner_status = "FAILED"
             fresh.updated_at = now_gmt7()
             fresh.cancel_reason = err_text
             fresh.set_extra("error_msg", err_text)
+            fresh.set_extra("partner_push_error", err_text)
             fresh.set_extra("note", safe_user_note)
             fresh.set_extra("is_dispatched", False)
             fresh.set_extra("provider_pushed", False)
-            if is_timeout_err:
+            if is_timeout_err or is_upstream_err:
                 fresh.set_extra("needs_sync_verify", True)
             if notify_fail:
                 _send_fulfillment_failure_alert(fresh, err_text)
@@ -1231,7 +1284,7 @@ def fulfill_single_order(
                 "ok": False,
                 "skipped": False,
                 "order_id": oid,
-                "status": "FAILED",
+                "status": fresh.status,
                 "partner_status": "FAILED",
                 "error": err_text,
             }

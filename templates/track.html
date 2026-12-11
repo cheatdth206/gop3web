@@ -1006,50 +1006,82 @@
     {% if order %}
     <div class="status-badge-box">
       {% if order.is_gift_waiting_claim and order.gift_claim_status == 'READY' %}
-      <span class="badge-status badge-paid"><i class="fa-solid fa-gift"></i> ĐÃ THANH TOÁN — CHỜ NGƯỜI NHẬN MỞ QUÀ</span>
-      {% elif order.status in ('COMPLETED', 'SUCCESS') %}
-      <span class="badge-status badge-completed"><i class="fa-solid fa-circle-check"></i> ĐÃ HOÀN TẤT 100%</span>
-      {% elif order.status == 'PROCESSING' %}
-      <span class="badge-status badge-processing"><i class="fa-solid fa-spinner fa-spin"></i> ĐANG XỬ LÝ HỆ THỐNG</span>
+      <span class="badge-status badge-paid"><i class="fa-solid fa-gift" aria-hidden="true"></i> ĐÃ THANH TOÁN — CHỜ NGƯỜI NHẬN MỞ QUÀ</span>
+      {% elif order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}
+      <span class="badge-status badge-completed"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ĐÃ HOÀN TẤT 100%</span>
+      {% elif order.is_system_dispatching or order.status in ('DISPATCHING', 'COORDINATING', 'PAID_PENDING', 'MANUAL_REVIEW') or (order.status == 'FAILED' and not order.needs_customer_update) %}
+      <span class="badge-status badge-processing"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> ĐANG ĐIỀU PHỐI XỬ LÝ</span>
+      {% elif order.status in ('PROCESSING', 'IN_PROGRESS', 'RUNNING', 'PARTIAL') %}
+      <span class="badge-status badge-processing"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> ĐANG XỬ LÝ HỆ THỐNG</span>
       {% elif order.status == 'PAID' %}
-      <span class="badge-status badge-paid"><i class="fa-solid fa-clock"></i> ĐÃ THANH TOÁN - CHỜ TRẢ HÀNG</span>
-      {% elif order.status == 'PENDING' %}
-      <span class="badge-status badge-pending"><i class="fa-solid fa-hourglass-half"></i> ĐANG CHỜ THANH TOÁN</span>
-      {% elif order.status in ('FAILED', 'MANUAL_REVIEW') and not order.needs_customer_update %}
-      <span class="badge-status badge-processing"><i class="fa-solid fa-hourglass-half"></i> ⏳ ĐANG ĐIỀU PHỐI XỬ LÝ</span>
+      <span class="badge-status badge-paid"><i class="fa-solid fa-clock" aria-hidden="true"></i> ĐÃ THANH TOÁN - CHỜ TRẢ HÀNG</span>
+      {% elif order.status in ('PENDING', 'PARTIAL_PAID', 'WAITING_PAYMENT', 'UNPAID') %}
+      <span class="badge-status badge-pending"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> ĐANG CHỜ THANH TOÁN</span>
+      {% elif order.status in ('CANCELLED', 'CANCELED') %}
+      <span class="badge-status badge-expired"><i class="fa-solid fa-ban" aria-hidden="true"></i> ĐÃ HỦY ĐƠN</span>
+      {% elif order.status == 'REFUNDED' %}
+      <span class="badge-status badge-expired"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> ĐÃ HOÀN TIỀN</span>
+      {% elif order.status == 'EXPIRED' %}
+      <span class="badge-status badge-expired"><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> HẾT HẠN THANH TOÁN</span>
       {% elif order.status == 'FAILED' %}
-      <span class="badge-status badge-pending"><i class="fa-solid fa-triangle-exclamation"></i> CẦN CẬP NHẬT THÔNG TIN ĐƠN</span>
+      <span class="badge-status badge-expired"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> CẦN CẬP NHẬT THÔNG TIN ĐƠN</span>
       {% else %}
-      <span class="badge-status badge-expired"><i class="fa-solid fa-circle-xmark"></i> {{ order.status }}</span>
+      <span class="badge-status badge-pending"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> {{ order.status }}</span>
       {% endif %}
 
       <div class="progress-bar-bg">
-        <div class="progress-bar-fill" style="width: {{ order.progress_percent }}%;"></div>
+        <div class="progress-bar-fill" style="width: {{ 0 if order.is_terminal_negative else order.progress_percent }}%;{% if order.is_terminal_negative %} background: #ef4444;{% endif %}"></div>
       </div>
       <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">
-        Tiến độ hoàn thành: <strong class="font-mono" style="color: var(--green);">{{ order.progress_percent }}%</strong>
+        {% if order.status in ('CANCELLED', 'CANCELED') %}
+        Trạng thái: <strong class="font-mono" style="color: var(--text-tint-danger, #ef4444);">Đã hủy</strong>
+        {% elif order.status == 'REFUNDED' %}
+        Trạng thái: <strong class="font-mono" style="color: var(--text-tint-danger, #ef4444);">Đã hoàn tiền</strong>
+        {% elif order.status == 'EXPIRED' %}
+        Trạng thái: <strong class="font-mono" style="color: var(--text-tint-danger, #ef4444);">Hết hạn thanh toán (0%)</strong>
+        {% else %}
+        Tiến độ hoàn thành: <strong class="font-mono" style="color: {% if order.progress_percent >= 100 %}var(--green){% else %}var(--text){% endif %};">{{ order.progress_percent }}%</strong>
+        {% endif %}
       </div>
+
+      {% if order.service_type in ('mxh', 'hotlike', 'chungsuc') and order.quantity and order.quantity > 0 and not order.is_gift_waiting_claim and not (order.hotlike_progress and order.hotlike_progress.target_hot is not none and order.hotlike_progress.start_hot is not none) %}
+      <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 4px;">
+        Tiến độ buff thực tế: <strong class="font-mono" style="color: var(--text);">{{ order.buff_percent }}% (+{{ "{:,}".format(order.actual_delivered|int) }} / {{ "{:,}".format(order.quantity|int) }} lượt)</strong>
+      </div>
+      {% endif %}
 
       <!-- 4 Steps Indicator -->
       <div class="steps-container">
-        <div class="step-item {% if order.progress_percent >= 25 %}done{% endif %}">
+        <div class="step-item {% if not order.is_terminal_negative and order.progress_percent >= 25 %}done{% endif %}">
           <div class="step-icon"><i class="fa-solid fa-file-invoice"></i></div>
           <span>1. Tiếp nhận</span>
         </div>
-        <div class="step-item {% if order.progress_percent >= 50 %}done{% elif order.progress_percent >= 25 %}active{% endif %}">
+        <div class="step-item {% if not order.is_terminal_negative and order.progress_percent >= 50 %}done{% elif not order.is_terminal_negative and order.progress_percent >= 25 %}active{% endif %}">
           <div class="step-icon"><i class="fa-solid fa-qrcode"></i></div>
           <span>2. Thanh toán</span>
         </div>
-        <div class="step-item {% if order.progress_percent >= 75 %}done{% elif order.progress_percent >= 50 %}active{% endif %}">
+        <div class="step-item {% if not order.is_terminal_negative and order.progress_percent >= 100 %}done{% elif not order.is_terminal_negative and order.progress_percent >= 50 %}active{% endif %}">
           <div class="step-icon"><i class="fa-solid {% if order.is_gift or order.is_gift_waiting_claim %}fa-gift{% else %}fa-gears{% endif %}"></i></div>
           <span>{% if order.is_gift_waiting_claim %}3. Chờ mở quà{% elif order.is_gift %}3. Mở quà{% else %}3. Đang buff{% endif %}</span>
         </div>
-        <div class="step-item {% if order.progress_percent >= 100 %}done{% elif order.progress_percent >= 75 %}active{% endif %}">
+        <div class="step-item {% if not order.is_terminal_negative and order.progress_percent >= 100 and order.status in ('COMPLETED', 'SUCCESS', 'DONE') %}done{% endif %}">
           <div class="step-icon"><i class="fa-solid fa-circle-check"></i></div>
           <span>4. Hoàn tất</span>
         </div>
       </div>
     </div>
+
+    {% if order.is_system_dispatching %}
+    <div class="alert-banner alert-info" role="alert">
+      <i class="fa-solid fa-hourglass-half" style="margin-top: 2px;"></i>
+      <div>Hệ thống đã tiếp nhận thanh toán và đang điều phối xử lý ưu tiên cho đơn hàng của bạn.</div>
+    </div>
+    {% elif order.status == 'FAILED' %}
+    <div class="alert-banner alert-warning" role="alert">
+      <i class="fa-solid fa-triangle-exclamation" style="margin-top: 2px;"></i>
+      <div>Thông tin link/mã đơn hàng cần được kiểm tra hoặc cập nhật lại. Bạn có thể tạo Ticket hỗ trợ ngay bên dưới.</div>
+    </div>
+    {% endif %}
 
     {% if order.hotlike_progress %}
     {% set hp = order.hotlike_progress %}
@@ -1068,17 +1100,6 @@
       <div>
         <strong>Đang chờ bài viết / lượt chạy:</strong> {{ hp.post_like_message or 'Hệ thống đang chờ bài viết mới hoặc lượt trống để tiếp tục.' }}
       </div>
-    </div>
-    {% endif %}
-    {% if order.status in ('FAILED', 'MANUAL_REVIEW') and not order.needs_customer_update %}
-    <div class="alert-banner alert-info" role="alert">
-      <i class="fa-solid fa-hourglass-half" style="margin-top: 2px;"></i>
-      <div>Hệ thống đã tiếp nhận thanh toán và đang điều phối xử lý ưu tiên cho đơn hàng của bạn.</div>
-    </div>
-    {% elif order.status == 'FAILED' %}
-    <div class="alert-banner alert-warning" role="alert">
-      <i class="fa-solid fa-triangle-exclamation" style="margin-top: 2px;"></i>
-      <div>Thông tin link/mã đơn hàng cần được kiểm tra hoặc cập nhật lại. Bạn có thể tạo Ticket hỗ trợ ngay bên dưới.</div>
     </div>
     {% endif %}
 

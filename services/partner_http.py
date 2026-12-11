@@ -100,11 +100,21 @@ def build_partner_headers(
     return merged
 
 
-def redact_partner_secrets(text: Any, secret_values: Iterable[Any] = ()) -> str:
+def redact_partner_secrets(
+    text: Any,
+    secret_values: Iterable[Any] = (),
+    *,
+    mask_replacements: dict[str, str] | None = None,
+) -> str:
     """Scrub explicit secrets, query tokens, and Telegram bot tokens from log/error strings."""
     s = str(text or "")
     if not s:
         return ""
+    if isinstance(mask_replacements, dict):
+        for raw_sec, replacement in mask_replacements.items():
+            sec = clean_secret_value(raw_sec)
+            if sec and len(sec) >= 4:
+                s = s.replace(sec, str(replacement))
     for raw_sec in secret_values or ():
         sec = clean_secret_value(raw_sec)
         if sec and len(sec) >= 4:
@@ -114,7 +124,12 @@ def redact_partner_secrets(text: Any, secret_values: Iterable[Any] = ()) -> str:
     return s
 
 
-def mask_url_secrets(url: str, secret_values: Iterable[Any] = ()) -> str:
+def mask_url_secrets(
+    url: str,
+    secret_values: Iterable[Any] = (),
+    *,
+    mask_replacements: dict[str, str] | None = None,
+) -> str:
     """Mask sensitive query parameters and secret substrings in a URL for safe logging."""
     raw = str(url or "").strip()
     if not raw:
@@ -130,7 +145,7 @@ def mask_url_secrets(url: str, secret_values: Iterable[Any] = ()) -> str:
             raw = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(masked_pairs), parsed.fragment))
     except Exception:
         pass
-    return redact_partner_secrets(raw, secret_values)
+    return redact_partner_secrets(raw, secret_values, mask_replacements=mask_replacements)
 
 
 def _extract_response_body_text(resp: Any) -> tuple[bool, str]:
@@ -178,13 +193,18 @@ def safe_parse_json_response(
     partner_name: str = "MXH",
     url: str = "",
     secret_values: Iterable[Any] = (),
+    mask_replacements: dict[str, str] | None = None,
 ) -> tuple[bool, Any, str]:
     """Safely parse HTTP response JSON without ever surfacing raw JSONDecodeError strings.
 
     Returns `(ok, parsed_data, vietnamese_error_message)`.
     """
     label = str(partner_name or "đối tác").strip() or "đối tác"
-    masked_url = mask_url_secrets(url or str(getattr(resp, "url", "") or ""), secret_values)
+    masked_url = mask_url_secrets(
+        url or str(getattr(resp, "url", "") or ""),
+        secret_values,
+        mask_replacements=mask_replacements,
+    )
     if resp is None:
         logger.warning("[%s HTTP] Null response object url=%s", label, masked_url)
         return False, None, f"Máy chủ {label} không phản hồi (HTTP N/A)"
@@ -223,7 +243,7 @@ def safe_parse_json_response(
         else:
             return False, None, f"Máy chủ {label} không trả dữ liệu JSON (HTTP {status_disp})"
     except (ValueError, TypeError):
-        snippet = redact_partner_secrets(stripped, secret_values)[:200].replace("\r", " ").replace("\n", " ")
+        snippet = redact_partner_secrets(stripped, secret_values, mask_replacements=mask_replacements)[:200].replace("\r", " ").replace("\n", " ")
         logger.warning(
             "[%s HTTP Non-JSON] status=%s url=%s content_type=%s body_preview=%r",
             label,
@@ -250,8 +270,8 @@ def safe_parse_json_response(
             f"Máy chủ {label} trả về dữ liệu không phải JSON (HTTP {status_disp}) — kiểm tra lại cấu hình/API đối tác",
         )
     except Exception as exc:
-        safe_exc = redact_partner_secrets(str(exc), secret_values)
-        snippet = redact_partner_secrets(stripped, secret_values)[:200].replace("\r", " ").replace("\n", " ")
+        safe_exc = redact_partner_secrets(str(exc), secret_values, mask_replacements=mask_replacements)
+        snippet = redact_partner_secrets(stripped, secret_values, mask_replacements=mask_replacements)[:200].replace("\r", " ").replace("\n", " ")
         logger.warning(
             "[%s HTTP Parse Failure] status=%s url=%s content_type=%s err=%s body_preview=%r",
             label,
@@ -285,7 +305,9 @@ def safe_partner_request(
     max_retries: int | None = None,
     backoff_sec: float = 0.45,
     secret_values: Iterable[Any] = (),
+    mask_replacements: dict[str, str] | None = None,
     requests_mod: Any = None,
+    http_fn: Any = None,
     form_encoded: bool = False,
     **req_kwargs: Any,
 ) -> tuple[bool, Any, Any, str]:
@@ -310,20 +332,24 @@ def safe_partner_request(
 
     retries = (1 if max_retries is None else max(0, int(max_retries))) if read_only else 0
     total_attempts = 1 + retries
-    masked_url = mask_url_secrets(norm_url, secret_values)
+    masked_url = mask_url_secrets(norm_url, secret_values, mask_replacements=mask_replacements)
 
     last_resp = None
     last_err = f"Không thể kết nối máy chủ {partner_name}"
 
     for attempt in range(total_attempts):
         try:
-            resp = pooled_request(method.upper(), norm_url, requests_mod=req_lib, **req_kwargs)
+            if callable(http_fn):
+                resp = http_fn(norm_url, requests_mod=req_lib, **req_kwargs)
+            else:
+                resp = pooled_request(method.upper(), norm_url, requests_mod=req_lib, **req_kwargs)
             last_resp = resp
             ok_json, parsed, parse_err = safe_parse_json_response(
                 resp,
                 partner_name=partner_name,
                 url=norm_url,
                 secret_values=secret_values,
+                mask_replacements=mask_replacements,
             )
             status_code = getattr(resp, "status_code", None)
             if ok_json and (not isinstance(status_code, int) or status_code not in _TRANSIENT_HTTP_STATUSES):
@@ -332,11 +358,10 @@ def safe_partner_request(
                 last_err = f"Máy chủ {partner_name} tạm quá tải (HTTP {status_code})"
             else:
                 last_err = parse_err or f"Máy chủ {partner_name} trả lỗi HTTP {status_code or 'N/A'}"
-                # If non-empty JSON wasn't parsed because HTTP 401/403/400 HTML or 5xx:
                 if not read_only:
                     return False, resp, parsed, last_err
         except requests.exceptions.Timeout as exc:
-            safe_exc = redact_partner_secrets(str(exc), secret_values)
+            safe_exc = redact_partner_secrets(str(exc), secret_values, mask_replacements=mask_replacements)
             logger.warning(
                 "[%s HTTP Timeout] attempt=%s/%s url=%s err=%s",
                 partner_name,
@@ -349,7 +374,7 @@ def safe_partner_request(
             if not read_only:
                 return False, None, None, last_err
         except requests.exceptions.RequestException as exc:
-            safe_exc = redact_partner_secrets(str(exc), secret_values)
+            safe_exc = redact_partner_secrets(str(exc), secret_values, mask_replacements=mask_replacements)
             logger.warning(
                 "[%s HTTP Error] attempt=%s/%s url=%s err=%s",
                 partner_name,
@@ -362,7 +387,7 @@ def safe_partner_request(
             if not read_only:
                 return False, None, None, last_err
         except Exception as exc:
-            safe_exc = redact_partner_secrets(str(exc), secret_values)
+            safe_exc = redact_partner_secrets(str(exc), secret_values, mask_replacements=mask_replacements)
             logger.warning(
                 "[%s Unexpected HTTP Error] attempt=%s/%s url=%s err=%s",
                 partner_name,

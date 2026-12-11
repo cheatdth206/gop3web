@@ -26,7 +26,7 @@ _DB_INITIALIZED = False
 _DB_INITIALIZED_ENGINE_ID = None
 _DB_INIT_LOCK = threading.Lock()
 _PG_INIT_ADVISORY_LOCK_KEY = 882062026
-CURRENT_SCHEMA_VERSION = "2026_12_07_p23_growth_maintenance_alerts_v1"
+CURRENT_SCHEMA_VERSION = "2026_12_11_p24_unmatched_reason_v1"
 
 # Canonical AppConfig (`app_config`) keys for website popup & persistent Flask SECRET_KEY
 POPUP_KEY_ENABLED = "popup_enabled"
@@ -375,6 +375,8 @@ class UnmatchedTransaction(Base):
     trans_time = Column(DateTime(timezone=True), default=now_gmt7, index=True)
     status = Column(String(32), default="PENDING", index=True) # PENDING, MATCHED, REFUNDED
     matched_order_id = Column(String(32), index=True, nullable=True)
+    reason_code = Column(String(48), nullable=True)
+    mismatch_reason = Column(Text, nullable=True)
 
     def to_dict(self):
         st_up = str(self.status or "PENDING").strip().upper()
@@ -395,7 +397,9 @@ class UnmatchedTransaction(Base):
             "trans_time_iso": _dt_to_iso(self.trans_time),
             "status": self.status,
             "status_group": status_group,
-            "matched_order_id": self.matched_order_id
+            "matched_order_id": self.matched_order_id,
+            "reason_code": getattr(self, "reason_code", None),
+            "mismatch_reason": getattr(self, "mismatch_reason", None),
         }
 
 
@@ -3004,6 +3008,10 @@ def _ensure_schema_columns(conn, is_postgres: bool = False) -> None:
         "orders": [
             ("start_count", f"{amt_def}"),
         ],
+        "unmatched_transactions": [
+            ("reason_code", "VARCHAR(48)"),
+            ("mismatch_reason", "TEXT"),
+        ],
         "maintenance_alerts": [
             ("service_key", "VARCHAR(64) NOT NULL DEFAULT ''"),
             ("target_channel", "VARCHAR(32) NOT NULL DEFAULT 'telegram'"),
@@ -3711,6 +3719,8 @@ def init_db(force: bool = False):
             "ALTER TABLE refund_vouchers ADD COLUMN usage_history TEXT",
             "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_maintenance BOOLEAN DEFAULT 0",
             "ALTER TABLE hotlike_maintenance_state ADD COLUMN chung_suc_status VARCHAR(32) DEFAULT 'UNKNOWN'",
+            "ALTER TABLE unmatched_transactions ADD COLUMN reason_code VARCHAR(48)",
+            "ALTER TABLE unmatched_transactions ADD COLUMN mismatch_reason TEXT",
             "CREATE INDEX IF NOT EXISTS ix_refund_vouchers_order_code ON refund_vouchers (order_code)",
             "CREATE INDEX IF NOT EXISTS ix_monthly_visitor_dedup_last_date ON monthly_visitor_dedup (last_visit_date)",
             "CREATE INDEX IF NOT EXISTS ix_visitor_presences_last_seen ON visitor_presences (last_seen_at)",
@@ -5002,6 +5012,8 @@ def is_internal_partner_error(order_dict: dict) -> bool:
     if bool(order_dict.get("needs_customer_update")):
         return False
     st = str(order_dict.get("status") or "").strip().upper()
+    if st in ("CANCELLED", "CANCELED", "REFUNDED", "EXPIRED", "COMPLETED", "DONE", "SUCCESS"):
+        return False
     pst = str(order_dict.get("partner_status") or "").strip().upper()
     return st in ("FAILED", "MANUAL_REVIEW") or pst in ("FAILED", "ERROR", "MANUAL_REVIEW")
 

@@ -851,6 +851,8 @@
       statusGroup,
       item.amount ?? "",
       item.description ?? "",
+      item.mismatch_reason ?? "",
+      item.reason_code ?? "",
       item.matched_order_id ?? "",
       item.trans_time_iso || item.trans_time || "",
       cands,
@@ -929,6 +931,11 @@
           ${
             needsToggle
               ? `<button type="button" class="unmatched-desc-toggle" data-action="toggle-unmatched-desc" data-trans-id="${C.escapeHtml(transId)}">${isExpanded ? "Thu gọn" : "Xem đầy đủ"}</button>`
+              : ""
+          }
+          ${
+            item.mismatch_reason
+              ? `<div style="margin-top:4px;font-size:0.74rem;color:var(--text-amber, #d97706);font-weight:600;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${C.escapeHtml(item.mismatch_reason)}</div>`
               : ""
           }
         </td>

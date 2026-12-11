@@ -447,7 +447,9 @@ def get_telegram_bot_username(allow_remote: bool = True):
                 requests_mod=requests,
                 timeout=5,
             )
-            data = response.json() if response.status_code == 200 else {}
+            from services.partner_http import safe_parse_json_response
+            ok_j, parsed_gm, _ = safe_parse_json_response(response, partner_name="Telegram", secret_values=(token,))
+            data = parsed_gm if (response.status_code == 200 and ok_j and isinstance(parsed_gm, dict)) else {}
             if data.get("ok"):
                 username = str((data.get("result") or {}).get("username") or "").strip().lstrip("@")
         except (requests.RequestException, ValueError):
@@ -480,10 +482,9 @@ def send_telegram_msg(text, reply_markup=None, chat_id=None, timeout=(2, 3)):
 
     try:
         r = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
-        try:
-            data = r.json()
-        except ValueError:
-            data = {}
+        from services.partner_http import safe_parse_json_response
+        ok_j, parsed_sm, _ = safe_parse_json_response(r, partner_name="Telegram", url=url, secret_values=(bot_token,))
+        data = parsed_sm if (ok_j and isinstance(parsed_sm, dict)) else {}
         ok = r.status_code == 200 and bool(data.get("ok", False))
         if not ok:
             _logger.error(
@@ -1093,7 +1094,9 @@ def send_admin_order_alert(order_code: str, title: str, detail: str, target: str
             requests_mod=requests,
             timeout=DEFAULT_HTTP_TIMEOUT,
         )
-        data = r.json() if r.status_code == 200 else {}
+        from services.partner_http import safe_parse_json_response
+        ok_j, parsed_sm2, _ = safe_parse_json_response(r, partner_name="Telegram", secret_values=(bot_token,))
+        data = parsed_sm2 if (r.status_code == 200 and ok_j and isinstance(parsed_sm2, dict)) else {}
         return bool(data.get("ok", False))
     except Exception:
         return False
@@ -1514,7 +1517,9 @@ def send_telegram_photo(photo_url: str, caption: str, chat_id=None, timeout=8, r
         payload["reply_markup"] = sanitize_inline_keyboard_markup(reply_markup)
     try:
         r = pooled_post(url, json=payload, requests_mod=requests, timeout=timeout)
-        data = r.json() if r.status_code == 200 else {}
+        from services.partner_http import safe_parse_json_response
+        ok_j, parsed_sp, _ = safe_parse_json_response(r, partner_name="Telegram", url=url, secret_values=(bot_token,))
+        data = parsed_sp if (r.status_code == 200 and ok_j and isinstance(parsed_sp, dict)) else {}
         return bool(data.get("ok", False)), _scrub_tg_secret(str(data.get("description") or r.text), bot_token)
     except Exception as exc:
         return False, _scrub_tg_secret(str(exc), bot_token)

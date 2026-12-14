@@ -293,6 +293,8 @@ class Order(Base):
             "item_amount_formatted": format_currency_vnd(item_amt),
             "pkg_type": pkg_type or pkg_id or self.get_extra("pkg_type"),
             "service_id": pkg_id or self.get_extra("service_id"),
+            "tangtim_service_id": self.get_extra("tangtim_service_id"),
+            "tangtim_error": self.get_extra("tangtim_error"),
             "voucher_code": self.get_extra("voucher_code"),
             "voucher_discount": v_disc,
             "voucher_initial_amount": int(self.get_extra("voucher_initial_amount") or 0),

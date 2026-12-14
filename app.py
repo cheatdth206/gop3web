@@ -1056,7 +1056,7 @@ def _get_public_catalog_version(cfg=None, services_enabled=None, premium_service
         return "000000000000"
 
 
-def _is_mxh_service_publicly_available(s) -> bool:
+def _is_mxh_service_publicly_available(s, cfg=None) -> bool:
     if not isinstance(s, dict):
         return False
     if s.get("active", True) is False:
@@ -1065,6 +1065,10 @@ def _is_mxh_service_publicly_available(s) -> bool:
         return False
     if s.get("upstream_available", True) is False:
         return False
+    if not _is_followhot_service_item(s):
+        from services.tangtim_client import is_mxh_service_tangtim_ready
+        if not is_mxh_service_tangtim_ready(s, cfg=cfg):
+            return False
     return True
 
 
@@ -2767,12 +2771,24 @@ def recalculate_service_prices(cfg):
     mg_alerts = []
 
     # XÓA BỎ TOÀN BỘ GÓI VIP LIKE / GÓI THÁNG THEO YÊU CẦU
+    from services.tangtim_client import parse_positive_tangtim_service_id, resolve_tangtim_service_id
+
     services = [s for s in cfg.get("services", []) if not is_vip_like_or_monthly(s.get("name"), s.get("category"))]
     for s in services:
-        sid = s.get("service_id") or s.get("service")
-        if sid:
-            s["service_id"] = int(sid)
-            s["id"] = str(sid)
+        raw_sid = s.get("tangtim_service_id") or s.get("service_id") or s.get("service") or s.get("id")
+        parsed_sid = resolve_tangtim_service_id(s) or parse_positive_tangtim_service_id(raw_sid)
+        if parsed_sid is not None:
+            s["tangtim_service_id"] = parsed_sid
+            if parse_positive_tangtim_service_id(s.get("service_id")) is not None or not s.get("service_id"):
+                s["service_id"] = parsed_sid
+            if not s.get("id"):
+                s["id"] = str(parsed_sid)
+            sid = parsed_sid
+        else:
+            sid = str(raw_sid or "").strip()
+            if not _is_followhot_service_item(s):
+                s["upstream_available"] = False
+                s["active"] = False
 
         cat = s.get("category", "")
         name = clean_mxh_service_name(s.get("name", ""))
@@ -2875,9 +2891,16 @@ def tangtim_process_order(order):
     )
     import html
 
+    from services.tangtim_client import resolve_tangtim_service_id
+
     api_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
     api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
-    service_id = order.get("package_id") or order.get("service_id")
+    raw_sid = (
+        order.get("tangtim_service_id")
+        or order.get("package_id")
+        or order.get("service_id")
+    )
+    service_id = resolve_tangtim_service_id(order, cfg=cfg)
     link = str(order.get("link") or order.get("target") or "").strip()
     quantity = int(order.get("quantity") or 1000)
     comments = order.get("comments") or ""
@@ -2886,13 +2909,18 @@ def tangtim_process_order(order):
         return False, "Chưa cấu hình API Key đối tác MXH"
     if not api_url:
         return False, "Chưa cấu hình URL API đối tác MXH"
-    if not service_id or not link:
-        return False, "Thiếu service_id hoặc link"
+    if not link:
+        return False, "Thiếu link mục tiêu MXH"
+    if service_id is None:
+        return (
+            False,
+            f"Service ID đối tác không hợp lệ ({raw_sid!r}) — cần cập nhật Service ID số của TangTim rồi đẩy lại.",
+        )
 
     payload = {
         "key": api_key,
         "action": "add",
-        "service": str(service_id).strip(),
+        "service": str(service_id),
         "link": link,
         "quantity": str(quantity),
     }
@@ -6788,10 +6816,10 @@ def get_mxh_services():
 
     clean_services = [
         s for s in services
-        if _is_mxh_service_publicly_available(s)
+        if _is_mxh_service_publicly_available(s, cfg=cfg)
         and (not s.get("is_maintenance", False) or _is_followhot_service_item(s))
     ]
-    featured_out = [_apply_sale(f) for f in featured if _is_mxh_service_publicly_available(f)]
+    featured_out = [_apply_sale(f) for f in featured if _is_mxh_service_publicly_available(f, cfg=cfg)]
     services_out = [_apply_sale(s) for s in clean_services]
     catalog_version = _get_public_catalog_version(cfg=cfg)
 
@@ -6881,10 +6909,16 @@ def create_mxh_order():
     s_target = all_s.get(str(service_id))
     if not s_target:
         return jsonify({"success": False, "msg": "Dịch vụ mạng xã hội không tồn tại."}), 400
-    if not _is_mxh_service_publicly_available(s_target):
+    if not _is_mxh_service_publicly_available(s_target, cfg=cfg):
         return jsonify({"success": False, "msg": "Gói dịch vụ mạng xã hội này hiện đang tạm đóng."}), 400
     if s_target.get("is_maintenance", False):
         return jsonify({"success": False, "is_maintenance": True, "msg": "Gói dịch vụ mạng xã hội này hiện đang bảo trì."}), 400
+
+    from services.tangtim_client import is_mxh_service_tangtim_ready, resolve_tangtim_service_id
+
+    if not _is_followhot_service_item(s_target) and not is_mxh_service_tangtim_ready(s_target, cfg=cfg):
+        return jsonify({"success": False, "msg": "Gói dịch vụ MXH này chưa được gắn mã máy chủ đối tác hợp lệ, vui lòng chọn gói khác."}), 400
+    resolved_tangtim_sid = resolve_tangtim_service_id(s_target, cfg=cfg)
 
     if not is_gift:
         plat_ok, plat_err = validate_mxh_link_platform(
@@ -7009,6 +7043,7 @@ def create_mxh_order():
         "service_type": "mxh",
         "service_id": service_id,
         "package_id": str(service_id),
+        "tangtim_service_id": resolved_tangtim_sid,
         "package_name": pkg_name,
         "platform": s_target.get("platform", "other"),
         "link": link,
@@ -7055,6 +7090,8 @@ def create_mxh_order():
     db = models.SessionLocal()
     try:
         extra_payload = {"ip": client_ip, "comments": comments, "vip": vip_info}
+        if resolved_tangtim_sid is not None:
+            extra_payload["tangtim_service_id"] = resolved_tangtim_sid
         if resolved_start_count is not None:
             extra_payload["start_count"] = resolved_start_count
         if ref_code:
@@ -9297,11 +9334,22 @@ def admin_accept_order():
     return jsonify(payload), status_code
 
 
-def _admin_push_order_db_core(oid: str):
+def _admin_push_order_db_core(oid: str, override_service_id=None):
     """DB-first atomic DISPATCHING push for Admin push routes (allows reclaiming stuck DISPATCHING > 180s)."""
     oid_up = safe_str(oid, max_len=64).upper()
     if not oid_up:
         return {"success": False, "ok": False, "msg": "Thiếu mã đơn hàng."}, 400
+
+    parsed_override_sid = None
+    if override_service_id is not None and str(override_service_id).strip() != "":
+        from services.tangtim_client import parse_positive_tangtim_service_id
+        parsed_override_sid = parse_positive_tangtim_service_id(override_service_id)
+        if parsed_override_sid is None:
+            return {
+                "success": False,
+                "ok": False,
+                "msg": "Service ID đối tác phải là số nguyên dương hợp lệ trên TangTim.",
+            }, 400
 
     db = models.SessionLocal()
     try:
@@ -9314,6 +9362,22 @@ def _admin_push_order_db_core(oid: str):
             return {"success": False, "ok": False, "msg": f"Đơn #{oid_up} đã hoàn thành."}, 400
 
         stype = classify_order_service_type(db_order, oid_up) or "mxh"
+
+        if parsed_override_sid is not None and stype == "mxh":
+            prev_pkg = str(db_order.package_id or "").strip()
+            prev_tt_sid = db_order.get_extra("tangtim_service_id")
+            if prev_pkg and prev_pkg != str(parsed_override_sid) and not db_order.get_extra("previous_package_id"):
+                db_order.set_extra("previous_package_id", prev_pkg)
+            if prev_tt_sid is not None and str(prev_tt_sid) != str(parsed_override_sid):
+                db_order.set_extra("previous_tangtim_service_id", prev_tt_sid)
+            db_order.package_id = str(parsed_override_sid)
+            db_order.set_extra("tangtim_service_id", parsed_override_sid)
+            db_order.set_extra("tangtim_error", None)
+            db_order.set_extra("error_msg", None)
+            db_order.set_extra("partner_push_error", None)
+            db_order.cancel_reason = None
+            db_order.updated_at = models.now_gmt7()
+            db.commit()
 
         if stype == "locket":
             from services.fulfillment import complete_locket_order_in_db
@@ -9413,7 +9477,10 @@ def _admin_push_order_db_core(oid: str):
 def admin_push_order():
     data = safe_json_dict(request)
     oid = safe_str(data.get("order_id") or data.get("order_code"), max_len=64).upper()
-    payload, sc = _admin_push_order_db_core(oid)
+    override_sid = data.get("override_service_id")
+    if override_sid is None or str(override_sid).strip() == "":
+        override_sid = data.get("tangtim_service_id") or data.get("service_id")
+    payload, sc = _admin_push_order_db_core(oid, override_service_id=override_sid)
     return jsonify(payload), sc
 
 # /api/admin/order/delete is registered via routes/admin.py (admin_bp.admin_delete_order_bp)
@@ -10213,14 +10280,53 @@ def admin_sync_maintenance():
 @app.route("/api/admin/mxh/services", methods=["GET"])
 @admin_required
 def admin_get_mxh_services_list():
+    live_mode = str(request.args.get("live") or "").strip().lower() in ("1", "true", "yes")
     cfg = load_config()
+    if live_mode:
+        _MXH_LAST_ERROR_TLS.services = ""
+        raw_live = tangtim_fetch_all_services()
+        if isinstance(raw_live, list) and raw_live:
+            live_clean = []
+            for s in raw_live:
+                if not isinstance(s, dict):
+                    continue
+                sid = s.get("service") if s.get("service") is not None else s.get("service_id")
+                name = clean_mxh_service_name(s.get("name") or "")
+                cat = str(s.get("category") or "").strip()
+                if is_vip_like_or_monthly(name, cat):
+                    continue
+                plat, action = classify_service(cat, name)
+                live_clean.append({
+                    "id": str(sid),
+                    "service_id": sid,
+                    "service": sid,
+                    "name": name,
+                    "category": cat,
+                    "platform": plat,
+                    "action": action,
+                    "rate": s.get("rate"),
+                    "min": s.get("min"),
+                    "max": s.get("max"),
+                    "refill": bool(s.get("refill", False)),
+                    "active": True,
+                })
+            return jsonify({"success": True, "services": live_clean, "total": len(live_clean), "source": "live"})
+        live_err = getattr(_MXH_LAST_ERROR_TLS, "services", "") or "Không thể tải danh sách dịch vụ live từ TangTim."
+        services = cfg.get("services", [])
+        clean = [
+            format_mxh_service_for_client(s, cfg=cfg)
+            for s in services
+            if not is_vip_like_or_monthly(s.get("name"), s.get("category"))
+        ]
+        return jsonify({"success": True, "services": clean, "total": len(clean), "source": "cache", "live_error": live_err})
+
     services = cfg.get("services", [])
     clean = [
         format_mxh_service_for_client(s, cfg=cfg)
         for s in services
         if not is_vip_like_or_monthly(s.get("name"), s.get("category"))
     ]
-    return jsonify({"success": True, "services": clean, "total": len(clean)})
+    return jsonify({"success": True, "services": clean, "total": len(clean), "source": "cache"})
 
 
 @app.route("/api/admin/mxh/service/<service_id>/toggle-active", methods=["POST"])

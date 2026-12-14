@@ -499,6 +499,72 @@
     if (titleEl) titleEl.textContent = title || "Chi tiết log";
     if (bodyEl) bodyEl.textContent = logText || "(Không có nội dung log)";
     openModal(modal);
+
+    if (isMxhOrder && bodyEl) {
+      const sidInput = document.getElementById("modalMxhOverrideSid");
+      const liveSelect = document.getElementById("modalMxhLiveServiceSelect");
+      const btnLoadLive = document.getElementById("btnLoadLiveTangtimServices");
+      const btnRetrySid = document.getElementById("btnModalMxhRetryWithSid");
+
+      if (btnLoadLive && liveSelect) {
+        btnLoadLive.addEventListener("click", async () => {
+          const origHtml = btnLoadLive.innerHTML;
+          btnLoadLive.disabled = true;
+          btnLoadLive.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải...';
+          try {
+            const res = await adminFetch("/api/admin/mxh/services?live=1");
+            const svcs = Array.isArray(res.services) ? res.services : [];
+            if (!svcs.length) {
+              showToast(res.live_error || "Không có dịch vụ TangTim nào.", "warning");
+              return;
+            }
+            liveSelect.innerHTML =
+              '<option value="">-- Chọn Service ID từ TangTim (' + escapeHtml(res.source || "live") + ') --</option>' +
+              svcs
+                .map((s) => {
+                  const sId = String(s.service || s.service_id || s.id || "").trim();
+                  const sName = String(s.name || "").trim();
+                  const sRate = s.rate !== undefined && s.rate !== null ? ` • rate $${s.rate}` : "";
+                  const selected = sId === String(sidInput?.value || "").trim() ? " selected" : "";
+                  return `<option value="${escapeHtml(sId)}"${selected}>#${escapeHtml(sId)} — ${escapeHtml(sName)}${escapeHtml(sRate)}</option>`;
+                })
+                .join("");
+            liveSelect.style.display = "block";
+            if (res.live_error) {
+              showToast(`Đang dùng danh mục cache: ${res.live_error}`, "warning");
+            }
+          } catch (err) {
+            if (!err.isAuthRedirect) showToast(err.message || "Không thể tải danh sách TangTim live.", "error");
+          } finally {
+            btnLoadLive.disabled = false;
+            btnLoadLive.innerHTML = origHtml;
+          }
+        });
+      }
+
+      if (liveSelect && sidInput) {
+        liveSelect.addEventListener("change", () => {
+          if (liveSelect.value) {
+            sidInput.value = liveSelect.value;
+          }
+        });
+      }
+
+      if (btnRetrySid && sidInput) {
+        btnRetrySid.addEventListener("click", async () => {
+          const chosenSid = String(sidInput.value || "").trim();
+          if (!/^[1-9]\d*$/.test(chosenSid)) {
+            showToast("Service ID đối tác phải là số nguyên dương hợp lệ trên TangTim.", "error");
+            sidInput.focus();
+            return;
+          }
+          const ok = await pushOrder(oid, btnRetrySid, chosenSid);
+          if (ok) {
+            closeModal(modal);
+          }
+        });
+      }
+    }
   }
 
   function extractCartBatchId(orderCode, orderObj = null) {
@@ -656,6 +722,30 @@
          </div>`
       : "";
 
+    const isMxhOrder = String(order.service_type || "").toLowerCase() === "mxh" || oid.startsWith("TT");
+    const currentPartnerSid = String(order.tangtim_service_id || order.package_id || order.service_id || "").trim();
+    const isPartnerSidInvalid = isMxhOrder && (!/^[1-9]\d*$/.test(currentPartnerSid) || /invalid service/i.test(String(order.tangtim_error || order.error_msg || order.cancel_reason || "")));
+    const mxhPartnerSidItemHtml = isMxhOrder
+      ? `<div class="order-detail-item">
+           <span class="order-detail-label">Service ID đối tác (TangTim)</span>
+           <div class="order-detail-value">
+             <code class="${isPartnerSidInvalid ? "text-red" : "text-cyan"}" id="detailMxhPartnerSid">${currentPartnerSid ? "#" + escapeHtml(currentPartnerSid) : "CHƯA GẮN"}</code>
+             ${isPartnerSidInvalid ? '<span class="admin-badge badge-red" style="margin-left:6px;">Cần sửa Service ID</span>' : ""}
+           </div>
+         </div>`
+      : "";
+    const mxhRetryOverrideHtml = isMxhOrder
+      ? `<div class="order-detail-item full" id="mxhRetryOverrideBox" style="background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.22);border-radius:10px;padding:10px 12px;">
+           <span class="order-detail-label" style="margin-bottom:6px;display:block;">Đẩy lại với Service ID đối tác (cứu đơn lỗi Invalid service)</span>
+           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+             <input type="text" id="modalMxhOverrideSid" class="admin-input" style="flex:1;min-width:160px;" value="${escapeHtml(currentPartnerSid)}" placeholder="Nhập Service ID số trên TangTim (vd: 1234)">
+             <button type="button" id="btnLoadLiveTangtimServices" class="btn-admin-action"><i class="fa-solid fa-cloud-arrow-down"></i> Tải DS TangTim Live</button>
+             <button type="button" id="btnModalMxhRetryWithSid" class="btn-admin-primary"><i class="fa-solid fa-rotate-right"></i> Đẩy lại với ID này</button>
+           </div>
+           <select id="modalMxhLiveServiceSelect" class="admin-select" style="display:none;margin-top:8px;width:100%;"></select>
+         </div>`
+      : "";
+
     if (bodyEl) {
       bodyEl.innerHTML = `
         <div class="order-detail-grid">
@@ -675,10 +765,12 @@
             <span class="order-detail-label">Dịch Vụ / Gói</span>
             <div class="order-detail-value">${escapeHtml(order.package_name || order.service_name || order.service_type || "Dịch vụ")}</div>
           </div>
+          ${mxhPartnerSidItemHtml}
           <div class="order-detail-item">
             <span class="order-detail-label">Số Zalo Khách</span>
             <div class="order-detail-value">${zaloCellHtml(order.zalo)}</div>
           </div>
+          ${mxhRetryOverrideHtml}
           <div class="order-detail-item full">
             <span class="order-detail-label">Mục Tiêu / UID / Link</span>
             <div class="order-detail-value" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -743,6 +835,72 @@
     }
 
     openModal(modal);
+
+    if (isMxhOrder && bodyEl) {
+      const sidInput = document.getElementById("modalMxhOverrideSid");
+      const liveSelect = document.getElementById("modalMxhLiveServiceSelect");
+      const btnLoadLive = document.getElementById("btnLoadLiveTangtimServices");
+      const btnRetrySid = document.getElementById("btnModalMxhRetryWithSid");
+
+      if (btnLoadLive && liveSelect) {
+        btnLoadLive.addEventListener("click", async () => {
+          const origHtml = btnLoadLive.innerHTML;
+          btnLoadLive.disabled = true;
+          btnLoadLive.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải...';
+          try {
+            const res = await adminFetch("/api/admin/mxh/services?live=1");
+            const svcs = Array.isArray(res.services) ? res.services : [];
+            if (!svcs.length) {
+              showToast(res.live_error || "Không có dịch vụ TangTim nào.", "warning");
+              return;
+            }
+            liveSelect.innerHTML =
+              '<option value="">-- Chọn Service ID từ TangTim (' + escapeHtml(res.source || "live") + ') --</option>' +
+              svcs
+                .map((s) => {
+                  const sId = String(s.service || s.service_id || s.id || "").trim();
+                  const sName = String(s.name || "").trim();
+                  const sRate = s.rate !== undefined && s.rate !== null ? ` • rate $${s.rate}` : "";
+                  const selected = sId === String(sidInput?.value || "").trim() ? " selected" : "";
+                  return `<option value="${escapeHtml(sId)}"${selected}>#${escapeHtml(sId)} — ${escapeHtml(sName)}${escapeHtml(sRate)}</option>`;
+                })
+                .join("");
+            liveSelect.style.display = "block";
+            if (res.live_error) {
+              showToast(`Đang dùng danh mục cache: ${res.live_error}`, "warning");
+            }
+          } catch (err) {
+            if (!err.isAuthRedirect) showToast(err.message || "Không thể tải danh sách TangTim live.", "error");
+          } finally {
+            btnLoadLive.disabled = false;
+            btnLoadLive.innerHTML = origHtml;
+          }
+        });
+      }
+
+      if (liveSelect && sidInput) {
+        liveSelect.addEventListener("change", () => {
+          if (liveSelect.value) {
+            sidInput.value = liveSelect.value;
+          }
+        });
+      }
+
+      if (btnRetrySid && sidInput) {
+        btnRetrySid.addEventListener("click", async () => {
+          const chosenSid = String(sidInput.value || "").trim();
+          if (!/^[1-9]\d*$/.test(chosenSid)) {
+            showToast("Service ID đối tác phải là số nguyên dương hợp lệ trên TangTim.", "error");
+            sidInput.focus();
+            return;
+          }
+          const ok = await pushOrder(oid, btnRetrySid, chosenSid);
+          if (ok) {
+            closeModal(modal);
+          }
+        });
+      }
+    }
   }
 
   function exportTableToCsv(tableSelector, filename = "export.csv") {
@@ -1110,7 +1268,7 @@
     }
   }
 
-  async function pushOrder(orderCode, triggerBtn = null) {
+  async function pushOrder(orderCode, triggerBtn = null, overrideServiceId = null) {
     const cleanCode = String(orderCode || "").trim().toUpperCase();
     if (!cleanCode) return false;
     const origHtml = triggerBtn ? triggerBtn.innerHTML : "";
@@ -1119,9 +1277,14 @@
       triggerBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
     }
     try {
+      const payload = { order_id: cleanCode };
+      const cleanOverride = String(overrideServiceId || "").trim();
+      if (cleanOverride) {
+        payload.override_service_id = cleanOverride;
+      }
       const data = await adminFetch("/api/admin/order/push", {
         method: "POST",
-        body: JSON.stringify({ order_id: cleanCode }),
+        body: JSON.stringify(payload),
       });
       showToast(data.msg || `Đã đẩy đơn #${cleanCode} thành công!`, "success");
       emitRefresh("push-order", { orderCode: cleanCode, data });

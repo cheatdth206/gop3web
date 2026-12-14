@@ -152,3 +152,198 @@ def test_missing_key_and_domain_only_url(api, monkeypatch):
     monkeypatch.delenv("TANGTIM_API_KEY", raising=False)
     assert "API Key" in tt.get_balance({"tangtim": {"api_url": "tangtim.vn"}})["error"]
     assert tt.resolve_credentials({"tangtim": {"api_url": "tangtim.vn", "api_key": "k"}})[0] == "https://tangtim.vn/api/v2"
+
+
+def test_resolve_tangtim_service_id_rejects_slugs_and_prefers_mapped_id():
+    assert tt.parse_positive_tangtim_service_id("1234") == 1234
+    assert tt.parse_positive_tangtim_service_id(567) == 567
+    assert tt.parse_positive_tangtim_service_id("S7") is None
+    assert tt.parse_positive_tangtim_service_id("mxh-1") is None
+    assert tt.parse_positive_tangtim_service_id("") is None
+    assert tt.parse_positive_tangtim_service_id(0) is None
+    assert tt.parse_positive_tangtim_service_id(True) is None
+
+    # Prefer explicit tangtim_service_id even if package_id is an internal code like 'S7'
+    assert tt.resolve_tangtim_service_id({"package_id": "S7", "tangtim_service_id": 4321}) == 4321
+    # Catalog fallback resolves 'S7' -> 4321 when configured
+    cfg = {"featured_packages": [{"service_id": "S7", "tangtim_service_id": 4321}]}
+    assert tt.resolve_tangtim_service_id({"package_id": "S7"}, cfg=cfg) == 4321
+    # Unmapped 'S7' without tangtim_service_id returns None
+    assert tt.resolve_tangtim_service_id({"package_id": "S7"}, cfg={}) is None
+
+
+def test_mxh_checkout_rejects_unmapped_service_and_hides_from_public_catalog(monkeypatch):
+    import app as app_mod
+
+    test_cfg = {
+        "services_enabled": {"mxh": True},
+        "tangtim": {"enabled": True, "api_url": "https://tangtim.vn/api/v2", "api_key": "k_test", "balance_vnd": 999999},
+        "services": [
+            {
+                "service_id": "S7",
+                "name": "Gói lỗi chưa map ID",
+                "platform": "tiktok",
+                "action": "like",
+                "active": True,
+                "upstream_available": True,
+                "price_per_unit": 31.0,
+                "price_per_1k": 31000,
+                "min": 1000,
+                "max": 50000,
+            },
+            {
+                "service_id": "2045",
+                "tangtim_service_id": 2045,
+                "name": "Tim TikTok Chuẩn",
+                "platform": "tiktok",
+                "action": "like",
+                "active": True,
+                "upstream_available": True,
+                "price_per_unit": 15.0,
+                "price_per_1k": 15000,
+                "min": 1000,
+                "max": 50000,
+            },
+        ],
+        "featured_packages": [],
+    }
+    monkeypatch.setattr(app_mod, "load_config", lambda: json.loads(json.dumps(test_cfg)))
+
+    client = app_mod.app.test_client()
+    pub_resp = client.get("/api/mxh/services?fresh=1")
+    assert pub_resp.status_code == 200
+    pub_data = pub_resp.get_json()
+    pub_ids = [str(s.get("service_id")) for s in pub_data.get("services", [])]
+    assert "S7" not in pub_ids
+    assert "2045" in pub_ids
+
+    # Checkout with unmapped 'S7' must fail BEFORE creating order/VietQR
+    bad_resp = client.post(
+        "/api/mxh/order",
+        json={
+            "service_id": "S7",
+            "link": "https://www.tiktok.com/@user/video/1234567890",
+            "quantity": 1000,
+            "zalo": "0912345678",
+        },
+        headers={"Origin": "http://localhost"},
+    )
+    assert bad_resp.status_code == 400
+    assert bad_resp.get_json()["success"] is False
+
+
+def test_tangtim_process_order_rejects_non_numeric_service_id(monkeypatch):
+    import services.partners as partners_svc
+
+    monkeypatch.setattr(
+        partners_svc.config_manager,
+        "load_config",
+        lambda: {"tangtim": {"enabled": True, "api_url": "https://tangtim.vn/api/v2", "api_key": "k_test"}},
+    )
+    called = []
+    monkeypatch.setattr(partners_svc, "pooled_post", lambda *a, **kw: called.append(1))
+
+    ok, msg = partners_svc.tangtim_process_order({
+        "order_id": "TTK97DI0",
+        "package_id": "S7",
+        "link": "https://www.tiktok.com/@user/video/123",
+        "quantity": 1000,
+    })
+    assert ok is False
+    assert "Service ID" in msg
+    assert called == []
+
+
+def test_admin_push_order_override_service_id_rescues_invalid_service_order(monkeypatch):
+    import app as app_mod
+    import models
+    import services.partners as partners_svc
+
+    oid = "TTK97DI0_TEST"
+    db = models.SessionLocal()
+    try:
+        old = db.get(models.Order, oid)
+        if old:
+            db.delete(old)
+            db.commit()
+        db.add(models.Order(
+            order_id=oid,
+            service_type="mxh",
+            package_id="S7",
+            package_name="Tim TikTok (1,000)",
+            amount=31000,
+            status="FAILED",
+            partner_status="FAILED",
+            link="https://www.tiktok.com/@user/video/123456",
+            quantity=1000,
+            zalo="0912345678",
+            token="tok_test_ttk97di0",
+            extra_data=json.dumps({"tangtim_error": "Invalid service !", "error_msg": "Invalid service !"}),
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    sent_payloads = []
+
+    def fake_mxh_request(method, url, **kwargs):
+        sent_payloads.append(dict(kwargs.get("data") or {}))
+        return {
+            "ok": True,
+            "response": type("R", (), {"status_code": 200})(),
+            "data": {"order": 889900},
+            "error": "",
+        }
+
+    test_cfg = {"tangtim": {"enabled": True, "api_url": "https://tangtim.vn/api/v2", "api_key": "k_test"}}
+    monkeypatch.setattr(partners_svc.config_manager, "load_config", lambda: test_cfg)
+    monkeypatch.setattr(app_mod, "load_config", lambda: test_cfg)
+    monkeypatch.setattr("services.partner_http.mxh_partner_request", fake_mxh_request)
+
+    client = app_mod.app.test_client()
+    with client.session_transaction() as sess:
+        sess["is_admin"] = True
+        sess["admin_expires_at"] = 9999999999
+
+    try:
+        # 1. Invalid override_service_id must be rejected with 400
+        bad = client.post(
+            "/api/admin/order/push",
+            json={"order_id": oid, "override_service_id": "S7"},
+            headers={"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"},
+        )
+        assert bad.status_code == 400
+        assert bad.get_json()["ok"] is False
+
+        # 2. Valid numeric override_service_id updates order and dispatches to tangtim.vn
+        good = client.post(
+            "/api/admin/order/push",
+            json={"order_id": oid, "override_service_id": "2045"},
+            headers={"Origin": "http://localhost", "X-Requested-With": "XMLHttpRequest"},
+        )
+        assert good.status_code == 200
+        assert good.get_json()["ok"] is True
+        assert len(sent_payloads) == 1
+        assert sent_payloads[0]["action"] == "add"
+        assert sent_payloads[0]["service"] == "2045"
+
+        db = models.SessionLocal()
+        try:
+            saved = db.get(models.Order, oid)
+            assert saved is not None
+            assert saved.status == "PROCESSING"
+            assert saved.package_id == "2045"
+            assert saved.get_extra("tangtim_service_id") == 2045
+            assert saved.get_extra("previous_package_id") == "S7"
+            assert saved.get_extra("tangtim_error") is None
+        finally:
+            db.close()
+    finally:
+        db = models.SessionLocal()
+        try:
+            row = db.get(models.Order, oid)
+            if row:
+                db.delete(row)
+                db.commit()
+        finally:
+            db.close()

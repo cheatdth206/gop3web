@@ -245,3 +245,117 @@ def get_refill_status(refill_ids: Any, cfg: dict | None = None, **kw: Any) -> di
     if err:
         return {"ok": False, "items": [], "error": err}
     return {"ok": True, "items": _refill_items(data, "refill"), "error": ""}
+
+
+def parse_positive_tangtim_service_id(raw_val: Any) -> int | None:
+    """Parse strictly positive integer service ID for tangtim.vn (rejects slugs like 'S7', bools, <=0)."""
+    if raw_val is None or isinstance(raw_val, bool):
+        return None
+    if isinstance(raw_val, int):
+        return raw_val if raw_val > 0 else None
+    s = str(raw_val).strip()
+    if not s or not s.isdigit():
+        return None
+    val = int(s)
+    return val if val > 0 else None
+
+
+def _extract_extra_dict(source: dict) -> dict:
+    raw_extra = source.get("extra_data")
+    if isinstance(raw_extra, dict):
+        return raw_extra
+    if isinstance(raw_extra, str) and raw_extra.strip():
+        try:
+            import json
+            parsed = json.loads(raw_extra)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+    return {}
+
+
+def resolve_tangtim_service_id(source: Any, cfg: dict | None = None) -> int | None:
+    """Resolve the numeric tangtim.vn `service` ID from an order, service dict, or catalog fallback."""
+    if source is None:
+        return None
+    if not isinstance(source, dict):
+        return parse_positive_tangtim_service_id(source)
+
+    extra = _extract_extra_dict(source)
+    # 1. Explicit partner/override IDs take top priority (so 'S7' package_id never overrides a mapped numeric ID)
+    for container in (source, extra):
+        for key in ("override_service_id", "tangtim_service_id", "provider_service_id", "partner_service_id"):
+            parsed = parse_positive_tangtim_service_id(container.get(key))
+            if parsed is not None:
+                return parsed
+
+    # 2. Direct service/package IDs on the item/order
+    for container in (source, extra):
+        for key in ("service", "service_id", "id", "package_id"):
+            parsed = parse_positive_tangtim_service_id(container.get(key))
+            if parsed is not None:
+                return parsed
+
+    # 3. Catalog lookup when order carries an internal slug/code (e.g. 'S7', 'mxh-1')
+    if isinstance(cfg, dict):
+        lookup_keys = {
+            str(v).strip()
+            for v in (
+                source.get("package_id"),
+                source.get("service_id"),
+                source.get("id"),
+                extra.get("package_id"),
+                extra.get("service_id"),
+            )
+            if v is not None and str(v).strip()
+        }
+        if lookup_keys:
+            for list_key in ("services", "featured_packages", "mxh_services"):
+                raw_list = cfg.get(list_key)
+                if not isinstance(raw_list, list):
+                    continue
+                for item in raw_list:
+                    if not isinstance(item, dict):
+                        continue
+                    item_ids = {
+                        str(item.get(k)).strip()
+                        for k in ("service_id", "id", "service", "package_id")
+                        if item.get(k) is not None and str(item.get(k)).strip()
+                    }
+                    if item_ids & lookup_keys:
+                        for k in ("tangtim_service_id", "provider_service_id", "partner_service_id", "service", "service_id", "id"):
+                            parsed = parse_positive_tangtim_service_id(item.get(k))
+                            if parsed is not None:
+                                return parsed
+    return None
+
+
+def has_synced_tangtim_catalog(cfg: dict | None) -> bool:
+    """True when config contains at least one synced numeric TangTim service."""
+    if not isinstance(cfg, dict):
+        return False
+    for list_key in ("services", "mxh_services"):
+        raw_list = cfg.get(list_key)
+        if not isinstance(raw_list, list):
+            continue
+        for item in raw_list:
+            if not isinstance(item, dict):
+                continue
+            if resolve_tangtim_service_id(item) is not None:
+                return True
+    return False
+
+
+def is_mxh_service_tangtim_ready(service_item: Any, cfg: dict | None = None) -> bool:
+    """Validate that a catalog item is mapped to a valid TangTim numeric ID when TangTim catalog is active."""
+    if not isinstance(service_item, dict):
+        return False
+    if service_item.get("upstream_available", True) is False:
+        return False
+    explicit_keys = ("tangtim_service_id", "provider_service_id", "partner_service_id")
+    if any(k in service_item for k in explicit_keys):
+        return any(parse_positive_tangtim_service_id(service_item.get(k)) is not None for k in explicit_keys)
+    if has_synced_tangtim_catalog(cfg):
+        return resolve_tangtim_service_id(service_item, cfg=cfg) is not None
+    return True

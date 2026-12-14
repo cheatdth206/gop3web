@@ -1249,8 +1249,17 @@ def create_order():
         s_target = all_s.get(str(service_id))
         if not s_target:
             return jsonify({"success": False, "msg": "Dịch vụ mạng xã hội không tồn tại."}), 400
-        if s_target.get("active", True) is False or s_target.get("is_maintenance") is True:
+        if (
+            s_target.get("active", True) is False
+            or s_target.get("admin_disabled", False)
+            or s_target.get("upstream_available", True) is False
+            or s_target.get("is_maintenance") is True
+        ):
             return jsonify({"success": False, "msg": "Gói dịch vụ MXH này hiện đang tạm bảo trì."}), 400
+        from services.tangtim_client import is_mxh_service_tangtim_ready, resolve_tangtim_service_id
+        if not is_mxh_service_tangtim_ready(s_target, cfg=cfg):
+            return jsonify({"success": False, "msg": "Gói dịch vụ MXH này chưa được gắn mã máy chủ đối tác hợp lệ, vui lòng chọn gói khác."}), 400
+        resolved_tt_sid = resolve_tangtim_service_id(s_target, cfg=cfg)
 
         if not is_gift:
             plat_ok, plat_err = validate_mxh_link_platform(
@@ -1347,6 +1356,7 @@ def create_order():
                 "ip": client_ip,
                 "vip": vip_info,
                 "comments": data.get("comments"),
+                "tangtim_service_id": resolved_tt_sid,
                 "is_gift": is_gift,
                 "sender_name": sender_name,
                 "wish_message": wish_message,
@@ -5257,8 +5267,17 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
         s_target = all_s.get(str(service_id))
         if not s_target:
             raise ValueError("Dịch vụ mạng xã hội không tồn tại.")
-        if s_target.get("active", True) is False or s_target.get("is_maintenance") is True:
+        if (
+            s_target.get("active", True) is False
+            or s_target.get("admin_disabled", False)
+            or s_target.get("upstream_available", True) is False
+            or s_target.get("is_maintenance") is True
+        ):
             raise ValueError("Gói dịch vụ MXH này hiện đang tạm bảo trì.")
+        from services.tangtim_client import is_mxh_service_tangtim_ready, resolve_tangtim_service_id
+        if not is_mxh_service_tangtim_ready(s_target, cfg=cfg):
+            raise ValueError("Gói dịch vụ MXH này chưa được gắn mã máy chủ đối tác hợp lệ, vui lòng chọn gói khác.")
+        resolved_tt_sid = resolve_tangtim_service_id(s_target, cfg=cfg)
 
         if not is_gift:
             plat_ok, plat_err = validate_mxh_link_platform(
@@ -5317,6 +5336,7 @@ def calculate_cart_item_server(cfg, item, vip_pct=0, services_enabled=None) -> d
             "gift_3d": _parse_gift_3d_options(item) if is_gift else None,
             "extra_fields": {
                 "comments": item.get("comments"),
+                "tangtim_service_id": resolved_tt_sid,
                 **({
                     "is_gift": True,
                     "sender_name": str(item.get("sender_name") or "").strip()[:80],

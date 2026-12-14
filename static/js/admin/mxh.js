@@ -165,6 +165,15 @@
         const link = String(o.claimed_target || o.link || o.target || "");
         const qty = o.quantity ? Number(o.quantity).toLocaleString("vi-VN") : String(o.count || "-");
         const ttId = String(o.tangtim_order_id || o.partner_order_id || "");
+        const partnerSid = String(o.tangtim_service_id || o.package_id || o.service_id || "").trim();
+        const isSidInvalid =
+          !/^[1-9]\d*$/.test(partnerSid) ||
+          /invalid service/i.test(String(o.tangtim_error || o.error_msg || o.cancel_reason || ""));
+        const partnerSidHtml = `<div style="margin-top:3px;"><small class="text-dim">Service ID đối tác: <code class="${
+          isSidInvalid ? "text-red" : "text-cyan"
+        }">${partnerSid ? "#" + C.escapeHtml(partnerSid) : "CHƯA CÓ"}</code>${
+          isSidInvalid ? ' <span class="admin-badge badge-red">Lỗi Service ID</span>' : ""
+        }</small></div>`;
         const rawLog = buildOrderLogText(o);
         const isPendingGiftTarget = link.toUpperCase() === "GIFT_PENDING";
         const linkHtml = link
@@ -205,7 +214,7 @@
           <tr data-order-id="${C.escapeHtml(oid)}" data-order-status="${C.escapeHtml(st)}">
             <td class="col-checkbox" data-label="Chọn"><input type="checkbox" class="order-select-cb order-checkbox" value="${C.escapeHtml(oid)}" data-order-code="${C.escapeHtml(oid)}"></td>
             <td class="col-nowrap" data-label="Mã Đơn">${C.orderIdCellHtml(oid, o)}</td>
-            <td data-label="Dịch Vụ">${detectPlatformBadge(o)}<div style="margin-top:4px;"><strong>${C.escapeHtml(o.package_name || o.service_name || "Dịch vụ MXH")}</strong></div></td>
+            <td data-label="Dịch Vụ">${detectPlatformBadge(o)}<div style="margin-top:4px;"><strong>${C.escapeHtml(o.package_name || o.service_name || "Dịch vụ MXH")}</strong></div>${partnerSidHtml}</td>
             <td class="col-target" data-label="Link / Zalo">
               ${linkHtml}
               <div style="margin-top:4px;">${C.zaloCellHtml(o.zalo)}</div>
@@ -224,7 +233,9 @@
                 <button type="button" class="btn-sm btn-secondary" data-action="view-mxh-order" data-order-code="${C.escapeHtml(oid)}" title="Xem chi tiết đơn"><i class="fa-regular fa-eye"></i></button>
                 ${
                   showInlineRetryPush
-                    ? `<button type="button" class="btn-sm btn-warning" data-action="push-order" data-order-code="${C.escapeHtml(oid)}" title="Đẩy lại đơn sang đối tác"><i class="fa-solid fa-rotate-right"></i> Đẩy lại</button>`
+                    ? isSidInvalid
+                      ? `<button type="button" class="btn-sm btn-warning" data-action="view-mxh-order" data-order-code="${C.escapeHtml(oid)}" title="Sửa Service ID đối tác và đẩy lại"><i class="fa-solid fa-rotate-right"></i> Đẩy lại (Sửa ID)</button>`
+                      : `<button type="button" class="btn-sm btn-warning" data-action="push-order" data-order-code="${C.escapeHtml(oid)}" title="Đẩy lại đơn sang đối tác"><i class="fa-solid fa-rotate-right"></i> Đẩy lại</button>`
                     : ""
                 }
                 ${

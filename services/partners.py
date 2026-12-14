@@ -2661,10 +2661,16 @@ def tangtim_process_order(order, *, timeout=None):
         normalize_mxh_api_url,
         redact_partner_secrets,
     )
+    from services.tangtim_client import resolve_tangtim_service_id
 
     api_url = normalize_mxh_api_url(tt_cfg.get("api_url"), "https://tangtim.vn/api/v2")
     api_key = clean_secret_value(tt_cfg.get("api_key") or os.environ.get("TANGTIM_API_KEY") or "")
-    service_id = order.get("package_id") or order.get("service_id")
+    raw_sid = (
+        order.get("tangtim_service_id")
+        or order.get("package_id")
+        or order.get("service_id")
+    )
+    service_id = resolve_tangtim_service_id(order, cfg=cfg)
     link = str(order.get("link") or order.get("target") or "").strip()
     quantity = int(order.get("quantity") or 1000)
     comments = order.get("comments") or ""
@@ -2673,13 +2679,18 @@ def tangtim_process_order(order, *, timeout=None):
         return False, "Chưa cấu hình API Key đối tác MXH"
     if not api_url:
         return False, "Chưa cấu hình URL API đối tác MXH"
-    if not service_id or not link:
-        return False, "Thiếu service_id hoặc link"
+    if not link:
+        return False, "Thiếu link mục tiêu MXH"
+    if service_id is None:
+        return (
+            False,
+            f"Service ID đối tác không hợp lệ ({raw_sid!r}) — cần cập nhật Service ID số của TangTim rồi đẩy lại.",
+        )
 
     payload = {
         "key": api_key,
         "action": "add",
-        "service": str(service_id).strip(),
+        "service": str(service_id),
         "link": link,
         "quantity": str(quantity),
     }
@@ -3790,11 +3801,15 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
     mg_min_pct = max(0.0, _safe_float_val(mg_cfg.get("min_margin_pct"), 20.0))
     mg_step = max(1, _safe_int_val(mg_cfg.get("round_step"), 500))
 
+    from services.tangtim_client import resolve_tangtim_service_id
+
     target_lists = []
     if isinstance(cfg.get("services"), list):
         target_lists.append(cfg["services"])
     if isinstance(cfg.get("mxh_services"), list) and cfg["mxh_services"] is not cfg.get("services"):
         target_lists.append(cfg["mxh_services"])
+    if isinstance(cfg.get("featured_packages"), list):
+        target_lists.append(cfg["featured_packages"])
 
     changed = False
     updated_count = 0
@@ -3807,17 +3822,15 @@ def _sync_tangtim_catalog_services(cfg: dict, timeout: float = PARTNER_CATALOG_S
             if not isinstance(svc, dict) or _is_mxh_followhot_entry(svc):
                 continue
 
-            raw_id = svc.get("service_id") if svc.get("service_id") is not None else (
-                svc.get("service") if svc.get("service") is not None else svc.get("id")
-            )
-            sid_raw = str(raw_id or "").strip()
-            if not sid_raw:
+            resolved_sid = resolve_tangtim_service_id(svc)
+            if resolved_sid is None:
+                if svc.get("upstream_available", True) is not False or svc.get("active", True) is not False:
+                    svc["upstream_available"] = False
+                    svc["active"] = False
+                    changed = True
+                    unavailable_count += 1
                 continue
-            try:
-                sid_key = str(int(float(sid_raw)))
-            except (TypeError, ValueError):
-                # Non-numeric custom/local service id: skip upstream disappearance check
-                continue
+            sid_key = str(resolved_sid)
 
             # Strictly determine whether Admin manually disabled this service
             if "admin_disabled" in svc:
